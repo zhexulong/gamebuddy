@@ -287,13 +287,19 @@ function assertRowDecides(
 }
 
 test("the declaration carries argument rules for every action, and none of them is empty", () => {
-  assert.ok(ACTIONS.length > 90, `the declaration must have been read (found ${ACTIONS.length} actions)`);
-  for (const action of ACTIONS) {
-    const rows = rowsOf(action);
-    assert.ok(rows.length > 0, `${action}: an action with no argument row is an action the Host admits unchecked`);
-    const exact = rows.find((row) => row.argumentNames !== undefined);
-    assert.ok(exact !== undefined, `${action}: no row pins the exact argument set`);
-  }
+  // All three readings in one exact structure, and every offending action named rather than the first: the population
+  // floor is the blocked-zero half, and the two lists are the claims.
+  assert.deepEqual(
+    {
+      read: ACTIONS.length > 90,
+      unruled: ACTIONS.filter((action) => rowsOf(action).length === 0).map((action) => String(action)),
+      unpinned: ACTIONS.filter((action) => rowsOf(action).every((row) => row.argumentNames === undefined)).map(
+        (action) => String(action),
+      ),
+    },
+    { read: true, unruled: [], unpinned: [] },
+    `the declaration must have been read (found ${String(ACTIONS.length)} actions); an action with no argument row is an action the Host admits unchecked, and a row that does not pin the exact argument set is one that admits arguments nobody declared`,
+  );
 });
 
 test("every action's own valid payload is accepted", () => {

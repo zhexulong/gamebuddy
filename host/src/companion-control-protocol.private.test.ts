@@ -96,7 +96,10 @@ test("control codec applies UTF-8 byte bounds to records and player text", () =>
   const tooLargeText = { ...validInput, text: "界".repeat(Math.floor(MAX_CONTROL_TEXT_BYTES / 3) + 1) };
   expectCode(() => validateControlRequest(tooLargeText), "invalid_control_request");
   const nearLine = JSON.stringify({ ...validInput, text: "x".repeat(MAX_CONTROL_LINE_BYTES) });
-  assert.ok(encoder.encode(nearLine).byteLength > MAX_CONTROL_LINE_BYTES);
+  // The near-limit line is EXACTLY the declared ceiling plus this request's own JSON framing, so the reading that makes
+  // the refusal below meaningful is stated as a number rather than as "bigger than the ceiling".
+  const framingBytes = encoder.encode(JSON.stringify({ ...validInput, text: "" })).byteLength;
+  assert.equal(encoder.encode(nearLine).byteLength, MAX_CONTROL_LINE_BYTES + framingBytes);
   expectCode(() => decodeControlRequestLine(nearLine), "control_line_too_large");
 });
 

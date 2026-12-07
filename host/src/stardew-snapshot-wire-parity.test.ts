@@ -61,30 +61,22 @@ function runSerializer(outputPath: string): Promise<void> {
   });
 }
 
-test("real C# snapshot serializer output passes the strict Host wire contract", { timeout: 150_000 }, async () => {
+test("real C# snapshot serializer output passes the strict Host wire contract", { timeout: 150_000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "gamebuddy-snapshot-wire-"));
   const outputPath = join(root, "snapshot.json");
-  let testError: unknown;
-  try {
-    await assert.rejects(stat(outputPath), { code: "ENOENT" });
-    await runSerializer(outputPath);
-    const file = await readFile(outputPath);
-    assert.ok(file.byteLength > 0 && file.byteLength <= 256 * 1024);
-    const parsed = parseStrictBridgeJson(file.toString("utf8"));
-    assert.equal(diagnoseBridgeMessage(parsed, scope, Date.now()), "accepted");
-    assert.equal(validateBridgeMessage(parsed, scope, Date.now()), null);
-  } catch (error) {
-    testError = error;
-  }
-
-  try {
+  // Registered before the body, so the removal runs whether or not the body throws, and it asserts the removal rather
+  // than swallowing it. The `testError` bookkeeping this replaces existed to imitate exactly that; `node:test` reports a
+  // failing hook beside the body's own failure instead of replacing it, which is what the AggregateError was reaching
+  // for - and the removal is now checked on the path where the body failed, not only where it passed.
+  t.after(async () => {
     await rm(root, { recursive: true, force: false, maxRetries: 3, retryDelay: 100 });
-    await assert.rejects(stat(root), { code: "ENOENT" });
-  } catch (cleanupError) {
-    throw new AggregateError(
-      testError === undefined ? [cleanupError] : [testError, cleanupError],
-      "snapshot wire parity cleanup failed",
-    );
-  }
-  if (testError !== undefined) throw testError;
+    await assert.rejects(stat(root), { code: "ENOENT" }, `temp_root_survived_cleanup: ${root}`);
+  });
+  await assert.rejects(stat(outputPath), { code: "ENOENT" });
+  await runSerializer(outputPath);
+  const file = await readFile(outputPath);
+  assert.ok(file.byteLength > 0 && file.byteLength <= 256 * 1024);
+  const parsed = parseStrictBridgeJson(file.toString("utf8"));
+  assert.equal(diagnoseBridgeMessage(parsed, scope, Date.now()), "accepted");
+  assert.equal(validateBridgeMessage(parsed, scope, Date.now()), null);
 });

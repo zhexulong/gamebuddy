@@ -169,7 +169,14 @@ type Delivery = Readonly<{ batches: PendingBatch[]; sink: { deliver(batch: Pendi
 
 function recorder(): Delivery {
   const batches: PendingBatch[] = [];
-  return { batches, sink: { async deliver(batch) { batches.push(batch); } } };
+  return {
+    batches,
+    sink: {
+      async deliver(batch) {
+        batches.push(batch);
+      },
+    },
+  };
 }
 
 /** One fact driven through a real pump, on a journal the case states. */
@@ -202,7 +209,9 @@ test("a_wake_rule_that_cannot_open_a_turn: every declared wake rule is carried b
     // DIRECTION ONE: the bell really opens a turn, so the rule is reachable by a fact at all.
     const idle = await drive(ANSWERED, bell.fact);
     if (idle.opened !== 1 || idle.outcome !== "opened") {
-      offenders.push(`${rule}: its carrier opens ${String(idle.opened)} turns with nothing in flight (${idle.outcome})`);
+      offenders.push(
+        `${rule}: its carrier opens ${String(idle.opened)} turns with nothing in flight (${idle.outcome})`,
+      );
       continue;
     }
     opened += 1;
@@ -263,8 +272,16 @@ test("a_wake_rule_that_cannot_open_a_turn: the retired rule's bell is a node rec
       `it does not reach the plan rule (${state}): the fact is answered before the plan is ever asked about`,
     );
   }
-  assert.equal(running.reason, NOT_OWED.progress, "a step still running is standing state inside work already answered");
-  assert.equal(terminal.reason, NOT_OWED.noWakeKind, "and a finished one wakes nobody, so no turn of its own carries it");
+  assert.equal(
+    running.reason,
+    NOT_OWED.progress,
+    "a step still running is standing state inside work already answered",
+  );
+  assert.equal(
+    terminal.reason,
+    NOT_OWED.noWakeKind,
+    "and a finished one wakes nobody, so no turn of its own carries it",
+  );
   console.log(
     `a_wake_rule_that_cannot_open_a_turn: retired rule's carriers opened 0 · running → ${String(running.reason)} · ` +
       `succeeded → ${String(terminal.reason)} · the tail the rule compared is not on the wire`,
@@ -274,10 +291,11 @@ test("a_wake_rule_that_cannot_open_a_turn: the retired rule's bell is a node rec
 /** And the population of openers is still the pump's closed list: a wake rule added without an opener here is caught. */
 test("a_wake_rule_that_cannot_open_a_turn: the bells name openers from the pump's closed list", () => {
   const openers = new Set(WAKE_RULES.map((rule) => BELLS[rule].opener));
-  for (const opener of openers)
-    assert.ok(
-      TURN_OPENINGS.includes(opener),
-      `a bell names the opener \`${opener}\`, which is not a member of TURN_OPENINGS: ${TURN_OPENINGS.join(", ")}`,
-    );
-  assert.ok(openers.size > 1, "three rules behind one opener would be one rule with three names");
+  // Every bell that names an opener outside the pump's closed list, in one reading rather than one per bell.
+  const unreachable = [...openers].filter((opener) => !TURN_OPENINGS.includes(opener));
+  assert.deepEqual(
+    { unreachable, distinctOpeners: openers.size > 1 },
+    { unreachable: [], distinctOpeners: true },
+    `a bell names an opener that is not a member of TURN_OPENINGS: ${TURN_OPENINGS.join(", ")}; and three rules behind one opener would be one rule with three names`,
+  );
 });

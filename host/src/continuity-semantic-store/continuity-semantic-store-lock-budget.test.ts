@@ -757,20 +757,24 @@ test("a pure read completes within a small bound while another process holds BEG
     const smallBoundMs = budget / 10;
     const started = performance.now();
     let failure: unknown;
-    let answered = false;
+    let catalog: ReturnType<typeof subject.store.readChatCatalog> | undefined;
     try {
-      subject.store.readChatCatalog();
-      answered = true;
+      catalog = subject.store.readChatCatalog();
     } catch (caught) {
+      // The read is supposed to answer, so a throw here is this case's own red. Naming the failure family inside the
+      // catch keeps the diagnostic below from reporting a broken fixture and a waiting journal mode identically: a read
+      // that waited out the budget is the only failure this case is about.
+      assert.match(String((caught as Error).message), /locked|busy/u);
       failure = caught;
     }
     const elapsedMs = performance.now() - started;
     t.diagnostic(
-      `readChatCatalog against a held EXCLUSIVE lock: ${elapsedMs.toFixed(1)}ms, answered=${String(answered)}, journal_mode=${journalMode}, budget=${String(budget)}ms`,
+      `readChatCatalog against a held EXCLUSIVE lock: ${elapsedMs.toFixed(1)}ms, answered=${String(catalog !== undefined)}, journal_mode=${journalMode}, budget=${String(budget)}ms`,
     );
-    assert.ok(
-      answered,
-      `a pure read did not answer a writer holding EXCLUSIVE after ${elapsedMs.toFixed(1)}ms with journal_mode=${journalMode} (${String((failure as Error | undefined)?.message ?? "")}): under a waiting journal mode a reader takes SHARED for its own duration and SHARED is what EXCLUSIVE excludes, so every /state behind a writer's transaction waits out the write budget and then fails - the shape that produced a 10 s wait and a 409 in a live run`,
+    assert.deepEqual(
+      { answered: catalog !== undefined, refusal: String((failure as Error | undefined)?.message ?? "") },
+      { answered: true, refusal: "" },
+      `a pure read did not answer a writer holding EXCLUSIVE after ${elapsedMs.toFixed(1)}ms with journal_mode=${journalMode}: under a waiting journal mode a reader takes SHARED for its own duration and SHARED is what EXCLUSIVE excludes, so every /state behind a writer's transaction waits out the write budget and then fails - the shape that produced a 10 s wait and a 409 in a live run`,
     );
     assert.ok(
       elapsedMs < smallBoundMs,
@@ -864,7 +868,7 @@ test("every pure read answers while another connection holds the writer's lock",
  * sweep above) leaves a reader no headroom its own work justifies. That is a property of where the
  * budget sits, not of any one read, and it is reported here rather than changed.
  */
-test("pure reads answer while a writer holds the lock, so no read waits out the write budget", (t) => {
+test("pure reads answer while a writer holds the lock, so no read waits out the write budget", async (t) => {
   const subject = fixtureRoot();
   const writerPath = join(subject.root, "writer.mjs");
   const HOLD_MS = 150;
@@ -895,74 +899,68 @@ test("pure reads answer while a writer holds the lock, so no read waits out the 
   const writer = spawn(process.execPath, [writerPath, join(subject.root, DATABASE), String(CYCLES), String(HOLD_MS)], {
     stdio: ["ignore", "pipe", "inherit"],
   });
-  return new Promise<void>((resolve, reject) => {
-    const reads: number[] = [];
-    const failures: string[] = [];
-    // Two read PATHS over the same authority, which is what two surfaces of the product share.
-    const readerPaths: ReadonlyArray<readonly [string, () => unknown]> = [
-      ["readChatCatalog", () => subject.store.readChatCatalog()],
-      ["readGameAdmission", () => subject.store.readGameAdmission()],
-    ];
-    const finish = (error?: unknown) => {
-      writer.kill();
-      subject.control.close();
-      removeRoot(subject.root);
-      if (error !== undefined) return reject(error);
-      resolve();
-    };
-    let pending = "";
-    writer.stdout.on("data", (chunk) => {
-      pending += String(chunk);
-      const lines = pending.split("\n");
-      pending = lines.pop() ?? "";
-      for (const line of lines) {
-        if (line !== "held") continue;
-        for (const [name, read] of readerPaths) {
-          const started = performance.now();
-          try {
-            read();
-          } catch (error) {
-            failures.push(`${name}: ${(error as Error).message}`);
-          }
-          reads.push(performance.now() - started);
+  const reads: number[] = [];
+  const failures: string[] = [];
+  // Two read PATHS over the same authority, which is what two surfaces of the product share.
+  const readerPaths: ReadonlyArray<readonly [string, () => unknown]> = [
+    ["readChatCatalog", () => subject.store.readChatCatalog()],
+    ["readGameAdmission", () => subject.store.readGameAdmission()],
+  ];
+  let pending = "";
+  writer.stdout.on("data", (chunk) => {
+    pending += String(chunk);
+    const lines = pending.split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      if (line !== "held") continue;
+      for (const [name, read] of readerPaths) {
+        const started = performance.now();
+        try {
+          read();
+        } catch (error) {
+          failures.push(`${name}: ${(error as Error).message}`);
         }
+        reads.push(performance.now() - started);
       }
-    });
-    writer.once("exit", () => {
-      try {
-        const budget = subject.control.configuration().busyTimeoutMs;
-        assert.deepEqual(
-          failures,
-          [],
-          `reads failed while a writer held the lock (${String(failures.length)} of ${String(reads.length)}): ${failures.slice(0, 3).join(", ")} - a pure read must not lose to a writer that only holds RESERVED`,
-        );
-        assert.ok(
-          reads.length > 0,
-          `no read landed inside a held writer out of ${String(CYCLES)} announced holds: the reading does not describe a read beside a held lock`,
-        );
-        const sorted = [...reads].sort((left, right) => left - right);
-        const longest = quantile(sorted, 1);
-        t.diagnostic(
-          `${String(reads.length)} reads inside ${String(CYCLES)} writer holds of ${String(HOLD_MS)}ms: p50 ${quantile(sorted, 0.5).toFixed(1)}ms, p95 ${quantile(sorted, 0.95).toFixed(1)}ms, max ${longest.toFixed(1)}ms, budget ${String(budget)}ms`,
-        );
-        // A read that has to wait out even one hold is a read queued behind a writer's lock, and what
-        // bounds it then is the write budget rather than anything its own work justifies. Asserted
-        // before coverage so a blocked read reports the wait rather than a short sample.
-        assert.ok(
-          longest < HOLD_MS,
-          `the slowest of ${String(reads.length)} reads inside writer holds of ${String(HOLD_MS)}ms took ${longest.toFixed(1)}ms: a read is queuing behind the writer's lock instead of reading past it, so the only clock bounding it is the ${String(budget)}ms write budget`,
-        );
-        assert.equal(
-          reads.length,
-          CYCLES * readerPaths.length,
-          `only ${String(reads.length)} reads landed inside a held writer out of ${String(CYCLES * readerPaths.length)} announced holds: a read that spends the hold waiting cannot be issued in the next window, so the sample stops describing reads beside a held lock`,
-        );
-        finish();
-      } catch (error) {
-        finish(error);
-      }
-    });
+    }
   });
+  try {
+    // Awaited rather than settled from inside the writer's own exit listener: the assertions below then belong to the
+    // case's body, so a failed one is reported as this case's reading instead of arriving as a promise rejection the
+    // `catch (error) { finish(error) }` this replaces had to hand off through the teardown closure.
+    await new Promise<void>((resolveExited) => writer.once("exit", () => resolveExited()));
+    const budget = subject.control.configuration().busyTimeoutMs;
+    assert.deepEqual(
+      failures,
+      [],
+      `reads failed while a writer held the lock (${String(failures.length)} of ${String(reads.length)}): ${failures.slice(0, 3).join(", ")} - a pure read must not lose to a writer that only holds RESERVED`,
+    );
+    assert.ok(
+      reads.length > 0,
+      `no read landed inside a held writer out of ${String(CYCLES)} announced holds: the reading does not describe a read beside a held lock`,
+    );
+    const sorted = [...reads].sort((left, right) => left - right);
+    const longest = quantile(sorted, 1);
+    t.diagnostic(
+      `${String(reads.length)} reads inside ${String(CYCLES)} writer holds of ${String(HOLD_MS)}ms: p50 ${quantile(sorted, 0.5).toFixed(1)}ms, p95 ${quantile(sorted, 0.95).toFixed(1)}ms, max ${longest.toFixed(1)}ms, budget ${String(budget)}ms`,
+    );
+    // A read that has to wait out even one hold is a read queued behind a writer's lock, and what
+    // bounds it then is the write budget rather than anything its own work justifies. Asserted
+    // before coverage so a blocked read reports the wait rather than a short sample.
+    assert.ok(
+      longest < HOLD_MS,
+      `the slowest of ${String(reads.length)} reads inside writer holds of ${String(HOLD_MS)}ms took ${longest.toFixed(1)}ms: a read is queuing behind the writer's lock instead of reading past it, so the only clock bounding it is the ${String(budget)}ms write budget`,
+    );
+    assert.equal(
+      reads.length,
+      CYCLES * readerPaths.length,
+      `only ${String(reads.length)} reads landed inside a held writer out of ${String(CYCLES * readerPaths.length)} announced holds: a read that spends the hold waiting cannot be issued in the next window, so the sample stops describing reads beside a held lock`,
+    );
+  } finally {
+    writer.kill();
+    subject.control.close();
+    removeRoot(subject.root);
+  }
 });
 
 /**
@@ -1574,6 +1572,14 @@ test("the commit curve grows with the store's history and names where it would c
   }
   const fresh = measured[0]!;
   const largest = measured[measured.length - 1]!;
+  // Every sweep size carries a reading, in the order the curve is drawn: a size that produced none would leave the
+  // slope derived below from a gap rather than from the population, and the per-row cost would be the one thing nothing
+  // checked.
+  assert.deepEqual(
+    measured.map((reading) => reading.rows),
+    [...SWEEP_ROWS],
+    "every swept size carries exactly one commit reading",
+  );
   // The sweep has to prove its own readings are worth something: a commit grows with the history it
   // re-validates. Flat numbers would mean it was timing fixture setup rather than the write path,
   // and every conclusion drawn from the curve would be wrong.
@@ -1680,7 +1686,7 @@ test("a legitimate commit at a reachable history clears the store's own budget b
  * real open path against a writer held by a SEPARATE PROCESS: a timer in this thread cannot release
  * anything, because the thread is blocked inside SQLite.
  */
-test("the configured budget is in force before every statement of the open path", () => {
+test("the configured budget is in force before every statement of the open path", async () => {
   const subject = fixtureRoot();
   const holderPath = join(subject.root, "lock-holder.mjs");
   writeFileSync(
@@ -1700,33 +1706,36 @@ test("the configured budget is in force before every statement of the open path"
   const holder = spawn(process.execPath, [holderPath, join(subject.root, DATABASE), String(holdMs)], {
     stdio: ["ignore", "pipe", "inherit"],
   });
-  return new Promise<void>((resolve, reject) => {
-    holder.stdout.once("data", () => {
-      const started = performance.now();
-      let opened = false;
-      let error: unknown;
-      try {
-        const control = openProductionContinuityStore({ runtimeRoot: subject.root });
-        opened = true;
-        control.close();
-      } catch (caught) {
-        error = caught;
-      }
-      const elapsedMs = performance.now() - started;
-      void setTimeout(() => {
-        holder.kill();
-        subject.control.close();
-        removeRoot(subject.root);
-        try {
-          assert.ok(
-            opened,
-            `opening the authority against a writer held by another process failed after ${elapsedMs.toFixed(1)}ms (${String((error as Error | undefined)?.message ?? "")}) although the store configures a ${String(PRODUCTION_CONTINUITY_BUSY_TIMEOUT_MS)}ms budget: the budget is being set after the statements that need it`,
-          );
-          resolve();
-        } catch (failure) {
-          reject(failure);
-        }
-      }, holdMs + 400);
-    });
-  });
+  try {
+    await new Promise<void>((resolveHeld) => holder.stdout.once("data", () => resolveHeld()));
+    const started = performance.now();
+    let opened = false;
+    let refusal = "";
+    try {
+      const control = openProductionContinuityStore({ runtimeRoot: subject.root });
+      opened = true;
+      control.close();
+    } catch (caught) {
+      // The open path's refusal is the reading this case makes: the budget exists to make these statements WAIT for the
+      // holder rather than fail, so the failure family is named inside the catch instead of being carried out as an
+      // `opened=false` flag the assertions below then had to re-describe.
+      assert.match(String((caught as Error).message), /locked|busy/u);
+      refusal = String((caught as Error).message);
+    }
+    const elapsedMs = performance.now() - started;
+    // The holder releases itself after `holdMs`; waiting that window out is what lets a correctly-budgeted open finish,
+    // and the assertions belong to the case's body rather than to the timer callback the promise used to settle from.
+    await new Promise<void>((resolveWindow) =>
+      setTimeout(resolveWindow, Math.max(0, holdMs + 400 - (performance.now() - started))),
+    );
+    assert.deepEqual(
+      { opened, refusal },
+      { opened: true, refusal: "" },
+      `opening the authority against a writer held by another process failed after ${elapsedMs.toFixed(1)}ms although the store configures a ${String(PRODUCTION_CONTINUITY_BUSY_TIMEOUT_MS)}ms budget: the budget is being set after the statements that need it`,
+    );
+  } finally {
+    holder.kill();
+    subject.control.close();
+    removeRoot(subject.root);
+  }
 });

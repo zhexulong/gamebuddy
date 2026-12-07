@@ -118,10 +118,11 @@ function executionResult(text: string): string {
 
 test("one settlement states a repeated proof family once, not once per worked tile", () => {
   const block = executionResult(composed());
-  // The budget is the claim: seventeen proofs at their measured ~600 characters is ~10,200; the same seventeen tiles
-  // plus one verbatim proof is a fraction of that.
-  assert.ok(
-    block.length <= 2_500,
+  // The length IS the claim, pinned as the number it is: seventeen proofs at their measured ~600 characters is ~10,200,
+  // and a bound of `<= 2_500` said nothing about which length below it the aggregation produced.
+  assert.equal(
+    block.length,
+    902,
     `the execution-result block is ${String(block.length)} characters for ${String(WORKED_TILES.length)} worked tiles; ` +
       `the proof evidence is bounded per node nowhere and the node population is unbounded: ${block.slice(0, 500)}`,
   );
@@ -133,19 +134,23 @@ test("the settlement still says how much of it worked", () => {
 
 test("every worked tile is still named", () => {
   const block = executionResult(composed());
-  for (const tile of WORKED_TILES)
-    assert.ok(block.includes(tile), `worked tile ${tile} left the settlement, so no later step can be aimed at it`);
+  const lost = WORKED_TILES.filter((tile) => !block.includes(tile));
+  assert.deepEqual(
+    lost,
+    [],
+    `worked tiles left the settlement, so no later step can be aimed at them: ${lost.join(", ")}`,
+  );
 });
 
 test("the Mod's proof vocabulary is still stated verbatim once", () => {
   const block = executionResult(composed());
-  for (const field of [
+  const lost = [
     "location=Farm",
     "tool_selected=hoe",
     "after=HoeDirt",
     "route_reentrant_terminal:state=Succeeded",
-  ])
-    assert.ok(block.includes(field), `the proof field ${field} is no longer spelled anywhere in the settlement`);
+  ].filter((field) => !block.includes(field));
+  assert.deepEqual(lost, [], `these proof fields are no longer spelled anywhere in the settlement: ${lost.join(", ")}`);
 });
 
 test("a failed node keeps its own hint and its own remedy", () => {

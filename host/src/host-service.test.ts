@@ -1384,13 +1384,18 @@ test("a turn refuses an over-budget byte stream and a terminal turn refuses late
     try {
       await presenter({ sourceEventId: "source_budget", text: chunk });
       accepted += 1;
-    } catch {
+    } catch (error) {
+      // The budget's own refusal, named exactly: a bare `catch` here counted a TypeError or a lineage mismatch as the
+      // budget doing its job, and the `<=` below passes trivially when the loop stops on either.
+      assert.equal((error as Error).message, "player_turn_presentation_budget_exceeded");
       rejected = true;
       break;
     }
   }
   assert.equal(rejected, true);
-  assert.ok(accepted * chunk.length <= MAX_NATIVE_PRESENTATION_TURN_BYTES);
+  // Sixteen 1 KiB pieces fill the 16 384-byte budget exactly and the seventeenth is the one refused, so the ceiling is
+  // read as the exact count it allows rather than as an inequality a zero-length budget would also satisfy.
+  assert.equal(accepted, MAX_NATIVE_PRESENTATION_TURN_BYTES / chunk.length);
   assert.equal(presentations, accepted);
 
   // A turn that never spoke is legitimate and must not fail its close.

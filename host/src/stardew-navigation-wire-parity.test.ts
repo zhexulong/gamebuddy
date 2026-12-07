@@ -61,56 +61,48 @@ function runSerializer(outputPath: string): Promise<void> {
   });
 }
 
-test("real C# navigation serializer output passes the strict Host wire contract", { timeout: 150_000 }, async () => {
+test("real C# navigation serializer output passes the strict Host wire contract", { timeout: 150_000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), "gamebuddy-navigation-wire-"));
   const outputPath = join(root, "navigation-read-result.json");
-  let testError: unknown;
-  try {
-    await assert.rejects(stat(outputPath), { code: "ENOENT" });
-    const startedAt = Date.now();
-    await runSerializer(outputPath);
-    const file = await readFile(outputPath);
-    assert.ok(file.byteLength > 0 && file.byteLength <= 64 * 1024);
-    const json = file.toString("utf8");
-    const parsed = parseStrictBridgeJson(json);
-    assert.equal(validateBridgeMessage(parsed, scope, Date.now()), null);
-    const message = parsed as BridgeMessage;
-    assert.equal(message.type, "navigation_read_result");
-    assert.ok(message.timestampMs >= startedAt - 5_000);
-    assert.ok(message.timestampMs <= Date.now() + 5_000);
-    assert.equal(message.type, "navigation_read_result");
-    assert.deepEqual(Object.keys(message.payload).sort(), [
-      "candidates",
-      "destination",
-      "entries",
-      "nextCursor",
-      "reason",
-      "status",
-      "unlockState",
-    ]);
-    assert.deepEqual(message.payload, {
-      status: "resolved",
-      reason: "exact_current_locale",
-      entries: null,
-      nextCursor: null,
-      candidates: null,
-      destination: { kind: "label", label: "Farm", ref: null },
-      unlockState: "unknown",
-    });
-    for (const forbidden of ["score", "query", "execution", "receipt", "evidence"])
-      assert.equal(forbidden in message.payload, false);
-  } catch (error) {
-    testError = error;
-  }
-
-  try {
+  // Registered before the body, so the removal runs whether or not the body throws, and it asserts the removal rather
+  // than swallowing it. The `testError` bookkeeping this replaces existed to imitate exactly that; `node:test` reports a
+  // failing hook beside the body's own failure instead of replacing it, which is what the AggregateError was reaching
+  // for - and the removal is now checked on the path where the body failed, not only where it passed.
+  t.after(async () => {
     await rm(root, { recursive: true, force: false, maxRetries: 3, retryDelay: 100 });
-    await assert.rejects(stat(root), { code: "ENOENT" });
-  } catch (cleanupError) {
-    throw new AggregateError(
-      testError === undefined ? [cleanupError] : [testError, cleanupError],
-      "navigation wire parity cleanup failed",
-    );
-  }
-  if (testError !== undefined) throw testError;
+    await assert.rejects(stat(root), { code: "ENOENT" }, `temp_root_survived_cleanup: ${root}`);
+  });
+  await assert.rejects(stat(outputPath), { code: "ENOENT" });
+  const startedAt = Date.now();
+  await runSerializer(outputPath);
+  const file = await readFile(outputPath);
+  assert.ok(file.byteLength > 0 && file.byteLength <= 64 * 1024);
+  const json = file.toString("utf8");
+  const parsed = parseStrictBridgeJson(json);
+  assert.equal(validateBridgeMessage(parsed, scope, Date.now()), null);
+  const message = parsed as BridgeMessage;
+  assert.equal(message.type, "navigation_read_result");
+  assert.ok(message.timestampMs >= startedAt - 5_000);
+  assert.ok(message.timestampMs <= Date.now() + 5_000);
+  assert.equal(message.type, "navigation_read_result");
+  assert.deepEqual(Object.keys(message.payload).sort(), [
+    "candidates",
+    "destination",
+    "entries",
+    "nextCursor",
+    "reason",
+    "status",
+    "unlockState",
+  ]);
+  assert.deepEqual(message.payload, {
+    status: "resolved",
+    reason: "exact_current_locale",
+    entries: null,
+    nextCursor: null,
+    candidates: null,
+    destination: { kind: "label", label: "Farm", ref: null },
+    unlockState: "unknown",
+  });
+  for (const forbidden of ["score", "query", "execution", "receipt", "evidence"])
+    assert.equal(forbidden in message.payload, false);
 });

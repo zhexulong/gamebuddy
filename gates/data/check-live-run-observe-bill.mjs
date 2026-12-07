@@ -572,9 +572,11 @@ export function auditObserveBill({ root, traceDirectory = null }) {
     files.length === 0
       ? Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NO_SESSION_FILE}: nothing asked, nothing planned` })
       : observePerPlan({ observe, plan });
+  const bill = askerBill(traced.files);
   const halves = [
     ["observe_cost", cost],
     ["observe_per_plan", ratio],
+    ["asker_bill", bill],
     [
       "rebuilds_per_look",
       rebuildsPerLook({
@@ -588,14 +590,19 @@ export function auditObserveBill({ root, traceDirectory = null }) {
   ];
   const failed = halves.filter(([, half]) => half.verdict === "failed");
   const unreadable = halves.filter(([, half]) => half.verdict === "unreadable");
-  const unmeasured = halves.filter(([, half]) => half.verdict === "not_measured");
+  // THE BILL DOES NOT VETO THE READINGS IT CANNOT SEE. A trace written before the frame named its payer and its answer still
+  // supports the three readings it always had, and collapsing those to `not_measured` would throw away real numbers to
+  // punish a missing label. Its own verdict stays `not_measured` on the line, and its reason is printed beside the others.
+  const unmeasured = halves.filter(([name, half]) => half.verdict === "not_measured" && name !== "asker_bill");
+  const billUnmeasured = halves.find(([name, half]) => name === "asker_bill" && half.verdict === "not_measured");
   const verdict =
     failed.length > 0 ? "failed" : unreadable.length > 0 ? "unreadable" : unmeasured.length > 0 ? "not_measured" : "passed";
   return Object.freeze({
     verdict,
     cost,
     ratio,
-    rebuilds: halves[2][1],
+    rebuilds: halves[3][1],
+    bill,
     observeCalls: observe,
     plans: plan,
     alternatives: Object.freeze(
@@ -609,7 +616,9 @@ export function auditObserveBill({ root, traceDirectory = null }) {
       [...failed, ...unreadable, ...unmeasured].map(([name, half]) => `${name}:${half.reason}`).join(" · ") ||
       // `cost.reason` is the one sentence that carries what was carved out of the frame ceiling, so an all-pass run still
       // says which dispatch the ceiling did not grade.
-      `${cost.reason}, and ${ratio.reason}`,
+      `${cost.reason}, and ${ratio.reason}${
+        billUnmeasured === undefined ? "" : ` · asker_bill:${billUnmeasured[1].reason}`
+      }`,
   });
 }
 
@@ -637,7 +646,10 @@ export function readingLine(reading) {
     ` · rebuilds-per-look ${
       reading.rebuilds.ratio === null ? reading.rebuilds.reason.split(":")[0] : reading.rebuilds.ratio.toFixed(1)
     }` +
-    carved
+    carved +
+    // The payer bill closes the line: every reading before it keeps the shape it always had, and a reader who wants to know
+    // who bought the game thread finds it last, beside the count it was paid from.
+    askerClause(reading.bill ?? {})
   );
 }
 
@@ -652,6 +664,137 @@ export function refusedClause(refused, shown = 3) {
   const named = refused.slice(0, shown).map((trace) => `${trace.name} (${trace.why})`);
   const rest = refused.length > shown ? `, and ${String(refused.length - shown)} more` : "";
   return ` · refused ${String(refused.length)} trace(s): ${named.join(", ")}${rest}`;
+}
+
+/** The askers that poll the world by design - each of them has to ask for a body sync, never for the census. */
+export const POLLING_ASKERS = Object.freeze(["pump_aged", "pump_opening", "catalog_chase"]);
+
+/** How much of one asker's traffic may be a body ask that fell back to the census before that is the finding. */
+export const FALLBACK_SHARE_CEILING = 0.5;
+
+export const ASKER_NOT_LABELLED = "observe_asks_do_not_name_their_payer";
+export const SERVED_NOT_LABELLED = "observe_asks_do_not_name_what_was_served";
+export const POLLING_ASKER_WANTED_THE_CENSUS = "polling_asker_asked_for_the_census";
+export const BODY_ASK_BECAME_A_CENSUS = "body_ask_became_a_census";
+
+const ASK_GROUP_KEY = (asker, requested, served) => `${asker}|${requested}|${served}`;
+
+/**
+ * WHO PAID, WHAT THEY ASKED FOR, AND WHAT THEY GOT - the bill grouped by the three facts a run can now name.
+ *
+ * <p>
+ * MEASURED 2026-12-08: before the frame carried `asker`/`served`, a reader with 17 of 17 censuses over one frame could not
+ * say whether a caller wanted the world or the reuse gate refused the body sync. Those are different defects with the same
+ * number, and one of them is a caller's bug while the other is a gate's.
+ * </p>
+ *
+ * <p>
+ * An ask that names neither is not judged: a trace written before the labels existed still supports its own reading, and
+ * calling that a pass would be the lie. The line says which of the two it graded.
+ * </p>
+ */
+export function askerBill(traces) {
+  const groups = new Map();
+  let labelled = 0;
+  let servedLabelled = 0;
+  let asks = 0;
+  const findings = [];
+  for (const trace of traces) {
+    let parsed;
+    try {
+      parsed = JSON.parse(readFileSync(trace.file, "utf8"));
+    } catch (error) {
+      return { unreadable: `${trace.name}:${error instanceof Error ? error.message : String(error)}` };
+    }
+    const events = Array.isArray(parsed?.traceEvents) ? parsed.traceEvents : [];
+    for (const event of events) {
+      if (event?.ph !== "X" || typeof event.dur !== "number" || dispatchFamily(event) !== OBSERVE_DISPATCH) continue;
+      asks += 1;
+      const asker = typeof event.args?.asker === "string" ? event.args.asker : null;
+      const requested = typeof event.args?.requested === "string" ? event.args.requested : null;
+      const served = typeof event.args?.served === "string" ? event.args.served : null;
+      if (asker !== null) labelled += 1;
+      if (served !== null) servedLabelled += 1;
+      if (asker === null && served === null) continue;
+      const key = ASK_GROUP_KEY(asker ?? "unlabelled", requested ?? "unlabelled", served ?? "unlabelled");
+      const group = groups.get(key) ?? {
+        asker: asker ?? "unlabelled",
+        requested: requested ?? "unlabelled",
+        served: served ?? "unlabelled",
+        count: 0,
+        totalMs: 0,
+        maxMs: 0,
+        fallbackReasons: new Map(),
+      };
+      group.count += 1;
+      group.totalMs += event.dur / 1000;
+      group.maxMs = Math.max(group.maxMs, event.dur / 1000);
+      const reason = event.args?.fallback_reason;
+      if (typeof reason === "string") group.fallbackReasons.set(reason, (group.fallbackReasons.get(reason) ?? 0) + 1);
+      groups.set(key, group);
+    }
+  }
+  if (servedLabelled === 0 && labelled === 0) {
+    return Object.freeze({
+      verdict: asks === 0 ? "not_measured" : "not_measured",
+      groups: Object.freeze([]),
+      labelled,
+      servedLabelled,
+      asks,
+      findings: Object.freeze([]),
+      reason: asks === 0 ? "no_observe_call_to_bill" : `${ASKER_NOT_LABELLED}: ${String(asks)} ask(s), none named a payer`,
+    });
+  }
+  const frozen = [...groups.values()].map((group) =>
+    Object.freeze({
+      asker: group.asker,
+      requested: group.requested,
+      served: group.served,
+      count: group.count,
+      totalMs: group.totalMs,
+      maxMs: group.maxMs,
+      fallbackReasons: Object.freeze([...group.fallbackReasons.entries()].map(([reason, count]) => Object.freeze({ reason, count }))),
+    }),
+  );
+  // A POLLING ASKER THAT ASKED FOR THE CENSUS IS THE DEFECT ITSELF, named by asker and by count.
+  for (const group of frozen) {
+    if (POLLING_ASKERS.includes(group.asker) && group.requested === "full") {
+      findings.push(`${POLLING_ASKER_WANTED_THE_CENSUS}:${group.asker}:${String(group.count)}x`);
+    }
+  }
+  // A BODY ASK THAT BECAME A CENSUS IS A GATE'S BUG, and the clause says which clause refused it.
+  for (const group of frozen) {
+    if (group.requested !== "body" || group.served !== "full_fallback") continue;
+    const bodyAsks = frozen
+      .filter((other) => other.asker === group.asker && other.requested === "body")
+      .reduce((sum, other) => sum + other.count, 0);
+    if (bodyAsks === 0 || group.count / bodyAsks <= FALLBACK_SHARE_CEILING) continue;
+    const reason = group.fallbackReasons.map((entry) => `${entry.reason}:${String(entry.count)}x`).join("+") || "no_reason_published";
+    findings.push(`${BODY_ASK_BECAME_A_CENSUS}:${group.asker}:${reason}`);
+  }
+  return Object.freeze({
+    verdict: findings.length > 0 ? "failed" : "passed",
+    groups: Object.freeze(frozen),
+    labelled,
+    servedLabelled,
+    asks,
+    findings: Object.freeze(findings),
+    reason:
+      findings.join(" · ") ||
+      servedLabelled === 0
+        ? findings.join(" · ") || `${SERVED_NOT_LABELLED}: ${String(asks)} ask(s), ${String(labelled)} named a payer and none named an answer`
+        : `every ask named its payer and its answer`,
+  });
+}
+
+/** The bill as one clause per payer, highest cost first, so the line answers "who bought the game thread". */
+export function askerClause(bill, shown = 4) {
+  if (bill.groups === undefined || bill.groups.length === 0) return " · asker bill not_measured";
+  const ranked = [...bill.groups].sort((left, right) => right.totalMs - left.totalMs).slice(0, shown);
+  const parts = ranked.map(
+    (group) => `${group.asker}/${group.requested}->${group.served} ${String(group.count)}x ${Math.round(group.totalMs)}ms`,
+  );
+  return ` · asker bill ${parts.join(" · ")}`;
 }
 
 /** A finished run's bill as the lines a reader gets, so what a test asserts is what a reader is handed. */
@@ -784,7 +927,9 @@ if (process.argv[1]?.endsWith("check-live-run-observe-bill.mjs")) {
           empty.cost.verdict === "not_measured" &&
           empty.ratio.verdict === "not_measured" &&
           empty.rebuilds.verdict === "not_measured" &&
-          readingLine(empty).endsWith("rebuilds-per-look no_mod_trace_this_run_named"),
+          empty.bill.verdict === "not_measured" &&
+          // The bill closes the line and the rebuild ratio is still pinned as the last number: both facts are pinned.
+          readingLine(empty).endsWith("rebuilds-per-look no_mod_trace_this_run_named · asker bill not_measured"),
       ],
       ["frames are the game's own frame, not a second budget", framesOf(16.7) === 1 && framesOf(33.4) === 2],
     ];

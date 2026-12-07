@@ -118,6 +118,9 @@ test("a second fork at the same row with the same key does not create a second C
         ...retry,
       });
     } catch (error) {
+      // The classifier below keys on the class of this exact value, so the refusal it received is named here as well: a
+      // non-Error thrown from the store would classify as `undefined` and the case would be reading a value it never got.
+      assert.equal((error as Error).message, "chat_thread_already_exists");
       refused = error;
     }
     assert.equal(classifyInitialChatExactContentFailure(refused), "already_exists");

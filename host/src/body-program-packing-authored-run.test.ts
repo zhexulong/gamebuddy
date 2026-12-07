@@ -238,11 +238,16 @@ test("every edge a packed program carries names a node that is in it, and each n
   const nodes = nodesOf(compile(`${tillPatch(0)}${plantOn(60, 20)}${plantOn(61, 19)}`, GOLD_HOE));
   const ids = new Set(nodes.map((node) => node.nodeId));
   for (const node of nodes) {
-    for (const edge of [...node.dependsOn, ...(node.orderedAfter ?? [])])
-      assert.ok(
-        ids.has(edge),
-        `${node.nodeId} edges to ${edge}, which is not in the program: a packed-away node's id refers to work no node does`,
-      );
+    // The edges as a set difference rather than a membership question per edge: the failure names every id that refers to
+    // work no node does, instead of the first one that does.
+    assert.deepEqual(
+      {
+        node: node.nodeId,
+        dangling: [...node.dependsOn, ...(node.orderedAfter ?? [])].filter((edge) => !ids.has(edge)),
+      },
+      { node: node.nodeId, dangling: [] },
+      `${node.nodeId} edges outside the program: a packed-away node's id refers to work no node does`,
+    );
     // The Mod's own claim rule (`BodyProgramGraphRules.UnorderedClaimPairs`): every published action claims the one
     // body, so two steps ordered by neither are refused with `resource_conflict`. The packed program must not be the
     // first program this compiler produces that the other side refuses.
@@ -250,8 +255,9 @@ test("every edge a packed program carries names a node that is in it, and each n
     if (position > 0) {
       const previous = nodes[position - 1]!.nodeId;
       const union = new Set([...node.dependsOn, ...(node.orderedAfter ?? [])]);
-      assert.ok(
-        union.has(previous),
+      assert.deepEqual(
+        { node: node.nodeId, orderedAfterPrevious: union.has(previous) },
+        { node: node.nodeId, orderedAfterPrevious: true },
         `${node.nodeId} must be ordered after ${previous}, or the Mod refuses the program as a resource conflict`,
       );
     }

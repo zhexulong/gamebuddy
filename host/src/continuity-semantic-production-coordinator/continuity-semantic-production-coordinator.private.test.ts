@@ -155,7 +155,7 @@ function slotReleaseProof(holderHandle: string): ProductionGameSessionWorldBindi
   });
 }
 
-test("v38 coordinator Chat request boundary reaches the actual store with an exact writable vector copy", () => {
+test("v38 coordinator Chat request boundary reaches the actual store with an exact writable vector copy", (t) => {
   const root = canonicalTestRootSync("semantic-chat-runtime-store-boundary-");
   const bootstrap: ProductionBootstrapInput = {
     principal,
@@ -164,103 +164,109 @@ test("v38 coordinator Chat request boundary reaches the actual store with an exa
     authorityRootIdentity: "a".repeat(64),
   };
   let control: ReturnType<typeof openProductionContinuityStore> | undefined;
-  try {
-    control = openProductionContinuityStore({ runtimeRoot: root });
-    const metadata = control.bootstrapFresh(bootstrap);
-    const store = control.bindBootstrapContext({ bootstrap, metadata });
-    const claim = store.claim({
-      holderBindingDigest: "b".repeat(64),
-      operationId: "claim_01",
-      expected: { partitionRevision: 1, fenceEpoch: 1, selectionRevision: 0 },
-    });
-    const registered = store.register({
-      holderBindingDigest: "b".repeat(64),
-      operationId: "register_01",
-      expected: claim.vector,
-    });
-    const receipt: TavernExactContentReceipt = {
-      chatThreadId: registered.chatThreadId!,
-      chatSurfaceSessionId: registered.chatSurfaceSessionId!,
-      continuityId: principal.continuityId,
-      companionId: principal.companionId,
-      digest: "c".repeat(64),
-    };
-    const verified = store.verify(
-      {
-        holderBindingDigest: "b".repeat(64),
-        operationId: "verify_01",
-        expected: registered.vector,
-      },
-      receipt,
-    );
-    const selected = store.select({
-      holderBindingDigest: "b".repeat(64),
-      operationId: "select_01",
-      expected: verified.vector,
-    });
-    const catalog = store.readChatCatalog();
-    assert.equal(Object.isFrozen(catalog), true);
-    assert.equal(Object.isFrozen(catalog.vector), true);
-    assert.throws(() => {
-      (catalog.vector as { partitionRevision: number }).partitionRevision = 999;
-    }, TypeError);
-    const owner: ProductionChatRuntimeOwner = {
-      ownerToken: "owner-token",
-      runtimeInstanceId: "runtime-01",
-      ownerPid: process.pid,
-      ownerProcessStartIdentity: "process-start-01",
-    };
-    // This is the production coordinator's request shape: freeze only the
-    // outer request while copying the exact catalog vector as writable data.
-    const request: ProductionChatRuntimeRequest = Object.freeze({
-      principal,
-      operationId: "chat-runtime-01",
-      requestId: "chat-request-01",
-      chatThreadId: selected.chatThreadId!,
-      chatSurfaceSessionId: selected.chatSurfaceSessionId!,
-      runtimeBindingDigest: "d".repeat(64),
-      owner: Object.freeze({ ...owner }),
-      deadlineAtMs: Date.now() + 30_000,
-      expected: { ...catalog.vector },
-    });
-    assert.equal(Object.isFrozen(request), true);
-    assert.equal(Object.isFrozen(request.expected), false);
-    const prepared = store.prepareChatRuntime(request);
-    assert.equal(prepared.outcome, "effect_owned");
-    if (!prepared.permit) throw new Error("missing_chat_runtime_permit");
-    assert.deepEqual(prepared.permit.expected, catalog.vector);
-
-    const forgedVectors: unknown[] = [
-      Object.defineProperties(
-        {},
-        {
-          partitionRevision: { enumerable: true, get: () => catalog.vector.partitionRevision },
-          fenceEpoch: { enumerable: true, value: catalog.vector.fenceEpoch, writable: true },
-          selectionRevision: { enumerable: true, value: catalog.vector.selectionRevision, writable: true },
-        },
-      ),
-      { ...catalog.vector, unexpected: true },
-      { ...catalog.vector, partitionRevision: 1.5 },
-      Object.assign(Object.create({ partitionRevision: catalog.vector.partitionRevision }), {
-        fenceEpoch: catalog.vector.fenceEpoch,
-        selectionRevision: catalog.vector.selectionRevision,
-      }),
-      Object.assign({ ...catalog.vector }, { [Symbol("unexpected")]: true }),
-    ];
-    for (const expected of forgedVectors) {
-      const forged = Object.freeze({ ...request, operationId: `forged-${forgedVectors.indexOf(expected)}`, expected });
-      assert.throws(
-        () => store.prepareChatRuntime(forged as ProductionChatRuntimeRequest),
-        /invalid_chat_runtime_operation/,
-      );
-    }
-  } finally {
-    try {
-      control?.close();
-    } catch {
-      /* preserve test assertion */
+  // Registered before the store is opened, so the root is removed even when the open itself throws, and the close is not
+  // swallowed: `try { close() } catch {}` reported a store whose close did nothing as a pass, leaving a SQLite authority
+  // on disk for the next case to open over. The store's own refusal is the reading that it really is closed, and
+  // `node:test` reports this hook's failure beside the body's instead of replacing it.
+  t.after(() => {
+    const opened = control;
+    if (opened !== undefined) {
+      opened.close();
+      // The control's own refusal is the reading that the close happened. `close()` is idempotent, so a member probe is
+      // the only answer that tells "closed" from "never closed" - the two the `catch {}` this replaces reported
+      // identically.
+      assert.throws(() => opened.configuration(), /production_continuity_store_closed/);
     }
     cleanup(root);
+  });
+  control = openProductionContinuityStore({ runtimeRoot: root });
+  const metadata = control.bootstrapFresh(bootstrap);
+  const store = control.bindBootstrapContext({ bootstrap, metadata });
+  const claim = store.claim({
+    holderBindingDigest: "b".repeat(64),
+    operationId: "claim_01",
+    expected: { partitionRevision: 1, fenceEpoch: 1, selectionRevision: 0 },
+  });
+  const registered = store.register({
+    holderBindingDigest: "b".repeat(64),
+    operationId: "register_01",
+    expected: claim.vector,
+  });
+  const receipt: TavernExactContentReceipt = {
+    chatThreadId: registered.chatThreadId!,
+    chatSurfaceSessionId: registered.chatSurfaceSessionId!,
+    continuityId: principal.continuityId,
+    companionId: principal.companionId,
+    digest: "c".repeat(64),
+  };
+  const verified = store.verify(
+    {
+      holderBindingDigest: "b".repeat(64),
+      operationId: "verify_01",
+      expected: registered.vector,
+    },
+    receipt,
+  );
+  const selected = store.select({
+    holderBindingDigest: "b".repeat(64),
+    operationId: "select_01",
+    expected: verified.vector,
+  });
+  const catalog = store.readChatCatalog();
+  assert.equal(Object.isFrozen(catalog), true);
+  assert.equal(Object.isFrozen(catalog.vector), true);
+  assert.throws(() => {
+    (catalog.vector as { partitionRevision: number }).partitionRevision = 999;
+  }, TypeError);
+  const owner: ProductionChatRuntimeOwner = {
+    ownerToken: "owner-token",
+    runtimeInstanceId: "runtime-01",
+    ownerPid: process.pid,
+    ownerProcessStartIdentity: "process-start-01",
+  };
+  // This is the production coordinator's request shape: freeze only the
+  // outer request while copying the exact catalog vector as writable data.
+  const request: ProductionChatRuntimeRequest = Object.freeze({
+    principal,
+    operationId: "chat-runtime-01",
+    requestId: "chat-request-01",
+    chatThreadId: selected.chatThreadId!,
+    chatSurfaceSessionId: selected.chatSurfaceSessionId!,
+    runtimeBindingDigest: "d".repeat(64),
+    owner: Object.freeze({ ...owner }),
+    deadlineAtMs: Date.now() + 30_000,
+    expected: { ...catalog.vector },
+  });
+  assert.equal(Object.isFrozen(request), true);
+  assert.equal(Object.isFrozen(request.expected), false);
+  const prepared = store.prepareChatRuntime(request);
+  assert.equal(prepared.outcome, "effect_owned");
+  if (!prepared.permit) throw new Error("missing_chat_runtime_permit");
+  assert.deepEqual(prepared.permit.expected, catalog.vector);
+
+  const forgedVectors: unknown[] = [
+    Object.defineProperties(
+      {},
+      {
+        partitionRevision: { enumerable: true, get: () => catalog.vector.partitionRevision },
+        fenceEpoch: { enumerable: true, value: catalog.vector.fenceEpoch, writable: true },
+        selectionRevision: { enumerable: true, value: catalog.vector.selectionRevision, writable: true },
+      },
+    ),
+    { ...catalog.vector, unexpected: true },
+    { ...catalog.vector, partitionRevision: 1.5 },
+    Object.assign(Object.create({ partitionRevision: catalog.vector.partitionRevision }), {
+      fenceEpoch: catalog.vector.fenceEpoch,
+      selectionRevision: catalog.vector.selectionRevision,
+    }),
+    Object.assign({ ...catalog.vector }, { [Symbol("unexpected")]: true }),
+  ];
+  for (const expected of forgedVectors) {
+    const forged = Object.freeze({ ...request, operationId: `forged-${forgedVectors.indexOf(expected)}`, expected });
+    assert.throws(
+      () => store.prepareChatRuntime(forged as ProductionChatRuntimeRequest),
+      /invalid_chat_runtime_operation/,
+    );
   }
 });
 
@@ -1231,10 +1237,23 @@ test("provisioning wrapper exposes the world-slot read and release and reaches t
       /production_store_already_closed/,
     );
   } finally {
-    try {
-      provision?.close();
-    } catch {
-      /* the lifecycle assertions above already closed it */
+    // Idempotent by the store's own lifecycle: the case above closes it on the happy path, so a second close must answer
+    // with the store's closed code, and the probe after it is the reading the `catch {}` this replaces could not make -
+    // "already closed" and "never closed" were the same pass. A close that fails any other way is a leaked authority.
+    const opened = provision;
+    if (opened !== undefined) {
+      try {
+        opened.close();
+      } catch (error) {
+        assert.match(String((error as Error).message), /production_store_already_closed/);
+      }
+      assert.throws(
+        () =>
+          opened.store.readGameSessionWorldBindingSlotHolder(
+            Object.freeze({ integrationId: "stardew", bindingRef: "opaque_world_ref" }),
+          ),
+        /production_store_already_closed/,
+      );
     }
     cleanup(root);
   }

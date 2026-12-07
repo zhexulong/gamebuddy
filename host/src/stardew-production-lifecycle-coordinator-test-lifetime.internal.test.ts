@@ -293,6 +293,9 @@ test("a_fixture_whose_bootstrap_is_refused_leaves_no_listening_server", async ()
       await createFixture({});
     });
   } catch (error) {
+    // The refusal's identity, read where it is thrown: `thrown !== undefined` below cannot tell the coordinator's own
+    // refused bootstrap from a TypeError in the fixture builder, and both leave the same server count.
+    assert.ok(error instanceof Error, `a refused bootstrap must fail with an Error, got ${String(error)}`);
     thrown = error;
   } finally {
     globalThis.fetch = realFetch;

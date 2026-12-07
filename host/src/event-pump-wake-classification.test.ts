@@ -72,18 +72,12 @@ function spelledKinds(): Map<string, string> {
 const OUTCOME_WORDS = ["settled", "terminal", "succeeded", "failed", "rejected", "cancelled", "invalidated", "ended"];
 
 test("a held fact names the fact that will wake the model for it", () => {
-  for (const [kind, reason] of Object.entries(HELD_SEMANTIC_PROGRESS_KINDS)) {
-    assert.ok(
-      reason.trim().length > 20,
-      `held semantic kind "${kind}" must state which later fact wakes the model, got: "${reason}"`,
-    );
-  }
-  for (const [state, reason] of Object.entries(HELD_RECEIPT_PROGRESS_STATES)) {
-    assert.ok(
-      reason.trim().length > 20,
-      `held receipt state "${state}" must state which later fact wakes the model, got: "${reason}"`,
-    );
-  }
+  // Every entry that does NOT state a waking fact, in one reading: the per-entry `ok` this replaces stopped at the first
+  // short one and said nothing about the rest.
+  const unstated = [...Object.entries(HELD_SEMANTIC_PROGRESS_KINDS), ...Object.entries(HELD_RECEIPT_PROGRESS_STATES)]
+    .filter(([, reason]) => reason.trim().length <= 20)
+    .map(([held, reason]) => `${held}: "${reason}"`);
+  assert.deepEqual(unstated, [], "a held kind must state which later fact wakes the model for it");
 });
 
 test("an outcome is never held, because the model is never told it happened", () => {
@@ -101,8 +95,9 @@ test("the held tables are reported beside every kind the scan can read", () => {
   const kinds = spelledKinds();
   const population = [...kinds.keys()].sort();
   const held = [...Object.keys(HELD_SEMANTIC_PROGRESS_KINDS), ...Object.keys(HELD_RECEIPT_PROGRESS_STATES)];
-  assert.ok(
+  assert.equal(
     population.length > 0,
+    true,
     "the scan recognised no semantic kind at all, so this reading is blocked rather than green",
   );
   console.log(

@@ -262,6 +262,10 @@ test("the intact first Farmhand activation classification is bound to the compos
     try {
       await fixture.testCore.prepareFreshFarmhandAiClientActivation(fixture.owner);
     } catch (error) {
+      // The published identity token, read where the refusal is thrown: the `instanceof` below is this test's
+      // "it refused at all" claim, and the classifiers under it key on the class while a reader keys on the name, so
+      // both spellings of the one fact are named here rather than only the class.
+      assert.equal((error as Error).name, "FarmhandBridgeConnectionNotAvailableError");
       refusal = error;
     }
     assert.ok(

@@ -56,7 +56,15 @@ test("a store without folded history has nothing to reflect on", async () => {
   mkdirSync(storeDir, { recursive: true });
   writeFileSync(join(storeDir, "context.db"), "");
   const outcome = await reflectCompanionSessionOnce({ runtimeCwd: root, timeoutMs: 5_000 });
-  assert.ok(outcome === "not_applicable" || outcome === "failed", `unexpected outcome: ${outcome}`);
+  // The two shapes an unusable store can answer with, and nothing else: `completed` would mean the vendored package
+  // invented an identity out of a file with no `session_meta` row, and `preempted` would mean it began work it had no
+  // identity for. The empty file is invalid SQLite on some builds and schema-only on others, which is why both ends of
+  // this set are reachable - but the reading is the set, not a truthiness test over it.
+  assert.equal(
+    ["not_applicable", "failed"].includes(outcome),
+    true,
+    `unexpected outcome from a store with no folded history: ${String(outcome)}`,
+  );
 });
 
 test("the environment it borrowed is restored, including when unset", async () => {

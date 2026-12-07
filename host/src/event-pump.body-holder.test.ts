@@ -228,7 +228,9 @@ test("a_held_body_is_named_by_the_fact_that_holds_it: every source the pump can 
 test("a_held_body_is_named_by_the_fact_that_holds_it: the holder is the word her own body line prints", () => {
   const held = { actionable: false, actorDispositionKind: "modal", actorDispositionDetail: "DialogueBox" };
   const holder = pumpHolding([readingAt(0, held)]).bodyHeldBy?.holder;
-  assert.ok(holder !== undefined && holder.length > 0, "a disposition with a detail names the holder");
+  // The holder is the wire's own detail word, not just "some non-empty string": the prompt line below is only evidence
+  // that the two agree on a name if the name itself is the one the disposition published.
+  assert.equal(holder, "modal/DialogueBox");
   const line = formatBodyState(held, true);
   assert.ok(
     line.includes(holder),
@@ -269,11 +271,7 @@ test("a_held_body_is_named_by_the_fact_that_holds_it: the wait names the holder 
     TURN_WITHOUT_ACTION_REASON.bodyHeld,
     "the turn must have measured the body, or the holder below is about a different condition",
   );
-  assert.equal(
-    pump.closedWithNothing.waitingFor,
-    CLOSED_WITH_NOTHING_WAIT_FOR.freeBody,
-    "the wait is the body",
-  );
+  assert.equal(pump.closedWithNothing.waitingFor, CLOSED_WITH_NOTHING_WAIT_FOR.freeBody, "the wait is the body");
   assert.deepEqual(
     pump.closedWithNothing.heldBy,
     { source: "disposition", holder: "modal/DialogueBox" },
@@ -305,10 +303,7 @@ test("a_held_body_is_named_by_the_fact_that_holds_it: only the body's wait carri
 
   // A BODY THAT IS HELD THROUGHOUT: if the holder field were computed rather than captured per wait, every one of the
   // turns below would carry it, whatever condition it measured.
-  pump.enqueueFact(
-    readingAt(0, { actionable: false, actorDispositionKind: "modal" }),
-    FACT_PRODUCER.adapterIngress,
-  );
+  pump.enqueueFact(readingAt(0, { actionable: false, actorDispositionKind: "modal" }), FACT_PRODUCER.adapterIngress);
   // Turn one closes `no_reading`-free: the reading came WITH the turn, so the condition is the body.
   pump.enqueueFact(milestoneFact(700, NOW_MS + 10_000), FACT_PRODUCER.adapterIngress);
   await pump.flush(sink);

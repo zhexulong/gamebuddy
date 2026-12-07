@@ -61,13 +61,14 @@ const DIGEST_CALL = /\bcreate(?:Hmac|Hash|Cipheriv|Sign)\(/u;
 const DECLARED_LIFETIMES: Readonly<
   Record<string, Readonly<{ names: readonly string[]; names_: string; staleRefusal: string }>>
 > = Object.freeze({
-  "src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts": Object.freeze({
-    names: Object.freeze(["chatHandle"]),
-    names_:
-      "a mounted Chat lease - `MountedChatBrowserProjection` is declared `per-mounted-lease reference; never a durable Chat identifier`, so the handle must not outlive the mount it names",
-    staleRefusal:
-      "a handle from a previous mount resolves against no current lease (`isCurrentMountedChatRuntimeLease`), the mount is re-admitted and the surface re-reads its projection",
-  }),
+  "src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts":
+    Object.freeze({
+      names: Object.freeze(["chatHandle"]),
+      names_:
+        "a mounted Chat lease - `MountedChatBrowserProjection` is declared `per-mounted-lease reference; never a durable Chat identifier`, so the handle must not outlive the mount it names",
+      staleRefusal:
+        "a handle from a previous mount resolves against no current lease (`isCurrentMountedChatRuntimeLease`), the mount is re-admitted and the surface re-reads its projection",
+    }),
 });
 
 /** How a command names the produced value it expects: `projectionRevision` -> `expectedProjectionRevision`. */
@@ -105,8 +106,7 @@ for (const route of TavernBrowserContractV1.routes) {
 const clientHeldNames: ReadonlySet<string> = new Set(
   [...producedAtLeastOnce].filter(
     (name) =>
-      CLIENT_HELD_NAME.test(name) &&
-      (consumedAtLeastOnce.has(name) || consumedAtLeastOnce.has(expectedForm(name))),
+      CLIENT_HELD_NAME.test(name) && (consumedAtLeastOnce.has(name) || consumedAtLeastOnce.has(expectedForm(name))),
   ),
 );
 
@@ -153,7 +153,8 @@ function readModule(path: string): ModuleReading | undefined {
       if (RUNTIME_DRAW.test(initializer.getText(file))) drawn.add(node.name.text);
       localComputations.set(node.name.text, initializer.getText(file));
     }
-    if (ts.isFunctionDeclaration(node) && node.name !== undefined) localComputations.set(node.name.text, node.getText(file));
+    if (ts.isFunctionDeclaration(node) && node.name !== undefined)
+      localComputations.set(node.name.text, node.getText(file));
     if (ts.isPropertyAssignment(node)) {
       const name = ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : undefined;
       if (name !== undefined) published.push({ name, value: node.initializer.getText(file) });
@@ -216,17 +217,16 @@ function populationReading(): string {
 
 test("the gate reads its population from the contract and the sources, and examines a non-empty set", () => {
   process.stderr.write(`${populationReading()}\n`);
-  assert.ok(
-    clientHeldNames.size > 0,
-    `no client-held identity name is declared by ${join("tavern", "browser-contract", "index.ts")}: a field produced by a reply and carried back by a request is what this gate holds, and an empty set would compare nothing against nothing`,
-  );
-  assert.ok(
-    readings.length > 0,
-    "no production module binds a value drawn with randomBytes/randomUUID: the scan reached no source, so a clean verdict would mean nothing",
-  );
-  assert.ok(
-    examined.length > 0,
-    `of ${readings.length} module(s) binding a runtime draw, none derives an identity with a digest - the derivation this gate holds is gone, so restate or remove it rather than reading green over an empty set`,
+  // Three blocked zeroes, read as one exact reading rather than as three truths: each of these is a population the gate
+  // derives, so an empty one makes every comparison below it vacuous while still reporting green.
+  assert.deepEqual(
+    {
+      declaredNames: clientHeldNames.size > 0,
+      boundModules: readings.length > 0,
+      derivedIdentities: examined.length > 0,
+    },
+    { declaredNames: true, boundModules: true, derivedIdentities: true },
+    `population read as declared=${String(clientHeldNames.size)} bound=${String(readings.length)} derived=${String(examined.length)} from ${join("tavern", "browser-contract", "index.ts")}: a field produced by a reply and carried back by a request is what this gate holds, and an empty part of it compares nothing against nothing`,
   );
 });
 
@@ -263,10 +263,15 @@ test("every declared lifetime still explains a value the scan actually reaches",
 });
 
 test("each declared lifetime is a thing that dies with the process, and says how a stale value is refused", () => {
-  for (const [path, declaration] of Object.entries(DECLARED_LIFETIMES)) {
-    assert.ok(declaration.names.length > 0, `${path}: declares no identity names`);
-    // Both halves have to be stated: what the value names, and what a holder of a dead one is answered.
-    assert.ok(declaration.names_.length > 40, `${path}: names_ does not say what the value names`);
-    assert.ok(declaration.staleRefusal.length > 40, `${path}: staleRefusal does not say how a stale value is refused`);
-  }
+  // Every shortfall across every declaration, in one reading: the per-entry `ok` this replaces stopped at the first one
+  // and said nothing about the rest.
+  const incomplete = Object.entries(DECLARED_LIFETIMES).flatMap(([path, declaration]) => {
+    const problems: string[] = [];
+    if (declaration.names.length === 0) problems.push(`${path}: declares no identity names`);
+    if (declaration.names_.length <= 40) problems.push(`${path}: names_ does not say what the value names`);
+    if (declaration.staleRefusal.length <= 40)
+      problems.push(`${path}: staleRefusal does not say how a stale value is refused`);
+    return problems;
+  });
+  assert.deepEqual(incomplete, []);
 });

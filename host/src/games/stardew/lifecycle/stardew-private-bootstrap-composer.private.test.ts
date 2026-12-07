@@ -5456,13 +5456,13 @@ test("materialized AI Client spawn and probe failures consume the exact AI launc
       ...(mode === "probe" ? { probe: () => null } : {}),
     });
     const installation = await admitForStageC([admissionChain(), admissionChain(), admissionChain()]);
-    let failure: unknown;
-    try {
-      await fixture.testCore.launchMaterializedAiClient(fixture.owner, installation);
-    } catch (error) {
-      failure = error;
-    }
-    assert.match(String(failure), mode === "spawn" ? /materialized_ai_client_spawn_failed/ : /probe_failed_no_process/);
+    // `assert.rejects` is the falsifier the capture-and-match this replaces was imitating: a launch that RESOLVED left a
+    // ready AI Client owned by nobody, and the capture reported that as `String(undefined)` failing a regex rather than
+    // as the launch that should have been refused.
+    await assert.rejects(
+      () => fixture.testCore.launchMaterializedAiClient(fixture.owner, installation),
+      mode === "spawn" ? /materialized_ai_client_spawn_failed/u : /probe_failed_no_process/u,
+    );
     assert.equal(attempted.length, 1);
     assert.deepEqual(fixture.testCore.composition.aiClientProcessOwner.readStatus(), { kind: "idle" });
     const retry = await admitForStageC([admissionChain(), admissionChain(), admissionChain()]);

@@ -535,6 +535,10 @@ test("local Stardew bridge keeps the newest snapshot revision from a delayed res
 test("local Stardew bridge advances the admitted snapshot revision on an unsolicited execution receipt", async () => {
   const pipeName = `gamebuddy_execution_receipt_revision_${process.pid}_${Date.now()}`;
   let peer: Socket | undefined;
+  // A frame this probe cannot read is a request the bridge is waiting on and the test never answers, so the failure is
+  // recorded here and asserted empty beside the case's own readings. The `catch {}` this replaces ignored it, which is
+  // how a reply table that stopped matching the wire reported as a quiet bridge.
+  const unreadableFrames: string[] = [];
   const server = createServer((socket: Socket) => {
     peer = socket;
     socket.once("data", (chunk: Buffer) => {
@@ -627,8 +631,8 @@ test("local Stardew bridge advances the admitted snapshot revision on an unsolic
           const message = JSON.parse(nextChunk.subarray(4).toString("utf8")) as BridgeMessage;
           const responder = replies.get(message.type);
           if (responder !== undefined) responder(message);
-        } catch {
-          // Ignore malformed probe frames; the bridge itself fails closed.
+        } catch (error) {
+          unreadableFrames.push(`${String((error as Error).message)}:${nextChunk.length}_bytes`);
         }
       });
     });
@@ -661,6 +665,7 @@ test("local Stardew bridge advances the admitted snapshot revision on an unsolic
     assert.equal(fresh.revision, 9);
     assert.equal(client.state.snapshot?.revision, 9);
     assert.equal(client.state.snapshot?.location, "BusStop");
+    assert.deepEqual(unreadableFrames, [], "every frame the bridge sent this probe was readable");
     client.close();
   } finally {
     peer?.destroy();

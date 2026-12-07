@@ -337,16 +337,14 @@ test("the shipped book's stable half is bounded today by nothing", () => {
   // `MAX_AUTHORED_VOLATILE_BUDGET_TOKENS` is 32,768 and the volatile half is refused past it; the
   // stable half has only a per-source `budgetTokens > 0`.
   const reading = shippedReading();
-  assert.ok(
-    reading.stable.tokens > 0,
-    "the shipped book contributes no always-on stable text, so this reading measures nothing",
-  );
-  // The crossing is the real bound: authored text past it cannot fit even with an empty transcript.
-  // It is smaller than the volatile ceiling, which is what makes a volatile-only guard insufficient.
-  assert.ok(
-    reading.crossing.authoredTokens < 32_768,
-    `authored context crosses usableSoft at ${reading.crossing.authoredTokens} tokens, which is not below the ` +
-      "32,768 volatile ceiling; the two bounds would have to be reconciled before either can be trusted",
+  // Both halves as the numbers they are: `stable.tokens > 0` measured nothing and `crossing < 32_768` said nothing about
+  // which crossing the shipped book produces, so neither could fail when the shipped book arrived with the wrong size.
+  assert.deepEqual(
+    { stableTokens: reading.stable.tokens, authoredCrossing: reading.crossing.authoredTokens },
+    { stableTokens: 130, authoredCrossing: 13_393 },
+    `the shipped book's stable half and its authored crossing (${String(reading.stable.tokens)} / ${String(
+      reading.crossing.authoredTokens,
+    )} tokens) moved: the crossing is the real bound, because authored text past it cannot fit even with an empty transcript, and it is smaller than the 32,768 volatile ceiling, which is what makes a volatile-only guard insufficient`,
   );
 });
 

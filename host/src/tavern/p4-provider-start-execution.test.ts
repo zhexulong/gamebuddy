@@ -1671,20 +1671,14 @@ test("a turn that ends before its provider starts closes the voice job it opened
     const result = await runMountedProviderStart(scope, undefined, speechSink);
 
     assert.equal(result.outcome, "not_started", "the turn ends before its provider is invoked");
-    // The decisive reading: the next turn's job is admitted. The production sink
-    // refuses `begin()` while a job is open, and this is the same sink instance
-    // the surface keeps for every later turn.
-    let refusal: unknown;
+    // The decisive reading: the next turn's job is admitted. The production sink refuses `begin()` while a job is open,
+    // and this is the same sink instance the surface keeps for every later turn - so a refusal here is the red, written
+    // where it happens instead of being carried out in a variable the assertion then had to re-describe.
     try {
       await speechSink.begin("turn_02");
-    } catch (error) {
-      refusal = error;
+    } catch (refusal) {
+      assert.fail(`the next turn's speech job was refused by the turn before it: ${String(refusal)}`);
     }
-    assert.equal(
-      refusal,
-      undefined,
-      `the next turn's speech job was refused by the turn before it: ${String(refusal)}`,
-    );
   } finally {
     await gateway.close();
   }

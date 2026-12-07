@@ -756,14 +756,21 @@ test("a headless AI launch that claimed its reservation before failing leaves no
   });
   runtimeRootForSession = fixture.runtimeRoot;
   try {
+    // The responder's rounds are counted, not swallowed: the handoff that lets the AI client attach is the thing this
+    // case drives, so a round that never published is a different reading from one that merely stopped being retried.
+    let published = 0;
+    const responderFailures: string[] = [];
     const responder = setInterval(() => {
       void (async () => {
         try {
           const request = await waitForAttachmentRequest(runtimeRootForSession);
           await publishAttachmentAdmission(runtimeRootForSession, request, availableCabins[0]!);
+          published += 1;
           clearInterval(responder);
-        } catch {
-          /* transient: the request file appears once the handoff is issued */
+        } catch (error) {
+          // The only transient here is the wait for a request the handoff has not issued yet; every other failure is a
+          // break in this case's own client, and the `catch {}` this replaces reported both as the same quiet retry.
+          responderFailures.push(String((error as Error).message));
         }
       })();
     }, 10);
@@ -775,6 +782,10 @@ test("a headless AI launch that claimed its reservation before failing leaves no
       /controlled-ai-spawn-failure/,
     );
     clearInterval(responder);
+    assert.ok(
+      published >= 1,
+      `the attachment handoff was never published (${String(published)} rounds, failures: ${responderFailures.slice(0, 3).join(", ") || "none"}), so the AI launch below failed for a reason this case does not describe`,
+    );
     assert.equal(fixture.playerSpawnCalls.length, 1);
     assert.equal(fixture.spawnCalls.length, 1);
     assert.equal((await ownerRecord(fixture.runtimeRoot)).state, "quarantined");

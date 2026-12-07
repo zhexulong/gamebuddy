@@ -1043,19 +1043,19 @@ test("the persona still states when and how much she speaks", () => {
       stated.size,
     )} (${persona.map((reading) => `${reading.source}: ${reading.detectors.join("|") || "none"}`).join(", ")})\n`,
   );
-  assert.ok(
-    persona.length > 1,
-    "blocked: the persona population is the card plus the shipped presets, and one of the two could not be read",
-  );
-  assert.ok(
-    stated.size > 0,
-    "blocked: no persona source states a stance sentence this gate can read, so the floor's deleted speech rules have " +
-      "no owner and the deletion is a loss rather than a move",
-  );
   const card = persona[0];
-  assert.ok(
-    card !== undefined && card.detectors.length > 0,
-    "the card's own directive is the one persona source every Game session mounts, and it no longer states how she talks",
+  // Three exact members rather than three truths: the population has to be both sources, at least one stance sentence has to
+  // be readable across them, and the card's own directive - the one persona source every Game session mounts - has to state
+  // how she talks. A preset that states none is legitimate; the card stating none is the loss.
+  assert.deepEqual(
+    {
+      sources: persona.length > 1,
+      stanceSentences: stated.size > 0,
+      cardStates: card !== undefined && card.detectors.length > 0,
+    },
+    { sources: true, stanceSentences: true, cardStates: true },
+    `blocked: persona sources read ${String(persona.length)} · stance sentences read ${String(stated.size)}; the floor's ` +
+      "deleted speech rules have no owner and the deletion is a loss rather than a move",
   );
 });
 

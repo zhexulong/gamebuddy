@@ -23,11 +23,14 @@ import test from "node:test";
 
 import {
   ALTERNATIVE_TOOLS,
+  ASKER_NOT_LABELLED,
+  askerBill,
   auditObserveBill,
   CENSUS_AFTER_MAP_CHANGE,
   describeBill,
   gradeObserveDurations,
   observeDurations,
+  POLLING_ASKER_WANTED_THE_CENSUS,
   rebuildsPerLook,
   OBSERVE_DISPATCH,
   OBSERVE_PER_PLAN_CEILING,
@@ -180,7 +183,7 @@ test("a run whose trace is read and whose sessions are counted prints both bills
   assert.equal(reading.plans, 1);
   assert.equal(
     readingLine(reading),
-    "failed · examined 4 observe calls · total 881ms · p90 700.7ms · max 700.7ms · observe-per-plan 2.00 · rebuilds-per-look 2.0",
+    "failed · examined 4 observe calls · total 881ms · p90 700.7ms · max 700.7ms · observe-per-plan 2.00 · rebuilds-per-look 2.0 · asker bill not_measured",
   );
   assert.equal(reading.rebuilds.verdict, "passed", "two rebuilds per look is inside the pump's ceiling");
   assert.deepEqual(reading.alternatives, {
@@ -219,7 +222,7 @@ test("the three zeroes are told apart, and a measured half is still printed besi
   assert.match(readingLine(costOnly), /^not_measured · examined 2 observe calls · total 12ms/u);
   assert.match(
     readingLine(costOnly),
-    /observe-per-plan not_measured · rebuilds-per-look no_session_file_under_this_run_root$/u,
+    /observe-per-plan not_measured · rebuilds-per-look no_session_file_under_this_run_root · asker bill not_measured$/u,
     "no session record is not \"nobody looked\" - who looked is unknown",
   );
 
@@ -229,7 +232,7 @@ test("the three zeroes are told apart, and a measured half is still printed besi
   });
   assert.equal(ratioOnly.verdict, "not_measured");
   assert.equal(ratioOnly.ratio.verdict, "passed");
-  assert.match(readingLine(ratioOnly), /observe-per-plan 1\.00 · rebuilds-per-look no_mod_trace_this_run_named$/u);
+  assert.match(readingLine(ratioOnly), /observe-per-plan 1\.00 · rebuilds-per-look no_mod_trace_this_run_named · asker bill not_measured$/u);
 });
 
 test("a trace another launch wrote is refused by name rather than charged to this run", () => {
@@ -364,7 +367,7 @@ test("the first census after the world load is its own reading, not a frame the 
   assert.equal(reading.cost.maxMs, 12, "the ordinary ceiling is the max of what it actually graded");
   assert.equal(Math.round(reading.cost.totalMs), 662, "the run paid the cold census, so the family total keeps it");
   assert.equal(reading.verdict, "passed");
-  assert.match(readingLine(reading), /· census_after_map_change 632\.8ms$/u);
+  assert.match(readingLine(reading), /· census_after_map_change 632\.8ms · asker bill not_measured$/u);
   const lines = describeBill(reading).join("\n");
   assert.match(lines, /census_after_map_change: 632\.8ms/u);
   assert.match(lines, /1 dispatch excluded as census_after_map_change/u);
@@ -450,3 +453,79 @@ function loadedTrace(asks) {
     ],
   });
 }
+
+/**
+ * A trace whose asks carry the three facts the bill groups by. Written to disk because `askerBill` reads the Mod's own
+ * artifact, exactly like `observeDurations` does.
+ */
+function askTraceFile(asks) {
+  const directory = mkdtempSync(join(tmpdir(), "observe-asker-"));
+  const file = join(directory, "gamebuddy-trace-20261207223000.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      displayTimeUnit: "ms",
+      otherData: { source: "GameBuddy.Stardew.Mod", runId: "fixture" },
+      traceEvents: asks.map((ask, index) => ({
+        name: "mod.dispatch",
+        ph: "X",
+        ts: LOADED_AT + index,
+        dur: Math.round(ask.ms * 1000),
+        pid: 1,
+        tid: 1,
+        cat: "mod",
+        args: { type: OBSERVE_DISPATCH, correlationId: `c-${String(index)}`, ...(ask.args ?? {}) },
+      })),
+    }),
+  );
+  return Object.freeze({ name: "gamebuddy-trace-20261207223000.json", file });
+}
+
+test("a polling asker that asked for the census is named by asker, not averaged into the family", () => {
+  const bill = askerBill([
+    askTraceFile([
+      { ms: 60, args: { asker: "pump_aged", requested: "full", served: "full_census" } },
+      { ms: 58, args: { asker: "pump_aged", requested: "full", served: "full_census" } },
+    ]),
+  ]);
+  assert.equal(bill.verdict, "failed");
+  assert.ok(
+    bill.findings.some((finding) => finding.startsWith(`${POLLING_ASKER_WANTED_THE_CENSUS}:pump_aged:2x`)),
+    `expected the polling asker to be named, got ${bill.findings.join(" · ")}`,
+  );
+});
+
+test("a body ask that became a census names the clause that refused it", () => {
+  const bill = askerBill([
+    askTraceFile([
+      { ms: 70, args: { asker: "pump_aged", requested: "body", served: "full_fallback", fallback_reason: "revision_moved" } },
+      { ms: 71, args: { asker: "pump_aged", requested: "body", served: "full_fallback", fallback_reason: "revision_moved" } },
+      { ms: 3, args: { asker: "pump_aged", requested: "body", served: "body_reused", spatial_revision: "12" } },
+    ]),
+  ]);
+  assert.equal(bill.verdict, "failed");
+  assert.ok(
+    bill.findings.some((finding) => finding.includes("revision_moved:2x")),
+    `expected the refusing clause, got ${bill.findings.join(" · ")}`,
+  );
+});
+
+test("a body ask that reused its spatial rows passes and shows the payer", () => {
+  const bill = askerBill([
+    askTraceFile([
+      { ms: 4, args: { asker: "pump_aged", requested: "body", served: "body_reused", spatial_revision: "12" } },
+      { ms: 5, args: { asker: "launcher", requested: "full", served: "full_census" } },
+    ]),
+  ]);
+  assert.equal(bill.verdict, "passed");
+  assert.deepEqual(
+    bill.groups.map((group) => `${group.asker}/${group.requested}->${group.served} ${String(group.count)}x`).sort(),
+    ["launcher/full->full_census 1x", "pump_aged/body->body_reused 1x"],
+  );
+});
+
+test("asks that name neither payer nor answer measure nothing rather than passing", () => {
+  const bill = askerBill([askTraceFile([{ ms: 60, args: { light: "false" } }])]);
+  assert.equal(bill.verdict, "not_measured");
+  assert.ok(bill.reason.startsWith(ASKER_NOT_LABELLED), bill.reason);
+});

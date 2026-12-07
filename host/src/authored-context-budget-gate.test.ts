@@ -259,10 +259,11 @@ test("the authored total crosses before either half's own ceiling does", () => {
   // so a catalogue can be within every per-half limit and still not fit.
   const { reading } = evaluate(DEFAULT_COMPANION_PRESET.worldBook);
   const volatileCeiling = 32_768;
-  assert.ok(
-    reading.crossing.authoredTokens < volatileCeiling,
-    `the authored room (${reading.crossing.authoredTokens}) is not below the volatile ceiling ` +
-      `(${volatileCeiling}); if it ever is, a per-half bound would suffice and this gate's premise changed`,
+  assert.deepEqual(
+    { authoredTokens: reading.crossing.authoredTokens, volatileCeiling },
+    { authoredTokens: 13_393, volatileCeiling: 32_768 },
+    `the authored room (${String(reading.crossing.authoredTokens)}) is not below the volatile ceiling ` +
+      `(${String(volatileCeiling)}); if it ever is, a per-half bound would suffice and this gate's premise changed`,
   );
 });
 

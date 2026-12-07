@@ -1179,8 +1179,10 @@ test("a stale attachment epoch sent through the real browser ingress is refused 
       try {
         const parsed = JSON.parse(body) as { code?: unknown };
         code = typeof parsed.code === "string" ? parsed.code : `<no code: ${body}>`;
-      } catch {
-        code = `<unparsed ${body.length}-byte body>`;
+      } catch (error) {
+        // The parse failure is part of the reading, not a reason to stop reading: naming the parser's own message is
+        // what tells a truncated problem DTO from an HTML error page in the diff below.
+        code = `<unparsed ${body.length}-byte body: ${String((error as Error).message)}>`;
       }
       refusals.push(`${row.name}: ${response.status} ${code}`);
     }

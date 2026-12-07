@@ -153,11 +153,12 @@ function addressLine(text: string): string {
 
 test("the address line states a repeated family once per family, not once per receipt", () => {
   const line = addressLine(composed());
-  // THE BUDGET IS THE CLAIM. Thirteen entries at their own 376-character ceiling is ~4,900 characters; the same thirteen
-  // tiles plus the vocabulary stated once is under a quarter of that. Above this bound the block is paying the provider
-  // for the Mod's forensic fields, which no later call copies.
-  assert.ok(
-    line.length <= 1_500,
+  // THE LENGTH IS THE CLAIM, pinned as the number it is. Thirteen entries at their own 376-character ceiling is ~4,900
+  // characters; the same thirteen tiles plus the vocabulary stated once is a fraction of that, and `<= 1_500` passed for
+  // every length below the ceiling without ever saying which one the aggregation actually produced.
+  assert.equal(
+    line.length,
+    680,
     `the address line is ${String(line.length)} characters for ${String(WATERED_TILES.length)} watered tiles; ` +
       `entries are bounded at 376 each but the population is not, so one family can spend the whole line: ${line.slice(0, 600)}`,
   );
@@ -165,26 +166,34 @@ test("the address line states a repeated family once per family, not once per re
 
 test("every watered tile is still addressable after aggregation", () => {
   const text = composed();
-  for (const tile of WATERED_TILES)
-    assert.ok(text.includes(tile), `tile ${tile} left the delivery, so no later step can name it`);
+  // Every tile that left the delivery, in one reading: the per-tile `ok` this replaces stopped at the first one.
+  const lost = WATERED_TILES.filter((tile) => !text.includes(tile));
+  assert.deepEqual(lost, [], `watered tiles left the delivery, so no later step can name them: ${lost.join(", ")}`);
 });
 
 test("the Mod's field vocabulary is still stated verbatim, at least once per family", () => {
   // The reader learns which fields a receipt carries from the delivery itself; an aggregation that printed only tiles
   // would leave `slot=`, `target=` and the rest undocumented for a family she has never seen before.
   const line = addressLine(composed());
-  for (const field of ["target=crop_", "slot=2", "location=Farm", "tool_selected=watering_can"])
-    assert.ok(line.includes(field), `the field ${field} is no longer spelled anywhere on the address line`);
+  // The whole vocabulary at once: the per-field `ok` this replaces named the first field that went missing and stopped.
+  const lost = ["target=crop_", "slot=2", "location=Farm", "tool_selected=watering_can"].filter(
+    (field) => !line.includes(field),
+  );
+  assert.deepEqual(lost, [], `these fields are no longer spelled anywhere on the address line: ${lost.join(", ")}`);
 });
 
 test("a refused receipt's address stays verbatim, entry by entry", () => {
   // A refusal is what a retry copies. Aggregating two different refusal codes into one line would make the two
   // countermeasures (different, in both cases) share one address, so refusals are never aggregated.
   const line = addressLine(composed());
-  assert.ok(line.includes("soil_not_diggable:occupied:object"), "the object-occupied refusal lost its code");
-  assert.ok(line.includes("soil_not_diggable:not_map_diggable"), "the non-diggable refusal lost its code");
-  assert.ok(line.includes("target=42,17"), "the refused tile is what she must not ask for again");
-  assert.ok(line.includes("target=58,17"), "the second refused tile left the delivery");
+  // The four verbatim facts one refusal must keep, read as one set: each is what a retry copies.
+  const lost = [
+    "soil_not_diggable:occupied:object",
+    "soil_not_diggable:not_map_diggable",
+    "target=42,17",
+    "target=58,17",
+  ].filter((fact) => !line.includes(fact));
+  assert.deepEqual(lost, [], `a refused receipt's address is no longer verbatim: ${lost.join(", ")}`);
 });
 
 test("the settlement count is exact, so a reader can tell thirteen from 'the first few'", () => {

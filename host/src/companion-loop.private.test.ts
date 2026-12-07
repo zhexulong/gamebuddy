@@ -403,10 +403,12 @@ test("CompanionLoop cancels the voice job when a consumed batch never produces f
     timestampMs: 1,
   });
   await loop.flush();
-  // The voice job opened with the batch but never finalized; cleanup cancels it.
-  assert.ok(voiceOps.some((op) => op.startsWith("begin:")));
-  assert.ok(voiceOps.includes("cancel"));
-  assert.ok(!voiceOps.includes("finalize"));
+  // The exact sequence, not three membership questions: the job opens for the batch, the turn's cleanup cancels it, and
+  // nothing is appended or finalized after the abort. The turn id is the only variable part, so it is normalized away.
+  assert.deepEqual(
+    voiceOps.map((op) => op.replace(/^begin:.*$/u, "begin")),
+    ["begin", "cancel"],
+  );
 });
 
 test("CompanionLoop presents incremental sentences without any voice sink", async () => {

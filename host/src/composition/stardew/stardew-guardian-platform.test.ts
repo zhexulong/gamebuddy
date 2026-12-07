@@ -497,6 +497,12 @@ test("recovery refuses an owner record revision past int32 and accepts int32 max
         try {
           postCasFrame = await input.beginRecovery();
         } catch (error) {
+          // The bound is only observable as the platform's refusal, and the assertions below read its `message`: a
+          // non-Error thrown here would read as `undefined` in them and pass as the accepted path does.
+          assert.ok(
+            error instanceof Error && error.message.length > 0,
+            `the post-CAS step must refuse with an Error carrying the store's own message, got ${String(error)}`,
+          );
           postCasRefusal = error;
         }
         return Object.freeze({ outcome: "gate_held" as const });

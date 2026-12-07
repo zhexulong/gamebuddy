@@ -3402,17 +3402,24 @@ test("the durable composer refusal and the recovery wire share one identity, not
       transactionRoot: root,
       bootstrapFacts: { bootstrapId: "bootstrap-1", playerId: "player-1", companionId: "companion-1" },
     });
-    let engineRefusal: unknown;
+    let engineRefusal: ContainmentRoleAlreadyContainedError | undefined;
     try {
       await opened.transitions.recoveryRoleContained("playerHost", recoveryInstanceId);
     } catch (error) {
+      assert.ok(
+        error instanceof ContainmentRoleAlreadyContainedError,
+        `the durable engine must refuse an already contained role with the shared platform identity, got ${String(error)}`,
+      );
+      // The published name is the token a reader greps for, and the message below is deliberately NOT the identity this
+      // case turns on - so the identity is named here as both the class and its name, and never as text.
+      assert.equal(error.name, "ContainmentRoleAlreadyContainedError");
       engineRefusal = error;
     }
     assert.ok(
-      engineRefusal instanceof ContainmentRoleAlreadyContainedError,
-      `the durable engine must refuse an already contained role with the shared platform identity, got ${String(engineRefusal)}`,
+      engineRefusal,
+      "the durable engine must refuse an already contained role rather than containing it twice",
     );
-    const engineRefusalMessage = (engineRefusal as Error).message;
+    const engineRefusalMessage = engineRefusal.message;
 
     // The wire tolerates the refusal the engine really threw...
     const tolerated = recoveryHarness([

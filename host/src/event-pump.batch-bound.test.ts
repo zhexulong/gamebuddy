@@ -219,9 +219,12 @@ test("the snapshot is never separated from the batch that triggers it", async ()
   await pump.flush(sink);
 
   const first = delivered[0]!;
-  assert.ok(
-    first.facts.some((fact) => fact.kind === "snapshot"),
-    "the snapshot belongs to the batch it was captured for",
+  // The snapshot is the batch's FIRST fact and there is exactly one of it: `some(kind === "snapshot")` would also hold
+  // for a batch that dropped the snapshot's payload behind sixty receipts, which is the separation this case is about.
+  assert.deepEqual(
+    { firstKind: first.facts[0]?.kind, snapshots: first.facts.filter((fact) => fact.kind === "snapshot").length },
+    { firstKind: "snapshot", snapshots: 1 },
+    "the snapshot belongs to the batch it was captured for, and it leads it",
   );
 });
 

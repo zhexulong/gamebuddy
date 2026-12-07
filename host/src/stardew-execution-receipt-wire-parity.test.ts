@@ -58,13 +58,21 @@ test("source-built Stardew execution receipt passes the Host strict validator", 
         stdio: "pipe",
       });
     } catch (error) {
-      const commandError = error as { stdout?: Buffer | string; stderr?: Buffer | string; status?: number | null };
+      // The execFileSync failure's own `message` names the command it ran, which the stdout/stderr tail can lose
+      // entirely when dotnet dies before writing either stream; reading it here is what makes the wrapped refusal say
+      // WHICH invocation failed.
+      const commandError = error as {
+        message?: string;
+        stdout?: Buffer | string;
+        stderr?: Buffer | string;
+        status?: number | null;
+      };
       const redact = (value: Buffer | string | undefined) =>
         String(value ?? "")
           .replace(/[A-Za-z]:[\\/][^\\r\\n]*/g, "<path>")
           .slice(-4_096);
       throw new Error(
-        `stardew_receipt_parity_dotnet_failed:${commandError.status ?? "unknown"}:stdout=${redact(commandError.stdout)}:stderr=${redact(commandError.stderr)}`,
+        `stardew_receipt_parity_dotnet_failed:${commandError.status ?? "unknown"}:message=${redact(commandError.message)}:stdout=${redact(commandError.stdout)}:stderr=${redact(commandError.stderr)}`,
         { cause: error },
       );
     }
