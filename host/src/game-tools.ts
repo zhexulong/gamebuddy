@@ -14,6 +14,7 @@ import {
   visibleActionsFromModCatalog,
 } from "./action-registry.js";
 import { MODEL_STOP_REASON_CODE } from "./event-pump.js";
+import { chargeFootprintSentence } from "./body-program-packing.js";
 import {
   type ExpressionTurnGate,
   MAX_SILENT_TURN_REFUSALS,
@@ -2053,6 +2054,25 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
  * never mints per-turn permission or treats model prose as an authorization
  * source.
  */
+/**
+ * The two descriptions that take a `charge`, exported so the ladder they state can be checked without mounting a connection.
+ *
+ * <p>
+ * `charge` is a static engine table (`Tools.cs:913-1074`) and the model's only route to it used to be a refusal. The ladder
+ * sentence is generated from `TOOL_FOOTPRINT_TILES_BY_CHARGE`, so the description and the table cannot drift, and a test reads
+ * what the tool will actually say rather than a copy of it.
+ * </p>
+ */
+export const TILL_SOIL_DESCRIPTION =
+  "Use a live native Hoe on a soil tile. charge is the tool charge ONE native use covers: 0 tills the named tile alone, and a wider charge tills the box the held hoe's own level reaches - a charge the held tool cannot reach is refused by name, never clamped." +
+  ` ${chargeFootprintSentence()}` +
+  " The row's surface is part of the choice: a soilTiles row on stone/wood/path or owned by a building is a porch, not field ground - the map's Diggable property is the Hoe's admission, not a claim the tile is a plot - and not_measured is unmeasured, not ordinary soil. TILLED GROUND DECAYS: a tilled tile with no crop is deleted with chance 0.1 each farm night (GameLocation.GetDirtDecayChance) - till only what you sow the same day. Only a Mod receipt with soil_tilled evidence reports completion.";
+
+export const WATER_CROP_DESCRIPTION =
+  "Water a live unwatered crop target. x, y and expectedTargetId must be copied exactly from the cropTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). charge is the watering can's charge for ONE native use: 0 waters the named tile alone, and a wider charge waters the box the can's own level reaches - a charge the held can cannot reach is refused by name, never clamped." +
+  ` ${chargeFootprintSentence()}` +
+  " Only the authoritative native receipt can report completion. Every `cropTargets` row carries `watered` (a boolean, the same field `已浇水` prints), so a plan filters `snapshot.cropTargets.filter((c) => c.watered === false)` instead of re-trying coordinates: a tile already watered is refused by name, and a hand-written loop over tiles that were watered hours ago is the measured way to spend a whole turn on refusals.";
+
 export function createStardewActionTools(
   integration: StardewBridgeConnection,
   policy: ActionPolicy | undefined,
@@ -2164,8 +2184,7 @@ export function createStardewActionTools(
     makeGameActionTool({
       name: STARDEW_ACTION_TOOL_NAMES.till_soil,
       label: "Till Stardew Soil",
-      description:
-        "Use a live native Hoe on a soil tile. charge is the tool charge ONE native use covers: 0 tills the named tile alone, and a wider charge tills the box the held hoe's own level reaches - a charge the held tool cannot reach is refused by name, never clamped. The row's surface is part of the choice: a soilTiles row on stone/wood/path or owned by a building is a porch, not field ground - the map's Diggable property is the Hoe's admission, not a claim the tile is a plot - and not_measured is unmeasured, not ordinary soil. TILLED GROUND DECAYS: a tilled tile with no crop is deleted with chance 0.1 each farm night (GameLocation.GetDirtDecayChance) - till only what you sow the same day. Only a Mod receipt with soil_tilled evidence reports completion.",
+      description: TILL_SOIL_DESCRIPTION,
       parameters: Type.Object({
         x: TILE_COORDINATE_SCHEMA,
         y: TILE_COORDINATE_SCHEMA,
@@ -2182,8 +2201,7 @@ export function createStardewActionTools(
     makeGameActionTool({
       name: STARDEW_ACTION_TOOL_NAMES.water_crop,
       label: "Water Stardew Crop",
-      description:
-        "Water a live unwatered crop target. x, y and expectedTargetId must be copied exactly from the cropTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). charge is the watering can's charge for ONE native use: 0 waters the named tile alone, and a wider charge waters the box the can's own level reaches - a charge the held can cannot reach is refused by name, never clamped. Only the authoritative native receipt can report completion. Every `cropTargets` row carries `watered` (a boolean, the same field `已浇水` prints), so a plan filters `snapshot.cropTargets.filter((c) => c.watered === false)` instead of re-trying coordinates: a tile already watered is refused by name, and a hand-written loop over tiles that were watered hours ago is the measured way to spend a whole turn on refusals.",
+      description: WATER_CROP_DESCRIPTION,
       parameters: Type.Object({
         x: TILE_COORDINATE_SCHEMA,
         y: TILE_COORDINATE_SCHEMA,

@@ -55,6 +55,25 @@ export const TOOL_FOOTPRINT_TILES_BY_CHARGE: readonly ToolFootprintShape[] = Obj
   Object.freeze({ tiles: 25, forward: 5, across: 5, back: 2 }),
 ] as const);
 
+/**
+ * The charge ladder as one sentence, for the descriptions of the tools that take a `charge`.
+ *
+ * <p>
+ * MEASURED: the capture is a static engine table (`Tools.cs:913-1074`) and the model's only route to it was trial and error -
+ * `till_soil`/`water_crop` take a `charge` integer whose meaning lives in Host code the model cannot read, so "which charge
+ * covers nine tiles" was a guess with a refusal as its teacher. The table is the single authority; this sentence is derived
+ * from it and from nothing else, so a change to the ladder changes what the model reads.
+ * </p>
+ */
+export function chargeFootprintSentence() {
+  const parts = TOOL_FOOTPRINT_TILES_BY_CHARGE.map((shape, charge) =>
+    shape.tiles === 1
+      ? `charge ${String(charge)} is the named tile alone`
+      : `charge ${String(charge)} is ${String(shape.across)}x${String(shape.forward)} = ${String(shape.tiles)} tiles`,
+  );
+  return `Charges, measured forward along the facing axis: ${parts.join("; ")}.`;
+}
+
 /** The top of the ladder: the charge argument's own last value (`ToolCharge.Maximum` on the Mod side). */
 export const TOOL_FOOTPRINT_MAXIMUM_CHARGE = TOOL_FOOTPRINT_TILES_BY_CHARGE.length - 1;
 
