@@ -1,4 +1,9 @@
-// red-proof: inject  a producer whose exporter bytes differ from the generated artifact -> the case names the artifact that drifted (`action-surface`, `action-deadline-windows`, `action-handler-groups`); the three artifacts are generated from the same producers, so a hand-edited one is red on the next run.
+// red-proof: history  the producer's exporter bytes and the generated action-surface, action-deadline-windows and action-handler-groups artifacts drifted, and each case names the artifact that drifted
+// red-proof-debt: this suite re-measures the generated artifacts against the producer's exporter bytes - it reads two
+//   files and compares them - so it cannot write a drift into the tree without editing a committed artifact. The three
+//   drifts it names were caught in production history, not injected here.
+// red-proof-expiry: when a case regenerates an artifact into a throwaway directory with a mutated exporter and asserts
+//   the drift is named
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
