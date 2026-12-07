@@ -10,6 +10,7 @@ import {
   readActivityPoints,
   summarizeActivity,
 } from "./companion-activity.mjs";
+import { describeHostLogAccounts, summarizeHostLogAccounts } from "./host-log-accounts.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -124,21 +125,29 @@ test("the reader and the Host name the channel the same way", () => {
   const declared = /export const COMPANION_ACTIVITY_LINE = "([A-Z_]+)";/u.exec(source);
   assert.notEqual(declared, null, "host/src/companion-activity.ts must declare COMPANION_ACTIVITY_LINE");
   assert.equal(`${declared[1]} `, ACTIVITY_LINE_PREFIX);
-  // And the bundle field is actually written by the runner, not merely available to it.
+  // The bundle's `activity` is the SHARED reader's value, composed once in `tools/lib/host-log-accounts.mjs` beside the
+  // delivery account: asked the same log, that account carries exactly what `summarizeActivity` answers, so the two
+  // topologies cannot publish two spellings of one channel.
+  const hostLog = [line("thinking", 1_000), line("idle", 9_000)].join("\n");
+  const accounts = summarizeHostLogAccounts(hostLog);
+  assert.deepEqual(accounts.activity, summarizeActivity(readActivityPoints(hostLog)));
+  assert.deepEqual(Object.keys(describeHostLogAccounts(accounts)).sort(), ["activity", "delivery"]);
+  // And the runner actually runs and prints that pair, not merely has it available: the bound's own reading is PRINTED,
+  // because a field in the bundle is not a reading an operator sees, and the 55.9 s this unit exists for was invisible
+  // for exactly that reason.
   const runner = readFileSync(
     resolve(repositoryRoot, "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs"),
     "utf8",
   );
-  assert.equal(runner.includes("summarizeActivity(readActivityPoints(hostLog))"), true);
   assert.equal(
-    runner.includes("    deliveryAccount,\n    activity,\n"),
+    runner.includes("summarizeHostLogAccounts("),
     true,
-    "the bundle carries the field beside the delivery account",
+    "the run composes the accounts once, from the shared reader",
   );
-  // And the bound's own reading is PRINTED, beside the delivery account the run already writes in words: a field in the
-  // bundle is not a reading an operator sees, and the 55.9 s this unit exists for was invisible for exactly that reason.
+  assert.equal(runner.includes("presentation: presentationEvidence,"), true, "the bundle carries the account object");
+  assert.equal(runner.includes('console.error("DELIVERY_ACCOUNT", described.delivery);'), true);
   assert.equal(
-    runner.includes('console.error("ACTIVITY_ACCOUNT", describeActivityPoints(activity));'),
+    runner.includes('console.error("ACTIVITY_ACCOUNT", described.activity);'),
     true,
     "the run prints the points it kept, dropped and droppedMs, so a bounded activity stream cannot read as a whole one",
   );

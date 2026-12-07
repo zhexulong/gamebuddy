@@ -511,6 +511,9 @@ jobs:
         run: |
           pnpm run test:game-action-program
           pnpm run test:stardew-nogame
+          pnpm run test:stardew-action-surface-export
+      - name: the tools/lib suites, whose runner nothing invoked
+        run: pnpm run test:tools-lib
         run: pnpm check:csharp-compile
       # THE SUITE STEPS BELOW CARRY `!cancelled()`, and that is not decoration. Every step in this
       # job can fail ahead of them - the install, the restore, the compile gate just above - and a

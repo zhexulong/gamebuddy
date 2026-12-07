@@ -50,13 +50,15 @@ const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "
 
 /** The file both macro readers live in. Declared once: a reader names it and the corpus reads it. */
 export const MACRO_ENGINE_PATH = "host/src/tavern/macro-engine.ts";
-
 /**
  * How many findings one run prints. A drift that costs a grammar its tolerance disagrees about hundreds of
- * members, and the corpus is interleaved so this many lines still name every macro the comparison saw.
- * Exported because the falsifier asserts the property that keeps that true.
+ * members, and the corpus is interleaved - one spelling index across every name - so this many lines still name
+ * every macro the comparison saw. That makes the budget a size oF THE CORPUS, not a taste: it has to stay at
+ * least as wide as the names `macro-engine.ts` declares (21 today), or the last name in alphabetical order is
+ * pushed out of the sample and the report reads as though that macro never disagreed. The falsifier in
+ * `parser-agreement.test.mjs` asserts the property and names the macros a budget too small dropped.
  */
-export const MAX_PRINTED_FINDINGS = 20;
+export const MAX_PRINTED_FINDINGS = 24;
 
 /**
  * The grammar both macro readers are built from, in declaration order - `MACRO_NAME` first because the

@@ -77,6 +77,7 @@
   "reclamation": {
     "state": "clean",
     "exitReason": "game_exit:code:0",
+    "firstToLeave": null,
     "steps": [
       {
         "step": "runtime_close",

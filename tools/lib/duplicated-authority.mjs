@@ -265,13 +265,6 @@ export const DECLARED = Object.freeze([
     valuePattern: ACTION_ID_LIST_PATTERN,
     allowedOtherPaths: Object.freeze([
       {
-        path: "host/src/protocol.ts",
-        reason:
-          "validateExecutionRequest groups five actions that share one {x,y,expectedTargetId} shape, the same " +
-          "membership its neighbouring value.action comparisons already state: a Host argument check, not a copy " +
-          "of the published surface",
-      },
-      {
         path: "integrations/stardew/action-development/tests/stardew-branch-writeset.test.mjs",
         reason:
           "names five actions historically bound to one native seam (Object.placementAction) and asserts each is " +

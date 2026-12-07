@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import * as nodeModule from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -34,6 +35,19 @@ import {
 
 const toolsDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = resolve(toolsDir, "..");
+
+/**
+ * Whether this runtime can execute the gate population at all.
+ *
+ * `gates/product/check-plan-legal-fixpoint.mjs` links `registerHooks` out of `node:module`, which Bun does not
+ * export - so a sweep run under Bun reports that gate as a run that printed no report, whatever the gate's own
+ * wiring. The prerequisite is the RUNTIME, not the machine, and it is read off the same module the gate reads
+ * rather than from a version string, so it clears itself the day the export is there.
+ */
+const GATE_POPULATION_PREREQUISITE =
+  typeof nodeModule.registerHooks === "function"
+    ? false
+    : "needs the Node runtime: gates/product/check-plan-legal-fixpoint.mjs imports registerHooks from node:module, which Bun does not export";
 
 /**
  * The runs a judge reads: the same paths the real sweep runs, over the gates named here.
@@ -268,29 +282,34 @@ test("every gate filed under a domain directory is classified, and no row for th
   assert.deepEqual(checkGateRegistry({ gateNames: names }), [], "and no ledger row names a gate that is not there");
 });
 
-test("gate check reports a gate that neither self-reports nor is declared", async () => {
-  const findings = checkGateFalsifiers({ gateNames: ["check-a-gate-nobody-classified.mjs"], root: repoRoot });
-  assert.deepEqual(
-    findings.map((entry) => entry.code),
-    ["gate_without_falsifier"],
-  );
+test(
+  "gate check reports a gate that neither self-reports nor is declared",
+  // The population is 55 real gate processes: the slowest one alone walks `.live-runs` for most of a minute.
+  { skip: GATE_POPULATION_PREREQUISITE, timeout: 600_000 },
+  async () => {
+    const findings = checkGateFalsifiers({ gateNames: ["check-a-gate-nobody-classified.mjs"], root: repoRoot });
+    assert.deepEqual(
+      findings.map((entry) => entry.code),
+      ["gate_without_falsifier"],
+    );
 
-  const names = harnessGateNames(repoRoot);
-  // A TREE WITHOUT BUILD OUTPUTS MEASURES NOTHING, AND THAT IS THE TREE THIS SUITE IS ASKED ABOUT ON ITS OWN BYTES: `head_build`
-  // extracts a commit into a temporary directory with no `bin/`, `obj/` or `dist-test/`, so the gates that read those artifacts
-  // report `gate_measured_nothing` there while they measure normally in a working checkout - where `check-harness-conformance`
-  // still fails on it (round100, 2026-11-27: this assertion ran the whole population and saw nine such findings in an archive and
-  // none at all in the worktree). The population run below keeps every other code, so a gate that is undeclared, unreported or
-  // unreasoned still fails here.
-  const hasBuildOutputs = existsSync(join(repoRoot, "host", "dist-test"));
-  const runDependent = new Set(["gate_measured_nothing", "falsifier_signature_missing"]);
-  const wholeTree = checkGateFalsifiers({ gateNames: names, root: repoRoot, run: await runsOf(repoRoot, names) });
-  assert.deepEqual(
-    wholeTree.filter((entry) => hasBuildOutputs || !runDependent.has(entry.code)),
-    [],
-    "in a checkout every code counts; in a source archive the two codes a missing build output causes do not",
-  );
-});
+    const names = harnessGateNames(repoRoot);
+    // A TREE WITHOUT BUILD OUTPUTS MEASURES NOTHING, AND THAT IS THE TREE THIS SUITE IS ASKED ABOUT ON ITS OWN BYTES: `head_build`
+    // extracts a commit into a temporary directory with no `bin/`, `obj/` or `dist-test/`, so the gates that read those artifacts
+    // report `gate_measured_nothing` there while they measure normally in a working checkout - where `check-harness-conformance`
+    // still fails on it (round100, 2026-11-27: this assertion ran the whole population and saw nine such findings in an archive and
+    // none at all in the worktree). The population run below keeps every other code, so a gate that is undeclared, unreported or
+    // unreasoned still fails here.
+    const hasBuildOutputs = existsSync(join(repoRoot, "host", "dist-test"));
+    const runDependent = new Set(["gate_measured_nothing", "falsifier_signature_missing"]);
+    const wholeTree = checkGateFalsifiers({ gateNames: names, root: repoRoot, run: await runsOf(repoRoot, names) });
+    assert.deepEqual(
+      wholeTree.filter((entry) => hasBuildOutputs || !runDependent.has(entry.code)),
+      [],
+      "in a checkout every code counts; in a source archive the two codes a missing build output causes do not",
+    );
+  },
+);
 
 // Three findings are about the population rather than one gate's own run, and each NAMES its member: a gate no ledger
 // covers, a report that cannot show whether it measured anything, and a recorded debt that is already paid.
@@ -682,7 +701,9 @@ test("a run that outlives its budget is not measured, and one that prints nothin
       gateNames: [slow],
       withFalsifier: [slow],
       root: stubTools,
-      run: await runsOf(stubTools, [slow], { withFalsifier: [slow], timeoutMs: 250 }),
+      // A stub that exits at once still has to be given a budget its own process start fits inside: 250 ms was below
+      // this runtime's cold start on some runs, which turned the silent stub below into `not_measured`.
+      run: await runsOf(stubTools, [slow], { withFalsifier: [slow], timeoutMs: 2_000 }),
       notMeasured,
     });
     assert.deepEqual(findings, [], "a run this machine could not finish is not a gate that failed to prove itself");
@@ -690,7 +711,7 @@ test("a run that outlives its budget is not measured, and one that prints nothin
       notMeasured.map((entry) => entry.gate),
       [slow],
     );
-    assert.match(notMeasured[0].detail, /did not finish within 250ms/u, "the report names the budget it was given");
+    assert.match(notMeasured[0].detail, /did not finish within 2000ms/u, "the report names the budget it was given");
 
     const silent = "check-stub-silent.mjs";
     writeFileSync(join(stubTools, silent), "process.exit(0);\n");
@@ -698,7 +719,7 @@ test("a run that outlives its budget is not measured, and one that prints nothin
       gateNames: [silent],
       withFalsifier: [silent],
       root: stubTools,
-      run: await runsOf(stubTools, [silent], { withFalsifier: [silent], timeoutMs: 250 }),
+      run: await runsOf(stubTools, [silent], { withFalsifier: [silent], timeoutMs: 2_000 }),
     });
     assert.deepEqual(
       silentFindings.map((entry) => entry.code),

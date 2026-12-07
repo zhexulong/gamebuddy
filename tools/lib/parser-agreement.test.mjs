@@ -208,7 +208,14 @@ test("the printed sample names every macro the two readers disagreed about", () 
   const printed = new Set(findings.slice(0, MAX_PRINTED_FINDINGS).map((finding) => macroNameOf(finding.member)));
   assert.ok(findings.length > MAX_PRINTED_FINDINGS * 4, `the drift produced only ${findings.length} findings`);
   assert.ok(allNames.size >= 10, `the corpus disagreed about ${allNames.size} macros`);
-  assert.deepEqual([...printed].sort(), [...allNames].sort(), `the sample named ${JSON.stringify([...printed])}`);
+  const dropped = [...allNames].filter((name) => !printed.has(name));
+  assert.deepEqual(
+    [...printed].sort(),
+    [...allNames].sort(),
+    `the sample named ${JSON.stringify([...printed])} and dropped ${JSON.stringify(dropped)}: MAX_PRINTED_FINDINGS ` +
+      `must stay at least as wide as the ${allNames.size} macros the corpus compares, which is what the interleaved ` +
+      "corpus buys",
+  );
   assert.ok(printed.has("char"), `the sample named ${JSON.stringify([...printed])}`);
 });
 

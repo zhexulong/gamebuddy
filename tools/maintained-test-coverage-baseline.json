@@ -9,29 +9,8 @@
     "test_file_runner_unreachable": "the file's only runner is a script no workflow step and no reachable script invokes, so the run exists in package.json and happens nowhere; wiring it is that package's change"
   },
   "recorded": [
-    "test_file_orphan::integrations/stardew/tests/actiondevelopmentactionsurfaceexport/action-surface-export-drift.test.mjs",
-    "test_file_orphan::tools/lib/companion-disconnect.test.mjs",
-    "test_file_orphan::tools/lib/companion-mount.test.mjs",
-    "test_file_orphan::tools/lib/day-purpose-population.test.mjs",
-    "test_file_orphan::tools/lib/deployed-module-identity.test.mjs",
-    "test_file_orphan::tools/lib/directory-entries.test.mjs",
-    "test_file_orphan::tools/lib/gate-preamble.test.mjs",
-    "test_file_orphan::tools/lib/guardian-role-broker.test.mjs",
-    "test_file_orphan::tools/lib/live-run-time-attribution.test.mjs",
-    "test_file_orphan::tools/lib/live-runner-log.test.mjs",
-    "test_file_orphan::tools/lib/measurement-boundary.test.mjs",
-    "test_file_orphan::tools/lib/mod-trace-collection.test.mjs",
-    "test_file_orphan::tools/lib/paired-companion-chat-cross-surface.test.mjs",
-    "test_file_orphan::tools/lib/paired-companion-coop-interaction.test.mjs",
-    "test_file_orphan::tools/lib/paired-companion-morning.test.mjs",
-    "test_file_orphan::tools/lib/paired-companion-multiday.test.mjs",
-    "test_file_orphan::tools/lib/paired-companion-placement.test.mjs",
-    "test_file_orphan::tools/lib/paired-companion-session-continuity.test.mjs",
-    "test_file_orphan::tools/lib/paired-run-staging-gap.test.mjs",
-    "test_file_orphan::tools/lib/reading-source.test.mjs",
-    "test_file_orphan::tools/lib/run-liveness.test.mjs",
-    "test_file_orphan::tools/lib/stardew-paired-channel-smoke.test.mjs",
-    "test_file_orphan::tools/lib/task-purpose-seed-supply.test.mjs",
-    "test_file_orphan::tools/lib/tool-timing.test.mjs"
+    "test_file_runner_unreachable::gates/arch/check-publint.test.mjs::scripts.test:tools-extras",
+    "test_file_runner_unreachable::gates/product/audit-preset-macro-frequency.test.mjs::scripts.test:tools-extras",
+    "test_file_runner_unreachable::gates/product/check-contrast-tokens.test.mjs::scripts.test:tools-extras"
   ]
 }

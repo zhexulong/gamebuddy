@@ -99,19 +99,23 @@ const receiptsFor = (...ids) =>
 const run = (connection, turn, options = {}) =>
   replayActionTrace({ connection, actionTrace: TRACE, turn, maxClockWaitMs: 5_000, pollMs: 0, ...options });
 
-test("the clock gate holds the dispatch until the world reaches the recorded moment", async () => {
-  // The world never advances: the gate must keep waiting and end at a NAMED wait exhaustion, having
-  // dispatched nothing beyond the step that was already at 6:20. Dispatching step 2 early is not an option.
-  const connection = world({ timeOfDay: 620, advancePerWait: 0, receipts: receiptsFor("req-1", "req-2") });
-  const result = await run(connection, 2);
-  assert.equal(result.state, "blocked");
-  assert.equal(result.reasonCode, "replay_clock_wait_exhausted:900:620");
-  assert.deepEqual(
-    connection.dispatched.map((request) => request.requestId),
-    ["req-1"],
-  );
-  assert.ok(connection.waits.length > 0, "the gate must have waited rather than dispatched");
-});
+test(
+  "the clock gate holds the dispatch until the world reaches the recorded moment",
+  { timeout: 120_000 },
+  async () => {
+    // The world never advances: the gate must keep waiting and end at a NAMED wait exhaustion, having
+    // dispatched nothing beyond the step that was already at 6:20. Dispatching step 2 early is not an option.
+    const connection = world({ timeOfDay: 620, advancePerWait: 0, receipts: receiptsFor("req-1", "req-2") });
+    const result = await run(connection, 2);
+    assert.equal(result.state, "blocked");
+    assert.equal(result.reasonCode, "replay_clock_wait_exhausted:900:620");
+    assert.deepEqual(
+      connection.dispatched.map((request) => request.requestId),
+      ["req-1"],
+    );
+    assert.ok(connection.waits.length > 0, "the gate must have waited rather than dispatched");
+  },
+);
 
 test("the same trace completes once the world's own clock arrives", async () => {
   // 100 game minutes per wait: the gate reaches 9:00 by waiting, then dispatches the recorded frame.
