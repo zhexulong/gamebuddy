@@ -18,7 +18,7 @@
  * each one. Nothing here is a list of names to check.
  * </p>
  */
-// red-proof: before the renderers were extended, `verdict_published_field_not_rendered:FarmAnimal.friendshipTowardFarmer`
+// red-proof: history before the renderers were extended, `verdict_published_field_not_rendered:FarmAnimal.friendshipTowardFarmer`
 //   named `farmAnimalPetTargets.friendship` -> exit 1 (measured 2026-12-04, examined=28 rendered=15 findings=13). The
 //   falsifiers are `gates/stardew/check-stardew-row-rendering.test.mjs`.
 import { readFileSync } from "node:fs";

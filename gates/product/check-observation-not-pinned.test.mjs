@@ -18,7 +18,7 @@
  *   5. WHAT IT CANNOT CHECK IS REPORTED. A row type whose producer this gate cannot find is `not_measured:<reason>`, and
  *      a tree with no row type at all is blocked (exit 2) rather than green.
  *
- * red-proof: inject  `{
+ * red-proof: inject a row pinned into the static projection -> `observation_row_pinned`; the case starts here: {
           "description": "Durability left out of a mature tree's 10. A tree is felled at <= 0, and an axe swing removes 1 or more, so this is a reading of one tree rather than a flag.",
           "type": "number",
           "minimum": 0,

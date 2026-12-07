@@ -453,7 +453,7 @@ test("a_step_with_a_count_is_not_satisfied_by_fewer_receipts", (t) => {
  * groups are exhausted.
  * </p>
  * <p>
- * red-proof: inject  a rotation with the two farm days adjacent (the pre-pillar order, `round96`'s own days below) -> the
+ * red-proof: inject inject  a rotation with the two farm days adjacent (the pre-pillar order, `round96`'s own days below) -> the
  *                   window reading names `task_pillar_repeats_in_three_day_run:farm:...`;
  *                   hand `buildTaskRotation` a grouping with an empty `water` group -> `task_pillar_empty:water`
  *                   (tools/lib/multiday-daily-tasks.test.mjs)

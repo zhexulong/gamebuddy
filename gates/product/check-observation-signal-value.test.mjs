@@ -1,4 +1,4 @@
-// red-proof: synthetic injections reproducing omitted `*ResultTargets`, non-spatial menus, `colorTargets` in `<world-state>`, `rowDisplayName` dropping `displayName` without `kind`, unbounded `这一带没有`, and `全都要看用 stardew_observe` -> assert exact finding codes (`gates/product/check-observation-signal-value.test.mjs`).
+// red-proof: inject synthetic rows reproducing omitted `*ResultTargets`, non-spatial menus, `colorTargets` in `<world-state>`, `rowDisplayName` dropping `displayName` without `kind`, unbounded `这一带没有`, and `全都要看用 stardew_observe` -> assert exact finding codes (`gates/product/check-observation-signal-value.test.mjs`).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

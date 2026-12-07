@@ -1,4 +1,4 @@
-// red-proof: a `published` verdict whose field no renderer reads -> `verdict_published_field_not_rendered` -> exit 1;
+// red-proof: inject a `published` verdict whose field no renderer reads -> `verdict_published_field_not_rendered` -> exit 1;
 //   a renderer that prints literal `true`/`false` -> `rendered_row_uses_boolean_noise` -> exit 1; a verdict table that
 //   publishes nothing -> blocked (exit 2), because a population of zero agrees with every assertion
 //   (gates/stardew/check-stardew-row-rendering.test.mjs).

@@ -6,8 +6,14 @@
     "check:live-run-isolation",
     "check:sandbox-acceptance",
     "report:clones",
+    "test:git-config-sane",
+    "test:refusal-informativeness",
     "test:sandbox-configs",
+    "test:stardew-action-minimality",
     "test:stardew-fixture-scenario-wiring",
+    "test:stardew-nogame-runner",
+    "test:stardew-nogame-subset",
+    "test:stardew-snapshot-family-bounds",
     "test:stardew-soil-itm-canary",
     "test:voice-protocol"
   ]

@@ -35,7 +35,7 @@
  * population is empty or the directory cannot be read. A witness line (`presets examined ...`), the findings, a verdict
  * line and one JSON report are printed in that order.
  *
- * red-proof: bind a preset whose own declaration names a model - `amber-deepseek-v4.1.json` read 「琥珀 · DeepSeek-V4.1
+ * red-proof: inject a preset whose own declaration names a model - `amber-deepseek-v4.1.json` read 「琥珀 · DeepSeek-V4.1
  *   星露谷伴侣预设」, and since that file's retirement the case is synthesised inside the suite's own directory - the
  *   literal binding this gate was built for -> `live_run_uses_a_preset_for_another_surface:amber-deepseek-v4.1.json:none`,
  *   exit 1, and the finding says the file's declaration names a model (tools/live-run/core/persona.test.mjs)

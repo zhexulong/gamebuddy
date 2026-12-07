@@ -22,7 +22,7 @@
  * names the exact commit-time mistake that made HEAD unbuildable, and it says which file and line to fix.
  * </p>
  *
- * red-proof: history  HEAD `6e3e82ec3` with a clean worktree - `dotnet build integrations/stardew/GameBuddy.Stardew.csproj`
+ * red-proof: history HEAD `6e3e82ec3` with a clean worktree - building the Mod project
  *   answers `CS0117: HarmonyEngineTargetCatalog does not contain ShippingMenuOkClicked / LevelUpMenuCurrentSkill /
  *   LevelUpMenuCurrentLevel / ResolveField` (×2 each), and this gate names the same four for
  *   `integrations/stardew/farmhandexecutioncontroller.modalactions.cs` while the tree that committed them was green.
@@ -36,8 +36,9 @@
 //   unlicensed build path), because then the compiler owns this fact and this file is a second spelling of it.
 
 import { readFileSync, readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 const ROOT = "integrations/stardew";
 const CATALOG = `${ROOT}/HarmonyEngineTargetCatalog.cs`;
 const SKIP = new Set(["bin", "obj", "tests", "node_modules", "action-development"]);
@@ -66,7 +67,7 @@ export function declaredMembers(text) {
 export function referencedMembers(files) {
   const references = new Map();
   for (const file of files) {
-    const text = readFileSync(file, "utf8");
+    const text = withoutComments(readFileSync(file, "utf8"));
     text.split(/\r?\n/u).forEach((line, index) => {
       for (const match of line.matchAll(/HarmonyEngineTargetCatalog\.(\w+)/gu)) {
         const key = match[1];
@@ -85,13 +86,15 @@ export function unruled(declared, references) {
 
 /** THE CATALOG IS PARTIAL: every file that declares `class HarmonyEngineTargetCatalog` holds part of the same answer. */
 export function declarationFiles(files) {
-  return files.filter((file) => /(?:partial\s+)?class\s+HarmonyEngineTargetCatalog\b/u.test(readFileSync(file, "utf8")));
+  return files.filter((file) =>
+    /(?:partial\s+)?class\s+HarmonyEngineTargetCatalog\b/u.test(withoutComments(readFileSync(file, "utf8"))),
+  );
 }
 
 function main() {
   if (process.argv.includes("--self-check")) {
     const declared = declaredMembers("internal static class C { private const string A = \"a\"; internal static MethodInfo? Resolve(string n) => null; }");
-    if (!declared.has("A") || !declared.has("Resolve")) throw new Error(`self-check: declarations not read (${[...declared].join(",")})`);
+    if (!(declared.has("A") && declared.has("Resolve"))) throw new Error(`self-check: declarations not read (${[...declared].join(",")})`);
     const missing = unruled(declared, new Map([["A", ["x.cs:1"]], ["Missing", ["y.cs:2"]]]));
     if (missing.length !== 1 || missing[0].name !== "Missing") throw new Error("self-check: a missing member was not named");
     process.stdout.write("self-check: declarations read, a missing member named\n");
@@ -100,7 +103,7 @@ function main() {
 
   const files = sources(ROOT);
   const declaring = declarationFiles(files);
-  const declared = new Set(declaring.flatMap((file) => [...declaredMembers(readFileSync(file, "utf8"))]));
+  const declared = new Set(declaring.flatMap((file) => [...declaredMembers(withoutComments(readFileSync(file, "utf8")))]));
   const references = referencedMembers(files.filter((file) => !declaring.includes(file)));
   const missing = unruled(declared, references);
   process.stdout.write(

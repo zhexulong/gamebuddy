@@ -2622,7 +2622,7 @@ test("round96's fifty-eight tiles inside a 20x3 strip are the whole strip, and t
  * verdict read `58/60` - a short day - on a strip whose 58 tiles were every tile the day could make ready.
  * </p>
  *
- * red-proof: the observation half of `patchExcludedTiles` removed, and this test goes red with
+ * red-proof: inject the observation half of `patchExcludedTiles` removed, and this test goes red with
  *            `not_achieved · 58/60 tiles in the window tilled and sown` and `excluded_by_occupant` absent.
  */
 test("a strip whose two tree tiles the day never attempted is still the whole strip", () => {
