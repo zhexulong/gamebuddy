@@ -472,6 +472,15 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
 
 export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   {
+    gate: "check-observe-asker-vocabulary.mjs",
+    reason:
+      "prints its reading as one line (`observe_asker_vocabulary: passed · examined 6 word(s) · host 6 · mod 6`) rather than" +
+      " a `checks[]` report, so the falsifier is named: inject a seventh word into `OBSERVE_ASKERS` in" +
+      " `host/src/protocol.ts` and this gate fails naming `host_has_a_word_the_schema_does_not:probe_sampler` while" +
+      " `check-cross-language-wire-parity` - which compares frames and fields, not the members of a closed vocabulary -" +
+      " still passes beside it. Measured 2026-12-08. The gate also refuses to grade when a declaration cannot be read.",
+  },
+  {
     gate: "check-observe-entry-seams.mjs",
     reason:
       "prints its reading as lines (`observe_entry_seams: passed · examined N file(s) · K ask(s) without a look`) rather" +

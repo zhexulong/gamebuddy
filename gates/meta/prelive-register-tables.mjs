@@ -744,6 +744,16 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:live-run-game-thread-cost",
   },
   {
+    path: "gates/product/check-observe-asker-vocabulary.mjs",
+    runsIn: "pnpm check:observe-asker-vocabulary",
+    reason:
+      "elsewhere: a source-shape gate over three declarations (the schema's `asker` enum, the Host's `OBSERVE_ASKERS`, the" +
+      " Mod's `DeclaredAskers`), so it has no run to read and no rung to join - it runs as" +
+      " `pnpm check:observe-asker-vocabulary` on every push. Its falsifier is named in" +
+      " `tools/lib/harness-conformance-declarations.mjs`: a seventh word injected into the Host list, with" +
+      " `cross_language_wire_parity` still green beside it (measured 2026-12-08).",
+  },
+  {
     path: "gates/data/check-observe-entry-seams.mjs",
     runsIn: "pnpm check:observe-entry-seams",
     reason:
