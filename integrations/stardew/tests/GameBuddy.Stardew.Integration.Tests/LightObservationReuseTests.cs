@@ -82,13 +82,17 @@ public class LightObservationReuseTests
         // be: another map, a window that moved with her, an action of her own (the revision is the Mod's action ledger), a
         // day rollover (crops, weeds, debris, crows change with no receipt), and a different capability/catalog publication.
         // Dropping one keeps every value assertion green while serving rows from the wrong world.
-        string predicate = MethodBody(WithoutComments(Read(ControllerPath)), "private bool AdmitsSpatialReuse(");
+        string predicate = MethodBody(WithoutComments(Read(ControllerPath)), "private string? SpatialReuseRefusal(");
 
         foreach ((string clause, string why) in new[]
                  {
                      ("cached.Location", "another map publishes a different row set"),
-                     ("cached.Tile.X", "every family is bounded around her tile, so a moved window is a different window"),
-                     ("cached.Revision", "a receipt or a dispatch is the world saying her own action changed it"),
+                     // `cached.Tile.X` and `cached.Revision` used to be clauses and are now deliberately NOT: a body sync
+                     // promises her body and the clock beside the last full reading's rows, and she moves constantly while
+                     // every dispatch and receipt advances the revision - refusing on either turned the cheap path into a
+                     // census almost every time (MEASURED 2026-12-08 multiplayer-loop-d766136f: 17 of 17 censuses over one
+                     // frame). The reused reading is named (`spatial_revision`) instead of guessed, which is what makes
+                     // dropping these two clauses safe rather than silent.
                      ("cached.DayOfMonth", "the day rollover changes crops, weeds, debris and crows with no receipt"),
                      ("cached.SeasonIndex", "the season decides which crops exist at all"),
                      ("cached.Year", "and so does the year"),

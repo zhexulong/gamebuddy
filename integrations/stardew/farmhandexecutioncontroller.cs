@@ -1592,9 +1592,14 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     {
         Farmer? player = Game1.player;
         if (player is null || player.currentLocation is null) return "no_actor";
+        // WHAT A BODY SYNC PROMISES is her body and the clock, read live, beside the spatial rows of the last full reading.
+        // Her tile and the action revision therefore are NOT refusals: she moves constantly and every dispatch and receipt
+        // advances the revision, so refusing on either one turned the cheap path into a census almost every time - MEASURED
+        // 2026-12-08 (multiplayer-loop-d766136f): 17 of 17 censuses were over one frame while the light path existed.
+        // The reused reading is NAMED instead (`spatial_revision` on the dispatch span), so "the tiles she saw" and "the
+        // tiles as they are now" stay two facts rather than one guess. A map change, a new day, a new catalog, a changed
+        // discovery radius or a changed capability set still force the census: those are the rows themselves moving.
         if (!string.Equals(cached.Location, player.currentLocation.NameOrUniqueName ?? "unknown", StringComparison.Ordinal)) return "location_changed";
-        if (cached.Tile.X != player.Tile.X || cached.Tile.Y != player.Tile.Y) return "tile_changed";
-        if (cached.Revision != this.revision) return "revision_moved";
         if (cached.DayOfMonth != (Game1.Date?.DayOfMonth ?? 0) || cached.SeasonIndex != (Game1.Date?.SeasonIndex ?? 0) || cached.Year != (Game1.Date?.Year ?? 0)) return "day_rolled";
         if (cached.CatalogRevision != FarmhandActionSurfacePublication.CatalogRevision) return "catalog_moved";
         if (cached.DiscoveryRadius != TargetDiscoveryRadius) return "radius_changed";
