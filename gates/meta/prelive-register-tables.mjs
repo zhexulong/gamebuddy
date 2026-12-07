@@ -91,6 +91,13 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:stardew-catalog-references",
   },
   {
+    path: "gates/data/check-world-fact-consumption.mjs",
+    reason:
+      "report: runs on every prelive pass and prints its population, but does not block yet - MEASURED 2026-12-07 it finds two fact kinds the Mod publishes that no Host file reads (crop_field_ledger from 3018bea5a, noticed_critter from 7dbd15c43), and it flips to enforced in the same commit that gives those two kinds a Host reader: the reason is the two open findings, not a permanent exemption",
+    runsIn: "pnpm check:world-fact-consumption",
+    },
+
+  {
     path: "gates/stardew/check-stardew-verb-seams.mjs",
     reason:
       "elsewhere: runs on every push through `pnpm check:stardew-verb-seams --fail-on-unruled`, which reads the item ids " +
