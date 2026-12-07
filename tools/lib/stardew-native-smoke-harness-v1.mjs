@@ -111,13 +111,17 @@ export function catalogRegistrationsFor(actions, { watchdogOf = readStardewActio
 
 /** Observe once and reject malformed or stale local state before a request. */ export async function observeFresh(
   client,
-  { actionable = false, look } = {},
+  { actionable = false, look, asker = "launcher" } = {},
 ) {
   if (!client || typeof client.observe !== "function") throw new NativeSmokeHarnessError("invalid_native_client");
   // THE LOOK IS THE CALLER'S, and it decides whether this sample costs a body sync or a full census (78 Discover* walks on
   // the game thread). MEASURED 2026-12-07 (multiplayer-loop-6fac3d76): a companion-position sampler inside one S1 turn asked
   // 1,046 times in nine minutes - every one a full census - because this call said nothing and the bridge defaults to full.
-  const snapshot = await client.observe(look);
+  //
+  // THE PAYER IS THE CALLER'S TOO, and it defaults to `launcher` because that is what this harness is: MEASURED 2026-12-08
+  // (multiplayer-loop-91105daa) the bill showed 1,214 of 1,261 asks as `undeclared`, and this line - passing the look and
+  // nothing else - was one of the senders. A label the sender omits is a payer the bill cannot name.
+  const snapshot = await client.observe(look, asker);
   validateSnapshot(snapshot);
   const cachedRevision = client.state?.snapshot?.revision;
   if (Number.isSafeInteger(cachedRevision) && cachedRevision > snapshot.revision)
