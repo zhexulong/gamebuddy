@@ -24,6 +24,12 @@
  * the artifact the run already writes, so the next occurrence is named instead of being described as a slow game.
  * </p>
  */
+// source-invariant: the population is a finished run's own `trace/timeline.jsonl` - the `snapshot` events and the
+// `execution_receipt` events the Mod published. An execution is held while consecutive snapshots name the same
+// `activeExecution.executionId` and no receipt arrives, and "held at end" when the last snapshot names one that no receipt
+// ever followed.
+// source-expiry: delete this gate when the controller can no longer leave a settled program's native execution registered -
+// then the state it measures cannot exist, and the compiler or that controller owns the invariant instead.
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
