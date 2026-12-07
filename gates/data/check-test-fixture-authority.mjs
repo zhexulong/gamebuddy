@@ -45,6 +45,9 @@
  *   (gates/data/check-test-fixture-authority.test.mjs).
  */
 
+// source-invariant: whether a test fixture was hand-built instead of produced by the factory that owns the record is a property of where its members came from, which no compiler distinguishes for a value of the same type.
+// source-expiry: when every high-risk domain record is a branded type only its producer can mint, so a literal fixture fails to type-check before a gate sees it.
+
 export const gateDeclaration = {
   id: "check-test-fixture-authority",
   domain: "data",
