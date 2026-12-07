@@ -205,6 +205,24 @@ const rowsOf = (families, { atLeast = 1 } = {}) =>
   Object.freeze({ fact: "family_rows", families: Object.freeze([...families]), atLeast });
 
 /**
+ * A QUALIFIED ITEM THE DAY'S OWN ACTION CANNOT RUN WITHOUT, read out of the pack rows the snapshot publishes.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-3fb9de3b` day 2: `a_fish_from_the_water` was assigned and never begun - `never attempted fish_here` -
+ * and the run's own 1923 snapshots carried no `(T)FishingRod` at all. The signature below asked for water and for
+ * `fishingAdmitsHere`, both of which held: nothing asked whether she could hold a rod. `multiplayer-loop-a87fcb34` day 2 is the
+ * other half of the same measurement - the task ACHIEVED with `fish_here`, so the day is completable when the tool exists.
+ * </p>
+ *
+ * <p>
+ * SOFT, NOT INFEASIBLE: the pack is a moment's balance, the same reasoning `softRequirementKind` already applies to money and
+ * seed. A hard requirement here would refuse the whole opening (`paired_opening_task_pool_infeasible`) and no run without a rod
+ * could start; what this must say instead is "this day needs a tool she has not got".
+ * </p>
+ */
+const packTool = (qualifiedItemId) => Object.freeze({ fact: "pack_tool", qualifiedItemId });
+
+/**
  * Ground the task shapes: a strip of published `soilTiles` rows, by rectangle or by tile count.
  *
  * `hoed` is the state those rows must carry: `false` for ground the Hoe has not turned (the `3x20` strip and the twenty
@@ -320,7 +338,7 @@ const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   // day also needs the engine's own answer for the place she stands in (`canFishHere`) - measured `multiplayer-loop-cea1e9a5`,
   // where the Farm admitted no cast, `waterTargets` stayed empty and the pool still called this day undecided. A false flag is
   // decisive, which is what turns an unachievable day into a task that never opens.
-  a_fish_from_the_water: sig(rowsOf(["waterTargets"]), flagTrue("fishingAdmitsHere")),
+  a_fish_from_the_water: sig(rowsOf(["waterTargets"]), flagTrue("fishingAdmitsHere"), packTool("(T)FishingRod")),
   // A recipe she has learnt is the only thing `craft_item` can make, and the machine has to be put down and loaded.
   craft_and_place_machine: sig(rowsOf(["craftingRecipeTargets"])),
   // The day replants what a harvest day emptied: a crop to come off (or one ready for it - the whereabouts families are

@@ -68,7 +68,13 @@ function satisfiedWorld() {
     shakeTreeTargets: [{ targetId: "shake_1", x: 54, y: 9 }],
     mannequinTargets: [{ targetId: "mannequin_1", x: 5, y: 9 }],
     signTargets: [],
-    inventoryItemFacts: [{ slot: 0, qualifiedItemId: "(H)15", displayName: "Hat", stack: 1 }],
+    inventoryItemFacts: [
+      { slot: 0, qualifiedItemId: "(H)15", displayName: "Hat", stack: 1 },
+      // ONE OF EVERYTHING INCLUDES THE ROD. `a_fish_from_the_water` now asks for `pack_tool: (T)FishingRod`, because
+      // `multiplayer-loop-3fb9de3b` day 2 was assigned that day with no rod in 1923 snapshots and never began it - so a world
+      // that claims to hold one of everything and does not hold a rod is exactly the fixture this suite should refuse.
+      { slot: 1, qualifiedItemId: "(T)FishingRod", displayName: "Fishing Rod", stack: 1 },
+    ],
     npcRelationshipTargets: [{ targetId: "npc_1", npcName: "Abigail" }],
     chests: [{ chestId: "chest_1", x: 63, y: 12 }],
     worldObjectTargets: [{ targetId: "object_1", x: 6, y: 9 }],
@@ -293,9 +299,12 @@ test("the reading is one line that names its population, and the half that faile
   const world = satisfiedWorld();
   world.inventoryItemFacts = [];
   const reading = estimateTaskPoolAtOpening({ snapshot: world });
+  // AN EMPTY PACK IS NOT AN EMPTY WORLD: with no rod the fishing day is `undecided` (it needs gear she has not got, which is
+  // supply rather than a refusal), so the count of feasible days is one lower and the line names it. MEASURED
+  // `multiplayer-loop-3fb9de3b` day 2 - that is exactly how a run with no rod gets assigned a fishing day.
   assert.equal(
     describeTaskPoolAtOpening(reading),
-    `opening_snapshot r7 Farm · tasks ${String(reading.tasks)} · feasible ${String(reading.tasks - 2)} · infeasible 2 (dress_and_display, sweep_carried_things) · seed_market rows 1 · purse 12000`,
+    `opening_snapshot r7 Farm · tasks ${String(reading.tasks)} · feasible ${String(reading.tasks - 3)} · infeasible 2 (dress_and_display, sweep_carried_things) · undecided 1 (a_fish_from_the_water) · seed_market rows 1 · purse 12000`,
   );
   assert.ok(TASK_POOL_BUDGET_MS <= 15_000, "the budget is what makes this runnable at a rung");
 });

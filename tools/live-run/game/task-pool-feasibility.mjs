@@ -153,6 +153,8 @@ export function describeRequirement(requirement) {
       return "a_seed_counter_she_can_buy_or_already_holds";
     case "pack_kind":
       return `pack:${requirement.kind}`;
+    case "pack_tool":
+      return `pack:${String(requirement.qualifiedItemId)}`;
     case "money":
       return `money>=${String(requirement.atLeast)}`;
     case "flag_true":
@@ -180,6 +182,8 @@ export function readRequirement(snapshot, requirement) {
       return readSeedMarket(snapshot);
     case "pack_kind":
       return readPackKind(snapshot, requirement);
+    case "pack_tool":
+      return readPackTool(snapshot, requirement);
     case "money":
       return readMoney(snapshot, requirement);
     case "flag_true":
@@ -359,6 +363,29 @@ function readPackKind(snapshot, requirement) {
   };
 }
 
+/**
+ * A QUALIFIED ITEM the day cannot run without, read out of the pack rows the snapshot publishes.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-3fb9de3b` day 2: `a_fish_from_the_water` was assigned and never begun (`never attempted fish_here`)
+ * while the run's 1923 snapshots carried no `(T)FishingRod`; `multiplayer-loop-a87fcb34` day 2 is the other half - the same day
+ * ACHIEVED with `fish_here` once the tool existed. The pack is a whole-pack fact (not the thirteen-tile window), so a missing
+ * row is measured, and the requirement is SOFT (`needs_gear`) so no run without a rod is refused at the opening.
+ * </p>
+ */
+function readPackTool(snapshot, requirement) {
+  const rows = snapshot?.inventoryItemFacts;
+  if (!Array.isArray(rows)) return { satisfied: false, measured: false, detail: "inventoryItemFacts not measured" };
+  const wanted = String(requirement.qualifiedItemId);
+  const matching = rows.filter((row) => typeof row?.qualifiedItemId === "string" && row.qualifiedItemId === wanted);
+  if (matching.length > 0) return { satisfied: true, measured: true, detail: `${String(matching.length)} x ${wanted}` };
+  return {
+    satisfied: false,
+    measured: true,
+    detail: `${String(rows.length)} pack rows, none ${wanted}`,
+  };
+}
+
 function readMoney(snapshot, requirement) {
   const money = snapshot?.money;
   if (!Number.isFinite(money)) return { satisfied: false, measured: false, detail: "money not measured" };
@@ -383,6 +410,9 @@ function readMoney(snapshot, requirement) {
  */
 function softRequirementKind(requirement) {
   if (requirement?.fact === "money") return "needs_income";
+  // A TOOL SHE HAS NOT GOT IS SUPPLY TOO, and the same reasoning applies: a pack is a moment's balance. Marking it infeasible
+  // would refuse the whole opening (`paired_opening_task_pool_infeasible`) and no run without a rod could start.
+  if (requirement?.fact === "pack_tool") return "needs_gear";
   // THE SAME FACT CAN BE SPELLED AS A ROW COUNT: `town_market` asks for `seedSupplyTargets>=1`, which is the seed counter
   // again under another name, so it is soft wherever it is written rather than only in the `seed_market` shape.
   if (requirement?.fact === "seed_market") return "needs_stock";

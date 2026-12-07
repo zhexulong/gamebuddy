@@ -2720,6 +2720,13 @@ export async function runPairedLiveRun({
         });
     const armed = new Set();
     const observations = [];
+    // THE DAY'S DEEPEST FLOOR, KEPT BESIDE THE WINDOW. `observations` is a rolling window of the last eight readings, which is
+    // right for the fields that describe NOW (where she stands, what the ground looks like). It is wrong for a fact the day is
+    // JUDGED on that happens once: MEASURED `multiplayer-loop-a87fcb34` day 3 - she broke rock at floor 1 around 1 650 s and took
+    // the ladder at 1 741 s, and by the 21:00 report the window held only post-mine readings whose `mineLevel` is null, so
+    // `snapshotHolds` answered "no snapshot this day named a mine floor" and the day came back `unproven` while the run's own
+    // environment facts printed 「矿洞第 1 层」. An extreme is a summary, not a window: keep it for the whole day.
+    let deepestMineLevelOfDay = null;
     // THIS DAY`S GATES, not the run`s: a cumulative list made day two report day one`s question as its own (measured 2026-11-27).
     const gatesBefore = dialogueResults.length;
     // THE WINDOW OPENS WHEN THE TASK IS SPOKEN, never when the delivery wait returns (`dayWindowStart`).
@@ -2788,7 +2795,12 @@ export async function runPairedLiveRun({
             // WHICH FLOOR SHE WAS ON, because a criterion may be about a number the snapshot carries rather than one a
             // receipt names. MEASURED `multiplayer-loop-a998908a` day 3: the ladder was taken at floor 1 and the day was
             // still recorded `achieved`, since nothing in the judgement could see how deep she had been.
-            mineLevel: typeof reading?.mineLevel === "number" ? reading.mineLevel : null,
+            mineLevel: (() => {
+              const floor = typeof reading?.mineLevel === "number" ? reading.mineLevel : null;
+              if (floor !== null && (deepestMineLevelOfDay === null || floor > deepestMineLevelOfDay))
+                deepestMineLevelOfDay = floor;
+              return deepestMineLevelOfDay;
+            })(),
           }),
         );
         if (observations.length > 8) observations.shift();
