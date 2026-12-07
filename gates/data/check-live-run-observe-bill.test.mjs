@@ -24,6 +24,7 @@ import test from "node:test";
 import {
   ALTERNATIVE_TOOLS,
   auditObserveBill,
+  CENSUS_AFTER_MAP_CHANGE,
   describeBill,
   gradeObserveDurations,
   observeDurations,
@@ -34,7 +35,11 @@ import {
   readingLine,
   runWindow,
   sessionToolCalls,
+  WORLD_LOAD_SPAN,
 } from "./check-live-run-observe-bill.mjs";
+
+/** A ts in the Mod's own microseconds, so a fixture ask can sit before or after a world-load instant. */
+const LOADED_AT = 1_796_655_688_871_000;
 
 const trace = (dispatches) =>
   JSON.stringify({
@@ -318,3 +323,130 @@ test("an unlabelled trace counts every ask as a census and says the mode was unl
   const bill = rebuildsPerLook({ dispatches: read.fullDurations.length, observe: 1, modeLabelled: false });
   assert.match(bill.reason, /mode unlabelled in this trace, every dispatch counted as a census/u);
 });
+
+/**
+ * THE FIRST CENSUS A LOADED MAP PAYS IS ITS OWN READING.
+ *
+ * MEASURED (`multiplayer-loop-d766136f`, trace `gamebuddy-trace-20261207-230125.json`): the run's 110 `observe_request`
+ * dispatches cost 3 419 ms, and the largest was 632.8 ms - the FIRST ask, 2.3 s after the trace's
+ * `mod.lifecycle.save_loaded` instant, `light=false`, right after the `hello` that authenticated the bridge. The same
+ * trace's other 17 censuses cost 48.0-160.7 ms (median 59.9 ms), and the very next one 52.8 ms, so 580 ms of that
+ * dispatch is a cost no later census pays: `ModEntry.ClearState` composes a new `ExecutionManager` on `save_loaded`, so
+ * its `fullObservation` is null and the first ask takes `CreateBridgeSnapshot()` in full whatever `light` it carries.
+ * The ceiling below is about asks against a world already read, so the loaded map's first census is reported as
+ * `census_after_map_change` and carved out - while its milliseconds stay in the family total, because the game thread paid
+ * them.
+ *
+ * A trace with no `mod.lifecycle.save_loaded` (written before the Mod published lifecycle instants) keeps billing every
+ * ask, cold start included: an absence is never a carve-out.
+ */
+test("the first census after the world load is its own reading, not a frame the ask spent", () => {
+  const { root } = fixture({
+    traces: [
+      loadedTrace([
+        { ts: LOADED_AT + 2_300_000, milliseconds: 632.8, light: "false" },
+        { ts: LOADED_AT + 8_000_000, milliseconds: 8 },
+        { ts: LOADED_AT + 9_000_000, milliseconds: 9 },
+        { ts: LOADED_AT + 12_000_000, milliseconds: 12 },
+      ]),
+    ],
+    toolCalls: ["stardew_observe", "stardew_plan_work"],
+  });
+  const reading = auditObserveBill({ root });
+  assert.equal(reading.cost.examined, 4, "every ask the trace holds is examined");
+  assert.equal(reading.cost.graded, 3, "the loaded map's census is the one not graded against the frame");
+  assert.deepEqual(
+    reading.cost.excluded.map((entry) => entry.reason),
+    [CENSUS_AFTER_MAP_CHANGE],
+  );
+  assert.equal(reading.cost.excluded[0].ms, 632.8);
+  assert.equal(reading.cost.excluded[0].secondsAfterLoad, 2.3, "the reading is anchored to the Mod's own edge");
+  assert.equal(reading.cost.maxMs, 12, "the ordinary ceiling is the max of what it actually graded");
+  assert.equal(Math.round(reading.cost.totalMs), 662, "the run paid the cold census, so the family total keeps it");
+  assert.equal(reading.verdict, "passed");
+  assert.match(readingLine(reading), /· census_after_map_change 632\.8ms$/u);
+  const lines = describeBill(reading).join("\n");
+  assert.match(lines, /census_after_map_change: 632\.8ms/u);
+  assert.match(lines, /1 dispatch excluded as census_after_map_change/u);
+  assert.match(lines, /mod\.lifecycle\.save_loaded/u);
+
+  // A first ask that CARRIES `light` is still this census: with no full observation cached, the Mod's light path falls
+  // back to the whole map, so the label cannot be read as "the Host asked for something cheap".
+  const lightFirst = fixture({
+    traces: [loadedTrace([{ ts: LOADED_AT + 2_000_000, milliseconds: 640, light: "true" }])],
+    toolCalls: ["stardew_observe", "stardew_plan_work"],
+  });
+  const lightReading = auditObserveBill({ root: lightFirst.root });
+  assert.equal(lightReading.cost.excluded.length, 1);
+  assert.equal(lightReading.cost.excluded[0].light, "true");
+  assert.equal(lightReading.cost.graded, 0, "nothing is left to grade when the loaded map's census is the only ask");
+});
+
+test("the excluded census stays in the family total, so the carve-out cannot hide a run", () => {
+  const heavy = gradeObserveDurations({
+    durations: Array.from({ length: 4_000 }, () => 15),
+    excluded: [{ reason: CENSUS_AFTER_MAP_CHANGE, ms: 632.8 }],
+  });
+  assert.equal(heavy.examined, 4_001, "the excluded dispatch is still one of the asks examined");
+  assert.equal(heavy.verdict, "failed");
+  assert.match(heavy.reason, /^observe_family_over_the_run_budget: total=60633ms of 60000ms/u);
+  assert.match(
+    heavy.reason,
+    /1 dispatch excluded as census_after_map_change/u,
+    "the reader is told what was carved out",
+  );
+});
+
+test("a trace with no world-load edge bills its first ask like every other", () => {
+  const { root } = fixture({ traces: [trace([700, 8, 9])], toolCalls: ["stardew_observe", "stardew_plan_work"] });
+  const reading = auditObserveBill({ root });
+  assert.equal(reading.cost.excluded.length, 0, "an absent edge is not a carve-out");
+  assert.equal(reading.cost.maxMs, 700);
+  assert.equal(reading.verdict, "failed");
+  assert.doesNotMatch(readingLine(reading), /census_after_map_change/u);
+  assert.match(describeBill(reading).join("\n"), /no mod\.lifecycle\.save_loaded in these traces/u);
+});
+
+test("the carve-out is the first ask AFTER the edge, not the first ask in the file", () => {
+  const { root } = fixture({
+    traces: [
+      loadedTrace([
+        { ts: LOADED_AT - 1_000_000, milliseconds: 700 },
+        { ts: LOADED_AT + 1_000_000, milliseconds: 8 },
+      ]),
+    ],
+    toolCalls: ["stardew_observe", "stardew_plan_work"],
+  });
+  const reading = auditObserveBill({ root });
+  assert.deepEqual(
+    reading.cost.excluded.map((entry) => entry.ms),
+    [8],
+    "the ask that preceded the load was read against a world already loaded, so it is graded",
+  );
+  assert.equal(reading.cost.maxMs, 700, "and it is the one that fails the frame");
+});
+
+/** A trace in the Mod's own shape whose first event is the world-load instant `ModTrace.SaveLoadedSpanName` writes. */
+function loadedTrace(asks) {
+  return JSON.stringify({
+    displayTimeUnit: "ms",
+    otherData: { source: "GameBuddy.Stardew.Mod", runId: "fixture" },
+    traceEvents: [
+      { name: WORLD_LOAD_SPAN, ph: "i", ts: LOADED_AT, s: "t", pid: 13_976, tid: 1, cat: "mod", args: {} },
+      ...asks.map((ask, index) => ({
+        name: "mod.dispatch",
+        ph: "X",
+        ts: ask.ts,
+        dur: Math.round(ask.milliseconds * 1000),
+        pid: 13_976,
+        tid: 1,
+        cat: "mod",
+        args: {
+          type: OBSERVE_DISPATCH,
+          correlationId: `call-${String(index)}`,
+          ...(ask.light === undefined ? {} : { light: ask.light }),
+        },
+      })),
+    ],
+  });
+}

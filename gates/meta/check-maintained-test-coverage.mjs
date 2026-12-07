@@ -641,8 +641,7 @@ export async function deriveMaintainedTestCoverage({ root = REPOSITORY_ROOT } = 
       continue;
     }
     const independent = (ids) => {
-      const scriptOf = (id) =>
-        /^scripts\.(?:test|suite):/u.test(id) ? id.replace(/^scripts\.(?:test|suite):/u, "") : null;
+      const scriptOf = (id) => (/^scripts\.(?:test|suite):/u.test(id) ? id.replace(/^scripts\.(?:test|suite):/u, "") : null);
       return ids.filter((id) => {
         const name = scriptOf(id);
         if (name === null) return true;

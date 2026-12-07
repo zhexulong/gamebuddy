@@ -154,7 +154,7 @@ test("an exit guarded by a same-file helper that skips with a reason is announce
     "host/scripts/helper-plain.test.mjs": [
       'import assert from "node:assert/strict";',
       'import test from "node:test";',
-      "function requireFixture() { return false; }",
+      'function requireFixture() { return false; }',
       'test("a case", async (t) => {',
       "  if (!requireFixture()) return;",
       "  assert.equal(1, 1);",

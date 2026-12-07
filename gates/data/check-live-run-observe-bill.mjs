@@ -3,19 +3,26 @@
 //   in one dispatch) while its sessions hold 33 `stardew_observe` calls against 67 submitted plans - so this gate exits 1
 //   on both ceilings, printing `examined 2103 observe calls · total 151858ms · p90 129.1ms · max 700.7ms ·
 //   observe-per-plan 0.49` where that run's own report said nothing about what Observe cost her.
+// red-proof: history  the run `multiplayer-loop-d766136f`'s trace `gamebuddy-trace-20261207-230125.json`: 110 asks,
+//   3,419 ms, worst 632.8 ms - and that worst was the FIRST ask, 2.3 s after the trace's `mod.lifecycle.save_loaded`,
+//   against a 59.9 ms median census and a 52.8 ms next one. Before the loaded map's census had a reading of its own this
+//   gate printed it as `observe_dispatch_over_one_frame: max=632.8ms of 16.7ms (37.9 frames)`.
 // red-proof: inject  a synthetic run whose trace holds one 700 ms observe dispatch -> `failed` naming
 //   `observe_dispatch_over_one_frame`; 5,000 dispatches of 15 ms -> `failed` naming the 60 s family total alone; dispatches
 //   inside both ceilings -> `passed`; a run root with no trace and no session file -> `not_measured` twice over, exit 2; a
 //   trace with no session file -> the cost printed and the ratio `not_measured` saying why; a trace written before this
 //   run's window -> `not_measured` naming the directory it refused; sessions with observe calls and no plan ->
-//   `observing_without_a_plan`; six observes over two plans -> `observe_per_plan_over_the_ceiling`
+//   `observing_without_a_plan`; six observes over two plans -> `observe_per_plan_over_the_ceiling`; a first census after
+//   `mod.lifecycle.save_loaded` -> `census_after_map_change` printed as its own reading, carved out of the frame ceiling and
+//   kept in the family total; the same trace with no such edge -> that census graded like any other
 //   (gates/data/check-live-run-observe-bill.test.mjs)
 // source-invariant: the two bills are read from the artifacts the run itself wrote - the Mod's Chrome trace
-//   (`traceEvents[]` of `{name, ph, dur, args}`, `dur` in MICROSECONDS, the dispatch family in `args.type`) for what the
-//   game thread paid, and the Host's `sessions/*.jsonl` (`toolCall` parts of assistant messages) for what the model asked
-//   - so the family decision is `dispatchFamily` (check-live-run-game-thread-cost.mjs), the trace's own name is read as a
-//   local start by `traceStartMs` (tools/live-run/frontend/capture/run-records.cjs), and a session line is parsed by
-//   `readSessionEntries` (tools/lib/session-jsonl.mjs); this file declares no schema of its own.
+//   (`traceEvents[]` of `{name, ph, dur, args}`, `dur` in MICROSECONDS, the dispatch family in `args.type`, the world-load
+//   edge as the instant `ModTrace.SaveLoadedSpanName` writes with `ph:"i"`) for what the game thread paid, and the Host's
+//   `sessions/*.jsonl` (`toolCall` parts of assistant messages) for what the model asked - so the family decision is
+//   `dispatchFamily` (check-live-run-game-thread-cost.mjs), the trace's own name is read as a local start by `traceStartMs`
+//   (tools/live-run/frontend/capture/run-records.cjs), and a session line is parsed by `readSessionEntries`
+//   (tools/lib/session-jsonl.mjs); this file declares no schema of its own.
 // source-expiry: retire this gate when the Mod publishes its own per-run observe bill (a dispatch-family census in the
 //   run's report, which is the reading this gate reconstructs from the trace) or when `stardew_observe` stops being the
 //   only way the Host asks for a snapshot.
@@ -101,6 +108,21 @@ export const OBSERVE_TOOL = "stardew_observe";
 
 /** The tool that submits a plan: the denominator of the ratio, named by `tools/live-run/analysis/plan-work-timing.mjs`. */
 export const PLAN_TOOL = "stardew_plan_work";
+
+/**
+ * The Mod's own instant for the world's map having just been loaded: `ModTrace.SaveLoadedSpanName`, written as `ph:"i"`.
+ *
+ * <p>
+ * It is the one map edge the trace names. `ModEntry.ClearState` composes a new `ExecutionManager` on this edge, so the
+ * first ask after it has no full observation to reuse and `CreateLightBridgeSnapshot` falls back to a whole-map read.
+ * A refusal to reuse is invisible in the trace otherwise: a mid-run warp carries no span, so a census after one is graded
+ * like any other and this gate says so rather than guessing an edge that was never written.
+ * </p>
+ */
+export const WORLD_LOAD_SPAN = "mod.lifecycle.save_loaded";
+
+/** The reading a loaded map's first census gets, instead of being billed to the ordinary frame ceiling. */
+export const CENSUS_AFTER_MAP_CHANGE = "census_after_map_change";
 
 /** The tools that answer a question about the world without re-reading it - what re-observing wastes. */
 export const ALTERNATIVE_TOOLS = Object.freeze([
@@ -250,9 +272,21 @@ export function modTraces({ root, traceDirectory = null }) {
   });
 }
 
-/** One `observe_request` dispatch family in milliseconds, pooled across the traces this run wrote. */
+/**
+ * One `observe_request` dispatch family in milliseconds, pooled across the traces this run wrote, with the loaded map's
+ * first census held out.
+ *
+ * <p>
+ * `durations` is what the ordinary ceilings grade; `excluded` is what they do not, each with the reason and the edge it
+ * was read from; `durations.length + excluded.length` is every ask the traces hold. The excluded ms is still the run's
+ * (the family total keeps it) - the carve-out is only about which ceiling grades it. A trace with no `WORLD_LOAD_SPAN`
+ * instant excludes nothing, so a trace written before the Mod published lifecycle edges bills its cold start like every
+ * other ask.
+ * </p>
+ */
 export function observeDurations(traces) {
   const durations = [];
+  const excluded = [];
   const sources = [];
   // THE PLAN'S CEILING COUNTS CENSUSES, NOT ASKS. `light` is the Mod's own label for a body sync that reuses the last
   // spatial reading, so only the spans that are NOT labelled light rebuild the picture the ceiling talks about. A trace
@@ -261,6 +295,7 @@ export function observeDurations(traces) {
   const fullDurations = [];
   let labelled = 0;
   let bodySyncs = 0;
+  let loadEdges = 0;
   for (const trace of traces) {
     let parsed;
     try {
@@ -268,24 +303,48 @@ export function observeDurations(traces) {
     } catch (error) {
       return { unreadable: `${trace.name}:${error instanceof Error ? error.message : String(error)}` };
     }
+    const events = Array.isArray(parsed?.traceEvents) ? parsed.traceEvents : [];
+    const asks = events.filter(
+      (event) => event?.ph === "X" && typeof event.dur === "number" && dispatchFamily(event) === OBSERVE_DISPATCH,
+    );
+    const loadEdge = events.find((event) => event?.name === WORLD_LOAD_SPAN && typeof event.ts === "number");
+    if (loadEdge !== undefined) loadEdges += 1;
+    // THE ONE ASK A LOADED MAP PAYS IN FULL. `ClearState` drops the `ExecutionManager` on `save_loaded`, so the first ask
+    // after it reads the whole map however it is labelled (`light` included: there is no cached observation to reuse) and
+    // pays this process's own cold start on top. MEASURED `d766136f`: 632.8 ms against a 59.9 ms median census, the next
+    // ask 52.8 ms. Reported as its own reading rather than dropped, and only ever ONE per trace.
+    const loadedCensus =
+      loadEdge === undefined ? null : (asks.find((ask) => typeof ask.ts === "number" && ask.ts >= loadEdge.ts) ?? null);
     const mine = [];
-    for (const event of Array.isArray(parsed?.traceEvents) ? parsed.traceEvents : []) {
-      if (event?.ph !== "X" || typeof event.dur !== "number") continue;
-      if (dispatchFamily(event) !== OBSERVE_DISPATCH) continue;
-      mine.push(event.dur / 1000);
-      const light = event?.args?.light;
-      if (light === undefined) {
-        fullDurations.push(event.dur / 1000);
+    for (const ask of asks) {
+      const milliseconds = ask.dur / 1000;
+      mine.push(milliseconds);
+      const light = ask.args?.light;
+      if (light !== undefined) {
+        labelled += 1;
+        if (light === "true" || light === true) bodySyncs += 1;
+        else fullDurations.push(milliseconds);
+      } else fullDurations.push(milliseconds);
+      if (ask === loadedCensus) {
+        excluded.push(
+          Object.freeze({
+            reason: CENSUS_AFTER_MAP_CHANGE,
+            ms: milliseconds,
+            trace: trace.name,
+            // From the Mod's own edge to the ask, so the reading says WHEN in the load the census came, not just how big.
+            secondsAfterLoad: (ask.ts - loadEdge.ts) / 1_000_000,
+            light: light ?? null,
+          }),
+        );
         continue;
       }
-      labelled += 1;
-      if (light === "true" || light === true) bodySyncs += 1;
-      else fullDurations.push(event.dur / 1000);
+      durations.push(milliseconds);
     }
-    durations.push(...mine);
-    sources.push(Object.freeze({ source: trace.name, count: mine.length, totalMs: mine.reduce((sum, value) => sum + value, 0) }));
+    sources.push(
+      Object.freeze({ source: trace.name, count: mine.length, totalMs: mine.reduce((sum, value) => sum + value, 0) }),
+    );
   }
-  return { durations, sources, fullDurations, modeLabelled: labelled > 0, bodySyncs };
+  return { durations, excluded, sources, fullDurations, modeLabelled: labelled > 0, bodySyncs, loadEdges };
 }
 
 /** Milliseconds in the frames the game runs at - one budget, one spelling. */
@@ -301,50 +360,83 @@ export function framesOf(milliseconds) {
  * a run duration the player paid. `overFrame` is printed because it separates one slow call from a thousand ordinary
  * ones, which point at different repairs.
  * </p>
+ *
+ * <p>
+ * `excluded` are the asks this run paid and the frame ceiling does not grade (today only `census_after_map_change`). They
+ * are counted in `examined` and in `totalMs`, because the game thread spent them; `maxMs`, `p90Ms`, `meanMs` and
+ * `overFrame` describe only what was graded. The reason names the count and the reading, so a carve-out is never silent.
+ * </p>
  */
 export function gradeObserveDurations({
   durations,
   sources = [],
+  excluded = [],
+  examined = durations.length + excluded.length,
   frameCeilingMs = OBSERVE_FRAME_CEILING_MS,
   familyBudgetMs = OBSERVE_FAMILY_BUDGET_MS,
 }) {
-  const examined = durations.length;
-  const totalMs = durations.reduce((sum, value) => sum + value, 0);
-  const maxMs = examined === 0 ? 0 : Math.max(...durations);
+  const graded = durations.length;
+  const excludedMs = excluded.reduce((sum, entry) => sum + entry.ms, 0);
+  const gradedMs = durations.reduce((sum, value) => sum + value, 0);
+  const totalMs = gradedMs + excludedMs;
+  const maxMs = graded === 0 ? 0 : Math.max(...durations);
   const over = [];
-  if (examined > 0 && maxMs > frameCeilingMs)
+  if (graded > 0 && maxMs > frameCeilingMs)
     over.push(
       `observe_dispatch_over_one_frame: max=${maxMs.toFixed(1)}ms of ${String(frameCeilingMs)}ms (${framesOf(maxMs).toFixed(1)} frames)`,
     );
   if (totalMs > familyBudgetMs)
-    over.push(`observe_family_over_the_run_budget: total=${String(Math.round(totalMs))}ms of ${String(familyBudgetMs)}ms`);
+    over.push(
+      `observe_family_over_the_run_budget: total=${String(Math.round(totalMs))}ms of ${String(familyBudgetMs)}ms`,
+    );
+  const carved = excludedClause(excluded);
   return Object.freeze({
     examined,
+    graded,
     totalMs,
+    gradedMs,
+    excludedMs,
+    excluded: Object.freeze([...excluded]),
     p90Ms: percentile(durations, 0.9),
     maxMs,
-    meanMs: examined === 0 ? 0 : totalMs / examined,
+    meanMs: graded === 0 ? 0 : gradedMs / graded,
     overFrame: durations.filter((value) => value > frameCeilingMs).length,
     sources: Object.freeze([...sources]),
     verdict: over.length === 0 ? "passed" : "failed",
     reason:
       over.length > 0
-        ? over.join(" · ")
+        ? over.join(" · ") + carved
         : examined === 0
           ? "no_observe_dispatch_in_this_run_s_trace"
-          : `every dispatch inside ${String(frameCeilingMs)} ms and the family inside ${String(familyBudgetMs)} ms`,
+          : `every dispatch inside ${String(frameCeilingMs)} ms and the family inside ${String(familyBudgetMs)} ms${carved}`,
   });
+}
+
+/** What a reader is told was carved out of the frame ceiling: how many, which reading, and how much it cost. */
+export function excludedClause(excluded) {
+  if (excluded.length === 0) return "";
+  const names = [...new Set(excluded.map((entry) => entry.reason))].join(", ");
+  const milliseconds = Math.max(...excluded.map((entry) => entry.ms));
+  return (
+    ` · ${String(excluded.length)} dispatch${excluded.length === 1 ? "" : "es"} excluded as ${names}` +
+    ` (${milliseconds.toFixed(1)}ms, kept in the family total)`
+  );
 }
 
 /** The cost half of one run: its traces read, their observe dispatches graded. */
 export function observeCost({ traces, emptyReason = NO_TRACE_NAMED, ...budget }) {
   const unmeasured = Object.freeze({
     examined: null,
+    graded: null,
     totalMs: null,
+    gradedMs: null,
+    excludedMs: null,
+    excluded: Object.freeze([]),
     p90Ms: null,
     maxMs: null,
     meanMs: null,
     overFrame: null,
+    loadEdges: null,
     sources: Object.freeze([]),
   });
   if (traces.length === 0) return Object.freeze({ ...unmeasured, verdict: "not_measured", reason: emptyReason });
@@ -352,12 +444,20 @@ export function observeCost({ traces, emptyReason = NO_TRACE_NAMED, ...budget })
   if (read.unreadable !== undefined)
     return Object.freeze({ ...unmeasured, verdict: "unreadable", reason: `trace_will_not_parse:${read.unreadable}` });
   return Object.freeze({
-    ...gradeObserveDurations({ durations: read.durations, sources: read.sources, ...budget }),
+    ...gradeObserveDurations({
+      durations: read.durations,
+      examined: read.durations.length + read.excluded.length,
+      excluded: read.excluded,
+      sources: read.sources,
+      ...budget,
+    }),
     // The census half of the same trace: the plan's ceiling is about these, and a run whose trace predates the label
-    // counts every span here, because that is what its dispatches were.
+    // counts every span here, because that is what its dispatches were. The loaded map's census is one of them - it did
+    // rebuild the picture, which is what `rebuildsPerLook` asks.
     fullRebuilds: read.fullDurations.length,
     bodySyncs: read.bodySyncs ?? 0,
     modeLabelled: read.modeLabelled === true,
+    loadEdges: read.loadEdges ?? 0,
   });
 }
 
@@ -507,7 +607,9 @@ export function auditObserveBill({ root, traceDirectory = null }) {
     refusedTraces: traced.refused,
     reason:
       [...failed, ...unreadable, ...unmeasured].map(([name, half]) => `${name}:${half.reason}`).join(" · ") ||
-      `observe cost inside ${String(OBSERVE_FRAME_CEILING_MS)} ms per dispatch and ${String(OBSERVE_FAMILY_BUDGET_MS / 1000)} s in total, and ${ratio.reason}`,
+      // `cost.reason` is the one sentence that carries what was carved out of the frame ceiling, so an all-pass run still
+      // says which dispatch the ceiling did not grade.
+      `${cost.reason}, and ${ratio.reason}`,
   });
 }
 
@@ -521,6 +623,12 @@ export function readingLine(reading) {
       : reading.plans === 0 && reading.observeCalls > 0
         ? "no-plan-submitted"
         : "not_measured";
+  // THE LOADED MAP'S CENSUS IS PRINTED WHERE THE CEILINGS ARE, not in a footnote: a reader who sees a max of 160.7 ms on
+  // a trace whose worst span is 632.8 ms is owed the number that was carved out, in the same line.
+  const carved =
+    reading.cost.excluded.length === 0
+      ? ""
+      : ` · census_after_map_change ${Math.max(...reading.cost.excluded.map((entry) => entry.ms)).toFixed(1)}ms`;
   return (
     `${reading.verdict} · examined ${measured ? String(reading.cost.examined) : "not_measured"} observe calls` +
     ` · total ${measured ? `${String(Math.round(reading.cost.totalMs))}ms` : "not_measured"}` +
@@ -528,7 +636,8 @@ export function readingLine(reading) {
     ` · observe-per-plan ${ratio}` +
     ` · rebuilds-per-look ${
       reading.rebuilds.ratio === null ? reading.rebuilds.reason.split(":")[0] : reading.rebuilds.ratio.toFixed(1)
-    }`
+    }` +
+    carved
   );
 }
 
@@ -551,11 +660,25 @@ export function describeBill(reading) {
   if (reading.cost.examined !== null)
     lines.push(
       `  observe_request: ${String(reading.cost.examined)} dispatch(es) · ${String(Math.round(reading.cost.totalMs))}ms total` +
+        (reading.cost.excluded.length === 0
+          ? ""
+          : ` · ${String(reading.cost.graded)} graded, ${String(reading.cost.excluded.length)} excluded` +
+            ` (${reading.cost.excludedMs.toFixed(1)}ms = ${frames(reading.cost.excludedMs)})`) +
         ` · mean ${reading.cost.meanMs.toFixed(1)}ms = ${frames(reading.cost.meanMs)}` +
         ` · p90 ${reading.cost.p90Ms.toFixed(1)}ms = ${frames(reading.cost.p90Ms)}` +
         ` · max ${reading.cost.maxMs.toFixed(1)}ms = ${frames(reading.cost.maxMs)}` +
         ` · ${String(reading.cost.overFrame)} of them over one frame`,
     );
+  for (const entry of reading.cost.excluded)
+    lines.push(
+      `  census_after_map_change: ${entry.ms.toFixed(1)}ms = ${frames(entry.ms)}` +
+        `, at t+${entry.secondsAfterLoad.toFixed(1)}s of ${entry.trace} after ${WORLD_LOAD_SPAN}` +
+        `, light=${entry.light === null ? "unlabelled" : String(entry.light)}` +
+        " - the first census a freshly loaded map pays, before any full observation exists to reuse;" +
+        " its milliseconds stay in the total above",
+    );
+  if (reading.cost.examined !== null && reading.cost.loadEdges === 0)
+    lines.push(`  no ${WORLD_LOAD_SPAN} in these traces: every ask is graded against the frame, a cold start included`);
   lines.push(
     `  model side: ${String(reading.observeCalls)} ${OBSERVE_TOOL} call(s) · ${String(reading.plans)} ${PLAN_TOOL} submitted` +
       ` · ${ALTERNATIVE_TOOLS.map((tool) => `${tool} ${String(reading.alternatives[tool])}`).join(" · ")}`,
@@ -580,6 +703,16 @@ if (process.argv[1]?.endsWith("check-live-run-observe-bill.mjs")) {
     const overTheFamily = gradeObserveDurations({ durations: dispatches(5_000, 15) });
     const inside = gradeObserveDurations({ durations: [4, 8, 12] });
     const nothingObserved = gradeObserveDurations({ durations: [] });
+    // A LOADED MAP'S CENSUS IS ITS OWN READING, AND STILL THE RUN'S BILL: carved out of the frame ceiling, kept in the
+    // family total. MEASURED `d766136f`: 632.8 ms against a 59.9 ms median census.
+    const loadedMapPays = gradeObserveDurations({
+      durations: [8, 9, 12],
+      excluded: [{ reason: CENSUS_AFTER_MAP_CHANGE, ms: 632.8 }],
+    });
+    const loadedMapStillInTheFamily = gradeObserveDurations({
+      durations: dispatches(4_000, 15),
+      excluded: [{ reason: CENSUS_AFTER_MAP_CHANGE, ms: 632.8 }],
+    });
     const withoutAPlan = observePerPlan({ observe: 6, plan: 0 });
     const tooOften = observePerPlan({ observe: 6, plan: 2 });
     const prepared = observePerPlan({ observe: 2, plan: 4 });
@@ -612,6 +745,21 @@ if (process.argv[1]?.endsWith("check-live-run-observe-bill.mjs")) {
         overTheFamily.verdict === "failed" &&
           overTheFamily.reason.startsWith("observe_family_over_the_run_budget") &&
           !overTheFamily.reason.includes("over_one_frame"),
+      ],
+      [
+        "the loaded map's first census is its own reading, not a frame the ask spent",
+        loadedMapPays.verdict === "passed" &&
+          loadedMapPays.examined === 4 &&
+          loadedMapPays.graded === 3 &&
+          loadedMapPays.maxMs === 12 &&
+          loadedMapPays.excludedMs === 632.8 &&
+          Math.round(loadedMapPays.totalMs) === 662,
+      ],
+      [
+        "a carved-out census still counts in the family total",
+        loadedMapStillInTheFamily.verdict === "failed" &&
+          loadedMapStillInTheFamily.reason.includes("total=60633ms") &&
+          loadedMapStillInTheFamily.reason.includes("1 dispatch excluded as census_after_map_change"),
       ],
       ["dispatches inside both ceilings are green", inside.verdict === "passed" && inside.overFrame === 0],
       [

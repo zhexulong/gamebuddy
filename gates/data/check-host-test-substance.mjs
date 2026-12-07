@@ -299,13 +299,7 @@ function catchAssertsSomething(clause, assertNames_, typescript) {
  * sanctioned shape is `if (!available) { t.skip("needs a junction fixture"); return; }`, and a gate that reddened it
  * would force every honest skip to assert about a fixture it does not have.
  */
-export function exitsBeforeAsserting(
-  body,
-  assertNames_,
-  typescript,
-  announcedSkips = [],
-  skippingHelperNames = new Set(),
-) {
+export function exitsBeforeAsserting(body, assertNames_, typescript, announcedSkips = [], skippingHelperNames = new Set()) {
   const isFunctionBoundary = (node) =>
     typescript.isFunctionDeclaration(node) ||
     typescript.isFunctionExpression(node) ||
@@ -446,14 +440,7 @@ export function readCases({ file, ast, assertNames_, testNameSet, helpers, skipp
   };
   const visit = (node) => {
     if (typescript.isCallExpression(node) && isCaseCallee(node.expression)) {
-      const fact = caseFactOf(node, {
-        typescript,
-        ast,
-        file,
-        assertNames_,
-        helpers,
-        skippingHelperNames: skippingHelpers,
-      });
+      const fact = caseFactOf(node, { typescript, ast, file, assertNames_, helpers, skippingHelperNames: skippingHelpers });
       if (fact !== null) cases.push(fact);
     }
     typescript.forEachChild(node, visit);
@@ -527,12 +514,9 @@ function caseFactOf(node, { typescript, ast, file, assertNames_, helpers, skippi
 export function skippingHelpers(source, typescript) {
   const helpers = new Set();
   const callsSkip = (body) =>
-    body !== undefined &&
-    /\bskip\s*\(/u.test(body.getText(source)) &&
-    /\bskip\s*\(\s*[`"']/u.test(body.getText(source));
+    body !== undefined && /\bskip\s*\(/u.test(body.getText(source)) && /\bskip\s*\(\s*[`"']/u.test(body.getText(source));
   const visit = (node) => {
-    if (typescript.isFunctionDeclaration(node) && node.name !== undefined && callsSkip(node.body))
-      helpers.add(node.name.text);
+    if (typescript.isFunctionDeclaration(node) && node.name !== undefined && callsSkip(node.body)) helpers.add(node.name.text);
     if (
       typescript.isVariableDeclaration(node) &&
       typescript.isIdentifier(node.name) &&
