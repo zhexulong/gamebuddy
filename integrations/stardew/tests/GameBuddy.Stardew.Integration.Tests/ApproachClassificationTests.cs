@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Runtime.Serialization;
 using FluentAssertions;
 using GameBuddy.Stardew.Core;

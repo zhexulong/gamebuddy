@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
