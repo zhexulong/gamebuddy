@@ -29,6 +29,9 @@ import { join, relative } from "node:path";
 
 const ROOT = process.cwd();
 const MOD_SENSORY = join(ROOT, "integrations", "stardew", "Sensory");
+// THE WHOLE MOD TREE, because a fact's kind constant lives beside the payload it describes (`src/Core/Models`), not only in
+// `Sensory`: reading one directory left three constructor arguments unreadable and the population silently short.
+const MOD_TREE = join(ROOT, "integrations", "stardew");
 const HOST_SRC = join(ROOT, "host", "src");
 
 const KIND_DECLARATION = /\b(?:Kind\s*=\s*|ActionId\s*=>\s*)"([a-z][a-z0-9_]*)"/gu;
@@ -52,17 +55,108 @@ const filesUnder = (dir, suffix) => {
   return found.sort();
 };
 
-/** The kinds the Mod declares, as `name -> file` so a failure can say which declaration published it. */
-export function modKinds(sensoryDir = MOD_SENSORY) {
-  const kinds = new Map();
-  for (const path of filesUnder(sensoryDir, ".cs")) {
+/**
+ * EVERY KIND THE MOD CAN PUT ON THE WIRE, read from the constructor every fact goes through.
+ *
+ * <p>
+ * `new BridgeWorldFact(eventId, eventId, "<kind>", …)` is the one place a fact is built, and its THIRD argument is the kind -
+ * a string literal at most sites and a named constant at the ones that de-duplicate by day. Reading only `Kind = "…"`
+ * declarations found two kinds; the constructor finds every kind, which is the population this gate is for. A third argument
+ * this file cannot resolve is COUNTED and printed, never dropped: a gate that quietly narrows its own population is the
+ * failure it exists to catch.
+ * </p>
+ */
+function factKindsFromConstructors(dir) {
+  const constantsByType = new Map();
+  const constantsByFile = new Map();
+  const sources = [];
+  for (const path of filesUnder(dir, ".cs")) {
     const text = readFileSync(path, "utf8");
-    for (const match of text.matchAll(KIND_DECLARATION)) {
-      const kind = match[1];
-      if (!kinds.has(kind)) kinds.set(kind, relative(ROOT, path));
+    sources.push({ path, text });
+    const typeMatch = /(?:class|record|struct)\s+(\w+)/u.exec(text);
+    const type = typeMatch === null ? null : typeMatch[1];
+    const local = new Map();
+    for (const match of text.matchAll(/const\s+string\s+(\w+)\s*=\s*"([a-z][a-z0-9_]*)"/gu)) {
+      local.set(match[1], match[2]);
+      if (type !== null) constantsByType.set(`${type}.${match[1]}`, match[2]);
+    }
+    constantsByFile.set(path, local);
+  }
+  const kinds = new Map();
+  const unresolved = new Set();
+  for (const { path, text } of sources) {
+    for (const call of text.matchAll(/new\s+BridgeWorldFact\s*\(/gu)) {
+      let depth = 0;
+      let index = call.index + call[0].length - 1;
+      const args = [];
+      let current = "";
+      for (; index < text.length; index += 1) {
+        const character = text[index];
+        if (character === "(") {
+          depth += 1;
+          if (depth === 1) continue;
+        } else if (character === ")") {
+          depth -= 1;
+          if (depth === 0) {
+            args.push(current.trim());
+            break;
+          }
+        } else if (character === "," && depth === 1) {
+          args.push(current.trim());
+          current = "";
+          continue;
+        }
+        current += character;
+      }
+      const third = args[2] ?? "";
+      const where = `${path}:${String(text.slice(0, call.index).split(/\r?\n/u).length)}`;
+      const record = (kind) => {
+        const sites = kinds.get(kind) ?? new Set();
+        sites.add(where);
+        kinds.set(kind, sites);
+      };
+      const literal = /^"([a-z][a-z0-9_]*)"$/u.exec(third);
+      if (literal !== null) {
+        record(literal[1]);
+        continue;
+      }
+      // `Type.Field` is resolved against THAT type, and a bare `Field` only against this file: a single flat map keyed by the
+      // field name resolved every `Kind` to whichever file was read last, which attributed one kind to four classes.
+      const qualified = /^(\w+)\.(\w+)$/u.exec(third);
+      if (qualified !== null && constantsByType.has(third)) {
+        record(constantsByType.get(third));
+        continue;
+      }
+      const bare = /^(\w+)$/u.exec(third);
+      if (bare !== null) {
+        const local = constantsByFile.get(path);
+        if (local !== undefined && local.has(bare[1])) {
+          record(local.get(bare[1]));
+          continue;
+        }
+      }
+      unresolved.add(`${where} ${third.length === 0 ? "<empty>" : third}`);
     }
   }
-  return kinds;
+  return { kinds, unresolved };
+}
+
+/** The kinds the Mod declares, as `name -> file` so a failure can say which declaration published it. */
+export function modKinds(sensoryDir = MOD_TREE) {
+  const { kinds: constructed, unresolved } = factKindsFromConstructors(sensoryDir);
+  const kinds = new Map();
+  for (const [kind, sites] of constructed)
+    kinds.set(kind, [...sites].map((site) => relative(ROOT, site)).sort().join(", "));
+  if (kinds.size === 0) {
+    for (const path of filesUnder(sensoryDir, ".cs")) {
+      const text = readFileSync(path, "utf8");
+      for (const match of text.matchAll(KIND_DECLARATION)) {
+        const kind = match[1];
+        if (!kinds.has(kind)) kinds.set(kind, relative(ROOT, path));
+      }
+    }
+  }
+  return { kinds, unresolved };
 }
 
 /** Every kind string the Host's production sources mention. */
@@ -170,15 +264,17 @@ function main(argv) {
     return deviations === 0 ? 0 : 1;
   }
 
+  const { kinds, unresolved } = modKinds();
   const report = auditConsumption({
-    kinds: modKinds(),
+    kinds,
     mentions: hostMentions(),
     rendered: kindsIn(join(HOST_SRC, "fact-brief.ts")),
     woke: kindsIn(join(HOST_SRC, "event-pump.ts")),
   });
   process.stdout.write(
-    `examined ${String(report.examined)} fact kind(s) the Mod declares · consumed ${String(report.consumed)} · unconsumed ${String(report.unconsumed.length)}\n`,
+    `examined ${String(report.examined)} fact kind(s) the Mod declares · consumed ${String(report.consumed)} · unconsumed ${String(report.unconsumed.length)} · kind expressions unreadable ${String(unresolved.size)}\n`,
   );
+  for (const expression of unresolved) process.stdout.write(`  unreadable kind expression: ${expression}\n`);
   for (const row of report.unconsumed)
     process.stdout.write(
       `  unconsumed: ${row.kind} (declared in ${row.file}; rendered in fact-brief: ${String(row.rendered)} · wakes a turn: ${String(row.woke)})\n`,

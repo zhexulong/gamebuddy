@@ -57,12 +57,12 @@ test("a kind the pump can wake on counts as consumed even when the brief never p
 
 test("the real tree is read from the Mod's declarations and the Host's production sources", () => {
   const declared = modKinds();
-  assert.ok(declared.size > 0, "the Mod declares no fact kind: the population is unreadable");
+  assert.ok(declared.kinds.size > 0, "the Mod declares no fact kind: the population is unreadable");
   const mentions = hostMentions();
   assert.ok(mentions.size > 0, "the Host sources mention no kind: the reader side is unreadable");
   // The gate's own contract: every row it prints came from a declaration, never from a list here.
-  for (const [kind, file] of declared) {
+  for (const [kind, file] of declared.kinds) {
     assert.equal(typeof kind, "string");
-    assert.match(file, /\.cs$/u);
+    assert.match(file, /\.cs/u, `${kind} is attributed to a file: ${file}`);
   }
 });
