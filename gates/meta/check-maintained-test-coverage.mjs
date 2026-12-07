@@ -640,7 +640,21 @@ export async function deriveMaintainedTestCoverage({ root = REPOSITORY_ROOT } = 
       });
       continue;
     }
-    const distinct = [...new Set(reachableRunners.map((runner) => runner.id))];
+    const independent = (ids) => {
+      const scriptOf = (id) =>
+        /^scripts\.(?:test|suite):/u.test(id) ? id.replace(/^scripts\.(?:test|suite):/u, "") : null;
+      return ids.filter((id) => {
+        const name = scriptOf(id);
+        if (name === null) return true;
+        return !ids.some((other) => {
+          if (other === id) return false;
+          const otherName = scriptOf(other);
+          const command = otherName === null ? "" : (invocations.get(`.:${otherName}`)?.command ?? "");
+          return command.includes(name);
+        });
+      });
+    };
+    const distinct = independent([...new Set(reachableRunners.map((runner) => runner.id))]);
     const linkedShare = runners.filter((runner) => runner.sharedLink === true).length;
     if (distinct.length > 1 && linkedShare === 0)
       findings.push({
