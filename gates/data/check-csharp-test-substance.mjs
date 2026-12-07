@@ -47,6 +47,8 @@
  *            (gates/data/check-csharp-test-substance.test.mjs).
  */
 
+// source-invariant: whether a C# fact asserts anything is a property of the syntax tree (an uninstrumented try/catch, a bare Should() call, an early return), and no C# compiler or analyzer in this repository names it.
+// source-expiry: when the suite runs under a runner that refuses a test whose body contains no assertion, so the shape is rejected before it is written.
 export const gateDeclaration = {
   id: "check-csharp-test-substance",
   domain: "data",

@@ -134,13 +134,9 @@ function replayAgainstTheModel(bound: number, generated: readonly StopCall[]): v
 
 test("the stop ledger keeps exactly the newest admitted IDs, however the sequence repeats itself", () => {
   fc.assert(
-    fc.property(
-      fc.integer({ min: 1, max: 4 }),
-      fc.array(generatedCall, { minLength: 1, maxLength: 40 }),
-      (bound, calls) => {
-        replayAgainstTheModel(bound, calls);
-      },
-    ),
+    fc.property(fc.integer({ min: 1, max: 4 }), fc.array(generatedCall, { minLength: 1, maxLength: 40 }), (bound, calls) => {
+      replayAgainstTheModel(bound, calls);
+    }),
     { numRuns: 200 },
   );
 });

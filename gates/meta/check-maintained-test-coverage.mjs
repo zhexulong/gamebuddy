@@ -57,6 +57,8 @@
  *   (gates/meta/check-maintained-test-coverage.test.mjs).
  */
 
+// source-invariant: whether a test file is reached is a fact about package.json scripts, workflow steps and project files - three manifests no compiler relates to each other.
+// source-expiry: when the test runner derives its own population from one manifest and refuses to start on a file it would not run.
 export const gateDeclaration = {
   id: "check-maintained-test-coverage",
   domain: "meta",

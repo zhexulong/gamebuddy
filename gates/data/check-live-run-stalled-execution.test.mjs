@@ -63,3 +63,16 @@ test("a run with no snapshot is not measured, never a pass", () => {
   assert.equal(heldExecutions(""), null);
   assert.match(describeHeldExecutions("/runs/r", null), /^not_measured/u);
 });
+
+test("a timeline still being written is not holding anything, whatever its last snapshot names", () => {
+  // MEASURED 2026-12-07 on the LIVE run `multiplayer-loop-f5394a31`: taking this reading mid-move reported
+  // `ended holding move_to_tile:ffd48470` while she was walking and the timeline was growing - a failure invented from the
+  // instant of measurement. The silence is what decides whether the last snapshot means anything.
+  const walking = [snapshot(1_000, "e1"), snapshot(2_000, null), snapshot(3_000, "e1")].join("\n");
+  const live = heldExecutions(walking, { silentForMs: 5_000 });
+  assert.equal(live.heldAtEnd, false, "the world is still answering");
+  assert.match(describeHeldExecutions("/runs/r", live, { silentForMs: 5_000 }), /^passed · .*still live/u);
+  const stopped = heldExecutions(walking, { silentForMs: HELD_EXECUTION_MS });
+  assert.equal(stopped.heldAtEnd, true, "the same timeline, once nothing has written for the ceiling");
+  assert.match(describeHeldExecutions("/runs/r", stopped, { silentForMs: HELD_EXECUTION_MS }), /^failed · /u);
+});

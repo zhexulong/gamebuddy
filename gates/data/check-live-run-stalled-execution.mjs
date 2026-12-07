@@ -30,7 +30,7 @@
 // ever followed.
 // source-expiry: delete this gate when the controller can no longer leave a settled program's native execution registered -
 // then the state it measures cannot exist, and the compiler or that controller owns the invariant instead.
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 export const HELD_EXECUTION_MS = 120_000;
@@ -38,9 +38,15 @@ export const HELD_EXECUTION_MS = 120_000;
 /**
  * Every stretch in which one execution id was named by consecutive snapshots while no receipt arrived.
  *
+ * `silentForMs` is how long this run's own timeline has been quiet, and it decides whether "the last snapshot still names an
+ * execution" is a verdict or just the moment somebody looked: MEASURED 2026-12-07, taking this reading from the LIVE run
+ * `multiplayer-loop-f5394a31` reported `ended holding move_to_tile:ffd48470` while she was mid-move and the timeline was still
+ * growing - a failure invented from the instant of measurement, which is the same lie as a pass invented from one. Only a run
+ * whose world has stopped answering can be holding something.
+ *
  * Returns `null` when the run published no snapshot at all, which is "not measured" and never a pass.
  */
-export function heldExecutions(text, { heldMs = HELD_EXECUTION_MS } = {}) {
+export function heldExecutions(text, { heldMs = HELD_EXECUTION_MS, silentForMs = Number.POSITIVE_INFINITY } = {}) {
   let first = null;
   let last = null;
   let receipts = 0;
@@ -99,7 +105,11 @@ export function heldExecutions(text, { heldMs = HELD_EXECUTION_MS } = {}) {
   // the world stops answering IS the failure, whatever the last stretch measured.
   const finalStretch = stretches.at(-1) ?? null;
   const heldAtEnd =
-    finalStretch !== null && finalStretch.executionId !== undefined && finalStretch.lastMs === last && finalStretch.snapshots >= 1;
+    finalStretch !== null &&
+    finalStretch.executionId !== undefined &&
+    finalStretch.lastMs === last &&
+    finalStretch.snapshots >= 1 &&
+    silentForMs >= heldMs;
   return Object.freeze({ firstMs: first, lastMs: last, receipts, stretches: Object.freeze(stretches), heldAtEnd });
 }
 
@@ -109,7 +119,7 @@ function close(open, heldMs) {
 }
 
 /** The one line a caller prints: verdict, what was examined, and each held execution by name. */
-export function describeHeldExecutions(root, reading) {
+export function describeHeldExecutions(root, reading, { silentForMs = Number.POSITIVE_INFINITY } = {}) {
   if (reading === null) return "not_measured (this run published no snapshot)";
   const held = reading.stretches.filter((stretch) => stretch.held);
   const pop = `snapshots examined ${String(reading.stretches.length)} execution stretch(es) · receipts ${String(reading.receipts)}`;
@@ -120,7 +130,15 @@ export function describeHeldExecutions(root, reading) {
       endedHolding.ownerKind,
     )} with no receipt after it · ${joinHint(root)}`;
   }
-  if (held.length === 0) return `passed · ${pop} · none held longer than ${String(HELD_EXECUTION_MS / 1000)} s`;
+  if (held.length === 0) {
+    // A live run says WHICH reading this is: the timeline is still moving, so the last snapshot naming an execution is the
+    // moment somebody looked, not a body abandoned mid-move.
+    const live =
+      last !== null && last.executionId !== undefined && silentForMs < HELD_EXECUTION_MS
+        ? ` · still live, a move in flight at ${String(Math.round(silentForMs / 1000))} s of silence is not a hold`
+        : "";
+    return `passed · ${pop} · none held longer than ${String(HELD_EXECUTION_MS / 1000)} s${live}`;
+  }
   const named = held
     .map(
       (stretch) =>
@@ -170,8 +188,11 @@ if (isMain) {
     process.stdout.write(`not_measured (no timeline at ${path})\n`);
     process.exit(0);
   }
-  const reading = heldExecutions(readFileSync(path, "utf8"));
-  const line = describeHeldExecutions(runDir, reading);
+  const reading = heldExecutions(
+    readFileSync(path, "utf8"),
+    { silentForMs: Date.now() - statSync(path).mtimeMs },
+  );
+  const line = describeHeldExecutions(runDir, reading, { silentForMs: Date.now() - statSync(path).mtimeMs });
   process.stdout.write(`${line}\n`);
   process.exit(line.startsWith("failed") ? 1 : 0);
 }
