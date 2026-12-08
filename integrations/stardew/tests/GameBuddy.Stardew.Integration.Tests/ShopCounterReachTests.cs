@@ -434,6 +434,36 @@ public sealed class ShopCounterReachTests
         shopIds.ToDictionary(shopId => shopId, _ => new ShopData(), StringComparer.Ordinal);
 
     /// <summary>
+    /// A ROOM WITH NO COUNTERS AT ALL SAYS SO, AND NAMES WHAT TO DO NEXT.
+    ///
+    /// <para>
+    /// Measured round `485147d9`, verbatim:
+    /// </para>
+    /// <code>
+    /// shop_purchase rejected  shop_target_unavailable
+    ///   target=shop_7379652e3c0b2289;location=FarmHoused05b8400-b7c2-4950-92c4-336c004247e6;available_here=
+    /// </code>
+    /// <para>
+    /// She stood in the farmhouse holding a `shopTargets` id discovery had published somewhere else. The receipt named no
+    /// kind and no next step, so the only thing a reader could take from it was "not here" - and that day ended with the
+    /// whole patch tilled, nothing sown and **no second attempt**: the shop that would have sold the seed was never
+    /// named. An empty counter list is a different fact from "this id is not one of mine", and it has a next step.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ARoomWithNoCountersSaysSoAndNamesTheNextStep()
+    {
+        ExecutionManager.MissingCounterRefusalEvidence("shop_7379652e3c0b2289", "FarmHouse", "").Should().Be(
+            "target=shop_7379652e3c0b2289;kind=no_counter_in_this_room;location=FarmHouse;available_here=;"
+                + "next_step=observe_the_published_shop_targets",
+            "a room that sells nothing must say that, and say what a caller can do about it");
+
+        ExecutionManager.MissingCounterRefusalEvidence("shop_7379652e3c0b2289", "Store", "SeedShop").Should().Be(
+            "target=shop_7379652e3c0b2289;location=Store;available_here=SeedShop",
+            "a room that DOES sell keeps the plain shape: the ids it has are the whole answer");
+    }
+
+    /// <summary>
     /// THE ARGUMENT'S CONTRACT IS A COUNTER, AND `SeedShop` IS NOT ONE.
     ///
     /// <para>

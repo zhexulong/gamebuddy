@@ -256,6 +256,23 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
         + $"actor_tile={actorX},{actorY};radius={NativeInteractionRadius}";
 
     /// <summary>
+    /// The evidence a counter id this room cannot answer is refused under, and the only place its two shapes are spelled.
+    ///
+    /// <para>
+    /// An empty <paramref name="availableHere"/> means the room sells nothing at all, which is a different fact from "this
+    /// id is not one of the counters I have": it is the one case a caller cannot fix by re-reading the ids it was given, so
+    /// it carries a `kind` and a `next_step`. Measured round `485147d9`: she stood in the farmhouse holding a `shopTargets`
+    /// id published elsewhere, read `available_here=` and nothing else, and the day ended with 60 tiles tilled and none sown
+    /// because the shop that would have sold the seed was never named.
+    /// </para>
+    /// </summary>
+    internal static string MissingCounterRefusalEvidence(string targetId, string location, string availableHere) =>
+        availableHere.Length > 0
+            ? $"target={targetId};location={location};available_here={availableHere}"
+            : $"target={targetId};kind=no_counter_in_this_room;location={location};available_here=;"
+                + "next_step=observe_the_published_shop_targets";
+
+    /// <summary>
     /// The refusal a counter's REACH produces, or null when the actor may act on it from where it stands.
     ///
     /// <para>
@@ -1041,7 +1058,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                 executionId,
                 ExecutionState.Rejected,
                 "shop_target_unavailable",
-                $"target={targetId};location={location.NameOrUniqueName};available_here={knownHere}");
+                MissingCounterRefusalEvidence(targetId, location.NameOrUniqueName, knownHere));
         }
 
         bool tileOpened = target.OwnerName.Length == 0;
