@@ -429,7 +429,8 @@ export function auditPlayerSocialPrivacyBoundary({ root, channels = membersInSlo
     channels: channelIds.length,
     vocabularies: 4,
     bounds: 3,
-    files: [models, discovery, answer, tools, connection, bridge, facade, schemaSource].filter((code) => code !== null).length,
+    files: [models, discovery, answer, tools, connection, bridge, facade, schemaSource].filter((code) => code !== null)
+      .length,
     routes: optionalRoutes?.length ?? 0,
   };
   const blocked = channelIds.length === 0 || notMeasured.length > 0;
