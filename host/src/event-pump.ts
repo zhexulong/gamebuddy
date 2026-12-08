@@ -5602,7 +5602,7 @@ export const SALIENT_WAKE_KINDS: Readonly<Record<string, string>> = Object.freez
   [PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND]:
     "`program-settlement-digest.ts` composes it when a plan stops: one answer per program, and the answer a plan is owed",
   multiplayer_chat:
-    "the Mod publishes a line someone typed to her in the game's own lobby chat (`Sensory/MultiplayerChatReception.cs`), and the person she answers is the one reading the bubble",
+    "the Mod publishes a line someone typed to her in the game's own lobby chat (`Sensory/MultiplayerChatReception.cs`), and the person she answers is the one who typed it",
 });
 
 /**
