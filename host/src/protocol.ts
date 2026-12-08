@@ -2448,6 +2448,10 @@ const BRIDGE_MESSAGE_TYPES = [
   "execution_receipt_query",
   "cancel_request",
   "companion_presentation_request",
+  // THE STATUS PUSH IS A WIRE TYPE THE HOST REALLY SENDS: `pushCompanionStatus` mints `companion_status_request` envelopes and
+  // the schema declares it, so the array that says which types exist on this wire has to name it too - the promotion gate reads
+  // this array as the Host's half of that comparison, and its absence was reported as a schema orphan.
+  "companion_status_request",
   "system_notice_request",
   "farmhand_action_policy_request",
   "system_notice_receipt",
