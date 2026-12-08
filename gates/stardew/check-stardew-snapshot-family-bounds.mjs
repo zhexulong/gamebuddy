@@ -172,7 +172,7 @@ export function balancedParentheses(text, startIndex) {
       if (depth === 0) return { inner: text.slice(open + 1, index), end: index };
     }
   }
-  return null;
+  return bodies;
 }
 
 /** The contents of the brace block that starts at `startIndex`. */
@@ -269,6 +269,17 @@ export function snapshotProducers(parameters, constructionSource) {
       mismatch: { arguments: argumentsList.length, parameters: parameters.length, missing, drift: [] },
       producers,
     };
+  // A producer the construction names through a LOCAL (`soilTiles`) states its bound where that local is assigned, not in the
+  // argument list. Resolving the local first is what lets the call-following reader above reach the method that bounds it.
+  for (const [field, expression] of producers) {
+    const local = /^\s*([a-z]\w*)\s*$/u.exec(expression);
+    if (local === null) continue;
+    const declaration = new RegExp(
+      `(?:IReadOnlyList<[^>]+>\\??|List<[^>]+>|var)\\s+${local[1]}\\s*=\\s*([\\s\\S]*?);`,
+      "u",
+    ).exec(source);
+    if (declaration !== null) producers.set(field, declaration[1].trim());
+  }
   return { mismatch: null, producers };
 }
 
@@ -350,6 +361,19 @@ export function evaluateIntegerBound(expression, constants) {
  * unrelated `Take` to it.
  */
 export function methodBody(sources, name) {
+  return methodBodies(sources, name)[0] ?? null;
+}
+
+/**
+ * Every overload of one list-returning method.
+ *
+ * A family's producer is often an overload that delegates to a second signature of the same name
+ * (`DiscoverDoorTargets(player) => … ? DiscoverDoorTargets(location, player) : …`), so returning
+ * only the FIRST match read the delegating stub and reported the family unbounded while its real
+ * bound sat one overload away. Measured 2026-12-08: this was 7 of the 18 findings.
+ */
+export function methodBodies(sources, name) {
+  const bodies = [];
   for (const { text } of sources) {
     for (const match of text.matchAll(/[^\n]*IReadOnlyList<[^\n]*?\b(\w+)\s*\(/g)) {
       if (match[1] !== name) continue;
@@ -361,7 +385,7 @@ export function methodBody(sources, name) {
         for (let index = arrow; index < text.length; index += 1) {
           if (text[index] === "(" || text[index] === "[") depth += 1;
           else if (text[index] === ")" || text[index] === "]") depth -= 1;
-          else if (text[index] === ";" && depth === 0) return text.slice(match.index, index + 1);
+          else if (text[index] === ";" && depth === 0) bodies.push(text.slice(match.index, index + 1));
         }
         continue;
       }
@@ -371,12 +395,12 @@ export function methodBody(sources, name) {
         if (text[index] === "{") depth += 1;
         else if (text[index] === "}") {
           depth -= 1;
-          if (depth === 0) return text.slice(match.index, index + 1);
+          if (depth === 0) bodies.push(text.slice(match.index, index + 1));
         }
       }
     }
   }
-  return null;
+  return bodies;
 }
 
 /**
@@ -400,7 +424,7 @@ export function methodBody(sources, name) {
  * Constructs whose ceiling cannot be read are recorded in `declined`; a body with no ceiling at all
  * returns null, which is the `obeliskTargets` defect and must never read as "bounded by its loops".
  */
-export function producerBound(text, constants, arrays, sources = []) {
+export function producerBound(text, constants, arrays, sources = [], depth = 0) {
   const backpackCeiling = constants.get(MAXIMUM_INVENTORY_SLOT_FACT) ?? null;
   const locals = localConstants(text, constants);
   const returned = returnedListName(text);
@@ -471,6 +495,33 @@ export function producerBound(text, constants, arrays, sources = []) {
     const block = braceBlock(text, match.index + match[0].length - 1);
     if (block !== null) ceilings.push(splitTopLevel(block.inner).length);
   }
+
+  // A published prefix instead of a `Take`: `int published = Math.Min(ordered.Length, MaximumDiscoveredSoilTiles);
+  // return ordered[..published];`. This is the Mod's ordinary way to bound a list it has already ordered, and the reader
+  // missing it was why 17 families were called unbounded while their producers state a ceiling one line above the slice.
+  for (const match of text.matchAll(/\[\s*\.\.\s*(\w+)\s*\]|\.(?:Slice|Take)\(\s*0\s*,\s*(\w+)\s*\)/gu)) {
+    const name = match[1] ?? match[2];
+    const ceiling = evaluateIntegerBound(name, locals);
+    if (ceiling === null) declined.push(`[..${name}]`);
+    else ceilings.push(ceiling);
+  }
+
+  // A producer that DELEGATES its bound reads it inside the callee: the construction passes `soilTiles`, whose declaration a few
+  // lines above calls `DiscoverSoilTiles`, and THAT method states `Math.Min(…, MaximumDiscoveredSoilTiles)`. Reading only the
+  // argument text therefore reported the call site's shape rather than the producer's ceiling - measured 2026-12-08, 17 families
+  // read as unbounded while their producers state a bound one hop away.
+  if (depth < 2)
+    for (const call of text.matchAll(/\b(\w+)\.(\w+)\s*\(/gu)) {
+      const bodies = methodBodies(sources, call[2]);
+      if (bodies.length === 0) continue;
+      // EVERY overload is read: the delegating stub states no number, the real body one overload away does.
+      for (const body of bodies) {
+        const nested = producerBound(body, constants, arrays, [], depth + 1);
+        if (nested.ceiling !== null) ceilings.push(nested.ceiling);
+      }
+      if (bodies.every((body) => producerBound(body, constants, arrays, [], depth + 1).ceiling === null))
+        declined.push(`${call[2]}(): no overload states a ceiling`);
+    }
 
   // A `Take` truncates the whole list, so it caps whatever the budgets produced; without one, the
   // budgets are the only ceiling there is.
