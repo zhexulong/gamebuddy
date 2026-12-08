@@ -116,8 +116,12 @@ test("a switch's duration is the gap between its own two marks", () => {
 test("a done with no start is not a switch whose duration is zero", () => {
   /* Back and Escape move the history entry: the browser switched the surface, nobody pressed an entry. */
   const pairs = switchDurations([done("chat", 300)]);
-  assert.equal(pairs.length, 1);
-  assert.equal(pairs[0].startMs, null, "no selection happened, so there is no start to report");
+  // THE SELECTION IS THE POPULATION: one switch with no start, compared by the fact this case is about instead of a count.
+  assert.deepEqual(
+    pairs.map((pair) => pair.startMs),
+    [null],
+    "no selection happened, so there is no start to report",
+  );
   assert.equal(
     pairs[0].durationMs,
     null,
