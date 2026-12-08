@@ -111,20 +111,10 @@ internal sealed class SleepAndAdvanceDayLifecycle
     /// <summary>The engine's last in-day clock value (<c>2600</c> is 02:00 of the following morning).</summary>
     internal const int MaximumTimeOfDay = 2600;
 
-    /// <summary>
-    /// The engine's native update rate: one tick per sixtieth of a second.
-    ///
-    /// Every frame budget below is a DURATION in seconds multiplied by this, so `5 * EngineTicksPerSecond` reads as five
-    /// seconds and a bare `300` read as nothing at all. The number 300 was never the decision being made - the duration was -
-    /// and a reader could not tell whether changing it to 400 preserved or destroyed the intent.
-    /// </summary>
+    /// <summary>The engine's native update rate: one tick per sixtieth of a second, so a budget in seconds is a product.</summary>
     internal const int EngineTicksPerSecond = 60;
 
-    /// <summary>
-    /// Frames to keep watching for the native save boundary before continuing.
-    /// The day fact is the authority; a client observes the rollover over the
-    /// network without saving locally at all, so this must never block.
-    /// </summary>
+    /// <summary>Seconds the rollover may take before continuing; the day fact is the authority, so this never blocks.</summary>
     internal const int SaveBoundaryFrameBudget = 5 * EngineTicksPerSecond;
 
     /// <summary>
