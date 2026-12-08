@@ -482,6 +482,7 @@ async function stubRoutes(page: Page, fixture: StateFixture): Promise<void> {
         scenario: { present: false, name: null, description: null },
         greetings: { present: false, label: null, variants: [] },
         worldBook: { apiVersion: 1, present: false, revision: null, entries: [] },
+        habits: { present: false, items: [], staleDisabledIds: [] },
       }),
     ),
   );

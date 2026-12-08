@@ -125,6 +125,7 @@ function absentProfile(name: string): Projection {
     scenario: { present: false, name: null, description: null },
     greetings: { present: false, label: null, variants: [] },
     worldBook: { apiVersion: 1, present: false, revision: null, entries: [] },
+    habits: { present: false, items: [], staleDisabledIds: [] },
   };
 }
 
@@ -237,6 +238,7 @@ test("a companion provisioned without them says so, and an empty book is not an 
     ...absentProfile("Bare"),
     name: "Bookless",
     worldBook: { apiVersion: 1, present: true, revision: 3, entries: [] },
+    habits: { present: false, items: [], staleDisabledIds: [] },
   };
   await stubCharacters(
     page,
