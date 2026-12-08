@@ -686,11 +686,11 @@ public sealed class PutItemInFishTankActionTests
         internal LocalExecutionReceipt DispatchThroughTheResourceToolHandler(int x, int y)
         {
             ExecutionManager executions = this.Manager();
-            var request = new BridgeExecutionRequest(
+            var request = WireExecutionRequest.From(
                 $"req_tank_handler_{x}_{y}",
-                $"idem_tank_handler_{x}_{y}",
                 ActionId,
                 new BridgeExecutionArgs { X = x, Y = y, Slot = 0, ExpectedQualifiedItemId = FishItemId, ExpectedTargetId = this.TargetIdAt(x, y) },
+                $"idem_tank_handler_{x}_{y}",
                 executions.Revision,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
             return new ResourceToolActionHandler(executions).Execute(request, executions);

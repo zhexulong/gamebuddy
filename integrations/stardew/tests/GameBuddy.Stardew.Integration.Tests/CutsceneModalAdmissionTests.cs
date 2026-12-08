@@ -128,7 +128,7 @@ public sealed class CutsceneModalAdmissionTests
                 executions,
                 "req_till_cutscene",
                 "till_soil",
-                new BridgeExecutionArgs { X = 5, Y = 6 });
+                new BridgeExecutionArgs { X = 5, Y = 6, Charge = 0 });
 
             receipt.State.Should().Be(ExecutionState.Rejected);
             receipt.ReasonCode.Should().Be(
@@ -369,11 +369,11 @@ public sealed class CutsceneModalAdmissionTests
         string actionId,
         BridgeExecutionArgs args)
     {
-        var request = new BridgeExecutionRequest(
+        var request = WireExecutionRequest.From(
             requestId,
-            $"{requestId}_idem",
             actionId,
             args,
+            $"{requestId}_idem",
             executions.Revision,
             DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeMilliseconds());
         router.TryRoute(request, executions, out LocalExecutionReceipt receipt, out string reasonCode)

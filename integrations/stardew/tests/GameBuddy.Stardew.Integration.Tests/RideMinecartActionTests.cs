@@ -65,10 +65,13 @@ public sealed class RideMinecartActionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MovementActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_ride_minecart_1", "idemp_ride_minecart_1", "ride_minecart",
+        var request = WireExecutionRequest.From(
+            "req_ride_minecart_1",
+            "ride_minecart",
             new BridgeExecutionArgs { X = 10, Y = 10, ExpectedTargetId = "minecart_0123456789abcdef" },
-            1, 5000);
+            "idemp_ride_minecart_1",
+            1,
+            5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();
@@ -192,12 +195,14 @@ public sealed class RideMinecartActionTests
 
     private static string EnvelopeFor(string action, string? expectedTargetId, string? key, string? value)
     {
-        var request = new BridgeExecutionRequest(
-            "req_minecart_args", "idem_minecart_args", action,
-            new BridgeExecutionArgs { X = 10, Y = 10, ExpectedTargetId = expectedTargetId }, 1, 5000);
-        var envelope = new BridgeEnvelope<BridgeExecutionRequest>(
-            1, "msg_minecart_args", "corr_minecart_args", 1000L, SampleScopeForTravel(), "execution_request", request);
-        BridgeProtocol.TrySerialize(envelope, out string json, out string reason).Should().BeTrue(reason);
+        string json = WireExecutionRequest.Frame(
+            SampleScopeForTravel(),
+            "req_minecart_args",
+            action,
+            new BridgeExecutionArgs { X = 10, Y = 10, ExpectedTargetId = expectedTargetId },
+            "idem_minecart_args",
+            1,
+            5000);
         if (key is null) return json;
 
         // Round-trip through the text form so the injected property is exactly the

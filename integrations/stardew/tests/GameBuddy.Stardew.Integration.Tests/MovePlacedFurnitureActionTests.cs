@@ -905,11 +905,11 @@ public sealed class MovePlacedFurnitureActionTests
         internal LocalExecutionReceipt DispatchThroughTheResourceToolHandler(int x, int y)
         {
             ExecutionManager executions = this.Manager();
-            var request = new BridgeExecutionRequest(
+            var request = WireExecutionRequest.From(
                 $"req_furniture_handler_{x}_{y}",
-                $"idem_furniture_handler_{x}_{y}",
                 ActionId,
                 new BridgeExecutionArgs { X = x, Y = y, ExpectedTargetId = this.TargetIdAt(x, y) },
+                $"idem_furniture_handler_{x}_{y}",
                 executions.Revision,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
             return new ResourceToolActionHandler(executions).Execute(request, executions);

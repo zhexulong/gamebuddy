@@ -256,7 +256,7 @@ public sealed class CandidateActionLifecycleFixTests
     }
 
     [Fact]
-    public void BridgeSession_ExpressEmote_JarEmote_RejectsBeforeNativeDispatch()
+    public void ExpressEmote_JarEmote_NeverBecomesAnExecutionRequest()
     {
         var persistence = new FakeModGlobalDataPersistence();
         var scope = CreateActorScope("emote_jar");
@@ -271,31 +271,24 @@ public sealed class CandidateActionLifecycleFixTests
         WireFarmerIdentity(actor, 1001);
         executions.SetTestActorResolver(() => actor);
 
-        var router = new FarmhandActionRouter();
-        router.Register(FarmhandActionCatalog.Registrations.Single(r => r.ActionId == "express_emote"), new ExpressionActionHandler(executions));
-
-        const string token = "emote_jar_token_012345678901";
-        var session = new BridgeSession(executions, router, scope, token, () => publication);
-        session.TryAuthenticate(1, CreateHelloEnvelope(scope, token), out _, out string authReason).Should().BeTrue(authReason);
-
-        long deadlineMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000;
-        var request = CreateExecEnvelope(scope, "req_emote_jar", "idemp_emote_jar", "express_emote", new BridgeExecutionArgs { Emote = "jar" }, deadlineMs);
-
         // "jar" is a native Farmer.EMOTES entry with is_hidden: true and
         // emoteIconIndex -1 (a fishing-cast animation, not a balloon), so the
         // game itself refuses to advertise it. It is absent from EmoteEnum, so
         // the wire validator refuses the request before it can be admitted and
-        // the -1 index can never reach the game assembly. The bridge reports the
+        // the -1 index can never reach the game assembly. The parser reports the
         // envelope as invalid rather than admitting then rejecting it, because
-        // the argument never becomes a legal execution request at all.
+        // the argument never becomes a legal execution request at all - and THAT
+        // is the boundary this case drives: the hand-built request it used to
+        // dispatch named an emote no frame can carry.
         FarmhandActionCatalog.EmoteEnum.Should().NotContain("jar");
-        session.TryExecute(1, request, out BridgeEnvelope<BridgeReceipt>? response, out string reason).Should().BeFalse(reason);
-        reason.Should().Be("invalid_execution_request");
-        response.Should().BeNull();
+        string frame = WireExecutionRequest.Frame(scope, "req_emote_jar", "express_emote", new BridgeExecutionArgs { Emote = "jar" });
+        BridgeProtocol.TryDeserializeExecutionRequest(frame, out BridgeEnvelope<BridgeExecutionRequest>? request, out string reason).Should().BeFalse();
+        reason.Should().Be("invalid_envelope");
+        request.Should().BeNull();
 
         // Nothing was admitted, so there is no durable ledger entry to leak a
         // half-open execution for a request the wire never accepted.
-        executions.TryGetDurableAdmission(request.Payload.RequestId, request.Payload.IdempotencyKey, out FarmhandExecutionJournalRecord? record, out _).Should().BeFalse();
+        executions.TryGetDurableAdmission("req_emote_jar", "idem_emote_jar", out FarmhandExecutionJournalRecord? record, out _).Should().BeFalse();
         record.Should().BeNull();
     }
 
@@ -370,8 +363,7 @@ public sealed class CandidateActionLifecycleFixTests
         BridgeExecutionArgs args,
         long? deadlineMs = null,
         long expectedRevision = 0) =>
-        new(BridgeProtocol.Version, $"msg_{requestId}", $"corr_{requestId}", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), scope, "execution_request",
-            new BridgeExecutionRequest(requestId, idempotencyKey, action, args, expectedRevision, deadlineMs ?? (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000)));
+        WireExecutionRequest.Envelope(scope, requestId, action, args, idempotencyKey, expectedRevision, deadlineMs);
 
     private sealed class FakeModGlobalDataPersistence : IModGlobalDataPersistence
     {

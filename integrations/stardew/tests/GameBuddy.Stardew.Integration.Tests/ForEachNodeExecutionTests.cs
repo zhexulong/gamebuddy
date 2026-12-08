@@ -974,20 +974,12 @@ namespace GameBuddy.Stardew.Integration.Tests;
             this.Authority.Submit(
                 // Its own program id: the journal accepts one program per identity, and a second submission under the same
                 // id is a CONFLICT - a different fact from the one this case is about.
-                new ActionProgramCandidate("program-single", new[]
-                {
-                    new ActionProgramCandidateNode(
+                WireBodyProgramCandidate.From(
+                    "program-single",
+                    WireBodyProgramCandidate.Node(
                         "single",
                         actionId,
-                        new ReadOnlyDictionary<string, BodyProgramRuntimeValue>(
-                            new Dictionary<string, BodyProgramRuntimeValue>(StringComparer.Ordinal)
-                            {
-                                ["x"] = new("integer", "10"),
-                                ["y"] = new("integer", "10"),
-                            }),
-                        Array.Empty<string>(),
-                        EmptyBindings()),
-                }),
+                        new[] { ("x", "integer", "10"), ("y", "integer", "10") })),
                 enabled);
 
         internal BodyProgramStatusSnapshot Status() => this.Authority.Status("program").Snapshot!;

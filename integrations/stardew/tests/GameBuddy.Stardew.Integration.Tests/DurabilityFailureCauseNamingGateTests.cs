@@ -336,13 +336,13 @@ public sealed class DurabilityFailureCauseNamingGateTests
 
     private static BridgeExecutionRequest Request(string suffix)
     {
-        return new BridgeExecutionRequest(
+        return WireExecutionRequest.From(
             $"req_{suffix}",
-            $"idem_{suffix}",
             JournalledAction,
             new BridgeExecutionArgs { Destination = new BridgeNavigationDestinationSelector("label", "Mine", null) },
-            ExpectedRevision: 0,
-            DeadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
+            $"idem_{suffix}",
+            expectedRevision: 0,
+            deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
     }
 
     private static FarmhandCapabilityPublication Publication() => FarmhandCapabilityPublication.Initial(

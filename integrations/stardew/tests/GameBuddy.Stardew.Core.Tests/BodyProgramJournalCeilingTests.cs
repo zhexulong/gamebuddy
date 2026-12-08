@@ -83,21 +83,16 @@ public sealed class BodyProgramJournalCeilingTests
         }
     }
 
-    private static ActionProgramCandidate Program(string programId, int nodeCount)
-    {
-        ActionProgramCandidateNode[] nodes = new ActionProgramCandidateNode[nodeCount];
-        for (int index = 0; index < nodeCount; index++)
-            nodes[index] = new ActionProgramCandidateNode(
-                "n" + index.ToString("D2", CultureInfo.InvariantCulture),
-                "till_soil",
-                new Dictionary<string, BodyProgramRuntimeValue>(StringComparer.Ordinal)
-                {
-                    ["tile"] = new("integer", index.ToString(CultureInfo.InvariantCulture)),
-                },
-                index == 0 ? Array.Empty<string>() : new[] { "n" + (index - 1).ToString("D2", CultureInfo.InvariantCulture) },
-                new Dictionary<string, ActionProgramBinding>(StringComparer.Ordinal));
-        return new ActionProgramCandidate(programId, nodes);
-    }
+    private static ActionProgramCandidate Program(string programId, int nodeCount) =>
+        WireBodyProgramCandidate.From(
+            programId,
+            Enumerable.Range(0, nodeCount)
+                .Select(index => WireBodyProgramCandidate.Node(
+                    "n" + index.ToString("D2", CultureInfo.InvariantCulture),
+                    "till_soil",
+                    new[] { ("tile", "integer", index.ToString(CultureInfo.InvariantCulture)) },
+                    index == 0 ? Array.Empty<string>() : new[] { "n" + (index - 1).ToString("D2", CultureInfo.InvariantCulture) }))
+                .ToArray());
 
     private static HostAdmissionGrant Grant(NodeAdmissionChallenge challenge) => new(
         challenge.ProgramId, challenge.NodeId, challenge.NodeAttempt, challenge.AdmissionAttempt, challenge.StopEpoch,

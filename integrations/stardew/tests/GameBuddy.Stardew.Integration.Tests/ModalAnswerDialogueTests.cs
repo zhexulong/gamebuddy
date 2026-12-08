@@ -5,6 +5,7 @@ using GameBuddy.Stardew.Core;
 using GameBuddy.Stardew.Core.BodyPrograms;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
+using GameBuddy.Stardew.Core.Protocol;
 using Netcode;
 using StardewValley;
 using StardewValley.Audio;
@@ -110,8 +111,26 @@ public sealed class ModalAnswerDialogueTests
         });
     }
 
+    /// <summary>
+    /// A MISSING `responseKey` IS NOT A REQUEST AT ALL. `answer_dialogue` declares the key, so a frame without it is
+    /// `invalid_envelope` at the parser and never becomes a receipt - which is why the empty-key theory below starts at
+    /// the empty STRING: the absent value it used to drive cannot cross the wire.
+    /// </summary>
+    [Fact]
+    public void Answer_IsNotARequestAtAll_WhenTheResponseKeyIsAbsent()
+    {
+        string frame = WireExecutionRequest.Frame(
+            new BridgeScope("stardew", "save_probe", "world_probe", ScopePlayerId, "companion_probe"),
+            "req_answer_absent",
+            "answer_dialogue",
+            new BridgeExecutionArgs());
+
+        BridgeProtocol.TryDeserializeExecutionRequest(frame, out BridgeEnvelope<BridgeExecutionRequest>? request, out string reason).Should().BeFalse();
+        reason.Should().Be("invalid_envelope");
+        request.Should().BeNull();
+    }
+
     [Theory]
-    [InlineData(null, "invalid_response_key")]
     [InlineData("", "invalid_response_key")]
     [InlineData("   ", "invalid_response_key")]
     public void Answer_IsRejected_ForAnEmptyResponseKey(string? responseKey, string reasonCode)
@@ -259,11 +278,11 @@ public sealed class ModalAnswerDialogueTests
 
     private static LocalExecutionReceipt InvokeAnswer(ExecutionManager manager, string requestId, string? responseKey)
     {
-        var request = new BridgeExecutionRequest(
+        var request = WireExecutionRequest.From(
             requestId,
-            $"{requestId}_idem",
             "answer_dialogue",
             new BridgeExecutionArgs { ResponseKey = responseKey },
+            $"{requestId}_idem",
             1,
             // A LIVE deadline: the modal family now validates it through the shared admission, and an
             // expired one is refused with `invalid_deadline` instead of being executed. Epoch-zero + 5s is in

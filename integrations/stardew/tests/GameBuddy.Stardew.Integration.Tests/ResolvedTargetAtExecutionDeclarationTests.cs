@@ -440,22 +440,14 @@ public sealed class FacilityScopeEngineAnswerTests
     /// <summary>One serialized <c>execution_request</c> frame whose <c>args</c> object is written from the same values.</summary>
     private static string Frame(string actionId, bool withTarget)
     {
-        var request = new BridgeExecutionRequest(
+        System.Text.Json.Nodes.JsonNode frame = System.Text.Json.Nodes.JsonNode.Parse(WireExecutionRequest.Frame(
+            new BridgeScope("stardew", "save_01", "world_01", "player_01", "companion_01"),
             "req_" + actionId,
-            "idem_" + actionId,
             actionId,
             Args(actionId, withTarget),
-            ExpectedRevision: 7,
-            DeadlineMs: 30_000);
-        var envelope = new BridgeEnvelope<BridgeExecutionRequest>(
-            BridgeProtocol.Version,
-            "msg_" + actionId,
-            "corr_" + actionId,
-            1_000L,
-            new BridgeScope("stardew", "save_01", "world_01", "player_01", "companion_01"),
-            "execution_request",
-            request);
-        BridgeProtocol.TrySerialize(envelope, out string json, out string reason).Should().BeTrue(reason);
+            "idem_" + actionId,
+            expectedRevision: 7,
+            deadlineMs: 30_000))!;
 
         IReadOnlyDictionary<string, string> values = DeclaredValues(actionId, withTarget);
         var args = new System.Text.Json.Nodes.JsonObject();
@@ -466,7 +458,6 @@ public sealed class FacilityScopeEngineAnswerTests
                 : System.Text.Json.Nodes.JsonValue.Create(entry.Value);
         }
 
-        System.Text.Json.Nodes.JsonNode frame = System.Text.Json.Nodes.JsonNode.Parse(json)!;
         frame["payload"]!["args"] = args;
         return frame.ToJsonString();
     }

@@ -315,7 +315,7 @@ public sealed class ScopeBoundActorAdmissionTests
             IFarmhandActionHandler handler = CreateHandler(executions, action);
             long deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000;
             LocalExecutionReceipt receipt = handler.Execute(
-                new BridgeExecutionRequest($"probe_{action}", $"probe_{action}", action, Args(action), 1, deadline),
+                WireExecutionRequest.From($"probe_{action}", action, Args(action), $"probe_{action}", 1, deadline),
                 executions);
             return receipt.ReasonCode;
         }
@@ -416,8 +416,8 @@ public sealed class ScopeBoundActorAdmissionTests
         "plant_sapling" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 2, ExpectedQualifiedItemId = "(O)309", ExpectedTargetId = "sapling_target_1" },
         "machine_load" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 0, ExpectedQualifiedItemId = "(O)433", ExpectedTargetId = "machine_target_1" },
         // B-class admissions, in their own dispatch argument shapes.
-        "till_soil" => new BridgeExecutionArgs { X = 5, Y = 5, ExpectedTargetId = "soil_target_1" },
-        "water_crop" => new BridgeExecutionArgs { X = 5, Y = 5, ExpectedTargetId = "crop_target_1" },
+        "till_soil" => new BridgeExecutionArgs { X = 5, Y = 5, Charge = 0 },
+        "water_crop" => new BridgeExecutionArgs { X = 5, Y = 5, ExpectedTargetId = "crop_target_1", Charge = 0 },
         "plant_seed" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 2, ExpectedQualifiedItemId = "(O)472", ExpectedTargetId = "seed_target_1" },
         "fertilize_tile" => new BridgeExecutionArgs { X = 5, Y = 5, Slot = 2, ExpectedQualifiedItemId = "(O)368", ExpectedTargetId = "fertilizer_target_1" },
         "harvest_crop" => new BridgeExecutionArgs { X = 5, Y = 5, ExpectedQualifiedItemId = "(O)24", ExpectedTargetId = "harvest_target_1" },

@@ -277,24 +277,14 @@ public sealed class OpenGeodeActionSourceShapeTests
     /// </summary>
     private static string GeodeEnvelope(string args)
     {
-        var request = new BridgeExecutionRequest(
+        JsonNode frame = JsonNode.Parse(WireExecutionRequest.Frame(
+            new BridgeScope("stardew", "save_01", "world_01", "player_01", "companion_01"),
             "req_open_geode",
-            "idem_open_geode",
             "open_geode",
             new BridgeExecutionArgs { Slot = 3, ExpectedQualifiedItemId = "(O)535" },
-            ExpectedRevision: 7,
-            DeadlineMs: 30_000);
-        var envelope = new BridgeEnvelope<BridgeExecutionRequest>(
-            BridgeProtocol.Version,
-            "msg_open_geode",
-            "corr_open_geode",
-            1_000L,
-            new BridgeScope("stardew", "save_01", "world_01", "player_01", "companion_01"),
-            "execution_request",
-            request);
-
-        BridgeProtocol.TrySerialize(envelope, out string json, out string reason).Should().BeTrue(reason);
-        JsonNode frame = JsonNode.Parse(json)!;
+            "idem_open_geode",
+            expectedRevision: 7,
+            deadlineMs: 30_000))!;
         frame["payload"]!["args"] = JsonNode.Parse(args);
         return frame.ToJsonString();
     }

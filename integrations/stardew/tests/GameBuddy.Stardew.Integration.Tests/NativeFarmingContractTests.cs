@@ -32,7 +32,7 @@ public sealed class NativeFarmingContractTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new FarmingActionHandler(executions);
 
-        var request = new BridgeExecutionRequest("req_till_1", "idemp_till_1", "till_soil", new BridgeExecutionArgs { X = 10, Y = 10 }, 1, 5000);
+        var request = WireExecutionRequest.From("req_till_1", "till_soil", new BridgeExecutionArgs { X = 10, Y = 10, Charge = 0 }, "idemp_till_1", 1, 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

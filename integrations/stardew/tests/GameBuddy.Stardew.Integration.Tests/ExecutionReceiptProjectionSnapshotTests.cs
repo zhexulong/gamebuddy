@@ -143,11 +143,11 @@ public sealed class ExecutionReceiptProjectionSnapshotTests
 
         internal BridgeReceipt Dispatch()
         {
-            var request = new BridgeExecutionRequest(
+            var request = WireExecutionRequest.From(
                 "receipt_projection_request",
-                "receipt_projection_idempotency",
                 Action,
                 new BridgeExecutionArgs { Emote = FarmhandActionCatalog.EmoteEnum[0] },
+                "receipt_projection_idempotency",
                 0,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
             bool dispatched = this.Session.TryExecute(1, this.Envelope(request), out BridgeEnvelope<BridgeReceipt>? response, out string reasonCode);

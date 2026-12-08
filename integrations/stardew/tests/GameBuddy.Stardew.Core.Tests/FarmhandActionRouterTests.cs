@@ -70,11 +70,11 @@ public sealed class FarmhandActionRouterTests
         var handler = new StubActionHandler();
         router.Register(TestRegistration("navigate_to_destination"), handler);
         var ledger = new StubLedger();
-        var request = new BridgeExecutionRequest(
+        var request = WireExecutionRequest.From(
             "req_nav",
-            "idemp_nav",
             "navigate_to_destination",
             new BridgeExecutionArgs { Destination = new BridgeNavigationDestinationSelector("label", "Mine", null) },
+            "idemp_nav",
             1,
             5000);
 
@@ -92,7 +92,7 @@ public sealed class FarmhandActionRouterTests
         var router = new FarmhandActionRouter();
         router.Register(TestRegistration("till_soil"), new StubActionHandler());
         var ledger = new StubLedger();
-        var request = new BridgeExecutionRequest("req_bound", "idemp_bound", "till_soil", new BridgeExecutionArgs { X = 10, Y = 20 }, 1, 5000);
+        var request = WireExecutionRequest.From("req_bound", "till_soil", new BridgeExecutionArgs { X = 10, Y = 20, Charge = 0 }, "idemp_bound", 1, 5000);
 
         bool routed = router.TryRoute(request, ledger, "exec_bound", out LocalExecutionReceipt receipt, out string reasonCode);
 
@@ -109,7 +109,7 @@ public sealed class FarmhandActionRouterTests
         router.Register(TestRegistration("till_soil"), new StubActionHandler());
         var ledger = new StubLedger();
 
-        bool routed = router.TryRoute(new BridgeExecutionRequest("req_1", "idemp_1", "till_soil", new BridgeExecutionArgs { X = 10, Y = 20 }, 1, 5000), ledger, out LocalExecutionReceipt receipt, out string reasonCode);
+        bool routed = router.TryRoute(WireExecutionRequest.From("req_1", "till_soil", new BridgeExecutionArgs { X = 10, Y = 20, Charge = 0 }, "idemp_1", 1, 5000), ledger, out LocalExecutionReceipt receipt, out string reasonCode);
 
         routed.Should().BeTrue();
         reasonCode.Should().Be("accepted");
@@ -124,7 +124,7 @@ public sealed class FarmhandActionRouterTests
         var router = new FarmhandActionRouter();
         router.Register(TestRegistration("till_soil"), new ThrowingActionHandler());
         var ledger = new StubLedger();
-        var request = new BridgeExecutionRequest("req_handler_throw", "idemp_handler_throw", "till_soil", new BridgeExecutionArgs(), 1, 5000);
+        var request = WireExecutionRequest.From("req_handler_throw", "till_soil", new BridgeExecutionArgs { X = 10, Y = 20, Charge = 0 }, "idemp_handler_throw", 1, 5000);
 
         bool routed = router.TryRoute(request, ledger, "exec_handler_throw", out LocalExecutionReceipt receipt, out string reasonCode);
 
@@ -144,7 +144,9 @@ public sealed class FarmhandActionRouterTests
         var router = new FarmhandActionRouter();
         router.Register(TestRegistration("till_soil"), new StubActionHandler());
 
-        bool routed = router.TryRoute(new BridgeExecutionRequest("req_2", "idemp_2", "unknown_action", new BridgeExecutionArgs(), 1, 5000), new StubLedger(), out LocalExecutionReceipt receipt, out string reasonCode);
+        // The action is one the WIRE declares and this router does not register: a request for it can be sent, so the
+        // refusal under test is the router's registration check and not the parser's own exact-key check.
+        bool routed = router.TryRoute(WireExecutionRequest.From("req_2", "dismiss_modal", new BridgeExecutionArgs(), "idemp_2", 1, 5000), new StubLedger(), out LocalExecutionReceipt receipt, out string reasonCode);
 
         routed.Should().BeFalse();
         reasonCode.Should().Be("action_not_available");
@@ -160,7 +162,7 @@ public sealed class FarmhandActionRouterTests
         var cachedReceipt = new LocalExecutionReceipt("exec_old", "req_cached", ExecutionState.Succeeded, "already_completed", 1, null);
         ledger.Remember(cachedReceipt);
 
-        bool routed = router.TryRoute(new BridgeExecutionRequest("req_cached", "idemp_cached", "till_soil", new BridgeExecutionArgs(), 1, 5000), ledger, out LocalExecutionReceipt receipt, out string reasonCode);
+        bool routed = router.TryRoute(WireExecutionRequest.From("req_cached", "till_soil", new BridgeExecutionArgs { X = 10, Y = 20, Charge = 0 }, "idemp_cached", 1, 5000), ledger, out LocalExecutionReceipt receipt, out string reasonCode);
 
         routed.Should().BeTrue();
         reasonCode.Should().Be("replayed_existing_receipt");
@@ -174,7 +176,7 @@ public sealed class FarmhandActionRouterTests
         var handler = new StubActionHandler();
         router.Register(TestRegistration("till_soil"), handler);
         var ledger = new StubLedger();
-        var request = new BridgeExecutionRequest("req_replay", "idemp_replay", "till_soil", new BridgeExecutionArgs(), 1, 5000);
+        var request = WireExecutionRequest.From("req_replay", "till_soil", new BridgeExecutionArgs { X = 10, Y = 20, Charge = 0 }, "idemp_replay", 1, 5000);
 
         router.TryRoute(request, ledger, "exec_first", out _, out _).Should().BeTrue();
         bool replayed = router.TryRoute(request, ledger, "exec_other", out _, out string reasonCode);
@@ -214,7 +216,7 @@ public sealed class FarmhandActionRouterTests
         var router = new FarmhandActionRouter(ownerManagedThreadId: Environment.CurrentManagedThreadId);
         router.Register(TestRegistration("till_soil"), new StubActionHandler());
         var ledger = new StubLedger();
-        var request = new BridgeExecutionRequest("req_3", "idemp_3", "till_soil", new BridgeExecutionArgs(), 1, 5000);
+        var request = WireExecutionRequest.From("req_3", "till_soil", new BridgeExecutionArgs { X = 10, Y = 20, Charge = 0 }, "idemp_3", 1, 5000);
         bool routed = false;
         string? reason = null;
         var thread = new Thread(() => { routed = router.TryRoute(request, ledger, out _, out string r); reason = r; });

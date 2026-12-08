@@ -430,11 +430,11 @@ public sealed class HeldStatePerturbationTests
         ExecutionManager executions = world.NewExecutionManager("pet_animal");
         var handler = new GameBuddy.Stardew.Handlers.MachineAndAnimalActionHandler(executions);
         return handler.Execute(
-            new BridgeExecutionRequest(
+            WireExecutionRequest.From(
                 "req_held_state",
-                "imp_held_state",
                 "pet_animal",
                 new BridgeExecutionArgs { X = (int)pet.Tile.X, Y = (int)pet.Tile.Y, ExpectedTargetId = world.PetTargetId(pet) },
+                "imp_held_state",
                 1,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000),
             executions);

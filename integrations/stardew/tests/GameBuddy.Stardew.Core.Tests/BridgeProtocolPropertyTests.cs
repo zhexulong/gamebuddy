@@ -15,7 +15,7 @@ public sealed class BridgeProtocolPropertyTests
         string safeReqId = BridgeProtocol.IsOpaqueId(reqId.Get) ? reqId.Get : "valid_req_id";
         string safeIdempKey = BridgeProtocol.IsOpaqueId(idempKey.Get) ? idempKey.Get : "valid_idemp_key";
 
-        var request = new BridgeExecutionRequest(safeReqId, safeIdempKey, "move_to_tile", new BridgeExecutionArgs { X = x, Y = y }, 1, 5000);
+        var request = WireExecutionRequest.From(safeReqId, "move_to_tile", new BridgeExecutionArgs { X = x, Y = y }, safeIdempKey, 1, 5000);
         var envelope = new BridgeEnvelope<BridgeExecutionRequest>(1, "msg_1", "corr_1", 1000L, SampleScope, "execution_request", request);
 
         if (!BridgeProtocol.TrySerialize(envelope, out string json, out _))

@@ -246,24 +246,14 @@ public sealed class ResolvedSlotExecutionAdmissionTests
     /// <summary>One serialized <c>execution_request</c> frame whose <c>args</c> object is written verbatim.</summary>
     private static string Frame(string action, string args)
     {
-        var request = new BridgeExecutionRequest(
+        JsonNode frame = JsonNode.Parse(WireExecutionRequest.Frame(
+            new BridgeScope("stardew", "save_01", "world_01", "player_01", "companion_01"),
             "req_" + action,
-            "idem_" + action,
             action,
             new BridgeExecutionArgs { X = 30, Y = 4, ExpectedTargetId = "target_0000000000000000" },
-            ExpectedRevision: 7,
-            DeadlineMs: 30_000);
-        var envelope = new BridgeEnvelope<BridgeExecutionRequest>(
-            BridgeProtocol.Version,
-            "msg_" + action,
-            "corr_" + action,
-            1_000L,
-            new BridgeScope("stardew", "save_01", "world_01", "player_01", "companion_01"),
-            "execution_request",
-            request);
-
-        BridgeProtocol.TrySerialize(envelope, out string json, out string reason).Should().BeTrue(reason);
-        JsonNode frame = JsonNode.Parse(json)!;
+            "idem_" + action,
+            expectedRevision: 7,
+            deadlineMs: 30_000))!;
         frame["payload"]!["args"] = JsonNode.Parse(args);
         return frame.ToJsonString();
     }

@@ -201,17 +201,34 @@ public sealed class FarmhandForEachExpansionTests
     private static FarmhandForEachDispatch DispatchTo(FarmhandActionRouter router, Ledger ledger) =>
         (FarmhandForEachTarget target, string requestId, string executionId, out LocalExecutionReceipt receipt, out string reasonCode) =>
             router.TryRoute(
-                new BridgeExecutionRequest(
-                    requestId,
+                WireExecutionRequest.From(
                     requestId,
                     target.ActionId,
-                    new BridgeExecutionArgs { X = target.X, Y = target.Y },
+                    RowArgs(target),
+                    requestId,
                     0,
                     60_000),
                 ledger,
                 executionId,
                 out receipt,
                 out reasonCode);
+
+    /// <summary>
+    /// The tile a pass row names, plus the arguments the row's own action declares beyond it: `till_soil` requires the
+    /// `charge` a native use covers (`0` is the plain tap), and the tool actions that resolve their slot at execution do not
+    /// declare one. Read from the catalogue's descriptor, so the request is the shape the parser admits for that action.
+    /// </summary>
+    private static BridgeExecutionArgs RowArgs(FarmhandForEachTarget target)
+    {
+        bool declares(string name) => FarmhandActionCatalog.DescriptorOf(target.ActionId)?.Arguments
+            .Any(argument => string.Equals(argument.Name, name, StringComparison.Ordinal)) == true;
+        return new BridgeExecutionArgs
+        {
+            X = target.X,
+            Y = target.Y,
+            Charge = declares("charge") ? 0 : null,
+        };
+    }
 
     private static FarmhandForEachEffect Plant(string seed) =>
         new(new FarmhandForEachStep("plant_seed", new Dictionary<string, string>(StringComparer.Ordinal) { ["seed"] = seed }));

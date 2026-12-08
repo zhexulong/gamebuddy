@@ -25,6 +25,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\TestRepositoryPaths.cs" Link="TestRepositoryPaths.cs" />
+    <!-- The two wire producers the cases in BOTH projects use: one spelling of the frame, so a Core case and an
+         Integration case cannot assert two different ideas of the request the Mod's parser accepts. -->
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\WireExecutionRequest.cs" Link="WireExecutionRequest.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\WireBodyProgramCandidate.cs" Link="WireBodyProgramCandidate.cs" />
     <Compile Include="..\..\Sensory\ISalientEventFilter.cs" Link="Sensory\ISalientEventFilter.cs" />
     <Using Include="GameBuddy.Stardew.Tests" />
   </ItemGroup>

@@ -129,20 +129,7 @@ public sealed class ExecutionIdempotencyIdentityTests
         }
 
         internal BridgeEnvelope<BridgeExecutionRequest> Request(string requestId, string idempotencyKey, string text) =>
-            new(
-                BridgeProtocol.Version,
-                $"msg_{requestId}",
-                $"corr_{requestId}",
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                this.Scope,
-                "execution_request",
-                new BridgeExecutionRequest(
-                    requestId,
-                    idempotencyKey,
-                    "send_multiplayer_chat",
-                    new BridgeExecutionArgs { Text = text },
-                    this.Executions.Revision,
-                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000));
+            WireExecutionRequest.Envelope(this.Scope, requestId, "send_multiplayer_chat", new BridgeExecutionArgs { Text = text }, idempotencyKey, this.Executions.Revision, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
     }
 
     private static BridgeEnvelope<BridgeHello> Hello(BridgeScope scope, string token) =>

@@ -44,19 +44,35 @@ internal static class WireExecutionRequest
         long expectedRevision = 1,
         long? deadlineMs = null)
     {
+        string frame = Frame(scope, requestId, action, args, idempotencyKey, expectedRevision, deadlineMs);
+        BridgeProtocol.TryDeserializeExecutionRequest(
+                frame, out BridgeEnvelope<BridgeExecutionRequest>? envelope, out string reason)
+            .Should().BeTrue(reason);
+        return envelope!;
+    }
+
+    /// <summary>
+    /// The frame text itself, for a case whose subject is the parser's OWN refusal: it hands the text to
+    /// <see cref="BridgeProtocol.TryDeserializeExecutionRequest"/> and asserts the refusal it names, instead of asserting a
+    /// request no wire could carry.
+    /// </summary>
+    public static string Frame(
+        BridgeScope scope,
+        string requestId,
+        string action,
+        BridgeExecutionArgs args,
+        string? idempotencyKey = null,
+        long expectedRevision = 1,
+        long? deadlineMs = null)
+    {
         BridgeProtocol.TrySerialize(args, out string argsJson, out string argsReason).Should().BeTrue(argsReason);
         BridgeProtocol.TrySerialize(scope, out string scopeJson, out string scopeReason).Should().BeTrue(scopeReason);
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        string frame =
-            $"{{\"protocolVersion\":{BridgeProtocol.Version},\"messageId\":\"msg_{requestId}\","
+        return $"{{\"protocolVersion\":{BridgeProtocol.Version},\"messageId\":\"msg_{requestId}\","
             + $"\"correlationId\":\"corr_{requestId}\",\"timestampMs\":{now},\"scope\":{scopeJson},"
             + "\"type\":\"execution_request\","
             + $"\"payload\":{{\"requestId\":\"{requestId}\",\"idempotencyKey\":\"{idempotencyKey ?? $"idem_{requestId}"}\","
             + $"\"action\":\"{action}\",\"args\":{argsJson},\"expectedRevision\":{expectedRevision},"
             + $"\"deadlineMs\":{deadlineMs ?? now + 30_000}}}}}";
-        BridgeProtocol.TryDeserializeExecutionRequest(
-                frame, out BridgeEnvelope<BridgeExecutionRequest>? envelope, out string reason)
-            .Should().BeTrue(reason);
-        return envelope!;
     }
 }

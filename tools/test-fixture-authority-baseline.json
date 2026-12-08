@@ -8,16 +8,6 @@
     "test_stubbed_internal_collaborator": "the case stubs a module under test's own collaborator rather than an external boundary, so it asserts the stub's contract; the seam it was written for needs a real boundary to be exercised"
   },
   "recorded": [
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramExecutionOriginTests.cs::ActionProgramCandidate",
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramJournalCeilingTests.cs::ActionProgramCandidate",
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramJournalTransitionBudgetTests.cs::ActionProgramCandidate",
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramStopEpochOrderingTests.cs::ActionProgramCandidate",
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BridgeProtocolPropertyTests.cs::BridgeExecutionRequest",
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BridgeProtocolSerializationTests.cs::BridgeExecutionRequest",
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/FarmhandActionRouterPropertyTests.cs::BridgeExecutionRequest",
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/FarmhandActionRouterTests.cs::BridgeExecutionRequest",
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/FarmhandForEachExpansionTests.cs::BridgeExecutionRequest",
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/ResolvedSlotExecutionAdmissionTests.cs::BridgeExecutionRequest",
-    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WorkThatIsAlreadyDoneIsTheOutcomeTests.cs::BridgeExecutionRequest"
+    "test_hand_built_wire_value::integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/FarmhandActionRouterPropertyTests.cs::BridgeExecutionRequest"
   ]
 }

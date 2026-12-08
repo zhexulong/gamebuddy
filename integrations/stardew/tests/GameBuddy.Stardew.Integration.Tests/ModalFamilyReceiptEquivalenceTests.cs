@@ -83,6 +83,11 @@ public sealed class ModalFamilyReceiptEquivalenceTests
             "DialogueBox.closeDialogue restores Game1.player.CanMove (DialogueBox.cs:226) and this probe process has no live player",
         ["levelup/unreadable_pair"] =
             "LevelUpMenu.currentSkill/currentLevel are non-nullable ints on an uninitialized menu, so there is no headless shape where GetField returns null",
+        // A REQUEST WITHOUT THE PAIR IS NOT A REQUEST. `respond_level_up` declares `choice`, `expectedSkill` and
+        // `expectedLevel`, so a frame omitting the pair is `invalid_envelope` at the parser and never reaches the handler:
+        // the arm that used to drive `expected_skill=missing` was dispatching a request the wire cannot carry.
+        ["levelup/expected_pair_missing"] =
+            "the wire requires choice/expectedSkill/expectedLevel, so a request naming the choice without the pair never parses",
         ["levelup/profession_branch_written"] =
             "the branch write reads Farmer.professions (a NetIntHashSet) and calls LevelUpMenu.getImmediateProfessionPerk, which settles through the live player",
         ["answer/question_answered"] =
@@ -126,7 +131,6 @@ public sealed class ModalFamilyReceiptEquivalenceTests
         // settlement and the node failed for it. "Nothing is asking" is the outcome, and the refusal keeps only the
         // wrong-menu case, which always names the menu it found.
         ["levelup/no_level_up_menu"] = new Published("Succeeded", "nothing_to_answer", "modal=none", "<null>", "<null>", 1, false),
-        ["levelup/expected_pair_missing"] = new Published("Rejected", "level_up_expected_pair_mismatch", "expected_skill=missing;expected_level=missing", "<null>", "<null>", 1, false),
         ["levelup/readings_disagree"] = new Published("Rejected", "level_up_pair_readings_disagree", "menu_skill=0;menu_level=1;new_levels_head=none", "<null>", "<null>", 1, false),
         ["levelup/expected_pair_mismatch"] = new Published("Rejected", "level_up_expected_pair_mismatch", "menu_skill=0;menu_level=1;expected_skill=7;expected_level=9", "<null>", "<null>", 1, false),
         ["levelup/profession_choice_required"] = new Published("Rejected", "profession_choice_required", "skill=0;level=1", "<null>", "<null>", 1, false),
@@ -276,7 +280,7 @@ public sealed class ModalFamilyReceiptEquivalenceTests
         foreach ((string arm, string blockedBy) in NotDrivenHeadless)
             this.output.WriteLine($"{arm}: {blockedBy}");
 
-        NotDrivenHeadless.Should().HaveCount(4, "the blocked population is a reading of the tree, not a dumping ground");
+        NotDrivenHeadless.Should().HaveCount(5, "the blocked population is a reading of the tree, not a dumping ground");
         NotDrivenHeadless.Keys.Should().NotIntersectWith(Before.Keys, "an arm cannot be both driven and blocked");
         foreach ((string arm, string blockedBy) in NotDrivenHeadless)
             blockedBy.Should().NotBeNullOrWhiteSpace($"the blocked arm {arm} must name the fact that blocks it");
@@ -329,7 +333,7 @@ public sealed class ModalFamilyReceiptEquivalenceTests
             Invoke(CreateManager(ScopePlayerId), "arm_answer_not_question", "answer_dialogue", new BridgeExecutionArgs { ResponseKey = "Yes" }))),
 
         ("answer/blank_key", "answer_dialogue", () => InWorld(Question("Yes", "No"), null, false, false, () =>
-            Invoke(CreateManager(ScopePlayerId), "arm_answer_blank_key", "answer_dialogue", new BridgeExecutionArgs()))),
+            Invoke(CreateManager(ScopePlayerId), "arm_answer_blank_key", "answer_dialogue", new BridgeExecutionArgs { ResponseKey = string.Empty }))),
 
         ("answer/key_not_offered", "answer_dialogue", () => InWorld(Question("Yes", "No"), null, false, false, () =>
             Invoke(CreateManager(ScopePlayerId), "arm_answer_key_not_offered", "answer_dialogue", new BridgeExecutionArgs { ResponseKey = "是" }))),
@@ -352,9 +356,6 @@ public sealed class ModalFamilyReceiptEquivalenceTests
 
         ("levelup/no_level_up_menu", "respond_level_up", () => InWorld(null, null, false, false, () =>
             Invoke(CreateManager(ScopePlayerId), "arm_levelup_none", "respond_level_up", new BridgeExecutionArgs { Choice = "confirm", ExpectedSkill = 0, ExpectedLevel = 1 }))),
-
-        ("levelup/expected_pair_missing", "respond_level_up", () => InWorld(null, CreateLevelUp(skill: 0, level: 1), false, false, () =>
-            Invoke(CreateManager(ScopePlayerId), "arm_levelup_no_pair", "respond_level_up", new BridgeExecutionArgs { Choice = "confirm" }))),
 
         ("levelup/readings_disagree", "respond_level_up", () => InWorld(null, CreateLevelUp(skill: 0, level: 1), false, false, () =>
             Invoke(CreateManager(ScopePlayerId), "arm_levelup_disagree", "respond_level_up", new BridgeExecutionArgs { Choice = "confirm", ExpectedSkill = 0, ExpectedLevel = 1 }))),
@@ -384,11 +385,11 @@ public sealed class ModalFamilyReceiptEquivalenceTests
         string actionId,
         BridgeExecutionArgs? args = null)
     {
-        var request = new BridgeExecutionRequest(
+        BridgeExecutionRequest request = WireExecutionRequest.From(
             requestId,
-            $"{requestId}_idem",
             actionId,
-            args ?? new BridgeExecutionArgs(),
+            args ?? DeclaredExecutionArgs.For(actionId),
+            $"{requestId}_idem",
             1,
             // A LIVE deadline: the family validates it through the shared admission, and an expired one is
             // refused with `invalid_deadline` instead of being executed.

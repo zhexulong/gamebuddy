@@ -51,7 +51,7 @@ public sealed class CandidateActionExecutionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new ExpressionActionHandler(executions);
 
-        var request = new BridgeExecutionRequest("req_emote_1", "idemp_emote_1", "express_emote", new BridgeExecutionArgs { Emote = "happy" }, 1, 5000);
+        var request = WireExecutionRequest.From("req_emote_1", "express_emote", new BridgeExecutionArgs { Emote = "happy" }, "idemp_emote_1", 1, 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();
@@ -66,7 +66,7 @@ public sealed class CandidateActionExecutionTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MovementActionHandler(executions);
 
-        var request = new BridgeExecutionRequest("req_face_1", "idemp_face_1", "face_direction", new BridgeExecutionArgs { Direction = "up" }, 1, 5000);
+        var request = WireExecutionRequest.From("req_face_1", "face_direction", new BridgeExecutionArgs { Direction = "up" }, "idemp_face_1", 1, 5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();
@@ -84,7 +84,7 @@ public sealed class CandidateActionExecutionTests
         router.Register(FarmhandActionCatalog.Registrations.Single(r => r.ActionId == "face_direction"), new MovementActionHandler(executions));
 
         bool emoteRouted = router.TryRoute(
-            new BridgeExecutionRequest("req_r_1", "idemp_r_1", "express_emote", new BridgeExecutionArgs { Emote = "sad" }, 1, 5000),
+            WireExecutionRequest.From("req_r_1", "express_emote", new BridgeExecutionArgs { Emote = "sad" }, "idemp_r_1", 1, 5000),
             executions,
             out LocalExecutionReceipt emoteReceipt,
             out string emoteReason);
@@ -93,7 +93,7 @@ public sealed class CandidateActionExecutionTests
         emoteReceipt.ReasonCode.Should().Be("world_not_ready");
 
         bool faceRouted = router.TryRoute(
-            new BridgeExecutionRequest("req_r_2", "idemp_r_2", "face_direction", new BridgeExecutionArgs { Direction = "right" }, 1, 5000),
+            WireExecutionRequest.From("req_r_2", "face_direction", new BridgeExecutionArgs { Direction = "right" }, "idemp_r_2", 1, 5000),
             executions,
             out LocalExecutionReceipt faceReceipt,
             out string faceReason);
@@ -142,35 +142,40 @@ public sealed class CandidateActionExecutionTests
         loaded.Record.Receipt!.Observation.Should().BeEquivalentTo(observation);
     }
 
+    /// <summary>
+    /// THE SHAPES A CANDIDATE ACTION DOES NOT HAVE ARE REFUSED BY THE PARSER, which is the boundary that owns the fact.
+    ///
+    /// <para>
+    /// Each of these four requests used to be built by hand and handed to <c>BridgeSession.TryExecute</c>, which answered
+    /// `invalid_execution_request` - but no frame carrying them ever parses: an emote or direction outside the action's
+    /// declared enum, or an argument the action does not declare, is `invalid_envelope` at the wire the Mod's inbound path
+    /// reads. So the case asserted a request the product could never be sent, and only its own fixture kept it alive.
+    /// It now drives the parser and names the refusal there, and the invariant (nothing native starts for a shape no
+    /// action declares) is asserted one layer earlier, where it actually holds.
+    /// </para>
+    /// </summary>
     [Fact]
-    public void BridgeSession_CandidateActions_ValidateExactArgumentShapesAndEnums()
+    public void CandidateActions_ValidateExactArgumentShapesAndEnums()
     {
         var scope = CreateScope("shape_test");
-        var publication = FarmhandCapabilityPublication.Initial(new HashSet<string>(StringComparer.Ordinal) { "express_emote", "face_direction" });
-        var executions = new ExecutionManager(new DummyMonitor(), () => publication);
-        var router = new FarmhandActionRouter();
-        router.Register(FarmhandActionCatalog.Registrations.Single(r => r.ActionId == "express_emote"), new ExpressionActionHandler(executions));
-        router.Register(FarmhandActionCatalog.Registrations.Single(r => r.ActionId == "face_direction"), new MovementActionHandler(executions));
 
-        const string token = "shape_test_token_0123456789abcdef";
-        var session = new BridgeSession(executions, router, scope, token, () => publication);
-        session.TryAuthenticate(1, CreateHelloEnvelope(scope, token), out _, out string authReason).Should().BeTrue(authReason);
+        // express_emote with an emote outside its declared enum
+        Refuse(scope, "req_s1", "express_emote", new BridgeExecutionArgs { Emote = "unknown_emote" });
+        // express_emote with x/y, which it does not declare
+        Refuse(scope, "req_s2", "express_emote", new BridgeExecutionArgs { Emote = "happy", X = 10, Y = 10 });
+        // face_direction with a direction outside its declared enum
+        Refuse(scope, "req_s3", "face_direction", new BridgeExecutionArgs { Direction = "diagonal" });
+        // face_direction with a slot, which it does not declare
+        Refuse(scope, "req_s4", "face_direction", new BridgeExecutionArgs { Direction = "up", Slot = 2 });
+    }
 
-        // express_emote with invalid enum
-        session.TryExecute(1, CreateExecEnvelope(scope, "req_s1", "idemp_s1", "express_emote", new BridgeExecutionArgs { Emote = "unknown_emote" }), out _, out string reason1).Should().BeFalse();
-        reason1.Should().Be("invalid_execution_request");
-
-        // express_emote with extra x/y args
-        session.TryExecute(1, CreateExecEnvelope(scope, "req_s2", "idemp_s2", "express_emote", new BridgeExecutionArgs { Emote = "happy", X = 10, Y = 10 }), out _, out string reason2).Should().BeFalse();
-        reason2.Should().Be("invalid_execution_request");
-
-        // face_direction with invalid enum
-        session.TryExecute(1, CreateExecEnvelope(scope, "req_s3", "idemp_s3", "face_direction", new BridgeExecutionArgs { Direction = "diagonal" }), out _, out string reason3).Should().BeFalse();
-        reason3.Should().Be("invalid_execution_request");
-
-        // face_direction with extra slot args
-        session.TryExecute(1, CreateExecEnvelope(scope, "req_s4", "idemp_s4", "face_direction", new BridgeExecutionArgs { Direction = "up", Slot = 2 }), out _, out string reason4).Should().BeFalse();
-        reason4.Should().Be("invalid_execution_request");
+    /// <summary>The parser's own answer for one request that should not be a request at all.</summary>
+    private static void Refuse(BridgeScope scope, string requestId, string action, BridgeExecutionArgs args)
+    {
+        string frame = WireExecutionRequest.Frame(scope, requestId, action, args);
+        BridgeProtocol.TryDeserializeExecutionRequest(frame, out BridgeEnvelope<BridgeExecutionRequest>? envelope, out string reason).Should().BeFalse();
+        reason.Should().Be("invalid_envelope");
+        envelope.Should().BeNull();
     }
 
     /// <summary>
@@ -363,8 +368,7 @@ public sealed class CandidateActionExecutionTests
         BridgeExecutionArgs args,
         long? deadlineMs = null,
         long expectedRevision = 0) =>
-        new(BridgeProtocol.Version, $"msg_{requestId}", $"corr_{requestId}", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), scope, "execution_request",
-            new BridgeExecutionRequest(requestId, idempotencyKey, action, args, expectedRevision, deadlineMs ?? (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000)));
+        WireExecutionRequest.Envelope(scope, requestId, action, args, idempotencyKey, expectedRevision, deadlineMs);
 
     private sealed class FakeModGlobalDataPersistence : IModGlobalDataPersistence
     {
