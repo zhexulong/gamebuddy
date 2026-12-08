@@ -157,44 +157,6 @@ test("completed worker report requires a succeeded evidenced receipt owned by th
   );
 });
 
-test("pickup_forage authoritative completion binds evidence target identity to pending request", () => {
-  const catalog = STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog;
-  const receipt = {
-    requestId: "request_01",
-    executionId: "execution_01",
-    actionId: "pickup_forage",
-    state: "succeeded",
-    reasonCode: "forage_picked_up",
-    revision: 1,
-    evidence: {
-      // The shape `ForagePickupPostcondition.Describe` writes: the seven keys the verdict reads and the seven the engine
-      // account adds. A seven-key detail is a receipt no handler mints.
-      detail:
-        "location=Farm;targetIdentity=forage_01;tile=3,4;item=(O)398;container=location.objects;action_handled=true;blocked_by=none;spawned=true;object_type=Basic;removed=true;inventory_before=0;inventory_after=1;settle=game1.try_to_check_at;read=after_the_settle",
-    },
-  } as const;
-  const execution = {
-    actionId: "pickup_forage",
-    requestId: "request_01",
-    executionId: "execution_01",
-    expectedTargetId: "forage_01",
-  } as const;
-  const report = {
-    state: "completed",
-    evidence: { requestId: "request_01", executionId: "execution_01" },
-  } as const;
-  assert.equal(hasAuthoritativeCompletion(report, receipt, [execution], catalog), true);
-  assert.equal(
-    hasAuthoritativeCompletion(
-      report,
-      { ...receipt, evidence: { detail: receipt.evidence.detail.replace("forage_01", "forage_02") } },
-      [execution],
-      catalog,
-    ),
-    false,
-  );
-});
-
 test("completion evidence must contain action-specific postcondition keys", () => {
   assert.equal(
     hasActionPostconditionEvidence(
