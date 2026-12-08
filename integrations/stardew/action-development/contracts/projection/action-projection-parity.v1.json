@@ -20,6 +20,18 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000
+          },
+          "clearPathWeeds": {
+            "type": "boolean",
+            "description": "Optional. True authorises this walk to cut the weeds the clearing search names on its own route; absent or false keeps the walk non-destructive and it refuses clear_step_blocked instead.",
+            "resolvedAtExecution": true
+          },
+          "maxPathClears": {
+            "type": "integer",
+            "description": "Optional ceiling on how many tiles ONE authorised walk may cut; absent means one. Every cut is its own cut_weeds receipt, and the ceiling is clamped to the policy's maximum.",
+            "resolvedAtExecution": true,
+            "minimum": 1,
+            "maximum": 16
           }
         },
         "outputFacts": {},
@@ -455,7 +467,7 @@
             {
               "class": "requires_place",
               "subject": "exit_tile_of_this_map",
-              "observedBy": "RequestLocalDoorTransition"
+              "observedBy": "ResolveLocationWarp"
             }
           ]
         },
@@ -1342,6 +1354,63 @@
         "label": "Place an owned object",
         "targetKinds": [
           "placement_candidate"
+        ]
+      },
+      {
+        "actionId": "use_bomb",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "argumentSchema": {
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "slot": {
+            "type": "integer",
+            "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "minimum": 0,
+            "maximum": 36
+          },
+          "expectedQualifiedItemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "outputFacts": {},
+        "resourceTemplate": {
+          "claims": [
+            {
+              "key": "embodied_actor",
+              "value": "ScopePlayer"
+            }
+          ]
+        },
+        "effect": "write",
+        "postcondition": {
+          "name": "bomb_detonated"
+        },
+        "nativeBinding": "Object.placementAction",
+        "effects": {
+          "declared": [
+            {
+              "class": "consumes",
+              "subject": "pack_item",
+              "observedBy": "bomb_not_held"
+            }
+          ]
+        },
+        "label": "Place a bomb and let it go off",
+        "targetKinds": [
+          "bomb",
+          "tile"
         ]
       },
       {
@@ -4963,6 +5032,7 @@
       "place_crab_pot",
       "bait_crab_pot",
       "place_owned_object",
+      "use_bomb",
       "remove_placed_item",
       "move_placed_furniture",
       "break_container",
@@ -5088,6 +5158,7 @@
       "place_crab_pot",
       "bait_crab_pot",
       "place_owned_object",
+      "use_bomb",
       "remove_placed_item",
       "move_placed_furniture",
       "break_container",
