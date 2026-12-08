@@ -117,7 +117,12 @@ const HOST_SIDE_ONLY: ReadonlyMap<string, string> = new Map([
   ["stop_action", "takes no arguments; the STOP frame carries its own envelope"],
 ]);
 
-type MountedTool = Readonly<{ name: string; parameters?: Readonly<{ properties?: Record<string, unknown> }> }>;
+type MountedTool = Readonly<{
+  name: string;
+  // `additionalProperties` is part of the parameter object a tool declares, and it is what says "this call refuses every
+  // argument" - the shape `stardew_yield_turn` answers with.
+  parameters?: Readonly<{ properties?: Record<string, unknown>; additionalProperties?: unknown }>;
+}>;
 
 type SurfaceAction = Readonly<{
   actionId: string;

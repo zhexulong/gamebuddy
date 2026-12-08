@@ -459,7 +459,14 @@ test("formal Farmhand bridge produces the existing receipt-backed Stardew launch
     assert.equal(Object.hasOwn(launch, ["program", "Verify"].join("")), false);
     assert.equal(Object.hasOwn(launch, "programSubmit"), false);
     const presentation = getAuthenticatedStardewPresentationPortForPreview(launch);
-    assert.deepEqual(Object.keys(presentation).sort(), ["presentCompanionText", "presentSystemNotice", "state"]);
+    // THE PORT'S OWN SURFACE, listed exactly: the companion-status push joined it when the status presenter did, and a
+    // closed list is what keeps the port from growing one silently.
+    assert.deepEqual(Object.keys(presentation).sort(), [
+      "presentCompanionText",
+      "presentSystemNotice",
+      "pushCompanionStatus",
+      "state",
+    ]);
     assert.equal(["program", "Verify"].join("") in presentation, false);
     launch.close();
     assert.throws(
