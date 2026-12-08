@@ -1031,13 +1031,23 @@ export function readDeclarations({ root = REPO } = {}) {
  * opposite of what an unreadable index means for a population that is supposed to be the index, and it would let a
  * fixture tree be measured as if every file in it were committed.
  */
+/**
+ * One git read, retried once with the work tree named explicitly.
+ *
+ * MEASURED on this machine: `git ls-files` and `git log` answer `fatal: this operation must be run in a work tree` from a directory
+ * that `rev-parse --is-inside-work-tree` calls a work tree, so a population read that has to come from the index could only ever
+ * report `blocked`. Naming `--git-dir` and `--work-tree` makes the same read answer. A second failure is still an error, so an
+ * unreadable index can never be mistaken for an empty set of untracked files.
+ */
+function readGit(spawn, root, args) {
+  const options = { cwd: root, encoding: "utf8", windowsHide: true, maxBuffer: 1 << 26 };
+  const outcome = spawn("git", args, options);
+  if (outcome.status === 0 || !/must be run in a work tree/u.test(String(outcome.stderr ?? ""))) return outcome;
+  return spawn("git", ["--git-dir", path.join(root, ".git"), "--work-tree", root, ...args], options);
+}
+
 export function untrackedSources({ root = REPO, trees = SOURCE_TREES, spawn = spawnSync } = {}) {
-  const outcome = spawn("git", ["ls-files", "--others", "--exclude-standard", "-z", "--", ...trees], {
-    cwd: root,
-    encoding: "utf8",
-    windowsHide: true,
-    maxBuffer: 1 << 26,
-  });
+  const outcome = readGit(spawn, root, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...trees]);
   if (outcome.status !== 0) return { error: `git_index_unreadable:${root}` };
   return {
     files: new Set(
@@ -1102,11 +1112,7 @@ function measuredByRecording(path) {
  */
 export function lastTouchedBy(file, { root = REPO, spawn = spawnSync, cache = new Map() } = {}) {
   if (cache.has(file)) return cache.get(file);
-  const outcome = spawn("git", ["log", "-1", "--format=%h%x09%as%x09%s", "--", file], {
-    cwd: root,
-    encoding: "utf8",
-    windowsHide: true,
-  });
+  const outcome = readGit(spawn, root, ["log", "-1", "--format=%h%x09%as%x09%s", "--", file]);
   const [commit, date, subject] = String(outcome.stdout ?? "")
     .trim()
     .split("\t");
