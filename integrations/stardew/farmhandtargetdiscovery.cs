@@ -2188,7 +2188,7 @@ internal sealed partial class FarmhandTargetDiscovery
         StardewValley.GameLocation? location = player.currentLocation;
         if (location is null) return Array.Empty<BridgeChestState>();
         List<BridgeChestState> result = new();
-        foreach ((StardewValley.Objects.Chest chest, int x, int y, bool isFridge) in ExecutionManager.OrderedStorageContainers(player, location))
+        foreach ((StardewValley.Objects.Chest chest, int x, int y, bool isFridge) in ExecutionManager.OrderedStorageContainers(player, location).Take(64))
         {
             IList<StardewValley.Item> inventory = chest.GetItemsForPlayer();
             List<BridgeChestItem> items = new();
