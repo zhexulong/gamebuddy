@@ -2487,3 +2487,65 @@ test("a world-book entry that refers to the card's own prose is read, not droppe
   );
   assert.deepEqual(read.losses, []);
 });
+
+test("a card's behaviour_hooks leave extensions and land on the profile candidate", () => {
+  // THE IMPORT HALF OF THE ROUND TRIP. The export writes them into `extensions` because the card format has no field of its
+  // own, so the import has to lift them back out: they are a profile fact (what the body may do on its own), while the rest
+  // of the author's extensions object stays inert card data that travels untouched.
+  const preview = previewStCard({
+    spec: "chara_card_v3",
+    data: {
+      name: "Rin",
+      extensions: {
+        script: "danger",
+        behaviour_hooks: [
+          { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 },
+          { point: "on_weather_rain", actionId: "stand_up", edge: "leave", debounceMs: 9000 },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(preview.profileCandidate.behaviourHooks, [
+    { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 },
+    { point: "on_weather_rain", actionId: "stand_up", edge: "leave", debounceMs: 9000 },
+  ]);
+  // The author's own key still reaches the inert extensions record; nothing is displaced by the lift.
+  assert.deepEqual(preview.extensions, {
+    script: "danger",
+    behaviour_hooks: [
+      { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 },
+      { point: "on_weather_rain", actionId: "stand_up", edge: "leave", debounceMs: 9000 },
+    ],
+  });
+});
+
+test("a card with no hooks, or a malformed table, carries no hooks at all", () => {
+  const plain = previewStCard({ spec: "chara_card_v3", data: { name: "Rin" } });
+  assert.equal(plain.profileCandidate.behaviourHooks, undefined);
+  const malformed = previewStCard({
+    spec: "chara_card_v3",
+    data: { name: "Rin", extensions: { behaviour_hooks: [{ point: 7 }, "not a rule"] } },
+  });
+  assert.equal(malformed.profileCandidate.behaviourHooks, undefined);
+});
+
+test("the imported hooks reach the IdentityProfile the runtime reads", () => {
+  // THE HOP THAT MAKES THE ROUND TRIP REAL: the export writes the hooks, the import lifts them onto the candidate, and this
+  // is the step that puts them on the profile the Stardew side pushes to a running world. Without it the card would carry
+  // them and the runtime would still see none.
+  const preview = previewStCard({
+    spec: "chara_card_v3",
+    data: {
+      name: "Rin",
+      extensions: { behaviour_hooks: [{ point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 }] },
+    },
+  });
+  const profile = candidateToIdentityProfile(preview, 1);
+  assert.deepEqual(profile.behaviourHooks, [
+    { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 },
+  ]);
+  // And it survives the profile's own validator, which is what the writer calls.
+  assert.deepEqual(validateIdentityProfile(profile).behaviourHooks, profile.behaviourHooks);
+  const plain = candidateToIdentityProfile(previewStCard({ spec: "chara_card_v3", data: { name: "Rin" } }), 1);
+  assert.equal(plain.behaviourHooks, undefined);
+});
