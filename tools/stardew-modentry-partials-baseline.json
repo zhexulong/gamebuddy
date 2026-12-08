@@ -28,6 +28,7 @@
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.PickupForage.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.PickupItem.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.PlantSeed.cs",
+    "integrations/stardew/ModEntry.Fixtures.UseBomb.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.ShipItem.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.TillSoil.cs",
     "integrations/stardew/ModEntry.Fixtures.HostAutomation.UseItem.cs",

@@ -273,7 +273,12 @@ function parseHostToolRoutes(source, registry) {
   // parser report tool_routes_empty for the whole Host surface.
   const routes = [];
   for (const entry of source.matchAll(
-    /name: STARDEW_ACTION_TOOL_NAMES\.([a-z0-9_]+),[\s\S]*?\n\s*action: "([a-z0-9_]+)",\s*(?:\n\s*)?toArgs:/g,
+    // A COMMENT BETWEEN THEM IS STILL THE SAME ROUTE. MEASURED 2026-12-08: `move_to_tile` grew three comment lines
+    // between `action: "move_to_tile",` and `toArgs:` to explain why its two switches are forwarded as literals, and this
+    // reader then matched the NEXT tool's `action:`/`toArgs:` pair - reporting
+    // `stardew_action_source_projection_tool_route_identity_drift:move_to_tile` against a route that was correct. A reader
+    // that is broken by prose is reading the file's formatting rather than its shape.
+    /name: STARDEW_ACTION_TOOL_NAMES\.([a-z0-9_]+),[\s\S]*?\n\s*action: "([a-z0-9_]+)",\s*(?:\/\/[^\n]*\n\s*)*toArgs:/g,
   )) {
     const name = entry[1];
     const action = entry[2];
