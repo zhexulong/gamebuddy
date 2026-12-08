@@ -436,6 +436,30 @@ public sealed class HostPlayerScriptChannelTests
     }
 
     [Fact]
+    public void TheArmDecisionIsPublishedToAFileBesideTheDocument()
+    {
+        string scriptPath = ScratchPath("script");
+        var config = new HostPlayerScriptConfig
+        {
+            Enable = true,
+            ScriptPath = scriptPath,
+            RecordsPath = ScratchPath("records"),
+        };
+
+        HostPlayerScriptPump.ArmDecisionPath(config).Should().Be(
+            Path.Combine(Path.GetDirectoryName(scriptPath)!, "host-player-script-arm.json"));
+        HostPlayerScriptPump.ArmDecisionPath(null).Should().BeEmpty("a run with no arm has no document to sit beside");
+
+        HostPlayerScriptPump.PublishArmDecision(config, "invalid", new DummyMonitor());
+
+        string published = File.ReadAllText(HostPlayerScriptPump.ArmDecisionPath(config));
+        using var document = System.Text.Json.JsonDocument.Parse(published);
+        document.RootElement.GetProperty("armed").GetBoolean().Should().BeFalse();
+        document.RootElement.GetProperty("reason").GetString().Should().Be("invalid");
+        document.RootElement.GetProperty("scriptPath").GetString().Should().Be(scriptPath);
+    }
+
+    [Fact]
     public void TheHostAutomationFixtureGate_RejectsARelativeScriptArm()
     {
         var fixture = new HostAutomationConfig

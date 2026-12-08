@@ -46,9 +46,10 @@ internal sealed class HostPlayerScriptPump
             if (!this.armed && !this.reportedWhyNotArmed)
             {
                 this.reportedWhyNotArmed = true;
-                monitor.Log(
-                    $"GameBuddy HostPlayerScript did not arm: config={DescribeScriptConfig(config)}; the document is never read until it does.",
-                    LogLevel.Warn);
+                PublishArmDecision(
+                    config,
+                    reason: DescribeScriptConfig(config),
+                    monitor: monitor);
             }
         }
         // THE ENGINE'S SETTLEMENT MENU IS FORWARDED EVEN WHEN A LIFECYCLE OWNS THE BODY, and even when there is none: this process
@@ -70,4 +71,35 @@ internal sealed class HostPlayerScriptPump
     /// </summary>
     internal static string DescribeScriptConfig(HostPlayerScriptConfig? config) =>
         config is null ? "absent" : !config.Enable ? "disabled" : config.IsValid ? "valid_but_not_started" : "invalid";
+
+    /// <summary>The file the arm decision is published to, beside the document the decision is about.</summary>
+    internal static string ArmDecisionPath(HostPlayerScriptConfig? config) =>
+        config is null || string.IsNullOrWhiteSpace(config.ScriptPath)
+            ? string.Empty
+            : Path.Combine(Path.GetDirectoryName(config.ScriptPath) ?? string.Empty, "host-player-script-arm.json");
+
+    /// <summary>
+    /// THE DECISION GOES TO A FILE, because the host's stdout is block-buffered: a run whose last log line is the provisioning
+    /// save can be a run that is ticking and talking, and three investigations were spent reading that silence as a freeze. The
+    /// file is written once, is valid JSON, and names the shape `TryStart` saw, so `armed: false` is a reading rather than an
+    /// absence.
+    /// </summary>
+    internal static void PublishArmDecision(HostPlayerScriptConfig? config, string reason, IMonitor monitor)
+    {
+        string path = ArmDecisionPath(config);
+        if (path.Length == 0)
+            return;
+        try
+        {
+            File.WriteAllText(
+                path,
+                $"{{\n  \"schema\": \"gamebuddy-host-player-script-arm/v1\",\n  \"armed\": false,\n  \"reason\": \"{reason}\",\n  \"scriptPath\": {System.Text.Json.JsonSerializer.Serialize(config!.ScriptPath)}\n}}\n");
+        }
+        catch (Exception error)
+        {
+            monitor.Log(
+                $"GameBuddy HostPlayerScript could not publish its arm decision to '{path}': {error.GetType().Name}.",
+                LogLevel.Warn);
+        }
+    }
 }
