@@ -801,6 +801,12 @@ internal sealed partial class ExecutionManager
                 before,
                 AreaToolFootprint.Observe(targetX, targetY, scanTile => location.GetHoeDirtAtTile(scanTile) is not null));
             FaceTileForToolSwing(Game1.player, targetX, targetY);
+            // THE CLICK POINT IS THE OTHER HALF OF THE ADDRESS. `Tool.DoFunction` asks `GetToolLocation()`, whose answer prefers
+            // `lastClick` whenever the mouse was visible that frame - true in the live game, false in the harness. Without this line
+            // the swing is played at whatever the previous use left behind: measured `bdc21ca6`, `target=46,16` came back
+            // `before=none;after=none;tiles_changed=0` with `stamina_delta=-2`, stamina spent on a tile the receipt never names.
+            // `milk_animal`/`shear_animal` set the same field for the same reason (`machinesanimalsitemsactions.cs:488`).
+            Game1.player.lastClick = new Vector2(targetX * 64f + 32f, targetY * 64f + 32f);
             Game1.player.toolPower.Value = charge;
             Game1.player.BeginUsingTool();
             // The RELEASE is what starts the engine's swing (the animation runs from `EndUsingTool`, not from the begin).
