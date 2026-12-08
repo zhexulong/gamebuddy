@@ -209,10 +209,32 @@ function anchorWindow(lines, lineIndex) {
 }
 
 /**
+ * Whether an owner file states the bound an anchor names.
+ *
+ * The file EXISTING is not evidence. An anchor pointed at a real file that declares no such ceiling was accepted, so a wrong
+ * owner read as an owned number - the defect this function exists to close. The owner must state the value itself, in any
+ * spelling this tree uses (`300000`, `300_000`, `120_000`), or name the symbol the anchor points at.
+ *
+ * A value like `TimeSpan.FromMinutes(5)` states 300000 without writing it, which is why the symbol is evidence too: the anchor
+ * that names `MaximumDeadline` is answered by the owner declaring `MaximumDeadline`.
+ */
+function statesTheBound({ owner, named, path, value }) {
+  const spellings = new Set([String(value), String(value).replace(/\B(?=(\d{3})+(?!\d))/gu, "_")]);
+  for (const spelling of spellings)
+    if (new RegExp(`(?<![\\d.])${spelling.replace(/\./gu, "\\.")}(?![\\d])`, "u").test(owner)) return true;
+  for (const token of named) {
+    const symbol = token.replaceAll("`", "").trim();
+    if (symbol === path || symbol.length < 3 || !/^[\w.]+$/u.test(symbol)) continue;
+    if (new RegExp(`\\b${symbol.replaceAll(".", "\\.")}\\b`, "u").test(owner)) return true;
+  }
+  return false;
+}
+
+/**
  * The anchor a policy literal carries, or `null`.
  *
- * A marker's payload must reference something real: a repository path that exists, or an identifier this file declares.
- * That is what separates an anchor from a reassuring sentence.
+ * A marker's payload must reference something real: a repository path whose file STATES the bound, or an identifier this file
+ * declares. That is what separates an anchor from a reassuring sentence.
  */
 function anchorFor({ text, file, fileSource, root, classifiedFields, statedValues, name, value }) {
   const payloads = [];
@@ -232,7 +254,13 @@ function anchorFor({ text, file, fileSource, root, classifiedFields, statedValue
     const named = payload.split(/[\s,;]+/u).filter((token) => token.length > 2);
     for (const token of named) {
       const path = normalize(token.replaceAll("`", ""));
-      if (path.includes("/") && existsSync(join(root, path))) return `${marker} ${path}`;
+      if (path.includes("/") && existsSync(join(root, path))) {
+        // The path is a candidate owner, not an answer: the file must SAY the bound. A path that resolves and says nothing
+        // about this number is a worse anchor than none, because it reads as owned.
+        const owner = readFileSync(join(root, path), "utf8");
+        if (statesTheBound({ owner, named, path, value })) return `${marker} ${path}`;
+        continue;
+      }
       if (
         new RegExp(
           `\\b(?:export\\s+)?(?:const|function|class|interface|type|static|readonly)\\s+[^\\n]*\\b${path.replaceAll(/[^\w.]/gu, "")}\\b`,

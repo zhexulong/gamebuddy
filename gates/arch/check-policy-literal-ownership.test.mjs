@@ -58,9 +58,32 @@ test("an anchor comment that names nothing is not an anchor", async () => {
   assert.deepEqual(findings, ["policy_literal_unowned:host/src/adapter.ts::REQUEST_TIMEOUT_MS=12345"]);
 });
 
+test("an anchor to a file that does NOT state the bound is not an anchor, because existing is not owning", async () => {
+  // The defect this closes, measured on the real tree: `// policy-anchor:` pointed at a file that exists and declares no such
+  // ceiling read as `anchored`, so a wrong owner looked like an owned number.
+  const root = createTree("decorative", {
+    "contracts/limits.v1.json": '{\n  "schema": "test/limits"\n}\n',
+    "host/src/adapter.ts": [
+      "// policy-anchor: contracts/limits.v1.json",
+      "export const REQUEST_TIMEOUT_MS = 12345;",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
+    assert.equal(report.anchored, 0, "the file exists but says nothing about 12345");
+    assert.deepEqual(
+      report.findings.map((finding) => finding.code),
+      ["policy_literal_unowned"],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("the same literal with a real anchor is owned, and the anchor names the file it read", async () => {
   const root = createTree("anchored", {
-    "contracts/limits.v1.json": '{\n  "schema": "test/limits"\n}\n',
+    "contracts/limits.v1.json": '{\n  "schema": "test/limits",\n  "requestTimeoutMs": 12345\n}\n',
     "host/src/adapter.ts": [
       "// policy-anchor: contracts/limits.v1.json",
       "export const REQUEST_TIMEOUT_MS = 12345;",
@@ -71,6 +94,26 @@ test("the same literal with a real anchor is owned, and the anchor names the fil
     const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
     assert.deepEqual(report.findings, []);
     assert.equal(report.examined, 1);
+    assert.equal(report.anchored, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an owner that states the bound as an expression is evidence through the symbol the anchor names", async () => {
+  // `TimeSpan.FromMinutes(5)` IS 300000 without writing it, so a rule that only looked for the digits would reject the
+  // honest anchor and accept the decorative one.
+  const root = createTree("expression", {
+    "desktop/Broker.cs": "public static readonly TimeSpan MaximumDeadline = TimeSpan.FromMinutes(5);\n",
+    "host/src/adapter.ts": [
+      "// transport-limit: desktop/Broker.cs MaximumDeadline",
+      "export const MAX_DEADLINE_MS = 300000;",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
+    assert.deepEqual(report.findings, []);
     assert.equal(report.anchored, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
