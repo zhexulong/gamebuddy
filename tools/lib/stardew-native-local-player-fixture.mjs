@@ -893,6 +893,9 @@ export function fixtureActions(action) {
   // the pack plus a blast square with nothing in it. No other capability is a prerequisite, so nothing else is
   // published - the negative half of the runner names a non-bomb item from the same pack.
   if (action === "use_bomb") return ["use_bomb"];
+  // The posture pair is one call of two halves: she sits on a piece of the game's own starter furniture, and the stand gives
+  // the body back. Both halves are published because the run invokes both - the same rule every set above follows.
+  if (action === "sit_seat") return ["sit_seat", "stand_up"];
   throw new Error("invalid_native_local_fixture_action");
 }
 export function fixtureScenario(actions, action) {
@@ -913,6 +916,10 @@ export function fixtureScenario(actions, action) {
   // world-object fallback below - a world whose actor is warped to the Farm, where no furniture
   // stands at all.
   if (action === "move_placed_furniture") return "";
+  // The posture pair asks for the same ordinary world, and for the same reason: the only seats in a fixture world are the
+  // starter pieces the game itself put in her farmhouse. A scenario that warps her outdoors has no furniture at all, and
+  // `sit_seat` would be measured against a room with nothing to sit on.
+  if (action === "sit_seat" || action === "stand_up") return "";
   // The bomb world is its own Given: one Cherry Bomb in the pack and an actor standing beside a Farm tile whose whole
   // blast square is empty of every other farmer, building footprint, placed object and piece of furniture. Action-keyed
   // before every `includes()` fallback because no other scenario owns a clear square at all. `use_bomb` is

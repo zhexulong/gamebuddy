@@ -642,6 +642,10 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // fridge IS a Chest and advertises through the same chest targets, so the
   // runner is identical; only the fixture scenario (kitchen instead of a placed
   // chest) and the resulting evidence identity differ.
+  // The posture pair's live gate, in the only world that has a seat: her own farmhouse. Registered as Experimental in the
+  // Mod catalog, so the runner lives here rather than in the published table (the promotion gate refuses a live-gate row
+  // for a non-published action). One run covers both: a seat she sits in, then the stand that gives the body back.
+  sit_seat: "run-stardew-native-local-player-sit-seat-smoke.mjs",
   fridge_store: "run-stardew-native-local-player-chest-store-smoke.mjs",
 
   fridge_retrieve: "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
