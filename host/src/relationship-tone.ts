@@ -9,10 +9,12 @@
  * </p>
  *
  * <p>
- * ONE AUTHORITY, ONE ROW. The tone is an ORDINARY managed Memory record whose subject is
- * <see cref="RELATIONSHIP_TONE_SUBJECT"/>, so the panel that already lists, edits and saves memories edits this too, and
- * there is no second store, no shadow file and no compatibility path. The newest row wins; a continuity with none has no
- * tone block at all, which is the state every card starts in.
+ * ONE AUTHORITY, ONE ROW, AND THE ROW IS IDENTIFIED BY THE STORE'S OWN FLAGS. The projection the panel and this reader
+ * share publishes `content`, `category`, `status` and authorship - no title, no subject key - so a reserved name is not
+ * available to match on. The tone is therefore the INTERACTION memory the player PINNED (`status: "permanent"`), which
+ * is the product's own mark for "this is a standing fact", toggled from the same panel that edits the sentence. The
+ * newest pinned row that still validates wins; a continuity with none has no tone block at all, which is the state
+ * every card starts in.
  * </p>
  *
  * <p>
@@ -23,13 +25,27 @@
  * </p>
  */
 
-/** The reserved Memory subject that carries the tone. One spelling, used by the reader and by whatever writes it. */
-export const RELATIONSHIP_TONE_SUBJECT = "relationship_tone";
+/**
+ * The category and status a tone row must carry. One spelling, used by the reader and by whatever writes one.
+ *
+ * <p>
+ * `interaction` rather than `semantic`: a tone is about how the two of them stand, which is interaction knowledge, not a
+ * fact about the world. `permanent` rather than `active`: the projection's own word for the pinned mark, which is how a
+ * player says "this one is a standing fact" from the same panel that edits it.
+ * </p>
+ */
+export const RELATIONSHIP_TONE_CATEGORY = "interaction" as const;
+export const RELATIONSHIP_TONE_STATUS = "permanent" as const;
 
 /** A tone longer than this is a diary entry, not a stance. */
 export const RELATIONSHIP_TONE_MAX_CHARS = 400;
 
-export type RelationshipToneRow = Readonly<{ subject: string; text: string }>;
+/** The three fields of one projected Memory row this module reads. */
+export type RelationshipToneRow = Readonly<{
+  content: string;
+  category: "semantic" | "interaction";
+  status: "active" | "permanent" | "archived";
+}>;
 
 export type RelationshipToneRefusal = Readonly<{ ok: false; code: string; detail: string }>;
 export type RelationshipToneAcceptance = Readonly<{ ok: true; text: string }>;
@@ -89,17 +105,19 @@ export function validateRelationshipTone(value: unknown): RelationshipToneAccept
  * The tone a continuity currently holds, or `null`.
  *
  * <p>
- * The NEWEST row wins, and "newest" is the caller's order - the Memory projection publishes rows in the order it reads
- * them, so this walks from the end rather than inventing a timestamp comparison the projection does not promise. A row
- * that no longer validates is IGNORED rather than mounted: a hand-edited sentence that overreaches is not a stance the
+ * The NEWEST pinned row wins, and "newest" is the caller's order - the Memory projection publishes rows in the order it
+ * reads them, so this walks from the end rather than inventing a timestamp comparison the projection does not promise. A
+ * row that no longer validates is IGNORED rather than mounted: a hand-edited sentence that overreaches is not a stance the
  * session should freeze for its whole life.
  * </p>
  */
 export function selectRelationshipTone(rows: readonly RelationshipToneRow[]): Readonly<{ text: string }> | null {
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index];
-    if (row === undefined || row.subject !== RELATIONSHIP_TONE_SUBJECT) continue;
-    const verdict = validateRelationshipTone(row.text);
+    if (row === undefined) continue;
+    if (row.category !== RELATIONSHIP_TONE_CATEGORY) continue;
+    if (row.status !== RELATIONSHIP_TONE_STATUS) continue;
+    const verdict = validateRelationshipTone(row.content);
     if (verdict.ok) return Object.freeze({ text: verdict.text });
   }
   return null;

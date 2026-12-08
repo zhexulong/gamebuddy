@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  RELATIONSHIP_TONE_CATEGORY,
   RELATIONSHIP_TONE_MAX_CHARS,
-  RELATIONSHIP_TONE_SUBJECT,
+  RELATIONSHIP_TONE_STATUS,
   renderRelationshipToneBlock,
   selectRelationshipTone,
   validateRelationshipTone,
@@ -52,17 +53,26 @@ test("empty, non-text and oversized tones are refused with the code that names t
   assert.equal(accepted(`  ${"a".repeat(RELATIONSHIP_TONE_MAX_CHARS)}  `).length, RELATIONSHIP_TONE_MAX_CHARS);
 });
 
-test("the newest valid row wins, and a row that overreaches is skipped rather than frozen", () => {
+test("the newest valid PINNED row wins, and a row that overreaches is skipped rather than frozen", () => {
+  const tone = (content: string): { content: string; category: "interaction"; status: "permanent" } => ({
+    content,
+    category: RELATIONSHIP_TONE_CATEGORY,
+    status: RELATIONSHIP_TONE_STATUS,
+  });
   const rows = [
-    { subject: "unrelated", text: "a memory that is not a tone" },
-    { subject: RELATIONSHIP_TONE_SUBJECT, text: "还很生分。" },
-    { subject: RELATIONSHIP_TONE_SUBJECT, text: "已经熟络，说话会带点打趣。" },
-    // The newest row is a hand edit that overreaches: the session must not freeze it, so the previous stance stands.
-    { subject: RELATIONSHIP_TONE_SUBJECT, text: "The player is lonely, so I stay close." },
+    { content: "a semantic fact, not a stance", category: "semantic" as const, status: "permanent" as const },
+    { content: "an unpinned interaction note", category: "interaction" as const, status: "active" as const },
+    { content: "还很生分。", category: "interaction" as const, status: "permanent" as const },
+    { content: "已经熟络，说话会带点打趣。", category: "interaction" as const, status: "permanent" as const },
+    // The newest pinned row is a hand edit that overreaches: the session must not freeze it, so the previous stance
+    // stands.
+    { content: "The player is lonely, so I stay close.", category: "interaction" as const, status: "permanent" as const },
   ];
   assert.deepEqual(selectRelationshipTone(rows), { text: "已经熟络，说话会带点打趣。" });
   assert.equal(selectRelationshipTone([]), null);
-  assert.equal(selectRelationshipTone([{ subject: "unrelated", text: "x" }]), null);
+  assert.equal(selectRelationshipTone([{ content: "x", category: "semantic", status: "permanent" }]), null);
+  assert.equal(selectRelationshipTone([{ content: "x", category: "interaction", status: "archived" }]), null);
+  assert.equal(tone("").content, "");
 });
 
 test("the block names its own section as well as bounding it", () => {

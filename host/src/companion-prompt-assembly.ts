@@ -214,12 +214,13 @@ export function renderPlayerPromptAddition(addition: GamePromptAddition): string
 export function buildChatCompanionSystemPrompt(
   profile: IdentityProfile,
   locale?: string,
-  options?: Readonly<{ omitPresetMarkerFields?: boolean }>,
+  options?: Readonly<{ omitPresetMarkerFields?: boolean; relationshipTone?: string }>,
 ): string {
   return buildCompanionSystemPrompt(profile, {
     surfaceBlock: CHAT_SURFACE_DIVERGENCE,
     ...(locale === undefined ? {} : { locale }),
     ...(options?.omitPresetMarkerFields ? { omitPresetMarkerFields: true } : {}),
+    ...(options?.relationshipTone === undefined ? {} : { relationshipTone: options.relationshipTone }),
   });
 }
 
