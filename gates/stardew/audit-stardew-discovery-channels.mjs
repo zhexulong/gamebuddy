@@ -183,6 +183,11 @@ export const TARGET_FIELD = Object.freeze({
   rotate_furniture: "WorldObjectTargets",
   // The posture lands on a seat the discovery already publishes: `sit_seat` names a `placed_furniture` row (the piece,
   // not the tile) exactly as the furniture wave does, so it declares the same projection it reads.
+  // A TEAMMATE IS ADDRESSED THROUGH THE OBSERVATION'S OWN PLAYER LIST, not a target family: `expectedTargetId` is a
+  // multiplayer player id, and the only place this snapshot publishes one is `otherFarmers` (the engine's dictionary of the
+  // players standing on this map, `bridge-v1.schema.json`). Without this row the audit bails at `undeclared_target_field`
+  // and never checks the payload against the schema at all.
+  offer_gift_to_player: "OtherFarmers",
   sit_seat: "WorldObjectTargets",
   remove_fence: "WorldObjectTargets",
   put_item_in_fish_tank: "WorldObjectTargets",
