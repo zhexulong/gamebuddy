@@ -205,6 +205,10 @@ public sealed partial class ModEntry : Mod
     private ModalTransitionObserver? modalTransitionObserver;
     private readonly ISalientEventFilter salientEventFilter = new SalientEventFilter();
 
+    /// <summary>The card's hook table for this world, and the debounce table that belongs to it. Empty until the Host
+    /// pushes one, which is why a world whose card declares no hooks never scans.</summary>
+    private readonly Sensory.CompanionHookScan behaviourHookScan = new();
+
     public override void Entry(IModHelper helper)
     {
         // The ONE config.json read. It is startup state and stays: a policy the player set while the
@@ -1758,6 +1762,9 @@ public sealed partial class ModEntry : Mod
         // on her last colour (measured by review 2026-12-06: the three lines that did this went out with the deleted
         // drawer, and nothing else called Tick - a lone `idle` never became green and a dead provider never went red).
         this.UpdateCompanionStatus();
+        // The card-s hook scan rides the same tick, at its own 5 Hz beat: the four boundaries it judges are world facts,
+        // so this is the only place they can be read.
+        this.AdvanceBehaviourHooks(this.GetEmbodimentState());
         // The engine's pass-out decision, published while it is still knowable. `NewDay` resets `player.passedOut` before
         // `DayStarted` runs (Game1.cs:7880), so reading it there always sees false - which is how round17's second night was
         // certified as a pass when it was a 02:00 pass-out. `timeOfDay >= 2600` is the engine's own condition
@@ -2541,6 +2548,38 @@ public sealed partial class ModEntry : Mod
     }
 
     /// <summary>
+    /// One pushed hook table. The Host judged the vocabulary before sending it (`host/src/behaviour-hooks.ts`), so this
+    /// handler applies it verbatim and answers nothing: an empty list is a statement that the card has no hooks, not an
+    /// absent frame, and the scan stops with it.
+    /// </summary>
+    private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string json, string? correlationId)
+    {
+        if (!BridgeProtocol.TryDeserializeInbound(json, "farmhand_behaviour_hooks_request", out BridgeEnvelope<FarmhandBehaviourHooks>? envelope, out string parseReason)
+            || envelope?.Payload is null)
+        {
+            this.Monitor.Log($"GameBuddy rejected a malformed Farmhand behaviour-hooks push: {parseReason}.", LogLevel.Warn);
+            return this.SerializeError(state, correlationId, parseReason);
+        }
+
+        List<HookRule> rules = new();
+        foreach (FarmhandBehaviourHook hook in envelope.Payload.Hooks)
+        {
+            // THE MOD REFUSES BY NAME WHAT IT CANNOT ACT ON: an unknown point would never hold, and an action outside the
+            // posture family would be a launch this scan has no way to describe. The Host's own validator already refuses
+            // both, so reaching here with one is a wire disagreement rather than a card mistake - and it fails closed.
+            if (!HookSafetyEnvelope.IsKnownPoint(hook.Point))
+                return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_point");
+            if (!FarmhandActionCatalog.IsPostureAction(hook.ActionId))
+                return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_action");
+            rules.Add(new HookRule(hook.Point, hook.ActionId, hook.DebounceMs));
+        }
+
+        this.behaviourHookScan.Apply(rules);
+        this.Monitor.Log($"GameBuddy applied {rules.Count} behaviour hook(s) from the Host.", LogLevel.Trace);
+        return null;
+    }
+
+    /// <summary>
     /// Game-thread only policy application. It can only re-publish the fixed catalog's enabled subset,
     /// so a pushed policy can never add an action the Mod does not register. Returns false when the
     /// policy itself is refused, before any publication is derived from it.
@@ -2695,6 +2734,7 @@ public sealed partial class ModEntry : Mod
                         "system_notice_request" => this.HandleSystemNotice(state, inbound.Generation, inbound.Json),
                         "companion_status_request" => this.HandleCompanionStatus(state, inbound.Generation, inbound.Json, correlationId),
                         "farmhand_action_policy_request" => this.HandleFarmhandActionPolicy(state, inbound.Json, correlationId),
+            "farmhand_behaviour_hooks_request" => this.HandleFarmhandBehaviourHooks(state, inbound.Json, correlationId),
                         _ => this.SerializeError(state, correlationId, "unknown_message_type"),
                     };
                 }

@@ -31,11 +31,17 @@ public readonly record struct HookEnvelopeFacts(
     bool NearFacility);
 
 /// <summary>What the envelope decided, with the reason the caller can act on.</summary>
-public readonly record struct HookLaunchDecision(bool Launches, string ReasonCode, string? ActionId, string Evidence)
+public readonly record struct HookLaunchDecision(
+    bool Launches,
+    string ReasonCode,
+    string? ActionId,
+    string? Point,
+    string Evidence)
 {
-    public static HookLaunchDecision Refused(string reasonCode, string evidence) => new(false, reasonCode, null, evidence);
+    public static HookLaunchDecision Refused(string reasonCode, string evidence) => new(false, reasonCode, null, null, evidence);
 
-    public static HookLaunchDecision Launch(string actionId, string evidence) => new(true, "hook_launched", actionId, evidence);
+    public static HookLaunchDecision Launch(string actionId, string point, string evidence) =>
+        new(true, "hook_launched", actionId, point, evidence);
 }
 
 /// <summary>
@@ -81,6 +87,9 @@ public static class HookSafetyEnvelope
             ["on_weather_rain"] = 2,
             ["on_idle_tick"] = 1,
         };
+
+    /// <summary>Whether this word is one of the closed hook points.</summary>
+    public static bool IsKnownPoint(string point) => PointPriority.ContainsKey(point);
 
     /// <summary>Whether one rule's own condition holds in these facts.</summary>
     public static bool ConditionHolds(string point, HookEnvelopeFacts facts) =>
@@ -180,6 +189,7 @@ public static class HookSafetyEnvelope
 
             return HookLaunchDecision.Launch(
                 candidate.ActionId,
+                candidate.Point,
                 $"point={candidate.Point};priority={Priority(candidate.Point)};candidates={candidates.Count};"
                 + $"scan_hz={ScanHz}{(cooling.Count == 0 ? string.Empty : $";cooling={string.Join(",", cooling)}")}");
         }
