@@ -20,6 +20,10 @@ internal sealed class HostPlayerScriptPump
 {
     private HostPlayerScriptChannel? channel;
     private bool armed;
+    // ONE LINE, ONCE, WHEN THE CHANNEL DOES NOT ARM. Three conditions decide it (the server, the master game, the config), and
+    // without this reading a run reports nothing at all: `multiplayer-loop-56b0e9a9` wrote a 13-step document and not one
+    // record, with the host log silent from the save menu onward, so the arm decision was the only fact nobody published.
+    private bool reportedWhyNotArmed;
     private int settlementMenuStandingFrames;
     private ShippingMenu? committedSettlementMenu;
 
@@ -39,6 +43,13 @@ internal sealed class HostPlayerScriptPump
         {
             this.channel = HostPlayerScriptChannel.TryStart(monitor, config);
             this.armed = this.channel is not null;
+            if (!this.armed && !this.reportedWhyNotArmed)
+            {
+                this.reportedWhyNotArmed = true;
+                monitor.Log(
+                    $"GameBuddy HostPlayerScript did not arm: config={DescribeScriptConfig(config)}; the document is never read until it does.",
+                    LogLevel.Warn);
+            }
         }
         // THE ENGINE'S SETTLEMENT MENU IS FORWARDED EVEN WHEN A LIFECYCLE OWNS THE BODY, and even when there is none: this process
         // is the LAN master, nobody is at its keyboard, and a settlement sheet left standing keeps `Game1.NewDay` half-finished so the
@@ -52,4 +63,11 @@ internal sealed class HostPlayerScriptPump
         if (this.channel is not null && crossDayLifecycle is null && this.channel.Update())
             this.channel = null;
     }
+
+    /// <summary>
+    /// The three shapes a config can have at the arm point, said once: absent, disabled, or enabled-but-invalid. `IsValid` is
+    /// the same predicate `TryStart` applies, so this line cannot disagree with the decision it explains.
+    /// </summary>
+    internal static string DescribeScriptConfig(HostPlayerScriptConfig? config) =>
+        config is null ? "absent" : !config.Enable ? "disabled" : config.IsValid ? "valid_but_not_started" : "invalid";
 }

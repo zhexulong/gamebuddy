@@ -396,6 +396,27 @@ public sealed class HostPlayerScriptChannelTests
     }
 
     [Fact]
+    public void TheArmDecisionNamesItsReasonInsteadOfGoingSilent()
+    {
+        var valid = new HostPlayerScriptConfig
+        {
+            Enable = true,
+            ScriptPath = ScratchPath("script"),
+            RecordsPath = ScratchPath("records"),
+        };
+
+        HostPlayerScriptPump.DescribeScriptConfig(null).Should().Be("absent");
+        HostPlayerScriptPump.DescribeScriptConfig(
+            new HostPlayerScriptConfig { Enable = false, ScriptPath = valid.ScriptPath, RecordsPath = valid.RecordsPath })
+            .Should().Be("disabled");
+        HostPlayerScriptPump.DescribeScriptConfig(
+            new HostPlayerScriptConfig { Enable = true, ScriptPath = "relative/script.json", RecordsPath = valid.RecordsPath })
+            .Should().Be("invalid");
+        // A config `TryStart` calls valid and cannot start is the one shape that means the two predicates disagree.
+        HostPlayerScriptPump.DescribeScriptConfig(valid).Should().Be("valid_but_not_started");
+    }
+
+    [Fact]
     public void TryStart_StartsOnlyForAValidEnabledArm()
     {
         var valid = new HostPlayerScriptConfig
