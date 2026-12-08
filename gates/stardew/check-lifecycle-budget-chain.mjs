@@ -41,6 +41,23 @@ export const CHAINS = Object.freeze([
       },
     ],
   },
+  {
+    // The Host clamps a Mod-published watchdog to this ceiling. A ceiling BELOW the Mod's own budget would silently shorten
+    // every action to a wait the Mod was never told about, and the Mod would report a stage as running while the Host had
+    // already given up.
+    id: "dispatch_ceiling_covers_watchdog",
+    parent: { file: "host/src/game-tools.ts", name: "MAX_DISPATCH_DEADLINE_MS" },
+    children: [
+      { file: "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs", name: "LifecycleWatchdogMs" },
+    ],
+  },
+  {
+    // `CompanionStatus.cs` REFUSES a ttl above its own `MaximumTtlMs`, so a shorter Host copy would reject traffic the Mod
+    // accepts - the same inversion one layer out.
+    id: "companion_status_ttl_parity",
+    parent: { file: "host/src/protocol.ts", name: "COMPANION_STATUS_MAX_TTL_MS" },
+    children: [{ file: "integrations/stardew/CompanionStatus.cs", name: "MaximumTtlMs" }],
+  },
 ]);
 
 /** A declared constant's integer value, from `NAME = 45_000` or `NAME: number = 45_000`. `null` when it cannot be read. */

@@ -20,6 +20,16 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
+      "key": "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts::MAX_GUARDIAN_DEADLINE_HORIZON_MS=300000",
+      "bucket": "external_abi",
+      "evidence": "transport-limit to desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs MaximumDeadline: the bound is the other binary's contract, not ours to choose"
+    },
+    {
+      "key": "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts::MAX_GUARDIAN_OPERATION_WAIT_BUDGET_MS=300000",
+      "bucket": "external_abi",
+      "evidence": "same transport-limit as the horizon above: it exists so the Host cannot outwait the broker's own deadline"
+    },
+    {
       "key": "host/src/companion-bootstrap-evidence.ts::DETERMINISTIC_BOOTSTRAP_DELIVERY_DEADLINE_MS=1500",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
@@ -105,6 +115,11 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
+      "key": "host/src/game-tools.ts::MAX_DISPATCH_DEADLINE_MS=600000",
+      "bucket": "domain_chain",
+      "evidence": "the ceiling a Mod-published watchdog is clamped to; FarmhandActionDefinitions.cs declares LifecycleWatchdogMs = 600_000 as the slowest action's own budget, so the chain reads host ceiling >= mod watchdog"
+    },
+    {
       "key": "host/src/gameplay-task-subagent.ts::GAMEPLAY_TASK_DELEGATE_BUDGET_MS=45000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
@@ -113,6 +128,11 @@
       "key": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts::STARDEW_CHILD_ENVIRONMENT_MAX_BYTES=1024",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts::TimeoutSeconds=45",
+      "bucket": "heuristic_retry",
+      "evidence": "the Mod's own provisioning budget is ModConfig.cs:484 (TimeoutSeconds = 45) and this mirrors it, but that declaration is an object/record property the chain reader cannot express yet, so the pair stays a trace note rather than a check"
     },
     {
       "key": "host/src/games/stardew/lifecycle/stardew-process-implementations.ts::timeout=10000",
@@ -138,6 +158,16 @@
       "key": "host/src/program-status-wait.ts::PROGRAM_STATUS_POLL_INTERVAL_MS=250",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/protocol-target-facts.ts::TILE_AREA_BYTES_PER_TILE_BUDGET=300",
+      "bucket": "heuristic_retry",
+      "evidence": "the granularity that turns a frame byte budget into a tile cap: a chosen trade-off, not computable and not a platform fact"
+    },
+    {
+      "key": "host/src/protocol.ts::COMPANION_STATUS_MAX_TTL_MS=120000",
+      "bucket": "domain_chain",
+      "evidence": "CompanionStatus.cs declares MaximumTtlMs = 120_000 and refuses a ttl above it, so the Host copy must not be shorter than the Mod's acceptance bound"
     },
     {
       "key": "host/src/stardew-game-install/gog-source.ts::timeout=10000",
@@ -183,6 +213,11 @@
       "key": "host/src/tavern/connection-probe.ts::PROBE_TIMEOUT_MS=10000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/tavern/interchange.ts::KEY_WORD_MAX_CHARS=64",
+      "bucket": "safeguard_cap",
+      "evidence": "an extractor's per-keyword character ceiling; worldbook.ts declares the same cap for the same field"
     },
     {
       "key": "host/src/voice-gateway-client.ts::REQUEST_TIMEOUT_MS=5000",
@@ -235,6 +270,21 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
+      "key": "integrations/stardew/farmhandexecutioncontroller.tailoringactions.cs::TailoringPairScanBudget=512",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/farmhandtargetdiscovery.cs::ForageRowBudget=32",
+      "bucket": "safeguard_cap",
+      "evidence": "same family of per-category row caps; the value caps an algorithmic enumeration, not a wait"
+    },
+    {
+      "key": "integrations/stardew/farmhandtargetdiscovery.cs::RadiusWindowRowBudget=16",
+      "bucket": "safeguard_cap",
+      "evidence": "per-category row cap inside the discovery budget, bounded by host/src/protocol.ts's family row limit"
+    },
+    {
       "key": "integrations/stardew/HostPlayerScript.cs::TimeoutSeconds=180",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
@@ -285,6 +335,11 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
+      "key": "integrations/stardew/src/Core/ClearingPlanner.cs::ExpansionBudget=256",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
       "key": "integrations/stardew/StardewBodyController.CharacterDetour.cs::CharacterDetourBfsBudget=256",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
@@ -295,22 +350,17 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
+      "key": "integrations/stardew/TileAreaQuery.cs::BytesPerTileBudget=300",
+      "bucket": "heuristic_retry",
+      "evidence": "the Mod-side twin of TILE_AREA_BYTES_PER_TILE_BUDGET, chosen rather than derived"
+    },
+    {
       "key": "integrations/stardew/WorldCreationBootstrap.cs::LiveLocaleTimeoutSeconds=30",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
       "key": "integrations/stardew/WorldModel.cs::TransientRetryWindowMs=2000",
-      "bucket": "heuristic_retry",
-      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
-    },
-    {
-      "key": "integrations/stardew/farmhandexecutioncontroller.tailoringactions.cs::TailoringPairScanBudget=512",
-      "bucket": "heuristic_retry",
-      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
-    },
-    {
-      "key": "integrations/stardew/src/Core/ClearingPlanner.cs::ExpansionBudget=256",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     }

@@ -486,35 +486,38 @@ export async function evaluatePolicyLiteralOwnership({ root = REPOSITORY_ROOT, b
 
   // A recorded literal is a debt, not a decision. Which AUTHORITY decides the number - whether it should be computed, belongs
   // to a timing chain, mirrors an OS ABI, caps an algorithm, or is a heuristic somebody chose - decides how it can be resolved,
-  // and a comment cannot express any of that. So every row names one bucket, and a row that names none is reported with the
-  // five choices instead of a request for a file path: a pointer to a file was an escape hatch that two unrelated constants
-  // could satisfy by citing each other.
-  // Resolved against the SAME root the ledger and the sources use, so a fixture tree is judged by its own contract rather
-  // than by this repository's.
+  // and a comment cannot express any of that. So EVERY observed policy literal names one bucket, anchored or not: an anchor
+  // names a file that states the bound (a reference), while the bucket names what KIND of authority that is (the decision), and
+  // requiring only the anchor was the escape hatch two unrelated constants could satisfy by citing each other.
   const buckets = readBuckets(policyBucketsPath ?? join(root, "contracts", "policy-bounds.v1.json"));
-  const byKey = new Map(observed.map((entry) => [entry.key, entry]));
   const BUCKET_NAMES = ["derived", "domain_chain", "external_abi", "safeguard_cap", "heuristic_retry"];
-  for (const key of recorded) {
-    const bucket = buckets.get(key);
+  for (const entry of observed) {
+    const bucket = buckets.get(entry.key);
     if (bucket === undefined) {
       findings.push({
         code: "policy_bound_unclassified",
-        detail: `${key} -> choose one of: ${BUCKET_NAMES.join(", ")}`,
+        detail: `${entry.key} -> choose one of: ${BUCKET_NAMES.join(", ")}`,
       });
       continue;
     }
     if (!BUCKET_NAMES.includes(bucket)) {
-      findings.push({ code: "policy_bound_bucket_unknown", detail: `${key} -> ${bucket}` });
+      findings.push({ code: "policy_bound_bucket_unknown", detail: `${entry.key} -> ${bucket}` });
       continue;
     }
     // `derived` claims the number is COMPUTABLE from another fact. A bare integer cannot be: if the row were computed, the
     // declaration would carry an expression. Anchoring it instead would leave the claim and the code disagreeing.
-    const entry = byKey.get(key);
-    if (bucket === "derived" && entry !== undefined && Number.isInteger(Number(entry.value)))
-      findings.push({ code: "policy_bound_derived_cannot_be_literal", detail: `${key} -> declare it as a product` });
+    if (bucket === "derived" && Number.isInteger(Number(entry.value)))
+      findings.push({
+        code: "policy_bound_derived_cannot_be_literal",
+        detail: `${entry.key} -> declare it as a product`,
+      });
   }
+  const keys = new Set(observed.map((entry) => entry.key));
+  // A row whose SOURCE file is gone is already `policy_literal_baseline_stale`; reporting it twice would make one absence
+  // look like two. The contract is stale when the file is still there and the literal is not.
   for (const key of buckets.keys())
-    if (!recorded.has(key)) findings.push({ code: "policy_bound_bucket_stale", detail: key });
+    if (!keys.has(key) && existsSync(join(root, key.split("::")[0])))
+      findings.push({ code: "policy_bound_bucket_stale", detail: key });
 
   return {
     gate: "policy_literal_ownership",

@@ -23,9 +23,25 @@ function createTree(label, files) {
   return root;
 }
 
+/**
+ * Bucket exactly the literals the gate OBSERVES in `root`, by asking it once with no contract and reading back the keys it
+ * named. Deriving the list from the fixture text instead would bucket counters and zero initialisers the gate never counts, and
+ * the contract would then report itself stale - a fixture problem dressed up as a finding.
+ */
+async function bucketEveryObservedLiteral(root) {
+  const first = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
+  const bounds = first.findings
+    .filter((finding) => finding.code === "policy_bound_unclassified")
+    .map((finding) => ({ key: finding.detail.split(" -> ")[0], bucket: "heuristic_retry" }));
+  const bucketsPath = join(root, "contracts", "policy-bounds.v1.json");
+  mkdirSync(dirname(bucketsPath), { recursive: true });
+  writeFileSync(bucketsPath, JSON.stringify({ bounds }));
+}
+
 async function findingsFor(files) {
   const root = createTree("case", files);
   try {
+    await bucketEveryObservedLiteral(root);
     const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
     return report.findings.map((finding) => `${finding.code}:${finding.detail}`);
   } finally {
@@ -70,6 +86,7 @@ test("an anchor to a file that does NOT state the bound is not an anchor, becaus
     ].join("\n"),
   });
   try {
+    await bucketEveryObservedLiteral(root);
     const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
     assert.equal(report.anchored, 0, "the file exists but says nothing about 12345");
     assert.deepEqual(
@@ -91,6 +108,7 @@ test("the same literal with a real anchor is owned, and the anchor names the fil
     ].join("\n"),
   });
   try {
+    await bucketEveryObservedLiteral(root);
     const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
     assert.deepEqual(report.findings, []);
     assert.equal(report.examined, 1);
@@ -112,6 +130,7 @@ test("an owner that states the bound as an expression is evidence through the sy
     ].join("\n"),
   });
   try {
+    await bucketEveryObservedLiteral(root);
     const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
     assert.deepEqual(report.findings, []);
     assert.equal(report.anchored, 1);
