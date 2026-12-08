@@ -397,3 +397,7 @@ SweepScytheSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessG
 CutWeedsSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 OfferGiftBoundaryTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 FarmhandGiftLedgerTests.cs	mod-assembly	GameBuddy.Stardew (pure ledger, no engine state)
+AccompanyPlayerGateTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+RefusalForANonChangingActionGateTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+EngineSwingAimTests.cs	mod-assembly	the population is scanned from integrations/stardew sources through ExecutionManager's own call sites
+DeclaredToolSelectionSupport.cs	mod-assembly	the reader returns ExecutionManager members, so the helper needs the Mod assembly too
