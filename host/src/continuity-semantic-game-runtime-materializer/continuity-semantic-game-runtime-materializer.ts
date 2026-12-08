@@ -172,6 +172,18 @@ const activeSubmittedProgramIds = new Set<string>();
  * </p>
  */
 const watchBailouts = new Map<string, PlanBailout>();
+/**
+ * THE MAP IS A MEMO FOR PLANS THE WATCH IS STILL POLLING, so it must not outlive them.
+ *
+ * <p>
+ * A plan the watch stopped is re-read immediately (`stopped` below) and that read is terminal, so its entry is deleted on
+ * the very next pass - that is the drain. The cap is the second half of the same sentence: a plan that never reports
+ * terminal would otherwise sit here for the lifetime of the Host, and `concurrency-hygiene` named exactly that
+ * (`module_registry_without_drain`, 2026-12-08). Evicting an entry costs one re-stop attempt at worst: a stop racing a
+ * plan that is already stopped re-reads its journal rather than re-running a node, so nothing here is unsafe to forget.
+ * </p>
+ */
+const MAX_TRACKED_BAILOUTS = 256;
 let nextLocalProgramStopEpoch = Math.max(1, Date.now());
 /** The program's readers and cancel control: they answer only for a program a submission recorded. */
 const programReaderToolNames = Object.freeze([
@@ -379,9 +391,14 @@ function createBodyProgramTools(
         const result = await record.port.status({ programId });
         programStatusProgress.observe(result);
         eventDelivery.observeStatus(result);
+        if (isTerminalProgramStatus(result)) {
+          // THE DRAIN: a terminal status is the thing this entry was memoising.
+          watchBailouts.delete(programId);
+          return result;
+        }
         // A PROGRAM THIS HOST IS ANSWERING INSIDE A TOOL CALL IS NOT THE WATCH'S TO STOP: the held wait makes the same
         // decision a few lines above with the answer it is about to compose (`ProgramSettlementHold`).
-        if (isTerminalProgramStatus(result) || settlement.heldByToolCall(programId) || watchBailouts.has(programId)) {
+        if (settlement.heldByToolCall(programId) || watchBailouts.has(programId)) {
           return result;
         }
         const decided = await applyPlanBailout({
@@ -396,6 +413,10 @@ function createBodyProgramTools(
           nextStopEpoch: () => (nextLocalProgramStopEpoch += 1),
         });
         if (decided === null) return result;
+        if (watchBailouts.size >= MAX_TRACKED_BAILOUTS) {
+          const oldest = watchBailouts.keys().next();
+          if (!oldest.done) watchBailouts.delete(oldest.value);
+        }
         watchBailouts.set(programId, decided);
         // ONE RE-READ, so the watch's terminal observation is the journal the stop left behind rather than the one that
         // prompted it: every step that never ran is `cancelled` there, which is what the settlement digest composes from.
