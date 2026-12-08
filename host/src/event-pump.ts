@@ -51,6 +51,7 @@ import {
   HELD_WORLD_DECLARATIONS,
   type HeldWorldDeclaration,
   heldWorldOf,
+  HOOK_CANDIDATE_SEMANTIC_KIND,
   IDLE_INTENTION_SEMANTIC_KIND,
   MAX_BATCH_BYTES,
   type PlayerInput,
@@ -317,6 +318,7 @@ export const FACT_PRODUCER = Object.freeze({
    * wake and enqueued through `acceptHostMintedFact`, exactly as a stale reading or a narration run is.
    */
   idleIntention: "idle_intention",
+  hookCandidate: "hook_candidate",
 });
 
 export const FACT_PRODUCERS = Object.freeze(Object.values(FACT_PRODUCER));
@@ -5764,6 +5766,9 @@ export const HOST_MINTED_WAKE_KINDS: Readonly<Record<string, string>> = Object.f
     "the pump's own refresh probe rejects, and the port the composition attached publishes this fact through acceptHostMintedFact - the same route the stale fact takes, so a bridge that will not answer wakes a turn instead of waiting one out",
   [NARRATION_WITHOUT_WORK_SEMANTIC_KIND]:
     "the Host reads wakeReason when a flush settles, and when it answers narration_without_work it mints the fact with takeNarrationWithoutWorkFact and hands it to acceptHostMintedFact, which enqueues it and flushes a turn",
+  [HOOK_CANDIDATE_SEMANTIC_KIND]:
+    "the Mod's 5 Hz scan (`ModEntry.AdvanceBehaviourHooks`) publishes it when a card rule's own condition holds and all" +
+    " four safety boundaries are clear; the scan never executes, so this fact is what lets the body act at all",
   [IDLE_INTENTION_SEMANTIC_KIND]:
     "HostService.#armIdleIntention arms ONE timer when a flush settles with nothing owed and the pump's own idleIntention reading says a quiet stretch has passed; the timer calls takeIdleIntentionFact and hands it to acceptHostMintedFact, which enqueues it and flushes the turn that belongs to her own time",
 });

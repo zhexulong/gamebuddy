@@ -60,6 +60,22 @@ export type IdentityProfile = Readonly<{
    * renders byte-identically to before this field existed.
    */
   characterVoice?: CharacterVoice;
+  /**
+   * The card's declarative behaviour hooks: moments it may act on its own, and the body-language action it names.
+   *
+   * <p>
+   * SHAPE ONLY HERE. Whether an action is cancel-safe body language is a judgement about the MOD's published surface,
+   * so it is made where that surface is in scope - `behaviour-hooks.ts` for the Host, and the Mod's own frame handler as
+   * the backstop - rather than by a card validator that would have to know what a Stardew action is. A card with no
+   * hooks carries no field at all, and a card written before hooks existed loads exactly as it did.
+   * </p>
+   */
+  behaviourHooks?: readonly Readonly<{
+    point: string;
+    actionId: string;
+    edge: "enter" | "leave";
+    debounceMs: number;
+  }>[];
 }>;
 
 export type IdentityProfileMetadata = Readonly<{
@@ -241,7 +257,8 @@ export function validateIdentityProfile(value: unknown): IdentityProfile {
         ))) ||
     (value.characterVoice !== undefined &&
       (!(isRecord(value.characterVoice) && isBoundedText(value.characterVoice.text, MAX_PROFILE_TEXT_CHARS)) ||
-        (value.characterVoice.source !== "card" && value.characterVoice.source !== "player")))
+        (value.characterVoice.source !== "card" && value.characterVoice.source !== "player"))) ||
+    (value.behaviourHooks !== undefined && !isBehaviourHookShape(value.behaviourHooks))
   ) {
     throw new Error("invalid_identity_profile");
   }
@@ -283,7 +300,38 @@ export function validateIdentityProfile(value: unknown): IdentityProfile {
             source: value.characterVoice.source as "card" | "player",
           }),
         }),
+    ...(value.behaviourHooks === undefined
+      ? {}
+      : {
+          behaviourHooks: Object.freeze(
+            (value.behaviourHooks as readonly Record<string, unknown>[]).map((hook) =>
+              Object.freeze({
+                point: hook["point"] as string,
+                actionId: hook["actionId"] as string,
+                edge: hook["edge"] as "enter" | "leave",
+                debounceMs: hook["debounceMs"] as number,
+              }),
+            ),
+          ),
+        }),
   });
+}
+
+/**
+ * The SHAPE half of the hook table: an array of four-field rules. The vocabulary half - which points exist, which
+ * actions are cancel-safe body language, whether the debounce clears the ping-pong floor - is `behaviour-hooks.ts`'s,
+ * because it is a judgement about the Mod's surface and this module has no business reading one.
+ */
+function isBehaviourHookShape(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  return value.every((hook: unknown) =>
+    isRecord(hook) &&
+    typeof hook.point === "string" &&
+    typeof hook.actionId === "string" &&
+    (hook.edge === "enter" || hook.edge === "leave") &&
+    Number.isSafeInteger(hook.debounceMs) &&
+    (hook.debounceMs as number) > 0,
+  );
 }
 
 function validateIdentityProfileBinding(value: unknown): IdentityProfileBinding {

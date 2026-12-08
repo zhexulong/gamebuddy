@@ -219,6 +219,7 @@ export class GameConnectionTestClient {
       case "system_notice_request":
       case "companion_status_request":
       case "farmhand_action_policy_request":
+    case "farmhand_behaviour_hooks_request":
       case "system_notice_receipt":
       case "companion_presentation_receipt":
       case "player_control_receipt":

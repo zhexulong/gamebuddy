@@ -8,6 +8,7 @@ import {
   BEHAVIOUR_HOOK_LIMITS,
   BEHAVIOUR_HOOK_POINTS,
   cancelSafeHookActionIds,
+  cancelSafeHookActionIdsFromAdapters,
   readCancelSafeHookActionIds,
   validateBehaviourHooks,
 } from "./behaviour-hooks.js";
@@ -138,6 +139,25 @@ test("an accepted table is frozen normalized rules, not the caller's objects", (
   // A caller's later mutation of its own array must not reach the accepted table.
   input.push(hook());
   assert.equal(verdict.hooks.length, 1);
+});
+
+test("the runtime population is the adapters' own character kinds, and it still refuses the destructive", () => {
+  // The artifact half needs `effects.none`, which only the generated surface carries; at runtime the Host has its
+  // adapters. The `character_*` kind is the fact both halves share, so this asserts the runtime half admits the body
+  // actions and STILL refuses a bomb and a warp - the two the plan names by id.
+  const ids = cancelSafeHookActionIdsFromAdapters([
+    { actionId: "sit_seat", targetKinds: ["world_object", "character_posture"] },
+    { actionId: "stand_up", targetKinds: ["character_posture"] },
+    { actionId: "express_emote", targetKinds: ["character_emote"] },
+    { actionId: "equip_tool", targetKinds: [] },
+    { actionId: "use_bomb", targetKinds: ["bomb", "tile"] },
+    { actionId: "warp", targetKinds: ["destination"] },
+  ]);
+  assert.deepEqual([...ids].sort(), ["express_emote", "sit_seat", "stand_up"]);
+  for (const destructive of ["use_bomb", "warp", "equip_tool"])
+    assert.equal(ids.has(destructive), false, `${destructive} must not be hookable at runtime either`);
+  const verdict = validateBehaviourHooks([hook({ actionId: "use_bomb" })], { cancelSafeActionIds: ids });
+  assert.deepEqual(verdict.ok === false ? verdict.findings : [], ["behaviour_hook_action_not_cancel_safe:0:use_bomb"]);
 });
 
 test("an empty artifact yields an empty cancel-safe set rather than an accidental pass", () => {

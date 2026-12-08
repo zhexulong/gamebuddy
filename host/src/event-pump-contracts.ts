@@ -66,6 +66,17 @@ export const CARRIED_BACKLOG_SEMANTIC_KIND = "carried_backlog";
  */
 export const IDLE_INTENTION_SEMANTIC_KIND = "idle_intention";
 
+/**
+ * The Mod's own name for the fact that says "a card rule would act now".
+ *
+ * <p>
+ * Its producer is the Mod's 5 Hz scan (`ModEntry.AdvanceBehaviourHooks`), which publishes AT MOST ONE candidate per
+ * debounce window and never executes anything itself: the Host issues the action through the ordinary request path, so
+ * the ledger and receipt a conversation can see stay the Host's.
+ * </p>
+ */
+export const HOOK_CANDIDATE_SEMANTIC_KIND = "hook_candidate";
+
 export const HISTORIAN_CHUNK_FALLBACK_TOKENS = 22_879;
 
 /**

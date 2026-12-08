@@ -218,6 +218,7 @@ export function createStardewProductionLifecycleCoordinatorForTesting(
           recoverDeadOwner: async () => undefined,
           close: async () => undefined,
           pushActionPolicy: () => false,
+        pushBehaviourHooks: () => false,
         })),
     createTestWindowsStardewFolderPicker(() => {
       const process = Object.assign(new EventEmitter(), {

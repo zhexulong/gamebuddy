@@ -27,7 +27,7 @@ import { join, resolve } from "node:path";
 import { MOD_BUNDLE_FILE_NAMES } from "./stardew-mod-bundle.test-support.js";
 import test from "node:test";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
-import type { FarmhandActionPolicyRequest } from "./protocol.js";
+import type { FarmhandActionPolicyRequest, FarmhandBehaviourHooksRequest } from "./protocol.js";
 import { publishStardewInstallationRegistration } from "./stardew-installation-registration.internal.js";
 import {
   createComposedReferenceGameBrowserRequestHandler,
@@ -758,6 +758,7 @@ export async function createFixture(
    * test can see whether a settings save reached the live half at all.
    */
   const actionPolicyPushes: FarmhandActionPolicyRequest[] = [];
+  const behaviourHookPushes: FarmhandBehaviourHooksRequest[] = [];
   let gameRuntimeFacadeEnterCalls = 0;
   let gameRuntimeVoiceStopperAttachCalls = 0;
   let gameRuntimeIngressActivationCalls = 0;
@@ -904,6 +905,10 @@ export async function createFixture(
             actionPolicyPushes.push(policy);
             return true;
           },
+          pushBehaviourHooks: (hooks: FarmhandBehaviourHooksRequest): boolean => {
+            behaviourHookPushes.push(hooks);
+            return true;
+          },
           close: async () => {
             if (!(gameRuntimeBindingCloseResults.shift() ?? true))
               throw new Error("controlled_game_runtime_binding_close_failure");
@@ -928,6 +933,7 @@ export async function createFixture(
     bridgeConnectCalls,
     bridgeCloseCalls,
     actionPolicyPushes: () => actionPolicyPushes,
+    behaviourHookPushes: () => behaviourHookPushes,
     lifecycleOrder,
     gameRuntimeFacadeEnterCalls: () => gameRuntimeFacadeEnterCalls,
     gameRuntimeVoiceStopperAttachCalls: () => gameRuntimeVoiceStopperAttachCalls,

@@ -6,7 +6,7 @@ import type { SemanticGameProductionAuthority } from "./continuity-semantic-prod
 import type { HostDeploymentManifest } from "./deployment-manifest.js";
 import type { StardewPrivateFarmhandBridgeConnection } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
 import { bindIntegrationIdentity } from "./integration-catalog.js";
-import type { FarmhandActionPolicyRequest } from "./protocol.js";
+import type { FarmhandActionPolicyRequest, FarmhandBehaviourHooksRequest } from "./protocol.js";
 import { LocalStardewBridgeClient } from "./local-stardew-bridge.js";
 import {
   createStardewIntegrationLaunchHandleFromAuthenticatedBridge,
@@ -21,7 +21,15 @@ import {
  * this seam, and handing the coordinator the client itself would hand it the whole transport.
  */
 export type StardewFarmhandGameSessionFacade = ConstructedUnmountedGameSemanticFacade &
-  Readonly<{ pushActionPolicy(policy: FarmhandActionPolicyRequest): boolean }>;
+  Readonly<{
+    pushActionPolicy(policy: FarmhandActionPolicyRequest): boolean;
+    /**
+     * The card's behaviour hooks, one-way like the policy. They ride this seam for the same reason: the authenticated
+     * bridge client is created and owned here, and handing the coordinator the client itself would hand it the whole
+     * transport.
+     */
+    pushBehaviourHooks(hooks: FarmhandBehaviourHooksRequest): boolean;
+  }>;
 
 export type StardewOwnedFarmhandGameSessionMaterializer = Readonly<{
   materialize(
@@ -91,6 +99,7 @@ export function createStardewOwnedFarmhandGameSessionMaterializer(
         return Object.freeze({
           ...constructKnownUnmountedGameSemanticFacade(binding, game, createHostGameRuntimeMaterializer()),
           pushActionPolicy: (policy: FarmhandActionPolicyRequest): boolean => bridge.pushActionPolicy(policy),
+    pushBehaviourHooks: (hooks: FarmhandBehaviourHooksRequest): boolean => bridge.pushBehaviourHooks(hooks),
         });
       } catch (error) {
         // A failed construction owns only this binding; the injected shared

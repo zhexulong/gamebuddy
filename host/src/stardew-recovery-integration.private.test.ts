@@ -785,6 +785,7 @@ async function createIntegrationFixture(
         runEnter: async () => connectedSemanticGameLeaseFixture(),
         recoverDeadOwner: async () => undefined,
         pushActionPolicy: () => false,
+        pushBehaviourHooks: () => false,
         close: async () => undefined,
       }),
   });

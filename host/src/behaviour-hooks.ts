@@ -100,6 +100,27 @@ export function readCancelSafeHookActionIds(artifactPath: string): ReadonlySet<s
 }
 
 /**
+ * The same population, derived at RUNTIME from the Host's own adapters.
+ *
+ * <p>
+ * The artifact half needs `effects.none === "actor_body_only"`, which only the Mod's generated surface carries; at runtime
+ * the Host has its adapters (`STARDEW_ACTION_ADAPTERS`) and the live catalog, and the `character_*` target kind is the
+ * fact both of them share. That half is a SUPERSET of the artifact's - it cannot exclude a body action - and it still
+ * refuses every destructive one, because `use_bomb` targets a bomb and a tile, `warp` targets a destination, and neither
+ * names the character. The Mod's own frame handler is the second gate: it refuses anything outside the posture family by
+ * name before a rule is stored, so a superset at the Host cannot become an authority at the world.
+ * </p>
+ */
+export function cancelSafeHookActionIdsFromAdapters(
+  adapters: readonly Readonly<{ actionId: string; targetKinds?: readonly string[] }>[],
+): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const adapter of adapters)
+    if ((adapter.targetKinds ?? []).some((kind) => kind.startsWith("character_"))) ids.add(adapter.actionId);
+  return ids;
+}
+
+/**
  * Judges one card's `behaviour_hooks` and answers either the normalized rules or every finding by name.
  *
  * EVERY FINDING NAMES THE INDEX AND THE VALUE, because the answer is read by whoever wrote the card: "hook 3 names

@@ -74,6 +74,7 @@ test("the coordinator hands the connect its own budget instead of the whole join
           runEnter: async () => connectedSemanticGameLeaseFixture(),
           recoverDeadOwner: async () => undefined,
           pushActionPolicy: () => false,
+          pushBehaviourHooks: () => false,
           close: async () => undefined,
         });
       },

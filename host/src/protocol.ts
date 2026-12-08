@@ -2311,6 +2311,24 @@ export type FarmhandActionPolicyRequest = Readonly<{
 }>;
 
 /**
+ * One card rule as the Mod receives it. The Host has already judged it (`behaviour-hooks.ts`): the point is one of the
+ * closed set, the action is cancel-safe body language, the edge is declared and the debounce is above the ping-pong
+ * floor. The Mod enforces only the half that needs the world.
+ */
+export type FarmhandBehaviourHookRequest = Readonly<{
+  point: string;
+  actionId: string;
+  edge: "enter" | "leave";
+  debounceMs: number;
+}>;
+
+/**
+ * The pushed hook table for one world. An EMPTY list is a statement that the card carries no hooks, so a world that had
+ * rules and now has none stops scanning rather than keeping stale ones.
+ */
+export type FarmhandBehaviourHooksRequest = Readonly<{ hooks: readonly FarmhandBehaviourHookRequest[] }>;
+
+/**
  * One observation request.
  *
  * <p>
@@ -2410,6 +2428,7 @@ export type BridgeMessage =
   | Envelope<"system_notice_request", SystemNoticeRequest>
   | Envelope<"companion_status_request", CompanionStatusRequest>
   | Envelope<"farmhand_action_policy_request", FarmhandActionPolicyRequest>
+  | Envelope<"farmhand_behaviour_hooks_request", FarmhandBehaviourHooksRequest>
   | Envelope<"system_notice_receipt", SystemNoticeReceipt>
   | Envelope<"companion_presentation_receipt", Readonly<{ expressionId: string; presentationEpoch: number }>>
   | Envelope<"player_control_receipt", PlayerControlReceipt>
@@ -2454,6 +2473,7 @@ const BRIDGE_MESSAGE_TYPES = [
   "companion_presentation_request",
   "system_notice_request",
   "farmhand_action_policy_request",
+  "farmhand_behaviour_hooks_request",
   "system_notice_receipt",
   "companion_presentation_receipt",
   "player_control_receipt",
@@ -2893,6 +2913,26 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
         isBcp47Locale(payload.locale)
         ? null
         : "invalid_system_notice_request";
+    case "farmhand_behaviour_hooks_request": {
+      // ONE KEY: the table. Each rule is the four fields the Host's own validator produced (`behaviour-hooks.ts`), so this
+      // arm checks the SHAPE the wire carries, not the vocabulary - a point or an action id is a word, and the judgement
+      // about which words are legal lives in one place rather than being restated here as a regex over two lists.
+      if (!hasExactKeys(payload, ["hooks"]) || !Array.isArray(payload.hooks)) return "invalid_farmhand_behaviour_hooks_request";
+      for (const hook of payload.hooks as readonly unknown[]) {
+        if (typeof hook !== "object" || hook === null) return "invalid_farmhand_behaviour_hooks_request";
+        const rule = hook as Record<string, unknown>;
+        if (!hasExactKeys(rule, ["point", "actionId", "edge", "debounceMs"]))
+          return "invalid_farmhand_behaviour_hooks_request";
+        if (typeof rule["point"] !== "string" || !isOpaqueId(rule["point"]))
+          return "invalid_farmhand_behaviour_hooks_request";
+        if (typeof rule["actionId"] !== "string" || !isOpaqueId(rule["actionId"]))
+          return "invalid_farmhand_behaviour_hooks_request";
+        if (rule["edge"] !== "enter" && rule["edge"] !== "leave") return "invalid_farmhand_behaviour_hooks_request";
+        if (!Number.isSafeInteger(rule["debounceMs"]) || (rule["debounceMs"] as number) <= 0)
+          return "invalid_farmhand_behaviour_hooks_request";
+      }
+      return null;
+    }
     case "farmhand_action_policy_request":
       // Two keys, and the same two the config document carries. Each list is identifier-shaped and may be empty (the
       // catalogue's default consent set). No length is imposed beyond the frame's own byte bound: the population is the

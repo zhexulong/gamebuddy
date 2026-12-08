@@ -41,6 +41,8 @@ import {
   STARDEW_CANDIDATE_INVALID,
 } from "./windows-stardew-installation-discovery/index.js";
 import { readIdentityProfile } from "./identity-profile.js";
+import { STARDEW_ACTION_ADAPTERS } from "./action-registry.js";
+import { cancelSafeHookActionIdsFromAdapters, validateBehaviourHooks } from "./behaviour-hooks.js";
 import { resolveRuntimePaths } from "./runtime-identity.js";
 import { createStardewPrivateBootstrapComposition } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.internal.js";
 import type {
@@ -2745,6 +2747,13 @@ function createCoordinator(
           // receipt-owned initial facts. Only then publish this surface incarnation.
           enteredLease.host.attachVoiceStopper(async () => undefined);
           enteredLease.activateCommittedIngress();
+      // THE CARD'S HOOKS, ONCE PER ATTACH. They are a card fact rather than a setting, so there is no document to write
+      // and no revision to CAS: the table goes to the running world exactly like the action policy beside it, and an
+      // empty table is a statement that this card has no hooks (which stops a scan that was running).
+      await pushCardBehaviourHooks(
+        farmhandGameRuntimeFacade,
+        resolveRuntimePaths(manifest.principal, manifest.runtimeRoot).identityProfilePath,
+      );
           if (isClosing()) throw new Error("stardew_lifecycle_closing");
           attachmentGeneration = 1;
           // The cabin this press bound, by the Mod's own identity for it and the word its offer carried. The join
@@ -4706,6 +4715,34 @@ export function formatStardewBootstrapRegistrationReconcile(
 }
 
 /** Constructs the coordinator exclusively from the closed first-party composition. */
+/**
+ * Sends the card's validated hooks to the running world, or nothing at all when the card has none.
+ *
+ * <p>
+ * THE VALIDATION IS THE SAME JUDGEMENT THE CARD GOT AT LOAD, run against the Host's own adapters: a rule naming a
+ * destructive action is refused here, by name, and never reaches the world. A refused table sends the EMPTY table
+ * rather than the partial one, because a card whose hooks are wrong should not half-run: the Mod applies what it is
+ * given, and half a personality is worse than none of it. Absent hooks and an unreadable profile both send the empty
+ * table, which is the state a world with no card hooks is supposed to be in.
+ * </p>
+ */
+async function pushCardBehaviourHooks(
+  facade: StardewFarmhandGameSessionFacade,
+  identityProfilePath: string,
+): Promise<void> {
+  let hooks: readonly Readonly<{ point: string; actionId: string; edge: "enter" | "leave"; debounceMs: number }>[] = [];
+  try {
+    const profile = await readIdentityProfile(identityProfilePath);
+    const verdict = validateBehaviourHooks(profile.behaviourHooks, {
+      cancelSafeActionIds: cancelSafeHookActionIdsFromAdapters(STARDEW_ACTION_ADAPTERS),
+    });
+    if (verdict.ok) hooks = verdict.hooks;
+  } catch {
+    // No profile yet, or one this build cannot parse: no hooks, which is what a card without them means.
+  }
+  facade.pushBehaviourHooks({ hooks: hooks.map((hook) => ({ ...hook })) });
+}
+
 export function createStardewProductionLifecycleCoordinator(
   manifest: HostDeploymentManifest,
   folderPicker: WindowsStardewFolderPickerCapability,
@@ -4718,6 +4755,7 @@ export function createStardewProductionLifecycleCoordinator(
   // authority, and this is the first place that can locate it. The reader is built here and passed down, so the staging layer
   // stays free of path knowledge and a fixture that has no profile simply omits it.
   const identityProfilePath = resolveRuntimePaths(manifest.principal, manifest.runtimeRoot).identityProfilePath;
+
   const internal = createStardewPrivateBootstrapComposition({
     readCompanionDisplayName: async () => {
       try {
