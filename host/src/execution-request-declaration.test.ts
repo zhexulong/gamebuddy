@@ -156,6 +156,8 @@ const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<st
   open_geode: { slot: 2, expectedQualifiedItemId: ITEM_ID },
   color_placed_object: { ...TARGET, colorSelection: 3 },
   send_multiplayer_chat: { text: "hello" },
+  // A gift names the slot it leaves from, the recipient's multiplayer id as the target identity, and the item's wire identity.
+  offer_gift_to_player: SLOT_ITEM_AND_TARGET,
   name_entity: { text: "Biscuit" },
   use_warp_item: { slot: 2, expectedQualifiedItemId: ITEM_ID },
   pan_ore: { slot: 2, ...TILE },
