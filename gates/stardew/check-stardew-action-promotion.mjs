@@ -213,6 +213,14 @@ export function findPlaceholderWritePostconditions({ surface, baseline, engineFa
       continue;
     }
     placeholders += 1;
+    // A write action with NO postcondition, or an empty one, is not a placeholder: a placeholder is a DECLARED name that
+    // does not measure anything yet. Letting the baseline silence an ABSENT contract is how a debt entry becomes permanent -
+    // `check-stardew-action-promotion` would stay green while `audit-stardew-decision-closure` reds on the same row, and the
+    // pair could never agree on what the defect is. Only the literal generic name may be baselined.
+    if (typeof name !== "string" || name.length === 0) {
+      findings.push(`write_postcondition_absent:${action.actionId}`);
+      continue;
+    }
     if (recorded.has(action.actionId)) {
       debt += 1;
       continue;
@@ -418,16 +426,18 @@ export function validatePromotionSources({
     } else if (host.length > 1) {
       failures.push(`experimental_adapter_duplicates:${definition.actionId}`);
     }
-    if (hostDeclarationReadable && !hostActionIds.includes(definition.actionId))
-      failures.push(`missing_host_request_validator:${definition.actionId}`);
+    // The surface-to-wire relation is NOT this gate's: `check-action-surface-parity` derives its population per surface and
+    // names `surface_silently_omits_action:<action>:wire` for the same absence, with the attribution and route rules that stop
+    // a declared omission from hiding an unreachable action. Asserting it here as a hand-coded four-list equality was the same
+    // fact under a second spelling - one mutation (publish an action, mount its tool, add no witness row) reddened both, and a
+    // reader could not tell which one was the authority. What remains here are the HOST-INTERNAL relations parity does not read:
+    // the wire declaration against the `ExecutionRequest` union (both directions), and the definitions against that union and
+    // against the schema enum.
     if (!executionRequestUnion.includes(definition.actionId))
       failures.push(`missing_execution_request_union:${definition.actionId}`);
     if (!schemaActions.includes(definition.actionId))
       failures.push(`missing_schema_execution_action:${definition.actionId}`);
   }
-  for (const actionId of hostActionIds)
-    if (hostDeclarationReadable && !definitions.some((definition) => definition.actionId === actionId))
-      failures.push(`host_request_validator_not_in_definition:${actionId}`);
   for (const actionId of executionRequestUnion)
     if (!definitions.some((definition) => definition.actionId === actionId))
       failures.push(`execution_request_union_not_in_definition:${actionId}`);
@@ -586,7 +596,7 @@ function hasSnapshotCapabilitySurfaceProvenance(source) {
  * between two function anchors, and this gate collected the ids out of that text. `host/src/protocol.ts` declares
  * `EXECUTION_REQUEST_ARGUMENT_RULES` instead - one key per action id, one row list per key, held to
  * `ExecutionRequest["action"]` by `satisfies` - so the ladder no longer exists to read and the shape of the reading had
- * to change with it. Left as it was, this gate would have reported `missing_host_request_validator` for every action: a
+ * to change with it. Left as it was, this gate would have reported a missing wire row for every action: a
  * loud report of the wrong fact, since the actions did not lose their validators and the reader lost its population.
  *
  * A reader that reads nothing has not proved agreement, so an unreadable declaration is BLOCKED by name
@@ -666,8 +676,9 @@ function parseSchemaExecutionActions(source) {
  * the real findings behind it.
  *
  * What is measurable is the CONSTRUCTION: the envelope admits an id exactly when the Host's declaration carries a row for
- * it, and refuses every other id with `unknown_action`. A break in either half is named once, and the per-action coverage
- * of that declaration is checked by `missing_host_request_validator` - the same fact under one spelling instead of two.
+ * it, and refuses every other id with `unknown_action`. A break in either half is named once. The PER-ACTION coverage of that
+ * declaration is deliberately not asserted here: `check-action-surface-parity` derives the same population and names it per
+ * refusing surface, and restating it here was the one fact under a second spelling that could not say which was authoritative.
  */
 export function executionRequestEnvelopeProblem(source) {
   const body = String(source).match(/function validateExecutionRequestEnvelope[\s\S]*?\n\}\n/u)?.[0] ?? "";
