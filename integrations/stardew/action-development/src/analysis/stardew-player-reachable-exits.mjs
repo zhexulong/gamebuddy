@@ -21,6 +21,7 @@
  *     [--max-depth 4] [--out <file>] [--pretty]
  */
 
+import { censusNonGuarantees, emitAnalysisArtifact } from "./analysis-artifact-output.mjs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -271,27 +272,7 @@ const artifact = {
     }))
     .sort((a, b) => a.depth - b.depth || a.nativeMember.localeCompare(b.nativeMember)),
   registerReconciliation: registerReport,
-  nonGuarantees: Object.freeze([
-    "no_action_identity_inferred",
-    "no_dynamic_dispatch_resolution_virtual_calls_are_followed_by_name_only",
-    "reachability_is_bounded_by_max_depth_and_is_not_a_proof_of_exhaustive_closure",
-    "transition_ledger_closure_state_is_partial_and_remains_the_authority_for_transitions",
-    "input_dispatch_roots_name_the_branch_they_were_read_from_and_fail_when_a_member_is_gone",
-  ]),
+  nonGuarantees: censusNonGuarantees("no_dynamic_dispatch_resolution_virtual_calls_are_followed_by_name_only", "reachability_is_bounded_by_max_depth_and_is_not_a_proof_of_exhaustive_closure", "transition_ledger_closure_state_is_partial_and_remains_the_authority_for_transitions", "input_dispatch_roots_name_the_branch_they_were_read_from_and_fail_when_a_member_is_gone"),
 };
 
-const serialized = `${JSON.stringify(artifact, null, options.pretty ? 2 : 0)}\n`;
-if (options.out) {
-  await writeFile(options.out, serialized);
-  process.stdout.write(
-    `${JSON.stringify({
-      state: "written",
-      out: options.out,
-      reachableExits: artifact.reachableExits.length,
-      seamReachable: registerReport?.reachableCount ?? null,
-      seamUnreachable: registerReport?.unreachableCount ?? null,
-    })}\n`,
-  );
-} else {
-  process.stdout.write(serialized);
-}
+await emitAnalysisArtifact({ artifact, out: options.out, pretty: options.pretty });

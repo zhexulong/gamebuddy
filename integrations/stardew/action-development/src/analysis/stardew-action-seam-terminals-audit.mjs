@@ -19,6 +19,7 @@
  *     --candidates <candidates.json> --source-root <decompiled-root> [--out <file>] [--pretty]
  */
 
+import { censusNonGuarantees, emitAnalysisArtifact } from "./analysis-artifact-output.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createParser, extractBranches } from "./stardew-branch-writeset.mjs";
@@ -129,18 +130,7 @@ const artifact = {
     callees: a.evidence.callees,
     terminalCandidateInSameFile: a.evidence.terminalCandidateInSameFile,
   })),
-  nonGuarantees: Object.freeze([
-    "seam_not_terminal_means_the_recorded_method_does_not_write_terminal_state_it_does_not_prove_the_action_is_broken",
-    "terminalCandidateInSameFile_is_a_candidate_not_a_confirmed_replacement_seam",
-    "no_action_identity_inferred",
-    "audit_covers_only_seams_present_in_the_supplied_candidates_artifact",
-  ]),
+  nonGuarantees: censusNonGuarantees("seam_not_terminal_means_the_recorded_method_does_not_write_terminal_state_it_does_not_prove_the_action_is_broken", "audit_covers_only_seams_present_in_the_supplied_candidates_artifact"),
 };
 
-const serialized = `${JSON.stringify(artifact, null, options.pretty ? 2 : 0)}\n`;
-if (options.out) {
-  await writeFile(options.out, serialized);
-  process.stdout.write(`${JSON.stringify({ state: "written", out: options.out, ...artifact.counts })}\n`);
-} else {
-  process.stdout.write(serialized);
-}
+await emitAnalysisArtifact({ artifact, out: options.out, pretty: options.pretty });

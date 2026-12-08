@@ -15,6 +15,7 @@
  * 不启动游戏、不碰 UI、不执行 action。
  */
 
+import { censusNonGuarantees, emitAnalysisArtifact } from "./analysis-artifact-output.mjs";
 import { writeFile } from "node:fs/promises";
 import { createParser, extractBranches } from "./stardew-branch-writeset.mjs";
 
@@ -82,26 +83,7 @@ const artifact = {
     branches: m.branches,
   })),
   /** 明确声明本产物不做什么 */
-  nonGuarantees: Object.freeze([
-    "no_action_identity_inferred",
-    "no_postcondition_inferred_across_delegation",
-    "no_content_or_rng_effect_inferred",
-    "not_a_publishable_action_catalog",
-  ]),
+  nonGuarantees: censusNonGuarantees("no_postcondition_inferred_across_delegation", "no_content_or_rng_effect_inferred", "not_a_publishable_action_catalog"),
 };
 
-const serialized = `${JSON.stringify(artifact, null, options.pretty ? 2 : 0)}\n`;
-if (options.out) {
-  await writeFile(options.out, serialized);
-  process.stdout.write(
-    `${JSON.stringify({
-      state: "written",
-      out: options.out,
-      member: options.member,
-      methods: methods.length,
-      candidateBranches: artifact.methods.reduce((n, m) => n + m.candidateBranchCount, 0),
-    })}\n`,
-  );
-} else {
-  process.stdout.write(serialized);
-}
+await emitAnalysisArtifact({ artifact, out: options.out, pretty: options.pretty });

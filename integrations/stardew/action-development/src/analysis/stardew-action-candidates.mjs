@@ -23,6 +23,7 @@
  *     --source-root <decompiled-root> --action-register <register.json> [--out <file>] [--pretty]
  */
 
+import { censusNonGuarantees, emitAnalysisArtifact } from "./analysis-artifact-output.mjs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -305,20 +306,7 @@ const artifact = {
     rejectedByFallback: r.rejectedByFallback ?? null,
     extractionError: r.extractionError,
   })),
-  nonGuarantees: Object.freeze([
-    "no_action_identity_inferred",
-    "unit_is_exit_x_class_not_player_intent",
-    "nine_predicates_reject_but_do_not_authorize",
-    "unmatched_candidate_is_a_review_input_not_a_required_action",
-    "registered_without_candidate_usually_means_mod_calls_the_internal_method_directly",
-    "net_observable_is_read_from_field_declarations_and_broadcast_calls_not_from_field_names",
-  ]),
+  nonGuarantees: censusNonGuarantees(),
 };
 
-const serialized = `${JSON.stringify(artifact, null, options.pretty ? 2 : 0)}\n`;
-if (options.out) {
-  await writeFile(options.out, serialized);
-  process.stdout.write(`${JSON.stringify({ state: "written", out: options.out, ...artifact.counts })}\n`);
-} else {
-  process.stdout.write(serialized);
-}
+await emitAnalysisArtifact({ artifact, out: options.out, pretty: options.pretty });
