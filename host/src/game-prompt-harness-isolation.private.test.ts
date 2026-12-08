@@ -289,41 +289,38 @@ async function promptOnceAndReadThePrompt(
 }
 
 for (const surface of ["game", "chat"] as const) {
-  test(
-    `after one real ${surface} turn the assembled prompt carries no Magic Context section and no developer frame`,
-    {
-      skip: apiKey === undefined ? "requires CPA_OAI_API_KEY: this case reads the prompt a real turn was sent" : false,
-    },
-    async () => {
-      if (apiKey === undefined) throw new Error("requires CPA_OAI_API_KEY");
-      await withRoot(async (root) => {
-        const { sections } = await promptOnceAndReadThePrompt(root, surface, apiKey);
-        // The sections this surface's assembled prompt really has, printed so a reviewer can see the population the
-        // assertions below are empty over rather than reading "not present" as "not measured".
-        process.stderr.write(
-          `[harness-isolation] ${surface} sections: ${
-            Object.entries(sections)
-              .map(([name, text]) => `${name}=${String(text.length)}ch`)
-              .join(",") || "(none)"
-          }\n`,
-        );
-        assert.equal(
-          sections.magic_context,
-          undefined,
-          "the assembled prompt carries Magic Context's coding-harness section, which the config was set to switch off",
-        );
-        const everyText = Object.values(sections).join("\n");
-        const frame = DEVELOPER_FRAME_WORDS.filter((word) => everyText.includes(word));
-        assert.deepEqual(
-          frame,
-          [],
-          `the assembled prompt carries Magic Context's coding-agent frame: ${frame.join(" | ")}`,
-        );
-        assert.ok(
-          !everyText.includes("## Magic Context"),
-          "the marker line of the harness's own section reached the assembled prompt",
-        );
-      });
-    },
-  );
+  test(`after one real ${surface} turn the assembled prompt carries no Magic Context section and no developer frame`, async (t) => {
+    if (apiKey === undefined) {
+      t.skip("requires CPA_OAI_API_KEY: this case reads the prompt a real turn was sent");
+      return;
+    }
+    await withRoot(async (root) => {
+      const { sections } = await promptOnceAndReadThePrompt(root, surface, apiKey);
+      // The sections this surface's assembled prompt really has, printed so a reviewer can see the population the
+      // assertions below are empty over rather than reading "not present" as "not measured".
+      process.stderr.write(
+        `[harness-isolation] ${surface} sections: ${
+          Object.entries(sections)
+            .map(([name, text]) => `${name}=${String(text.length)}ch`)
+            .join(",") || "(none)"
+        }\n`,
+      );
+      assert.equal(
+        sections.magic_context,
+        undefined,
+        "the assembled prompt carries Magic Context's coding-harness section, which the config was set to switch off",
+      );
+      const everyText = Object.values(sections).join("\n");
+      const frame = DEVELOPER_FRAME_WORDS.filter((word) => everyText.includes(word));
+      assert.deepEqual(
+        frame,
+        [],
+        `the assembled prompt carries Magic Context's coding-agent frame: ${frame.join(" | ")}`,
+      );
+      assert.ok(
+        !everyText.includes("## Magic Context"),
+        "the marker line of the harness's own section reached the assembled prompt",
+      );
+    });
+  });
 }

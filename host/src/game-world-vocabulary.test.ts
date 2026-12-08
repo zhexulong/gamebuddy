@@ -140,9 +140,9 @@ test("body_state_names_a_way_out: the guard refuses the sentences it was written
 
 test("body_state_names_a_way_out: every wire disposition does, in both languages", () => {
   const kinds = wireDispositionKinds();
-  assert.ok(kinds.length > 0, "zero population is blocked, never green: no disposition kinds were read");
+  assert.notEqual(kinds.length, 0, "zero population is blocked, never green: no disposition kinds were read");
   const held = kinds.filter((kind) => kind !== "idle");
-  assert.ok(held.length > 0, "the disposition set declares no hold at all: this guard would agree with itself");
+  assert.notEqual(held.length, 0, "the disposition set declares no hold at all: this guard would agree with itself");
 
   for (const kind of held) {
     for (const owned of [false, true]) {
@@ -223,12 +223,20 @@ test("body_state_names_a_way_out: the holder's own detail is named when the wire
     { actionable: false, actorDispositionKind: "modal", actorDispositionDetail: "DialogueBox" },
     true,
   );
-  assert.ok(line.includes("持有: modal/DialogueBox"), `the holder is what the Mod named, not only its kind: ${line}`);
+  assert.equal(
+    line.includes("持有: modal/DialogueBox"),
+    true,
+    `the holder is what the Mod named, not only its kind: ${line}`,
+  );
   const noDetail = formatBodyState(
     { actionable: false, actorDispositionKind: "modal", actorDispositionDetail: null },
     true,
   );
-  assert.ok(noDetail.includes("持有: modal ·"), `a null detail adds nothing rather than a placeholder: ${noDetail}`);
+  assert.equal(
+    noDetail.includes("持有: modal ·"),
+    true,
+    `a null detail adds nothing rather than a placeholder: ${noDetail}`,
+  );
 });
 
 test("body_state_names_a_way_out: clearable modals state takeover yes and never tell her next_turn", () => {
@@ -270,8 +278,8 @@ test("body_state_names_a_way_out: a kind this table has not met stays unknown in
   // The population is the wire's enum, so this is about a FUTURE member: the Mod adds a kind, the schema carries it,
   // and this line must say it cannot tell rather than guess a hold the Mod never stated.
   const line = formatBodyState({ actionable: false, actorDispositionKind: "minigame_mount" }, true);
-  assert.ok(line.includes("持有: minigame_mount"), `the unknown kind is still named: ${line}`);
-  assert.ok(line.includes("下一步: 未知"), `and its way forward is declared unknown: ${line}`);
+  assert.equal(line.includes("持有: minigame_mount"), true, `the unknown kind is still named: ${line}`);
+  assert.equal(line.includes("下一步: 未知"), true, `and its way forward is declared unknown: ${line}`);
 });
 
 test("body_state_names_a_way_out: the answers are a closed set, so a reader can act on every one", () => {
@@ -286,7 +294,7 @@ test("body_state_names_a_way_out: the answers are a closed set, so a reader can 
     }
   }
   lines.push(formatBodyState({ actionable: false }, true));
-  assert.ok(lines.length > 0, "zero answers measured is not a passing reading");
+  assert.notEqual(lines.length, 0, "zero answers measured is not a passing reading");
   for (const line of lines) {
     const matched = /下一步: (?<answer>[^·]+)$/u.exec(line);
     assert.ok(matched?.groups !== undefined, `every held-body line ends with its way forward: ${line}`);
@@ -348,7 +356,11 @@ test("body_state_names_a_way_out: an unmeasured half says what could not be read
   assert.match(line, /持有: 未知（这一帧没说谁占着她）/u, `the holder half names what was missing: ${line}`);
   // THE WIRE'S OWN WORD IS NOT A SENTENCE. This line used to print `actorDispositionKind` at the model, which is a protocol
   // field name: nothing a companion can act on and nothing a player would say. The reason survives; the identifier does not.
-  assert.equal(line.includes("actorDispositionKind"), false, `a protocol field name belongs in the protocol, not here: ${line}`);
+  assert.equal(
+    line.includes("actorDispositionKind"),
+    false,
+    `a protocol field name belongs in the protocol, not here: ${line}`,
+  );
   assert.match(
     line,
     /可由指令接管: 未知/u,
@@ -562,7 +574,11 @@ test("a tile row states a tree's own state as presence words beside its coordina
   // A SAPLING HAS NO MOSS TO STATE, so the symmetric word stays off its line: `无苔` on a growth-stage-2 tree would be a
   // fact about a tree that could not have moss yet.
   const sapling = tileRowLine({ treeSpecies: "Oak", treeGrowthStage: 2, treeMoss: false, treeStump: false });
-  assert.equal(sapling.includes("青苔") || sapling.includes("无苔"), false, `a sapling says nothing about moss: ${sapling}`);
+  assert.equal(
+    sapling.includes("青苔") || sapling.includes("无苔"),
+    false,
+    `a sapling says nothing about moss: ${sapling}`,
+  );
   assert.match(sapling, /成长2/u, `and it states its stage instead: ${sapling}`);
   for (const line of [mossy, inverse])
     assert.equal(

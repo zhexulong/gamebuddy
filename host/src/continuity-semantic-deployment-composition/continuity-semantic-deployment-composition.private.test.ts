@@ -250,205 +250,213 @@ test("Game facade graph keeps construction-only dependencies private", async () 
   assert.equal(testSupport.includes("constructKnownUnmountedGameSemanticFacade"), true);
 });
 
-test(
-  "known-open Game composes unlocked enter and internal close-return without leaking authority",
-  { skip: process.platform !== "win32" ? "requires concrete Windows binding" : false },
-  async () => {
-    const f = await fixture();
-    let binding: GameRuntimeBinding | undefined;
-    let game: Awaited<ReturnType<typeof createKnownSemanticGameProductionAuthorityFromDeploymentManifest>> | undefined;
-    let facade: ReturnType<typeof constructTestKnownUnmountedGameSemanticFacade> | undefined;
-    try {
-      const d = await createUnmountedDialogueSemanticFacade(Object.freeze({ manifestPath: f.manifestPath }));
-      await d.initializeInitialChat();
-      await d.close();
-      const selected = launcher();
-      const manifest = await loadHostDeploymentManifest(f.manifestPath);
-      binding = createTestBinding(manifest, selected);
-      game = await createKnownSemanticGameProductionAuthorityFromDeploymentManifest(manifest);
-      let disposed = 0;
-      const g = (facade = constructTestKnownUnmountedGameSemanticFacade(
-        binding,
-        game,
-        createTestGameRuntimeMaterializer(async () =>
-          Object.freeze({
-            session: Object.freeze({
-              dispose: () => {
-                disposed += 1;
-              },
-            }),
+test("known-open Game composes unlocked enter and internal close-return without leaking authority", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case needs a concrete Windows binding (the named-mutex broker and the real deployment store), which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const f = await fixture();
+  let binding: GameRuntimeBinding | undefined;
+  let game: Awaited<ReturnType<typeof createKnownSemanticGameProductionAuthorityFromDeploymentManifest>> | undefined;
+  let facade: ReturnType<typeof constructTestKnownUnmountedGameSemanticFacade> | undefined;
+  try {
+    const d = await createUnmountedDialogueSemanticFacade(Object.freeze({ manifestPath: f.manifestPath }));
+    await d.initializeInitialChat();
+    await d.close();
+    const selected = launcher();
+    const manifest = await loadHostDeploymentManifest(f.manifestPath);
+    binding = createTestBinding(manifest, selected);
+    game = await createKnownSemanticGameProductionAuthorityFromDeploymentManifest(manifest);
+    let disposed = 0;
+    const g = (facade = constructTestKnownUnmountedGameSemanticFacade(
+      binding,
+      game,
+      createTestGameRuntimeMaterializer(async () =>
+        Object.freeze({
+          session: Object.freeze({
+            dispose: () => {
+              disposed += 1;
+            },
           }),
-        ),
-      ));
-      assert.deepEqual(Object.keys(g).sort(), ["authority", "close", "recoverDeadOwner", "runEnter"]);
-      const lease = await g.runEnter();
-      assert.deepEqual(Object.keys(lease).sort(), [
-        "activateCommittedIngress",
-        "cancelPromptDefinedTask",
-        "dispatchPromptDefinedTask",
-        "gameSessionId",
-        "host",
-        "lifecycleSnapshot",
-        "piSessionId",
-      ]);
-      assert.equal(lease.piSessionId, "pi_session_test_01");
-      assert.equal(typeof lease.host.close, "function");
-      assert.equal(lease.lifecycleSnapshot().surface, "active");
-      await g.close();
-      assert.equal(disposed, 1);
-    } finally {
-      if (facade) await facade.close().catch(() => undefined);
-      if (game) await game.close().catch(() => undefined);
-      if (binding) await binding.close().catch(() => undefined);
-      await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    }
-  },
-);
+        }),
+      ),
+    ));
+    assert.deepEqual(Object.keys(g).sort(), ["authority", "close", "recoverDeadOwner", "runEnter"]);
+    const lease = await g.runEnter();
+    assert.deepEqual(Object.keys(lease).sort(), [
+      "activateCommittedIngress",
+      "cancelPromptDefinedTask",
+      "dispatchPromptDefinedTask",
+      "gameSessionId",
+      "host",
+      "lifecycleSnapshot",
+      "piSessionId",
+    ]);
+    assert.equal(lease.piSessionId, "pi_session_test_01");
+    assert.equal(typeof lease.host.close, "function");
+    assert.equal(lease.lifecycleSnapshot().surface, "active");
+    await g.close();
+    assert.equal(disposed, 1);
+  } finally {
+    if (facade) await facade.close().catch(() => undefined);
+    if (game) await game.close().catch(() => undefined);
+    if (binding) await binding.close().catch(() => undefined);
+    await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
 
-test(
-  "failed teardown retains exact live runtime and permit for same-facade retry",
-  { skip: process.platform !== "win32" ? "requires concrete Windows binding" : false },
-  async () => {
-    const f = await fixture();
-    let binding: GameRuntimeBinding | undefined;
-    let game: Awaited<ReturnType<typeof createKnownSemanticGameProductionAuthorityFromDeploymentManifest>> | undefined;
-    try {
-      const d = await createUnmountedDialogueSemanticFacade(Object.freeze({ manifestPath: f.manifestPath }));
-      await d.initializeInitialChat();
-      await d.close();
-      const selected = launcher();
-      const manifest = await loadHostDeploymentManifest(f.manifestPath);
-      binding = createTestBinding(manifest, selected);
-      game = await createKnownSemanticGameProductionAuthorityFromDeploymentManifest(manifest);
-      let disposeCalls = 0;
-      const g = constructTestKnownUnmountedGameSemanticFacade(
-        binding,
-        game,
-        createTestGameRuntimeMaterializer(async () =>
-          Object.freeze({
-            session: Object.freeze({
-              dispose: () => {
-                disposeCalls += 1;
-                if (disposeCalls === 1) throw new Error("dispose_failed");
-              },
-            }),
+test("failed teardown retains exact live runtime and permit for same-facade retry", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case needs a concrete Windows binding (the named-mutex broker and the real deployment store), which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const f = await fixture();
+  let binding: GameRuntimeBinding | undefined;
+  let game: Awaited<ReturnType<typeof createKnownSemanticGameProductionAuthorityFromDeploymentManifest>> | undefined;
+  try {
+    const d = await createUnmountedDialogueSemanticFacade(Object.freeze({ manifestPath: f.manifestPath }));
+    await d.initializeInitialChat();
+    await d.close();
+    const selected = launcher();
+    const manifest = await loadHostDeploymentManifest(f.manifestPath);
+    binding = createTestBinding(manifest, selected);
+    game = await createKnownSemanticGameProductionAuthorityFromDeploymentManifest(manifest);
+    let disposeCalls = 0;
+    const g = constructTestKnownUnmountedGameSemanticFacade(
+      binding,
+      game,
+      createTestGameRuntimeMaterializer(async () =>
+        Object.freeze({
+          session: Object.freeze({
+            dispose: () => {
+              disposeCalls += 1;
+              if (disposeCalls === 1) throw new Error("dispose_failed");
+            },
           }),
-        ),
-      );
-      await g.runEnter();
-      await assert.rejects(g.close(), /game_runtime_materialization_close_failed/);
-      // The same facade retains its exact runtime/permit; no new Game may
-      // enter between attempts and the second teardown settles that permit.
-      await assert.rejects(g.runEnter(), /unavailable/);
-      await g.close();
-      assert.equal(disposeCalls, 2);
-    } finally {
-      if (game) await game.close().catch(() => undefined);
-      if (binding) await binding.close().catch(() => undefined);
-      await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    }
-  },
-);
+        }),
+      ),
+    );
+    await g.runEnter();
+    await assert.rejects(g.close(), /game_runtime_materialization_close_failed/);
+    // The same facade retains its exact runtime/permit; no new Game may
+    // enter between attempts and the second teardown settles that permit.
+    await assert.rejects(g.runEnter(), /unavailable/);
+    await g.close();
+    assert.equal(disposeCalls, 2);
+  } finally {
+    if (game) await game.close().catch(() => undefined);
+    if (binding) await binding.close().catch(() => undefined);
+    await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
 
-test(
-  "failed durable enter transition seals the facade and prevents reverse closure",
-  { skip: process.platform !== "win32" ? "requires concrete Windows binding" : false },
-  async () => {
-    const f = await fixture();
-    let binding: GameRuntimeBinding | undefined;
-    let game: Awaited<ReturnType<typeof createKnownSemanticGameProductionAuthorityFromDeploymentManifest>> | undefined;
-    try {
-      const d = await createUnmountedDialogueSemanticFacade(Object.freeze({ manifestPath: f.manifestPath }));
-      await d.initializeInitialChat();
-      await d.close();
-      const manifest = await loadHostDeploymentManifest(f.manifestPath);
-      binding = createTestBinding(manifest, launcher());
-      game = await createKnownSemanticGameProductionAuthorityFromDeploymentManifest(manifest);
-      let bindingClosed = 0,
-        gameClosed = 0;
-      const trappedGame = Object.freeze({
-          ...game,
-          failEnter: async () => {
-            throw new Error("fail_enter_fault");
-          },
-          close: async () => {
-            gameClosed += 1;
-            return game!.close();
-          },
-        }),
-        trappedBinding = Object.freeze({
-          ...binding,
-          close: async () => {
-            bindingClosed += 1;
-            return binding!.close();
-          },
-        });
-      const g = constructTestKnownUnmountedGameSemanticFacade(
-        trappedBinding,
-        trappedGame,
-        createTestGameRuntimeMaterializer(async () => {
-          throw new Error("materialize_fault");
-        }),
-      );
-      await assert.rejects(g.runEnter(), /materialize_fault/);
-      await assert.rejects(g.close(), /recovery_required/);
-      await assert.rejects(g.runEnter(), /unavailable/);
-      assert.equal(bindingClosed, 0);
-      assert.equal(gameClosed, 0);
-    } finally {
-      if (game) await game.close().catch(() => undefined);
-      if (binding) await binding.close().catch(() => undefined);
-      await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    }
-  },
-);
+test("failed durable enter transition seals the facade and prevents reverse closure", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case needs a concrete Windows binding (the named-mutex broker and the real deployment store), which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const f = await fixture();
+  let binding: GameRuntimeBinding | undefined;
+  let game: Awaited<ReturnType<typeof createKnownSemanticGameProductionAuthorityFromDeploymentManifest>> | undefined;
+  try {
+    const d = await createUnmountedDialogueSemanticFacade(Object.freeze({ manifestPath: f.manifestPath }));
+    await d.initializeInitialChat();
+    await d.close();
+    const manifest = await loadHostDeploymentManifest(f.manifestPath);
+    binding = createTestBinding(manifest, launcher());
+    game = await createKnownSemanticGameProductionAuthorityFromDeploymentManifest(manifest);
+    let bindingClosed = 0,
+      gameClosed = 0;
+    const trappedGame = Object.freeze({
+        ...game,
+        failEnter: async () => {
+          throw new Error("fail_enter_fault");
+        },
+        close: async () => {
+          gameClosed += 1;
+          return game!.close();
+        },
+      }),
+      trappedBinding = Object.freeze({
+        ...binding,
+        close: async () => {
+          bindingClosed += 1;
+          return binding!.close();
+        },
+      });
+    const g = constructTestKnownUnmountedGameSemanticFacade(
+      trappedBinding,
+      trappedGame,
+      createTestGameRuntimeMaterializer(async () => {
+        throw new Error("materialize_fault");
+      }),
+    );
+    await assert.rejects(g.runEnter(), /materialize_fault/);
+    await assert.rejects(g.close(), /recovery_required/);
+    await assert.rejects(g.runEnter(), /unavailable/);
+    assert.equal(bindingClosed, 0);
+    assert.equal(gameClosed, 0);
+  } finally {
+    if (game) await game.close().catch(() => undefined);
+    if (binding) await binding.close().catch(() => undefined);
+    await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
 
-test(
-  "facade reverse-closes Game authority before runtime binding",
-  { skip: process.platform !== "win32" ? "requires concrete Windows binding" : false },
-  async () => {
-    const f = await fixture();
-    let binding: GameRuntimeBinding | undefined;
-    let game: Awaited<ReturnType<typeof createKnownSemanticGameProductionAuthorityFromDeploymentManifest>> | undefined;
-    try {
-      const d = await createUnmountedDialogueSemanticFacade(Object.freeze({ manifestPath: f.manifestPath }));
-      await d.initializeInitialChat();
-      await d.close();
-      const manifest = await loadHostDeploymentManifest(f.manifestPath);
-      binding = createTestBinding(manifest, launcher());
-      game = await createKnownSemanticGameProductionAuthorityFromDeploymentManifest(manifest);
-      const events: string[] = [];
-      const orderedGame = Object.freeze({
-          ...game,
-          close: async () => {
-            events.push("game");
-            return game!.close();
-          },
-        }),
-        orderedBinding = Object.freeze({
-          ...binding,
-          close: async () => {
-            events.push("binding");
-            return binding!.close();
-          },
-        });
-      const g = constructTestKnownUnmountedGameSemanticFacade(
-        orderedBinding,
-        orderedGame,
-        createTestGameRuntimeMaterializer(async () =>
-          Object.freeze({ session: Object.freeze({ dispose: () => undefined }) }),
-        ),
-      );
-      await g.runEnter();
-      await g.close();
-      assert.deepEqual(events, ["game", "binding"]);
-    } finally {
-      if (game) await game.close().catch(() => undefined);
-      if (binding) await binding.close().catch(() => undefined);
-      await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    }
-  },
-);
+test("facade reverse-closes Game authority before runtime binding", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case needs a concrete Windows binding (the named-mutex broker and the real deployment store), which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const f = await fixture();
+  let binding: GameRuntimeBinding | undefined;
+  let game: Awaited<ReturnType<typeof createKnownSemanticGameProductionAuthorityFromDeploymentManifest>> | undefined;
+  try {
+    const d = await createUnmountedDialogueSemanticFacade(Object.freeze({ manifestPath: f.manifestPath }));
+    await d.initializeInitialChat();
+    await d.close();
+    const manifest = await loadHostDeploymentManifest(f.manifestPath);
+    binding = createTestBinding(manifest, launcher());
+    game = await createKnownSemanticGameProductionAuthorityFromDeploymentManifest(manifest);
+    const events: string[] = [];
+    const orderedGame = Object.freeze({
+        ...game,
+        close: async () => {
+          events.push("game");
+          return game!.close();
+        },
+      }),
+      orderedBinding = Object.freeze({
+        ...binding,
+        close: async () => {
+          events.push("binding");
+          return binding!.close();
+        },
+      });
+    const g = constructTestKnownUnmountedGameSemanticFacade(
+      orderedBinding,
+      orderedGame,
+      createTestGameRuntimeMaterializer(async () =>
+        Object.freeze({ session: Object.freeze({ dispose: () => undefined }) }),
+      ),
+    );
+    await g.runEnter();
+    await g.close();
+    assert.deepEqual(events, ["game", "binding"]);
+  } finally {
+    if (game) await game.close().catch(() => undefined);
+    if (binding) await binding.close().catch(() => undefined);
+    await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
 
 test("P7 Task 5 characterization: fresh semantic Chat construction cannot reopen an already-provisioned authority root; the rejected re-open creates no new chat/opening/player message", async () => {
   const f = await fixture();

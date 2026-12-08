@@ -283,5 +283,9 @@ test("an entry carrying a key the contract does not declare is refused, not igno
     shopLocation: "SeedShop",
     note: "x",
   };
-  assert.ok(refusedEntry(diagnoseBridgeMessage(seed(extra), scope)));
+  assert.equal(
+    refusedEntry(diagnoseBridgeMessage(seed(extra), scope)),
+    true,
+    "a key the contract does not declare must refuse the entry by name rather than be ignored",
+  );
 });

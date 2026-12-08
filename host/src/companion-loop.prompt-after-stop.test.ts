@@ -78,8 +78,9 @@ test("prompt_after_stop_sealed: every suspension between turn creation and the p
       `prompt_after_stop_population_empty:${LOOP_SOURCE_NAME}: the turn now reaches its prompt without suspending, so the window this gate seals no longer exists - retire the gate deliberately instead of letting it agree with itself`,
     );
   for (const entry of suspensions)
-    assert.ok(
+    assert.equal(
       entry.text.includes(SEALED_RELOAD_AWAIT),
+      true,
       `prompt_after_stop_at:${LOOP_SOURCE_NAME}:${entry.line}: ${entry.text} - the turn suspends here after it exists and before Pi is prompted, so STOP can land in this window and the turn would resume into subscribe and sendUserMessage; race this turn's cancellation instead`,
     );
 });

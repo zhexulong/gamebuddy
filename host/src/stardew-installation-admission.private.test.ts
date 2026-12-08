@@ -92,7 +92,12 @@ test("strict candidates reject before invoking the inspector and expose one reda
 
 test("the production platform guard cannot be weakened by the test inspector", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(process, "platform");
-  assert.ok(descriptor);
+  assert.equal(
+    typeof descriptor?.value,
+    "string",
+    "the platform guard is read from a data property this case can redefine; anything else cannot be weakened deliberately",
+  );
+  if (descriptor === undefined) return;
   try {
     Object.defineProperty(process, "platform", { ...descriptor, value: "linux" });
     const inspector = chainInspector([validChain(), validChain()], []);

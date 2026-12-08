@@ -193,36 +193,38 @@ async function runExitScenario(root: string): Promise<Record<string, unknown>> {
   return JSON.parse(Buffer.concat(output).toString("utf8")) as Record<string, unknown>;
 }
 
-test(
-  "an exit with a turn generating aborts it instead of waiting for a stream nobody reads",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async (t) => {
-    const root = canonicalTestRootSync("semantic-exit-abort-");
+test("an exit with a turn generating aborts it instead of waiting for a stream nobody reads", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-exit-abort-");
+  try {
+    const observed = await runExitScenario(root);
+    t.diagnostic(`the exit ${observed.exitSettle} in ${String(observed.exitElapsedMs)} ms`);
+    // A turn really was generating when the exit began: this is the state the wait was for.
+    assert.equal(observed.generatingStatus, "presentation_committed");
+    // The exit ended the turn instead of waiting for it to finish on its own.
+    assert.equal(
+      observed.exitSettle,
+      "closed",
+      `the exit waited ${String(observed.exitElapsedMs)} ms for a stream whose reader is gone`,
+    );
+    assert.ok(Number(observed.exitElapsedMs) < EXIT_SETTLE_BOUND_MS);
+    // ...and it marked the turn durably rather than leaving the row behind mid-flight.
+    assert.equal(observed.finalStatus, "cancelled");
+    // Everything the interrupted turn had already produced survived: the durable companion
+    // message and the cancelled ledger's own presentation record.
+    assert.equal(observed.finalPresentation, true);
+    assert.equal(observed.keptCompanionText, true);
+    assert.equal(observed.keptPlayerText, true);
+  } finally {
     try {
-      const observed = await runExitScenario(root);
-      t.diagnostic(`the exit ${observed.exitSettle} in ${String(observed.exitElapsedMs)} ms`);
-      // A turn really was generating when the exit began: this is the state the wait was for.
-      assert.equal(observed.generatingStatus, "presentation_committed");
-      // The exit ended the turn instead of waiting for it to finish on its own.
-      assert.equal(
-        observed.exitSettle,
-        "closed",
-        `the exit waited ${String(observed.exitElapsedMs)} ms for a stream whose reader is gone`,
-      );
-      assert.ok(Number(observed.exitElapsedMs) < EXIT_SETTLE_BOUND_MS);
-      // ...and it marked the turn durably rather than leaving the row behind mid-flight.
-      assert.equal(observed.finalStatus, "cancelled");
-      // Everything the interrupted turn had already produced survived: the durable companion
-      // message and the cancelled ledger's own presentation record.
-      assert.equal(observed.finalPresentation, true);
-      assert.equal(observed.keptCompanionText, true);
-      assert.equal(observed.keptPlayerText, true);
-    } finally {
-      try {
-        rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-      } catch {
-        /* Windows SQLite cleanup is best effort */
-      }
+      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch {
+      /* Windows SQLite cleanup is best effort */
     }
-  },
-);
+  }
+});

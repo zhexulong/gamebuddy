@@ -680,43 +680,45 @@ test("path lock reclaims a dead owner's lock without an age gate, and keeps a li
  * itself, with the same five-second-old dead owner, through the same fixed Host entry point and the same identity
  * checks.
  */
-test(
-  "the real helper reclaims a five-second-old dead owner's lock",
-  { skip: process.platform !== "win32" },
-  async (t) => {
-    const helperPath = fileURLToPath(
-      new URL(
-        "../native/windows-stale-lock-reclaimer/.dist/win-x64/GameBuddy.WindowsStaleLockReclaimer.exe",
-        import.meta.url,
-      ),
+test("the real helper reclaims a five-second-old dead owner's lock", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: this case drives the emitted Windows x64 reclaimer helper itself rather than the simulated one, and that pair is compiled only on Windows; CI's windows-latest `pnpm test` job is where it runs.",
     );
-    const published = await lstat(helperPath).catch(() => undefined);
-    if (published === undefined || !published.isFile() || published.isSymbolicLink()) {
-      t.skip("BLOCKED: the emitted helper pair is unavailable; the real binary's rule cannot be claimed");
-      return;
-    }
-    bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
-    const directory = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-path-lock-real-helper-"));
-    const lockPath = pathLockPath(join(directory, "artifact.json"));
-    const owner = (pid: number) =>
-      JSON.stringify({ token: "00000000-0000-4000-8000-000000000000", pid, createdAtMs: Date.now() - 5_000 });
-    try {
-      const deadOwner = owner(999_999_999);
-      await writeFile(lockPath, deadOwner, "utf8");
-      // Both age numbers say this residue is young; the record's named owner is what settles it, and the helper's own
-      // native liveness check must agree with the Host's before it deletes anything.
-      assert.ok(
-        Date.now() - JSON.parse(deadOwner).createdAtMs < STALE_LOCK_MS,
-        "the fixture is younger than the age bound",
-      );
-      assert.deepEqual(await reclaimStaleLock(lockPath), { outcome: "reclaimed", reason: "valid_owner_dead" });
-      await assert.rejects(lstat(lockPath), { code: "ENOENT" });
-    } finally {
-      bindSimulated();
-      await rm(directory, { recursive: true, force: true });
-    }
-  },
-);
+    return;
+  }
+  const helperPath = fileURLToPath(
+    new URL(
+      "../native/windows-stale-lock-reclaimer/.dist/win-x64/GameBuddy.WindowsStaleLockReclaimer.exe",
+      import.meta.url,
+    ),
+  );
+  const published = await lstat(helperPath).catch(() => undefined);
+  if (published === undefined || !published.isFile() || published.isSymbolicLink()) {
+    t.skip("BLOCKED: the emitted helper pair is unavailable; the real binary's rule cannot be claimed");
+    return;
+  }
+  bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
+  const directory = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-path-lock-real-helper-"));
+  const lockPath = pathLockPath(join(directory, "artifact.json"));
+  const owner = (pid: number) =>
+    JSON.stringify({ token: "00000000-0000-4000-8000-000000000000", pid, createdAtMs: Date.now() - 5_000 });
+  try {
+    const deadOwner = owner(999_999_999);
+    await writeFile(lockPath, deadOwner, "utf8");
+    // Both age numbers say this residue is young; the record's named owner is what settles it, and the helper's own
+    // native liveness check must agree with the Host's before it deletes anything.
+    assert.ok(
+      Date.now() - JSON.parse(deadOwner).createdAtMs < STALE_LOCK_MS,
+      "the fixture is younger than the age bound",
+    );
+    assert.deepEqual(await reclaimStaleLock(lockPath), { outcome: "reclaimed", reason: "valid_owner_dead" });
+    await assert.rejects(lstat(lockPath), { code: "ENOENT" });
+  } finally {
+    bindSimulated();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("path lock refuses to reclaim an active writer and never deletes a reparse lock entry", async (t) => {
   bindSimulated();

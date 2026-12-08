@@ -444,11 +444,12 @@ test("the gate is red on a row that loses a field the wire declares", async () =
 
 test("the gate is red on an occupant word the Mod's vocabulary does not have", async () => {
   const verdict = await capabilityVerdict({ kind: "objectish" });
-  assert.ok(verdict.lost > 0, "an invented occupant word must be red: a filter written on it matches nothing");
-  assert.ok(
+  assert.equal(verdict.lost > 0, true, "an invented occupant word must be red: a filter written on it matches nothing");
+  assert.equal(
     verdict.findings.some((finding) =>
       finding.startsWith("tool_capability_lost_in_a_merge:occupant_kind_word:stardew_observe:occupantKind"),
     ),
+    true,
     verdict.report,
   );
 });

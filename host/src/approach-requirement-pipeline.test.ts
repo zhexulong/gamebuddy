@@ -41,8 +41,6 @@ const helloTest =
  * evidence of nothing.
  */
 const gamePath = process.env.GAMEBUDDY_STARDEW_GAME_PATH;
-const gameRequired =
-  gamePath === undefined || gamePath.length === 0 ? "GAMEBUDDY_STARDEW_GAME_PATH is not configured" : false;
 
 function runHelloSerializer(outputPath: string): Promise<void> {
   const repoRoot = /[\\/]host$/i.test(process.cwd()) ? resolve(process.cwd(), "..") : resolve(process.cwd());
@@ -91,9 +89,14 @@ test(
   "the Mod's own hello_ack carries the approach declaration into plan_shape, and its absence stays an explicit answer",
   {
     timeout: 330_000,
-    skip: gameRequired,
   },
-  async () => {
+  async (t) => {
+    if (gamePath === undefined || gamePath.length === 0) {
+      t.skip(
+        "GAMEBUDDY_STARDEW_GAME_PATH is not configured: the Mod's own integration project refuses to build without a licensed game folder, and a fake game path is evidence of nothing.",
+      );
+      return;
+    }
     const root = await mkdtemp(join(tmpdir(), "gamebuddy-approach-pipeline-"));
     const outputPath = join(root, "hello_ack.json");
     let testError: unknown;

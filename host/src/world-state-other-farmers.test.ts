@@ -107,9 +107,10 @@ test("empty hands are told apart from a hand that was not measured", () => {
     otherFarmers: [{ ...BESIDE_HER, heldQualifiedItemId: "none", heldDisplayName: "none", doing: "idle" }],
     otherFarmersOmitted: 0,
   } as unknown as Snapshot);
-  assert.ok(empty.includes("空手"), `a measured "no item in hand" prints as a fact: ${empty}`);
-  assert.ok(
+  assert.equal(empty.includes("空手"), true, `a measured "no item in hand" prints as a fact: ${empty}`);
+  assert.equal(
     empty.includes(`在做 ${FARMER_DOING_WORDS.idle}`),
+    true,
     `and a body all four predicates answered no about: ${empty}`,
   );
 
@@ -119,8 +120,9 @@ test("empty hands are told apart from a hand that was not measured", () => {
     otherFarmers: [{ ...BESIDE_HER, doing: "not_measured" }],
     otherFarmersOmitted: 0,
   } as unknown as Snapshot);
-  assert.ok(
+  assert.equal(
     unmeasured.includes(`在做 ${FARMER_DOING_WORDS.not_measured}`),
+    true,
     `a fact the engine could not answer says so: ${unmeasured}`,
   );
 });

@@ -169,19 +169,27 @@ test("an unusable player choice is a named refusal instead of a silent fallback"
   assert.deepEqual(notAGame, { kind: "not_found", diagnostics: ["chosen-root-not-a-stardew-install"] });
 });
 
-test(
-  "the discovery entry reports an unusable player choice without touching any other source",
-  { skip: process.platform === "win32" },
-  async () => {
-    const resolution = await discoverStardewGameInstallation({ chosenInstallRoot: "relative\\Stardew Valley" });
-    assert.equal(resolution.kind, "not_found");
-    if (resolution.kind !== "not_found") return;
-    assert.equal(resolution.diagnostics.includes("chosen-root-invalid"), true);
-    assert.equal(resolution.diagnostics.includes("steam-unavailable"), true);
-  },
-);
+test("the discovery entry reports an unusable player choice without touching any other source", async (t) => {
+  if (process.platform === "win32") {
+    t.skip(
+      "not measured in CI: this case asserts the source diagnostics a POSIX host produces - the Steam source cannot run at all there, so it reports steam-unavailable - which a Windows host replaces with its registry diagnostics, and every job in ci.yml runs windows-latest.",
+    );
+    return;
+  }
+  const resolution = await discoverStardewGameInstallation({ chosenInstallRoot: "relative\\Stardew Valley" });
+  assert.equal(resolution.kind, "not_found");
+  if (resolution.kind !== "not_found") return;
+  assert.equal(resolution.diagnostics.includes("chosen-root-invalid"), true);
+  assert.equal(resolution.diagnostics.includes("steam-unavailable"), true);
+});
 
-test("the discovery entry resolves a real Windows installation", { skip: process.platform !== "win32" }, async () => {
+test("the discovery entry resolves a real Windows installation", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the probe and the resolver build every path with path.win32, so a POSIX temporary root never holds the executables they look for; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
   const root = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-stardew-discovery-"));
   try {
     await mkdir(join(root, "Mods"));
@@ -198,7 +206,13 @@ test("the discovery entry resolves a real Windows installation", { skip: process
   }
 });
 
-test("probing a missing installation reports no executables", { skip: process.platform !== "win32" }, async () => {
+test("probing a missing installation reports no executables", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the probe and the resolver build every path with path.win32, so a POSIX temporary root never holds the executables they look for; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
   // The parent directory exists, so the probe CAN answer: this is a real "not here",
   // not a failure to look. Both facts are now separate fields for exactly this reason.
   assert.deepEqual(await probeStardewGameRoot("C:\\Definitely Not Installed\\Stardew Valley"), {
@@ -215,24 +229,26 @@ test("probing a missing installation reports no executables", { skip: process.pl
  * probe must report the absence, and the refusal must name it in a bounded code,
  * so the launch can stop there and the player can read what to install.
  */
-test(
-  "a game directory without the mod loader is detected and refused by name",
-  { skip: process.platform !== "win32" },
-  async () => {
-    assert.equal(STARDEW_MOD_LOADER_MISSING, "stardew_mod_loader_missing");
-    const root = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-stardew-no-loader-"));
-    try {
-      await writeFile(join(root, STARDEW_GAME_EXECUTABLE_FILE), "game");
-      assert.deepEqual(await probeStardewGameRoot(root), { readable: true, gameExecutable: true, smapi: false });
-      await assert.rejects(requireStardewModLoaderInstalled(root), { message: STARDEW_MOD_LOADER_MISSING });
+test("a game directory without the mod loader is detected and refused by name", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the probe and the resolver build every path with path.win32, so a POSIX temporary root never holds the executables they look for; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  assert.equal(STARDEW_MOD_LOADER_MISSING, "stardew_mod_loader_missing");
+  const root = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-stardew-no-loader-"));
+  try {
+    await writeFile(join(root, STARDEW_GAME_EXECUTABLE_FILE), "game");
+    assert.deepEqual(await probeStardewGameRoot(root), { readable: true, gameExecutable: true, smapi: false });
+    await assert.rejects(requireStardewModLoaderInstalled(root), { message: STARDEW_MOD_LOADER_MISSING });
 
-      await writeFile(join(root, STARDEW_SMAPI_EXECUTABLE_FILE), "smapi");
-      await requireStardewModLoaderInstalled(root);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+    await writeFile(join(root, STARDEW_SMAPI_EXECUTABLE_FILE), "smapi");
+    await requireStardewModLoaderInstalled(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 /**
  * The named refusal may not swallow another installation's fault: an empty or
@@ -240,44 +256,48 @@ test(
  * as a missing mod loader would send the player to install SMAPI over a game that
  * is not there. The requirement therefore stands down when no game is present.
  */
-test(
-  "a directory that holds no game is not refused as a missing mod loader",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const root = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-not-stardew-"));
-    try {
-      await requireStardewModLoaderInstalled(root);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+test("a directory that holds no game is not refused as a missing mod loader", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the probe and the resolver build every path with path.win32, so a POSIX temporary root never holds the executables they look for; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const root = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-not-stardew-"));
+  try {
+    await requireStardewModLoaderInstalled(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 /**
  * The falsifier for "this folder is not Stardew". The comment above says the mod-loader
  * requirement stands down when no game is present - which left the wrong folder with no
  * name at all, so the panel reported it as a search that could not run. The refusal is its
  * own bounded code, and it may only claim what the read actually found: absence.
  */
-test(
-  "a directory holding no game is refused by its own bounded name",
-  { skip: process.platform !== "win32" },
-  async () => {
-    assert.equal(STARDEW_NOT_A_STARDEW_INSTALL, "stardew_not_a_stardew_install");
-    const root = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-wrong-folder-"));
-    try {
-      await assert.rejects(requireStardewGameInstalled(root), { message: STARDEW_NOT_A_STARDEW_INSTALL });
-      // A folder that does not exist is the same fact: there is no game there.
-      await assert.rejects(requireStardewGameInstalled(join(root, "missing")), {
-        message: STARDEW_NOT_A_STARDEW_INSTALL,
-      });
-      // The game is there (with or without SMAPI): this refusal stands down.
-      await writeFile(join(root, STARDEW_GAME_EXECUTABLE_FILE), "game");
-      await requireStardewGameInstalled(root);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+test("a directory holding no game is refused by its own bounded name", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the probe and the resolver build every path with path.win32, so a POSIX temporary root never holds the executables they look for; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  assert.equal(STARDEW_NOT_A_STARDEW_INSTALL, "stardew_not_a_stardew_install");
+  const root = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-wrong-folder-"));
+  try {
+    await assert.rejects(requireStardewGameInstalled(root), { message: STARDEW_NOT_A_STARDEW_INSTALL });
+    // A folder that does not exist is the same fact: there is no game there.
+    await assert.rejects(requireStardewGameInstalled(join(root, "missing")), {
+      message: STARDEW_NOT_A_STARDEW_INSTALL,
+    });
+    // The game is there (with or without SMAPI): this refusal stands down.
+    await writeFile(join(root, STARDEW_GAME_EXECUTABLE_FILE), "game");
+    await requireStardewGameInstalled(root);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 /**
  * The other half of the same boundary: absence is a read that COMPLETED. A path this

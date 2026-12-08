@@ -131,6 +131,6 @@ test("the Chat policy carries no length budget, because one row is one message",
 
 test("a paced Chat turn still emits its sound, so removing the budget did not remove the pacing", async () => {
   const { pieces } = await deliver(CHAT_PACED_DELIVERY, LONG_REPLY);
-  assert.ok(pieces.length > 0, "a paced turn says something before it finishes");
-  assert.ok(pieces[0]!.length <= 4, `the first piece is a sound: ${JSON.stringify(pieces[0])}`);
+  assert.notEqual(pieces.length, 0, "a paced turn says something before it finishes");
+  assert.equal(pieces[0]!.length <= 4, true, `the first piece is a sound: ${JSON.stringify(pieces[0])}`);
 });

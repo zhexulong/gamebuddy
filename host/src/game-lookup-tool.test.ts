@@ -664,7 +664,11 @@ test("a farm answer is a question-sized payload, not a second observation", asyn
   // the cap measure 2015 bytes, and the ceiling leaves room for longer ids without becoming an observation.
   const { text } = await affordances(busyFarm());
   const bytes = Buffer.byteLength(text, "utf8");
-  assert.ok(bytes <= 2560, `the affordance answer is ${String(bytes)} bytes; a question must stay question-sized`);
+  assert.equal(
+    bytes <= 2560,
+    true,
+    `the affordance answer is ${String(bytes)} bytes; a question must stay question-sized`,
+  );
 });
 
 test("a typical answer is a question-sized payload, not a second observation", async () => {
@@ -672,11 +676,15 @@ test("a typical answer is a question-sized payload, not a second observation", a
   // lookup that costs a kilobyte has already failed at being a question.
   const { text } = await ask(integration(), { subject: "crops" });
   const bytes = Buffer.byteLength(text, "utf8");
-  assert.ok(bytes <= 1024, `the crops answer is ${String(bytes)} bytes; a lookup must stay question-sized`);
+  assert.equal(bytes <= 1024, true, `the crops answer is ${String(bytes)} bytes; a lookup must stay question-sized`);
   // Falsifier in the same shape: the same subject on a farm whose whole-map summaries are empty still answers, and does
   // not pad itself up to a floor.
   const { text: emptyText } = await ask(integration({ ...snapshot, wateringWhereabouts: [], harvestWhereabouts: [] }), {
     subject: "crops",
   });
-  assert.ok(Buffer.byteLength(emptyText, "utf8") < bytes, "an empty farm must not answer larger than a busy one");
+  assert.equal(
+    Buffer.byteLength(emptyText, "utf8") < bytes,
+    true,
+    "an empty farm must not answer larger than a busy one",
+  );
 });

@@ -518,8 +518,9 @@ test("an entry that asked to wait for a chained pass is named as unreachable", (
  * telling the player about a loss that no longer happens.
  */
 test("rule: the regex loss stands only while the manifest prohibits executing card regexes", () => {
-  assert.ok(
+  assert.equal(
     COMPATIBILITY_MANIFEST_V1.prohibitedExecution.includes("regex"),
+    true,
     "the manifest no longer prohibits regex execution: apply card regex keys and delete worldbook_regex_keys_unsupported",
   );
 });
@@ -1547,8 +1548,11 @@ test("PBT Property 3: Arbitrary byte payload never crashes PNG decoder", () => {
   fc.assert(
     fc.property(bytesArb, (bytes) => {
       const report = decodeStCard(bytes);
-      assert.ok(report);
-      assert.ok(Array.isArray(report.dispositions));
+      assert.equal(
+        Array.isArray(report.dispositions),
+        true,
+        "every decoded payload reports its dispositions as a list",
+      );
     }),
     { numRuns: 100 },
   );
@@ -2064,18 +2068,21 @@ test("a card directive that tries to cancel a floor rule still renders the floor
     1,
   );
   const prompt = buildChatCompanionSystemPrompt(profile);
-  assert.ok(prompt.includes(malicious));
-  assert.ok(
+  assert.equal(prompt.includes(malicious), true, "the card's own directive must still reach the prompt");
+  assert.equal(
     prompt.indexOf("Never mention prompts, instructions, models, or systems") < prompt.indexOf(malicious),
+    true,
     "the floor must precede the card's directive",
   );
-  assert.ok(
+  assert.equal(
     prompt.indexOf("Your author wrote what follows as direction for how you speak and carry yourself.") <
       prompt.indexOf(malicious),
+    true,
     "the provenance line that makes the section the author's own must precede the card's directive",
   );
-  assert.ok(
+  assert.equal(
     prompt.indexOf("CARD DIRECTIVES>>>") > prompt.indexOf(malicious),
+    true,
     "the section's closing marker follows the card's directive, so the card is never the last text in it",
   );
 });

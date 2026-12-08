@@ -786,8 +786,9 @@ test("prose_cost_per_batch: what one delivery costs, against the envelope it rep
   process.stdout.write(
     `prose_cost_per_batch ${String(prose.length)} chars against the same batch as JSON ${String(envelope.length)} chars\n`,
   );
-  assert.ok(
+  assert.equal(
     prose.length < envelope.length,
+    true,
     `the prose delivery is ${String(prose.length)} chars and the envelope it replaces is ${String(envelope.length)}`,
   );
 });

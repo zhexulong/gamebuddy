@@ -187,22 +187,24 @@ test("a symlinked avatar or a linked companion root cannot name a file outside i
   }
 });
 
-test(
-  "a directory junction cannot replace the companion root the avatar is read from",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const root = await canonicalTestRoot("tavern-avatar-junction-");
-    const outside = await canonicalTestRoot("tavern-avatar-junction-outside-");
-    try {
-      const service = serviceFor(root, { [handle]: identity.companionId });
-      const path = companionAvatarPath(root, identity.playerId, identity);
-      await writeFile(join(outside, COMPANION_AVATAR_FILE_NAME), pngPictureFile());
-      await mkdir(dirname(dirname(path)), { recursive: true });
-      await symlink(outside, dirname(path), "junction");
-      await assert.rejects(service.read(handle), /companion_avatar_unreadable/);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-      await rm(outside, { recursive: true, force: true });
-    }
-  },
-);
+test("a directory junction cannot replace the companion root the avatar is read from", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      'not measured on a POSIX host: the case creates a real Windows directory junction (fs.symlink with "junction") in place of the companion root, which only an NTFS volume does; CI\'s windows-latest `pnpm test` job is where it runs.',
+    );
+    return;
+  }
+  const root = await canonicalTestRoot("tavern-avatar-junction-");
+  const outside = await canonicalTestRoot("tavern-avatar-junction-outside-");
+  try {
+    const service = serviceFor(root, { [handle]: identity.companionId });
+    const path = companionAvatarPath(root, identity.playerId, identity);
+    await writeFile(join(outside, COMPANION_AVATAR_FILE_NAME), pngPictureFile());
+    await mkdir(dirname(dirname(path)), { recursive: true });
+    await symlink(outside, dirname(path), "junction");
+    await assert.rejects(service.read(handle), /companion_avatar_unreadable/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});

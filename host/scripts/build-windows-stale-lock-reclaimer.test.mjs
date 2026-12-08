@@ -71,7 +71,11 @@ async function makeStale(path) {
   await utimes(path, staleAgo(), staleAgo());
 }
 
-test("Windows stale-lock reclaimer executes the strict root/segments protocol without path disclosure", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows stale-lock reclaimer executes the strict root/segments protocol without path disclosure", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; native protocol closure cannot be claimed"); return; }
 
@@ -158,7 +162,11 @@ test("Windows stale-lock reclaimer executes the strict root/segments protocol wi
   }
 });
 
-test("Windows stale-lock reclaimer never deletes a post-open pathname replacement", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows stale-lock reclaimer never deletes a post-open pathname replacement", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; replacement closure cannot be claimed"); return; }
 
@@ -231,7 +239,11 @@ test("Windows stale-lock reclaimer never deletes a post-open pathname replacemen
   }
 });
 
-test("Windows stale-lock reclaimer never follows a replaced ancestor path and preserves the replacement", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows stale-lock reclaimer never follows a replaced ancestor path and preserves the replacement", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; ancestor-replacement closure cannot be claimed"); return; }
 
@@ -288,7 +300,11 @@ test("Windows stale-lock reclaimer never follows a replaced ancestor path and pr
   }
 });
 
-test("Windows stale-lock reclaimer classifies an actual junction leaf as kept-not-regular", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows stale-lock reclaimer classifies an actual junction leaf as kept-not-regular", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; junction closure cannot be claimed"); return; }
 
@@ -310,7 +326,11 @@ test("Windows stale-lock reclaimer classifies an actual junction leaf as kept-no
   }
 });
 
-test("Windows stale-lock reclaimer never follows an ancestor junction and preserves the external victim", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows stale-lock reclaimer never follows an ancestor junction and preserves the external victim", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; ancestor-junction closure cannot be claimed"); return; }
 
@@ -348,7 +368,11 @@ test("Windows stale-lock reclaimer never follows an ancestor junction and preser
   }
 });
 
-test("Windows stale-lock reclaimer revalidates the retained-owner PID natively and keeps a live owner", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows stale-lock reclaimer revalidates the retained-owner PID natively and keeps a live owner", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; live-PID closure cannot be claimed"); return; }
 
@@ -429,7 +453,11 @@ async function withPairMovedAside(aside, work) {
  * root. `mkdir(outputRoot)` is precisely what `dotnet publish`'s exclusive reservation leaves behind, and the old
  * restore read it as "already restored", then deleted the aside that held the only remaining pair.
  */
-test("a failed publish can never leave the shared output root absent or empty", { skip: process.platform !== "win32" }, async () => {
+test("a failed publish can never leave the shared output root absent or empty", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   const aside = resolve(outputRootParent, ".build-test-failed-publish-aside");
   await mkdir(outputRootParent, { recursive: true });
   // The machine's own pair, not a fixture: this test moves a shared prerequisite and must start from a real one.
@@ -453,7 +481,11 @@ test("a failed publish can never leave the shared output root absent or empty", 
   }
 });
 
-test("production builder rejects an output-root junction before publish and preserves the external sentinel", { skip: process.platform !== "win32" }, async (t) => {
+test("production builder rejects an output-root junction before publish and preserves the external sentinel", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   const target = resolve(outputRootParent, ".build-test-junction-target");
   try {
     await withPairMovedAside(resolve(outputRootParent, ".build-test-junction-aside"), async () => {
@@ -489,7 +521,11 @@ test("production builder rejects an output-root junction before publish and pres
   }
 });
 
-test("production builder fails closed on an incomplete published pair without mutating it", { skip: process.platform !== "win32" }, async () => {
+test("production builder fails closed on an incomplete published pair without mutating it", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   await withPairMovedAside(resolve(outputRootParent, ".build-test-incomplete-aside"), async () => {
     await mkdir(outputRoot, { recursive: true });
     const staleHelper = resolve(outputRoot, helperFileName);
@@ -508,7 +544,11 @@ test("production builder fails closed on an incomplete published pair without mu
   });
 });
 
-test("production builder rejects a pre-existing empty output root without publishing into it", { skip: process.platform !== "win32" }, async () => {
+test("production builder rejects a pre-existing empty output root without publishing into it", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   await withPairMovedAside(resolve(outputRootParent, ".build-test-empty-aside"), async () => {
     // A fresh publication reserves a previously absent output using exclusive
     // creation; a pre-existing object of any kind (even an empty directory)
@@ -520,7 +560,11 @@ test("production builder rejects a pre-existing empty output root without publis
   });
 });
 
-test("production builder rejects a replaced manifest and never overwrites existing output objects", { skip: process.platform !== "win32" }, async () => {
+test("production builder rejects a replaced manifest and never overwrites existing output objects", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   await withPairMovedAside(resolve(outputRootParent, ".build-test-replaced-manifest-aside"), async () => {
     await mkdir(outputRoot);
     const helperPath = resolve(outputRoot, helperFileName);
@@ -543,7 +587,11 @@ test("production builder rejects a replaced manifest and never overwrites existi
   });
 });
 
-test("production builder uses the globally locked SDK, reuses a verified pair, and repeated publish is hash reproducible", { skip: process.platform !== "win32" }, async (t) => {
+test("production builder uses the globally locked SDK, reuses a verified pair, and repeated publish is hash reproducible", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   // The production API intentionally accepts neither a dotnet path nor spawn injection.
   // An SDK drift is a blocked reproducibility result, not permission to publish with a different SDK.
   const initialAside = resolve(outputRootParent, ".build-test-repro-initial-aside");

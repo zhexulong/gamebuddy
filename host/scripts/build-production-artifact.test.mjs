@@ -20,7 +20,7 @@ const approvedRuntimeAvailable = (() => {
     throw error;
   }
 })();
-const browserCompositionSkip = !approvedRuntimeAvailable && "approved-runtime-acquisition-unavailable";
+const browserCompositionSkip = !approvedRuntimeAvailable;
 
 async function files(root, prefix = "") {
   const entries = await readdir(join(root, prefix), { withFileTypes: true });
@@ -113,7 +113,11 @@ test("Windows browser timeout awaits exact taskkill success and rejects taskkill
   }
 });
 
-test("non-Windows builder fails closed before browser composition or publication while approved runtime acquisition is unavailable", { skip: process.platform === "win32" }, async () => {
+test("non-Windows builder fails closed before browser composition or publication while approved runtime acquisition is unavailable", async (t) => {
+  if (process.platform === "win32") {
+    t.skip("not measured in CI: this case pins the builder's non-Windows branch, and every job in ci.yml runs windows-latest, so only a Linux or macOS developer machine measures it.");
+    return;
+  }
   const fixture = await outputFixture();
   let browserBuildRequested = false;
   let compositionVerified = false;
@@ -134,7 +138,11 @@ test("non-Windows builder fails closed before browser composition or publication
   }
 });
 
-test("builder composes one verified private browser subtree into the published Host generation", { skip: browserCompositionSkip }, async () => {
+test("builder composes one verified private browser subtree into the published Host generation", async (t) => {
+  if (browserCompositionSkip) {
+    t.skip("the approved bundled runtime is absent from this checkout (verified_bundled_runtime_input_required), so no generation can be composed: only the protected release build supplies that runtime.");
+    return;
+  }
   const fixture = await outputFixture();
   let observed;
   let requestedBrowserStagingRoot;
@@ -197,7 +205,11 @@ async function assertRejectedBrowserComposition(mutate, expectedError) {
   }
 }
 
-test("browser composition rejects wrong manifest identity", { skip: browserCompositionSkip }, async () => {
+test("browser composition rejects wrong manifest identity", async (t) => {
+  if (browserCompositionSkip) {
+    t.skip("the approved bundled runtime is absent from this checkout (verified_bundled_runtime_input_required), so no generation can be composed: only the protected release build supplies that runtime.");
+    return;
+  }
   await assertRejectedBrowserComposition(async (browserStagingRoot) => {
     const path = join(browserStagingRoot, "tavern-browser-artifact-manifest.json");
     const manifest = JSON.parse(await readFile(path, "utf8"));
@@ -206,20 +218,32 @@ test("browser composition rejects wrong manifest identity", { skip: browserCompo
   }, /invalid identity|invalid_declared_browser_artifact/);
 });
 
-test("browser composition rejects stale manifest hashes", { skip: browserCompositionSkip }, async () => {
+test("browser composition rejects stale manifest hashes", async (t) => {
+  if (browserCompositionSkip) {
+    t.skip("the approved bundled runtime is absent from this checkout (verified_bundled_runtime_input_required), so no generation can be composed: only the protected release build supplies that runtime.");
+    return;
+  }
   await assertRejectedBrowserComposition(async (browserStagingRoot) => {
     const manifest = JSON.parse(await readFile(join(browserStagingRoot, "tavern-browser-artifact-manifest.json"), "utf8"));
     await writeFile(join(browserStagingRoot, manifest.assets[0].path), "stale", "utf8");
   }, /does not match its manifest/);
 });
 
-test("browser composition rejects extra browser files", { skip: browserCompositionSkip }, async () => {
+test("browser composition rejects extra browser files", async (t) => {
+  if (browserCompositionSkip) {
+    t.skip("the approved bundled runtime is absent from this checkout (verified_bundled_runtime_input_required), so no generation can be composed: only the protected release build supplies that runtime.");
+    return;
+  }
   await assertRejectedBrowserComposition(async (browserStagingRoot) =>
     await writeFile(join(browserStagingRoot, "assets", "extra-abcdef12.js.map"), "{}", "utf8"),
   /source maps|unexpected file|invalid_tavern_static_artifact/);
 });
 
-test("browser composition rejects reparse/link staging entries", { skip: browserCompositionSkip }, async (t) => {
+test("browser composition rejects reparse/link staging entries", async (t) => {
+  if (browserCompositionSkip) {
+    t.skip("the approved bundled runtime is absent from this checkout (verified_bundled_runtime_input_required), so no generation can be composed: only the protected release build supplies that runtime.");
+    return;
+  }
   const probe = await mkdtemp(join(tmpdir(), "gamebuddy-link-probe-"));
   try {
     const target = join(probe, "target");
@@ -244,7 +268,11 @@ test("browser composition rejects reparse/link staging entries", { skip: browser
   }, /symlink|reparse|non-regular/);
 });
 
-test("browser composition failure leaves the existing published generation untouched", { skip: browserCompositionSkip }, async () => {
+test("browser composition failure leaves the existing published generation untouched", async (t) => {
+  if (browserCompositionSkip) {
+    t.skip("the approved bundled runtime is absent from this checkout (verified_bundled_runtime_input_required), so no generation can be composed: only the protected release build supplies that runtime.");
+    return;
+  }
   const fixture = await outputFixture();
   try {
     await buildProductionArtifact({ outputRoot: fixture.root });
@@ -286,7 +314,11 @@ test("Windows helper pair verifier fails closed for missing or invalid helper/ma
   }
 });
 
-test("Windows composition fails closed before any publication while approved runtime acquisition is unavailable", { skip: process.platform !== "win32" }, async () => {
+test("Windows composition fails closed before any publication while approved runtime acquisition is unavailable", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: this case pins the Windows branch of the builder's refusal before publication, whose non-Windows twin is the case skipped on Windows beside it; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   const fixture = await outputFixture();
   try {
     await assert.rejects(
@@ -299,7 +331,11 @@ test("Windows composition fails closed before any publication while approved run
   }
 });
 
-test("non-Windows browser composition failure cannot create a current pointer while runtime acquisition is unavailable", { skip: process.platform === "win32" }, async () => {
+test("non-Windows browser composition failure cannot create a current pointer while runtime acquisition is unavailable", async (t) => {
+  if (process.platform === "win32") {
+    t.skip("not measured in CI: this case pins the builder's non-Windows branch, and every job in ci.yml runs windows-latest, so only a Linux or macOS developer machine measures it.");
+    return;
+  }
   const fixture = await outputFixture();
   let browserHookCalled = false;
   try {

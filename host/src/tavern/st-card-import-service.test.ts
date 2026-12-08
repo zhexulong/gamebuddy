@@ -304,8 +304,12 @@ test("a staged card always offers at least its own name for review", async () =>
     const eligible = staged.candidate.artifact.fields
       .filter((entry) => entry.eligibility === "profile_eligible_after_explicit_review")
       .map((entry) => entry.field);
-    assert.ok(eligible.length > 0, `a staged card must offer a reviewable field; got ${JSON.stringify(eligible)}`);
-    assert.ok(eligible.includes("name"), `the card's own name is always reviewable; got ${JSON.stringify(eligible)}`);
+    assert.notEqual(eligible.length, 0, `a staged card must offer a reviewable field; got ${JSON.stringify(eligible)}`);
+    assert.equal(
+      eligible.includes("name"),
+      true,
+      `the card's own name is always reviewable; got ${JSON.stringify(eligible)}`,
+    );
     // …and the review the browser would record is accepted by the Host, which is
     // the half that fails today if the list above were ever empty.
     await service.recordReview("import_min", { reviewedFields: eligible, approvedAtMs: 1 });

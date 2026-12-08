@@ -110,8 +110,9 @@ test("the plan builder still names every plannable action the Mod publishes", ()
 test("the vocabulary population is the Mod's surface, so this gate covers actions nobody has written yet", () => {
   // If this ever becomes a hand-maintained subset, the assertion above starts passing over a smaller
   // population and its silence stops meaning "every action is reachable".
-  assert.ok(
+  assert.equal(
     ACTIONS.length >= 50,
+    true,
     `only ${ACTIONS.length} plannable actions were derived from the Mod's surface; a collapse this large means the ` +
       "descriptor gates stopped admitting the catalog, not that the game got smaller",
   );

@@ -131,8 +131,9 @@ test("the Game surface keeps exactly one frame per protected tool and switches t
 
 test("every protected count is a non-negative whole number upstream's schema accepts", () => {
   for (const [name, count] of Object.entries(GAMEBUDDY_PROTECTED_TOOLS))
-    assert.ok(
+    assert.equal(
       Number.isSafeInteger(count) && count >= 0,
+      true,
       `${name} must be a whole number of results to keep, read ${String(count)}`,
     );
 });

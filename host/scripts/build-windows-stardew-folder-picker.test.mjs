@@ -11,12 +11,20 @@ test("folder-picker manifest is strict and canonical", () => {
   assert.equal(manifestFileName, "windows-stardew-folder-picker.manifest.json");
 });
 
-test("folder-picker build uses locked SDK and yields canonical fixed pair", { skip: process.platform !== "win32" }, async (t) => {
+test("folder-picker build uses locked SDK and yields canonical fixed pair", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { const pair = await buildWindowsStardewFolderPicker(); assert.equal(pair.sha256.length, 64); }
   catch (error) { if (error instanceof Error && /dotnet_(?:missing|sdk_drift)/.test(error.message)) { t.skip(`BLOCKED: ${error.message}`); return; } throw error; }
 });
 
-test("native helper emits no stderr when its interactive process is terminated", { skip: process.platform !== "win32" }, async (t) => {
+test("native helper emits no stderr when its interactive process is terminated", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   const helper = `${outputRoot}\\${helperFileName}`; try { await access(helper); } catch { t.skip("BLOCKED: helper not built"); return; }
   // Protocol is output-only: helper accepts no stdin/request/config fallback.
   const child = spawn(helper, [], { shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });

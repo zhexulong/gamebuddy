@@ -261,7 +261,7 @@ test("the draw depends on the entry identity, not on the number of calls", () =>
     const outcome = evaluatePresetText("{{random::a::b::c}}", { ...context, itemId: `entry-${index}` });
     picks.add(outcome.text);
   }
-  assert.ok(picks.size >= 2, `10 entries produced ${picks.size} distinct picks: ${[...picks].join(", ")}`);
+  assert.equal(picks.size >= 2, true, `10 entries produced ${picks.size} distinct picks: ${[...picks].join(", ")}`);
 });
 
 test("the chosen option is one of the candidates", () => {

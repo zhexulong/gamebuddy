@@ -61,14 +61,13 @@ const DIGEST_CALL = /\bcreate(?:Hmac|Hash|Cipheriv|Sign)\(/u;
 const DECLARED_LIFETIMES: Readonly<
   Record<string, Readonly<{ names: readonly string[]; names_: string; staleRefusal: string }>>
 > = Object.freeze({
-  "src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts":
-    Object.freeze({
-      names: Object.freeze(["chatHandle"]),
-      names_:
-        "a mounted Chat lease - `MountedChatBrowserProjection` is declared `per-mounted-lease reference; never a durable Chat identifier`, so the handle must not outlive the mount it names",
-      staleRefusal:
-        "a handle from a previous mount resolves against no current lease (`isCurrentMountedChatRuntimeLease`), the mount is re-admitted and the surface re-reads its projection",
-    }),
+  "src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts": Object.freeze({
+    names: Object.freeze(["chatHandle"]),
+    names_:
+      "a mounted Chat lease - `MountedChatBrowserProjection` is declared `per-mounted-lease reference; never a durable Chat identifier`, so the handle must not outlive the mount it names",
+    staleRefusal:
+      "a handle from a previous mount resolves against no current lease (`isCurrentMountedChatRuntimeLease`), the mount is re-admitted and the surface re-reads its projection",
+  }),
 });
 
 /** How a command names the produced value it expects: `projectionRevision` -> `expectedProjectionRevision`. */
@@ -106,7 +105,8 @@ for (const route of TavernBrowserContractV1.routes) {
 const clientHeldNames: ReadonlySet<string> = new Set(
   [...producedAtLeastOnce].filter(
     (name) =>
-      CLIENT_HELD_NAME.test(name) && (consumedAtLeastOnce.has(name) || consumedAtLeastOnce.has(expectedForm(name))),
+      CLIENT_HELD_NAME.test(name) &&
+      (consumedAtLeastOnce.has(name) || consumedAtLeastOnce.has(expectedForm(name))),
   ),
 );
 
@@ -153,8 +153,7 @@ function readModule(path: string): ModuleReading | undefined {
       if (RUNTIME_DRAW.test(initializer.getText(file))) drawn.add(node.name.text);
       localComputations.set(node.name.text, initializer.getText(file));
     }
-    if (ts.isFunctionDeclaration(node) && node.name !== undefined)
-      localComputations.set(node.name.text, node.getText(file));
+    if (ts.isFunctionDeclaration(node) && node.name !== undefined) localComputations.set(node.name.text, node.getText(file));
     if (ts.isPropertyAssignment(node)) {
       const name = ts.isIdentifier(node.name) || ts.isStringLiteral(node.name) ? node.name.text : undefined;
       if (name !== undefined) published.push({ name, value: node.initializer.getText(file) });
@@ -269,8 +268,7 @@ test("each declared lifetime is a thing that dies with the process, and says how
     const problems: string[] = [];
     if (declaration.names.length === 0) problems.push(`${path}: declares no identity names`);
     if (declaration.names_.length <= 40) problems.push(`${path}: names_ does not say what the value names`);
-    if (declaration.staleRefusal.length <= 40)
-      problems.push(`${path}: staleRefusal does not say how a stale value is refused`);
+    if (declaration.staleRefusal.length <= 40) problems.push(`${path}: staleRefusal does not say how a stale value is refused`);
     return problems;
   });
   assert.deepEqual(incomplete, []);

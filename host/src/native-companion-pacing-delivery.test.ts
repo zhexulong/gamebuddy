@@ -123,11 +123,16 @@ test("with pacing on, a short sound is heard before the words it introduces", as
     pacing: CHAT_PACED_DELIVERY,
     turn: { id: "turn_source_event_01", locale: "zh" },
   });
-  assert.ok(pieces.length > 0, "a paced surface emits at least one incremental piece");
+  assert.notEqual(pieces.length, 0, "a paced surface emits at least one incremental piece");
   const sound = pieces[0]!;
-  assert.ok(sound.length <= 4, `first piece ${JSON.stringify(sound)} is a sound, not a sentence`);
-  for (const claim of ["好", "完成", "搞定", "done", "ok"]) assert.ok(!sound.toLowerCase().includes(claim));
-  assert.ok(finals.length === 1);
+  assert.equal(sound.length <= 4, true, `first piece ${JSON.stringify(sound)} is a sound, not a sentence`);
+  for (const claim of ["好", "完成", "搞定", "done", "ok"])
+    assert.equal(
+      sound.toLowerCase().includes(claim),
+      false,
+      `the sound must not say \`${claim}\`: ${JSON.stringify(sound)}`,
+    );
+  assert.equal(finals.length, 1, "the committed reply lands once");
 });
 
 test("pacing loses no text: the pieces plus the committed reply carry the whole answer", async () => {
@@ -140,8 +145,12 @@ test("pacing loses no text: the pieces plus the committed reply carry the whole 
   const expected = reply.replace(/[\s\n\r]/gu, "");
   // At most a sound may precede it; nothing may be dropped.
   const soundPrefix = spoken.endsWith(expected) ? spoken.slice(0, spoken.length - expected.length) : spoken;
-  assert.ok(spoken.includes(expected), `text lost: pieces=${JSON.stringify(pieces)} finals=${JSON.stringify(finals)}`);
-  assert.ok(soundPrefix.length <= 4, `only a sound may precede the reply, saw ${JSON.stringify(soundPrefix)}`);
+  assert.equal(
+    spoken.includes(expected),
+    true,
+    `text lost: pieces=${JSON.stringify(pieces)} finals=${JSON.stringify(finals)}`,
+  );
+  assert.equal(soundPrefix.length <= 4, true, `only a sound may precede the reply, saw ${JSON.stringify(soundPrefix)}`);
 });
 
 test("a language with no reaction vocabulary says nothing, and the reply still arrives", async () => {

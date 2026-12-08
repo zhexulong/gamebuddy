@@ -248,243 +248,259 @@ async function makePublishedPairFixture() {
   return { root, pairRoot, helperPath, manifestPath, helperBytes, sha256 };
 }
 
-test(
-  "published adapter requires the Host-TCB generation inventory binding",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    try {
-      const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
-      assert.equal(reclaimerState(capability)?.executable, fixture.helperPath);
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
+test("published adapter requires the Host-TCB generation inventory binding", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published adapter binds a real Windows x64 reclaimer pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  try {
+    const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
+    assert.equal(reclaimerState(capability)?.executable, fixture.helperPath);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
 
-    // Without the generation inventory the pair is not bound to a verified
-    // Host-TCB deployment generation: the published capability is unavailable.
-    const root = await realpath(await mkdtemp(resolve(tmpdir(), "gamebuddy-reclaimer-published-noinv-")));
-    try {
-      const pairRoot = resolve(root, ...publishedPairDestination.split("/"));
-      await mkdir(pairRoot, { recursive: true });
-      const helperBytes = Buffer.from("fixture-helper-bytes-v2", "utf8");
-      const sha256 = createHash("sha256").update(helperBytes).digest("hex");
-      await writeFile(resolve(pairRoot, publishedHelperFileName), helperBytes);
-      await writeFile(resolve(pairRoot, publishedManifestFileName), fixtureCanonicalManifest(sha256), "utf8");
-      await assert.rejects(createPublishedWindowsStaleLockReclaimer(root), /windows_stale_lock_reclaimer_unavailable/);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+  // Without the generation inventory the pair is not bound to a verified
+  // Host-TCB deployment generation: the published capability is unavailable.
+  const root = await realpath(await mkdtemp(resolve(tmpdir(), "gamebuddy-reclaimer-published-noinv-")));
+  try {
+    const pairRoot = resolve(root, ...publishedPairDestination.split("/"));
+    await mkdir(pairRoot, { recursive: true });
+    const helperBytes = Buffer.from("fixture-helper-bytes-v2", "utf8");
+    const sha256 = createHash("sha256").update(helperBytes).digest("hex");
+    await writeFile(resolve(pairRoot, publishedHelperFileName), helperBytes);
+    await writeFile(resolve(pairRoot, publishedManifestFileName), fixtureCanonicalManifest(sha256), "utf8");
+    await assert.rejects(createPublishedWindowsStaleLockReclaimer(root), /windows_stale_lock_reclaimer_unavailable/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published adapter names the regression aside left beside the helper pair",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    // The pair is complete and canonical; the aside alone is the refusal, because it proves an
-    // interrupted run moved the output root away before this mint.
-    const aside = resolve(fixture.pairRoot, "..", ".build-test-repro-initial-aside");
-    try {
-      await mkdir(aside);
-      await assert.rejects(createPublishedWindowsStaleLockReclaimer(fixture.root), (error: Error) => {
-        assert.match(error.message, /windows_stale_lock_reclaimer_unavailable/);
-        assert.ok(error.message.includes(".build-test-repro-initial-aside"));
-        assert.ok(error.message.includes("node scripts/build-windows-stale-lock-reclaimer.mjs"));
-        return true;
-      });
-      await rm(aside, { recursive: true });
-      const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
-      assert.equal(reclaimerState(capability)?.executable, fixture.helperPath);
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
+test("published adapter names the regression aside left beside the helper pair", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published adapter binds a real Windows x64 reclaimer pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  // The pair is complete and canonical; the aside alone is the refusal, because it proves an
+  // interrupted run moved the output root away before this mint.
+  const aside = resolve(fixture.pairRoot, "..", ".build-test-repro-initial-aside");
+  try {
+    await mkdir(aside);
+    await assert.rejects(createPublishedWindowsStaleLockReclaimer(fixture.root), (error: Error) => {
+      assert.match(error.message, /windows_stale_lock_reclaimer_unavailable/);
+      assert.ok(error.message.includes(".build-test-repro-initial-aside"));
+      assert.ok(error.message.includes("node scripts/build-windows-stale-lock-reclaimer.mjs"));
+      return true;
+    });
+    await rm(aside, { recursive: true });
+    const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
+    assert.equal(reclaimerState(capability)?.executable, fixture.helperPath);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published adapter keeps the plain refusal when no regression aside is present",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const root = await realpath(await mkdtemp(resolve(tmpdir(), "gamebuddy-reclaimer-published-clean-")));
-    try {
-      await assert.rejects(createPublishedWindowsStaleLockReclaimer(root), (error: Error) => {
-        assert.equal(error.message, "windows_stale_lock_reclaimer_unavailable");
-        return true;
-      });
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+test("published adapter keeps the plain refusal when no regression aside is present", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published adapter binds a real Windows x64 reclaimer pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const root = await realpath(await mkdtemp(resolve(tmpdir(), "gamebuddy-reclaimer-published-clean-")));
+  try {
+    await assert.rejects(createPublishedWindowsStaleLockReclaimer(root), (error: Error) => {
+      assert.equal(error.message, "windows_stale_lock_reclaimer_unavailable");
+      return true;
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published adapter fails closed on a tampered generation inventory",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    try {
-      const inventoryPath = resolve(fixture.root, "production-inventory.json");
-      const tamper = async (mutate: (parsed: any) => void) => {
-        const parsed = JSON.parse(await readFile(inventoryPath, "utf8"));
-        mutate(parsed);
-        await writeFile(inventoryPath, JSON.stringify(parsed), "utf8");
-        await assert.rejects(
-          createPublishedWindowsStaleLockReclaimer(fixture.root),
-          /windows_stale_lock_reclaimer_unavailable/,
-        );
-      };
-      await tamper((parsed) => {
-        parsed.entries[0].sha256 = "0".repeat(64);
-      });
-      await tamper((parsed) => {
-        parsed.entries[0].origin.kind = "typescript_emit";
-      });
-      await tamper((parsed) => {
-        parsed.schema = "gamebuddy-host-production-inventory/v3";
-      });
-      await tamper((parsed) => {
-        parsed.entries = parsed.entries.slice(0, 1);
-      });
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
-
-test(
-  "published adapter fails closed on a pair-directory junction before mint and before spawn",
-  { skip: process.platform !== "win32" },
-  async (t) => {
-    const fixture = await makePublishedPairFixture();
-    const moved = resolve(fixture.root, "pair-moved");
-    try {
-      const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
-      // Replace the pair directory with a junction to a directory containing a
-      // byte-identical pair: the physical ancestor proof must fail closed both
-      // at mint and immediately before the next spawn.
-      await rename(fixture.pairRoot, moved);
-      try {
-        await symlink(moved, fixture.pairRoot, "junction");
-      } catch (error) {
-        if (
-          process.platform === "win32" &&
-          error instanceof Error &&
-          "code" in error &&
-          ["EPERM", "EACCES", "ENOTSUP"].includes(String(error.code))
-        ) {
-          t.skip("BLOCKED: junction creation is unavailable; pair ancestor junction closure cannot be claimed");
-          return;
-        }
-        throw error;
-      }
-      assert.equal((await lstat(fixture.pairRoot)).isSymbolicLink(), true);
-      await assert.rejects(
-        reclaimStaleLock(capability, resolve(fixture.root, "candidate.lock"), "stale_malformed"),
-        /windows_stale_lock_reclaimer_unavailable/,
-      );
+test("published adapter fails closed on a tampered generation inventory", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published adapter binds a real Windows x64 reclaimer pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  try {
+    const inventoryPath = resolve(fixture.root, "production-inventory.json");
+    const tamper = async (mutate: (parsed: any) => void) => {
+      const parsed = JSON.parse(await readFile(inventoryPath, "utf8"));
+      mutate(parsed);
+      await writeFile(inventoryPath, JSON.stringify(parsed), "utf8");
       await assert.rejects(
         createPublishedWindowsStaleLockReclaimer(fixture.root),
         /windows_stale_lock_reclaimer_unavailable/,
       );
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
+    };
+    await tamper((parsed) => {
+      parsed.entries[0].sha256 = "0".repeat(64);
+    });
+    await tamper((parsed) => {
+      parsed.entries[0].origin.kind = "typescript_emit";
+    });
+    await tamper((parsed) => {
+      parsed.schema = "gamebuddy-host-production-inventory/v3";
+    });
+    await tamper((parsed) => {
+      parsed.entries = parsed.entries.slice(0, 1);
+    });
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published adapter revalidates the helper digest immediately before each spawn",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    try {
-      const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
-      // A helper replaced after mint must fail closed before the next spawn:
-      // the capability never caches an unchecked pathname.
-      await writeFile(fixture.helperPath, Buffer.from("replacement-helper-bytes", "utf8"));
-      await assert.rejects(
-        reclaimStaleLock(capability, resolve(fixture.root, "candidate.lock"), "stale_malformed"),
-        /windows_stale_lock_reclaimer_unavailable/,
-      );
-      await assert.rejects(
-        releaseOwnedLock(capability, resolve(fixture.root, "candidate.lock"), "00000000-0000-4000-8000-000000000000"),
-        /windows_stale_lock_reclaimer_unavailable/,
-      );
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
-
-test(
-  "published adapter revalidates the canonical manifest immediately before each spawn",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    try {
-      const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
-      const other = createHash("sha256").update("other-helper-bytes").digest("hex");
-      await writeFile(fixture.manifestPath, fixtureCanonicalManifest(other), "utf8");
-      await assert.rejects(
-        reclaimStaleLock(capability, resolve(fixture.root, "candidate.lock"), "stale_malformed"),
-        /windows_stale_lock_reclaimer_unavailable/,
-      );
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
-
-test(
-  "published adapter reclaims a real stale lock through a verified emitted pair",
-  { skip: process.platform !== "win32" },
-  async (t) => {
-    const hostRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-    const realHelper = resolve(
-      hostRoot,
-      "native",
-      "windows-stale-lock-reclaimer",
-      ".dist",
-      "win-x64",
-      publishedHelperFileName,
+test("published adapter fails closed on a pair-directory junction before mint and before spawn", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published adapter binds a real Windows x64 reclaimer pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
     );
-    let helperState;
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  const moved = resolve(fixture.root, "pair-moved");
+  try {
+    const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
+    // Replace the pair directory with a junction to a directory containing a
+    // byte-identical pair: the physical ancestor proof must fail closed both
+    // at mint and immediately before the next spawn.
+    await rename(fixture.pairRoot, moved);
     try {
-      helperState = await lstat(realHelper);
-    } catch {
-      t.skip("BLOCKED: exact helper publication is unavailable; published-pair positive control cannot be claimed");
-      return;
+      await symlink(moved, fixture.pairRoot, "junction");
+    } catch (error) {
+      if (
+        process.platform === "win32" &&
+        error instanceof Error &&
+        "code" in error &&
+        ["EPERM", "EACCES", "ENOTSUP"].includes(String(error.code))
+      ) {
+        t.skip("BLOCKED: junction creation is unavailable; pair ancestor junction closure cannot be claimed");
+        return;
+      }
+      throw error;
     }
-    if (!helperState.isFile() || helperState.isSymbolicLink()) {
-      t.skip("BLOCKED: exact helper publication is unavailable; published-pair positive control cannot be claimed");
-      return;
-    }
-    const root = await realpath(await mkdtemp(resolve(tmpdir(), "gamebuddy-reclaimer-published-real-")));
-    try {
-      const pairRoot = resolve(root, ...publishedPairDestination.split("/"));
-      await mkdir(pairRoot, { recursive: true });
-      const helperBytes = await readFile(realHelper);
-      const sha256 = createHash("sha256").update(helperBytes).digest("hex");
-      const manifest = fixtureCanonicalManifest(sha256);
-      await writeFile(resolve(pairRoot, publishedHelperFileName), helperBytes);
-      await writeFile(resolve(pairRoot, publishedManifestFileName), manifest, "utf8");
-      await writeFile(
-        resolve(root, "production-inventory.json"),
-        fixtureInventory(sha256, createHash("sha256").update(manifest).digest("hex")),
-        "utf8",
-      );
-      const capability = await createPublishedWindowsStaleLockReclaimer(root);
-      const lockPath = resolve(root, "candidate.lock");
-      await writeFile(lockPath, "stale crash residue", "utf8");
-      await utimes(lockPath, staleAgo(), staleAgo());
-      assert.equal(await reclaimStaleLock(capability, lockPath, "stale_malformed"), "reclaimed");
-      await assert.rejects(lstat(lockPath), { code: "ENOENT" });
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+    assert.equal((await lstat(fixture.pairRoot)).isSymbolicLink(), true);
+    await assert.rejects(
+      reclaimStaleLock(capability, resolve(fixture.root, "candidate.lock"), "stale_malformed"),
+      /windows_stale_lock_reclaimer_unavailable/,
+    );
+    await assert.rejects(
+      createPublishedWindowsStaleLockReclaimer(fixture.root),
+      /windows_stale_lock_reclaimer_unavailable/,
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("published adapter revalidates the helper digest immediately before each spawn", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published adapter binds a real Windows x64 reclaimer pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  try {
+    const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
+    // A helper replaced after mint must fail closed before the next spawn:
+    // the capability never caches an unchecked pathname.
+    await writeFile(fixture.helperPath, Buffer.from("replacement-helper-bytes", "utf8"));
+    await assert.rejects(
+      reclaimStaleLock(capability, resolve(fixture.root, "candidate.lock"), "stale_malformed"),
+      /windows_stale_lock_reclaimer_unavailable/,
+    );
+    await assert.rejects(
+      releaseOwnedLock(capability, resolve(fixture.root, "candidate.lock"), "00000000-0000-4000-8000-000000000000"),
+      /windows_stale_lock_reclaimer_unavailable/,
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("published adapter revalidates the canonical manifest immediately before each spawn", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published adapter binds a real Windows x64 reclaimer pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  try {
+    const capability = await createPublishedWindowsStaleLockReclaimer(fixture.root);
+    const other = createHash("sha256").update("other-helper-bytes").digest("hex");
+    await writeFile(fixture.manifestPath, fixtureCanonicalManifest(other), "utf8");
+    await assert.rejects(
+      reclaimStaleLock(capability, resolve(fixture.root, "candidate.lock"), "stale_malformed"),
+      /windows_stale_lock_reclaimer_unavailable/,
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("published adapter reclaims a real stale lock through a verified emitted pair", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published adapter binds a real Windows x64 reclaimer pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const hostRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+  const realHelper = resolve(
+    hostRoot,
+    "native",
+    "windows-stale-lock-reclaimer",
+    ".dist",
+    "win-x64",
+    publishedHelperFileName,
+  );
+  let helperState;
+  try {
+    helperState = await lstat(realHelper);
+  } catch {
+    t.skip("BLOCKED: exact helper publication is unavailable; published-pair positive control cannot be claimed");
+    return;
+  }
+  if (!helperState.isFile() || helperState.isSymbolicLink()) {
+    t.skip("BLOCKED: exact helper publication is unavailable; published-pair positive control cannot be claimed");
+    return;
+  }
+  const root = await realpath(await mkdtemp(resolve(tmpdir(), "gamebuddy-reclaimer-published-real-")));
+  try {
+    const pairRoot = resolve(root, ...publishedPairDestination.split("/"));
+    await mkdir(pairRoot, { recursive: true });
+    const helperBytes = await readFile(realHelper);
+    const sha256 = createHash("sha256").update(helperBytes).digest("hex");
+    const manifest = fixtureCanonicalManifest(sha256);
+    await writeFile(resolve(pairRoot, publishedHelperFileName), helperBytes);
+    await writeFile(resolve(pairRoot, publishedManifestFileName), manifest, "utf8");
+    await writeFile(
+      resolve(root, "production-inventory.json"),
+      fixtureInventory(sha256, createHash("sha256").update(manifest).digest("hex")),
+      "utf8",
+    );
+    const capability = await createPublishedWindowsStaleLockReclaimer(root);
+    const lockPath = resolve(root, "candidate.lock");
+    await writeFile(lockPath, "stale crash residue", "utf8");
+    await utimes(lockPath, staleAgo(), staleAgo());
+    assert.equal(await reclaimStaleLock(capability, lockPath, "stale_malformed"), "reclaimed");
+    await assert.rejects(lstat(lockPath), { code: "ENOENT" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("operation serialization waits for a killed helper to close before starting the next operation", async () => {
   let starts = 0;

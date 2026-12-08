@@ -869,8 +869,13 @@ test("a dispatch deadline comes from the action's own published watchdog, not on
     },
   };
   const tools = createStardewActionTools(integration, undefined, () => testAdmission(integration));
-  assert.ok(tools.find((candidate) => candidate.name === "stardew_sleep"));
-  assert.ok(tools.find((candidate) => candidate.name === "stardew_till_soil"));
+  assert.deepEqual(
+    tools
+      .filter((candidate) => candidate.name === "stardew_sleep" || candidate.name === "stardew_till_soil")
+      .map((candidate) => candidate.name),
+    ["stardew_sleep", "stardew_till_soil"],
+    "both published actions mount, so the deadlines below are read off the real tools",
+  );
   return (async () => {
     await tools
       .find((candidate) => candidate.name === "stardew_sleep")!
@@ -899,9 +904,13 @@ test("a dispatch deadline comes from the action's own published watchdog, not on
         {} as never,
       );
     // The published watchdog is honoured (within the scheduling slop of the call itself)...
-    assert.ok((deadlines.sleep ?? 0) > 590_000, String(deadlines.sleep));
+    assert.equal((deadlines.sleep ?? 0) > 590_000, true, `sleep deadline ${String(deadlines.sleep)} ms`);
     // ...and an action that publishes none keeps the historical default.
-    assert.ok((deadlines.till_soil ?? 0) > 25_000 && (deadlines.till_soil ?? 0) < 31_000, String(deadlines.till_soil));
+    assert.equal(
+      (deadlines.till_soil ?? 0) > 25_000 && (deadlines.till_soil ?? 0) < 31_000,
+      true,
+      `till_soil deadline ${String(deadlines.till_soil)} ms`,
+    );
   })();
 });
 

@@ -211,72 +211,78 @@ async function publishedFixture() {
   return { root, helperPath, inventoryPath };
 }
 
-test(
-  "published folder picker binds the exact generation inventory and rechecks before spawn",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await publishedFixture();
-    try {
-      const capability = await createPublishedWindowsStardewFolderPicker(fixture.root);
-      await writeFile(fixture.helperPath, "tampered helper path must not execute");
-      await assert.rejects(selectStardewFolder(capability), /windows_stardew_folder_picker_unavailable/);
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
+test("published folder picker binds the exact generation inventory and rechecks before spawn", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published picker binds a real Windows x64 folder-picker pair against the generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await publishedFixture();
+  try {
+    const capability = await createPublishedWindowsStardewFolderPicker(fixture.root);
+    await writeFile(fixture.helperPath, "tampered helper path must not execute");
+    await assert.rejects(selectStardewFolder(capability), /windows_stardew_folder_picker_unavailable/);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published folder picker rejects duplicate and mismatched inventory origins",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await publishedFixture();
-    try {
-      const original = JSON.parse(await readFile(fixture.inventoryPath, "utf8"));
-      original.entries.push(original.entries[0]);
-      await writeFile(fixture.inventoryPath, JSON.stringify(original));
-      await assert.rejects(
-        createPublishedWindowsStardewFolderPicker(fixture.root),
-        /windows_stardew_folder_picker_unavailable/,
-      );
+test("published folder picker rejects duplicate and mismatched inventory origins", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published picker binds a real Windows x64 folder-picker pair against the generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await publishedFixture();
+  try {
+    const original = JSON.parse(await readFile(fixture.inventoryPath, "utf8"));
+    original.entries.push(original.entries[0]);
+    await writeFile(fixture.inventoryPath, JSON.stringify(original));
+    await assert.rejects(
+      createPublishedWindowsStardewFolderPicker(fixture.root),
+      /windows_stardew_folder_picker_unavailable/,
+    );
 
-      original.entries.pop();
-      original.entries[0].origin.kind = "typescript_emit";
-      await writeFile(fixture.inventoryPath, JSON.stringify(original));
-      await assert.rejects(
-        createPublishedWindowsStardewFolderPicker(fixture.root),
-        /windows_stardew_folder_picker_unavailable/,
-      );
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
+    original.entries.pop();
+    original.entries[0].origin.kind = "typescript_emit";
+    await writeFile(fixture.inventoryPath, JSON.stringify(original));
+    await assert.rejects(
+      createPublishedWindowsStardewFolderPicker(fixture.root),
+      /windows_stardew_folder_picker_unavailable/,
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published folder picker rejects a linked generation inventory",
-  { skip: process.platform !== "win32" },
-  async (t) => {
-    const fixture = await publishedFixture();
+test("published folder picker rejects a linked generation inventory", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published picker binds a real Windows x64 folder-picker pair against the generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await publishedFixture();
+  try {
+    const outside = resolve(fixture.root, "outside-inventory.json");
+    await writeFile(outside, await readFile(fixture.inventoryPath));
+    await rm(fixture.inventoryPath);
     try {
-      const outside = resolve(fixture.root, "outside-inventory.json");
-      await writeFile(outside, await readFile(fixture.inventoryPath));
-      await rm(fixture.inventoryPath);
-      try {
-        await symlink(outside, fixture.inventoryPath, "file");
-      } catch (error: any) {
-        if (error?.code === "EPERM") {
-          t.skip("Windows file symlink unavailable");
-          return;
-        }
-        throw error;
+      await symlink(outside, fixture.inventoryPath, "file");
+    } catch (error: any) {
+      if (error?.code === "EPERM") {
+        t.skip("Windows file symlink unavailable");
+        return;
       }
-      await assert.rejects(
-        createPublishedWindowsStardewFolderPicker(fixture.root),
-        /windows_stardew_folder_picker_unavailable/,
-      );
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
+      throw error;
     }
-  },
-);
+    await assert.rejects(
+      createPublishedWindowsStardewFolderPicker(fixture.root),
+      /windows_stardew_folder_picker_unavailable/,
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});

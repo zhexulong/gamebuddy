@@ -425,9 +425,17 @@ test("createStardewActionTools mounts the published tools whose descriptor is co
   const tools = createStardewActionTools(integration, DEFAULT_ACTION_POLICY, createTestAdmission());
   const toolNames = tools.map((t) => t.name);
 
-  assert.ok(toolNames.includes(STARDEW_ACTION_TOOL_NAMES.equip_tool), "equip_tool should be mounted");
-  assert.ok(toolNames.includes("stardew_express_emote"), "express_emote must be mounted with a complete descriptor");
-  assert.ok(toolNames.includes("stardew_face_direction"), "face_direction must be mounted with a complete descriptor");
+  assert.equal(toolNames.includes(STARDEW_ACTION_TOOL_NAMES.equip_tool), true, "equip_tool should be mounted");
+  assert.equal(
+    toolNames.includes("stardew_express_emote"),
+    true,
+    "express_emote must be mounted with a complete descriptor",
+  );
+  assert.equal(
+    toolNames.includes("stardew_face_direction"),
+    true,
+    "face_direction must be mounted with a complete descriptor",
+  );
 });
 
 test("pet_animal is visible and mounted as a first-class tool once published", () => {

@@ -1006,83 +1006,87 @@ async function runSwitchScenario(root: string, scenario: SwitchScenario): Promis
   return JSON.parse(child.stdout) as Record<string, unknown>;
 }
 
-test(
-  "an idle mounted Chat switches in process without restarting the authority",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-turn-level-switch-");
-    try {
-      const observed = await runSwitchScenario(root, "switch");
-      assert.equal(observed.outcomeStatus, "switched");
-      // The successor mount serves the Chat the selection named...
-      assert.equal(observed.outcomeThread, observed.secondThread);
-      assert.equal(observed.outcomeSurface, observed.secondSurface);
-      // ...and it is a different Chat, mounted in this same process.
-      assert.notEqual(observed.secondThread, observed.firstThread);
-      assert.notEqual(observed.secondSurface, observed.firstSurface);
-      // The superseded lease is revoked and the successor is the current one.
-      assert.equal(observed.firstSuperseded, false);
-      assert.equal(observed.secondCurrent, true);
-      // A fresh mount mints a fresh browser projection and advances the
-      // selection generation: the browser cannot keep reading the old Chat.
-      assert.notEqual(observed.secondChatHandle, observed.firstChatHandle);
-      assert.ok(
-        Number(observed.secondGeneration) > Number(observed.firstGeneration),
-        `expected the successor geometry to advance past ${String(observed.firstGeneration)}`,
-      );
-      // Both conversations stay durable and readable; switching is not deletion.
-      assert.equal(observed.firstThreadStillReadable, true);
-      assert.equal(observed.secondThreadReadable, true);
-      assert.ok(Number(observed.secondThreadMessageCount) >= 0);
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+test("an idle mounted Chat switches in process without restarting the authority", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-turn-level-switch-");
+  try {
+    const observed = await runSwitchScenario(root, "switch");
+    assert.equal(observed.outcomeStatus, "switched");
+    // The successor mount serves the Chat the selection named...
+    assert.equal(observed.outcomeThread, observed.secondThread);
+    assert.equal(observed.outcomeSurface, observed.secondSurface);
+    // ...and it is a different Chat, mounted in this same process.
+    assert.notEqual(observed.secondThread, observed.firstThread);
+    assert.notEqual(observed.secondSurface, observed.firstSurface);
+    // The superseded lease is revoked and the successor is the current one.
+    assert.equal(observed.firstSuperseded, false);
+    assert.equal(observed.secondCurrent, true);
+    // A fresh mount mints a fresh browser projection and advances the
+    // selection generation: the browser cannot keep reading the old Chat.
+    assert.notEqual(observed.secondChatHandle, observed.firstChatHandle);
+    assert.ok(
+      Number(observed.secondGeneration) > Number(observed.firstGeneration),
+      `expected the successor geometry to advance past ${String(observed.firstGeneration)}`,
+    );
+    // Both conversations stay durable and readable; switching is not deletion.
+    assert.equal(observed.firstThreadStillReadable, true);
+    assert.equal(observed.secondThreadReadable, true);
+    assert.ok(Number(observed.secondThreadMessageCount) >= 0);
+  } finally {
+    cleanup(root);
+  }
+});
 
-test(
-  "selecting another Chat while a turn generates aborts that turn and switches",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-turn-level-in-flight-");
-    try {
-      const observed = await runSwitchScenario(root, "in-flight");
-      // The turn really was generating when the selection ran: this is the state
-      // the old reading answered `turn_in_flight` for.
-      assert.equal(observed.generatingLedgerStatus, "presentation_committed");
-      // The abort is the one cancel path: the durable cancel winner is claimed
-      // while the turn is still mounted, before anything is released.
-      assert.equal(observed.cancelClaimedWhileGenerating, true);
-      // The player gets the switch, never a refusal and never a wait.
-      assert.equal(observed.outcomeStatus, "switched");
-      assert.equal(observed.secondCurrent, true);
-      assert.equal(observed.successorIsSelectedChat, true);
-      assert.equal(observed.successorThreadReadable, true);
-      assert.equal(observed.firstSuperseded, false);
-      // The conversation switched away from is still readable, and it is marked
-      // as an interrupted turn rather than a completed one.
-      assert.equal(observed.firstThreadStillReadable, true);
-      assert.equal(observed.interruptedLedgerStatus, "cancelled");
-      // Everything the interrupted turn had already produced survived: both the
-      // durable companion message and the cancelled ledger's own presentation.
-      assert.equal(observed.interruptedProducedTextKept, true);
-      assert.equal(observed.interruptedLedgerPresentation, true);
-      assert.ok(Number(observed.interruptedMessageCount) >= 2);
-      // ...and the terminal it settled on is the cancel, not a failure: the row is
-      // cancelled, it carries both cancel timestamps, and it names no reason.
-      const terminal = observed.interruptedTerminal as Readonly<Record<string, unknown>>;
-      assert.equal(terminal.status, "cancelled");
-      assert.equal(terminal.presentation, true);
-      assert.equal(terminal.companionMessages, 1);
-      assert.equal(terminal.reasonCode, null);
-      assert.equal(terminal.failedAtMs, null);
-      assert.ok(Number(terminal.cancelClaimedAtMs) > 0);
-      assert.ok(Number(terminal.cancelledAtMs) >= Number(terminal.cancelClaimedAtMs));
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+test("selecting another Chat while a turn generates aborts that turn and switches", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-turn-level-in-flight-");
+  try {
+    const observed = await runSwitchScenario(root, "in-flight");
+    // The turn really was generating when the selection ran: this is the state
+    // the old reading answered `turn_in_flight` for.
+    assert.equal(observed.generatingLedgerStatus, "presentation_committed");
+    // The abort is the one cancel path: the durable cancel winner is claimed
+    // while the turn is still mounted, before anything is released.
+    assert.equal(observed.cancelClaimedWhileGenerating, true);
+    // The player gets the switch, never a refusal and never a wait.
+    assert.equal(observed.outcomeStatus, "switched");
+    assert.equal(observed.secondCurrent, true);
+    assert.equal(observed.successorIsSelectedChat, true);
+    assert.equal(observed.successorThreadReadable, true);
+    assert.equal(observed.firstSuperseded, false);
+    // The conversation switched away from is still readable, and it is marked
+    // as an interrupted turn rather than a completed one.
+    assert.equal(observed.firstThreadStillReadable, true);
+    assert.equal(observed.interruptedLedgerStatus, "cancelled");
+    // Everything the interrupted turn had already produced survived: both the
+    // durable companion message and the cancelled ledger's own presentation.
+    assert.equal(observed.interruptedProducedTextKept, true);
+    assert.equal(observed.interruptedLedgerPresentation, true);
+    assert.ok(Number(observed.interruptedMessageCount) >= 2);
+    // ...and the terminal it settled on is the cancel, not a failure: the row is
+    // cancelled, it carries both cancel timestamps, and it names no reason.
+    const terminal = observed.interruptedTerminal as Readonly<Record<string, unknown>>;
+    assert.equal(terminal.status, "cancelled");
+    assert.equal(terminal.presentation, true);
+    assert.equal(terminal.companionMessages, 1);
+    assert.equal(terminal.reasonCode, null);
+    assert.equal(terminal.failedAtMs, null);
+    assert.ok(Number(terminal.cancelClaimedAtMs) > 0);
+    assert.ok(Number(terminal.cancelledAtMs) >= Number(terminal.cancelClaimedAtMs));
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * The rule this file gates, phase by phase: the same gesture must have the same
@@ -1094,48 +1098,50 @@ test(
  * the honest terminal instead: the published claim wins, the runner finishes it as
  * `cancelled`, and the surface has no failure to report.
  */
-test(
-  "a switch after the provider answered settles the turn as the cancel it published",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-turn-level-in-flight-running-");
-    try {
-      const observed = await runSwitchScenario(root, "in-flight-running");
-      // The turn really had crossed its provider boundary: durable running with the
-      // provider's own success observation, and no presentation yet.
-      assert.equal(observed.generatingLedgerStatus, "running");
-      assert.equal(observed.generatingObservation, "running");
-      // The abort is the one cancel path, and its durable winner is claimed while
-      // the turn is still mounted.
-      assert.equal(observed.cancelWonWhileGenerating, true);
-      // The player gets the switch, never a refusal and never a wait.
-      assert.equal(observed.outcomeStatus, "switched");
-      assert.equal(observed.firstSuperseded, false);
-      assert.equal(observed.secondCurrent, true);
-      assert.equal(observed.successorIsSelectedChat, true);
-      assert.equal(observed.successorThreadReadable, true);
-      assert.equal(observed.firstThreadStillReadable, true);
-      // One class at every phase: cancelled, never failed, no reason code, no
-      // failed timestamp - the player is not told to retry something that did not
-      // fail, and the surface reads chatStopped rather than chatFailed.
-      const terminal = observed.interruptedTerminal as Readonly<Record<string, unknown>>;
-      assert.equal(terminal.status, "cancelled");
-      assert.equal(terminal.observation, "running");
-      assert.equal(terminal.reasonCode, null);
-      assert.equal(terminal.failedAtMs, null);
-      assert.ok(Number(terminal.cancelClaimedAtMs) > 0);
-      assert.ok(Number(terminal.cancelledAtMs) >= Number(terminal.cancelClaimedAtMs));
-      // ADR-0010:62: only never-durable volatile preview deltas are discarded, so a
-      // turn interrupted before its presentation commit holds no reply and no
-      // presentation - asserted as intended, not as an accident.
-      assert.equal(terminal.presentation, false);
-      assert.equal(terminal.companionMessages, 0);
-      assert.equal(observed.interruptedKeptPlayerText, true);
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+test("a switch after the provider answered settles the turn as the cancel it published", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-turn-level-in-flight-running-");
+  try {
+    const observed = await runSwitchScenario(root, "in-flight-running");
+    // The turn really had crossed its provider boundary: durable running with the
+    // provider's own success observation, and no presentation yet.
+    assert.equal(observed.generatingLedgerStatus, "running");
+    assert.equal(observed.generatingObservation, "running");
+    // The abort is the one cancel path, and its durable winner is claimed while
+    // the turn is still mounted.
+    assert.equal(observed.cancelWonWhileGenerating, true);
+    // The player gets the switch, never a refusal and never a wait.
+    assert.equal(observed.outcomeStatus, "switched");
+    assert.equal(observed.firstSuperseded, false);
+    assert.equal(observed.secondCurrent, true);
+    assert.equal(observed.successorIsSelectedChat, true);
+    assert.equal(observed.successorThreadReadable, true);
+    assert.equal(observed.firstThreadStillReadable, true);
+    // One class at every phase: cancelled, never failed, no reason code, no
+    // failed timestamp - the player is not told to retry something that did not
+    // fail, and the surface reads chatStopped rather than chatFailed.
+    const terminal = observed.interruptedTerminal as Readonly<Record<string, unknown>>;
+    assert.equal(terminal.status, "cancelled");
+    assert.equal(terminal.observation, "running");
+    assert.equal(terminal.reasonCode, null);
+    assert.equal(terminal.failedAtMs, null);
+    assert.ok(Number(terminal.cancelClaimedAtMs) > 0);
+    assert.ok(Number(terminal.cancelledAtMs) >= Number(terminal.cancelClaimedAtMs));
+    // ADR-0010:62: only never-durable volatile preview deltas are discarded, so a
+    // turn interrupted before its presentation commit holds no reply and no
+    // presentation - asserted as intended, not as an accident.
+    assert.equal(terminal.presentation, false);
+    assert.equal(terminal.companionMessages, 0);
+    assert.equal(observed.interruptedKeptPlayerText, true);
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * The same gesture at the phase before the provider answers. The seam terminalizes
@@ -1143,36 +1149,38 @@ test(
  * class of terminal: this is the pair that makes the rule a rule rather than a
  * single-case fix.
  */
-test(
-  "a switch while the turn is armed settles the turn as the same cancel",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-turn-level-in-flight-armed-");
-    try {
-      const observed = await runSwitchScenario(root, "in-flight-armed");
-      assert.equal(observed.generatingLedgerStatus, "attempt_starting");
-      assert.equal(observed.generatingObservation, "armed");
-      assert.equal(observed.cancelWonWhileGenerating, true);
-      assert.equal(observed.outcomeStatus, "switched");
-      assert.equal(observed.firstSuperseded, false);
-      assert.equal(observed.secondCurrent, true);
-      assert.equal(observed.successorIsSelectedChat, true);
-      assert.equal(observed.firstThreadStillReadable, true);
-      const terminal = observed.interruptedTerminal as Readonly<Record<string, unknown>>;
-      assert.equal(terminal.status, "cancelled");
-      assert.equal(terminal.observation, "armed");
-      assert.equal(terminal.reasonCode, null);
-      assert.equal(terminal.failedAtMs, null);
-      // The armed phase terminalizes claim and cancel in one transition.
-      assert.equal(terminal.cancelClaimedAtMs, terminal.cancelledAtMs);
-      assert.equal(terminal.presentation, false);
-      assert.equal(terminal.companionMessages, 0);
-      assert.equal(observed.interruptedKeptPlayerText, true);
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+test("a switch while the turn is armed settles the turn as the same cancel", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-turn-level-in-flight-armed-");
+  try {
+    const observed = await runSwitchScenario(root, "in-flight-armed");
+    assert.equal(observed.generatingLedgerStatus, "attempt_starting");
+    assert.equal(observed.generatingObservation, "armed");
+    assert.equal(observed.cancelWonWhileGenerating, true);
+    assert.equal(observed.outcomeStatus, "switched");
+    assert.equal(observed.firstSuperseded, false);
+    assert.equal(observed.secondCurrent, true);
+    assert.equal(observed.successorIsSelectedChat, true);
+    assert.equal(observed.firstThreadStillReadable, true);
+    const terminal = observed.interruptedTerminal as Readonly<Record<string, unknown>>;
+    assert.equal(terminal.status, "cancelled");
+    assert.equal(terminal.observation, "armed");
+    assert.equal(terminal.reasonCode, null);
+    assert.equal(terminal.failedAtMs, null);
+    // The armed phase terminalizes claim and cancel in one transition.
+    assert.equal(terminal.cancelClaimedAtMs, terminal.cancelledAtMs);
+    assert.equal(terminal.presentation, false);
+    assert.equal(terminal.companionMessages, 0);
+    assert.equal(observed.interruptedKeptPlayerText, true);
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * THE WINDOW A DRAIN COUNTER DOES NOT CLOSE.
@@ -1187,31 +1195,33 @@ test(
  * What must hold either way: the switch lands (`switched`), the turn the player's message created is
  * TERMINAL, and the text is still in the transcript.
  */
-test(
-  "a submit that lands inside a switch's release is decided with the turn, not after it",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-turn-level-submit-during-release-");
-    try {
-      const observed = await runSwitchScenario(root, "submit-during-release");
-      // The switch is never the thing that gets refused for a turn that landed in this window.
-      assert.equal(observed.outcomeStatus, "switched");
-      assert.equal(observed.secondCurrent, true);
-      assert.equal(observed.successorIsSelectedChat, true);
-      assert.equal(observed.firstThreadStillReadable, true);
-      // The turn either settled through the cancel seam or never became durable; a non-terminal ledger
-      // row here is the orphan this test exists to refuse.
-      assert.ok(
-        observed.ledgerStatus === null || observed.ledgerStatus === "cancelled",
-        `the turn the player's message created was left ${String(observed.ledgerStatus)} on a released runtime`,
-      );
-      // Nothing the player wrote was lost: the turn may be cancelled, the text is not.
-      assert.equal(observed.keptPlayerText, true);
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+test("a submit that lands inside a switch's release is decided with the turn, not after it", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-turn-level-submit-during-release-");
+  try {
+    const observed = await runSwitchScenario(root, "submit-during-release");
+    // The switch is never the thing that gets refused for a turn that landed in this window.
+    assert.equal(observed.outcomeStatus, "switched");
+    assert.equal(observed.secondCurrent, true);
+    assert.equal(observed.successorIsSelectedChat, true);
+    assert.equal(observed.firstThreadStillReadable, true);
+    // The turn either settled through the cancel seam or never became durable; a non-terminal ledger
+    // row here is the orphan this test exists to refuse.
+    assert.ok(
+      observed.ledgerStatus === null || observed.ledgerStatus === "cancelled",
+      `the turn the player's message created was left ${String(observed.ledgerStatus)} on a released runtime`,
+    );
+    // Nothing the player wrote was lost: the turn may be cancelled, the text is not.
+    assert.equal(observed.keptPlayerText, true);
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * The residual case, and the failure it catches: with the previous reading this
@@ -1221,48 +1231,50 @@ test(
  * take effect at the next start. The assertions below fail on that reading at
  * `outcomeStatus` and at `interruptedLedgerStatus`.
  */
-test(
-  "a durable turn that never started is aborted and the switch happens in process",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-turn-level-unstarted-");
-    try {
-      const observed = await runSwitchScenario(root, "durable-unstarted");
-      // The turn really was durable with nothing running: no attempt, no prompt,
-      // no start runner.
-      assert.equal(observed.unstartedLedgerStatus, "accepted_queued");
-      assert.equal(observed.unstartedHasAttempt, false);
-      // The player gets the switch, never a refusal and never a promise about a
-      // later start.
-      assert.equal(observed.outcomeStatus, "switched");
-      assert.equal(observed.firstSuperseded, false);
-      assert.equal(observed.secondCurrent, true);
-      assert.equal(observed.successorIsSelectedChat, true);
-      assert.equal(observed.successorThreadReadable, true);
-      // The turn that never started is terminal in the conversation switched away
-      // from: no dangling claim and no non-terminal row the browser could keep
-      // waiting on.
-      assert.equal(observed.firstThreadStillReadable, true);
-      assert.equal(observed.interruptedTurnId, observed.acceptedTurnId);
-      assert.equal(observed.interruptedLedgerStatus, "cancelled");
-      assert.equal(observed.interruptedLedgerObservation, "armed");
-      assert.equal(observed.interruptedLedgerPresentation, false);
-      // Nothing the player wrote was lost, and no companion message was invented
-      // for a turn no provider ever saw.
-      assert.equal(observed.interruptedKeptPlayerText, true);
-      assert.ok(Number(observed.interruptedMessageCount) >= 1);
-      // The accepted phase joins the same class as every other phase, with no
-      // failure recorded for a turn nothing ever failed at.
-      const terminal = observed.interruptedTerminal as Readonly<Record<string, unknown>>;
-      assert.equal(terminal.status, "cancelled");
-      assert.equal(terminal.reasonCode, null);
-      assert.equal(terminal.failedAtMs, null);
-      assert.ok(Number(terminal.cancelClaimedAtMs) > 0);
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+test("a durable turn that never started is aborted and the switch happens in process", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-turn-level-unstarted-");
+  try {
+    const observed = await runSwitchScenario(root, "durable-unstarted");
+    // The turn really was durable with nothing running: no attempt, no prompt,
+    // no start runner.
+    assert.equal(observed.unstartedLedgerStatus, "accepted_queued");
+    assert.equal(observed.unstartedHasAttempt, false);
+    // The player gets the switch, never a refusal and never a promise about a
+    // later start.
+    assert.equal(observed.outcomeStatus, "switched");
+    assert.equal(observed.firstSuperseded, false);
+    assert.equal(observed.secondCurrent, true);
+    assert.equal(observed.successorIsSelectedChat, true);
+    assert.equal(observed.successorThreadReadable, true);
+    // The turn that never started is terminal in the conversation switched away
+    // from: no dangling claim and no non-terminal row the browser could keep
+    // waiting on.
+    assert.equal(observed.firstThreadStillReadable, true);
+    assert.equal(observed.interruptedTurnId, observed.acceptedTurnId);
+    assert.equal(observed.interruptedLedgerStatus, "cancelled");
+    assert.equal(observed.interruptedLedgerObservation, "armed");
+    assert.equal(observed.interruptedLedgerPresentation, false);
+    // Nothing the player wrote was lost, and no companion message was invented
+    // for a turn no provider ever saw.
+    assert.equal(observed.interruptedKeptPlayerText, true);
+    assert.ok(Number(observed.interruptedMessageCount) >= 1);
+    // The accepted phase joins the same class as every other phase, with no
+    // failure recorded for a turn nothing ever failed at.
+    const terminal = observed.interruptedTerminal as Readonly<Record<string, unknown>>;
+    assert.equal(terminal.status, "cancelled");
+    assert.equal(terminal.reasonCode, null);
+    assert.equal(terminal.failedAtMs, null);
+    assert.ok(Number(terminal.cancelClaimedAtMs) > 0);
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * The last residual of the same ruling: a durable attempt that recorded its own
@@ -1274,44 +1286,46 @@ test(
  * armed-cancel path writes, so this test fails on the old reading at
  * `outcomeStatus` and at `interruptedLedgerStatus`/`interruptedLedgerObservation`.
  */
-test(
-  "a durable pre-invocation not_started attempt is aborted and the switch happens in process",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-turn-level-not-started-");
-    try {
-      const observed = await runSwitchScenario(root, "durable-not-started");
-      // The turn really was durable with nothing running: an attempt whose own
-      // observation proves the prompt never began.
-      assert.equal(observed.notStartedLedgerStatus, "attempt_starting");
-      assert.equal(observed.notStartedLedgerObservation, "not_started");
-      // The player gets the switch, never a refusal and never a wait.
-      assert.equal(observed.outcomeStatus, "switched");
-      assert.equal(observed.firstSuperseded, false);
-      assert.equal(observed.secondCurrent, true);
-      assert.equal(observed.successorIsSelectedChat, true);
-      assert.equal(observed.successorThreadReadable, true);
-      // The pre-invocation turn is terminal in the conversation switched away
-      // from, keeping its own observation and no dangling claim.
-      assert.equal(observed.firstThreadStillReadable, true);
-      assert.equal(observed.interruptedTurnId, observed.acceptedTurnId);
-      assert.equal(observed.interruptedLedgerStatus, "cancelled");
-      assert.equal(observed.interruptedLedgerObservation, "not_started");
-      assert.equal(observed.interruptedLedgerPresentation, false);
-      // Nothing the player wrote was lost, and no companion message was invented
-      // for a prompt the provider never saw.
-      assert.equal(observed.interruptedKeptPlayerText, true);
-      assert.ok(Number(observed.interruptedMessageCount) >= 1);
-      const terminal = observed.interruptedTerminal as Readonly<Record<string, unknown>>;
-      assert.equal(terminal.status, "cancelled");
-      assert.equal(terminal.reasonCode, null);
-      assert.equal(terminal.failedAtMs, null);
-      assert.ok(Number(terminal.cancelClaimedAtMs) > 0);
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+test("a durable pre-invocation not_started attempt is aborted and the switch happens in process", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-turn-level-not-started-");
+  try {
+    const observed = await runSwitchScenario(root, "durable-not-started");
+    // The turn really was durable with nothing running: an attempt whose own
+    // observation proves the prompt never began.
+    assert.equal(observed.notStartedLedgerStatus, "attempt_starting");
+    assert.equal(observed.notStartedLedgerObservation, "not_started");
+    // The player gets the switch, never a refusal and never a wait.
+    assert.equal(observed.outcomeStatus, "switched");
+    assert.equal(observed.firstSuperseded, false);
+    assert.equal(observed.secondCurrent, true);
+    assert.equal(observed.successorIsSelectedChat, true);
+    assert.equal(observed.successorThreadReadable, true);
+    // The pre-invocation turn is terminal in the conversation switched away
+    // from, keeping its own observation and no dangling claim.
+    assert.equal(observed.firstThreadStillReadable, true);
+    assert.equal(observed.interruptedTurnId, observed.acceptedTurnId);
+    assert.equal(observed.interruptedLedgerStatus, "cancelled");
+    assert.equal(observed.interruptedLedgerObservation, "not_started");
+    assert.equal(observed.interruptedLedgerPresentation, false);
+    // Nothing the player wrote was lost, and no companion message was invented
+    // for a prompt the provider never saw.
+    assert.equal(observed.interruptedKeptPlayerText, true);
+    assert.ok(Number(observed.interruptedMessageCount) >= 1);
+    const terminal = observed.interruptedTerminal as Readonly<Record<string, unknown>>;
+    assert.equal(terminal.status, "cancelled");
+    assert.equal(terminal.reasonCode, null);
+    assert.equal(terminal.failedAtMs, null);
+    assert.ok(Number(terminal.cancelClaimedAtMs) > 0);
+  } finally {
+    cleanup(root);
+  }
+});
 
 type DurableThreadRow = Readonly<{
   chat_thread_id: string;
@@ -1347,70 +1361,72 @@ const durableThread = (rows: unknown, threadId: string): DurableThreadRow | unde
  *   AND be registered and content-verified for its own pair, so the switch is a
  *   durable fact rather than a mount the authority does not record.
  */
-test(
-  "a Chat created through the product is selectable, and the refusal still fires for what it is not for",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-created-chat-selection-");
-    try {
-      const observed = await runSwitchScenario(root, "select-created");
-      const createdThread = String(observed.createdThread);
-      const createdSurface = String(observed.createdSurface);
-      const before = observed.beforeThreads as readonly DurableThreadRow[];
+test("a Chat created through the product is selectable, and the refusal still fires for what it is not for", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-created-chat-selection-");
+  try {
+    const observed = await runSwitchScenario(root, "select-created");
+    const createdThread = String(observed.createdThread);
+    const createdSurface = String(observed.createdSurface);
+    const before = observed.beforeThreads as readonly DurableThreadRow[];
 
-      // The Tavern content exists (the create landed) and the semantic authority
-      // has never heard of it: exactly the shape the installed authority was in.
-      assert.equal(observed.createdThreadReadableBeforeSelection, true);
-      assert.equal(before.length, 1);
-      assert.equal(durableThread(before, createdThread), undefined);
-      assert.equal(durableThread(before, String(observed.firstThread))?.verified, 1);
+    // The Tavern content exists (the create landed) and the semantic authority
+    // has never heard of it: exactly the shape the installed authority was in.
+    assert.equal(observed.createdThreadReadableBeforeSelection, true);
+    assert.equal(before.length, 1);
+    assert.equal(durableThread(before, createdThread), undefined);
+    assert.equal(durableThread(before, String(observed.firstThread))?.verified, 1);
 
-      // An unregistered and unverifiable target: refused, and nothing is released.
-      assert.equal(observed.absentOutcome, "semantic_chat_selection_conflict");
-      assert.equal(observed.absentKeptMount, true);
-      assert.equal(observed.absentKeptSelection, true);
+    // An unregistered and unverifiable target: refused, and nothing is released.
+    assert.equal(observed.absentOutcome, "semantic_chat_selection_conflict");
+    assert.equal(observed.absentKeptMount, true);
+    assert.equal(observed.absentKeptSelection, true);
 
-      // The right thread with another Chat's surface session: refused.
-      assert.equal(observed.foreignPairOutcome, "semantic_chat_selection_conflict");
-      assert.equal(observed.foreignPairKeptMount, true);
-      assert.equal(observed.foreignPairKeptSelection, true);
+    // The right thread with another Chat's surface session: refused.
+    assert.equal(observed.foreignPairOutcome, "semantic_chat_selection_conflict");
+    assert.equal(observed.foreignPairKeptMount, true);
+    assert.equal(observed.foreignPairKeptSelection, true);
 
-      // A stale generation: the bounded refusal, and nothing is released.
-      assert.equal(observed.staleOutcome, "semantic_chat_selection_generation_conflict");
-      assert.equal(observed.staleKeptMount, true);
-      assert.equal(observed.staleKeptSelection, true);
+    // A stale generation: the bounded refusal, and nothing is released.
+    assert.equal(observed.staleOutcome, "semantic_chat_selection_generation_conflict");
+    assert.equal(observed.staleKeptMount, true);
+    assert.equal(observed.staleKeptSelection, true);
 
-      // The switch: the first time this Chat could ever be selected.
-      const switched = observed.switch as Record<string, unknown>;
-      assert.equal(switched.status, "switched");
-      assert.equal(switched.outcomeThread, createdThread);
-      assert.equal(switched.outcomeSurface, createdSurface);
-      assert.equal(switched.firstSuperseded, false);
-      assert.equal(switched.successorThread, createdThread);
-      assert.equal(switched.successorSurface, createdSurface);
-      assert.equal(switched.successorCurrent, true);
+    // The switch: the first time this Chat could ever be selected.
+    const switched = observed.switch as Record<string, unknown>;
+    assert.equal(switched.status, "switched");
+    assert.equal(switched.outcomeThread, createdThread);
+    assert.equal(switched.outcomeSurface, createdSurface);
+    assert.equal(switched.firstSuperseded, false);
+    assert.equal(switched.successorThread, createdThread);
+    assert.equal(switched.successorSurface, createdSurface);
+    assert.equal(switched.successorCurrent, true);
 
-      // The registration landed durably for the created Chat's OWN pair, with its
-      // Tavern content verified and no expectation left behind.
-      const after = observed.afterThreads as readonly DurableThreadRow[];
-      const registered = durableThread(after, createdThread);
-      assert.equal(after.length, 2);
-      assert.equal(registered?.chat_surface_session_id, createdSurface);
-      assert.equal(registered?.verified, 1);
-      const active = observed.afterActive as DurableActiveRow;
-      assert.equal(active.chat_thread_id, createdThread);
-      assert.equal(active.chat_surface_session_id, createdSurface);
-      assert.equal(active.expected_selection_json, null);
+    // The registration landed durably for the created Chat's OWN pair, with its
+    // Tavern content verified and no expectation left behind.
+    const after = observed.afterThreads as readonly DurableThreadRow[];
+    const registered = durableThread(after, createdThread);
+    assert.equal(after.length, 2);
+    assert.equal(registered?.chat_surface_session_id, createdSurface);
+    assert.equal(registered?.verified, 1);
+    const active = observed.afterActive as DurableActiveRow;
+    assert.equal(active.chat_thread_id, createdThread);
+    assert.equal(active.chat_surface_session_id, createdSurface);
+    assert.equal(active.expected_selection_json, null);
 
-      // Switching is not deletion: the conversation switched away from stays.
-      assert.equal(observed.firstThreadStillReadable, true);
-      assert.equal(durableThread(after, String(observed.firstThread))?.verified, 1);
-      assert.ok(Number(observed.createdMessageCount) >= 0);
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+    // Switching is not deletion: the conversation switched away from stays.
+    assert.equal(observed.firstThreadStillReadable, true);
+    assert.equal(durableThread(after, String(observed.firstThread))?.verified, 1);
+    assert.ok(Number(observed.createdMessageCount) >= 0);
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * The stranded-record question, answered durably: a Chat created and NEVER
@@ -1420,45 +1436,47 @@ test(
  * would fail after the fix if the registration only happened at first selection
  * and a restart in between stranded the pair.
  */
-test(
-  "a Chat created and never selected is still selectable after the product restarts",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-created-chat-restart-");
-    try {
-      const created = await runSwitchScenario(root, "select-created-create-only");
-      const createdThread = String(created.createdThread);
-      const createdSurface = String(created.createdSurface);
-      const createdRunThreads = created.beforeThreads as readonly DurableThreadRow[];
-      assert.equal(createdRunThreads.length, 1);
-      assert.equal(durableThread(createdRunThreads, createdThread), undefined);
-      // Nothing was selected: the recorded expectation was never used.
-      assert.equal((created.beforeActive as DurableActiveRow).chat_thread_id, String(created.firstThread));
+test("a Chat created and never selected is still selectable after the product restarts", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-created-chat-restart-");
+  try {
+    const created = await runSwitchScenario(root, "select-created-create-only");
+    const createdThread = String(created.createdThread);
+    const createdSurface = String(created.createdSurface);
+    const createdRunThreads = created.beforeThreads as readonly DurableThreadRow[];
+    assert.equal(createdRunThreads.length, 1);
+    assert.equal(durableThread(createdRunThreads, createdThread), undefined);
+    // Nothing was selected: the recorded expectation was never used.
+    assert.equal((created.beforeActive as DurableActiveRow).chat_thread_id, String(created.firstThread));
 
-      const restarted = await runSwitchScenario(root, "select-created-after-restart");
-      // The restart alone registers nothing: the pair is still only in the Tavern
-      // store, so this is genuinely the select that follows a restart.
-      const beforeSelect = restarted.beforeThreads as readonly DurableThreadRow[];
-      assert.equal(beforeSelect.length, 1);
-      assert.equal(durableThread(beforeSelect, createdThread), undefined);
+    const restarted = await runSwitchScenario(root, "select-created-after-restart");
+    // The restart alone registers nothing: the pair is still only in the Tavern
+    // store, so this is genuinely the select that follows a restart.
+    const beforeSelect = restarted.beforeThreads as readonly DurableThreadRow[];
+    assert.equal(beforeSelect.length, 1);
+    assert.equal(durableThread(beforeSelect, createdThread), undefined);
 
-      const switched = restarted.switch as Record<string, unknown>;
-      assert.equal(switched.status, "switched");
-      assert.equal(switched.outcomeThread, createdThread);
-      assert.equal(switched.successorThread, createdThread);
-      assert.equal(switched.successorSurface, createdSurface);
-      assert.equal(switched.successorCurrent, true);
+    const switched = restarted.switch as Record<string, unknown>;
+    assert.equal(switched.status, "switched");
+    assert.equal(switched.outcomeThread, createdThread);
+    assert.equal(switched.successorThread, createdThread);
+    assert.equal(switched.successorSurface, createdSurface);
+    assert.equal(switched.successorCurrent, true);
 
-      const after = restarted.afterThreads as readonly DurableThreadRow[];
-      const registered = durableThread(after, createdThread);
-      assert.equal(registered?.chat_surface_session_id, createdSurface);
-      assert.equal(registered?.verified, 1);
-      assert.equal((restarted.afterActive as DurableActiveRow).chat_thread_id, createdThread);
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+    const after = restarted.afterThreads as readonly DurableThreadRow[];
+    const registered = durableThread(after, createdThread);
+    assert.equal(registered?.chat_surface_session_id, createdSurface);
+    assert.equal(registered?.verified, 1);
+    assert.equal((restarted.afterActive as DurableActiveRow).chat_thread_id, createdThread);
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * Class A over a Chat the product created: the focus transfer must cut the
@@ -1468,38 +1486,40 @@ test(
  * while idle too), and it fails on a regression to a refusal at
  * `cancelClaimedWhileGenerating` and `interruptedLedgerStatus`.
  */
-test(
-  "selecting a Chat the product created while a turn generates aborts that turn and switches",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-created-chat-in-flight-");
-    try {
-      const observed = await runSwitchScenario(root, "in-flight-created");
-      const createdThread = String(observed.createdThread);
-      assert.equal(observed.createdThreadReadableBeforeSelection, true);
-      // The turn really was generating when the selection ran.
-      assert.equal(observed.generatingLedgerStatus, "presentation_committed");
-      // The abort is the one cancel path, claimed while the turn is still mounted.
-      assert.equal(observed.cancelClaimedWhileGenerating, true);
-      // The player gets the switch to the created Chat, never a refusal.
-      assert.equal(observed.outcomeStatus, "switched");
-      assert.equal(observed.outcomeThread, createdThread);
-      assert.equal(observed.secondThread, createdThread);
-      assert.equal(observed.secondCurrent, true);
-      assert.equal(observed.firstSuperseded, false);
-      assert.equal(observed.successorIsSelectedChat, true);
-      assert.equal(observed.successorThreadReadable, true);
-      // The interrupted conversation is terminal and kept everything it produced.
-      assert.equal(observed.firstThreadStillReadable, true);
-      assert.equal(observed.interruptedLedgerStatus, "cancelled");
-      assert.equal(observed.interruptedProducedTextKept, true);
-      assert.equal(observed.interruptedLedgerPresentation, true);
-      assert.ok(Number(observed.interruptedMessageCount) >= 2);
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+test("selecting a Chat the product created while a turn generates aborts that turn and switches", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-created-chat-in-flight-");
+  try {
+    const observed = await runSwitchScenario(root, "in-flight-created");
+    const createdThread = String(observed.createdThread);
+    assert.equal(observed.createdThreadReadableBeforeSelection, true);
+    // The turn really was generating when the selection ran.
+    assert.equal(observed.generatingLedgerStatus, "presentation_committed");
+    // The abort is the one cancel path, claimed while the turn is still mounted.
+    assert.equal(observed.cancelClaimedWhileGenerating, true);
+    // The player gets the switch to the created Chat, never a refusal.
+    assert.equal(observed.outcomeStatus, "switched");
+    assert.equal(observed.outcomeThread, createdThread);
+    assert.equal(observed.secondThread, createdThread);
+    assert.equal(observed.secondCurrent, true);
+    assert.equal(observed.firstSuperseded, false);
+    assert.equal(observed.successorIsSelectedChat, true);
+    assert.equal(observed.successorThreadReadable, true);
+    // The interrupted conversation is terminal and kept everything it produced.
+    assert.equal(observed.firstThreadStillReadable, true);
+    assert.equal(observed.interruptedLedgerStatus, "cancelled");
+    assert.equal(observed.interruptedProducedTextKept, true);
+    assert.equal(observed.interruptedLedgerPresentation, true);
+    assert.ok(Number(observed.interruptedMessageCount) >= 2);
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * The other half of ADR-0011: migrating the selection is the shell's job, and the shell
@@ -1512,33 +1532,35 @@ test(
  * materializer refused it, so the process exited non-zero instead of mounting. Green
  * now: the mount lands on the Chat the durable store still holds.
  */
-test(
-  "a selected Chat archived before the shell could migrate the selection is not re-selected on the next start",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-archive-selected-");
-    try {
-      const archived = await runSwitchScenario(root, "archive-selected-create-only");
-      const archivedThread = String(archived.createdThread);
-      // The crash window this reconciliation exists for: the durable archive committed, and
-      // the semantic selection still named that Chat - the semantic side has no lifecycle to
-      // disagree with, so its selection is the only fact it holds.
-      assert.equal(archived.archivedStatus, "archived");
-      assert.equal(archived.selectionAfterArchive, archivedThread);
+test("a selected Chat archived before the shell could migrate the selection is not re-selected on the next start", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-archive-selected-");
+  try {
+    const archived = await runSwitchScenario(root, "archive-selected-create-only");
+    const archivedThread = String(archived.createdThread);
+    // The crash window this reconciliation exists for: the durable archive committed, and
+    // the semantic selection still named that Chat - the semantic side has no lifecycle to
+    // disagree with, so its selection is the only fact it holds.
+    assert.equal(archived.archivedStatus, "archived");
+    assert.equal(archived.selectionAfterArchive, archivedThread);
 
-      const restarted = await runSwitchScenario(root, "archive-selected-after-restart");
-      // The mount landed on the Chat the durable authority still holds ...
-      assert.equal(restarted.mountedThread, String(archived.firstThread));
-      assert.notEqual(restarted.mountedThread, archivedThread);
-      // ... and the selection no longer names the archived Chat: no dangling cursor is left
-      // behind. The selection is the only thing a start may move here, because a start may
-      // write exactly one Chat command - the settling select the mount is proved against.
-      assert.equal((restarted.afterActive as DurableActiveRow).chat_thread_id, String(archived.firstThread));
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+    const restarted = await runSwitchScenario(root, "archive-selected-after-restart");
+    // The mount landed on the Chat the durable authority still holds ...
+    assert.equal(restarted.mountedThread, String(archived.firstThread));
+    assert.notEqual(restarted.mountedThread, archivedThread);
+    // ... and the selection no longer names the archived Chat: no dangling cursor is left
+    // behind. The selection is the only thing a start may move here, because a start may
+    // write exactly one Chat command - the settling select the mount is proved against.
+    assert.equal((restarted.afterActive as DurableActiveRow).chat_thread_id, String(archived.firstThread));
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * Item 1 of the double-authority settlement, driven on a real archive: the production
@@ -1569,59 +1591,61 @@ test(
  *     (`desktop-presentation-admission-owner.ts` `chatSelectProvisioner`), so the only
  *     pressable next step is the Shell's migration - which is asserted here to succeed.
  */
-test(
-  "archiving the selected Chat through the route leaves the two authorities disagreeing, and the selection still works",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-archive-selected-through-route-");
-    try {
-      const observed = await runSwitchScenario(root, "archive-selected-through-route");
-      const targetThread = String(observed.createdThread);
-      const targetSurface = String(observed.createdSurface);
-      // The shape the panel's own archive button produces: the Chat is mounted and selected.
-      assert.equal(observed.selectionStatus, "switched");
-      assert.equal(observed.mountedIsTarget, true);
-      assert.equal(observed.mountedThread, targetThread);
-      assert.equal(observed.mountedSurface, targetSurface);
-      const handle = String(observed.targetHandle);
-      assert.ok((observed.listedBeforeArchive as readonly string[]).includes(handle));
+test("archiving the selected Chat through the route leaves the two authorities disagreeing, and the selection still works", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-archive-selected-through-route-");
+  try {
+    const observed = await runSwitchScenario(root, "archive-selected-through-route");
+    const targetThread = String(observed.createdThread);
+    const targetSurface = String(observed.createdSurface);
+    // The shape the panel's own archive button produces: the Chat is mounted and selected.
+    assert.equal(observed.selectionStatus, "switched");
+    assert.equal(observed.mountedIsTarget, true);
+    assert.equal(observed.mountedThread, targetThread);
+    assert.equal(observed.mountedSurface, targetSurface);
+    const handle = String(observed.targetHandle);
+    assert.ok((observed.listedBeforeArchive as readonly string[]).includes(handle));
 
-      // The route's own service answered the archive on the mounted Chat.
-      const archived = observed.archived as Readonly<Record<string, unknown>>;
-      assert.equal(archived.status, "archived");
-      assert.equal(archived.managementRevision, 2);
-      assert.equal(archived.handle, handle);
+    // The route's own service answered the archive on the mounted Chat.
+    const archived = observed.archived as Readonly<Record<string, unknown>>;
+    assert.equal(archived.status, "archived");
+    assert.equal(archived.managementRevision, 2);
+    assert.equal(archived.handle, handle);
 
-      // Side by side, each read from its own authority.
-      const transcript = observed.transcriptAfterArchive as Readonly<Record<string, unknown>>;
-      assert.equal(transcript.lifecycleStatus, "archived");
-      assert.equal(transcript.managementRevision, 2);
-      const semantic = observed.semanticAfterArchive as Readonly<Record<string, unknown>>;
-      assert.equal(semantic.verified, 1);
-      // ...and the semantic selection still names the Chat the player archived.
-      assert.equal(semantic.selectedThreadId, targetThread);
-      assert.equal(semantic.selectionRevision, 2);
+    // Side by side, each read from its own authority.
+    const transcript = observed.transcriptAfterArchive as Readonly<Record<string, unknown>>;
+    assert.equal(transcript.lifecycleStatus, "archived");
+    assert.equal(transcript.managementRevision, 2);
+    const semantic = observed.semanticAfterArchive as Readonly<Record<string, unknown>>;
+    assert.equal(semantic.verified, 1);
+    // ...and the semantic selection still names the Chat the player archived.
+    assert.equal(semantic.selectedThreadId, targetThread);
+    assert.equal(semantic.selectionRevision, 2);
 
-      // (a)+(b) One request shows both halves. The pre-mount settlement admits the target -
-      // its content receipt is what this side admits on - and commits its select_chat; the
-      // mount then refuses the conversation it just selected.
-      assert.equal(observed.shellMigration, "switched");
-      assert.equal(observed.afterMigrationMountedThread, String(observed.firstThread));
-      assert.equal(observed.selectionOfArchived, "chat_runtime_exact_content_unavailable");
-      // The selection was really moved onto the archived Chat before the refusal: the
-      // divergence is a committed semantic fact, not a plan that failed first.
-      const afterRefusal = observed.semanticAfterRefusedSelection as Readonly<Record<string, unknown>>;
-      assert.equal(afterRefusal.selectedThreadId, targetThread);
-      assert.equal(afterRefusal.selectionRevision, 4);
-      assert.equal(afterRefusal.expectedSelection, null);
+    // (a)+(b) One request shows both halves. The pre-mount settlement admits the target -
+    // its content receipt is what this side admits on - and commits its select_chat; the
+    // mount then refuses the conversation it just selected.
+    assert.equal(observed.shellMigration, "switched");
+    assert.equal(observed.afterMigrationMountedThread, String(observed.firstThread));
+    assert.equal(observed.selectionOfArchived, "chat_runtime_exact_content_unavailable");
+    // The selection was really moved onto the archived Chat before the refusal: the
+    // divergence is a committed semantic fact, not a plan that failed first.
+    const afterRefusal = observed.semanticAfterRefusedSelection as Readonly<Record<string, unknown>>;
+    assert.equal(afterRefusal.selectedThreadId, targetThread);
+    assert.equal(afterRefusal.selectionRevision, 4);
+    assert.equal(afterRefusal.expectedSelection, null);
 
-      // (c) No list offers it, so no player gesture can press it.
-      assert.equal((observed.listedAfterArchive as readonly string[]).includes(handle), false);
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+    // (c) No list offers it, so no player gesture can press it.
+    assert.equal((observed.listedAfterArchive as readonly string[]).includes(handle), false);
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * THE HEAL, RED FIRST. A Chat created through New Chat is durable from the moment `chat.create`
@@ -1637,70 +1661,72 @@ test(
  * expectation, no vector advance), the mount's own register -> verify -> select settles it, and the
  * player's conversation is what the mount serves.
  */
-test(
-  "a root whose only live Chat the catalog never learned is mounted on the next start",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-unmounted-successor-");
+test("a root whose only live Chat the catalog never learned is mounted on the next start", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-unmounted-successor-");
+  try {
+    const bricked = await runSwitchScenario(root, "unmounted-successor-create-only");
+    const survivorThread = String(bricked.survivorThread);
+    const survivorSurface = String(bricked.survivorSurface);
+    // The state the archive-time guard now refuses to create, reached by a writer that predates it:
+    // the served Chat is gone from the durable list and the catalog still names it.
+    assert.equal(bricked.servedLifecycle, "archived");
+    const durable = bricked.durable as readonly Readonly<Record<string, unknown>>[];
+    assert.deepEqual(
+      durable.map((row) => `${String(row.thread)}:${String(row.lifecycle)}`).sort(),
+      [`${String(bricked.firstThread)}:archived`, `${survivorThread}:active`].sort(),
+      "the bricked root does not hold exactly one live Chat, the one the catalog never learned",
+    );
+    // The semantic catalog holds the removed Chat and no thread at all for the survivor: that
+    // absence is the whole defect, and `select_chat` may only name a Chat that carries a receipt.
+    assert.deepEqual(
+      (bricked.beforeThreads as readonly Readonly<Record<string, unknown>>[]).map((thread) => thread.chat_thread_id),
+      [String(bricked.firstThread)],
+    );
+    assert.equal(
+      (bricked.beforeActive as Readonly<Record<string, unknown>>).chat_thread_id,
+      String(bricked.firstThread),
+      "the bricked root's selection no longer names the removed Chat, so it is not the state under test",
+    );
+
+    const restarted = await runSwitchScenario(root, "unmounted-successor-after-restart");
+    // The start mounted the survivor - the Chat the durable transcript authority still holds.
+    assert.equal(restarted.mountedThread, survivorThread);
+    assert.equal(restarted.mountedSurface, survivorSurface);
+    // The settlement did the whole ordinary chain: the survivor now carries a verified receipt...
+    const afterThreads = restarted.afterThreads as readonly Readonly<Record<string, unknown>>[];
+    const settled = afterThreads.find((thread) => thread.chat_thread_id === survivorThread);
+    assert.equal(settled?.verified, 1, "the settlement selected the survivor without verifying its content");
+    // ...its select_chat is the selection, and the expectation the start recorded is spent rather
+    // than left for the start after that.
+    const afterActive = restarted.afterActive as Readonly<Record<string, unknown>>;
+    assert.equal(afterActive.chat_thread_id, survivorThread);
+    assert.equal(afterActive.expected_selection_json, null, "the recorded settlement was left pending");
+    // The conversation itself is intact: the player's Chat, not an empty shell.
+    assert.equal(restarted.survivorReadable, true);
+
+    // The same heal through the entry point the desktop composition actually opens: the Chat and
+    // Game halves over one shared provision.
+    const sharedRoot = canonicalTestRootSync("semantic-unmounted-successor-shared-");
     try {
-      const bricked = await runSwitchScenario(root, "unmounted-successor-create-only");
-      const survivorThread = String(bricked.survivorThread);
-      const survivorSurface = String(bricked.survivorSurface);
-      // The state the archive-time guard now refuses to create, reached by a writer that predates it:
-      // the served Chat is gone from the durable list and the catalog still names it.
-      assert.equal(bricked.servedLifecycle, "archived");
-      const durable = bricked.durable as readonly Readonly<Record<string, unknown>>[];
-      assert.deepEqual(
-        durable.map((row) => `${String(row.thread)}:${String(row.lifecycle)}`).sort(),
-        [`${String(bricked.firstThread)}:archived`, `${survivorThread}:active`].sort(),
-        "the bricked root does not hold exactly one live Chat, the one the catalog never learned",
-      );
-      // The semantic catalog holds the removed Chat and no thread at all for the survivor: that
-      // absence is the whole defect, and `select_chat` may only name a Chat that carries a receipt.
-      assert.deepEqual(
-        (bricked.beforeThreads as readonly Readonly<Record<string, unknown>>[]).map((thread) => thread.chat_thread_id),
-        [String(bricked.firstThread)],
-      );
-      assert.equal(
-        (bricked.beforeActive as Readonly<Record<string, unknown>>).chat_thread_id,
-        String(bricked.firstThread),
-        "the bricked root's selection no longer names the removed Chat, so it is not the state under test",
-      );
-
-      const restarted = await runSwitchScenario(root, "unmounted-successor-after-restart");
-      // The start mounted the survivor - the Chat the durable transcript authority still holds.
-      assert.equal(restarted.mountedThread, survivorThread);
-      assert.equal(restarted.mountedSurface, survivorSurface);
-      // The settlement did the whole ordinary chain: the survivor now carries a verified receipt...
-      const afterThreads = restarted.afterThreads as readonly Readonly<Record<string, unknown>>[];
-      const settled = afterThreads.find((thread) => thread.chat_thread_id === survivorThread);
-      assert.equal(settled?.verified, 1, "the settlement selected the survivor without verifying its content");
-      // ...its select_chat is the selection, and the expectation the start recorded is spent rather
-      // than left for the start after that.
-      const afterActive = restarted.afterActive as Readonly<Record<string, unknown>>;
-      assert.equal(afterActive.chat_thread_id, survivorThread);
-      assert.equal(afterActive.expected_selection_json, null, "the recorded settlement was left pending");
-      // The conversation itself is intact: the player's Chat, not an empty shell.
-      assert.equal(restarted.survivorReadable, true);
-
-      // The same heal through the entry point the desktop composition actually opens: the Chat and
-      // Game halves over one shared provision.
-      const sharedRoot = canonicalTestRootSync("semantic-unmounted-successor-shared-");
-      try {
-        await runSwitchScenario(sharedRoot, "unmounted-successor-create-only");
-        const shared = await runSwitchScenario(sharedRoot, "unmounted-successor-shared-after-restart");
-        assert.equal(shared.mountedThread, survivorThread);
-        assert.equal(shared.mountedSurface, survivorSurface);
-        assert.equal((shared.afterActive as Readonly<Record<string, unknown>>).chat_thread_id, survivorThread);
-        assert.equal((shared.afterActive as Readonly<Record<string, unknown>>).expected_selection_json, null);
-      } finally {
-        cleanup(sharedRoot);
-      }
+      await runSwitchScenario(sharedRoot, "unmounted-successor-create-only");
+      const shared = await runSwitchScenario(sharedRoot, "unmounted-successor-shared-after-restart");
+      assert.equal(shared.mountedThread, survivorThread);
+      assert.equal(shared.mountedSurface, survivorSurface);
+      assert.equal((shared.afterActive as Readonly<Record<string, unknown>>).chat_thread_id, survivorThread);
+      assert.equal((shared.afterActive as Readonly<Record<string, unknown>>).expected_selection_json, null);
     } finally {
-      cleanup(root);
+      cleanup(sharedRoot);
     }
-  },
-);
+  } finally {
+    cleanup(root);
+  }
+});
 
 /**
  * THE OTHER SIDE OF THE SAME READING: a root the durable authority holds no live Chat for. There is
@@ -1708,35 +1734,37 @@ test(
  * fail with the code it already names, because that code is what the launch window quotes and what an
  * operator searches for. This arm exists so the heal above cannot have been "the start invents a Chat".
  */
-test(
-  "a root the durable authority holds no live Chat for refuses the next start by name",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async () => {
-    const root = canonicalTestRootSync("semantic-no-live-chat-");
-    try {
-      const emptied = await runSwitchScenario(root, "no-live-chat-create-only");
-      assert.equal(emptied.servedLifecycle, "archived");
-      assert.equal(emptied.survivorLifecycle, "archived");
-      assert.deepEqual(
-        (emptied.durable as readonly Readonly<Record<string, unknown>>[]).map((row) => row.lifecycle).sort(),
-        ["archived", "archived"],
-        "the emptied root still holds a live durable Chat, so it is not the state under test",
-      );
+test("a root the durable authority holds no live Chat for refuses the next start by name", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest \"pnpm test\" job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("semantic-no-live-chat-");
+  try {
+    const emptied = await runSwitchScenario(root, "no-live-chat-create-only");
+    assert.equal(emptied.servedLifecycle, "archived");
+    assert.equal(emptied.survivorLifecycle, "archived");
+    assert.deepEqual(
+      (emptied.durable as readonly Readonly<Record<string, unknown>>[]).map((row) => row.lifecycle).sort(),
+      ["archived", "archived"],
+      "the emptied root still holds a live durable Chat, so it is not the state under test",
+    );
 
-      const refused = await runSwitchChild(root, "no-live-chat-after-restart");
-      assert.notEqual(refused.code, 0, "a root with no live Chat started anyway");
-      assert.match(
-        refused.stderr,
-        /semantic_chat_liveness_unrecoverable/u,
-        `the refusal did not name itself, so nothing downstream can classify it: ${refused.stderr}`,
-      );
-      assert.doesNotMatch(
-        refused.stdout,
-        /mountedThread/u,
-        "the start mounted a Chat the durable authority says does not exist",
-      );
-    } finally {
-      cleanup(root);
-    }
-  },
-);
+    const refused = await runSwitchChild(root, "no-live-chat-after-restart");
+    assert.notEqual(refused.code, 0, "a root with no live Chat started anyway");
+    assert.match(
+      refused.stderr,
+      /semantic_chat_liveness_unrecoverable/u,
+      `the refusal did not name itself, so nothing downstream can classify it: ${refused.stderr}`,
+    );
+    assert.doesNotMatch(
+      refused.stdout,
+      /mountedThread/u,
+      "the start mounted a Chat the durable authority says does not exist",
+    );
+  } finally {
+    cleanup(root);
+  }
+});

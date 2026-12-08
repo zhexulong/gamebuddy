@@ -197,12 +197,14 @@ test("the Game prompt states its channel protocol, so there is a rule to isolate
   // (`game-surface-prompt-floor.test.ts`); the Game prompt still owns the MESSAGE SYNTAX, and that is the surface rule this
   // gate isolates against Chat. A prompt that loses it would leave every assertion below guarding nothing while green.
   const syntaxSentences = sentences(GAME_PROMPT).filter((sentence) => sentence.includes(STAGE_DIRECTION_MARK));
-  assert.ok(
+  assert.equal(
     GAME_SURFACE_INPUT_HEADER.length > 0 && GAME_PROMPT.includes(GAME_SURFACE_INPUT_HEADER.split("。")[0] ?? ""),
+    true,
     "the Game prompt must carry the surface block it is written around, or there is no surface rule to isolate",
   );
-  assert.ok(
-    syntaxSentences.length > 0,
+  assert.notEqual(
+    syntaxSentences.length,
+    0,
     `the Game prompt must state what happens to a ${STAGE_DIRECTION_MARK}-delimited beat, or that half of the protocol is unheld`,
   );
 });
