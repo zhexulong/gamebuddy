@@ -370,6 +370,18 @@ const RECORDED: readonly Readonly<{
       "facts - deleting either leaves the reader with an assertion she cannot explain or an explanation of an assertion " +
       "nobody made.",
   }),
+  Object.freeze({
+    slug: "use-notes-something-bring",
+    first: "companion-archive-tool-descriptions.ts:ctx_note.description",
+    second: "companion-archive-tool-descriptions.ts:ctx_reduce.description",
+    kind: "distinct",
+    why:
+      "Two different decisions that share three common words. `ctx_note` says what to USE NOTES for - an intention to bring " +
+      "up when the moment returns. `ctx_reduce` says what to KEEP on the desk rather than stamp - player messages, her own " +
+      "replies, unresolved issues, the result she is acting on. 'player', 'keep' and 'world' put one sentence from each in " +
+      "the same bucket, but neither states the other's rule: deleting the note sentence leaves the model nothing to park an " +
+      "intention in, and deleting the keep sentence lets it stamp the message it is answering.",
+  }),
 ]);
 
 /**
