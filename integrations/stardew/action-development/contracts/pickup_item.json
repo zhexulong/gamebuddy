@@ -1,7 +1,7 @@
 {
   "schema": "gamebuddy-action-development-contract/v2",
   "gameId": "stardew",
-  "actionId": "pickup_forage",
+  "actionId": "pickup_item",
   "familyId": "resource_gathering",
   "identityVersion": 1,
   "lifecycle": "published",

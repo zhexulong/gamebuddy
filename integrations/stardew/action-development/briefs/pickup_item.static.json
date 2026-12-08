@@ -1,7 +1,7 @@
 {
   "schema": "gamebuddy-action-work-brief/v2",
   "gameId": "stardew",
-  "actionId": "pickup_forage",
+  "actionId": "pickup_item",
   "contractVersion": 2,
   "status": "frozen",
   "effect": "mutation",

@@ -342,7 +342,7 @@ const CLUSTER_PICKUPS = [
 ] as const;
 
 const pickupCall = (pickup: Readonly<{ tile: Tile; target: string }>): string =>
-  `builder.pickup_forage({ x: ${pickup.tile.x}, y: ${pickup.tile.y}, expectedQualifiedItemId: "(O)18", expectedTargetId: "${pickup.target}" });`;
+  `builder.pickup_item({ x: ${pickup.tile.x}, y: ${pickup.tile.y}, expectedQualifiedItemId: "(O)18", expectedTargetId: "${pickup.target}" });`;
 
 const tillCall = (tile: Tile): string => `builder.till_soil({ x: ${tile.x}, y: ${tile.y}, charge: 0 });`;
 
@@ -362,8 +362,8 @@ const FIXTURES: readonly PathFixture[] = [
     name: "cluster-pickups",
     actor: { x: 58, y: 33 },
     script: scriptOf(CLUSTER_PICKUPS.map(pickupCall)),
-    enabled: ["pickup_forage"],
-    wrote: CLUSTER_PICKUPS.map((pickup) => key("pickup_forage", pickup.tile)),
+    enabled: ["pickup_item"],
+    wrote: CLUSTER_PICKUPS.map((pickup) => key("pickup_item", pickup.tile)),
   },
   {
     // A row walked from her own end outward: already a path, and the case that says the compiler may leave a batch alone.
