@@ -523,6 +523,10 @@ try {
     }
     $aiConfig.FarmhandProvisioner.ManifestPath = (Join-Path $SessionDirectory "stardew-farmhand-manifest.json")
     $aiConfig.FarmhandProvisioner.SessionToken = $sessionToken
+    # THE CLIENT WAITS AS LONG AS THE DRIVER DOES. The manifest is issued after the host has loaded the world and built the cabin,
+    # which is minutes, not seconds; the profile template's 45 s timed a healthy run out - MEASURED 2026-12-08: the client answered
+    # `manifest_timeout` while the host log had already printed "issued a signed Farmhand join manifest". One budget, not two.
+    $aiConfig.FarmhandProvisioner.TimeoutSeconds = [Math]::Min(300, [Math]::Max(60, $TimeoutSeconds))
     $aiConfig.HostFarmhandProvisioning.SessionToken = $sessionToken
     $aiConfig.EnableLocalBridge = $true
     $aiConfig.PipeName = $pipeName
