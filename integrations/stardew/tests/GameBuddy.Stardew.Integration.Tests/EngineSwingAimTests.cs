@@ -78,6 +78,58 @@ public sealed class EngineSwingAimTests
     }
 
     /// <summary>
+    /// A SWING NOBODY HOLDS CANNOT BE SETTLED.
+    ///
+    /// <para>
+    /// Lighting the engine's swing is only half of a two-phase action: the body has to be held while the animation plays, or the next
+    /// request is admitted over a running swing and no terminal is ever published for the first one. THE HOLD HAS TWO SHAPES and this
+    /// reader takes both - a body slot (`slots.X.Assign(spec)`, what `till_soil` and `water_crop` do with `ToolSwing`) or a pending
+    /// field the settle block reads (`this.activeX = spec`, what `milk_animal`/`shear_animal` do with their own). Written first as
+    /// "must hold `ToolSwing`", this gate accused the animal actions of a defect they do not have: they are held, just by their own
+    /// slot. That is why the checker counts mechanisms, not one name.
+    /// </para>
+    ///
+    /// <para>
+    /// The population is derived: every production file that calls the managed entry, counted against every file that holds a body.
+    /// The entry's own file is the one place a declaration is expected instead of a hand-over, and that exemption is itself checked.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryLitManagedSwingIsHeldByAbodySlotOrAPendingField()
+    {
+        List<string> examined = new();
+        List<string> trouble = new();
+        foreach (string path in SourceFiles())
+        {
+            string name = Path.GetFileName(path);
+            if (string.Equals(name, "farmhandexecutioncontroller.managedtoolswing.cs", StringComparison.Ordinal))
+            {
+                File.ReadAllText(path).Should().Contain(
+                    "bool StartManagedToolSwing(",
+                    "the managed entry declares itself in its own file, which is the only reason that file may hold no body");
+                continue;
+            }
+
+            string code = WithoutComments(File.ReadAllText(path));
+            int lit = Regex.Matches(code, @"StartManagedToolSwing\s*\(").Count;
+            if (lit == 0) continue;
+            int held = Regex.Matches(code, @"slots\.\w+\.Assign\s*\(|this\.active\w+\s*=").Count;
+            examined.Add($"{name}: {lit} lit / {held} held");
+            if (held < lit)
+            {
+                trouble.Add(
+                    $"{name}: {lit} swing(s) lit but only {held} held - a swing no body slot or pending field owns cannot be settled, " +
+                    "and the actor is admitted for the next request while the engine is still animating");
+            }
+        }
+
+        this.output.WriteLine($"managed entry callers examined: {examined.Count} ({string.Join("; ", examined)})");
+        examined.Should().NotBeEmpty(
+            "an empty population means this reader stopped finding the managed entry, which is the shape a vacuous pass takes");
+        trouble.Should().BeEmpty("every lit managed swing must be held by a slot or a pending field: " + string.Join("; ", trouble));
+    }
+
+    /// <summary>
     /// THE CHECKER ITSELF MUST BE ABLE TO FAIL. The first text is the soil seam at `7f9c1c046`, the revision the live round measured.
     /// </summary>
     [Fact]
