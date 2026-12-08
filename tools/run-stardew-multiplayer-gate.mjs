@@ -107,6 +107,14 @@ export const MULTIPLAYER_GATE_ACTIONS = Object.freeze({
     experimental: true,
     runner: "run-stardew-native-local-player-talk-to-npc-smoke.mjs",
   }),
+  // `accompany_player` is the third action that is meaningless in a one-player world: the request names ANOTHER
+  // player's tile, and a single-player fixture has no other farmer to resolve it to - the Mod answers the named refusal
+  // `accompany_player_no_farmer_at_tile`, which is correct and proves nothing about following. So its gate runs on the
+  // same shared world the two above use.
+  accompany_player: Object.freeze({
+    experimental: true,
+    runner: "run-stardew-native-local-player-accompany-player-smoke.mjs",
+  }),
 });
 
 /** The one place a gate name becomes the topology + runner this entry starts. */

@@ -373,7 +373,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "accompany_player",
     "Walk over and stay close",
-    "Walk to a standable tile beside the player and stay there. x and y must be copied exactly from the player's own tile in the MOST RECENT observe result: the Mod picks the nearest standable neighbour itself - through the engine's own placement predicate rather than a distance rule invented in this tool - and walks you there along the same walk leg every other action uses. A player you cannot reach is refused by name, and the arrival is judged against the player's LIVE tile, so a player who stepped away during the walk reads as 'not adjacent' rather than as a success nobody could see.",
+    "Walk to a standable tile beside ANOTHER PLAYER and stay there. x and y must be copied exactly from that player's tile in the MOST RECENT observe result's `otherFarmers` rows - the Mod resolves which farmer is standing on the tile you named, remembers them by identity and re-reads them after the walk, so a player who stepped away reads as 'not adjacent' rather than as a success nobody could see; a tile no other player stands on is refused by name as `accompany_player_no_farmer_at_tile`, which is the honest answer in a one-player world: the Mod picks the nearest standable neighbour itself - through the engine's own placement predicate rather than a distance rule invented in this tool - and walks you there along the same walk leg every other action uses. A player you cannot reach is refused by name, and the arrival is judged against the player's LIVE tile, so a player who stepped away during the walk reads as 'not adjacent' rather than as a success nobody could see.",
     ["character_posture"],
     {
       reason:

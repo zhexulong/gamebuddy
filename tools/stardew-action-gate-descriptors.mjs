@@ -835,6 +835,9 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
 export const STARDEW_SHARED_WORLD_ACTION_SCENARIOS = Object.freeze({
   send_multiplayer_chat: "native_farmhand_chat_v1",
   talk_to_npc: "native_farmhand_talk_to_npc_v1",
+  // The paired world puts the Host player and the companion on one farm: exactly the two bodies `accompany_player`
+  // needs, and the reason its gate cannot run on a native-local fixture.
+  accompany_player: "native_paired_companion_v1",
 });
 
 /**

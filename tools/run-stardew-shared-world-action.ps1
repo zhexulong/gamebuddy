@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 <#
 .SYNOPSIS
   Thin parameterized shared-world (multiplayer) action driver.
@@ -144,6 +144,11 @@ $ACTION_SETUP = @{
     # live-verified, and naming one under ExperimentalActions makes the AI profile's whole policy invalid
     # (`ActionPolicyEngine.ValidateActionPolicy`), which the client logs as a rejection and then never acts.
     paired_companion = @{ scenario = "native_paired_companion_v1"; experimental = $false }
+# `accompany_player` needs the SAME two-body world, and the opposite opt-in: it is still Experimental on the AI side,
+# so the profile must list it under ExperimentalActions or the policy engine refuses the whole policy and the client
+# never acts. The world is the paired one because the action's meaning is "walk to the other player's tile" - a
+# one-player fixture has nobody to walk to, and the Mod answers the named refusal there.
+accompany_player = @{ scenario = "native_paired_companion_v1"; experimental = $true }
     # The cross-day lifecycle has two drivers, and the mapping differs because the
     # precondition differs:
     #
