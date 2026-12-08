@@ -354,6 +354,11 @@ try {
 
     $hostConfig = Read-Json $hostConfigPath
     $hostConfig.HostFarmhandProvisioning.SessionDirectory = $SessionDirectory
+    # THE MANIFEST MUST OUTLIVE THE CLIENT'S OWN STARTUP. It is written once, when the host has built the cabin, and the client's first
+    # tick arrives after ITS SMAPI has loaded - MEASURED 2026-12-08: `manifest_expired:stale:age_ms=22`, i.e. the client read a manifest
+    # that was 120 s and 22 ms old because the template's 120 s lifetime is the same length as the client's startup. Twice the driver's
+    # budget, capped at the config's own limit of 600.
+    $hostConfig.HostFarmhandProvisioning.ManifestLifetimeSeconds = [Math]::Min(600, [Math]::Max(120, $TimeoutSeconds * 2))
     $hostConfig.HostFarmhandProvisioning.SessionToken = $sessionToken
     $hostConfig.HostAutomation.SaveName = $SaveName
     $hostConfig.HostAutomation.Enable = $true
