@@ -61,6 +61,14 @@ public sealed class WaterCropSwingTests
         Game1.player.GetToolLocation().Should().Be(
             new Vector2((TargetX * 64f) + 32f, (TargetY * 64f) + 32f),
             "the engine's own aim answers the crop the request named, on the click path and on the facing path alike");
+
+        // END THE SWING THE WAY AN INTERRUPTION DOES, and check what that leaves behind: the engine's own stop clears `UsingTool`, the
+        // frame loop then gives the aim back and frees the body. Without this teardown the test leaves a frozen arm on a process-wide
+        // Harmony patch for every later case in the collection - measured: `EngineToolSwingTests` went red on exactly that.
+        Game1.player.completelyStopAnimatingOrDoingAction();
+        manager.Update();
+        Game1.player.UsingTool.Should().BeFalse("the engine's own stop ends the swing");
+        BodySlotSeeding.Peek(manager, "activeToolSwing").Should().BeNull("an interrupted swing must not keep the body");
     }
 
     [Theory]
