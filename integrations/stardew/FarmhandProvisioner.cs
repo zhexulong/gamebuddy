@@ -371,24 +371,38 @@ internal sealed class FarmhandProvisioner
         {
             return new(false, "session_advertisement_unavailable");
         }
-        if (advertisement is null
-            || advertisement.Cabins is null
-            || advertisement.SchemaVersion != FarmhandProvisioningProtocol.Version
-            || advertisement.IntegrationId != FarmhandProvisioningProtocol.IntegrationId
-            || advertisement.State != "ready"
-            || advertisement.ExpiresAtUnixMs <= now
-            || !FarmhandProvisioningProtocol.HasValidSignature(advertisement, advertisement.Signature, config.SessionToken)
-            || advertisement.IntegrationVersion != manifest.IntegrationVersion
-            || advertisement.Endpoint != manifest.Endpoint
-            || advertisement.Nonce != manifest.SessionNonce
-            || advertisement.SaveId != manifest.SaveId
-            || advertisement.WorldId != manifest.WorldId
-            || advertisement.GameVersion != manifest.GameVersion
-            || advertisement.GameBuildNumber != manifest.GameBuildNumber
-            || advertisement.SmapiVersion != manifest.SmapiVersion
-            || advertisement.MultiplayerProtocol != manifest.MultiplayerProtocol)
-            return new(false, "session_advertisement_mismatch");
-        FarmhandCabinFact[] cabinMatches = advertisement.Cabins
+            // AN EXPIRED ADVERTISEMENT IS "NOT ADVERTISING READY RIGHT NOW", NOT A PROTOCOL DISAGREEMENT. The advertisement is a 3-second
+            // heartbeat (`HostFarmhandProvisioner.cs:320` publishes `now + 3_000`), so a reader that arrives between beats always sees an
+            // expired one - MEASURED 2026-12-08: `session_advertisement_mismatch:expired` failed a run closed while the Host was healthy.
+            // It gets its own code, with the age it was measured at, so a caller can wait for the next beat instead of treating a
+            // healthy world as a broken one.
+            if (advertisement is not null && advertisement.ExpiresAtUnixMs <= now)
+                return new(false, $"session_advertisement_not_current:expired:age_ms={(now - advertisement.ExpiresAtUnixMs).ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+
+            List<string> mismatched = new();
+            if (advertisement is null)
+                mismatched.Add("advertisement_unreadable");
+            else
+            {
+                if (advertisement.Cabins is null) mismatched.Add("cabins");
+                if (advertisement.SchemaVersion != FarmhandProvisioningProtocol.Version) mismatched.Add("schema_version");
+                if (advertisement.IntegrationId != FarmhandProvisioningProtocol.IntegrationId) mismatched.Add("integration_id");
+                if (advertisement.State != "ready") mismatched.Add("state");
+                if (advertisement.ExpiresAtUnixMs <= now) mismatched.Add("expired");
+                if (!FarmhandProvisioningProtocol.HasValidSignature(advertisement, advertisement.Signature, config.SessionToken)) mismatched.Add("signature");
+                if (advertisement.IntegrationVersion != manifest.IntegrationVersion) mismatched.Add("integration_version");
+                if (advertisement.Endpoint != manifest.Endpoint) mismatched.Add("endpoint");
+                if (advertisement.Nonce != manifest.SessionNonce) mismatched.Add("nonce");
+                if (advertisement.SaveId != manifest.SaveId) mismatched.Add("save_id");
+                if (advertisement.WorldId != manifest.WorldId) mismatched.Add("world_id");
+                if (advertisement.GameVersion != manifest.GameVersion) mismatched.Add("game_version");
+                if (advertisement.GameBuildNumber != manifest.GameBuildNumber) mismatched.Add("game_build_number");
+                if (advertisement.SmapiVersion != manifest.SmapiVersion) mismatched.Add("smapi_version");
+                if (advertisement.MultiplayerProtocol != manifest.MultiplayerProtocol) mismatched.Add("multiplayer_protocol");
+            }
+            if (mismatched.Count > 0)
+                return new(false, $"session_advertisement_mismatch:{string.Join(",", mismatched)}");
+        FarmhandCabinFact[] cabinMatches = advertisement!.Cabins!
             .Where(cabin => cabin.CabinId == manifest.CabinId)
             .ToArray();
         if (cabinMatches.Length != 1

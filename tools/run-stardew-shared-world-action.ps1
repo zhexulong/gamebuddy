@@ -325,6 +325,16 @@ try {
     Copy-Item -Path (Join-Path $AiProfileRoot '*') -Destination $aiModsRoot -Recurse -Force
     Deploy-ReleaseBundle $hostModsRoot
     Deploy-ReleaseBundle $aiModsRoot
+    # A SESSION ADVERTISEMENT FROM ANOTHER RUN IS NOT THIS RUN'S. The profile roots are long-lived, so a `stardew-session.json` written
+    # by the previous round rides into this round's roots and the AI client reads it before the Host has written its own - MEASURED
+    # 2026-12-08: `FarmhandProvisioner failed closed: session_advertisement_mismatch:expired` minutes into a round whose Host was healthy.
+    # Dropping it here is what makes a later `expired` mean the CURRENT advertisement expired rather than a leftover.
+    foreach ($staleSessionRoot in @($hostModsRoot, $aiModsRoot)) {
+        Get-ChildItem -Path $staleSessionRoot -Recurse -Filter "stardew-session.json" -File -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ("[driver-phase] dropped_stale_session_advertisement " + $_.FullName)
+            Remove-Item -LiteralPath $_.FullName -Force
+        }
+    }
 
     $hostConfigPath = Join-Path $hostModsRoot "Mods\GameBuddy\config.json"
     $hostSidecarPath = Join-Path $hostModsRoot "GameBuddy\config.json"
