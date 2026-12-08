@@ -4538,6 +4538,22 @@ export type CompanionProfileV1 = Readonly<{
     variants: readonly Readonly<{ label: string | null; text: string }>[];
   }>;
   worldBook: CompanionWorldBookV1;
+  /**
+   * The habits her card gave her, in the card's own order, as the player reads them.
+   *
+   * <p>
+   * ONE LINE PER RULE, derived from the closed vocabulary rather than stored as prose: the card writes `on_idle_tick` and
+   * `sit_seat`, and the surface has to say "闲下来的时候会找张椅子坐下歇歇". `disabled` marks a rule the player switched
+   * off - shown rather than hidden, because a hidden row leaves no way to switch it back - and `staleDisabledIds` names a
+   * switch that no longer matches any rule (what a re-imported card leaves behind), so the surface can say so instead of
+   * showing a control that does nothing.
+   * </p>
+   */
+  habits: Readonly<{
+    present: boolean;
+    items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
+    staleDisabledIds: readonly string[];
+  }>;
 }>;
 /** One companion's records as a standard Tavern V3 card, plus how to save it. */
 export type CompanionCardExportV1 = Static<typeof CompanionCardExportV1Schema>;

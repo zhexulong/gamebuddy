@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { readIdentityProfile } from "../identity-profile.js";
+import { type IdentityProfile, readIdentityProfile } from "../identity-profile.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import type { TavernArtifactStore } from "./artifact-store.js";
 import {
@@ -10,6 +10,8 @@ import {
   TAVERN_BROWSER_API_VERSION,
 } from "./browser-contract/index.js";
 import { projectRenderedCompanionWorldBook } from "./companion-world-book-service.js";
+import { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, listBehaviourHabits, validateBehaviourHooks } from "../behaviour-hooks.js";
+import { STARDEW_ACTION_ADAPTERS } from "../action-registry.js";
 import { createGreetingManagementService } from "./greeting-management/greeting-management.js";
 import { type MacroTable, macroTable, renderMacros } from "./macro-engine.js";
 import { createScenarioManagementService } from "./scenario-management/scenario-management.js";
@@ -134,6 +136,7 @@ export function createCompanionProfileService(
           ),
         }),
         worldBook: await projectRenderedCompanionWorldBook(runtimePaths.runtimeCwd, macros),
+      habits: projectHabits(identityProfile),
       });
     },
   });
@@ -163,4 +166,27 @@ function renderProfileLabel(text: string, macros: MacroTable): string {
   const rendered = renderMacros(text, macros);
   if (rendered.length > COMPANION_PROFILE_NAME_MAX_LENGTH) throw new Error("companion_profile_text_too_long");
   return rendered;
+}
+
+/**
+ * The habit list the inspector shows: one readable line per rule, the switched-off ones marked, and the ids that no longer
+ * name a rule reported rather than dropped.
+ *
+ * <p>
+ * The population is judged the way the push judges it - the Host's own adapters decide what a hook may name - so a card
+ * whose hooks are invalid produces NO list rather than a list of things that will never happen.
+ * </p>
+ */
+function projectHabits(profile: IdentityProfile | null): CompanionProfileV1["habits"] {
+  const verdict = validateBehaviourHooks(profile?.behaviourHooks, {
+    cancelSafeActionIds: cancelSafeHookActionIdsFromAdapters(STARDEW_ACTION_ADAPTERS),
+  });
+  if (!verdict.ok)
+    return Object.freeze({ present: false, items: Object.freeze([]), staleDisabledIds: Object.freeze([]) });
+  const effective = effectiveBehaviourHooks(verdict.hooks, profile?.disabledBehaviourHooks ?? []);
+  return Object.freeze({
+    present: verdict.hooks.length > 0,
+    items: listBehaviourHabits(verdict.hooks, profile?.disabledBehaviourHooks ?? []),
+    staleDisabledIds: effective.staleDisabledIds,
+  });
 }

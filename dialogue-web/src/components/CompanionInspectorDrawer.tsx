@@ -6,6 +6,7 @@ import type { CompanionProfileV1, ManagementPipelineApi } from "../management-pi
 import { MAX_AVATAR_FILE_BYTES, TavernProblemError } from "../management-pipeline-api";
 import { useArmedConfirmation } from "./armed-confirmation";
 import { CompanionAvatar } from "./CompanionAvatar";
+import { CompanionHabitsSection } from "./CompanionHabitsSection";
 import { ContextDrawer } from "./ContextDrawer";
 import { characterLabels, type CharacterLabels } from "./character-domain-labels";
 import { canonicalBase64Of, pngBytesOfPickedPicture } from "./png-character-card";
@@ -617,6 +618,7 @@ function CompanionProfileBody({
           <p data-companion-inspector-absent>{labels.companionInspectorWorldBookAbsent}</p>
         )}
       </section>
+      <CompanionHabitsSection habits={profile.habits} labels={labels} />
     </>
   );
 }

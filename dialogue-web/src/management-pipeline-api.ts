@@ -537,6 +537,12 @@ export type CompanionProfileV1 = Readonly<{
   scenario: CompanionProfileScenarioV1;
   greetings: CompanionProfileGreetingsV1;
   worldBook: CompanionWorldBookV1;
+  /** The habits her card gave her, as the player reads them; `disabled` marks one they switched off. */
+  habits: Readonly<{
+    present: boolean;
+    items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
+    staleDisabledIds: readonly string[];
+  }>;
 }>;
 /**
  * The read-back of one stored picture: which companion it belongs to, and the digest of
@@ -2341,7 +2347,9 @@ const COMPANION_PROFILE_KEYS = [
   "scenario",
   "greetings",
   "worldBook",
+  "habits",
 ] as const;
+const COMPANION_PROFILE_HABIT_KEYS = ["id", "text", "disabled"] as const;
 const COMPANION_PROFILE_PERSONA_KEYS = ["present", "core", "interactionStyle", "expressionStyle"] as const;
 const COMPANION_PROFILE_SCENARIO_KEYS = ["present", "name", "description"] as const;
 const COMPANION_PROFILE_GREETINGS_KEYS = ["present", "label", "variants"] as const;
@@ -2352,6 +2360,25 @@ const COMPANION_PROFILE_GREETING_VARIANT_KEYS = ["label", "text"] as const;
  * voice projections carry), and the world book reuses the mirror's own validator,
  * so this read can never widen what the neighbouring read accepts.
  */
+/**
+ * The habit list: a bounded table of readable lines, each with a stable id and its switch, plus the ids that no longer
+ * name a rule. The bounds are the Host's own (`BEHAVIOUR_HOOK_LIMITS.maxHooks`), so a mirror cannot accept a longer list
+ * than the Host can produce.
+ */
+function isCompanionHabits(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.present !== "boolean") return false;
+  if (!Array.isArray(value.items) || value.items.length > 12) return false;
+  for (const item of value.items) {
+    if (!isRecord(item)) return false;
+    if (!hasExactKeys(item, COMPANION_PROFILE_HABIT_KEYS)) return false;
+    if (!isLengthBoundedString(item.id, 1, 200)) return false;
+    if (!isLengthBoundedString(item.text, 1, 200)) return false;
+    if (typeof item.disabled !== "boolean") return false;
+  }
+  if (!Array.isArray(value.staleDisabledIds) || value.staleDisabledIds.length > 12) return false;
+  return value.staleDisabledIds.every((id: unknown) => isLengthBoundedString(id, 1, 200));
+}
+
 function isCompanionProfile(value: unknown): value is CompanionProfileV1 {
   return (
     isRecord(value) &&
@@ -2362,7 +2389,8 @@ function isCompanionProfile(value: unknown): value is CompanionProfileV1 {
     isCompanionProfilePersona(value.persona) &&
     isCompanionProfileScenario(value.scenario) &&
     isCompanionProfileGreetings(value.greetings) &&
-    isCompanionWorldBook(value.worldBook)
+    isCompanionWorldBook(value.worldBook) &&
+    isCompanionHabits(value.habits)
   );
 }
 
