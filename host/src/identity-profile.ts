@@ -185,6 +185,20 @@ function canonicalIdentityProfile(profile: IdentityProfile): string {
     ...(profile.characterVoice === undefined
       ? {}
       : { characterVoice: { text: profile.characterVoice.text, source: profile.characterVoice.source } }),
+    // THE HOOKS ARE PART OF THE CANONICAL FORM, not decoration: they decide what the body may do on its own, so two profiles
+    // that differ only in their hooks are two different companions and the hash has to say so. Leaving them out made a hook
+    // edit invisible to the revision and dropped from the written file - the `serialization_field_dropped` finding this
+    // field's gate exists for.
+    ...(profile.behaviourHooks === undefined
+      ? {}
+      : {
+          behaviourHooks: profile.behaviourHooks.map((hook) => ({
+            point: hook.point,
+            actionId: hook.actionId,
+            edge: hook.edge,
+            debounceMs: hook.debounceMs,
+          })),
+        }),
   });
 }
 

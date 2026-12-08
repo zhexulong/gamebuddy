@@ -160,6 +160,46 @@ test("the runtime population is the adapters' own character kinds, and it still 
   assert.deepEqual(verdict.ok === false ? verdict.findings : [], ["behaviour_hook_action_not_cancel_safe:0:use_bomb"]);
 });
 
+test("the two opposite personalities the plan names produce different rule sets from the same validator", () => {
+  // A CLINGY EXTROVERT AND A RESERVED LONER, written as the two cards an author would actually ship. Both must validate -
+  // the point of the samples is that the vocabulary is wide enough for both, not that one of them is wrong - and the
+  // rule sets must DIFFER, because a personality that compiles to the same hooks as its opposite is not a personality.
+  const clingy = validateBehaviourHooks(
+    [
+      { point: "on_player_nearby", actionId: "express_emote", edge: "enter", debounceMs: 2_000 },
+      { point: "on_player_nearby", actionId: "accompany_player", edge: "enter", debounceMs: 3_000 },
+      { point: "on_idle_tick", actionId: "hold_up_item", edge: "enter", debounceMs: 6_000 },
+    ],
+    { cancelSafeActionIds: CANCEL_SAFE },
+  );
+  const reserved = validateBehaviourHooks(
+    [
+      { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 60_000 },
+      { point: "on_weather_rain", actionId: "face_direction", edge: "enter", debounceMs: 30_000 },
+    ],
+    { cancelSafeActionIds: CANCEL_SAFE },
+  );
+  assert.equal(clingy.ok, true, clingy.ok === false ? clingy.findings.join(', ') : '');
+  assert.equal(reserved.ok, true, reserved.ok === false ? reserved.findings.join(', ') : '');
+  if (clingy.ok !== true || reserved.ok !== true) return;
+  assert.equal(clingy.hooks.length, 3);
+  assert.equal(reserved.hooks.length, 2);
+  // The outgoing card answers a person and shows things; the shy one keeps to herself on her own beat.
+  assert.deepEqual(
+    [...new Set(clingy.hooks.map((hook) => hook.point))].sort(),
+    ["on_idle_tick", "on_player_nearby"],
+  );
+  assert.deepEqual([...new Set(reserved.hooks.map((hook) => hook.point))].sort(), ["on_idle_tick", "on_weather_rain"]);
+  assert.equal(
+    clingy.hooks.some((hook) => hook.actionId === reserved.hooks[0]!.actionId),
+    false,
+    "the two samples must not share their first action, or they are one personality written twice",
+  );
+  // And the one shape NEITHER may write: a rule that acts on the world rather than on herself.
+  for (const sample of [clingy, reserved])
+    for (const hook of sample.hooks) assert.equal(CANCEL_SAFE.has(hook.actionId), true);
+});
+
 test("an empty artifact yields an empty cancel-safe set rather than an accidental pass", () => {
   assert.equal(cancelSafeHookActionIds({}).size, 0);
   const verdict = validateBehaviourHooks([hook()], { cancelSafeActionIds: cancelSafeHookActionIds({}) });
