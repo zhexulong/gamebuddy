@@ -32,7 +32,12 @@ public sealed class ChargedFootprintDeclarationTests
     private const string FootprintRead = "ChargedFootprint.Tiles(";
 
     /// <summary>The one native tool swing a pre-check must precede.</summary>
-    private const string NativeCall = "UseNativeToolOnTile(";
+    // EVERY WAY A CHARGED USE REACHES THE ENGINE, because the pre-check has to come before whichever one runs. The
+    // synchronous seam dispatches `DoFunction` itself; the swing seam hands the charge over with `EndUsingTool`, and the engine's
+    // own swing frame is what calls `DoFunction` later. A reader that named only the first would have called `till_soil`'s
+    // pre-check "missing" the moment the swing became the engine's (measured 2026-12-08, when this file reported
+    // `charged_footprint_unchecked:till_soil:no_handler`).
+    private static readonly string[] ChargedNativeCalls = { "UseNativeToolOnTile(", "EndUsingTool(" };
 
     [Fact]
     public void EveryActionThatAcceptsAChargeDeclaresWhatItsFootprintDoes()
@@ -110,7 +115,11 @@ public sealed class ChargedFootprintDeclarationTests
             handlers.Should().ContainSingle(
                 $"charged_footprint_unchecked:{actionId}: one handler both names the action and makes the charged native call, and exactly one method must carry the pre-check");
             string handler = handlers[0];
-            int seam = handler.IndexOf(NativeCall, StringComparison.Ordinal);
+            int seam = ChargedNativeCalls
+                .Select(call => handler.IndexOf(call, StringComparison.Ordinal))
+                .Where(index => index >= 0)
+                .DefaultIfEmpty(-1)
+                .Min();
             seam.Should().BeGreaterThanOrEqualTo(
                 0,
                 $"charged_footprint_unchecked:{actionId}: the guarded native call must sit in the same method as the pre-check");
@@ -143,7 +152,7 @@ public sealed class ChargedFootprintDeclarationTests
             {
                 string body = MethodAround(source, cursor);
                 if (body.Contains($"\"{actionId}\"", StringComparison.Ordinal)
-                    && body.Contains(NativeCall, StringComparison.Ordinal))
+                    && ChargedNativeCalls.Any(call => body.Contains(call, StringComparison.Ordinal)))
                     bodies.Add(body);
             }
         }

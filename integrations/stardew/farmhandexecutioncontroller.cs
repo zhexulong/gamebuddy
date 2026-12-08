@@ -88,6 +88,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     private LocalPettingSpec? activePet => this.slots.Pet.Peek();
     private LocalMountTransportSpec? activeMountTransport => this.slots.MountTransport.Peek();
     private LocalAnimalProductCollectionSpec? activeAnimalProduct => this.slots.AnimalProduct.Peek();
+    private LocalSoilTillingSpec? activeSoilTilling => this.slots.SoilTilling.Peek();
     private LocalItemUseSpec? activeItemUse => this.slots.ItemUse.Peek();
     private LocalItemPickupSpec? activeItemPickup => this.slots.ItemPickup.Peek();
     private LocalPedestalTakingSpec? activePedestalTaking => this.slots.PedestalTaking.Peek();

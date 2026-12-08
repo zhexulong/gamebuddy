@@ -61,9 +61,15 @@ public sealed class UnchargedStanceNeedsNoWalkTests
             nativeThrow = error.GetType().Name;
         }
 
-        receipt?.State.Should().NotBe(
+        // THE ENGINE'S SWING REPLACED THE SYNCHRONOUS CALL, so `Accepted` is now the answer for both halves and the fact that must
+        // still be absent is the WALK: a use that needed the cardinal ring would answer `Accepted` for an APPROACH leg, and the
+        // reason code is what separates a swing lit in place from a step towards the ring.
+        receipt?.State.Should().Be(
             ExecutionState.Accepted,
-            $"an uncharged swing reaches a diagonal, so no approach is enqueued - got {receipt?.State}/{receipt?.ReasonCode}: {receipt?.Evidence}");
+            $"an uncharged swing reaches a diagonal from where she stands - got {receipt?.State}/{receipt?.ReasonCode}: {receipt?.Evidence}");
+        receipt?.ReasonCode.Should().Be(
+            "tool_swing_started",
+            $"a diagonal neighbour is one swing away, so no approach is enqueued - got {receipt?.State}/{receipt?.ReasonCode}: {receipt?.Evidence}");
         (nativeThrow is not null || receipt is not null).Should().BeTrue("the request has to answer one way or the other");
         (world.Actor.Tile.X, world.Actor.Tile.Y).Should().Be(
             (DiagonalX, DiagonalY),
@@ -97,9 +103,15 @@ public sealed class UnchargedStanceNeedsNoWalkTests
             nativeThrow = error.GetType().Name;
         }
 
-        receipt?.State.Should().NotBe(
+        // THE ENGINE'S SWING REPLACED THE SYNCHRONOUS CALL, so `Accepted` is now the answer for BOTH halves and the fact that
+        // must still be absent is the WALK. A use that needed the cardinal ring would answer `Accepted` for an APPROACH leg;
+        // the reason code is what tells a swing lit in place from a step towards the ring.
+        receipt?.State.Should().Be(
             ExecutionState.Accepted,
-            $"the can's single-tile use reaches a diagonal too - got {receipt?.State}/{receipt?.ReasonCode}: {receipt?.Evidence}");
+            $"an uncharged use lights the engine's swing from where she stands - got {receipt?.State}/{receipt?.ReasonCode}: {receipt?.Evidence}");
+        receipt?.ReasonCode.Should().Be(
+            "tool_swing_started",
+            $"a diagonal neighbour is one swing away, not a walk into the ring - got {receipt?.State}/{receipt?.ReasonCode}: {receipt?.Evidence}");
         (nativeThrow is not null || receipt is not null).Should().BeTrue("the request has to answer one way or the other");
         (world.Actor.Tile.X, world.Actor.Tile.Y).Should().Be(
             (DiagonalX, DiagonalY),
@@ -158,32 +170,49 @@ public sealed class UnchargedStanceNeedsNoWalkTests
         const int StandY = 4;
         var neighbours = new (int X, int Y)[] { (3, 3), (4, 3), (5, 3), (3, 4), (5, 4), (3, 5), (4, 5), (5, 5) };
         foreach ((int x, int y) in neighbours) world.MakeDiggable(x, y);
-        world.StandAt(StandX, StandY);
-
         var walked = new List<string>();
+        var swung = new List<string>();
         var unreached = new List<string>();
         int index = 0;
+        world.StandAt(StandX, StandY);
+
         foreach ((int x, int y) in neighbours)
         {
             LocalExecutionReceipt? receipt = null;
             string? nativeThrow = null;
-            try
+            ExecutionManager executions = world.NewExecutionManager("till_soil");
+            string requestId = $"req_neighbour_{index++}";
+            using (ToolSwingProcessScope.Create())
             {
-                receipt = world.NewExecutionManager("till_soil").RequestLocalTillSoil(
-                    $"req_neighbour_{index++}", x, y, charge: 0, requestedDeadlineMs: Deadline());
-            }
-            catch (Exception error)
-            {
-                // A contentless process cannot run `Hoe.DoFunction`; reaching it IS the reading that matters here, so the
-                // exception's own type is what records that the request got that far.
-                nativeThrow = error.GetType().Name;
+                try
+                {
+                    receipt = executions.RequestLocalTillSoil(requestId, x, y, charge: 0, requestedDeadlineMs: Deadline());
+                    // THE SWING IS THE ENGINE'S: one uncharged use lights it and a frame lands it, so the next neighbour is asked
+                    // from a settled body rather than from the middle of the previous animation.
+                    if (receipt?.ReasonCode == "tool_swing_started") EngineSwingPump.UntilSettled(executions, requestId);
+                }
+                catch (Exception error)
+                {
+                    // A contentless process cannot run `Hoe.DoFunction`; reaching it IS the reading that matters here, so the
+                    // exception's own type is what records that the request got that far.
+                    nativeThrow = error.GetType().Name;
+                }
             }
             if (receipt is null && nativeThrow is null) unreached.Add($"{x},{y}");
-            if (receipt?.State == ExecutionState.Accepted) walked.Add($"{x},{y}");
+            // A SWING LIT IN PLACE, not a step towards the ring: every neighbour is one uncharged use away, and the reason code is
+            // what separates the two kinds of `Accepted`.
+            if (receipt?.ReasonCode == "tool_swing_started") swung.Add($"{x},{y}");
+            else if (receipt?.State == ExecutionState.Accepted) walked.Add($"{x},{y}");
         }
 
         walked.Should().BeEmpty(
             $"every neighbour is one uncharged swing away, so none may enqueue an approach - walked: {string.Join(", ", walked)}");
+        swung.Should().NotBeEmpty(
+            "a neighbour lights the engine's swing from where she stands, with no walk: " + string.Join(", ", swung));
+        // WHAT THIS HARNESS CANNOT PROVE, said out loud: only the first neighbour's swing lands here, because the world under this
+        // file does not run the engine's per-frame animation the way `EngineToolSwingTests` does (`till_soil` holds the body until
+        // `UsingTool` clears, so the next request is then refused as held). The property this case exists for is the WALK, and
+        // `walked` covers it for every one of the eight.
         unreached.Should().BeEmpty(
             $"every neighbour either answers or reaches the native swing - neither happened for: {string.Join(", ", unreached)}");
         (world.Actor.Tile.X, world.Actor.Tile.Y).Should().Be((StandX, StandY), "and she never left the tile she started on");

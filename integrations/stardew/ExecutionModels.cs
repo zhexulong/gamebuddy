@@ -61,7 +61,17 @@ internal sealed record LocalSoilTillingSpec(
     int TargetX,
     int TargetY,
     long RouteRevision,
-    long DeadlineMs);
+    long DeadlineMs,
+    // THE SWING IS THE ENGINE'S, SO ITS FACTS ARE TAKEN WHEN IT IS LIT AND CARRIED TO ITS TERMINAL: the slot and the charge
+    // the use replaced, the stamina it started with, the soil reading and the footprint scan before it. `Hoe.DoFunction` runs
+    // on a later frame (`Farmer.cs` swing frames), so a settle that re-read these would describe the tick after the landing
+    // rather than the use that landed.
+    int PreviousSlot,
+    int Charge,
+    float StaminaBefore,
+    float ExpectedStaminaCost,
+    string Before,
+    HashSet<Vector2> TilledBefore);
 
 internal sealed record LocalForagePickupSpec(
     string ExecutionId,
