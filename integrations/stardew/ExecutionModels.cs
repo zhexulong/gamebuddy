@@ -89,6 +89,9 @@ internal sealed record LocalManagedSwingSpec(
     // `Farmer.useTool` and reads `CurrentTool` there, so the hand cannot be put back on the accepting frame; and the can it filled is
     // found by `PreviousSlot`, which is the slot the SELECTION chose. For every other action the two are the same number.
     int RestoreSlot,
+    // THE ACTION'S OWN PRE-SWING READING, opaque to the slot: a sweep needs the whole arc and what stood on each tile of it, and a
+    // `HashSet<Vector2>` cannot carry that. Typed by the action in its own settle delegate, never read by the frame loop.
+    object? Payload,
     Func<ExecutionManager, LocalManagedSwingSpec, ManagedSwingSettlement> Settle);
 
 /// <summary>
