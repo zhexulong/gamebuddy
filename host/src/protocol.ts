@@ -2472,6 +2472,7 @@ const BRIDGE_MESSAGE_TYPES = [
   "cancel_request",
   "companion_presentation_request",
   "system_notice_request",
+  "companion_status_request",
   "farmhand_action_policy_request",
   "farmhand_behaviour_hooks_request",
   "system_notice_receipt",
