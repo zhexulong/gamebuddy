@@ -249,18 +249,6 @@ internal sealed record LocalCrabPotPlacementSpec(
     long RouteRevision,
     long DeadlineMs);
 
-internal sealed record LocalDebrisClearingSpec(
-    string ExecutionId,
-    string RequestId,
-    string Location,
-    int Slot,
-    int TargetX,
-    int TargetY,
-    string TargetId,
-    int ParentSheetIndex,
-    float HealthBefore,
-    long RouteRevision,
-    long DeadlineMs);
 
 internal sealed record LocalMachineInspectionSpec(
     string ExecutionId,
@@ -307,18 +295,6 @@ internal sealed record LocalMountTransportSpec(
     System.Guid HorseId,
     long DeadlineMs);
 
-internal sealed record LocalFeedTroughSpec(
-    string ExecutionId,
-    string RequestId,
-    string Location,
-    int Slot,
-    int TargetX,
-    int TargetY,
-    string TargetId,
-    int HayStackBefore,
-    int PreviousSlot,
-    long RouteRevision,
-    long DeadlineMs);
 
 internal sealed record LocalAnimalProductCollectionSpec(
     string ExecutionId,
