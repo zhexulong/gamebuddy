@@ -718,6 +718,9 @@ test("actual attested pipe mounts no program reader until a submission is record
           accepted: false,
           planStatus: "refused",
           reasonCode: "plan_script_empty_no_builder_call",
+          // WHAT THE SCRIPT READ, even when it read nothing: the compiler names the collections it touched, and an empty
+          // list is the true answer - the loop's own `snapshot.cropTargets` was empty, which is what the refusal says.
+          snapshotReads: { collections: [], collectionsCount: 0 },
           // WHAT BECAME OF EVERY CALL SHE WROTE: the four lists partition the calls the script reached and the counts
           // are the population, so a refusal that compiled nothing still says so instead of leaving the reader to guess.
           dropped: [],
