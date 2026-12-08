@@ -32,18 +32,12 @@ public sealed class BodyProgramStopEpochOrderingTests
             () => policy,
             () => 10);
 
-        var candidate = new ActionProgramCandidate("program", new[]
-        {
-            new ActionProgramCandidateNode(
+        ActionProgramCandidate candidate = WireBodyProgramCandidate.From(
+            "program",
+            WireBodyProgramCandidate.Node(
                 "first",
                 "move_to_tile",
-                new Dictionary<string, BodyProgramRuntimeValue>(StringComparer.Ordinal)
-                {
-                    ["tile"] = new("integer", 7.ToString(CultureInfo.InvariantCulture)),
-                },
-                Array.Empty<string>(),
-                new Dictionary<string, ActionProgramBinding>(StringComparer.Ordinal)),
-        });
+                new[] { ("tile", "integer", 7.ToString(CultureInfo.InvariantCulture)) }));
 
         authority.Submit(candidate).Code.Should().Be(BodyProgramSubmitCode.Accepted);
 

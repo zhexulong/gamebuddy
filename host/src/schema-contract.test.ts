@@ -227,19 +227,8 @@ test("language-neutral schema and Host share closed shapes for every published s
     ["wateringCanFacts", { slot: 2, qualifiedItemId: "(T)WateringCan", label: "Watering Can", water: 40, max: 40 }],
     ["refillWateringCanTargets", { targetId: "refill_deadbeef", x: 10, y: 12 }],
     [
-      "forageTargets",
-      {
-        targetId: "forage_deadbeef",
-        x: 10,
-        y: 12,
-        qualifiedItemId: "(O)16",
-        displayName: "Wild Horseradish",
-        stack: 1,
-      },
-    ],
-    [
       "itemTargets",
-      { targetId: "item_deadbeef", x: 10, y: 12, qualifiedItemId: "(O)388", displayName: "Wood", stack: 1 },
+      { targetId: "item_deadbeef", x: 10, y: 12, kind: "item", qualifiedItemId: "(O)388", displayName: "Wood", stack: 1 },
     ],
     ["cropTargets", { targetId: "crop_deadbeef", x: 10, y: 12, cropId: "24", displayName: "Parsnip" }],
     [

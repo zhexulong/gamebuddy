@@ -488,12 +488,14 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, int.MaxValue+)",
-    count: 5,
+    count: 6,
     reason:
       "an unbounded count floored at 0 by the Host and by no engine fact: a minecart price, a shop stock count, a fish " +
-      "pond's occupants, a building's cost and its build days. `toolSlots.upgradeLevel` used to be the sixth member and " +
-      "left when `BridgeToolSlot.UpgradeLevel` became `int?` - it is declared under its own signature above, because an " +
-      "`int?` field's narrowing is a different reading from an `int` field's.",
+      "pond's occupants, a building's cost and its build days, and a TOOL'S CHARGE CEILING. `toolSlots.upgradeLevel` used " +
+      "to be the sixth member and left when `BridgeToolSlot.UpgradeLevel` became `int?` - it is declared under its own " +
+      "signature above, because an `int?` field's narrowing is a different reading from an `int` field's. " +
+      "`chargeCeiling` joined when the tool row published its engine ladder (`ToolChargeCeiling`, 0..4 - a tool that " +
+      "cannot be charged publishes 0), which is why the count is 6 again.",
   },
   {
     declaredType: "int?",
@@ -577,15 +579,23 @@ test("the comparison is not vacuous: the fields this repository got wrong are al
   // round-trip work already proved exist on both sides, and two of them are the defect this gate was built for.
   const found = new Set(narrowings().map((entry) => entry.field));
   for (const field of ["RockSourceTargets.health", "TreeChopSourceTargets.health", "GrassTargets.numberOfWeeds"])
-    assert.ok(found.has(field), `the gate must find \`${field}\`; it found ${found.size} narrowings in total`);
+    assert.equal(found.has(field), true, `the gate must find \`${field}\`; it found ${found.size} narrowings in total`);
 
-  assert.ok(modRecords().size > 100, `the Mod's records must have been parsed (found ${modRecords().size})`);
-  assert.ok(modFamilies().size > 70, `BridgeSnapshot must declare its families (found ${modFamilies().size})`);
-  assert.ok(hostValidators().size > 80, `the Host's validators must have been parsed (found ${hostValidators().size})`);
+  assert.equal(modRecords().size > 100, true, `the Mod's records must have been parsed (found ${modRecords().size})`);
+  assert.equal(modFamilies().size > 70, true, `BridgeSnapshot must declare its families (found ${modFamilies().size})`);
+  assert.equal(
+    hostValidators().size > 80,
+    true,
+    `the Host's validators must have been parsed (found ${hostValidators().size})`,
+  );
 
   // And a field with NO Host bound must not be reported: the comparison has to be able to say "fine".
-  assert.ok(!found.has("ToolSlots.label"), "a string field must not be reported as a numeric narrowing");
-  assert.ok(!found.has("RockSourceTargets.targetId"), "an opaque id must not be reported as a numeric narrowing");
+  assert.equal(found.has("ToolSlots.label"), false, "a string field must not be reported as a numeric narrowing");
+  assert.equal(
+    found.has("RockSourceTargets.targetId"),
+    false,
+    "an opaque id must not be reported as a numeric narrowing",
+  );
 });
 
 test("every numeric field the Host narrows is declared, with the engine fact that justifies it", () => {
@@ -659,8 +669,9 @@ test("the census is printed, so the count is a reading and not a claim", () => {
     console.log(`  [${members.length}] ${signature}: ${[...members].sort().join(", ")}`);
 
   // The ratchet: this number may fall, and a fall is a declaration above that must be removed with it. It may not rise.
-  assert.ok(
+  assert.equal(
     found.length <= NARROWING_CEILING,
+    true,
     `the census rose to ${found.length}, above the recorded ${NARROWING_CEILING}. A new narrowing is a new place the ` +
       "producer can publish what the consumer refuses - declare it with its engine fact, and raise this ceiling in " +
       "the same commit so the increase is a reviewed decision rather than a quiet one",

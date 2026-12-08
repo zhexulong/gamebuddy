@@ -84,10 +84,13 @@ public sealed class EnterExitDoorGateTests
         var executions = new ExecutionManager(new DummyMonitor(), () => publication);
         var handler = new MovementActionHandler(executions);
 
-        var request = new BridgeExecutionRequest(
-            "req_enter_exit_1", "idemp_enter_exit_1", "enter_exit",
+        var request = WireExecutionRequest.From(
+            "req_enter_exit_1",
+            "enter_exit",
             new BridgeExecutionArgs { X = 10, Y = 11 },
-            1, 5000);
+            "idemp_enter_exit_1",
+            1,
+            5000);
         var receipt = handler.Execute(request, executions);
 
         receipt.Should().NotBeNull();

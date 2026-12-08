@@ -36,8 +36,11 @@ test("a status published from a finally is a claim made without knowing the outc
   );
   try {
     const { findings } = check(root);
-    assert.equal(findings.length, 1, `one publication in one finally: ${JSON.stringify(findings)}`);
-    assert.match(findings[0], /#present publishes #publishCompanionStatus from a finally/u);
+    // THE EXPECTATION IS THE LIST, not a count beside it: one planted publication is one entry in this array, so a second
+    // finding fails on the length AND the first match still has to hold.
+    const expectedFindings = [/#present publishes #publishCompanionStatus from a finally/u];
+    assert.equal(findings.length, expectedFindings.length, `one publication in one finally: ${JSON.stringify(findings)}`);
+    assert.match(findings[0], expectedFindings[0]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -86,7 +89,9 @@ test("a state FIELD written from a finally is the same claim in the other spelli
   );
   try {
     const { findings } = check(root);
-    assert.equal(findings.length, 1, `one write in one finally: ${JSON.stringify(findings)}`);
+    const expectedFindings = [/writes #companionStatus from a finally/u];
+    assert.equal(findings.length, expectedFindings.length, `one write in one finally: ${JSON.stringify(findings)}`);
+    assert.match(findings[0], expectedFindings[0]);
     assert.ok(
       findings[0].includes("writes #companionStatus from a finally"),
       `the finding names the field: ${findings[0]}`,
@@ -118,11 +123,13 @@ test("the settle/deliver/present verbs are reachable, so the widened list is not
   );
   try {
     const { findings } = check(root);
+    const expectedFindings = [/settleCompanionState/u];
     assert.equal(
       findings.length,
-      1,
+      expectedFindings.length,
       `a settle in a finally is a publication in a finally: ${JSON.stringify(findings)}`,
     );
+    assert.match(findings[0], expectedFindings[0]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -1635,7 +1635,11 @@ test("runtime mounts Host-owned version-bound knowledge only when explicitly con
     async (mod) => {
       const runtime = await createCompanionRuntime(identity, root, mod.connection);
       try {
-        assert.ok(runtime.session.agent.state.tools.some((tool) => tool.name === "stardew_game_knowledge"));
+        assert.equal(
+          runtime.session.agent.state.tools.filter((tool) => tool.name === "stardew_game_knowledge").length,
+          1,
+          "the version-bound knowledge mounts once, under its own tool name",
+        );
       } finally {
         runtime.session.dispose();
       }

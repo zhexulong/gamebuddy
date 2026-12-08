@@ -24,9 +24,12 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// `execution_receipt_persistence_failed`, `MarkDurabilityFailure` circuit-broke the run, and an emote that touched no
 /// world state was counted as a failure.
 ///
-/// THE POPULATION IS THE CATALOGUE, not a list here: every `FarmhandActionCatalog.Registrations` row is crossed with the
-/// declaration that decides the alarm (`FarmhandActionCatalog.ChangesTheWorld`) and driven through the REAL receipt
-/// funnel with the journal's write failing, so `refused-on-persistence` is observed rather than described.
+/// THE POPULATION IS THE CATALOGUE'S OWN EXECUTION ROWS, not a list here: every `FarmhandActionCatalog.Registrations` row of
+/// kind `Execution` is crossed with the declaration that decides the alarm (`FarmhandActionCatalog.ChangesTheWorld`) and
+/// driven through the REAL receipt funnel with the journal's write failing, so `refused-on-persistence` is observed rather
+/// than described. The `ReadOnly` rows are named and excluded: they travel over their own read channels
+/// (`navigation_read_request`, `observe_scene_request`) and can never arrive as an `execution_request`, so a request for
+/// one does not exist to be journalled.
 /// </summary>
 public sealed class DurabilityAlarmScopeGateTests
 {
@@ -39,7 +42,13 @@ public sealed class DurabilityAlarmScopeGateTests
     [Fact]
     public void ADurabilityAlarmCoversOnlyActionsThatCanChangeTheWorld()
     {
-        IReadOnlyList<FarmhandActionRegistration> population = FarmhandActionCatalog.Registrations;
+        IReadOnlyList<FarmhandActionRegistration> population = FarmhandActionCatalog.Registrations
+            .Where(row => row.Kind == FarmhandOperationKind.Execution)
+            .ToList();
+        List<string> readOnly = FarmhandActionCatalog.Registrations
+            .Where(row => row.Kind != FarmhandOperationKind.Execution)
+            .Select(row => row.ActionId)
+            .ToList();
         List<string> mutating = population.Where(row => FarmhandActionCatalog.ChangesTheWorld(row.ActionId)).Select(row => row.ActionId).ToList();
         List<string> expression = population.Where(row => !FarmhandActionCatalog.ChangesTheWorld(row.ActionId)).Select(row => row.ActionId).ToList();
         var journalled = new List<string>();
@@ -55,6 +64,7 @@ public sealed class DurabilityAlarmScopeGateTests
 
         string line = $"actions examined {population.Count} · mutating {mutating.Count} · expression {expression.Count} · refused-on-persistence {refused.Count}";
         this.output.WriteLine(line);
+        this.output.WriteLine($"  read-only (not execution requests): {string.Join(", ", readOnly.OrderBy(id => id, StringComparer.Ordinal))}");
         this.output.WriteLine($"  journalled: {string.Join(", ", journalled.OrderBy(id => id, StringComparer.Ordinal))}");
         this.output.WriteLine($"  refused:    {string.Join(", ", refused.OrderBy(id => id, StringComparer.Ordinal))}");
         this.output.WriteLine($"  exempt:     {string.Join(", ", expression.OrderBy(id => id, StringComparer.Ordinal))}");
@@ -101,9 +111,10 @@ public sealed class DurabilityAlarmScopeGateTests
     ///
     /// The expression arm goes through the bridge exactly as `round78` did - `TryExecute` admits the request, the
     /// handler performs the native effect, and the receipt the funnel cannot journal still reaches the caller. The
-    /// world-changing arm is `cut_weeds`, driven through the ingress that WILL journal an arbitrary action id
-    /// (`TryAdmitNavigation` records the exact tuple for whatever action it is handed; `cut_weeds`' own receipts are not
-    /// durably admitted by the bridge today, so without this the same write could not be made to fail for it at all).
+    /// world-changing arm is a WALK (`navigate_to_destination`) driven through the same durable ingress: the journal can
+    /// only express a request whose arguments are a destination, an emote or a direction
+    /// (<see cref="FarmhandCanonicalRequest.TryCreate"/>), so a coordinate action such as `cut_weeds` has no canonical
+    /// form to record at all and the walk is the world-changing half the alarm can actually be armed for.
     /// </summary>
     [Fact]
     public void TheSameWriteFailureLetsAnExpressionActionThroughAndStillRefusesAWorldChangingAction()
@@ -140,53 +151,53 @@ public sealed class DurabilityAlarmScopeGateTests
         emoteReceipts.Should().ContainSingle("the emote reached the fact stream");
         emoteExecutions.HasDurabilityFailure("req_emote_write_loss").Should().BeFalse("the expression action is not quarantined for a missing journal row");
 
-        // ---- ARM TWO: `cut_weeds`, the same failing write, the same funnel.
-        FarmhandActionCatalog.ChangesTheWorld("cut_weeds").Should().BeTrue("cutting a weed changes the world");
-        var weedPersistence = new FakeModGlobalDataPersistence();
-        BridgeScope weedScope = CreateScope("durability-weed");
-        FarmhandCapabilityPublication weedPublication = FarmhandCapabilityPublication.Initial(
-            new HashSet<string>(StringComparer.Ordinal) { "cut_weeds" });
-        var weedReceipts = new List<LocalExecutionReceipt>();
-        var weedExecutions = new ExecutionManager(
+        // ---- ARM TWO: `navigate_to_destination`, the same failing write, the same funnel.
+        FarmhandActionCatalog.ChangesTheWorld("navigate_to_destination").Should().BeTrue("a walk moves her across the world");
+        var walkPersistence = new FakeModGlobalDataPersistence();
+        BridgeScope walkScope = CreateScope("durability-walk");
+        FarmhandCapabilityPublication walkPublication = FarmhandCapabilityPublication.Initial(
+            new HashSet<string>(StringComparer.Ordinal) { "navigate_to_destination" });
+        var walkReceipts = new List<LocalExecutionReceipt>();
+        var walkExecutions = new ExecutionManager(
             new DummyMonitor(),
-            () => weedPublication,
-            receiptPublished: weedReceipts.Add,
-            executionJournal: new FarmhandExecutionJournal(weedPersistence),
-            executionScope: weedScope);
-        var weedRequest = new BridgeExecutionRequest(
-            "req_weed_write_loss",
-            "idem_weed_write_loss",
-            "cut_weeds",
+            () => walkPublication,
+            receiptPublished: walkReceipts.Add,
+            executionJournal: new FarmhandExecutionJournal(walkPersistence),
+            executionScope: walkScope);
+        var walkRequest = WireExecutionRequest.From(
+            "req_walk_write_loss",
+            "navigate_to_destination",
             new BridgeExecutionArgs { Destination = new BridgeNavigationDestinationSelector("label", "Farm", null) },
-            ExpectedRevision: 0,
-            DeadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
-        weedExecutions.TryAdmitNavigation(weedRequest, "exec_weed_write_loss", out string weedAdmission).Should().BeTrue(weedAdmission);
-        weedPersistence.FailWrites = true;
-        ((IExecutionLedger)weedExecutions).RememberTerminal(
-            weedRequest.RequestId,
-            "exec_weed_write_loss",
+            "idem_walk_write_loss",
+            expectedRevision: 0,
+            deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
+        walkExecutions.TryAdmitNavigation(walkRequest, "exec_walk_write_loss", out string walkAdmission).Should().BeTrue(walkAdmission);
+        walkPersistence.FailWrites = true;
+        ((IExecutionLedger)walkExecutions).RememberTerminal(
+            walkRequest.RequestId,
+            "exec_walk_write_loss",
             ExecutionState.Succeeded,
             ProbeReasonCode,
-            "weeds_cut=1");
+            "native_dispatched=true");
 
-        weedExecutions.HasDurabilityFailure(weedRequest.RequestId).Should().BeTrue("a world change we could not record is the alarm");
-        weedReceipts.Should().BeEmpty("an unpersisted world change never becomes a public receipt");
+        walkExecutions.HasDurabilityFailure(walkRequest.RequestId).Should().BeTrue("a world change we could not record is the alarm");
+        walkReceipts.Should().BeEmpty("an unpersisted world change never becomes a public receipt");
 
-        const string weedToken = "durability_weed_token_0123456789a";
-        var weedRouter = new FarmhandActionRouter();
-        var weedSession = new BridgeSession(weedExecutions, weedRouter, weedScope, weedToken, () => weedPublication);
-        weedSession.TryAuthenticate(1, CreateHelloEnvelope(weedScope, weedToken), out _, out string weedAuthReason).Should().BeTrue(weedAuthReason);
+        const string walkToken = "durability_walk_token_0123456789a";
+        var walkRouter = new FarmhandActionRouter();
+        var walkSession = new BridgeSession(walkExecutions, walkRouter, walkScope, walkToken, () => walkPublication);
+        walkSession.TryAuthenticate(1, CreateHelloEnvelope(walkScope, walkToken), out _, out string walkAuthReason).Should().BeTrue(walkAuthReason);
         var query = new BridgeEnvelope<BridgeExecutionReceiptQuery>(
             BridgeProtocol.Version,
-            "msg_weed_query",
-            "corr_weed_query",
+            "msg_walk_query",
+            "corr_walk_query",
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-            weedScope,
+            walkScope,
             "execution_receipt_query",
-            new BridgeExecutionReceiptQuery(weedRequest.RequestId, weedRequest.IdempotencyKey));
-        weedSession.TryQueryExecutionReceipt(1, query, out BridgeEnvelope<BridgeReceipt>? weedResponse, out string weedReason).Should().BeFalse();
-        weedReason.Should().Be("execution_receipt_persistence_failed:persistence_write_failed");
-        weedResponse.Should().BeNull();
+            new BridgeExecutionReceiptQuery(walkRequest.RequestId, walkRequest.IdempotencyKey));
+        walkSession.TryQueryExecutionReceipt(1, query, out BridgeEnvelope<BridgeReceipt>? walkResponse, out string walkReason).Should().BeFalse();
+        walkReason.Should().Be("execution_receipt_persistence_failed:persistence_write_failed");
+        walkResponse.Should().BeNull();
     }
 
     /// <summary>
@@ -224,28 +235,23 @@ public sealed class DurabilityAlarmScopeGateTests
     }
 
     /// <summary>
-    /// The probe's request carries the arguments the row DECLARES, read from its own descriptor, so an ingress is
-    /// exercised exactly as the wire shape would reach it and no action list is written here.
+    /// The probe's request carries EVERY argument the row DECLARES (<see cref="DeclaredExecutionArgs"/>), so the request is
+    /// the one the wire parser admits for that row and no action list is written here.
+    ///
+    /// <para>
+    /// IT USED TO CARRY ONLY THE FAMILY ARGUMENTS (`destination`, `emote`, `direction`), which meant the request for a
+    /// coordinate action was an argument-less one: `move_to_tile` requires `x` and `y`, so the hand-built literal had been
+    /// dispatching a request the Mod's own parser refuses.
+    /// </para>
     /// </summary>
-    private static BridgeExecutionRequest ProbeRequest(string actionId, string requestId)
-    {
-        IReadOnlyList<FarmhandActionArgument> declared = FarmhandActionCatalog.Registrations
-            .Single(row => string.Equals(row.ActionId, actionId, StringComparison.Ordinal))
-            .Descriptor?.Arguments ?? Array.Empty<FarmhandActionArgument>();
-        bool declares(string name) => declared.Any(argument => string.Equals(argument.Name, name, StringComparison.Ordinal));
-        return new BridgeExecutionRequest(
+    private static BridgeExecutionRequest ProbeRequest(string actionId, string requestId) =>
+        WireExecutionRequest.From(
             requestId,
-            $"idem_probe_{actionId}",
             actionId,
-            new BridgeExecutionArgs
-            {
-                Destination = declares("destination") ? new BridgeNavigationDestinationSelector("label", "Mine", null) : null,
-                Emote = declares("emote") ? FarmhandActionCatalog.EmoteEnum[0] : null,
-                Direction = declares("direction") ? FarmhandActionCatalog.DirectionEnum[0] : null,
-            },
-            ExpectedRevision: 0,
-            DeadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
-    }
+            DeclaredExecutionArgs.For(actionId),
+            $"idem_probe_{actionId}",
+            expectedRevision: 0,
+            deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
 
     private static BridgeScope CreateScope(string suffix) => new(
         $"save-{suffix}",
@@ -263,14 +269,7 @@ public sealed class DurabilityAlarmScopeGateTests
         string idempotencyKey,
         string action,
         BridgeExecutionArgs args) =>
-        new(
-            BridgeProtocol.Version,
-            $"msg_{requestId}",
-            $"corr_{requestId}",
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-            scope,
-            "execution_request",
-            new BridgeExecutionRequest(requestId, idempotencyKey, action, args, ExpectedRevision: 0, DeadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000));
+        WireExecutionRequest.Envelope(scope, requestId, action, args, idempotencyKey, 0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
 
     /// <summary>
     /// Stands in for a handler whose native effect succeeded, on the real registration: the funnel is the subject, not

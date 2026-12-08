@@ -187,12 +187,9 @@ test("a refused receipt's address stays verbatim, entry by entry", () => {
   // countermeasures (different, in both cases) share one address, so refusals are never aggregated.
   const line = addressLine(composed());
   // The four verbatim facts one refusal must keep, read as one set: each is what a retry copies.
-  const lost = [
-    "soil_not_diggable:occupied:object",
-    "soil_not_diggable:not_map_diggable",
-    "target=42,17",
-    "target=58,17",
-  ].filter((fact) => !line.includes(fact));
+  const lost = ["soil_not_diggable:occupied:object", "soil_not_diggable:not_map_diggable", "target=42,17", "target=58,17"].filter(
+    (fact) => !line.includes(fact),
+  );
   assert.deepEqual(lost, [], `a refused receipt's address is no longer verbatim: ${lost.join(", ")}`);
 });
 

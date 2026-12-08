@@ -491,3 +491,40 @@ test("a day that never bought belongs to the zero-purchase gate", () => {
 test("no day report at all measures nothing rather than passing", () => {
   assert.equal(boughtAndStillRanOutCheck(null).status, "not_measured");
 });
+
+test("a day that tilled the window and obtained no seed at all is not 'still held seed'", () => {
+  // MEASURED round 95e6d4a2 (2026-12-08) day 1: `0/60 tiles … tilled and sown`, `tilled_not_sown:60`, `nothing_sown`, and NO
+  // `seed_ledger` line at all - she never held seed and never bought any. `ranOutOfSeedCheck` answered `passed` with
+  // "every day that left ground tilled still held seed, or bought what it needed", which is the opposite of the report.
+  // The mechanism: `seedLedgersLeftZero === 0` was read as "not out of seed" when it means "no ledger", and those are two
+  // different facts - a day with no ledger is a day nobody can say she was short of, because she never had any.
+  const noLedger = [
+    {
+      dayOf: 1,
+      accepted: false,
+      unsown: 60,
+      sown: 0,
+      seedLedgersLeftZero: 0,
+      seedLedgersBought: 0,
+      heldSeed: null,
+      expected: [],
+      attempted: ["till_soil"],
+      neverAttempted: [],
+      begun: true,
+    },
+  ];
+  const verdict = ranOutOfSeedCheck(noLedger, [receipt("till_soil", "succeeded")]);
+  assert.equal(verdict.status, "failed", "a day that never held seed cannot be the day that still held some");
+  // THE WORDS SAY WHAT THE REPORT CAN SAY. MEASURED round 95e6d4a2: the run held 15 parsnip seeds in slot 7 in every one of
+  // 776 snapshots, so "never held seed" is a claim the report cannot make - it has no ledger, which is a fact about the report
+  // and not about her pack.
+  assert.match(verdict.detail, /cannot say she was short of seed/u);
+  assert.doesNotMatch(verdict.detail, /never held or bought seed/u);
+  // A purchase anywhere in the run still answers the other way: she obtained seed, so the day is about her plan, not the supply.
+  assert.equal(ranOutOfSeedCheck(noLedger, [receipt("shop_purchase", "succeeded")]).status, "passed");
+  // A day WITH a ledger at zero keeps the reading it had.
+  const withLedger = [{ ...noLedger[0], seedLedgersLeftZero: 2, seedLedgersBought: 1, heldSeed: 0 }];
+  const ledgerVerdict = ranOutOfSeedCheck(withLedger, [receipt("till_soil", "succeeded")]);
+  assert.equal(ledgerVerdict.status, "failed");
+  assert.match(ledgerVerdict.detail, /stopped rather than ran out/u);
+});

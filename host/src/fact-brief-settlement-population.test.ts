@@ -135,21 +135,14 @@ test("the settlement still says how much of it worked", () => {
 test("every worked tile is still named", () => {
   const block = executionResult(composed());
   const lost = WORKED_TILES.filter((tile) => !block.includes(tile));
-  assert.deepEqual(
-    lost,
-    [],
-    `worked tiles left the settlement, so no later step can be aimed at them: ${lost.join(", ")}`,
-  );
+  assert.deepEqual(lost, [], `worked tiles left the settlement, so no later step can be aimed at them: ${lost.join(", ")}`);
 });
 
 test("the Mod's proof vocabulary is still stated verbatim once", () => {
   const block = executionResult(composed());
-  const lost = [
-    "location=Farm",
-    "tool_selected=hoe",
-    "after=HoeDirt",
-    "route_reentrant_terminal:state=Succeeded",
-  ].filter((field) => !block.includes(field));
+  const lost = ["location=Farm", "tool_selected=hoe", "after=HoeDirt", "route_reentrant_terminal:state=Succeeded"].filter(
+    (field) => !block.includes(field),
+  );
   assert.deepEqual(lost, [], `these proof fields are no longer spelled anywhere in the settlement: ${lost.join(", ")}`);
 });
 

@@ -248,7 +248,17 @@ test("target_family_table_is_not_needed: any family's row is proved by its own i
   );
   const world = {
     ...MINE_108,
-    itemTargets: [{ x: 6, y: 5, targetId: "item_89728b64892dedcb" }],
+    itemTargets: [
+      {
+        x: 6,
+        y: 5,
+        targetId: "item_89728b64892dedcb",
+        kind: "item",
+        qualifiedItemId: "(O)390",
+        displayName: "Stone",
+        stack: 1,
+      },
+    ],
   } as unknown as Snapshot;
   const text = composeFactBrief({
     inputs: [],
@@ -256,8 +266,11 @@ test("target_family_table_is_not_needed: any family's row is proved by its own i
     events: [item],
     locale: "zh-CN",
   });
-  const line = worldStateLines(text).find((each) => /^地上的物品/u.test(each)) ?? "";
+  const line = worldStateLines(text).find((each) => /^可捡的东西/u.test(each)) ?? "";
   assert.notEqual(line, "", "the item family is printed");
+  // Its one row was proved gone, so the family says so instead of printing a row: the label is `可捡的东西` and the emptied-family
+  // sentence is what keeps the line from reading as a row it could not place.
+  assert.match(line, /全部 1 格已不在/u, `the emptied family says what emptied it: ${line}`);
   assert.doesNotMatch(line, /\(6,5\)/u, `the row the Mod answered item_target_gone for is not offered: ${line}`);
 });
 

@@ -54,7 +54,7 @@ internal static class TileAreaQuery
     /// explosion where the model needed a tile count. At the measured cost per tile the budget admits ~436 tiles, which
     /// keeps the documented 20x20 survey inside and refuses 32x32 by name.
     /// </para>
-    /// transport-limit: integrations/stardew/src/Core/Protocol/BridgeProtocol.cs
+    /// transport-limit: integrations/stardew/src/Core/Protocol/BridgeProtocol.cs MaximumMessageBytes
     /// </summary>
     internal const int BytesPerTileBudget = 300;
 

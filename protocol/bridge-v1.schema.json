@@ -44,6 +44,8 @@
         "data_query_result",
         "tile_area_request",
         "tile_area_result",
+        "player_social_query_request",
+        "player_social_query_result",
         "snapshot",
         "catalog_update",
         "execution_request",
@@ -324,6 +326,38 @@
         "properties": {
           "payload": {
             "$ref": "#/$defs/tileAreaResult"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "player_social_query_request"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/playerSocialQueryRequest"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "player_social_query_result"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/playerSocialQueryResult"
           }
         }
       }
@@ -1040,7 +1074,7 @@
           "type": "boolean",
           "default": false,
           "description": "Ask for a BODY SYNC instead of a spatial census: the answer is the same snapshot frame, its body and clock read live and its spatial row families reused from the last full observation while that reading is still valid for the same map, the same tile, the same action revision and the same game day. Absent (the default) is the full census every other caller sends."
-,
+        },
         "asker": {
           "type": "string",
           "enum": [
@@ -1052,7 +1086,7 @@
             "launcher"
           ],
           "description": "WHO ASKED, from a closed vocabulary, so a bill can name a payer instead of guessing. MEASURED 2026-12-07 (multiplayer-loop-6fac3d76): 1,049 observations from six possible callers and nothing in the frame could say which one. Declared before any sender used it: the one time a sender got ahead of the Mod (262a35377, reverted by eb26c41aa) the strict inbound validator refused the frame and the bridge died with ai_player_control_pipe_reader_ended. A word outside this set is reported as undeclared, never refused."
-        }        }
+        }
       }
     },
     "observeSceneRequest": {
@@ -2530,7 +2564,13 @@
         "heldQualifiedItemId",
         "heldDisplayName",
         "doing",
-        "emote"
+        "emote",
+        "hatDisplayName",
+        "shirtDisplayName",
+        "pantsDisplayName",
+        "bootsDisplayName",
+        "staminaBand",
+        "witnessedNpcEvents"
       ],
       "properties": {
         "location": {
@@ -2587,6 +2627,72 @@
           "minLength": 1,
           "maxLength": 64,
           "description": "Active emote word (e.g. `heart`, `happy`, `question`), `none` when `!isEmoting`, or `not_measured` when the engine holds no farmer animation sprite."
+        },
+        "hatDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The worn hat's own display name (`Farmer.hat`, resolved through the item registry), `none` when nothing is worn, or `not_measured` when the registry cannot describe it. A moment fact: it is published on the row for the change detector and is never printed in the per-turn `<world-state>` block."
+        },
+        "shirtDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The worn shirt's own display name (`GetShirtId()` resolved through `ItemRegistry` as `(S)<id>`), or `not_measured` when the registry cannot describe it. Never the item id: an internal number in a line about someone's clothes is what this member exists to keep out of a sentence."
+        },
+        "pantsDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The worn pants' own display name (`GetPantsId()` resolved as `(P)<id>`), with the same measurement rule as `shirtDisplayName`."
+        },
+        "bootsDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "The worn boots' own display name (`Farmer.boots`), `none` when barefoot, or `not_measured` when the registry cannot describe them."
+        },
+        "staminaBand": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "low",
+            "exhausted",
+            "not_measured"
+          ],
+          "description": "That body's exertion as a discrete band, never the continuous value: `exhausted` is the engine's own `Farmer.exhausted` flag, `low` is its own warning boundary (`Stamina <= 15`, `Farmer.checkForExhaustion`), `not_measured` when the body answers no stamina at all."
+        },
+        "witnessedNpcEvents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/otherFarmerNpcEvent"
+          },
+          "maxItems": 8,
+          "description": "The social moments this observation WATCHED on its own map, each reported once: a gift handed to a villager or a first conversation today, detected as an increment of that villager's own counters. Empty on every quiet frame, and never cross-map - a farmer standing elsewhere has no row here at all."
+        }
+      }
+    },
+    "otherFarmerNpcEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "npcName",
+        "kind"
+      ],
+      "properties": {
+        "npcName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "The villager's own engine name (`NPC.Name`), spelled as the `npcRelationshipTargets` rows spell it. The pair of name and kind is the event's identity, so one frame cannot report the same gift twice."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "gift",
+            "talk"
+          ],
+          "description": "`gift` for `Friendship.GiftsToday` rising, `talk` for `Friendship.TalkedToToday` turning true - increments rather than states, which is what makes them reportable exactly once."
         }
       }
     },
@@ -3809,7 +3915,8 @@
       "required": [
         "targetId",
         "x",
-        "y"
+        "y",
+        "kind"
       ],
       "properties": {
         "targetId": {
@@ -3821,6 +3928,15 @@
         },
         "y": {
           "$ref": "#/$defs/tile"
+        },
+        "kind": {
+          "description": "Which way this ladder goes. A floor publishes its way out (exit, Buildings tile 115, owned by use_mine_ladder) and, once a stone is broken, its way down (descent, tile 173, owned by enter_mine); the map's own entrance tile is `entrance`. The two actions are mutually exclusive, so a row that does not say which it is cannot be chosen correctly.",
+          "type": "string",
+          "enum": [
+            "entrance",
+            "exit",
+            "descent"
+          ]
         }
       }
     },
@@ -6113,6 +6229,164 @@
           }
         }
       ]
+    },
+    "playerSocialQueryRequest": {
+      "description": "One question about ANOTHER HUMAN PLAYER's own relationship ledger, in exactly one of its two shapes: `{}` asks for the bounded overview, `{ npcName }` asks about that one villager. The two shapes are exclusive because a frame naming both questions would get one answer nobody could attribute.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {},
+          "description": "The overview: the other players in the scene, their public spouse, and the villagers they have the most points with. Bounded, with the count the bound dropped."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "npcName"
+          ],
+          "properties": {
+            "npcName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "The villager's own engine name (`NPC.Name`), spelled as the `npcRelationshipTargets` rows spell it. A name nobody has a record with is ANSWERED with `hasRecord: false` rather than refused, and nothing is written for it."
+            }
+          }
+        }
+      ]
+    },
+    "playerNpcRelationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "npcName",
+        "hasRecord",
+        "friendshipStatus",
+        "friendshipPoints",
+        "talkedToToday",
+        "giftsToday",
+        "giftsThisWeek"
+      ],
+      "properties": {
+        "npcName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "hasRecord": {
+          "type": "boolean",
+          "description": "Whether the save holds an entry at all. `false` means this player has never met the villager, and a row of zeros beside it would read as strangers with zero points instead of nothing recorded."
+        },
+        "friendshipStatus": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "`Friendship.Status` in the engine's own words (`Friendly`, `Dating`, `Engaged`, `Married`, `Divorced`), or `not_recorded` when there is no entry."
+        },
+        "friendshipPoints": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "talkedToToday": {
+          "type": "boolean"
+        },
+        "giftsToday": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "giftsThisWeek": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        }
+      }
+    },
+    "playerSocialAnswer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "playerName",
+        "location",
+        "spouse",
+        "relationships",
+        "omitted"
+      ],
+      "properties": {
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "location": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "spouse": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The engine's public `Farmer.spouse`, or `none` when that player has nobody - the one relationship fact the game itself shows to everyone."
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/playerNpcRelationship"
+          },
+          "maxItems": 8,
+          "description": "One row for a named question, or the bounded overview's own rows in points order."
+        },
+        "omitted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000,
+          "description": "The overview rows the bound dropped, so a short list never reads as a short social life. Zero for a named question."
+        }
+      }
+    },
+    "playerSocialQueryResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "detail",
+        "revision",
+        "players"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "answered",
+            "no_other_player",
+            "world_unavailable"
+          ],
+          "description": "`answered` means at least one other player was in the scene and their ledger was read; `no_other_player` is the MEASUREMENT that nobody else is on this map, which is not an empty ledger; `world_unavailable` says there was no world to read."
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 512,
+          "description": "A refusal named in full, or null when the answer is a reading."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "players": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/playerSocialAnswer"
+          },
+          "maxItems": 16,
+          "description": "One row per other player standing on the actor's own map: `answered` carries at least one, the two refusals carry none."
+        }
+      }
     },
     "tileAreaRequest": {
       "type": "object",

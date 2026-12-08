@@ -44,6 +44,8 @@ import {
   type ObserveAsker,
   type ObserveSceneRequest,
   type ObserveSceneResult,
+  type PlayerSocialQueryRequest,
+  type PlayerSocialQueryResult,
   type Scope,
   type Snapshot,
   type SystemNoticeRequest,
@@ -242,6 +244,7 @@ type OutboundRequestType =
   | "destination_index_request"
   | "data_query_request"
   | "tile_area_request"
+  | "player_social_query_request"
   | "observe_scene_request"
   | "execution_request"
   | "execution_receipt_query"
@@ -644,6 +647,21 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
     if (response.type !== "tile_area_result") throw new Error("unexpected_tile_area_response");
     this.rememberTileRead(response.payload);
+    return response.payload;
+  }
+
+  /**
+   * Ask one question about another human player's relationship ledger.
+   *
+   * Read-only and receipt-free like `tileArea`: it mutates nothing and creates no execution, so it is not gated on a
+   * published capability - and `PLAYER_STATE_POLICY` files it `on_demand_only`, which is why those numbers are reachable
+   * here and nowhere in the per-turn block.
+   */
+  public async playerSocial(request: PlayerSocialQueryRequest): Promise<PlayerSocialQueryResult> {
+    this.requireAuthenticated();
+    const response = await this.request("player_social_query_request", request);
+    if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
+    if (response.type !== "player_social_query_result") throw new Error("unexpected_player_social_response");
     return response.payload;
   }
 
@@ -1532,6 +1550,8 @@ function isExpectedResponse(requestType: OutboundRequestType, responseType: Brid
       return responseType === "data_query_result";
     case "tile_area_request":
       return responseType === "tile_area_result";
+    case "player_social_query_request":
+      return responseType === "player_social_query_result";
     case "observe_scene_request":
       return responseType === "observe_scene_result";
     case "execution_request":

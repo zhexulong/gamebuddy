@@ -70,6 +70,8 @@ import {
   TOOL_SELECTOR_VALUES,
   validateExecutionRequest,
 } from "./protocol.js";
+import { validatePlayerSocialQueryRequest, validatePlayerSocialQueryResult } from "./protocol-player-social.js";
+import { PLAYER_RELATIONSHIP_CHANNEL } from "./player-state-policy.js";
 import {
   OPAQUE_ID_MAXIMUM_LENGTH,
   OPAQUE_ID_MINIMUM_LENGTH,
@@ -90,7 +92,7 @@ const DEFAULT_DISPATCH_DEADLINE_MS = 30_000;
  * The ceiling a Mod-published watchdog is clamped to. It matches the bridge's own maximum request timeout, so a
  * Mod cannot hand the Host a wait the transport would refuse anyway.
  */
-const MAX_DISPATCH_DEADLINE_MS = 600_000;
+const MAX_DISPATCH_DEADLINE_MS = 600_000; // policy-anchor: integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs
 
 /** A bridge that executes only Mod-declared player-enabled capabilities. */
 export interface MoveCapableIntegration extends StardewBridgeConnection {
@@ -146,7 +148,11 @@ function gameActionToolFactory(
           policy,
           dispatchAdmissionFactory,
           definition.action,
-          definition.toArgs(params as Static<TSchema>),
+          // ONLY WHAT THE CALLER SET. A mount may name an authorisation switch as a literal and leave its value `undefined`
+          // when the caller set nothing; the envelope drops those keys, but the request object this Host builds does not, and
+          // "the tool declares these arguments, the bridge received those" cannot be answered against a shape that keeps a
+          // placeholder. See `game-tools-argument-contract`: the extra keys were counted as arguments the tool invented.
+          withoutUnsetArguments(definition.toArgs(params as Static<TSchema>)),
           callerRequestIds(params),
           trace,
         );
@@ -579,7 +585,11 @@ async function refreshObservation(
 ): Promise<ObservationRefresh> {
   if (typeof integration.observe !== "function") return { kind: "cached", error: null };
   try {
-    await integration.observe(OBSERVATION_LOOK.full, "launcher");
+    // THE PAYER IS THE MODEL, NOT THE LAUNCHER: this is `stardew_observe` answering her own request to look, and the bill has to
+    // be able to tell that apart from the launcher's own refreshes. MEASURED round 95e6d4a2: every one of the 1242 censuses in
+    // that run was billed to `launcher`, so the line could not say who bought them - and `model` was already in the closed
+    // vocabulary for exactly this call site.
+    await integration.observe(OBSERVATION_LOOK.full, "model");
     return { kind: "fresh", error: null };
   } catch (error) {
     return { kind: "cached", error: String(error instanceof Error ? error.message : String(error)) };
@@ -1590,6 +1600,57 @@ export function createStardewObservationTools(
       },
     }),
   );
+  // constant mount; the seam's own presence is the only gate, like `tileArea`/`dataQuery`: the frame mutates nothing
+  tools.push(
+    defineTool({
+      // The policy's own channel id (`PLAYER_STATE_POLICY`, `on_demand_only`) with this surface's tool prefix: the id is
+      // one authority and the tool name is derived from it, so a gate can hold the two against each other.
+      name: `stardew_${PLAYER_RELATIONSHIP_CHANNEL}`,
+      label: "Inspect a teammate's relationship with a villager",
+      description:
+        "Ask about ANOTHER HUMAN PLAYER's own relationship with a villager: their friendship status, points, whether they " +
+        "have talked today, and how many gifts they have given today and this week. Omit `npcName` for a bounded overview " +
+        "instead - their public spouse and the villagers they have the most points with - which is what to ask when you " +
+        "simply want to know who your teammate is close to. This is a READ of the save's own ledger: it creates no record, " +
+        "changes nothing, and a villager the player has never met answers `hasRecord: false` rather than a made-up zero. " +
+        "It answers only about other players standing on your own map, because that is who is in the scene with you.",
+      parameters: Type.Object(
+        {
+          npcName: Type.Optional(
+            Type.String({
+              minLength: 1,
+              maxLength: 64,
+              description:
+                "The villager's own name exactly as the `npcRelationshipTargets` rows spell it. Omit it to ask for the " +
+                "bounded overview (public spouse and closest villagers) instead of one villager.",
+            }),
+          ),
+        },
+        { additionalProperties: false },
+      ),
+      execute: async (_toolCallId, params) => {
+        const args = requireStrictObject(params);
+        const keys = Object.keys(args);
+        if (keys.length > 1 || keys.some((key) => key !== "npcName")) throw new Error("invalid_tool_parameters");
+        if (validatePlayerSocialQueryRequest(args) !== null) throw new Error("invalid_tool_parameters");
+        const playerSocial = (
+          integration as StardewBridgeConnection & {
+            playerSocial?: (body: { npcName?: string }) => Promise<unknown>;
+          }
+        ).playerSocial;
+        if (typeof playerSocial !== "function") throw new Error(readOnlyRefusal(PLAYER_RELATIONSHIP_CHANNEL));
+        const npcName = args.npcName;
+        const answer = await playerSocial.call(integration, typeof npcName === "string" ? { npcName } : {});
+        if (
+          typeof answer !== "object" ||
+          answer === null ||
+          validatePlayerSocialQueryResult(answer as Record<string, unknown>) !== null
+        )
+          throw new Error("invalid_player_social_query_result");
+        return navigationResult(answer);
+      },
+    }),
+  );
   return tools;
 }
 
@@ -1837,6 +1898,10 @@ function candidateArgumentSchema(argument: ActionDescriptorArgument | undefined)
  * statements of one fact, so this reads the declaration's own range: a mount for an action whose range the wire pins
  * (a tool's `charge`) cannot describe a value the validator refuses, and cannot drift when the range moves.
  */
+function withoutUnsetArguments(args: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));
+}
+
 function declaredIntegerArgument(action: ExecutionRequest["action"], name: string): TSchema {
   const bound = executionRequestIntegerBounds(action).find((candidate) => candidate.argument === name);
   if (bound === undefined) throw new Error(`execution_request_integer_bound_missing:${action}:${name}`);
@@ -2172,7 +2237,7 @@ export function createStardewActionTools(
               "stops the walk with clear_step_blocked, whose chain names the tiles and the action that clears them.",
           }),
         ),
-        maxPathClears: declaredIntegerArgument("move_to_tile", "maxPathClears"),
+        maxPathClears: Type.Optional(declaredIntegerArgument("move_to_tile", "maxPathClears")),
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
@@ -2238,7 +2303,7 @@ export function createStardewActionTools(
       parameters: Type.Object({
         x: TILE_COORDINATE_SCHEMA,
         y: TILE_COORDINATE_SCHEMA,
-        expectedQualifiedItemId: Type.Optional(ITEM_ID_SCHEMA),
+        expectedQualifiedItemId: ITEM_ID_SCHEMA,
         expectedTargetId: OPAQUE_ID_SCHEMA,
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,

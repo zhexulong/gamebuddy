@@ -211,11 +211,14 @@ type MatrixEntry = Readonly<{
   readable: ReferencePipelineState;
 }>;
 
-test(
-  "reference state maps every durable ledger state through one opaque turn handle",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const results = (await mounted(`
+test("reference state maps every durable ledger state through one opaque turn handle", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const results = (await mounted(`
   const cases = [
     ["none", null], ["accepted_queued", "queued"], ["attempt_starting", "queued"], ["running", "running"],
     ["presentation_committed", "running"], ["completion_claimed", "running"],
@@ -244,60 +247,62 @@ test(
   }
   process.stdout.write(JSON.stringify(results));
 `)) as unknown as MatrixEntry[];
-    assert.equal(results.length, 10);
-    for (const entry of results) {
-      assert.deepEqual(entry.ledgerStatus, entry.target === "none" ? null : entry.target, entry.target);
-      assert.deepEqual(entry.turn?.state ?? null, entry.expected, entry.target);
-      assert.deepEqual(entry.turn?.handle ?? null, entry.expectedHandle, entry.target);
-      assert.equal(entry.expectedHandle === null, entry.turnId === null, entry.target);
-      if (entry.turn !== null) {
-        assert.equal(TavernBrowserValidatorsV1.BrowserTurnV1Schema.Check(entry.turn), true, entry.target);
-        assert.equal(entry.turn.projectionRevision, 1, entry.target);
-        assert.equal(entry.turn.canCancel, entry.target === "running", entry.target);
-        assert.match(entry.turn.handle, /^[A-Za-z0-9_-]{43}$/, entry.target);
-        assert.notEqual(entry.turn.handle, entry.turnId, entry.target);
-      }
-      // The projected transcript, turn and operations all satisfy their frozen contract schemas.
-      for (const message of entry.readable.transcript)
-        assert.equal(TavernBrowserValidatorsV1.BrowserMessageV1Schema.Check(message), true, entry.target);
-      assert.deepEqual(
-        entry.readable.operations,
-        [
-          {
-            operationId: "chat.submit",
-            labelKey: "tavern.operation.submit",
-            availability:
-              entry.turn === null || ["completed", "cancelled", "failed"].includes(entry.target) ? "available" : "busy",
-            routeId: "chat.submit",
-          },
-          {
-            operationId: "chat.cancel",
-            labelKey: "tavern.operation.cancel",
-            availability: entry.target === "running" ? "available" : "unavailable",
-            routeId: "chat.cancel",
-          },
-        ],
-        entry.target,
-      );
-      for (const operation of entry.readable.operations)
-        assert.equal(TavernBrowserValidatorsV1.TavernBrowserOperationV1Schema.Check(operation), true, entry.target);
-      // Raw durable identities never leak into the browser projection.
-      const serialized = JSON.stringify(entry.readable);
-      for (const raw of [entry.turnId, entry.chatThreadId, entry.chatSurfaceSessionId, ...entry.messageIds]) {
-        if (raw === null) continue;
-        assert.equal(serialized.includes(raw), false, `${entry.target} leaked raw identity ${raw}`);
-      }
-      for (const message of entry.readable.transcript)
-        assert.equal(entry.messageIds.includes(message.handle), false, entry.target);
+  assert.equal(results.length, 10);
+  for (const entry of results) {
+    assert.deepEqual(entry.ledgerStatus, entry.target === "none" ? null : entry.target, entry.target);
+    assert.deepEqual(entry.turn?.state ?? null, entry.expected, entry.target);
+    assert.deepEqual(entry.turn?.handle ?? null, entry.expectedHandle, entry.target);
+    assert.equal(entry.expectedHandle === null, entry.turnId === null, entry.target);
+    if (entry.turn !== null) {
+      assert.equal(TavernBrowserValidatorsV1.BrowserTurnV1Schema.Check(entry.turn), true, entry.target);
+      assert.equal(entry.turn.projectionRevision, 1, entry.target);
+      assert.equal(entry.turn.canCancel, entry.target === "running", entry.target);
+      assert.match(entry.turn.handle, /^[A-Za-z0-9_-]{43}$/, entry.target);
+      assert.notEqual(entry.turn.handle, entry.turnId, entry.target);
     }
-  },
-);
+    // The projected transcript, turn and operations all satisfy their frozen contract schemas.
+    for (const message of entry.readable.transcript)
+      assert.equal(TavernBrowserValidatorsV1.BrowserMessageV1Schema.Check(message), true, entry.target);
+    assert.deepEqual(
+      entry.readable.operations,
+      [
+        {
+          operationId: "chat.submit",
+          labelKey: "tavern.operation.submit",
+          availability:
+            entry.turn === null || ["completed", "cancelled", "failed"].includes(entry.target) ? "available" : "busy",
+          routeId: "chat.submit",
+        },
+        {
+          operationId: "chat.cancel",
+          labelKey: "tavern.operation.cancel",
+          availability: entry.target === "running" ? "available" : "unavailable",
+          routeId: "chat.cancel",
+        },
+      ],
+      entry.target,
+    );
+    for (const operation of entry.readable.operations)
+      assert.equal(TavernBrowserValidatorsV1.TavernBrowserOperationV1Schema.Check(operation), true, entry.target);
+    // Raw durable identities never leak into the browser projection.
+    const serialized = JSON.stringify(entry.readable);
+    for (const raw of [entry.turnId, entry.chatThreadId, entry.chatSurfaceSessionId, ...entry.messageIds]) {
+      if (raw === null) continue;
+      assert.equal(serialized.includes(raw), false, `${entry.target} leaked raw identity ${raw}`);
+    }
+    for (const message of entry.readable.transcript)
+      assert.equal(entry.messageIds.includes(message.handle), false, entry.target);
+  }
+});
 
-test(
-  "reference state reopens identically, fails closed on corrupt durable state, and rejects revoked leases with no partial state",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const result = (await mounted(`
+test("reference state reopens identically, fails closed on corrupt durable state, and rejects revoked leases with no partial state", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const result = (await mounted(`
   const fx = await fixture();
   await drive(fx, "completed");
   const first = await fx.facade.read();
@@ -336,51 +341,53 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ first, firstDraft, reopened, reopenedDraft, ledgerStatus: durable.turnLedger.status, turnId: durable.turnLedger.turnId, chatThreadId: fx.lease.chatThreadId, chatSurfaceSessionId: fx.lease.chatSurfaceSessionId, messageIds: durable.messages.map((message) => message.messageId), corruptRejection, corruptDraftRejection, closedRejection, closedDraftRejection }));
 `)) as Record<string, unknown>;
-    const first = result.first as ReferencePipelineState;
-    const reopened = result.reopened as ReferencePipelineState;
-    const firstDraft = result.firstDraft as { apiVersion: 1; revision: number; text: string | null };
-    const reopenedDraft = result.reopenedDraft as { apiVersion: 1; revision: number; text: string | null };
-    assert.equal(result.ledgerStatus, "completed");
-    assert.equal(first.turn?.state, "completed");
-    // A reopened store projects the same terminal message and turn.
-    assert.deepEqual(reopened, first);
-    assert.deepEqual(reopenedDraft, firstDraft);
-    assert.deepEqual(firstDraft, { apiVersion: 1, revision: 1, text: null });
-    assert.equal(TavernBrowserValidatorsV1.BrowserDraftV1Schema.Check(firstDraft), true);
-    assert.equal(TavernBrowserValidatorsV1.BrowserDraftV1Schema.Check(reopenedDraft), true);
-    assert.equal(TavernBrowserValidatorsV1.BrowserTurnV1Schema.Check(reopened.turn!), true);
-    for (const message of reopened.transcript)
-      assert.equal(TavernBrowserValidatorsV1.BrowserMessageV1Schema.Check(message), true);
-    // Handles are opaque: never the raw durable identifier.
-    assert.match(reopened.turn!.handle, /^[A-Za-z0-9_-]{43}$/);
-    assert.notEqual(reopened.turn!.handle, result.turnId);
-    const serialized = JSON.stringify(reopened);
-    for (const raw of [
-      result.turnId,
-      result.chatThreadId,
-      result.chatSurfaceSessionId,
-      ...(result.messageIds as string[]),
-    ])
-      assert.equal(serialized.includes(raw as string), false);
-    for (const rawMessageId of result.messageIds as string[])
-      assert.equal(
-        reopened.transcript.some((message) => message.handle === rawMessageId),
-        false,
-      );
-    // Corrupt durable state and revoked-after-await leases both fail closed
-    // with the exact facade code; no partial snapshot is produced.
-    assert.equal(result.corruptRejection, "Error: reference_pipeline_state_unavailable");
-    assert.equal(result.corruptDraftRejection, "Error: reference_pipeline_state_unavailable");
-    assert.equal(result.closedRejection, "Error: reference_pipeline_state_unavailable");
-    assert.equal(result.closedDraftRejection, "Error: reference_pipeline_state_unavailable");
-  },
-);
+  const first = result.first as ReferencePipelineState;
+  const reopened = result.reopened as ReferencePipelineState;
+  const firstDraft = result.firstDraft as { apiVersion: 1; revision: number; text: string | null };
+  const reopenedDraft = result.reopenedDraft as { apiVersion: 1; revision: number; text: string | null };
+  assert.equal(result.ledgerStatus, "completed");
+  assert.equal(first.turn?.state, "completed");
+  // A reopened store projects the same terminal message and turn.
+  assert.deepEqual(reopened, first);
+  assert.deepEqual(reopenedDraft, firstDraft);
+  assert.deepEqual(firstDraft, { apiVersion: 1, revision: 1, text: null });
+  assert.equal(TavernBrowserValidatorsV1.BrowserDraftV1Schema.Check(firstDraft), true);
+  assert.equal(TavernBrowserValidatorsV1.BrowserDraftV1Schema.Check(reopenedDraft), true);
+  assert.equal(TavernBrowserValidatorsV1.BrowserTurnV1Schema.Check(reopened.turn!), true);
+  for (const message of reopened.transcript)
+    assert.equal(TavernBrowserValidatorsV1.BrowserMessageV1Schema.Check(message), true);
+  // Handles are opaque: never the raw durable identifier.
+  assert.match(reopened.turn!.handle, /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(reopened.turn!.handle, result.turnId);
+  const serialized = JSON.stringify(reopened);
+  for (const raw of [
+    result.turnId,
+    result.chatThreadId,
+    result.chatSurfaceSessionId,
+    ...(result.messageIds as string[]),
+  ])
+    assert.equal(serialized.includes(raw as string), false);
+  for (const rawMessageId of result.messageIds as string[])
+    assert.equal(
+      reopened.transcript.some((message) => message.handle === rawMessageId),
+      false,
+    );
+  // Corrupt durable state and revoked-after-await leases both fail closed
+  // with the exact facade code; no partial snapshot is produced.
+  assert.equal(result.corruptRejection, "Error: reference_pipeline_state_unavailable");
+  assert.equal(result.corruptDraftRejection, "Error: reference_pipeline_state_unavailable");
+  assert.equal(result.closedRejection, "Error: reference_pipeline_state_unavailable");
+  assert.equal(result.closedDraftRejection, "Error: reference_pipeline_state_unavailable");
+});
 
-test(
-  "reference profile gates the chat.submit operation and rejects non-composed profile forgeries",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const result = (await mounted(`
+test("reference profile gates the chat.submit operation and rejects non-composed profile forgeries", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const result = (await mounted(`
   const fx = await fixture();
   const withoutSubmit = await createReferencePipelineStateFacade(fx.manifest, fx.lease, noSubmitProfile);
   const pristine = await fx.facade.read();
@@ -395,53 +402,54 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ pristine, without, queued, profileRejection }));
 `)) as Record<string, unknown>;
-    const pristine = result.pristine as ReferencePipelineState;
-    const without = result.without as ReferencePipelineState;
-    const queued = result.queued as ReferencePipelineState;
-    assert.equal(pristine.turn, null);
-    assert.deepEqual(pristine.operations, [
-      {
-        operationId: "chat.submit",
-        labelKey: "tavern.operation.submit",
-        availability: "available",
-        routeId: "chat.submit",
-      },
-      {
-        operationId: "chat.cancel",
-        labelKey: "tavern.operation.cancel",
-        availability: "unavailable",
-        routeId: "chat.cancel",
-      },
-    ]);
-    // A profile that excludes chat.submit exposes no submit operation at all.
-    assert.deepEqual(without.operations, []);
-    assert.equal(without.turn, null);
-    // An existing turn makes the mounted submit operation busy.
-    assert.equal(queued.turn?.state, "queued");
-    assert.deepEqual(queued.operations, [
-      { operationId: "chat.submit", labelKey: "tavern.operation.submit", availability: "busy", routeId: "chat.submit" },
-      {
-        operationId: "chat.cancel",
-        labelKey: "tavern.operation.cancel",
-        availability: "unavailable",
-        routeId: "chat.cancel",
-      },
-    ]);
-    for (const operation of [...pristine.operations, ...queued.operations])
-      assert.equal(TavernBrowserValidatorsV1.TavernBrowserOperationV1Schema.Check(operation), true);
-    for (const readable of [pristine, without, queued]) {
-      if (readable.turn !== null)
-        assert.equal(TavernBrowserValidatorsV1.BrowserTurnV1Schema.Check(readable.turn), true);
-    }
-    assert.equal(result.profileRejection, "Error: reference_pipeline_state_unavailable");
-  },
-);
+  const pristine = result.pristine as ReferencePipelineState;
+  const without = result.without as ReferencePipelineState;
+  const queued = result.queued as ReferencePipelineState;
+  assert.equal(pristine.turn, null);
+  assert.deepEqual(pristine.operations, [
+    {
+      operationId: "chat.submit",
+      labelKey: "tavern.operation.submit",
+      availability: "available",
+      routeId: "chat.submit",
+    },
+    {
+      operationId: "chat.cancel",
+      labelKey: "tavern.operation.cancel",
+      availability: "unavailable",
+      routeId: "chat.cancel",
+    },
+  ]);
+  // A profile that excludes chat.submit exposes no submit operation at all.
+  assert.deepEqual(without.operations, []);
+  assert.equal(without.turn, null);
+  // An existing turn makes the mounted submit operation busy.
+  assert.equal(queued.turn?.state, "queued");
+  assert.deepEqual(queued.operations, [
+    { operationId: "chat.submit", labelKey: "tavern.operation.submit", availability: "busy", routeId: "chat.submit" },
+    {
+      operationId: "chat.cancel",
+      labelKey: "tavern.operation.cancel",
+      availability: "unavailable",
+      routeId: "chat.cancel",
+    },
+  ]);
+  for (const operation of [...pristine.operations, ...queued.operations])
+    assert.equal(TavernBrowserValidatorsV1.TavernBrowserOperationV1Schema.Check(operation), true);
+  for (const readable of [pristine, without, queued]) {
+    if (readable.turn !== null) assert.equal(TavernBrowserValidatorsV1.BrowserTurnV1Schema.Check(readable.turn), true);
+  }
+  assert.equal(result.profileRejection, "Error: reference_pipeline_state_unavailable");
+});
 
-test(
-  "a swipe variant reaches the browser as the same reply position, and the Host publishes the plain position",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const result = (await mounted(`
+test("a swipe variant reaches the browser as the same reply position, and the Host publishes the plain position", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const result = (await mounted(`
   const fx = await fixture();
   await drive(fx, "completed");
   const before = await fx.facade.read();
@@ -467,62 +475,61 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ before, withVariant, restored, ingressRefusal, afterRefusal }));
 `)) as Record<string, unknown>;
-    const before = result.before as ReferencePipelineState;
-    const withVariant = result.withVariant as ReferencePipelineState;
-    const restored = result.restored as ReferencePipelineState;
+  const before = result.before as ReferencePipelineState;
+  const withVariant = result.withVariant as ReferencePipelineState;
+  const restored = result.restored as ReferencePipelineState;
 
-    // A store state no session entry can carry is a bounded refusal, not a silent no-op: the ingress says so by
-    // name and leaves the visible position exactly where the player had it. Without this the store would report
-    // one variant while the model kept reading another.
-    assert.equal(result.ingressRefusal, "state_reconciliation_required");
-    assert.deepEqual(result.afterRefusal, withVariant, "a refused ingress changes nothing the player can see");
+  // A store state no session entry can carry is a bounded refusal, not a silent no-op: the ingress says so by
+  // name and leaves the visible position exactly where the player had it. Without this the store would report
+  // one variant while the model kept reading another.
+  assert.equal(result.ingressRefusal, "state_reconciliation_required");
+  assert.deepEqual(result.afterRefusal, withVariant, "a refused ingress changes nothing the player can see");
 
-    // The reply the drive committed is one position of a one-position set.
-    const firstPosition = before.transcript.find((message) => message.text === "Synthetic companion reply.");
-    assert.ok(firstPosition, "the committed reply is in the transcript");
-    assert.equal(firstPosition.swipeInfo, undefined, "a one-position reply publishes no swipe control");
-    assert.equal(before.transcript.filter((message) => message.role === "player").length, 1);
+  // The reply the drive committed is one position of a one-position set.
+  const firstPosition = before.transcript.find((message) => message.text === "Synthetic companion reply.");
+  assert.ok(firstPosition, "the committed reply is in the transcript");
+  assert.equal(firstPosition.swipeInfo, undefined, "a one-position reply publishes no swipe control");
+  assert.equal(before.transcript.filter((message) => message.role === "player").length, 1);
 
-    // The variant is the same reply position: same handle, same order, same row count,
-    // still exactly one player row. A variant that appended a row would change all three.
-    const appended = withVariant.transcript.find((message) => message.swipeInfo !== undefined);
-    assert.ok(appended, "the appended variant is projected with its swipe position");
-    assert.equal(appended.handle, firstPosition.handle, "the variant is the same reply position");
-    assert.equal(appended.order, firstPosition.order, "the variant keeps the reply's transcript order");
-    assert.equal(appended.role, "companion");
-    assert.equal(appended.text, "A second variant.");
-    assert.deepEqual(appended.swipeInfo, {
-      currentIndex: 1,
-      totalSwipes: 2,
-      label: "2/2",
-      hasPrevious: true,
-      hasNext: false,
-    });
-    assert.equal(withVariant.transcript.length, before.transcript.length);
-    assert.equal(withVariant.transcript.filter((message) => message.role === "player").length, 1);
-    assert.equal(
-      withVariant.transcript.filter((message) => message.text === "Synthetic companion reply.").length,
-      0,
-      "the abandoned variant is no longer the visible text",
-    );
+  // The variant is the same reply position: same handle, same order, same row count,
+  // still exactly one player row. A variant that appended a row would change all three.
+  const appended = withVariant.transcript.find((message) => message.swipeInfo !== undefined);
+  assert.ok(appended, "the appended variant is projected with its swipe position");
+  assert.equal(appended.handle, firstPosition.handle, "the variant is the same reply position");
+  assert.equal(appended.order, firstPosition.order, "the variant keeps the reply's transcript order");
+  assert.equal(appended.role, "companion");
+  assert.equal(appended.text, "A second variant.");
+  assert.deepEqual(appended.swipeInfo, {
+    currentIndex: 1,
+    totalSwipes: 2,
+    label: "2/2",
+    hasPrevious: true,
+    hasNext: false,
+  });
+  assert.equal(withVariant.transcript.length, before.transcript.length);
+  assert.equal(withVariant.transcript.filter((message) => message.role === "player").length, 1);
+  assert.equal(
+    withVariant.transcript.filter((message) => message.text === "Synthetic companion reply.").length,
+    0,
+    "the abandoned variant is no longer the visible text",
+  );
 
-    // Selecting the previous variant swaps the text back at the same position.
-    const selected = restored.transcript.find((message) => message.swipeInfo !== undefined);
-    assert.ok(selected);
-    assert.equal(selected.handle, firstPosition.handle);
-    assert.equal(selected.text, "Synthetic companion reply.");
-    assert.deepEqual(selected.swipeInfo, {
-      currentIndex: 0,
-      totalSwipes: 2,
-      label: "1/2",
-      hasPrevious: false,
-      hasNext: true,
-    });
-    assert.equal(restored.transcript.length, before.transcript.length);
-    assert.equal(restored.transcript.filter((message) => message.role === "player").length, 1);
+  // Selecting the previous variant swaps the text back at the same position.
+  const selected = restored.transcript.find((message) => message.swipeInfo !== undefined);
+  assert.ok(selected);
+  assert.equal(selected.handle, firstPosition.handle);
+  assert.equal(selected.text, "Synthetic companion reply.");
+  assert.deepEqual(selected.swipeInfo, {
+    currentIndex: 0,
+    totalSwipes: 2,
+    label: "1/2",
+    hasPrevious: false,
+    hasNext: true,
+  });
+  assert.equal(restored.transcript.length, before.transcript.length);
+  assert.equal(restored.transcript.filter((message) => message.role === "player").length, 1);
 
-    for (const readable of [before, withVariant, restored])
-      for (const message of readable.transcript)
-        assert.equal(TavernBrowserValidatorsV1.BrowserMessageV1Schema.Check(message), true);
-  },
-);
+  for (const readable of [before, withVariant, restored])
+    for (const message of readable.transcript)
+      assert.equal(TavernBrowserValidatorsV1.BrowserMessageV1Schema.Check(message), true);
+});

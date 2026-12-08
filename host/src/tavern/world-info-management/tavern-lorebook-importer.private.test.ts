@@ -22,13 +22,17 @@ test("cleanLorebookText strips scripts, comments, and unwraps formatting tags wh
     It is built on a massive pillar.
   `;
   const cleaned = cleanLorebookText(raw);
-  assert.ok(!cleaned.includes("<script>"));
-  assert.ok(!cleaned.includes("<!--"));
-  assert.ok(!cleaned.includes("<b>"));
-  assert.ok(!cleaned.includes("<span"));
-  assert.ok(cleaned.includes("Wangshu Inn is located in the Bishui Plain."));
-  assert.ok(cleaned.includes("It is built on a massive pillar."));
-  assert.ok(cleaned.includes("\n\n")); // Preserves multiline paragraphs
+  assert.equal(cleaned.includes("<script>"), false, `the script tag survives: ${cleaned}`);
+  assert.equal(cleaned.includes("<!--"), false, `the comment survives: ${cleaned}`);
+  assert.equal(cleaned.includes("<b>"), false, `the bold tag survives: ${cleaned}`);
+  assert.equal(cleaned.includes("<span"), false, `the span tag survives: ${cleaned}`);
+  assert.equal(
+    cleaned.includes("Wangshu Inn is located in the Bishui Plain."),
+    true,
+    `the unwrapped sentence is lost: ${cleaned}`,
+  );
+  assert.equal(cleaned.includes("It is built on a massive pillar."), true, `the second paragraph is lost: ${cleaned}`);
+  assert.equal(cleaned.includes("\n\n"), true, "multiline paragraphs are preserved");
 });
 
 test("cleanLorebookText cannot be bypassed into tag or comment morphology", () => {

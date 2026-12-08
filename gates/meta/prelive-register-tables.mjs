@@ -270,7 +270,7 @@ export const EXEMPTIONS = Object.freeze([
       "`preset_macro_frequency_no_presets` by design rather than passing; measured 2026-11-09 with the mount: " +
       "`examined 1 preset file(s), 4 macro occurrences` (char 3, user 1, and neither `{{if}}` nor `{{random}}`), 1087 " +
       "json document(s) read and 1033 rejected by the preset shape",
-    runsIn: "suite:test:tools-lib",
+    runsIn: "suite:test:tools-extras",
   },
   {
     path: "gates/data/audit-run-reading-shape.mjs",

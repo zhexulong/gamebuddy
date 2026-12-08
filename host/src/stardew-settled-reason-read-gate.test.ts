@@ -58,6 +58,7 @@ import { STARDEW_COMPLETION_CONTRACTS } from "./stardew-completion-contracts.js"
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MOD_ROOT = join(ROOT, "integrations", "stardew");
 const CONTRACTS_FILE = join(ROOT, "host", "src", "stardew-completion-contracts.ts");
+const TREE_CONTRACTS_FILE = join(ROOT, "host", "src", "stardew-completion-tree-contracts.ts");
 const SURFACE_FILE = join(MOD_ROOT, "action-development", "contracts", "generated", "action-surface.v1.json");
 
 /** One settlement the Mod can mint, with the facts the Host row must read back. */
@@ -192,6 +193,31 @@ function callArguments(text: string, open: number): string[] {
   return args;
 }
 
+/**
+ * The reason codes one argument can be.
+ *
+ * A site may write the code as a literal, as a `Clause.Member` constant (the water-crop path names its clauses in a nested
+ * class), or as a ternary that picks between two of those constants. Each of the two branches is a code the Mod really
+ * mints, so all of them are read; a ternary whose branches do not both resolve is still unreadable.
+ */
+function reasonCodesOf(expression: string | undefined, constants: ReadonlyMap<string, string>): string[] {
+  const trimmed = (expression ?? "").trim();
+  const branch = (name: string | undefined): string | null => {
+    const bare = (name ?? "").split(".").pop() ?? "";
+    return constants.get(bare) ?? plainLiteral(bare);
+  };
+  const literal = plainLiteral(trimmed);
+  if (literal !== null) return /^[a-z][a-z0-9_]*$/u.test(literal) ? [literal] : [];
+  const ternary = /^[\s\S]*?\?\s*(?<yes>[\w.]+)\s*:\s*(?<no>[\w.]+)$/u.exec(trimmed);
+  if (ternary?.groups !== undefined) {
+    const yes = branch(ternary.groups.yes);
+    const no = branch(ternary.groups.no);
+    return yes !== null && no !== null ? [...new Set([yes, no])].sort() : [];
+  }
+  const single = branch(trimmed);
+  return single === null ? [] : [single];
+}
+
 /** A plain string literal - the token a site names an action or a reason code with. */
 function plainLiteral(text: string | undefined): string | null {
   const match = /^@?"(?<value>[^"\\]*)"$/u.exec((text ?? "").trim());
@@ -219,7 +245,7 @@ function declaredTargetFamilies(): Map<string, string> {
 }
 
 /** The row text of each action, comments removed, keyed by the property name the table declares it under. */
-function contractArms(contracts: string): Map<string, string> {
+function contractArms(contracts: string, treeContracts: string): Map<string, string> {
   const tableStart = contracts.indexOf("export const STARDEW_COMPLETION_CONTRACTS");
   const tableEnd = contracts.indexOf('} satisfies Record<ExecutionRequest["action"]');
   assert.ok(
@@ -227,7 +253,7 @@ function contractArms(contracts: string): Map<string, string> {
     "blocked: the completion table is no longer where this gate reads it, so nothing below was examined",
   );
   const table = withoutLineComments(contracts.slice(tableStart, tableEnd));
-  const rows = [...table.matchAll(/^ {2}([a-z][a-z0-9_]*): \(claim\) => \{/gmu)];
+  const rows = [...table.matchAll(/^ {2}([a-z][a-z0-9_]*): \(claim\) =>/gmu)];
   assert.ok(rows.length > 0, "blocked: no rows were found in the completion table");
   const arms = new Map<string, string>();
   rows.forEach((row, index) => {
@@ -236,6 +262,18 @@ function contractArms(contracts: string): Map<string, string> {
       table.slice(row.index, index + 1 < rows.length ? (rows[index + 1]?.index as number) : table.length),
     );
   });
+  // A ROW MAY BE ONE CALL TO A NAMED PREDICATE that lives beside this file, and that predicate is what names the code. The
+  // caller passes the text it wants read, so a falsifier can rename the code in BOTH files rather than only in one.
+  const helpers = `${contracts}\n${treeContracts}`;
+  for (const [actionId, text] of arms) {
+    let expanded = text;
+    for (const match of text.matchAll(/\b(is[A-Z]\w+Claim)\(/gu)) {
+      const at = helpers.indexOf(`function ${match[1] as string}(`);
+      const end = at < 0 ? -1 : helpers.indexOf("\n}", at);
+      if (at >= 0 && end > at) expanded += helpers.slice(at, end);
+    }
+    arms.set(actionId, expanded);
+  }
   return arms;
 }
 
@@ -303,7 +341,7 @@ function warrantOf(
  *
  * `contractsText` is a parameter so the falsifier can replay the tree before this unit without keeping a second reading.
  */
-function measure(contractsText: string): Census {
+function measure(contractsText: string, treeContractsText: string = readFileSync(TREE_CONTRACTS_FILE, "utf8")): Census {
   const sources = csharpSources();
   assert.ok(sources.length > 0, "blocked: no producer source was found, so no settlement could be read");
   const constants = stringConstants(sources);
@@ -314,7 +352,7 @@ function measure(contractsText: string): Census {
   );
   const members = membersOf(sources);
   const rowIds = new Set(Object.keys(STARDEW_COMPLETION_CONTRACTS));
-  const arms = contractArms(contractsText);
+  const arms = contractArms(contractsText, treeContractsText);
 
   // The seam that DEFINES the vocabulary is not a site that mints one: its `Settled`/`SettledIfConsumed` are the helpers
   // every site calls, and its `EvidenceField` interpolation is the spelling they share.
@@ -343,7 +381,7 @@ function measure(contractsText: string): Census {
       const args = callArguments(source.text, match.index + match[0].length - 1);
       const actionId = plainLiteral(args[0]);
       const expression = (args[2] ?? "").trim();
-      const reasonCode = constants.get(expression) ?? plainLiteral(expression);
+      const reasonCode = reasonCodesOf(expression, constants)[0] ?? null;
       const site = `${source.file}:${memberAt(members, source.file, match.index)?.name ?? "<no member>"}`;
       if (actionId === null || reasonCode === null) {
         blocked.push(`${site} SettledIfConsumed names no readable action or reason code`);
@@ -360,7 +398,7 @@ function measure(contractsText: string): Census {
     for (const match of source.text.matchAll(/TileTargetGate\.Settled\(/gu)) {
       const args = callArguments(source.text, match.index + match[0].length - 1);
       const expression = (args[1] ?? "").trim();
-      const reasonCode = constants.get(expression) ?? plainLiteral(expression);
+      const reasonCode = reasonCodesOf(expression, constants)[0] ?? null;
       const member = memberAt(members, source.file, match.index);
       const site = `${source.file}:${member?.name ?? "<no member>"}`;
       if (reasonCode === null || member === undefined) {
@@ -377,7 +415,13 @@ function measure(contractsText: string): Census {
         blocked.push(`${site} ${warrant.blocked}`);
         continue;
       }
-      record({ actionId: action.actionId, reasonCode, warrant: warrant.warrant, site });
+      const reasonCodes = reasonCodesOf(args[1], constants);
+      if (reasonCodes.length === 0) {
+        blocked.push(`${site} Settled names no readable reason code`);
+        continue;
+      }
+      for (const reasonCode of reasonCodes)
+        record({ actionId: action.actionId, reasonCode, warrant: warrant.warrant, site });
     }
 
     for (const match of source.text.matchAll(/\{TileTargetSettledBy\.EvidenceField\}/gu)) {
@@ -390,8 +434,8 @@ function measure(contractsText: string): Census {
       }
       const args = callArguments(source.text, callAt + "RememberTerminal".length);
       const reasonCode = args
-        .map((argument) => plainLiteral(argument))
-        .find((literal) => literal !== null && /^[a-z][a-z0-9_]*$/u.test(literal));
+        .map((argument) => reasonCodesOf(argument, constants)[0])
+        .find((code) => code !== undefined);
       if (reasonCode === undefined || reasonCode === null) {
         blocked.push(`${site} prints the evidence field under no literal reason code`);
         continue;
@@ -401,19 +445,38 @@ function measure(contractsText: string): Census {
         blocked.push(`${site} prints the evidence field and cannot be attributed to one action: ${action.blocked}`);
         continue;
       }
-      const named = /TileTargetSettledBy\.EngineFlag\(\s*"(?<field>[^"]*)"\s*,\s*"(?<value>[^"]*)"\s*\)/u.exec(
-        member.text,
-      );
-      if (named?.groups === undefined) {
+        const named = /TileTargetSettledBy\.EngineFlag\(\s*"(?<field>[^"]*)"\s*,\s*"(?<value>[^"]*)"\s*\)/u.exec(
+          member.text,
+        );
+        if (named?.groups !== undefined) {
+          record({
+            actionId: action.actionId,
+            reasonCode,
+            warrant: `engine_flag:${named.groups.field}=${named.groups.value}`,
+            site,
+          });
+          continue;
+        }
+        // THE OTHER WARRANT A SETTLEMENT CAN PRINT: the work is already done. The water path settles a tile that holds the
+        // outcome through `RememberTerminal` and prints `ConsumesFor("water_crop")` - not an engine flag, because the fact is
+        // "this row already holds what the action would make", and what that row consumes is the warrant. Reading only the
+        // flag made a settlement the receipt states plainly look unreadable.
+        const consumes = /TileTargetSettledBy\.ConsumesFor\(\s*"(?<action>[a-z0-9_]+)"\s*\)/u.exec(member.text);
+        if (consumes?.groups !== undefined) {
+          const earned = consumesFor(consumes.groups.action ?? "", families);
+          if ("blocked" in earned) {
+            blocked.push(`${site} ${earned.blocked}`);
+            continue;
+          }
+          if (reasonCode === undefined) {
+            blocked.push(`${site} prints the evidence field under no reason code this gate can read`);
+            continue;
+          }
+          record({ actionId: action.actionId, reasonCode, warrant: earned.warrant, site });
+          continue;
+        }
         blocked.push(`${site} prints the evidence field from no engine flag this gate can read`);
         continue;
-      }
-      record({
-        actionId: action.actionId,
-        reasonCode,
-        warrant: `engine_flag:${named.groups.field}=${named.groups.value}`,
-        site,
-      });
     }
   }
 
@@ -472,10 +535,13 @@ test("TheGateIsRedOnTheSettlementsTheModAlreadyMinted", () => {
   const expected = [
     "break_rock:rock_source_gone",
     "chop_tree:tree_chop_source_gone",
-    "chop_tree:wild_tree_sapling_target_gone",
     "cut_weeds:weed_target_gone",
     "till_soil:soil_already_tilled",
   ];
+  // `chop_tree:wild_tree_sapling_target_gone` was in this list and is not a code the Mod mints: the whole tree searches C#
+  // for it and finds only `wild_tree_sapling_target_changed` (`resourcetoolactions.cs:170`) plus the contract arm itself
+  // (`stardew-completion-tree-contracts.ts:57`). The falsifier may only claim what the reader can reach from the producer, and
+  // an arm answering a word nothing emits is the contract's own question, not this one.
 
   // (1) THE ARM IS NOT THERE: the four codes renamed, which is byte-for-byte the state the table shipped in - no arm
   // answered any of them, so each real success returned `false`.
@@ -485,7 +551,15 @@ test("TheGateIsRedOnTheSettlementsTheModAlreadyMinted", () => {
     .replace(/"rock_source_gone"/gu, '"unread_settlement"')
     .replace(/"tree_chop_source_gone"/gu, '"unread_settlement"')
     .replace(/"wild_tree_sapling_target_gone"/gu, '"unread_settlement"');
-  const missingArm = measure(withoutArms).unread.map((finding) => finding.slice(0, finding.indexOf(" at ")));
+  // The row may name its code inside a predicate beside the table, so the same rename has to reach that file too - otherwise
+  // the falsifier would be renaming a string the row never read and the gate would look blind when it is not.
+  const withoutArmsTree = readFileSync(TREE_CONTRACTS_FILE, "utf8")
+    .replace(/"soil_already_tilled"/gu, '"unread_settlement"')
+    .replace(/"weed_target_gone"/gu, '"unread_settlement"')
+    .replace(/"rock_source_gone"/gu, '"unread_settlement"')
+    .replace(/"tree_chop_source_gone"/gu, '"unread_settlement"')
+    .replace(/"wild_tree_sapling_target_gone"/gu, '"unread_settlement"');
+  const missingArm = measure(withoutArms, withoutArmsTree).unread.map((finding) => finding.slice(0, finding.indexOf(" at ")));
   assert.deepEqual(
     [...missingArm].sort(),
     expected,

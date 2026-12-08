@@ -59,6 +59,7 @@ import {
 import {
   allocationLeaksTile,
   attentionStaging,
+  budgetExhausted,
   DAILY_PAIRED_SLICES,
   fixtureGapLine,
   gameMinutesBetween,
@@ -2807,4 +2808,24 @@ test("the answer cause is handed to the describer, never written where a spread 
     /answersAPlayerLine,\s*\n\s*\.\.\.described\.piece/u,
     "a spread after the field would overwrite it with the describer's default",
   );
+});
+
+test("a budget the caller handed this run is read, and says how far past it the run went", () => {
+  // MEASURED 2026-12-08: `--duration-seconds 1200` reached the paired runner as `GAMEBUDDY_LOOP_DURATION_SECONDS` and nothing
+  // read it - the run was still crossing into day 2 at twenty minutes with no `driver-result.json`. Five rounds overran the same
+  // way. The number in the command line was not a bound because no code asked the question.
+  assert.equal(budgetExhausted({ elapsedMs: 599_000, budgetMs: 1_200_000 }), null, "room left answers nothing");
+  assert.equal(
+    budgetExhausted({ elapsedMs: 1_200_000, budgetMs: 1_200_000 }),
+    "run_budget_exhausted:1200s_of_1200s",
+    "the moment the budget is spent is spent - a run that waits for `>` starts one more slice",
+  );
+  assert.equal(
+    budgetExhausted({ elapsedMs: 1_284_000, budgetMs: 1_200_000 }),
+    "run_budget_exhausted:1284s_of_1200s",
+    "how far past it went is part of the answer",
+  );
+  // NO BUDGET IS NOT A SPENT BUDGET: a run started without one must not stop immediately.
+  assert.equal(budgetExhausted({ elapsedMs: 10_000_000, budgetMs: 0 }), null);
+  assert.equal(budgetExhausted({ elapsedMs: 10_000_000, budgetMs: Number.NaN }), null);
 });

@@ -111,12 +111,11 @@ internal sealed class SleepAndAdvanceDayLifecycle
     /// <summary>The engine's last in-day clock value (<c>2600</c> is 02:00 of the following morning).</summary>
     internal const int MaximumTimeOfDay = 2600;
 
-    /// <summary>
-    /// Frames to keep watching for the native save boundary before continuing.
-    /// The day fact is the authority; a client observes the rollover over the
-    /// network without saving locally at all, so this must never block.
-    /// </summary>
-    internal const int SaveBoundaryFrameBudget = 300;
+    /// <summary>The engine's native update rate: one tick per sixtieth of a second, so a budget in seconds is a product.</summary>
+    internal const int EngineTicksPerSecond = 60;
+
+    /// <summary>Seconds the rollover may take before continuing; the day fact is the authority, so this never blocks.</summary>
+    internal const int SaveBoundaryFrameBudget = 5 * EngineTicksPerSecond;
 
     /// <summary>
     /// Bounds how long the lifecycle may wait to become eligible. The operational
@@ -124,7 +123,7 @@ internal sealed class SleepAndAdvanceDayLifecycle
     /// eligible (actor passed out, menu open, wrong time) would otherwise spin
     /// forever and be misreported as a generic timeout.
     /// </summary>
-    internal const int EligibilityFrameBudget = 36000;
+    internal const int EligibilityFrameBudget = 600 * EngineTicksPerSecond;
 
     /// <summary>
     /// Frames to keep waiting for the new day to truly begin (SMAPI DayStarted)
@@ -142,8 +141,8 @@ internal sealed class SleepAndAdvanceDayLifecycle
     /// than the night as unfinished. The lifecycle's overall <c>timeoutSeconds</c>
     /// deadline still bounds this, so a night that genuinely never starts cannot spin.
     /// </summary>
-    private const int DayStartFrameBudget = 540 * 60;
-    private const int ModalAppearFrameBudget = 120;
+    private const int DayStartFrameBudget = 540 * EngineTicksPerSecond;
+    private const int ModalAppearFrameBudget = 2 * EngineTicksPerSecond;
     private const int MaxBedPromptReapproaches = 1;
 
     private readonly int minimumOnlineFarmers;

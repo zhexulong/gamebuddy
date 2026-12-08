@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import test from "node:test";
+import test, { beforeEach } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { programStatusProgress } from "./program-status-wait.js";
 
 import { EXPRESSION_ONLY_ACTION_IDS } from "./action-registry.js";
 import {
@@ -257,6 +258,14 @@ async function closeServer(server: Server): Promise<void> {
   );
 }
 
+beforeEach(() => {
+  // ONE WORLD PER CASE. The plan ledger is one observer for the whole process, and every case here builds its own runtime
+  // against its own fake Mod; a programme that case A left unsettled is not in flight for case B - it is a programme from a
+  // session that no longer exists, and it refuses B's next submission with `active_plan_in_flight`. Measured: with this
+  // reset absent the file answered 34 passed / 5 failed while every one of its 37 cases passed on its own.
+  programStatusProgress.reset();
+});
+
 async function withHelloAck<T>(
   runtimeRole: "farmhand_client" | "native_local_fixture" | "unattested",
   launchGeneration: string | null,
@@ -459,7 +468,14 @@ test("formal Farmhand bridge produces the existing receipt-backed Stardew launch
     assert.equal(Object.hasOwn(launch, ["program", "Verify"].join("")), false);
     assert.equal(Object.hasOwn(launch, "programSubmit"), false);
     const presentation = getAuthenticatedStardewPresentationPortForPreview(launch);
-    assert.deepEqual(Object.keys(presentation).sort(), ["presentCompanionText", "presentSystemNotice", "state"]);
+    // THE PORT'S OWN SURFACE, listed exactly: the companion-status push joined it when the status presenter did, and a
+    // closed list is what keeps the port from growing one silently.
+    assert.deepEqual(Object.keys(presentation).sort(), [
+      "presentCompanionText",
+      "presentSystemNotice",
+      "pushCompanionStatus",
+      "state",
+    ]);
     assert.equal(["program", "Verify"].join("") in presentation, false);
     launch.close();
     assert.throws(
@@ -711,6 +727,9 @@ test("actual attested pipe mounts no program reader until a submission is record
           accepted: false,
           planStatus: "refused",
           reasonCode: "plan_script_empty_no_builder_call",
+          // WHAT THE SCRIPT READ, even when it read nothing: the compiler names the collections it touched, and an empty
+          // list is the true answer - the loop's own `snapshot.cropTargets` was empty, which is what the refusal says.
+          snapshotReads: { collections: [], collectionsCount: 0 },
           // WHAT BECAME OF EVERY CALL SHE WROTE: the four lists partition the calls the script reached and the counts
           // are the population, so a refusal that compiled nothing still says so instead of leaving the reader to guess.
           dropped: [],
@@ -888,6 +907,13 @@ test("a plan compiled against the live catalog reaches the Mod as the program th
           // The turn was not held, and the caller asked for that: reported rather than left to be inferred.
           waited: false,
           waitReason: "caller_asked_never",
+          // WHAT THE PLAN READ BEFORE IT DECIDED: no pack was published this early and no plan tile existed yet, so both
+          // diffs name why they are empty instead of arriving as a zero a reader would have to interpret.
+          tileDiff: [],
+          tileDiffCount: 0,
+          tileDiffOmitted: 0,
+          tileDiffUnmeasured: "before_reading_carries_no_plan_tile",
+          inventoryDiffUnmeasured: "before_reading_publishes_no_pack",
         });
         // THE ANSWER IS NOT A COPY OF THE PROGRAM. Per-node rows (index, tile, elapsed clock) left it when 49 answers of
         // about 2 MB - 46% of run 55 session - were measured; the rows are what stardew_action_program_status answers,

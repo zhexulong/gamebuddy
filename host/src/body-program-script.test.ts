@@ -1156,8 +1156,8 @@ function mineFloor(): Partial<Snapshot> {
     warps: [],
     doorTargets: [],
     mineEntranceTargets: [
-      { targetId: "mine_entrance_0000000000000010", x: 10, y: 3 },
-      { targetId: "mine_entrance_0000000000000008", x: 8, y: 9 },
+      { targetId: "mine_entrance_0000000000000010", x: 10, y: 3, kind: "exit" },
+      { targetId: "mine_entrance_0000000000000008", x: 8, y: 9, kind: "descent" },
     ],
     fixedInteractionPoints: [
       { x: 10, y: 3, kind: "mine_ladder_up", actionWord: null },

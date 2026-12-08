@@ -274,11 +274,11 @@ public sealed class NightOwnershipCycleTests
                 ExecutionManager manager = CreateManager();
                 SeedNight(manager, Lifecycle(), PendingRequestId, PendingExecutionId, phase: null);
 
-                var answer = new BridgeExecutionRequest(
+                var answer = WireExecutionRequest.From(
                     "req_answer_bed_prompt",
-                    "req_answer_bed_prompt_idem",
                     "answer_dialogue",
                     new BridgeExecutionArgs { ResponseKey = NativeSleepPrompt.AcceptResponseKey },
+                    "req_answer_bed_prompt_idem",
                     1,
                     Deadline());
                 refusal = manager.RequestLocalAnswerDialogue(answer, manager);

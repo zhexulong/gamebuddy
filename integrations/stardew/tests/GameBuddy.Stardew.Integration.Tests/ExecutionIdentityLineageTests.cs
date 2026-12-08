@@ -134,11 +134,11 @@ public sealed class ExecutionIdentityLineageTests
             this.Router.Register(
                 FarmhandActionCatalog.Registrations.Single(registration => registration.ActionId == actionId),
                 new ProbeHandler(this.Executions, actionId));
-            this.Request = new BridgeExecutionRequest(
+            this.Request = WireExecutionRequest.From(
                 $"req_{lineage}_{actionId}",
-                $"idem_{actionId}",
                 actionId,
-                new BridgeExecutionArgs { X = 0, Y = 0, ExpectedTargetId = "target", Slot = 0 },
+                DeclaredExecutionArgs.For(actionId),
+                $"idem_{actionId}",
                 this.Executions.Revision,
                 DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
         }

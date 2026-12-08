@@ -74,7 +74,10 @@ const OUTCOME_WORDS = ["settled", "terminal", "succeeded", "failed", "rejected",
 test("a held fact names the fact that will wake the model for it", () => {
   // Every entry that does NOT state a waking fact, in one reading: the per-entry `ok` this replaces stopped at the first
   // short one and said nothing about the rest.
-  const unstated = [...Object.entries(HELD_SEMANTIC_PROGRESS_KINDS), ...Object.entries(HELD_RECEIPT_PROGRESS_STATES)]
+  const unstated = [
+    ...Object.entries(HELD_SEMANTIC_PROGRESS_KINDS),
+    ...Object.entries(HELD_RECEIPT_PROGRESS_STATES),
+  ]
     .filter(([, reason]) => reason.trim().length <= 20)
     .map(([held, reason]) => `${held}: "${reason}"`);
   assert.deepEqual(unstated, [], "a held kind must state which later fact wakes the model for it");

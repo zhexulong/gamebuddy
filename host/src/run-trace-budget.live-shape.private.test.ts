@@ -113,15 +113,17 @@ test("the remainder is the run's two ends, not its silent middle", () => {
   // Red before this unit: 270.4 s (13.1 %), then 104.4 s while the point limit's 56 s hid inside it. Green now:
   // 48.4 s = the 24.3 s launch before the Host's first span, 4.1 s across six sub-second in-turn gaps, and the rest the
   // provider's own record does not reach.
-  assert.ok(
+  assert.equal(
     budget.unexplainedMs <= FIXTURE.wallMs * UNEXPLAINED_CEILING,
+    true,
     `unexplained ${String(budget.unexplainedMs)} ms is ${((budget.unexplainedMs / FIXTURE.wallMs) * 100).toFixed(1)} % of the run; the ceiling is ${String(UNEXPLAINED_CEILING * 100)} %`,
   );
-  assert.ok(
+  assert.equal(
     within(budget.unexplainedMs, FIXTURE.expected.unexplainedMs),
+    true,
     `unexplained ${String(budget.unexplainedMs)}`,
   );
-  assert.ok(budget.covered > 0.94 && budget.covered < 1, `covered ${String(budget.covered)}`);
+  assert.equal(budget.covered > 0.94 && budget.covered < 1, true, `covered ${String(budget.covered)}`);
 });
 
 test("the ceiling is computed over the measured spans plus the declared omission", () => {
@@ -177,22 +179,29 @@ test("the falsifier: without the idle span the remainder is the hole this unit w
     { wallMs: FIXTURE.wallMs, omittedMs: OMITTED_MS },
   );
 
-  assert.ok(
+  assert.equal(
     withoutIdle.unexplainedMs > FIXTURE.wallMs * UNEXPLAINED_CEILING,
+    true,
     `a trace without wait.idle must fail the ceiling, and ${String(withoutIdle.unexplainedMs)} ms does`,
   );
   // 10 ms of the idle family was already covered by another span, so the difference is the family MINUS that overlap.
   // Asserted as a tolerance rather than an equality because the equality was the assumption, not the measurement.
-  assert.ok(
+  assert.equal(
     within(withoutIdle.unexplainedMs - budget.unexplainedMs, FIXTURE.expected.idleMs - OMITTED_MS, 0.001),
+    true,
     `the difference is the bundle's own idle family: ${String(withoutIdle.unexplainedMs - budget.unexplainedMs)} vs ${String(FIXTURE.expected.idleMs - OMITTED_MS)}`,
   );
 });
 
 test("the idle family IS the silence the audit could not name", () => {
-  assert.ok(within(budget.idleMs + budget.omittedMs, FIXTURE.expected.idleMs), `idle ${String(budget.idleMs)}`);
-  assert.ok(
+  assert.equal(
+    within(budget.idleMs + budget.omittedMs, FIXTURE.expected.idleMs),
+    true,
+    `idle ${String(budget.idleMs)}`,
+  );
+  assert.equal(
     (budget.idleMs + budget.omittedMs) / FIXTURE.wallMs > 0.08,
+    true,
     `idle share ${String(budget.idleMs / FIXTURE.wallMs)}`,
   );
 });
@@ -200,17 +209,23 @@ test("the idle family IS the silence the audit could not name", () => {
 test("the provider family is the run's own record, at the share the audit published", () => {
   // Not a Host span in this run: `message.durationMs` is Pi's. The budget reproduces the audit's 82.7 % from the same
   // windows, which is what makes the other buckets comparable to it.
-  assert.ok(within(budget.modelMs, FIXTURE.expected.providerMs, 0.005), `model ${String(budget.modelMs)}`);
-  assert.ok(budget.modelMs / FIXTURE.wallMs > 0.8 && budget.modelMs / FIXTURE.wallMs < 0.85);
+  assert.equal(within(budget.modelMs, FIXTURE.expected.providerMs, 0.005), true, `model ${String(budget.modelMs)}`);
+  assert.equal(
+    budget.modelMs / FIXTURE.wallMs > 0.8 && budget.modelMs / FIXTURE.wallMs < 0.85,
+    true,
+    `the provider share is ${((budget.modelMs / FIXTURE.wallMs) * 100).toFixed(1)} %, and the audit published 82.7 %`,
+  );
 });
 
 test("the action family is the game's work plus the Host's own spans inside it", () => {
-  assert.ok(
+  assert.equal(
     budget.actionMs >= FIXTURE.expected.environmentMs,
+    true,
     "every environment span the audit counted is in this family",
   );
-  assert.ok(
+  assert.equal(
     budget.actionMs - FIXTURE.expected.environmentMs < 10_000,
+    true,
     "and it adds only the Host's own spans the audit called our code (5.2 s), not a whole bucket",
   );
 });

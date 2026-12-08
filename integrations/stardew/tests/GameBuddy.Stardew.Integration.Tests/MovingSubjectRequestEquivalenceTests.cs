@@ -483,7 +483,7 @@ public sealed class MovingSubjectRequestEquivalenceTests
     {
         ExecutionManager executions = world.NewExecutionManager(action);
         return new MachineAndAnimalActionHandler(executions).Execute(
-            new BridgeExecutionRequest($"req_{action}", $"imp_{action}", action, args, 1, Deadline()),
+            WireExecutionRequest.From($"req_{action}", action, args, $"imp_{action}", 1, Deadline()),
             executions);
     }
 

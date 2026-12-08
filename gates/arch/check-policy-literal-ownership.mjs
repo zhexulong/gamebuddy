@@ -59,11 +59,31 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const DEFAULT_BASELINE = join(REPOSITORY_ROOT, "tools", "policy-literal-ownership-baseline.json");
+
+/** Each recorded literal's bucket, keyed on the same content identity the ledger uses. */
+function readBuckets(path) {
+  if (!existsSync(path)) return new Map();
+  const parsed = JSON.parse(readFileSync(path, "utf8"));
+  return new Map((parsed.bounds ?? []).map((row) => [row.key, row.bucket]));
+}
 const CLASSIFICATIONS = "contracts/config-field-classifications.v1.json";
 
 /** The scopes a policy literal can live in. Tests are not policy: they choose values to prove a bound. */
 const SCOPES = Object.freeze([
-  { root: "host/src", exclude: [/\.test\.ts$/u] },
+  {
+    root: "host/src",
+    // Tests and their scaffolding are not policy: a fixture chooses a value to prove a bound, and a support module exists
+    // only to serve one. The `-test-fixtures.ts` / `-fixture-worker.ts` spellings are scaffolding that lives outside a
+    // `test-support/` directory, which is why the directory patterns alone left them in.
+    exclude: [
+      /\.test\.ts$/u,
+      /(?:^|\/)test-fixtures\//u,
+      /(?:^|\/)test-support\//u,
+      /-test-fixtures\.ts$/u,
+      /-test-support\.ts$/u,
+      /-fixture-worker\.ts$/u,
+    ],
+  },
   {
     root: "integrations/stardew",
     exclude: [/(?:^|\/)tests\//u, /(?:^|\/)Generated\//u, /(?:^|\/)obj\//u, /(?:^|\/)bin\//u],
@@ -110,9 +130,33 @@ const ANCHOR_REACH = 12;
 const normalize = (path) => path.replaceAll("\\", "/");
 const stemOf = (name) => name.toLowerCase().replaceAll(/[^a-z0-9]/gu, "");
 
+/** The words of a declaration name: camelCase, snake_case and kebab-case all split the same way. */
+function wordsOf(name) {
+  return name
+    .replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length > 0)
+    .map((word) => word.toLowerCase());
+}
+
+/**
+ * Whether a name is a POLICY bound.
+ *
+ * The comparison is on WORD BOUNDARIES, not on a substring of the flattened name. The substring form matched
+ * `se[ttl]ed`, `re[lease]d` and `thro[ttl]ing`, so a loop counter, a resource-release count and a Win32 enum all read as
+ * policy bounds - the gate was demanding an owner for `let released = 0`.
+ *
+ * A word matches a stem when the word IS the stem or continues it (`throttling`, `retries`, `deadlineMs`), which is what
+ * keeps real policy names matched while a stem buried in the middle of a word no longer counts. Adjacent words are joined
+ * as well, because `maxAttempts` and `pollInterval` are two-word spellings of one stem.
+ */
 function isPolicyName(name) {
-  const stem = stemOf(name);
-  return POLICY_STEMS.some((policy) => stem.includes(policy));
+  const words = wordsOf(name);
+  const candidates = new Set(words);
+  for (let index = 1; index < words.length; index += 1) candidates.add(`${words[index - 1]}${words[index]}`);
+  for (const policy of POLICY_STEMS)
+    for (const candidate of candidates) if (candidate === policy || candidate.startsWith(policy)) return true;
+  return false;
 }
 
 function collectScopeFiles(root) {
@@ -209,10 +253,32 @@ function anchorWindow(lines, lineIndex) {
 }
 
 /**
+ * Whether an owner file states the bound an anchor names.
+ *
+ * The file EXISTING is not evidence. An anchor pointed at a real file that declares no such ceiling was accepted, so a wrong
+ * owner read as an owned number - the defect this function exists to close. The owner must state the value itself, in any
+ * spelling this tree uses (`300000`, `300_000`, `120_000`), or name the symbol the anchor points at.
+ *
+ * A value like `TimeSpan.FromMinutes(5)` states 300000 without writing it, which is why the symbol is evidence too: the anchor
+ * that names `MaximumDeadline` is answered by the owner declaring `MaximumDeadline`.
+ */
+function statesTheBound({ owner, named, path, value }) {
+  const spellings = new Set([String(value), String(value).replace(/\B(?=(\d{3})+(?!\d))/gu, "_")]);
+  for (const spelling of spellings)
+    if (new RegExp(`(?<![\\d.])${spelling.replace(/\./gu, "\\.")}(?![\\d])`, "u").test(owner)) return true;
+  for (const token of named) {
+    const symbol = token.replaceAll("`", "").trim();
+    if (symbol === path || symbol.length < 3 || !/^[\w.]+$/u.test(symbol)) continue;
+    if (new RegExp(`\\b${symbol.replaceAll(".", "\\.")}\\b`, "u").test(owner)) return true;
+  }
+  return false;
+}
+
+/**
  * The anchor a policy literal carries, or `null`.
  *
- * A marker's payload must reference something real: a repository path that exists, or an identifier this file declares.
- * That is what separates an anchor from a reassuring sentence.
+ * A marker's payload must reference something real: a repository path whose file STATES the bound, or an identifier this file
+ * declares. That is what separates an anchor from a reassuring sentence.
  */
 function anchorFor({ text, file, fileSource, root, classifiedFields, statedValues, name, value }) {
   const payloads = [];
@@ -232,7 +298,13 @@ function anchorFor({ text, file, fileSource, root, classifiedFields, statedValue
     const named = payload.split(/[\s,;]+/u).filter((token) => token.length > 2);
     for (const token of named) {
       const path = normalize(token.replaceAll("`", ""));
-      if (path.includes("/") && existsSync(join(root, path))) return `${marker} ${path}`;
+      if (path.includes("/") && existsSync(join(root, path))) {
+        // The path is a candidate owner, not an answer: the file must SAY the bound. A path that resolves and says nothing
+        // about this number is a worse anchor than none, because it reads as owned.
+        const owner = readFileSync(join(root, path), "utf8");
+        if (statesTheBound({ owner, named, path, value })) return `${marker} ${path}`;
+        continue;
+      }
       if (
         new RegExp(
           `\\b(?:export\\s+)?(?:const|function|class|interface|type|static|readonly)\\s+[^\\n]*\\b${path.replaceAll(/[^\w.]/gu, "")}\\b`,
@@ -248,6 +320,17 @@ function anchorFor({ text, file, fileSource, root, classifiedFields, statedValue
   return null;
 }
 
+/**
+ * Whether a numeric literal is a POLICY VALUE at all.
+ *
+ * Zero is not a bound: it is an initialiser (`let released = 0`), a counter's starting point, or the "unset" sentinel that a
+ * bound later replaces. The substring form of the name test pulled those in by the dozen, and a gate that demands an owner for
+ * `let guardianLeaseNameIndex = 0` is measuring its own noise.
+ */
+function isPolicyValue(value) {
+  return /^\d+$/u.test(value) && Number(value.replaceAll("_", "")) > 0;
+}
+
 /** Policy literals a TypeScript file declares, as `{ name, value, line }`. */
 function tsPolicyLiterals(ts, source, fileName) {
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -259,11 +342,21 @@ function tsPolicyLiterals(ts, source, fileName) {
     if (literal === null || !ts.isNumericLiteral(literal)) return;
     const name = ts.isIdentifier(nameNode) ? nameNode.text : nameNode.text;
     if (!isPolicyName(name)) return;
+    // A mutable binding is a counter or an accumulator, not a bound: `let settled = 0` is reassigned, never chosen.
+    if (declarationKind(initializer) === "let") return;
+    if (!isPolicyValue(literal.text)) return;
     found.push({
       name,
       value: literal.text,
       line: file.getLineAndCharacterOfPosition(literal.getStart(file)).line,
     });
+  };
+  const declarationKind = (node) => {
+    const parent = node?.parent;
+    if (parent === undefined || parent === null) return null;
+    const list = parent.declarationList;
+    if (list === undefined || list === null) return null;
+    return list.flags !== undefined && (list.flags & 2) === 2 ? "let" : null;
   };
   const unwrap = (node) => {
     let current = node;
@@ -310,7 +403,7 @@ async function csPolicyLiterals(parser, source) {
   const record = (nameNode, valueNode) => {
     const name = source.slice(nameNode.startIndex, nameNode.endIndex);
     const value = source.slice(valueNode.startIndex, valueNode.endIndex).trim();
-    if (isPolicyName(name) && /^\d+$/u.test(value)) found.push({ name, value, line: lineOf(nameNode.startIndex) });
+    if (isPolicyName(name) && isPolicyValue(value)) found.push({ name, value, line: lineOf(nameNode.startIndex) });
   };
   const visit = (node) => {
     if (node.type === "property_declaration") {
@@ -328,7 +421,7 @@ async function csPolicyLiterals(parser, source) {
   return found;
 }
 
-export async function evaluatePolicyLiteralOwnership({ root = REPOSITORY_ROOT, baselinePath } = {}) {
+export async function evaluatePolicyLiteralOwnership({ root = REPOSITORY_ROOT, baselinePath, policyBucketsPath } = {}) {
   const files = collectScopeFiles(root);
   if (files.length === 0)
     return {
@@ -390,6 +483,38 @@ export async function evaluatePolicyLiteralOwnership({ root = REPOSITORY_ROOT, b
   for (const key of recorded) {
     if (!observedKeys.has(key)) findings.push({ code: "policy_literal_baseline_stale", detail: key });
   }
+
+  // A recorded literal is a debt, not a decision. Which AUTHORITY decides the number - whether it should be computed, belongs
+  // to a timing chain, mirrors an OS ABI, caps an algorithm, or is a heuristic somebody chose - decides how it can be resolved,
+  // and a comment cannot express any of that. So EVERY observed policy literal names one bucket, anchored or not: an anchor
+  // names a file that states the bound (a reference), while the bucket names what KIND of authority that is (the decision), and
+  // requiring only the anchor was the escape hatch two unrelated constants could satisfy by citing each other.
+  const buckets = readBuckets(policyBucketsPath ?? join(root, "contracts", "policy-bounds.v1.json"));
+  const BUCKET_NAMES = ["derived", "domain_chain", "external_abi", "safeguard_cap", "heuristic_retry"];
+  for (const entry of observed) {
+    const bucket = buckets.get(entry.key);
+    if (bucket === undefined) {
+      findings.push({
+        code: "policy_bound_unclassified",
+        detail: `${entry.key} -> choose one of: ${BUCKET_NAMES.join(", ")}`,
+      });
+      continue;
+    }
+    if (!BUCKET_NAMES.includes(bucket)) {
+      findings.push({ code: "policy_bound_bucket_unknown", detail: `${entry.key} -> ${bucket}` });
+      continue;
+    }
+    // `derived` claims the number is COMPUTABLE from another fact. A bare integer cannot be: if the row were computed, the
+    // declaration would carry an expression. Anchoring it instead would leave the claim and the code disagreeing.
+    if (bucket === "derived" && Number.isInteger(Number(entry.value)))
+      findings.push({ code: "policy_bound_derived_cannot_be_literal", detail: `${entry.key} -> declare it as a product` });
+  }
+  const keys = new Set(observed.map((entry) => entry.key));
+  for (const key of buckets.keys())
+    // A row whose SOURCE file is gone is already `policy_literal_baseline_stale`; reporting it twice would make one absence
+    // look like two. The contract is stale when the file is still there and the literal is not.
+    if (!keys.has(key) && existsSync(join(root, key.split("::")[0])))
+      findings.push({ code: "policy_bound_bucket_stale", detail: key });
 
   return {
     gate: "policy_literal_ownership",

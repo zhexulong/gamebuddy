@@ -6,7 +6,8 @@ import {
   type OpaqueS4cMaterializationAdmission,
 } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
 import type { WorldFact } from "./event-pump.js";
-import { MODEL_STOP_REASON_CODE } from "./event-pump.js";import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
+import { MODEL_STOP_REASON_CODE } from "./event-pump.js";
+import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
 import type { FarmhandPresentationBridge } from "./farmhand-companion-presentation.js";
 import type { GameConnection, StardewBridgeConnection } from "./game-connection.js";
 import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
@@ -40,6 +41,7 @@ import type {
   ExecutionReceipt,
   NavigationReadRequest,
   ObserveSceneRequest,
+  PlayerSocialQueryRequest,
   TileAreaQuery,
 } from "./protocol.js";
 import { OBSERVATION_LOOK } from "./protocol.js";
@@ -302,6 +304,14 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
       observeScene: (request: ObserveSceneRequest) => bridge.observeScene(request),
       dataQuery: (request: DataQueryRequest) => bridge.dataQuery(request),
       tileArea: (request: TileAreaQuery) => bridge.tileArea(request),
+      // AND `playerSocial` IS THE FIFTH, which is why the paragraph above exists rather than one line per route: the same
+      // omission happened again on the day this route was added. It answers another human player's relationship ledger on
+      // demand (`PLAYER_STATE_POLICY`: `on_demand_only`), `game-tools.ts` refuses every call to it with
+      // `read_only_refusal:inspect_player_npc_relationship` when the facade drops it, and no test of the tool can see that
+      // because the tool is driven against a fake connection rather than against this facade.
+      // `gates/stardew/check-player-social-privacy-boundary.mjs` reads THIS file for that reason: the population is every
+      // optional read-only member of `StardewBridgeConnection`, so the next route is caught the day it is declared.
+      playerSocial: (request: PlayerSocialQueryRequest) => bridge.playerSocial(request),
     });
     const receiptRecovery: ExactReceiptRecoveryPort | undefined =
       identity.continuityId === undefined
@@ -468,6 +478,10 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
  */
 function alreadyAnsweredReceipt(receipt: ExecutionReceipt): boolean {
   if (receipt.state === "cancelled" && receipt.reasonCode === MODEL_STOP_REASON_CODE) return true;
+  // AN INTERRUPTION SHE HAS NOT BEEN TOLD ABOUT IS NOT "ALREADY ANSWERED". `invalidated` is one of the nine terminal states, so
+  // the programme clause below would swallow it - the one case the note above says must reach her, and the case a live run
+  // taught (an interruption that freezes the launcher's materialization projection is news, not a duplicate).
+  if (receipt.state === "invalidated") return false;
   return receipt.origin?.kind === "programme" && isTerminalExecutionState(receipt.state);
 }
 

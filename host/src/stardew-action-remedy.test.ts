@@ -885,17 +885,23 @@ test("the coverage judgement is red for a code whose sentence is deleted", () =>
   // withheld is the one a real run read most often.
   const codes = refusalPopulation(codesARealRunDelivered()).map((entry) => entry.code);
   const deleted = "no_native_path";
-  assert.ok(codes.includes(deleted), `blocked: ${deleted} is not in the population, so withholding it proves nothing`);
+  assert.equal(
+    codes.includes(deleted),
+    true,
+    `blocked: ${deleted} is not in the population, so withholding it proves nothing`,
+  );
   const verdict = judgeRefusalCoverage(codes, (code) => (code === deleted ? null : sentenceFor(code)));
 
-  assert.ok(
+  assert.equal(
     verdict.findings.includes(`code_reads_bare:${deleted}`),
+    true,
     `withholding ${deleted}'s sentence must be named, got ${verdict.findings.join(" ")}`,
   );
   // And a sentence that prints the code back is not a sentence: the cheapest way to make the count look right.
   const restated = judgeRefusalCoverage([deleted], (code) => code);
-  assert.ok(
+  assert.equal(
     restated.findings.includes(`sentence_is_a_token:${deleted}`),
+    true,
     "a guidance string that is the code itself must be refused as a token, not counted as a sentence",
   );
 });
@@ -1093,7 +1099,11 @@ test("a craft refused for missing ingredients says which line is short", async (
   // between two identical refusals. The Host had no entry for the code at all (grep of HEAD's table: 0 mentions), which is
   // the same shape `insufficient_stamina` had before it was given a class and a sentence.
   const { refusalBlockerClass, describeRefusalRemedy } = await import("./stardew-action-remedy.js");
-  assert.equal(refusalBlockerClass("craft_ingredients_missing"), "resource", "materials are a resource the plan must stop on");
+  assert.equal(
+    refusalBlockerClass("craft_ingredients_missing"),
+    "resource",
+    "materials are a resource the plan must stop on",
+  );
 
   const named = describeRefusalRemedy(
     "craft_ingredients_missing",
@@ -1106,5 +1116,9 @@ test("a craft refused for missing ingredients says which line is short", async (
   assert.match(guidance, /Re-issuing the same craft answers the same refusal/u, "a retry loop is told so in words");
 
   const older = describeRefusalRemedy("craft_ingredients_missing", "recipe=Gate;ingredient_count=1");
-  assert.match(String(older?.guidance ?? ""), /recipe Gate/u, "an answer with no missing= field still says which recipe");
+  assert.match(
+    String(older?.guidance ?? ""),
+    /recipe Gate/u,
+    "an answer with no missing= field still says which recipe",
+  );
 });

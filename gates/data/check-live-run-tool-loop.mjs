@@ -635,7 +635,20 @@ export function ranOutOfSeedCheck(reports, receipts) {
       reading: "no day left tilled ground unsown",
       detail: "no day reported tilled_not_sown, so no day can be asked about seed supply",
     });
-  if (stuck.length === 0)
+  // A DAY WITH NO SEED LEDGER AT ALL IS NOT A DAY THAT STILL HELD SEED. MEASURED round 95e6d4a2 (2026-12-08) day 1: `0/60`,
+  // `tilled_not_sown:60`, `nothing_sown` and NO ledger line - she never held seed and never bought any. `stuck` was empty
+  // (`seedLedgersLeftZero === 0`) so this answered `passed` with "every day that left ground tilled still held seed", which is
+  // the opposite of the report: `left=0` means "the ledger says none left" and "no ledger" means "she never had any", and only
+  // one of those is a day that can still be worked.
+  const neverHeld = reports.filter(
+    (report) =>
+      report.accepted !== true &&
+      typeof report.unsown === "number" &&
+      report.unsown > 0 &&
+      report.heldSeed === null &&
+      (report.seedLedgersBought ?? 0) === 0,
+  );
+  if (stuck.length === 0 && neverHeld.length === 0)
     return Object.freeze({
       id: "a_day_that_ran_out_of_seed_bought_some",
       status: "passed",
@@ -649,6 +662,15 @@ export function ranOutOfSeedCheck(reports, receipts) {
       reading: `days ${String(relevant.length)} · bought ${String(bought)}`,
       detail: "a purchase happened in this run, so running out was not the end of it",
     });
+  if (stuck.length === 0) {
+    const empty = neverHeld[0];
+    return Object.freeze({
+      id: "a_day_that_ran_out_of_seed_bought_some",
+      status: "failed",
+      reading: `day ${String(empty.dayOf)} · unsown ${String(empty.unsown)} · no seed ledger · shop_purchase 0`,
+      detail: `day ${String(empty.dayOf)} left ${String(empty.unsown)} tilled tiles unsown, its report carries no seed ledger and the run bought nothing: the report cannot say she was short of seed, so what stopped her is not in these numbers`,
+    });
+  }
   const worst = stuck[0];
   return Object.freeze({
     id: "a_day_that_ran_out_of_seed_bought_some",

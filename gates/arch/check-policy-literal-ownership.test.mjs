@@ -23,9 +23,25 @@ function createTree(label, files) {
   return root;
 }
 
+/**
+ * Bucket exactly the literals the gate OBSERVES in `root`, by asking it once with no contract and reading back the keys it
+ * named. Deriving the list from the fixture text instead would bucket counters and zero initialisers the gate never counts, and
+ * the contract would then report itself stale - a fixture problem dressed up as a finding.
+ */
+async function bucketEveryObservedLiteral(root) {
+  const first = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
+  const bounds = first.findings
+    .filter((finding) => finding.code === "policy_bound_unclassified")
+    .map((finding) => ({ key: finding.detail.split(" -> ")[0], bucket: "heuristic_retry" }));
+  const bucketsPath = join(root, "contracts", "policy-bounds.v1.json");
+  mkdirSync(dirname(bucketsPath), { recursive: true });
+  writeFileSync(bucketsPath, JSON.stringify({ bounds }));
+}
+
 async function findingsFor(files) {
   const root = createTree("case", files);
   try {
+    await bucketEveryObservedLiteral(root);
     const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
     return report.findings.map((finding) => `${finding.code}:${finding.detail}`);
   } finally {
@@ -58,8 +74,10 @@ test("an anchor comment that names nothing is not an anchor", async () => {
   assert.deepEqual(findings, ["policy_literal_unowned:host/src/adapter.ts::REQUEST_TIMEOUT_MS=12345"]);
 });
 
-test("the same literal with a real anchor is owned, and the anchor names the file it read", async () => {
-  const root = createTree("anchored", {
+test("an anchor to a file that does NOT state the bound is not an anchor, because existing is not owning", async () => {
+  // The defect this closes, measured on the real tree: `// policy-anchor:` pointed at a file that exists and declares no such
+  // ceiling read as `anchored`, so a wrong owner looked like an owned number.
+  const root = createTree("decorative", {
     "contracts/limits.v1.json": '{\n  "schema": "test/limits"\n}\n',
     "host/src/adapter.ts": [
       "// policy-anchor: contracts/limits.v1.json",
@@ -68,9 +86,53 @@ test("the same literal with a real anchor is owned, and the anchor names the fil
     ].join("\n"),
   });
   try {
+    await bucketEveryObservedLiteral(root);
+    const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
+    assert.equal(report.anchored, 0, "the file exists but says nothing about 12345");
+    assert.deepEqual(
+      report.findings.map((finding) => finding.code),
+      ["policy_literal_unowned"],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the same literal with a real anchor is owned, and the anchor names the file it read", async () => {
+  const root = createTree("anchored", {
+    "contracts/limits.v1.json": '{\n  "schema": "test/limits",\n  "requestTimeoutMs": 12345\n}\n',
+    "host/src/adapter.ts": [
+      "// policy-anchor: contracts/limits.v1.json",
+      "export const REQUEST_TIMEOUT_MS = 12345;",
+      "",
+    ].join("\n"),
+  });
+  try {
+    await bucketEveryObservedLiteral(root);
     const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
     assert.deepEqual(report.findings, []);
     assert.equal(report.examined, 1);
+    assert.equal(report.anchored, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an owner that states the bound as an expression is evidence through the symbol the anchor names", async () => {
+  // `TimeSpan.FromMinutes(5)` IS 300000 without writing it, so a rule that only looked for the digits would reject the
+  // honest anchor and accept the decorative one.
+  const root = createTree("expression", {
+    "desktop/Broker.cs": "public static readonly TimeSpan MaximumDeadline = TimeSpan.FromMinutes(5);\n",
+    "host/src/adapter.ts": [
+      "// transport-limit: desktop/Broker.cs MaximumDeadline",
+      "export const MAX_DEADLINE_MS = 300000;",
+      "",
+    ].join("\n"),
+  });
+  try {
+    await bucketEveryObservedLiteral(root);
+    const report = await evaluatePolicyLiteralOwnership({ root, baselinePath: join(root, "no-baseline.json") });
+    assert.deepEqual(report.findings, []);
     assert.equal(report.anchored, 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -110,6 +172,14 @@ test("a baseline entry whose literal disappeared is stale rather than silently g
   try {
     const baselinePath = join(root, "baseline.json");
     writeFileSync(baselinePath, `${JSON.stringify({ recorded: ["host/src/gone.ts::timeoutMs=1"] })}\n`);
+    // The row is bucketed as well, so the ONLY thing this case can be about is staleness: an unbucketed row would also report
+    // `policy_bound_unclassified`, and the assertion would then be reading two changes at once.
+    const bucketsPath = join(root, "contracts", "policy-bounds.v1.json");
+    mkdirSync(dirname(bucketsPath), { recursive: true });
+    writeFileSync(
+      bucketsPath,
+      `${JSON.stringify({ bounds: [{ key: "host/src/gone.ts::timeoutMs=1", bucket: "heuristic_retry" }] })}\n`,
+    );
     const report = await evaluatePolicyLiteralOwnership({ root, baselinePath });
     assert.deepEqual(
       report.findings.map((finding) => finding.code),
@@ -133,4 +203,45 @@ test("the gate CLI passes on the repository tree and blocks an empty one with ex
   } finally {
     rmSync(emptyRoot, { recursive: true, force: true });
   }
+});
+// red-proof: inject a counter, a zero initialiser, a stem buried inside a word or a fixture module and NOTHING is reported;
+// a real policy name (including the two-word spellings) is still a finding. MEASURED 2026-12-08: the name test was a
+// substring of the flattened name, so `se[ttl]ed`, `re[lease]d` and `thro[ttl]ing` all read as policy bounds - 22 of the 90
+// recorded rows were that noise, and the gate was demanding an owner for `let released = 0` and for a Win32 enum.
+
+test("a stem buried inside a word is not a policy name, and zero is not a bound", async () => {
+  const findings = await findingsFor({
+    "host/src/counters.ts": [
+      "let settled = 0;",
+      "let released = 0;",
+      "export const CAP_SETTLED_FAILURE_CODE_ROOM = 32;",
+      "export const MAX_SETTLED_DIGEST_EVENT_PAGES = 4;",
+      "export const ProcessPowerThrottling = 4;",
+      "",
+    ].join("\n"),
+    "host/src/zero.ts": "export const REQUEST_TIMEOUT_MS = 0;\n",
+  });
+  assert.deepEqual(findings, [], "no counter, no zero initialiser and no stem-inside-a-word is a policy bound");
+});
+
+test("a real policy name still matches, including the two-word spellings", async () => {
+  const findings = await findingsFor({
+    "host/src/real.ts": [
+      "export const REQUEST_TIMEOUT_MS = 12345;",
+      "export const maxAttempts = 5;",
+      "export const pollIntervalMs = 250;",
+      "export const throttlingBudget = 8;",
+      "",
+    ].join("\n"),
+  });
+  assert.equal(findings.length, 4, findings.join(" | "));
+});
+
+test("a test fixture and a test-support module are not policy", async () => {
+  const findings = await findingsFor({
+    "host/src/test-fixtures/scenario.ts": "export const REQUEST_TIMEOUT_MS = 12345;\n",
+    "host/src/state-test-fixtures.ts": "export const RETRY_BUDGET = 3;\n",
+    "host/src/test-support/harness.ts": "export const LEASE_TTL_MS = 9000;\n",
+  });
+  assert.deepEqual(findings, [], "scaffolding chooses values to prove a bound; it is not policy");
 });

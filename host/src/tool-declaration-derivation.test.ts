@@ -413,7 +413,6 @@ const NOT_YET_DERIVABLE: Readonly<Record<string, StatedResidue>> = Object.freeze
   },
   observe_scene: "no_tool",
   pet_animal: "declaration_override",
-  pet_farm_animal: "declaration_override",
   place_crab_pot: {
     residues: ["forwards_by_hand", "parameters_inline"],
     obstacle:
@@ -437,12 +436,6 @@ const NOT_YET_DERIVABLE: Readonly<Record<string, StatedResidue>> = Object.freeze
       "complete - only the fixtures are missing anything",
   },
   toggle_animal_door: "declaration_override",
-  travel: {
-    residues: ["forwards_by_hand", "parameters_inline"],
-    obstacle:
-      "fixtures_advertise_it_bare: one Host fixture registration names it with no descriptor, and its declaration is " +
-      "complete - only the fixture is missing anything",
-  },
   use_obelisk: "declaration_override",
   water_crop: {
     residues: ["forwards_by_hand", "parameters_inline"],

@@ -46,8 +46,13 @@ test("a name the catalog does not declare is the one reported, with its file and
       ["LevelUpMenuCurrentSkill", ["farmhandexecutioncontroller.modalactions.cs:484"]],
     ]),
   );
-  assert.equal(missing.length, 1, "a declared member is not reported");
-  assert.equal(missing[0].name, "LevelUpMenuCurrentSkill");
+  // THE MISSING SET IS THE AUTHORITY: the declared map above names which member is absent, so the population is compared
+  // by name instead of counted.
+  assert.deepEqual(
+    missing.map((entry) => entry.name),
+    ["LevelUpMenuCurrentSkill"],
+    "a declared member is not reported",
+  );
   assert.deepEqual(missing[0].rows, ["farmhandexecutioncontroller.modalactions.cs:484"]);
 });
 

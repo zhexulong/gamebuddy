@@ -271,13 +271,18 @@ function assertPostconditions(actions) {
     if (action.effect !== "write") continue;
     checked += 1;
     const name = action.postcondition?.name;
-    if (typeof name !== "string" || name.length === 0 || name === OBSERVATION_POSTCONDITION) {
+    // The ABSENCE half lives in `check-stardew-action-promotion` as `write_postcondition_absent`, and it refuses
+    // unconditionally: only the literal generic placeholder name may be baselined there. Keeping a second copy of the same
+    // absence rule here meant two gates could disagree - promotion green because the action was in its baseline, this one red -
+    // and the pair could never agree on what the defect was. What stays here is the fact promotion cannot see: a write action
+    // wearing the READ-ONLY observation sentinel, which is a declared name, so no absence rule fires.
+    if (name === OBSERVATION_POSTCONDITION) {
       findings.push(
         finding(
           ASSERTION_POSTCONDITION,
           action.actionId,
           "contract_no_postcondition",
-          `write action postcondition '${String(name)}' is empty or the read-only observation sentinel`,
+          `write action postcondition '${String(name)}' is the read-only observation sentinel`,
         ),
       );
     }

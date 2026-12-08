@@ -555,18 +555,18 @@ test("formatGameEnvironmentFacts names the villagers near her and the coordinate
   };
 
   const en = formatGameEnvironmentFacts(source, false);
-  for (const named of ["Abigail", "Sam", "Penny"]) assert.ok(en.includes(named), `names the nearest: ${en}`);
-  assert.ok(!en.includes("Sebastian"), `the fourth nearest is a count, not a name: ${en}`);
-  assert.ok(en.includes("Haley(90,50)"), `a villager past the envelope is somewhere she can walk: ${en}`);
-  assert.ok(en.includes("Elliott(50,90)"), `and so is the second one: ${en}`);
-  assert.ok(en.includes("3 more"), `what the caps hid is still counted: ${en}`);
+  for (const named of ["Abigail", "Sam", "Penny"]) assert.equal(en.includes(named), true, `names the nearest: ${en}`);
+  assert.equal(en.includes("Sebastian"), false, `the fourth nearest is a count, not a name: ${en}`);
+  assert.equal(en.includes("Haley(90,50)"), true, `a villager past the envelope is somewhere she can walk: ${en}`);
+  assert.equal(en.includes("Elliott(50,90)"), true, `and so is the second one: ${en}`);
+  assert.equal(en.includes("3 more"), true, `what the caps hid is still counted: ${en}`);
 
   const zh = formatGameEnvironmentFacts(source, true);
-  assert.ok(zh.includes("附近: "), `the Chinese line names the neighbours: ${zh}`);
-  assert.ok(zh.includes("阿比盖尔"), zh);
-  assert.ok(!zh.includes("塞巴斯蒂安"), zh);
-  assert.ok(zh.includes("海莉(90,50)"), `the Chinese line carries the walkable tile too: ${zh}`);
-  assert.ok(zh.includes("另有 3 人"), `the Chinese line counts the rest: ${zh}`);
+  assert.equal(zh.includes("附近: "), true, `the Chinese line names the neighbours: ${zh}`);
+  assert.equal(zh.includes("阿比盖尔"), true, zh);
+  assert.equal(zh.includes("塞巴斯蒂安"), false, zh);
+  assert.equal(zh.includes("海莉(90,50)"), true, `the Chinese line carries the walkable tile too: ${zh}`);
+  assert.equal(zh.includes("另有 3 人"), true, `the Chinese line counts the rest: ${zh}`);
 });
 
 /**
@@ -731,18 +731,19 @@ test("formatGameEnvironmentFacts stays a bounded line even with pathological nam
     },
     true,
   );
-  assert.ok(
+  assert.equal(
     Buffer.byteLength(facts, "utf8") <= MAX_GAME_ENVIRONMENT_FACTS_BYTES,
+    true,
     `the line is bounded (${Buffer.byteLength(facts, "utf8")} bytes): ${facts.length} chars`,
   );
   // The bound must not eat the facts it opens with: a truncation that removed the
   // clock would trade one blindness for another.
-  assert.ok(facts.startsWith("09:00"), facts);
-  assert.ok(facts.includes("天气：晴天"), facts);
+  assert.equal(facts.startsWith("09:00"), true, facts);
+  assert.equal(facts.includes("天气：晴天"), true, facts);
   // Nor the neighbours: the per-name cap is what keeps an 128-character display
   // name from crowding the rest of the line out of the byte bound.
-  assert.ok(facts.includes("附近: "), `the neighbour fact survives the bound: ${facts}`);
-  assert.ok(facts.includes("手持: "), `the held-tool fact survives the bound: ${facts}`);
+  assert.equal(facts.includes("附近: "), true, `the neighbour fact survives the bound: ${facts}`);
+  assert.equal(facts.includes("手持: "), true, `the held-tool fact survives the bound: ${facts}`);
 });
 
 /**
@@ -834,13 +835,13 @@ test("formatGameEnvironmentFacts counts unwatered crops nearby, and tells an unm
     { ...base, cropTargets: [crop("crop_a", 51, 50), crop("crop_b", 52, 50), crop("crop_c", 53, 50)] },
     true,
   );
-  assert.ok(thirsty.includes("待浇水作物: 3"), `the count reaches the line: ${thirsty}`);
+  assert.equal(thirsty.includes("待浇水作物: 3"), true, `the count reaches the line: ${thirsty}`);
 
   const measuredNone = formatGameEnvironmentFacts({ ...base, cropTargets: [] }, false);
-  assert.ok(measuredNone.includes("unwatered crops: 0"), `a measured zero is an answer: ${measuredNone}`);
+  assert.equal(measuredNone.includes("unwatered crops: 0"), true, `a measured zero is an answer: ${measuredNone}`);
 
   const unmeasured = formatGameEnvironmentFacts(base, false);
-  assert.ok(!unmeasured.includes("unwatered crops"), `an absent list says nothing: ${unmeasured}`);
+  assert.equal(unmeasured.includes("unwatered crops"), false, `an absent list says nothing: ${unmeasured}`);
 });
 
 /**
@@ -871,32 +872,40 @@ test("formatGameEnvironmentFacts counts the location's chests, says which locati
     { ...base, chestsSummary: { chestCount: 3, itemCount: 3, fullCount: 0 } },
     true,
   );
-  assert.ok(held.includes("本图箱子: 3（物品 3）"), `the counts reach the line, qualified by location: ${held}`);
-  assert.ok(!held.includes("已满"), `a zero full count costs no bytes: ${held}`);
+  assert.equal(
+    held.includes("本图箱子: 3（物品 3）"),
+    true,
+    `the counts reach the line, qualified by location: ${held}`,
+  );
+  assert.equal(held.includes("已满"), false, `a zero full count costs no bytes: ${held}`);
 
   // A full chest is named: it is the half of the answer a count alone cannot give.
   const full = formatGameEnvironmentFacts(
     { ...base, chestsSummary: { chestCount: 3, itemCount: 41, fullCount: 2 } },
     true,
   );
-  assert.ok(full.includes("本图箱子: 3（物品 41；已满 2）"), `fullness reaches the line: ${full}`);
+  assert.equal(full.includes("本图箱子: 3（物品 41；已满 2）"), true, `fullness reaches the line: ${full}`);
 
   const english = formatGameEnvironmentFacts(
     { ...base, chestsSummary: { chestCount: 3, itemCount: 41, fullCount: 2 } },
     false,
   );
-  assert.ok(english.includes("chests here: 3 (items 41; full 2)"), `the qualifier is in both languages: ${english}`);
+  assert.equal(
+    english.includes("chests here: 3 (items 41; full 2)"),
+    true,
+    `the qualifier is in both languages: ${english}`,
+  );
 
   // A measured zero is the answer to "do I have any chests here".
   const measuredNone = formatGameEnvironmentFacts(
     { ...base, chestsSummary: { chestCount: 0, itemCount: 0, fullCount: 0 } },
     false,
   );
-  assert.ok(measuredNone.includes("chests here: 0"), `a measured zero is an answer: ${measuredNone}`);
+  assert.equal(measuredNone.includes("chests here: 0"), true, `a measured zero is an answer: ${measuredNone}`);
 
   // An absent summary means the container actions were not advertised, and says nothing.
   const unmeasured = formatGameEnvironmentFacts(base, false);
-  assert.ok(!unmeasured.includes("chests here"), `an absent summary says nothing: ${unmeasured}`);
+  assert.equal(unmeasured.includes("chests here"), false, `an absent summary says nothing: ${unmeasured}`);
 });
 
 /**
@@ -929,28 +938,29 @@ test("the environment line says whether there is a kitchen here, and follows the
   });
 
   const starter = formatGameEnvironmentFacts({ ...base, cookingStationTargets: [] }, true);
-  assert.ok(starter.includes("厨房: 无"), `the starter house is one room with no kitchen: ${starter}`);
+  assert.equal(starter.includes("厨房: 无"), true, `the starter house is one room with no kitchen: ${starter}`);
 
   const upgraded = formatGameEnvironmentFacts(
     { ...base, cookingStationTargets: [station("kitchen", "FarmHouse")] },
     true,
   );
-  assert.ok(upgraded.includes("厨房: 有"), `the upgraded house has its kitchen: ${upgraded}`);
-  assert.ok(!upgraded.includes("厨房: 无"), `and the line must not keep the starter's answer: ${upgraded}`);
+  assert.equal(upgraded.includes("厨房: 有"), true, `the upgraded house has its kitchen: ${upgraded}`);
+  assert.equal(upgraded.includes("厨房: 无"), false, `and the line must not keep the starter's answer: ${upgraded}`);
 
   // A placed cookout kit is a stove outdoors, not the house's kitchen.
   const kitOnly = formatGameEnvironmentFacts(
     { ...base, location: "Farm", cookingStationTargets: [station("cookout_kit", "Farm")] },
     true,
   );
-  assert.ok(kitOnly.includes("厨房: 无"), `a cookout kit is not a kitchen: ${kitOnly}`);
+  assert.equal(kitOnly.includes("厨房: 无"), true, `a cookout kit is not a kitchen: ${kitOnly}`);
 
   const english = formatGameEnvironmentFacts({ ...base, cookingStationTargets: [] }, false);
-  assert.ok(english.includes("kitchen: none"), `both languages carry the fact: ${english}`);
+  assert.equal(english.includes("kitchen: none"), true, `both languages carry the fact: ${english}`);
 
   const unmeasured = formatGameEnvironmentFacts(base, false);
-  assert.ok(
-    !unmeasured.includes("kitchen"),
+  assert.equal(
+    unmeasured.includes("kitchen"),
+    false,
     `an unpublished family means the Mod did not measure it, and the line says nothing: ${unmeasured}`,
   );
 });

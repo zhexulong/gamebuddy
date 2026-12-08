@@ -19,7 +19,9 @@ import test from "node:test";
 import { LIVE_EVIDENCE, validatePromotionSources } from "../gates/stardew/check-stardew-action-promotion.mjs";
 import {
   applyPromotionPlan,
+  PROMOTION_GATES,
   PROMOTION_RESPONSIBILITIES,
+  PROMOTION_RESPONSIBILITY_WITNESS,
   parsePublishedGates,
   planPromotion,
   promoteStardewActions,
@@ -150,6 +152,29 @@ test("the published responsibilities are declared in promotion order, from the M
     throw new Error("the published promotion step list declares nothing, so promotion order has nothing to pin");
   assert.equal(PROMOTION_RESPONSIBILITIES[0], "mod_catalog_lifecycle_experimental_to_live_verified");
   assert.equal(PROMOTION_RESPONSIBILITIES.at(-1), "derived_artifacts_regenerated_from_producers");
+});
+
+test("every declared promotion responsibility is witnessed by a gate this tool actually runs", () => {
+  // MEASURED 2026-12-08: step six ("derived artifacts regenerated from producers") was declared and never run, so `use_bomb`
+  // was promoted in the catalog and the gate table while `action-surface.v1.json` kept saying `experimental`. A declared step
+  // with no witness is prose, and prose is what let one action be two facts at once.
+  const labels = new Set(PROMOTION_GATES.map((gate) => gate.label));
+  assert.deepEqual(
+    Object.keys(PROMOTION_RESPONSIBILITY_WITNESS).sort(),
+    [...PROMOTION_RESPONSIBILITIES].sort(),
+    "a responsibility without a witness and a witness for a step that no longer exists are both failures",
+  );
+  for (const [responsibility, witness] of Object.entries(PROMOTION_RESPONSIBILITY_WITNESS)) {
+    assert.ok(
+      labels.has(witness),
+      `${responsibility} is witnessed by ${witness}, which this tool does not run: a witness outside the gate list reads as covered and runs nothing`,
+    );
+  }
+  assert.equal(
+    PROMOTION_RESPONSIBILITY_WITNESS.derived_artifacts_regenerated_from_producers,
+    "test:stardew-action-surface-export",
+    "the derived artifact is fresh only when its own producer's bytes are compared with the committed file",
+  );
 });
 
 test("a scenario-bearing action gets the five-argument gate() row and every anchor moves", () => {
@@ -392,14 +417,17 @@ test("writes on promotion, runs the gates, and refuses without writing when an a
     },
   });
   assert.equal(result.state, "promoted");
-  assert.equal(result.gates.length, 5);
+  assert.equal(result.gates.length, 6);
   assert.equal(gateCalls.length, 1);
   assert.deepEqual(gateCalls[0].commands, [
-    "node tools/check-stardew-action-promotion.mjs",
+    "node gates/stardew/check-stardew-action-promotion.mjs",
     "node --test tools/stardew-action-gate-descriptors.test.mjs",
     "node --test tools/resolve-stardew-action-gate-runner.test.mjs",
     "node --test tools/stardew-native-local-runner-fixture-contract.test.mjs",
     "node gates/stardew/audit-stardew-discovery-channels.mjs",
+    // The sixth is the one that would have caught `use_bomb` on 2026-12-08: the artifact still said `experimental` while the
+    // catalog said `live_verified`, and this was the only reading that could say "stale".
+    "node --test integrations/stardew/tests/actiondevelopmentactionsurfaceexport/action-surface-export-drift.test.mjs",
   ]);
   const after = await readFile(join(root, "tools/stardew-action-gate-descriptors.mjs"), "utf8");
   assert.notEqual(after, before);

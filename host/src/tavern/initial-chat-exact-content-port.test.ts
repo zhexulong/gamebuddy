@@ -122,7 +122,11 @@ test("genuine exact capability resumes an existing thread", async () => {
       binding.continuityId,
       binding.chatSurfaceSessionId,
     );
-    assert.ok(isTrustedTavernExactContentReceipt(receipt));
+    assert.equal(
+      isTrustedTavernExactContentReceipt(receipt),
+      true,
+      "a resumed thread must carry a genuine exact-content receipt",
+    );
   } finally {
     fixture.store.close?.();
     await rm(fixture.root, { recursive: true, force: true });

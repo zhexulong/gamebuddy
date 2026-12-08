@@ -582,7 +582,7 @@ internal sealed class ExecutionAdmission
                 $"deadline={requestedDeadlineMs};now={nowMs};ceiling={nowMs + maxDurationMs}"));
 
         if (profile is not AdmissionProfile.Modal
-            && (this.slots.Active.Peek() is not null || this.slots.Travel.Peek() is not null || this.slots.Pet.Peek() is not null || this.slots.AnimalProduct.Peek() is not null || this.slots.ItemUse.Peek() is not null || this.slots.ItemPickup.Peek() is not null || this.slots.PedestalTaking.Peek() is not null || this.slots.ContainerLock.Peek() is not null || this.slots.ToolApproach.Peek() is not null
+            && (this.slots.Active.Peek() is not null || this.slots.Travel.Peek() is not null || this.slots.Pet.Peek() is not null || this.slots.AnimalProduct.Peek() is not null || this.slots.SoilTilling.Peek() is not null || this.slots.ItemUse.Peek() is not null || this.slots.ItemPickup.Peek() is not null || this.slots.PedestalTaking.Peek() is not null || this.slots.ContainerLock.Peek() is not null || this.slots.ToolApproach.Peek() is not null
             // Three long-lived slots were missing here, which meant a mount pending, a bus
             // ride in flight, or an owned overnight could coexist with any action admitted
             // through this path: two executions owning one body. Each of those actions

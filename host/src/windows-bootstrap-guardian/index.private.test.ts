@@ -128,25 +128,27 @@ test("guardian operations reject forged capabilities", async () => {
   await assert.rejects(armAttempt(undefined as never, exactArmRequest), /windows_bootstrap_guardian_unavailable/);
 });
 
-test(
-  "inventory-attested Task 1 capability rechecks the pair and remains unavailable without native execution",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    try {
-      const capability = await createPublishedWindowsBootstrapGuardian(fixture.root);
-      const results = await Promise.all([
-        armAttempt(capability, validRequests[0]),
-        launchRole(capability, validRequests[1]),
-        containRole(capability, validRequests[2]),
-        recoverAttempt(capability, validRequests[3]),
-      ]);
-      assert.deepEqual(results, Array(4).fill("kept_unavailable"));
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
+test("inventory-attested Task 1 capability rechecks the pair and remains unavailable without native execution", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published guardian binds a real Windows x64 guardian pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  try {
+    const capability = await createPublishedWindowsBootstrapGuardian(fixture.root);
+    const results = await Promise.all([
+      armAttempt(capability, validRequests[0]),
+      launchRole(capability, validRequests[1]),
+      containRole(capability, validRequests[2]),
+      recoverAttempt(capability, validRequests[3]),
+    ]);
+    assert.deepEqual(results, Array(4).fill("kept_unavailable"));
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
 test("production Guardian modules expose no spawn or capability registrar seam", async () => {
   const production = await import("./index.js");
@@ -228,206 +230,218 @@ async function makePublishedPairFixture() {
   return { root, pairRoot, helperPath, manifestPath, helperBytes, sha256 };
 }
 
-test(
-  "published adapter requires the Host-TCB generation inventory binding",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    try {
-      const capability = await createPublishedWindowsBootstrapGuardian(fixture.root);
-      assert.equal(typeof capability, "object");
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
+test("published adapter requires the Host-TCB generation inventory binding", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published guardian binds a real Windows x64 guardian pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  try {
+    const capability = await createPublishedWindowsBootstrapGuardian(fixture.root);
+    assert.equal(typeof capability, "object");
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
 
-    // Without the generation inventory the pair is not bound to a verified
-    // Host-TCB deployment generation: the published capability is unavailable.
-    const root = await realpath(await mkdtemp(resolve(tmpdir(), "gamebuddy-guardian-published-noinv-")));
-    try {
-      const pairRoot = resolve(root, ...publishedPairDestination.split("/"));
-      await mkdir(pairRoot, { recursive: true });
-      const helperBytes = Buffer.from("fixture-helper-bytes-v2", "utf8");
-      const sha256 = createHash("sha256").update(helperBytes).digest("hex");
-      await writeFile(resolve(pairRoot, publishedHelperFileName), helperBytes);
-      await writeFile(resolve(pairRoot, publishedManifestFileName), fixtureCanonicalManifest(sha256), "utf8");
-      await assert.rejects(createPublishedWindowsBootstrapGuardian(root), /windows_bootstrap_guardian_unavailable/);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+  // Without the generation inventory the pair is not bound to a verified
+  // Host-TCB deployment generation: the published capability is unavailable.
+  const root = await realpath(await mkdtemp(resolve(tmpdir(), "gamebuddy-guardian-published-noinv-")));
+  try {
+    const pairRoot = resolve(root, ...publishedPairDestination.split("/"));
+    await mkdir(pairRoot, { recursive: true });
+    const helperBytes = Buffer.from("fixture-helper-bytes-v2", "utf8");
+    const sha256 = createHash("sha256").update(helperBytes).digest("hex");
+    await writeFile(resolve(pairRoot, publishedHelperFileName), helperBytes);
+    await writeFile(resolve(pairRoot, publishedManifestFileName), fixtureCanonicalManifest(sha256), "utf8");
+    await assert.rejects(createPublishedWindowsBootstrapGuardian(root), /windows_bootstrap_guardian_unavailable/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published adapter fails closed on a tampered generation inventory",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    try {
-      const inventoryPath = resolve(fixture.root, "production-inventory.json");
-      const tamper = async (mutate: (parsed: any) => void) => {
-        const parsed = JSON.parse(await readFile(inventoryPath, "utf8"));
-        mutate(parsed);
-        await writeFile(inventoryPath, JSON.stringify(parsed), "utf8");
-        await assert.rejects(
-          createPublishedWindowsBootstrapGuardian(fixture.root),
-          /windows_bootstrap_guardian_unavailable/,
-        );
-      };
-      await tamper((parsed) => {
-        parsed.entries[0].sha256 = "0".repeat(64);
-      });
-      await tamper((parsed) => {
-        parsed.entries[0].origin.kind = "typescript_emit";
-      });
-      await tamper((parsed) => {
-        parsed.entries[0].origin.destination = "native/other-lane/win-x64";
-      });
-      await tamper((parsed) => {
-        parsed.entries[0].origin.helper = "GameBuddy.Other.exe";
-      });
-      await tamper((parsed) => {
-        parsed.entries[0].origin.helperSha256 = "0".repeat(64);
-      });
-      await tamper((parsed) => {
-        parsed.entries[0].path = `${publishedPairDestination}/replaced.exe`;
-      });
-      await tamper((parsed) => {
-        parsed.schema = "gamebuddy-host-production-inventory/v3";
-      });
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
+test("published adapter fails closed on a tampered generation inventory", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published guardian binds a real Windows x64 guardian pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  try {
+    const inventoryPath = resolve(fixture.root, "production-inventory.json");
+    const tamper = async (mutate: (parsed: any) => void) => {
+      const parsed = JSON.parse(await readFile(inventoryPath, "utf8"));
+      mutate(parsed);
+      await writeFile(inventoryPath, JSON.stringify(parsed), "utf8");
+      await assert.rejects(
+        createPublishedWindowsBootstrapGuardian(fixture.root),
+        /windows_bootstrap_guardian_unavailable/,
+      );
+    };
+    await tamper((parsed) => {
+      parsed.entries[0].sha256 = "0".repeat(64);
+    });
+    await tamper((parsed) => {
+      parsed.entries[0].origin.kind = "typescript_emit";
+    });
+    await tamper((parsed) => {
+      parsed.entries[0].origin.destination = "native/other-lane/win-x64";
+    });
+    await tamper((parsed) => {
+      parsed.entries[0].origin.helper = "GameBuddy.Other.exe";
+    });
+    await tamper((parsed) => {
+      parsed.entries[0].origin.helperSha256 = "0".repeat(64);
+    });
+    await tamper((parsed) => {
+      parsed.entries[0].path = `${publishedPairDestination}/replaced.exe`;
+    });
+    await tamper((parsed) => {
+      parsed.schema = "gamebuddy-host-production-inventory/v3";
+    });
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published inventory must declare exactly both guardian pair entries",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    try {
-      const inventoryPath = resolve(fixture.root, "production-inventory.json");
-      const original = await readFile(inventoryPath, "utf8");
-      const expectRejected = async (mutate: (parsed: any) => void) => {
-        const parsed = JSON.parse(original);
-        mutate(parsed);
-        await writeFile(inventoryPath, JSON.stringify(parsed), "utf8");
-        await assert.rejects(
-          createPublishedWindowsBootstrapGuardian(fixture.root),
-          /windows_bootstrap_guardian_unavailable/,
-        );
-        await writeFile(inventoryPath, original, "utf8");
-      };
-      // Removing the helper entry or the manifest entry breaks the exact pair.
-      await expectRejected((parsed) => {
-        parsed.entries = parsed.entries.slice(1);
-      });
-      await expectRejected((parsed) => {
-        parsed.entries = parsed.entries.slice(0, 1);
-      });
-      // Replacing either entry's type or hash breaks the exact pair.
-      await expectRejected((parsed) => {
-        parsed.entries[0].type = "directory";
-      });
-      await expectRejected((parsed) => {
-        parsed.entries[1].sha256 = "0".repeat(64);
-      });
-      // Duplicate entries for either canonical path are ambiguous and fail closed.
-      await expectRejected((parsed) => {
-        parsed.entries.push({ ...parsed.entries[0] });
-      });
-      await expectRejected((parsed) => {
-        parsed.entries.push({ ...parsed.entries[1] });
-      });
-      // Unrelated entries are allowed in the full production inventory.
-      const restored = JSON.parse(original);
-      restored.entries.push({
-        path: "other/file",
-        type: "file",
-        sha256: "0".repeat(64),
-        origin: { kind: "typescript_emit" },
-      });
-      await writeFile(inventoryPath, JSON.stringify(restored), "utf8");
-      await createPublishedWindowsBootstrapGuardian(fixture.root);
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
+test("published inventory must declare exactly both guardian pair entries", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published guardian binds a real Windows x64 guardian pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  try {
+    const inventoryPath = resolve(fixture.root, "production-inventory.json");
+    const original = await readFile(inventoryPath, "utf8");
+    const expectRejected = async (mutate: (parsed: any) => void) => {
+      const parsed = JSON.parse(original);
+      mutate(parsed);
+      await writeFile(inventoryPath, JSON.stringify(parsed), "utf8");
+      await assert.rejects(
+        createPublishedWindowsBootstrapGuardian(fixture.root),
+        /windows_bootstrap_guardian_unavailable/,
+      );
+      await writeFile(inventoryPath, original, "utf8");
+    };
+    // Removing the helper entry or the manifest entry breaks the exact pair.
+    await expectRejected((parsed) => {
+      parsed.entries = parsed.entries.slice(1);
+    });
+    await expectRejected((parsed) => {
+      parsed.entries = parsed.entries.slice(0, 1);
+    });
+    // Replacing either entry's type or hash breaks the exact pair.
+    await expectRejected((parsed) => {
+      parsed.entries[0].type = "directory";
+    });
+    await expectRejected((parsed) => {
+      parsed.entries[1].sha256 = "0".repeat(64);
+    });
+    // Duplicate entries for either canonical path are ambiguous and fail closed.
+    await expectRejected((parsed) => {
+      parsed.entries.push({ ...parsed.entries[0] });
+    });
+    await expectRejected((parsed) => {
+      parsed.entries.push({ ...parsed.entries[1] });
+    });
+    // Unrelated entries are allowed in the full production inventory.
+    const restored = JSON.parse(original);
+    restored.entries.push({
+      path: "other/file",
+      type: "file",
+      sha256: "0".repeat(64),
+      origin: { kind: "typescript_emit" },
+    });
+    await writeFile(inventoryPath, JSON.stringify(restored), "utf8");
+    await createPublishedWindowsBootstrapGuardian(fixture.root);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published adapter fails closed on a pair-directory junction before mint and before an operation",
-  { skip: process.platform !== "win32" },
-  async (t) => {
-    const fixture = await makePublishedPairFixture();
-    const moved = resolve(fixture.root, "pair-moved");
+test("published adapter fails closed on a pair-directory junction before mint and before an operation", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published guardian binds a real Windows x64 guardian pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  const moved = resolve(fixture.root, "pair-moved");
+  try {
+    const capability = await createPublishedWindowsBootstrapGuardian(fixture.root);
+    // Replace the pair directory with a junction to a directory containing a
+    // byte-identical pair: the physical ancestor proof must fail closed both
+    // at mint and immediately before the next operation.
+    await rename(fixture.pairRoot, moved);
     try {
-      const capability = await createPublishedWindowsBootstrapGuardian(fixture.root);
-      // Replace the pair directory with a junction to a directory containing a
-      // byte-identical pair: the physical ancestor proof must fail closed both
-      // at mint and immediately before the next operation.
-      await rename(fixture.pairRoot, moved);
-      try {
-        await symlink(moved, fixture.pairRoot, "junction");
-      } catch (error) {
-        if (
-          process.platform === "win32" &&
-          error instanceof Error &&
-          "code" in error &&
-          ["EPERM", "EACCES", "ENOTSUP"].includes(String(error.code))
-        ) {
-          t.skip("BLOCKED: junction creation is unavailable; pair ancestor junction closure cannot be claimed");
-          return;
-        }
-        throw error;
+      await symlink(moved, fixture.pairRoot, "junction");
+    } catch (error) {
+      if (
+        process.platform === "win32" &&
+        error instanceof Error &&
+        "code" in error &&
+        ["EPERM", "EACCES", "ENOTSUP"].includes(String(error.code))
+      ) {
+        t.skip("BLOCKED: junction creation is unavailable; pair ancestor junction closure cannot be claimed");
+        return;
       }
-      assert.equal((await lstat(fixture.pairRoot)).isSymbolicLink(), true);
-      await assert.rejects(armAttempt(capability, exactArmRequest), /windows_bootstrap_guardian_unavailable/);
-      await assert.rejects(
-        createPublishedWindowsBootstrapGuardian(fixture.root),
-        /windows_bootstrap_guardian_unavailable/,
-      );
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
+      throw error;
     }
-  },
-);
+    assert.equal((await lstat(fixture.pairRoot)).isSymbolicLink(), true);
+    await assert.rejects(armAttempt(capability, exactArmRequest), /windows_bootstrap_guardian_unavailable/);
+    await assert.rejects(
+      createPublishedWindowsBootstrapGuardian(fixture.root),
+      /windows_bootstrap_guardian_unavailable/,
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published adapter revalidates the helper digest immediately before each operation",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    try {
-      const capability = await createPublishedWindowsBootstrapGuardian(fixture.root);
-      // A helper replaced after mint must fail closed before the next operation:
-      // the capability never caches an unchecked pair bytes.
-      await writeFile(fixture.helperPath, Buffer.from("replacement-helper-bytes", "utf8"));
-      await assert.rejects(armAttempt(capability, exactArmRequest), /windows_bootstrap_guardian_unavailable/);
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
+test("published adapter revalidates the helper digest immediately before each operation", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published guardian binds a real Windows x64 guardian pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  try {
+    const capability = await createPublishedWindowsBootstrapGuardian(fixture.root);
+    // A helper replaced after mint must fail closed before the next operation:
+    // the capability never caches an unchecked pair bytes.
+    await writeFile(fixture.helperPath, Buffer.from("replacement-helper-bytes", "utf8"));
+    await assert.rejects(armAttempt(capability, exactArmRequest), /windows_bootstrap_guardian_unavailable/);
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "published guardian capability accepts only its inventory-attested fixed pair (manifest tamper)",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const fixture = await makePublishedPairFixture();
-    try {
-      const capability = await createPublishedWindowsBootstrapGuardian(fixture.root);
-      // Tampering the manifest after mint must fail closed on the next operation:
-      // the canonical manifest must byte-exactly match the helper digest.
-      await writeFile(fixture.manifestPath, fixtureCanonicalManifest("0".repeat(64)), "utf8");
-      await assert.rejects(armAttempt(capability, exactArmRequest), /windows_bootstrap_guardian_unavailable/);
-      // A fresh mint over the tampered manifest is equally rejected.
-      await assert.rejects(
-        createPublishedWindowsBootstrapGuardian(fixture.root),
-        /windows_bootstrap_guardian_unavailable/,
-      );
-    } finally {
-      await rm(fixture.root, { recursive: true, force: true });
-    }
-  },
-);
+test("published guardian capability accepts only its inventory-attested fixed pair (manifest tamper)", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the published guardian binds a real Windows x64 guardian pair against the Host-TCB generation inventory, and only a Windows host can build and run that pair; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const fixture = await makePublishedPairFixture();
+  try {
+    const capability = await createPublishedWindowsBootstrapGuardian(fixture.root);
+    // Tampering the manifest after mint must fail closed on the next operation:
+    // the canonical manifest must byte-exactly match the helper digest.
+    await writeFile(fixture.manifestPath, fixtureCanonicalManifest("0".repeat(64)), "utf8");
+    await assert.rejects(armAttempt(capability, exactArmRequest), /windows_bootstrap_guardian_unavailable/);
+    // A fresh mint over the tampered manifest is equally rejected.
+    await assert.rejects(
+      createPublishedWindowsBootstrapGuardian(fixture.root),
+      /windows_bootstrap_guardian_unavailable/,
+    );
+  } finally {
+    await rm(fixture.root, { recursive: true, force: true });
+  }
+});

@@ -31,7 +31,7 @@ export const BRIDGE_MAXIMUM_MESSAGE_BYTES = 128 * 1024;
  * The per-tile byte budget the Mod's `TileAreaQuery.AreaLimit` divides the frame bound by (`BridgeProtocol.MaximumMessageBytes
  * / TileAreaQuery.BytesPerTileBudget`), measured 2026-12-05 at about 263 bytes per tile.
  */
-export const TILE_AREA_BYTES_PER_TILE_BUDGET = 300;
+export const TILE_AREA_BYTES_PER_TILE_BUDGET = 300; // policy-anchor: integrations/stardew/TileAreaQuery.cs
 
 /**
  * The largest rectangle one tile-area answer carries, in tiles: the frame bound divided by the per-tile budget, exactly
@@ -1628,14 +1628,26 @@ export function isHorseTargetFact(value: unknown): boolean {
   );
 }
 
+/**
+ * One mine ladder row, and WHICH WAY IT GOES is part of the fact.
+ *
+ * A floor publishes two of them and the two actions that consume them are mutually exclusive - `use_mine_ladder` owns the
+ * exit (Buildings tile 115), `enter_mine` owns the descent (tile 173) - so a row without `kind` is a row a plan cannot
+ * choose from. MEASURED round f4c1fc76 (2026-12-08): 317 snapshots published both, one kind, and she pressed the exit
+ * ladder with `use_mine_ladder`; the day's `deepestMineAtLeast: 2` was unreachable for that reason alone.
+ */
+const MINE_ENTRANCE_KINDS: readonly string[] = Object.freeze(["entrance", "exit", "descent"]);
+
 export function isMineEntranceTargetFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["targetId", "x", "y"]) &&
+    hasExactKeys(value, ["targetId", "x", "y", "kind"]) &&
     typeof value.targetId === "string" &&
     /^mine_entrance_[a-f0-9]{16}$/u.test(value.targetId) &&
     isTileCoordinate(value.x) &&
-    isTileCoordinate(value.y)
+    isTileCoordinate(value.y) &&
+    typeof value.kind === "string" &&
+    MINE_ENTRANCE_KINDS.includes(value.kind)
   );
 }
 

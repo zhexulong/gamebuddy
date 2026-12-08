@@ -136,7 +136,34 @@ export const PROMOTION_GATES = Object.freeze([
     label: "audit:stardew-discovery-channels",
     args: ["gates/stardew/audit-stardew-discovery-channels.mjs"],
   }),
+  // RESPONSIBILITY 6 IS ONLY A WISH WITHOUT THIS ONE. MEASURED 2026-12-08: `use_bomb` was promoted in
+  // `FarmhandActionDefinitions.cs` and in the gate table, the derived `action-surface.v1.json` was never regenerated, and
+  // nothing in this tool noticed - the artifact kept saying `experimental` while the catalog said `live_verified`, so the
+  // published-gate union check failed on an artifact this tool is supposed to keep fresh. The drift test builds the export
+  // project and compares its bytes with the committed artifact, which is the only reading that can say "stale".
+  Object.freeze({
+    label: "test:stardew-action-surface-export",
+    args: [
+      "--test",
+      "integrations/stardew/tests/actiondevelopmentactionsurfaceexport/action-surface-export-drift.test.mjs",
+    ],
+  }),
 ]);
+
+/**
+ * Which gate WITNESSES each declared responsibility, so step six cannot be prose again.
+ *
+ * A responsibility with no witness is a claim this tool does not check; `promote-stardew-action.test.mjs` fails when the two
+ * lists disagree in either direction - a responsibility without a witness, or a witness naming a gate this tool does not run.
+ */
+export const PROMOTION_RESPONSIBILITY_WITNESS = Object.freeze({
+  mod_catalog_lifecycle_experimental_to_live_verified: "check:stardew-action-promotion",
+  published_gate_table_gains_the_gate_row: "test:stardew-action-gate-descriptors",
+  experimental_runner_map_drops_the_id: "check:stardew-action-promotion",
+  descriptor_test_frozen_lists_and_fixture_backed_order: "test:stardew-action-gate-descriptors",
+  discovery_audit_TARGET_FIELD_and_sensitivity_register_seam: "audit:stardew-discovery-channels",
+  derived_artifacts_regenerated_from_producers: "test:stardew-action-surface-export",
+});
 
 const ACTION_ID = /^[a-z][a-z0-9_]{1,127}$/;
 const RUNNER_FILE = /^run-stardew-[a-z0-9-]+\.mjs$/;

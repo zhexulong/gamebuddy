@@ -2119,6 +2119,57 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     }
 
     /// <summary>
+    /// One social question about another human player: `{}` for the bounded overview, or `{ npcName }` for one villager.
+    ///
+    /// <para>
+    /// THE TWO SHAPES ARE EXCLUSIVE and the exact key set is what enforces it, the same rule the tile-area parser states:
+    /// a frame carrying `npcName` asks about that villager, an EMPTY frame asks for the overview, and anything else - an
+    /// unknown key, a non-string name, a blank name - is `invalid_player_social_query_request` rather than a question the
+    /// Mod guessed at.
+    /// </para>
+    /// </summary>
+    public static bool TryDeserializePlayerSocialQueryRequest(
+        string json,
+        out BridgeEnvelope<BridgePlayerSocialQueryRequest>? envelope,
+        out string reasonCode)
+    {
+        envelope = null;
+        if (!TryReadInboundPayload(json, "player_social_query_request", out JsonDocument? document, out JsonElement payload, out reasonCode))
+            return false;
+
+        JsonDocument parsedDocument = document ?? throw new InvalidOperationException("Inbound player-social parser returned no document.");
+        using (parsedDocument)
+        {
+            bool overview = HasExactProperties(payload);
+            bool named = HasExactProperties(payload, "npcName")
+                && payload.TryGetProperty("npcName", out JsonElement npcName)
+                && npcName.ValueKind == JsonValueKind.String
+                && IsTableName(npcName.GetString());
+            if (!overview && !named)
+            {
+                reasonCode = "invalid_player_social_query_request";
+                return false;
+            }
+            try
+            {
+                envelope = JsonSerializer.Deserialize<BridgeEnvelope<BridgePlayerSocialQueryRequest>>(parsedDocument.RootElement.GetRawText(), JsonOptions);
+                if (envelope is null)
+                {
+                    reasonCode = "invalid_player_social_query_request";
+                    return false;
+                }
+                reasonCode = "accepted";
+                return true;
+            }
+            catch (JsonException)
+            {
+                reasonCode = "invalid_json";
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
     /// One tile question, in exactly one of its two shapes: `{ x, y, w, h }` for the tiles `x..x+w-1` by `y..y+h-1`,
     /// or `{ tiles: [{ x, y }, ...] }` for a discrete point list.
     ///

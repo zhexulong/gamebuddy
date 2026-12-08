@@ -199,15 +199,21 @@ public sealed class UseBombHandlerTests
     }
 
     /// <summary>The action is registered, and registered on the rung its evidence supports.</summary>
+    /// <remarks>
+    /// PROMOTED 2026-12-08: the fixture armed on the live game and the action reported
+    /// `succeeded · bomb_detonated · settled_by=engine_flag:bomb_sprite_fuse_completed · fuse_ms=1800`, so the rung moved from
+    /// `Experimental` to `LiveVerified` in the same change that added the gate descriptor. This assertion says `LiveVerified`
+    /// because that is what the evidence bought - not because the rung was renamed to make the test pass.
+    /// </remarks>
     [Fact]
-    public void TheActionIsRegisteredExperimentalWithItsOwnPostcondition()
+    public void TheActionIsRegisteredLiveVerifiedWithItsOwnPostcondition()
     {
         GameBuddy.Stardew.Core.Policy.FarmhandActionRegistration? registration =
             GameBuddy.Stardew.Core.Policy.FarmhandActionCatalog.Registrations
                 .FirstOrDefault(candidate => candidate.ActionId == "use_bomb");
 
         registration.Should().NotBeNull();
-        registration!.Lifecycle.Should().Be(GameBuddy.Stardew.Core.Policy.FarmhandActionLifecycle.Experimental);
+        registration!.Lifecycle.Should().Be(GameBuddy.Stardew.Core.Policy.FarmhandActionLifecycle.LiveVerified);
         registration.Descriptor!.Postcondition.Should().Be("bomb_detonated");
         registration.Descriptor.NativeBinding.Should().Be("Object.placementAction");
     }

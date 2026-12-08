@@ -127,6 +127,15 @@ export const L0_GATES = Object.freeze([
   // existing gate already owns (`snapshot`, `execution_receipt`) rather than checking them twice, and carries exactly one
   // frame exemption (`body_node_admission_grant`) with the owner who owes the pairing. Milliseconds, six file reads.
   "gates/product/check-cross-language-wire-parity.mjs",
+  // The three gates of the otherFarmers contract, and they belong in the SAME rung as the parity gate above because they
+  // judge the same frame's meaning rather than its shape: every field of a human-player row is classified in
+  // `PLAYER_STATE_POLICY` and no `edge_diff_only`/private member is read by the per-turn renderer; every classified
+  // `edge_diff_only` member has a detector the gate drives through the real compressor; and another player's social ledger
+  // stays on its own on-demand channel, read-only and map-bounded. Each is milliseconds of file reads plus, for the second,
+  // the compressor's own module - so a field added next month is refused before a live run instead of after one.
+  "gates/product/check-player-state-scope-policy.mjs",
+  "gates/product/check-observation-edge-contract.mjs",
+  "gates/stardew/check-player-social-privacy-boundary.mjs",
   "integrations/stardew/action-development/tests/action-source-projection-drift.test.mjs",
   "integrations/stardew/action-development/tests/action-projection-parity-drift.test.mjs",
   // The vendored patch set. `vendor/magic-context` is a pin we do not own, and the SillyTavern preset seam
@@ -323,6 +332,17 @@ export const L0_GATES = Object.freeze([
   "gates/stardew/check-csharp-switch-exhaustiveness.mjs",
   // Ensures DayStarted handlers/callees and IClockedGameState machines have behavioral multi-day/multi-cycle xUnit tests rather than source pins alone.
   "gates/stardew/check-multiday-transition-cases.mjs",
+  // A TEST THAT ASSERTS NOTHING IS A GREEN LIGHT WITH NO BULB: this reads every C# test method's body, so a `[Fact]` with no
+  // assertion is named instead of counted as a pass. It passed while running in no rung at all (measured 2026-12-08).
+  "gates/data/check-csharp-test-substance.mjs",
+  // The same question for the Host's cases, which is the other half of the suite the ladder trusts.
+  "gates/data/check-host-test-substance.mjs",
+  // FIXTURES ARE THE THING A TEST MEASURES AGAINST, so a fixture that restates an authority it should import is a second
+  // spelling of a fact - and the one that goes stale while every test still passes.
+  "gates/data/check-test-fixture-authority.mjs",
+  // WHICH MAINTAINED THINGS HAVE NO TEST AT ALL: the scope list is derived from the tree, so a new maintained surface that
+  // nobody covers is named rather than assumed.
+  "gates/meta/check-maintained-test-coverage.mjs",
 ]);
 
 /**

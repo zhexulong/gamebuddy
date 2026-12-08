@@ -385,11 +385,14 @@ function keyOf(value: unknown): string {
   return value as string;
 }
 
-test(
-  "submit returns the durable 202 projection before the sole start begins; exactly one start after commit resolves",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("submit returns the durable 202 projection before the sole start begins; exactly one start after commit resolves", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   let releaseStart;
@@ -422,42 +425,44 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ result, commitResults, beforeRelease, afterStart, statusAccepted, ledgerStatus: durable.turnLedger === null ? null : durable.turnLedger.status, turnId: durable.turnLedger === null ? null : durable.turnLedger.turnId, messageIds: durable.messages.map((m) => m.messageId), chatThreadId: fx.lease.chatThreadId, chatSurfaceSessionId: fx.lease.chatSurfaceSessionId, key }));
 `);
-    const result = output.result as SubmitResultV1;
-    assert.equal(result.apiVersion, 1);
-    assert.equal(result.disposition, "accepted");
-    assert.equal(result.turn.state, "queued");
-    assert.equal(result.message.role, "player");
-    assert.equal(result.message.text, "Synthetic player request");
-    assert.equal(result.message.locale, "und");
-    assert.equal(TavernBrowserValidatorsV1.SubmitResultV1Schema.Check(result), true);
-    assert.deepEqual(output.commitResults, [result]);
-    // Zero start before the 202 commit callback resolves; exactly one after.
-    assert.deepEqual(output.beforeRelease, { startCalls: 0, commitCalls: 1, submitSettled: false });
-    assert.deepEqual(output.afterStart, { startCalls: 1 });
-    assert.equal(output.ledgerStatus, "attempt_starting");
-    // A known non-terminal key reads back the identical committed projection.
-    const statusAccepted = output.statusAccepted as MessageSubmissionStatusV1;
-    assert.equal(statusAccepted.disposition, "accepted");
-    assert.deepEqual(statusAccepted.committedResult, result);
-    assert.equal(TavernBrowserValidatorsV1.MessageSubmissionStatusV1Schema.Check(statusAccepted), true);
-    // Handles are opaque lease projections; raw durable identities never leak.
-    assert.notEqual(result.message.handle, (output.messageIds as string[])[0]);
-    assert.notEqual(result.turn.handle, keyOf(output.turnId));
-    assertNoRawIdentityLeaks(JSON.stringify([result, ...(output.commitResults as unknown[]), statusAccepted]), [
-      output.turnId,
-      output.chatThreadId,
-      output.chatSurfaceSessionId,
-      ...(output.messageIds as string[]),
-      keyOf(output.key),
-    ]);
-  },
-);
+  const result = output.result as SubmitResultV1;
+  assert.equal(result.apiVersion, 1);
+  assert.equal(result.disposition, "accepted");
+  assert.equal(result.turn.state, "queued");
+  assert.equal(result.message.role, "player");
+  assert.equal(result.message.text, "Synthetic player request");
+  assert.equal(result.message.locale, "und");
+  assert.equal(TavernBrowserValidatorsV1.SubmitResultV1Schema.Check(result), true);
+  assert.deepEqual(output.commitResults, [result]);
+  // Zero start before the 202 commit callback resolves; exactly one after.
+  assert.deepEqual(output.beforeRelease, { startCalls: 0, commitCalls: 1, submitSettled: false });
+  assert.deepEqual(output.afterStart, { startCalls: 1 });
+  assert.equal(output.ledgerStatus, "attempt_starting");
+  // A known non-terminal key reads back the identical committed projection.
+  const statusAccepted = output.statusAccepted as MessageSubmissionStatusV1;
+  assert.equal(statusAccepted.disposition, "accepted");
+  assert.deepEqual(statusAccepted.committedResult, result);
+  assert.equal(TavernBrowserValidatorsV1.MessageSubmissionStatusV1Schema.Check(statusAccepted), true);
+  // Handles are opaque lease projections; raw durable identities never leak.
+  assert.notEqual(result.message.handle, (output.messageIds as string[])[0]);
+  assert.notEqual(result.turn.handle, keyOf(output.turnId));
+  assertNoRawIdentityLeaks(JSON.stringify([result, ...(output.commitResults as unknown[]), statusAccepted]), [
+    output.turnId,
+    output.chatThreadId,
+    output.chatSurfaceSessionId,
+    ...(output.messageIds as string[]),
+    keyOf(output.key),
+  ]);
+});
 
-test(
-  "cancel aborts the exact armed prompt and leaves the durable terminal winner",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("cancel aborts the exact armed prompt and leaves the durable terminal winner", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   let releaseStart;
@@ -489,26 +494,28 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ first, beforeCancel, cancelOutcome, afterCancel, retry, startCalls, attemptId, ledgerStatus: durable.turnLedger?.status ?? null }));
 `);
-    assert.equal((output.beforeCancel as MessageSubmissionStatusV1).committedResult?.turn.canCancel, true);
-    const cancelOutcome = output.cancelOutcome as { ok: boolean; value?: { state?: string } };
-    assert.equal(cancelOutcome.ok, true);
-    assert.equal(cancelOutcome.value?.state, "cancelled");
-    assert.equal((output.afterCancel as MessageSubmissionStatusV1).disposition, "terminal");
-    assert.equal((output.afterCancel as MessageSubmissionStatusV1).committedResult?.turn.state, "cancelled");
-    const retry = output.retry as { ok: boolean; value?: SubmitResultV1; error?: string };
-    assert.equal(retry.ok, true, retry.error);
-    assert.equal(retry.value?.turn.state, "queued");
-    assert.equal(output.startCalls, 2);
-    assert.notEqual(output.attemptId, "");
-    assert.equal(output.ledgerStatus, "cancelled");
-  },
-);
+  assert.equal((output.beforeCancel as MessageSubmissionStatusV1).committedResult?.turn.canCancel, true);
+  const cancelOutcome = output.cancelOutcome as { ok: boolean; value?: { state?: string } };
+  assert.equal(cancelOutcome.ok, true);
+  assert.equal(cancelOutcome.value?.state, "cancelled");
+  assert.equal((output.afterCancel as MessageSubmissionStatusV1).disposition, "terminal");
+  assert.equal((output.afterCancel as MessageSubmissionStatusV1).committedResult?.turn.state, "cancelled");
+  const retry = output.retry as { ok: boolean; value?: SubmitResultV1; error?: string };
+  assert.equal(retry.ok, true, retry.error);
+  assert.equal(retry.value?.turn.state, "queued");
+  assert.equal(output.startCalls, 2);
+  assert.notEqual(output.attemptId, "");
+  assert.equal(output.ledgerStatus, "cancelled");
+});
 
-test(
-  "a rejected 202 commit leaves the durable accepted_queued record and starts nothing",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("a rejected 202 commit leaves the durable accepted_queued record and starts nothing", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   const service = serviceFor(fx, async () => { startCalls += 1; });
@@ -527,32 +534,34 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ rejection, startCalls, status, ledgerStatus: durable.turnLedger === null ? null : durable.turnLedger.status, turnId: durable.turnLedger === null ? null : durable.turnLedger.turnId, messageIds: durable.messages.map((m) => m.messageId), chatThreadId: fx.lease.chatThreadId, chatSurfaceSessionId: fx.lease.chatSurfaceSessionId, key }));
 `);
-    // The commit rejection surfaces only the fixed opaque code; the durable
-    // record stands and the status route still projects the committed result.
-    assert.equal(output.rejection, "Error: chat_pipeline_service_commit_rejected");
-    assert.equal(output.startCalls, 0);
-    assert.equal(output.ledgerStatus, "accepted_queued");
-    const status = output.status as MessageSubmissionStatusV1;
-    assert.equal(status.disposition, "accepted");
-    assert.equal(status.committedResult?.disposition, "accepted");
-    assert.equal(status.committedResult?.turn.state, "queued");
-    assert.equal(TavernBrowserValidatorsV1.MessageSubmissionStatusV1Schema.Check(status), true);
-    const rejectionText = output.rejection as string;
-    assertNoRawIdentityLeaks(rejectionText, [
-      output.turnId,
-      output.chatThreadId,
-      output.chatSurfaceSessionId,
-      ...(output.messageIds as string[]),
-      keyOf(output.key),
-    ]);
-  },
-);
+  // The commit rejection surfaces only the fixed opaque code; the durable
+  // record stands and the status route still projects the committed result.
+  assert.equal(output.rejection, "Error: chat_pipeline_service_commit_rejected");
+  assert.equal(output.startCalls, 0);
+  assert.equal(output.ledgerStatus, "accepted_queued");
+  const status = output.status as MessageSubmissionStatusV1;
+  assert.equal(status.disposition, "accepted");
+  assert.equal(status.committedResult?.disposition, "accepted");
+  assert.equal(status.committedResult?.turn.state, "queued");
+  assert.equal(TavernBrowserValidatorsV1.MessageSubmissionStatusV1Schema.Check(status), true);
+  const rejectionText = output.rejection as string;
+  assertNoRawIdentityLeaks(rejectionText, [
+    output.turnId,
+    output.chatThreadId,
+    output.chatSurfaceSessionId,
+    ...(output.messageIds as string[]),
+    keyOf(output.key),
+  ]);
+});
 
-test(
-  "same key returns the immutable duplicated committed result and starts no second attempt",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("same key returns the immutable duplicated committed result and starts no second attempt", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   let releaseStart;
@@ -572,39 +581,41 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ first, duplicate, startCallsAfterDuplicate, status, messages: durable.messages.length, idempotency: durable.idempotency.length, draftRevision: durable.draft.revision, ledgerStatus: durable.turnLedger === null ? null : durable.turnLedger.status, turnId: durable.turnLedger === null ? null : durable.turnLedger.turnId, chatThreadId: fx.lease.chatThreadId, chatSurfaceSessionId: fx.lease.chatSurfaceSessionId, key }));
 `);
-    const first = output.first as SubmitResultV1;
-    const duplicate = output.duplicate as SubmitResultV1;
-    assert.equal(first.disposition, "accepted");
-    assert.equal(duplicate.disposition, "duplicate");
-    assert.deepEqual(duplicate.message, first.message);
-    assert.deepEqual(duplicate.turn, first.turn);
-    assert.equal(duplicate.turn.state, "queued");
-    assert.equal(TavernBrowserValidatorsV1.SubmitResultV1Schema.Check(duplicate), true);
-    // Zero second append, zero second idempotency record, exactly one start.
-    // The transcript carries two messages: the opening the fixture's companion
-    // materializes, plus the accepted player line.
-    assert.equal(output.messages, 2);
-    assert.equal(output.idempotency, 1);
-    assert.equal(output.draftRevision, 1);
-    assert.equal(output.startCallsAfterDuplicate, 1);
-    assert.equal(output.ledgerStatus, "attempt_starting");
-    const status = output.status as MessageSubmissionStatusV1;
-    assert.equal(status.disposition, "accepted");
-    assert.deepEqual(status.committedResult, first);
-    assertNoRawIdentityLeaks(JSON.stringify([first, duplicate, status]), [
-      output.turnId,
-      output.chatThreadId,
-      output.chatSurfaceSessionId,
-      keyOf(output.key),
-    ]);
-  },
-);
+  const first = output.first as SubmitResultV1;
+  const duplicate = output.duplicate as SubmitResultV1;
+  assert.equal(first.disposition, "accepted");
+  assert.equal(duplicate.disposition, "duplicate");
+  assert.deepEqual(duplicate.message, first.message);
+  assert.deepEqual(duplicate.turn, first.turn);
+  assert.equal(duplicate.turn.state, "queued");
+  assert.equal(TavernBrowserValidatorsV1.SubmitResultV1Schema.Check(duplicate), true);
+  // Zero second append, zero second idempotency record, exactly one start.
+  // The transcript carries two messages: the opening the fixture's companion
+  // materializes, plus the accepted player line.
+  assert.equal(output.messages, 2);
+  assert.equal(output.idempotency, 1);
+  assert.equal(output.draftRevision, 1);
+  assert.equal(output.startCallsAfterDuplicate, 1);
+  assert.equal(output.ledgerStatus, "attempt_starting");
+  const status = output.status as MessageSubmissionStatusV1;
+  assert.equal(status.disposition, "accepted");
+  assert.deepEqual(status.committedResult, first);
+  assertNoRawIdentityLeaks(JSON.stringify([first, duplicate, status]), [
+    output.turnId,
+    output.chatThreadId,
+    output.chatSurfaceSessionId,
+    keyOf(output.key),
+  ]);
+});
 
-test(
-  "status is identical non-disclosing unknown for foreign/wrong-generation keys, terminal reopen projects the same result, and status/reopen never starts",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("status is identical non-disclosing unknown for foreign/wrong-generation keys, terminal reopen projects the same result, and status/reopen never starts", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   const service = serviceFor(fx, async () => { startCalls += 1; });
@@ -632,44 +643,46 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ first, unknownForeign, unknownWrongGeneration, unknownMissingThreadKey, startCallsAfterUnknowns, acceptedStatus, terminalStatus, reopenedTerminal, startCallsAfterReopen, terminalDuplicate, startCallsAfterTerminalDuplicate, ledgerStatus: durable.turnLedger === null ? null : durable.turnLedger.status, turnId: durable.turnLedger === null ? null : durable.turnLedger.turnId, messageIds: durable.messages.map((m) => m.messageId), chatThreadId: fx.lease.chatThreadId, chatSurfaceSessionId: fx.lease.chatSurfaceSessionId, key }));
 `);
-    const unknown = Object.freeze({ apiVersion: 1, disposition: "unknown" });
-    assert.deepEqual(output.unknownForeign, unknown);
-    assert.deepEqual(output.unknownWrongGeneration, unknown);
-    assert.deepEqual(output.unknownMissingThreadKey, unknown);
-    assert.equal(output.startCallsAfterUnknowns, 1);
-    const first = output.first as SubmitResultV1;
-    const acceptedStatus = output.acceptedStatus as MessageSubmissionStatusV1;
-    assert.equal(acceptedStatus.disposition, "accepted");
-    assert.deepEqual(acceptedStatus.committedResult, first);
-    const terminalStatus = output.terminalStatus as MessageSubmissionStatusV1;
-    assert.equal(terminalStatus.disposition, "terminal");
-    assert.deepEqual(terminalStatus.committedResult?.message, first.message);
-    assert.equal(terminalStatus.committedResult?.turn.handle, first.turn.handle);
-    assert.equal(terminalStatus.committedResult?.turn.state, "completed");
-    assert.equal(TavernBrowserValidatorsV1.MessageSubmissionStatusV1Schema.Check(terminalStatus), true);
-    // A reopened service on the same still-current lease projects the same
-    // terminal committed result; neither status nor reopen starts anything.
-    assert.deepEqual(output.reopenedTerminal, terminalStatus);
-    assert.equal(output.startCallsAfterReopen, 1);
-    assert.equal(output.ledgerStatus, "completed");
-    // A same-key submit after terminal is a duplicate and starts nothing.
-    assert.equal((output.terminalDuplicate as SubmitResultV1).disposition, "duplicate");
-    assert.equal(output.startCallsAfterTerminalDuplicate, 1);
-    assertNoRawIdentityLeaks(JSON.stringify([first, terminalStatus, output.reopenedTerminal]), [
-      output.turnId,
-      output.chatThreadId,
-      output.chatSurfaceSessionId,
-      ...(output.messageIds as string[]),
-      keyOf(output.key),
-    ]);
-  },
-);
+  const unknown = Object.freeze({ apiVersion: 1, disposition: "unknown" });
+  assert.deepEqual(output.unknownForeign, unknown);
+  assert.deepEqual(output.unknownWrongGeneration, unknown);
+  assert.deepEqual(output.unknownMissingThreadKey, unknown);
+  assert.equal(output.startCallsAfterUnknowns, 1);
+  const first = output.first as SubmitResultV1;
+  const acceptedStatus = output.acceptedStatus as MessageSubmissionStatusV1;
+  assert.equal(acceptedStatus.disposition, "accepted");
+  assert.deepEqual(acceptedStatus.committedResult, first);
+  const terminalStatus = output.terminalStatus as MessageSubmissionStatusV1;
+  assert.equal(terminalStatus.disposition, "terminal");
+  assert.deepEqual(terminalStatus.committedResult?.message, first.message);
+  assert.equal(terminalStatus.committedResult?.turn.handle, first.turn.handle);
+  assert.equal(terminalStatus.committedResult?.turn.state, "completed");
+  assert.equal(TavernBrowserValidatorsV1.MessageSubmissionStatusV1Schema.Check(terminalStatus), true);
+  // A reopened service on the same still-current lease projects the same
+  // terminal committed result; neither status nor reopen starts anything.
+  assert.deepEqual(output.reopenedTerminal, terminalStatus);
+  assert.equal(output.startCallsAfterReopen, 1);
+  assert.equal(output.ledgerStatus, "completed");
+  // A same-key submit after terminal is a duplicate and starts nothing.
+  assert.equal((output.terminalDuplicate as SubmitResultV1).disposition, "duplicate");
+  assert.equal(output.startCallsAfterTerminalDuplicate, 1);
+  assertNoRawIdentityLeaks(JSON.stringify([first, terminalStatus, output.reopenedTerminal]), [
+    output.turnId,
+    output.chatThreadId,
+    output.chatSurfaceSessionId,
+    ...(output.messageIds as string[]),
+    keyOf(output.key),
+  ]);
+});
 
-test(
-  "terminal Chat status survives a known-root mounted successor without a second provider start",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("terminal Chat status survives a known-root mounted successor without a second provider start", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let firstStartCalls = 0;
   const firstService = serviceFor(fx, async () => { firstStartCalls += 1; });
@@ -693,30 +706,32 @@ test(
   await successorAuthority.close();
   process.stdout.write(JSON.stringify({ first, firstStatus, successorStatus, firstStartCalls, successorStartCalls, firstIdentity, successorIdentity: { chatThreadId: successorLease.chatThreadId, chatSurfaceSessionId: successorLease.chatSurfaceSessionId }, firstGeneration: fx.generation, successorGeneration: successorLease.browserProjection.selectionGeneration }));
 `);
-    assert.equal(output.firstStartCalls, 1);
-    assert.equal(output.successorStartCalls, 0);
-    assert.deepEqual(output.successorIdentity, output.firstIdentity);
-    assert.equal((output.firstStatus as MessageSubmissionStatusV1).disposition, "terminal");
-    assert.equal((output.successorStatus as MessageSubmissionStatusV1).disposition, "terminal");
-    const firstStatus = output.firstStatus as MessageSubmissionStatusV1;
-    const successorStatus = output.successorStatus as MessageSubmissionStatusV1;
-    assert.equal(firstStatus.committedResult?.turn.state, "completed");
-    assert.equal(successorStatus.committedResult?.turn.state, "completed");
-    assert.equal(successorStatus.committedResult?.message.text, firstStatus.committedResult?.message.text);
-    assert.equal(successorStatus.committedResult?.turn.handle === firstStatus.committedResult?.turn.handle, false);
-    assert.equal(output.successorGeneration, (output.firstGeneration as number) + 1);
-  },
-);
+  assert.equal(output.firstStartCalls, 1);
+  assert.equal(output.successorStartCalls, 0);
+  assert.deepEqual(output.successorIdentity, output.firstIdentity);
+  assert.equal((output.firstStatus as MessageSubmissionStatusV1).disposition, "terminal");
+  assert.equal((output.successorStatus as MessageSubmissionStatusV1).disposition, "terminal");
+  const firstStatus = output.firstStatus as MessageSubmissionStatusV1;
+  const successorStatus = output.successorStatus as MessageSubmissionStatusV1;
+  assert.equal(firstStatus.committedResult?.turn.state, "completed");
+  assert.equal(successorStatus.committedResult?.turn.state, "completed");
+  assert.equal(successorStatus.committedResult?.message.text, firstStatus.committedResult?.message.text);
+  assert.equal(successorStatus.committedResult?.turn.handle === firstStatus.committedResult?.turn.handle, false);
+  assert.equal(output.successorGeneration, (output.firstGeneration as number) + 1);
+});
 
-test(
-  "a fresh Host child reopens the exact terminal Chat through known-root recovery without a second provider start",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const root = await canonicalTestRoot("gamebuddy-pipeline-process-recovery-");
-    const key = "klmnopqrstuvwxyzaabcde";
-    try {
-      const first = await runMountedChild(
-        `
+test("a fresh Host child reopens the exact terminal Chat through known-root recovery without a second provider start", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const root = await canonicalTestRoot("gamebuddy-pipeline-process-recovery-");
+  const key = "klmnopqrstuvwxyzaabcde";
+  try {
+    const first = await runMountedChild(
+      `
   const fx = await fixture();
   let startCalls = 0;
   const service = serviceFor(fx, async () => { startCalls += 1; });
@@ -729,13 +744,13 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ accepted, terminal, manifestPath, startCalls, generation: fx.generation }));
 `,
-        root,
-      );
-      assert.equal(first.startCalls, 1);
-      assert.equal((first.terminal as MessageSubmissionStatusV1).disposition, "terminal");
+      root,
+    );
+    assert.equal(first.startCalls, 1);
+    assert.equal((first.terminal as MessageSubmissionStatusV1).disposition, "terminal");
 
-      const second = await runMountedChild(
-        `
+    const second = await runMountedChild(
+      `
   const deployment = await loadHostDeploymentManifest(${JSON.stringify(root)} + "/fixture_1/manifest.json");
   const authority = await createKnownSemanticChatRuntimeProductionAuthorityFromDeploymentManifest(deployment);
   const lease = await authority.startMountedChatRuntime();
@@ -747,26 +762,28 @@ test(
   await authority.close();
   process.stdout.write(JSON.stringify({ status, startCalls, generation: lease.browserProjection.selectionGeneration }));
 `,
-        root,
-      );
-      assert.equal(second.startCalls, 0);
-      assert.equal(second.generation, (first.generation as number) + 1);
-      const firstStatus = first.terminal as MessageSubmissionStatusV1;
-      const secondStatus = second.status as MessageSubmissionStatusV1;
-      assert.equal(secondStatus.disposition, "terminal");
-      assert.equal(secondStatus.committedResult?.turn.state, firstStatus.committedResult?.turn.state);
-      assert.equal(secondStatus.committedResult?.message.text, firstStatus.committedResult?.message.text);
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+      root,
+    );
+    assert.equal(second.startCalls, 0);
+    assert.equal(second.generation, (first.generation as number) + 1);
+    const firstStatus = first.terminal as MessageSubmissionStatusV1;
+    const secondStatus = second.status as MessageSubmissionStatusV1;
+    assert.equal(secondStatus.disposition, "terminal");
+    assert.equal(secondStatus.committedResult?.turn.state, firstStatus.committedResult?.turn.state);
+    assert.equal(secondStatus.committedResult?.message.text, firstStatus.committedResult?.message.text);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
-test(
-  "close rejects new admission and drains admitted acceptance, commit callbacks and start work",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("close rejects new admission and drains admitted acceptance, commit callbacks and start work", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   let releaseStart;
@@ -799,23 +816,25 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ result: result.disposition, startCalls, closePendingWhileCommitGated, closePendingWhileStartGated, closeSettledAfterRelease, afterCloseSubmit, afterCloseStatus, afterCloseForeign }));
 `);
-    assert.equal(output.result, "accepted");
-    assert.equal(output.closePendingWhileCommitGated, true);
-    assert.equal(output.closePendingWhileStartGated, true);
-    assert.equal(output.closeSettledAfterRelease, true);
-    // After close both new submits and status reads are rejected with the
-    // service's fixed opaque code, before any durable work.
-    assert.equal(output.afterCloseSubmit, "Error: chat_pipeline_service_closed");
-    assert.equal(output.afterCloseForeign, "Error: chat_pipeline_service_closed");
-    assert.equal(output.afterCloseStatus, "Error: chat_pipeline_service_closed");
-  },
-);
+  assert.equal(output.result, "accepted");
+  assert.equal(output.closePendingWhileCommitGated, true);
+  assert.equal(output.closePendingWhileStartGated, true);
+  assert.equal(output.closeSettledAfterRelease, true);
+  // After close both new submits and status reads are rejected with the
+  // service's fixed opaque code, before any durable work.
+  assert.equal(output.afterCloseSubmit, "Error: chat_pipeline_service_closed");
+  assert.equal(output.afterCloseForeign, "Error: chat_pipeline_service_closed");
+  assert.equal(output.afterCloseStatus, "Error: chat_pipeline_service_closed");
+});
 
-test(
-  "a busy turn and a wrong mounted generation reject with zero mutation and zero extra start",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("a busy turn and a wrong mounted generation reject with zero mutation and zero extra start", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   let releaseStart;
@@ -838,21 +857,23 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ busy, wrongGeneration, startCalls, messages: durable.messages.length, idempotency: durable.idempotency.length, ledgerStatus: durable.turnLedger === null ? null : durable.turnLedger.status }));
 `);
-    assert.equal(output.busy, "Error: turn_busy");
-    assert.equal(output.wrongGeneration, "Error: chat_pipeline_service_selection_conflict");
-    assert.equal(output.startCalls, 1);
-    // The opening the fixture's companion materializes, plus the one player line.
-    assert.equal(output.messages, 2);
-    assert.equal(output.idempotency, 1);
-    assert.equal(output.ledgerStatus, "attempt_starting");
-  },
-);
+  assert.equal(output.busy, "Error: turn_busy");
+  assert.equal(output.wrongGeneration, "Error: chat_pipeline_service_selection_conflict");
+  assert.equal(output.startCalls, 1);
+  // The opening the fixture's companion materializes, plus the one player line.
+  assert.equal(output.messages, 2);
+  assert.equal(output.idempotency, 1);
+  assert.equal(output.ledgerStatus, "attempt_starting");
+});
 
-test(
-  "regenerate re-asks a reply that is not the transcript's tail, at that reply's own position",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("regenerate re-asks a reply that is not the transcript's tail, at that reply's own position", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   const service = serviceFor(fx, async () => { startCalls += 1; });
@@ -920,50 +941,52 @@ test(
     startCalls,
   }));
 `);
-    const accepted = output.accepted as { ok: boolean; value?: SubmitResultV1; error?: string };
-    assert.equal(accepted.ok, true, accepted.error);
-    assert.equal(accepted.value?.disposition, "accepted");
-    // The variant turn names the MIDDLE reply and the line that reply answered - not the transcript's
-    // tail, and not the nearest player row above the tail.
-    assert.deepEqual(output.turnVariant, {
-      targetMessageId: output.firstReplyId,
-      anchorMessageId: output.firstPlayerId,
-    });
-    // A variant turn mints no player row and no visible row: the transcript is the same five rows, in the
-    // same order, before and after both the acceptance and the commit.
-    assert.deepEqual(output.identityAfterAcceptance, output.identityBefore);
-    assert.deepEqual(output.identityAfterCommit, output.identityBefore);
-    assert.equal((output.identityBefore as string[]).length, 5);
-    assert.equal(output.playerRows, 2);
-    assert.equal(output.startCalls, 3);
-    // The reply the player re-asked is re-written IN PLACE and its superseded text survives on the same
-    // row's own variant set - which is what makes this the pager's mutation rather than the rewind's.
-    assert.equal(output.activation, "branched");
-    assert.equal(output.commitStatus, "presentation_committed");
-    assert.deepEqual(output.first, {
-      text: "Regenerated first reply.",
-      swipes: ["Synthetic companion reply.", "Regenerated first reply."],
-      index: 1,
-    });
-    // Everything after it is untouched: the exchange that followed still reads exactly as it did, still holding
-    // the one variant it was committed with and none of the regenerated text.
-    assert.equal((output.later as { text: string }).text, "Synthetic companion reply.");
-    assert.deepEqual((output.later as { swipes: string[] }).swipes, ["Synthetic companion reply."]);
-    const selected = output.selected as { text?: string; swipeInfo?: Record<string, unknown> };
-    assert.equal(selected.text, "Synthetic companion reply.");
-    assert.equal((selected.swipeInfo ?? {}).totalSwipes, 2);
-    const restored = output.restored as { text: string; swipes: string[]; messages: number };
-    assert.equal(restored.text, "Synthetic companion reply.");
-    assert.deepEqual(restored.swipes, ["Synthetic companion reply.", "Regenerated first reply."]);
-    assert.equal(restored.messages, 5);
-  },
-);
+  const accepted = output.accepted as { ok: boolean; value?: SubmitResultV1; error?: string };
+  assert.equal(accepted.ok, true, accepted.error);
+  assert.equal(accepted.value?.disposition, "accepted");
+  // The variant turn names the MIDDLE reply and the line that reply answered - not the transcript's
+  // tail, and not the nearest player row above the tail.
+  assert.deepEqual(output.turnVariant, {
+    targetMessageId: output.firstReplyId,
+    anchorMessageId: output.firstPlayerId,
+  });
+  // A variant turn mints no player row and no visible row: the transcript is the same five rows, in the
+  // same order, before and after both the acceptance and the commit.
+  assert.deepEqual(output.identityAfterAcceptance, output.identityBefore);
+  assert.deepEqual(output.identityAfterCommit, output.identityBefore);
+  assert.equal((output.identityBefore as string[]).length, 5);
+  assert.equal(output.playerRows, 2);
+  assert.equal(output.startCalls, 3);
+  // The reply the player re-asked is re-written IN PLACE and its superseded text survives on the same
+  // row's own variant set - which is what makes this the pager's mutation rather than the rewind's.
+  assert.equal(output.activation, "branched");
+  assert.equal(output.commitStatus, "presentation_committed");
+  assert.deepEqual(output.first, {
+    text: "Regenerated first reply.",
+    swipes: ["Synthetic companion reply.", "Regenerated first reply."],
+    index: 1,
+  });
+  // Everything after it is untouched: the exchange that followed still reads exactly as it did, still holding
+  // the one variant it was committed with and none of the regenerated text.
+  assert.equal((output.later as { text: string }).text, "Synthetic companion reply.");
+  assert.deepEqual((output.later as { swipes: string[] }).swipes, ["Synthetic companion reply."]);
+  const selected = output.selected as { text?: string; swipeInfo?: Record<string, unknown> };
+  assert.equal(selected.text, "Synthetic companion reply.");
+  assert.equal((selected.swipeInfo ?? {}).totalSwipes, 2);
+  const restored = output.restored as { text: string; swipes: string[]; messages: number };
+  assert.equal(restored.text, "Synthetic companion reply.");
+  assert.deepEqual(restored.swipes, ["Synthetic companion reply.", "Regenerated first reply."]);
+  assert.equal(restored.messages, 5);
+});
 
-test(
-  "regenerate re-generates the transcript's tail companion reply at its own position",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("regenerate re-generates the transcript's tail companion reply at its own position", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   const service = serviceFor(fx, async () => { startCalls += 1; });
@@ -1047,97 +1070,99 @@ test(
     restoredMessages: restored.messages.length,
   }));
 `);
-    // The opening is the audit's own case, and the fixture must really carry one
-    // for the refusal below to mean anything.
-    assert.equal(output.openingKind, "opening");
-    for (const [what, entry] of [
-      ["the opening", output.openingTarget],
-      ["the player's own line", output.playerTarget],
-      ["an unknown handle", output.unknownTarget],
-    ] as const) {
-      const refused = entry as { ok: boolean; error?: string };
-      assert.equal(refused.ok, false, `${what} must be refused`);
-      assert.match(refused.error ?? "", /chat_pipeline_service_unavailable/, what);
-    }
+  // The opening is the audit's own case, and the fixture must really carry one
+  // for the refusal below to mean anything.
+  assert.equal(output.openingKind, "opening");
+  for (const [what, entry] of [
+    ["the opening", output.openingTarget],
+    ["the player's own line", output.playerTarget],
+    ["an unknown handle", output.unknownTarget],
+  ] as const) {
+    const refused = entry as { ok: boolean; error?: string };
+    assert.equal(refused.ok, false, `${what} must be refused`);
+    assert.match(refused.error ?? "", /chat_pipeline_service_unavailable/, what);
+  }
 
-    // The tail companion reply is re-generated at its own position: the acceptance
-    // names that reply, not a minted player row, and the transcript does not grow -
-    // the half the old path got wrong by asking for a second turn.
-    const accepted = output.accepted as { ok: boolean; value?: SubmitResultV1 };
-    assert.equal(accepted.ok, true);
-    assert.equal(accepted.value?.disposition, "accepted");
-    assert.equal(accepted.value?.message.role, "companion");
-    assert.equal(accepted.value?.message.handle, output.tailHandle);
-    assert.equal(accepted.value?.message.text, output.committedSample);
-    assert.equal(output.startCalls, 2);
-    const acceptedState = output.acceptedState as {
-      messages: number;
-      idempotency: number;
-      roles: string[];
-      kinds: string[];
-      turnMessageId: string;
-      turnVariant: { targetMessageId: string; anchorMessageId: string };
-    };
-    // Exactly one player row, before and after the variant acceptance, and no fourth
-    // message: the red-before path appended a second player row here.
-    assert.deepEqual(output.roles, ["companion", "player", "companion"]);
-    assert.deepEqual(output.kinds, ["opening", "player", "response"]);
-    assert.equal(acceptedState.messages, 3);
-    assert.deepEqual(acceptedState.roles, ["companion", "player", "companion"]);
-    assert.deepEqual(acceptedState.kinds, ["opening", "player", "response"]);
-    assert.equal(acceptedState.idempotency, 2);
-    // The accepted turn is a variant of the tail reply, anchored on the player row it
-    // answered, and its own message id is the opaque variant identity that names no row.
-    assert.match(acceptedState.turnMessageId, /^variant_turn_/);
-    assert.deepEqual(Object.keys(acceptedState.turnVariant).sort(), ["anchorMessageId", "targetMessageId"]);
-    assert.equal(acceptedState.turnVariant.anchorMessageId, output.playerMessageId);
-    assert.equal(acceptedState.turnVariant.targetMessageId, output.tailMessageId);
-    assert.deepEqual(output.refusedState, { messages: 3, idempotency: 1 });
+  // The tail companion reply is re-generated at its own position: the acceptance
+  // names that reply, not a minted player row, and the transcript does not grow -
+  // the half the old path got wrong by asking for a second turn.
+  const accepted = output.accepted as { ok: boolean; value?: SubmitResultV1 };
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.value?.disposition, "accepted");
+  assert.equal(accepted.value?.message.role, "companion");
+  assert.equal(accepted.value?.message.handle, output.tailHandle);
+  assert.equal(accepted.value?.message.text, output.committedSample);
+  assert.equal(output.startCalls, 2);
+  const acceptedState = output.acceptedState as {
+    messages: number;
+    idempotency: number;
+    roles: string[];
+    kinds: string[];
+    turnMessageId: string;
+    turnVariant: { targetMessageId: string; anchorMessageId: string };
+  };
+  // Exactly one player row, before and after the variant acceptance, and no fourth
+  // message: the red-before path appended a second player row here.
+  assert.deepEqual(output.roles, ["companion", "player", "companion"]);
+  assert.deepEqual(output.kinds, ["opening", "player", "response"]);
+  assert.equal(acceptedState.messages, 3);
+  assert.deepEqual(acceptedState.roles, ["companion", "player", "companion"]);
+  assert.deepEqual(acceptedState.kinds, ["opening", "player", "response"]);
+  assert.equal(acceptedState.idempotency, 2);
+  // The accepted turn is a variant of the tail reply, anchored on the player row it
+  // answered, and its own message id is the opaque variant identity that names no row.
+  assert.match(acceptedState.turnMessageId, /^variant_turn_/);
+  assert.deepEqual(Object.keys(acceptedState.turnVariant).sort(), ["anchorMessageId", "targetMessageId"]);
+  assert.equal(acceptedState.turnVariant.anchorMessageId, output.playerMessageId);
+  assert.equal(acceptedState.turnVariant.targetMessageId, output.tailMessageId);
+  assert.deepEqual(output.refusedState, { messages: 3, idempotency: 1 });
 
-    // The model's context carries the player's line exactly once, unanswered, and
-    // the variant the player is about to read exactly once - and not the superseded
-    // text: the invariant this whole mechanism rests on, read from the session's own
-    // projection after the branch and the prompt and before the commit.
-    assert.equal(output.activation, "branched");
-    const modelTexts = output.modelTexts as string[];
-    assert.equal(modelTexts.filter((text) => text === output.regeneratedSample).length, 1);
-    assert.equal(modelTexts.filter((text) => text === output.committedSample).length, 0);
-    assert.equal(modelTexts.filter((text) => text === "Synthetic player request").length, 1);
+  // The model's context carries the player's line exactly once, unanswered, and
+  // the variant the player is about to read exactly once - and not the superseded
+  // text: the invariant this whole mechanism rests on, read from the session's own
+  // projection after the branch and the prompt and before the commit.
+  assert.equal(output.activation, "branched");
+  const modelTexts = output.modelTexts as string[];
+  assert.equal(modelTexts.filter((text) => text === output.regeneratedSample).length, 1);
+  assert.equal(modelTexts.filter((text) => text === output.committedSample).length, 0);
+  assert.equal(modelTexts.filter((text) => text === "Synthetic player request").length, 1);
 
-    // The visible half: the same companion row, same count, same order - now carrying
-    // the regenerated reply as its second variant and showing it.
-    assert.equal(output.commitStatus, "presentation_committed");
-    assert.deepEqual(output.commitRoles, ["companion", "player", "companion"]);
-    assert.deepEqual(output.commitKinds, ["opening", "player", "response"]);
-    assert.equal(output.playerRows, 1);
-    assert.equal(output.commitMessages, 3);
-    assert.deepEqual(output.commitSwipes, [output.committedSample, output.regeneratedSample]);
-    assert.equal(output.commitText, output.regeneratedSample);
-    assert.equal(output.commitIndex, 1);
+  // The visible half: the same companion row, same count, same order - now carrying
+  // the regenerated reply as its second variant and showing it.
+  assert.equal(output.commitStatus, "presentation_committed");
+  assert.deepEqual(output.commitRoles, ["companion", "player", "companion"]);
+  assert.deepEqual(output.commitKinds, ["opening", "player", "response"]);
+  assert.equal(output.playerRows, 1);
+  assert.equal(output.commitMessages, 3);
+  assert.deepEqual(output.commitSwipes, [output.committedSample, output.regeneratedSample]);
+  assert.equal(output.commitText, output.regeneratedSample);
+  assert.equal(output.commitIndex, 1);
 
-    // Selecting the first variant gives the player the original text back, at the same
-    // row, with both variants still there.
-    const selected = output.selected as { text?: string; swipeInfo?: Record<string, unknown> };
-    assert.equal(selected.text, output.committedSample);
-    assert.deepEqual(selected.swipeInfo, {
-      currentIndex: 0,
-      totalSwipes: 2,
-      label: "1/2",
-      hasPrevious: false,
-      hasNext: true,
-    });
-    assert.equal(output.restoredText, output.committedSample);
-    assert.equal(output.restoredIndex, 0);
-    assert.deepEqual(output.restoredSwipes, [output.committedSample, output.regeneratedSample]);
-    assert.equal(output.restoredMessages, 3);
-  },
-);
+  // Selecting the first variant gives the player the original text back, at the same
+  // row, with both variants still there.
+  const selected = output.selected as { text?: string; swipeInfo?: Record<string, unknown> };
+  assert.equal(selected.text, output.committedSample);
+  assert.deepEqual(selected.swipeInfo, {
+    currentIndex: 0,
+    totalSwipes: 2,
+    label: "1/2",
+    hasPrevious: false,
+    hasNext: true,
+  });
+  assert.equal(output.restoredText, output.committedSample);
+  assert.equal(output.restoredIndex, 0);
+  assert.deepEqual(output.restoredSwipes, [output.committedSample, output.regeneratedSample]);
+  assert.equal(output.restoredMessages, 3);
+});
 
-test(
-  "regenerate answers the player row a failed turn left unanswered, and refuses a live one",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("regenerate answers the player row a failed turn left unanswered, and refuses a live one", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   const service = serviceFor(fx, async () => { startCalls += 1; });
@@ -1191,64 +1216,66 @@ test(
     whileLive, failed, accepted, acceptedShape, driven: driven.status, retriedShape, ordinary, answeredAgain, startCalls,
   }));
 `);
-    // A turn that may still answer the line is not a target.
-    const whileLive = output.whileLive as { ok: boolean; error?: string };
-    assert.equal(whileLive.ok, false);
-    assert.match(whileLive.error ?? "", /chat_pipeline_service_unavailable/);
+  // A turn that may still answer the line is not a target.
+  const whileLive = output.whileLive as { ok: boolean; error?: string };
+  assert.equal(whileLive.ok, false);
+  assert.match(whileLive.error ?? "", /chat_pipeline_service_unavailable/);
 
-    // The state the acceptance must answer, really reached: her opening, the player line, no reply.
-    const failed = output.failed as { status: string; roles: string[]; replies: number };
-    assert.equal(failed.status, "failed");
-    assert.deepEqual(failed.roles, ["companion", "player"]);
-    assert.equal(failed.replies, 0);
+  // The state the acceptance must answer, really reached: her opening, the player line, no reply.
+  const failed = output.failed as { status: string; roles: string[]; replies: number };
+  assert.equal(failed.status, "failed");
+  assert.deepEqual(failed.roles, ["companion", "player"]);
+  assert.equal(failed.replies, 0);
 
-    // The acceptance names the player's own row and mints nothing: the transcript does not grow.
-    const accepted = output.accepted as { ok: boolean; value?: SubmitResultV1; error?: string };
-    assert.equal(accepted.ok, true, accepted.error);
-    assert.equal(accepted.value?.disposition, "accepted");
-    assert.equal(accepted.value?.message.role, "player");
-    const acceptedShape = output.acceptedShape as {
-      messages: number;
-      playerRows: number;
-      replies: number;
-      turnMessageId: string;
-      replyTarget: string;
-    };
-    assert.equal(acceptedShape.messages, 2);
-    assert.equal(acceptedShape.playerRows, 1);
-    assert.equal(acceptedShape.replies, 0);
-    assert.match(acceptedShape.turnMessageId, /^reply_turn_/);
-    assert.equal(acceptedShape.replyTarget.length > 0, true);
+  // The acceptance names the player's own row and mints nothing: the transcript does not grow.
+  const accepted = output.accepted as { ok: boolean; value?: SubmitResultV1; error?: string };
+  assert.equal(accepted.ok, true, accepted.error);
+  assert.equal(accepted.value?.disposition, "accepted");
+  assert.equal(accepted.value?.message.role, "player");
+  const acceptedShape = output.acceptedShape as {
+    messages: number;
+    playerRows: number;
+    replies: number;
+    turnMessageId: string;
+    replyTarget: string;
+  };
+  assert.equal(acceptedShape.messages, 2);
+  assert.equal(acceptedShape.playerRows, 1);
+  assert.equal(acceptedShape.replies, 0);
+  assert.match(acceptedShape.turnMessageId, /^reply_turn_/);
+  assert.equal(acceptedShape.replyTarget.length > 0, true);
 
-    // The reply lands behind the line it answered, and the transcript gains exactly one row.
-    assert.equal(output.driven, "completed");
-    const retriedShape = output.retriedShape as {
-      roles: string[];
-      playerRows: number;
-      replies: number;
-      replyTarget: string;
-    };
-    assert.deepEqual(retriedShape.roles, ["companion", "player", "companion"]);
-    assert.equal(retriedShape.playerRows, 1);
-    assert.equal(retriedShape.replies, 1);
-    assert.equal(retriedShape.replyTarget, acceptedShape.replyTarget);
+  // The reply lands behind the line it answered, and the transcript gains exactly one row.
+  assert.equal(output.driven, "completed");
+  const retriedShape = output.retriedShape as {
+    roles: string[];
+    playerRows: number;
+    replies: number;
+    replyTarget: string;
+  };
+  assert.deepEqual(retriedShape.roles, ["companion", "player", "companion"]);
+  assert.equal(retriedShape.playerRows, 1);
+  assert.equal(retriedShape.replies, 1);
+  assert.equal(retriedShape.replyTarget, acceptedShape.replyTarget);
 
-    // The ordinary target is unchanged: her tail reply is still a same-position variant.
-    const ordinary = output.ordinary as { ok: boolean; value?: SubmitResultV1; error?: string };
-    assert.equal(ordinary.ok, true, ordinary.error);
-    assert.equal(ordinary.value?.message.role, "companion");
-    // The line it answered is not a target any more.
-    const answeredAgain = output.answeredAgain as { ok: boolean; error?: string };
-    assert.equal(answeredAgain.ok, false);
-    assert.match(answeredAgain.error ?? "", /chat_pipeline_service_unavailable/);
-  },
-);
+  // The ordinary target is unchanged: her tail reply is still a same-position variant.
+  const ordinary = output.ordinary as { ok: boolean; value?: SubmitResultV1; error?: string };
+  assert.equal(ordinary.ok, true, ordinary.error);
+  assert.equal(ordinary.value?.message.role, "companion");
+  // The line it answered is not a target any more.
+  const answeredAgain = output.answeredAgain as { ok: boolean; error?: string };
+  assert.equal(answeredAgain.ok, false);
+  assert.match(answeredAgain.error ?? "", /chat_pipeline_service_unavailable/);
+});
 
-test(
-  "regenerate answers the player row a stopped turn left unanswered",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("regenerate answers the player row a stopped turn left unanswered", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   const service = serviceFor(fx, async () => { startCalls += 1; });
@@ -1285,22 +1312,24 @@ test(
     stoppedPlayerRows: stoppedLedger.messages.filter((m) => m.role === "player").length,
   }));
 `);
-    // A stopped turn is the same dead end by the same construction, and takes the same answer.
-    assert.equal(output.stoppedStatus, "cancelled");
-    assert.deepEqual(output.stoppedRoles, ["companion", "player"]);
-    const stopped = output.stopped as { ok: boolean; value?: SubmitResultV1; error?: string };
-    assert.equal(stopped.ok, true, stopped.error);
-    assert.equal(stopped.value?.message.role, "player");
-    assert.equal(output.stoppedTurnTarget, output.playerRowId);
-    assert.equal(output.stoppedPlayerRows, 1);
-  },
-);
+  // A stopped turn is the same dead end by the same construction, and takes the same answer.
+  assert.equal(output.stoppedStatus, "cancelled");
+  assert.deepEqual(output.stoppedRoles, ["companion", "player"]);
+  const stopped = output.stopped as { ok: boolean; value?: SubmitResultV1; error?: string };
+  assert.equal(stopped.ok, true, stopped.error);
+  assert.equal(stopped.value?.message.role, "player");
+  assert.equal(output.stoppedTurnTarget, output.playerRowId);
+  assert.equal(output.stoppedPlayerRows, 1);
+});
 
-test(
-  "a swipe selection moves the model's leaf to the variant the player chose, not just the store's row",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("a swipe selection moves the model's leaf to the variant the player chose, not just the store's row", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   const service = serviceFor(fx, async () => { startCalls += 1; });
@@ -1366,54 +1395,56 @@ test(
     reopenedProjected,
   }));
 `);
-    const committedSample = output.committedSample as string;
-    const regeneratedSample = output.regeneratedSample as string;
-    // The position really carried two variants, and the player was reading the second one: without that the rest
-    // of this test would be asserting agreement about a position that could not disagree.
-    assert.equal(output.accepted, "accepted");
-    assert.deepEqual(output.committed, { text: regeneratedSample, index: 1 });
+  const committedSample = output.committedSample as string;
+  const regeneratedSample = output.regeneratedSample as string;
+  // The position really carried two variants, and the player was reading the second one: without that the rest
+  // of this test would be asserting agreement about a position that could not disagree.
+  assert.equal(output.accepted, "accepted");
+  assert.deepEqual(output.committed, { text: regeneratedSample, index: 1 });
 
-    const away = output.away as { text: string; index: number; leaf: string | null; projected: string[] };
-    const back = output.back as { text: string; index: number; leaf: string | null; projected: string[] };
+  const away = output.away as { text: string; index: number; leaf: string | null; projected: string[] };
+  const back = output.back as { text: string; index: number; leaf: string | null; projected: string[] };
 
-    // THE DUAL-LAYER ASSERTION. The store's own row and the model's own leaf name the same variant, in both
-    // directions. Before the fix the first pair held and the second did not: the row said `committedSample`
-    // while the leaf stayed on the regenerated entry, which is exactly the split this test exists to catch. It
-    // can fail because `leaf` is read from the live session the mount keeps (`piActivePathTailReplyText`), not from
-    // the store - so making `selectMountedSwipeVariant` a store-only write again turns `away.leaf` into the
-    // regenerated text and this assertion red.
-    assert.equal(away.text, committedSample, "the row shows the variant the player chose");
-    assert.equal(away.index, 0, "the store's active index moved with it");
-    assert.equal(away.leaf, away.text, "the model's leaf points at the same variant as the store's row");
+  // THE DUAL-LAYER ASSERTION. The store's own row and the model's own leaf name the same variant, in both
+  // directions. Before the fix the first pair held and the second did not: the row said `committedSample`
+  // while the leaf stayed on the regenerated entry, which is exactly the split this test exists to catch. It
+  // can fail because `leaf` is read from the live session the mount keeps (`piActivePathTailReplyText`), not from
+  // the store - so making `selectMountedSwipeVariant` a store-only write again turns `away.leaf` into the
+  // regenerated text and this assertion red.
+  assert.equal(away.text, committedSample, "the row shows the variant the player chose");
+  assert.equal(away.index, 0, "the store's active index moved with it");
+  assert.equal(away.leaf, away.text, "the model's leaf points at the same variant as the store's row");
 
-    assert.equal(back.text, regeneratedSample, "the row shows the other variant on the way back");
-    assert.equal(back.index, 1, "the store's active index moved back too");
-    assert.equal(back.leaf, back.text, "the model's leaf moved back with it");
+  assert.equal(back.text, regeneratedSample, "the row shows the other variant on the way back");
+  assert.equal(back.index, 1, "the store's active index moved back too");
+  assert.equal(back.leaf, back.text, "the model's leaf moved back with it");
 
-    // The projection is the third reading of the same fact, and it is the one the next request would carry: the
-    // model reads the chosen variant exactly once and the other one not at all.
-    assert.equal(away.projected.filter((text) => text === committedSample).length, 1);
-    assert.equal(away.projected.filter((text) => text === regeneratedSample).length, 0);
-    assert.equal(back.projected.filter((text) => text === regeneratedSample).length, 1);
-    assert.equal(back.projected.filter((text) => text === committedSample).length, 0);
+  // The projection is the third reading of the same fact, and it is the one the next request would carry: the
+  // model reads the chosen variant exactly once and the other one not at all.
+  assert.equal(away.projected.filter((text) => text === committedSample).length, 1);
+  assert.equal(away.projected.filter((text) => text === regeneratedSample).length, 0);
+  assert.equal(back.projected.filter((text) => text === regeneratedSample).length, 1);
+  assert.equal(back.projected.filter((text) => text === committedSample).length, 0);
 
-    // ...and the move is durable, which a leaf pointer alone is not: a re-open lands on the branch the last
-    // selection chose rather than on whatever the file happened to end with. Without the append-only edit pinned
-    // to the chosen entry, a re-open would land on the entry the variant turn appended last and the model would
-    // silently go back to reading a variant the store does not show.
-    assert.equal(output.reopenLeaf, back.text, "a re-opened session lands on the variant the player chose");
-    assert.notEqual(output.reopenLeaf, committedSample, "...and not on the variant they swiped away from");
-    const reopenedProjected = output.reopenedProjected as string[];
-    assert.equal(reopenedProjected.filter((text) => text === regeneratedSample).length, 1);
-    assert.equal(reopenedProjected.filter((text) => text === committedSample).length, 0);
-  },
-);
+  // ...and the move is durable, which a leaf pointer alone is not: a re-open lands on the branch the last
+  // selection chose rather than on whatever the file happened to end with. Without the append-only edit pinned
+  // to the chosen entry, a re-open would land on the entry the variant turn appended last and the model would
+  // silently go back to reading a variant the store does not show.
+  assert.equal(output.reopenLeaf, back.text, "a re-opened session lands on the variant the player chose");
+  assert.notEqual(output.reopenLeaf, committedSample, "...and not on the variant they swiped away from");
+  const reopenedProjected = output.reopenedProjected as string[];
+  assert.equal(reopenedProjected.filter((text) => text === regeneratedSample).length, 1);
+  assert.equal(reopenedProjected.filter((text) => text === committedSample).length, 0);
+});
 
-test(
-  "removing a variant moves the store's position and the model's leaf together only when it is the one shown",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("removing a variant moves the store's position and the model's leaf together only when it is the one shown", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const bindings = await import(bindingsUrl);
   const { SessionManager } = await import(piUrl);
   /**
@@ -1494,64 +1525,66 @@ test(
     beforeNonActive, afterNonActive, beforeActive, afterActive,
   }));
 `);
-    const committedSample = output.committedSample as string;
-    const regeneratedSample = output.regeneratedSample as string;
-    type Reading = {
-      row: { text: string; index: number; swipes: string[] };
-      leaf: string | null;
-      projected?: string[];
-      reopen?: string | null;
-    };
-    const beforeNonActive = output.beforeNonActive as Reading;
-    const afterNonActive = output.afterNonActive as Reading;
-    const beforeActive = output.beforeActive as Reading;
-    const afterActive = output.afterActive as Reading;
+  const committedSample = output.committedSample as string;
+  const regeneratedSample = output.regeneratedSample as string;
+  type Reading = {
+    row: { text: string; index: number; swipes: string[] };
+    leaf: string | null;
+    projected?: string[];
+    reopen?: string | null;
+  };
+  const beforeNonActive = output.beforeNonActive as Reading;
+  const afterNonActive = output.afterNonActive as Reading;
+  const beforeActive = output.beforeActive as Reading;
+  const afterActive = output.afterActive as Reading;
 
-    // The premise: both positions really carried two variants and the row was showing the regenerated one.
-    // Without that the rest of this test would be asserting agreement about a position that could not disagree.
-    assert.deepEqual(beforeNonActive.row, {
-      text: regeneratedSample,
-      index: 1,
-      swipes: [committedSample, regeneratedSample],
-    });
-    assert.deepEqual(beforeActive.row, beforeNonActive.row);
-    assert.equal(beforeNonActive.leaf, regeneratedSample);
+  // The premise: both positions really carried two variants and the row was showing the regenerated one.
+  // Without that the rest of this test would be asserting agreement about a position that could not disagree.
+  assert.deepEqual(beforeNonActive.row, {
+    text: regeneratedSample,
+    index: 1,
+    swipes: [committedSample, regeneratedSample],
+  });
+  assert.deepEqual(beforeActive.row, beforeNonActive.row);
+  assert.equal(beforeNonActive.leaf, regeneratedSample);
 
-    // A. THE NON-ACTIVE HALF. The discarded variant leaves the set and the row keeps reading exactly the
-    // words it read before, which is what makes the leaf's staying put correct rather than an omission.
-    assert.deepEqual(afterNonActive.row.swipes, [regeneratedSample]);
-    assert.equal(afterNonActive.row.text, regeneratedSample, "the shown attempt is untouched");
-    assert.equal(afterNonActive.row.index, 0, "its position number followed the set it sits in");
-    assert.equal(afterNonActive.leaf, regeneratedSample, "the model still reads the variant the player reads");
-    assert.equal(afterNonActive.reopen, regeneratedSample, "and a re-open lands there too");
-    assert.equal(afterNonActive.projected!.filter((text) => text === regeneratedSample).length, 1);
-    assert.equal(afterNonActive.projected!.filter((text) => text === committedSample).length, 0);
+  // A. THE NON-ACTIVE HALF. The discarded variant leaves the set and the row keeps reading exactly the
+  // words it read before, which is what makes the leaf's staying put correct rather than an omission.
+  assert.deepEqual(afterNonActive.row.swipes, [regeneratedSample]);
+  assert.equal(afterNonActive.row.text, regeneratedSample, "the shown attempt is untouched");
+  assert.equal(afterNonActive.row.index, 0, "its position number followed the set it sits in");
+  assert.equal(afterNonActive.leaf, regeneratedSample, "the model still reads the variant the player reads");
+  assert.equal(afterNonActive.reopen, regeneratedSample, "and a re-open lands there too");
+  assert.equal(afterNonActive.projected!.filter((text) => text === regeneratedSample).length, 1);
+  assert.equal(afterNonActive.projected!.filter((text) => text === committedSample).length, 0);
 
-    // The last variant is refused by name, and the refusal left both authorities where they were: a reply
-    // with no words is not a state the transcript has, and removing the reply itself is the delete.
-    const lastVariant = output.lastVariant as { ok: boolean; error?: string };
-    assert.equal(lastVariant.ok, false);
-    assert.match(String(lastVariant.error), /chat_swipe_last_variant/);
+  // The last variant is refused by name, and the refusal left both authorities where they were: a reply
+  // with no words is not a state the transcript has, and removing the reply itself is the delete.
+  const lastVariant = output.lastVariant as { ok: boolean; error?: string };
+  assert.equal(lastVariant.ok, false);
+  assert.match(String(lastVariant.error), /chat_swipe_last_variant/);
 
-    // B. THE ACTIVE HALF. The store's position and the model's leaf both move to the survivor - the pair
-    // that a store-only or leaf-only write cannot produce.
-    assert.equal(beforeActive.row.text, regeneratedSample);
-    assert.deepEqual(afterActive.row.swipes, [committedSample]);
-    assert.equal(afterActive.row.text, committedSample, "the row landed on the neighbour that took its place");
-    assert.equal(afterActive.row.index, 0);
-    assert.equal(afterActive.leaf, committedSample, "the model's leaf followed the row, not the variant just removed");
-    assert.notEqual(afterActive.leaf, regeneratedSample);
-    assert.equal(afterActive.reopen, committedSample, "and a re-open lands on the surviving variant");
-    assert.equal(afterActive.projected!.filter((text) => text === committedSample).length, 1);
-    assert.equal(afterActive.projected!.filter((text) => text === regeneratedSample).length, 0);
-  },
-);
+  // B. THE ACTIVE HALF. The store's position and the model's leaf both move to the survivor - the pair
+  // that a store-only or leaf-only write cannot produce.
+  assert.equal(beforeActive.row.text, regeneratedSample);
+  assert.deepEqual(afterActive.row.swipes, [committedSample]);
+  assert.equal(afterActive.row.text, committedSample, "the row landed on the neighbour that took its place");
+  assert.equal(afterActive.row.index, 0);
+  assert.equal(afterActive.leaf, committedSample, "the model's leaf followed the row, not the variant just removed");
+  assert.notEqual(afterActive.leaf, regeneratedSample);
+  assert.equal(afterActive.reopen, committedSample, "and a re-open lands on the surviving variant");
+  assert.equal(afterActive.projected!.filter((text) => text === committedSample).length, 1);
+  assert.equal(afterActive.projected!.filter((text) => text === regeneratedSample).length, 0);
+});
 
-test(
-  "the bounded visible tail reaches a keyword while the bound book's declared depth includes it, and stops one turn past it",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("the bounded visible tail reaches a keyword while the bound book's declared depth includes it, and stops one turn past it", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   const service = serviceFor(fx, async () => { startCalls += 1; });
@@ -1601,39 +1634,38 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ plans, scannedMessageCounts, declaredDepth, plantedKey, plantedSourceId, lastReachableTurn, startCalls }));
 `);
-    const plans = output.plans as string[][];
-    const declaredDepth = output.declaredDepth as number;
-    const lastReachableTurn = output.lastReachableTurn as number;
-    const plantedSourceId = output.plantedSourceId as string;
-    assert.equal(output.startCalls, lastReachableTurn + 1);
-    assert.equal(plans.length, lastReachableTurn + 1);
-    // While the planted turn is inside the bound book's declared window the entry
-    // is retrieved - and from turn 2 on the CURRENT line no longer carries the
-    // word, so the tail is what reaches it.
-    for (let turn = 1; turn <= lastReachableTurn; turn += 1) {
-      const plan = plans[turn - 1] ?? [];
-      assert.ok(
-        plan.includes(plantedSourceId),
-        `turn ${turn} is inside declaredDepth=${declaredDepth} and must carry ${plantedSourceId}, got ${JSON.stringify(plan)}`,
-      );
-    }
-    // One turn past the declared window the same word must NOT reach its entry:
-    // the window is bounded by the declared depth, never the whole transcript.
-    const beyond = plans[lastReachableTurn] ?? [];
-    assert.equal(
-      beyond.includes(plantedSourceId),
-      false,
-      `turn ${lastReachableTurn + 1} is past declaredDepth=${declaredDepth} and must not carry ${plantedSourceId}, got ${JSON.stringify(beyond)}`,
-    );
-    // The exclusion is real: the boundary turn scans more messages than the
-    // declared window holds, so something HAD to fall out of it.
-    const scannedAtBoundary = (output.scannedMessageCounts as number[])[lastReachableTurn] ?? 0;
+  const plans = output.plans as string[][];
+  const declaredDepth = output.declaredDepth as number;
+  const lastReachableTurn = output.lastReachableTurn as number;
+  const plantedSourceId = output.plantedSourceId as string;
+  assert.equal(output.startCalls, lastReachableTurn + 1);
+  assert.equal(plans.length, lastReachableTurn + 1);
+  // While the planted turn is inside the bound book's declared window the entry
+  // is retrieved - and from turn 2 on the CURRENT line no longer carries the
+  // word, so the tail is what reaches it.
+  for (let turn = 1; turn <= lastReachableTurn; turn += 1) {
+    const plan = plans[turn - 1] ?? [];
     assert.ok(
-      scannedAtBoundary > declaredDepth,
-      `the boundary turn scans ${scannedAtBoundary} messages against declaredDepth=${declaredDepth}`,
+      plan.includes(plantedSourceId),
+      `turn ${turn} is inside declaredDepth=${declaredDepth} and must carry ${plantedSourceId}, got ${JSON.stringify(plan)}`,
     );
-  },
-);
+  }
+  // One turn past the declared window the same word must NOT reach its entry:
+  // the window is bounded by the declared depth, never the whole transcript.
+  const beyond = plans[lastReachableTurn] ?? [];
+  assert.equal(
+    beyond.includes(plantedSourceId),
+    false,
+    `turn ${lastReachableTurn + 1} is past declaredDepth=${declaredDepth} and must not carry ${plantedSourceId}, got ${JSON.stringify(beyond)}`,
+  );
+  // The exclusion is real: the boundary turn scans more messages than the
+  // declared window holds, so something HAD to fall out of it.
+  const scannedAtBoundary = (output.scannedMessageCounts as number[])[lastReachableTurn] ?? 0;
+  assert.ok(
+    scannedAtBoundary > declaredDepth,
+    `the boundary turn scans ${scannedAtBoundary} messages against declaredDepth=${declaredDepth}`,
+  );
+});
 
 /**
  * One corpus, two paths that ask the same question.
@@ -1652,11 +1684,14 @@ test(
  * turn 1's own line, a turn-2 line that carries none of that entry's keys. So turn 2 can only reach
  * the entry through its tail, and the regenerate has to reach it through the same one.
  */
-test(
-  "a regenerate selects authored context from the corpus its anchor turn scanned",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("a regenerate selects authored context from the corpus its anchor turn scanned", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   let startCalls = 0;
   const service = serviceFor(fx, async () => { startCalls += 1; });
@@ -1698,27 +1733,26 @@ test(
   await fx.authority.close();
   process.stdout.write(JSON.stringify({ anchoredPlan, regeneratePlan, plantedSourceId, regenerated, tailRole: tail.role }));
 `);
-    const anchoredPlan = output.anchoredPlan as string[];
-    const regeneratePlan = output.regeneratePlan as string[];
-    const plantedSourceId = output.plantedSourceId as string;
-    // The premise, and the whole reason the tail matters: turn 2's own line names none of the
-    // entry's keys, so the entry is in its plan because the tail reached it.
-    assert.ok(
-      anchoredPlan.includes(plantedSourceId),
-      `the anchor turn selects ${plantedSourceId} through its tail, got ${JSON.stringify(anchoredPlan)}`,
-    );
-    assert.equal(output.tailRole, "companion");
-    const regenerated = output.regenerated as { ok: boolean; error?: string };
-    assert.equal(regenerated.ok, true, regenerated.error);
-    // The two paths must agree. A regenerate that selects from the current transcript instead
-    // reports [] here - or, once the depth window slides past the plant, another set entirely.
-    assert.deepEqual(
-      regeneratePlan,
-      anchoredPlan,
-      `the regenerate must select the same entries as the turn it regenerates; anchor=${JSON.stringify(anchoredPlan)} regenerate=${JSON.stringify(regeneratePlan)}`,
-    );
-  },
-);
+  const anchoredPlan = output.anchoredPlan as string[];
+  const regeneratePlan = output.regeneratePlan as string[];
+  const plantedSourceId = output.plantedSourceId as string;
+  // The premise, and the whole reason the tail matters: turn 2's own line names none of the
+  // entry's keys, so the entry is in its plan because the tail reached it.
+  assert.ok(
+    anchoredPlan.includes(plantedSourceId),
+    `the anchor turn selects ${plantedSourceId} through its tail, got ${JSON.stringify(anchoredPlan)}`,
+  );
+  assert.equal(output.tailRole, "companion");
+  const regenerated = output.regenerated as { ok: boolean; error?: string };
+  assert.equal(regenerated.ok, true, regenerated.error);
+  // The two paths must agree. A regenerate that selects from the current transcript instead
+  // reports [] here - or, once the depth window slides past the plant, another set entirely.
+  assert.deepEqual(
+    regeneratePlan,
+    anchoredPlan,
+    `the regenerate must select the same entries as the turn it regenerates; anchor=${JSON.stringify(anchoredPlan)} regenerate=${JSON.stringify(regeneratePlan)}`,
+  );
+});
 
 /**
  * The rewind's real-root proof, and the one that decides the Pi-side mechanism.
@@ -1740,11 +1774,14 @@ test(
  * replacement: {content: <the kept entry's own content>}}`, written after the leaf was moved to it, so
  * it is the entry a re-open lands on.
  */
-test(
-  "a rewind keeps the message the player named, drops the rows after it, and the session a mount re-reads ends there",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("a rewind keeps the message the player named, drops the rows after it, and the session a mount re-reads ends there", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const { readdir, readFile, stat } = await import("node:fs/promises");
   const { join: joinPath } = await import("node:path");
   const { buildSessionProjection } = await import(piUrl);
@@ -1837,102 +1874,101 @@ test(
     startCalls,
   }));
 `);
-    assert.equal(output.startCalls, 3);
-    assert.equal(output.openingKind, "opening");
+  assert.equal(output.startCalls, 3);
+  assert.equal(output.openingKind, "opening");
 
-    // The rewind's own answer, in both directions: the row that now ends the transcript, projected from
-    // the read-back, is the row the player named - never the row after it.
-    const playerCut = output.rewoundPlayer as {
-      ok: boolean;
-      value?: { apiVersion: number; lastMessage: { text: string; order: number } };
-    };
-    assert.equal(playerCut.ok, true, JSON.stringify(output.rewoundPlayer));
-    assert.equal(playerCut.value?.apiVersion, 1);
-    assert.equal(playerCut.value?.lastMessage.text, "A second line the player takes back.");
-    assert.equal(playerCut.value?.lastMessage.order, 3);
-    const replyCut = output.rewoundReply as typeof playerCut;
-    assert.equal(replyCut.ok, true, JSON.stringify(output.rewoundReply));
-    assert.equal(replyCut.value?.apiVersion, 1);
-    assert.equal(replyCut.value?.lastMessage.text, "First synthetic reply.");
-    assert.equal(replyCut.value?.lastMessage.order, 2);
+  // The rewind's own answer, in both directions: the row that now ends the transcript, projected from
+  // the read-back, is the row the player named - never the row after it.
+  const playerCut = output.rewoundPlayer as {
+    ok: boolean;
+    value?: { apiVersion: number; lastMessage: { text: string; order: number } };
+  };
+  assert.equal(playerCut.ok, true, JSON.stringify(output.rewoundPlayer));
+  assert.equal(playerCut.value?.apiVersion, 1);
+  assert.equal(playerCut.value?.lastMessage.text, "A second line the player takes back.");
+  assert.equal(playerCut.value?.lastMessage.order, 3);
+  const replyCut = output.rewoundReply as typeof playerCut;
+  assert.equal(replyCut.ok, true, JSON.stringify(output.rewoundReply));
+  assert.equal(replyCut.value?.apiVersion, 1);
+  assert.equal(replyCut.value?.lastMessage.text, "First synthetic reply.");
+  assert.equal(replyCut.value?.lastMessage.order, 2);
 
-    // The durable transcript the player reads. After the player-row cut: the kept utterance, with her
-    // second reply - and the turn it was the committed bubble of - gone. After the reply-row cut: the
-    // kept reply and the player line before it.
-    assert.deepEqual(output.afterPlayerKinds, ["opening", "player", "response", "player"]);
-    assert.deepEqual(output.afterPlayerTexts, [
-      output.opening,
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A second line the player takes back.",
-    ]);
-    assert.deepEqual(output.afterReplyKinds, ["opening", "player", "response"]);
-    assert.deepEqual(output.afterReplyTexts, [output.opening, "Synthetic player request", "First synthetic reply."]);
-    assert.deepEqual(output.settledTexts, [
-      output.opening,
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A third line after the cut.",
-      "Third synthetic reply.",
-    ]);
-    // The dropped turn is gone from the ledger too, and the kept one is the thread's current turn.
-    assert.equal(output.settledLedgerStatus, "completed");
+  // The durable transcript the player reads. After the player-row cut: the kept utterance, with her
+  // second reply - and the turn it was the committed bubble of - gone. After the reply-row cut: the
+  // kept reply and the player line before it.
+  assert.deepEqual(output.afterPlayerKinds, ["opening", "player", "response", "player"]);
+  assert.deepEqual(output.afterPlayerTexts, [
+    output.opening,
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A second line the player takes back.",
+  ]);
+  assert.deepEqual(output.afterReplyKinds, ["opening", "player", "response"]);
+  assert.deepEqual(output.afterReplyTexts, [output.opening, "Synthetic player request", "First synthetic reply."]);
+  assert.deepEqual(output.settledTexts, [
+    output.opening,
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A third line after the cut.",
+    "Third synthetic reply.",
+  ]);
+  // The dropped turn is gone from the ledger too, and the kept one is the thread's current turn.
+  assert.equal(output.settledLedgerStatus, "completed");
 
-    // The model's context, read from the session JSONL the next mount would read: the greeting the
-    // mount anchored heads it (Order 0, no transcript row and no turn of its own), and each cut leaves
-    // the path ending exactly at the row the player named.
-    assert.deepEqual(output.modelBefore, [
-      output.opening,
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A second line the player takes back.",
-      "Second synthetic reply.",
-    ]);
-    assert.deepEqual(output.modelAfterPlayer, [
-      output.opening,
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A second line the player takes back.",
-    ]);
-    assert.deepEqual(output.modelAfterReply, [output.opening, "Synthetic player request", "First synthetic reply."]);
-    assert.equal(
-      JSON.stringify(output.modelAfterReply).includes("Second synthetic reply."),
-      false,
-      "the dropped turn must not be in the context the next mount derives from the session file",
-    );
+  // The model's context, read from the session JSONL the next mount would read: the greeting the
+  // mount anchored heads it (Order 0, no transcript row and no turn of its own), and each cut leaves
+  // the path ending exactly at the row the player named.
+  assert.deepEqual(output.modelBefore, [
+    output.opening,
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A second line the player takes back.",
+    "Second synthetic reply.",
+  ]);
+  assert.deepEqual(output.modelAfterPlayer, [
+    output.opening,
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A second line the player takes back.",
+  ]);
+  assert.deepEqual(output.modelAfterReply, [output.opening, "Synthetic player request", "First synthetic reply."]);
+  assert.equal(
+    JSON.stringify(output.modelAfterReply).includes("Second synthetic reply."),
+    false,
+    "the dropped turn must not be in the context the next mount derives from the session file",
+  );
 
-    // The durable marker, quoted as the file writes it: the vendor's own append-only context edit whose
-    // target IS the kept entry and whose parent is that same entry - the leaf was moved there first -
-    // carrying the kept entry's own content. Being the file's last entry is what survives a re-open.
-    const markerTargets = (marker: unknown, keptEntry: unknown, content: string) => {
-      const fact = marker as { type: string; parentId: string; targetId: string; replacement: { content: unknown } };
-      assert.equal(fact.type, "context_edit", JSON.stringify(marker));
-      assert.equal(fact.targetId, (keptEntry as { id: string }).id);
-      assert.equal(fact.parentId, (keptEntry as { id: string }).id);
-      assert.deepEqual(fact.replacement.content, [{ type: "text", text: content }]);
-    };
-    markerTargets(output.markerAfterPlayer, output.keptEntryAfterPlayer, "A second line the player takes back.");
-    markerTargets(output.markerAfterReply, output.keptEntryAfterReply, "First synthetic reply.");
+  // The durable marker, quoted as the file writes it: the vendor's own append-only context edit whose
+  // target IS the kept entry and whose parent is that same entry - the leaf was moved there first -
+  // carrying the kept entry's own content. Being the file's last entry is what survives a re-open.
+  const markerTargets = (marker: unknown, keptEntry: unknown, content: string) => {
+    const fact = marker as { type: string; parentId: string; targetId: string; replacement: { content: unknown } };
+    assert.equal(fact.type, "context_edit", JSON.stringify(marker));
+    assert.equal(fact.targetId, (keptEntry as { id: string }).id);
+    assert.equal(fact.parentId, (keptEntry as { id: string }).id);
+    assert.deepEqual(fact.replacement.content, [{ type: "text", text: content }]);
+  };
+  markerTargets(output.markerAfterPlayer, output.keptEntryAfterPlayer, "A second line the player takes back.");
+  markerTargets(output.markerAfterReply, output.keptEntryAfterReply, "First synthetic reply.");
 
-    // The following turn, from the conversation the cut left: its context is exactly the kept prefix
-    // plus its own prompt and answer, so nothing the cut removed comes back.
-    assert.deepEqual(output.modelAfterNextTurn, [
-      output.opening,
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A third line after the cut.",
-      "Third synthetic reply.",
-    ]);
+  // The following turn, from the conversation the cut left: its context is exactly the kept prefix
+  // plus its own prompt and answer, so nothing the cut removed comes back.
+  assert.deepEqual(output.modelAfterNextTurn, [
+    output.opening,
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A third line after the cut.",
+    "Third synthetic reply.",
+  ]);
 
-    // Every refusal is named, and not one of them touched either authority.
-    const named = (entry: unknown) => (entry as { error?: string }).error ?? "";
-    assert.match(named(output.refusedUnknown), /chat_message_not_found/, JSON.stringify(output.refusedUnknown));
-    assert.match(named(output.refusedOrder), /chat_message_revision_conflict/);
-    assert.match(named(output.refusedOpening), /chat_rewind_opening_retained/);
-    assert.match(named(output.refusedGeneration), /chat_pipeline_service_selection_conflict/);
-    assert.deepEqual(output.modelAfterRefusals, output.modelAfterNextTurn);
-  },
-);
+  // Every refusal is named, and not one of them touched either authority.
+  const named = (entry: unknown) => (entry as { error?: string }).error ?? "";
+  assert.match(named(output.refusedUnknown), /chat_message_not_found/, JSON.stringify(output.refusedUnknown));
+  assert.match(named(output.refusedOrder), /chat_message_revision_conflict/);
+  assert.match(named(output.refusedOpening), /chat_rewind_opening_retained/);
+  assert.match(named(output.refusedGeneration), /chat_pipeline_service_selection_conflict/);
+  assert.deepEqual(output.modelAfterRefusals, output.modelAfterNextTurn);
+});
 
 /**
  * The edit's real-root proof, and the one that decides whether an edit is a real edit.
@@ -1962,11 +1998,14 @@ test(
  * intermediate tool-use commentary a real agent loop leaves on the path, which the transcript has no
  * row for. Both rows around it land on their own entries, and the commentary keeps its words.
  */
-test(
-  "an edit reaches the durable transcript and the session a mount re-reads, and every refusal keeps its name",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("an edit reaches the durable transcript and the session a mount re-reads, and every refusal keeps its name", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const { readdir, readFile, stat } = await import("node:fs/promises");
   const { join: joinPath } = await import("node:path");
   const { buildSessionProjection } = await import(piUrl);
@@ -2082,214 +2121,213 @@ test(
     startCalls,
   }));
 `);
-    assert.equal(output.startCalls, 4);
+  assert.equal(output.startCalls, 4);
 
-    // The edit's own answer: the row the durable read-back holds, with the words that were saved.
-    const edited = output.edited as {
-      ok: boolean;
-      value?: { apiVersion: number; message: { text: string; order: number; role: string } };
-    };
-    assert.equal(edited.ok, true, JSON.stringify(output.edited));
-    assert.equal(edited.value?.apiVersion, 1);
-    assert.equal(edited.value?.message.text, "Synthetic player request, corrected.");
-    assert.equal(edited.value?.message.order, 1);
-    assert.equal(edited.value?.message.role, "player");
-    // The projected row names the message through the lease's own handle, never a durable id.
-    assertNoRawIdentityLeaks(JSON.stringify(output.edited), [(output as { editedMessageId?: string }).editedMessageId]);
+  // The edit's own answer: the row the durable read-back holds, with the words that were saved.
+  const edited = output.edited as {
+    ok: boolean;
+    value?: { apiVersion: number; message: { text: string; order: number; role: string } };
+  };
+  assert.equal(edited.ok, true, JSON.stringify(output.edited));
+  assert.equal(edited.value?.apiVersion, 1);
+  assert.equal(edited.value?.message.text, "Synthetic player request, corrected.");
+  assert.equal(edited.value?.message.order, 1);
+  assert.equal(edited.value?.message.role, "player");
+  // The projected row names the message through the lease's own handle, never a durable id.
+  assertNoRawIdentityLeaks(JSON.stringify(output.edited), [(output as { editedMessageId?: string }).editedMessageId]);
 
-    // The durable transcript: the same conversation, one row's words rewritten. The greeting is
-    // whatever the mounted companion's own greeting set holds, so it is compared to itself rather
-    // than to a literal - what matters is that the edit left it and every other row alone.
-    assert.deepEqual((output.beforeTexts as string[]).slice(1), [
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-    ]);
-    assert.deepEqual((output.afterTexts as string[]).slice(1), [
-      "Synthetic player request, corrected.",
-      "First synthetic reply.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-    ]);
-    assert.equal((output.afterTexts as string[])[0], (output.beforeTexts as string[])[0]);
-    // The edit's OTHER durable consequence, and the one the surface owes the player: the two replies that
-    // follow the corrected line were written while it said something else, so those two replies now say
-    // they answered the earlier wording - and the greeting, the corrected row itself and the player's own
-    // second line say nothing. That second line is the next thing the player ASKED, so it answers the words
-    // on screen; a mark under a question would read as a warning about the player's own words.
-    assert.deepEqual(output.afterMarks, [null, null, true, null, true]);
-    // Her reply is the other message the player may correct, and the answer is the row the read-back
-    // holds, projected as the companion's own.
-    const editedReply = output.editedReply as {
-      ok: boolean;
-      value?: { apiVersion: number; message: { text: string; order: number; role: string } };
-    };
-    assert.equal(editedReply.ok, true, JSON.stringify(output.editedReply));
-    assert.equal(editedReply.value?.message.text, "First synthetic reply, corrected.");
-    assert.equal(editedReply.value?.message.order, 2);
-    assert.equal(editedReply.value?.message.role, "companion");
-    // Both places her words stand carry the correction: the row the surface renders, and the variant
-    // its own swipe list holds - which is what a later swipe away and back selects.
-    assert.deepEqual((output.replyTexts as string[]).slice(1), [
-      "Synthetic player request, corrected.",
-      "First synthetic reply, corrected.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-    ]);
-    // A player row carries no variant list at all (`null` once the child's JSON has crossed the pipe),
-    // and her reply stands on the one variant the edit rewrote.
-    assert.equal((output.replySwipes as (string[] | null)[])[1], null);
-    assert.deepEqual((output.replySwipes as (string[] | null)[])[2], ["First synthetic reply, corrected."]);
+  // The durable transcript: the same conversation, one row's words rewritten. The greeting is
+  // whatever the mounted companion's own greeting set holds, so it is compared to itself rather
+  // than to a literal - what matters is that the edit left it and every other row alone.
+  assert.deepEqual((output.beforeTexts as string[]).slice(1), [
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+  ]);
+  assert.deepEqual((output.afterTexts as string[]).slice(1), [
+    "Synthetic player request, corrected.",
+    "First synthetic reply.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+  ]);
+  assert.equal((output.afterTexts as string[])[0], (output.beforeTexts as string[])[0]);
+  // The edit's OTHER durable consequence, and the one the surface owes the player: the two replies that
+  // follow the corrected line were written while it said something else, so those two replies now say
+  // they answered the earlier wording - and the greeting, the corrected row itself and the player's own
+  // second line say nothing. That second line is the next thing the player ASKED, so it answers the words
+  // on screen; a mark under a question would read as a warning about the player's own words.
+  assert.deepEqual(output.afterMarks, [null, null, true, null, true]);
+  // Her reply is the other message the player may correct, and the answer is the row the read-back
+  // holds, projected as the companion's own.
+  const editedReply = output.editedReply as {
+    ok: boolean;
+    value?: { apiVersion: number; message: { text: string; order: number; role: string } };
+  };
+  assert.equal(editedReply.ok, true, JSON.stringify(output.editedReply));
+  assert.equal(editedReply.value?.message.text, "First synthetic reply, corrected.");
+  assert.equal(editedReply.value?.message.order, 2);
+  assert.equal(editedReply.value?.message.role, "companion");
+  // Both places her words stand carry the correction: the row the surface renders, and the variant
+  // its own swipe list holds - which is what a later swipe away and back selects.
+  assert.deepEqual((output.replyTexts as string[]).slice(1), [
+    "Synthetic player request, corrected.",
+    "First synthetic reply, corrected.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+  ]);
+  // A player row carries no variant list at all (`null` once the child's JSON has crossed the pipe),
+  // and her reply stands on the one variant the edit rewrote.
+  assert.equal((output.replySwipes as (string[] | null)[])[1], null);
+  assert.deepEqual((output.replySwipes as (string[] | null)[])[2], ["First synthetic reply, corrected."]);
 
-    // The greeting the Chat opened on is the same operation on row zero: the answer holds the new words
-    // at order zero, the durable read-back carries them, and the variant its row stands on moved with
-    // them - the words a later swipe away and back would select. Every other row is exactly where the
-    // two edits above left it, and no row moved to make room.
-    const editedOpening = output.editedOpening as {
-      ok: boolean;
-      value?: { apiVersion: number; message: { text: string; order: number; role: string } };
-    };
-    assert.equal(editedOpening.ok, true, JSON.stringify(output.editedOpening));
-    assert.equal(editedOpening.value?.apiVersion, 1);
-    assert.equal(editedOpening.value?.message.text, output.openingEditedText);
-    assert.equal(editedOpening.value?.message.order, 0);
-    assert.equal(editedOpening.value?.message.role, "companion");
-    assert.equal((output.openingTexts as string[])[0], output.openingEditedText);
-    assert.deepEqual((output.openingSwipes as (string[] | null)[])[0], [output.openingEditedText]);
-    assert.deepEqual((output.openingTexts as string[]).slice(1), (output.replyTexts as string[]).slice(1));
-    assert.deepEqual((output.openingSwipes as unknown[]).slice(1), (output.replySwipes as unknown[]).slice(1));
+  // The greeting the Chat opened on is the same operation on row zero: the answer holds the new words
+  // at order zero, the durable read-back carries them, and the variant its row stands on moved with
+  // them - the words a later swipe away and back would select. Every other row is exactly where the
+  // two edits above left it, and no row moved to make room.
+  const editedOpening = output.editedOpening as {
+    ok: boolean;
+    value?: { apiVersion: number; message: { text: string; order: number; role: string } };
+  };
+  assert.equal(editedOpening.ok, true, JSON.stringify(output.editedOpening));
+  assert.equal(editedOpening.value?.apiVersion, 1);
+  assert.equal(editedOpening.value?.message.text, output.openingEditedText);
+  assert.equal(editedOpening.value?.message.order, 0);
+  assert.equal(editedOpening.value?.message.role, "companion");
+  assert.equal((output.openingTexts as string[])[0], output.openingEditedText);
+  assert.deepEqual((output.openingSwipes as (string[] | null)[])[0], [output.openingEditedText]);
+  assert.deepEqual((output.openingTexts as string[]).slice(1), (output.replyTexts as string[]).slice(1));
+  assert.deepEqual((output.openingSwipes as unknown[]).slice(1), (output.replySwipes as unknown[]).slice(1));
 
-    // A turn that is not terminal refuses the whole edit without touching a row: the transcript read
-    // while that turn was armed carries the five rows the edits left, plus that turn's own player row -
-    // and the greeting's corrected variant is still the one row zero stands on.
-    assert.deepEqual((output.heldTexts as string[]).slice(0, 5), output.openingTexts);
-    assert.equal((output.heldTexts as string[]).length, 6);
-    assert.deepEqual((output.heldSwipes as unknown[]).slice(0, 5), output.openingSwipes);
-    assert.deepEqual(output.settledTexts, [
-      ...(output.openingTexts as string[]),
-      "A third line she answers.",
-      "Third synthetic reply.",
-    ]);
-    assert.deepEqual((output.settledSwipes as unknown[]).slice(0, 5), output.openingSwipes);
-    assert.equal(output.settledLedgerStatus, "completed");
+  // A turn that is not terminal refuses the whole edit without touching a row: the transcript read
+  // while that turn was armed carries the five rows the edits left, plus that turn's own player row -
+  // and the greeting's corrected variant is still the one row zero stands on.
+  assert.deepEqual((output.heldTexts as string[]).slice(0, 5), output.openingTexts);
+  assert.equal((output.heldTexts as string[]).length, 6);
+  assert.deepEqual((output.heldSwipes as unknown[]).slice(0, 5), output.openingSwipes);
+  assert.deepEqual(output.settledTexts, [
+    ...(output.openingTexts as string[]),
+    "A third line she answers.",
+    "Third synthetic reply.",
+  ]);
+  assert.deepEqual((output.settledSwipes as unknown[]).slice(0, 5), output.openingSwipes);
+  assert.equal(output.settledLedgerStatus, "completed");
 
-    // The model's context, read from the session JSONL the next mount would read: the greeting the
-    // mount anchored heads it, and then the new words for the player's line and for her reply, never
-    // the old ones.
-    assert.deepEqual(output.modelBefore, [
-      output.opening,
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-    ]);
-    assert.deepEqual(output.modelAfter, [
-      output.opening,
-      "Synthetic player request, corrected.",
-      "First synthetic reply.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-    ]);
-    // Her reply is prompted as the assistant entry it is, so the edit replaces THAT entry's words and
-    // leaves every other entry on the active path where it was.
-    assert.deepEqual(output.modelAfterReply, [
-      output.opening,
-      "Synthetic player request, corrected.",
-      "First synthetic reply, corrected.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-    ]);
-    // The edit of the opening reached the session's own first assistant entry - the anchor the mount
-    // wrote - and left every entry after it on the active path where it was.
-    assert.deepEqual(output.modelAfterOpening, [
-      output.openingEditedText,
-      "Synthetic player request, corrected.",
-      "First synthetic reply, corrected.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-    ]);
+  // The model's context, read from the session JSONL the next mount would read: the greeting the
+  // mount anchored heads it, and then the new words for the player's line and for her reply, never
+  // the old ones.
+  assert.deepEqual(output.modelBefore, [
+    output.opening,
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+  ]);
+  assert.deepEqual(output.modelAfter, [
+    output.opening,
+    "Synthetic player request, corrected.",
+    "First synthetic reply.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+  ]);
+  // Her reply is prompted as the assistant entry it is, so the edit replaces THAT entry's words and
+  // leaves every other entry on the active path where it was.
+  assert.deepEqual(output.modelAfterReply, [
+    output.opening,
+    "Synthetic player request, corrected.",
+    "First synthetic reply, corrected.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+  ]);
+  // The edit of the opening reached the session's own first assistant entry - the anchor the mount
+  // wrote - and left every entry after it on the active path where it was.
+  assert.deepEqual(output.modelAfterOpening, [
+    output.openingEditedText,
+    "Synthetic player request, corrected.",
+    "First synthetic reply, corrected.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+  ]);
 
-    // Every refusal is named, and not one of them touched either authority.
-    const named = (entry: unknown) => (entry as { error?: string }).error ?? "";
-    assert.match(named(output.refusedUnknown), /chat_message_not_found/, JSON.stringify(output.refusedUnknown));
-    assert.match(named(output.refusedOrder), /chat_message_revision_conflict/);
-    assert.match(named(output.refusedGeneration), /chat_pipeline_service_selection_conflict/);
-    assert.match(named(output.refusedTurnActive), /chat_edit_turn_active/);
-    // A shape the session cannot prove collapses to the service's own fail-closed code: it is not a
-    // point the player can act on, so no named refusal would be honest about it.
-    assert.match(named(output.refusedUnproven), /chat_pipeline_service_unavailable/);
-    // The refusals between the opening edit and the third turn left the session's active path exactly
-    // where that edit put it; the two entries after it are the third turn's own prompt and answer.
-    assert.deepEqual(output.modelAfterRefusals, [
-      output.openingEditedText,
-      "Synthetic player request, corrected.",
-      "First synthetic reply, corrected.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-      "Words the model was actually given.",
-      "Third synthetic reply.",
-    ]);
-    assert.deepEqual(output.modelBeforeUnproven, output.modelAfterRefusals);
-    // The opening the player replaced must not be the greeting the next mount derives either: the
-    // session's anchor contributes only the latest edit of that one entry.
-    assert.equal(
-      JSON.stringify(output.modelAfterRefusals).includes(JSON.stringify(output.opening as string).slice(1, -1)),
-      false,
-      "the greeting the player replaced must not be in the context the next mount derives",
-    );
-    assert.equal(
-      JSON.stringify(output.modelAfterRefusals).includes('Synthetic player request"'),
-      false,
-      "the words the player replaced must not be in the context the next mount derives",
-    );
-    assert.equal(
-      JSON.stringify(output.modelAfterRefusals).includes('"First synthetic reply."'),
-      false,
-      "the reply the player corrected must not be in the context the next mount derives either",
-    );
-    const settledAfterRefusals = output.settledTexts as string[];
-    assert.equal(settledAfterRefusals.length, 7);
+  // Every refusal is named, and not one of them touched either authority.
+  const named = (entry: unknown) => (entry as { error?: string }).error ?? "";
+  assert.match(named(output.refusedUnknown), /chat_message_not_found/, JSON.stringify(output.refusedUnknown));
+  assert.match(named(output.refusedOrder), /chat_message_revision_conflict/);
+  assert.match(named(output.refusedGeneration), /chat_pipeline_service_selection_conflict/);
+  assert.match(named(output.refusedTurnActive), /chat_edit_turn_active/);
+  // A shape the session cannot prove collapses to the service's own fail-closed code: it is not a
+  // point the player can act on, so no named refusal would be honest about it.
+  assert.match(named(output.refusedUnproven), /chat_pipeline_service_unavailable/);
+  // The refusals between the opening edit and the third turn left the session's active path exactly
+  // where that edit put it; the two entries after it are the third turn's own prompt and answer.
+  assert.deepEqual(output.modelAfterRefusals, [
+    output.openingEditedText,
+    "Synthetic player request, corrected.",
+    "First synthetic reply, corrected.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+    "Words the model was actually given.",
+    "Third synthetic reply.",
+  ]);
+  assert.deepEqual(output.modelBeforeUnproven, output.modelAfterRefusals);
+  // The opening the player replaced must not be the greeting the next mount derives either: the
+  // session's anchor contributes only the latest edit of that one entry.
+  assert.equal(
+    JSON.stringify(output.modelAfterRefusals).includes(JSON.stringify(output.opening as string).slice(1, -1)),
+    false,
+    "the greeting the player replaced must not be in the context the next mount derives",
+  );
+  assert.equal(
+    JSON.stringify(output.modelAfterRefusals).includes('Synthetic player request"'),
+    false,
+    "the words the player replaced must not be in the context the next mount derives",
+  );
+  assert.equal(
+    JSON.stringify(output.modelAfterRefusals).includes('"First synthetic reply."'),
+    false,
+    "the reply the player corrected must not be in the context the next mount derives either",
+  );
+  const settledAfterRefusals = output.settledTexts as string[];
+  assert.equal(settledAfterRefusals.length, 7);
 
-    // The tool row: the transcript has no row for the intermediate tool-use commentary the turn's Pi
-    // side carries, so an ordinal among the entries carrying text named THAT commentary for the row
-    // after it. The pairing passes over every entry no row names: both rows around the commentary land,
-    // and the model's own path shows the two edited entries with the commentary still between them.
-    assert.deepEqual(output.toolTexts, [
-      output.openingEditedText,
-      "Synthetic player request, corrected.",
-      "First synthetic reply, corrected.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-      "A third line she answers.",
-      "Third synthetic reply.",
-      "A fourth line the player keeps.",
-      "Fourth synthetic reply.",
-    ]);
-    const landed = output.landedBeforeToolRow as { ok: boolean; value?: { message: { text: string } } };
-    assert.equal(landed.ok, true, JSON.stringify(output.landedBeforeToolRow));
-    assert.equal(landed.value?.message.text, "A fourth line the player keeps, corrected.");
-    const landedAfter = output.landedAfterToolRow as {
-      ok: boolean;
-      value?: { message: { text: string; order: number; role: string } };
-    };
-    assert.equal(landedAfter.ok, true, JSON.stringify(output.landedAfterToolRow));
-    assert.equal(landedAfter.value?.message.text, "Fourth synthetic reply, corrected.");
-    assert.equal(landedAfter.value?.message.order, 8);
-    assert.equal(landedAfter.value?.message.role, "companion");
-    assert.deepEqual(output.modelAfterToolRow, [
-      ...(output.modelAfterRefusals as string[]),
-      "A fourth line the player keeps, corrected.",
-      "Checking the shelf by the door.",
-      "Fourth synthetic reply, corrected.",
-    ]);
-    assert.deepEqual(output.finalTexts, [
-      ...(output.toolTexts as string[]).slice(0, 7),
-      "A fourth line the player keeps, corrected.",
-      "Fourth synthetic reply, corrected.",
-    ]);
-  },
-);
+  // The tool row: the transcript has no row for the intermediate tool-use commentary the turn's Pi
+  // side carries, so an ordinal among the entries carrying text named THAT commentary for the row
+  // after it. The pairing passes over every entry no row names: both rows around the commentary land,
+  // and the model's own path shows the two edited entries with the commentary still between them.
+  assert.deepEqual(output.toolTexts, [
+    output.openingEditedText,
+    "Synthetic player request, corrected.",
+    "First synthetic reply, corrected.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+    "A third line she answers.",
+    "Third synthetic reply.",
+    "A fourth line the player keeps.",
+    "Fourth synthetic reply.",
+  ]);
+  const landed = output.landedBeforeToolRow as { ok: boolean; value?: { message: { text: string } } };
+  assert.equal(landed.ok, true, JSON.stringify(output.landedBeforeToolRow));
+  assert.equal(landed.value?.message.text, "A fourth line the player keeps, corrected.");
+  const landedAfter = output.landedAfterToolRow as {
+    ok: boolean;
+    value?: { message: { text: string; order: number; role: string } };
+  };
+  assert.equal(landedAfter.ok, true, JSON.stringify(output.landedAfterToolRow));
+  assert.equal(landedAfter.value?.message.text, "Fourth synthetic reply, corrected.");
+  assert.equal(landedAfter.value?.message.order, 8);
+  assert.equal(landedAfter.value?.message.role, "companion");
+  assert.deepEqual(output.modelAfterToolRow, [
+    ...(output.modelAfterRefusals as string[]),
+    "A fourth line the player keeps, corrected.",
+    "Checking the shelf by the door.",
+    "Fourth synthetic reply, corrected.",
+  ]);
+  assert.deepEqual(output.finalTexts, [
+    ...(output.toolTexts as string[]).slice(0, 7),
+    "A fourth line the player keeps, corrected.",
+    "Fourth synthetic reply, corrected.",
+  ]);
+});
 
 /**
  * The same edit through the real mounted coordinator, in the one session shape a real mount leaves:
@@ -2299,11 +2337,14 @@ test(
  * against; while it did, every edit refused as the runtime's own failure in the product run this
  * fixture mirrors (its session file reads `system, user, assistant, ...`).
  */
-test(
-  "an edit lands in the real mount's session shape, whose own head is the Host's system prompt",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("an edit lands in the real mount's session shape, whose own head is the Host's system prompt", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const { readdir, readFile, stat } = await import("node:fs/promises");
   const { join: joinPath } = await import("node:path");
   const { buildSessionProjection } = await import(piUrl);
@@ -2353,68 +2394,67 @@ test(
     afterTexts: afterState.messages.map((message) => message.text),
   }));
 `);
-    assert.equal(output.startCalls, 2);
-    // The branch's own head is the greeting the mount anchored, and then the Host's own system prompt:
-    // one entry no transcript row names, ahead of the conversation.
-    const greetingHead: readonly (readonly [string, string])[] = [["assistant", output.opening as string]];
-    const systemHead: readonly (readonly [string, string])[] = [
-      ["system", "You are the companion in this scene; speak only for yourself."],
-    ];
+  assert.equal(output.startCalls, 2);
+  // The branch's own head is the greeting the mount anchored, and then the Host's own system prompt:
+  // one entry no transcript row names, ahead of the conversation.
+  const greetingHead: readonly (readonly [string, string])[] = [["assistant", output.opening as string]];
+  const systemHead: readonly (readonly [string, string])[] = [
+    ["system", "You are the companion in this scene; speak only for yourself."],
+  ];
 
-    // This test's premise, read from the session file alone: the greeting anchor is the branch's own
-    // first message entry, and the system prompt follows it, ahead of the exchanges.
-    assert.deepEqual(output.modelBefore, [
-      ...greetingHead,
-      ...systemHead,
-      ["user", "Synthetic player request"],
-      ["assistant", "First synthetic reply."],
-      ["user", "A second line the player keeps."],
-      ["assistant", "Second synthetic reply."],
-    ]);
+  // This test's premise, read from the session file alone: the greeting anchor is the branch's own
+  // first message entry, and the system prompt follows it, ahead of the exchanges.
+  assert.deepEqual(output.modelBefore, [
+    ...greetingHead,
+    ...systemHead,
+    ["user", "Synthetic player request"],
+    ["assistant", "First synthetic reply."],
+    ["user", "A second line the player keeps."],
+    ["assistant", "Second synthetic reply."],
+  ]);
 
-    // The first player row, and then the second, each land on the entry that carries them.
-    const editedFirst = output.editedFirst as {
-      ok: boolean;
-      value?: { message: { text: string; order: number; role: string } };
-    };
-    assert.equal(editedFirst.ok, true, JSON.stringify(output.editedFirst));
-    assert.equal(editedFirst.value?.message.text, "Synthetic player request, corrected.");
-    assert.equal(editedFirst.value?.message.order, 1);
-    assert.equal(editedFirst.value?.message.role, "player");
-    assert.deepEqual(output.modelAfterFirst, [
-      ...greetingHead,
-      ...systemHead,
-      ["user", "Synthetic player request, corrected."],
-      ["assistant", "First synthetic reply."],
-      ["user", "A second line the player keeps."],
-      ["assistant", "Second synthetic reply."],
-    ]);
-    const editedSecond = output.editedSecond as { ok: boolean; value?: { message: { text: string; order: number } } };
-    assert.equal(editedSecond.ok, true, JSON.stringify(output.editedSecond));
-    assert.equal(editedSecond.value?.message.text, "A second line the player keeps, corrected.");
-    assert.equal(editedSecond.value?.message.order, 3);
-    assert.deepEqual(output.modelAfterSecond, [
-      ...greetingHead,
-      ...systemHead,
-      ["user", "Synthetic player request, corrected."],
-      ["assistant", "First synthetic reply."],
-      ["user", "A second line the player keeps, corrected."],
-      ["assistant", "Second synthetic reply."],
-    ]);
+  // The first player row, and then the second, each land on the entry that carries them.
+  const editedFirst = output.editedFirst as {
+    ok: boolean;
+    value?: { message: { text: string; order: number; role: string } };
+  };
+  assert.equal(editedFirst.ok, true, JSON.stringify(output.editedFirst));
+  assert.equal(editedFirst.value?.message.text, "Synthetic player request, corrected.");
+  assert.equal(editedFirst.value?.message.order, 1);
+  assert.equal(editedFirst.value?.message.role, "player");
+  assert.deepEqual(output.modelAfterFirst, [
+    ...greetingHead,
+    ...systemHead,
+    ["user", "Synthetic player request, corrected."],
+    ["assistant", "First synthetic reply."],
+    ["user", "A second line the player keeps."],
+    ["assistant", "Second synthetic reply."],
+  ]);
+  const editedSecond = output.editedSecond as { ok: boolean; value?: { message: { text: string; order: number } } };
+  assert.equal(editedSecond.ok, true, JSON.stringify(output.editedSecond));
+  assert.equal(editedSecond.value?.message.text, "A second line the player keeps, corrected.");
+  assert.equal(editedSecond.value?.message.order, 3);
+  assert.deepEqual(output.modelAfterSecond, [
+    ...greetingHead,
+    ...systemHead,
+    ["user", "Synthetic player request, corrected."],
+    ["assistant", "First synthetic reply."],
+    ["user", "A second line the player keeps, corrected."],
+    ["assistant", "Second synthetic reply."],
+  ]);
 
-    // The durable transcript: the same conversation, exactly the two named rows rewritten.
-    const before = output.beforeTexts as string[];
-    const after = output.afterTexts as string[];
-    assert.equal(after.length, before.length);
-    assert.equal(after[0], before[0]);
-    assert.deepEqual(after.slice(1), [
-      "Synthetic player request, corrected.",
-      "First synthetic reply.",
-      "A second line the player keeps, corrected.",
-      "Second synthetic reply.",
-    ]);
-  },
-);
+  // The durable transcript: the same conversation, exactly the two named rows rewritten.
+  const before = output.beforeTexts as string[];
+  const after = output.afterTexts as string[];
+  assert.equal(after.length, before.length);
+  assert.equal(after[0], before[0]);
+  assert.deepEqual(after.slice(1), [
+    "Synthetic player request, corrected.",
+    "First synthetic reply.",
+    "A second line the player keeps, corrected.",
+    "Second synthetic reply.",
+  ]);
+});
 
 /**
  * The delete's real-root proof, and the one fact that separates it from the rewind: a HOLE.
@@ -2440,11 +2480,14 @@ test(
  * generation, a reply whose turn recorded NO binding (the honest failure while the binding is new),
  * and a turn that is still being written.
  */
-test(
-  "a delete leaves a hole in the durable transcript and in the session a mount re-reads",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("a delete leaves a hole in the durable transcript and in the session a mount re-reads", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const { readdir, readFile, stat } = await import("node:fs/promises");
   const { join: joinPath } = await import("node:path");
   const { buildSessionProjection } = await import(piUrl);
@@ -2537,103 +2580,102 @@ test(
     startCalls,
   }));
 `);
-    assert.equal(output.startCalls, 5);
+  assert.equal(output.startCalls, 5);
 
-    // The delete's own answer: the protocol version and nothing else. The gap is the result.
-    const deleted = output.deleted as { ok: boolean; value?: { apiVersion: number } };
-    assert.equal(deleted.ok, true, JSON.stringify(output.deleted));
-    assert.equal(deleted.value?.apiVersion, 1);
-    assertNoRawIdentityLeaks(JSON.stringify(output.deleted), [
-      (output as { removedMessageId?: string }).removedMessageId,
-    ]);
+  // The delete's own answer: the protocol version and nothing else. The gap is the result.
+  const deleted = output.deleted as { ok: boolean; value?: { apiVersion: number } };
+  assert.equal(deleted.ok, true, JSON.stringify(output.deleted));
+  assert.equal(deleted.value?.apiVersion, 1);
+  assertNoRawIdentityLeaks(JSON.stringify(output.deleted), [
+    (output as { removedMessageId?: string }).removedMessageId,
+  ]);
 
-    // The durable transcript: the same conversation with ONE row missing, in place. The greeting is
-    // whatever the mounted companion's own greeting set holds, so it is compared to itself.
-    assert.deepEqual(output.beforeKinds as string[], [
-      "opening",
-      "player",
-      "response",
-      "player",
-      "response",
-      "player",
-      "response",
-    ]);
-    assert.deepEqual((output.beforeTexts as string[]).slice(1), [
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-      "A third line she answers.",
-      "Third synthetic reply.",
-    ]);
-    assert.deepEqual((output.afterTexts as string[]).slice(1), [
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A second line the player keeps.",
-      "A third line she answers.",
-      "Third synthetic reply.",
-    ]);
-    assert.equal((output.afterTexts as string[])[0], (output.beforeTexts as string[])[0]);
-    assert.equal((output.afterTexts as string[]).includes("Second synthetic reply."), false);
-    assert.equal((output.afterTexts as string[]).includes("A third line she answers."), true);
-    // The kept turn is the thread's current one, and the turn whose reply was removed went with it.
-    assert.equal(output.deletedLedgerStatus, "completed");
+  // The durable transcript: the same conversation with ONE row missing, in place. The greeting is
+  // whatever the mounted companion's own greeting set holds, so it is compared to itself.
+  assert.deepEqual(output.beforeKinds as string[], [
+    "opening",
+    "player",
+    "response",
+    "player",
+    "response",
+    "player",
+    "response",
+  ]);
+  assert.deepEqual((output.beforeTexts as string[]).slice(1), [
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+    "A third line she answers.",
+    "Third synthetic reply.",
+  ]);
+  assert.deepEqual((output.afterTexts as string[]).slice(1), [
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A second line the player keeps.",
+    "A third line she answers.",
+    "Third synthetic reply.",
+  ]);
+  assert.equal((output.afterTexts as string[])[0], (output.beforeTexts as string[])[0]);
+  assert.equal((output.afterTexts as string[]).includes("Second synthetic reply."), false);
+  assert.equal((output.afterTexts as string[]).includes("A third line she answers."), true);
+  // The kept turn is the thread's current one, and the turn whose reply was removed went with it.
+  assert.equal(output.deletedLedgerStatus, "completed");
 
-    // The model's context, read from the session JSONL the next mount would read: the greeting the
-    // mount anchored heads it, and below that ONE entry is gone while the entries on either side of it
-    // are still there. A rewind-shaped implementation - or one that appended nothing durable - fails
-    // exactly here.
-    assert.deepEqual(output.modelBefore, [
-      output.opening,
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A second line the player keeps.",
-      "Second synthetic reply.",
-      "A third line she answers.",
-      "Third synthetic reply.",
-    ]);
-    assert.deepEqual(output.modelAfter, [
-      output.opening,
-      "Synthetic player request",
-      "First synthetic reply.",
-      "A second line the player keeps.",
-      "A third line she answers.",
-      "Third synthetic reply.",
-    ]);
-    assert.equal(
-      JSON.stringify(output.modelAfter).includes("Second synthetic reply."),
-      false,
-      "the deleted entry must not be in the context the next mount derives from the session file",
-    );
+  // The model's context, read from the session JSONL the next mount would read: the greeting the
+  // mount anchored heads it, and below that ONE entry is gone while the entries on either side of it
+  // are still there. A rewind-shaped implementation - or one that appended nothing durable - fails
+  // exactly here.
+  assert.deepEqual(output.modelBefore, [
+    output.opening,
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A second line the player keeps.",
+    "Second synthetic reply.",
+    "A third line she answers.",
+    "Third synthetic reply.",
+  ]);
+  assert.deepEqual(output.modelAfter, [
+    output.opening,
+    "Synthetic player request",
+    "First synthetic reply.",
+    "A second line the player keeps.",
+    "A third line she answers.",
+    "Third synthetic reply.",
+  ]);
+  assert.equal(
+    JSON.stringify(output.modelAfter).includes("Second synthetic reply."),
+    false,
+    "the deleted entry must not be in the context the next mount derives from the session file",
+  );
 
-    // The binding went with the row it named, and the rows that stayed kept theirs.
-    assert.deepEqual(output.bindingOfRemoved, []);
-    assert.equal((output.bindingOfKept as string[]).length, 1);
+  // The binding went with the row it named, and the rows that stayed kept theirs.
+  assert.deepEqual(output.bindingOfRemoved, []);
+  assert.equal((output.bindingOfKept as string[]).length, 1);
 
-    // Every refusal is named, and not one of them touched either authority.
-    const named = (entry: unknown) => (entry as { error?: string }).error ?? "";
-    assert.match(named(output.refusedUnknown), /chat_message_not_found/, JSON.stringify(output.refusedUnknown));
-    assert.match(named(output.refusedOrder), /chat_message_revision_conflict/);
-    assert.match(named(output.refusedOpening), /chat_delete_opening_retained/);
-    assert.match(named(output.refusedGeneration), /chat_pipeline_service_selection_conflict/);
-    assert.match(named(output.refusedUnbound), /chat_delete_binding_unavailable/);
-    assert.match(named(output.refusedTurnActive), /chat_delete_turn_active/);
-    // The refused row is still there, with every other row, and the session did not move.
-    assert.deepEqual(
-      (output.unboundTexts as string[]).slice(0, (output.afterTexts as string[]).length),
-      output.afterTexts,
-    );
-    assert.equal((output.unboundTexts as string[]).includes("Fourth synthetic reply."), true);
-    assert.deepEqual(output.modelAfterUnbound, output.modelBeforeUnbound);
-    assert.deepEqual(output.modelAfterRefusals, output.modelBeforeActive);
-    // The turn that refused the delete is still the one being written, and the refusal left it that
-    // way: nothing was removed while a reply was in flight.
-    assert.equal(output.heldLedgerStatus, "attempt_starting");
-    assert.deepEqual(output.settledTexts, output.heldTexts);
-    // The answer never carried the durable row it removed.
-    assert.equal(typeof (output as { removedMessageId?: string }).removedMessageId, "string");
-  },
-);
+  // Every refusal is named, and not one of them touched either authority.
+  const named = (entry: unknown) => (entry as { error?: string }).error ?? "";
+  assert.match(named(output.refusedUnknown), /chat_message_not_found/, JSON.stringify(output.refusedUnknown));
+  assert.match(named(output.refusedOrder), /chat_message_revision_conflict/);
+  assert.match(named(output.refusedOpening), /chat_delete_opening_retained/);
+  assert.match(named(output.refusedGeneration), /chat_pipeline_service_selection_conflict/);
+  assert.match(named(output.refusedUnbound), /chat_delete_binding_unavailable/);
+  assert.match(named(output.refusedTurnActive), /chat_delete_turn_active/);
+  // The refused row is still there, with every other row, and the session did not move.
+  assert.deepEqual(
+    (output.unboundTexts as string[]).slice(0, (output.afterTexts as string[]).length),
+    output.afterTexts,
+  );
+  assert.equal((output.unboundTexts as string[]).includes("Fourth synthetic reply."), true);
+  assert.deepEqual(output.modelAfterUnbound, output.modelBeforeUnbound);
+  assert.deepEqual(output.modelAfterRefusals, output.modelBeforeActive);
+  // The turn that refused the delete is still the one being written, and the refusal left it that
+  // way: nothing was removed while a reply was in flight.
+  assert.equal(output.heldLedgerStatus, "attempt_starting");
+  assert.deepEqual(output.settledTexts, output.heldTexts);
+  // The answer never carried the durable row it removed.
+  assert.equal(typeof (output as { removedMessageId?: string }).removedMessageId, "string");
+});
 
 /**
  * The greeting's real-root proof, and the one the task exists for: turn one's model context carries
@@ -2651,11 +2693,14 @@ test(
  *  - a reload: the same Chat is mounted again over the same root and finds its own write, so the
  *    greeting is in the session exactly once and no second session file appears.
  */
-test(
-  "a mount anchors the greeting as the session's own first assistant message, once",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("a mount anchors the greeting as the session's own first assistant message, once", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const { readdir, readFile, stat } = await import("node:fs/promises");
   const { join: joinPath } = await import("node:path");
   const { buildSessionProjection } = await import(piUrl);
@@ -2733,60 +2778,59 @@ test(
     ledgerAfterFirstTurn: afterFirstTurn.turnLedger === null ? null : afterFirstTurn.turnLedger.status,
   }));
 `);
-    // Before any player message: one session file, and its active path is the greeting alone - the
-    // conversation's own first assistant message, with the mount's own provenance rather than a
-    // provider's.
-    const mountedBeforeAnyTurn = output.mountedBeforeAnyTurn as {
-      files: number;
-      model: readonly (readonly [string, string])[];
-      entries: readonly { type: string; role: string | null; api: string | null }[];
-      rows: readonly { kind: string; text: string }[];
-      ledger: string | null;
-      idempotency: number;
-    };
-    assert.equal(mountedBeforeAnyTurn.files, 1);
-    assert.deepEqual(mountedBeforeAnyTurn.model, [["assistant", output.opening]]);
-    // The file's own message entries are exactly the anchor. Pi's state-only setup entries (the model
-    // choice, the thinking level) ride in the same file and carry no message at all, which is why the
-    // file appears with them the moment the anchor makes the session a conversation.
-    assert.deepEqual(
-      mountedBeforeAnyTurn.entries.filter((entry) => entry.type === "message"),
-      [{ type: "message", role: "assistant", api: "gamebuddy-authored" }],
-    );
-    // And the ledger is untouched by it: the opening row, no turn, no idempotency record.
-    assert.deepEqual(mountedBeforeAnyTurn.rows, [{ kind: "opening", text: "<opening>" }]);
-    assert.equal(mountedBeforeAnyTurn.ledger, null);
-    assert.equal(mountedBeforeAnyTurn.idempotency, 0);
+  // Before any player message: one session file, and its active path is the greeting alone - the
+  // conversation's own first assistant message, with the mount's own provenance rather than a
+  // provider's.
+  const mountedBeforeAnyTurn = output.mountedBeforeAnyTurn as {
+    files: number;
+    model: readonly (readonly [string, string])[];
+    entries: readonly { type: string; role: string | null; api: string | null }[];
+    rows: readonly { kind: string; text: string }[];
+    ledger: string | null;
+    idempotency: number;
+  };
+  assert.equal(mountedBeforeAnyTurn.files, 1);
+  assert.deepEqual(mountedBeforeAnyTurn.model, [["assistant", output.opening]]);
+  // The file's own message entries are exactly the anchor. Pi's state-only setup entries (the model
+  // choice, the thinking level) ride in the same file and carry no message at all, which is why the
+  // file appears with them the moment the anchor makes the session a conversation.
+  assert.deepEqual(
+    mountedBeforeAnyTurn.entries.filter((entry) => entry.type === "message"),
+    [{ type: "message", role: "assistant", api: "gamebuddy-authored" }],
+  );
+  // And the ledger is untouched by it: the opening row, no turn, no idempotency record.
+  assert.deepEqual(mountedBeforeAnyTurn.rows, [{ kind: "opening", text: "<opening>" }]);
+  assert.equal(mountedBeforeAnyTurn.ledger, null);
+  assert.equal(mountedBeforeAnyTurn.idempotency, 0);
 
-    // The live context the first prompt reads carries the greeting, before the player's line exists.
-    assert.deepEqual(output.liveBeforeFirstPrompt, [["assistant", output.opening]]);
+  // The live context the first prompt reads carries the greeting, before the player's line exists.
+  assert.deepEqual(output.liveBeforeFirstPrompt, [["assistant", output.opening]]);
 
-    // Turn one's context, in the order the model reads it: what the companion just said to the player,
-    // then the player's own words, then her reply. This is the assertion the run that prompted the task
-    // failed.
-    assert.deepEqual(output.modelAfterFirstTurn, [
-      ["assistant", output.opening],
-      ["user", "Synthetic player request"],
-      ["assistant", "First synthetic reply."],
-    ]);
-    assert.equal(output.startCalls, 1);
-    assert.deepEqual(output.rowsAfterFirstTurn, ["opening", "player", "response"]);
-    assert.equal(output.ledgerAfterFirstTurn, "completed");
+  // Turn one's context, in the order the model reads it: what the companion just said to the player,
+  // then the player's own words, then her reply. This is the assertion the run that prompted the task
+  // failed.
+  assert.deepEqual(output.modelAfterFirstTurn, [
+    ["assistant", output.opening],
+    ["user", "Synthetic player request"],
+    ["assistant", "First synthetic reply."],
+  ]);
+  assert.equal(output.startCalls, 1);
+  assert.deepEqual(output.rowsAfterFirstTurn, ["opening", "player", "response"]);
+  assert.equal(output.ledgerAfterFirstTurn, "completed");
 
-    // The reload: the same Chat over the same session file, its anchor already there - exactly one
-    // greeting entry, and no second session file for the second mount.
-    const remounted = output.remounted as {
-      files: number;
-      model: readonly (readonly [string, string])[];
-      greetings: number;
-      identity: { chatThreadId: string; chatSurfaceSessionId: string };
-    };
-    assert.deepEqual(remounted.identity, output.firstIdentity);
-    assert.equal(remounted.files, 1);
-    assert.equal(remounted.greetings, 1);
-    assert.deepEqual(remounted.model, output.modelAfterFirstTurn);
-  },
-);
+  // The reload: the same Chat over the same session file, its anchor already there - exactly one
+  // greeting entry, and no second session file for the second mount.
+  const remounted = output.remounted as {
+    files: number;
+    model: readonly (readonly [string, string])[];
+    greetings: number;
+    identity: { chatThreadId: string; chatSurfaceSessionId: string };
+  };
+  assert.deepEqual(remounted.identity, output.firstIdentity);
+  assert.equal(remounted.files, 1);
+  assert.equal(remounted.greetings, 1);
+  assert.deepEqual(remounted.model, output.modelAfterFirstTurn);
+});
 
 /**
  * One fixture, three readings of her own world book: the enabled entry rides the turn, the disabled
@@ -2807,13 +2851,16 @@ test(
  * every measured turn - and pins the mount rule beside them, so the next reader of that run gets the
  * answer instead of the same contradiction.
  */
-test(
-  "her own world book's enabled flag decides what a turn carries, and the flip lands at the next mount",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const CONTEXT_CONTROL_TEXT = "w4 control entry: the cellar key hangs above the third beam";
-    const CONTEXT_PROBE_TEXT = "w4 probe entry: the lamp oil is on the barn loft shelf";
-    const output = await mounted(`
+test("her own world book's enabled flag decides what a turn carries, and the flip lands at the next mount", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const CONTEXT_CONTROL_TEXT = "w4 control entry: the cellar key hangs above the third beam";
+  const CONTEXT_PROBE_TEXT = "w4 probe entry: the lamp oil is on the barn loft shelf";
+  const output = await mounted(`
   const CONTROL_KEY = "w4controlkey";
   const PROBE_KEY = "w4probekey";
   const CONTROL_TEXT = ${JSON.stringify(CONTEXT_CONTROL_TEXT)};
@@ -2921,47 +2968,46 @@ test(
     probeBytes: PROBE_TEXT.length,
   }));
 `);
-    const off = output.off as { hashes: string[]; kinds: string[]; tokenCount: number };
-    const sameMount = output.sameMount as { hashes: string[]; kinds: string[]; tokenCount: number };
-    const on = output.on as { hashes: string[]; kinds: string[]; tokenCount: number };
-    // The two entries' texts, as the catalogue identifies them: `canonicalHash` is the sha256 of the
-    // content the m[1] block renders, so membership here is the entry's TEXT being carried.
-    const hashOf = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
-    const controlHash = hashOf(CONTEXT_CONTROL_TEXT);
-    const probeHash = hashOf(CONTEXT_PROBE_TEXT);
-    // Reading 1 - the fixture reaches the assembly at every measured turn. Without this leg nothing
-    // else here means anything: a fixture that never arrives also reports "the disabled entry is
-    // absent".
-    for (const [label, reading] of [
-      ["off", off],
-      ["same mount after the flip", sameMount],
-    ] as const) {
-      assert.deepEqual(
-        reading.hashes,
-        [controlHash],
-        `the ${label} turn must carry exactly the always-enabled control entry; it carried ${JSON.stringify(reading.hashes)}`,
-      );
-      assert.deepEqual(reading.kinds, ["lorebook_entry"], "a world-book entry is a per-turn lorebook_entry source");
-    }
-    // Reading 2 - a disabled entry's text is absent: the only entry in the book that is off is missing.
-    assert.equal(off.hashes.includes(probeHash), false, "the disabled entry must not ride the turn at all");
-    // Reading 3 - the flip changes what the turn carries, and only after a mount: the same mount keeps
-    // the catalogue it published, the next mount reads the book again.
-    assert.deepEqual(sameMount, off, "a flip under an open Chat must not change that Chat's catalogue");
+  const off = output.off as { hashes: string[]; kinds: string[]; tokenCount: number };
+  const sameMount = output.sameMount as { hashes: string[]; kinds: string[]; tokenCount: number };
+  const on = output.on as { hashes: string[]; kinds: string[]; tokenCount: number };
+  // The two entries' texts, as the catalogue identifies them: `canonicalHash` is the sha256 of the
+  // content the m[1] block renders, so membership here is the entry's TEXT being carried.
+  const hashOf = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+  const controlHash = hashOf(CONTEXT_CONTROL_TEXT);
+  const probeHash = hashOf(CONTEXT_PROBE_TEXT);
+  // Reading 1 - the fixture reaches the assembly at every measured turn. Without this leg nothing
+  // else here means anything: a fixture that never arrives also reports "the disabled entry is
+  // absent".
+  for (const [label, reading] of [
+    ["off", off],
+    ["same mount after the flip", sameMount],
+  ] as const) {
     assert.deepEqual(
-      [...on.hashes].sort(),
-      [controlHash, probeHash].sort(),
-      `after the flip and a mount both entries must ride the turn, carried ${JSON.stringify(on.hashes)}`,
+      reading.hashes,
+      [controlHash],
+      `the ${label} turn must carry exactly the always-enabled control entry; it carried ${JSON.stringify(reading.hashes)}`,
     );
-    assert.ok(
-      on.tokenCount > off.tokenCount,
-      `the assembled world book must grow (off=${off.tokenCount}, on=${on.tokenCount})`,
-    );
-    // The two mounts are the same Chat: the flip is the variable, not the conversation.
-    assert.deepEqual(output.identityAfterRemount, output.identity);
-    void output.flippedRevision;
-  },
-);
+    assert.deepEqual(reading.kinds, ["lorebook_entry"], "a world-book entry is a per-turn lorebook_entry source");
+  }
+  // Reading 2 - a disabled entry's text is absent: the only entry in the book that is off is missing.
+  assert.equal(off.hashes.includes(probeHash), false, "the disabled entry must not ride the turn at all");
+  // Reading 3 - the flip changes what the turn carries, and only after a mount: the same mount keeps
+  // the catalogue it published, the next mount reads the book again.
+  assert.deepEqual(sameMount, off, "a flip under an open Chat must not change that Chat's catalogue");
+  assert.deepEqual(
+    [...on.hashes].sort(),
+    [controlHash, probeHash].sort(),
+    `after the flip and a mount both entries must ride the turn, carried ${JSON.stringify(on.hashes)}`,
+  );
+  assert.ok(
+    on.tokenCount > off.tokenCount,
+    `the assembled world book must grow (off=${off.tokenCount}, on=${on.tokenCount})`,
+  );
+  // The two mounts are the same Chat: the flip is the variable, not the conversation.
+  assert.deepEqual(output.identityAfterRemount, output.identity);
+  void output.flippedRevision;
+});
 
 /**
  * The archive window names itself.
@@ -2973,11 +3019,14 @@ test(
  * The bounded half is asserted in the same run: the code appears only for that store refusal, and a submit refused
  * for any other reason still answers with the service's own opaque code.
  */
-test(
-  "a Chat archived under the mount refuses a submit with the store's own lifecycle code",
-  { skip: process.platform !== "win32" ? "requires real Windows production coordinator mount" : false },
-  async () => {
-    const output = await mounted(`
+test("a Chat archived under the mount refuses a submit with the store's own lifecycle code", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const output = await mounted(`
   const fx = await fixture();
   const store = fx.store();
   const before = await store.resumeThread(fx.lease.chatThreadId, fx.lease.chatSurfaceSessionId);
@@ -3020,19 +3069,18 @@ test(
     idempotencyAfter: durable.idempotency.length,
   }));
 `);
-    assert.equal(output.archivedStatus, "archived", "the fixture really archived the mounted Chat");
-    const lifecycle = output.refusedByLifecycle as { ok: boolean; error?: string };
-    assert.equal(lifecycle.ok, false, "a submit against the archived Chat must be refused");
-    assert.match(lifecycle.error ?? "", /chat_thread_lifecycle_not_active/);
-    const ingress = output.refusedByIngress as { ok: boolean; error?: string };
-    assert.equal(ingress.ok, false);
-    assert.match(
-      ingress.error ?? "",
-      /chat_pipeline_service_unavailable/,
-      "a refusal that is not the store's lifecycle check must still collapse",
-    );
-    // The refusal is the archive's, not a mutation: the transcript gained nothing and no key was recorded.
-    assert.equal(output.messagesAfter, output.messagesBefore);
-    assert.equal(output.idempotencyAfter, 0);
-  },
-);
+  assert.equal(output.archivedStatus, "archived", "the fixture really archived the mounted Chat");
+  const lifecycle = output.refusedByLifecycle as { ok: boolean; error?: string };
+  assert.equal(lifecycle.ok, false, "a submit against the archived Chat must be refused");
+  assert.match(lifecycle.error ?? "", /chat_thread_lifecycle_not_active/);
+  const ingress = output.refusedByIngress as { ok: boolean; error?: string };
+  assert.equal(ingress.ok, false);
+  assert.match(
+    ingress.error ?? "",
+    /chat_pipeline_service_unavailable/,
+    "a refusal that is not the store's lifecycle check must still collapse",
+  );
+  // The refusal is the archive's, not a mutation: the transcript gained nothing and no key was recorded.
+  assert.equal(output.messagesAfter, output.messagesBefore);
+  assert.equal(output.idempotencyAfter, 0);
+});

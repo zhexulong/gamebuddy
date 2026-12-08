@@ -100,12 +100,24 @@ public sealed class AreaToolFootprintTests
     public void TheToolChargeWriteIsRestoredOnEveryExit()
     {
         // G2. `toolPower` is the one piece of actor state this unit writes, and a value left behind holds the body
-        // forever. The check is structural because it must cover exits this test cannot drive - success, a refusal, a
-        // STOP, and an exception - so it asserts the SHAPE that makes all of them safe: one writer, one try, one
-        // unconditional restore in the finally, and no deferred continuation inside the charged section.
+        // forever. TWO SEAMS OWN IT, and each one restores on its own exits:
+        //
+        //   the SYNCHRONOUS seam (`UseNativeToolOnTile`) writes the charge, runs `DoFunction` inside a try and zeroes it in an
+        //   unconditional finally - so a refusal, a STOP or an exception all leave the hand uncharged;
+        //   the SWING seam (`RequestLocalTillSoil`) writes the charge because the engine's own swing reads `toolPower` on a
+        //   LATER frame, which is the whole point of the two-phase shape. Its restore is the engine's own reset when the swing
+        //   lands (`Game1.cs` zeroes `toolPower` at the end of the animation), which is why the settle is required to happen
+        //   only after `UsingTool` cleared.
+        //
+        // A write in a THIRD place, a synchronous seam without its restore, and a swing seam that hands the charge over without
+        // starting a swing are all still failures - the invariant moved from "one writer" to "one owner per seam", not away.
+        const string SwingSource = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";
+        const string FrameloopSource = "integrations/stardew/farmhandexecutioncontroller.frameloop.cs";
         string executionManager = Read(ExecutionManagerSource);
         string seam = MethodBody(executionManager, "private static void UseNativeToolOnTile(");
         int seamStart = executionManager.IndexOf(seam, StringComparison.Ordinal);
+        string swingSource = Read(SwingSource);
+        string settlement = Read(FrameloopSource);
 
         var writes = new List<(string File, int Line, int Offset)>();
         foreach (string file in ModSourceFiles())
@@ -121,11 +133,16 @@ public sealed class AreaToolFootprintTests
             }
         }
 
-        writes.Should().NotBeEmpty("tool_power_not_reset_on:no_writer: the charge seam writes who.toolPower");
-        var outsideSeam = writes.Where(write => write.Offset < 0 || write.Offset > seam.Length).ToList();
+        writes.Should().NotBeEmpty("tool_power_not_reset_on:no_writer: the charge seams write who.toolPower");
+        var outsideSeam = writes
+            .Where(write =>
+                !(string.Equals(write.File, ExecutionManagerSource, StringComparison.Ordinal) && write.Offset >= 0 && write.Offset <= seam.Length) &&
+                !string.Equals(write.File, SwingSource, StringComparison.Ordinal))
+            .ToList();
         outsideSeam.Should().BeEmpty(
-            "tool_power_not_reset_on:write_outside_seam: " +
-            string.Join(", ", outsideSeam.Select(write => $"{write.File}:{write.Line}")));
+            "tool_power_not_reset_on:write_outside_a_seam: " +
+            string.Join(", ", outsideSeam.Select(write => $"{write.File}:{write.Line}")) +
+            " - a third writer has no exit that restores the charge");
 
         seam.Should().Contain("try", "tool_power_not_reset_on:no_try: the write must sit inside a try");
         int tryAt = seam.IndexOf("try", StringComparison.Ordinal);
@@ -137,6 +154,16 @@ public sealed class AreaToolFootprintTests
             "tool_power_not_reset_on:restore_not_zero: the engine's own reset is zero (Game1.cs:11589)");
         seam.Should().NotContain("await", "tool_power_not_reset_on:await_in_charged_section: a suspended section can be left charged");
         seam.Should().NotContain("yield", "tool_power_not_reset_on:yield_in_charged_section: a suspended section can be left charged");
+
+        // THE SWING SEAM HANDS THE CHARGE TO THE ENGINE, so what makes it safe is that a swing started and that the settle waits
+        // for it to end: without `EndUsingTool` there is no animation to spend the charge, and without the `UsingTool` guard the
+        // terminal would be published on the frame the swing was lit and the charge would still be on the hand.
+        swingSource.Should().Contain("BeginUsingTool(", "tool_power_not_reset_on:swing_never_lit: the charge is written but nothing starts the swing");
+        swingSource.Should().Contain("EndUsingTool(", "tool_power_not_reset_on:swing_never_released: the engine's swing starts from the release");
+        swingSource.Should().NotContain("toolPower.Value = 0",
+            "tool_power_not_reset_on:arm_zeroes_the_charge: that would spend the charge before the swing read it");
+        settlement.Should().Contain("!Game1.player.UsingTool",
+            "tool_power_not_reset_on:settle_before_animation_complete: the terminal must wait for the engine's swing to end");
     }
 
     [Fact]

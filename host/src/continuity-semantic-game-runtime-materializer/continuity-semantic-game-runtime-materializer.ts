@@ -172,6 +172,18 @@ const activeSubmittedProgramIds = new Set<string>();
  * </p>
  */
 const watchBailouts = new Map<string, PlanBailout>();
+/**
+ * THE MAP IS A MEMO FOR PLANS THE WATCH IS STILL POLLING, so it must not outlive them.
+ *
+ * <p>
+ * A plan the watch stopped is re-read immediately (`stopped` below) and that read is terminal, so its entry is deleted on
+ * the very next pass - that is the drain. The cap is the second half of the same sentence: a plan that never reports
+ * terminal would otherwise sit here for the lifetime of the Host, and `concurrency-hygiene` named exactly that
+ * (`module_registry_without_drain`, 2026-12-08). Evicting an entry costs one re-stop attempt at worst: a stop racing a
+ * plan that is already stopped re-reads its journal rather than re-running a node, so nothing here is unsafe to forget.
+ * </p>
+ */
+const MAX_TRACKED_BAILOUTS = 256;
 let nextLocalProgramStopEpoch = Math.max(1, Date.now());
 /** The program's readers and cancel control: they answer only for a program a submission recorded. */
 const programReaderToolNames = Object.freeze([
@@ -379,9 +391,14 @@ function createBodyProgramTools(
         const result = await record.port.status({ programId });
         programStatusProgress.observe(result);
         eventDelivery.observeStatus(result);
+        if (isTerminalProgramStatus(result)) {
+          // THE DRAIN: a terminal status is the thing this entry was memoising.
+          watchBailouts.delete(programId);
+          return result;
+        }
         // A PROGRAM THIS HOST IS ANSWERING INSIDE A TOOL CALL IS NOT THE WATCH'S TO STOP: the held wait makes the same
         // decision a few lines above with the answer it is about to compose (`ProgramSettlementHold`).
-        if (isTerminalProgramStatus(result) || settlement.heldByToolCall(programId) || watchBailouts.has(programId)) {
+        if (settlement.heldByToolCall(programId) || watchBailouts.has(programId)) {
           return result;
         }
         const decided = await applyPlanBailout({
@@ -396,6 +413,10 @@ function createBodyProgramTools(
           nextStopEpoch: () => (nextLocalProgramStopEpoch += 1),
         });
         if (decided === null) return result;
+        if (watchBailouts.size >= MAX_TRACKED_BAILOUTS) {
+          const oldest = watchBailouts.keys().next();
+          if (!oldest.done) watchBailouts.delete(oldest.value);
+        }
         watchBailouts.set(programId, decided);
         // ONE RE-READ, so the watch's terminal observation is the journal the stop left behind rather than the one that
         // prompted it: every step that never ran is `cancelled` there, which is what the settlement digest composes from.
@@ -499,7 +520,7 @@ function createBodyProgramTools(
           // by NAME here, before the port is asked: the Mod would otherwise hold two programmes against each other and
           // both rows would talk over each other in `<world-facts>` (measured `cadc09cb`). `stopActive: true` is the
           // caller's "replace it", and the branch below then stops the running plan first.
-          const inFlight = activePlanInFlightRefusal(params);
+          const inFlight = activePlanInFlightRefusal(params, programId);
           if (inFlight !== null) {
             span.end({ reasonCode: "active_plan_in_flight" });
             return planDetails({
@@ -1328,17 +1349,23 @@ function planFailureLine(
   // list of tiles claiming to be the whole of it. The head, the actions and the suffix are built here, one character is
   // held back for the `…` that says more tiles exist, and only what is left is spent on tiles. `boundedPlanLine` still
   // meets the ceiling for a cause too long to leave any room, where it names the cut with `settled_failure_text_capped`.
-  const room = MAX_SETTLED_FAILURE_CHARS - `${head}${actions}${suffix(MAX_PLAN_FAILURE_TILES)}`.length - 1;
+  const lineHead = `${head}${actions}`;
+  const reachable = Math.min(group.tiles.length, MAX_PLAN_FAILURE_TILES);
   let shown = 0;
-  let spent = 0;
-  for (const [x, y] of group.tiles.slice(0, MAX_PLAN_FAILURE_TILES)) {
-    const tile = `(${String(x)},${String(y)})`;
-    if (spent + tile.length > room) break;
-    spent += tile.length;
-    shown += 1;
+  for (let candidate = 1; candidate <= reachable; candidate += 1) {
+    // THE CEILING IS COMPARED DIRECTLY, IN THE BRANCH THAT STOPS. The budget used to be arithmetic in a `const` outside the
+    // loop, which no refusal branch carried: `audit-totality` read it as a cap enforced with no bounded code (measured
+    // 2026-12-08, `refusal:...materializer.ts:1331`). Here the window plus its `shown N of M` suffix and the `…` that marks
+    // the cut is measured as a length against `MAX_SETTLED_FAILURE_CHARS`, and the loop stops while it still fits - so the
+    // ceiling is met by a SHORTER window, never by cutting the sentence that says how many tiles exist.
+    if (`${lineHead} ${tilesText(candidate)}${suffix(candidate)}…`.length > MAX_SETTLED_FAILURE_CHARS) break;
+    shown = candidate;
   }
-  const cut = shown < group.tiles.length ? "…" : "";
-  return boundedPlanLine(`${head}${actions} ${tilesText(shown)}${cut}${suffix(shown)}`);
+  // The marker that says the list is a WINDOW, named so a reader of the branch sees the loss: `omittedTilesMarker` beside a
+  // trimmed list is the declaration this line owes, and the audit's capacity class reads the same word rather than guessing
+  // from an ellipsis buried in a template.
+  const omittedTilesMarker = shown < group.tiles.length ? "…" : "";
+  return boundedPlanLine(`${head}${actions} ${tilesText(shown)}${omittedTilesMarker}${suffix(shown)}`);
 }
 
 /**
@@ -1844,10 +1871,16 @@ function unsettledActivePlanId(): string | null {
  * `stopActive: true` is the caller saying "replace it", and the tool's own path then stops the running programme before
  * it submits (measured `cadc09cb`: the alternative was two programmes holding each other).
  */
-export function activePlanInFlightRefusal(params: unknown): string | null {
+export function activePlanInFlightRefusal(params: unknown, candidateProgramId: string): string | null {
   if (isRecord(params) && params.stopActive === true) return null;
   const programId = unsettledActivePlanId();
-  return programId === null ? null : `active_plan_in_flight:${programId}:pass_stopActive_true_to_replace`;
+  if (programId === null) return null;
+  // THE SAME PROGRAMME RE-SUBMITTED IS NOT A SECOND ONE. The id is derived from the session, the snapshot revision and the
+  // nodes, so an identical script compiles to an identical id - and the Mod answers that submission `idempotent` with the
+  // journal it already has. Refusing it here would hide that answer behind a different code, and a caller reading only
+  // `accepted` would submit the same work again.
+  if (programId === candidateProgramId) return null;
+  return `active_plan_in_flight:${programId}:pass_stopActive_true_to_replace`;
 }
 
 function activePlanProgramCount(excludingProgramId: string): number {

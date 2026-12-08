@@ -946,8 +946,16 @@ test("game.resume.cancel pins the exact in-flight attempt generation and returns
 });
 
 test("game.create and game.resume.cancel are declared operation ids", () => {
-  assert.ok(GAME_BROWSER_OPERATION_IDS_V1.includes("game.create"));
-  assert.ok(GAME_BROWSER_OPERATION_IDS_V1.includes("game.resume.cancel"));
+  assert.equal(
+    GAME_BROWSER_OPERATION_IDS_V1.includes("game.create"),
+    true,
+    "game.create must be a declared operation id",
+  );
+  assert.equal(
+    GAME_BROWSER_OPERATION_IDS_V1.includes("game.resume.cancel"),
+    true,
+    "game.resume.cancel must be a declared operation id",
+  );
 });
 
 test("game.reopen carries idempotency key, expected attachment generation, and a strict frozen result", () => {
@@ -991,7 +999,11 @@ test("game.reopen carries idempotency key, expected attachment generation, and a
 });
 
 test("game.reopen is a declared operation id", () => {
-  assert.ok(GAME_BROWSER_OPERATION_IDS_V1.includes("game.reopen"));
+  assert.equal(
+    GAME_BROWSER_OPERATION_IDS_V1.includes("game.reopen"),
+    true,
+    "game.reopen must be a declared operation id",
+  );
 });
 
 test("game.disconnect carries idempotency key and expected attachment generation", () => {

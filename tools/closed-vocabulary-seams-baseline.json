@@ -68,19 +68,11 @@
       ]
     },
     {
-      "key": "after_occupant|arc_clear|arc_sweepable|arc_tiles|before_occupant|changed|expected_stamina_cost|location|named_moved|slot|slot_before|stamina_after|stamina_before|stamina_delta|target|tiles_changed|tool_before|tool_restored|tool_selected",
-      "count": 19,
+      "key": "advanceDayMinimumOnlineFarmers|deniedActionFamilies|deniedActions|windowMode",
+      "count": 2,
       "files": [
-        "host/src/stardew-completion-contracts.ts",
-        "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs"
-      ]
-    },
-    {
-      "key": "after_watered|before_watered|changed|charge_applied|charge_requested|expected_stamina_cost|location|slot|slot_before|stamina_after|stamina_before|stamina_delta|target|tile|tiles_changed|tool_before|tool_restored|tool_selected|water_after|water_before|water_consumed|water_expected_cost|window",
-      "count": 23,
-      "files": [
-        "host/src/stardew-completion-contracts.ts",
-        "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs"
+        "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
+        "host/src/games/stardew/stardew-player-settings.ts"
       ]
     },
     {
@@ -89,14 +81,6 @@
       "files": [
         "tools/run-stardew-native-local-player-water-pet-bowl-smoke.mjs",
         "tools/run-stardew-native-local-player-water-slime-hutch-trough-smoke.mjs"
-      ]
-    },
-    {
-      "key": "after|before|changed|charge_applied|charge_requested|expected_stamina_cost|location|slot|slot_before|stamina_after|stamina_before|stamina_delta|target|tiles_changed|tool_before|tool_restored|tool_selected|window",
-      "count": 18,
-      "files": [
-        "host/src/stardew-completion-contracts.ts",
-        "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs"
       ]
     },
     {
@@ -183,6 +167,22 @@
       "files": [
         "dialogue-web/src/composed-reference-game-browser-api.ts",
         "host/src/composed-reference-game-browser-client.ts"
+      ]
+    },
+    {
+      "key": "blast_radius_tiles|destroyed_objects|fuse_ms|location|qualified_item_id|settled_by|stamina_after|stamina_before|tile",
+      "count": 2,
+      "files": [
+        "host/src/stardew-completion-contracts.ts",
+        "tools/run-stardew-native-local-player-use-bomb-smoke.mjs"
+      ]
+    },
+    {
+      "key": "body_idle|execution_invalidated|execution_settled_cancelled|execution_settled_failed|execution_settled_succeeded|execution_started|route_progress",
+      "count": 2,
+      "files": [
+        "host/src/protocol-frame-diagnostics.ts",
+        "host/src/protocol.ts"
       ]
     },
     {
@@ -367,14 +367,6 @@
       ]
     },
     {
-      "key": "dig_artifact_spot|equip_tool|move_to_tile|travel",
-      "count": 4,
-      "files": [
-        "tools/lib/stardew-native-local-player-fixture.mjs",
-        "tools/run-stardew-native-local-player-dig-artifact-spot-smoke.mjs"
-      ]
-    },
-    {
       "count": 5,
       "key": "dirt|grass|other|stone|wood",
       "files": [
@@ -400,22 +392,6 @@
       ]
     },
     {
-      "key": "durability_after|durability_before|expected_stamina_cost|qualified_item_id|removed|slot|slot_before|stamina_after|stamina_before|stamina_delta|target|tool|tool_before|tool_restored|tool_selected",
-      "count": 15,
-      "files": [
-        "host/src/stardew-completion-contracts.ts",
-        "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs"
-      ]
-    },
-    {
-      "key": "enter_exit|feed_animal|move_to_tile|travel",
-      "count": 4,
-      "files": [
-        "tools/lib/stardew-native-local-player-fixture.mjs",
-        "tools/run-stardew-native-local-player-feed-animal-smoke.mjs"
-      ]
-    },
-    {
       "key": "entries|expectedRevision|publicTitle|summary",
       "count": 4,
       "files": [
@@ -429,22 +405,6 @@
       "files": [
         "dialogue-web/src/management-pipeline-api.ts",
         "host/src/tavern/world-info-management/world-info-management.ts"
-      ]
-    },
-    {
-      "key": "expected_stamina_cost|grass_type|removed|slot|slot_before|stamina_after|stamina_before|stamina_delta|swings|target|tool|tool_before|tool_restored|tool_selected|tuft_removed|type|weeds_after|weeds_before",
-      "count": 18,
-      "files": [
-        "host/src/stardew-completion-contracts.ts",
-        "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs"
-      ]
-    },
-    {
-      "key": "expected_stamina_cost|health_after|health_before|qualified_item_id|removed|slot|slot_before|stamina_after|stamina_before|stamina_delta|swings|target|tool|tool_before|tool_restored|tool_selected|type",
-      "count": 17,
-      "files": [
-        "host/src/stardew-completion-contracts.ts",
-        "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs"
       ]
     },
     {
@@ -585,14 +545,6 @@
       "files": [
         "host/src/tavern/browser-contract/index.ts",
         "host/src/tavern/preset-sampling.ts"
-      ]
-    },
-    {
-      "key": "move_to_tile|npc_relationship|travel",
-      "count": 3,
-      "files": [
-        "tools/lib/stardew-native-local-player-fixture.mjs",
-        "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs"
       ]
     },
     {

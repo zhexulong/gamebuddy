@@ -154,8 +154,9 @@ test("static verifier invokes the inspector for every traversal and read path", 
   try {
     await verifyTavernStaticArtifact(item.root, identity, capability);
     for (const relativePath of ["", "tavern-browser-artifact-manifest.json", "assets", assetPath, "index.html"]) {
-      assert.ok(
+      assert.equal(
         inspected.some((path) => path === join(item.root, relativePath)),
+        true,
         relativePath || "root",
       );
     }
@@ -164,29 +165,31 @@ test("static verifier invokes the inspector for every traversal and read path", 
   }
 });
 
-test(
-  "Windows directory junctions fail verification before static server construction",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const item = await fixture();
-    const target = await mkdtemp(join(tmpdir(), "gamebuddy-static-artifact-junction-target-"));
-    try {
-      await rm(join(item.root, "assets"), { recursive: true });
-      await symlink(target, join(item.root, "assets"), "junction");
-      await assert.rejects(
-        () => verifyTavernStaticArtifact(item.root, identity, regularInspector()),
-        /invalid_tavern_static_artifact/,
-      );
-      await assert.rejects(
-        () => createStaticTavernArtifactServer(item.root, identity, regularInspector()),
-        /invalid_tavern_static_artifact/,
-      );
-    } finally {
-      await item.dispose();
-      await rm(target, { recursive: true, force: true });
-    }
-  },
-);
+test("Windows directory junctions fail verification before static server construction", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      'not measured on a POSIX host: the case creates a real Windows directory junction (fs.symlink with "junction") inside the artifact root, which only an NTFS volume does; CI\'s windows-latest `pnpm test` job is where it runs.',
+    );
+    return;
+  }
+  const item = await fixture();
+  const target = await mkdtemp(join(tmpdir(), "gamebuddy-static-artifact-junction-target-"));
+  try {
+    await rm(join(item.root, "assets"), { recursive: true });
+    await symlink(target, join(item.root, "assets"), "junction");
+    await assert.rejects(
+      () => verifyTavernStaticArtifact(item.root, identity, regularInspector()),
+      /invalid_tavern_static_artifact/,
+    );
+    await assert.rejects(
+      () => createStaticTavernArtifactServer(item.root, identity, regularInspector()),
+      /invalid_tavern_static_artifact/,
+    );
+  } finally {
+    await item.dispose();
+    await rm(target, { recursive: true, force: true });
+  }
+});
 
 test("verifier rejects duplicate entries, unsafe reparse entries, size mismatch, and non-asset paths", async () => {
   const cases: Array<[string, (root: string) => Promise<void>]> = [

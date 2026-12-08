@@ -778,11 +778,11 @@ public sealed class ModalDismissActionTests
     /// </summary>
     private static LocalExecutionReceipt InvokeModalFamily(ExecutionManager manager, string requestId, string actionId)
     {
-        var request = new BridgeExecutionRequest(
+        BridgeExecutionRequest request = WireExecutionRequest.From(
             requestId,
-            $"{requestId}_idem",
             actionId,
-            new BridgeExecutionArgs(),
+            DeclaredExecutionArgs.For(actionId),
+            $"{requestId}_idem",
             1,
             // A LIVE deadline: the modal family now validates it through the shared admission, and an
             // expired one is refused with `invalid_deadline` instead of being executed. Epoch-zero + 5s is in

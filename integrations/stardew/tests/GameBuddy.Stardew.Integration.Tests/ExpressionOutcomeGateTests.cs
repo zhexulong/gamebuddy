@@ -325,13 +325,13 @@ public sealed class ExpressionOutcomeGateTests
             argument => string.Equals(argument.Name, "emote", StringComparison.Ordinal),
             $"{actionId} binds {EmoteNativeBinding}, so it declares the emote it dispatches");
 
-        return new BridgeExecutionRequest(
+        return WireExecutionRequest.From(
             $"req_expression_gate_{actionId}_{expressionCase.Name}",
-            $"idem_expression_gate_{actionId}_{expressionCase.Name}",
             actionId,
             new BridgeExecutionArgs { Emote = expressionCase.Emote },
-            ExpectedRevision: 0,
-            DeadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
+            $"idem_expression_gate_{actionId}_{expressionCase.Name}",
+            expectedRevision: 0,
+            deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
     }
 
     /// <summary>
@@ -460,12 +460,20 @@ public sealed class ExpressionOutcomeGateTests
         ExpressionAnswer Expected)
     {
         /// <summary>The engine's two guards, then the two facts that refuse before any native call.</summary>
+        /// <remarks>
+        /// A HIDDEN EMOTE IS NOT ONE OF THEM. `Farmer.EMOTES` carries entries with `is_hidden: true` and
+        /// `emoteIconIndex -1` (the fishing-cast animation), and none is in <see cref="FarmhandActionCatalog.EmoteEnum"/>,
+        /// so a `program_submit` node or an `express_emote` frame naming one is refused by the wire
+        /// (<see cref="BridgeProtocol.TryDeserializeExecutionRequest"/>) before any handler sees it - asserted in
+        /// `CandidateActionLifecycleFixTests.ExpressEmote_JarEmote_NeverBecomesAnExecutionRequest`. The row that used to sit
+        /// here drove the handler with a request the wire refuses, so it could only ever prove something about its own
+        /// fixture.
+        /// </remarks>
         internal static readonly ExpressionCase[] All =
         {
             new("clear_world", EventUp: false, Emoting: false, BoundBody: true, Emote: FarmhandActionCatalog.EmoteEnum[0], ExpressionAnswer.Happened),
             new("cutscene_up", EventUp: true, Emoting: false, BoundBody: true, Emote: FarmhandActionCatalog.EmoteEnum[0], ExpressionAnswer.NamedWait),
             new("emote_playing", EventUp: false, Emoting: true, BoundBody: true, Emote: FarmhandActionCatalog.EmoteEnum[0], ExpressionAnswer.NamedWait),
-            new("unknown_emote", EventUp: false, Emoting: false, BoundBody: true, Emote: "jar", ExpressionAnswer.Refused),
             new("no_bound_body", EventUp: false, Emoting: false, BoundBody: false, Emote: FarmhandActionCatalog.EmoteEnum[0], ExpressionAnswer.Refused),
         };
 

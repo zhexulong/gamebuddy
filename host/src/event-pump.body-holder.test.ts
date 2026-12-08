@@ -271,7 +271,11 @@ test("a_held_body_is_named_by_the_fact_that_holds_it: the wait names the holder 
     TURN_WITHOUT_ACTION_REASON.bodyHeld,
     "the turn must have measured the body, or the holder below is about a different condition",
   );
-  assert.equal(pump.closedWithNothing.waitingFor, CLOSED_WITH_NOTHING_WAIT_FOR.freeBody, "the wait is the body");
+  assert.equal(
+    pump.closedWithNothing.waitingFor,
+    CLOSED_WITH_NOTHING_WAIT_FOR.freeBody,
+    "the wait is the body",
+  );
   assert.deepEqual(
     pump.closedWithNothing.heldBy,
     { source: "disposition", holder: "modal/DialogueBox" },
@@ -303,7 +307,10 @@ test("a_held_body_is_named_by_the_fact_that_holds_it: only the body's wait carri
 
   // A BODY THAT IS HELD THROUGHOUT: if the holder field were computed rather than captured per wait, every one of the
   // turns below would carry it, whatever condition it measured.
-  pump.enqueueFact(readingAt(0, { actionable: false, actorDispositionKind: "modal" }), FACT_PRODUCER.adapterIngress);
+  pump.enqueueFact(
+    readingAt(0, { actionable: false, actorDispositionKind: "modal" }),
+    FACT_PRODUCER.adapterIngress,
+  );
   // Turn one closes `no_reading`-free: the reading came WITH the turn, so the condition is the body.
   pump.enqueueFact(milestoneFact(700, NOW_MS + 10_000), FACT_PRODUCER.adapterIngress);
   await pump.flush(sink);

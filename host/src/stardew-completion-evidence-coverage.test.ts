@@ -1301,10 +1301,10 @@ test("every registered action has a row: nothing may fall through the fold", () 
 test("every fixture's action is registered, and the table has not shrunk", () => {
   const registered = new Set<string>(STARDEW_ACTION_ADAPTERS.map((entry) => entry.actionId));
   for (const actionId of Object.keys(completionFixtures))
-    assert.ok(registered.has(actionId), `${actionId} has a fixture but is not registered`);
+    assert.equal(registered.has(actionId), true, `${actionId} has a fixture but is not registered`);
   // The SOURCE assertion above is what proves every registered action has a rule; this one keeps the fixture table
   // from quietly losing entries.
-  assert.ok(Object.keys(completionFixtures).length >= 40, "the fixture table shrank unexpectedly");
+  assert.equal(Object.keys(completionFixtures).length >= 40, true, "the fixture table shrank unexpectedly");
 });
 
 /**
@@ -2877,8 +2877,7 @@ test("a settlement that also prints the engine read and its family is still its 
   // beside them, and an undeclared field makes `declaredCompletionEvidence` refuse the receipt - fourteen real successes
   // were filed as `succeeded_receipt_without_its_own_postcondition`.
   for (const settlement of WATER_SETTLEMENTS) {
-    const detail =
-      `location=Farm;target=44,19;before_watered=true;engine_read=engine_flag:hoedirt=iswatered;settled_by=${settlement.settledBy};chore=cropTargets`;
+    const detail = `location=Farm;target=44,19;before_watered=true;engine_read=engine_flag:hoedirt=iswatered;settled_by=${settlement.settledBy};chore=cropTargets`;
     assert.deepEqual(
       judgeStardewCompletionEvidence("water_crop", {
         state: "succeeded",

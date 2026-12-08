@@ -871,8 +871,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
         var handler = new ResourceToolActionHandler(executions);
         long deadline = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000;
         return handler.Execute(
-            new BridgeExecutionRequest(
-                $"probe_fish_here_{x}_{y}",
+            WireExecutionRequest.From(
                 $"probe_fish_here_{x}_{y}",
                 "fish_here",
                 new BridgeExecutionArgs
@@ -881,6 +880,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
                     Y = y,
                     ExpectedTargetId = ExecutionManager.BuildWaterTargetId(world.Farm, x, y),
                 },
+                $"probe_fish_here_{x}_{y}",
                 1,
                 deadline),
             executions);

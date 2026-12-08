@@ -794,6 +794,14 @@ function lower(name) {
  * the checker: a name chosen to satisfy a checker is a second spelling of one fact.
  * </p>
  */
+/**
+ * The text of a `const NAME = …;` declaration in the same source, for mounts that name their description instead of writing it.
+ * Cutting at the first `;` is enough for the shape this reads: the constants are string expressions, not statements.
+ */
+function constantText(source, name) {
+  return source.match(new RegExp(`const ${name} =\\s*\\n?([\\s\\S]*?);\\n`))?.[1] ?? "";
+}
+
 function namedTargetFields(text) {
   return [
     ...new Set(
@@ -947,7 +955,12 @@ export function auditDiscoveryChannels({
     const visible = chunk.match(/\n\s*action: "([a-z0-9_]+)",/);
     if (!visible) continue;
     const desc = chunk.match(/description:\s*\n?\s*"([\s\S]*?)",\s*\n\s*parameters:/);
-    const text = desc ? desc[1] : "";
+    // A MOUNT MAY NAME ITS DESCRIPTION AS A CONSTANT. `water_crop` writes `description: WATER_CROP_DESCRIPTION`, so reading only
+    // an inline literal left its text empty and the audit answered "does not name its target field" about a description whose
+    // first sentence names `cropTargets`. The constant is resolved from the same file, which is still a reading of what the
+    // mount tells the Agent.
+    const namedDescription = desc === null ? chunk.match(/description:\s*\n?\s*([A-Z][A-Z0-9_]*),/) : null;
+    const text = desc ? desc[1] : namedDescription === null ? "" : constantText(gameTools, namedDescription[1]);
     describedFields.set(visible[1], namedTargetFields(text));
   }
   // The descriptor-derived projection mounts its blocks from the one presentation table, so the sentence for each of

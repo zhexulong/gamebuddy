@@ -96,8 +96,8 @@ test("without a turn identity the observer says nothing before the reply", async
 
 test("with a turn identity the same reply is preceded by a sound", async () => {
   const pieces = await piecesFor({ id: "turn_identity_01", locale: "zh" });
-  assert.ok(pieces.length > 0, "an identity is what makes the sound possible");
-  assert.ok(pieces[0]!.length <= 4, `the first piece is a sound: ${JSON.stringify(pieces[0])}`);
+  assert.notEqual(pieces.length, 0, "an identity is what makes the sound possible");
+  assert.equal(pieces[0]!.length <= 4, true, `the first piece is a sound: ${JSON.stringify(pieces[0])}`);
 });
 
 /**

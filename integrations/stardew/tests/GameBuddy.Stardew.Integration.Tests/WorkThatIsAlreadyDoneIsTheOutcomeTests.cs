@@ -464,11 +464,22 @@ public sealed class WorkThatIsAlreadyDoneIsTheOutcomeTests
     /// </param>
     private static LocalExecutionReceipt Request(ExecutionManager manager, string requestId, string action, int x, int y, string? expectedTargetId, int? slot = 0)
     {
-        var request = new BridgeExecutionRequest(
+        // The slot is named only where the action declares one (`cut_weeds` accepts one, `till_soil` takes its charge
+        // instead), so the request is the shape this action's own row publishes rather than one shape for five actions.
+        BridgeExecutionArgs declared = DeclaredExecutionArgs.For(action);
+        BridgeExecutionRequest request = WireExecutionRequest.From(
             requestId,
-            $"{requestId}_idem",
             action,
-            new BridgeExecutionArgs { X = x, Y = y, Slot = slot, ExpectedTargetId = expectedTargetId },
+            new BridgeExecutionArgs
+            {
+                X = x,
+                Y = y,
+                Slot = declared.Slot is null ? null : slot,
+                ExpectedTargetId = expectedTargetId,
+                ExpectedQualifiedItemId = declared.ExpectedQualifiedItemId,
+                Charge = declared.Charge,
+            },
+            $"{requestId}_idem",
             1,
             DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeMilliseconds());
         IFarmhandActionHandler handler = action is "till_soil" or "harvest_crop"

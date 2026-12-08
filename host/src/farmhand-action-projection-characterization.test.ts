@@ -323,18 +323,11 @@ function wireArgumentNames(actionId: ExecutionRequest["action"]): readonly strin
 
 test("every materialized published Farmhand tool routes its exact action-specific fixture through executeAction", async () => {
   const fixtures: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
-    move_to_tile: { x: 11, y: 12 },
+    move_to_tile: { x: 11, y: 12, clearPathWeeds: true, maxPathClears: 2 },
     equip_tool: { tool: "axe" },
-    travel: { x: 13, y: 14 },
     enter_exit: { x: 15, y: 16 },
     // The wire pins the hoe as `{x, y, charge}`: no target id, and the protocol has no optional argument.
     till_soil: { x: 17, y: 18, charge: 2 },
-    pickup_forage: {
-      x: 19,
-      y: 20,
-      expectedQualifiedItemId: "(O)16",
-      expectedTargetId: "forage_target_01",
-    },
     pickup_item: {
       x: 21,
       y: 22,
@@ -721,7 +714,11 @@ test("a materialized Farmhand tool rereads the latest live revision at invocatio
   const [request] = requests;
   assert.ok(request);
   assert.equal(request.action, "move_to_tile");
-  assert.deepEqual(request.args, { x: 3, y: 4 });
+  // WHAT THE WIRE CARRIES: the mount names its two authorisation switches as literals (`undefined` when the caller set
+  // neither) so the surface stays readable to `check-action-surface-parity`, and `undefined` is dropped by the envelope.
+  // Comparing the raw object would pin that placeholder as if the Mod could read it.
+  const wireArgs = Object.fromEntries(Object.entries(request.args).filter(([, value]) => value !== undefined));
+  assert.deepEqual(wireArgs, { x: 3, y: 4 });
   assert.equal(request.requestId, "request_revision_04");
   assert.equal(request.idempotencyKey, "idempotency_revision_04");
   assert.equal(request.expectedRevision, 4);

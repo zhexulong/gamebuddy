@@ -3415,10 +3415,7 @@ test("the durable composer refusal and the recovery wire share one identity, not
       assert.equal(error.name, "ContainmentRoleAlreadyContainedError");
       engineRefusal = error;
     }
-    assert.ok(
-      engineRefusal,
-      "the durable engine must refuse an already contained role rather than containing it twice",
-    );
+    assert.ok(engineRefusal, "the durable engine must refuse an already contained role rather than containing it twice");
     const engineRefusalMessage = engineRefusal.message;
 
     // The wire tolerates the refusal the engine really threw...

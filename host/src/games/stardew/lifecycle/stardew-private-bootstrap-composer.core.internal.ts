@@ -3671,7 +3671,7 @@ async function stageAiClientProfile(
             ManifestPath: configIdentity.manifestPath,
             SessionToken: configIdentity.sessionToken,
             IntegrationVersion: configIdentity.integrationVersion,
-            TimeoutSeconds: 45,
+            TimeoutSeconds: 45, // policy-anchor: integrations/stardew/ModConfig.cs
           },
         });
         await writeManagedFile(

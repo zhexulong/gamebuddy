@@ -200,7 +200,13 @@ export function snapshotRecordParameters(modelsSource) {
   return splitTopLevel(parameters.inner).map((parameter) => {
     const declared = parameter.match(/^(.+?)\s+(\w+)(?:\s*=\s*[\s\S]*)?$/);
     if (declared === null) throw new Error(`unparseable BridgeSnapshot parameter: ${parameter}`);
-    return { type: declared[1].trim(), name: declared[2] };
+    // `defaulted` is what lets a construction site omit a trailing optional family, which C# permits and this record does
+    // dozens of times: the raw parameter text keeps its `= ...`, so the reader records that instead of losing it.
+    return {
+      type: declared[1].trim(),
+      name: declared[2],
+      defaulted: /=\s*\S/u.test(parameter),
+    };
   });
 }
 
@@ -222,21 +228,47 @@ export function snapshotProducers(parameters, constructionSource) {
   const argumentList = balancedParentheses(source, construction);
   if (argumentList === null) throw new Error("the `BridgeSnapshot` construction argument list does not close");
   const argumentsList = splitTopLevel(argumentList.inner);
-  // The construction is the record's own parameter list in the same order. A length mismatch means
-  // a family was added or removed on ONE side - the shape that produced drifts C and D - so it is
-  // reported as a finding naming the counts rather than thrown as an unreadable stack trace.
-  if (argumentsList.length !== parameters.length)
-    return { mismatch: { arguments: argumentsList.length, parameters: parameters.length }, producers: new Map() };
+  // A parameter with a DEFAULT may be omitted at the construction site - C# says so, and this record has dozens of them
+  // (`= null` list families included). Demanding `arguments.length === parameters.length` therefore never held, and the gate
+  // reported `0 families derived` instead of bounding anything: it could not cross 84 families against the Host caps at all.
+  //
+  // So the alignment is by NAME where the argument is named and by RUNNING POSITION where it is not, and only a REQUIRED
+  // parameter with no argument is a mismatch.
+  const defaulted = (parameter) => parameter.defaulted === true;
   const producers = new Map();
-  argumentsList.forEach((argument, index) => {
+  const supplied = new Set();
+  let positional = 0;
+  for (const argument of argumentsList) {
     const named = argument.match(/^(\w+)\s*:\s*([\s\S]+)$/);
-    const field = camelCase(named === null ? parameters[index].name : named[1]);
-    const expression = (named === null ? argument : named[2])
-      .replace(/advertisedCapabilities\.\w+\([^)]*\)/g, " ")
-      .replace(/\b(?:true|false|null)\s*\?/g, " ")
-      .trim();
-    producers.set(field, expression);
-  });
+    let index;
+    if (named === null) index = positional++;
+    else index = parameters.findIndex((parameter) => camelCase(parameter.name) === camelCase(named[1]));
+    const parameter = parameters[index];
+    // An argument whose name matches no parameter is the drift this gate exists to name, not something to skip silently.
+    if (parameter === undefined) {
+      producers.set(
+        `?${named === null ? String(index) : camelCase(named[1])}`,
+        (named === null ? argument : named[2]).trim(),
+      );
+      continue;
+    }
+    supplied.add(camelCase(parameter.name));
+    producers.set(
+      camelCase(parameter.name),
+      (named === null ? argument : named[2])
+        .replace(/advertisedCapabilities\.\w+\([^)]*\)/g, " ")
+        .replace(/\b(?:true|false|null)\s*\?/g, " ")
+        .trim(),
+    );
+  }
+  const missing = parameters
+    .filter((parameter) => !defaulted(parameter) && !supplied.has(camelCase(parameter.name)))
+    .map((parameter) => camelCase(parameter.name));
+  if (missing.length > 0)
+    return {
+      mismatch: { arguments: argumentsList.length, parameters: parameters.length, missing, drift: [] },
+      producers,
+    };
   return { mismatch: null, producers };
 }
 
@@ -587,8 +619,9 @@ export function checkSnapshotFamilyBounds({
       field: "BridgeSnapshot",
       kind: "construction_arity_mismatch",
       detail:
-        `the construction site passes ${mismatch.arguments} arguments but the wire record declares ${mismatch.parameters} ` +
-        `parameters, so at least one family exists on one side only and no field can be matched to its producer`,
+        `the construction site passes ${mismatch.arguments} arguments for ${mismatch.parameters} declared parameters, and ` +
+        `these REQUIRED families have no argument at all: ${(mismatch.missing ?? []).join(", ") || "none"}. ` +
+        `Arguments that name no parameter: ${(mismatch.drift ?? []).join(", ") || "none"}.`,
     });
     return Object.freeze({
       schema: GATE,

@@ -185,4 +185,28 @@ public sealed class BodyOwnerSlotTableTests
             menuField.SetValue(null, menuBefore);
         }
     }
+
+    [Fact]
+    public void ClearingTheNavigateSlotAloneLeavesAHoldWithNoExecutionThatCouldEverReleaseIt()
+    {
+        // MEASURED round 95e6d4a2: one navigation expired at its deadline and `frameloop` cleared `Navigate` alone, so
+        // `PeekNavigationOwner` kept answering for the rest of the run - `owner_execution_id=unknown;phase=committed;
+        // cancel_safe=false` - and every later `navigate_to_destination` was refused `body_owned_by_navigation` (11 refusals,
+        // 0 successes) while `move_to_tile` kept working. A hold that names no execution has no terminal receipt that could
+        // ever release it, which is why the slots a navigation occupies are cleared together.
+        ActiveBodySlots slots = SeededSlots("Navigate", "NavigationCoordinator");
+        slots.PeekOwner()!.Value.Evidence.Should().Contain(
+            "owner_execution_id=" + ExecutionIdPrefix + "Navigate",
+            "while the navigate spec is present the hold names the execution it belongs to");
+
+        slots.Navigate.Clear();
+        BodyOwner? halfCleared = slots.PeekOwner();
+        halfCleared.Should().NotBeNull("this is the defect shape: the coordinator alone still holds the body");
+        halfCleared!.Value.Evidence.Should().Contain(
+            "owner_execution_id=unknown",
+            "and with the spec gone nothing names an execution, so no receipt can match this hold");
+
+        slots.ClearNavigation();
+        slots.PeekOwner().Should().BeNull("clearing a navigation releases every slot one navigation holds");
+    }
 }

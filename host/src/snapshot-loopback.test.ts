@@ -221,7 +221,13 @@ test("a family the Host refuses is NAMED, so the next reader knows which side mo
   // The red case this gate exists for, in miniature: one entry the Host's own predicate refuses must be reported with
   // its FIELD. A bare `invalid_snapshot` is what turns a field disagreement into a mystery on a live run.
   const [field, entries] = Object.entries(ARTIFACT.real).find(([name]) => name === "treeChopSourceTargets") ?? [];
-  assert.ok(field !== undefined && Array.isArray(entries), "the artifact must carry treeChopSourceTargets");
+  assert.notEqual(field, undefined, "the artifact must carry treeChopSourceTargets");
+  assert.equal(
+    Array.isArray(entries),
+    true,
+    `treeChopSourceTargets must be a family of entries, read ${typeof entries}`,
+  );
+  if (field === undefined || !Array.isArray(entries)) return;
   const first = entries[0] as Record<string, unknown>;
 
   for (const broken of [
@@ -230,8 +236,9 @@ test("a family the Host refuses is NAMED, so the next reader knows which side mo
   ]) {
     const envelope = sampleEnvelope({ [field]: [broken] as readonly unknown[] }, "named");
     const diagnosis = diagnoseBridgeMessage(envelope, SCOPE);
-    assert.ok(
+    assert.equal(
       diagnosis !== null && diagnosis.startsWith(`invalid_snapshot:${field}`),
+      true,
       `a ${field} entry the Host refuses must name ${field}; got ${String(diagnosis)}`,
     );
   }

@@ -30,11 +30,9 @@ test("an engine lookup outside the catalogue is a second declaration of the same
   });
   try {
     const { findings } = check(root);
-    assert.equal(findings.length, 1, `one lookup outside the table: ${JSON.stringify(findings)}`);
-    assert.ok(
-      findings[0].includes("resolves File directly; every engine target belongs in HarmonyEngineTargetCatalog.cs"),
-      findings[0],
-    );
+    const expected = ["resolves File directly; every engine target belongs in HarmonyEngineTargetCatalog.cs"];
+    assert.equal(findings.length, expected.length, `one lookup outside the table: ${JSON.stringify(findings)}`);
+    assert.ok(findings[0].includes(expected[0]), findings[0]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -136,7 +134,11 @@ test("direct Type.GetMethod/GetField/GetProperty lookups fail RED while JsonElem
       ),
       JSON.stringify(findings),
     );
-    assert.equal(findings.filter((finding) => finding.includes("root")).length, 0, JSON.stringify(findings));
+    assert.deepEqual(
+      findings.filter((finding) => finding.includes("root")),
+      [],
+      JSON.stringify(findings),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

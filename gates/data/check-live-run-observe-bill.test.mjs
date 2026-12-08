@@ -191,7 +191,14 @@ test("a run whose trace is read and whose sessions are counted prints both bills
     stardew_interaction_catalog: 1,
     stardew_search_interactions: 0,
   });
-  assert.equal(ALTERNATIVE_TOOLS.length, 3, "the alternatives are a closed set of tool names, not shorthand for one");
+  // THE POPULATION IS THE AUTHORITY, not a number: the bill must name exactly the alternatives the reader knows, so a
+  // renamed or dropped tool fails here by name instead of sliding under a count that still adds up
+  // (`derived-population` reads a literal beside its authority as a second spelling of the same fact).
+  assert.deepEqual(
+    new Set(Object.keys(reading.alternatives)),
+    new Set(ALTERNATIVE_TOOLS),
+    "the alternatives are a closed set of tool names, not shorthand for one",
+  );
 
   const green = auditObserveBill({
     root: fixture({ traces: [trace([4, 8, 12])], toolCalls: ["stardew_observe", "stardew_plan_work", "stardew_plan_work"] })

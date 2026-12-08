@@ -28,7 +28,10 @@ if (!existsSync(CONFIG)) {
   process.exit(2);
 }
 
-const probe = spawnSync("dotnet", ["tool", "list", "--global"], { encoding: "utf8", shell: true });
+// A `.cmd` shim on Windows needs `shell: true`, and Node then warns (DEP0190) if the arguments arrive as an ARRAY: they
+// are not escaped before reaching the shell. Spelling the command as one string removes the array and the warning while
+// keeping the shim runnable - a tool probe that prints a deprecation warning on every CI run trains readers to ignore it.
+const probe = spawnSync("dotnet tool list --global", { encoding: "utf8", shell: true });
 const installed = `${probe.stdout ?? ""}${probe.stderr ?? ""}`.includes("dotnet-stryker");
 if (!installed) {
   process.stderr.write(
@@ -39,7 +42,7 @@ if (!installed) {
   process.exit(2);
 }
 
-const run = spawnSync("dotnet-stryker", [], { cwd: PROJECT, encoding: "utf8", shell: true, stdio: "inherit" });
+const run = spawnSync("dotnet-stryker", { cwd: PROJECT, encoding: "utf8", shell: true, stdio: "inherit" });
 if (run.status !== 0) {
   process.stderr.write(`mutate:core: the experiment failed with exit ${String(run.status)}\n`);
   process.exit(run.status ?? 1);

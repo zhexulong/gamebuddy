@@ -80,7 +80,7 @@ internal sealed partial class StardewBodyController
 
     /// <summary>Navigation L2 watchdog hard budget. The 5 second bound is 300
     /// native 60 FPS ticks, measured from the last observed progress tick.</summary>
-    private const int StallTimeoutTicks = 300;
+    private const int StallTimeoutTicks = 5 * SleepAndAdvanceDayLifecycle.EngineTicksPerSecond;
 
     /// <summary>
     /// The refusal for a target tile that is not a PLACE: the map admits neither the tile itself (the body may stand on

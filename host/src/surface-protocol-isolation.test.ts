@@ -197,12 +197,14 @@ test("the Game prompt states its channel protocol, so there is a rule to isolate
   // (`game-surface-prompt-floor.test.ts`); the Game prompt still owns the MESSAGE SYNTAX, and that is the surface rule this
   // gate isolates against Chat. A prompt that loses it would leave every assertion below guarding nothing while green.
   const syntaxSentences = sentences(GAME_PROMPT).filter((sentence) => sentence.includes(STAGE_DIRECTION_MARK));
-  assert.ok(
+  assert.equal(
     GAME_SURFACE_INPUT_HEADER.length > 0 && GAME_PROMPT.includes(GAME_SURFACE_INPUT_HEADER.split("。")[0] ?? ""),
+    true,
     "the Game prompt must carry the surface block it is written around, or there is no surface rule to isolate",
   );
-  assert.ok(
-    syntaxSentences.length > 0,
+  assert.notEqual(
+    syntaxSentences.length,
+    0,
     `the Game prompt must state what happens to a ${STAGE_DIRECTION_MARK}-delimited beat, or that half of the protocol is unheld`,
   );
 });
@@ -317,7 +319,13 @@ function harnessPopulation(): Readonly<{
 }> {
   const sources = vendorSources();
   const sections = harnessSectionsOf(sources);
-  const markers = harnessMarkersOf(sources).map((name) => Object.freeze({ name, writer: "vendor pi-plugin source" }));
+  // A TOKEN THE GAME PROMPT ITSELF CARRIES IS THE GAME SURFACE'S PROTOCOL, NOT THE HARNESS'S. The vendored extension now
+  // reads GameBuddy's own prompt writers, so its source quotes `<world-state>`, `<world-facts>` and `<execution-result>`; taking
+  // every quoted wrapper token as a harness marker made the gate report the Game surface for carrying the Game surface. The
+  // measured harness marker (`<system-reminder>`, round75 rec#142) is not in the prompt the builder compiles, so it survives.
+  const markers = harnessMarkersOf(sources)
+    .filter((marker) => !GAME_PROMPT.includes(marker))
+    .map((name) => Object.freeze({ name, writer: "vendor pi-plugin source" }));
   const toolsByName = new Map<string, string>();
   for (const source of sources) {
     if (!source.path.startsWith("tools/")) continue;

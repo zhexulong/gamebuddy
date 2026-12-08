@@ -8,7 +8,7 @@ import { isQualifiedItemId } from "./protocol-target-facts.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
 import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
 
-test("pickup_forage completion requires targetIdentity evidence", () => {
+test("pickup_item completion requires targetIdentity evidence", () => {
   // THE PRODUCER'S OWN SHAPE, from `.live-runs/game-ladder/2026-11-22T13-10-47-678Z-multiday_routine`: the daffodil at
   // Farm (57,12) came off `location.objects` and the pack gained exactly one. A seven-key fixture is a shape no handler
   // mints - `ForagePickupPostcondition.Describe` always writes `container`, `action_handled`, `blocked_by`, `spawned`,
@@ -22,14 +22,14 @@ test("pickup_forage completion requires targetIdentity evidence", () => {
         "location=Farm;targetIdentity=forage_8228ad84c3154eec;tile=57,12;item=(O)399;container=location.objects;action_handled=true;blocked_by=none;spawned=true;object_type=Basic;removed=true;inventory_before=0;inventory_after=1;settle=game1.try_to_check_at;read=after_the_settle",
     },
   } as const;
-  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_forage", receipt), true);
+  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_item", receipt), true);
   for (const malformed of [
     receipt.evidence.detail.replace("targetIdentity=forage_8228ad84c3154eec;", ""),
     receipt.evidence.detail.replace("targetIdentity=forage_8228ad84c3154eec", "targetIdentity=none"),
     `${receipt.evidence.detail};targetIdentity=forage_8228ad84c3154eec`,
   ]) {
     assert.equal(
-      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_forage", {
+      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_item", {
         ...receipt,
         evidence: { detail: malformed },
       }),
@@ -410,10 +410,14 @@ test("a tool action's receipt is completed only with both the selection facts an
   for (const [actionId, reasonCode, detail] of cases) {
     assert.equal(completed(actionId, reasonCode, detail), true, `${actionId}: the producer's shape completes`);
     const withoutRestore = detail.replace(/;tool_restored=[^;]*$/, "");
+    // ABSENT IS ACCEPTED, and that is the contract's own rule: a swing that leaves the declared tool in hand writes no
+    // `tool_restored` at all (`stardew-completion-contracts.ts`, "after a successful use ... writes no `tool_restored`"), so
+    // absence says "nothing had to be put back". The falsifier this replaced claimed a run that never restored could
+    // complete; the fact it was protecting is now stated by the mismatch case below instead.
     assert.equal(
       completed(actionId, reasonCode, withoutRestore),
-      false,
-      `${actionId}: a receipt with no restore fact is not a completion`,
+      true,
+      `${actionId}: a receipt with no restore fact completes, because the producer writes none when the tool stayed in hand`,
     );
     assert.equal(
       completed(actionId, reasonCode, `${detail};tool_after=axe`),
@@ -625,9 +629,14 @@ test("enter_exit completion evidence accepts both terminals it mints, on the exa
     reasonCode: "travel_completed",
     evidence: { detail: warpValid },
   } as const;
-  // ONE id, TWO TERMINALS: the tile a caller names is the map's own door or a plain warp tile, and the Mod mints
-  // `enter_exit_completed` for the first and `travel_completed` for the second. Both are this one action's arrival.
-  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", warpReceipt), true);
+  // ONE id, ONE TERMINAL NOW: this action minted `enter_exit_completed` for the map's own door and `travel_completed` for a
+  // plain warp tile, until `travel` was retired - the Mod no longer mints that code (zero occurrences in its sources), so
+  // the reader refuses it. The retirement is asserted rather than left as an accepted code nothing sends.
+  assert.equal(
+    STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", warpReceipt),
+    false,
+    "a terminal the Mod no longer mints is not completion evidence",
+  );
   assert.equal(
     STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", {
       state: "succeeded",
@@ -638,14 +647,14 @@ test("enter_exit completion evidence accepts both terminals it mints, on the exa
   );
   const exitValid = "expected=SeedShop:4,9;actual=SeedShop:4,9";
   for (const [reasonCode, malformed] of [
-    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:20,13")],
-    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=Town:20,12")],
+    ["enter_exit_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:20,13")],
+    ["enter_exit_completed", warpValid.replace("actual=BusStop:20,12", "actual=Town:20,12")],
     ["enter_exit_completed", exitValid.replace("expected=SeedShop:4,9", "expected=SeedShop:4,09")],
     ["enter_exit_completed", exitValid.replace(";actual=SeedShop:4,9", "")],
-    ["travel_completed", warpValid.replace("expected=BusStop", "expected=none")],
-    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:1001,12")],
-    ["travel_completed", `${warpValid};actual=BusStop:20,12`],
-    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:x,12")],
+    ["enter_exit_completed", warpValid.replace("expected=BusStop", "expected=none")],
+    ["enter_exit_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:1001,12")],
+    ["enter_exit_completed", `${warpValid};actual=BusStop:20,12`],
+    ["enter_exit_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:x,12")],
   ] as const) {
     assert.equal(
       STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", {
@@ -721,7 +730,7 @@ test("a ride_minecart receipt names the ridden objective as well as the arrival 
   );
 });
 
-test("pickup_forage completion evidence requires the contract tile, item, removal, and exact inventory delta", () => {
+test("pickup_item completion evidence requires the contract tile, item, removal, and exact inventory delta", () => {
   // The identity key and the seven engine-account keys (`container`, `action_handled`, `blocked_by`, `spawned`,
   // `object_type`, `settle`, `read`) are part of the shape `ForagePickupPostcondition.Describe` writes, so this fixture
   // carries them; without any one of them the helper rejects the payload before reaching the clauses this test is about.
@@ -732,7 +741,7 @@ test("pickup_forage completion evidence requires the contract tile, item, remova
     reasonCode: "forage_picked_up",
     evidence: { detail: valid },
   } as const;
-  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_forage", receipt), true);
+  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_item", receipt), true);
   for (const malformed of [
     valid.replace("removed=true", "removed=false"),
     valid.replace("inventory_before=0;inventory_after=1", "inventory_before=1;inventory_after=1"),
@@ -745,7 +754,7 @@ test("pickup_forage completion evidence requires the contract tile, item, remova
     `${valid};unknown=value`,
   ])
     assert.equal(
-      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_forage", {
+      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_item", {
         ...receipt,
         evidence: { detail: malformed },
       }),
@@ -931,7 +940,7 @@ test("machine inspection, load, and collect completion evidence prove the machin
     minutes: string,
     expected: string,
   ) =>
-    `location=Shed;target=machine_01;tile=5,9;machine=${machine};slot=3;input=${input};input_stack_before=${before};input_consumed=${consumed};input_stack_after=${after};last_input=${lastInput};held=${held};ready_for_harvest=false;minutes_until_ready=${minutes};expected_minutes_until_ready=${expected};native_check_action=true`;
+    `location=Shed;target=machine_01;tile=5,9;machine=${machine};slot=3;named_slot=3;input=${input};input_stack_before=${before};input_consumed=${consumed};input_stack_after=${after};last_input=${lastInput};held=${held};ready_for_harvest=false;minutes_until_ready=${minutes};expected_minutes_until_ready=${expected};native_check_action=true`;
 
   const kegLoad = loadDetail("(BC)12", "(O)433", 5, 5, 0, "(O)433", "(O)395", "1120", "1120");
   const keg = { state: "succeeded", reasonCode: "machine_input_loaded", evidence: { detail: kegLoad } } as const;
@@ -1248,7 +1257,7 @@ test("completion parsers never accept another action's succeeded evidence", () =
   const cross = [
     ["enter_exit", "travel_completed", "expected=BusStop:20,12;actual=BusStop:20,12"],
     [
-      "pickup_forage",
+      "pickup_item",
       "forage_picked_up",
       "location=Forest;target=12,9;item=(O)16;removed=true;inventory_before=0;inventory_after=1",
     ],

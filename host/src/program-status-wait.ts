@@ -615,6 +615,13 @@ export interface ProgramProgressObserver {
    * (`event-pump.ts#factExecutionOrigin`).
    */
   inFlight(nowMs?: number): InFlightProgrammeReading;
+  /**
+   * Forgets every programme this observer has seen. A reader of the Mod's journal does not outlive the world it read: a new
+   * runtime has its own session, so programmes another session left unsettled are not "in flight" for this one - they are
+   * fiction, and a fiction here refuses the next real submission by name. Production calls this once per process (never);
+   * tests call it between cases, which is the only point where two runtimes share one observer.
+   */
+  reset(): void;
 }
 
 /**
@@ -674,6 +681,12 @@ export function createProgramProgressObserver(): ProgramProgressObserver {
       trimMapToCap(prioritiesByProgramId, MAX_OBSERVED_PROGRAMS);
       trimMapToCap(initialNodesByProgramId, MAX_OBSERVED_PROGRAMS);
       void nowMs;
+    },
+    reset(): void {
+      programs.clear();
+      intentsByProgramId.clear();
+      prioritiesByProgramId.clear();
+      initialNodesByProgramId.clear();
     },
     observe(payload: unknown, nowMs: number = Date.now()): ProgramStatusProgress | null {
       const plan = readPlanProgressSource(payload);

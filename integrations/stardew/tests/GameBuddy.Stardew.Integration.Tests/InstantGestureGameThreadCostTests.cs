@@ -330,35 +330,18 @@ public sealed class InstantGestureGameThreadCostTests
     private static BridgeEnvelope<BridgeHello> Hello(BridgeScope scope) =>
         new(BridgeProtocol.Version, "msg_hello", "corr_hello", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), scope, "hello", new BridgeHello(Token));
 
-    /// <summary>The request shape the catalogue declares for one action, with the first value of each enum argument.</summary>
+    /// <summary>The request shape the catalogue declares for one action (<see cref="DeclaredExecutionArgs"/>).</summary>
     private static BridgeEnvelope<BridgeExecutionRequest> Execution(BridgeScope scope, int index, string actionId)
     {
-        FarmhandActionRegistration registration = FarmhandActionCatalog.Registrations
-            .Single(row => string.Equals(row.ActionId, actionId, StringComparison.Ordinal));
-        IReadOnlyList<FarmhandActionArgument> declared = registration.Descriptor?.Arguments ?? Array.Empty<FarmhandActionArgument>();
-        bool Declares(string name) => declared.Any(argument => string.Equals(argument.Name, name, StringComparison.Ordinal));
-
-        var args = new BridgeExecutionArgs
-        {
-            Destination = Declares("destination") ? new BridgeNavigationDestinationSelector("label", "Farm", null) : null,
-            Emote = Declares("emote") ? FarmhandActionCatalog.EmoteEnum[0] : null,
-            Direction = Declares("direction") ? FarmhandActionCatalog.DirectionEnum[0] : null,
-        };
         string requestId = RequestId(index);
-        return new BridgeEnvelope<BridgeExecutionRequest>(
-            BridgeProtocol.Version,
-            $"msg_{requestId}",
-            $"corr_{requestId}",
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        return WireExecutionRequest.Envelope(
             scope,
-            "execution_request",
-            new BridgeExecutionRequest(
-                requestId,
-                $"idem_{requestId}",
-                actionId,
-                args,
-                ExpectedRevision: 0,
-                DeadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000));
+            requestId,
+            actionId,
+            DeclaredExecutionArgs.For(actionId),
+            $"idem_{requestId}",
+            expectedRevision: 0,
+            deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
     }
 
     /// <summary>

@@ -141,8 +141,9 @@ test("the gate is not vacuous: the declaration names a requirement that exists",
   // pin an exact argument set, so it must be found with the args the Host really checks.
   const demanded = hostRequiredArguments();
   const enterExit = demanded.get("enter_exit");
-  assert.ok(Array.isArray(enterExit), "enter_exit is declared with an argument set");
-  assert.ok(enterExit.includes("x"), `enter_exit demands x; read [${enterExit.join(", ")}]`);
+  assert.equal(Array.isArray(enterExit), true, "enter_exit is declared with an argument set");
+  if (!Array.isArray(enterExit)) return;
+  assert.equal(enterExit.includes("x"), true, `enter_exit demands x; read [${enterExit.join(", ")}]`);
 });
 
 /**

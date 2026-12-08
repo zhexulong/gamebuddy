@@ -69,7 +69,7 @@ test("ride_bus declares no approach requirement, and its shape is the cross-map 
   assert.deepEqual(bus.postcondition, { name: "bus_arrived" });
 });
 
-test("pickup_forage declares self_walked - the reversal of a recorded decision, and why", () => {
+test("pickup_item declares self_walked - the reversal of a recorded decision, and why", () => {
   // The handler used to measure the native Chebyshev-1 radius and REFUSE outside it (`forage_target_out_of_range`),
   // and the artifact said `(adjacent, 1)` because that is what the handler did. The declaration was true and the
   // handler was wrong: the radius is the ENGINE'S click gate (`Game1.cs:11509` requires `tileWithinRadiusOfPlayer`
@@ -77,7 +77,7 @@ test("pickup_forage declares self_walked - the reversal of a recorded decision, 
   // Measured `round65`: four `forage_target_out_of_range` were the only failure class in the whole run, and one lily
   // was never picked. `pickup_item`, beside it in the same handler group, already walks. So the relation is now the
   // one every other gathering action declares, and the surface states NO distance because there is none to state.
-  assert.deepEqual(surfaceAction("pickup_forage").approach, { relation: "self_walked" });
+  assert.deepEqual(surfaceAction("pickup_item").approach, { relation: "self_walked" });
 });
 
 test("the artifact declares the two relations, and each states exactly what its handler does", () => {
@@ -99,7 +99,10 @@ test("the artifact declares the two relations, and each states exactly what its 
     .filter((action) => action.approach?.relation === "adjacent")
     .map((action) => action.actionId)
     .sort();
-  assert.deepEqual(adjacent, ["enter_exit", "ride_minecart", "travel", "use_obelisk"]);
+  // `travel` is NOT here: it was retired from the published surface, and this list is the artifact's answer, not a
+  // history of what used to declare `adjacent`. The retirement is visible where it belongs - the action is absent from the
+  // surface - rather than as an expectation this file keeps alive.
+  assert.deepEqual(adjacent, ["enter_exit", "ride_minecart", "use_obelisk"]);
 
   const selfWalked = declaring.filter((action) => action.approach?.relation === "self_walked");
   assert.ok(selfWalked.length > 0, "the handlers that walk the actor in must declare it");

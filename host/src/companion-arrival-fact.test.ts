@@ -170,7 +170,11 @@ test("the arrival rides world_fact with semanticKind companion_arrival, and the 
   loop.pump.enqueueFact(arrival!, FACT_PRODUCER.companionArrival);
   await loop.flush();
   assert.equal(delivered.length, 1, "the arrival reaches Pi as one turn");
-  assert.deepEqual(opened, [COMPANION_ARRIVAL_EVENT_ID], "the arrival opens its own presentation lease");
+  // ONE ARRIVAL OPENS ONE BATCH. The loop names a batch by id now (`GameTurnLineageTracker` is keyed on `batchId`, not on the
+  // source event), so the id is the loop's rather than the arrival's: what this asserts is that exactly one batch was opened and
+  // that it is a batch id and not a shared or borrowed one.
+  assert.equal(opened.length, 1, "the arrival opens exactly one batch of its own");
+  assert.match(opened[0] ?? "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u, `a batch id: ${opened[0]}`);
 
   // Any other new kind is delivered as a world fact but never opens a turn of its own: the
   // whitelist, not `world_fact` itself, is what grants that.

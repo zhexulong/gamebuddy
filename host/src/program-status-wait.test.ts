@@ -544,7 +544,11 @@ test("the wait is capped, so a caller cannot hold a turn open indefinitely", asy
     async (milliseconds) => clock.advance(milliseconds),
   );
   // Never past the cap: with a 250ms interval that is at most 120 sleeps.
-  assert.ok(reads <= Math.ceil(MAX_PROGRAM_STATUS_WAIT_MS / 250) + 2, `wait escaped the cap: ${String(reads)} reads`);
+  assert.equal(
+    reads <= Math.ceil(MAX_PROGRAM_STATUS_WAIT_MS / 250) + 2,
+    true,
+    `wait escaped the cap: ${String(reads)} reads`,
+  );
 });
 
 test("an already-finished plan costs exactly one read", async () => {

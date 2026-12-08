@@ -264,6 +264,9 @@ internal sealed class WindowModeController
         return ResolveWindowCommandForInstance(mode, instanceCount, isMainInstance);
     }
 
+    /// <summary>Whether this instance is the one the process is currently rendering under.</summary>
+    internal bool HoldsRenderOwnership => ReferenceEquals(activeRenderOwner, this);
+
     /// <summary>
     /// Give back what this controller took from the process.
     /// </summary>
@@ -276,9 +279,6 @@ internal sealed class WindowModeController
     /// Releasing is idempotent and scoped: only the instance that holds the ownership clears it, and the patches are removed
     /// with the same Harmony id they were installed under.
     /// </remarks>
-    /// <summary>Whether this instance is the one the process is currently rendering under.</summary>
-    internal bool HoldsRenderOwnership => ReferenceEquals(activeRenderOwner, this);
-
     public void Release()
     {
         // SCOPED: a controller that does not hold the ownership must not clear somebody else's, which is the difference

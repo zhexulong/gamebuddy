@@ -221,20 +221,14 @@ public sealed class HoldWaitGateTests
             const string token = "hold_wait_gate_token_0123456789";
             var session = new BridgeSession(this.ExecutionManager, router, scope, token, () => Publication());
             session.TryAuthenticate(1, Hello(scope, token), out _, out string authReason).Should().BeTrue(authReason);
-            var request = new BridgeEnvelope<BridgeExecutionRequest>(
-                BridgeProtocol.Version,
-                "msg_gate",
-                "corr_gate",
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            var request = WireExecutionRequest.Envelope(
                 scope,
-                "execution_request",
-                new BridgeExecutionRequest(
-                    "req_gate",
-                    "idemp_gate",
-                    "move_to_tile",
-                    new BridgeExecutionArgs { X = 5, Y = 6 },
-                    this.ExecutionManager.Revision,
-                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000));
+                "req_gate",
+                "move_to_tile",
+                new BridgeExecutionArgs { X = 5, Y = 6 },
+                "idemp_gate",
+                this.ExecutionManager.Revision,
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
             session.TryExecute(1, request, out BridgeEnvelope<BridgeReceipt>? answer, out string reason)
                 .Should().BeTrue(reason);
             if (answer is null)

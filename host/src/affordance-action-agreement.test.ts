@@ -242,11 +242,17 @@ test("an identity-carrying kind builds the id its action validates, not a descri
 });
 test("the hints were parsed, so neither assertion is vacuous", () => {
   const hints = [...modAffordanceHints().keys()];
-  assert.ok(
+  assert.equal(
     hints.some((h) => h.includes("chop_tree")),
+    true,
     `chop_tree must be found among the hints; parsed [${hints.join(", ")}]`,
   );
   // Not asserting size > 0: with a radar family for every kind, ZERO is a legal answer and the complement test above is
-  // what checks it is the RIGHT answer. This only asserts the condition could be read at all.
-  assert.ok(Array.isArray([...kindsCarryingIdentity()]), "the projection's identity condition must be readable");
+  // what checks it is the RIGHT answer. This only asserts the condition could be read at all, so every kind the
+  // condition names has to be a bare `SceneAffordanceKind` member rather than a fragment of the match.
+  assert.deepEqual(
+    [...kindsCarryingIdentity()].filter((kind) => !/^[A-Za-z][A-Za-z0-9]*$/u.test(kind)),
+    [],
+    "the projection's identity condition must be readable: it names bare SceneAffordanceKind members",
+  );
 });

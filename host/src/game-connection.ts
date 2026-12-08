@@ -13,6 +13,8 @@ import type {
   ObservationLook,
   ObserveAsker,
   Snapshot,
+  PlayerSocialQueryRequest,
+  PlayerSocialQueryResult,
   Scope as StardewScope,
   TileAreaQuery,
   TileAreaResult,
@@ -169,6 +171,9 @@ export interface StardewBridgeConnection extends GameConnection {
   /** Mod-owned read-only tile query over the live world - a rectangle, or the points named outright; a reading, never a
    * game action. */
   readonly tileArea?: (request: TileAreaQuery) => Promise<TileAreaResult>;
+  /** Mod-owned read-only query of another human player's public relationship ledger; a reading, never a game action,
+   * and the only channel those numbers have (`PLAYER_STATE_POLICY`: `on_demand_only`). */
+  readonly playerSocial?: (request: PlayerSocialQueryRequest) => Promise<PlayerSocialQueryResult>;
   /** Mod-owned read-only live scene observation; scene refs never authorize mutation. */
   readonly observeScene?: (request: ObserveSceneRequest) => Promise<ObserveSceneResult>;
 }

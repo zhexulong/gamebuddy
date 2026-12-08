@@ -272,17 +272,20 @@ test("idle_mechanism_is_dead_or_alive: five narration turns and no tool call pro
 /* ---------------------------------------------------------------------------------------------------------------- */
 
 test("the bound sits between the ordinary speak-then-work shape and the narration run that was measured", () => {
-  assert.ok(
+  assert.equal(
     NARRATION_WITHOUT_WORK_TURNS > 2,
+    true,
     "the retired bound was 2: a companion who speaks once and then works is the ordinary shape, so naming her at two " +
       "would name the shape the product wants",
   );
-  assert.ok(
+  assert.equal(
     NARRATION_WITHOUT_WORK_TURNS < 5,
+    true,
     "and round45's measured defect was FIVE consecutive turns of pure narration, so the bound must be short of it",
   );
-  assert.ok(
+  assert.equal(
     NARRATION_WITHOUT_WORK_TURNS * MEASURED_TURN_CADENCE_MS > 60_000,
+    true,
     `at the measured cadence this many turns is ${String(NARRATION_WITHOUT_WORK_TURNS * MEASURED_TURN_CADENCE_MS)} ms of ` +
       "the run spent speaking and doing nothing - a stall of her attention, not of one action",
   );

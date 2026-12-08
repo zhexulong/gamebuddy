@@ -789,91 +789,93 @@ type ChatSelectionReading = Readonly<{
   chatHandle: string;
 }>;
 
-test(
-  "a second game attempt leaves the generating Chat turn and the selected Chat exactly where they were",
-  { skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false },
-  async (t) => {
-    const root = canonicalTestRootSync("gamebuddy-second-game-attempt-");
-    try {
-      const manifestPath = join(root, "manifest.json");
-      await writeFile(
-        manifestPath,
-        JSON.stringify({
-          schemaVersion: 2,
-          topology: "independent_chat_and_game_surfaces",
-          runtimeRoot: root,
-          principal: Object.freeze({
-            playerId: "player_01",
-            companionId: "companion_01",
-            continuityId: "continuity_01",
-          }),
-          bootstrapOperationId: "bootstrap_01",
-          authorityGeneration: 1,
+test("a second game attempt leaves the generating Chat turn and the selected Chat exactly where they were", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "the case mounts the real Windows production authority (the named-mutex broker and the Host's own store), which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const root = canonicalTestRootSync("gamebuddy-second-game-attempt-");
+  try {
+    const manifestPath = join(root, "manifest.json");
+    await writeFile(
+      manifestPath,
+      JSON.stringify({
+        schemaVersion: 2,
+        topology: "independent_chat_and_game_surfaces",
+        runtimeRoot: root,
+        principal: Object.freeze({
+          playerId: "player_01",
+          companionId: "companion_01",
+          continuityId: "continuity_01",
         }),
-      );
-      const observed = await runSecondGameAttemptScenario(manifestPath);
-      const before = observed.selectionBefore as ChatSelectionReading;
-      const after = observed.selectionAfter as ChatSelectionReading & Readonly<{ stillTheMountedLease: boolean }>;
-      const transcript = observed.transcript as Readonly<{
-        messages: readonly (readonly [string, string])[];
-        turnStatus: string | null;
-        turnSelectionGeneration: number | null;
-      }>;
-      t.diagnostic(
-        `second attempt: launches ${JSON.stringify(observed.playerHostLaunches)} · registration ${String(observed.registrationGeneration)} · ` +
-          `readiness ${JSON.stringify(observed.attemptOneReadiness)} -> ${JSON.stringify(observed.attemptTwoReadiness)} · ` +
-          `turn ${String(observed.turnStatus)}/${String(transcript.turnStatus)} · selection ${before.selectionGeneration} -> ${after.selectionGeneration} (current ${String(after.stillTheMountedLease)})`,
-      );
+        bootstrapOperationId: "bootstrap_01",
+        authorityGeneration: 1,
+      }),
+    );
+    const observed = await runSecondGameAttemptScenario(manifestPath);
+    const before = observed.selectionBefore as ChatSelectionReading;
+    const after = observed.selectionAfter as ChatSelectionReading & Readonly<{ stillTheMountedLease: boolean }>;
+    const transcript = observed.transcript as Readonly<{
+      messages: readonly (readonly [string, string])[];
+      turnStatus: string | null;
+      turnSelectionGeneration: number | null;
+    }>;
+    t.diagnostic(
+      `second attempt: launches ${JSON.stringify(observed.playerHostLaunches)} · registration ${String(observed.registrationGeneration)} · ` +
+        `readiness ${JSON.stringify(observed.attemptOneReadiness)} -> ${JSON.stringify(observed.attemptTwoReadiness)} · ` +
+        `turn ${String(observed.turnStatus)}/${String(transcript.turnStatus)} · selection ${before.selectionGeneration} -> ${after.selectionGeneration} (current ${String(after.stillTheMountedLease)})`,
+    );
 
-      // 1. The turn that was generating when attempt 2 landed settled with its own outcome: it
-      //    completed, it kept the reply it had already committed, and nothing cancelled it.
-      assert.equal(observed.turnStatus, "completed", "the in-flight turn did not settle by its own completion");
-      assert.equal(
-        transcript.turnStatus,
-        "completed",
-        "the durable ledger is not the completed turn the runner returned",
-      );
-      assert.deepEqual(
-        transcript.messages.filter(([kind]) => kind !== "opening"),
-        [
-          ["player", "Synthetic player request"],
-          ["response", "A reply the second game attempt must not touch."],
-        ],
-        "the durable transcript is not the pair the Chat lane wrote",
-      );
+    // 1. The turn that was generating when attempt 2 landed settled with its own outcome: it
+    //    completed, it kept the reply it had already committed, and nothing cancelled it.
+    assert.equal(observed.turnStatus, "completed", "the in-flight turn did not settle by its own completion");
+    assert.equal(
+      transcript.turnStatus,
+      "completed",
+      "the durable ledger is not the completed turn the runner returned",
+    );
+    assert.deepEqual(
+      transcript.messages.filter(([kind]) => kind !== "opening"),
+      [
+        ["player", "Synthetic player request"],
+        ["response", "A reply the second game attempt must not touch."],
+      ],
+      "the durable transcript is not the pair the Chat lane wrote",
+    );
 
-      // 2. The selection is the same conversation at the same generation: the same mounted lease is
-      //    still current, the same pair is readable, and the turn's own durable attempt still carries
-      //    the generation it was accepted under.
-      assert.equal(after.stillTheMountedLease, true, "the mounted Chat lease was replaced while the game lane ran");
-      assert.deepEqual(
-        {
-          chatThreadId: after.chatThreadId,
-          chatSurfaceSessionId: after.chatSurfaceSessionId,
-          selectionGeneration: after.selectionGeneration,
-          chatHandle: after.chatHandle,
-        },
-        before,
-        "the selected Chat or its generation moved while the game lane ran",
-      );
-      assert.equal(
-        transcript.turnSelectionGeneration,
-        before.selectionGeneration,
-        "the settled turn is no longer recorded under the selection generation it was accepted at",
-      );
+    // 2. The selection is the same conversation at the same generation: the same mounted lease is
+    //    still current, the same pair is readable, and the turn's own durable attempt still carries
+    //    the generation it was accepted under.
+    assert.equal(after.stillTheMountedLease, true, "the mounted Chat lease was replaced while the game lane ran");
+    assert.deepEqual(
+      {
+        chatThreadId: after.chatThreadId,
+        chatSurfaceSessionId: after.chatSurfaceSessionId,
+        selectionGeneration: after.selectionGeneration,
+        chatHandle: after.chatHandle,
+      },
+      before,
+      "the selected Chat or its generation moved while the game lane ran",
+    );
+    assert.equal(
+      transcript.turnSelectionGeneration,
+      before.selectionGeneration,
+      "the settled turn is no longer recorded under the selection generation it was accepted at",
+    );
 
-      // 3. And attempt 2 really ran: the durable registration issued generation 2, the readiness view
-      //    is `ready` at 2 after attempt 1's ending, and the Guardian was asked to launch again.
-      assert.deepEqual(observed.attemptOneReadiness, { generation: 0, status: "failed", playerHostExitCode: 0 });
-      assert.deepEqual(observed.attemptTwoReadiness, { generation: 2, status: "ready", playerHostExitCode: null });
-      assert.equal(observed.registrationGeneration, 2, "the second attempt is not instance generation 2");
-      assert.deepEqual(
-        observed.playerHostLaunches,
-        ["player_host", "player_host"],
-        "the second attempt never reached the platform, so this reading measured nothing about a second attempt",
-      );
-    } finally {
-      rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    }
-  },
-);
+    // 3. And attempt 2 really ran: the durable registration issued generation 2, the readiness view
+    //    is `ready` at 2 after attempt 1's ending, and the Guardian was asked to launch again.
+    assert.deepEqual(observed.attemptOneReadiness, { generation: 0, status: "failed", playerHostExitCode: 0 });
+    assert.deepEqual(observed.attemptTwoReadiness, { generation: 2, status: "ready", playerHostExitCode: null });
+    assert.equal(observed.registrationGeneration, 2, "the second attempt is not instance generation 2");
+    assert.deepEqual(
+      observed.playerHostLaunches,
+      ["player_host", "player_host"],
+      "the second attempt never reached the platform, so this reading measured nothing about a second attempt",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

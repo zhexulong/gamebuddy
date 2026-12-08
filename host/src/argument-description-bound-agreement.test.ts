@@ -182,12 +182,14 @@ test("one_argument_description_bound: the producer refuses at catalog initializa
   t.diagnostic(
     `${path}: catalog initialization validates ${refuses ? "yes" : "no"} · the diagnostic names action and argument ${names ? "yes" : "no"}`,
   );
-  assert.ok(
+  assert.equal(
     refuses,
+    true,
     `${path}: catalog initialization no longer validates argument descriptions, so the producer can publish what the Host refuses`,
   );
-  assert.ok(
+  assert.equal(
     names,
+    true,
     `${path}: the refusal no longer names the action and the argument, which is what a live run would otherwise have to discover`,
   );
 });

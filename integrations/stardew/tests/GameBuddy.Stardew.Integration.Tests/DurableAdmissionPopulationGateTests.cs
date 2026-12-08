@@ -192,9 +192,8 @@ public sealed class DurableAdmissionPopulationGateTests
             .FirstOrDefault(argument => string.Equals(argument.Name, name, StringComparison.Ordinal))?.Enum is { Count: > 0 } members
                 ? members[0]
                 : null;
-        return new BridgeExecutionRequest(
+        return WireExecutionRequest.From(
             $"req_durable_population_{row.ActionId}",
-            $"idem_durable_population_{row.ActionId}",
             row.ActionId,
             new BridgeExecutionArgs
             {
@@ -222,8 +221,9 @@ public sealed class DurableAdmissionPopulationGateTests
                 ExpectedLevel = declares("expectedLevel") ? 1 : null,
                 Charge = declares("charge") ? ToolCharge.Minimum : null,
             },
-            ExpectedRevision: 0,
-            DeadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 3_000);
+            $"idem_durable_population_{row.ActionId}",
+            expectedRevision: 0,
+            deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 3_000);
     }
 
     /// <summary>

@@ -59,7 +59,11 @@ async function makeJunction(link, target) {
   });
 }
 
-test("Windows reparse helper executes the strict native protocol without path disclosure", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows reparse helper executes the strict native protocol without path disclosure", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; native protocol closure cannot be claimed"); return; }
 
@@ -97,7 +101,11 @@ test("Windows reparse helper executes the strict native protocol without path di
   }
 });
 
-test("Windows strict identity protocol returns stable handle identities and detects deterministic replacement", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows strict identity protocol returns stable handle identities and detects deterministic replacement", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; native identity closure cannot be claimed"); return; }
 
@@ -167,7 +175,11 @@ test("Windows strict identity protocol returns stable handle identities and dete
   }
 });
 
-test("Windows strict identity and chain expose an actual junction without following the junction object", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows strict identity and chain expose an actual junction without following the junction object", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; junction identity probe cannot be claimed"); return; }
 
@@ -197,7 +209,11 @@ test("Windows strict identity and chain expose an actual junction without follow
   }
 });
 
-test("Windows reparse helper classifies an actual junction", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows reparse helper classifies an actual junction", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; junction probe cannot be claimed"); return; }
 
@@ -217,7 +233,11 @@ test("Windows reparse helper classifies an actual junction", { skip: process.pla
   }
 });
 
-test("Windows reparse helper classifies an actual directory symbolic link where permitted", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows reparse helper classifies an actual directory symbolic link where permitted", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   try { await access(helperPath); }
   catch { t.skip("BLOCKED: exact helper publication is unavailable; directory symlink probe cannot be claimed"); return; }
 
@@ -238,7 +258,11 @@ test("Windows reparse helper classifies an actual directory symbolic link where 
   }
 });
 
-test("Windows non-link reparse probe records an explicit blocked result when no fixture is available", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows non-link reparse probe records an explicit blocked result when no fixture is available", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   // This repository has no safe, portable producer for a non-link tag (for example
   // an AppExecLink or cloud placeholder), so it must never be silently counted as coverage.
   t.skip("BLOCKED: no non-link Windows reparse fixture is available on this runner; native reparse closure remains incomplete");
@@ -253,7 +277,11 @@ test("helper manifest is strict, fixed, and canonical", () => {
   assert.equal(manifestFileName, "windows-reparse-inspector.manifest.json");
 });
 
-test("release bootstrap builder creates a fresh exact pair without deleting a prior leaf", { skip: process.platform !== "win32" }, async () => {
+test("release bootstrap builder creates a fresh exact pair without deleting a prior leaf", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   const first = await buildFreshWindowsReleaseBootstrapInspector();
   const second = await buildFreshWindowsReleaseBootstrapInspector();
   try {
@@ -269,7 +297,11 @@ test("release bootstrap builder creates a fresh exact pair without deleting a pr
   }
 });
 
-test("production builder uses the globally locked SDK and repeated publish is hash reproducible", { skip: process.platform !== "win32" }, async (t) => {
+test("production builder uses the globally locked SDK and repeated publish is hash reproducible", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   // The production API intentionally accepts neither a dotnet path nor spawn injection.
   // An SDK drift is a blocked reproducibility result, not permission to publish with a different SDK.
   try {

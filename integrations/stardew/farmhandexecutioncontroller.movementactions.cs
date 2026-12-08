@@ -1830,9 +1830,7 @@ internal sealed partial class ExecutionManager
         this.slots.Active.Assign(approach);
         if (!this.TryStartApproach(approach, out string reasonCode, out string? approachEvidence, out string? approachHint))
         {
-            this.slots.Active.Clear();
-            this.slots.Navigate.Clear();
-            this.slots.NavigationCoordinator.Clear();
+            this.slots.ClearNavigation();
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, reasonCode ?? "approach_unavailable", approachEvidence ?? "phase=approaching;arm=failed", hint: approachHint);
         }
 

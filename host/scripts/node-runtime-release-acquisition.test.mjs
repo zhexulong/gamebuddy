@@ -189,7 +189,11 @@ test("production boundary modules expose no generic publisher/provider test APIs
   assert.equal(Object.hasOwn(await import("./node-runtime-release-acquisition.mjs"), "consumeFixedReleaseRuntimeForInternalPublisher"), false);
   assert.equal(Object.hasOwn(await import("./node-runtime-release-acquisition.mjs"), "withFixedReleaseRuntimeForInternalBuild"), false);
 });
-test("non-Windows synthetic acquisition retains isolated test scratch behavior", { skip: process.platform === "win32" }, async () => {
+test("non-Windows synthetic acquisition retains isolated test scratch behavior", async (t) => {
+  if (process.platform === "win32") {
+    t.skip("not measured in CI: this case pins the non-Windows synthetic scratch behaviour, and every job in ci.yml runs windows-latest, so only a Linux or macOS developer machine measures it.");
+    return;
+  }
   const bytes = zip([{ name: "node-v24.20.0-win-x64/node.exe", content: Buffer.from("node") }]);
   await assert.doesNotReject(withSyntheticVerifiedReleaseBundledRuntimeForTest({ descriptor: descriptor(bytes), zipBytes: bytes }, async () => undefined));
 });
@@ -246,7 +250,11 @@ test("cleanup failure terminally rejects after an admitted callback failure with
   }, async () => assert.fail("publisher callback must not run after admission failure")), /runtime_acquisition_cleanup_failed/);
   assert.equal(cleanupCalls, 1);
 });
-test("Windows release bootstrap scratch admits a fresh exact helper pair and removes both roots on close", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows release bootstrap scratch admits a fresh exact helper pair and removes both roots on close", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   const [{ createWindowsReleaseBootstrapScratch }, { projectRoot, helperFileName, manifestFileName }] = await Promise.all([
     import("./windows-release-bootstrap-scratch.internal.mjs"),
     import("./build-windows-reparse-inspector.mjs"),
@@ -298,7 +306,11 @@ test("Windows release bootstrap scratch admits a fresh exact helper pair and rem
     if (pairRoot !== undefined) await rm(pairRoot, { recursive: true, force: true }).catch(() => {});
   }
 });
-test("Windows release scratch admission removes its fresh exact helper pair and scratch root after publisher callback failure", { skip: process.platform !== "win32" }, async (t) => {
+test("Windows release scratch admission removes its fresh exact helper pair and scratch root after publisher callback failure", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
   const [{ createWindowsReleaseBootstrapScratch }, { projectRoot, helperFileName, manifestFileName }] = await Promise.all([
     import("./windows-release-bootstrap-scratch.internal.mjs"),
     import("./build-windows-reparse-inspector.mjs"),

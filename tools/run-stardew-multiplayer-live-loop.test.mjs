@@ -8,7 +8,9 @@ import {
   captureModLog,
   deriveLoopVerdict,
   derivePairedVerdict,
+  freeSpaceVerdict,
   isPairedRunner,
+  LOOP_MIN_FREE_BYTES,
   parseLoopArgs,
   parseLoopResult,
   readBridgeDiagnostics,
@@ -62,8 +64,17 @@ test("defaults launch the authoritative paired companion runner, while smoke fla
   const tacitSlices = parseLoopArgs([...BASE, "--slices", "tacit_habit_action"]);
   assert.equal(tacitSlices.scenario, "");
   assert.equal(tacitSlices.runner, "run-stardew-native-local-player-paired-companion-live-run.mjs");
-  const smokeByDuration = parseLoopArgs([...BASE, "--duration-seconds", "60"]);
-  assert.equal(smokeByDuration.runner, "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs");
+  // A WALL-CLOCK BUDGET IS NOT A RUNNER. This assertion used to pin the opposite, and the pin was the defect: `--duration-seconds`
+  // alone selected the smoke runner, so "run for twenty minutes" silently changed WHAT ran. MEASURED round 95e6d4a2: the run only
+  // stayed on the paired companion runner because `--runner` was also passed. How long to run and what to run are two facts.
+  const budgetOnly = parseLoopArgs([...BASE, "--duration-seconds", "1200"]);
+  assert.equal(budgetOnly.runner, "run-stardew-native-local-player-paired-companion-live-run.mjs");
+  assert.equal(budgetOnly.durationSeconds, 1200);
+  assert.equal(
+    parseLoopArgs([...BASE]).durationSeconds,
+    0,
+    "no flag means no budget: the runner says how many days with --days, never with a default clock",
+  );
   const explicitSmoke = parseLoopArgs([
     ...BASE,
     "--runner",
@@ -565,4 +576,28 @@ test("a refused frame names its kind and clause, and a disconnect with nothing n
     ).codes.length,
     1,
   );
+});
+
+test("a volume with too little room refuses the round by name, before the game starts", () => {
+  // MEASURED 2026-12-08: `E:` reached 0 bytes free mid-round and the runner died writing its own log; the round was lost and
+  // `git commit` failed at the same moment. The staging trees have no drain, so the disk is the only bound - the failure has to
+  // arrive before the game does, and it has to say how much room there was.
+  assert.equal(
+    freeSpaceVerdict(".", 8 * 1024 ** 3),
+    null,
+    "a volume with room answers nothing, so the round proceeds",
+  );
+  // A path that does not exist yet ANSWERS THROUGH ITS ANCESTOR: the volume is the question, and a run asks before it creates its
+  // own directory. Only a volume nobody can read at all is `unmeasured`, and that is a different answer from "there is room".
+  assert.equal(freeSpaceVerdict(join(tmpdir(), "gamebuddy-no-such-dir-6f1c2b", "nested")), null);
+  assert.equal(freeSpaceVerdict("Z:\\no-such-volume-6f1c2b"), "multiplayer_loop_disk_unmeasured");
+  assert.ok(LOOP_MIN_FREE_BYTES >= 2 * 1024 ** 3, "the floor has to cover at least one staging tree");
+});
+
+test("the free-space floor is reported in gigabytes to one decimal", async () => {
+  const { statfsSync } = await import("node:fs");
+  const stats = statfsSync(".");
+  const freeBytes = Number(stats.bavail) * Number(stats.bsize);
+  const verdict = freeSpaceVerdict(".", freeBytes + 1);
+  assert.equal(verdict, `multiplayer_loop_disk_below_threshold:${(freeBytes / 1024 ** 3).toFixed(1)}`);
 });

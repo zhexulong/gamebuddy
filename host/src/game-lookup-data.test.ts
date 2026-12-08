@@ -267,12 +267,17 @@ test("the answer stays cheaper than an observation", async () => {
   const ids = Array.from({ length: 900 }, (_, index) => `(O)${String(index)}`);
   const connection = integration(async () => indexResult(ids, 900));
   const { text } = await ask(connection, { subject: "data", table: "Objects" });
-  assert.ok(text.length <= 2048, `a content-table index cost ${String(text.length)} bytes; an observation is ~8 KB`);
+  assert.equal(
+    text.length <= 2048,
+    true,
+    `a content-table index cost ${String(text.length)} bytes; an observation is ~8 KB`,
+  );
 });
 
 test("data is part of the advertised subject vocabulary", () => {
-  assert.ok(
+  assert.equal(
     LOOKUP_SUBJECTS.includes("data"),
+    true,
     "the schema is derived from LOOKUP_SUBJECTS, so the subject must be there",
   );
 });

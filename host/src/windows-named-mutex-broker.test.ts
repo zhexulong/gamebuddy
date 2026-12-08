@@ -99,7 +99,13 @@ test("waitForExit clears its timeout when the child exits", async () => {
   }
 });
 
-test("acquired mutex remains held until explicit release", { skip: process.platform !== "win32" }, async () => {
+test("acquired mutex remains held until explicit release", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the broker holds and re-reads a real Windows named mutex across processes, which no POSIX host provides; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
   const holder = new WindowsNamedMutexBroker();
   const contender = new WindowsNamedMutexBroker();
   const name = windowsNamedMutexName(unique());
@@ -114,118 +120,124 @@ test("acquired mutex remains held until explicit release", { skip: process.platf
   }
 });
 
-test(
-  "sibling active lease blocks safety seal and remains releasable",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const broker = new WindowsNamedMutexBroker();
-    const abandonedName = windowsNamedMutexName(unique());
-    const siblingName = windowsNamedMutexName(unique());
-    const retained = await retainedAbandon(abandonedName);
-    try {
-      const abandoned = await broker.acquire(abandonedName);
-      assert.equal(abandoned.disposition, "abandoned");
-      const sibling = await broker.acquire(siblingName);
-      await assert.rejects(
-        abandoned.safetySealAfterAbandonedQuarantineFailure(),
-        /windows_named_mutex_safety_seal_rejected/,
-      );
-      await sibling.release();
-      await abandoned.release();
-    } finally {
-      retained.stdin!.end();
-      await reap(retained);
-      await broker.close();
-    }
-  },
-);
+test("sibling active lease blocks safety seal and remains releasable", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the broker holds and re-reads a real Windows named mutex across processes, which no POSIX host provides; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const broker = new WindowsNamedMutexBroker();
+  const abandonedName = windowsNamedMutexName(unique());
+  const siblingName = windowsNamedMutexName(unique());
+  const retained = await retainedAbandon(abandonedName);
+  try {
+    const abandoned = await broker.acquire(abandonedName);
+    assert.equal(abandoned.disposition, "abandoned");
+    const sibling = await broker.acquire(siblingName);
+    await assert.rejects(
+      abandoned.safetySealAfterAbandonedQuarantineFailure(),
+      /windows_named_mutex_safety_seal_rejected/,
+    );
+    await sibling.release();
+    await abandoned.release();
+  } finally {
+    retained.stdin!.end();
+    await reap(retained);
+    await broker.close();
+  }
+});
 
-test(
-  "sibling pending blocks safety seal and cancellation completes normally",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const broker = new WindowsNamedMutexBroker();
-    const abandonedName = windowsNamedMutexName(unique());
-    const pendingName = windowsNamedMutexName(unique());
-    const retained = await retainedAbandon(abandonedName);
-    const owner = new WindowsNamedMutexBroker();
-    try {
-      const abandoned = await broker.acquire(abandonedName);
-      assert.equal(abandoned.disposition, "abandoned");
-      const held = await owner.acquire(pendingName);
-      const abort = new AbortController();
-      const pending = broker.acquire(pendingName, { timeoutMs: 5_000, signal: abort.signal });
-      await timeout(50);
-      await assert.rejects(
-        abandoned.safetySealAfterAbandonedQuarantineFailure(),
-        /windows_named_mutex_safety_seal_rejected/,
-      );
-      abort.abort();
-      await assert.rejects(pending, /windows_named_mutex_cancelled/);
-      await held.release();
-      await abandoned.release();
-    } finally {
-      retained.stdin!.end();
-      await reap(retained);
-      await owner.close();
-      await broker.close();
-    }
-  },
-);
+test("sibling pending blocks safety seal and cancellation completes normally", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the broker holds and re-reads a real Windows named mutex across processes, which no POSIX host provides; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const broker = new WindowsNamedMutexBroker();
+  const abandonedName = windowsNamedMutexName(unique());
+  const pendingName = windowsNamedMutexName(unique());
+  const retained = await retainedAbandon(abandonedName);
+  const owner = new WindowsNamedMutexBroker();
+  try {
+    const abandoned = await broker.acquire(abandonedName);
+    assert.equal(abandoned.disposition, "abandoned");
+    const held = await owner.acquire(pendingName);
+    const abort = new AbortController();
+    const pending = broker.acquire(pendingName, { timeoutMs: 5_000, signal: abort.signal });
+    await timeout(50);
+    await assert.rejects(
+      abandoned.safetySealAfterAbandonedQuarantineFailure(),
+      /windows_named_mutex_safety_seal_rejected/,
+    );
+    abort.abort();
+    await assert.rejects(pending, /windows_named_mutex_cancelled/);
+    await held.release();
+    await abandoned.release();
+  } finally {
+    retained.stdin!.end();
+    await reap(retained);
+    await owner.close();
+    await broker.close();
+  }
+});
 
-test(
-  "test-only seal worker retains abandoned sidecar until independent contender proof and parent release",
-  { skip: process.platform !== "win32" },
-  async () => {
-    assert.ok(
-      existsSync(join(process.cwd(), "dist-test", "windows-named-mutex-broker.ps1")),
-      "tests must use the dist-test-only copied broker asset",
+test("test-only seal worker retains abandoned sidecar until independent contender proof and parent release", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the broker holds and re-reads a real Windows named mutex across processes, which no POSIX host provides; CI's windows-latest `pnpm test` job is where it runs.",
     );
-    assert.equal(
-      existsSync(join(process.cwd(), "dist", "test-fixtures", "windows-named-mutex-safety-seal-worker.js")),
-      false,
-      "production artifact must not contain test worker",
-    );
-    const name = windowsNamedMutexName(unique());
-    const retained = await retainedAbandon(name);
-    const worker = fork(
-      join(process.cwd(), "dist-test", "test-fixtures", "windows-named-mutex-safety-seal-worker.js"),
-      [name],
-      { stdio: ["ignore", "ignore", "ignore", "ipc"] },
-    );
+    return;
+  }
+  assert.ok(
+    existsSync(join(process.cwd(), "dist-test", "windows-named-mutex-broker.ps1")),
+    "tests must use the dist-test-only copied broker asset",
+  );
+  assert.equal(
+    existsSync(join(process.cwd(), "dist", "test-fixtures", "windows-named-mutex-safety-seal-worker.js")),
+    false,
+    "production artifact must not contain test worker",
+  );
+  const name = windowsNamedMutexName(unique());
+  const retained = await retainedAbandon(name);
+  const worker = fork(
+    join(process.cwd(), "dist-test", "test-fixtures", "windows-named-mutex-safety-seal-worker.js"),
+    [name],
+    { stdio: ["ignore", "ignore", "ignore", "ipc"] },
+  );
+  try {
+    const message = await Promise.race([
+      once(worker, "message").then(([value]) => value as { type: string; name?: string; error?: string }),
+      timeout(5_000).then(() => {
+        throw new Error("seal_worker_timeout");
+      }),
+    ]);
+    assert.deepEqual(message, { type: "sealed", name });
+    const contender = new WindowsNamedMutexBroker();
     try {
-      const message = await Promise.race([
-        once(worker, "message").then(([value]) => value as { type: string; name?: string; error?: string }),
-        timeout(5_000).then(() => {
-          throw new Error("seal_worker_timeout");
-        }),
-      ]);
-      assert.deepEqual(message, { type: "sealed", name });
-      const contender = new WindowsNamedMutexBroker();
-      try {
-        const next = await contender.acquire(name, { timeoutMs: 1_000 });
-        assert.equal(next.disposition, "abandoned");
-        await next.release();
-      } finally {
-        await contender.close();
-      }
+      const next = await contender.acquire(name, { timeoutMs: 1_000 });
+      assert.equal(next.disposition, "abandoned");
+      await next.release();
+    } finally {
+      await contender.close();
+    }
+    worker.send("exit");
+    await Promise.race([
+      once(worker, "exit").then(() => undefined),
+      timeout(5_000).then(() => {
+        throw new Error("seal_worker_exit_timeout");
+      }),
+    ]);
+  } finally {
+    if (worker.exitCode === null) {
       worker.send("exit");
-      await Promise.race([
-        once(worker, "exit").then(() => undefined),
-        timeout(5_000).then(() => {
-          throw new Error("seal_worker_exit_timeout");
-        }),
-      ]);
-    } finally {
-      if (worker.exitCode === null) {
-        worker.send("exit");
-        await reap(worker);
-      }
-      retained.stdin!.end();
-      await reap(retained);
+      await reap(worker);
     }
-  },
-);
+    retained.stdin!.end();
+    await reap(retained);
+  }
+});
 
 test("child exit containment before an abandoned safety seal rejects without dispatching or registering", async () => {
   // Exact ordering: a held lease observes sidecar exit, fail() enters
@@ -891,27 +903,29 @@ test("concurrent lease release and broker close share one successful release", a
   assert.ok(reaps >= 1, "normal close reaches its reap path after the shared successful release");
 });
 
-test(
-  "held native mutex remains blocked after malformed sidecar reply and failed close",
-  { skip: process.platform !== "win32" },
-  async () => {
-    const holder = new WindowsNamedMutexBroker();
-    const contender = new WindowsNamedMutexBroker();
-    const name = windowsNamedMutexName(unique());
-    const rawHolder = holder as unknown as { handleLine(line: string): void; child?: ChildProcess };
-    try {
-      await holder.acquire(name);
-      rawHolder.handleLine("not-json");
-      await assert.rejects(holder.close(), /windows_named_mutex_broker_containment_uncertain/);
-      await assert.rejects(contender.acquire(name, { timeoutMs: 50 }), /windows_named_mutex_timeout/);
-    } finally {
-      // Production containment intentionally refuses this cleanup. The test owns
-      // this isolated sidecar and terminates it only after proving the mutex held.
-      if (rawHolder.child) await reap(rawHolder.child);
-      await contender.close();
-    }
-  },
-);
+test("held native mutex remains blocked after malformed sidecar reply and failed close", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the broker holds and re-reads a real Windows named mutex across processes, which no POSIX host provides; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
+  const holder = new WindowsNamedMutexBroker();
+  const contender = new WindowsNamedMutexBroker();
+  const name = windowsNamedMutexName(unique());
+  const rawHolder = holder as unknown as { handleLine(line: string): void; child?: ChildProcess };
+  try {
+    await holder.acquire(name);
+    rawHolder.handleLine("not-json");
+    await assert.rejects(holder.close(), /windows_named_mutex_broker_containment_uncertain/);
+    await assert.rejects(contender.acquire(name, { timeoutMs: 50 }), /windows_named_mutex_timeout/);
+  } finally {
+    // Production containment intentionally refuses this cleanup. The test owns
+    // this isolated sidecar and terminates it only after proving the mutex held.
+    if (rawHolder.child) await reap(rawHolder.child);
+    await contender.close();
+  }
+});
 
 test("production broker exposes no request or killForTest control-plane API", async () => {
   // A member reaches a caller through the instance (inheriting the prototype) or

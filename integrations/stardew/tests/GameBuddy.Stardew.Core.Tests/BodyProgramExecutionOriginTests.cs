@@ -132,10 +132,10 @@ public sealed class BodyProgramExecutionOriginTests
     /// <summary>One node admitted and its grant consumed: the exact boundary that mints the binding.</summary>
     private static HostAdmissionGrant DispatchOneNode(OpenBodyProgramJournalAuthority authority)
     {
-        authority.Submit(new ActionProgramCandidate(ProgramId, new[]
-        {
-            new ActionProgramCandidateNode(NodeId, "till_soil", RuntimeMap("tile", 8), Array.Empty<string>(), Bindings()),
-        })).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        ActionProgramCandidate candidate = WireBodyProgramCandidate.From(
+            ProgramId,
+            WireBodyProgramCandidate.Node(NodeId, "till_soil", new[] { ("tile", "integer", "8") }));
+        authority.Submit(candidate).Code.Should().Be(BodyProgramSubmitCode.Accepted);
         NodeAdmissionChallenge challenge = authority.TryCreateAdmissionChallenge(ProgramId).Value!;
         HostAdmissionGrant grant = authority.TryConsumeHostGrant(Grant(challenge)).Value!;
         grant.ExecutionBinding.Should().NotBeNull("the admission boundary is where an execution gets its node");
@@ -148,15 +148,6 @@ public sealed class BodyProgramExecutionOriginTests
     private static BodyProgramPolicyIdentity Policy() => new("policy-a", 1);
 
     private static BridgeScope Scope() => new("stardew", "save", "world", "player", "companion");
-
-    private static IReadOnlyDictionary<string, ActionProgramBinding> Bindings() =>
-        new Dictionary<string, ActionProgramBinding>(StringComparer.Ordinal);
-
-    private static IReadOnlyDictionary<string, BodyProgramRuntimeValue> RuntimeMap(string key, long value) =>
-        new Dictionary<string, BodyProgramRuntimeValue>(StringComparer.Ordinal)
-        {
-            [key] = new("integer", value.ToString(CultureInfo.InvariantCulture)),
-        };
 
     private static HostAdmissionGrant Grant(NodeAdmissionChallenge challenge) => new(challenge.ProgramId, challenge.NodeId, challenge.NodeAttempt,
         challenge.AdmissionAttempt, challenge.StopEpoch, challenge.CatalogRevision, challenge.PolicyIdentity, challenge.ActionId,

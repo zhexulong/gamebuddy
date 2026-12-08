@@ -238,13 +238,13 @@ public sealed class SleepAndAdvanceDayLifecycleConfig
     public bool Enable { get; init; }
     public string EvidencePath { get; init; } = string.Empty;
     public int TimeoutSeconds { get; init; } = 120;
-    public int SettleFrameBudget { get; init; } = 240;
+    public int SettleFrameBudget { get; init; } = 4 * SleepAndAdvanceDayLifecycle.EngineTicksPerSecond;
 
     /// <summary>
     /// Frames to wait for other players to reach the native ready barrier before
     /// reporting <c>requires_other_player</c>. Only used in multiplayer.
     /// </summary>
-    public int ReadyBarrierFrameBudget { get; init; } = 3600;
+    public int ReadyBarrierFrameBudget { get; init; } = 60 * SleepAndAdvanceDayLifecycle.EngineTicksPerSecond;
 
     /// <summary>
     /// Farmers that must be online before a lifecycle may start. A co-op night

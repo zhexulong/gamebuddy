@@ -455,7 +455,8 @@ function siblingFalsifiers(root, entryFiles) {
  * entry file reported `check:scope-references` as a prose proof while its suite asserted `out_of_scope_reference` on
  * every other line - a warning about this reader, not about the proof.
  */
-export function sourceGraph({ root, entry }) {
+/** The texts a gate's entry reaches, with the entry's OWN text left out when asked. */
+export function sourceGraph({ root, entry, without = [] }) {
   const seen = new Set();
   const pending = [entry];
   const texts = [];
@@ -465,7 +466,7 @@ export function sourceGraph({ root, entry }) {
     seen.add(file);
     const text = read(join(root, file));
     if (text === null) continue;
-    texts.push(text);
+    if (!without.includes(file)) texts.push(text);
     for (const match of text.matchAll(RELATIVE_IMPORT)) {
       const target = join(dirname(file), match[1]).replaceAll("\\", "/");
       if (existsSync(join(root, target))) pending.push(target);
@@ -505,12 +506,16 @@ export function claimFailures(claim) {
 
 /** The falsifier suites a gate's own record points at, whether the marker names them or they sit beside the entry. */
 function proofSuites(record) {
+  // A C# suite is a suite: `dotnet test` runs `*Tests.cs`, and a claim that names the failure one of them prints is performed
+  // by code exactly as a `.test.mjs` claim is. Reading only JS extensions made the two `test:stardew:*` gates - whose proof is
+  // a real injected failing fact in `SuiteRedProofTests.cs` - look like prose.
+  const isSuite = (file) => SUITE_FILE.test(file) || /Tests?\.cs$/u.test(file);
   return [
     ...new Set(
       [
         ...record.resolutions.flatMap((resolution) => (resolution.file === undefined ? [] : [resolution.file])),
         ...record.owned,
-      ].filter((file) => SUITE_FILE.test(file)),
+      ].filter((file) => isSuite(file)),
     ),
   ].sort();
 }
@@ -530,12 +535,13 @@ function proofExecution({ root, record }) {
   const suiteCode = oneLine(withoutCommentary(suiteText));
   const asserted = findingCodes(withoutCommentary(suiteText));
   const entry = record.entryFiles[0];
-  // A gate that IS its suite has no separate failure vocabulary: its own file would trivially contain every code, so
-  // the only tie left is the failure its claim names. Any other gate is read through its import graph.
-  const vocabulary =
-    entry === undefined || SUITE_FILE.test(entry)
-      ? new Set()
-      : findingCodes(withoutCommentary(sourceGraph({ root, entry })));
+  // A gate that IS its suite has no SEPARATE vocabulary to compare against, but its imports do: the codes such a suite
+  // asserts are emitted by the gate it exercises, one hop away. Reading an empty set there was the audit's own defect -
+  // 26 gates whose suite already asserts the code their gate prints read as `prose`, which is a verdict saying more than
+  // it proves. The entry's own text is excluded so a suite cannot certify itself by quoting its own assertion.
+  const vocabulary = findingCodes(
+    withoutCommentary(sourceGraph({ root, entry, without: SUITE_FILE.test(entry) ? [entry] : [] })),
+  );
   const claims = record.proofs.map((proof) => {
     const named = claimFailures(proof.claim).filter((failure) => suiteCode.includes(failure));
     const shared = [...vocabulary].filter((code) => asserted.has(code));

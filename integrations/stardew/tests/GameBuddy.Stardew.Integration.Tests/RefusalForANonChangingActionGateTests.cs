@@ -263,25 +263,14 @@ public sealed class RefusalForANonChangingActionGateTests
     }
 
     /// <summary>The request shape the catalogue declares for one action, with a legal value per declared argument.</summary>
-    private static BridgeExecutionRequest Request(string actionId)
-    {
-        IReadOnlyList<FarmhandActionArgument> declared = FarmhandActionCatalog.Registrations
-            .Single(row => string.Equals(row.ActionId, actionId, StringComparison.Ordinal))
-            .Descriptor?.Arguments ?? Array.Empty<FarmhandActionArgument>();
-        bool declares(string name) => declared.Any(argument => string.Equals(argument.Name, name, StringComparison.Ordinal));
-        return new BridgeExecutionRequest(
+    private static BridgeExecutionRequest Request(string actionId) =>
+        WireExecutionRequest.From(
             $"req_refusal_gate_{actionId}",
-            $"idem_refusal_gate_{actionId}",
             actionId,
-            new BridgeExecutionArgs
-            {
-                Direction = declares("direction") ? FarmhandActionCatalog.DirectionEnum[0] : null,
-                Emote = declares("emote") ? FarmhandActionCatalog.EmoteEnum[0] : null,
-                Text = declares("text") ? "hello" : null,
-            },
-            ExpectedRevision: 0,
-            DeadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
-    }
+            DeclaredExecutionArgs.For(actionId),
+            $"idem_refusal_gate_{actionId}",
+            expectedRevision: 0,
+            deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000);
 
     // -------------------------------------------------------------------------
     // The judgement, fed its receipts so the honest ones and the injected ones share it.

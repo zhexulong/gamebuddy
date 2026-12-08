@@ -1711,6 +1711,19 @@ export const writeKilledRunForSignal = ({
     record: killedRunRecord({ signal, plannedSlices, receiptsSoFar, hostMemorySamples, endedAtMs }),
   });
 
+/**
+ * The one thing that decides whether a run has used up the budget its caller gave it.
+ *
+ * `null` means "there is still room"; otherwise the code the remaining work reports. It is a function rather than an inline
+ * comparison because TWO places ask this question (each slice, and the day loop that crosses nights), and a run that stops in one
+ * of them but not the other still overruns its budget.
+ */
+export function budgetExhausted({ elapsedMs, budgetMs }) {
+  if (!Number.isFinite(budgetMs) || budgetMs <= 0) return null;
+  if (!Number.isFinite(elapsedMs) || elapsedMs < budgetMs) return null;
+  return `run_budget_exhausted:${Math.round(elapsedMs / 1_000)}s_of_${Math.round(budgetMs / 1_000)}s`;
+}
+
 export async function runPairedLiveRun({
   config,
   traceDir,
@@ -1739,6 +1752,14 @@ export async function runPairedLiveRun({
     throw new Error(`paired_trace_dir_not_fresh:${join(traceDir, "timeline.jsonl")}`);
   mkdirSync(traceDir, { recursive: true });
   const startedAtMs = now();
+  // THE BUDGET THE CALLER HANDED THIS RUN HAS TO BE READ BY SOMEONE. `run-stardew-multiplayer-live-loop.mjs` passes
+  // `GAMEBUDDY_LOOP_DURATION_SECONDS` to whichever runner it starts, and this one only REPORTED elapsed seconds - so five rounds
+  // ran past their stated budget (measured 2026-12-08: `--duration-seconds 1200` and the run was still on day 2 at 20 minutes,
+  // with no `driver-result.json`). A budget nobody reads is a number in a command line, not a bound.
+  const totalBudgetMs = (() => {
+    const raw = Number(process.env.GAMEBUDDY_LOOP_DURATION_SECONDS ?? 0);
+    return Number.isSafeInteger(raw) && raw > 0 ? raw * 1_000 : null;
+  })();
   // THE OPERATOR RUNTIME ROOT, not a run-local one. A run-local root carries a synthetic deployment manifest and a
   // synthetic model profile, so the runtime materializer had no deployment facts to attach the integration from and
   // refused with `gameplay_subagent_requires_model_and_integration`. The A/B path already takes this root from the
@@ -2141,6 +2162,15 @@ export async function runPairedLiveRun({
     // A SLICE THE RUN WAS NOT ASKED FOR IS NOT MEASURED AND DOES NOT PRINT: a `not_measured` line for it would read
     // like a failure of this world rather than a choice this run made.
     if (!selected.has(sliceId)) return null;
+    // A BUDGET THAT RUNS OUT IS A CHOICE THIS RUN MADE, NOT A FAILURE OF THE WORLD, so the remaining slices say so by name and
+    // the run still reports what it measured. Before this, the only thing that ended a run early was a FAILED slice.
+    const expiredCode = budgetExhausted({ elapsedMs: now() - startedAtMs, budgetMs: totalBudgetMs ?? 0 });
+    if (expiredCode !== null) {
+      const expired = verdict(sliceId, "not_measured", expiredCode);
+      results.push(expired);
+      print(renderSliceLine(expired));
+      return expired;
+    }
     if (stoppedBy !== null) {
       const skipped = verdict(sliceId, "not_measured", `run_stopped_by:${stoppedBy.slice}:${stoppedBy.reasonCode}`);
       results.push(skipped);
@@ -3274,6 +3304,9 @@ export async function runPairedLiveRun({
   let lastNightPassed = s3Result?.state === "passed";
   for (let nextDay = 3; runsRotationDays && nextDay <= days; nextDay += 1) {
     if (!lastNightPassed || dayReports.at(-1)?.endedBy === "clock_did_not_advance") break;
+    // The same question the slices ask, asked here too: a night crossing is minutes long, and a run whose budget expired during
+    // one would otherwise start another.
+    if (budgetExhausted({ elapsedMs: now() - startedAtMs, budgetMs: totalBudgetMs ?? 0 }) !== null) break;
     const minSleepReceiptIndex = sleepSettlementReceipts().length;
     const minFactIndex = worldFacts.length;
     const crossing = await runNightCrossing(nextDay - 1, nightBudgetMs, { minSleepReceiptIndex, minFactIndex });

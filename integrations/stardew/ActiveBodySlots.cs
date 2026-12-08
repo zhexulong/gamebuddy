@@ -80,6 +80,7 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
         this.Pet = new BodySlot<LocalPettingSpec>();
         this.MountTransport = new BodySlot<LocalMountTransportSpec>();
         this.AnimalProduct = new BodySlot<LocalAnimalProductCollectionSpec>();
+        this.SoilTilling = new BodySlot<LocalSoilTillingSpec>();
         this.ItemUse = new BodySlot<LocalItemUseSpec>();
         this.ItemPickup = new BodySlot<LocalItemPickupSpec>();
         this.PedestalTaking = new BodySlot<LocalPedestalTakingSpec>();
@@ -169,6 +170,14 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
                 Code: ExecutionManager.BodyOwnedByActivity,
                 Owner: code => ActivityOwner(code, this.AnimalProduct.Peek()?.ExecutionId, "collect_animal_product")),
             new SlotRow(
+                nameof(this.SoilTilling),
+                () => this.SoilTilling.Peek() is not null,
+                executionId => this.SoilTilling.Peek() is { } swing && string.Equals(swing.ExecutionId, executionId, StringComparison.Ordinal),
+                Settled: true,
+                HoldsIdle: true,
+                Code: ExecutionManager.BodyOwnedByActivity,
+                Owner: code => ActivityOwner(code, this.SoilTilling.Peek()?.ExecutionId, "till_soil")),
+            new SlotRow(
                 nameof(this.ItemUse),
                 () => this.ItemUse.Peek() is not null,
                 executionId => this.ItemUse.Peek() is { } use && string.Equals(use.ExecutionId, executionId, StringComparison.Ordinal),
@@ -224,6 +233,24 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
         };
     }
 
+    /// <summary>
+    /// Clear every slot ONE navigation holds, because they are one hold and half of it is a lock nobody can release.
+    ///
+    /// <para>
+    /// <see cref="PeekNavigationOwner"/> answers with the Navigate slot's execution id and the coordinator's own presence, so
+    /// a caller that clears Navigate alone leaves a row reading `owner_execution_id=unknown;phase=committed;cancel_safe=false`
+    /// - a hold with no execution to ever match its release. MEASURED round 95e6d4a2: one navigation expired at its deadline,
+    /// the coordinator stayed, and every later `navigate_to_destination` in that run was refused `body_owned_by_navigation`
+    /// (11 refusals, 0 successes) while `move_to_tile` kept working - she could not leave the farm again.
+    /// </para>
+    /// </summary>
+    internal void ClearNavigation()
+    {
+        this.Navigate.Clear();
+        this.Active.Clear();
+        this.NavigationCoordinator.Clear();
+    }
+
     internal BodySlot<LocalMoveSpec> Active { get; }
 
     internal BodySlot<LocalTravelSpec> Travel { get; }
@@ -233,6 +260,16 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
     internal BodySlot<LocalMountTransportSpec> MountTransport { get; }
 
     internal BodySlot<LocalAnimalProductCollectionSpec> AnimalProduct { get; }
+
+    /// <summary>
+    /// The swing a `till_soil` call started, held from the frame that lights it to the frame the engine finishes it.
+    ///
+    /// <para>
+    /// `Hoe.DoFunction` is the engine's own `frameStartBehavior` on the swing, so the use cannot be both started and settled in
+    /// the calling tick: the call returns `Accepted`, and this slot is what says the body is still taking that use.
+    /// </para>
+    /// </summary>
+    internal BodySlot<LocalSoilTillingSpec> SoilTilling { get; }
 
     internal BodySlot<LocalItemUseSpec> ItemUse { get; }
 

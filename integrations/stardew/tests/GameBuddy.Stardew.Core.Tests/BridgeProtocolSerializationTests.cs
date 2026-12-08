@@ -187,13 +187,18 @@ public sealed class BridgeProtocolSerializationTests
     [Fact]
     public void PickupItemExecutionRequest_RoundTripsItsFourArguments()
     {
-        var request = new BridgeExecutionRequest("req_pickup", "idemp_pickup", "pickup_item",
-            new BridgeExecutionArgs { X = 12, Y = 34, ExpectedQualifiedItemId = "(O)16", ExpectedTargetId = "forage_target" }, 1, 5000);
-        var envelope = new BridgeEnvelope<BridgeExecutionRequest>(1, "msg_pickup", "corr_pickup", 1000L, SampleScope, "execution_request", request);
+        BridgeEnvelope<BridgeExecutionRequest> envelope = WireExecutionRequest.Envelope(
+            SampleScope,
+            "req_pickup",
+            "pickup_item",
+            new BridgeExecutionArgs { X = 12, Y = 34, ExpectedQualifiedItemId = "(O)16", ExpectedTargetId = "forage_target" },
+            "idemp_pickup",
+            1,
+            5000);
 
         BridgeProtocol.TrySerialize(envelope, out string json, out string serializeReason).Should().BeTrue(serializeReason);
         BridgeProtocol.TryDeserializeExecutionRequest(json, out BridgeEnvelope<BridgeExecutionRequest>? parsed, out string deserializeReason).Should().BeTrue(deserializeReason);
-        parsed!.Payload.Args.Should().BeEquivalentTo(request.Args);
+        parsed!.Payload.Args.Should().BeEquivalentTo(envelope.Payload.Args);
     }
 
     /// <summary>
@@ -210,15 +215,21 @@ public sealed class BridgeProtocolSerializationTests
     [InlineData("ship_item", "x", "y", "expectedQualifiedItemId", "expectedTargetId")]
     public void LoopClosureExecutionRequest_RoundTripsThroughTheWire(string action, params string[] argumentNames)
     {
-        var request = new BridgeExecutionRequest("req_loop", "idemp_loop", action, new BridgeExecutionArgs
-        {
-            X = argumentNames.Contains("x") ? 12f : null,
-            Y = argumentNames.Contains("y") ? 34f : null,
-            Slot = argumentNames.Contains("slot") ? 3 : null,
-            ExpectedQualifiedItemId = argumentNames.Contains("expectedQualifiedItemId") ? "opaque_target_1" : null,
-            ExpectedTargetId = argumentNames.Contains("expectedTargetId") ? "opaque_target_1" : null,
-        }, 1, 5000);
-        var envelope = new BridgeEnvelope<BridgeExecutionRequest>(1, "msg_loop", "corr_loop", 1000L, SampleScope, "execution_request", request);
+        BridgeEnvelope<BridgeExecutionRequest> envelope = WireExecutionRequest.Envelope(
+            SampleScope,
+            "req_loop",
+            action,
+            new BridgeExecutionArgs
+            {
+                X = argumentNames.Contains("x") ? 12f : null,
+                Y = argumentNames.Contains("y") ? 34f : null,
+                Slot = argumentNames.Contains("slot") ? 3 : null,
+                ExpectedQualifiedItemId = argumentNames.Contains("expectedQualifiedItemId") ? "opaque_target_1" : null,
+                ExpectedTargetId = argumentNames.Contains("expectedTargetId") ? "opaque_target_1" : null,
+            },
+            "idemp_loop",
+            1,
+            5000);
 
         BridgeProtocol.TrySerialize(envelope, out string json, out string serializeReason).Should().BeTrue(serializeReason);
         BridgeProtocol.TryDeserializeExecutionRequest(json, out BridgeEnvelope<BridgeExecutionRequest>? parsed, out string deserializeReason)
@@ -229,8 +240,14 @@ public sealed class BridgeProtocolSerializationTests
     [Fact]
     public void TryDeserializeExecutionRequest_ValidPayload_DeserializesCorrectly()
     {
-        var request = new BridgeExecutionRequest("req_100", "idemp_100", "till_soil", new BridgeExecutionArgs { X = 12f, Y = 34f, Charge = 0 }, 1, 5000);
-        var envelope = new BridgeEnvelope<BridgeExecutionRequest>(1, "msg_1", "corr_1", 1000L, SampleScope, "execution_request", request);
+        BridgeEnvelope<BridgeExecutionRequest> envelope = WireExecutionRequest.Envelope(
+            SampleScope,
+            "req_100",
+            "till_soil",
+            new BridgeExecutionArgs { X = 12f, Y = 34f, Charge = 0 },
+            "idemp_100",
+            1,
+            5000);
 
         BridgeProtocol.TrySerialize(envelope, out string json, out string serializeReason).Should().BeTrue();
         serializeReason.Should().Be("accepted");

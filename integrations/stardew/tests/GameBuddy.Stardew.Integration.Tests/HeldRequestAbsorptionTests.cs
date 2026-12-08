@@ -314,20 +314,14 @@ public sealed class HeldRequestAbsorptionTests
         const string token = "held_absorption_token_0123456789";
         var session = new BridgeSession(executions, router, scope, token, () => publication);
         session.TryAuthenticate(1, Hello(scope, token), out _, out string authReason).Should().BeTrue(authReason);
-        var request = new BridgeEnvelope<BridgeExecutionRequest>(
-            BridgeProtocol.Version,
-            $"msg_{suffix}",
-            $"corr_{suffix}",
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        var request = WireExecutionRequest.Envelope(
             scope,
-            "execution_request",
-            new BridgeExecutionRequest(
-                $"req_{suffix}",
-                $"idemp_{suffix}",
-                "move_to_tile",
-                new BridgeExecutionArgs { X = 5, Y = 6 },
-                executions.Revision,
-                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + deadlineInMs));
+            $"req_{suffix}",
+            "move_to_tile",
+            new BridgeExecutionArgs { X = 5, Y = 6 },
+            $"idemp_{suffix}",
+            executions.Revision,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + deadlineInMs);
         return new Absorption(executions, session, handler, actor, request);
     }
 

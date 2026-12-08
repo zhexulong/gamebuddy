@@ -291,6 +291,10 @@ public sealed class ModEntryFixtureBoundaryTests
         "RequireNativeLocalFixtureFishTank", "NativeLocalFixtureFishTankDeposit", "NativeLocalRoomNeededTiles",
         "InitializeNativeLocalToggleToolLightFixture",
         "InitializeNativeLocalUseItemFixture",
+        // The use_bomb fixture (2026-12-08): armed by hand and verified on the live game, so its initializer and the blast-square
+        // predicate it asks are fixture code and are registered here rather than left outside the whitelist.
+        "InitializeNativeLocalUseBombFixture",
+        "IsBombBlastSquareEmpty",
         "InitializeNativeLocalUseRaftFixture",
         "InitializeNativeLocalWaterCropEmptyCanRecoveryFixture",
         "InitializeNativeLocalWaterCropFixture",

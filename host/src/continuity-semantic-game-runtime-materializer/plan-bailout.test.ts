@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import { readSourceShape } from "../test-support/source-shape.test-support.js";
 import { planBatchAnswer, type PlanAnswerNode } from "../program-status-wait.js";
 import {
   PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT,
@@ -407,12 +408,14 @@ test("the settlement watch decides the same way the held wait does", () => {
     if (parent === root) throw new Error("materializer_source_not_found");
     root = parent;
   }
-  const materializer = readFileSync(
+  // READ AS THE NORMALISED SHAPE, not as raw text: a declaration matched against the file's bytes breaks on a formatter pass
+  // (the exact defect `check-source-shape-readers` was written for), so the pattern is matched against the shape the source
+  // presents, which is what the test is actually about.
+  const { shape: materializer } = readSourceShape(
     join(
       root,
       "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
     ),
-    "utf8",
   );
   const invocations = [...materializer.matchAll(/applyPlanBailout\(\{/gu)].length;
   assert.equal(

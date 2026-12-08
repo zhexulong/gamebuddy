@@ -212,7 +212,13 @@ test("a known location that is not a readable Steam client is skipped, not named
   assert.deepEqual(reads, ["C:\\Steam\\steamapps\\libraryfolders.vdf"]);
 });
 
-test("Windows source smoke is skipped outside Windows", { skip: process.platform !== "win32" }, async () => {
+test("Windows source smoke is skipped outside Windows", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip(
+      "not measured on a POSIX host: the smoke reads this machine's own Steam registry through PowerShell and the library VDF off the Windows filesystem, so there is nothing to read here; CI's windows-latest `pnpm test` job is where it runs.",
+    );
+    return;
+  }
   const result = await createWindowsSteamInstallationSource().read();
   assert.ok(
     result.diagnostics.every((diagnostic) =>

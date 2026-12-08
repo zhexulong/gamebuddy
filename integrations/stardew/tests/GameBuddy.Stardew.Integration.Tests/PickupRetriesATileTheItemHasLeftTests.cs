@@ -390,7 +390,7 @@ public sealed class PickupRetriesATileTheItemHasLeftTests
     /// </summary>
     private static LocalExecutionReceipt Gather(ExecutionManager manager, string actionId, BridgeExecutionArgs args) =>
         new GatheringActionHandler(manager).Execute(
-            new BridgeExecutionRequest($"req_{actionId}", $"imp_{actionId}", actionId, args, 1, Deadline()),
+            WireExecutionRequest.From($"req_{actionId}", actionId, args, $"imp_{actionId}", 1, Deadline()),
             manager);
 
     private static long Deadline() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000;

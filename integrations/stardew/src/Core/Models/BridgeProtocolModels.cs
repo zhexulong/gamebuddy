@@ -471,7 +471,13 @@ public sealed record BridgeToolSlot(
     // one charge above its upgrade level. Published because the Host's map from a charge to the tiles it touches is static and
     // the ceiling is not - without it the model is told a tool's ceiling is its upgrade level, which is false for an enchanted
     // tool.
-    int ChargeCeiling,
+    //
+    // ABSENT WHEN THE TOOL HAS NO LADDER, for the reason `upgradeLevel` is: `Tool.UpgradeLevel` is -1 on a tool the engine
+    // never lets charge (a milk pail answers `-1 + 0`), and -1 is not a ceiling - it is the engine's sentinel for "this tool
+    // has none". The Host's bound is `0..4` and refuses anything else by name (`isToolSlotFact`), so publishing the sentinel
+    // would disconnect the bridge on the first farmhand holding a pail. MEASURED 2026-12-08: the merged artifact published
+    // `chargeCeiling: -1` for "(T)MilkPail" and the Host refused the row.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ChargeCeiling,
     bool Reaching);
 
 public sealed record BridgeWateringCanFact(int Slot, string QualifiedItemId, string Label, int Water, int Max);
@@ -821,6 +827,22 @@ public sealed record BridgeVillagerWhereabouts(string TargetId, string NpcName, 
 /// label says so. A row that looked addressable and was not is the same defect class as a block printing an address no
 /// action accepts.
 /// </para>
+/// <para>
+/// THE SIX LATE MEMBERS ARE <c>edge_diff_only</c> (<c>PLAYER_STATE_POLICY</c> in
+/// <c>host/src/player-state-policy.ts</c>), and they are on this row because that is where the observation can answer them
+/// - not because a companion should read them every turn. A worn outfit is the same for game-weeks, so it is worth one
+/// <c>A -&gt; B</c> edge on the frame it changes and nothing afterwards; <c>StaminaBand</c> is the DISCRETE band rather than
+/// the continuous value (which stays private); <c>WitnessedNpcEvents</c> is an increment and is empty on every quiet frame.
+/// The Host's per-turn block renders none of them, and <c>gates/product/check-player-state-scope-policy.mjs</c> fails if it
+/// ever starts to.
+/// </para>
+/// <para>
+/// THE OUTFIT IS NAMED, NEVER NUMBERED. <c>hat</c>/<c>boots</c> are <c>NetRef</c> equipment slots (<c>null</c> when nothing
+/// is worn, which the row answers <c>none</c>); <c>GetShirtId()</c>/<c>GetPantsId()</c> always answer an id (the engine's
+/// own defaults are <c>1209</c>/<c>1041</c> and <c>14</c>, Farmer.cs:6094 and 6152-6166), resolved through
+/// <c>ItemRegistry.GetData("(S)" + id)</c> / <c>"(P)" + id</c> - <c>ItemRegistry.type_shirt</c>/<c>type_pants</c> - so the
+/// model reads <c>Green Shirt</c> and never <c>(S)1209</c>.
+/// </para>
 /// </summary>
 public sealed record BridgeOtherFarmerTarget(
     string Location,
@@ -831,7 +853,30 @@ public sealed record BridgeOtherFarmerTarget(
     string HeldQualifiedItemId,
     string HeldDisplayName,
     string Doing,
-    string Emote);
+    string Emote,
+    string HatDisplayName,
+    string ShirtDisplayName,
+    string PantsDisplayName,
+    string BootsDisplayName,
+    string StaminaBand,
+    IReadOnlyList<BridgeOtherFarmerNpcEvent> WitnessedNpcEvents);
+
+/// <summary>
+/// One social moment another player was SEEN to cause on this map.
+///
+/// <para>
+/// AN INCREMENT, NOT A LEDGER READ. <c>Friendship.GiftsToday</c> and <c>Friendship.TalkedToToday</c> are counters: a row
+/// that published them every frame would report the same gift for the rest of the day, and the Mod would be reading
+/// another player's relationship ledger on every observation. The Mod therefore compares each counter with the last value
+/// it published and emits ONE event for the frame it rose, naming only WHO and WHAT - never the points, never the count.
+/// </para>
+/// <para>
+/// SAME MAP ONLY. The scan walks the actor's <c>location.characters</c>, and a farmer standing on another map has no row of
+/// this family at all, so a gift handed over elsewhere is never witnessed. A person twenty tiles away on this map IS
+/// witnessed: the engine's own interaction rules require the giver to be adjacent to the villager, not to the companion.
+/// </para>
+/// </summary>
+public sealed record BridgeOtherFarmerNpcEvent(string NpcName, string Kind);
 
 /// <summary>
 /// One farm location's ready-for-harvest crop summary, across the loaded world.
@@ -939,7 +984,26 @@ public sealed record BridgeMineElevatorFloorTarget(
     int Floor,
     bool IsCurrentFloor,
     bool IsMineEntrance);
-public sealed record BridgeMineEntranceTarget(string TargetId, int X, int Y);
+/**
+ * One ladder-shaped target in a mine.
+ *
+ * <p>
+ * KIND IS NOT DECORATION. A floor publishes TWO of these - the way out (Buildings tile 115) and, once a stone is broken,
+ * the way down (tile 173) - and the two ACTIONS that consume them are mutually exclusive: `use_mine_ladder` owns 115 and
+ * `enter_mine` owns 173. MEASURED round f4c1fc76 (2026-12-08): 317 snapshots published both rows with one kind, the
+ * companion picked `(10,3)` with `use_mine_ladder`, and the engine's own `ExitMine` question sent her to the surface - the
+ * day's `deepestMineAtLeast: 2` was unreachable because the two choices looked identical, not because she would not descend.
+ * </p>
+ */
+public sealed record BridgeMineEntranceTarget(string TargetId, int X, int Y, string Kind);
+/** The three things a mine target can be: the map's own entrance tile, a floor's way out, a floor's way down. */
+public static class BridgeMineEntranceKinds
+{
+    public const string Entrance = "entrance";
+    public const string Exit = "exit";
+    public const string Descent = "descent";
+}
+
 public sealed record BridgePetBowlTarget(string TargetId, int X, int Y);
 
 public sealed record BridgeSlimeHutchTroughTarget(string TargetId, int X, int Y);

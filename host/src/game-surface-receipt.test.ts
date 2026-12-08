@@ -910,14 +910,16 @@ test("the plan answer that carried the program back is RED on this gate's own pr
   const over = planAnswerCases()
     .map((entry) => ({ site: entry.site, before: Buffer.byteLength(JSON.stringify(entry.before), "utf8") }))
     .filter((entry) => entry.before > MAX_GAME_SNAPSHOT_PROJECTION_BYTES);
-  assert.ok(
-    over.length > 0,
+  assert.notEqual(
+    over.length,
+    0,
     `blocked: no program here came back over ${String(MAX_GAME_SNAPSHOT_PROJECTION_BYTES)} bytes with its own nodes put back, so the ` +
       "answer this replaced cannot be re-measured on this population",
   );
   for (const entry of over)
-    assert.ok(
+    assert.equal(
       entry.before > MAX_GAME_SNAPSHOT_PROJECTION_BYTES,
+      true,
       `a_plan_answer_is_a_bounded_slice:${entry.site} - the pre-change answer is ${String(entry.before)} bytes against a ` +
         `${String(MAX_GAME_SNAPSHOT_PROJECTION_BYTES)}-byte ceiling, so the assertion above is not vacuous`,
     );
