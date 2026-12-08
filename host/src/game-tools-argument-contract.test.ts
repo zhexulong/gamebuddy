@@ -511,9 +511,8 @@ test("every tooled action's schema declares exactly the argument set the protoco
       offenders.push(`${action}: the protocol pins an argument set for it, but no tool is mounted under that action`);
       continue;
     }
-    const pinned = EXECUTION_REQUEST_ARGUMENT_RULES[action].find(
-      (row) => row.argumentNames !== undefined,
-    )?.argumentNames;
+    const pinnedRow = EXECUTION_REQUEST_ARGUMENT_RULES[action].find((row) => row.argumentNames !== undefined);
+    const pinned = pinnedRow?.argumentNames;
     if (pinned === undefined) {
       offenders.push(`${action}: no row pins the exact argument set, so there is nothing to hold the schema against`);
       continue;
@@ -528,7 +527,12 @@ test("every tooled action's schema declares exactly the argument set the protoco
       continue;
     }
     const required = new Set(declaredArgumentKeys(tool.schema, true));
-    const optional = pinnedKeys.filter((key) => !required.has(key));
+    // THE PROTOCOL'S OWN OPTIONAL HALF: a row that pins an exact argument set may also declare names the body resolves at
+    // execution (`exactArgsExceptResolved`), and those are legal to omit. The gate ignored that field, so it demanded the
+    // schema mark `move_to_tile`'s two authorisation switches required - while `protocol.ts` accepts a request that says
+    // nothing ("a request that says nothing carries exactly the two coordinates it always did").
+    const resolvable = new Set(pinnedRow?.resolvableArguments ?? []);
+    const optional = pinnedKeys.filter((key) => !required.has(key) && !resolvable.has(key));
     if (optional.length > 0)
       offenders.push(
         `${tool.name} (${action}): the schema makes [${optional.join(", ")}] optional, but the protocol refuses the request that omits them`,
