@@ -644,7 +644,12 @@ internal sealed class ExecutionAdmission
     /// </summary>
     private void YieldOwnedPosture(Farmer actor, string requestId)
     {
-        if (!actor.IsSitting()) return;
+        // THE POSTURE IS READ OFF THE FIELD, TOLERATING AN ACTOR THAT NEVER CARRIED ONE. `IsSitting()` is `isSitting.Value`
+        // (`Farmer.cs:4697`) and `isSitting` is a public `NetBool` the engine's own constructor supplies (`:822`); a farmer built by
+        // `GetUninitializedObject` has null there, and asking it threw `NullReferenceException` through every admission - measured
+        // at HEAD `31e35f833`: 145 integration cases red, `ModalAnswerDialogueTests` 12 of 15, stack pointing at this line.
+        // "I cannot read a posture" is not "she is sitting": the request is admitted and nothing is yielded.
+        if (actor.isSitting?.Value != true) return;
         if (this.store.TryGetActionId(requestId, out string actionId) && FarmhandActionCatalog.IsPostureAction(actionId)) return;
         actor.StopSitting(animate: false);
         actor.Halt();
