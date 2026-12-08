@@ -85,6 +85,10 @@ internal sealed record LocalManagedSwingSpec(
     // every action publishes (`before=`), so an evidence reader keeps one shape.
     string Detail,
     HashSet<Vector2> ScanBefore,
+    // THE SLOT THE HAND GOES BACK TO WHEN THE SWING ENDS. It is its own field because a refill's fill runs inside the engine's
+    // `Farmer.useTool` and reads `CurrentTool` there, so the hand cannot be put back on the accepting frame; and the can it filled is
+    // found by `PreviousSlot`, which is the slot the SELECTION chose. For every other action the two are the same number.
+    int RestoreSlot,
     Func<ExecutionManager, LocalManagedSwingSpec, ManagedSwingSettlement> Settle);
 
 /// <summary>

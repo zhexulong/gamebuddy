@@ -580,6 +580,7 @@ internal sealed partial class ExecutionManager
                 hoeDirtPresentBefore ? "hoedirt" : "bare",
                 sourcePresentBefore ? "spot" : "none",
                 new HashSet<Vector2>(),
+                Game1.player.CurrentToolIndex,
                 (manager, spec) => this.SettleDigArtifactSpot(spec));
             if (!StartManagedToolSwing(targetX, targetY, 0))
             {
@@ -846,6 +847,7 @@ internal sealed partial class ExecutionManager
                 before,
                 string.Empty,
                 AreaToolFootprint.Observe(targetX, targetY, scanTile => location.GetHoeDirtAtTile(scanTile) is not null),
+                Game1.player.CurrentToolIndex,
                 SettleSoilTillingSpec);
             // THE SWING AND ITS AIM COME FROM ONE ENTRY: `StartManagedToolSwing` arms the tile for the engine's own
             // `GetToolLocation` answer and lights the animation, so the swing works the tile the request named on the click

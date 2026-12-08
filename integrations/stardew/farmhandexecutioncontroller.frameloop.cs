@@ -328,7 +328,7 @@ internal sealed partial class ExecutionManager
             // THE SWING LANDED. `UsingTool` clears on the frame the engine finishes the animation, so everything the action reads
             // here describes the use that landed rather than the tick it was asked in. What the swing DID is the action's own
             // reading, reached through the spec, so a second animated action does not have to add a block here.
-            Game1.player.CurrentToolIndex = swing.PreviousSlot;
+            Game1.player.CurrentToolIndex = swing.RestoreSlot;
             ManagedSwingSettlement settlement = swing.Settle(this, swing);
             this.slots.ToolSwing.Clear();
             this.revision++;

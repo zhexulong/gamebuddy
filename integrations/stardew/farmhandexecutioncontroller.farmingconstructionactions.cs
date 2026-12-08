@@ -83,21 +83,22 @@ internal sealed partial class ExecutionManager
                 targetX,
                 targetY,
                 expectedTargetId,
-                (arrivalExecutionId, arrivalRequestId) => this.ExecuteRefillWateringCan(arrivalExecutionId, arrivalRequestId, slot, targetX, targetY, expectedTargetId),
+                (arrivalExecutionId, arrivalRequestId) => this.ExecuteRefillWateringCan(arrivalExecutionId, arrivalRequestId, slot, targetX, targetY, expectedTargetId, requestedDeadlineMs),
                 nowMs,
                 requestedDeadlineMs);
         }
 
-        return this.ExecuteRefillWateringCan(executionId, requestId, slot, targetX, targetY, expectedTargetId);
+        return this.ExecuteRefillWateringCan(executionId, requestId, slot, targetX, targetY, expectedTargetId, requestedDeadlineMs);
     }
 
-    private LocalExecutionReceipt ExecuteRefillWateringCan(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId)
+    private LocalExecutionReceipt ExecuteRefillWateringCan(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
     {
         if (!TrySelectDeclaredTool(Game1.player, "refill_watering_can", out DeclaredToolSelection selection, out string toolRefusalCode))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "refill_watering_can", toolRefusalCode, slot));
         ExecutionState state;
         string reasonCode;
         string evidence;
+        bool swingStarted = false;
         try
         {
             if (selection.Tool is not WateringCan wateringCan)
@@ -110,21 +111,73 @@ internal sealed partial class ExecutionManager
             int before = wateringCan.WaterLeft;
             int max = wateringCan.waterCanMax;
             float staminaBefore = Game1.player.Stamina;
-            UseNativeToolOnTile(wateringCan, location, targetX, targetY, Game1.player, staminaBefore);
-            float staminaAfter = Game1.player.Stamina;
-            float staminaDelta = staminaAfter - staminaBefore;
-            float expectedStaminaCost = 0f; // refill branch never deducts stamina (WateringCan.DoFunction refill path)
-            int after = wateringCan.WaterLeft;
-            bool succeeded = ReferenceEquals(Game1.player.Items[selection.Slot], wateringCan) && before < max && after == max;
-            evidence = $"target={expectedTargetId};can={wateringCan.QualifiedItemId};water_before={before};water_after={after};water_max={max};stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};stamina_delta={staminaDelta.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)}";
-            (state, reasonCode) = PostconditionVerdict(succeeded, "watering_can_refilled", "watering_can_refill_postcondition_unavailable");
+            // PRICED AS ZERO because the engine's refill branch writes only `WaterLeft` (`WateringCan.cs:155`); no stamina is spent.
+            float expectedStaminaCost = 0f;
+            // THE FILL RUNS IN `Farmer.useTool`, one frame later, and it dispatches through the actor's CURRENT tool
+            // (`Farmer.cs:6804-6809` -> `WateringCan.cs:152-155`). So the can has to STAY in the hand until the swing lands; restoring
+            // here would hand the engine the previous tool and it would refill with that. The restore belongs to the settle.
+            // The carried suffix names the RESTORE target because the Host requires `tool_restored == tool_before`
+            // (`host/src/stardew-completion-contracts.ts:1458-1494`, `:2588-2603`).
+            string selectionSuffix = ToolActionEvidence.SelectionSuffix(selection, DescribeToolCategory(selection.PreviousTool));
+            LocalManagedSwingSpec swing = new(
+                executionId,
+                requestId,
+                location.NameOrUniqueName,
+                targetX,
+                targetY,
+                expectedTargetId,
+                this.revision,
+                requestedDeadlineMs,
+                "refill_watering_can",
+                selection.Slot,
+                0,
+                staminaBefore,
+                expectedStaminaCost,
+                before.ToString(CultureInfo.InvariantCulture),
+                selectionSuffix,
+                new HashSet<Vector2>(),
+                selection.PreviousSlot,
+                SettleRefillWateringCan);
+            if (!StartManagedToolSwing(targetX, targetY, 0))
+            {
+                RestoreToolSelection(Game1.player, selection);
+                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "tool_swing_did_not_start",
+                    $"target={expectedTargetId};can={wateringCan.QualifiedItemId};water_before={before.ToString(CultureInfo.InvariantCulture)};water_max={max.ToString(CultureInfo.InvariantCulture)}");
+            }
+
+            swingStarted = true;
+            this.slots.ToolSwing.Assign(swing);
+            evidence = $"target={expectedTargetId};can={wateringCan.QualifiedItemId};water_before={before};water_max={max};stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)}";
+            (state, reasonCode) = (ExecutionState.Accepted, "tool_swing_started");
         }
         finally
         {
-            RestoreToolSelection(Game1.player, selection);
+            // ONLY THE PATH WHERE NO SWING STARTED PUTS THE PREVIOUS HAND BACK; the landed swing restores in its own settle.
+            if (!swingStarted) RestoreToolSelection(Game1.player, selection);
         }
         evidence += $";{SelectionSuffix(selection)}";
         return this.RememberTerminal(requestId, executionId, state, reasonCode, evidence);
+    }
+
+    /// <summary>
+    /// What a landed refill did: the can came back full, in the hand the request filled. Read HERE, after <c>UsingTool</c> cleared,
+    /// because the fill itself runs in the engine's own <c>useTool</c> frame.
+    /// </summary>
+    private ManagedSwingSettlement SettleRefillWateringCan(ExecutionManager manager, LocalManagedSwingSpec swing)
+    {
+        GameLocation? location = Game1.getLocationFromName(swing.Location);
+        WateringCan? can = swing.PreviousSlot >= 0 && swing.PreviousSlot < Game1.player.Items.Count
+            ? Game1.player.Items[swing.PreviousSlot] as WateringCan
+            : null;
+        bool canStillInHand = can is not null;
+        int before = int.TryParse(swing.Before, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) ? parsed : -1;
+        int max = can?.waterCanMax ?? -1;
+        int after = can?.WaterLeft ?? -1;
+        (ExecutionState state, string reason) = RefillSettlement.Verdict(before, after, max, canStillInHand);
+        float staminaAfter = Game1.player.Stamina;
+        float staminaDelta = staminaAfter - swing.StaminaBefore;
+        string evidence = $"target={swing.Target};can={can?.QualifiedItemId ?? "none"};water_before={before.ToString(CultureInfo.InvariantCulture)};water_after={after.ToString(CultureInfo.InvariantCulture)};water_max={max.ToString(CultureInfo.InvariantCulture)};stamina_before={swing.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};stamina_delta={staminaDelta.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={swing.ExpectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)};{swing.Detail}";
+        return new ManagedSwingSettlement(state, reason, evidence, new List<Vector2>());
     }
 
     /// <summary>
@@ -350,6 +403,7 @@ internal sealed partial class ExecutionManager
                 beforeWatered ? CropWaterSettlement.Watered : "dry",
                 beforeWater.ToString(CultureInfo.InvariantCulture),
                 wateredBefore,
+                Game1.player.CurrentToolIndex,
                 SettleWaterCrop);
             if (!StartManagedToolSwing(targetX, targetY, charge))
             {

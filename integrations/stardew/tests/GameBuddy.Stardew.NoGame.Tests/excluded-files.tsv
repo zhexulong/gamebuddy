@@ -390,3 +390,4 @@ ToolLightActionTests.cs	game	reads the engine surface the no-game lane cannot li
 ToolPreconditionUniformityTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
 ActionPrimitiveBoundaryTests.cs	game	StardewValley.GameData.Crops
 BoundedReceiptLedgerModelPropertyTests.cs	mod-assembly	ExecutionReceiptStore, BodyOwnershipSeam
+RefillSettlementTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
