@@ -170,9 +170,65 @@ const digests = modelFacingDigests();
 process.stdout.write(
   `model-facing \`同伴动态\` digests ${String(digests.length)}${digests.length > 0 ? ` · first: ${digests[0].slice(0, 160)}` : ""}\n`,
 );
-for (const kind of ["appeared", "departed", "location", "emote", "doing", "outfit", "exertion", "social_witness"]) {
-  const seen = digests.filter(
-    (text) => text.includes(kind) || (kind === "outfit" && /hat |shirt |pants |boots /u.test(text)),
-  );
-  if (seen.length > 0) process.stdout.write(`  ${kind}: ${String(seen.length)} line(s)\n`);
+
+/**
+ * What KIND one edge entry is, from the detail grammar `ObservationCompressor` prints.
+ *
+ * THE DIGEST NAMES A CHANGE BY ITS DETAIL, not by a kind word: an arrival is `@Farm(54,12)`, a departure is
+ * `left Farm`, a map change is `->Town(12,4)`, an outfit is `hat none->草帽`, exertion is `stamina normal->low`,
+ * a witnessed moment is `witness gift->Penny`, and `using_tool`/`sitting` stand alone as a doing. So the first
+ * version of this reader looked for the literal words `appeared` / `departed` / `exertion` in the text and printed
+ * nothing at all - a filter that describes the compressor's INTERNAL kind rather than the words it writes.
+ *
+ * The `label` of each group is the compressor's own (`EDGE_FIELD_GROUPS` in `observation-compressor.ts`), so a
+ * member renamed there keeps printing the same word here.
+ */
+const EDGE_GRAMMAR = Object.freeze([
+  Object.freeze({ kind: "departed", matches: (detail) => detail.startsWith("left ") }),
+  Object.freeze({ kind: "appeared", matches: (detail) => detail.startsWith("@") }),
+  Object.freeze({ kind: "location", matches: (detail) => detail.startsWith("->") }),
+  Object.freeze({ kind: "emote", matches: (detail) => detail.startsWith("emote:") }),
+  Object.freeze({ kind: "doing", matches: (detail) => /^(using_tool|sitting)@/u.test(detail) }),
+  Object.freeze({ kind: "outfit", matches: (detail) => /^(hat|shirt|pants|boots) /u.test(detail) }),
+  Object.freeze({ kind: "exertion", matches: (detail) => detail.startsWith("stamina ") }),
+  Object.freeze({ kind: "social_witness", matches: (detail) => detail.startsWith("witness ") }),
+]);
+
+/** Every `edges:` entry of one digest, split into its kind. */
+function classifyDigest(digest) {
+  const edgeText = /edges: ([^;]*)/u.exec(digest)?.[1] ?? "";
+  const kinds = [];
+  for (const entry of edgeText.split(";")) {
+    // One entry is `{age} {actor} {detail}`. THE AGE IS SIGNED - `-0s` for an edge whose clock is level, `3s` for one
+    // three seconds old - so the first version's `^-\\d+[smh]` left `3s MockPlayer ...` behind and every such entry fell
+    // through as unclassified. Age and actor come off together: neither is part of the detail.
+    const detail = entry
+      .trim()
+      .replace(/^-?\d+[smh] \S+ ?/u, "")
+      .trim();
+    if (detail.length === 0) continue;
+    const grammar = EDGE_GRAMMAR.find((candidate) => candidate.matches(detail));
+    kinds.push(grammar?.kind ?? `unclassified:${detail.slice(0, 40)}`);
+  }
+  return kinds;
 }
+
+const counts = new Map();
+const unclassified = [];
+for (const digest of digests)
+  for (const kind of classifyDigest(digest)) {
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    if (kind.startsWith("unclassified:") && unclassified.length < 3) unclassified.push(kind);
+  }
+const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+process.stdout.write(`edge entries examined ${String(total)}\n`);
+// THE THREE `edge_diff_only` GROUPS ARE PRINTED EVEN AT ZERO: their absence is the invariant (a partner whose clothes
+// and stamina band never crossed a boundary must not be narrated), so a zero is a reading, not a missing line.
+for (const kind of ["appeared", "departed", "location", "emote", "doing", "outfit", "exertion", "social_witness"]) {
+  const count = counts.get(kind) ?? 0;
+  if (count > 0 || kind === "outfit" || kind === "exertion" || kind === "social_witness")
+    process.stdout.write(`  ${kind}: ${String(count)} edge(s)\n`);
+}
+for (const kind of unclassified) process.stdout.write(`  ${kind}\n`);
+if (total > 0 && [...counts.keys()].every((kind) => kind.startsWith("unclassified:")))
+  process.stdout.write("live_round_edge_grammar_unreadable: every edge entry fell outside the declared grammar\n");
