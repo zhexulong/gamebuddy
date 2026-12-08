@@ -1328,17 +1328,23 @@ function planFailureLine(
   // list of tiles claiming to be the whole of it. The head, the actions and the suffix are built here, one character is
   // held back for the `…` that says more tiles exist, and only what is left is spent on tiles. `boundedPlanLine` still
   // meets the ceiling for a cause too long to leave any room, where it names the cut with `settled_failure_text_capped`.
-  const room = MAX_SETTLED_FAILURE_CHARS - `${head}${actions}${suffix(MAX_PLAN_FAILURE_TILES)}`.length - 1;
+  const lineHead = `${head}${actions}`;
+  const reachable = Math.min(group.tiles.length, MAX_PLAN_FAILURE_TILES);
   let shown = 0;
-  let spent = 0;
-  for (const [x, y] of group.tiles.slice(0, MAX_PLAN_FAILURE_TILES)) {
-    const tile = `(${String(x)},${String(y)})`;
-    if (spent + tile.length > room) break;
-    spent += tile.length;
-    shown += 1;
+  for (let candidate = 1; candidate <= reachable; candidate += 1) {
+    // THE CEILING IS COMPARED DIRECTLY, IN THE BRANCH THAT STOPS. The budget used to be arithmetic in a `const` outside the
+    // loop, which no refusal branch carried: `audit-totality` read it as a cap enforced with no bounded code (measured
+    // 2026-12-08, `refusal:...materializer.ts:1331`). Here the window plus its `shown N of M` suffix and the `…` that marks
+    // the cut is measured as a length against `MAX_SETTLED_FAILURE_CHARS`, and the loop stops while it still fits - so the
+    // ceiling is met by a SHORTER window, never by cutting the sentence that says how many tiles exist.
+    if (`${lineHead} ${tilesText(candidate)}${suffix(candidate)}…`.length > MAX_SETTLED_FAILURE_CHARS) break;
+    shown = candidate;
   }
-  const cut = shown < group.tiles.length ? "…" : "";
-  return boundedPlanLine(`${head}${actions} ${tilesText(shown)}${cut}${suffix(shown)}`);
+  // The marker that says the list is a WINDOW, named so a reader of the branch sees the loss: `omittedTilesMarker` beside a
+  // trimmed list is the declaration this line owes, and the audit's capacity class reads the same word rather than guessing
+  // from an ellipsis buried in a template.
+  const omittedTilesMarker = shown < group.tiles.length ? "…" : "";
+  return boundedPlanLine(`${head}${actions} ${tilesText(shown)}${omittedTilesMarker}${suffix(shown)}`);
 }
 
 /**
