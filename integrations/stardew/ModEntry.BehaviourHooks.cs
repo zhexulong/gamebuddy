@@ -75,15 +75,18 @@ public sealed partial class ModEntry
         // dedupe into one fact.
         string eventId = $"hook_candidate_{Game1.player.UniqueMultiplayerID}_{Game1.ticks}_{decision.ActionId}";
         string payloadJson = $"{{\"actionId\":\"{decision.ActionId}\",\"point\":\"{decision.Point}\",\"evidence\":\"{decision.Evidence}\"}}";
+        // NAMED ARGUMENTS, because `semanticKind` is the word the Host's wake-classification census reads out of this
+        // source (`event-pump-wake-classification.test.ts` scans the Mod for `kind: "..."`): a positional call publishes
+        // the fact to the wire and says nothing the census can find.
         var fact = new BridgeWorldFact(
-            eventId,
-            eventId,
-            "hook_candidate",
-            Game1.ticks,
-            (Game1.timeOfDay >= 0 ? Game1.timeOfDay : 600).ToString("D4"),
-            session.CurrentRevision,
-            payloadJson,
-            eventId
+            EventId: eventId,
+            SourceEventId: eventId,
+            Kind: "hook_candidate",
+            ObservedTick: Game1.ticks,
+            GameTime: (Game1.timeOfDay >= 0 ? Game1.timeOfDay : 600).ToString("D4"),
+            Revision: session.CurrentRevision,
+            PayloadJson: payloadJson,
+            DeduplicationKey: eventId
         );
         if (!session.TryCreateWorldFactEvent(fact))
             this.Monitor.Log($"GameBuddy behaviour hook candidate not delivered: eventId={eventId}.", LogLevel.Trace);
