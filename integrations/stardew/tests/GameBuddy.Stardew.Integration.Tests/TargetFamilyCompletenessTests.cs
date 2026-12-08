@@ -811,6 +811,10 @@ namespace GameBuddy.Stardew.Integration.Tests;
             // `GetOrCreateGlobalInventory("JunimoChests")`, Chest.cs:1003-1004), so the chest summary threw inside the
             // engine before it could count a container the room really holds.
             SetInstanceField(team, "globalInventories", new NetStringDictionary<StardewValley.Inventories.Inventory, NetRef<StardewValley.Inventories.Inventory>>());
+            // `FarmerTeam.proposals` is the same shape (`FarmerTeam.cs:123`): a readonly field initializer the uninitialized team skipped, and
+            // it is BOTH halves of a teammate gift (`SendProposal` writes it, `GetOutgoingProposal` reads it - `:1150`/`:1155`), so a null
+            // there is a NullReferenceException on the first offer.
+            SetInstanceField(team, "proposals", new NetLongDictionary<Proposal, NetRef<Proposal>>());
             SetInstanceField(actor, "teamRoot", new NetRoot<FarmerTeam> { Value = team });
             SetInstanceField(actor, "farmingLevel", new NetInt(0));
             SetInstanceField(actor, "foragingLevel", new NetInt(0));
@@ -1716,6 +1720,35 @@ namespace GameBuddy.Stardew.Integration.Tests;
             pond.buildingType.Value = "Fish Pond";
             this.Farm.buildings.Add(pond);
             return pond;
+        }
+
+        /// <summary>One non-tool item in her pack, built the same way `Item` builds one: identity only, no content manager.</summary>
+        internal StardewValley.Object PutItemInPackSlot(int slot, string qualifiedItemId, int stack = 1)
+        {
+            StardewValley.Object item = Item(qualifiedItemId, stack);
+            Game1.player.Items[slot] = item;
+            return item;
+        }
+
+        /// <summary>
+        /// A teammate in this world's lobby. `Game1.IsMultiplayer` is `otherFarmers.Count > 0` (`Game1.cs:1799`), so without one no
+        /// co-op-only action is reachable at all - which is why it has to exist before any of this world's gift refusals can be tested.
+        /// Built the way this fixture builds the actor, and registered in the collection `Create` already replaced.
+        /// </summary>
+        internal Farmer AddOtherFarmer(long uniqueMultiplayerId, int x, int y)
+        {
+            var peer = (Farmer)FormatterServices.GetUninitializedObject(typeof(Farmer));
+            SeedMissingNetFields(peer);
+            SetInstanceField(peer, "position", new NetPosition());
+            SetInstanceField(peer, "currentLocationRef", new NetLocationRef());
+            SetInstanceField(peer, "sprite", new NetRef<AnimatedSprite> { Value = new FarmerSprite() });
+            SetInstanceField(peer, "uniqueMultiplayerID", new NetLong(uniqueMultiplayerId));
+            SetInstanceField(peer, "temporaryPassableTiles", new StardewValley.Util.BoundingBoxGroup());
+            SetInstanceField(peer, "netStamina", new NetFloat(270f));
+            peer.currentLocation = this.Farm;
+            peer.Position = new Vector2((x * 64f) + 32f, (y * 64f) + 32f);
+            Game1.otherFarmers[uniqueMultiplayerId] = peer;
+            return peer;
         }
 
         /// <summary>One object-layer forageable, the subject `DiscoverForageTargets` scans for.</summary>

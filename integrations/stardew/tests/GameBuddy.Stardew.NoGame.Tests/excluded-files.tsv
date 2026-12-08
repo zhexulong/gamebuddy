@@ -395,3 +395,4 @@ ScytheSweepSettlementTests.cs	mod-assembly	ExecutionManager, StardewValley, Head
 RefillWateringCanSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 SweepScytheSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 CutWeedsSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+OfferGiftBoundaryTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs

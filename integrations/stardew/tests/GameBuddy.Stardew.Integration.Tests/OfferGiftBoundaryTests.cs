@@ -1,0 +1,165 @@
+using System;
+using System.Globalization;
+using FluentAssertions;
+using GameBuddy.Stardew.Core.Models;
+using StardewValley;
+using StardewValley.Tools;
+using Xunit;
+using static GameBuddy.Stardew.Integration.Tests.TargetFamilyCompletenessTests;
+
+namespace GameBuddy.Stardew.Integration.Tests;
+
+/// <summary>
+/// A GIFT TO A TEAMMATE IS A PROPOSAL, NOT AN EFFECT. `Farmer.cs:7499` hands the held item to the team
+/// (`who.team.SendProposal(this, ProposalType.Gift, who.ActiveObject.getOne())`), the recipient answers on `PendingProposalDialog` (`:43`
+/// -> `FarmerTeam.cs:1405-1420`), and only that answer turns the offer into a transfer.
+///
+/// <para>
+/// SO THE SENDER CANNOT MINT THE TERMINAL. Every case here is about the frame that OFFERS: what it refuses by name, and what it says it
+/// has not yet learned. A pending proposal answers <c>Uncertain</c> when its deadline passes - a fabricated acceptance would tell her the
+/// gift arrived when the other player never answered.
+/// </para>
+/// </summary>
+[Collection(HeadlessGameWorld.Collection)]
+public sealed class OfferGiftBoundaryTests
+{
+    private const int TargetX = 10;
+    private const int TargetY = 8;
+    private const long Teammate = 4242;
+
+    private static long Deadline(long afterMs = 30_000) =>
+        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + afterMs;
+
+    private static TargetFamilyWorld WorldWithGiftInHand()
+    {
+        TargetFamilyWorld world = TargetFamilyWorld.Create();
+        world.PutItemInPackSlot(0, "(O)200", stack: 3);
+        world.StandAt(TargetX + 1, TargetY);
+        Game1.player.CurrentToolIndex = 0;
+        return world;
+    }
+
+    [Fact]
+    public void ASinglePlayerWorldRefusesByName()
+    {
+        using TargetFamilyWorld world = WorldWithGiftInHand();
+        ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
+
+        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+            "req_gift_solo",
+            0,
+            Teammate.ToString(CultureInfo.InvariantCulture),
+            "(O)200",
+            Deadline());
+
+        refused.State.Should().Be(ExecutionState.Rejected, refused.Evidence);
+        refused.ReasonCode.Should().Be(
+            "multiplayer_unavailable",
+            "a proposition needs a team: a single-player save has no player to offer anything to");
+    }
+
+    [Fact]
+    public void AnUnknownRecipientIsRefusedByName()
+    {
+        using TargetFamilyWorld world = WorldWithGiftInHand();
+        world.AddOtherFarmer(Teammate, TargetX, TargetY);
+        ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
+
+        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+            "req_gift_absent",
+            0,
+            "99",
+            "(O)200",
+            Deadline());
+
+        refused.ReasonCode.Should().Be(
+            "recipient_not_present",
+            "the id the request named belongs to nobody here, and guessing a different recipient is not this action's business");
+    }
+
+    [Fact]
+    public void AToolCannotBeOfferedAsAGift()
+    {
+        using TargetFamilyWorld world = TargetFamilyWorld.Create();
+        world.PutToolInPackSlot(0, typeof(Hoe), "(T)Hoe", upgradeLevel: 0);
+        world.StandAt(TargetX + 1, TargetY);
+        world.AddOtherFarmer(Teammate, TargetX, TargetY);
+        Game1.player.CurrentToolIndex = 0;
+        ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
+
+        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+            "req_gift_tool",
+            0,
+            Teammate.ToString(CultureInfo.InvariantCulture),
+            "(T)Hoe",
+            Deadline());
+
+        refused.ReasonCode.Should().Be(
+            "gift_item_is_tool",
+            "a tool is the actor's body, not a gift: handing it over would leave her unable to work");
+    }
+
+    [Fact]
+    public void AnItemSheIsNotHoldingIsRefusedByName()
+    {
+        using TargetFamilyWorld world = WorldWithGiftInHand();
+        world.AddOtherFarmer(Teammate, TargetX, TargetY);
+        ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
+
+        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+            "req_gift_missing",
+            0,
+            Teammate.ToString(CultureInfo.InvariantCulture),
+            "(O)999",
+            Deadline());
+
+        refused.ReasonCode.Should().Be(
+            "gift_item_not_held",
+            "the request names what it is offering, and the slot holds something else");
+    }
+
+    [Fact]
+    public void ATeammateOutOfReachIsRefusedByName()
+    {
+        using TargetFamilyWorld world = WorldWithGiftInHand();
+        world.AddOtherFarmer(Teammate, TargetX + 6, TargetY + 6);
+        ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
+
+        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+            "req_gift_far",
+            0,
+            Teammate.ToString(CultureInfo.InvariantCulture),
+            "(O)200",
+            Deadline());
+
+        refused.ReasonCode.Should().Be(
+            "recipient_out_of_reach",
+            "`SendProposal` is the answer to a click on an adjacent farmer, so the offer has to be reachable");
+    }
+
+    [Fact]
+    public void AnOfferTheEngineCannotCopyIsRefusedByNameRatherThanThrown()
+    {
+        using TargetFamilyWorld world = WorldWithGiftInHand();
+        world.AddOtherFarmer(Teammate, TargetX, TargetY);
+        ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
+
+        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+            "req_gift_ok",
+            0,
+            Teammate.ToString(CultureInfo.InvariantCulture),
+            "(O)200",
+            Deadline());
+
+        // `Farmer.cs:7499` offers `who.ActiveObject.getOne()`, and `Item.getOne` is registry-backed: a headless fixture cannot create an
+        // item's type definition, so the copy throws `KeyNotFoundException: No item type definition found with ID '(O)'`. What matters
+        // here is the PRODUCT's answer to that: a named refusal with the team left holding nothing, never an exception escaping the
+        // game thread and never a proposal the recipient could answer. The accepted path is a live run's claim.
+        refused.State.Should().Be(ExecutionState.Rejected, refused.Evidence);
+        refused.ReasonCode.Should().Be("gift_proposal_failed");
+        refused.Evidence.Should().Contain("recipient=4242", "the refusal names who the offer was for");
+        Game1.player.team.GetOutgoingProposal().Should().BeNull(
+            "a proposal that could not be made must not be left with the team for the recipient to answer");
+        Game1.player.Items[0].Should().NotBeNull("the offer took nothing from her pack");
+    }
+}
