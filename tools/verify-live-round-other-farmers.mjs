@@ -1,31 +1,33 @@
 #!/usr/bin/env node
 /**
  * `node tools/verify-live-round-other-farmers.mjs <runRoot>` — what a LIVE round's other-farmer rows look like, read back
- * through the Host's own family admission.
+ * through the wire contract.
  *
- * WHY THIS EXISTS. A live round's timeline is the MOD's own reading of the world; the Host is what decides whether a row
- * is admissible, and a row it refuses never reaches the model. So the deliverable of a round is not "the run finished" but
- * "these N rows were published, and the Host's own predicate admitted all of them". The predicate is imported, not
- * re-implemented: `SNAPSHOT_FAMILY_RULES` is the very rule `local-stardew-bridge` applies to every frame.
+ * WHY THIS EXISTS. A live round's timeline is the MOD's own reading of the world. What decides whether a row may reach the
+ * model is the contract both sides are held to, and the contract is `protocol/bridge-v1.schema.json` — the language-neutral
+ * declaration whose agreement with the Host's runtime predicate is itself a test
+ * (`host/src/declaration-agreement.test.ts`, `host/src/schema-contract.test.ts`). So the reader loads that schema and
+ * validates each row against `$defs.otherFarmer`: one authority, no second copy of the member set, and no import of the
+ * Host's disposable test artifact from `tools/` (which `.dependency-cruiser.tools.cjs` refuses by name).
  *
  * WHAT IT PRINTS, and what each number means:
  *   snapshots examined                  every `type: snapshot` entry in `<runRoot>/trace/timeline.jsonl`
  *   carrying an other-farmer row        snapshots where the companion had another human on her own map
- *   rows / admitted                     each row through `SNAPSHOT_FAMILY_RULES`'s `otherFarmers` predicate
+ *   rows / admitted                     each row through the schema's `otherFarmer` definition
  *   omitted total                       `otherFarmersOmitted` across the run: humans in the world and not on this map
  *   members present                     which of the family's six `edge_diff_only` members the live rows carried
- *   digest edges seen                   the `同伴动态` lines the model was actually given, by kind
+ *   model-facing `同伴动态` digests       the digest lines the model was actually given, read from her session transcript
  *
  * A round that published no row is REPORTED as `not_measured` (exit 2), never as a pass: a topology where the two bodies
  * never share a map proves nothing about the family.
  *
- * red-proof: inject  a live row with `staminaBand` removed (or any member of the family's exact key set) -> the Host
- *                    predicate refuses it, `refused` counts it, the offending row is printed, and the exit code is 1.
+ * red-proof: inject  a live row with `staminaBand` removed (or any member the schema requires) -> `$defs.otherFarmer`
+ *                    refuses it, `refused` counts it, the offending row is printed, and the exit code is 1. Measured on
+ *                    round-percept-b by deleting one member from the first row of a copy of the timeline.
  */
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-
-import { SNAPSHOT_FAMILY_RULES } from "../host/dist-test/protocol.js";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** The six members this family added for the perception diff, in the order the policy declares them. */
 const EDGE_ONLY_MEMBERS = Object.freeze([
@@ -37,10 +39,53 @@ const EDGE_ONLY_MEMBERS = Object.freeze([
   "witnessedNpcEvents",
 ]);
 
+const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SCHEMA_PATH = join(REPOSITORY_ROOT, "protocol", "bridge-v1.schema.json");
+
 const runRoot = process.argv[2];
 if (runRoot === undefined) {
   process.stderr.write("usage: node tools/verify-live-round-other-farmers.mjs <runRoot>\n");
   process.exit(64);
+}
+
+const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
+const definition = schema.$defs?.otherFarmer;
+if (definition === undefined) {
+  process.stderr.write("live_round_no_family_definition: the schema declares no $defs.otherFarmer\n");
+  process.exit(2);
+}
+
+/**
+ * One row against the CONTRACT, with every rule read out of the schema document rather than re-spelt here.
+ *
+ * The definition declares `additionalProperties: false` and a `required` list that together make "the row's key set is
+ * exactly this set" the schema's own rule for the object; the closed vocabularies are the `enum`s it declares, on the row
+ * itself (`facing`, `staminaBand`, `doing`) and on the witnessed-event item (`kind`). A member the schema does not
+ * constrain beyond its type is not checked by this reader either - it does not belong to the contract half.
+ */
+const REQUIRED_MEMBERS = [...(definition.required ?? [])].sort();
+const enumsOf = (properties) => {
+  const enums = new Map();
+  for (const [name, property] of Object.entries(properties ?? {}))
+    if (Array.isArray(property.enum)) enums.set(name, property.enum);
+  return enums;
+};
+const ROW_ENUMS = enumsOf(definition.properties);
+const EVENT_KINDS = schema.$defs?.otherFarmerNpcEvent?.properties?.kind?.enum ?? [];
+
+function rowRefusal(row) {
+  const keys = Object.keys(row).sort();
+  if (keys.length !== REQUIRED_MEMBERS.length || keys.some((key, index) => key !== REQUIRED_MEMBERS[index])) {
+    const missing = REQUIRED_MEMBERS.filter((member) => !keys.includes(member));
+    const extra = keys.filter((key) => !REQUIRED_MEMBERS.includes(key));
+    return `key set differs (missing ${missing.join(",") || "none"} · extra ${extra.join(",") || "none"})`;
+  }
+  for (const [name, allowed] of ROW_ENUMS)
+    if (!allowed.includes(row[name])) return `${name}=${JSON.stringify(row[name])} is outside ${allowed.join("/")}`;
+  for (const event of Array.isArray(row.witnessedNpcEvents) ? row.witnessedNpcEvents : [])
+    if (EVENT_KINDS.length > 0 && !EVENT_KINDS.includes(event?.kind))
+      return `witnessedNpcEvents.kind=${JSON.stringify(event?.kind)} is outside ${EVENT_KINDS.join("/")}`;
+  return null;
 }
 
 const entries = readFileSync(join(runRoot, "trace", "timeline.jsonl"), "utf8")
@@ -59,12 +104,6 @@ const snapshots = entries.filter((entry) => entry.type === "snapshot");
 const withRows = snapshots.filter((entry) => (entry.payload?.otherFarmers ?? []).length > 0);
 const omitted = snapshots.reduce((total, entry) => total + (entry.payload?.otherFarmersOmitted ?? 0), 0);
 
-const rule = SNAPSHOT_FAMILY_RULES.find((candidate) => candidate.field === "otherFarmers");
-if (rule === undefined) {
-  process.stderr.write("live_round_no_family_rule: SNAPSHOT_FAMILY_RULES declares no otherFarmers predicate\n");
-  process.exit(2);
-}
-
 let rows = 0;
 let admitted = 0;
 const refused = [];
@@ -73,8 +112,9 @@ for (const entry of withRows)
   for (const row of entry.payload.otherFarmers) {
     rows += 1;
     lastRow = row;
-    if (rule.accepts(row)) admitted += 1;
-    else if (refused.length < 3) refused.push(row);
+    const refusal = rowRefusal(row);
+    if (refusal === null) admitted += 1;
+    else if (refused.length < 3) refused.push({ row, refusal });
   }
 
 process.stdout.write(
@@ -86,16 +126,17 @@ if (rows === 0) {
     "live_round_other_farmers_not_measured: no snapshot carried another human on the companion's map, so the family's " +
       "row path was not exercised by this topology\n",
   );
-  process.exitCode = 2;
-} else {
-  process.stdout.write(
-    `members present: ${EDGE_ONLY_MEMBERS.map((member) => `${member}=${member in lastRow ? "yes" : "no"}`).join(" · ")}\n`,
-  );
-  for (const row of refused) process.stdout.write(`refused row: ${JSON.stringify(row).slice(0, 200)}\n`);
-  if (admitted !== rows)
-    process.stdout.write(`live_round_rows_refused_by_host: ${String(rows - admitted)} of ${String(rows)} row(s)\n`);
-  process.exitCode = admitted === rows ? 0 : 1;
+  process.exit(2);
 }
+
+process.stdout.write(
+  `members present: ${EDGE_ONLY_MEMBERS.map((member) => `${member}=${member in lastRow ? "yes" : "no"}`).join(" · ")}\n`,
+);
+for (const refusal of refused)
+  process.stdout.write(`refused row: ${refusal.refusal} :: ${JSON.stringify(refusal.row).slice(0, 160)}\n`);
+if (admitted !== rows)
+  process.stdout.write(`live_round_rows_refused_by_the_wire: ${String(rows - admitted)} of ${String(rows)}\n`);
+process.exitCode = admitted === rows ? 0 : 1;
 
 /**
  * The `同伴动态` lines the MODEL was given.
@@ -117,7 +158,7 @@ function modelFacingDigests() {
     }
   };
   const runtimeRoot = join(runRoot, "runtime-root");
-  if (!existsSync(runtimeRoot)) return [];
+  if (statSync(runtimeRoot, { throwIfNoEntry: false }) === undefined) return [];
   walk(runtimeRoot);
   candidates.sort((left, right) => right.size - left.size);
   if (candidates.length === 0) return [];
@@ -125,14 +166,13 @@ function modelFacingDigests() {
   return [...text.matchAll(/同伴动态: [^"\\]{0,400}/gu)].map((match) => match[0]);
 }
 
-const liveDigests = modelFacingDigests();
+const digests = modelFacingDigests();
 process.stdout.write(
-  `model-facing \`同伴动态\` digests ${String(liveDigests.length)}${liveDigests.length > 0 ? ` · first: ${liveDigests[0].slice(0, 160)}` : ""}\n`,
+  `model-facing \`同伴动态\` digests ${String(digests.length)}${digests.length > 0 ? ` · first: ${digests[0].slice(0, 160)}` : ""}\n`,
 );
-const kinds = ["appeared", "departed", "location", "emote", "doing", "outfit", "exertion", "social_witness"];
-for (const kind of kinds) {
-  const seen = liveDigests.filter(
-    (text) => text.includes(kind) || (kind === "outfit" && /hat|shirt|pants|boots/u.test(text)),
+for (const kind of ["appeared", "departed", "location", "emote", "doing", "outfit", "exertion", "social_witness"]) {
+  const seen = digests.filter(
+    (text) => text.includes(kind) || (kind === "outfit" && /hat |shirt |pants |boots /u.test(text)),
   );
   if (seen.length > 0) process.stdout.write(`  ${kind}: ${String(seen.length)} line(s)\n`);
 }

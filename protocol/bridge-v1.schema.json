@@ -2547,7 +2547,13 @@
         "heldQualifiedItemId",
         "heldDisplayName",
         "doing",
-        "emote"
+        "emote",
+        "hatDisplayName",
+        "shirtDisplayName",
+        "pantsDisplayName",
+        "bootsDisplayName",
+        "staminaBand",
+        "witnessedNpcEvents"
       ],
       "properties": {
         "location": {
