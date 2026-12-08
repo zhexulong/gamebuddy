@@ -202,6 +202,24 @@ async function drive(opener: TurnOpening): Promise<Driven> {
       locale: "zh-CN",
       timestampMs: 1,
     });
+  else if (opener === TURN_OPENING.due)
+    // THE FREE-TIME TURN: a `due` opener is what the Host's own quiet-stretch wake produces (`idle_intention`), and the fact
+    // is spelled here in the wire shape the pump mints rather than driven through the timer - this case is about what the TOOL
+    // may do with such a turn, not about when the turn exists (`event-pump.idle-intention.test.ts` owns that).
+    loop.pump.enqueueFact(
+      {
+        source: "host_game_session",
+        kind: "world_fact",
+        eventId: "idle_intention_1",
+        sourceEventId: "idle_intention_1",
+        correlationId: "idle_intention_1",
+        revision: 0,
+        occurredAtMs: 1,
+        semanticKind: "idle_intention",
+        payload: { kind: "idle_intention", timeOfDay: 900, quietMs: 200_000, gapMs: 169_296, asked: 1 },
+      },
+      FACT_PRODUCER.idleIntention,
+    );
   else loop.pump.enqueueFact(companionArrivalFact(SNAPSHOT_PAYLOAD)!, FACT_PRODUCER.companionArrival);
   await loop.flush();
   const result = outcome.result as { content?: readonly { text?: string }[] } | null;
@@ -227,6 +245,28 @@ test("a_world_opened_turn_ends_silently: the tool terminates, presents no text a
   assert.equal(turn.resultText, SILENT_TURN_CLOSED, `${line}: and the answer says which ending it was`);
   assert.deepEqual(turn.presented, [], `${line}: silence presents nothing`);
   assert.deepEqual(turn.bridgeTouched, [], `${line}: and reads nothing`);
+});
+
+test("a_free_time_turn_may_end_silently: her own time is not an obligation to speak", async () => {
+  // THE RED-PROOF THE DESIGN ASKS FOR BY NAME: "强制空闲唤醒必须输出文本" must be impossible. The free-time wake exists so a
+  // companion can GO AND DO something; a turn that could only end by speaking would be `round45`'s narration schedule with a
+  // new trigger. This drives the real tool over a turn the `due` opener created and asserts the silence is a named ending.
+  const turn = await drive(TURN_OPENING.due);
+  const line = `turns examined 1 · opener ${turn.opener} · terminated ${String(turn.terminated)} · bridge requests 0`;
+  process.stderr.write(`${line}\n`);
+  assert.equal(turn.opener, TURN_OPENING.due, `${line}: the carrier must open a due turn`);
+  assert.equal(turn.terminated, true, `${line}: a free-time turn may be yielded`);
+  assert.equal(turn.resultText, SILENT_TURN_CLOSED, `${line}: and the answer names the ending`);
+  assert.deepEqual(turn.presented, [], `${line}: silence presents nothing - nobody was waiting for a line`);
+  assert.deepEqual(
+    turn.delivery,
+    // TWO SILENT ENDINGS, AND THIS IS THE TOOL'S OWN: `silent_terminator:<opener>` is what an expression-only gesture leaves
+    // behind (`companion-loop.ts`), and `nothing_to_say` is what `deliverTurn` answers when a turn closed with no bubble - which
+    // is exactly what `stardew_yield_turn` is for. What matters for this gate is the pair: delivered 0, and a REASON rather
+    // than a turn that vanished.
+    { delivered: 0, reason: "nothing_to_say" },
+    `${line}: the delivery record names the ending the silence was`,
+  );
 });
 
 test("a_player_opened_turn_is_never_silenced: the tool answers without the hint and names why", async () => {
