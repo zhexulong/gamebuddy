@@ -56,7 +56,7 @@ public sealed class VerdictConstructionTests
     /// make this gate look at the wrong two arguments, and it says so instead.
     /// </summary>
     private const string SinkDeclaration =
-        "private LocalExecutionReceipt RememberTerminal(string requestId, string executionId, ExecutionState state, string reasonCode, string? evidence";
+        "internal LocalExecutionReceipt RememberTerminal(string requestId, string executionId, ExecutionState state, string reasonCode, string? evidence";
 
     private const int StatePosition = 2;
 

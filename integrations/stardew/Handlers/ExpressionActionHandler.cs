@@ -29,7 +29,8 @@ internal sealed class ExpressionActionHandler : IFarmhandActionHandler
                 request.Args.Text ?? string.Empty,
                 request.DeadlineMs),
             // A GIFT IS A PROPOSAL: the offer frame names the recipient and the item, and the terminal waits for the teammate's answer.
-            "offer_gift_to_player" => this.executions.RequestLocalOfferGiftToPlayer(
+            "offer_gift_to_player" => this.executions.GiftProposals.Offer(
+                this.executions,
                 request.RequestId,
                 request.Args.Slot ?? 0,
                 request.Args.ExpectedTargetId ?? string.Empty,

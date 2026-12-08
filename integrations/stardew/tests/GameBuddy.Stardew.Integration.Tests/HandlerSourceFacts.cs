@@ -23,6 +23,12 @@ internal static class HandlerSourceFacts
     private const string HandlersDirectory = "integrations/stardew/Handlers";
     private const string ModDirectory = "integrations/stardew";
 
+    /// <summary>
+    /// The Mod files outside the controller's own partials that still declare a request path a handler arm names: the
+    /// gift-proposal authority holds `<c>GiftProposals.Offer</c>`, which is where `offer_gift_to_player`'s body lives.
+    /// </summary>
+    private static readonly string[] DelegatedAuthoritySources = { "GiftProposalAuthority.cs" };
+
     /// <summary>The action id to handler method mapping, from the one place the Mod binds them.</summary>
     internal static IReadOnlyDictionary<string, string> HandlerMethods()
     {
@@ -31,11 +37,12 @@ internal static class HandlerSourceFacts
         {
             string source = File.ReadAllText(file);
 
-            // `this.executions.X(` is the execution controller, `this.X(` a method on the handler itself
-            // (`navigate_to_destination` hands its request to `Navigate`, which is not a controller request path).
+            // `this.executions.X(` is the execution controller, `this.executions.<Authority>.X(` an authority the
+            // controller owns, and `this.X(` a method on the handler itself (`navigate_to_destination` hands its request
+            // to `Navigate`, which is not a controller request path).
             foreach (Match match in Regex.Matches(
                 source,
-                "\"([a-z0-9_]+)\"\\s*=>\\s*(?:this\\.(?:executions\\.)?)?([A-Za-z0-9_]+)\\("))
+                "\"([a-z0-9_]+)\"\\s*=>\\s*(?:this\\.(?:executions\\.)?)?(?:[A-Za-z0-9_]+\\.)?([A-Za-z0-9_]+)\\("))
             {
                 methods[match.Groups[1].Value] = match.Groups[2].Value;
             }
@@ -62,6 +69,11 @@ internal static class HandlerSourceFacts
         foreach (string file in Directory.GetFiles(RepositorySourcePath(HandlersDirectory), "*.cs"))
         {
             sources[$"{HandlersDirectory}/{Path.GetFileName(file)}"] = File.ReadAllText(file);
+        }
+
+        foreach (string authority in DelegatedAuthoritySources)
+        {
+            sources[authority] = File.ReadAllText(Path.Combine(RepositorySourcePath(ModDirectory), authority));
         }
 
         sources.Should().NotBeEmpty("the controller partials hold the request paths the approach legs live in");

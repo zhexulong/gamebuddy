@@ -580,7 +580,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         return null;
     }
 
-    private LocalExecutionReceipt? AdmitLocalExecution(
+    internal LocalExecutionReceipt? AdmitLocalExecution(
         string requestId,
         long requestedDeadlineMs,
         AdmissionActionabilityProfile profile,
@@ -4307,7 +4307,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// of it is left is the reader's own world reading rather than anything the clause asserts.
     /// </para>
     /// </summary>
-    private LocalExecutionReceipt RememberTerminal(string requestId, string executionId, ExecutionState state, string reasonCode, string? evidence, BridgeLocalObservation? observation = null, string? hint = null, bool publish = true, IReadOnlyList<string>? evicted = null)
+    internal LocalExecutionReceipt RememberTerminal(string requestId, string executionId, ExecutionState state, string reasonCode, string? evidence, BridgeLocalObservation? observation = null, string? hint = null, bool publish = true, IReadOnlyList<string>? evicted = null)
     {
         string? boundActionId = this.ledger.TryGetActionId(requestId, out string action) ? action : null;
         // THE FLOOD MEMO LEARNS WHAT THE WORLD DID FROM THE RECEIPT. A refused node changed nothing, so the component

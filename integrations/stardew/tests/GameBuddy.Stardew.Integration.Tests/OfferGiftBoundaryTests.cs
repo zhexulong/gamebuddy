@@ -45,7 +45,8 @@ public sealed class OfferGiftBoundaryTests
         using TargetFamilyWorld world = WorldWithGiftInHand();
         ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
 
-        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+        LocalExecutionReceipt refused = manager.GiftProposals.Offer(
+            manager,
             "req_gift_solo",
             0,
             Teammate.ToString(CultureInfo.InvariantCulture),
@@ -65,7 +66,8 @@ public sealed class OfferGiftBoundaryTests
         world.AddOtherFarmer(Teammate, TargetX, TargetY);
         ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
 
-        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+        LocalExecutionReceipt refused = manager.GiftProposals.Offer(
+            manager,
             "req_gift_absent",
             0,
             "99",
@@ -87,7 +89,8 @@ public sealed class OfferGiftBoundaryTests
         Game1.player.CurrentToolIndex = 0;
         ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
 
-        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+        LocalExecutionReceipt refused = manager.GiftProposals.Offer(
+            manager,
             "req_gift_tool",
             0,
             Teammate.ToString(CultureInfo.InvariantCulture),
@@ -106,7 +109,8 @@ public sealed class OfferGiftBoundaryTests
         world.AddOtherFarmer(Teammate, TargetX, TargetY);
         ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
 
-        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+        LocalExecutionReceipt refused = manager.GiftProposals.Offer(
+            manager,
             "req_gift_missing",
             0,
             Teammate.ToString(CultureInfo.InvariantCulture),
@@ -125,7 +129,8 @@ public sealed class OfferGiftBoundaryTests
         world.AddOtherFarmer(Teammate, TargetX + 6, TargetY + 6);
         ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
 
-        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+        LocalExecutionReceipt refused = manager.GiftProposals.Offer(
+            manager,
             "req_gift_far",
             0,
             Teammate.ToString(CultureInfo.InvariantCulture),
@@ -144,7 +149,8 @@ public sealed class OfferGiftBoundaryTests
         world.AddOtherFarmer(Teammate, TargetX, TargetY);
         ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
 
-        LocalExecutionReceipt refused = manager.RequestLocalOfferGiftToPlayer(
+        LocalExecutionReceipt refused = manager.GiftProposals.Offer(
+            manager,
             "req_gift_ok",
             0,
             Teammate.ToString(CultureInfo.InvariantCulture),
