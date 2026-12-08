@@ -488,12 +488,14 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, int.MaxValue+)",
-    count: 5,
+    count: 6,
     reason:
       "an unbounded count floored at 0 by the Host and by no engine fact: a minecart price, a shop stock count, a fish " +
-      "pond's occupants, a building's cost and its build days. `toolSlots.upgradeLevel` used to be the sixth member and " +
-      "left when `BridgeToolSlot.UpgradeLevel` became `int?` - it is declared under its own signature above, because an " +
-      "`int?` field's narrowing is a different reading from an `int` field's.",
+      "pond's occupants, a building's cost and its build days, and a TOOL'S CHARGE CEILING. `toolSlots.upgradeLevel` used " +
+      "to be the sixth member and left when `BridgeToolSlot.UpgradeLevel` became `int?` - it is declared under its own " +
+      "signature above, because an `int?` field's narrowing is a different reading from an `int` field's. " +
+      "`chargeCeiling` joined when the tool row published its engine ladder (`ToolChargeCeiling`, 0..4 - a tool that " +
+      "cannot be charged publishes 0), which is why the count is 6 again.",
   },
   {
     declaredType: "int?",
