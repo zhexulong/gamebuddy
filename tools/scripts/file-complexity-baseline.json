@@ -1,6 +1,6 @@
 {
   "note": "已在上限之上的文件及其当前行数，记录自提交树。棘轮以它作为比较基准：只有比记录更大才失败；文件回到上限之内或消失时必须删掉对应条目。扩展名上限见 check-file-complexity-gate.mjs 的 CEILINGS_BY_EXTENSION。请在单独提交里重新记录。",
-  "revision": "e08446158",
+  "revision": "77a6a6422",
   "sizes": {
     "dialogue-web/src/components/management-panels.tsx": 2309,
     "dialogue-web/src/components/management-surface-panels.tsx": 2654,
@@ -25,7 +25,7 @@
     "integrations/stardew/BridgeSession.cs": 2119,
     "integrations/stardew/farmhandexecutioncontroller.cs": 5178,
     "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs": 2223,
-    "integrations/stardew/farmhandtargetdiscovery.cs": 3018,
+    "integrations/stardew/farmhandtargetdiscovery.cs": 3073,
     "integrations/stardew/ModEntry.cs": 4443,
     "integrations/stardew/ModEntry.Fixtures.cs": 2305,
     "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": 2330,
@@ -34,7 +34,7 @@
     "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs": 2702,
     "integrations/stardew/StardewBodyController.cs": 3077,
     "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs": 2260,
-    "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs": 2078,
+    "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs": 2079,
     "tools/lib/multiday-baseline.mjs": 2133,
     "tools/lib/multiday-baseline.test.mjs": 2460,
     "tools/lib/stardew-native-local-player-fixture.mjs": 1795,
@@ -66,8 +66,8 @@
     "tools/lib/task-purpose.mjs": " +4 to let a later reading outrank a receipt: an observation row whose `hoeDirt` is false now removes the tile from the set the verdict counts, because a `till_soil` receipt proves a swing settled and not that the ground still carries dirt - measured `multiplayer-loop-cea1e9a5`, sixty receipts with `after=HoeDirt` against a save holding 48.",
     "tools/lib/task-purpose.test.mjs": " +10 for the falsifier that pins the direction above: one receipt, one later bare reading, and the published count must be 0. Proved red once with the rule switched off (1 against 0).",
     "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs": "2702 = 2651 + 51. HEAD (6a31959b3) is already 2651 against a record of 2601, so 50 lines predate this lane and stay unclaimed debt; this lane adds the other 51 - the `player_social_query_request` parser and its two-shape docblock.",
-    "integrations/stardew/farmhandtargetdiscovery.cs": "3018 = 2864 + 154. The record was exact at HEAD; this lane adds the witnessed-moment producer, the counter latch and their docblocks.",
-    "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs": "2078 = 2033 + 45: `PlaceOtherFarmer` now seeds the exertion and outfit NetFields the family reads, plus the witness baseline reset and the two wearables.",
+    "integrations/stardew/farmhandtargetdiscovery.cs": "3073 = 2864 + 209. The record was exact at HEAD; this lane adds the witnessed-moment producer, its per-(farmer, map) latch with the prune, the outfit/stamina helpers and their docblocks.",
+    "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs": "2079 = 2033 + 46: PlaceOtherFarmer seeds the exertion and outfit NetFields the family reads (including the capacity a band needs), plus the witness baseline reset and the two wearables.",
     "integrations/stardew/BridgeSession.cs": "2119 = 2098 + 21. NEW RECORD: HEAD is already 2098, past the 2000 ceiling, and nobody recorded it. This lane adds the 21 lines of `TryPlayerSocialQuery`, which delegates to `PlayerSocialQuery` rather than growing this file further."
   }
 }
