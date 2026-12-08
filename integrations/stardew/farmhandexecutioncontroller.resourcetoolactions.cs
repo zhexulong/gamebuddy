@@ -582,6 +582,7 @@ internal sealed partial class ExecutionManager
                 new HashSet<Vector2>(),
                 Game1.player.CurrentToolIndex,
                 null,
+                null,
                 (manager, spec) => this.SettleDigArtifactSpot(spec));
             if (!StartManagedToolSwing(targetX, targetY, 0))
             {
@@ -849,6 +850,7 @@ internal sealed partial class ExecutionManager
                 string.Empty,
                 AreaToolFootprint.Observe(targetX, targetY, scanTile => location.GetHoeDirtAtTile(scanTile) is not null),
                 Game1.player.CurrentToolIndex,
+                null,
                 null,
                 SettleSoilTillingSpec);
             // THE SWING AND ITS AIM COME FROM ONE ENTRY: `StartManagedToolSwing` arms the tile for the engine's own
@@ -1741,6 +1743,7 @@ internal sealed partial class ExecutionManager
                 new HashSet<Vector2>(),
                 selection.PreviousSlot,
                 new ScytheSweepPayload(arc, before, named),
+                null,
                 (manager, spec) => this.SettleScytheSweep(spec));
             // THE ENGINE RUNS THE ARC ITSELF (`MeleeWeapon.DoDamage` seven times per swing), so the handler only aims it and the settle
             // reads what the arc did. Nothing destructive has happened yet: the refusals above already named what this arc would destroy.

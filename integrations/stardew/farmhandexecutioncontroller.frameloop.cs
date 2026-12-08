@@ -328,18 +328,33 @@ internal sealed partial class ExecutionManager
             // THE SWING LANDED. `UsingTool` clears on the frame the engine finishes the animation, so everything the action reads
             // here describes the use that landed rather than the tick it was asked in. What the swing DID is the action's own
             // reading, reached through the spec, so a second animated action does not have to add a block here.
-            Game1.player.CurrentToolIndex = swing.RestoreSlot;
-            ManagedSwingSettlement settlement = swing.Settle(this, swing);
-            this.slots.ToolSwing.Clear();
-            this.revision++;
-            this.RememberTerminal(
-                swing.RequestId,
-                swing.ExecutionId,
-                settlement.State,
-                settlement.ReasonCode,
-                settlement.Evidence,
-                evicted: AreaToolFootprint.Addresses(settlement.Changed));
-            this.ledger.PublishIdleAfterRelease(swing.ExecutionId, swing.RequestId);
+            //
+            // AN ACTION THAT NEEDS MORE THAN ONE SWING RE-ARMS HERE, before the hand goes back: the slot stays held, the aim is
+            // re-armed by the same entry point, and nothing is published - the next swing is part of the same execution, so one
+            // request still answers exactly one terminal.
+            bool rearmed = swing.Rearm is { } rearm
+                && rearm(this, swing)
+                && StartManagedToolSwing(swing.TargetX, swing.TargetY, swing.Charge);
+            if (rearmed)
+            {
+                swing.SwingsFolded++;
+                this.revision++;
+            }
+            else
+            {
+                Game1.player.CurrentToolIndex = swing.RestoreSlot;
+                ManagedSwingSettlement settlement = swing.Settle(this, swing);
+                this.slots.ToolSwing.Clear();
+                this.revision++;
+                this.RememberTerminal(
+                    swing.RequestId,
+                    swing.ExecutionId,
+                    settlement.State,
+                    settlement.ReasonCode,
+                    settlement.Evidence,
+                    evicted: AreaToolFootprint.Addresses(settlement.Changed));
+                this.ledger.PublishIdleAfterRelease(swing.ExecutionId, swing.RequestId);
+            }
         }
         if (this.activeMountTransport is not null)
         {

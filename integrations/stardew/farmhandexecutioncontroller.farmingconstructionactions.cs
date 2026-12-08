@@ -138,6 +138,7 @@ internal sealed partial class ExecutionManager
                 new HashSet<Vector2>(),
                 selection.PreviousSlot,
                 null,
+                null,
                 SettleRefillWateringCan);
             if (!StartManagedToolSwing(targetX, targetY, 0))
             {
@@ -405,6 +406,7 @@ internal sealed partial class ExecutionManager
                 beforeWater.ToString(CultureInfo.InvariantCulture),
                 wateredBefore,
                 Game1.player.CurrentToolIndex,
+                null,
                 null,
                 SettleWaterCrop);
             if (!StartManagedToolSwing(targetX, targetY, charge))

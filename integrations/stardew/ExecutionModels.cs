@@ -92,7 +92,16 @@ internal sealed record LocalManagedSwingSpec(
     // THE ACTION'S OWN PRE-SWING READING, opaque to the slot: a sweep needs the whole arc and what stood on each tile of it, and a
     // `HashSet<Vector2>` cannot carry that. Typed by the action in its own settle delegate, never read by the frame loop.
     object? Payload,
-    Func<ExecutionManager, LocalManagedSwingSpec, ManagedSwingSettlement> Settle);
+    // AN ACTION THE ENGINE CANNOT FINISH IN ONE SWING SAYS SO HERE. `Object.performToolAction`'s weeds branch deals one damage per
+    // swing and a common weed carries two, so the same request needs a second swing of the same tool at the same tile. Asked after
+    // the settle has been read but before anything is published: true means `StartManagedToolSwing` lights the next swing and the
+    // execution stays open, so one request still publishes exactly one terminal (`ExecutionTerminalUniquenessTests`).
+    Func<ExecutionManager, LocalManagedSwingSpec, bool>? Rearm,
+    Func<ExecutionManager, LocalManagedSwingSpec, ManagedSwingSettlement> Settle)
+{
+    /// <summary>How many swings of this execution the frame loop lit and folded, including the one in flight.</summary>
+    internal int SwingsFolded { get; set; } = 1;
+}
 
 /// <summary>
 /// What one swing did, read after the engine's animation cleared <c>UsingTool</c>. The action decides the state, the reason and the
