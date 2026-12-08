@@ -396,3 +396,4 @@ RefillWateringCanSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, Hea
 SweepScytheSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 CutWeedsSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 OfferGiftBoundaryTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+FarmhandGiftLedgerTests.cs	mod-assembly	GameBuddy.Stardew (pure ledger, no engine state)

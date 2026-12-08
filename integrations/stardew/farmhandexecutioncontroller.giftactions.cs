@@ -35,6 +35,9 @@ internal sealed partial class ExecutionManager
 
     private OutgoingGift? outgoingGift;
 
+    /// <summary>The settled exchanges this companion keeps, bounded and deduplicated (see <see cref="FarmhandGiftLedger"/>).</summary>
+    private readonly FarmhandGiftLedger giftLedger = new();
+
     /// <summary>
     /// Offers the item in <paramref name="slot"/> to the teammate the request names. Refusals, by name: <c>multiplayer_unavailable</c>
     /// when there is no lobby, <c>recipient_not_present</c> when that id belongs to nobody here, <c>gift_item_is_tool</c> for a tool,
@@ -149,6 +152,14 @@ internal sealed partial class ExecutionManager
         this.outgoingGift = null;
         if (proposal is not null && decision != "pending")
             Game1.player.team.RemoveOutgoingProposal();
+        this.giftLedger.TryRecord(
+            gift.ProposalId,
+            "to",
+            gift.RecipientPlayerId,
+            gift.RecipientName,
+            gift.QualifiedItemId,
+            decision,
+            nowMs);
         this.RememberTerminal(
             gift.RequestId,
             gift.ExecutionId,
