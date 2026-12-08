@@ -2498,10 +2498,14 @@ test("a card's behaviour_hooks leave extensions and land on the profile candidat
       name: "Rin",
       extensions: {
         script: "danger",
-        behaviour_hooks: [
-          { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 },
-          { point: "on_weather_rain", actionId: "stand_up", edge: "leave", debounceMs: 9000 },
-        ],
+        gamebuddy: {
+          stardew: {
+            behaviour_hooks: [
+              { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 },
+              { point: "on_weather_rain", actionId: "stand_up", edge: "leave", debounceMs: 9000 },
+            ],
+          },
+        },
       },
     },
   });
@@ -2512,10 +2516,14 @@ test("a card's behaviour_hooks leave extensions and land on the profile candidat
   // The author's own key still reaches the inert extensions record; nothing is displaced by the lift.
   assert.deepEqual(preview.extensions, {
     script: "danger",
-    behaviour_hooks: [
-      { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 },
-      { point: "on_weather_rain", actionId: "stand_up", edge: "leave", debounceMs: 9000 },
-    ],
+    gamebuddy: {
+      stardew: {
+        behaviour_hooks: [
+          { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 },
+          { point: "on_weather_rain", actionId: "stand_up", edge: "leave", debounceMs: 9000 },
+        ],
+      },
+    },
   });
 });
 
@@ -2537,7 +2545,9 @@ test("the imported hooks reach the IdentityProfile the runtime reads", () => {
     spec: "chara_card_v3",
     data: {
       name: "Rin",
-      extensions: { behaviour_hooks: [{ point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 }] },
+      extensions: {
+        gamebuddy: { stardew: { behaviour_hooks: [{ point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 }] } },
+      },
     },
   });
   const profile = candidateToIdentityProfile(preview, 1);

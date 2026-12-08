@@ -56,6 +56,64 @@ export const BEHAVIOUR_HOOK_LIMITS = Object.freeze({
   maxDebounceMs: 600_000,
 });
 
+/**
+ * WHERE A CARD CARRIES ITS HOOKS: `extensions.gamebuddy.stardew.behaviour_hooks`.
+ *
+ * <p>
+ * ONE SPELLING, READ AND WRITTEN BY THESE TWO HELPERS. The character-card format has no field for behaviour hooks, so they
+ * ride in the open-by-design `extensions` object - but a flat `behaviour_hooks` key is this product's claim on a namespace
+ * every card author also writes into, and an author who happens to use that word would collide with us silently. The game
+ * scope says whose reading it is; `readCardBehaviourHooks`/`withCardBehaviourHooks` are the only two places that spelling
+ * exists, so the export and the import cannot drift into two shapes.
+ * </p>
+ */
+export const CARD_BEHAVIOUR_HOOKS_NAMESPACE = Object.freeze(["gamebuddy", "stardew"] as const);
+export const CARD_BEHAVIOUR_HOOKS_KEY = "behaviour_hooks";
+
+/** The card's hook list as written into `extensions`, or `undefined` when it carries none. */
+export function readCardBehaviourHooks(
+  extensions: Readonly<Record<string, unknown>> | undefined,
+): readonly unknown[] | undefined {
+  let node: unknown = extensions;
+  for (const step of CARD_BEHAVIOUR_HOOKS_NAMESPACE) {
+    if (typeof node !== "object" || node === null) return undefined;
+    node = (node as Record<string, unknown>)[step];
+  }
+  if (typeof node !== "object" || node === null) return undefined;
+  const raw = (node as Record<string, unknown>)[CARD_BEHAVIOUR_HOOKS_KEY];
+  return Array.isArray(raw) ? raw : undefined;
+}
+
+/**
+ * The author's own `extensions` with this product's hooks merged in under its own scope. Their keys are copied, never
+ * translated: a card that kept its own `gamebuddy` subtree keeps every field of it except the one key below.
+ */
+export function withCardBehaviourHooks<T extends object>(
+  extensions: Readonly<Record<string, unknown>> | undefined,
+  hooks: readonly T[],
+): Readonly<Record<string, unknown>> | undefined {
+  if (hooks.length === 0) return extensions === undefined ? undefined : Object.freeze({ ...extensions });
+  const [scope, game] = CARD_BEHAVIOUR_HOOKS_NAMESPACE;
+  const existingScope = extensions?.[scope];
+  const existingGame =
+    typeof existingScope === "object" && existingScope !== null
+      ? (existingScope as Record<string, unknown>)[game]
+      : undefined;
+  return Object.freeze({
+    ...(extensions ?? {}),
+    [scope]: Object.freeze({
+      ...(typeof existingScope === "object" && existingScope !== null
+        ? (existingScope as Record<string, unknown>)
+        : {}),
+      [game]: Object.freeze({
+        ...(typeof existingGame === "object" && existingGame !== null
+          ? (existingGame as Record<string, unknown>)
+          : {}),
+        [CARD_BEHAVIOUR_HOOKS_KEY]: Object.freeze(hooks.map((hook) => Object.freeze({ ...hook }))),
+      }),
+    }),
+  });
+}
 export type BehaviourHook = Readonly<{
   point: BehaviourHookPoint;
   actionId: string;

@@ -27,10 +27,14 @@ function data(records: Parameters<typeof exportCompanionCard>[0]): Record<string
 test("a companion with hooks writes them into the card's extensions", () => {
   const extended = data({ name: "琥珀", behaviourHooks: HOOKS });
   assert.deepEqual(extended.extensions, {
-    behaviour_hooks: [
-      { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5_000 },
-      { point: "on_player_nearby", actionId: "express_emote", edge: "leave", debounceMs: 9_000 },
-    ],
+    gamebuddy: {
+      stardew: {
+        behaviour_hooks: [
+          { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5_000 },
+          { point: "on_player_nearby", actionId: "express_emote", edge: "leave", debounceMs: 9_000 },
+        ],
+      },
+    },
   });
 });
 
@@ -43,10 +47,14 @@ test("a companion with hooks AND the author's own extensions keeps both, on one 
   assert.deepEqual(extended.extensions, {
     script: "bad",
     talkativeness: "0.5",
-    behaviour_hooks: [
-      { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5_000 },
-      { point: "on_player_nearby", actionId: "express_emote", edge: "leave", debounceMs: 9_000 },
-    ],
+    gamebuddy: {
+      stardew: {
+        behaviour_hooks: [
+          { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5_000 },
+          { point: "on_player_nearby", actionId: "express_emote", edge: "leave", debounceMs: 9_000 },
+        ],
+      },
+    },
   });
 });
 
@@ -55,5 +63,5 @@ test("a companion with no hooks writes no key at all, which is the card an older
   assert.equal("extensions" in plain, false);
   const withExtensions = data({ name: "琥珀", extensions: { script: "bad" } });
   assert.deepEqual(withExtensions.extensions, { script: "bad" });
-  assert.equal("behaviour_hooks" in (withExtensions.extensions as Record<string, unknown>), false);
+  assert.equal("gamebuddy" in (withExtensions.extensions as Record<string, unknown>), false);
 });

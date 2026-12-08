@@ -1,4 +1,5 @@
 import { inflateSync } from "node:zlib";
+import { readCardBehaviourHooks as readCardHooks } from "./behaviour-hooks.js";
 import type { IdentityProfile } from "./identity-profile.js";
 import { isLeftLiteralStandardMacro, renderWorldBookText, unrenderedMacros } from "./tavern/macro-engine.js";
 import { ST_CARD_DECODER_LIMITS_V1 } from "./tavern/compatibility-manifest.v1.js";
@@ -1241,7 +1242,7 @@ const MAX_INERT_EXTENSIONS_CHARS = ST_CARD_DECODER_LIMITS_V1.cardExtensionsJsonC
 function readCardBehaviourHooks(
   extensions: Readonly<Record<string, unknown>> | undefined,
 ): readonly Readonly<{ point: string; actionId: string; edge: "enter" | "leave"; debounceMs: number }>[] | undefined {
-  const raw = extensions?.["behaviour_hooks"];
+  const raw = readCardHooks(extensions);
   if (!Array.isArray(raw)) return undefined;
   const hooks: { point: string; actionId: string; edge: "enter" | "leave"; debounceMs: number }[] = [];
   for (const entry of raw) {

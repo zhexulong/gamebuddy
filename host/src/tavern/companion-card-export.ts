@@ -1,3 +1,4 @@
+import { withCardBehaviourHooks } from "../behaviour-hooks.js";
 import type { WorldBook } from "../worldbook.js";
 import { ST_CARD_DECODER_LIMITS_V1 } from "./compatibility-manifest.v1.js";
 
@@ -234,7 +235,7 @@ export function buildCompanionCard(records: CompanionCardRecords): TavernCardV3 
  * profile.
  *
  * <p>
- * ONE OBJECT, ONE KEY. The character-card format has no field for behaviour hooks, so `behaviour_hooks` rides inside the
+ * ONE OBJECT, ONE SCOPE. The character-card format has no field for behaviour hooks, so they ride inside the
  * open-by-design `extensions` - the same place the import reads it back from. A card with neither writes no `extensions`
  * field at all, which is the state a card authored before either concept existed is in.
  * </p>
@@ -244,10 +245,8 @@ function exportedExtensions(
 ): Readonly<Record<string, unknown>> | undefined {
   if (records.behaviourHooks === undefined || records.behaviourHooks.length === 0)
     return records.extensions === undefined ? undefined : Object.freeze({ ...records.extensions });
-  return Object.freeze({
-    ...(records.extensions ?? {}),
-    behaviour_hooks: Object.freeze(records.behaviourHooks.map((hook) => Object.freeze({ ...hook }))),
-  });
+  // The spelling lives in `behaviour-hooks.ts`, beside the reader the import uses: one namespace, two callers.
+  return withCardBehaviourHooks(records.extensions, records.behaviourHooks);
 }
 
 export function exportCompanionCard(records: CompanionCardRecords): CompanionCardExport {
