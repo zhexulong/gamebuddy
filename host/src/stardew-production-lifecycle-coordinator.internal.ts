@@ -42,7 +42,7 @@ import {
 } from "./windows-stardew-installation-discovery/index.js";
 import { readIdentityProfile } from "./identity-profile.js";
 import { STARDEW_ACTION_ADAPTERS } from "./action-registry.js";
-import { cancelSafeHookActionIdsFromAdapters, validateBehaviourHooks } from "./behaviour-hooks.js";
+import { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, validateBehaviourHooks } from "./behaviour-hooks.js";
 import { resolveRuntimePaths } from "./runtime-identity.js";
 import { createStardewPrivateBootstrapComposition } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.internal.js";
 import type {
@@ -4736,7 +4736,10 @@ async function pushCardBehaviourHooks(
     const verdict = validateBehaviourHooks(profile.behaviourHooks, {
       cancelSafeActionIds: cancelSafeHookActionIdsFromAdapters(STARDEW_ACTION_ADAPTERS),
     });
-    if (verdict.ok) hooks = verdict.hooks;
+    // THE PLAYER'S OWN SWITCHES APPLY HERE, at the one place the table leaves the Host: the profile still carries every
+    // rule the card wrote (so the export writes them all back), and what reaches the world is the effective set. A stale
+    // id - what a re-imported card leaves behind - disables nothing, which is why it is reported rather than trusted.
+    if (verdict.ok) hooks = effectiveBehaviourHooks(verdict.hooks, profile.disabledBehaviourHooks ?? []).hooks;
   } catch {
     // No profile yet, or one this build cannot parse: no hooks, which is what a card without them means.
   }

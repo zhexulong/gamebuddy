@@ -65,6 +65,114 @@ export type BehaviourHook = Readonly<{
 
 export type BehaviourHooks = readonly BehaviourHook[];
 
+/**
+ * ONE RULE'S STABLE IDENTITY, keyed on what the rule SAYS rather than where it sits in the list.
+ *
+ * <p>
+ * The management surface needs to name a rule the player wants to switch off, and the profile needs to remember that
+ * answer across sessions. Keying either on the array index would move every other rule's identity the moment a card
+ * added one above it - the "keyed on position" defect the house rules name - so the id is the three facts that make the
+ * rule, joined in a fixed order. Two rules cannot collide on it: `validateBehaviourHooks` refuses `(point, actionId)`
+ * duplicates.
+ * </p>
+ */
+export function behaviourHookId(hook: BehaviourHook): string {
+  return `${hook.point}:${hook.actionId}:${hook.edge}`;
+}
+
+/**
+ * The habit list as the player reads it: one line per rule, in their own language, naming the moment and what she does.
+ *
+ * <p>
+ * THE SENTENCES ARE HOST-OWNED and derived from the rule rather than written per card, because a card author writes
+ * `on_player_nearby` and `sit_seat` - two words from a closed vocabulary - and a player reads a habit. `id` is the same
+ * `behaviourHookId` the disable list carries, so the surface and the switch cannot disagree about which rule is which.
+ * </p>
+ */
+export type BehaviourHabit = Readonly<{
+  id: string;
+  /** True when the player switched this one off; the card still carries it. */
+  disabled: boolean;
+  /** The rule in the player's words. */
+  text: string;
+}>;
+
+const HOOK_POINT_SENTENCES: Readonly<Record<BehaviourHookPoint, string>> = Object.freeze({
+  on_player_nearby: "你在旁边的时候",
+  on_idle_tick: "闲下来的时候",
+  on_weather_rain: "下雨的时候",
+  on_near_facility: "在设施旁边的时候",
+});
+
+const HOOK_ACTION_SENTENCES: Readonly<Record<string, string>> = Object.freeze({
+  sit_seat: "会找张椅子坐下歇歇",
+  stand_up: "会站起来",
+  hold_up_item: "会举起手里的东西给你看",
+  accompany_player: "会跟过来陪着你走",
+  express_emote: "会做个表情",
+  face_direction: "会朝那边转过身",
+});
+
+/**
+ * One habit line, or `null` when the vocabulary has no sentence for one of its words.
+ *
+ * <p>
+ * NULL RATHER THAN A GUESS: a rule naming an action this build has no word for would otherwise read as "会做点什么",
+ * which tells the player nothing about what she will do. The caller drops it from the list and keeps the rest.
+ * </p>
+ */
+export function describeBehaviourHook(hook: BehaviourHook): string | null {
+  const moment = HOOK_POINT_SENTENCES[hook.point];
+  const deed = HOOK_ACTION_SENTENCES[hook.actionId];
+  if (moment === undefined || deed === undefined) return null;
+  const edge = hook.edge === "enter" ? "" : "（离开时）";
+  return `${moment}${deed}${edge}`;
+}
+
+/**
+ * The habit list a management surface shows, in the card's own order.
+ *
+ * <p>
+ * IT SHOWS THE DISABLED RULES TOO, marked rather than hidden: "停用" is a switch that must be reversible, and a list
+ * that dropped the row would leave the player no way to switch it back on.
+ * </p>
+ */
+export function listBehaviourHabits(
+  hooks: BehaviourHooks,
+  disabledIds: readonly string[],
+): readonly BehaviourHabit[] {
+  const disabled = new Set(disabledIds);
+  const habits: BehaviourHabit[] = [];
+  for (const hook of hooks) {
+    const text = describeBehaviourHook(hook);
+    if (text === null) continue;
+    const id = behaviourHookId(hook);
+    habits.push(Object.freeze({ id, disabled: disabled.has(id), text }));
+  }
+  return Object.freeze(habits);
+}
+
+/**
+ * The rules that actually reach a running world, and the ids that no longer name anything.
+ *
+ * <p>
+ * A DISABLED ID THAT NAMES NO RULE IS REPORTED, not silently dropped: it is what a re-imported card leaves behind (its
+ * hooks changed, the player's switch did not), and the surface has to be able to say so rather than showing a switch that
+ * does nothing. "Restore card defaults" is the same operation with an empty list - there is no second store to clear.
+ * </p>
+ */
+export function effectiveBehaviourHooks(
+  hooks: BehaviourHooks,
+  disabledIds: readonly string[],
+): Readonly<{ hooks: BehaviourHooks; staleDisabledIds: readonly string[] }> {
+  const known = new Set(hooks.map((hook) => behaviourHookId(hook)));
+  const disabled = new Set(disabledIds);
+  return Object.freeze({
+    hooks: Object.freeze(hooks.filter((hook) => !disabled.has(behaviourHookId(hook)))),
+    staleDisabledIds: Object.freeze([...disabled].filter((id) => !known.has(id)).sort()),
+  });
+}
+
 export type BehaviourHooksRefusal = Readonly<{ ok: false; findings: readonly string[] }>;
 export type BehaviourHooksAcceptance = Readonly<{ ok: true; hooks: BehaviourHooks }>;
 

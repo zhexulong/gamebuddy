@@ -8,7 +8,11 @@ import { cancelSafeHookActionIds } from "./test-support/behaviour-hook-artifact.
 import {
   BEHAVIOUR_HOOK_LIMITS,
   BEHAVIOUR_HOOK_POINTS,
+  behaviourHookId,
+  type BehaviourHook,
   cancelSafeHookActionIdsFromAdapters,
+  effectiveBehaviourHooks,
+  listBehaviourHabits,
   validateBehaviourHooks,
 } from "./behaviour-hooks.js";
 
@@ -21,6 +25,11 @@ const ARTIFACT = resolve(
 const CANCEL_SAFE = cancelSafeHookActionIds(JSON.parse(readFileSync(ARTIFACT, "utf8")));
 
 function hook(overrides: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+  return { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5_000, ...overrides };
+}
+
+/** The same rule, typed: the habit surface reads well-formed rules, so its cases cannot pass a loose record. */
+function rule(overrides: Partial<BehaviourHook> = {}): BehaviourHook {
   return { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5_000, ...overrides };
 }
 
@@ -204,4 +213,66 @@ test("an empty artifact yields an empty cancel-safe set rather than an accidenta
   assert.equal(cancelSafeHookActionIds({}).size, 0);
   const verdict = validateBehaviourHooks([hook()], { cancelSafeActionIds: cancelSafeHookActionIds({}) });
   assert.deepEqual(verdict.ok === false ? verdict.findings : [], ["behaviour_hook_action_not_cancel_safe:0:sit_seat"]);
+});
+
+test("a rule's identity is what it says, not where it sits", () => {
+  // THE DEFECT THIS PREVENTS: the management surface remembers which habits the player switched off, across sessions and
+  // across card re-imports. Keying that on the array index would move every other switch the moment a card added a rule
+  // above them; keying it on the three facts that make the rule cannot.
+  const first = rule({ point: "on_idle_tick", actionId: "sit_seat", edge: "enter" });
+  const sameElsewhere = rule({ point: "on_idle_tick", actionId: "sit_seat", edge: "enter" });
+  assert.equal(behaviourHookId(first), behaviourHookId(sameElsewhere));
+  // The EDGE is part of what the rule says ("she sits when you come near" and "she gets up when you leave" are two
+  // habits), so it is part of the identity; the moment and the deed are the other two.
+  assert.notEqual(
+    behaviourHookId(first),
+    behaviourHookId(rule({ point: "on_idle_tick", actionId: "sit_seat", edge: "leave" })),
+  );
+  assert.notEqual(behaviourHookId(first), behaviourHookId(rule({ point: "on_weather_rain", actionId: "sit_seat" })));
+  assert.notEqual(behaviourHookId(first), behaviourHookId(rule({ point: "on_idle_tick", actionId: "stand_up" })));
+});
+
+test("the habit list reads as habits, and a switched-off one is marked rather than hidden", () => {
+  const hooks = [
+    rule({ point: "on_player_nearby", actionId: "accompany_player", edge: "enter" }),
+    rule({ point: "on_idle_tick", actionId: "sit_seat", edge: "enter" }),
+    rule({ point: "on_weather_rain", actionId: "hold_up_item", edge: "leave" }),
+  ];
+  const disabledId = behaviourHookId(hooks[1]!);
+  const habits = listBehaviourHabits(hooks, [disabledId]);
+  assert.deepEqual(
+    habits.map((habit) => habit.text),
+    ["你在旁边的时候会跟过来陪着你走", "闲下来的时候会找张椅子坐下歇歇", "下雨的时候会举起手里的东西给你看（离开时）"],
+  );
+  assert.deepEqual(
+    habits.map((habit) => habit.disabled),
+    [false, true, false],
+  );
+  // A rule this build has no sentence for is dropped rather than described as "something": the list only claims what it
+  // can say.
+  const unknown = listBehaviourHabits([rule({ actionId: "face_the_music" })], []);
+  assert.deepEqual(unknown, []);
+});
+
+test("the effective table drops the switched-off rules, and reports an id that names none", () => {
+  const hooks = [
+    rule({ point: "on_idle_tick", actionId: "sit_seat", edge: "enter" }),
+    rule({ point: "on_player_nearby", actionId: "accompany_player", edge: "enter" }),
+  ];
+  const disabled = behaviourHookId(hooks[0]!);
+  const effective = effectiveBehaviourHooks(hooks, [disabled]);
+  assert.deepEqual(
+    effective.hooks.map((entry) => entry.actionId),
+    ["accompany_player"],
+  );
+  assert.deepEqual(effective.staleDisabledIds, []);
+
+  // A re-imported card whose hooks changed leaves the player's switch naming nothing. It is REPORTED and it disables
+  // nothing, so the surface can say so instead of showing a switch that does nothing.
+  const reimported = effectiveBehaviourHooks(hooks, ["on_near_facility:hold_up_item:enter"]);
+  assert.equal(reimported.hooks.length, 2);
+  assert.deepEqual(reimported.staleDisabledIds, ["on_near_facility:hold_up_item:enter"]);
+
+  // "Restore card defaults" is the same call with an empty list: there is no second store to clear.
+  assert.equal(effectiveBehaviourHooks(hooks, []).hooks.length, 2);
 });

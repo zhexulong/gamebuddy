@@ -76,6 +76,18 @@ export type IdentityProfile = Readonly<{
     edge: "enter" | "leave";
     debounceMs: number;
   }>[];
+  /**
+   * The habits the player switched off, by `behaviourHookId` - the rule's own three facts rather than its position, so a
+   * re-imported card cannot move a switch onto a different rule.
+   *
+   * <p>
+   * IT IS AN OVERRIDE, NOT A SECOND CARD. The rules above stay exactly what the card wrote (and what the card export
+   * writes back), so "restore card defaults" is emptying this list - there is nothing else to restore from. An id that
+   * names no rule is kept rather than dropped: it is what a re-imported card leaves behind, and the surface reports it
+   * instead of showing a switch that does nothing.
+   * </p>
+   */
+  disabledBehaviourHooks?: readonly string[];
 }>;
 
 export type IdentityProfileMetadata = Readonly<{
@@ -189,7 +201,10 @@ function canonicalIdentityProfile(profile: IdentityProfile): string {
     // that differ only in their hooks are two different companions and the hash has to say so. Leaving them out made a hook
     // edit invisible to the revision and dropped from the written file - the `serialization_field_dropped` finding this
     // field's gate exists for.
-    ...(profile.behaviourHooks === undefined
+    ...(profile.disabledBehaviourHooks === undefined
+    ? {}
+    : { disabledBehaviourHooks: [...profile.disabledBehaviourHooks] }),
+  ...(profile.behaviourHooks === undefined
       ? {}
       : {
           behaviourHooks: profile.behaviourHooks.map((hook) => ({
@@ -272,7 +287,10 @@ export function validateIdentityProfile(value: unknown): IdentityProfile {
     (value.characterVoice !== undefined &&
       (!(isRecord(value.characterVoice) && isBoundedText(value.characterVoice.text, MAX_PROFILE_TEXT_CHARS)) ||
         (value.characterVoice.source !== "card" && value.characterVoice.source !== "player"))) ||
-    (value.behaviourHooks !== undefined && !isBehaviourHookShape(value.behaviourHooks))
+    (value.behaviourHooks !== undefined && !isBehaviourHookShape(value.behaviourHooks)) ||
+    (value.disabledBehaviourHooks !== undefined &&
+      (!Array.isArray(value.disabledBehaviourHooks) ||
+        !value.disabledBehaviourHooks.every((id: unknown) => typeof id === "string" && id.length > 0)))
   ) {
     throw new Error("invalid_identity_profile");
   }
@@ -313,6 +331,11 @@ export function validateIdentityProfile(value: unknown): IdentityProfile {
             text: value.characterVoice.text,
             source: value.characterVoice.source as "card" | "player",
           }),
+        }),
+    ...(value.disabledBehaviourHooks === undefined
+      ? {}
+      : {
+          disabledBehaviourHooks: Object.freeze([...(value.disabledBehaviourHooks as readonly string[])].sort()),
         }),
     ...(value.behaviourHooks === undefined
       ? {}
