@@ -896,6 +896,10 @@ export function fixtureActions(action) {
   // The posture pair is one call of two halves: she sits on a piece of the game's own starter furniture, and the stand gives
   // the body back. Both halves are published because the run invokes both - the same rule every set above follows.
   if (action === "sit_seat") return ["sit_seat", "stand_up"];
+  // The gesture lifts what the hand already holds, and the hand must hold an OBJECT: `showCarrying` shows `ActiveObject`,
+  // which a tool in the slot does not provide. The world supplies it through `HeldItemQualifiedId`; the runner refuses to
+  // measure the gesture against a tool rather than treating its refusal as the action's answer.
+  if (action === "hold_up_item") return ["hold_up_item"];
   throw new Error("invalid_native_local_fixture_action");
 }
 export function fixtureScenario(actions, action) {
@@ -920,6 +924,7 @@ export function fixtureScenario(actions, action) {
   // starter pieces the game itself put in her farmhouse. A scenario that warps her outdoors has no furniture at all, and
   // `sit_seat` would be measured against a room with nothing to sit on.
   if (action === "sit_seat" || action === "stand_up") return "";
+  if (action === "hold_up_item") return "";
   // The bomb world is its own Given: one Cherry Bomb in the pack and an actor standing beside a Farm tile whose whole
   // blast square is empty of every other farmer, building footprint, placed object and piece of furniture. Action-keyed
   // before every `includes()` fallback because no other scenario owns a clear square at all. `use_bomb` is

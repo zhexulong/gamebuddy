@@ -646,6 +646,8 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // Mod catalog, so the runner lives here rather than in the published table (the promotion gate refuses a live-gate row
   // for a non-published action). One run covers both: a seat she sits in, then the stand that gives the body back.
   sit_seat: "run-stardew-native-local-player-sit-seat-smoke.mjs",
+  // The gesture that lifts a held object: same ordinary world, one action, no argument, and a fixture-held hand.
+  hold_up_item: "run-stardew-native-local-player-hold-up-item-smoke.mjs",
   fridge_store: "run-stardew-native-local-player-chest-store-smoke.mjs",
 
   fridge_retrieve: "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
