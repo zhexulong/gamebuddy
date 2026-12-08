@@ -30,9 +30,11 @@ const escapeToken = (token) => token.replaceAll(/[.*+?^${}()|[\]\\]/gu, (match) 
  * that one site visibly rather than pass silently, because a broken file makes the gate report its own parse failure.
  */
 export function anchorPattern(find) {
-  const tokens = find.trim().split(/\s+/u);
-  if (tokens.length === 0) throw new Error("an injection anchor cannot be blank");
-  return new RegExp(tokens.map(escapeToken).join("\\s*"), "gu");
+  // `"".trim().split(/\s+/u)` is `[""]` - length 1 - so a length guard could never fire and a blank anchor produced an
+  // empty pattern that matches EVERY position. The emptiness is about the string, not about what split returns.
+  const trimmed = find.trim();
+  if (trimmed === "") throw new Error("an injection anchor cannot be blank");
+  return new RegExp(trimmed.split(/\s+/u).map(escapeToken).join("\\s*"), "gu");
 }
 
 /**

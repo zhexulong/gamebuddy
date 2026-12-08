@@ -54,3 +54,17 @@ test("the pattern is built from tokens, so a token containing a regex metacharac
   assert.equal(pattern.test("if  (a === b)   return;"), true);
   assert.equal(pattern.test("if (a !== b) return;"), false);
 });
+
+test("a blank anchor is refused, because an empty pattern would match every position", () => {
+  // `"".trim().split(/\s+/u)` is `[""]` - length 1 - so a length guard never fired and a blank anchor produced a pattern that
+  // matches at every offset, editing whatever the first `replace` touched. The emptiness is about the string.
+  for (const blank of ["", "   ", "\t\n "]) {
+    assert.throws(
+      () => anchorPattern(blank),
+      /cannot be blank/u,
+      `a blank anchor (${JSON.stringify(blank)}) must throw`,
+    );
+  }
+  // The guard must not eat a real anchor: a single token still builds a usable pattern.
+  assert.equal(anchorPattern("  const value  ").test("const   value"), true);
+});
