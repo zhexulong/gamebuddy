@@ -223,6 +223,17 @@ const TABLE = {
   // pet today, :646 is false for everyone, so this farmer's pet grants 0 friendship.
   // The Mod receipt nonetheless asserts before+12 (:378/:387) — a pre-existing defect.
   //
+  // A BOMB IS THE ONE ACTION WHOSE EFFECT LEAVES THE ACTOR: `explode` walks the location's own characters and objects,
+  // so the same swing lands differently depending on who else is standing in the shared world. Measured 2026-12-08: the
+  // producer refused the whole register (`action needs an explicit seam entry: use_bomb`) once the action was promoted,
+  // which is the register doing its job - an action on the published surface with no declared seam is an unclassified
+  // multiplayer fact, not a missing line of boilerplate.
+  use_bomb: [
+    "StardewValley/GameLocation.cs",
+    "public void explode(",
+    "mp-semantic",
+    `the fuse is the Mod's (\`TemporaryAnimatedSprite\` reaches its last frame and calls the engine's \`explode\`), but what the blast reaches is the LOCATION's: the method walks \`characters\` and applies its own damage to every actor in the radius, then destroys \`objects\`/\`terrainFeatures\` in the same square set. A second farmer standing beside the bomb is therefore hit by the same swing that would hit nobody in single-player, and a chest or machine the other player placed is destroyed by an effect this actor only aimed (${cite("StardewValley/GameLocation.cs", "explode")}). The Mod's own blast policy decides WHERE and WHETHER to light it (empty-square admission, radius from \`ExecutionManager.BombBlastRadiusTiles\`, no farmer or building inside the square), so the sensitivity is in the effect, not in the aim`,
+  ],
   // ONE ROW, TWO SEAMS. `pet_animal` publishes a household `Pet` row (`kind: pet`, this
   // method) and a barn/coop `FarmAnimal` row (`kind: farm_animal`, `FarmAnimal.pet`), and it
   // is the WORSE of the two that states the action's sensitivity: a register that named only
