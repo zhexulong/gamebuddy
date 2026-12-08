@@ -2968,6 +2968,27 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
       )
     );
   },
+  offer_gift_to_player: (claim) => {
+    // Evidence literal: farmhandexecutioncontroller.giftactions.cs - the proposal, the recipient, the item and the answer.
+    // THE SENDER CANNOT CLAIM DELIVERY: only `gift_accepted` is a completion, and it requires the recipient's answer to have
+    // arrived (`answered_at`) with the same proposal and item. `gift_unanswered` and `gift_declined` are NOT completions, so a
+    // pending proposal can never be read as a gift that arrived.
+    return (
+      claim.reasonCode === "gift_accepted" &&
+      declaredCompletionEvidence(
+        claim.detail,
+        ["proposal_id", "recipient_player_id", "qualified_item_id", "sent_at", "answered_at", "result"],
+        (e) =>
+          e.result === "accepted" &&
+          hasOpaqueEvidenceValue(e.proposal_id) &&
+          hasOpaqueEvidenceValue(e.recipient_player_id) &&
+          hasOpaqueEvidenceValue(e.qualified_item_id) &&
+          integerEvidenceValue(e.sent_at) !== null &&
+          integerEvidenceValue(e.answered_at) !== null,
+        [],
+      )
+    );
+  },
   clear_fish_pond: (claim) => {
     // Evidence literal: farmhandexecutioncontroller.pondactions.cs — the identity, the fish type before and
     // after, the occupant counts, the population gate, the spawn day, the golden-cracker flag and the

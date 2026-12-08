@@ -463,6 +463,12 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     ["chat"],
   ),
   actionAdapter(
+    "offer_gift_to_player",
+    "Offer a gift to a teammate",
+    "Offer one carried item to a teammate through the game own team proposal (Farmer.SendProposal with ProposalType.Gift). It is a PROPOSAL, not a transfer: the other player accepts or declines on their own screen, so `accepted` here means the offer was made and the receipt that follows is the answer. Name the teammate with their multiplayer id from the `otherFarmers` projection, and the item by the slot and wire identity the most recent observe result shows.",
+    ["gift", "multiplayer"],
+  ),
+  actionAdapter(
     "build_farm_building",
     "Commission a farm building",
     "Commission a farm building through the game own GameLocation.buildStructure settlement, which charges the Data/Buildings build cost and materials the game itself declares and leaves a freshly placed building with a durable id. Read the opaque site id, its tile and the building type from the `farmBuildingTargets` projection; a site the game no longer accepts is refused by name rather than built.",
@@ -852,6 +858,7 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   toggle_animal_door: "stardew_toggle_animal_door",
   clear_fish_pond: "stardew_clear_fish_pond",
   send_multiplayer_chat: "stardew_send_multiplayer_chat",
+  offer_gift_to_player: "stardew_offer_gift_to_player",
   name_entity: "stardew_name_entity",
   build_farm_building: "stardew_build_farm_building",
   accept_daily_quest: "stardew_accept_daily_quest",
@@ -896,6 +903,8 @@ export const RETIRED_ACTION_POLICY_MIGRATIONS = Object.freeze({
   world_interact: Object.freeze(["execute_world_operation"]),
   // The one SOCIAL act that is not about an NPC in front of the actor: a line to the whole lobby.
   send_multiplayer_chat: Object.freeze(["send_multiplayer_chat"]),
+  // The teammate gift: a proposal the other player answers, not an effect this side settles.
+  offer_gift_to_player: Object.freeze(["offer_gift_to_player"]),
   // Naming the farm's own horse: a synchronous write with no target id.
   name_entity: Object.freeze(["name_entity"]),
   special_interact: Object.freeze(["execute_world_operation"]),
@@ -1015,6 +1024,7 @@ export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "toggle_animal_door",
   "clear_fish_pond",
   "send_multiplayer_chat",
+  "offer_gift_to_player",
   "name_entity",
   "load_building_chest",
   "collect_building_chest_output",
@@ -1459,6 +1469,12 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   // The facility family's building shape: the Agent names the structure and never its internal state.
   clear_fish_pond: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("fish_pond_cleared")],
   send_multiplayer_chat: [publishesArguments("text"), WRITES_EFFECT, mintsPostcondition("chat_message_sent")],
+  // The item leaves her pack only when the other player accepts, so the effect is declared and the postcondition is the OFFER.
+  offer_gift_to_player: [
+    publishesArguments("slot", "expectedTargetId", "expectedQualifiedItemId"),
+    WRITES_EFFECT,
+    mintsPostcondition("gift_offered"),
+  ],
   // The subject is the actor's own horse, so one string and nothing else.
   name_entity: [publishesArguments("text"), WRITES_EFFECT, mintsPostcondition("entity_named")],
   load_building_chest: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("building_chest_loaded")],

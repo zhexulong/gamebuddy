@@ -26,6 +26,9 @@ internal sealed partial class ExecutionManager
         this.UpdateActiveDayAdvance();
         this.UpdateBusRide();
         this.UpdateBombFuse();
+        // The team's own proposal is the ledger for an offer to a teammate: this reads its answer and publishes the terminal the offer frame
+        // could not mint. A proposal nobody answered past its deadline settles as Uncertain, never as a delivery.
+        this.PumpOutgoingGiftProposal(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         this.SettleCompletedClientWarp();
         this.PumpHeldRequests();
         if (this.activeNavigate is not null)

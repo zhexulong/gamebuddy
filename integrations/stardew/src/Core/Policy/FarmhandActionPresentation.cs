@@ -75,6 +75,9 @@ public static class FarmhandActionPresentationCatalog
             ["send_multiplayer_chat"] = new FarmhandActionPresentation(
                 @"Say one line to the lobby",
                 ["chat"]),
+            ["offer_gift_to_player"] = new FarmhandActionPresentation(
+                @"Offer a gift to a teammate",
+                ["gift", "multiplayer"]),
             ["name_entity"] = new FarmhandActionPresentation(
                 @"Name your horse",
                 ["horse", "name"]),

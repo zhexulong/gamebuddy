@@ -1363,6 +1363,13 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
         // through the game's own chat egress (`Multiplayer.sendChatMessage`, Multiplayer.cs:1127). No body, no
         // geometry, no target, no world write - it takes exactly one string and its terminal proves the SEND.
         E("send_multiplayer_chat", "npc_social", FarmhandActionHandlerGroup.Expression, A(null, null, "chat_message_sent", ("text", "string")), FarmhandActionLifecycle.LiveVerified),
+        // A GIFT TO A TEAMMATE IS A PROPOSAL, NOT AN EFFECT. `Farmer.cs:7499` hands the item to the team
+        // (`who.team.SendProposal(this, ProposalType.Gift, who.ActiveObject.getOne())`), the recipient answers on
+        // `PendingProposalDialog` (`:43`), and only that answer moves it - so the sender's terminal cannot claim delivery.
+        // `expectedTargetId` IS the recipient's multiplayer id: it is the identity the request targets, and a second spelling
+        // for the same fact would be the third one in this catalog. EXPERIMENTAL because no run on the target version has ever
+        // returned `gift_accepted`.
+        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, A(null, null, "gift_offered", ("slot", "integer"), ("expectedTargetId", "string"), ("expectedQualifiedItemId", "string")), FarmhandActionLifecycle.Experimental),
         // Empties a built fish pond through `FishPond.ClearPond()` (Buildings/FishPond.cs:840) -
         // public, no arguments, and reached in-game only through the pond menu's two-click
         // confirmation, which is UI-only state with no game-logic fork. The body DROPS the fish as
@@ -2493,6 +2500,9 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
             ["respond_level_up"] = None(FarmhandActionEffects.GameOwnedLedger),
             ["sleep"] = Effects(RequiresPlace("home_indoors", "SleepAndAdvanceDayLifecycle.HomeOf")),
             ["send_multiplayer_chat"] = None(FarmhandActionEffects.GameOwnedLedger),
+            // A GIFT IS NOT CONSUMED BY OFFERING IT: the recipient's answer moves the item (`FarmerTeam.cs:1417-1420` sets
+            // `proposal.gift.Value = null` only on Yes), so until an `accepted` terminal exists the stack is still hers.
+            ["offer_gift_to_player"] = None(Unproven("gift_proposal")),
             ["color_placed_object"] = None(FarmhandActionEffects.AddressedRowOnly),
             ["clear_fish_pond"] = None(Unproven("pond_fish")),
             ["build_farm_building"] = Effects(Consumes("build_materials", "build_farm_building_insufficient_materials")),

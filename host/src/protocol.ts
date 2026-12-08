@@ -1661,6 +1661,7 @@ export type ExecutionRequest = Readonly<{
     | "open_geode"
     | "color_placed_object"
     | "send_multiplayer_chat"
+    | "offer_gift_to_player"
     | "name_entity"
     | "use_warp_item"
     | "pan_ore"
@@ -3702,6 +3703,7 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   respond_level_up: 60_000,
   sleep: 600_000,
   send_multiplayer_chat: 60_000,
+  offer_gift_to_player: 60_000,
   color_placed_object: 60_000,
   clear_fish_pond: 60_000,
   build_farm_building: 60_000,
@@ -4073,6 +4075,13 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   // One string and nothing else, bounded by the SAME length the Mod enforces (its ChatMessageMaximumLength): an argument
   // the wire accepts but the handler refuses would be a registered capability that cannot be invoked.
   send_multiplayer_chat: [textOnlyRow(256)],
+  // The teammate's id IS the target identity the request names, and the item is named by its wire identity - the same three
+  // spellings every other slot-bearing action uses. Both are re-read on the game thread; the recipient's answer is what settles it.
+  offer_gift_to_player: [
+      exactArgs(["slot", "expectedTargetId", "expectedQualifiedItemId"], "invalid_execution_request"),
+      integerRow("slot", 0, null, "invalid_gift_slot"),
+      itemRow("invalid_expected_item"),
+  ],
   // The name to write, bounded by the SAME length the Mod enforces (EntityNameMaximumLength).
   name_entity: [textOnlyRow(64)],
   // The slot that must hold the totem plus the totem's wire identity; both are re-read on the game thread.

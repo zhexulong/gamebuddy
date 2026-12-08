@@ -28,6 +28,13 @@ internal sealed class ExpressionActionHandler : IFarmhandActionHandler
                 request.RequestId,
                 request.Args.Text ?? string.Empty,
                 request.DeadlineMs),
+            // A GIFT IS A PROPOSAL: the offer frame names the recipient and the item, and the terminal waits for the teammate's answer.
+            "offer_gift_to_player" => this.executions.RequestLocalOfferGiftToPlayer(
+                request.RequestId,
+                request.Args.Slot ?? 0,
+                request.Args.ExpectedTargetId ?? string.Empty,
+                request.Args.ExpectedQualifiedItemId ?? string.Empty,
+                request.DeadlineMs),
             _ => new LocalExecutionReceipt(
                 Guid.NewGuid().ToString("N"),
                 request.RequestId,

@@ -2557,6 +2557,9 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
             // MineShaft.lowestLevelReached on the game thread.
             "select_mine_elevator_floor" => new[] { "expectedTargetId" },
             "use_raft" => new[] { "slot", "x", "y" },
+            // The teammate gift names the slot the item leaves from, the recipient's multiplayer id as the target identity, and the item's
+            // wire identity. All three are re-read on the game thread before the proposal is sent.
+            "offer_gift_to_player" => new[] { "slot", "expectedTargetId", "expectedQualifiedItemId" },
             "mount_transport" or "enter_mine" or "use_mine_ladder" => new[] { "x", "y", "expectedTargetId" },
             "equip_tool" => new[] { "tool" },
         "pickup_item" or "harvest_crop" => new[] { "x", "y", "expectedQualifiedItemId", "expectedTargetId" },

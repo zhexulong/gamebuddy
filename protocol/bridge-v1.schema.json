@@ -8087,6 +8087,7 @@
             "claim_mail_attachment",
             "clear_fish_pond",
             "send_multiplayer_chat",
+            "offer_gift_to_player",
             "equip_wearable",
             "unequip_wearable",
             "dismount_transport",
