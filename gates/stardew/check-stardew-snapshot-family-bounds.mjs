@@ -543,17 +543,21 @@ export function producerBound(text, constants, arrays, sources = [], depth = 0) 
 
   // A producer that DELEGATES its bound reads it inside the callee, and through EVERY overload.
   if (depth < 2)
-    for (const call of text.matchAll(/\b(\w+)\.(\w+)\s*\(/gu)) {
-      const bodies = methodBodies(sources, call[2]);
+    // BOTH SPELLINGS ARE FOLLOWED. An overload's first body often tail-calls its sibling WITHOUT a type qualifier
+    // (`DiscoverDoorTargets(player) => … ? DiscoverDoorTargets(location, player) : …`), so reading only `Type.Method(`
+    // stopped at the delegating stub - the measured reason ten families read as unbounded while their real producer ends
+    // `return result.Values.Take(64).ToArray()`.
+    for (const call of text.matchAll(/\b(?:\w+\s*\.\s*)?(\w+)\s*\(/gu)) {
+      const bodies = methodBodies(sources, call[1]);
       if (bodies.length === 0) continue;
       let found = false;
       for (const body of bodies) {
-        const nested = producerBound(body, constants, arrays, [], depth + 1);
+        const nested = producerBound(body, constants, arrays, sources, depth + 1);
         if (nested.bound === null) continue;
         ceilings.push(nested.bound);
         found = true;
       }
-      if (!found) declined.push(`${call[2]}(): no overload states a ceiling`);
+      if (!found) declined.push(`${call[1]}(): no overload states a ceiling`);
     }
   // A `Take` truncates the whole list, so it caps whatever the budgets produced; without one, the
   // budgets are the only ceiling there is.
