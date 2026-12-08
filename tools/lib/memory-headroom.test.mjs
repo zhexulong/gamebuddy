@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { commitVerdictFrom, MIN_FREE_COMMIT_BYTES, readCommitCharge } from "./memory-headroom.mjs";
+
+test("a machine with commit to spare passes, and the code says how much was left when it does not", () => {
+  assert.equal(commitVerdictFrom({ state: "measured", freeBytes: MIN_FREE_COMMIT_BYTES }), null, "exactly at the threshold is room");
+  assert.equal(commitVerdictFrom({ state: "measured", freeBytes: MIN_FREE_COMMIT_BYTES + 1 }), null);
+  assert.equal(
+    commitVerdictFrom({ state: "measured", freeBytes: 8.29 * 1024 ** 3 }),
+    null,
+    "MEASURED: 8.29 GB free commit started the fixture by hand minutes after Windows refused it under a spike",
+  );
+  assert.equal(commitVerdictFrom({ state: "measured", freeBytes: 6.4 * 1024 ** 3 }), "commit_below_threshold:6.4");
+  assert.equal(commitVerdictFrom({ state: "measured", freeBytes: 0 }), "commit_below_threshold:0.0");
+});
+
+test("an unasked or unreadable machine is not a machine with room", () => {
+  // The three zeros stay distinct: no reading, a failed reading, and a real shortage each have their own word.
+  assert.equal(commitVerdictFrom({ state: "unmeasured" }), "commit_unmeasured");
+  assert.equal(commitVerdictFrom(null), "commit_unmeasured");
+  assert.equal(commitVerdictFrom({ state: "measured", freeBytes: Number.NaN }), "commit_unmeasured");
+  assert.equal(readCommitCharge({ platform: "linux" }).state, "unmeasured", "only Windows exposes this to us");
+});
+
+test("the reader either measures the machine or says it could not", () => {
+  const reading = readCommitCharge();
+  assert.ok(reading.state === "measured" || reading.state === "unmeasured");
+  if (reading.state === "measured") {
+    assert.ok(reading.totalBytes > 0, "a total of zero is not a measurement");
+    assert.ok(reading.freeBytes >= 0);
+    assert.ok(reading.freeBytes <= reading.totalBytes, "free commit cannot exceed the limit");
+  }
+});

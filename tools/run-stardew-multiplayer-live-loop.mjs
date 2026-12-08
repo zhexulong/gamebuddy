@@ -30,6 +30,7 @@ import { auditGameThreadCost } from "../gates/data/check-live-run-game-thread-co
 import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
 import { diskSpace, MIN_FREE_BYTES } from "./lib/disk-space.mjs";
+import { commitVerdictFrom, readCommitCharge, MIN_FREE_COMMIT_BYTES } from "./lib/memory-headroom.mjs";
 import { readRunLiveness } from "./lib/run-liveness.mjs";
 import { collectModTraces } from "./lib/mod-trace-collection.mjs";
 import { readCompanionDisconnect } from "./lib/companion-disconnect.mjs";
@@ -491,6 +492,19 @@ export function restoreCleanPairedFixtureSave({
  */
 export const LOOP_MIN_FREE_BYTES = MIN_FREE_BYTES;
 
+export const LOOP_MIN_FREE_COMMIT_BYTES = MIN_FREE_COMMIT_BYTES;
+
+/**
+ * The commit-charge verdict for this machine: `null` when there is room, or the loop's own code for the two ways it is not.
+ *
+ * A run that cannot ask is not a run that has room - the same rule the disk gate follows, and the reason `unmeasured` is a
+ * third word rather than a pass.
+ */
+export function commitHeadroomVerdict(reading = readCommitCharge()) {
+  const verdict = commitVerdictFrom(reading, LOOP_MIN_FREE_COMMIT_BYTES);
+  return verdict === null ? null : `multiplayer_loop_${verdict}`;
+}
+
 /**
  * `null` when the volume holding `path` has room, otherwise the code this run refuses with.
  *
@@ -513,6 +527,12 @@ export async function main(argv) {
   // "there is room".
   const diskVerdict = freeSpaceVerdict(REPOSITORY_ROOT);
   if (diskVerdict !== null) throw new Error(diskVerdict);
+  // AND THE OTHER RESOURCE WINDOWS REFUSES A PROCESS FOR. MEASURED 2026-12-08: the launch-parity fixture could not be started while
+  // 66.07 GB of a 74.36 GB commit limit was in use - `CreateProcess` answered `ERROR_NOT_ENOUGH_MEMORY (0x800700e8)` - and the same
+  // binary ran to exit 0 a minute later. A run that starts here spends its first minutes spawning roles and PowerShelves, so this
+  // refuses by name and says how much was left instead of failing inside a role launch with a code nobody can act on.
+  const commitVerdict = commitHeadroomVerdict();
+  if (commitVerdict !== null) throw new Error(commitVerdict);
   if (!existsSync(DRIVER)) throw new Error("multiplayer_loop_driver_missing");
   if (!existsSync(join(request.gamePath, "StardewModdingAPI.exe"))) throw new Error("multiplayer_loop_smapi_missing");
   if (!existsSync(join(request.releaseDir, "GameBuddy.Stardew.dll")))
