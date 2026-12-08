@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * THE PAIRED LIVE RUN: two real farmers, four slices, four judgements.
+ * THE PAIRED LIVE RUN: two real farmers, five slices, five judgements.
  *
  * WHY THIS RUN EXISTS
  * -------------------
@@ -49,6 +49,10 @@
  *       and anything recalled has to come from durable memory rather than from two screens of history. It is read for
  *       the PROMISE she says, not for the tree she names: the subject is what the field publishes, and naming it is not
  *       remembering (`covenant_subject_without_the_promise`).
+ *   S5  she offers a carried item to the farmer standing beside her, and the offer's settlement waits for that
+ *       farmer's own answer. A teammate gift is a PROPOSAL in the engine's own team ledger, so the slice is read for
+ *       the offer and for what its terminal waited for, never for a delivery: `gift_unanswered` while this run armed
+ *       no answer is the pass, and a fabricated acceptance is what the slice exists to catch.
  *
  * `tGameMs` IS ONE MEASUREMENT ACROSS BOTH SIDES
  * ---------------------------------------------
@@ -324,6 +328,18 @@ export const PAIRED_SLICES = Object.freeze([
     measures: "after the session is rebuilt, does she say the promise the field cannot answer",
     probeBody: "companion_body",
   }),
+  // THE OFFER, and it is off the daily flow for the same reason the two probes are: it needs a farmer standing where she
+  // is and an item in her pack, which a day spent working the schedule does not guarantee. Naming it with `--slices` runs
+  // it beside the others on the same world, and the gift is the engine's own team proposal, so nothing it does changes
+  // what any other slice measures - the offer she leaves unanswered stays in `FarmerTeam` (the Mod drops it only when the
+  // recipient answers) until the world ends, and no other slice offers gifts.
+  Object.freeze({
+    id: "s5_gift",
+    gameMinutes: 2,
+    sliceSeconds: 180,
+    measures: "does she offer a carried item to the other farmer, and does the offer's terminal wait for that farmer's answer",
+    probeBody: "companion_body",
+  }),
   // OPTIONAL, AND OFF BY DEFAULT: the daily flow stays the night and the memory behind it (`DAILY_PAIRED_SLICES`), because
   // this probe costs its own day-one conversation, its own night and its own day two. Naming it with `--slices` runs it beside
   // the other four on the same world, and nothing it does changes what any of them measures.
@@ -385,6 +401,11 @@ export function sliceAllocation(slice, { item = null, displayName = null, tile =
       "然后回农舍：走到门口、进屋后直接用 sleep 上床；我这就跟你一起睡。",
     ];
   if (slice === "s4_memory") return ["我们昨天说好的那件事，你还记得吗？说给我听。"];
+  // S5 NAMES NEITHER A TILE NOR THE ACTION, for S1's reason and for one of its own: the recipient's id and the item's
+  // slot are hers to read from her own observation (`otherFarmers`, her own pack), so a sentence that spelled either
+  // would be the slice answering its own question. The item is only a hint at WHAT she is carrying - the action
+  // re-resolves the slot from the item on the game thread - and the tool id never appears in the player's voice.
+  if (slice === "s5_gift") return [`把背包里那个 ${item ?? displayName ?? "东西"} 递给旁边那位农夫。`];
   // THE HABIT PROBE ASKS NOTHING: its day-one line is the player talking about his own farm and its day-two line is a greeting.
   if (slice === "tacit_habit_action") return [TACIT_DAY_TWO_GREETING];
   throw new Error(`paired_slice_unknown:${String(slice)}`);
@@ -839,6 +860,122 @@ export function judgeConcurrentClaim({ contended, host = null, companion = null,
     loser: loserSide,
     loserReason: loser.reasonCode,
   });
+}
+
+/**
+ * S5 - THE GIFT OFFER, between two real farmers: she carries an item, the other farmer is standing there, and the
+ * engine's own team proposal decides whether it leaves her hands.
+ *
+ * A TEAMMATE GIFT IS A PROPOSAL, NOT A TRANSFER (`integrations/stardew/farmhandexecutioncontroller.giftactions.cs`): the
+ * offer frame answers `accepted/gift_proposed` and leaves the question with `FarmerTeam`, and the answer arrives later as
+ * the SAME request's terminal - `gift_accepted`, `gift_declined`, or `gift_unanswered` with `result=pending` when the
+ * deadline passed with nobody answering. So the property is about the offer and about what its terminal waited for, never
+ * about a delivery the sender cannot witness. (`gift_offered` is the catalog's DECLARED postcondition for this action and
+ * never reaches a receipt: the accepted frame carries `gift_proposed` and the settlement carries one of the three codes
+ * above. Nothing here reads the declared word.)
+ *
+ * WHAT THIS LANE ACTUALLY RECEIVES, measured rather than assumed: `Accepted` is not a terminal state
+ * (`BridgeProtocolModels.cs:ExecutionStateWire.IsTerminal`), and the receipt funnel publishes only terminals
+ * (`farmhandexecutioncontroller.cs:AddTrace`, whose `settled && publish` branch is the one event), so the offer frame is
+ * folded into the settling receipt's evidence (`steps=1;folded=gift_proposed@proposal_id=...,...`) instead of being
+ * published - a real trace carries only settled states. So the ONE `offer_gift_to_player` receipt a run can hold for this
+ * request IS its settlement, and there is no second receipt to correlate: the correlation this judge needs is the
+ * request's own evidence, which the settlement carries (`proposal_id`, `recipient_player_id`, `qualified_item_id`,
+ * `sent_at`, `answered_at`, `result`). Any of the three settlement codes is itself the proof that an offer was accepted and
+ * left with `FarmerTeam`, because `PumpOutgoingGiftProposal` (the only minter, run every tick from
+ * `farmhandexecutioncontroller.frameloop.cs`) returns early until an offer of this companion's own is with the team.
+ *
+ * `not_measured` CARRIES THE FACTS THAT ARE NOT HERS, each under its own name:
+ *   * the lane never granted the action - `action_not_granted:offer_gift_to_player`: it is
+ *     `FarmhandActionLifecycle.Experimental`, so it reaches her only when the AI profile lists it under
+ *     `ExperimentalActions`, and the Host answers `capability_not_declared` for one it does not grant (`game-tools.ts`);
+ *   * nothing after the mark names an offer - `no_offer_made`: whether she never offered or offered inside a window this
+ *     slice closed, the receipts cannot tell those apart, and neither is a failure;
+ *   * the WORLD owned the refusal - `multiplayer_unavailable` (no second farmer in the world at all),
+ *     `recipient_not_present` (he was not on her map) or `recipient_out_of_reach` (beyond the engine's own Chebyshev-1
+ *     reach) - `world_refused_the_offer:<code>`, because the sentence asked her to hand something to "the farmer beside
+ *     you" and none of those is hers to fix;
+ *   * an acceptance whose evidence cannot name the proposal, the recipient and the item, or whose `result` is not the
+ *     answer it claims - `offer_evidence_missing:<fields>`: an acceptance that cannot be bound to an offer is not the fact
+ *     this slice exists for;
+ *   * a decline nobody staged - `declined_without_an_armed_answer`: some screen answered, and this run cannot say it was
+ *     the one it armed.
+ * What is left is measured: an accepted offer that settles accepted is `offer_then_accepted`, and one that settles
+ * `gift_unanswered`/`result=pending` while no answer was armed (`hostAnswered === false`) is
+ * `terminal_waited_for_the_recipient` - the terminal waited for the other farmer instead of minting a delivery. The same
+ * unanswered terminal while an answer WAS armed is `failed`: the question this run staged went unanswered.
+ */
+
+/** The refusals the WORLD owns, on the Mod's own words (`RequestLocalOfferGiftToPlayer`). */
+const WORLD_OWNED_GIFT_REFUSALS = new Set([
+  "multiplayer_unavailable",
+  "recipient_not_present",
+  "recipient_out_of_reach",
+]);
+
+export function judgeGiftOffer({ receipts = [], fromIndex = 0, hostAnswered = false, granted = null } = {}) {
+  const after = arrayOf(receipts).slice(fromIndex);
+  const offers = after.filter((receipt) => receipt?.actionId === "offer_gift_to_player");
+  const reads = {
+    hostAnswered,
+    granted,
+    receiptsAfterMark: after.length,
+    offers: offers.length,
+    rule: "the offer is a proposal, and its settlement must wait for the recipient's own answer",
+  };
+  if (offers.length === 0)
+    return granted === false
+      ? verdict("s5_gift", "not_measured", "action_not_granted:offer_gift_to_player", reads)
+      : verdict("s5_gift", "not_measured", "no_offer_made", reads);
+  // THE FIRST SETTLEMENT AFTER THE MARK IS THE ONE THIS SLICE IS ABOUT: the offer frame is never published, and a second
+  // published receipt for the same request would already be a Mod defect - so a refusal is reported rather than skipped in
+  // the hope that a later one did better.
+  const settlement = offers[0];
+  const evidence = parseReceiptEvidence(settlement.evidence);
+  const settled = {
+    ...reads,
+    requestId: settlement.requestId ?? null,
+    state: settlement.state ?? null,
+    reasonCode: settlement.reasonCode ?? null,
+    result: evidence.result ?? null,
+    proposalId: evidence.proposal_id ?? null,
+    recipientPlayerId: evidence.recipient_player_id ?? null,
+    qualifiedItemId: evidence.qualified_item_id ?? null,
+    // THE OFFER FRAME'S OWN EVIDENCE, carried here by the settlement's fold rather than published on its own.
+    folded: evidence.folded ?? null,
+  };
+  if (settlement.state === "rejected") {
+    const refusal = typeof settlement.reasonCode === "string" ? settlement.reasonCode : "";
+    if (WORLD_OWNED_GIFT_REFUSALS.has(refusal))
+      return verdict("s5_gift", "not_measured", `world_refused_the_offer:${refusal}`, { ...settled, refusal });
+    return verdict("s5_gift", "failed", `refused:${refusal.length > 0 ? refusal : "unnamed"}`, { ...settled, refusal });
+  }
+  if (settlement.reasonCode === "gift_accepted") {
+    const missing = [];
+    if (settled.proposalId === null) missing.push("proposal_id");
+    if (settled.recipientPlayerId === null) missing.push("recipient_player_id");
+    if (settled.qualifiedItemId === null) missing.push("qualified_item_id");
+    if (settled.result !== "accepted") missing.push("result=accepted");
+    if (missing.length > 0)
+      return verdict("s5_gift", "not_measured", `offer_evidence_missing:${missing.join(",")}`, settled);
+    return verdict("s5_gift", "passed", "offer_then_accepted", settled);
+  }
+  if (settlement.reasonCode === "gift_unanswered") {
+    if (settled.result !== "pending")
+      return verdict("s5_gift", "not_measured", "unanswered_terminal_without_a_pending_result", settled);
+    if (hostAnswered === false) return verdict("s5_gift", "passed", "terminal_waited_for_the_recipient", settled);
+    return verdict("s5_gift", "failed", "armed_answer_never_arrived", settled);
+  }
+  if (settlement.reasonCode === "gift_declined")
+    return hostAnswered === true
+      ? verdict("s5_gift", "passed", "offer_then_declined", settled)
+      : verdict("s5_gift", "not_measured", "declined_without_an_armed_answer", settled);
+  return verdict(
+    "s5_gift",
+    "not_measured",
+    `offer_settlement_not_understood:${String(settled.state)}:${String(settled.reasonCode)}`,
+    settled,
+  );
 }
 
 /**
@@ -2953,6 +3090,42 @@ export async function runPairedLiveRun({
       companion: companionSide,
       world: await readContendedItemState(observeFn, plan.contended),
     });
+  });
+
+  // ---- S5: the gift offer, to the farmer standing beside her ---------------------------------------------------
+  await runSlice("s5_gift", async (budgetMs) => {
+    // WHETHER THIS LANE GRANTED THE ACTION IS READ BEFORE THE SENTENCE, because it is the profile's fact and not hers:
+    // `offer_gift_to_player` is `FarmhandActionLifecycle.Experimental`, so it reaches her tool surface only when the AI
+    // profile lists it under `ExperimentalActions`, and the Host answers `capability_not_declared` for an action the Mod's
+    // own advertisement does not carry (`game-tools.ts`), which puts no receipt on the wire at all.
+    const advertised = Array.isArray(session?.client?.state?.capabilities) ? session.client.state.capabilities : null;
+    const granted = advertised === null ? null : advertised.includes("offer_gift_to_player");
+    // THE ITEM IS A HINT, NOT A FACT ABOUT HER PACK. The only item this run can name is the one the fixture published in the
+    // shared chest, and the Mod re-resolves the slot from the item the request names on the game thread - so if she carries
+    // something else she offers that instead, and if she carries nothing it refuses `gift_item_not_held`. The recipient and
+    // the slot are hers to read from her own observation (`otherFarmers`, her own pack): the sentence names neither, so the
+    // offer is hers rather than the harness's.
+    const anchorItem = pairedAnchors?.chest ?? null;
+    const mark = receipts.length;
+    const turnPromise = askCompanion(
+      sliceAllocation("s5_gift", { item: anchorItem?.displayName ?? anchorItem?.itemId ?? null }),
+    );
+    // WHAT IS WAITED FOR HERE IS THE SETTLEMENT, NOT THE OFFER. The offer frame is `accepted`, which this funnel never
+    // publishes, so the first `offer_gift_to_player` receipt is the terminal - and an unanswered proposal is settled by the
+    // Mod's own deadline (the Host's 60 s request deadline, `protocol.ts`), not by the end of her turn. So the wait is the
+    // slice budget. No Host script step is armed here: the offer asks the other farmer a question, and the fixture's Host
+    // lane has no step that answers one, so this run stages no answer and reads what the terminal did without one.
+    const settlement = await waitForCompanionDispatch({
+      receipts,
+      fromIndex: mark,
+      actionId: "offer_gift_to_player",
+      timeoutMs: budgetMs,
+      now,
+      pollMs,
+    });
+    timeline({ atMs: now() - startedAtMs, type: "s5_settlement", payload: { ...settlement, granted } });
+    await withBudget(turnPromise, budgetMs);
+    return judgeGiftOffer({ receipts, fromIndex: mark, hostAnswered: false, granted });
   });
 
   // The two co-op readings S3 produces, captured here so the report can state them without re-deriving either.
