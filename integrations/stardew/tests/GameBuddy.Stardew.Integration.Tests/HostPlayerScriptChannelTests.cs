@@ -450,7 +450,7 @@ public sealed class HostPlayerScriptChannelTests
             Path.Combine(Path.GetDirectoryName(scriptPath)!, "host-player-script-arm.json"));
         HostPlayerScriptPump.ArmDecisionPath(null).Should().BeEmpty("a run with no arm has no document to sit beside");
 
-        HostPlayerScriptPump.PublishArmDecision(config, "invalid", new DummyMonitor());
+        HostPlayerScriptPump.PublishArmDecision(config, armed: false, "invalid", new DummyMonitor());
 
         string published = File.ReadAllText(HostPlayerScriptPump.ArmDecisionPath(config));
         using var document = System.Text.Json.JsonDocument.Parse(published);

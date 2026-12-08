@@ -43,13 +43,10 @@ internal sealed class HostPlayerScriptPump
         {
             this.channel = HostPlayerScriptChannel.TryStart(monitor, config);
             this.armed = this.channel is not null;
-            if (!this.armed && !this.reportedWhyNotArmed)
+            if (!this.reportedWhyNotArmed)
             {
                 this.reportedWhyNotArmed = true;
-                PublishArmDecision(
-                    config,
-                    reason: DescribeScriptConfig(config),
-                    monitor: monitor);
+                PublishArmDecision(config, this.armed, DescribeScriptConfig(config), monitor);
             }
         }
         // THE ENGINE'S SETTLEMENT MENU IS FORWARDED EVEN WHEN A LIFECYCLE OWNS THE BODY, and even when there is none: this process
@@ -84,7 +81,11 @@ internal sealed class HostPlayerScriptPump
     /// file is written once, is valid JSON, and names the shape `TryStart` saw, so `armed: false` is a reading rather than an
     /// absence.
     /// </summary>
-    internal static void PublishArmDecision(HostPlayerScriptConfig? config, string reason, IMonitor monitor)
+    internal static void PublishArmDecision(
+        HostPlayerScriptConfig? config,
+        bool armed,
+        string reason,
+        IMonitor monitor)
     {
         string path = ArmDecisionPath(config);
         if (path.Length == 0)
@@ -93,7 +94,7 @@ internal sealed class HostPlayerScriptPump
         {
             File.WriteAllText(
                 path,
-                $"{{\n  \"schema\": \"gamebuddy-host-player-script-arm/v1\",\n  \"armed\": false,\n  \"reason\": \"{reason}\",\n  \"scriptPath\": {System.Text.Json.JsonSerializer.Serialize(config!.ScriptPath)}\n}}\n");
+                $"{{\n  \"schema\": \"gamebuddy-host-player-script-arm/v1\",\n  \"armed\": {(armed ? "true" : "false")},\n  \"reason\": \"{reason}\",\n  \"scriptPath\": {System.Text.Json.JsonSerializer.Serialize(config!.ScriptPath)}\n}}\n");
         }
         catch (Exception error)
         {
