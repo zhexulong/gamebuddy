@@ -51,6 +51,7 @@ import {
   HELD_WORLD_DECLARATIONS,
   type HeldWorldDeclaration,
   heldWorldOf,
+  IDLE_INTENTION_SEMANTIC_KIND,
   MAX_BATCH_BYTES,
   type PlayerInput,
   type WorldFact,
@@ -65,6 +66,7 @@ export {
   HELD_WORLD_DECLARATIONS,
   HISTORIAN_CHUNK_FALLBACK_TOKENS,
   heldWorldOf,
+  IDLE_INTENTION_SEMANTIC_KIND,
   MAX_BATCH_BYTES,
 } from "./event-pump-contracts.js";
 
@@ -308,6 +310,13 @@ export const FACT_PRODUCER = Object.freeze({
    * so. The fact still travels the pump's one admission door (`enqueueFact`), so nothing about it bypasses validation.
    */
   carriedBacklog: "carried_backlog",
+  /**
+   * `HostService.#armIdleIntention`: a stretch of the day with nothing pending, handed to the model as her own time.
+   *
+   * Called by the Host's own one-shot timer and only from the idle arm, so the fact is minted by the layer that owns the
+   * wake and enqueued through `acceptHostMintedFact`, exactly as a stale reading or a narration run is.
+   */
+  idleIntention: "idle_intention",
 });
 
 export const FACT_PRODUCERS = Object.freeze(Object.values(FACT_PRODUCER));
@@ -1145,7 +1154,9 @@ export function turnAccountLine(account: TurnAccount): string {
     // The no-wake reason's braces name the SHAPES rather than the producer that sent them: every one
     // of them arrives through the adapter, so the producer would answer a question nobody asked.
     const braces =
-      reason === NOT_OWED.noWakeKind ? shapeBlock(account.noWakeKind) : producerBlock(account.notOwedByProducer[reason]);
+      reason === NOT_OWED.noWakeKind
+        ? shapeBlock(account.noWakeKind)
+        : producerBlock(account.notOwedByProducer[reason]);
     return `${reason}: ${String(account.notOwed[reason])}${braces}`;
   }).join(", ");
   // The loss reading's population is the reasons the delivery layer REPORTED, so a reason the projection adds appears here
@@ -1983,6 +1994,82 @@ export const CARRIED_BACKLOG_BOUND_MS = MEASURED_TURN_CADENCE_MS;
 const MAX_CARRIED_BACKLOG_FAMILIES = 4;
 
 /**
+ * How long nothing at all may happen before the Host offers her the next piece of the day.
+ *
+ * <p>
+ * DERIVED FROM THE MEASURED TURN, NOT CHOSEN FOR A FEELING. `round45` delivered one turn every 42,324 ms, and a free
+ * stretch has to be longer than several ordinary turns or it is not a free stretch at all - it is the gap between two
+ * events that are still arriving. Four turns (~169 s) is past any pause the pump already accounts for (`program_still_running`
+ * suppression, the 42.3 s backlog look, a 127 s narration run) and still short enough that an afternoon on the farm
+ * contains several.
+ * </p>
+ *
+ * <p>
+ * WHAT IT IS NOT: a speaking schedule. The fact this bound leads to opens a turn she is allowed to end without a word
+ * (`silent_terminator:due`), and the reading below refuses to fire while anything at all is pending, so a companion who
+ * chooses to keep working suppresses the next one for as long as the work lasts. What it bounds is how often the Host may
+ * ASK her what she would like to do - and the answer can be "nothing".
+ * </p>
+ */
+export const IDLE_INTENTION_GAP_MS = MEASURED_TURN_CADENCE_MS * 4;
+
+/**
+ * The game-clock window a free stretch is offered in: `600` is when a Stardew day starts and `2_200` is the night curve.
+ *
+ * <p>
+ * THE UPPER BOUND IS NOT A BEDTIME RULE, it is the same horizon the body's own night phase uses: past 22:00 the day is
+ * ending, the tired pulses and the 2:00 pass-out are the world's business, and a companion sent off to "do something of her
+ * own" at 23:50 is being invited to lose the day. Below 06:00 there is no day yet to spend.
+ * </p>
+ */
+export const IDLE_INTENTION_WINDOW = Object.freeze({ earliest: 600, latest: 2_200 });
+
+/**
+ * Why a free stretch is NOT on offer right now, in the one spelling the reading and its gate share.
+ *
+ * <p>
+ * A DEFERRAL IS NOT A REFUSAL. Every member names a state that will end by itself (a turn settles, a plan answers, the
+ * clock moves), so the Host's answer is "not yet" and the next flush asks again - nothing is dropped and nothing is
+ * counted as a loss. The names exist because "no idle turn opened" and "the idle turn could not be opened" are different
+ * findings, and a reader of a run can only tell them apart if the reading says which one it was.
+ * </p>
+ */
+export const IDLE_INTENTION_DEFERRALS = Object.freeze({
+  /** No snapshot has been admitted: the Host does not know the clock, the place or whether the body is free. */
+  noReading: "no_reading",
+  /** The actor is in a menu, a cutscene, a pass-out or a transient animation: her body is not hers right now. */
+  actorBusy: "actor_busy",
+  /** The game's own clock is outside `IDLE_INTENTION_WINDOW`. */
+  nightWindow: "night_window",
+  /** The player has spoken and the turn it opens has not run yet. */
+  playerWaiting: "player_waiting",
+  /** One of her own executions is still in the world. */
+  bodyBusy: "body_busy",
+  /** Her plan still has nodes the journal has not seen settle. */
+  planRunning: "plan_running",
+  /** Facts, a snapshot or an answer are queued: the next turn already has a reason. */
+  factsPending: "facts_pending",
+  /** This game hour already had one. */
+  alreadyAsked: "already_asked",
+});
+
+export type IdleIntentionDeferral = (typeof IDLE_INTENTION_DEFERRALS)[keyof typeof IDLE_INTENTION_DEFERRALS];
+
+/**
+ * What the pump can say about her own free time, right now - the measurement, split from the mint as every other reading is.
+ *
+ * `dueInMs` is the wait, not the verdict: `undefined` means no free stretch is on offer (and `deferred` says why), `0` means
+ * the gap has passed and the Host's timer may mint, and anything above it is how much longer the quiet has to last.
+ */
+export type IdleIntentionReading = Readonly<{
+  quietMs: number;
+  gapMs: number;
+  dueInMs: number | undefined;
+  deferred: IdleIntentionDeferral | undefined;
+  asked: number;
+}>;
+
+/**
  * Consecutive narration turns that make `narration_without_work` due.
  *
  * <p>
@@ -2151,6 +2238,7 @@ export class CompanionEventPump {
     this.#readInFlight = readInFlight;
     this.#now = now;
     this.#lastWorkTurnAtMs = now();
+    this.#lastActivityAtMs = now();
   }
 
   /**
@@ -2501,6 +2589,20 @@ export class CompanionEventPump {
    * was ever carried", which the carry segment alone cannot say.
    */
   #carriedBacklogNamed = 0;
+  /**
+   * The last moment anything happened, for the free-time reading: a fact admitted, or a batch taken.
+   *
+   * <p>
+   * THE QUIET STRETCH IS MEASURED FROM WORK, NOT FROM A TIMER. It moves for every fact and every opened turn, so the only
+   * way it stops moving is that the world really has stopped talking - which is the state the intention is about. A clock
+   * armed at attach and never reset would fire during a plan, and the reading's own deferrals would have to carry the whole
+   * argument; measuring the silence is what makes them enough.
+   * </p>
+   */
+  #lastActivityAtMs: number;
+  /** Free-time facts this pump minted, and the game-clock minute before which it will not mint another. */
+  #idleIntentionAsked = 0;
+  #idleIntentionNotBeforeMinute = 0;
   /** The carried facts nobody took, by the shape that could not present (`factShapeName`). */
   readonly #carryLostByShape: Record<string, number> = {};
   /** Bubbles a delivered turn committed to the player, and the text no projection ever saw, by reason. */
@@ -2642,6 +2744,10 @@ export class CompanionEventPump {
     // trace the Mod is producing rather than how many of them there were.
     const trace = factTraceKind(frozen);
     if (trace !== undefined) this.#tracesByKind[trace] = (this.#tracesByKind[trace] ?? 0) + 1;
+    // THE SILENCE IS MEASURED WHERE FACTS ARRIVE, and only news ends it: a body trace is one step stated twice and a
+    // re-stated reading is the Host repeating what she was already told (`#restateWorldSnapshot`), so neither is the world
+    // talking. Anything else that reaches this door is, and it is what `idleIntention.quietMs` counts from.
+    if (trace === undefined && producedBy !== FACT_PRODUCER.snapshotRestate) this.#lastActivityAtMs = this.#now();
     if (fact.kind === "snapshot") {
       const previous = this.#lastSnapshot;
       // AN OLDER READING DESCRIBES AN OLDER WORLD, and the revision it carries cannot say which is older: the Mod mints a
@@ -2910,6 +3016,9 @@ export class CompanionEventPump {
     this.#carriedFacts = 0;
     this.#carryFacts = 0;
     this.#carriedBacklogNamed = 0;
+    this.#idleIntentionAsked = 0;
+    this.#idleIntentionNotBeforeMinute = 0;
+    this.#lastActivityAtMs = this.#now();
     for (const shape of Object.keys(this.#carryLostByShape)) delete this.#carryLostByShape[shape];
     for (const declaration of HELD_WORLD_DECLARATIONS) this.#heldWorldOpened[declaration] = 0;
     this.#deliveryBubbles = 0;
@@ -4010,6 +4119,137 @@ export class CompanionEventPump {
   }
 
   /**
+   * What this pump can say about a stretch of the day with nothing pending, and when it would be worth offering.
+   *
+   * <p>
+   * READING, NOT DELIVERY, exactly as `carriedBacklog` and `narrationWithoutWork` are split from their `take*` methods: the
+   * pump cannot call `flush` (the sink and the delivery guard belong to the Host), so the Host has to be able to ASK whether
+   * her own time is on offer and for how much longer to wait. `dueInMs` is the WAIT: `undefined` means nothing is on offer
+   * and `deferred` says which state is in the way, `0` means the stretch has passed and the Host's timer may mint.
+   * </p>
+   *
+   * <p>
+   * WHY THE DEFERRALS ARE A TABLE AND NOT A BOOLEAN. "No idle turn opened" and "the idle turn could not be opened" are
+   * different findings: the first is a companion who chose to keep working, the second is a schedule that has been blocked
+   * by a body that never came free. Both are visible in a run only if the reading names them, and a named deferral is also
+   * what lets the gate drive each blocking state in turn without a second list of conditions.
+   * </p>
+   */
+  public get idleIntention(): IdleIntentionReading {
+    const quietMs = Math.max(0, this.#now() - this.#lastActivityAtMs);
+    const deferred = this.#idleIntentionDeferral();
+    return Object.freeze({
+      quietMs,
+      gapMs: IDLE_INTENTION_GAP_MS,
+      dueInMs: deferred === undefined ? Math.max(0, IDLE_INTENTION_GAP_MS - quietMs) : undefined,
+      deferred,
+      asked: this.#idleIntentionAsked,
+    });
+  }
+
+  /**
+   * Which state keeps her own time off the table, in the order a reader would ask the questions.
+   *
+   * EVERY MEMBER IS A STATE THAT ENDS BY ITSELF: a turn settles, a plan answers, the clock walks past 06:00, the body leaves
+   * the menu it is in. So the answer is "not yet" and the next flush asks again - a deferral never consumes the stretch, and
+   * nothing here can turn into a dropped fact.
+   */
+  #idleIntentionDeferral(): IdleIntentionDeferral | undefined {
+    const reading = this.#lastSnapshot;
+    if (reading === undefined) return IDLE_INTENTION_DEFERRALS.noReading;
+    const payload = reading.payload;
+    const disposition = typeof payload.actorDispositionKind === "string" ? payload.actorDispositionKind : undefined;
+    // A MENU, A CUTSCENE OR A PASS-OUT IS NOT FREE TIME. `undefined` is not this pump's business to refuse (older readings
+    // stated no disposition at all), so only a STATED non-idle disposition defers - which is every live reading of this Mod.
+    if (disposition !== undefined && disposition !== "idle") return IDLE_INTENTION_DEFERRALS.actorBusy;
+    const timeOfDay = typeof payload.timeOfDay === "number" ? payload.timeOfDay : 0;
+    if (timeOfDay < IDLE_INTENTION_WINDOW.earliest || timeOfDay >= IDLE_INTENTION_WINDOW.latest)
+      return IDLE_INTENTION_DEFERRALS.nightWindow;
+    if (this.#inputs.length > 0) return IDLE_INTENTION_DEFERRALS.playerWaiting;
+    if (this.hasExecutionInFlight) return IDLE_INTENTION_DEFERRALS.bodyBusy;
+    if (this.#workLeftToPlan() > 0) return IDLE_INTENTION_DEFERRALS.planRunning;
+    // ANYTHING QUEUED IS ALREADY THE REASON FOR THE NEXT TURN: a fact, an answer or a held fact means the turn she is about
+    // to have has something to read, and her own time is what is left when nothing does. THE READING SLOT DOES NOT COUNT:
+    // a snapshot is standing state (`#lastSnapshot` is never consumed), and "the only thing the pump holds is a reading" IS
+    // the free stretch - counting it would make the wake unreachable on the one state it exists for.
+    if (this.#queuedEvents() > 0 || this.#carryHeld.size > 0) return IDLE_INTENTION_DEFERRALS.factsPending;
+    if (timeOfDay < this.#idleIntentionNotBeforeMinute) return IDLE_INTENTION_DEFERRALS.alreadyAsked;
+    return undefined;
+  }
+
+  /**
+   * The free-time fact itself, or `undefined` when her own time is not on offer - minted where the stretch is measured.
+   *
+   * <p>
+   * WHAT IT SAYS, AND WHAT IT MAY NOT SAY. The clock, the quiet stretch and the game hour it belongs to, and nothing else: no
+   * suggestion of what to do, no list of what is available, and no request for an answer. The model-facing line
+   * (`fact-brief.ts`) states the same absence - nobody is waiting, the next move is hers - because that absence IS the fact.
+   * A turn it opens may deliver no text at all, which is the whole point: an intention is not an obligation to speak.
+   * </p>
+   *
+   * <p>
+   * IT IS FILED AS A `world_fact` so it opens its own turn through `isDueFact` (`PUMP_MINTED_WAKE_KINDS`), and it claims no
+   * world change: it describes the absence of events, so `describeWorldChange` must answer `undefined` for it or a real
+   * `world_state_stale` reading would be suppressed by a statement about her own schedule.
+   * </p>
+   */
+  public takeIdleIntentionFact(): WorldFact | undefined {
+    // ONE PREDICATE, READ ONCE: `dueInMs` is the wait the reading already computed (deferral-free AND past the gap), so a mint
+    // that re-did the arithmetic could disagree with the timer that was armed from it. `0` is due; `undefined` is deferred.
+    const reading = this.idleIntention;
+    if (reading.dueInMs !== 0) return undefined;
+    const timeOfDay = this.#gameClockOfLastReading();
+    const quietMs = Math.max(0, this.#now() - this.#lastActivityAtMs);
+    this.#idleIntentionAsked += 1;
+    // THE NEXT ONE WAITS FOR THE NEXT GAME HOUR, and the stretch it measures restarts here: a companion who reads this fact
+    // and chooses to do nothing has not thereby asked to be asked again in four seconds.
+    this.#idleIntentionNotBeforeMinute = Math.floor(timeOfDay / 100) * 100 + 100;
+    this.#lastActivityAtMs = this.#now();
+    const eventId = `${IDLE_INTENTION_SEMANTIC_KIND}_${String(this.#idleIntentionAsked)}`;
+    return Object.freeze({
+      source: HOST_MINTED_FACT_SOURCE,
+      kind: "world_fact" as const,
+      eventId,
+      sourceEventId: eventId,
+      correlationId: eventId,
+      revision: this.#lastSnapshot?.revision ?? 0,
+      occurredAtMs: this.#now(),
+      semanticKind: IDLE_INTENTION_SEMANTIC_KIND,
+      payload: Object.freeze({
+        kind: IDLE_INTENTION_SEMANTIC_KIND,
+        timeOfDay,
+        quietMs,
+        gapMs: IDLE_INTENTION_GAP_MS,
+        asked: this.#idleIntentionAsked,
+      }),
+    });
+  }
+
+  /** The game clock the last reading carried, or `0` before the first one (`timeOfDay` is the Mod's own field). */
+  #gameClockOfLastReading(): number {
+    const payload = this.#lastSnapshot?.payload;
+    return payload !== undefined && typeof payload.timeOfDay === "number" ? payload.timeOfDay : 0;
+  }
+
+  /**
+   * How many EVENTS are queued for the next turn - the reading slot, which is standing state, is not one.
+   *
+   * `pendingCount` answers "is there anything to put in a batch", which the reading is: a fresh `<world-state>` rides the
+   * next turn whether or not anything happened. This reading asks the narrower question the free stretch is about - has
+   * something HAPPENED that the next turn exists for - and a retry's own facts count as happened.
+   */
+  #queuedEvents(): number {
+    return (
+      this.#receipts.size +
+      this.#semanticEvents.size +
+      this.#lifecycle.size +
+      this.#worldFacts.size +
+      this.#inputs.length +
+      (this.#retry === undefined ? 0 : this.#retry.batch.inputs.length + this.#retry.batch.facts.length)
+    );
+  }
+
+  /**
    * The backlog fact itself, or `undefined` when none is due - minted where the wait is measured.
    *
    * <p>
@@ -4436,6 +4676,9 @@ export class CompanionEventPump {
     // batch composed by a path that then decides it owes no turn grows `examined` without growing `opened` - which is
     // exactly the reading `round64` printed as `flushes examined 134 · turns opened 8`.
     this.#examinedFlushes += 1;
+    // A TURN IS NOT SILENCE: the free-time reading counts from the last fact or turn, so opening one ends the stretch it
+    // measured. Without this the same quiet stretch could buy a second turn the moment the first settled.
+    this.#lastActivityAtMs = this.#now();
     const inputs = this.#inputs.splice(0);
     const snapshot = this.#snapshot;
     const broughtObservation = this.#snapshotBringsObservation();
@@ -5521,6 +5764,8 @@ export const HOST_MINTED_WAKE_KINDS: Readonly<Record<string, string>> = Object.f
     "the pump's own refresh probe rejects, and the port the composition attached publishes this fact through acceptHostMintedFact - the same route the stale fact takes, so a bridge that will not answer wakes a turn instead of waiting one out",
   [NARRATION_WITHOUT_WORK_SEMANTIC_KIND]:
     "the Host reads wakeReason when a flush settles, and when it answers narration_without_work it mints the fact with takeNarrationWithoutWorkFact and hands it to acceptHostMintedFact, which enqueues it and flushes a turn",
+  [IDLE_INTENTION_SEMANTIC_KIND]:
+    "HostService.#armIdleIntention arms ONE timer when a flush settles with nothing owed and the pump's own idleIntention reading says a quiet stretch has passed; the timer calls takeIdleIntentionFact and hands it to acceptHostMintedFact, which enqueues it and flushes the turn that belongs to her own time",
 });
 
 /**
@@ -5590,7 +5835,8 @@ export const PUMP_MINTED_WAKE_KINDS: Readonly<Record<string, string>> = Object.f
  * </p>
  */
 export const SALIENT_WAKE_KINDS: Readonly<Record<string, string>> = Object.freeze({
-  day_started: "the Mod publishes it when the world crosses into a new day (`Sensory/`), and a morning greeting is the one turn nobody else will take",
+  day_started:
+    "the Mod publishes it when the world crosses into a new day (`Sensory/`), and a morning greeting is the one turn nobody else will take",
   time_milestone:
     "the Mod publishes one of its `AllowedMilestones` a few times a day; a clock mark is the world's own statement that the hour moved",
   [COMPANION_ARRIVAL_SEMANTIC_KIND]:

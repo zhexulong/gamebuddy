@@ -262,7 +262,7 @@ test("a_held_fact_has_no_reader:host - a turn in flight when the bound passes is
  * seam, because this is the layer that owns the timer.
  * </p>
  */
-test("a_held_fact_has_no_reader:host - nothing held, nothing armed, however long the silence lasts", async (t) => {
+test("a_held_fact_has_no_reader:host - nothing held does not arm the backlog bound, however long the silence lasts", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
   const { adapter, scripted, loop, service } = host();
 
@@ -283,12 +283,31 @@ test("a_held_fact_has_no_reader:host - nothing held, nothing armed, however long
   t.mock.timers.tick(CARRIED_BACKLOG_BOUND_MS * 10);
   await settle();
 
+  // THE SILENCE IS ANSWERED BY HER OWN TIME AND BY NOTHING ELSE. Before the free-time wake existed this case asserted zero
+  // prompts, because nothing in the product could open a turn on a reading alone - and that zero was the defect the design
+  // measured. What must still hold is the LEDGER: the bound never fires, no fact is named, and the one turn there is says her
+  // time is her own rather than reporting a backlog.
+  assert.equal(loop.pump.turnAccount.carry.named, 0, "and the account says the bound never fired");
+  assert.equal(
+    loop.pump.turnAccount.carry.held,
+    0,
+    `the ledger is empty, so the bound has nothing to name (${turnAccountLine(loop.pump.turnAccount)})`,
+  );
   assert.equal(
     scripted.prompts.length,
-    0,
-    `an empty ledger must not speak (${String(scripted.prompts.length)} prompt(s))`,
+    1,
+    `the quiet stretch is offered exactly once (${String(scripted.prompts.length)})`,
   );
-  assert.equal(loop.pump.turnAccount.carry.named, 0, "and the account says the bound never fired");
+  assert.match(
+    scripted.prompts[0] ?? "",
+    /没人等你回话/u,
+    `and it is her own time, not a backlog report: ${scripted.prompts[0] ?? ""}`,
+  );
+  assert.doesNotMatch(
+    scripted.prompts[0] ?? "",
+    /份结果没读到/u,
+    "a backlog line would mean the bound fired on an empty ledger",
+  );
   service.close();
 });
 

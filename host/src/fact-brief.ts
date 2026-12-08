@@ -1204,6 +1204,7 @@ const WORLD_FACT_KIND_ZH: Readonly<Record<string, string>> = Object.freeze({
   night_ended_pass_out: "夜里没撑住，昏过去了",
   world_state_stale: "世界观察旧了",
   world_state_refresh_refused: "世界观察刷新被拒绝",
+  idle_intention: "眼下没人等你回话；想挑件自己的小事做就去做，想歇着就歇着，也不必报备",
 });
 
 const PROGRAM_SETTLED = "program_settled";
@@ -1511,33 +1512,32 @@ function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
   const kind = fact.semanticKind ?? "";
   switch (kind) {
     // THE FROG SHE CUT THE GRASS FOR. `7dbd15c43` publishes one `noticed_critter` per game day per species per map; until
-  // this branch existed the payload reached the bridge and no sentence was ever made of it.
-  case "noticed_critter": {
-    const species = typeof fact.payload.species === "string" ? fact.payload.species : "小生物";
-    const map = typeof fact.payload.location === "string" ? fact.payload.location : "";
-    const x = fact.payload.x;
-    const y = fact.payload.y;
-    const where = typeof x === "number" && typeof y === "number" ? `（${map} ${String(x)},${String(y)}）` : "";
-    const by = fact.payload.disturbed_by === "cut_weeds" ? "割草时" : "";
-    return sentence(`- ${at}${by}一只${species}跳出来${where}`);
-  }
-  // THE FIELD'S OWN ACCOUNT OF WHAT IT LOST OVERNIGHT. `3018bea5a` publishes it once per game day; the day report never read
-  // it, so "60 sown" and 37 standing crops were two numbers nobody compared.
-  case "crop_field_ledger": {
-    // THE PAYLOAD'S OWN NAMES: `CropFieldLedger.PayloadJson` publishes `lost` as the derived total (vanished + withered),
-    // and the two halves of it, so the sentence never adds numbers that the producer already added.
-    const lost = fact.payload.lost;
-    const crow = fact.payload.lostToCrow;
-    const unattributed = fact.payload.lostUnattributed;
-    if (fact.payload.unmeasured !== undefined)
-      return sentence(`- ${at}昨天没有地里的清点，所以少了多少株说不了`);
-    return sentence(
-      `- ${at}昨天地里少了 ${String(typeof lost === "number" ? lost : "?")} 株（乌鸦 ${String(
-        typeof crow === "number" ? crow : "?",
-      )} · 不明 ${String(typeof unattributed === "number" ? unattributed : "?")}）`,
-    );
-  }
-  case "day_started": {
+    // this branch existed the payload reached the bridge and no sentence was ever made of it.
+    case "noticed_critter": {
+      const species = typeof fact.payload.species === "string" ? fact.payload.species : "小生物";
+      const map = typeof fact.payload.location === "string" ? fact.payload.location : "";
+      const x = fact.payload.x;
+      const y = fact.payload.y;
+      const where = typeof x === "number" && typeof y === "number" ? `（${map} ${String(x)},${String(y)}）` : "";
+      const by = fact.payload.disturbed_by === "cut_weeds" ? "割草时" : "";
+      return sentence(`- ${at}${by}一只${species}跳出来${where}`);
+    }
+    // THE FIELD'S OWN ACCOUNT OF WHAT IT LOST OVERNIGHT. `3018bea5a` publishes it once per game day; the day report never read
+    // it, so "60 sown" and 37 standing crops were two numbers nobody compared.
+    case "crop_field_ledger": {
+      // THE PAYLOAD'S OWN NAMES: `CropFieldLedger.PayloadJson` publishes `lost` as the derived total (vanished + withered),
+      // and the two halves of it, so the sentence never adds numbers that the producer already added.
+      const lost = fact.payload.lost;
+      const crow = fact.payload.lostToCrow;
+      const unattributed = fact.payload.lostUnattributed;
+      if (fact.payload.unmeasured !== undefined) return sentence(`- ${at}昨天没有地里的清点，所以少了多少株说不了`);
+      return sentence(
+        `- ${at}昨天地里少了 ${String(typeof lost === "number" ? lost : "?")} 株（乌鸦 ${String(
+          typeof crow === "number" ? crow : "?",
+        )} · 不明 ${String(typeof unattributed === "number" ? unattributed : "?")}）`,
+      );
+    }
+    case "day_started": {
       const day = fact.payload.day;
       return sentence(`- ${at}新的一天${typeof day === "number" ? `：第 ${day} 天` : ""}`);
     }

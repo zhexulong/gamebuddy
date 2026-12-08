@@ -53,6 +53,19 @@ export type DeliveryDisposition = "steer" | "follow_up" | "hold";
  */
 export const CARRIED_BACKLOG_SEMANTIC_KIND = "carried_backlog";
 
+/**
+ * The semantic kind of the pump's own free-time fact: nothing is pending, so a stretch of the day is hers.
+ *
+ * <p>
+ * IT STATES THE ABSENCE AND NOT AN INSTRUCTION. What it says is the one thing no other fact can: the world has stopped
+ * talking, her body is free, nobody has asked her anything - so the next thing that happens may be her own choice. Whether
+ * that becomes a walk, a chair, a fish or nothing at all is hers to decide, and a turn opened on this fact may deliver no
+ * text at all (`silent_terminator:due`). The line the model reads is composed in `fact-brief.ts`; the payload carries only
+ * the readings (clock, quiet stretch, gap) so a run can count when it fired.
+ * </p>
+ */
+export const IDLE_INTENTION_SEMANTIC_KIND = "idle_intention";
+
 export const HISTORIAN_CHUNK_FALLBACK_TOKENS = 22_879;
 
 /**

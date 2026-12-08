@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { assertNever } from "./assert-never.js";
+import { capsuleStateOfActivity } from "./companion-activity.js";
 import { companionArrivalFact } from "./companion-arrival-fact.js";
 import type { CompanionInterruption, StopAdmission } from "./companion-interruption.js";
 import type { CompanionLiveSourceEvidenceSink } from "./companion-live-source-attestation.js";
@@ -206,10 +207,11 @@ export type HostWakeReason = (typeof HOST_WAKE_REASONS)[number];
  * So the lifetime is the SENDER's claim about its own state, and the two kinds of claim are not the same size. An
  * IN-PROGRESS state is replaced by the turn that is still running, and must outlive the longest silence a real turn
  * produces (40-120 s to a turn's first action, measured on this machine). A SErTLED state is a conclusion that stays true
- * until a later frame contradicts it, and the Mod treats it as one instead of expiring it.
+ * until a later frame contradicts it, and the Mod treats it as one instead of expiring it. Both numbers are the Mod's own
+ * (`CompanionStatusProtocol.MaximumTtlMs` and `DefaultStateLifetimeMs`).
  * </p>
  */
-const COMPANION_STATUS_TTL_MS = Object.freeze({ inProgress: 120_000, settled: 20_000 });
+const COMPANION_STATUS_TTL_MS = Object.freeze({ inProgress: 120_000, settled: 20_000 }); // policy-anchor: integrations/stardew/CompanionStatus.cs
 
 /**
  * How often an in-progress state is re-asserted while its turn is still running.
@@ -521,6 +523,15 @@ export class CompanionHostService {
    */
   #backlogTimer: ReturnType<typeof setTimeout> | undefined;
   /**
+   * The timer that offers her a stretch of her own time, and nothing else (`#armIdleIntention`).
+   *
+   * One timer per quiet stretch: armed when the pump's own reading says how much longer the silence has to last, cleared by
+   * `#endIdle` and `close`, and re-armed only after it has fired.
+   */
+  #idleIntentionTimer: ReturnType<typeof setTimeout> | undefined;
+  /** How long the armed timer was set for, published so a reader can tell "armed for 3 minutes" from "armed for 3 ms". */
+  #idleIntentionArmedForMs: number | undefined;
+  /**
    * The one look the last delivered empty turn is owed, and the wait it was taken for (`#takeNamedWaitLook`).
    *
    * Armed only when the wait asks to be looked at LATER, cleared by `#endIdle` (every real flush, and `close`) like the
@@ -821,9 +832,11 @@ export class CompanionHostService {
       case "provider_wait":
         return { state: "waiting_model", reasonKey: "" };
       case "turn_started":
-        return { state: "thinking", reasonKey: "" };
+        // THE CAPSULE'S WORDS FOR IT: `companion-activity.ts` owns the activity states and this is the one place that says
+        // what one looks like on the status dot, so the two vocabularies cannot be re-spelled by hand here.
+        return { state: capsuleStateOfActivity("thinking"), reasonKey: "" };
       case "acting":
-        return { state: "acting", reasonKey: "" };
+        return { state: capsuleStateOfActivity("working"), reasonKey: "" };
       case "turn_ending":
         return this.#resolveEndingTarget(transition.ending);
       default:
@@ -836,7 +849,7 @@ export class CompanionHostService {
   ): Readonly<{ state: CompanionStatusState; reasonKey: CompanionStatusReason | "" }> {
     switch (ending.kind) {
       case "settled":
-        return { state: "idle", reasonKey: "" };
+        return { state: capsuleStateOfActivity("idle"), reasonKey: "" };
       case "retry_waiting":
         return { state: "waiting_model", reasonKey: "" };
       case "provider_error":
@@ -1691,6 +1704,10 @@ export class CompanionHostService {
           // THE ONE TURN NOBODY ELSE WILL ASK FOR: facts are held and the world has stopped talking. The pump owns the bound
           // (`CARRIED_BACKLOG_BOUND_MS`); a turn is created by `flush`, and `flush` is this layer's to call.
           this.#armBacklogWake();
+          // AND THE ONE MOMENT THAT IS NOBODY ELSE'S: a stretch with nothing pending is the only place her own choice can
+          // start, because every other turn exists for a fact. Armed after the backlog arm, so a run that owes a turn for a
+          // held fact gets that turn first and the reading defers itself once it exists.
+          this.#armIdleIntention();
         }
       }
     }
@@ -2124,6 +2141,9 @@ export class CompanionHostService {
     // Any real flush reaches this line, so a backlog timer set for a silence cannot outlive the silence: whatever just
     // happened is the thing that will read the facts, or the pump will report a fresh bound on the next idle.
     this.#disarmBacklogWake();
+    // The free-time offer is armed BY an idle and belongs to it, so the flush that ends the idle spends it: a timer that
+    // outlived its own silence would mint an intention for a stretch that is no longer quiet.
+    this.#disarmIdleIntention();
     // The named wait's look is spent by the flush that reaches here: either it WAS the look, or another turn has taken the
     // place of the one the wait belonged to.
     this.#disarmNamedWaitLook();
@@ -2177,6 +2197,86 @@ export class CompanionHostService {
     if (this.#backlogTimer === undefined) return;
     clearTimeout(this.#backlogTimer);
     this.#backlogTimer = undefined;
+  }
+
+  /**
+   * The ONE turn in a quiet stretch that belongs to her own time instead of to an event.
+   *
+   * <p>
+   * WHAT THIS ANSWERS. Measured in the plan's own terms: nothing wakes the model unless an event arrives, so a companion who
+   * is not being spoken to and is not running a `BodyProgram` stays `idle` for as long as the player is busy - there is no
+   * moment in which she could decide to go and fish, sit down, or tidy something. This timer creates that moment, and only
+   * that: the FACT it mints (`takeIdleIntentionFact`) states the absence of work, opens a `due` turn, and may be answered
+   * with no text at all.
+   * </p>
+   *
+   * <p>
+   * IT IS NOT A SPEAKING SCHEDULE, AND THE FALSIFIERS ARE THE READINGS. It is armed from `pump.idleIntention` - which
+   * defers while a plan runs, while an execution is in flight, while anything at all is queued, outside 06:00-22:00, and
+   * for the rest of the game hour once asked - it is disarmed by every real flush (`#endIdle`), and it mints through
+   * `acceptHostMintedFact`, the same single route a stale reading uses. `round45`'s defect was five consecutive narrated
+   * turns while her body stood still; this cannot become that, because the turn it opens is one the loop already allows to
+   * end silently and because the next arm waits for the next game hour.
+   * </p>
+   *
+   * <p>
+   * ONE-SHOT, ARMED ONCE PER IDLE, EXACTLY LIKE `#armBacklogWake`. Firing is one flush, and that flush ends the idle; if the
+   * stretch is still quiet afterwards the pump reports the next wait itself rather than a timer re-arming itself on a tick.
+   * </p>
+   */
+  #armIdleIntention(): void {
+    if (this.#closed || this.#idleIntentionTimer !== undefined) return;
+    const reading = this.loop.pump.idleIntention;
+    const dueInMs = reading.dueInMs;
+    if (dueInMs === undefined) return;
+    // A WAIT THAT HAS ALREADY PASSED IS NOT A TIMER: a `setTimeout(0)` would only add a hop through the event loop (and, in a
+    // run where the clock has already moved, a second look that reports the same thing). Mint here.
+    if (dueInMs === 0) {
+      this.#mintIdleIntention();
+      return;
+    }
+    this.#idleIntentionTimer = setTimeout(() => {
+      this.#idleIntentionTimer = undefined;
+      this.#idleIntentionArmedForMs = undefined;
+      this.#mintIdleIntention();
+    }, dueInMs);
+    this.#idleIntentionArmedForMs = dueInMs;
+  }
+
+  /** The one mint, so the timer path and the already-due path cannot disagree about what firing means. */
+  #mintIdleIntention(): void {
+    const fact = this.loop.pump.takeIdleIntentionFact();
+    if (fact === undefined) return;
+    this.acceptHostMintedFact(fact, FACT_PRODUCER.idleIntention);
+  }
+
+  /** The free-time offer is spent by the flush that ended the idle, or by `close`. */
+  #disarmIdleIntention(): void {
+    if (this.#idleIntentionTimer === undefined) return;
+    clearTimeout(this.#idleIntentionTimer);
+    this.#idleIntentionTimer = undefined;
+    this.#idleIntentionArmedForMs = undefined;
+  }
+
+  /**
+   * The free-time offer as THIS layer last saw it: whether a timer is armed, and the wait it was armed for.
+   *
+   * <p>
+   * A reading, not a decision - the same split `namedWaitLook` and `carriedBacklog` use. It exists because a timer a test
+   * cannot see is a timer nobody can prove armed (`host-service.idle-intention.test.ts`), and because "the free stretch was
+   * never offered" and "the offer is still 90 seconds away" are different findings for a run reader.
+   * </p>
+   */
+  public get idleIntentionWait(): Readonly<{
+    armed: boolean;
+    armedForMs: number | undefined;
+    dueInMs: number | undefined;
+  }> {
+    return Object.freeze({
+      armed: this.#idleIntentionTimer !== undefined,
+      armedForMs: this.#idleIntentionArmedForMs,
+      dueInMs: this.loop.pump.idleIntention.dueInMs,
+    });
   }
 
   /**
