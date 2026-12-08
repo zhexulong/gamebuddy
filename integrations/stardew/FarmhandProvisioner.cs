@@ -25,6 +25,9 @@ internal sealed class FarmhandProvisioner
     private readonly DateTimeOffset deadline;
     private VersionGuard versionGuard;
     private bool waitingForManifest;
+
+    // Set the first time a wait reason is reported, so a tick that runs sixty times a second says it once.
+    private string? manifestWaitReported;
     private LidgrenClient? client;
     private bool activationRequested;
     private bool finished;
@@ -277,18 +280,18 @@ internal sealed class FarmhandProvisioner
         try
         {
             if (!File.Exists(this.config.ManifestPath))
-                return false;
+                return this.StillWaiting("absent", $"path={this.config.ManifestPath}");
             loadedManifest = JsonSerializer.Deserialize<FarmhandJoinManifest>(File.ReadAllText(this.config.ManifestPath), FarmhandProvisioningProtocol.JsonOptions);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             // Host writes the manifest on the game thread. A partially observed
             // file is retried within the provisioning deadline and never used.
-            return false;
+            return this.StillWaiting("unreadable", $"raised={exception.GetType().Name};path={this.config.ManifestPath}");
         }
 
         if (loadedManifest is null)
-            return false;
+            return this.StillWaiting("unparsed", $"path={this.config.ManifestPath}");
 
         VersionGuard guard;
         try
@@ -331,6 +334,21 @@ internal sealed class FarmhandProvisioner
         this.client = initializedClient;
         initializedClient.connect();
         return true;
+    }
+
+    /// <summary>
+    /// Still waiting, and it says why ONCE. A timeout that cannot name the reason it never loaded is the shape that cost eight
+    /// rounds today: every wait returned the same false and only the budget could speak.
+    /// </summary>
+    private bool StillWaiting(string reason, string detail)
+    {
+        if (this.manifestWaitReported != reason)
+        {
+            this.manifestWaitReported = reason;
+            this.monitor.Log($"GameBuddy FarmhandProvisioner is still waiting for a join manifest: {reason}; {detail}.", LogLevel.Info);
+        }
+
+        return false;
     }
 
     private bool Fail(string reasonCode)
