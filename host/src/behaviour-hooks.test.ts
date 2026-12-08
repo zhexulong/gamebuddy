@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  BEHAVIOUR_HOOK_LIMITS,
+  BEHAVIOUR_HOOK_POINTS,
+  cancelSafeHookActionIds,
+  readCancelSafeHookActionIds,
+  validateBehaviourHooks,
+} from "./behaviour-hooks.js";
+
+const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const ARTIFACT = resolve(
+  hostRoot,
+  "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+);
+const CANCEL_SAFE = readCancelSafeHookActionIds(ARTIFACT);
+
+function hook(overrides: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+  return { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5_000, ...overrides };
+}
+
+test("the cancel-safe population is derived from the surface, and it is the body-language six", () => {
+  // A PROPERTY, not a list: every action the Mod publishes as an execution whose effects are body-only AND whose target
+  // kinds name the character. Asserting the six by name here and the rule above is what lets a seventh posture join the
+  // hook vocabulary by being registered rather than by being added to a list in this test.
+  const artifact = JSON.parse(readFileSync(ARTIFACT, "utf8")) as {
+    actions: readonly {
+      actionId: string;
+      kind: string;
+      effects?: { none?: string };
+      targetKinds?: readonly string[];
+    }[];
+  };
+  const expected = artifact.actions
+    .filter(
+      (action) =>
+        action.kind === "execution" &&
+        action.effects?.none === "actor_body_only" &&
+        (action.targetKinds ?? []).some((kind) => kind.startsWith("character_")),
+    )
+    .map((action) => action.actionId)
+    .sort();
+  assert.deepEqual([...CANCEL_SAFE].sort(), expected);
+  assert.deepEqual(
+    [...CANCEL_SAFE].sort(),
+    ["accompany_player", "express_emote", "face_direction", "hold_up_item", "sit_seat", "stand_up"],
+    "the six body-language actions, and nothing about gear",
+  );
+  for (const gear of ["equip_tool", "mount_transport", "equip_wearable", "unequip_wearable"])
+    assert.equal(CANCEL_SAFE.has(gear), false, `${gear} is a body write about equipment, not about her`);
+});
+
+test("a destructive action is refused at load by name", () => {
+  // THE RED PROOF the plan names: an author who writes "when you see a bomb, place one" must be refused when the card
+  // loads, not discovered by the explosion.
+  const verdict = validateBehaviourHooks([hook({ actionId: "use_bomb" })], { cancelSafeActionIds: CANCEL_SAFE });
+  assert.equal(verdict.ok, false);
+  assert.deepEqual(verdict.ok === false ? verdict.findings : [], [
+    "behaviour_hook_action_not_cancel_safe:0:use_bomb",
+  ]);
+});
+
+test("every destructive family the plan names is refused, and the six are accepted", () => {
+  for (const actionId of ["advance_day", "use_bomb", "shipping_bin", "warp", "talk_to_npc", "chop_tree"]) {
+    const verdict = validateBehaviourHooks([hook({ actionId })], { cancelSafeActionIds: CANCEL_SAFE });
+    assert.equal(verdict.ok, false, `${actionId} must not be hookable`);
+  }
+  for (const actionId of ["express_emote", "face_direction", "sit_seat", "stand_up", "hold_up_item", "accompany_player"]) {
+    const verdict = validateBehaviourHooks([hook({ actionId })], { cancelSafeActionIds: CANCEL_SAFE });
+    assert.equal(verdict.ok, true, `${actionId} is body language and must be hookable`);
+  }
+});
+
+test("a hook point outside the closed set is refused, and the set is the four the plan names", () => {
+  assert.deepEqual([...BEHAVIOUR_HOOK_POINTS], [
+    "on_player_nearby",
+    "on_idle_tick",
+    "on_weather_rain",
+    "on_near_facility",
+  ]);
+  const verdict = validateBehaviourHooks([hook({ point: "on_every_frame" })], { cancelSafeActionIds: CANCEL_SAFE });
+  assert.equal(verdict.ok, false);
+  assert.deepEqual(verdict.ok === false ? verdict.findings : [], ["behaviour_hook_point_unknown:0:on_every_frame"]);
+});
+
+test("a rule must name its edge, because a bare condition is a rule that fires on every scan", () => {
+  const verdict = validateBehaviourHooks([hook({ edge: undefined })], { cancelSafeActionIds: CANCEL_SAFE });
+  assert.equal(verdict.ok, false);
+  assert.deepEqual(verdict.ok === false ? verdict.findings : [], ["behaviour_hook_edge_invalid:0:undefined"]);
+});
+
+test("a debounce under the ping-pong floor is refused, and the bounds are the scan period's own", () => {
+  const tooFast = validateBehaviourHooks([hook({ debounceMs: 50 })], { cancelSafeActionIds: CANCEL_SAFE });
+  assert.deepEqual(tooFast.ok === false ? tooFast.findings : [], [
+    `behaviour_hook_debounce_out_of_bounds:0:50`,
+  ]);
+  const tooSlow = validateBehaviourHooks(
+    [hook({ debounceMs: BEHAVIOUR_HOOK_LIMITS.maxDebounceMs + 1 })],
+    { cancelSafeActionIds: CANCEL_SAFE },
+  );
+  assert.equal(tooSlow.ok, false);
+  const fractional = validateBehaviourHooks([hook({ debounceMs: 5_000.5 })], { cancelSafeActionIds: CANCEL_SAFE });
+  assert.deepEqual(fractional.ok === false ? fractional.findings : [], ["behaviour_hook_debounce_out_of_bounds:0:5000.5"]);
+});
+
+test("two rules for one point and action are refused, which is the oscillation the arbitration prevents", () => {
+  const verdict = validateBehaviourHooks([hook(), hook({ debounceMs: 30_000 })], { cancelSafeActionIds: CANCEL_SAFE });
+  assert.equal(verdict.ok, false);
+  assert.deepEqual(verdict.ok === false ? verdict.findings : [], [
+    "behaviour_hook_duplicate_rule:1:on_idle_tick:sit_seat",
+  ]);
+});
+
+test("a card that says nothing about hooks runs exactly as it did, and an oversized table is refused", () => {
+  assert.deepEqual(validateBehaviourHooks(undefined, { cancelSafeActionIds: CANCEL_SAFE }), { ok: true, hooks: [] });
+  assert.deepEqual(validateBehaviourHooks(null, { cancelSafeActionIds: CANCEL_SAFE }), { ok: true, hooks: [] });
+  const rows = Array.from({ length: BEHAVIOUR_HOOK_LIMITS.maxHooks + 1 }, () => hook());
+  const verdict = validateBehaviourHooks(rows, { cancelSafeActionIds: CANCEL_SAFE });
+  assert.deepEqual(verdict.ok === false ? verdict.findings : [], [
+    `behaviour_hooks_limit_exceeded:${String(BEHAVIOUR_HOOK_LIMITS.maxHooks + 1)}>${String(BEHAVIOUR_HOOK_LIMITS.maxHooks)}`,
+  ]);
+});
+
+test("an accepted table is frozen normalized rules, not the caller's objects", () => {
+  const input = [hook({ point: "on_weather_rain", actionId: "express_emote", edge: "leave", debounceMs: 9_000 })];
+  const verdict = validateBehaviourHooks(input, { cancelSafeActionIds: CANCEL_SAFE });
+  assert.equal(verdict.ok, true);
+  if (verdict.ok !== true) return;
+  assert.deepEqual(verdict.hooks, [
+    { point: "on_weather_rain", actionId: "express_emote", edge: "leave", debounceMs: 9_000 },
+  ]);
+  assert.equal(Object.isFrozen(verdict.hooks), true);
+  assert.equal(Object.isFrozen(verdict.hooks[0]), true);
+  // A caller's later mutation of its own array must not reach the accepted table.
+  input.push(hook());
+  assert.equal(verdict.hooks.length, 1);
+});
+
+test("an empty artifact yields an empty cancel-safe set rather than an accidental pass", () => {
+  assert.equal(cancelSafeHookActionIds({}).size, 0);
+  const verdict = validateBehaviourHooks([hook()], { cancelSafeActionIds: cancelSafeHookActionIds({}) });
+  assert.deepEqual(verdict.ok === false ? verdict.findings : [], ["behaviour_hook_action_not_cancel_safe:0:sit_seat"]);
+});
