@@ -35,7 +35,9 @@ async function bucketEveryObservedLiteral(root) {
     .map((finding) => ({ key: finding.detail.split(" -> ")[0], bucket: "heuristic_retry" }));
   const bucketsPath = join(root, "contracts", "policy-bounds.v1.json");
   mkdirSync(dirname(bucketsPath), { recursive: true });
-  writeFileSync(bucketsPath, JSON.stringify({ bounds }));
+  // The ratchet records what the fixture declares, for the same reason: these cases judge the ANCHOR rule, and a
+  // policy_heuristic_bucket_grew from a fixture that never intended to test the ratchet would read as one.
+  writeFileSync(bucketsPath, JSON.stringify({ bounds, ratchet: { heuristic_retry: bounds.map((row) => row.key) } }));
 }
 
 async function findingsFor(files) {

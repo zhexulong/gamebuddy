@@ -58,32 +58,35 @@ test("both populations are derived, so a family added to one side alone is a fin
 test("a family added to one side alone is named, which is how the reported drifts began", () => {
   const models = readFileSync(MODELS_PATH, "utf8");
   const construction = readFileSync(CONSTRUCTION_PATH, "utf8");
-  const recordAnchor = "IReadOnlyList<BridgeSoilTile>? SoilTiles,";
-  const argumentAnchor = "SoilTiles: null,";
+  // ANCHORED ON `BridgeSnapshot`'s OWN last parameter, which is the only role this string can play. Two earlier attempts anchored
+  // on text that also closes OTHER records in the same file (`string? Detail);`, `bool? CancelSafe = null`), so the replacement
+  // edited a different record, `BridgeSnapshot` kept its 122 parameters, and this case asserted a finding the fixture could never
+  // produce - a passing case that proved nothing.
+  const recordAnchor = "bool? FishingAdmitsHere = null";
+  const argumentTail = "Money: player.Money";
 
   // Declared on the wire and constructed, but absent from the Host's cap table.
   const declared = checkSnapshotFamilyBounds({
     models: models.replace(
       recordAnchor,
-      `${recordAnchor}\n    IReadOnlyList<BridgeSoilTile>? NewFamilyTargets = null,`,
+      `${recordAnchor},\n    IReadOnlyList<BridgeSoilTile>? NewFamilyTargets = null`,
     ),
-    construction: construction.replace(
-      argumentAnchor,
-      `${argumentAnchor} NewFamilyTargets: DiscoverSoilTiles(player),`,
-    ),
+    construction: construction.replace(argumentTail, `${argumentTail}, NewFamilyTargets: DiscoverSoilTiles(player)`),
   });
   assert.ok(
     declared.findings.some((finding) => finding.field === "newFamilyTargets" && finding.kind === "missing_host_cap"),
     "a family the Host never caps must fail by name",
   );
 
-  // Declared on the wire with no construction-site argument, so the two lists no longer zip.
+  // Declared on the wire, never produced by the construction site. Now that a REQUIRED family with no argument is the only
+  // mismatch, this is `missing_mod_family` - the same finding the real tree carries for `discoveryExclusions` - rather than an
+  // arity count that would fire for a legal omission too.
   const unconstructed = checkSnapshotFamilyBounds({
     models: models.replace(recordAnchor, `${recordAnchor}\n    IReadOnlyList<BridgeSoilTile>? NewFamilyTargets,`),
   });
   assert.ok(
-    unconstructed.findings.some((finding) => finding.kind === "construction_arity_mismatch"),
-    "a family declared but never produced must fail instead of silently shifting every later field",
+    unconstructed.findings.some((finding) => finding.kind === "missing_mod_family"),
+    "a family declared but never produced must be named",
   );
 });
 

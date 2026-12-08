@@ -457,7 +457,7 @@
     "test:planner-guidance-observation-tools": "node --test gates/product/check-planner-guidance-observation-tools.test.mjs",
     "test:player-social-privacy-boundary": "node --test gates/stardew/check-player-social-privacy-boundary.test.mjs",
     "test:player-state-scope-policy": "node --test gates/product/check-player-state-scope-policy.test.mjs",
-    "test:policy-bounds": "node --test gates/arch/check-policy-literal-ownership.buckets.test.mjs",
+    "test:policy-bounds": "node --test gates/arch/check-policy-literal-ownership.buckets.test.mjs gates/arch/check-policy-literal-ownership.ratchet.test.mjs",
     "test:policy-change-is-learned-by-polling": "node --test gates/stardew/check-policy-change-is-learned-by-polling.test.mjs",
     "test:policy-literal-ownership": "node --test gates/arch/check-policy-literal-ownership.test.mjs",
     "test:post-history-live": "node --test tools/live-run/chat/run-post-history-live.test.mjs",

@@ -66,6 +66,13 @@ function readBuckets(path) {
   const parsed = JSON.parse(readFileSync(path, "utf8"));
   return new Map((parsed.bounds ?? []).map((row) => [row.key, row.bucket]));
 }
+
+/** The recorded `heuristic_retry` membership: the bucket's ceiling, key by key, so growth is named rather than counted. */
+function readRatchet(path) {
+  if (!existsSync(path)) return [];
+  const parsed = JSON.parse(readFileSync(path, "utf8"));
+  return parsed.ratchet?.heuristic_retry ?? [];
+}
 const CLASSIFICATIONS = "contracts/config-field-classifications.v1.json";
 
 /** The scopes a policy literal can live in. Tests are not policy: they choose values to prove a bound. */
@@ -507,14 +514,27 @@ export async function evaluatePolicyLiteralOwnership({ root = REPOSITORY_ROOT, b
     // `derived` claims the number is COMPUTABLE from another fact. A bare integer cannot be: if the row were computed, the
     // declaration would carry an expression. Anchoring it instead would leave the claim and the code disagreeing.
     if (bucket === "derived" && Number.isInteger(Number(entry.value)))
-      findings.push({ code: "policy_bound_derived_cannot_be_literal", detail: `${entry.key} -> declare it as a product` });
+      findings.push({
+        code: "policy_bound_derived_cannot_be_literal",
+        detail: `${entry.key} -> declare it as a product`,
+      });
   }
-  const keys = new Set(observed.map((entry) => entry.key));
+  // A row whose SOURCE file is gone is already `policy_literal_baseline_stale`; reporting it twice would make one absence
+  // look like two. The contract is stale when the file is still there and the literal is not.
   for (const key of buckets.keys())
-    // A row whose SOURCE file is gone is already `policy_literal_baseline_stale`; reporting it twice would make one absence
-    // look like two. The contract is stale when the file is still there and the literal is not.
-    if (!keys.has(key) && existsSync(join(root, key.split("::")[0])))
+    if (!observedKeys.has(key) && existsSync(join(root, key.split("::")[0])))
       findings.push({ code: "policy_bound_bucket_stale", detail: key });
+
+  // `heuristic_retry` is the bucket that may only SHRINK, and until now that was a sentence in the contract with nothing
+  // enforcing it: a new `const barTimeoutMs = 9999` pointed at any file that states a bound, bucketed `heuristic_retry`, passed.
+  // The ratchet is the recorded set of keys in that bucket, so progress is a deletion and every addition is named.
+  const ratchet = new Set(readRatchet(policyBucketsPath ?? join(root, "contracts", "policy-bounds.v1.json")));
+  const heuristic = observed.filter((entry) => buckets.get(entry.key) === "heuristic_retry");
+  for (const entry of heuristic)
+    if (!ratchet.has(entry.key)) findings.push({ code: "policy_heuristic_bucket_grew", detail: entry.key });
+  // A ratchet entry that is no longer observed must be deleted: keeping it would let the bucket regrow that slot later.
+  for (const key of ratchet)
+    if (!observedKeys.has(key)) findings.push({ code: "policy_heuristic_bucket_stale", detail: key });
 
   return {
     gate: "policy_literal_ownership",

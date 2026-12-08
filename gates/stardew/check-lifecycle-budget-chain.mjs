@@ -69,13 +69,22 @@ export const CHAINS = Object.freeze([
   },
 ]);
 
-/** A declared constant's integer value, from `NAME = 45_000` or `NAME: number = 45_000`. `null` when it cannot be read. */
+/** A declaration's integer value, from `NAME = 45_000` or `NAME: number = 45_000`. `null` when it cannot be read. */
 export function declaredMs(source, name) {
+  // COMMENTS ARE STRIPPED FIRST. A doc comment above a constant that quotes an older value - `// was 60_000, now 150_000` - is
+  // the ordinary way this tree documents a change, and matching it would make the gate judge the prose instead of the code:
+  // measured, `// X = 1` above `const X = 150000` read as 1.
+  const code = withoutComments(source);
   // A TypeScript declaration may annotate the type before the `=`, so the reader allows exactly one `:`-led clause and nothing
   // else. Anything wider would match an unrelated `=` further down the line.
-  const match = new RegExp(`\\b${name}\\s*(?::[^=\\n]*)?=\\s*([\\d_]+)\\b`, "u").exec(source);
+  const match = new RegExp(`\\b${name}\\s*(?::[^=\\n]*)?=\\s*([\\d_]+)\\b`, "u").exec(code);
   if (match === null) return null;
   return Number(match[1].replaceAll("_", ""));
+}
+
+/** Block comments removed, then every line truncated at its first `//`. A declaration always precedes its own trailing comment. */
+function withoutComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/\/\/[^\n]*/gu, "");
 }
 
 /**
@@ -127,7 +136,9 @@ const main = () => {
   };
   const { checked, findings } = deriveChainVerdict({ read });
   if (checked === 0) {
-    process.stdout.write("lifecycle budget chain: examined 0 relation(s) - no relation could be read, so nothing was judged\n");
+    process.stdout.write(
+      "lifecycle budget chain: examined 0 relation(s) - no relation could be read, so nothing was judged\n",
+    );
     for (const finding of findings) process.stdout.write(`  [${finding.code}] ${finding.detail}\n`);
     process.exitCode = 1;
     return;

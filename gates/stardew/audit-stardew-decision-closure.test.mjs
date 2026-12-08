@@ -172,9 +172,13 @@ test("an action argument of a kind the observation view does not publish is repo
   );
 });
 
-test("a write action whose postcondition was emptied is reported red", () => {
+test("a write action wearing the read-only observation sentinel is reported red", () => {
+  // Pair B moved the ABSENCE rule to `check-stardew-action-promotion` (`write_postcondition_absent`), which refuses a missing or
+  // empty postcondition before its baseline is consulted. What is left here is the fact promotion cannot see: a write action
+  // whose postcondition NAME is the read-only observation sentinel - a declared name, so no absence rule fires on it, and the
+  // action would claim to complete by observing. Injecting an EMPTY name here now tests a rule this gate no longer owns.
   const overrides = artifactWith((artifact) => {
-    artifact.actions.find((action) => action.actionId === "till_soil").postcondition = { name: "" };
+    artifact.actions.find((action) => action.actionId === "till_soil").postcondition = { name: "observation_complete" };
   });
   const report = auditStardewDecisionClosure({ overrides });
 

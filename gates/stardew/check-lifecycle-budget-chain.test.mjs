@@ -99,3 +99,11 @@ test("the reader takes the declaration's own spelling, underscores and all", () 
   assert.equal(declaredMs("export const A: number = 150000;", "A"), 150_000);
   assert.equal(declaredMs("const OTHER = 1;", "A"), null);
 });
+
+test("a comment quoting an older value does not become the value", () => {
+  // Measured: a doc comment is where this tree records that a bound changed, so `// A = 1` above `const A = 150000` read as 1
+  // and the relation was judged against a number that appears nowhere in the code.
+  assert.equal(declaredMs("// A = 1\nconst A = 150000;", "A"), 150_000);
+  assert.equal(declaredMs("/* A = 2 */\nconst A = 150_000;", "A"), 150_000);
+  assert.equal(declaredMs("const A = 45_000; // was 90_000", "A"), 45_000);
+});
