@@ -1167,7 +1167,7 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // the same class as `express_emote`. They are EXPERIMENTAL because no run on the target version has ever returned
         // `seated`/`stood_up`; the promotion gate refuses a live-gate row for an experimental action, so claiming one would be
         // the lie this lifecycle member exists to prevent.
-        E("sit_seat", "expression", FarmhandActionHandlerGroup.Expression, SelfWalked(SeatA()), FarmhandActionLifecycle.LiveVerified, "worldObjectTargets"),
+        E("sit_seat", "expression", FarmhandActionHandlerGroup.Expression, Leaves(SelfWalked(SeatA()), FarmhandChoreDeclaration.SubjectSurvivesTheWork), FarmhandActionLifecycle.LiveVerified, "worldObjectTargets"),
         E("stand_up", "expression", FarmhandActionHandlerGroup.Expression, new FarmhandActionDescriptor(Array.Empty<FarmhandActionArgument>(), new Dictionary<string, string>(), EmbodiedActorResource, "write", "stood_up", "Farmer.StopSitting"), FarmhandActionLifecycle.LiveVerified),
         E("hold_up_item", "expression", FarmhandActionHandlerGroup.Expression, PostureA("item_held_up", "Farmer.showCarrying"), FarmhandActionLifecycle.LiveVerified),
         // CARDINAL, because "beside" is the four orthogonal neighbours and nothing else. The shared approach leg offers the

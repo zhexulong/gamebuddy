@@ -32,7 +32,7 @@ internal sealed partial class ExecutionManager
     /// </summary>
     public LocalExecutionReceipt RequestLocalSitSeat(BridgeExecutionRequest request, IExecutionLedger ledger)
     {
-        if (this.OpenPostureDispatch(request, ledger, out string executionId, out string staleReading) is DispatchEnvelope.Answered alreadyAnswered)
+        if (this.OpenPostureDispatch(request, ledger, out string dispatchExecutionId, out string staleReading) is DispatchEnvelope.Answered alreadyAnswered)
             return alreadyAnswered.Receipt;
 
         int targetX = request.Args.X is null ? -1 : (int)request.Args.X.Value;
@@ -41,7 +41,7 @@ internal sealed partial class ExecutionManager
         if (targetX < 0 || targetY < 0 || expectedTargetId.Length == 0)
             return this.RememberTerminal(
                 request.RequestId,
-                executionId,
+                dispatchExecutionId,
                 ExecutionState.Rejected,
                 "invalid_args",
                 $"x={targetX};y={targetY};expectedTargetId={(expectedTargetId.Length == 0 ? "none" : "present")}{staleReading}");
@@ -54,14 +54,14 @@ internal sealed partial class ExecutionManager
                 out Furniture? seat,
                 out string refusalCode,
                 out string refusalEvidence))
-            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, refusalCode, refusalEvidence + ";" + TileContentsEvidence(Game1.player.currentLocation, targetX, targetY) + staleReading);
+            return this.RememberTerminal(request.RequestId, dispatchExecutionId, ExecutionState.Rejected, refusalCode, refusalEvidence + ";" + TileContentsEvidence(Game1.player.currentLocation, targetX, targetY) + staleReading);
 
         // ALREADY SEATED ON THIS VERY SEAT IS THE OUTCOME, not a refusal: a repeat of a satisfied request answers the same
         // success, which keeps a retried request from reading as a new act (the shape `equip_wearable` uses).
         if (Game1.player.IsSitting() && ReferenceEquals(Game1.player.sittingFurniture, seat))
             return this.RememberTerminal(
                 request.RequestId,
-                executionId,
+                dispatchExecutionId,
                 ExecutionState.Succeeded,
                 "seated",
                 $"target={expectedTargetId};already_seated=true" + staleReading,
@@ -80,8 +80,8 @@ internal sealed partial class ExecutionManager
                 seat = resolved;
                 return TileTargetGate.Resolved(targetX, targetY, FurnitureFootprint(resolved!));
             },
-            execute: (admittedExecutionId, admittedRequestId) =>
-                this.ExecuteSitSeat(admittedExecutionId, admittedRequestId, targetX, targetY, expectedTargetId, staleReading),
+            execute: (executionId, admittedRequestId) =>
+                this.ExecuteSitSeat(executionId, admittedRequestId, targetX, targetY, expectedTargetId, staleReading),
             authorize: this.AuthorizeActorOnReadyWorld,
             // THE ENGINE'S OWN REACH, not an invented radius: `AddSittingFarmer` only answers a seat position within 96 px of
             // the standing position (Furniture.cs:736-747), so the walk ends where that test can pass.
@@ -390,7 +390,7 @@ internal sealed partial class ExecutionManager
     public LocalExecutionReceipt RequestLocalAccompanyPlayer(BridgeExecutionRequest request, IExecutionLedger ledger)
     {
         // The helper answers a receipt unless it has proved a bound body, which it hands back.
-        if (this.OpenPostureRequest(request, ledger, out string executionId, out string staleReading, out Farmer body)
+        if (this.OpenPostureRequest(request, ledger, out string dispatchExecutionId, out string staleReading, out Farmer body)
             is LocalExecutionReceipt answered)
             return answered;
 
@@ -401,7 +401,7 @@ internal sealed partial class ExecutionManager
         if (playerX < 0 || playerY < 0)
             return this.RememberTerminal(
                 request.RequestId,
-                executionId,
+                dispatchExecutionId,
                 ExecutionState.Rejected,
                 "invalid_args",
                 $"x={playerX};y={playerY}{staleReading}");
@@ -416,7 +416,7 @@ internal sealed partial class ExecutionManager
         if (resolved is null)
             return this.RememberTerminal(
                 request.RequestId,
-                executionId,
+                dispatchExecutionId,
                 ExecutionState.Rejected,
                 "accompany_player_no_farmer_at_tile",
                 $"player_tile={playerX},{playerY};location={body.currentLocation.NameOrUniqueName};"
@@ -424,11 +424,14 @@ internal sealed partial class ExecutionManager
 
         long playerId = resolved.Value;
         Farmer player = FindFarmerById(body.currentLocation.farmers, playerId)!;
+        // THE ID IS WHAT THE WALK IS ABOUT, so it is also what the gate and the receipt name: a tile stops naming this
+        // person the moment they step off it, and every tile-addressed seam in the tree is given the address it acts on.
+        string expectedTargetId = playerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         if (IsBeside(body, player))
             return this.RememberTerminal(
                 request.RequestId,
-                executionId,
+                dispatchExecutionId,
                 ExecutionState.Succeeded,
                 "beside_player",
                 $"player_tile={playerX},{playerY};actor_tile={(int)body.Tile.X},{(int)body.Tile.Y};"
@@ -452,15 +455,30 @@ internal sealed partial class ExecutionManager
             request.RequestId,
             targetX,
             targetY,
-            string.Empty,
+            expectedTargetId,
             request.DeadlineMs,
             AdmissionActionabilityProfile.General,
             authorize: this.AuthorizeActorOnReadyWorld,
-            gate: null,
+            // THE GATE ANSWERS WHERE THE WALK ENDS NOW: the destination is a person, so the only admissible answer is the
+            // tile that person stands on at gate time, and a player who left the world in between is refused by name
+            // rather than walked to a tile nobody occupies.
+            gate: location => DescribeAccompanyPlayerRefusal(location, playerId),
             inReach: (candidate, _, _) => IsBeside(candidate, player),
-            execute: (admittedExecutionId, admittedRequestId) =>
-                this.ExecuteAccompanyPlayer(admittedExecutionId, admittedRequestId, playerX, playerY, playerId, besideBefore, staleReading, targetX, targetY));
+            execute: (executionId, admittedRequestId) =>
+                this.ExecuteAccompanyPlayer(executionId, admittedRequestId, playerX, playerY, playerId, besideBefore, staleReading, targetX, targetY));
     }
+
+    /// <summary>
+    /// Why the walk cannot end where it was sent, answered at gate time: the destination is a person, so the only
+    /// admissible answer is that the person is still in this location. A player who left in between is refused by name
+    /// rather than walked to a tile nobody occupies.
+    /// </summary>
+    private static TileTargetRefusal? DescribeAccompanyPlayerRefusal(GameLocation location, long playerId) =>
+        FindFarmerById(location.farmers, playerId) is null
+            ? new TileTargetRefusal(
+                "accompany_player_target_left",
+                $"player_id={playerId.ToString(System.Globalization.CultureInfo.InvariantCulture)};farmers_here={location.farmers.Count}")
+            : null;
 
     /// <summary>
     /// The prologue and the actor guard, which every posture request needs before it reads its own arguments: the envelope
