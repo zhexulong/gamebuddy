@@ -499,7 +499,7 @@ function createBodyProgramTools(
           // by NAME here, before the port is asked: the Mod would otherwise hold two programmes against each other and
           // both rows would talk over each other in `<world-facts>` (measured `cadc09cb`). `stopActive: true` is the
           // caller's "replace it", and the branch below then stops the running plan first.
-          const inFlight = activePlanInFlightRefusal(params);
+          const inFlight = activePlanInFlightRefusal(params, programId);
           if (inFlight !== null) {
             span.end({ reasonCode: "active_plan_in_flight" });
             return planDetails({
@@ -1844,10 +1844,16 @@ function unsettledActivePlanId(): string | null {
  * `stopActive: true` is the caller saying "replace it", and the tool's own path then stops the running programme before
  * it submits (measured `cadc09cb`: the alternative was two programmes holding each other).
  */
-export function activePlanInFlightRefusal(params: unknown): string | null {
+export function activePlanInFlightRefusal(params: unknown, candidateProgramId: string): string | null {
   if (isRecord(params) && params.stopActive === true) return null;
   const programId = unsettledActivePlanId();
-  return programId === null ? null : `active_plan_in_flight:${programId}:pass_stopActive_true_to_replace`;
+  if (programId === null) return null;
+  // THE SAME PROGRAMME RE-SUBMITTED IS NOT A SECOND ONE. The id is derived from the session, the snapshot revision and the
+  // nodes, so an identical script compiles to an identical id - and the Mod answers that submission `idempotent` with the
+  // journal it already has. Refusing it here would hide that answer behind a different code, and a caller reading only
+  // `accepted` would submit the same work again.
+  if (programId === candidateProgramId) return null;
+  return `active_plan_in_flight:${programId}:pass_stopActive_true_to_replace`;
 }
 
 function activePlanProgramCount(excludingProgramId: string): number {
