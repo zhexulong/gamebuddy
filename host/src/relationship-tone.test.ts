@@ -75,6 +75,23 @@ test("the newest valid PINNED row wins, and a row that overreaches is skipped ra
   assert.equal(tone("").content, "");
 });
 
+test("an ordinary reflection write can never become the tone, which is what 'only at a turning point' means", () => {
+  // THE ENFORCEMENT IS STRUCTURAL, not a policy sentence: reflection writes `active` rows, and the tone is read only from a
+  // row the player PINNED. So a busy afternoon of ordinary reflections cannot overwrite how the two of them stand, and the
+  // one act that can - pinning a sentence, from the panel - is a deliberate one. That is the mechanical answer to the plan's
+  // "reflect 仅在转折事件覆写该基调": there is no path from an ordinary turn to this row.
+  const reflective = [
+    { content: "今天聊了很多，气氛不错。", category: "interaction" as const, status: "active" as const },
+    { content: "她帮他修好了水壶。", category: "interaction" as const, status: "active" as const },
+  ];
+  assert.equal(selectRelationshipTone(reflective), null);
+
+  // And the sentence a reflect pass WOULD write is still judged on its text when someone does pin it: a suggestion that
+  // overreaches is refused by the same validator, so promotion cannot smuggle a claim about the player into the anchor.
+  const pinned = [{ content: "They feel lonely, so I stay close.", category: "interaction" as const, status: "permanent" as const }];
+  assert.equal(selectRelationshipTone(pinned), null);
+});
+
 test("the block names its own section as well as bounding it", () => {
   const block = renderRelationshipToneBlock("还很生分。");
   assert.equal(block, "<<<RELATIONSHIP TONE\n还很生分。\nRELATIONSHIP TONE>>>");
