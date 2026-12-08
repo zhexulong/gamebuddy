@@ -121,11 +121,27 @@ function withoutComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 }
 
+/** Whether some `with { … }` projection on this construction fills the named field. */
+function fillsByWithExpression(construction, field) {
+  for (const match of construction.matchAll(/\bwith\s*\{/gu)) {
+    const block = braceBlock(construction, match.index + match[0].length - 1);
+    if (block === null) continue;
+    // Case matters here: the field arrives camelCase from the wire record and the `with` block writes the Pascal spelling.
+    if (new RegExp(`\\b${field}\\s*[:=]`, "iu").test(block.inner)) return true;
+  }
+  return false;
+}
+
 function camelCase(name) {
   return name[0].toLowerCase() + name.slice(1);
 }
 
+// Read once per process: every falsifier case calls the gate, and each call walked the whole Mod tree and stripped
+// comments from ~500 files - which is why a 12-case suite took minutes. The content is the same for one run.
+let MOD_SOURCES_CACHE = null;
+
 function modSources() {
+  if (MOD_SOURCES_CACHE !== null) return MOD_SOURCES_CACHE;
   const files = [];
   const walk = (relative) => {
     for (const entry of readdirSync(path.join(repositoryRoot, relative))) {
@@ -138,6 +154,7 @@ function modSources() {
     }
   };
   walk(MOD_SOURCE_ROOT);
+  MOD_SOURCES_CACHE = files;
   return files;
 }
 
@@ -172,7 +189,8 @@ export function balancedParentheses(text, startIndex) {
       if (depth === 0) return { inner: text.slice(open + 1, index), end: index };
     }
   }
-  return null;
+  perList.set(name, bodies);
+  return bodies;
 }
 
 /** The contents of the brace block that starts at `startIndex`. */
@@ -269,6 +287,17 @@ export function snapshotProducers(parameters, constructionSource) {
       mismatch: { arguments: argumentsList.length, parameters: parameters.length, missing, drift: [] },
       producers,
     };
+  // A producer the construction names through a LOCAL (`soilTiles`) states its bound where that local is assigned, not in
+  // the argument list.
+  for (const [field, expression] of producers) {
+    const local = /^\s*([a-z]\w*)\s*$/u.exec(expression);
+    if (local === null) continue;
+    const declaration = new RegExp(
+      `(?:IReadOnlyList<[^>]+>\\??|List<[^>]+>|var)\\s+${local[1]}\\s*=\\s*([\\s\\S]*?);`,
+      "u",
+    ).exec(source);
+    if (declaration !== null) producers.set(field, declaration[1].trim());
+  }
   return { mismatch: null, producers };
 }
 
@@ -350,6 +379,29 @@ export function evaluateIntegerBound(expression, constants) {
  * unrelated `Take` to it.
  */
 export function methodBody(sources, name) {
+  return methodBodies(sources, name)[0] ?? null;
+}
+
+/**
+ * Every overload of one list-returning method, memoised per source list.
+ *
+ * Two reasons it is PLURAL: a family's producer is often an overload that delegates to a second signature of the same
+ * name (`DiscoverDoorTargets(player) => … ? DiscoverDoorTargets(location, player) : …`), so reading only the first match
+ * read the delegating stub and reported the family unbounded while its bound sat one overload away. And it is MEMOISED
+ * because every family asks for the same handful of names, and each miss scans every Mod file - without the cache the
+ * falsifier suite went from seconds to minutes.
+ */
+const METHOD_CACHE = new WeakMap();
+
+export function methodBodies(sources, name) {
+  let perList = METHOD_CACHE.get(sources);
+  if (perList === undefined) {
+    perList = new Map();
+    METHOD_CACHE.set(sources, perList);
+  }
+  const cached = perList.get(name);
+  if (cached !== undefined) return cached;
+  const bodies = [];
   for (const { text } of sources) {
     for (const match of text.matchAll(/[^\n]*IReadOnlyList<[^\n]*?\b(\w+)\s*\(/g)) {
       if (match[1] !== name) continue;
@@ -361,7 +413,7 @@ export function methodBody(sources, name) {
         for (let index = arrow; index < text.length; index += 1) {
           if (text[index] === "(" || text[index] === "[") depth += 1;
           else if (text[index] === ")" || text[index] === "]") depth -= 1;
-          else if (text[index] === ";" && depth === 0) return text.slice(match.index, index + 1);
+          else if (text[index] === ";" && depth === 0) bodies.push(text.slice(match.index, index + 1));
         }
         continue;
       }
@@ -371,12 +423,13 @@ export function methodBody(sources, name) {
         if (text[index] === "{") depth += 1;
         else if (text[index] === "}") {
           depth -= 1;
-          if (depth === 0) return text.slice(match.index, index + 1);
+          if (depth === 0) bodies.push(text.slice(match.index, index + 1));
         }
       }
     }
   }
-  return null;
+  perList.set(name, bodies);
+  return bodies;
 }
 
 /**
@@ -400,7 +453,7 @@ export function methodBody(sources, name) {
  * Constructs whose ceiling cannot be read are recorded in `declined`; a body with no ceiling at all
  * returns null, which is the `obeliskTargets` defect and must never read as "bounded by its loops".
  */
-export function producerBound(text, constants, arrays, sources = []) {
+export function producerBound(text, constants, arrays, sources = [], depth = 0) {
   const backpackCeiling = constants.get(MAXIMUM_INVENTORY_SLOT_FACT) ?? null;
   const locals = localConstants(text, constants);
   const returned = returnedListName(text);
@@ -472,6 +525,30 @@ export function producerBound(text, constants, arrays, sources = []) {
     if (block !== null) ceilings.push(splitTopLevel(block.inner).length);
   }
 
+  // A published prefix: `int published = Math.Min(ordered.Length, MaximumDiscoveredSoilTiles); return ordered[..published];`.
+  // This is how the Mod bounds a list it has already ordered, and not reading it was most of the reason 17 families were
+  // called unbounded while their producers state a ceiling one line above the slice.
+  for (const match of text.matchAll(/\[\s*\.\.\s*(\w+)\s*\]|\.(?:Slice|Take)\(\s*0\s*,\s*(\w+)\s*\)/gu)) {
+    const name = match[1] ?? match[2];
+    const ceiling = evaluateIntegerBound(name, locals);
+    if (ceiling === null) declined.push(`[..${name}]`);
+    else ceilings.push(ceiling);
+  }
+
+  // A producer that DELEGATES its bound reads it inside the callee, and through EVERY overload.
+  if (depth < 2)
+    for (const call of text.matchAll(/\b(\w+)\.(\w+)\s*\(/gu)) {
+      const bodies = methodBodies(sources, call[2]);
+      if (bodies.length === 0) continue;
+      let found = false;
+      for (const body of bodies) {
+        const nested = producerBound(body, constants, arrays, [], depth + 1);
+        if (nested.ceiling === null) continue;
+        ceilings.push(nested.ceiling);
+        found = true;
+      }
+      if (!found) declined.push(`${call[2]}(): no overload states a ceiling`);
+    }
   // A `Take` truncates the whole list, so it caps whatever the budgets produced; without one, the
   // budgets are the only ceiling there is.
   const ceiling = ceilings.length === 0 ? null : Math.min(...ceilings);
@@ -646,10 +723,15 @@ export function checkSnapshotFamilyBounds({
     }
     const expression = producers.get(field);
     if (expression === undefined) {
+      // A family the constructor does not pass is not missing: this Mod fills some of them AFTER the constructor with
+      // `snapshot with { DiscoveryExclusions = … }`, gated on the family being advertised. Demanding the argument in the
+      // argument list reported `discoveryExclusions` as permanently null in production when it is published on every ready
+      // snapshot - measured 2026-12-08, and the reason that finding is not a product defect.
+      if (fillsByWithExpression(construction, field)) continue;
       findings.push({
         field,
         kind: "missing_mod_family",
-        detail: `the wire record declares this family but the construction site passes no argument for it`,
+        detail: `the wire record declares this family but neither the construction site nor a \`with\` projection fills it`,
       });
       continue;
     }

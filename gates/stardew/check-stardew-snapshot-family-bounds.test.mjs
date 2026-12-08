@@ -78,15 +78,18 @@ test("a family added to one side alone is named, which is how the reported drift
     "a family the Host never caps must fail by name",
   );
 
-  // Declared on the wire, never produced by the construction site. Now that a REQUIRED family with no argument is the only
-  // mismatch, this is `missing_mod_family` - the same finding the real tree carries for `discoveryExclusions` - rather than an
-  // arity count that would fire for a legal omission too.
+  // Declared on the wire, never produced by the construction site. A REQUIRED family with no argument is the ARITY rule:
+  // the two lists stop pairing and every later value would be attributed to the wrong field - which is the drift this case
+  // was written about. `missing_mod_family` is the neighbouring absence: a family the constructor does not pass and no
+  // `with` projection fills either.
   const unconstructed = checkSnapshotFamilyBounds({
-    models: models.replace(recordAnchor, `${recordAnchor}\n    IReadOnlyList<BridgeSoilTile>? NewFamilyTargets,`),
+    // The comma after the anchor is load-bearing: without it the injected parameter list is not C# at all, the reader sees
+    // the original 122 parameters, and the case asserts a finding the fixture can never produce.
+    models: models.replace(recordAnchor, `${recordAnchor},\n    IReadOnlyList<BridgeSoilTile>? NewFamilyTargets`),
   });
   assert.ok(
-    unconstructed.findings.some((finding) => finding.kind === "missing_mod_family"),
-    "a family declared but never produced must be named",
+    unconstructed.findings.some((finding) => finding.kind === "construction_arity_mismatch"),
+    "a required family declared but never produced must be named",
   );
 });
 
