@@ -4,6 +4,7 @@ import { Format } from "typebox/format";
 
 import { ST_CARD_DECODER_LIMITS_V1 } from "../compatibility-manifest.v1.js";
 import { PRESET_NOT_APPLIED_CODES } from "../../tavern/preset-sampling.js";
+import { BEHAVIOUR_HOOK_LIMITS } from "../../behaviour-hooks.js";
 import { PROVIDER_FAILURE_CLASSES, type ProviderFailureClass } from "../../provider-failure-classification.js";
 import { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel } from "../../model-thinking-levels.generated.js";
 import {
@@ -1861,7 +1862,7 @@ export const CompanionExamplePairV1Schema = strictObject({
  * for. The read is not the place to tell those apart - there is nothing to show either way.
  */
 /** The most rules a card may carry, mirrored from `BEHAVIOUR_HOOK_LIMITS.maxHooks`. */
-const MAX_BEHAVIOUR_HOOKS = 12;
+const MAX_BEHAVIOUR_HOOKS = BEHAVIOUR_HOOK_LIMITS.maxHooks;
 export const CompanionExamplesV1Schema = strictObject({
   apiVersion: ApiVersion,
   profileRevision: Revision,

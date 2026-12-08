@@ -1412,6 +1412,10 @@ const OPERATION_IDS = [
   // few-shot rows the Chat prompt prints under `[Dialogue Examples]`.
   "character.examples.read",
   "character.examples.update",
+  // design/28 §2 what she does on her own: the habits her card gave her, and the player's own switches on them - the
+  // same mounted record as the two above, one member over.
+  "character.habits.read",
+  "character.habits.update",
   // design/28 §2 import/export row: reviewed ST-card import pipeline.
   "character.import.stage",
   "character.import.read",
