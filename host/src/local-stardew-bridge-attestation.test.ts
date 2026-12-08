@@ -895,6 +895,13 @@ test("a plan compiled against the live catalog reaches the Mod as the program th
           // The turn was not held, and the caller asked for that: reported rather than left to be inferred.
           waited: false,
           waitReason: "caller_asked_never",
+          // WHAT THE PLAN READ BEFORE IT DECIDED: no pack was published this early and no plan tile existed yet, so both
+          // diffs name why they are empty instead of arriving as a zero a reader would have to interpret.
+          tileDiff: [],
+          tileDiffCount: 0,
+          tileDiffOmitted: 0,
+          tileDiffUnmeasured: "before_reading_carries_no_plan_tile",
+          inventoryDiffUnmeasured: "before_reading_publishes_no_pack",
         });
         // THE ANSWER IS NOT A COPY OF THE PROGRAM. Per-node rows (index, tile, elapsed clock) left it when 49 answers of
         // about 2 MB - 46% of run 55 session - were measured; the rows are what stardew_action_program_status answers,
