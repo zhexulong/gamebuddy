@@ -8,7 +8,27 @@ namespace GameBuddy.Stardew.Core.Policy;
 /// One card rule as the envelope reads it: a closed hook point, a body-language action, and how long the same rule must
 /// stay quiet after it fires.
 /// </summary>
-public readonly record struct HookRule(string Point, string ActionId, int DebounceMs);
+/// <summary>Which crossing of a hook point's condition a rule answers.</summary>
+public enum HookEdge
+{
+    /// <summary>The condition became true this scan (they walked up to her; the rain started).</summary>
+    Enter,
+
+    /// <summary>The condition became false this scan (they walked away; the rain stopped).</summary>
+    Leave,
+}
+
+/// <summary>
+/// One card rule as the envelope reads it: a closed hook point, a body-language action, how long the same rule stays quiet
+/// after it fires, and WHICH CROSSING it answers.
+///
+/// <para>
+/// THE EDGE IS PART OF THE RULE, NOT A REFINEMENT OF IT. A rule that names no edge answers the level - "is it true now" -
+/// which is what every card written so far means. A rule that names an edge answers only the crossing, so a condition that
+/// stays true opens ONE turn instead of one per debounce window.
+/// </para>
+/// </summary>
+public readonly record struct HookRule(string Point, string ActionId, int DebounceMs, HookEdge? Edge = null);
 
 /// <summary>
 /// Everything the envelope is allowed to know, as plain data.
@@ -151,7 +171,8 @@ public static class HookSafetyEnvelope
         HookEnvelopeFacts facts,
         IReadOnlyList<HookRule> rules,
         IReadOnlyDictionary<string, long> lastFiredMs,
-        long nowMs)
+        long nowMs,
+        IReadOnlyDictionary<string, HookEdge>? observedEdges = null)
     {
         if (rules.Count == 0) return HookLaunchDecision.Refused("hook_envelope_no_rules", $"scan_hz={ScanHz}");
         string? boundary = BoundaryRefusal(facts);
@@ -161,7 +182,18 @@ public static class HookSafetyEnvelope
                 $"slots={facts.ActiveBodySlotCount};can_move={Lower(facts.ActorCanMove)};disposition={facts.DispositionKind};"
                 + $"monster={Lower(facts.HostileMonsterNearby)};time={facts.TimeOfDay};scan_hz={ScanHz}");
 
-        List<HookRule> candidates = rules.Where((rule) => ConditionHolds(rule.Point, facts)).ToList();
+        // THE LEVEL IS NOT THE EVENT. A rule that names an edge answers only the crossing, because a condition that stays
+        // true (rain, a player standing beside her, an idle tick) would otherwise re-fire once per debounce window and open a
+        // model turn each time. `null` means the caller keeps no edge state (a single-shot diagnostic) and every rule is a
+        // candidate exactly as before.
+        List<HookRule> candidates = rules
+            .Where((rule) => ConditionHolds(rule.Point, facts))
+            .Where(
+                (rule) =>
+                    observedEdges is null
+                    || rule.Edge is null
+                    || (observedEdges.TryGetValue(rule.Point, out HookEdge observed) && observed == rule.Edge))
+            .ToList();
         if (candidates.Count == 0)
             return HookLaunchDecision.Refused(
                 "hook_envelope_no_condition",
@@ -199,6 +231,46 @@ public static class HookSafetyEnvelope
             $"candidates={candidates.Count};cooling={string.Join(",", cooling)};scan_hz={ScanHz}");
     }
 
+    /// <summary>
+    /// THE CROSSINGS THIS SCAN MADE, remembered per hook point.
+    ///
+    /// <para>
+    /// A condition is a level ("is it raining"); an edge is the crossing ("the rain just started"). Nothing in the facts says
+    /// which crossing happened, because a level has no memory - so the memory lives here, one previous reading per point, and a
+    /// point that did not change crossed nothing. The FIRST reading of a point is not an edge: a body that starts the session
+    /// standing in the rain did not just see it start.
+    /// </para>
+    ///
+    /// <para>
+    /// WHY THE MEMORY IS PER POINT AND NOT PER RULE: two rules on the same point (two actions, or one action with both edges)
+    /// answer the same crossing. Keyed on the pair, whichever rule was read first would consume the edge the other needs, and
+    /// the order the card listed them in would decide who saw it.
+    /// </para>
+    /// </summary>
+    public sealed class HookEdgeTracker
+    {
+        private readonly Dictionary<string, bool> lastHolds = new Dictionary<string, bool>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Record this scan's readings and answer the edges they crossed. A point absent from <paramref name="holds"/> is left
+        /// alone - the caller reports only the points it can read.
+        /// </summary>
+        public IReadOnlyDictionary<string, HookEdge> Observe(IReadOnlyDictionary<string, bool> holds)
+        {
+            Dictionary<string, HookEdge> crossed = new Dictionary<string, HookEdge>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, bool> reading in holds)
+            {
+                if (this.lastHolds.TryGetValue(reading.Key, out bool previous) && previous != reading.Value)
+                    crossed[reading.Key] = reading.Value ? HookEdge.Enter : HookEdge.Leave;
+                this.lastHolds[reading.Key] = reading.Value;
+            }
+
+            return crossed;
+        }
+
+        /// <summary>Forget every reading, so the next scan is a first reading and crosses nothing.</summary>
+        public void Reset() => this.lastHolds.Clear();
+    }
     /// <summary>The identity of one rule in the debounce table: the pair, never the row's position.</summary>
     public static string RuleKey(HookRule rule) => $"{rule.Point}:{rule.ActionId}";
 

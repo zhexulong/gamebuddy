@@ -2557,7 +2557,30 @@ public sealed partial class ModEntry : Mod
     /// handler applies it verbatim and answers nothing: an empty list is a statement that the card has no hooks, not an
     /// absent frame, and the scan stops with it.
     /// </summary>
-    private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string json, string? correlationId)
+    /// <summary>
+/// The wire's edge word as the envelope's own type, or false when it is not one of the two crossings.
+///
+/// <para>
+/// REFUSED RATHER THAN DEFAULTED: a rule whose edge the scan cannot name is a wire disagreement, and treating it as "either
+/// edge" would silently turn a card's `enter` back into "every scan" - which is the behaviour this field exists to remove.
+/// </para>
+/// </summary>
+private static bool TryParseHookEdge(string? word, out HookEdge edge)
+{
+    switch (word)
+    {
+        case "enter":
+            edge = HookEdge.Enter;
+            return true;
+        case "leave":
+            edge = HookEdge.Leave;
+            return true;
+        default:
+            edge = HookEdge.Enter;
+            return false;
+    }
+}
+private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string json, string? correlationId)
     {
         if (!BridgeProtocol.TryDeserializeInbound(json, "farmhand_behaviour_hooks_request", out BridgeEnvelope<FarmhandBehaviourHooks>? envelope, out string parseReason)
             || envelope?.Payload is null)
@@ -2576,7 +2599,13 @@ public sealed partial class ModEntry : Mod
                 return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_point");
             if (!FarmhandActionCatalog.IsPostureAction(hook.ActionId))
                 return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_action");
-            rules.Add(new HookRule(hook.Point, hook.ActionId, hook.DebounceMs));
+            // THE EDGE TRAVELS WITH THE RULE. Dropping it here is what made every rule a level question, so a condition that stayed
+            // true (rain, a player beside her, an idle tick) re-fired once per debounce window and opened a model turn each time. An
+            // edge the scan cannot name is refused rather than defaulted to "either", because a default silently turns a card's
+            // `enter` into "every scan" - the defect, spelled as leniency.
+            if (!TryParseHookEdge(hook.Edge, out HookEdge edge))
+                return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_edge");
+            rules.Add(new HookRule(hook.Point, hook.ActionId, hook.DebounceMs, edge));
         }
 
         this.behaviourHookScan.Apply(rules);

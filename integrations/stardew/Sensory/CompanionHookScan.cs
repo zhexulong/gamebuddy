@@ -24,6 +24,10 @@ internal sealed class CompanionHookScan
     private readonly List<HookRule> rules = new();
     private readonly Dictionary<string, long> lastLaunchedMs = new(StringComparer.Ordinal);
 
+    // The crossings, per hook point: a rule that names an edge answers the crossing, not the level, and this is where the
+    // level's memory lives. Cleared with the rule set, because a card that changed its hooks asked for a different world.
+    private readonly HookSafetyEnvelope.HookEdgeTracker edges = new();
+
     /// <summary>Whether this world carries any rule at all. A world with none skips the scan entirely.</summary>
     internal bool HasRules => this.rules.Count > 0;
 
@@ -38,6 +42,7 @@ internal sealed class CompanionHookScan
     {
         this.rules.Clear();
         this.lastLaunchedMs.Clear();
+        this.edges.Reset();
         this.rules.AddRange(next);
     }
 
@@ -46,7 +51,15 @@ internal sealed class CompanionHookScan
     /// </summary>
     internal HookLaunchDecision Advance(HookEnvelopeFacts facts, long nowMs)
     {
-        HookLaunchDecision decision = HookSafetyEnvelope.Decide(facts, this.rules, this.lastLaunchedMs, nowMs);
+        IReadOnlyDictionary<string, HookEdge> crossed = this.edges.Observe(
+            new Dictionary<string, bool>(StringComparer.Ordinal)
+            {
+                ["on_player_nearby"] = facts.PlayerNearby,
+                ["on_weather_rain"] = facts.WeatherRain,
+                ["on_idle_tick"] = facts.IdleTick,
+                ["on_near_facility"] = facts.NearFacility,
+            });
+        HookLaunchDecision decision = HookSafetyEnvelope.Decide(facts, this.rules, this.lastLaunchedMs, nowMs, crossed);
         if (decision.Launches && decision.ActionId is not null && decision.Point is not null)
             this.lastLaunchedMs[HookSafetyEnvelope.RuleKey(new HookRule(decision.Point, decision.ActionId, 0))] = nowMs;
         return decision;
