@@ -100,7 +100,9 @@ test("named entity rows preserve concrete displayName across <world-state> and s
   assert.match(worldText, /作物 防风草 \(41,12\)/u);
   // ONE CROP FAMILY: the ripe and the dead rows print together, each carrying its own state word.
   assert.match(worldText, /作物 防风草 \(41,12\) 花椰菜 \(42,12\) 小麦 \(43,12\) 枯萎/u);
-  assert.match(worldText, /可捡的野物 水仙花 \(44,12\)/u);
+  // The family label says what the rows are (`可捡的东西`) and the row's own `kind` word rides with its tile (`野物`) - the
+  // kind belongs to the row, not to the family, because one family publishes both a forageable object and ground debris.
+  assert.match(worldText, /可捡的东西 水仙花 \(野物 44,12\)/u);
   assert.match(worldText, /石头 \(45,12\)/u);
   assert.doesNotMatch(worldText, /石头 石头/u);
   assert.match(worldText, /可收的畜产品 大瓶牛奶 \(46,12\)/u);
