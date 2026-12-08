@@ -1649,6 +1649,73 @@
         "handlerGroup": null
       },
       {
+        "actionId": "use_bomb",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "use_bomb",
+          "identityVersion": 1,
+          "lifecycle": "live_verified",
+          "kind": "execution",
+          "argumentSchema": {
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "slot": {
+              "type": "integer",
+              "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+              "minimum": 0,
+              "maximum": 36
+            },
+            "expectedQualifiedItemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "bomb_detonated"
+          },
+          "approach": {
+            "relation": "self_walked"
+          },
+          "nativeBinding": "Object.placementAction",
+          "effects": {
+            "declared": [
+              {
+                "class": "consumes",
+                "subject": "pack_item",
+                "observedBy": "bomb_not_held"
+              }
+            ]
+          },
+          "label": "Place a bomb and let it go off",
+          "targetKinds": [
+            "bomb",
+            "tile"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
         "actionId": "remove_placed_item",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -5927,6 +5994,7 @@
       "place_crab_pot",
       "bait_crab_pot",
       "place_owned_object",
+      "use_bomb",
       "remove_placed_item",
       "move_placed_furniture",
       "break_container",
@@ -6024,6 +6092,7 @@
       "place_crab_pot",
       "bait_crab_pot",
       "place_owned_object",
+      "use_bomb",
       "remove_placed_item",
       "move_placed_furniture",
       "break_container",
@@ -6201,6 +6270,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6301,6 +6371,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6401,6 +6472,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6413,7 +6485,7 @@
     ],
     "toolRouteProvenance": {
       "namedMounts": 10,
-      "descriptorDerived": 88
+      "descriptorDerived": 89
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
@@ -6505,6 +6577,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6605,6 +6678,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6705,6 +6779,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6727,6 +6802,8 @@
       "data_query_result",
       "tile_area_request",
       "tile_area_result",
+      "player_social_query_request",
+      "player_social_query_result",
       "observe_scene_request",
       "observe_scene_result",
       "snapshot",
@@ -6738,6 +6815,7 @@
       "execution_receipt_query",
       "cancel_request",
       "companion_presentation_request",
+      "companion_status_request",
       "system_notice_request",
       "farmhand_action_policy_request",
       "system_notice_receipt",
@@ -6791,6 +6869,8 @@
       "data_query_result",
       "tile_area_request",
       "tile_area_result",
+      "player_social_query_request",
+      "player_social_query_result",
       "snapshot",
       "catalog_update",
       "execution_request",
@@ -6801,6 +6881,7 @@
       "cancel_request",
       "companion_presentation_request",
       "system_notice_request",
+      "companion_status_request",
       "farmhand_action_policy_request",
       "system_notice_receipt",
       "companion_presentation_receipt",
@@ -6917,6 +6998,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -7043,6 +7125,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "withdraw_silo_hay"
     ]
   },
@@ -7389,6 +7472,11 @@
         "fixtureScenario": "native_world_object_v1"
       },
       {
+        "actionId": "use_bomb",
+        "runner": "run-stardew-native-local-player-use-bomb-smoke.mjs",
+        "fixtureScenario": "native_use_bomb_v1"
+      },
+      {
         "actionId": "equip_wearable",
         "runner": "run-stardew-native-local-player-equip-wearable-smoke.mjs",
         "fixtureScenario": "native_equip_wearable_v1"
@@ -7526,9 +7614,9 @@
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 95,
-      "runnerFound": 86,
-      "sharesHarness": 86,
+      "examined": 96,
+      "runnerFound": 87,
+      "sharesHarness": 87,
       "missing": 0,
       "contractRoute": 9
     },

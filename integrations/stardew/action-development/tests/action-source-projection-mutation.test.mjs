@@ -101,13 +101,16 @@ test("Host route drift restricts the executable intersection without widening it
   // Constant mount (36608fa): a tool is a makeGameActionTool block, not an
   // if (isVisible("x")) guard, so the removal mutation drops the block itself.
   const routeStart = gameTools.indexOf("      name: STARDEW_ACTION_TOOL_NAMES.equip_tool,");
-  const routeBlockStart = gameTools.lastIndexOf("    tools.push(", routeStart);
-  const routeBlockEnd = gameTools.indexOf("\n      }),\n    );\n", routeStart);
+  const routeBlockStart = gameTools.lastIndexOf("tools.push(", routeStart);
+  // The closing anchor is the MOUNT's own closer, not the inner call's: the block is `tools.push(` / `makeGameActionTool({ … }),` /
+  // `);`, so cutting at the inner `}),` leaves an unterminated `tools.push(` and the reader then sees no routes at all (measured
+  // 2026-12-08: `stardew_action_source_projection_tool_routes_empty`). Keyed on the call, not on the sheet's indentation.
+  const routeBlockEnd = gameTools.indexOf("\n  );", routeStart);
   assert.ok(
     routeStart >= 0 && routeBlockStart >= 0 && routeBlockEnd > routeStart,
     "equip_tool route block anchor must match",
   );
-  const removedLength = "\n      }),\n    );\n".length;
+  const removedLength = "\n  );".length;
   const routeRemoved =
     gameTools.slice(0, routeBlockStart) + gameTools.slice(routeBlockEnd + removedLength);
   const routeProjection = deriveWith({ host_game_tools: routeRemoved });
