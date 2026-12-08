@@ -543,8 +543,8 @@ export function producerBound(text, constants, arrays, sources = [], depth = 0) 
       let found = false;
       for (const body of bodies) {
         const nested = producerBound(body, constants, arrays, [], depth + 1);
-        if (nested.ceiling === null) continue;
-        ceilings.push(nested.ceiling);
+        if (nested.bound === null) continue;
+        ceilings.push(nested.bound);
         found = true;
       }
       if (!found) declined.push(`${call[2]}(): no overload states a ceiling`);
