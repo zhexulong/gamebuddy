@@ -325,7 +325,9 @@ public sealed class StaleIndexIsNotAMissingItemGateTests
     private static Dictionary<string, (string Method, string Site)> HandlerArms()
     {
         Dictionary<string, (string, string)> arms = new(StringComparer.Ordinal);
-        Regex arm = new("\"(?<action>[a-z0-9_]+)\"\\s*=>\\s*this\\.executions\\.(?<method>RequestLocal\\w+)\\(", RegexOptions.CultureInvariant);
+        // `this.executions.RequestLocal*` is a request half on the controller; `this.executions.<Authority>.*` is one an
+        // authority the controller owns declares (`GiftProposals.Offer`), so the owned type is allowed for as a segment.
+        Regex arm = new("\"(?<action>[a-z0-9_]+)\"\\s*=>\\s*this\\.executions\\.(?:[A-Za-z0-9_]+\\.)?(?<method>\\w+)\\(", RegexOptions.CultureInvariant);
         foreach (string file in Directory.EnumerateFiles(RepositoryDirectory(HandlersDirectory), "*.cs"))
         {
             string source = File.ReadAllText(file);
@@ -338,7 +340,8 @@ public sealed class StaleIndexIsNotAMissingItemGateTests
 
     /// <summary>
     /// The Mod's request halves and execution bodies, by method name, with their bodies: the two declaration shapes the
-    /// request path is made of (<c>LocalExecutionReceipt RequestLocal*</c> and <c>LocalExecutionReceipt Execute*</c>).
+    /// request path is made of (<c>LocalExecutionReceipt RequestLocal*</c> and <c>LocalExecutionReceipt Execute*</c>), plus
+    /// the gift-proposal authority's own body, which is where <c>offer_gift_to_player</c>'s request half now lives.
     ///
     /// <para>
     /// A body runs from its declaration to the NEXT one in the same file. Counting braces answers a different question:
@@ -352,9 +355,12 @@ public sealed class StaleIndexIsNotAMissingItemGateTests
     {
         Dictionary<string, string> bodies = new(StringComparer.Ordinal);
         Regex declaration = new(
-            @"LocalExecutionReceipt\s+(?<method>(?:RequestLocal|Execute)\w+)\s*\(",
+            @"LocalExecutionReceipt\s+(?<method>(?:(?:RequestLocal|Execute)\w+|Offer))\s*\(",
             RegexOptions.CultureInvariant);
-        foreach (string file in Directory.EnumerateFiles(RepositoryDirectory(ModDirectory), "farmhandexecutioncontroller*.cs"))
+        string modDirectory = RepositoryDirectory(ModDirectory);
+        IEnumerable<string> files = Directory.EnumerateFiles(modDirectory, "farmhandexecutioncontroller*.cs")
+            .Concat(new[] { Path.Combine(modDirectory, "GiftProposalAuthority.cs") });
+        foreach (string file in files)
         {
             string source = File.ReadAllText(file);
             MatchCollection declarations = declaration.Matches(source);

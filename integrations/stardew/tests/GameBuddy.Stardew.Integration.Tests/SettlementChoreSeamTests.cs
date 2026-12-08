@@ -56,7 +56,7 @@ public sealed class SettlementChoreSeamTests
         "location=Farm;target=crop_2a7e1fd59d0206a0;tile=60,9;crop=474;item=(O)190;native_path_return=true";
 
     /// <summary>The seam the clause has to be minted at, named once: the method every terminal's detail is composed in.</summary>
-    private const string FunnelDeclaration = "private LocalExecutionReceipt RememberTerminal(";
+    private const string FunnelDeclaration = "internal LocalExecutionReceipt RememberTerminal(";
 
     /// <summary>
     /// The reading the run made: a harvest terminal's own detail, and the `evidence.detail` the wire carries, both name
