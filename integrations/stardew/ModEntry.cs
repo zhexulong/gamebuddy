@@ -1744,6 +1744,22 @@ public sealed partial class ModEntry : Mod
                 && program.State == BodyProgramState.Cancelled));
     }
 
+    /// <summary>
+    /// The two drivers of the HOST player's own body, pumped from BOTH tick lanes: the cross-day lifecycle (which walks that body
+    /// to bed) and the fixture's script channel (which walks, waves and speaks it). One actor cannot be walked to a bed and to a
+    /// crop in the same frame, so the pump owns the ordering and yields the script to the lifecycle.
+    /// </summary>
+    private void PumpHostBodyDrivers()
+    {
+        if (this.sleepLifecycle is not null && this.sleepLifecycle.Update())
+            this.sleepLifecycle = null;
+        this.hostPlayerScriptPump.Update(
+            this.Monitor,
+            this.config.HostAutomation?.HostPlayerScript,
+            this.hostAutomationServerStarted,
+            this.sleepLifecycle);
+    }
+
     private void OnUpdateTicked(object? sender, UpdateTickedEventArgs e)
     {
         long tick = ++this.tickCounter;
@@ -1946,6 +1962,11 @@ public sealed partial class ModEntry : Mod
         this.npcDialoguePager?.Observe(nativeLocalState.BridgeSession);
         this.LogStageOnce("stop_observation");
             this.PublishPendingStopObservation(nativeLocalState);
+            // THE HOST BODY'S TWO DRIVERS RUN HERE TOO. This lane returns on the next line, and the pump used to sit on the far
+            // side of that return - while the native-local lane is exactly the configuration that arms the host player's
+            // script. Measured `multiplayer-loop-56b0e9a9` and `-103db91c`: 13 steps written, zero records, and the host log
+            // silent after the provisioning save, while the same two calls ran normally in the formal lane.
+            this.PumpHostBodyDrivers();
             this.MarkTickPhase("idle_between_ticks");
             return;
         }
@@ -1957,19 +1978,7 @@ public sealed partial class ModEntry : Mod
         this.TryTriggerNativeSave();
         this.VerifySharedWorldTalkToNpcJoin();
         this.TryInitializeNativeFixtureScenario();
-        // A co-op night has one lifecycle per farmer: the Host process arms one
-        // for the host player and the AI-client process arms one for the Farmhand.
-        // Each owns only its own actor, so both are pumped here.
-        if (this.sleepLifecycle is not null && this.sleepLifecycle.Update())
-            this.sleepLifecycle = null;
-        // The Host player's script channel is the fixture's OTHER driver of the same actor: it walks her to a tile, waves
-        // and speaks so a paired run has a real second farmer to observe. The pump owns when it arms and yields to the
-        // cross-day lifecycle, because one actor cannot be walked to a bed and to a crop in the same frame.
-        this.hostPlayerScriptPump.Update(
-            this.Monitor,
-            this.config.HostAutomation?.HostPlayerScript,
-            this.hostAutomationServerStarted,
-            this.sleepLifecycle);
+        this.PumpHostBodyDrivers();
         if (this.farmhandProvisioner is not null && this.farmhandProvisioner.Update())
         {
             if (!this.farmhandProvisioner.IsReady)
