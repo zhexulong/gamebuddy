@@ -198,6 +198,12 @@ export const SEAMS = Object.freeze([
       "the operational game gate lane",
     ],
     ["production game task ready keys", "production-game-task-ready-keys", "the operational game gate lane"],
+    // MEASURED 2026-12-08: `fact_declared_twice` on `CONFIG_FIELD_CLASSIFICATIONS` in
+    // `host/src/config-field-classifications.generated.ts:3` and `tools/config-field-classifications.generated.mjs:3`. Both carry the
+    // same generator line (`node tools/generate-vocabulary.mjs --contract contracts/config-field-classifications.v1.json --write`)
+    // and one contract owns the four words, so this is one authority emitted in two module formats - the shape this seam exists
+    // for - not a second declaration.
+    ["the config-field classification vocabulary", "config-field-classifications", "the vocabulary contract lane"],
   ].map((args) => generatedContractSeam(...args)),
   // ─── The game contract's status vocabularies, held to the contract by the drift gate ───
   //
