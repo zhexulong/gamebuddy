@@ -1488,6 +1488,7 @@ export async function runLiveAction(plan) {
     return { block: pairedBlock, failure: pairedBlock.state === "passed" ? null : new Error(pairedBlock.reasonCode), executorResult: null };
   }
 
+  let receipts = [];
   let snapshotBefore = null;
   let snapshotReread = null;
   let heldBefore = null;

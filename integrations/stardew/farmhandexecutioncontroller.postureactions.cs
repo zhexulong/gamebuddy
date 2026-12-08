@@ -439,6 +439,11 @@ internal sealed partial class ExecutionManager
         // below then measures `IsBeside` on the live pair. Picking the neighbour in this handler was a second spelling of the
         // same geometry - and it chose diagonals, because `isTilePlaceable` has no ring.
         (int targetX, int targetY) = (playerX, playerY);
+        // READ BEFORE THE WALK, and carried into the completion: `beside_player_before`/`beside_player_after` are the
+        // postcondition's delta, and a pair measured twice at the end would print `true/true` for a walk that started
+        // three tiles away - the `postcondition_delta_not_measured` shape. It is false by construction here (the
+        // already-beside fast path returned above), but read it rather than assert it.
+        bool besideBefore = IsBeside(body, player);
         return this.RequestLocalTileTarget(
             "accompany_player",
             request.RequestId,
@@ -451,7 +456,7 @@ internal sealed partial class ExecutionManager
             gate: null,
             inReach: (candidate, _, _) => IsBeside(candidate, player),
             execute: (admittedExecutionId, admittedRequestId) =>
-                this.ExecuteAccompanyPlayer(admittedExecutionId, admittedRequestId, playerX, playerY, playerId, staleReading, targetX, targetY));
+                this.ExecuteAccompanyPlayer(admittedExecutionId, admittedRequestId, playerX, playerY, playerId, besideBefore, staleReading, targetX, targetY));
     }
 
     /// <summary>
@@ -527,6 +532,7 @@ internal sealed partial class ExecutionManager
         int playerX,
         int playerY,
         long playerId,
+        bool besideBefore,
         string staleReading,
         int targetX,
         int targetY)
@@ -547,27 +553,32 @@ internal sealed partial class ExecutionManager
                 $"requested_player_tile={playerX},{playerY};location={actor.currentLocation.NameOrUniqueName}" + staleReading,
                 this.TryCreateLocalObservation(actor));
 
-        // THE POSTCONDITION IS THE LIVE PAIR, and the requested tile is printed only as the place the walk aimed at.
-        //
-        // THE DISTANCE IS MEASURED TWICE, off the same live tiles: a constant `distance=1` would print the same number
-        // whether the body arrived or not, which is the `postcondition_delta_not_measured` shape the delta gate names.
-        bool beside = IsBeside(actor, player);
+        // THE POSTCONDITION IS THE LIVE PAIR, read on both sides of the walk: `beside_player_before` was measured
+        // before the approach started (carried in as `besideBefore`) and `beside_player_after` is measured HERE, from the
+        // same live tiles the distance is read from. A pair of literals would print the same words for a walk that arrived
+        // and one that did not - the shape the postcondition-delta gate exists to catch.
+        bool besideAfter = IsBeside(actor, player);
         string evidence =
             $"player_name={player.Name};player_tile={(int)player.Tile.X},{(int)player.Tile.Y};"
             + $"actor_tile={(int)actor.Tile.X},{(int)actor.Tile.Y};"
             + $"requested_tile={targetX},{targetY};requested_player_tile={playerX},{playerY};"
-            + $"beside_player_before={beside.ToString().ToLowerInvariant()}"
+            + $"beside_player_before={besideBefore.ToString().ToLowerInvariant()}"
+            + $";beside_player_after={besideAfter.ToString().ToLowerInvariant()}"
             + $";distance_now={Vector2.Distance(actor.Tile, player.Tile):0.00}" + staleReading;
-        return beside
-            ? this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "beside_player", evidence
-                + ";beside_player_after=true"
-                + $";distance_after={Vector2.Distance(actor.Tile, player.Tile):0.00}", this.TryCreateLocalObservation(actor))
+        return besideAfter
+            ? this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Succeeded,
+                "beside_player",
+                evidence + $";distance_after={Vector2.Distance(actor.Tile, player.Tile):0.00}",
+                this.TryCreateLocalObservation(actor))
             : this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
                 "accompany_player_not_adjacent",
-                evidence + ";beside_player_after=false;distance=2",
+                evidence + $";distance_after={Vector2.Distance(actor.Tile, player.Tile):0.00}",
                 this.TryCreateLocalObservation(actor));
     }
 }

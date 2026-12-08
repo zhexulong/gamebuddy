@@ -1085,7 +1085,7 @@
     },
     {
       "actionId": "sit_seat",
-      "lifecycle": "experimental",
+      "lifecycle": "live_verified",
       "seams": [
         {
           "kind": "mod_owned",
@@ -1100,7 +1100,7 @@
     },
     {
       "actionId": "stand_up",
-      "lifecycle": "experimental",
+      "lifecycle": "live_verified",
       "seams": [
         {
           "kind": "mod_owned",
@@ -1115,7 +1115,7 @@
     },
     {
       "actionId": "hold_up_item",
-      "lifecycle": "experimental",
+      "lifecycle": "live_verified",
       "seams": [
         {
           "kind": "mod_owned",
@@ -1130,7 +1130,7 @@
     },
     {
       "actionId": "accompany_player",
-      "lifecycle": "experimental",
+      "lifecycle": "live_verified",
       "seams": [
         {
           "kind": "mod_owned",

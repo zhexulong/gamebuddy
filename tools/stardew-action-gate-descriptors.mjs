@@ -16,6 +16,18 @@
  */
 export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("move_to_tile", 1, "run-stardew-native-local-player-move-smoke.mjs", "target_reached"),
+
+  // THE FOUR POSTURE PRIMITIVES, recorded as `live_verified` because each one's gate PASSED on the target version
+  // (2026-12-08): `sit_seat` and `stand_up` in one farmhouse run (`seated_before=false;seated_after=true` then
+  // `stood_up`), `hold_up_item` with a fixture-held hand (`held_item_after=(O)24`), and `accompany_player` in a real
+  // two-body LAN world (`player_tile=48,10;actor_tile=48,9;distance_after=1.00`). The gate requires a descriptor row for
+  // any lifecycle above `experimental`, and the terminal named here is the reason code the LIVE receipt carried.
+  gate("sit_seat", 1, "run-stardew-native-local-player-sit-seat-smoke.mjs", "seated"),
+  // `stand_up` has its own runner because `live-action` judges the run by the terminal it reports: the seat run's
+  // verdict is `seated`, and reusing it here reported a green seat as a blocked stand.
+  gate("stand_up", 1, "run-stardew-native-local-player-stand-up-smoke.mjs", "stood_up"),
+  gate("hold_up_item", 1, "run-stardew-native-local-player-hold-up-item-smoke.mjs", "item_held_up"),
+  gate("accompany_player", 1, "run-stardew-native-local-player-accompany-player-smoke.mjs", "beside_player"),
   gate("equip_tool", 1, "run-stardew-native-local-player-equip-tool-smoke.mjs", "tool_equipped"),
   gate("enter_exit", 1, "run-stardew-native-local-player-enter-exit-smoke.mjs", "enter_exit_completed"),
   gate("till_soil", 1, "run-stardew-native-local-player-till-soil-smoke.mjs", "soil_tilled", "native_till_soil_v1"),
@@ -645,21 +657,18 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // The posture pair's live gate, in the only world that has a seat: her own farmhouse. Registered as Experimental in the
   // Mod catalog, so the runner lives here rather than in the published table (the promotion gate refuses a live-gate row
   // for a non-published action). One run covers both: a seat she sits in, then the stand that gives the body back.
-  sit_seat: "run-stardew-native-local-player-sit-seat-smoke.mjs",
   // The gesture that lifts a held object: same ordinary world, one action, no argument, and a fixture-held hand.
-  hold_up_item: "run-stardew-native-local-player-hold-up-item-smoke.mjs",
 
   // THE FOURTH POSTURE PRIMITIVE, and the only one whose world has two players: `accompany_player` asks her to walk to
   // ANOTHER farmer's tile, so `--fixture-topology paired` is what makes its gate mean anything (in a one-player world the
   // Mod answers `accompany_player_no_farmer_at_tile`, correctly, and proves nothing about following anyone). Registered
   // here rather than in the published table because the action is still Experimental.
-  accompany_player: "run-stardew-native-local-player-accompany-player-smoke.mjs",
 
   // THE FOURTH POSTURE PRIMITIVE, and the only one whose world has two players: `accompany_player` asks her to walk to
   // ANOTHER farmer's tile, so `--fixture-topology paired` is what makes its gate mean anything (in a one-player world the
   // Mod answers `accompany_player_no_farmer_at_tile`, correctly, and proves nothing about following anyone). Registered
   // here rather than in the published table because the action is still Experimental.
-  accompany_player: "run-stardew-native-local-player-accompany-player-smoke.mjs",
+
   fridge_store: "run-stardew-native-local-player-chest-store-smoke.mjs",
 
   fridge_retrieve: "run-stardew-native-local-player-chest-retrieve-smoke.mjs",

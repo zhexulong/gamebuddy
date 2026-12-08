@@ -2756,7 +2756,7 @@
       {
         "actionId": "sit_seat",
         "identityVersion": 1,
-        "lifecycle": "experimental",
+        "lifecycle": "live_verified",
         "kind": "execution",
         "argumentSchema": {
           "x": {
@@ -2804,7 +2804,7 @@
       {
         "actionId": "stand_up",
         "identityVersion": 1,
-        "lifecycle": "experimental",
+        "lifecycle": "live_verified",
         "kind": "execution",
         "argumentSchema": {},
         "outputFacts": {},
@@ -2833,7 +2833,7 @@
       {
         "actionId": "hold_up_item",
         "identityVersion": 1,
-        "lifecycle": "experimental",
+        "lifecycle": "live_verified",
         "kind": "execution",
         "argumentSchema": {},
         "outputFacts": {},
@@ -2862,7 +2862,7 @@
       {
         "actionId": "accompany_player",
         "identityVersion": 1,
-        "lifecycle": "experimental",
+        "lifecycle": "live_verified",
         "kind": "execution",
         "argumentSchema": {
           "x": {
@@ -5201,6 +5201,10 @@
       "talk_to_npc",
       "express_emote",
       "face_direction",
+      "sit_seat",
+      "stand_up",
+      "hold_up_item",
+      "accompany_player",
       "chest_store",
       "chest_retrieve",
       "plant_sapling",
@@ -5257,11 +5261,7 @@
     ],
     "experimentalActionIds": [
       "put_item_in_fish_tank",
-      "place_item_on_pedestal",
-      "sit_seat",
-      "stand_up",
-      "hold_up_item",
-      "accompany_player"
+      "place_item_on_pedestal"
     ]
   },
   "protocol": {
@@ -5331,6 +5331,10 @@
       "talk_to_npc",
       "express_emote",
       "face_direction",
+      "sit_seat",
+      "stand_up",
+      "hold_up_item",
+      "accompany_player",
       "chest_store",
       "chest_retrieve",
       "plant_sapling",

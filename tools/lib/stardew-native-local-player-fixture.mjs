@@ -895,7 +895,10 @@ export function fixtureActions(action) {
   if (action === "use_bomb") return ["use_bomb"];
   // The posture pair is one call of two halves: she sits on a piece of the game's own starter furniture, and the stand gives
   // the body back. Both halves are published because the run invokes both - the same rule every set above follows.
-  if (action === "sit_seat") return ["sit_seat", "stand_up"];
+        if (action === "sit_seat") return ["sit_seat", "stand_up"];
+        // `stand_up` is the second half of the same world: driving it alone is legal (its runner sits her first), and the
+        // fixture set is the pair either way - a set that published only the half being invoked could not sit her.
+        if (action === "stand_up") return ["sit_seat", "stand_up"];
   // The gesture lifts what the hand already holds, and the hand must hold an OBJECT: `showCarrying` shows `ActiveObject`,
   // which a tool in the slot does not provide. The world supplies it through `HeldItemQualifiedId`; the runner refuses to
   // measure the gesture against a tool rather than treating its refusal as the action's answer.

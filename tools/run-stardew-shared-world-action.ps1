@@ -154,7 +154,7 @@ $ACTION_SETUP = @{
 # so the profile must list it under ExperimentalActions or the policy engine refuses the whole policy and the client
 # never acts. The world is the paired one because the action's meaning is "walk to the other player's tile" - a
 # one-player fixture has nobody to walk to, and the Mod answers the named refusal there.
-accompany_player = @{ scenario = "native_paired_companion_v1"; experimental = $true }
+accompany_player = @{ scenario = "native_paired_companion_v1"; experimental = $false }
     # The cross-day lifecycle has two drivers, and the mapping differs because the
     # precondition differs:
     #

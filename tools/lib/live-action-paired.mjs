@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { STARDEW_SHARED_WORLD_ACTION_SCENARIOS } from "../stardew-action-gate-descriptors.mjs";
@@ -35,6 +36,26 @@ import { restoreCleanPairedFixtureSave } from "../run-stardew-multiplayer-live-l
 const DRIVER = "tools/run-stardew-shared-world-action.ps1";
 const PAIRED_TEMPLATE_SAVE_NAME = "GameBuddyFixtureNavigation";
 
+const SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
+
+/**
+ * THE ACTION'S DECLARED LIFECYCLE, read from the surface artifact the Mod exports.
+ *
+ * <p>
+ * The AI profile may list an action under `ExperimentalActions` only while the catalog calls it experimental; listing a
+ * `live_verified` one is refused at launch and the fixture then never advances (measured 2026-12-08, right after the four
+ * posture primitives were promoted). Reading the artifact keeps this in step with the Mod instead of pinning a constant here.
+ * </p>
+ */
+export function lifecycleOf(action, surfacePath = SURFACE) {
+  try {
+    const surface = JSON.parse(readFileSync(surfacePath, "utf8"));
+    const row = (surface.actions ?? []).find((candidate) => candidate.actionId === action);
+    return typeof row?.lifecycle === "string" ? row.lifecycle : null;
+  } catch {
+    return null;
+  }
+}
 /** The actions whose gate lives in a two-player world, from the descriptor table that already says so. */
 export function pairedScenarioOf(action) {
   const scenario = STARDEW_SHARED_WORLD_ACTION_SCENARIOS[action];
@@ -82,7 +103,10 @@ export async function runPairedLiveAction(plan, { spawnDriver = spawnDriverProce
   const armed = await armGateProfiles({
     fixtureRoots,
     runRoot,
-    plan: { action: plan.action, scenario, experimental: true },
+    // THE OPT-IN FOLLOWS THE ACTION'S OWN LIFECYCLE. `ExperimentalActions` may only name registrations the Mod catalog calls
+    // experimental - listing a `live_verified` action there is refused at launch, and the fixture then never advances
+    // (measured 2026-12-08 as `fixture tick is not advancing`). The surface artifact is where that fact is published.
+    plan: { action: plan.action, scenario, experimental: lifecycleOf(plan.action) === "experimental" },
     expectedFarmhandId: plan.expectedFarmhandId ?? "",
   });
 
