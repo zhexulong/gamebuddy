@@ -15,13 +15,22 @@
 // the code, so a copy of the numbers would go stale in silence.
 // source-expiry: delete a chain entry when its stages stop being nested (the parent no longer waits on the child), because then
 // the inequality is no longer a fact about anything.
-// red-proof: history: the first version of this gate wired `STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS = 150_000` against
-// `STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS = 45_000` + `STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS = 60_000` and
-// nothing failed; lowering the join budget to `90_000` reds `timing_chain_inverted:…:parent=90000 < 105000` naming both sides,
-// performed before the green was recorded.
+// red-proof: inject a lower `STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS` and the gate reds `timing_chain_inverted` naming both
+// sides - performed on the real tree at `90_000`, which produced
+// `parent=90000 < STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS=45000 + STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS=60000=105000`
+// and zero findings once restored. MEASURED 2026-12-08: `sleep` was suspected of inverting 30_000 against its Mod
+// `TimeoutSeconds = 120` and does not, because `LifecycleWatchdogMs = 600_000` is preferred over the fallback - the suspicion
+// compared two numbers whose relation had never been traced, which is what this gate replaces with a declared one.
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+export const gateDeclaration = {
+  id: "check-lifecycle-budget-chain",
+  domain: "stardew",
+  tier: "l0",
+  kind: "totality",
+};
 
 export const CHAINS = Object.freeze([
   {

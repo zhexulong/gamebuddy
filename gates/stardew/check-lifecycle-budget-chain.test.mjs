@@ -1,4 +1,4 @@
-// red-proof: lowering `STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS` to `90_000` reds
+// red-proof: inject a lower `STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS` and the gate reds
 // `timing_chain_inverted:farmhand_join_envelope: parent=90000 < …CONNECT_BUDGET_MS=45000 + …LAUNCH_OPERATION_BUDGET_MS=60000=105000`,
 // naming both sides. Seen before the green was recorded; the same mutation on the committed tree was performed and reverted.
 // MEASURED 2026-12-08: `sleep` was SUSPECTED of inverting 30_000 against its Mod `TimeoutSeconds = 120`, and it does not - the

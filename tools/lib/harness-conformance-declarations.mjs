@@ -1114,6 +1114,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   },
   { gate: "check-stardew-receipt-attribution.mjs", reason: "static source gate; falsifier in its test" },
   { gate: "check-stardew-snapshot-family-bounds.mjs", reason: "static source gate; falsifier in its test" },
+  { gate: "check-lifecycle-budget-chain.mjs", reason: "static source gate; falsifier in its test" },
   { gate: "check-stardew-tool-family-stamina-evidence.mjs", reason: "static source gate; falsifier in its test" },
   { gate: "check-stardew-wia-agent-loop.mjs", reason: "requires a ladder-result json" },
   { gate: "check-tavern-release-prerequisites.mjs", reason: "reads the live environment; no offline rule set" },
