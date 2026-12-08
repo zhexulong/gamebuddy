@@ -249,6 +249,9 @@ const ProblemCode = Type.Union([
   // the profile revision the browser read, so a stale save is its own bounded fact with the
   // ordinary stale-edit answer (read again, save again) rather than a lost write.
   Type.Literal("character_examples_conflict"),
+  // Her habit switches ride the same record: a save naming a revision the panel did not see is the same bounded,
+  // player-actionable stale edit rather than a write that silently replaced another panel's answer.
+  Type.Literal("companion_habits_conflict"),
   // ...and a save that would carry the profile to the Chats that pin it is refused while one of
   // them is answering: the accepted turn's authored-context plan pins the same profile triple and
   // is write-once, so moving it under the turn would make that record describe a state the turn
@@ -1014,6 +1017,11 @@ const OperationId = Type.Union([
   // revision - because they live in the same durable record and are read on the same prompt path.
   Type.Literal("character.examples.read"),
   Type.Literal("character.examples.update"),
+  // The habits her card gave her: moments she acts on by herself. Read shows the list the Mod's scan honours;
+  // update carries the player's own switches, CASed on the profile revision like every other member of the
+  // same record.
+  Type.Literal("character.habits.read"),
+  Type.Literal("character.habits.update"),
   Type.Literal("draft.save"),
   Type.Literal("draft.discard"),
   Type.Literal("chat.rename"),
@@ -1852,6 +1860,8 @@ export const CompanionExamplePairV1Schema = strictObject({
  * state the card export writes no `mes_example` for and the state the prompt renders nothing
  * for. The read is not the place to tell those apart - there is nothing to show either way.
  */
+/** The most rules a card may carry, mirrored from `BEHAVIOUR_HOOK_LIMITS.maxHooks`. */
+const MAX_BEHAVIOUR_HOOKS = 12;
 export const CompanionExamplesV1Schema = strictObject({
   apiVersion: ApiVersion,
   profileRevision: Revision,
@@ -1866,6 +1876,33 @@ export const UpdateCompanionExamplesCommandV1Schema = strictObject({
   apiVersion: ApiVersion,
   expectedProfileRevision: Revision,
   examples: Type.Array(CompanionExamplePairV1Schema, { maxItems: MAX_COMPANION_EXAMPLES }),
+});
+/**
+ * The habit list as the panel reads it: one readable line per rule, the player's switches marked, and the ids that no
+ * longer name a rule (what a re-imported card leaves behind).
+ */
+export const CompanionHabitsV1Schema = strictObject({
+  apiVersion: ApiVersion,
+  profileRevision: Revision,
+  items: Type.Array(
+    strictObject({
+      id: Type.String({ minLength: 1, maxLength: 200 }),
+      text: Type.String({ minLength: 1, maxLength: 200 }),
+      disabled: Type.Boolean(),
+    }),
+    { maxItems: MAX_BEHAVIOUR_HOOKS },
+  ),
+  staleDisabledIds: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: MAX_BEHAVIOUR_HOOKS }),
+});
+/**
+ * One save of her switches: the whole disabled set, CASed on the profile revision the browser read. An empty array
+ * restores the card's own set, which removes the profile member rather than storing an empty list - the shape every
+ * reader treats as "the card decides".
+ */
+export const UpdateCompanionHabitsCommandV1Schema = strictObject({
+  apiVersion: ApiVersion,
+  expectedProfileRevision: Revision,
+  disabledHookIds: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: MAX_BEHAVIOUR_HOOKS }),
 });
 /** Create companion from a player-supplied display name; Host mints all IDs. */
 export const CreateCompanionCommandV1Schema = strictObject({
@@ -2917,6 +2954,7 @@ export const TAVERN_BROWSER_PROBLEM_CODES_V1 = Object.freeze([
   "companion_card_image_absent",
   "companion_avatar_too_large",
   "companion_avatar_malformed",
+  "companion_habits_conflict",
   "companion_delete_in_play",
   "companion_switch_already_in_play",
   "companion_switch_requires_no_session",
@@ -3857,6 +3895,30 @@ const RouteDescriptors = Object.freeze([
     request: UpdateCompanionExamplesCommandV1Schema,
     success: { status: 200, contentType: "application/json", schema: CompanionExamplesV1Schema },
   }),
+// Her habits, and the player's switches on them: the same mounted record, so the same addressing and the same CAS.
+route({
+  routeId: "character.habits.read",
+  method: "GET",
+  path: "/api/tavern/v1/companions/:companionHandle/habits",
+  operationId: "character.habits.read",
+  ...BrowserSessionCompanionRouteFields,
+  success: { status: 200, contentType: "application/json", schema: CompanionHabitsV1Schema },
+}),
+route({
+  routeId: "character.habits.update",
+  method: "PUT",
+  path: "/api/tavern/v1/companions/:companionHandle/habits",
+  operationId: "character.habits.update",
+  auth: "browser_session",
+  origin: "same-origin",
+  csrf: "required",
+  idempotency: "none",
+  headers: CsrfHeaders,
+  pathParams: CompanionPath,
+  query: noQuery,
+  request: UpdateCompanionHabitsCommandV1Schema,
+  success: { status: 200, contentType: "application/json", schema: CompanionHabitsV1Schema },
+}),
   route({
     routeId: "character.import.stage",
     method: "POST",
@@ -4254,6 +4316,8 @@ export const TavernBrowserContractV1 = Object.freeze({
     CompanionExamplePairV1Schema,
     CompanionExamplesV1Schema,
     UpdateCompanionExamplesCommandV1Schema,
+  CompanionHabitsV1Schema,
+  UpdateCompanionHabitsCommandV1Schema,
     CreateCompanionCommandV1Schema,
     StCardImportFieldSummaryV1Schema,
     StCardImportDispositionV1Schema,
@@ -4498,6 +4562,8 @@ export type UpdateCompanionVoiceCommandV1 = Static<typeof UpdateCompanionVoiceCo
 export type CompanionExamplePairV1 = Static<typeof CompanionExamplePairV1Schema>;
 export type CompanionExamplesV1 = Static<typeof CompanionExamplesV1Schema>;
 export type UpdateCompanionExamplesCommandV1 = Static<typeof UpdateCompanionExamplesCommandV1Schema>;
+export type CompanionHabitsV1 = Static<typeof CompanionHabitsV1Schema>;
+export type UpdateCompanionHabitsCommandV1 = Static<typeof UpdateCompanionHabitsCommandV1Schema>;
 export type CreateCompanionCommandV1 = Static<typeof CreateCompanionCommandV1Schema>;
 export type PersonaV1 = Static<typeof PersonaV1Schema>;
 export type PersonaUpdateCommandV1 = Static<typeof PersonaUpdateCommandV1Schema>;

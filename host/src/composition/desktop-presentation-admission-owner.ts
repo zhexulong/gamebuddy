@@ -14,6 +14,7 @@ import {
 } from "../tavern/companion-examples-service.js";
 import type { CompanionProfileBindingRefresh } from "../tavern/mounted-identity-profile-write.js";
 import { projectRenderedCompanionWorldBook, updateCompanionWorldBook } from "../tavern/companion-world-book-service.js";
+import { projectCompanionHabits, updateMountedCompanionHabits } from "../tavern/companion-habits-service.js";
 import { createCompanionProfileService } from "../tavern/companion-profile-service.js";
 import { createCompanionCardExportService } from "../tavern/companion-card-export-service.js";
 import { exportProfileBackup } from "../profile-backup/profile-backup-export.js";
@@ -486,6 +487,44 @@ function createTavernManagementDomains(
    * as her directive - the same record, one member over - and the same repin, because a Chat
    * that mounts against this profile mounts against all of it.
    */
+/**
+ * The mounted companion's habits, and the player's switches on them.
+ *
+ * The rules live on the identity profile the runtime pushes from (`behaviourHooks`), and the switches are the
+ * `disabledBehaviourHooks` override on that same record - so this pair is addressed and CASed exactly like her
+ * directive and her examples: the mounted companion's handle resolves, any other handle is null (404), and a save
+ * against a revision the panel did not see is refused by name rather than overwriting another panel's edit.
+ */
+  const companionHabitsService = Object.freeze({
+    async read(handle: string) {
+      if (handle !== companionHandleFor(currentCompanionId)) return null;
+      const profile = await readIdentityProfile(runtimePaths.identityProfilePath);
+      return Object.freeze({
+        profileRevision: profile.revision,
+        ...projectCompanionHabits(profile),
+      });
+    },
+    async update(
+      handle: string,
+      command: Readonly<{ expectedProfileRevision: number; disabledHookIds: readonly string[] }>,
+    ) {
+      if (handle !== companionHandleFor(currentCompanionId)) return null;
+      const saved = await updateMountedCompanionHabits({
+        identityProfilePath: runtimePaths.identityProfilePath,
+        runtimeCwd: runtimePaths.runtimeCwd,
+        containmentRoot: runtimePaths.root,
+        identityKey: identityKey(manifest.principal),
+        expectedProfileRevision: command.expectedProfileRevision,
+        disabledHookIds: command.disabledHookIds,
+        refreshThreadBindings: repinProfile,
+      });
+      const profile = await readIdentityProfile(runtimePaths.identityProfilePath);
+      return Object.freeze({
+        profileRevision: saved.profileRevision,
+        ...projectCompanionHabits(profile),
+      });
+    },
+  });
   const companionExamplesService = Object.freeze({
     async read(handle: string) {
       if (handle !== companionHandleFor(currentCompanionId)) return null;
@@ -865,6 +904,7 @@ function createTavernManagementDomains(
       ...(chatForkService === undefined ? {} : { chatForkService }),
       companionVoiceService,
       companionExamplesService,
+      companionHabitsService,
       companionWorldBookService,
       companionProfileService,
       companionCardExportService,
@@ -1261,6 +1301,7 @@ const LANE_SERVICE_METHODS: Readonly<Record<string, readonly string[]>> = Object
   libraryService: ["listCompanions"],
   companionVoiceService: ["read", "update"],
   companionExamplesService: ["read", "update"],
+  companionHabitsService: ["read", "update"],
   companionWorldBookService: ["read", "update"],
   companionProfileService: ["read"],
   companionCardExportService: ["read"],
@@ -1424,6 +1465,8 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       "character.voice.update",
       "character.examples.read",
       "character.examples.update",
+      "character.habits.read",
+      "character.habits.update",
       "character.import.stage",
       "character.import.read",
       "character.import.review",
@@ -1530,6 +1573,8 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       "character.voice.update",
       "character.examples.read",
       "character.examples.update",
+      "character.habits.read",
+      "character.habits.update",
       "character.import.stage",
       "character.import.read",
       "character.import.review",

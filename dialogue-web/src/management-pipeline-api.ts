@@ -622,6 +622,12 @@ export type CompanionExamplesV1 = Readonly<{
   examples: readonly CompanionExamplePairV1[];
 }>;
 /** One save of the whole set, in the order the player sees them. An empty set clears them. */
+/** One save of her habit switches: the whole disabled set, CASed on the profile revision the panel read. */
+export type UpdateCompanionHabitsCommandV1 = Readonly<{
+  apiVersion: 1;
+  expectedProfileRevision: number;
+  disabledHookIds: readonly string[];
+}>;
 export type UpdateCompanionExamplesCommandV1 = Readonly<{
   apiVersion: 1;
   expectedProfileRevision: number;
@@ -3613,7 +3619,17 @@ export function validateCompanionVoice(value: unknown): CompanionVoiceV1 {
   return value;
 }
 
-export function validateCompanionExamples(value: unknown): CompanionExamplesV1 {
+export /** The habits reply: the readable rows and the player's switches, both bounded by the Host's own 12-rule table. */
+function validateCompanionHabits(value: unknown): CompanionProfileV1["habits"] & Readonly<{ profileRevision: number }> {
+  if (!isRecord(value) || value.apiVersion !== TAVERN_BROWSER_API_VERSION) throw new TavernProtocolError();
+  if (!Number.isSafeInteger(value.profileRevision) || (value.profileRevision as number) < 0)
+    throw new TavernProtocolError();
+  if (!Array.isArray(value.items) || value.items.length > 12) throw new TavernProtocolError();
+  if (!Array.isArray(value.staleDisabledIds) || value.staleDisabledIds.length > 12) throw new TavernProtocolError();
+  return value as CompanionProfileV1["habits"] & Readonly<{ profileRevision: number }>;
+}
+
+function validateCompanionExamples(value: unknown): CompanionExamplesV1 {
   if (!isCompanionExamples(value)) throw new TavernProtocolError();
   return value;
 }
@@ -4132,6 +4148,15 @@ export type ManagementPipelineApi = Readonly<{
    * the read carried. The reply is the Host's own re-projection, so the surface re-renders from
    * what it returned and never from what it asked for.
    */
+  /**
+   * PUT /api/tavern/v1/companions/:handle/habits: the whole disabled set, CASed on the revision the panel read. An
+   * empty set restores the card's own habits, and the reply is the Host's re-projection.
+   */
+  updateCompanionHabits(
+    handle: string,
+    command: UpdateCompanionHabitsCommandV1,
+    csrfToken: string,
+  ): Promise<CompanionProfileV1["habits"] & Readonly<{ profileRevision: number }>>;
   updateCompanionExamples(
     handle: string,
     command: UpdateCompanionExamplesCommandV1,
@@ -4875,6 +4900,26 @@ export function createManagementPipelineApi(
       );
       observe("character.voice.update", "passed", String(result.profileRevision));
       return result;
+    },
+    async updateCompanionHabits(
+      handle: string,
+      command: UpdateCompanionHabitsCommandV1,
+      csrfToken: string,
+    ): Promise<CompanionProfileV1["habits"] & Readonly<{ profileRevision: number }>> {
+      if (!(isOpaqueHandle(handle) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
+      return await exchange(
+        fetchLike,
+        "PUT",
+        `/api/tavern/v1/companions/${handle}/habits`,
+        200,
+        validateCompanionHabits,
+        { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+        {
+          apiVersion: TAVERN_BROWSER_API_VERSION,
+          expectedProfileRevision: command.expectedProfileRevision,
+          disabledHookIds: [...command.disabledHookIds],
+        },
+      );
     },
     async updateCompanionExamples(
       handle: string,

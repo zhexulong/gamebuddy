@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { type IdentityProfile, readIdentityProfile } from "../identity-profile.js";
+import { readIdentityProfile } from "../identity-profile.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import type { TavernArtifactStore } from "./artifact-store.js";
 import {
@@ -10,8 +10,7 @@ import {
   TAVERN_BROWSER_API_VERSION,
 } from "./browser-contract/index.js";
 import { projectRenderedCompanionWorldBook } from "./companion-world-book-service.js";
-import { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, listBehaviourHabits, validateBehaviourHooks } from "../behaviour-hooks.js";
-import { STARDEW_ACTION_ADAPTERS } from "../action-registry.js";
+import { projectCompanionHabits } from "./companion-habits-service.js";
 import { createGreetingManagementService } from "./greeting-management/greeting-management.js";
 import { type MacroTable, macroTable, renderMacros } from "./macro-engine.js";
 import { createScenarioManagementService } from "./scenario-management/scenario-management.js";
@@ -136,7 +135,7 @@ export function createCompanionProfileService(
           ),
         }),
         worldBook: await projectRenderedCompanionWorldBook(runtimePaths.runtimeCwd, macros),
-      habits: projectHabits(identityProfile),
+      habits: projectCompanionHabits(identityProfile),
       });
     },
   });
@@ -177,16 +176,4 @@ function renderProfileLabel(text: string, macros: MacroTable): string {
  * whose hooks are invalid produces NO list rather than a list of things that will never happen.
  * </p>
  */
-function projectHabits(profile: IdentityProfile | null): CompanionProfileV1["habits"] {
-  const verdict = validateBehaviourHooks(profile?.behaviourHooks, {
-    cancelSafeActionIds: cancelSafeHookActionIdsFromAdapters(STARDEW_ACTION_ADAPTERS),
-  });
-  if (!verdict.ok)
-    return Object.freeze({ present: false, items: Object.freeze([]), staleDisabledIds: Object.freeze([]) });
-  const effective = effectiveBehaviourHooks(verdict.hooks, profile?.disabledBehaviourHooks ?? []);
-  return Object.freeze({
-    present: verdict.hooks.length > 0,
-    items: listBehaviourHabits(verdict.hooks, profile?.disabledBehaviourHooks ?? []),
-    staleDisabledIds: effective.staleDisabledIds,
-  });
-}
+

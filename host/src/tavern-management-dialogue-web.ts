@@ -92,6 +92,8 @@ import {
   type TavernStateSnapshotV1,
   type UpdateCompanionVoiceCommandV1,
   type UpdateCompanionExamplesCommandV1,
+  type CompanionHabitsV1,
+  type UpdateCompanionHabitsCommandV1,
   type TavernVoicePreferenceConsentCommandV1,
   type TavernVoicePreferenceV1,
   type TavernVoiceDevicesV1,
@@ -245,6 +247,8 @@ const MANAGEMENT_CHARACTER_VOICE_ROUTES = ["character.voice.read", "character.vo
  * is never shown an editor the Host cannot save.
  */
 const MANAGEMENT_CHARACTER_EXAMPLES_ROUTES = ["character.examples.read", "character.examples.update"] as const;
+/** Her habits: the moments a card says she acts on by herself, and the player's own switches on them. */
+const MANAGEMENT_CHARACTER_HABITS_ROUTES = ["character.habits.read", "character.habits.update"] as const;
 // Legal navigation projections paired with the route sets above: a profile
 // that declares `memory.read` must also declare the `memory` navigation item,
 // and a profile without the Memory route must not. Both derive from the same
@@ -475,6 +479,9 @@ const uiLanguagePreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernUiLanguagePreferenceCommandV1Schema,
 );
 const createCompanionValidator = Compile(TavernBrowserContractV1.schemas.CreateCompanionCommandV1Schema);
+const updateCompanionHabitsValidator = Compile(
+  TavernBrowserContractV1.schemas.UpdateCompanionHabitsCommandV1Schema,
+);
 const updateCompanionExamplesValidator = Compile(
   TavernBrowserContractV1.schemas.UpdateCompanionExamplesCommandV1Schema,
 );
@@ -626,6 +633,32 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    * directive, because they are members of the same mounted record - and any other handle is
    * reported 404 rather than written as a different identity.
    */
+  /**
+   * The habits her card gave her, and the player's switches on them: the same mounted record as her directive and her
+   * examples, so the same handle resolves and the same revision is CASed. Only the mounted companion's handle resolves;
+   * any other handle is reported 404 rather than projected as a different identity.
+   */
+  companionHabitsService?: Readonly<{
+    read(handle: string): Promise<
+      | Readonly<{
+        profileRevision: number;
+        items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
+        staleDisabledIds: readonly string[];
+      }>
+      | null
+    >;
+    update(
+      handle: string,
+      command: UpdateCompanionHabitsCommandV1,
+    ): Promise<
+      | Readonly<{
+        profileRevision: number;
+        items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
+        staleDisabledIds: readonly string[];
+      }>
+      | null
+    >;
+  }>;
   companionExamplesService?: Readonly<{
     read(handle: string): Promise<Readonly<{
       profileRevision: number;
@@ -1019,6 +1052,7 @@ export function createTavernManagementDialogueWebRequestHandler(
   const libraryService = options.libraryService;
   const companionVoiceService = options.companionVoiceService;
   const companionExamplesService = options.companionExamplesService;
+  const companionHabitsService = options.companionHabitsService;
   const chatForkService = options.chatForkService;
   const companionWorldBookService = options.companionWorldBookService;
   const companionProfileService = options.companionProfileService;
@@ -1154,6 +1188,14 @@ export function createTavernManagementDialogueWebRequestHandler(
   }
   for (const routeId of MANAGEMENT_CHARACTER_EXAMPLES_ROUTES) {
     if (profile.routeIds.includes(routeId) && companionExamplesService === undefined)
+      throw new Error("tavern_management_composition_unavailable");
+    if (profile.routeIds.includes(routeId) && !profile.operationIds.includes(routeId))
+      throw new Error("tavern_management_composition_unavailable");
+  }
+  // The habits pair: the read is the same profile member the Mod's scan reads, and the write is the player's
+  // override on it. A profile advertising either without the service fails closed here, before dispatch.
+  for (const routeId of MANAGEMENT_CHARACTER_HABITS_ROUTES) {
+    if (profile.routeIds.includes(routeId) && companionHabitsService === undefined)
       throw new Error("tavern_management_composition_unavailable");
     if (profile.routeIds.includes(routeId) && !profile.operationIds.includes(routeId))
       throw new Error("tavern_management_composition_unavailable");
@@ -2555,6 +2597,64 @@ export function createTavernManagementDialogueWebRequestHandler(
           return sendJson(response, 200, result);
         }
       }
+      {
+        const habitsHandle = matchCompanionHabitsRoute(request.method, url.pathname);
+        if (habitsHandle !== null) {
+          // The habits her card gave her - the rules the Mod's own scan honours - and the player's switches on them.
+          // Addressing and CAS are the examples pair's: the exact opaque handle the list projected resolves, any other
+          // handle is answered by the bound service as null (404), a read is a same-origin fetch, and a save is a
+          // CSRF-bound write against the profile revision the browser read.
+          if (request.method === "GET") {
+            const habits = await readCompanionSubResource(
+              request,
+              url,
+              response,
+              origin,
+              "character.habits.read",
+              companionHabitsService,
+              habitsHandle,
+            );
+            if (habits === null) return;
+            const result: CompanionHabitsV1 = Object.freeze({
+              apiVersion: TAVERN_BROWSER_API_VERSION,
+              profileRevision: habits.profileRevision,
+              items: habits.items.map((habit) => ({ id: habit.id, text: habit.text, disabled: habit.disabled })),
+              staleDisabledIds: [...habits.staleDisabledIds],
+            });
+            if (!TavernBrowserValidatorsV1.CompanionHabitsV1Schema.Check(result))
+              throw new Error("companion_habits_service_unavailable");
+            return sendJson(response, 200, result);
+          }
+          if (url.search !== "") return sendProblem(response, 400, "invalid_request");
+          if (!isSameOrigin(request, origin)) return sendProblem(response, 401, "unauthorized");
+          const session = admitRequest(request, origin);
+          if (session === null) return sendProblem(response, 401, "unauthorized");
+          if (!tokensEqual(singleHeader(request.headers["x-csrf-token"]) ?? "", session.csrf))
+            return sendProblem(response, 403, "csrf_failed");
+          if (
+            !profile.routeIds.includes("character.habits.update") ||
+            !profile.operationIds.includes("character.habits.update") ||
+            companionHabitsService === undefined
+          )
+            return sendProblem(response, 404, "profile_operation_unavailable");
+          const body = await readJsonBody(request, MAX_BODY_BYTES);
+          if (!updateCompanionHabitsValidator.Check(body)) return sendProblem(response, 400, "invalid_request");
+          const saved = await companionHabitsService.update(
+            habitsHandle,
+            body as UpdateCompanionHabitsCommandV1,
+          );
+          if (saved === null) return sendProblem(response, 404, "companion_not_found");
+          const result: CompanionHabitsV1 = Object.freeze({
+            apiVersion: TAVERN_BROWSER_API_VERSION,
+            profileRevision: saved.profileRevision,
+            items: saved.items.map((habit) => ({ id: habit.id, text: habit.text, disabled: habit.disabled })),
+            staleDisabledIds: [...saved.staleDisabledIds],
+          });
+          if (!TavernBrowserValidatorsV1.CompanionHabitsV1Schema.Check(result))
+            throw new Error("companion_habits_service_unavailable");
+          return sendJson(response, 200, result);
+        }
+      }
       if (request.method === "POST" && url.pathname === "/api/tavern/v1/companions") {
         if (!admitWrite(request, url, response, origin)) return;
         if (!profile.routeIds.includes("companion.create") || libraryService === undefined)
@@ -3097,6 +3197,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_P9_ROUTES,
     MANAGEMENT_CHARACTER_VOICE_ROUTES,
     MANAGEMENT_CHARACTER_EXAMPLES_ROUTES,
+  MANAGEMENT_CHARACTER_HABITS_ROUTES,
     MANAGEMENT_IMPORT_ROUTES,
     MANAGEMENT_CHAT_OPENING_ROUTES,
     MANAGEMENT_CHAT_CREATE_ROUTES,
@@ -3129,6 +3230,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_P9_ROUTES,
     MANAGEMENT_CHARACTER_VOICE_ROUTES,
     MANAGEMENT_CHARACTER_EXAMPLES_ROUTES,
+  MANAGEMENT_CHARACTER_HABITS_ROUTES,
     MANAGEMENT_IMPORT_ROUTES,
     MANAGEMENT_CHAT_OPENING_ROUTES,
     MANAGEMENT_CHAT_CREATE_ROUTES,
@@ -3253,6 +3355,13 @@ function matchCompanionVoiceRoute(method: string | undefined, pathname: string):
 function matchCompanionExamplesRoute(method: string | undefined, pathname: string): string | null {
   if (method !== "GET" && method !== "PUT") return null;
   const match = /^\/api\/tavern\/v1\/companions\/([A-Za-z0-9_-]{22,128})\/examples$/.exec(pathname);
+  return match === null ? null : match[1]!;
+}
+
+/** character.habits.read / character.habits.update: the habits her card gave her, and the player's switches. */
+function matchCompanionHabitsRoute(method: string | undefined, pathname: string): string | null {
+  if (method !== "GET" && method !== "PUT") return null;
+  const match = /^\/api\/tavern\/v1\/companions\/([A-Za-z0-9_-]{22,128})\/habits$/.exec(pathname);
   return match === null ? null : match[1]!;
 }
 
@@ -3523,6 +3632,10 @@ function problemFor(error: unknown): Readonly<{ status: number; code: ProblemCod
   // Her example dialogues are the same durable profile field over: the set is CASed on the
   // revision the browser read, and a stale save reads as the ordinary stale edit.
   if (message === "character_examples_conflict") return { status: 409, code: "character_examples_conflict" };
+  // Her habit switches are the same durable profile field over: CASed on the revision the browser read, so a stale
+  // save reads as the ordinary stale edit rather than a lost write.
+  if (message === "companion_habits_conflict") return { status: 409, code: "companion_habits_conflict" };
+  if (message === "companion_habits_binding_unavailable") return { status: 503, code: "storage_unavailable" };
   if (message === "character_examples_binding_unavailable") return { status: 503, code: "storage_unavailable" };
   // The save carries the profile revision to the Chats that pin it, and a Chat of this companion is
   // answering right now. The accepted turn's plan pins the same triple and is write-once, so the
