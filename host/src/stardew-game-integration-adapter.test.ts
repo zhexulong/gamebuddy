@@ -8,7 +8,7 @@ import { isQualifiedItemId } from "./protocol-target-facts.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
 import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
 
-test("pickup_forage completion requires targetIdentity evidence", () => {
+test("pickup_item completion requires targetIdentity evidence", () => {
   // THE PRODUCER'S OWN SHAPE, from `.live-runs/game-ladder/2026-11-22T13-10-47-678Z-multiday_routine`: the daffodil at
   // Farm (57,12) came off `location.objects` and the pack gained exactly one. A seven-key fixture is a shape no handler
   // mints - `ForagePickupPostcondition.Describe` always writes `container`, `action_handled`, `blocked_by`, `spawned`,
@@ -22,14 +22,14 @@ test("pickup_forage completion requires targetIdentity evidence", () => {
         "location=Farm;targetIdentity=forage_8228ad84c3154eec;tile=57,12;item=(O)399;container=location.objects;action_handled=true;blocked_by=none;spawned=true;object_type=Basic;removed=true;inventory_before=0;inventory_after=1;settle=game1.try_to_check_at;read=after_the_settle",
     },
   } as const;
-  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_forage", receipt), true);
+  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_item", receipt), true);
   for (const malformed of [
     receipt.evidence.detail.replace("targetIdentity=forage_8228ad84c3154eec;", ""),
     receipt.evidence.detail.replace("targetIdentity=forage_8228ad84c3154eec", "targetIdentity=none"),
     `${receipt.evidence.detail};targetIdentity=forage_8228ad84c3154eec`,
   ]) {
     assert.equal(
-      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_forage", {
+      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_item", {
         ...receipt,
         evidence: { detail: malformed },
       }),
@@ -721,7 +721,7 @@ test("a ride_minecart receipt names the ridden objective as well as the arrival 
   );
 });
 
-test("pickup_forage completion evidence requires the contract tile, item, removal, and exact inventory delta", () => {
+test("pickup_item completion evidence requires the contract tile, item, removal, and exact inventory delta", () => {
   // The identity key and the seven engine-account keys (`container`, `action_handled`, `blocked_by`, `spawned`,
   // `object_type`, `settle`, `read`) are part of the shape `ForagePickupPostcondition.Describe` writes, so this fixture
   // carries them; without any one of them the helper rejects the payload before reaching the clauses this test is about.
@@ -732,7 +732,7 @@ test("pickup_forage completion evidence requires the contract tile, item, remova
     reasonCode: "forage_picked_up",
     evidence: { detail: valid },
   } as const;
-  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_forage", receipt), true);
+  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_item", receipt), true);
   for (const malformed of [
     valid.replace("removed=true", "removed=false"),
     valid.replace("inventory_before=0;inventory_after=1", "inventory_before=1;inventory_after=1"),
@@ -745,7 +745,7 @@ test("pickup_forage completion evidence requires the contract tile, item, remova
     `${valid};unknown=value`,
   ])
     assert.equal(
-      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_forage", {
+      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("pickup_item", {
         ...receipt,
         evidence: { detail: malformed },
       }),
@@ -1248,7 +1248,7 @@ test("completion parsers never accept another action's succeeded evidence", () =
   const cross = [
     ["enter_exit", "travel_completed", "expected=BusStop:20,12;actual=BusStop:20,12"],
     [
-      "pickup_forage",
+      "pickup_item",
       "forage_picked_up",
       "location=Forest;target=12,9;item=(O)16;removed=true;inventory_before=0;inventory_after=1",
     ],
