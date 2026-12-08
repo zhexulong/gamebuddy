@@ -44,7 +44,7 @@ param(
     # The multiplayer loop asks for its own budget (60..7200) and the driver refused anything above 300, so every
     # paired run died in the driver's own parameter validation while the loop reported `no_driver_result`. One cap now:
     # the loop's.
-    [ValidateRange(30, 7200)][int]$TimeoutSeconds = 180,
+    [ValidateRange(30, 7200)][int]$TimeoutSeconds = 420,
     # WHICH LANGUAGE THE HOST CLIENT MUST BE RUNNING IN, as a native BCP-47 tag.
     #
     # The engine applies `startup_preferences.languageCode` asynchronously from the title-menu update, and a world entry
@@ -568,6 +568,17 @@ try {
         --timeout-ms ($TimeoutSeconds * 1000) 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Shared-world attachment request failed: $($attachmentOutput -join ' ')" }
     $attachment = ($attachmentOutput -join "`n") | ConvertFrom-Json
+
+    # THE CLIENT MUST NOT START BEFORE THE ARTEFACT IT READS EXISTS, whichever branch provisioned it. MEASURED 2026-12-08: with the
+    # binding already in the save, the Host re-issues the manifest only after it has loaded the world and run a save cycle (about 280 s
+    # in), while the client's own budget is minutes - so the client answered `manifest_timeout` against a host that had done its job.
+    # Sequencing the client behind the marker is the driver's own job; the budget above was raised past the measured startup for the
+    # same reason.
+    $runManifestMarker = "GameBuddy issued a signed Farmhand join manifest for companion profile '$($attachment.companionId)'."
+    if (-not (Wait-LogMarker @($hostLog, $sharedHostLog) $runManifestMarker $TimeoutSeconds $script:fixtureFatalMarkers)) {
+        $tail = Get-DriverLogTail @($hostLog, $sharedHostLog) 'host_log_missing'
+        throw "The Host did not publish a join manifest for '$($attachment.companionId)'. Log tail: $($tail.Substring([Math]::Max(0, $tail.Length - 1500)))"
+    }
 
     if ($ProvisionNewBinding) {
         # The Host's own provisioning authority created the Farmhand inside the empty cabin and asked for a native
