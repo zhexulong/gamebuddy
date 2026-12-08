@@ -66,14 +66,18 @@ internal sealed partial class ExecutionManager
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "recipient_not_present",
                 $"recipient={expectedRecipientPlayerId};present={string.Join(",", Game1.otherFarmers.Values.Select(peer => peer.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture)))}");
 
-        Item? offered = slot >= 0 && slot < Game1.player.Items.Count ? Game1.player.Items[slot] : null;
-        if (offered is not null && offered is Tool)
+        // A TOOL IS NEVER A GIFT, and that is answerable from the named slot alone: `ResolveLiveSlot` walks the object layer's items, so the
+        // refusal has to be decided before the item is resolved or a tool would read as an item she does not hold.
+        Item? named = slot >= 0 && slot < Game1.player.Items.Count ? Game1.player.Items[slot] : null;
+        if (named is Tool)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_item_is_tool",
-                $"slot={slot};item={offered.QualifiedItemId}");
+                $"slot={slot};item={named.QualifiedItemId}");
 
-        if (offered is null || !string.Equals(offered.QualifiedItemId, expectedQualifiedItemId, StringComparison.Ordinal))
+        // THE SLOT IS RE-RESOLVED ON THE GAME THREAD. The request names the item, not the slot it happened to sit in when the plan was written:
+        // the pack shifts between the request and this frame, so `slot` is only a hint and a stale index must never decide what leaves her hands.
+        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, _ => true) is not { } held)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_item_not_held",
-                $"slot={slot};expected={expectedQualifiedItemId};actual={offered?.QualifiedItemId ?? "none"}");
+                $"slot={slot};expected={expectedQualifiedItemId};held=none");
 
         bool sameLocation = ReferenceEquals(recipient.currentLocation, Game1.player.currentLocation);
         int distance = Math.Max(
@@ -91,7 +95,7 @@ internal sealed partial class ExecutionManager
 
         try
         {
-            Game1.player.team.SendProposal(recipient, ProposalType.Gift, offered.getOne());
+            Game1.player.team.SendProposal(recipient, ProposalType.Gift, held.Item.getOne());
         }
         catch (Exception error)
         {
@@ -114,7 +118,7 @@ internal sealed partial class ExecutionManager
             executionId,
             ExecutionState.Accepted,
             "gift_proposed",
-            $"proposal_id={proposalId};recipient_player_id={expectedRecipientPlayerId};recipient_name={recipient.Name};qualified_item_id={expectedQualifiedItemId};stack={offered.Stack.ToString(CultureInfo.InvariantCulture)};sent_at={nowMs.ToString(CultureInfo.InvariantCulture)}");
+            $"proposal_id={proposalId};recipient_player_id={expectedRecipientPlayerId};recipient_name={recipient.Name};qualified_item_id={expectedQualifiedItemId};stack={held.Item.Stack.ToString(CultureInfo.InvariantCulture)};slot={held.Slot.ToString(CultureInfo.InvariantCulture)};sent_at={nowMs.ToString(CultureInfo.InvariantCulture)}");
     }
 
     /// <summary>
