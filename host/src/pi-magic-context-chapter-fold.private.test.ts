@@ -468,9 +468,9 @@ test("a real fold seals a chapter and keeps the m[0] prefix byte-stable (CI fold
         profileRevision: 1,
       }),
     );
-    assert.equal(
-      afterRemoval.filter((chapter) => chapter.status !== "deleted").length,
-      0,
+    assert.deepEqual(
+      afterRemoval.filter((chapter) => chapter.status !== "deleted"),
+      [],
       "a removed chapter must not be shown as live history",
     );
     phase("panel_path", panelStartedAt);

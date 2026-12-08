@@ -81,5 +81,95 @@ public sealed class TillSoilSwingTests
         BodySlotSeeding.Peek(executions, "activeSoilTilling").Should().BeNull("the body is released once the swing has settled");
     }
 
+    /// <summary>
+    /// A SECOND TILL WHILE THE FIRST SWING IS STILL ANIMATING IS REFUSED, AND COSTS NOTHING.
+    ///
+    /// <para>
+    /// `UsingTool` is the engine's flag for "a swing is running", not for "MY swing is running". Live round `bdc21ca6` measured
+    /// 5 of 22 `till_soil` receipts as `uncertain / soil_postcondition_unavailable` with `stamina_delta=-2` and `tiles_changed=0`,
+    /// each ~536 ms after a success. This case pins the half that was already true: while a swing is in flight the body slot is
+    /// held, so a second request is refused by name and spends nothing. The other half - which tile the engine actually works -
+    /// is `AnUnchargedTillWorksTheTileTheRequestNamesEvenWhenTheActorClickedElsewhere` below.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ASecondTillWhileASwingIsInFlightIsRefusedByNameAndSpendsNothing()
+    {
+        using TargetFamilyWorld world = TargetFamilyWorld.Create();
+        world.PutToolInPackSlot(0, typeof(Hoe), "(T)Hoe", upgradeLevel: 0);
+        world.MakeDiggable(TargetX, TargetY);
+        // A cardinally adjacent tile, so the only thing that can refuse the second request is the swing already in flight.
+        world.MakeDiggable(TargetX + 1, TargetY - 1);
+        world.StandAt(TargetX, TargetY - 1);
+        Game1.netWorldState.Value!.LocationWeather["Default"] = new StardewValley.Network.LocationWeather();
+        Game1.player.CurrentToolIndex = 0;
+        Game1.player.FacingDirection = GameBuddy.Stardew.Core.SwingFacing.Down;
+        ExecutionManager executions = world.NewExecutionManager("till_soil");
+
+        using (ToolSwingProcessScope.Create())
+        {
+            LocalExecutionReceipt first = executions.RequestLocalTillSoil("req_first_swing", TargetX, TargetY, charge: 0, requestedDeadlineMs: Deadline());
+            first.State.Should().Be(ExecutionState.Accepted, $"the first swing is lit - got {first.State}/{first.ReasonCode}");
+            Game1.player.UsingTool.Should().BeTrue("the engine keeps `UsingTool` while the animation runs");
+            float staminaAfterTheFirstSwingWasLit = Game1.player.Stamina;
+
+            LocalExecutionReceipt second = executions.RequestLocalTillSoil("req_second_swing", TargetX + 1, TargetY - 1, charge: 0, requestedDeadlineMs: Deadline());
+
+            second.State.Should().Be(
+                ExecutionState.Rejected,
+                $"a second swing cannot be lit while the first is animating - got {second.State}/{second.ReasonCode}: {second.Evidence}");
+            Game1.player.Stamina.Should().Be(
+                staminaAfterTheFirstSwingWasLit,
+                "a refused request must not spend the engine's stamina for a swing it did not start");
+            world.Farm.GetHoeDirtAtTile(new Vector2(TargetX + 1, TargetY - 1)).Should().BeNull("nothing was tilled by the refusal");
+        }
+    }
+
+    /// <summary>
+    /// THE SEAM SETS THE CLICK POINT THE ENGINE'S `GetToolLocation` PREFERS, SO THE SWING WORKS THE NAMED TILE.
+    ///
+    /// <para>
+    /// Round `bdc21ca6` sits the consequence in the receipts: `target=46,17` tilled, then `target=46,16` came back
+    /// `before=none;after=none;tiles_changed=0` with `stamina_delta=-2` - a swing the engine played, at a tile the receipt never
+    /// named. `Tool.DoFunction` asks `GetToolLocation()`, and the engine's answer prefers the actor's click point whenever the mouse
+    /// was visible that frame, which is the state the live game is in and the harness is not: setting `wasMouseVisibleThisFrame`
+    /// here drives the engine into the click path and NREs at `Character.cs:1029`, so this case pins the engine-visible state the
+    /// seam must leave behind instead of pretending to exercise a cursor it does not have.
+    /// </para>
+    ///
+    /// <para>
+    /// `milk_animal` / `shear_animal` (`machinesanimalsitemsactions.cs:488`) set `lastClick` to the target's centre before
+    /// `BeginUsingTool` for exactly this reason. The soil seam set the facing and the charge but never the click point.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnUnchargedTillLeavesTheEnginesOwnClickPointOnTheTileTheRequestNames()
+    {
+        using TargetFamilyWorld world = TargetFamilyWorld.Create();
+        world.PutToolInPackSlot(0, typeof(Hoe), "(T)Hoe", upgradeLevel: 0);
+        world.MakeDiggable(TargetX, TargetY);
+        world.StandAt(TargetX, TargetY - 1);
+        Game1.netWorldState.Value!.LocationWeather["Default"] = new StardewValley.Network.LocationWeather();
+        Game1.player.CurrentToolIndex = 0;
+        Game1.player.FacingDirection = GameBuddy.Stardew.Core.SwingFacing.Down;
+        // What a previous swing leaves behind: a click point that is not this tile.
+        Game1.player.lastClick = new Vector2((TargetX - 1) * 64f + 32f, TargetY * 64f + 32f);
+        ExecutionManager executions = world.NewExecutionManager("till_soil");
+
+        using (ToolSwingProcessScope.Create())
+        {
+            executions.RequestLocalTillSoil("req_click_point", TargetX, TargetY, charge: 0, requestedDeadlineMs: Deadline())
+                .State.Should().Be(ExecutionState.Accepted);
+            Game1.player.lastClick.Should().Be(
+                new Vector2(TargetX * 64f + 32f, TargetY * 64f + 32f),
+                "the seam has to leave the engine's click point on the tile the request names, or `GetToolLocation` can answer with the previous one");
+            EngineSwingPump.UntilSettled(executions, "req_click_point");
+        }
+
+        executions.TryGetReceipt("req_click_point", out LocalExecutionReceipt terminal).Should().BeTrue();
+        terminal!.State.Should().Be(ExecutionState.Succeeded, terminal.Evidence);
+        world.Farm.GetHoeDirtAtTile(new Vector2(TargetX, TargetY)).Should().NotBeNull("the named tile is the one the swing worked");
+    }
+
     private static long Deadline() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000;
 }

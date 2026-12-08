@@ -343,6 +343,9 @@ export const L0_GATES = Object.freeze([
   // WHICH MAINTAINED THINGS HAVE NO TEST AT ALL: the scope list is derived from the tree, so a new maintained surface that
   // nobody covers is named rather than assumed.
   "gates/meta/check-maintained-test-coverage.mjs",
+  // A FRAME BUDGET THAT DOES NOT FIT INSIDE THE LIFECYCLE IT BOUNDS is a declaration nothing honours: this reads the three
+  // relations the budgets make with each other. It passed while running in no rung at all (measured 2026-12-08).
+  "gates/stardew/check-lifecycle-budget-chain.mjs",
 ]);
 
 /**

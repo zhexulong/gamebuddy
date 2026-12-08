@@ -30,10 +30,12 @@ export function censusNonGuarantees(...extra) {
  * this is one function rather than five: a script that printed the artifact AND the report would corrupt whichever was piped.
  * </p>
  */
-export async function emitAnalysisArtifact({ artifact, out, pretty = false }) {
+export async function emitAnalysisArtifact({ artifact, out, pretty = false, note = null }) {
   const serialized = `${JSON.stringify(artifact, null, pretty ? 2 : 0)}\n`;
   if (out) {
     await writeFile(out, serialized);
+    if (note !== null) process.stdout.write(`${note}
+`);
     process.stdout.write(`${JSON.stringify({ state: "written", out, ...artifact.counts })}\n`);
     return;
   }

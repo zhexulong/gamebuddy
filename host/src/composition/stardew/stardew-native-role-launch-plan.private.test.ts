@@ -58,7 +58,7 @@ test("model freezes an exact plan with exactly one fresh planId bound to the inv
     ].sort(),
   );
   assert.deepEqual(Object.keys(plan.environment).sort(), [...STARDEW_NATIVE_ROLE_ENVIRONMENT_KEYS].sort());
-  assert.equal(Object.keys(plan).filter((key) => key === "planId").length, 1);
+  assert.deepEqual(Object.keys(plan).filter((key) => key === "planId"), ["planId"]);
   assert.match(plan.planId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 });
 

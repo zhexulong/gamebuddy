@@ -4,24 +4,6 @@
   "rule": "One entry per surviving literal count. Identity is file + authority + literal - never the line - so a reformat is the same site and a third copy beside two is not. `line` is documentation only. The recorded residual may only shrink: `literal_population_baseline_stale` fails a site the tree no longer has, and `literal_population_baseline_grew` fails a site that gained copies. Every entry's `reason` opens with one of `[derivable-now]` (an authority exists that both sides could read - the reason names the derivation), `[not-a-population]` (a character count, a guard, a ternary, or a recorder the test seeded - `new Set(actual)` has no members to print) or `[needs-a-decision]` (the two readings disagree about what the fact IS). An entry with no such verdict fails as `literal_population_baseline_unexplained`.",
   "sites": [
     {
-      "file": "host/src/composition/companion-library-list.test.ts",
-      "authority": "list.filter((entry) => entry.handle === \"handle-companion_01\")",
-      "literal": "1",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 29,
-      "reason": "[derivable-now] the two companions are written inline above the assertion; `deepEqual(list.map((entry) => entry.handle), [\"handle-companion_01\", \"handle-companion_02\"])` derives both this row and the next from them."
-    },
-    {
-      "file": "host/src/composition/companion-library-list.test.ts",
-      "authority": "list",
-      "literal": "2",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 30,
-      "reason": "[derivable-now] same two companions, same derivation: the list's members ARE the input the test declares."
-    },
-    {
       "file": "host/src/composition/stardew/stardew-native-role-launch-plan.private.test.ts",
       "authority": "first",
       "literal": "36",
@@ -29,114 +11,6 @@
       "sites": 1,
       "line": 40,
       "reason": "[not-a-population] a character count of a minted GUID; the regex one line above already pins the exact 36-character form and its grouping."
-    },
-    {
-      "file": "host/src/composition/stardew/stardew-native-role-launch-plan.private.test.ts",
-      "authority": "Object.keys(plan).filter((key) => key === \"planId\")",
-      "literal": "1",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 62,
-      "reason": "[derivable-now] the `deepEqual(Object.keys(plan).sort(), [...])` three lines above is the same fact: the frozen key list already carries exactly one `planId`."
-    },
-    {
-      "file": "host/src/farmhand-companion-preview.test.ts",
-      "authority": "uncertain()",
-      "literal": "1",
-      "shape": "call_result",
-      "sites": 4,
-      "line": 483,
-      "reason": "[not-a-population] `uncertain` is `() => coordinator.uncertainDispatches()` on the coordinator `gameRuntimeWithCoordinator` builds in this file and seeds with exactly one uncertain dispatch. The count is the fixture's, and it asserts the relaunch did not consume that dispatch; four copies, each with its own failure message."
-    },
-    {
-      "file": "host/src/farmhand-companion-preview.test.ts",
-      "authority": "uncertain()",
-      "literal": "0",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 583,
-      "reason": "[not-a-population] the same seeded recorder, asserting the recovered receipt consumed the dispatch: the fixture's size is zero after the recovery, not a product population."
-    },
-    {
-      "file": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.private.test.ts",
-      "authority": "results.filter((result) => result.status === \"fulfilled\")",
-      "literal": "1",
-      "shape": "call_result",
-      "sites": 3,
-      "line": 2375,
-      "reason": "[not-a-population] `results` is `await Promise.allSettled([...])` over the test's own two promises. The walk answers a call from its receiver, and `Promise` is not a declaration this file binds, so it read the standard combinator as a product. Three copies, each asserting exactly one of the two owned operations succeeded."
-    },
-    {
-      "file": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.private.test.ts",
-      "authority": "results.filter((result) => result.status === \"rejected\")",
-      "literal": "1",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 2418,
-      "reason": "[not-a-population] the other half of the same `Promise.allSettled`: exactly one of the two operations was refused."
-    },
-    {
-      "file": "host/src/native-companion-pacing-delivery.test.ts",
-      "authority": "finals",
-      "literal": "1",
-      "shape": "unresolved",
-      "sites": 2,
-      "line": 130,
-      "reason": "[derivable-now] `finals` carries the committed reply the test passed in as `reply`: `deepEqual(finals, [reply])` is the fact, and the count restates it. Two copies."
-    },
-    {
-      "file": "host/src/native-companion-split-commit.test.ts",
-      "authority": "committed",
-      "literal": "1",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 116,
-      "reason": "[derivable-now] the test asserts `squash(committed[0])` equals `squash(LONG_REPLY)`; `deepEqual(committed, [LONG_REPLY])` pins the same thing and also refuses a second identical commit."
-    },
-    {
-      "file": "host/src/pi-magic-context-chapter-fold.private.test.ts",
-      "authority": "afterRemoval.filter((chapter) => chapter.status !== \"deleted\")",
-      "literal": "0",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 472,
-      "reason": "[derivable-now] the gate's own prescription: `deepEqual(that filter, [], \"a removed chapter must not be shown as live history\")` prints the chapter that came back."
-    },
-    {
-      "file": "host/src/run-trace-waits.private.test.ts",
-      "authority": "waits",
-      "literal": "1",
-      "shape": "unresolved",
-      "sites": 2,
-      "line": 19,
-      "reason": "[derivable-now] each of these four counts is followed by field-by-field assertions on `waits[0]`/`waits[1]`; one `deepEqual(waits, [{ startMs, endMs, contested }])` states the members once. Two copies of this literal share the entry."
-    },
-    {
-      "file": "host/src/run-trace-waits.private.test.ts",
-      "authority": "uncontestedModelWaits(waits)",
-      "literal": "0",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 36,
-      "reason": "[derivable-now] `deepEqual(uncontestedModelWaits(waits), [])` names the projection instead of counting it."
-    },
-    {
-      "file": "host/src/run-trace-waits.private.test.ts",
-      "authority": "waits",
-      "literal": "0",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 53,
-      "reason": "[derivable-now] nested actions invent no gap: `deepEqual(waits, [])`."
-    },
-    {
-      "file": "host/src/run-trace-waits.private.test.ts",
-      "authority": "waits",
-      "literal": "2",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 65,
-      "reason": "[derivable-now] the mixed trace produces two gaps whose `contested` flags the next two lines assert individually; naming the two objects carries both."
     },
     {
       "file": "host/src/runtime-identity.test.ts",
@@ -148,42 +22,6 @@
       "reason": "[not-a-population] a character count of `identityKey(...)`: a hex digest, and its length is a format fact rather than a member count."
     },
     {
-      "file": "host/src/stardew-game-install/desktop-entry-mod-deployment.test.ts",
-      "authority": "inputs",
-      "literal": "1",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 101,
-      "reason": "[derivable-now] the next three lines read `inputs[0].installRoot`, `inputs[0].package` and `inputs[0].allowReplaceDifferentVersion`; `deepEqual(inputs, [{ ... }])` is the same assertion with the member visible."
-    },
-    {
-      "file": "host/src/stardew-humanlike-action-projection.test.ts",
-      "authority": "visible",
-      "literal": "0",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 515,
-      "reason": "[derivable-now] `deepEqual(visible, [], \"Incomplete candidate descriptors must be excluded from visible actions\")` names the descriptor that leaked."
-    },
-    {
-      "file": "host/src/tavern/chat-thread-store.private.test.ts",
-      "authority": "fulfilled",
-      "literal": "1",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 556,
-      "reason": "[not-a-population] `Promise.allSettled([op1, op2])` over the test's own two CAS operations; the standard combinator reads as a product call to this walk. Exactly one must win."
-    },
-    {
-      "file": "host/src/tavern/chat-thread-store.private.test.ts",
-      "authority": "rejected",
-      "literal": "1",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 557,
-      "reason": "[not-a-population] the same `Promise.allSettled`: exactly one must lose with `chat_thread_management_revision_conflict`, asserted on the next line."
-    },
-    {
       "file": "host/src/tavern/p4-provider-start-execution.test.ts",
       "authority": "refs",
       "literal": "1",
@@ -191,24 +29,6 @@
       "sites": 1,
       "line": 456,
       "reason": "[derivable-now] inside a fixture's `assertInstall(turnId, refs, volatileRefs)`: `deepEqual(refs, [<the one durable ref>])` names what the pipeline passed instead of how many."
-    },
-    {
-      "file": "host/src/tavern/preset-placement.private.test.ts",
-      "authority": "identifiers(placements, \"unplaced\")",
-      "literal": "0",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 120,
-      "reason": "[derivable-now] the two lines above compare other segments with `deepEqual(identifiers(placements, segment), [...])`; the unplaced segment should read `deepEqual(..., [])` in the same shape."
-    },
-    {
-      "file": "host/src/tavern/preset-placement.private.test.ts",
-      "authority": "kinds.filter((kind) => kind === \"cut\")",
-      "literal": "1",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 281,
-      "reason": "[derivable-now] `PRESET_MARKERS` is the table the test reads; naming the marker it holds (`deepEqual(entries.filter(([, kind]) => kind === \"cut\").map(([name]) => name), [<name>])`) is the fact."
     },
     {
       "file": "host/src/tavern/reference-pipeline-state.test.ts",
@@ -220,51 +40,6 @@
       "reason": "[derivable-now] the rows are one per matrix entry the file declares, so `assert.equal(results.length, MATRIX.length)` names an authority on both sides - the shape the gate's own docblock calls fine."
     },
     {
-      "file": "host/src/world-state-stale-publication.test.ts",
-      "authority": "silent",
-      "literal": "1",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 342,
-      "reason": "[derivable-now] `silent` is the test's own `ACCOUNTED` table filtered by a `SILENT:` prefix; `deepEqual(silent.map(([signature]) => signature), [\"...currentSnapshot\"])` names the one silent bump site the assertion is about."
-    },
-    {
-      "file": "gates/data/check-crash-report-containment.test.mjs",
-      "authority": "reports(cwd)",
-      "literal": "1",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 245,
-      "reason": "[not-a-population] `reports` is a local arrow over `readdirSync(directory)` - a directory listing of a throwaway root a spawned child wrote into, whose report file name carries the child's pid and a timestamp. The set is the child's, and no member list can be named for it."
-    },
-    {
-      "file": "gates/data/check-crash-report-containment.test.mjs",
-      "authority": "reports(elsewhere)",
-      "literal": "0",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 246,
-      "reason": "[not-a-population] the same listing, asserting nothing landed in the contained directory."
-    },
-    {
-      "file": "gates/data/check-crash-report-containment.test.mjs",
-      "authority": "reports(cwd)",
-      "literal": "0",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 255,
-      "reason": "[not-a-population] the same listing after the contained child ran: nothing inside the tree."
-    },
-    {
-      "file": "gates/data/check-crash-report-containment.test.mjs",
-      "authority": "reports(elsewhere)",
-      "literal": "1",
-      "shape": "call_result",
-      "sites": 1,
-      "line": 256,
-      "reason": "[not-a-population] the same listing: exactly one report in the contained directory, whose name the child chose."
-    },
-    {
       "file": "gates/product/check-credential-export-isolation.test.mjs",
       "authority": "credentials",
       "literal": "2",
@@ -274,13 +49,40 @@
       "reason": "[not-a-population] `credentialPopulation(root)` reads the throwaway tree this test just wrote from its own `fixture({})`; the two credentials are the fixture's, and the walk lost the fixture because it arrives as a parameter."
     },
     {
-      "file": "tools/live-run/frontend/capture/observation.test.mjs",
-      "authority": "pairs",
-      "literal": "1",
+      "file": "host/src/fact-brief-address-population.test.ts",
+      "authority": "line",
+      "literal": "680",
       "shape": "unresolved",
       "sites": 1,
-      "line": 119,
-      "reason": "[derivable-now] the whole pair is asserted field by field on the next lines; `deepEqual(pairs, [{ surface, startMs, durationMs }])` carries the count and the members in one reading."
+      "line": 160,
+      "reason": "[not-a-population] a CHARACTER COUNT: the case says why a bound was worse than the number (`<= 1_500` passed for every length below the ceiling without naming the one the aggregation produced), so no member set exists to name - the length IS the claim a reviewer signs off when the aggregation changes"
+    },
+    {
+      "file": "host/src/fact-brief-settlement-population.test.ts",
+      "authority": "block",
+      "literal": "902",
+      "shape": "unresolved",
+      "sites": 1,
+      "line": 124,
+      "reason": "[not-a-population] the same character count on the settlement block, for the same reason: the claim is how much of the line one family can spend, not how many items it holds"
+    },
+    {
+      "file": "host/src/default-card-voice.test.ts",
+      "authority": "addressed",
+      "literal": "12",
+      "shape": "unresolved",
+      "sites": 1,
+      "line": 141,
+      "reason": "[not-a-population] a STATISTIC over the shipped card's examples (how many name the player or ask a question), and the case's own comment calls the number a FLOOR over the forms it can see: a bare imperative addresses the player with no lexical marker, so the example population and this count are deliberately different sets"
+    },
+    {
+      "file": "host/src/default-card-voice.test.ts",
+      "authority": "presetExamples",
+      "literal": "20",
+      "shape": "declaration_site",
+      "sites": 1,
+      "line": 63,
+      "reason": "[needs-a-decision] whether the shipped card's example count is product data the card should declare, or a fixture constant this case owns. The test reads `presetExamples` from the card and compares its length, so both readings are defensible and merging them is a decision about who owns the card's shape - not a cleanup"
     }
   ]
 }

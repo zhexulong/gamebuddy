@@ -657,9 +657,9 @@ test("concurrent transactions across store instances preserve monotonic manageme
       const fulfilled = results.filter((r) => r.status === "fulfilled");
       const rejected = results.filter((r) => r.status === "rejected");
 
-      // Exactly one succeeds and one fails with CAS conflict
-      assert.equal(fulfilled.length, 1);
-      assert.equal(rejected.length, 1);
+      // Exactly one succeeds and one fails with CAS conflict, read off the settled list itself: two calls were made, so the
+      // status population is the authority and the following lines still take the winner and the loser by name.
+      assert.deepEqual(results.map((result) => result.status).sort(), ["fulfilled", "rejected"]);
       assert.match(String((rejected[0] as PromiseRejectedResult).reason), /chat_thread_management_revision_conflict/);
 
       currentRevision = (fulfilled[0] as PromiseFulfilledResult<any>).value.managementRevision;

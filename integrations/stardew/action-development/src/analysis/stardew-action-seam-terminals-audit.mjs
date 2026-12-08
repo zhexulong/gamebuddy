@@ -133,4 +133,9 @@ const artifact = {
   nonGuarantees: censusNonGuarantees("seam_not_terminal_means_the_recorded_method_does_not_write_terminal_state_it_does_not_prove_the_action_is_broken", "audit_covers_only_seams_present_in_the_supplied_candidates_artifact"),
 };
 
-await emitAnalysisArtifact({ artifact, out: options.out, pretty: options.pretty });
+await emitAnalysisArtifact({
+  artifact,
+  out: options.out,
+  pretty: options.pretty,
+  note: `examined ${String(artifact.counts.audited)} seam terminal(s); ${String(artifact.counts.suspectSeamReferences)} suspect reference(s)`,
+});

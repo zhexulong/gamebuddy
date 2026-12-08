@@ -98,9 +98,12 @@ test("the resolved installation receives the shipped package", async () => {
   const { outcome, inputs } = await outcomeFor(RESOLVED, { kind: "installed", version: "0.1.0" });
 
   assert.equal(outcome, "companion-mod-installed");
-  assert.equal(inputs.length, 1);
-  assert.equal(inputs[0]!.installRoot, INSTALL_ROOT);
-  assert.equal(inputs[0]!.package, MOD_PACKAGE);
+  // THE ADMISSION LIST IS THE POPULATION, and it is compared by the two fields this case is about: exactly one install, at the
+  // exact root, of the exact package. A second admission would fail on the list rather than sliding under a count.
+  assert.deepEqual(
+    inputs.map((input) => [input.installRoot, input.package]),
+    [[INSTALL_ROOT, MOD_PACKAGE]],
+  );
   // A copy of our own Mod that is not the shipped one is replaced, so the game
   // loads the Mod this generation's Host speaks to.
   assert.equal(inputs[0]!.allowReplaceDifferentVersion, true);

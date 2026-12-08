@@ -296,7 +296,8 @@ const serialized = `${JSON.stringify(artifact, null, options.pretty ? 2 : 0)}\n`
 process.stdout.write(`examined ${String(rows.length)} units\n`);
 if (options.out) {
   await writeFile(options.out, serialized);
-  process.stdout.write(`${JSON.stringify({ state: "written", out: options.out, ...artifact.counts })}\n`);
+  process.stdout.write(`examined ${String(artifact.counts.unmatchedCandidateUnits)} unmatched candidate unit(s)\n`);
+process.stdout.write(`${JSON.stringify({ state: "written", out: options.out, ...artifact.counts })}\n`);
 } else {
   process.stdout.write(serialized);
 }

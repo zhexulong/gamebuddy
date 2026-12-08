@@ -65,4 +65,5 @@ for (const m of MUTATIONS) {
 const final = run();
 console.log(`\nrestored -> ${final.failed ? "RED (BAD)" : "GREEN (ok)"}`);
 console.log(allCaught ? "all mutations caught" : "SOME MUTATIONS NOT CAUGHT");
+console.log(`examined ${String(MUTATIONS.length)} mutation(s)`);
 process.exitCode = allCaught && !final.failed ? 0 : 1;

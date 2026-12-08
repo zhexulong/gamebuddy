@@ -87,8 +87,12 @@ test("a block in the assembled prompt is an injection even when the session reco
       decisions: [],
       tracesExamined: 1,
     });
-    assert.equal(reading.length, 1);
-    assert.equal(reading[0].state, "injected", "the prompt the runtime sent carried the block");
+    // THE READING IS THE POPULATION: one entry, and its state is the fact this case is about.
+    assert.deepEqual(
+      reading.map((entry) => entry.state),
+      ["injected"],
+      "the prompt the runtime sent carried the block",
+    );
     assert.equal(reading[0].carriedRecallBlock, true);
     assert.equal(reading[0].carriedRecallBlockWitness, "assembled_prompt");
     assert.deepEqual([...reading[0].memoryIds], [1]);
