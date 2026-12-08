@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   COMPANION_FORMAT_TEMPLATES,
   buildChatCompanionSystemPrompt,
+  buildCompanionSystemPrompt,
   fillTemplate,
   renderCardDirective,
   renderIdentityProfile,
@@ -316,4 +317,41 @@ test("the card's directive reaches the prompt through the same macro table the i
   // markers and those words - so a sentence added here reds instead of passing as "the block".
   assert.equal(rendered, ["<<<CARD DIRECTIVES", renderMacros(voice.text, macros), "CARD DIRECTIVES>>>"].join("\n"));
   assert.ok(!rendered.includes("{{"), "no macro reaches the model unrendered");
+});
+
+test("the relationship tone is mounted after the card's directive and never after the turn's own facts", () => {
+  // THE POSITION IS THE INSTRUMENT: it modulates her manner, so it must sit after the words that make her voice and before
+  // anything that describes the turn. A tone mounted before the card would be overwritten by it; mounted after the player's
+  // addition it would read as an answer to what the player just said.
+  const voice = { text: "{{char}} 说话轻一点。", source: "card" } as const;
+  const profile = validateIdentityProfile({ ...DEFAULT_IDENTITY_PROFILE, characterVoice: voice });
+  const tone = "还很生分，你靠得太近我会往后挪半步。";
+  const withTone = buildCompanionSystemPrompt(profile, {
+    surfaceBlock: "SURFACE",
+    deliveryBlock: "DELIVERY",
+    playerAddition: "玩家补一句：今天先收土豆。",
+    relationshipTone: tone,
+  });
+  const cardAt = withTone.indexOf("<<<CARD DIRECTIVES");
+  const toneAt = withTone.indexOf("<<<RELATIONSHIP TONE");
+  const additionAt = withTone.indexOf("玩家补一句");
+  assert.ok(cardAt >= 0 && toneAt >= 0 && additionAt >= 0);
+  assert.ok(cardAt < toneAt && toneAt < additionAt, "card, then tone, then the player's addition");
+  assert.match(withTone, /<<<RELATIONSHIP TONE\n还很生分，你靠得太近我会往后挪半步。\nRELATIONSHIP TONE>>>/u);
+});
+
+test("a session's tone freezes the prefix: the same tone assembles byte-identically, and no tone assembles as before", () => {
+  // THE KV-PREFIX INVARIANT AT THIS LAYER. The prompt is built once per session from one frozen tone, so two assemblies
+  // with that tone are byte-identical - which is the property the cache hit depends on. Editing the row mid-session cannot
+  // change it, because nothing here reads the row: the caller resolves once and hands the value in.
+  const tone = "已经很熟，说话会带点打趣。";
+  const first = buildGameCompanionSystemPrompt(CARD_PROFILE, "zh-CN", undefined, tone);
+  const second = buildGameCompanionSystemPrompt(CARD_PROFILE, "zh-CN", undefined, tone);
+  assert.equal(first, second);
+
+  // A card with no tone carries no block at all, so a continuity that never wrote one is byte-identical to the prompt
+  // before this slot existed.
+  const withoutTone = buildGameCompanionSystemPrompt(CARD_PROFILE, "zh-CN", undefined);
+  assert.equal(withoutTone.includes("RELATIONSHIP TONE"), false);
+  assert.equal(withoutTone, buildGameCompanionSystemPrompt(CARD_PROFILE, "zh-CN"));
 });

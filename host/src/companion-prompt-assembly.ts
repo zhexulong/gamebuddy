@@ -61,6 +61,7 @@
 import { type CharacterVoice, type IdentityProfile, identityProfileMacros } from "./identity-profile.js";
 import type { GamePromptAddition } from "./settings/player-preference-store.js";
 import { type MacroTable, renderMacros } from "./tavern/macro-engine.js";
+import { renderRelationshipToneBlock } from "./relationship-tone.js";
 import { CHAT_SURFACE_DIVERGENCE } from "./chat-surface-block.js";
 
 /**
@@ -245,6 +246,17 @@ export function buildCompanionSystemPrompt(
     locale?: string;
     playerAddition?: GamePromptAddition;
     omitPresetMarkerFields?: boolean;
+    /**
+     * The current relationship tone, already validated and already frozen for this session (`relationship-tone.ts`).
+     *
+     * <p>
+     * IT SITS AFTER THE CARD'S DIRECTIVE and before the player's addition, because it modulates HER manner rather than
+     * stating who she is: the card's own words stay the voice, and this says how that voice is pitched right now. The
+     * caller resolves it ONCE when the session mounts, which is what keeps the front of the prefix byte-identical across
+     * the turns of one session.
+     * </p>
+     */
+    relationshipTone?: string;
   }>,
 ): string {
   const macros = identityProfileMacros(profile, options.locale);
@@ -259,6 +271,8 @@ export function buildCompanionSystemPrompt(
     ),
   );
   if (profile.characterVoice !== undefined) lines.push("", renderCardDirective(profile.characterVoice, macros));
+  if (options.relationshipTone !== undefined && options.relationshipTone.length > 0)
+    lines.push("", renderRelationshipToneBlock(options.relationshipTone));
   if (options.playerAddition !== undefined && options.playerAddition.length > 0)
     lines.push("", renderPlayerPromptAddition(options.playerAddition));
   return lines.filter((line): line is string => typeof line === "string").join("\n");
