@@ -303,6 +303,12 @@ internal sealed class FarmhandProvisioner
         }
         if (!guard.IsCompatible)
         {
+            // AN EXPIRED HEARTBEAT IS NOT A DISAGREEMENT. The session advertisement is republished every few seconds
+            // (`HostFarmhandProvisioner.cs:320` answers `now + 3_000`), so a reader that arrives between beats sees an expired file and
+            // the next tick finds a fresh one. Failing here failed a healthy world closed twice - MEASURED 2026-12-08, with the
+            // advertisement 5.1 s past its beat. The provisioning deadline still bounds how long this can wait.
+            if (guard.ReasonCode.StartsWith("session_advertisement_not_current", StringComparison.Ordinal))
+                return false;
             this.Fail(guard.ReasonCode);
             return true;
         }
