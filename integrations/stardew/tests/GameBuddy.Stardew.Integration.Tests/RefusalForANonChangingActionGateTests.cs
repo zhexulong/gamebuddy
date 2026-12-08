@@ -9,6 +9,7 @@ using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Core.Routing;
 using Netcode;
 using StardewValley;
+using StardewValley.Network;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -43,6 +44,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 // MIXED SHAPE AND BEHAVIOUR: the refusals are produced by dispatching the real handlers through the real router, and the engine's absence of a movement precondition is read from the decompiled target-version tree, because the native call the Mod makes cannot be executed in a headless runner.
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class RefusalForANonChangingActionGateTests
 {
     private const string Gate = "a_refusal_for_a_thing_that_changes_nothing_gates_it_like_a_change";
@@ -209,6 +211,7 @@ public sealed class RefusalForANonChangingActionGateTests
     private static DrivenReceipt Drive(string actionId)
     {
         WalkingProbeFarmer actor = WalkingActor();
+        using var room = new WalkingRoom(actor);
         ExecutionManager executions = Manager(actionId, actor);
         FarmhandActionRouter router = ModEntry.CreateFarmhandActionRouter(executions);
         BridgeExecutionRequest request = Request(actionId);
@@ -220,11 +223,39 @@ public sealed class RefusalForANonChangingActionGateTests
     private static (DrivenReceipt Receipt, WalkingProbeFarmer Actor) DriveFacing(string direction)
     {
         WalkingProbeFarmer actor = WalkingActor();
+        using var room = new WalkingRoom(actor);
         ExecutionManager executions = Manager("face_direction", actor);
         FarmhandActionRouter router = ModEntry.CreateFarmhandActionRouter(executions);
         BridgeExecutionRequest request = Request("face_direction") with { Args = new BridgeExecutionArgs { Direction = direction } };
         router.TryRoute(request, executions, out LocalExecutionReceipt receipt, out string reason).Should().BeTrue(reason);
         return (new DrivenReceipt("face_direction", receipt.State, receipt.ReasonCode, receipt.Evidence), actor);
+    }
+
+    /// <summary>
+    /// One body, standing in one empty room, in a session whose global statics answer for it. `sit_seat` asks
+    /// `Game1.player.currentLocation` and `accompany_player` asks `body.currentLocation.farmers`, which enumerates
+    /// `Game1.player` and `Game1.otherFarmers.Roots` (`FarmerCollection.cs:38-58`): an empty lobby is an empty collection, not an
+    /// absent one. Every static is captured first and put back by <see cref="Dispose"/>, the completeness
+    /// <see cref="HeadlessGameWorld.GameStatics"/> publishes for this whole suite.
+    /// </summary>
+    private sealed class WalkingRoom : IDisposable
+    {
+        private readonly Dictionary<string, object?> before = HeadlessGameWorld.CaptureStatics();
+
+        internal WalkingRoom(WalkingProbeFarmer actor)
+        {
+            HeadlessGameWorld.Static("game1").Set((Game1)FormatterServices.GetUninitializedObject(typeof(Game1)));
+            // `NetPosition.Get()` asks `Game1.HostPaused` (`NetPosition.cs:71` -> `Game1.cs:1604`), which reads `netWorldState`.
+            HeadlessGameWorld.Static("netWorldState").Set(new NetRoot<NetWorldState> { Value = new NetWorldState() });
+            HeadlessGameWorld.Static("_player").Set(actor);
+            HeadlessGameWorld.Static("otherFarmers").Set(new NetRootDictionary<long, Farmer>());
+
+            var room = new GameLocation();
+            Seed(room, "name", new NetString("ProbeRoom"));
+            actor.currentLocation = room;
+        }
+
+        public void Dispose() => HeadlessGameWorld.RestoreStatics(this.before);
     }
 
     private static ExecutionManager Manager(string actionId, Farmer actor)
@@ -259,7 +290,32 @@ public sealed class RefusalForANonChangingActionGateTests
             .GetField("canMove", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
             .SetValue(actor, true);
         ProbeFarmerSprite.Attach(actor);
+        // The posture and carry reads are NetFields the engine's constructor supplies, not tolerances: `IsSitting()` is `isSitting.Value`
+        // (`Farmer.cs:4697`), `ActiveItem` reads `TemporaryItem` then `Items` (= `netItems.Value`) (`:1653-1670`), and `isMoving()`
+        // asks `position.Field` (`Character.cs:1384-1391`). Seeded here with the same completeness this method states above.
+        Seed(actor, "isSitting", new NetBool(value: false));
+        Seed(actor, "temporaryItem", new NetRef<Item>());
+        Seed(actor, "currentToolIndex", new NetInt(0));
+        Seed(actor, "netItems", new NetRef<StardewValley.Inventories.Inventory> { Value = new StardewValley.Inventories.Inventory() });
+        Seed(actor, "position", new NetPosition());
+        Seed(actor, "currentLocationRef", new NetLocationRef());
         return actor;
+    }
+
+    private static void Seed(object target, string field, object? value)
+    {
+        // THE FIELD MAY BE DECLARED ON A BASE: a lookup that stopped at the derived type answered null and threw while building
+        // the fixture instead of seeding it.
+        for (Type? type = target.GetType(); type is not null; type = type.BaseType)
+        {
+            if (type.GetField(field, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance) is { } info)
+            {
+                info.SetValue(target, value);
+                return;
+            }
+        }
+
+        throw new InvalidOperationException($"no field {field} on {target.GetType().Name} or its bases");
     }
 
     /// <summary>The request shape the catalogue declares for one action, with a legal value per declared argument.</summary>
