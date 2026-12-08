@@ -1590,11 +1590,7 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
             ["accompany_player"] =
                 "the shared walk leg moves the actor's own tile and nothing else - no object, terrain, inventory, container "
                 + "or NPC state is written, and the player's own position is read, never set",
-            ["offer_gift_to_player"] =
-                "`Farmer.team.SendProposal` stores ONE entry in `FarmerTeam.proposals[sender]` and the offer frame writes nothing else "
-                + "(`Farmer.cs:7499`): the item leaves the sender's pack only when the RECIPIENT answers on `PendingProposalDialog` "
-                + "(`FarmerTeam.cs:1405-1420`), which is that player's own action and not this one - so refusing this receipt cannot undo "
-                + "a transfer, and no object, tile, terrain or NPC state is written here",
+            ["offer_gift_to_player"] = "`Farmer.team.SendProposal` stores ONE entry in `FarmerTeam.proposals[sender]` (`Farmer.cs:7499`) and this frame writes nothing else: the item leaves the sender's pack only when the RECIPIENT answers on `PendingProposalDialog` (`FarmerTeam.cs:1405-1420`), which is that player's own action, so refusing this receipt cannot undo a transfer",
         };
 
     /// <summary>

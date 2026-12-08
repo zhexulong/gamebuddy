@@ -426,7 +426,7 @@ internal sealed partial class ExecutionManager
         Farmer player = FindFarmerById(body.currentLocation.farmers, playerId)!;
         // THE ID IS WHAT THE WALK IS ABOUT, so it is also what the gate and the receipt name: a tile stops naming this
         // person the moment they step off it, and every tile-addressed seam in the tree is given the address it acts on.
-        string expectedTargetId = playerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    string expectedTargetId = AccompanyPlayerTargetId(player);
 
         if (IsBeside(body, player))
             return this.RememberTerminal(
@@ -459,29 +459,49 @@ internal sealed partial class ExecutionManager
             request.DeadlineMs,
             AdmissionActionabilityProfile.General,
             authorize: this.AuthorizeActorOnReadyWorld,
-            // THE GATE ANSWERS WHERE THE WALK ENDS NOW: the destination is a person, so the only admissible answer is the
-            // tile that person stands on at gate time, and a player who left the world in between is refused by name
-            // rather than walked to a tile nobody occupies.
-            gate: location => DescribeAccompanyPlayerRefusal(location, playerId),
+            // THE GATE ASKS THE TWO FACTS THE WALK DEPENDS ON, about the tile it is sent to: the person the caller named
+            // is still in this location, and still standing there. Asking only the first walked the body to a tile the
+            // player had already stepped off, and the postcondition then reported that as a failed walk
+            // (`accompany_player_not_adjacent`) rather than as a reading that had moved.
+            gate: location => DescribeAccompanyPlayerRefusal(location, targetX, targetY, expectedTargetId),
             inReach: (candidate, _, _) => IsBeside(candidate, player),
             execute: (executionId, admittedRequestId) =>
                 this.ExecuteAccompanyPlayer(executionId, admittedRequestId, playerX, playerY, playerId, besideBefore, staleReading, targetX, targetY));
     }
 
     /// <summary>
-    /// Why the walk cannot end where it was sent, answered at gate time: the destination is a person, so the only
-    /// admissible answer is that the person is still in this location. A player who left in between is refused by name
-    /// rather than walked to a tile nobody occupies.
+    /// Why the walk cannot end where it was sent, answered at gate time: the destination is a person, so the gate asks the two
+    /// facts the walk depends on - that the body is still in this location, and that it is still standing on the tile it observed
+    /// them on. The two answers differ in what they repair: a body that left the map cannot be followed at all, while one that
+    /// stepped off the tile is a reading that moved and names the tile it moved to.
     /// </summary>
-    private static TileTargetRefusal? DescribeAccompanyPlayerRefusal(GameLocation location, long playerId) =>
-        FindFarmerById(location.farmers, playerId) is null
-            ? new TileTargetRefusal(
-                "accompany_player_target_left",
-                $"player_id={playerId.ToString(System.Globalization.CultureInfo.InvariantCulture)};farmers_here={location.farmers.Count}")
-            : null;
+    private static TileTargetRefusal? DescribeAccompanyPlayerRefusal(GameLocation location, int targetX, int targetY, string expectedTargetId)
+    {
+        foreach (Farmer farmer in location.farmers)
+        {
+            if (farmer is null || !string.Equals(AccompanyPlayerTargetId(farmer), expectedTargetId, StringComparison.Ordinal))
+                continue;
+            return (int)farmer.Tile.X == targetX && (int)farmer.Tile.Y == targetY
+                ? null
+                : new TileTargetRefusal(
+                    "accompany_player_target_moved",
+                    $"player_id={expectedTargetId};observed_tile={targetX},{targetY};live_tile={(int)farmer.Tile.X},{(int)farmer.Tile.Y}");
+        }
+
+        return new TileTargetRefusal(
+            "accompany_player_target_left",
+            $"player_id={expectedTargetId};farmers_here={location.farmers.Count}");
+    }
 
     /// <summary>
-    /// The prologue and the actor guard, which every posture request needs before it reads its own arguments: the envelope
+    /// The address this Mod gives one farmer body on the wire: the engine's own <c>UniqueMultiplayerID</c> in the same string
+    /// shape every other target id travels in, spelled once so the request half and its gate cannot name two.
+    /// </summary>
+    private static string AccompanyPlayerTargetId(Farmer farmer) =>
+        farmer.UniqueMultiplayerID.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// The prologue and the actor guard, which every posture request needs before it reads its own
     /// and its staleness reading, or the receipt that already answers (a repeated request) or refuses (no body actor).
     ///
     /// <para>
