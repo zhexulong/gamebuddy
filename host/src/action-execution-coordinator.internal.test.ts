@@ -29,6 +29,17 @@ function receipt(overrides: Partial<ExecutionReceipt> = {}): ExecutionReceipt {
   };
 }
 
+/**
+ * One deadline for every challenge this file builds.
+ *
+ * It used to be `Date.now() + 10_000` per challenge, so a REPLAY built a few milliseconds later disagreed with the first
+ * challenge's deadline as well as with whatever the test had changed - and the coordinator, which now names every field that
+ * disagreed, answered `admission_record_conflict:deadline:policy_identity` where the test asked about the identity alone. The
+ * fixture has to differ only in what a test changes, which is what a repeatable fixture means; the value stays in the future so
+ * an expiry check still sees a live deadline.
+ */
+const DEADLINE_MS = Date.now() + 600_000;
+
 function challenge(overrides: Partial<BodyNodeAdmissionChallenge> = {}): BodyNodeAdmissionChallenge {
   return {
     programId: "program_01",
@@ -41,7 +52,7 @@ function challenge(overrides: Partial<BodyNodeAdmissionChallenge> = {}): BodyNod
     actionId: "move_to_tile",
     canonicalBoundArgs: { x: { type: "integer", canonicalValue: "1" }, y: { type: "integer", canonicalValue: "2" } },
     derivedResourceClaims: { actor: "embodied_actor" },
-    deadlineMs: Date.now() + 10_000,
+    deadlineMs: DEADLINE_MS,
     ...overrides,
   };
 }
