@@ -27,6 +27,7 @@ import path from "node:path";
 import {
   STARDEW_GAMEPLAY_SHAPES,
   STARDEW_INGRESS_ROOT_GROUPS,
+  STARDEW_INPUT_DISPATCH_ROOTS,
   STARDEW_ROUTING_LAYER_DEPTH,
   STARDEW_ROUTING_LAYER_SHAPE,
   memberNameOfSignature,
@@ -105,10 +106,17 @@ const walk = async (d) => {
 await walk(sourceRoot);
 
 const methods = new Map(); // name -> [{file, member, line, calls:[name]}]
+/** Every class declaration, so a menu an input branch opens can be resolved rather than assumed. */
+const classDeclarations = new Map();
 for (const f of files) {
   const src = await readFile(f, "utf8");
   const tree = parser.parse(src);
   const rel = path.relative(sourceRoot, f).replace(/\\/g, "/");
+  for (const cls of collect(tree.rootNode, "class_declaration")) {
+    const className = cls.childForFieldName("name")?.text;
+    if (className !== undefined && !classDeclarations.has(className))
+      classDeclarations.set(className, `${rel}:${String(cls.startPosition.row + 1)}`);
+  }
   for (const fn of collect(tree.rootNode, "method_declaration")) {
     const name = fn.childForFieldName("name")?.text;
     if (!name) continue;
@@ -126,7 +134,41 @@ for (const f of files) {
 
 // ---- 有界 BFS（同时记录每个出口的最短根与路径）-----------------------------
 
-const ALL_ROOT_METHODS = Object.values(ROOT_GROUPS).flat();
+/**
+ * THE KEY AND SHORTCUT ROOTS, RESOLVED OR REFUSED.
+ *
+ * A branch of `Game1.UpdateControlInput` that only assigns a field or constructs a menu has no call edge, so the method-name
+ * BFS above cannot see it and its whole capability is missing from the population. `STARDEW_INPUT_DISPATCH_ROOTS` names
+ * those branches; resolving them here is what turns "we listed them" into a checked statement - a member the tree no longer
+ * declares, or a menu it no longer defines, FAILS the run instead of quietly shrinking what can be found.
+ */
+const inputDispatchRoots = STARDEW_INPUT_DISPATCH_ROOTS.map((root) => {
+  const dispatcher = methods.get(root.dispatcher)?.[0];
+  if (dispatcher === undefined) fail("input_dispatch_root_unresolved", `${root.id}: dispatcher ${root.dispatcher} is not declared`);
+  const entryMembers = root.entryMembers.map((member) => {
+    const declarations = methods.get(member);
+    if (declarations === undefined || declarations.length === 0)
+      fail("input_dispatch_root_unresolved", `${root.id}: entry member ${member} is not declared in the tree`);
+    return { member, methodLine: declarations[0].line, file: declarations[0].file };
+  });
+  const opensMenus = root.opensMenus.map((menu) => {
+    const declaredIn = classDeclarations.get(menu);
+    if (declaredIn === undefined) fail("input_dispatch_root_unresolved", `${root.id}: menu ${menu} is not declared in the tree`);
+    return { menu, declaredIn };
+  });
+  return {
+    id: root.id,
+    dispatcher: root.dispatcher,
+    dispatcherDefinedIn: `${dispatcher.file}:${String(dispatcher.line)}`,
+    input: root.input,
+    verifiedAt: root.verifiedAt,
+    entryMembers,
+    opensMenus,
+    directWrites: root.directWrites,
+  };
+});
+
+const ALL_ROOT_METHODS = [...Object.values(ROOT_GROUPS).flat(), ...STARDEW_INPUT_DISPATCH_ROOTS.flatMap((r) => r.entryMembers)];
 const ROOT_METHOD_SET = new Set(ALL_ROOT_METHODS);
 /** @type {Map<string, {depth:number, root:string, path:string[]}>} */
 const depthOfMember = new Map();
@@ -218,6 +260,7 @@ const artifact = {
     ]),
   ),
   indexedMethodCount: methods.size,
+  inputDispatchRoots,
   reachableExits: [...reached]
     .map(([nativeMember, v]) => ({
       nativeMember,
@@ -233,6 +276,7 @@ const artifact = {
     "no_dynamic_dispatch_resolution_virtual_calls_are_followed_by_name_only",
     "reachability_is_bounded_by_max_depth_and_is_not_a_proof_of_exhaustive_closure",
     "transition_ledger_closure_state_is_partial_and_remains_the_authority_for_transitions",
+    "input_dispatch_roots_name_the_branch_they_were_read_from_and_fail_when_a_member_is_gone",
   ]),
 };
 
