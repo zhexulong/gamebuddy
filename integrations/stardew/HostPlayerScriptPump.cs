@@ -46,7 +46,7 @@ internal sealed class HostPlayerScriptPump
             if (!this.reportedWhyNotArmed)
             {
                 this.reportedWhyNotArmed = true;
-                PublishArmDecision(config, this.armed, DescribeScriptConfig(config), monitor);
+                PublishArmDecision(config, this.armed, this.armed ? "armed" : DescribeScriptConfig(config), monitor);
             }
         }
         // THE ENGINE'S SETTLEMENT MENU IS FORWARDED EVEN WHEN A LIFECYCLE OWNS THE BODY, and even when there is none: this process
