@@ -503,6 +503,13 @@ public sealed class ModalAdmissionTests
         typeof(Farmer)
             .GetField("toolPower", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
             .SetValue(actor, new NetInt(0));
+        // `IsSitting()` is `isSitting.Value` (`Farmer.cs:4697`), and `ReadFacts` asks it for every held body
+        // (`freezePause > 0 && !IsSitting()`), so a probe without the field throws instead of measuring the hold. The
+        // honest value for a body that is only `freezePause`d is "not seated" - the same seed every other probe-farmer
+        // fixture here carries (`EnterExitAdjacentExitRefusalTests.cs:581`, `ClearStepMoveTests.cs:402`).
+        typeof(Farmer)
+            .GetField("isSitting", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
+            .SetValue(actor, new NetBool(false));
         ProbeFarmerSprite.Attach(actor);
         return actor;
     }

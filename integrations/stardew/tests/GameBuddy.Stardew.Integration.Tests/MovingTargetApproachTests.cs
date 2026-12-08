@@ -123,19 +123,21 @@ public sealed class MovingTargetApproachTests
         executed.Should().Contain("ResolveAnimalProductTarget(location, slot, tool, expectedTargetId)");
         executed.Should().Contain("IsAnimalProductTargetInRange(Game1.player, animalTileX, animalTileY)");
         // The request's published coordinate is not trusted anywhere in this body: an
-        // animal that walked would otherwise be aimed at with lastClick/FacingDirection
-        // pointing at the tile it had left, and the native binding guard would refuse the
-        // exact animal this body just validated.
+        // animal that walked would otherwise be swung at the tile it had left. The aim is
+        // the animal's LIVE tile handed to the ONE managed entry, which is what decides
+        // what `GetToolLocation` answers for a swing that is already animating - this body
+        // no longer writes `lastClick` or the facing itself (measured: at `31e35f833^` the
+        // body steered both the click point at the tile centre and the facing, and every
+        // pin below reads false against that text; at `31e35f833` they read true).
         executed.Should().NotContain("targetX");
         executed.Should().NotContain("targetY");
-        executed.Should().Contain("GetCardinalFacingDirectionToTile(Game1.player, animalTileX, animalTileY)");
-        executed.Should().Contain("animalTileX * 64f + 32f, animalTileY * 64f + 32f");
+        executed.Should().Contain("StartManagedToolSwing(animalTileX, animalTileY, charge: 0)");
 
         executed.Should().Contain("\"target_out_of_reach\"");
         executed.Should().Contain("reach=1;approach=target_moved");
 
         int range = executed.IndexOf("target_out_of_reach", StringComparison.Ordinal);
-        int native = executed.IndexOf("Game1.player.BeginUsingTool()", StringComparison.Ordinal);
+        int native = executed.IndexOf("StartManagedToolSwing(animalTileX, animalTileY, charge: 0)", StringComparison.Ordinal);
         native.Should().BeGreaterThan(range, "the native tool lifecycle must never start outside the native radius");
     }
 
