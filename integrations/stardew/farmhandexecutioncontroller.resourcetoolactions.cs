@@ -494,11 +494,7 @@ internal sealed partial class ExecutionManager
         {
             // THE PICKAXE STAYS IN HER HAND WHEN THE ROCK WENT. A refused swing puts back what she was holding, and only
             // that path writes `tool_restored`, so the field says what actually happened.
-            if (!worked)
-            {
-                RestoreToolSelection(Game1.player, selection);
-                evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
-            }
+            if (RestoreRefusedTool(worked, selection) is { } handAfterRefusal) evidence["tool_restored"] = handAfterRefusal;
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode, ToolActionEvidence.Compose(ToolActionEvidence.BreakRockSource, evidence));
     }
@@ -1201,6 +1197,23 @@ internal sealed partial class ExecutionManager
         return true;
     }
 
+    /// <summary>
+    /// Put the tool back after a refused use and answer what is in her hand, or null when the use went through.
+    ///
+    /// <para>
+    /// THE PICKAXE STAYS IN HER HAND WHEN THE ROCK WENT, and the receipt says which of the two happened. Three tool actions
+    /// ended with the same five lines - restore, then record what the restore left - so the pair lives here and a null answer
+    /// is how this one says "nothing was put back, so there is nothing to record" without the caller re-testing the
+    /// condition it already knows.
+    /// </para>
+    /// </summary>
+    private static string? RestoreRefusedTool(bool worked, DeclaredToolSelection selection)
+    {
+        if (worked) return null;
+        RestoreToolSelection(Game1.player, selection);
+        return DescribeToolCategory(Game1.player.CurrentTool);
+    }
+
     private static void RestoreToolSelection(Farmer farmer, DeclaredToolSelection selection) =>
         farmer.CurrentToolIndex = selection.PreviousSlot;
 
@@ -1527,11 +1540,7 @@ internal sealed partial class ExecutionManager
         {
             // THE SCYTHE STAYS IN HER HAND WHEN THE TUFT WENT. A refused use puts back what she was holding, and only that
             // path writes `tool_restored`, so the field says what actually happened.
-            if (!worked)
-            {
-                RestoreToolSelection(Game1.player, selection);
-                evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
-            }
+            if (RestoreRefusedTool(worked, selection) is { } handAfterRefusal) evidence["tool_restored"] = handAfterRefusal;
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode, ToolActionEvidence.Compose(ToolActionEvidence.CutGrass, evidence));
     }
@@ -1711,11 +1720,7 @@ internal sealed partial class ExecutionManager
         {
             // THE SCYTHE STAYS IN HER HAND WHEN THE SWEEP WORKED. A refused use puts back what she was holding, and only
             // that path writes `tool_restored`, so the field says what actually happened.
-            if (!worked)
-            {
-                RestoreToolSelection(Game1.player, selection);
-                evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
-            }
+            if (RestoreRefusedTool(worked, selection) is { } handAfterRefusal) evidence["tool_restored"] = handAfterRefusal;
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode, ToolActionEvidence.Compose(ToolActionEvidence.SweepScythe, evidence));
     }
@@ -1821,11 +1826,7 @@ internal sealed partial class ExecutionManager
         {
             // THE SCYTHE STAYS IN HER HAND WHEN IT WORKED. A refused use puts back what she was holding, and only that
             // path writes `tool_restored`, so the field says what actually happened.
-            if (!worked)
-            {
-                RestoreToolSelection(Game1.player, selection);
-                evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
-            }
+            if (RestoreRefusedTool(worked, selection) is { } handAfterRefusal) evidence["tool_restored"] = handAfterRefusal;
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode, ToolActionEvidence.Compose(ToolActionEvidence.CutWeeds, evidence));
     }

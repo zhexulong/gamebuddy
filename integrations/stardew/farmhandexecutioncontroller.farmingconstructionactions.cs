@@ -369,11 +369,7 @@ internal sealed partial class ExecutionManager
         {
             // THE CAN STAYS IN HER HAND WHEN THE TILE TOOK THE WATER. A refused use puts back what she was holding, and
             // only that path writes `tool_restored`, so the field says what actually happened.
-            if (!worked)
-            {
-                RestoreToolSelection(Game1.player, selection);
-                evidence["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool);
-            }
+            if (RestoreRefusedTool(worked, selection) is { } handAfterRefusal) evidence["tool_restored"] = handAfterRefusal;
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode,
             ToolActionEvidence.Compose(ToolActionEvidence.WaterCrop, evidence));
