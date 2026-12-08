@@ -177,3 +177,44 @@ test("the gate CLI passes on the repository tree and blocks an empty one with ex
     rmSync(emptyRoot, { recursive: true, force: true });
   }
 });
+// red-proof: inject a counter, a zero initialiser, a stem buried inside a word or a fixture module and NOTHING is reported;
+// a real policy name (including the two-word spellings) is still a finding. MEASURED 2026-12-08: the name test was a
+// substring of the flattened name, so `se[ttl]ed`, `re[lease]d` and `thro[ttl]ing` all read as policy bounds - 22 of the 90
+// recorded rows were that noise, and the gate was demanding an owner for `let released = 0` and for a Win32 enum.
+
+test("a stem buried inside a word is not a policy name, and zero is not a bound", async () => {
+  const findings = await findingsFor({
+    "host/src/counters.ts": [
+      "let settled = 0;",
+      "let released = 0;",
+      "export const CAP_SETTLED_FAILURE_CODE_ROOM = 32;",
+      "export const MAX_SETTLED_DIGEST_EVENT_PAGES = 4;",
+      "export const ProcessPowerThrottling = 4;",
+      "",
+    ].join("\n"),
+    "host/src/zero.ts": "export const REQUEST_TIMEOUT_MS = 0;\n",
+  });
+  assert.deepEqual(findings, [], "no counter, no zero initialiser and no stem-inside-a-word is a policy bound");
+});
+
+test("a real policy name still matches, including the two-word spellings", async () => {
+  const findings = await findingsFor({
+    "host/src/real.ts": [
+      "export const REQUEST_TIMEOUT_MS = 12345;",
+      "export const maxAttempts = 5;",
+      "export const pollIntervalMs = 250;",
+      "export const throttlingBudget = 8;",
+      "",
+    ].join("\n"),
+  });
+  assert.equal(findings.length, 4, findings.join(" | "));
+});
+
+test("a test fixture and a test-support module are not policy", async () => {
+  const findings = await findingsFor({
+    "host/src/test-fixtures/scenario.ts": "export const REQUEST_TIMEOUT_MS = 12345;\n",
+    "host/src/state-test-fixtures.ts": "export const RETRY_BUDGET = 3;\n",
+    "host/src/test-support/harness.ts": "export const LEASE_TTL_MS = 9000;\n",
+  });
+  assert.deepEqual(findings, [], "scaffolding chooses values to prove a bound; it is not policy");
+});

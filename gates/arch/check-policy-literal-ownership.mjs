@@ -63,7 +63,20 @@ const CLASSIFICATIONS = "contracts/config-field-classifications.v1.json";
 
 /** The scopes a policy literal can live in. Tests are not policy: they choose values to prove a bound. */
 const SCOPES = Object.freeze([
-  { root: "host/src", exclude: [/\.test\.ts$/u] },
+  {
+    root: "host/src",
+    // Tests and their scaffolding are not policy: a fixture chooses a value to prove a bound, and a support module exists
+    // only to serve one. The `-test-fixtures.ts` / `-fixture-worker.ts` spellings are scaffolding that lives outside a
+    // `test-support/` directory, which is why the directory patterns alone left them in.
+    exclude: [
+      /\.test\.ts$/u,
+      /(?:^|\/)test-fixtures\//u,
+      /(?:^|\/)test-support\//u,
+      /-test-fixtures\.ts$/u,
+      /-test-support\.ts$/u,
+      /-fixture-worker\.ts$/u,
+    ],
+  },
   {
     root: "integrations/stardew",
     exclude: [/(?:^|\/)tests\//u, /(?:^|\/)Generated\//u, /(?:^|\/)obj\//u, /(?:^|\/)bin\//u],
@@ -110,9 +123,33 @@ const ANCHOR_REACH = 12;
 const normalize = (path) => path.replaceAll("\\", "/");
 const stemOf = (name) => name.toLowerCase().replaceAll(/[^a-z0-9]/gu, "");
 
+/** The words of a declaration name: camelCase, snake_case and kebab-case all split the same way. */
+function wordsOf(name) {
+  return name
+    .replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length > 0)
+    .map((word) => word.toLowerCase());
+}
+
+/**
+ * Whether a name is a POLICY bound.
+ *
+ * The comparison is on WORD BOUNDARIES, not on a substring of the flattened name. The substring form matched
+ * `se[ttl]ed`, `re[lease]d` and `thro[ttl]ing`, so a loop counter, a resource-release count and a Win32 enum all read as
+ * policy bounds - the gate was demanding an owner for `let released = 0`.
+ *
+ * A word matches a stem when the word IS the stem or continues it (`throttling`, `retries`, `deadlineMs`), which is what
+ * keeps real policy names matched while a stem buried in the middle of a word no longer counts. Adjacent words are joined
+ * as well, because `maxAttempts` and `pollInterval` are two-word spellings of one stem.
+ */
 function isPolicyName(name) {
-  const stem = stemOf(name);
-  return POLICY_STEMS.some((policy) => stem.includes(policy));
+  const words = wordsOf(name);
+  const candidates = new Set(words);
+  for (let index = 1; index < words.length; index += 1) candidates.add(`${words[index - 1]}${words[index]}`);
+  for (const policy of POLICY_STEMS)
+    for (const candidate of candidates) if (candidate === policy || candidate.startsWith(policy)) return true;
+  return false;
 }
 
 function collectScopeFiles(root) {
@@ -276,6 +313,17 @@ function anchorFor({ text, file, fileSource, root, classifiedFields, statedValue
   return null;
 }
 
+/**
+ * Whether a numeric literal is a POLICY VALUE at all.
+ *
+ * Zero is not a bound: it is an initialiser (`let released = 0`), a counter's starting point, or the "unset" sentinel that a
+ * bound later replaces. The substring form of the name test pulled those in by the dozen, and a gate that demands an owner for
+ * `let guardianLeaseNameIndex = 0` is measuring its own noise.
+ */
+function isPolicyValue(value) {
+  return /^\d+$/u.test(value) && Number(value.replaceAll("_", "")) > 0;
+}
+
 /** Policy literals a TypeScript file declares, as `{ name, value, line }`. */
 function tsPolicyLiterals(ts, source, fileName) {
   const file = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -287,11 +335,21 @@ function tsPolicyLiterals(ts, source, fileName) {
     if (literal === null || !ts.isNumericLiteral(literal)) return;
     const name = ts.isIdentifier(nameNode) ? nameNode.text : nameNode.text;
     if (!isPolicyName(name)) return;
+    // A mutable binding is a counter or an accumulator, not a bound: `let settled = 0` is reassigned, never chosen.
+    if (declarationKind(initializer) === "let") return;
+    if (!isPolicyValue(literal.text)) return;
     found.push({
       name,
       value: literal.text,
       line: file.getLineAndCharacterOfPosition(literal.getStart(file)).line,
     });
+  };
+  const declarationKind = (node) => {
+    const parent = node?.parent;
+    if (parent === undefined || parent === null) return null;
+    const list = parent.declarationList;
+    if (list === undefined || list === null) return null;
+    return list.flags !== undefined && (list.flags & 2) === 2 ? "let" : null;
   };
   const unwrap = (node) => {
     let current = node;
@@ -338,7 +396,7 @@ async function csPolicyLiterals(parser, source) {
   const record = (nameNode, valueNode) => {
     const name = source.slice(nameNode.startIndex, nameNode.endIndex);
     const value = source.slice(valueNode.startIndex, valueNode.endIndex).trim();
-    if (isPolicyName(name) && /^\d+$/u.test(value)) found.push({ name, value, line: lineOf(nameNode.startIndex) });
+    if (isPolicyName(name) && isPolicyValue(value)) found.push({ name, value, line: lineOf(nameNode.startIndex) });
   };
   const visit = (node) => {
     if (node.type === "property_declaration") {
