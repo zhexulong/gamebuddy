@@ -67,6 +67,7 @@ public sealed class StaleReadingIsNotAStaleIntentGateTests
     {
         IReadOnlyList<string> sideEffectFree = SideEffectFreeActions();
         IReadOnlyList<string> worldChanging = WorldChangingActionsWithoutArguments();
+        IReadOnlyList<string> notMeasurable = SideEffectFreeNotMeasurable();
         sideEffectFree.Should().NotBeEmpty("the declaration is the population; an empty one measures nothing");
         worldChanging.Should().NotBeEmpty("the other direction has to be driven, or the relaxation ships the bug it prevents");
 
@@ -78,6 +79,9 @@ public sealed class StaleReadingIsNotAStaleIntentGateTests
 
         StaleCensus census = Judge(drives);
         this.output.WriteLine(census.Line);
+        this.output.WriteLine(
+            "side-effect-free actions not measured (this probe cannot shape their request): "
+                + (notMeasurable.Count == 0 ? "none" : string.Join(", ", notMeasurable)));
         foreach (StaleDrive drive in drives)
             this.output.WriteLine($"  {drive.ActionId} → stale={drive.RefusedForTheReading} · {drive.Answer} · {drive.Evidence}");
 
@@ -322,9 +326,37 @@ public sealed class StaleReadingIsNotAStaleIntentGateTests
     // The population.
     // -------------------------------------------------------------------------
 
-    /// <summary>The actions the catalogue declares change nothing, in a stable order.</summary>
+    /// <summary>
+    /// The argument names this probe can put a legal value in, and therefore the only requests it can build without a
+    /// world: `ArgsFor` writes these three and nothing else.
+    /// </summary>
+    private static readonly HashSet<string> ShapeableArguments =
+        new(StringComparer.Ordinal) { "emote", "direction", "text" };
+
+    /// <summary>The actions the catalogue declares change nothing, whose whole argument list this probe can shape.</summary>
     private static IReadOnlyList<string> SideEffectFreeActions() =>
-        FarmhandActionCatalog.ActionsThatChangeNothing.Keys.OrderBy(actionId => actionId, StringComparer.Ordinal).ToArray();
+        FarmhandActionCatalog.ActionsThatChangeNothing.Keys
+            .Where(CanPutARequestTo)
+            .OrderBy(actionId => actionId, StringComparer.Ordinal)
+            .ToArray();
+
+    /// <summary>
+    /// The side-effect-free actions this probe cannot put a request to, with the argument that stops it: `sit_seat` names
+    /// a seat by tile and `accompany_player` a farmer by tile, and `ArgsFor` writes no coordinate, so the catalogue-derived
+    /// acceptance answers `invalid_execution_request` before any handler runs. DERIVED from the same predicate, so the
+    /// line disappears by itself the day the probe learns a legal value for a coordinate.
+    /// </summary>
+    private static IReadOnlyList<string> SideEffectFreeNotMeasurable() =>
+        FarmhandActionCatalog.ActionsThatChangeNothing.Keys
+            .Where(actionId => !CanPutARequestTo(actionId))
+            .OrderBy(actionId => actionId, StringComparer.Ordinal)
+            .ToArray();
+
+    private static bool CanPutARequestTo(string actionId) =>
+        FarmhandActionCatalog.Registrations
+            .Single(registration => string.Equals(registration.ActionId, actionId, StringComparison.Ordinal))
+            .Descriptor is { } descriptor
+        && descriptor.Arguments.All(argument => ShapeableArguments.Contains(argument.Name));
 
     /// <summary>
     /// The world-changing executions whose request a probe can build without a world: no declared argument, so the

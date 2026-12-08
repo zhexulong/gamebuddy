@@ -49,6 +49,7 @@ public sealed class AdmissionForkReconciliationTests
         ["farmhandexecutioncontroller.farmingconstructionactions.cs"] = 11,
         ["farmhandexecutioncontroller.fishingactions.cs"] = 1,
         ["farmhandexecutioncontroller.gatheringactions.cs"] = 1,
+        ["farmhandexecutioncontroller.giftactions.cs"] = 1,
         ["farmhandexecutioncontroller.itemtileactions.cs"] = 3,
         ["farmhandexecutioncontroller.lifecycleactions.cs"] = 1,
 
@@ -62,6 +63,8 @@ public sealed class AdmissionForkReconciliationTests
         ["farmhandexecutioncontroller.obeliskactions.cs"] = 1,
         ["farmhandexecutioncontroller.pedestalfenceactions.cs"] = 2,
         ["farmhandexecutioncontroller.petbowlactions.cs"] = 1,
+        // The posture primitives answer through the seam, so this file reaches the one admission twice.
+        ["farmhandexecutioncontroller.postureactions.cs"] = 2,
         ["farmhandexecutioncontroller.resourcetoolactions.cs"] = 9,
         ["farmhandexecutioncontroller.treesaplingmossactions.cs"] = 1,
         ["farmhandexecutioncontroller.shippingactions.cs"] = 1,

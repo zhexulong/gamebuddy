@@ -442,9 +442,9 @@ public sealed class DeclaredToolSelectionTests
     [Fact]
     public void EveryToolActionThatPublishesTheSelectionFactsComposesItsReceiptAfterTheRestore()
     {
-        // `tool_restored` may only be written after the finally has put the actor's selection back, and the receipt is
-        // composed after that - so the key can never describe a restore that has not happened. Reordering either half
-        // fails here rather than shipping a receipt that asserts an unperformed restore.
+        // `tool_restored` may only be written after the finally has put the actor's selection back, and the receipt that
+        // carries the key is composed after that - so the key can never describe a restore that has not happened.
+        // Reordering either half fails here rather than shipping a receipt that asserts an unperformed restore.
         //
         // The population is exactly the actions that PUBLISH those facts; the other tool actions select and restore
         // without publishing them (they say so at their own selection call), so asking them for `tool_restored` would
@@ -459,9 +459,14 @@ public sealed class DeclaredToolSelectionTests
         })
         {
             string body = MethodBody(Read(file), signature);
-            int restore = body.IndexOf("RestoreToolSelection(Game1.player, selection)", StringComparison.Ordinal);
+            int restore = RestoreIndex(body);
             int restoredFact = body.IndexOf("evidence[\"tool_restored\"]", StringComparison.Ordinal);
-            int compose = body.IndexOf($"ToolActionEvidence.Compose(ToolActionEvidence.{keyList}, evidence)", StringComparison.Ordinal);
+            // THE RECEIPT THAT CARRIES THE FACT, not 'the first compose in the method': `cut_weeds` and `water_crop` also
+            // compose on the refusal path INSIDE the try, before the `finally` has run - and that receipt cannot hold
+            // `tool_restored`, because nothing has written the key when it is built. What this gate pins is that no receipt
+            // WHICH CLAIMS a restore is built before the restore, so the compose read here is the first one after it: moving
+            // the fact after that compose, or the restore after the fact, still fails.
+            int compose = body.IndexOf($"ToolActionEvidence.Compose(ToolActionEvidence.{keyList}, evidence)", restore, StringComparison.Ordinal);
 
             restore.Should().BeGreaterThan(0, $"{actionId} restores the actor's own selection");
             restoredFact.Should().BeGreaterThan(restore, $"{actionId} states the restore only after performing it");
@@ -470,6 +475,18 @@ public sealed class DeclaredToolSelectionTests
     }
 
     // ---- helpers -------------------------------------------------------------
+
+    /// <summary>
+    /// Where the handler puts the actor's own selection back: the primitive itself, or the one helper that performs it and
+    /// answers what the hand then holds. `RestoreRefusedTool` is not `WithRestoredTool`'s shape - it restores only a use
+    /// that did not land, because a landed swing keeps its tool where the next tile needs it - so the helper IS the restore
+    /// for those handlers, and the ones that used to inline the pair must not inline it again.
+    /// </summary>
+    private static int RestoreIndex(string body)
+    {
+        int direct = body.IndexOf("RestoreToolSelection(Game1.player, selection)", StringComparison.Ordinal);
+        return direct >= 0 ? direct : body.IndexOf("RestoreRefusedTool(worked, selection)", StringComparison.Ordinal);
+    }
 
     private const string ResourceToolActions = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";
     private const string FarmingConstructionActions = "integrations/stardew/farmhandexecutioncontroller.farmingconstructionactions.cs";

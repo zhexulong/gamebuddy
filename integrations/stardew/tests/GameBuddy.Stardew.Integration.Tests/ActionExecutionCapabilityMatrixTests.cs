@@ -153,6 +153,13 @@ public sealed class ActionExecutionCapabilityMatrixTests
         ["express_emote"] = "an emote is an actor animation; the emote id is the whole request",
         ["face_direction"] = "facing is actor state; the direction word is the whole request",
         ["name_entity"] = "the subject is the actor's own horse, resolved by `Utility.findHorseForPlayer`; an unnamed horse is published by no projection",
+        // The posture pair: the subject is the actor's own body, and neither names a coordinate. `sit_seat` is the only
+        // posture with a target family (`worldObjectTargets`) and it lives in the tile half above.
+        ["stand_up"] = "the subject is the seat the actor's own body is leaving; the body is the address and the wire carries nothing",
+        ["hold_up_item"] = "the subject is the item already in the actor's own hands; the sprite frame is what the action changes",
+        // A PLAYER IS NOT A TILE: the recipient is a teammate the request names by their own player id, and the reach is
+        // read live from the two bodies (Chebyshev-1), so there is no coordinate for the caller to carry.
+        ["offer_gift_to_player"] = "the subject is a teammate, not a world tile: `expectedTargetId` is the recipient's player id and the slot plus `expectedQualifiedItemId` name the item",
 
         // Travel and menus whose identity is the whole address.
         ["navigate_to_destination"] = "the destination is a `destination_selector` the navigation layer resolves, not a tile the caller names",

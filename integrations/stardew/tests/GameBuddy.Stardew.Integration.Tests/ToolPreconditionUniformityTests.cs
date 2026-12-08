@@ -103,6 +103,7 @@ public sealed class ToolPreconditionUniformityTests
 
         var missing = new List<string>();
         var onSeam = new List<string>();
+        var conditional = new List<string>();
         var stillSpellingTheirOwn = new List<string>();
         foreach (string actionId in declared)
         {
@@ -122,17 +123,37 @@ public sealed class ToolPreconditionUniformityTests
             // the pack through it), so the property asserted is that the actor's selection is put back - not one spelling
             // of who the actor was.
             //
-            // TWO SHAPES FOR ONE FACT, AND NEVER BOTH ON ONE HANDLER. `WithRestoredTool(...)` is the seam: the restore runs
+            // THREE SHAPES FOR ONE FACT, AND NEVER TWO ON ONE HANDLER. `WithRestoredTool(...)` is the seam: the restore runs
             // in a `finally` the handler cannot forget to write, and a handler that hands the seam its body may not also
-            // spell `RestoreToolSelection` itself - that copy is the one the next edit can leave behind. A handler still
-            // spelling its own `finally` is the older shape and is COUNTED below rather than absorbed, so the residue is a
-            // number this suite prints on every run instead of an assumption that the migration finished.
+            // spell `RestoreToolSelection` itself - that copy is the one the next edit can leave behind.
+            //
+            // `RestoreRefusedTool(...)` is the second shape, and the reason the first cannot express it: `WithRestoredTool`
+            // puts the selection back on EVERY exit, while a tool use that LANDED deliberately leaves the tool in her hand
+            // (`water_crop`'s can keeps watering the next tile from the same slot, `cut_weeds`' scythe keeps swinging). The
+            // helper is that pair - restore only when the use did not land, and answer what the hand then holds, which is
+            // the `tool_restored` fact - so naming it puts the index back exactly as the two other shapes do.
+            //
+            // A handler still spelling its own `finally` is the oldest shape and is COUNTED below rather than absorbed, so
+            // the residue is a number this suite prints on every run instead of an assumption that the migration finished.
             bool handsTheSeamTheRestore = bodyCode.Contains("WithRestoredTool(", StringComparison.Ordinal);
-            if (handsTheSeamTheRestore)
+            bool handsTheConditionalRestore = bodyCode.Contains("RestoreRefusedTool(", StringComparison.Ordinal);
+            if (handsTheSeamTheRestore || handsTheConditionalRestore)
             {
                 bodyCode.Should().NotContain("RestoreToolSelection(",
-                    $"{actionId} hands the restore to the one seam, so it may not keep a copy of its own that the next edit can forget");
-                onSeam.Add(actionId);
+                    $"{actionId} hands the restore to a seam, so it may not keep a copy of its own that the next edit can forget");
+                if (handsTheConditionalRestore)
+                {
+                    // The helper restores on the refusal path only, so the handler still owns the exit that surrounds it: a
+                    // call written after the body instead of around it would leave every refusal inside the try holding the
+                    // tool the caller never got to use.
+                    bodyCode.Should().Contain("finally",
+                        $"{actionId} restores on EVERY exit, including the refusals after the switch");
+                    conditional.Add(actionId);
+                }
+                else
+                {
+                    onSeam.Add(actionId);
+                }
             }
             else
             {
@@ -158,7 +179,8 @@ public sealed class ToolPreconditionUniformityTests
                 + string.Join("\n  ", missing));
 
         this.output.WriteLine(
-            $"restore seam: {onSeam.Count} of {declared.Count} tool handlers hand the restore to `WithRestoredTool`; "
+            $"restore seam: {onSeam.Count + conditional.Count} of {declared.Count} tool handlers hand the restore to a seam "
+                + $"(`WithRestoredTool` {onSeam.Count}, `RestoreRefusedTool` {conditional.Count}); "
                 + (stillSpellingTheirOwn.Count == 0
                     ? "none still spell their own `finally`"
                     : $"{stillSpellingTheirOwn.Count} still spell their own `finally`: "
