@@ -153,6 +153,14 @@ test("a baseline entry whose literal disappeared is stale rather than silently g
   try {
     const baselinePath = join(root, "baseline.json");
     writeFileSync(baselinePath, `${JSON.stringify({ recorded: ["host/src/gone.ts::timeoutMs=1"] })}\n`);
+    // The row is bucketed as well, so the ONLY thing this case can be about is staleness: an unbucketed row would also report
+    // `policy_bound_unclassified`, and the assertion would then be reading two changes at once.
+    const bucketsPath = join(root, "contracts", "policy-bounds.v1.json");
+    mkdirSync(dirname(bucketsPath), { recursive: true });
+    writeFileSync(
+      bucketsPath,
+      `${JSON.stringify({ bounds: [{ key: "host/src/gone.ts::timeoutMs=1", bucket: "heuristic_retry" }] })}\n`,
+    );
     const report = await evaluatePolicyLiteralOwnership({ root, baselinePath });
     assert.deepEqual(
       report.findings.map((finding) => finding.code),

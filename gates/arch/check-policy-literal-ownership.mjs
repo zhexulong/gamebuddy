@@ -59,6 +59,13 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const DEFAULT_BASELINE = join(REPOSITORY_ROOT, "tools", "policy-literal-ownership-baseline.json");
+
+/** Each recorded literal's bucket, keyed on the same content identity the ledger uses. */
+function readBuckets(path) {
+  if (!existsSync(path)) return new Map();
+  const parsed = JSON.parse(readFileSync(path, "utf8"));
+  return new Map((parsed.bounds ?? []).map((row) => [row.key, row.bucket]));
+}
 const CLASSIFICATIONS = "contracts/config-field-classifications.v1.json";
 
 /** The scopes a policy literal can live in. Tests are not policy: they choose values to prove a bound. */
@@ -414,7 +421,7 @@ async function csPolicyLiterals(parser, source) {
   return found;
 }
 
-export async function evaluatePolicyLiteralOwnership({ root = REPOSITORY_ROOT, baselinePath } = {}) {
+export async function evaluatePolicyLiteralOwnership({ root = REPOSITORY_ROOT, baselinePath, policyBucketsPath } = {}) {
   const files = collectScopeFiles(root);
   if (files.length === 0)
     return {
@@ -476,6 +483,38 @@ export async function evaluatePolicyLiteralOwnership({ root = REPOSITORY_ROOT, b
   for (const key of recorded) {
     if (!observedKeys.has(key)) findings.push({ code: "policy_literal_baseline_stale", detail: key });
   }
+
+  // A recorded literal is a debt, not a decision. Which AUTHORITY decides the number - whether it should be computed, belongs
+  // to a timing chain, mirrors an OS ABI, caps an algorithm, or is a heuristic somebody chose - decides how it can be resolved,
+  // and a comment cannot express any of that. So every row names one bucket, and a row that names none is reported with the
+  // five choices instead of a request for a file path: a pointer to a file was an escape hatch that two unrelated constants
+  // could satisfy by citing each other.
+  // Resolved against the SAME root the ledger and the sources use, so a fixture tree is judged by its own contract rather
+  // than by this repository's.
+  const buckets = readBuckets(policyBucketsPath ?? join(root, "contracts", "policy-bounds.v1.json"));
+  const byKey = new Map(observed.map((entry) => [entry.key, entry]));
+  const BUCKET_NAMES = ["derived", "domain_chain", "external_abi", "safeguard_cap", "heuristic_retry"];
+  for (const key of recorded) {
+    const bucket = buckets.get(key);
+    if (bucket === undefined) {
+      findings.push({
+        code: "policy_bound_unclassified",
+        detail: `${key} -> choose one of: ${BUCKET_NAMES.join(", ")}`,
+      });
+      continue;
+    }
+    if (!BUCKET_NAMES.includes(bucket)) {
+      findings.push({ code: "policy_bound_bucket_unknown", detail: `${key} -> ${bucket}` });
+      continue;
+    }
+    // `derived` claims the number is COMPUTABLE from another fact. A bare integer cannot be: if the row were computed, the
+    // declaration would carry an expression. Anchoring it instead would leave the claim and the code disagreeing.
+    const entry = byKey.get(key);
+    if (bucket === "derived" && entry !== undefined && Number.isInteger(Number(entry.value)))
+      findings.push({ code: "policy_bound_derived_cannot_be_literal", detail: `${key} -> declare it as a product` });
+  }
+  for (const key of buckets.keys())
+    if (!recorded.has(key)) findings.push({ code: "policy_bound_bucket_stale", detail: key });
 
   return {
     gate: "policy_literal_ownership",

@@ -1,0 +1,318 @@
+{
+  "schema": "policy_bounds/v1",
+  "note": "Every recorded policy literal names which authority decides its value. `derived` means it must be COMPUTED and a bare literal is refused; `domain_chain` means it belongs to an outer/inner timing relation an inequality can check; `external_abi` means a platform or engine fact this repository cannot change; `safeguard_cap` means an algorithmic ceiling whose cost a behavioural test asserts; `heuristic_retry` is the strict bucket - every row starts there, it may only shrink, and leaving it requires the consumer to have been traced.",
+  "buckets": {
+    "derived": "computable from another declared fact; a bare literal is a finding",
+    "domain_chain": "one stage of an outer/inner timing relation; checked by an inequality, not a comment",
+    "external_abi": "an OS, engine or third-party fact outside this repository's control",
+    "safeguard_cap": "an algorithmic ceiling whose cost is asserted by a behavioural test",
+    "heuristic_retry": "a value somebody chose; the only bucket that may grow a ratchet, and it may only shrink"
+  },
+  "bounds": [
+    {
+      "key": "host/src/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=7517",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/body-program-script.ts::PLAN_SELF_WAIT_BUDGET_MS=6000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/companion-bootstrap-evidence.ts::DETERMINISTIC_BOOTSTRAP_DELIVERY_DEADLINE_MS=1500",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/companion-control-server.ts::REQUEST_TIMEOUT_MS=10000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/composition/chat-lane-fence.ts::DEFAULT_DRAIN_TIMEOUT_MS=30000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/composition/companion-session-reflection.ts::COMPANION_REFLECTION_MAX_ATTEMPTS=3",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/composition/companion-session-reflection.ts::DEFAULT_REFLECTION_TIMEOUT_MS=60000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/composition/stardew/stardew-guardian-object-presence.ts::PROBE_TIMEOUT_MS=30000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/composition/stardew/stardew-guardian-platform.ts::DESKTOP_RUNTIME_OPERATION_WAIT_BUDGET_MS=60000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS=250",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_TIMEOUT_MS=15000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.ts::QUERY_TIMEOUT_MS=5000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::QUERY_TIMEOUT_MS=5000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts::CHAT_RUNTIME_BOOTSTRAP_MATERIALIZATION_DEADLINE_MS=120000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts::PROVIDER_INVOCATION_ADMISSION_DEADLINE_MS=120000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts::maxRetries=5",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts::retryDelay=50",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/continuity-semantic-store/continuity-semantic-production-store.ts::PRODUCTION_CONTINUITY_BUSY_TIMEOUT_MS=5000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/game-tools.ts::DEFAULT_DISPATCH_DEADLINE_MS=30000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/gameplay-task-subagent.ts::GAMEPLAY_TASK_DELEGATE_BUDGET_MS=45000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts::STARDEW_CHILD_ENVIRONMENT_MAX_BYTES=1024",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/games/stardew/lifecycle/stardew-process-implementations.ts::timeout=10000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/host-service.ts::PROVIDER_EMPTY_COMPLETION_RETRY_DELAY_MS=250",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/observation-compressor.ts::EDGE_TTL_MS=180000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/path-lock.ts::LOCK_TIMEOUT_MS=10000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/program-status-wait.ts::PROGRAM_STATUS_POLL_INTERVAL_MS=250",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/stardew-game-install/gog-source.ts::timeout=10000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/stardew-owned-farmhand-game-world-creation-seam.internal.ts::DEFAULT_POLL_INTERVAL_MS=25",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS=45000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS=150000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS=60000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/stardew-production-lifecycle-coordinator.test-support.ts::maxRetries=10",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/stardew-production-lifecycle-coordinator.test-support.ts::retryDelay=100",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/strict-json-reader.ts::STRICT_JSON_READER_DEFAULT_BUDGET_BYTES=65536",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/tavern/connection-probe.ts::PROBE_TIMEOUT_MS=10000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/voice-gateway-client.ts::REQUEST_TIMEOUT_MS=5000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/windows-named-mutex-broker.ts::CLOSE_TIMEOUT_MS=1000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/windows-named-mutex-broker.ts::MAX_TIMEOUT_MS=30000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/windows-reparse-inspector/index.ts::cleanupDrainTimeoutMs=1000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/windows-reparse-inspector/index.ts::timeoutMs=3000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/windows-stale-lock-reclaimer/index.ts::timeoutMs=5000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/windows-stardew-folder-picker/index.ts::defaultTimeoutMs=300000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/windows-stardew-installation-discovery/source.ts::timeout=10000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/worldbook.ts::MAX_ENTRIES=128",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/worldbook.ts::WORLD_BOOK_ENTRY_CONTENT_MAX_CHARS=65536",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/HostPlayerScript.cs::TimeoutSeconds=180",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/HostPlayerScript.cs::WalkNodeBudget=10000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/ModConfig.cs::TimeoutSeconds=15",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/ModConfig.cs::TimeoutSeconds=45",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/ModConfig.cs::TimeoutSeconds=90",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/ModEntry.Fixtures.Tailoring.cs::TailoringFixtureScanBudget=512",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/PlaySessionFixturePlacement.cs::PlaySessionRoomFloodBudget=8000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/SleepAndAdvanceDayLifecycle.cs::BedWalkNodeBudget=10000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/SleepBedApproach.cs::TimeoutSeconds=120",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/SleepModalProbe.cs::TimeoutSeconds=60",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/StardewBodyController.CharacterDetour.cs::CharacterDetourBfsBudget=256",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/StardewBodyController.cs::NativePathNodeBudget=40000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/WorldCreationBootstrap.cs::LiveLocaleTimeoutSeconds=30",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/WorldModel.cs::TransientRetryWindowMs=2000",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/farmhandexecutioncontroller.tailoringactions.cs::TailoringPairScanBudget=512",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "integrations/stardew/src/Core/ClearingPlanner.cs::ExpansionBudget=256",
+      "bucket": "heuristic_retry",
+      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    }
+  ]
+}
