@@ -512,7 +512,10 @@ test("problem-code.5: the authorities and the sender signatures are read, not as
   // `chat_service_closed` takes it back to 68: the r16 live run answered a send with `runtime_unavailable`
   // and no layer could say which of four statements the service had made, so the one a retry cannot help
   // - "the service this page was talking to has closed" - is declared and worded apart from the outage.
-  assert.equal(tavern.size, 68, `the tavern problem union should have 68 members, read ${tavern.size}`);
+  // companion_habits_conflict takes it to 69: her habit switches ride the profile record, and a save naming a
+  // revision the panel did not see is a refusal the route really sends — the write loses to a newer one rather than
+  // overwriting it. Declared with the feature (eb3694f3); this line is the count catching up to the contract.
+  assert.equal(tavern.size, 69, `the tavern problem union should have 69 members, read ${tavern.size}`);
   // ...and the game process itself ending (`stardew_player_host_exited`, the cabin read answered
   // against a game the Guardian watched die) moved the game count 24 to 25, and the cabin read's
   // other named answer, declared at last (`stardew_player_host_cabin_missing`, a live farm with no
