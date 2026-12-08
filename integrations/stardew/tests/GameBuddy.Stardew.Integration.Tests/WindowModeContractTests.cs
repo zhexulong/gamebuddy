@@ -194,11 +194,12 @@ public sealed class WindowModeContractTests
     public void ControllerPrefersEnvironmentOverConfigAndAppliesHeadlessBanner()
     {
         string? prior = Environment.GetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE");
+        WindowModeController? fromConfig = null;
         try
         {
             Environment.SetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE", null);
             RecordingMonitor monitor = new();
-            WindowModeController fromConfig = new(monitor, "gamebuddy.test", () => "background");
+            fromConfig = new(monitor, "gamebuddy.test", () => "background");
             fromConfig.GetEffectiveWindowMode().Should().Be("background");
 
             Environment.SetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE", "foreground");
@@ -219,6 +220,10 @@ public sealed class WindowModeContractTests
         }
         finally
         {
+            // `ApplyInitial` on a `background` controller takes the PROCESS-WIDE render ownership (a static) and the Harmony
+            // instance beside it. Without this the ownership outlives the case, and the next case that asks "is anyone
+            // rendering headless" hears this one's answer - measured as this test failing in a full run and passing alone.
+            fromConfig?.Release();
             Environment.SetEnvironmentVariable("GAMEBUDDY_WINDOW_MODE", prior);
         }
     }

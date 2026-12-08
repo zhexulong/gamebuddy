@@ -15,6 +15,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// runs, which is exactly the kind of environment coupling a unit test must not carry. So the ownership half is proven by the
 /// wiring (<c>ModEntry.OnReturnedToTitle</c> calls <c>Release()</c>) and by the two facts below, which hold in every state.
 /// </remarks>
+[Collection(WindowModeEnvironmentGroup.Name)]
 public sealed class WindowModeReleaseTests
 {
     private static WindowModeController Controller() => new(new DummyMonitor(), "GameBuddy.Test", () => "visible");
