@@ -32,12 +32,8 @@ internal sealed partial class ExecutionManager
     /// </summary>
     public LocalExecutionReceipt RequestLocalSitSeat(BridgeExecutionRequest request, IExecutionLedger ledger)
     {
-        if (this.OpenDispatchEnvelope(request, ledger, out string executionId) is DispatchEnvelope.Answered alreadyAnswered)
+        if (this.OpenPostureDispatch(request, ledger, out string executionId, out string staleReading) is DispatchEnvelope.Answered alreadyAnswered)
             return alreadyAnswered.Receipt;
-
-        long staleReadingBy = this.revision - request.ExpectedRevision;
-        string staleReading = staleReadingBy > 0 ? $";stale_reading_accepted_by={staleReadingBy}" : string.Empty;
-        this.revision++;
 
         int targetX = request.Args.X is null ? -1 : (int)request.Args.X.Value;
         int targetY = request.Args.Y is null ? -1 : (int)request.Args.Y.Value;
@@ -172,35 +168,31 @@ internal sealed partial class ExecutionManager
     /// </summary>
     public LocalExecutionReceipt RequestLocalStandUp(BridgeExecutionRequest request, IExecutionLedger ledger)
     {
-        if (this.OpenDispatchEnvelope(request, ledger, out string executionId) is DispatchEnvelope.Answered alreadyAnswered)
-            return alreadyAnswered.Receipt;
+        if (this.OpenPostureRequest(request, ledger, out string executionId, out string staleReading, out Farmer? actor) is LocalExecutionReceipt answered)
+            return answered;
 
-        long staleReadingBy = this.revision - request.ExpectedRevision;
-        string staleReading = staleReadingBy > 0 ? $";stale_reading_accepted_by={staleReadingBy}" : string.Empty;
-        this.revision++;
+        // The helper answers a receipt unless the actor is bound, so this one is the body to act on.
+        Farmer body = actor!;
 
-        if (!this.TryGetBoundActor(out Farmer? actor, out string guardReason) || actor is null)
-            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, guardReason, null);
-
-        // NOT SEATED IS A NAMED REFUSAL, NOT AN EMPTY SUCCESS: `StopSitting` returns immediately when the actor owns no seat
+        // NOT SEATED IS A NAMED REFUSAL, NOT AN EMPTY SUCCESS: `StopSitting` returns immediately when the body owns no seat
         // (Farmer.cs:4567-4570), so a success here would claim a posture change that did not happen.
-        if (!actor.IsSitting())
+        if (!body.IsSitting())
             return this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Rejected,
                 "stand_up_not_sitting",
                 "sitting=false;native_dispatched=false" + staleReading,
-                this.TryCreateLocalObservation(actor));
+                this.TryCreateLocalObservation(body));
 
         // THE SAME MEMBER, BOTH SIDES, named for the fact the action DECLARES (`stood_up`) rather than for its inverse: the
         // `stand_up_not_sitting` refusal above already returned, so the before reading is the state this call changes.
-        bool standingBefore = !actor.IsSitting();
+        bool standingBefore = !body.IsSitting();
         try
         {
             // `animate: false` is the engine's own no-animation release (`Furniture.cs` never runs), which is what makes this
             // safe to call from a frame that is also handing the body to the next action: nothing is left mid-animation.
-            actor.StopSitting(animate: false);
+            body.StopSitting(animate: false);
         }
         catch (Exception nativeException)
         {
@@ -210,14 +202,14 @@ internal sealed partial class ExecutionManager
                 ExecutionState.Uncertain,
                 "stand_up_native_exception",
                 $"native_exception={nativeException.GetType().Name};stood_up_before={standingBefore.ToString().ToLowerInvariant()}"
-            + $";stood_up_after={(!actor.IsSitting()).ToString().ToLowerInvariant()}"
+            + $";stood_up_after={(!body.IsSitting()).ToString().ToLowerInvariant()}"
                 + staleReading,
-                this.TryCreateLocalObservation(actor));
+                this.TryCreateLocalObservation(body));
         }
 
         // ONE READING, TAKEN OFF THE OBJECT GRAPH, and then the one the branches test: the same value cannot say two
         // different things about this call.
-        bool standingAfter = !actor.IsSitting();
+        bool standingAfter = !body.IsSitting();
         return !standingAfter
             ? this.RememberTerminal(
                 request.RequestId,
@@ -226,7 +218,7 @@ internal sealed partial class ExecutionManager
                 "stand_up_not_handled",
                 $"stood_up_before={standingBefore.ToString().ToLowerInvariant()}"
             + $";stood_up_after={standingAfter.ToString().ToLowerInvariant()};native_dispatched=true" + staleReading,
-                this.TryCreateLocalObservation(actor))
+                this.TryCreateLocalObservation(body))
             : this.RememberTerminal(
                 request.RequestId,
                 executionId,
@@ -234,7 +226,7 @@ internal sealed partial class ExecutionManager
                 "stood_up",
                 $"stood_up_before={standingBefore.ToString().ToLowerInvariant()}"
             + $";stood_up_after={standingAfter.ToString().ToLowerInvariant()};native_dispatched=true" + staleReading,
-                this.TryCreateLocalObservation(actor));
+                this.TryCreateLocalObservation(body));
     }
 
     internal static string TileContentsEvidence(GameLocation location, int x, int y)
@@ -310,17 +302,13 @@ internal sealed partial class ExecutionManager
     /// </summary>
     public LocalExecutionReceipt RequestLocalHoldUpItem(BridgeExecutionRequest request, IExecutionLedger ledger)
     {
-        if (this.OpenDispatchEnvelope(request, ledger, out string executionId) is DispatchEnvelope.Answered alreadyAnswered)
-            return alreadyAnswered.Receipt;
+        if (this.OpenPostureRequest(request, ledger, out string executionId, out string staleReading, out Farmer? actor) is LocalExecutionReceipt answered)
+            return answered;
 
-        long staleReadingBy = this.revision - request.ExpectedRevision;
-        string staleReading = staleReadingBy > 0 ? $";stale_reading_accepted_by={staleReadingBy}" : string.Empty;
-        this.revision++;
+        // The helper answers a receipt unless the actor is bound, so this one is the body to act on.
+        Farmer body = actor!;
 
-        if (!this.TryGetBoundActor(out Farmer? actor, out string guardReason) || actor is null)
-            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, guardReason, null);
-
-        Item? held = actor.ActiveObject;
+        Item? held = body.ActiveObject;
         if (held is null)
             return this.RememberTerminal(
                 request.RequestId,
@@ -328,25 +316,25 @@ internal sealed partial class ExecutionManager
                 ExecutionState.Rejected,
                 "hold_up_item_nothing_held",
                 "active_object=none;native_dispatched=false" + staleReading,
-                this.TryCreateLocalObservation(actor));
+                this.TryCreateLocalObservation(body));
 
         string item = held.QualifiedItemId;
-        string posture = $"item={item};sitting={actor.IsSitting().ToString().ToLowerInvariant()};moving={actor.isMoving().ToString().ToLowerInvariant()}";
-        if (actor.IsSitting())
-            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "hold_up_item_seated", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(actor));
-        if (actor.isRidingHorse())
-            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "hold_up_item_riding", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(actor));
-        if (actor.isMoving() || actor.FarmerSprite.PauseForSingleAnimation)
-            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "actor_moving", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(actor));
-        if (actor.bathingClothes.Value || actor.onBridge.Value)
-            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "hold_up_item_not_carryable", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(actor));
+        string posture = $"item={item};sitting={body.IsSitting().ToString().ToLowerInvariant()};moving={body.isMoving().ToString().ToLowerInvariant()}";
+        if (body.IsSitting())
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "hold_up_item_seated", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(body));
+        if (body.isRidingHorse())
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "hold_up_item_riding", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(body));
+        if (body.isMoving() || body.FarmerSprite.PauseForSingleAnimation)
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "actor_moving", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(body));
+        if (body.bathingClothes.Value || body.onBridge.Value)
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "hold_up_item_not_carryable", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(body));
 
         // WHAT THE SPRITE IS RAISING, BEFORE AND AFTER: `showCarrying` writes `mostRecentlyGrabbedItem` and returns void, so
         // the pair is the only reading that can tell a raise from a no-op.
-        string heldBefore = actor.mostRecentlyGrabbedItem?.QualifiedItemId ?? "none";
+        string heldBefore = body.mostRecentlyGrabbedItem?.QualifiedItemId ?? "none";
         try
         {
-            actor.showCarrying();
+            body.showCarrying();
         }
         catch (Exception nativeException)
         {
@@ -356,12 +344,12 @@ internal sealed partial class ExecutionManager
                 ExecutionState.Uncertain,
                 "hold_up_item_native_exception",
                 posture + $";native_exception={nativeException.GetType().Name}" + staleReading,
-                this.TryCreateLocalObservation(actor));
+                this.TryCreateLocalObservation(body));
         }
 
         // THE READ BACK IS THE SPRITE'S OWN MEMORY OF WHAT IT RAISED: `showCarrying` writes `mostRecentlyGrabbedItem`
         // (Farmer.cs:3435-3438), which is the one fact that separates "the item is up" from "the call returned".
-        string raised = actor.mostRecentlyGrabbedItem?.QualifiedItemId ?? "none";
+        string raised = body.mostRecentlyGrabbedItem?.QualifiedItemId ?? "none";
         return raised == item
             ? this.RememberTerminal(
                 request.RequestId,
@@ -369,14 +357,14 @@ internal sealed partial class ExecutionManager
                 ExecutionState.Succeeded,
                 "item_held_up",
                 posture + $";held_item_before={heldBefore};held_item_after={raised}" + staleReading,
-                this.TryCreateLocalObservation(actor))
+                this.TryCreateLocalObservation(body))
             : this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Rejected,
                 "hold_up_item_not_handled",
                 posture + $";held_item_before={heldBefore};held_item_after={raised};native_dispatched=true" + staleReading,
-                this.TryCreateLocalObservation(actor));
+                this.TryCreateLocalObservation(body));
     }
 
     /// <summary>
@@ -391,15 +379,11 @@ internal sealed partial class ExecutionManager
     /// </summary>
     public LocalExecutionReceipt RequestLocalAccompanyPlayer(BridgeExecutionRequest request, IExecutionLedger ledger)
     {
-        if (this.OpenDispatchEnvelope(request, ledger, out string executionId) is DispatchEnvelope.Answered alreadyAnswered)
-            return alreadyAnswered.Receipt;
+        if (this.OpenPostureRequest(request, ledger, out string executionId, out string staleReading, out Farmer? actor) is LocalExecutionReceipt answered)
+            return answered;
 
-        long staleReadingBy = this.revision - request.ExpectedRevision;
-        string staleReading = staleReadingBy > 0 ? $";stale_reading_accepted_by={staleReadingBy}" : string.Empty;
-        this.revision++;
-
-        if (!this.TryGetBoundActor(out Farmer? actor, out string guardReason) || actor is null)
-            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, guardReason, null);
+        // The helper answers a receipt unless the actor is bound, so this one is the body to act on.
+        Farmer body = actor!;
 
         int playerX = request.Args.X is null ? -1 : (int)request.Args.X.Value;
         int playerY = request.Args.Y is null ? -1 : (int)request.Args.Y.Value;
@@ -411,33 +395,33 @@ internal sealed partial class ExecutionManager
                 "invalid_args",
                 $"x={playerX};y={playerY}{staleReading}");
 
-        if (actor.currentLocation != Game1.player.currentLocation)
+        if (body.currentLocation != Game1.player.currentLocation)
             return this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Rejected,
                 "accompany_player_not_current_location",
-                $"player_location={Game1.player.currentLocation.NameOrUniqueName};actor_location={actor.currentLocation.NameOrUniqueName}"
+                $"player_location={Game1.player.currentLocation.NameOrUniqueName};actor_location={body.currentLocation.NameOrUniqueName}"
                 + staleReading);
 
-        if (IsBesidePlayer(actor))
+        if (IsBesidePlayer(body))
             return this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Succeeded,
                 "beside_player",
-                $"player_tile={playerX},{playerY};actor_tile={(int)actor.Tile.X},{(int)actor.Tile.Y};distance=1;already_beside=true"
+                $"player_tile={playerX},{playerY};actor_tile={(int)body.Tile.X},{(int)body.Tile.Y};distance=1;already_beside=true"
                 + staleReading,
-                this.TryCreateLocalObservation(actor));
+                this.TryCreateLocalObservation(body));
 
-        GameLocation location = actor.currentLocation;
+        GameLocation location = body.currentLocation;
         (int X, int Y)? destination = null;
         float nearest = float.MaxValue;
         foreach (Vector2 offset in BesideOffsets)
         {
             Vector2 candidate = new Vector2(playerX, playerY) + offset;
             if (!location.isTileOnMap(candidate) || !location.isTilePlaceable(candidate)) continue;
-            float distance = Vector2.Distance(actor.Tile, candidate);
+            float distance = Vector2.Distance(body.Tile, candidate);
             if (distance >= nearest) continue;
             nearest = distance;
             destination = ((int)candidate.X, (int)candidate.Y);
@@ -465,6 +449,53 @@ internal sealed partial class ExecutionManager
             inReach: (candidate, _, _) => IsBesidePlayer(candidate),
             execute: (admittedExecutionId, admittedRequestId) =>
                 this.ExecuteAccompanyPlayer(admittedExecutionId, admittedRequestId, playerX, playerY, staleReading, targetX, targetY));
+    }
+
+    /// <summary>
+    /// The prologue every posture request shares: open the dispatch envelope, measure how stale the caller's reading was,
+    /// and bump this controller's revision. It is the same three facts for `sit_seat`, `stand_up`, `hold_up_item` and
+    /// `accompany_player`, so it is written once - a copy per handler is what `check-code-duplication` names as a clone group.
+    /// </summary>
+    /// <param name="executionId">The dispatch this request opened, for the receipt's own evidence.</param>
+    /// <param name="staleReading">
+    /// The `;stale_reading_accepted_by=N` suffix every evidence string appends, or empty when the reading was current.
+    /// </param>
+    /// <summary>
+    /// The prologue and the actor guard, which every posture request needs before it reads its own arguments: the envelope
+    /// and its staleness reading, or the receipt that already answers (a repeated request) or refuses (no body actor).
+    ///
+    /// <para>
+    /// A NULL RETURN MEANS GO AHEAD, and `actor` is then the body to act on. Returning the receipt rather than a boolean
+    /// keeps the two answers in one place: the caller cannot forget to word the refusal, and there is no third branch to
+    /// get wrong.
+    /// </para>
+    /// </summary>
+    private LocalExecutionReceipt? OpenPostureRequest(
+        BridgeExecutionRequest request,
+        IExecutionLedger ledger,
+        out string executionId,
+        out string staleReading,
+        out Farmer? actor)
+    {
+        actor = null;
+        if (this.OpenPostureDispatch(request, ledger, out executionId, out staleReading) is DispatchEnvelope.Answered alreadyAnswered)
+            return alreadyAnswered.Receipt;
+        if (!this.TryGetBoundActor(out actor, out string guardReason) || actor is null)
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, guardReason, null);
+        return null;
+    }
+
+    private DispatchEnvelope OpenPostureDispatch(
+        BridgeExecutionRequest request,
+        IExecutionLedger ledger,
+        out string executionId,
+        out string staleReading)
+    {
+        DispatchEnvelope opened = this.OpenDispatchEnvelope(request, ledger, out executionId);
+        long staleReadingBy = this.revision - request.ExpectedRevision;
+        staleReading = staleReadingBy > 0 ? $";stale_reading_accepted_by={staleReadingBy}" : string.Empty;
+        this.revision++;
+        return opened;
     }
 
     /// <summary>The four sides of a tile, which is what "beside" means to the engine's own adjacency tests.</summary>
