@@ -3,7 +3,11 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import test from "node:test";
 
-import { catalogDefaultLifecycle, checkPromotionPlaces } from "./check-stardew-promotion-parity.mjs";
+import {
+  ACTION_SURFACE_PATH,
+  catalogDefaultLifecycle,
+  checkPromotionPlaces,
+} from "./check-stardew-promotion-parity.mjs";
 import { PROMOTION_PATHS } from "../../tools/promote-stardew-action.mjs";
 import { parseKnownFixtureScenarios } from "../../tools/prelive.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
@@ -30,15 +34,22 @@ const gateDescriptorSource = await readFile(resolve(root, PROMOTION_PATHS.gateDe
 const knownScenarios = parseKnownFixtureScenarios(
   await readFile(resolve(root, "integrations/stardew/ModConfig.cs"), "utf8"),
 );
+const actionSurfaceSource = JSON.parse(await readFile(resolve(root, ACTION_SURFACE_PATH), "utf8"));
 
 /** The fixture's own answer, injected so a case can state what the library does or does not model. */
 const noFixture = () => ({ modelled: false, scenario: null });
 
-function check({ catalog = catalogSource, gates = gateDescriptorSource, fixtureScenarioFor = noFixture } = {}) {
+function check({
+  catalog = catalogSource,
+  gates = gateDescriptorSource,
+  surface = actionSurfaceSource,
+  fixtureScenarioFor = noFixture,
+} = {}) {
   return checkPromotionPlaces({
     catalogSource: catalog,
     gateDescriptorSource: gates,
     knownScenarios,
+    actionSurface: surface,
     fixtureScenarioFor,
   });
 }
@@ -175,7 +186,7 @@ test("an experimental action that already carries a gate row is named", () => {
   const report = check({ catalog, gates });
   // Both halves of the half-write are named: no gate row appeared, and the runner never left the map.
   assert.deepEqual(report.findings, [
-    `promotion_places_disagree:${subject.actionId}:catalog=live_verified;gate=absent;experimental=present:${SYNTHETIC_EXPERIMENTAL_RUNNER}`,
+    `promotion_places_disagree:${subject.actionId}:catalog=live_verified;gate=absent;experimental=present:${SYNTHETIC_EXPERIMENTAL_RUNNER};surface=experimental`,
   ]);
 });
 
@@ -191,7 +202,29 @@ test("an unreadable catalog default lifecycle is a finding, never a guessed rung
   assert.ok(report.findings.includes("catalog_default_lifecycle_unreadable"), JSON.stringify(report.findings));
 });
 
+test("a stale derived action-surface artifact whose lifecycle still says experimental is named", () => {
+  const staleSurface = {
+    ...actionSurfaceSource,
+    actions: actionSurfaceSource.actions.map((entry) =>
+      entry.actionId === "use_bomb" ? { ...entry, lifecycle: "experimental" } : entry,
+    ),
+  };
+  assert.deepEqual(check({ surface: staleSurface }).findings, [
+    "promotion_places_disagree:use_bomb:catalog=live_verified;surface=experimental",
+  ]);
+});
+
+test("a read-only R(...) catalog action drifting or missing in action-surface is named", () => {
+  const staleSurface = {
+    ...actionSurfaceSource,
+    actions: actionSurfaceSource.actions.filter((entry) => entry.actionId !== "observe_scene"),
+  };
+  assert.deepEqual(check({ surface: staleSurface }).findings, [
+    "promotion_places_disagree:observe_scene:catalog=published;surface=absent",
+  ]);
+});
+
 test("an empty population is blocked by name instead of passing", () => {
-  const report = check({ catalog: "public static class Empty { }", gates: "" });
+  const report = check({ catalog: "public static class Empty { }", gates: "", surface: null });
   assert.ok(report.findings.includes("promotion_parity_population_empty"), JSON.stringify(report.findings));
 });

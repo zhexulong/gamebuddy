@@ -66,6 +66,7 @@ import {
   parsePublishedGates,
   PROMOTION_PATHS,
 } from "../../tools/promote-stardew-action.mjs";
+import { readCatalogRegistrationCalls, REGISTRATION_HELPERS } from "./check-stardew-live-runner-coverage.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
@@ -73,6 +74,9 @@ const ROOT = repositoryRoot(import.meta.url);
 
 /** The Mod's declared scenario enumeration, which is what makes a row's scenario a real world. */
 export const KNOWN_SCENARIOS_PATH = "integrations/stardew/ModConfig.cs";
+
+/** The derived action-surface artifact exported from `FarmhandActionDefinitions.cs`, checked so stale exports cannot pass local parity. */
+export const ACTION_SURFACE_PATH = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 
 /** A scan that found less than this measured nothing, and must not read as green. */
 export const MINIMUM_CATALOG_ACTIONS = 90;
@@ -113,13 +117,28 @@ export function fixtureScenarioFor(actionId) {
  * them carries - `gate=absent`, `experimental=present:<runner>`, `fixture=none` - because the reader has to know which
  * of the four places to open, and what it currently holds.
  */
-function placeDisagreements({ lifecycle, identityVersion, row, runner, knownScenarios, library, exempt }) {
+function placeDisagreements({
+  lifecycle,
+  identityVersion,
+  row,
+  runner,
+  knownScenarios,
+  library,
+  exempt,
+  surfaceLifecycles,
+  actionId,
+}) {
   const places = [];
   const expectedRow = lifecycle !== "experimental" && !exempt;
   if (expectedRow && row === undefined) places.push("gate=absent");
   if (!expectedRow && row !== undefined) places.push(`gate=present:${row.terminalReasonCode}`);
   if (row !== undefined && row.identityVersion !== identityVersion) places.push(`gate_identity=${row.identityVersion}`);
   if (runner !== undefined && lifecycle !== "experimental") places.push(`experimental=present:${runner.runner}`);
+  if (surfaceLifecycles !== null) {
+    const surfaceLifecycle = surfaceLifecycles.get(actionId);
+    if (surfaceLifecycle === undefined) places.push("surface=absent");
+    else if (surfaceLifecycle !== lifecycle) places.push(`surface=${surfaceLifecycle}`);
+  }
   if (row === undefined) return places;
   const rowScenario = row.fixtureScenario ?? null;
   // A scenario the Mod does not declare can never arm, so it is a disagreement on its own, whatever the library says.
@@ -141,6 +160,7 @@ export function checkPromotionPlaces({
   catalogSource,
   gateDescriptorSource,
   knownScenarios,
+  actionSurface = null,
   fixtureScenarioFor: resolveFixtureScenario = fixtureScenarioFor,
   gateExemptions = GATE_EXEMPT_PUBLISHED_ACTIONS,
   minimumActions = MINIMUM_CATALOG_ACTIONS,
@@ -150,6 +170,18 @@ export function checkPromotionPlaces({
   const defaultLifecycle = catalogDefaultLifecycle(catalogSource);
   if (defaultLifecycle === null) findings.push("catalog_default_lifecycle_unreadable");
   const registrations = parseModRegistrations(String(catalogSource ?? ""));
+  const readOnlyIds = new Set(
+    (readCatalogRegistrationCalls(String(catalogSource ?? "")) ?? [])
+      .filter((call) => REGISTRATION_HELPERS[call.helper] === "read_only")
+      .map((call) => call.actionId),
+  );
+  const readOnlyMatch =
+    /\bprivate\s+static\s+FarmhandActionRegistration\s+R\([^)]*\)\s*=>\s*new\([^)]*FarmhandActionLifecycle\.(Published|LiveVerified|Experimental)\b/u.exec(
+      String(catalogSource ?? ""),
+    );
+  const readOnlyLifecycle = readOnlyMatch
+    ? readOnlyMatch[1].toLowerCase().replace("liveverified", "live_verified")
+    : defaultLifecycle;
   const published = parsePublishedGates(String(gateDescriptorSource ?? ""));
   if (published === null) findings.push("gate_descriptor_table_unreadable");
   const experimental = parseExperimentalEntries(String(gateDescriptorSource ?? ""));
@@ -157,6 +189,16 @@ export function checkPromotionPlaces({
   const rows = new Map((published?.rows ?? []).map((row) => [row.actionId, row]));
   const runners = new Map((experimental ?? []).map((entry) => [entry.actionId, entry]));
   const exempt = new Set(gateExemptions.map((entry) => entry.actionId));
+  let surfaceLifecycles = null;
+  if (actionSurface !== null) {
+    if (!Array.isArray(actionSurface.actions)) findings.push("action_surface_artifact_unreadable");
+    else
+      surfaceLifecycles = new Map(
+        actionSurface.actions
+          .filter((entry) => typeof entry?.actionId === "string" && typeof entry?.lifecycle === "string")
+          .map((entry) => [entry.actionId, entry.lifecycle]),
+      );
+  }
 
   let checked = 0;
   for (const registration of registrations) {
@@ -177,6 +219,8 @@ export function checkPromotionPlaces({
       knownScenarios,
       library: resolveFixtureScenario(actionId),
       exempt: exempt.has(actionId),
+      surfaceLifecycles,
+      actionId,
     });
     audit.push({ actionId, lifecycle, gate: row?.actionId ?? null, experimental: runner?.runner ?? null });
     if (places.length > 0)
@@ -188,6 +232,20 @@ export function checkPromotionPlaces({
   for (const [actionId, row] of rows)
     if (!registrations.some((registration) => registration.actionId === actionId))
       findings.push(`promotion_places_disagree:${actionId}:catalog=absent;gate=present:${row.terminalReasonCode}`);
+
+  if (surfaceLifecycles !== null) {
+    for (const actionId of readOnlyIds) {
+      if (readOnlyLifecycle === null) continue;
+      const surfaceLifecycle = surfaceLifecycles.get(actionId);
+      if (surfaceLifecycle === undefined)
+        findings.push(`promotion_places_disagree:${actionId}:catalog=${readOnlyLifecycle};surface=absent`);
+      else if (surfaceLifecycle !== readOnlyLifecycle)
+        findings.push(`promotion_places_disagree:${actionId}:catalog=${readOnlyLifecycle};surface=${surfaceLifecycle}`);
+    }
+    for (const [actionId, surfaceLifecycle] of surfaceLifecycles)
+      if (!registrations.some((registration) => registration.actionId === actionId) && !readOnlyIds.has(actionId))
+        findings.push(`promotion_places_disagree:${actionId}:catalog=absent;surface=${surfaceLifecycle}`);
+  }
 
   const total = registrations.length;
   if (total === 0) findings.push("promotion_parity_population_empty");
@@ -211,7 +269,8 @@ export async function auditPromotionPlaces({ root = ROOT } = {}) {
   const catalogSource = withoutComments(await readFile(resolve(root, PROMOTION_PATHS.modCatalog), "utf8"));
   const gateDescriptorSource = withoutComments(await readFile(resolve(root, PROMOTION_PATHS.gateDescriptors), "utf8"));
   const knownScenarios = parseKnownFixtureScenarios(await readFile(resolve(root, KNOWN_SCENARIOS_PATH), "utf8"));
-  return checkPromotionPlaces({ catalogSource, gateDescriptorSource, knownScenarios });
+  const actionSurface = JSON.parse(await readFile(resolve(root, ACTION_SURFACE_PATH), "utf8"));
+  return checkPromotionPlaces({ catalogSource, gateDescriptorSource, knownScenarios, actionSurface });
 }
 
 function main() {

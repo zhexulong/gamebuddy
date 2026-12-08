@@ -221,18 +221,64 @@ export function parseExperimentalEntries(source) {
   return entries;
 }
 
+function balancedCallEnd(source, openParen) {
+  let depth = 0;
+  for (let i = openParen; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch === "/" && source[i + 1] === "/") {
+      const nl = source.indexOf("\n", i + 2);
+      i = nl < 0 ? source.length : nl;
+      continue;
+    }
+    if (ch === "/" && source[i + 1] === "*") {
+      const close = source.indexOf("*/", i + 2);
+      i = close < 0 ? source.length : close + 1;
+      continue;
+    }
+    if (ch === "@" && source[i + 1] === '"') {
+      i += 2;
+      while (i < source.length) {
+        if (source[i] === '"' && source[i + 1] === '"') {
+          i += 2;
+          continue;
+        }
+        if (source[i] === '"') break;
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      i += 1;
+      while (i < source.length && source[i] !== quote) {
+        if (source[i] === "\\") i += 1;
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    }
+  }
+  const lineEnd = source.indexOf("\n", openParen);
+  return lineEnd < 0 ? source.length : lineEnd;
+}
+
 /** The Mod catalog registrations this tool may edit, with their lifecycle token. */
 export function parseModRegistrations(source) {
   const registrations = [];
   const call =
     /\b(?:E|Registration)\(\s*"([a-z][a-z0-9_]{1,127})",\s*"([a-z][a-z0-9_]{1,127})",\s*(?:(\d+),\s*)?FarmhandActionHandlerGroup\./gu;
   for (const match of source.matchAll(call)) {
-    const lineStart = source.lastIndexOf("\n", match.index) + 1;
-    const lineEnd = source.indexOf("\n", match.index + match[0].length);
-    const line = source.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
+    const lineStart = match.index;
+    const openParen = source.indexOf("(", lineStart);
+    const lineEnd = balancedCallEnd(source, openParen);
+    const callText = source.slice(lineStart, lineEnd);
     const lifecycles = [
       ...new Set(
-        [...line.matchAll(/FarmhandActionLifecycle\.(Published|LiveVerified|Experimental)\b/gu)].map((t) => t[1]),
+        [...callText.matchAll(/FarmhandActionLifecycle\.(Published|LiveVerified|Experimental)\b/gu)].map((t) => t[1]),
       ),
     ];
     registrations.push({
@@ -243,7 +289,7 @@ export function parseModRegistrations(source) {
       lifecycle:
         lifecycles.length === 1 ? lifecycles[0].toLowerCase().replace("liveverified", "live_verified") : undefined,
       lineStart,
-      lineEnd: lineEnd < 0 ? source.length : lineEnd,
+      lineEnd,
     });
   }
   return registrations;

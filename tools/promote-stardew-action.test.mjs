@@ -22,6 +22,7 @@ import {
   PROMOTION_GATES,
   PROMOTION_RESPONSIBILITIES,
   PROMOTION_RESPONSIBILITY_WITNESS,
+  parseModRegistrations,
   parsePublishedGates,
   planPromotion,
   promoteStardewActions,
@@ -493,6 +494,27 @@ test("--dry-run plans and renders without writing or running the gates", async (
   ]);
   assert.equal(gateRuns, 0);
   assert.equal(await readFile(join(root, "tools/stardew-action-gate-descriptors.mjs"), "utf8"), before);
+});
+
+test("parseModRegistrations spans multi-line E(...) calls and isolates same-line sibling E(...) calls", () => {
+  const source = [
+    'E("first_on_line", "family_a", FarmhandActionHandlerGroup.Movement, A(null, null, "ok", ("x", "integer")), FarmhandActionLifecycle.Published), E("second_on_line", "family_a", FarmhandActionHandlerGroup.Movement, A(null, null, "ok", ("x", "integer")), FarmhandActionLifecycle.LiveVerified),',
+    "E(",
+    '  "multi_line",',
+    '  "family_b",',
+    "  FarmhandActionHandlerGroup.Movement,",
+    '  A(null, null, "done", ("x", "integer")),',
+    "  FarmhandActionLifecycle.LiveVerified),",
+  ].join("\n");
+  const parsed = parseModRegistrations(source);
+  assert.deepEqual(
+    parsed.map((entry) => [entry.actionId, entry.lifecycle]),
+    [
+      ["first_on_line", "published"],
+      ["second_on_line", "live_verified"],
+      ["multi_line", "live_verified"],
+    ],
+  );
 });
 
 async function makeFixtureRoot() {
