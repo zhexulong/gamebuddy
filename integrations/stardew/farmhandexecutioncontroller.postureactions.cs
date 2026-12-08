@@ -368,13 +368,21 @@ internal sealed partial class ExecutionManager
     }
 
     /// <summary>
-    /// Walks the actor to a standable tile beside the player and stays there, through the shared `RequestLocalTileTarget` leg.
+    /// Walks the actor to a standable tile beside ANOTHER FARMER the caller names by tile, and stays there.
     ///
     /// <para>
-    /// THE DESTINATION IS DERIVED, NOT NAMED: the request carries the player's tile as it was observed, and the destination is
-    /// the nearest standable tile next to that tile, chosen by the engine's own
-    /// `isTileLocationTotallyClearAndPlaceable` rather than by a distance rule invented here. The postcondition is read against
-    /// the LIVE player tile after the walk, because a player who moved during it leaves the body beside a tile nobody is on.
+    /// THE PLAYER IS SOMEONE ELSE, AND THAT IS THE WHOLE ACTION. The request carries the tile the caller observed that
+    /// player standing on; the Mod resolves it to a body on this map. In a co-op session the body this Mod drives is the
+    /// AI farmhand's own local player, so "walk beside yourself" is not a meaning - which is why the previous version,
+    /// which measured against <c>Game1.player</c>, returned `beside_player` for ANY requested tile in a one-player world
+    /// and proved nothing about following anybody.
+    /// </para>
+    ///
+    /// <para>
+    /// THE DESTINATION IS DERIVED, NOT NAMED: the nearest standable tile next to the player's tile, chosen by the
+    /// engine's own `isTilePlaceable` rather than by a distance rule invented here. The postcondition is read against
+    /// the LIVE player body after the walk, because a player who moved during it leaves the body beside a tile nobody is
+    /// standing on.
     /// </para>
     /// </summary>
     public LocalExecutionReceipt RequestLocalAccompanyPlayer(BridgeExecutionRequest request, IExecutionLedger ledger)
@@ -395,22 +403,33 @@ internal sealed partial class ExecutionManager
                 "invalid_args",
                 $"x={playerX};y={playerY}{staleReading}");
 
-        if (body.currentLocation != Game1.player.currentLocation)
+        // THE TARGET IS A FARMER STANDING ON THE OBSERVED TILE, resolved by the Core selection and then remembered by
+        // id: the tile is exactly the thing that stops being true while she walks, so only the id survives the walk.
+        List<AccompanyCandidate> candidates = new(body.currentLocation.farmers.Count);
+        foreach (Farmer farmer in body.currentLocation.farmers)
+            if (farmer is not null)
+                candidates.Add(new AccompanyCandidate(farmer.UniqueMultiplayerID, (int)farmer.Tile.X, (int)farmer.Tile.Y));
+        long? resolved = AccompanyTargetSelection.At(candidates, body.UniqueMultiplayerID, playerX, playerY);
+        if (resolved is null)
             return this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Rejected,
-                "accompany_player_not_current_location",
-                $"player_location={Game1.player.currentLocation.NameOrUniqueName};actor_location={body.currentLocation.NameOrUniqueName}"
-                + staleReading);
+                "accompany_player_no_farmer_at_tile",
+                $"player_tile={playerX},{playerY};location={body.currentLocation.NameOrUniqueName};"
+                + $"farmers_here={body.currentLocation.farmers.Count}" + staleReading);
 
-        if (IsBesidePlayer(body))
+        long playerId = resolved.Value;
+        Farmer player = FindFarmerById(body.currentLocation.farmers, playerId)!;
+
+        if (IsBeside(body, player))
             return this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Succeeded,
                 "beside_player",
-                $"player_tile={playerX},{playerY};actor_tile={(int)body.Tile.X},{(int)body.Tile.Y};distance=1;already_beside=true"
+                $"player_tile={playerX},{playerY};actor_tile={(int)body.Tile.X},{(int)body.Tile.Y};"
+                + $"distance_now={Vector2.Distance(body.Tile, player.Tile):0.00};already_beside=true"
                 + staleReading,
                 this.TryCreateLocalObservation(body));
 
@@ -446,9 +465,14 @@ internal sealed partial class ExecutionManager
             AdmissionActionabilityProfile.General,
             authorize: this.AuthorizeActorOnReadyWorld,
             gate: null,
-            inReach: (candidate, _, _) => IsBesidePlayer(candidate),
+            // IN REACH MEANS STANDING ON IT. This action's target tile is where the body must END UP, not a tile it works
+            // from: the shared approach leg folds "already within the row's own reach" into "no walk needed", and with a
+            // reach of one that fold accepted her own tile - one step from the destination and DIAGONAL to the player -
+            // as a completed approach (measured 2026-12-08: `folded=accepted ... stand_at=45,9` then
+            // `accompany_player_not_adjacent`). Requiring the exact tile makes the walk happen whenever she is not on it.
+            inReach: (candidate, x, y) => (int)candidate.Tile.X == x && (int)candidate.Tile.Y == y,
             execute: (admittedExecutionId, admittedRequestId) =>
-                this.ExecuteAccompanyPlayer(admittedExecutionId, admittedRequestId, playerX, playerY, staleReading, targetX, targetY));
+                this.ExecuteAccompanyPlayer(admittedExecutionId, admittedRequestId, playerX, playerY, playerId, staleReading, targetX, targetY));
     }
 
     /// <summary>
@@ -511,20 +535,28 @@ internal sealed partial class ExecutionManager
     /// Adjacency against the player's LIVE tile, not the one the request named: the walk takes ticks and the player is free to
     /// move during them, so the arrival is judged where the player is now.
     /// </summary>
-    private static bool IsBesidePlayer(Farmer actor)
+    /// <summary>The one farmer on this map with this id, or null when they left it.</summary>
+    private static Farmer? FindFarmerById(IEnumerable<Farmer> farmers, long id)
     {
-        if (actor.currentLocation != Game1.player.currentLocation) return false;
-        Vector2 player = Game1.player.Tile;
+        foreach (Farmer candidate in farmers)
+            if (candidate is not null && candidate.UniqueMultiplayerID == id) return candidate;
+        return null;
+    }
+    private static bool IsBeside(Farmer actor, Farmer player)
+    {
+        if (actor.currentLocation != player.currentLocation) return false;
         foreach (Vector2 offset in BesideOffsets)
-            if (actor.Tile == player + offset) return true;
+            if (actor.Tile == player.Tile + offset) return true;
         return false;
     }
+
 
     private LocalExecutionReceipt ExecuteAccompanyPlayer(
         string executionId,
         string requestId,
         int playerX,
         int playerY,
+        long playerId,
         string staleReading,
         int targetX,
         int targetY)
@@ -532,27 +564,40 @@ internal sealed partial class ExecutionManager
         if (!this.TryGetBoundActor(out Farmer? actor, out string guardReason) || actor is null)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, guardReason, null);
 
-        // THE POSTCONDITION IS THE LIVE PAIR, and the requested tile is printed only as the place the walk aimed at: a player
-        // who stepped away leaves the body standing beside an empty tile, which is `accompany_player_not_adjacent` rather
-        // than a success nobody could see.
+        // THE PLAYER IS RE-READ BY ID, not by the tile the caller observed: the walk took time, and a farmer who stepped
+        // away leaves the body standing beside an empty tile. A tile-keyed re-read would then find nobody (and the walk
+        // would look like a failure of the walk) or, worse, a DIFFERENT farmer who happened to step onto that tile.
+        Farmer? player = FindFarmerById(actor.currentLocation.farmers, playerId);
+        if (player is null)
+            return this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Rejected,
+                "accompany_player_player_gone",
+                $"requested_player_tile={playerX},{playerY};location={actor.currentLocation.NameOrUniqueName}" + staleReading,
+                this.TryCreateLocalObservation(actor));
+
+        // THE POSTCONDITION IS THE LIVE PAIR, and the requested tile is printed only as the place the walk aimed at.
         //
-        // THE DISTANCE IS MEASURED TWICE, off the same live tiles: a constant `distance=1` would print the same number whether
-        // the body arrived or not, which is the `postcondition_delta_not_measured` shape this gate names.
+        // THE DISTANCE IS MEASURED TWICE, off the same live tiles: a constant `distance=1` would print the same number
+        // whether the body arrived or not, which is the `postcondition_delta_not_measured` shape the delta gate names.
+        bool beside = IsBeside(actor, player);
         string evidence =
-            $"player_tile={(int)Game1.player.Tile.X},{(int)Game1.player.Tile.Y};actor_tile={(int)actor.Tile.X},{(int)actor.Tile.Y};"
+            $"player_name={player.Name};player_tile={(int)player.Tile.X},{(int)player.Tile.Y};"
+            + $"actor_tile={(int)actor.Tile.X},{(int)actor.Tile.Y};"
             + $"requested_tile={targetX},{targetY};requested_player_tile={playerX},{playerY};"
-            + $"beside_player_before={IsBesidePlayer(actor).ToString().ToLowerInvariant()}"
-            + $";distance_now={Vector2.Distance(actor.Tile, new Vector2(playerX, playerY)):0.00}" + staleReading;
-        return IsBesidePlayer(actor)
+            + $"beside_player_before={beside.ToString().ToLowerInvariant()}"
+            + $";distance_now={Vector2.Distance(actor.Tile, player.Tile):0.00}" + staleReading;
+        return beside
             ? this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "beside_player", evidence
-                + $";beside_player_after={IsBesidePlayer(actor).ToString().ToLowerInvariant()}"
-                + $";distance_after={Vector2.Distance(actor.Tile, Game1.player.Tile):0.00}", this.TryCreateLocalObservation(actor))
+                + ";beside_player_after=true"
+                + $";distance_after={Vector2.Distance(actor.Tile, player.Tile):0.00}", this.TryCreateLocalObservation(actor))
             : this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
                 "accompany_player_not_adjacent",
-                evidence + ";distance=2",
+                evidence + ";beside_player_after=false;distance=2",
                 this.TryCreateLocalObservation(actor));
     }
 }
