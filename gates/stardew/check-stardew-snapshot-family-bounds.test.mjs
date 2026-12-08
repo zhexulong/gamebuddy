@@ -239,3 +239,65 @@ test("the readable forms are named, so widening the reader is a visible act", ()
   assert.ok(PRODUCER_BOUND_FORMS.length >= 5);
   for (const form of PRODUCER_BOUND_FORMS) assert.ok(form.length > 10);
 });
+
+test("ternary locals, GetRange slices, dotted static arrays, forwarded int helper budgets, and void list-mutator helpers are read without false passes", () => {
+  const report = checkSnapshotFamilyBounds({
+    models: [
+      "public sealed record BridgeSnapshot(",
+      "  IReadOnlyList<BridgeShop>? ShopTargets,",
+      "  IReadOnlyList<BridgeSeed>? SeedSupplyTargets,",
+      "  IReadOnlyList<BridgeWear>? WearableTargets,",
+      "  IReadOnlyList<BridgeFert>? FertilizerTargets,",
+      "  IReadOnlyList<BridgeBush>? BushTargets",
+      ");",
+    ].join("\n"),
+    construction: [
+      'var shopTargetsHere = advertisedCapabilities.Contains("shop") ? DiscoverShopTargets() : null;',
+      "new BridgeSnapshot(",
+      '  ShopTargets: advertisedCapabilities.Contains("shop") ? shopTargetsHere : null,',
+      "  SeedSupplyTargets: DiscoverSeedSupplyTargets(),",
+      "  WearableTargets: DiscoverWearableTargets(),",
+      "  FertilizerTargets: DiscoverFertilizerTargets(),",
+      "  BushTargets: DiscoverBushTargets()",
+      ")",
+    ].join("\n"),
+    protocol: [
+      "export const SNAPSHOT_FAMILY_RULES = Object.freeze([",
+      '  { field: "shopTargets", maxItems: 32 },',
+      '  { field: "seedSupplyTargets", maxItems: 8 },',
+      '  { field: "wearableTargets", maxItems: 16 },',
+      '  { field: "fertilizerTargets", maxItems: 16 },',
+      '  { field: "bushTargets", maxItems: 32 },',
+      "]);",
+    ].join("\n"),
+    schema: { $defs: { snapshot: { properties: {} } } },
+    sources: [
+      {
+        file: "integrations/stardew/defs.cs",
+        text: [
+          "internal const int MaxShopTargets = 32;",
+          "private const int MaxSeedRows = 8;",
+          "internal const int FertCap = 64;",
+          'internal static readonly string[] Slots = { "hat", "boots" };',
+          "private static IReadOnlyList<BridgeShop> DiscoverShopTargets() { return list.Take(ExecutionManager.MaxShopTargets).ToArray(); }",
+          "private static IReadOnlyList<BridgeSeed> DiscoverSeedSupplyTargets() { return rows.Count > MaxSeedRows ? rows.GetRange(0, MaxSeedRows) : rows; }",
+          "private static IReadOnlyList<BridgeWear> DiscoverWearableTargets() { List<BridgeWear> r = new(); foreach (string s in Holder.Slots) r.Add(one); return r; }",
+          "private static IReadOnlyList<BridgeFert> DiscoverFertilizerTargets() => Helper<BridgeFert>(null, (a, b) => true, FertCap);",
+          "private static IReadOnlyList<T> Helper<T>(object? x, Func<int, int, bool> f, int cap) { return list.Take(cap).ToArray(); }",
+          "private static IReadOnlyList<BridgeBush> DiscoverBushTargets() { List<BridgeBush> result = new(); PublishBush(result); return result; }",
+          "private static void PublishBush(List<BridgeBush> published) { if (published.Count >= 64) return; published.Add(x); }",
+        ].join("\n"),
+      },
+    ],
+  });
+  const byField = new Map(report.rows.map((row) => [row.field, row.bound]));
+  assert.equal(byField.get("shopTargets"), 32);
+  assert.equal(byField.get("seedSupplyTargets"), 8);
+  assert.equal(byField.get("wearableTargets"), 2);
+  assert.equal(byField.get("fertilizerTargets"), 64);
+  assert.equal(byField.get("bushTargets"), 64);
+  assert.deepEqual(report.findings.map((finding) => `${finding.kind}:${finding.field}`).sort(), [
+    "producer_exceeds_cap:bushTargets",
+    "producer_exceeds_cap:fertilizerTargets",
+  ]);
+});

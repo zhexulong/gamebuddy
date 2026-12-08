@@ -73,11 +73,11 @@ const MOD_DIRECTORIES_NEVER_PRODUCING = new Set(["tests", "bin", "obj"]);
  * every later reader.
  */
 export const PRODUCER_BOUND_FORMS = Object.freeze([
-  "`.Take(N)` / `.TakeLast(N)`, N an integer literal, a `const int`, or `Math.Min`/`Math.Clamp` whose last argument is one",
-  "`<counter>.Count >= N` (also `>`, `==`, `<=`) or `<counter> < N` guarding `break`/`return`, summed over distinct counters because each is an independent accumulator",
+  "`.Take(N)` / `.TakeLast(N)`, `.Slice(0, N)` / `.GetRange(0, N)`, or `[..N]` where N is an integer literal, a `const int`, a forwarded `int` helper parameter, or `Math.Min`/`Math.Clamp` whose last argument is one",
+  "`<counter>.Count >= N` (also `>`, `==`, `<=`) or `<counter> < N` guarding `break`/`return` (including inside a `void` helper receiving that list), summed over distinct counters because each is an independent accumulator",
   "`for (int i = A; i < B; i++)` / `i <= B` with A and B literals or constants",
   "`for (int i = 0; i < items.Count; i++)` - at most one row per backpack slot, bounded by the Mod's own `MaximumInventorySlot`",
-  "`foreach (x in Ident)` where Ident is a `static readonly` array with a literal initializer",
+  "`foreach (x in Ident)` where Ident (or `Type.Ident`) is a `static readonly` array with a literal initializer",
   "a literal initializer: `return new X[] { ... }`, `new List<X> { ... }`, `List<X> x = new() { ... }`",
 ]);
 
@@ -189,8 +189,7 @@ export function balancedParentheses(text, startIndex) {
       if (depth === 0) return { inner: text.slice(open + 1, index), end: index };
     }
   }
-  perList.set(name, bodies);
-  return bodies;
+  return null;
 }
 
 /** The contents of the brace block that starts at `startIndex`. */
@@ -251,6 +250,13 @@ export function snapshotFamilyParameters(parameters) {
  * The capability guard around a projection names actions, not the producer, so it is stripped
  * first; what remains is either a call or an inline projection such as `location.warps.Select(…)`.
  */
+function stripCapabilityGuards(expression) {
+  return expression
+    .replace(/advertisedCapabilities\.\w+\([^)]*\)/g, " ")
+    .replace(/\b(?:true|false|null)\s*\?/g, " ")
+    .trim();
+}
+
 export function snapshotProducers(parameters, constructionSource) {
   const source = withoutComments(constructionSource);
   const construction = source.indexOf("new BridgeSnapshot(");
@@ -283,13 +289,7 @@ export function snapshotProducers(parameters, constructionSource) {
       continue;
     }
     supplied.add(camelCase(parameter.name));
-    producers.set(
-      camelCase(parameter.name),
-      (named === null ? argument : named[2])
-        .replace(/advertisedCapabilities\.\w+\([^)]*\)/g, " ")
-        .replace(/\b(?:true|false|null)\s*\?/g, " ")
-        .trim(),
-    );
+    producers.set(camelCase(parameter.name), stripCapabilityGuards(named === null ? argument : named[2]));
   }
   const missing = parameters
     .filter((parameter) => !defaulted(parameter) && !supplied.has(camelCase(parameter.name)))
@@ -299,16 +299,16 @@ export function snapshotProducers(parameters, constructionSource) {
       mismatch: { arguments: argumentsList.length, parameters: parameters.length, missing, drift: [] },
       producers,
     };
-  // A producer the construction names through a LOCAL (`soilTiles`) states its bound where that local is assigned, not in
-  // the argument list.
+  // A producer the construction names through a LOCAL (`soilTiles` or `? shopTargetsHere : null`) states its bound where
+  // that local is assigned, not in the argument list.
   for (const [field, expression] of producers) {
-    const local = /^\s*([a-z]\w*)\s*$/u.exec(expression);
+    const local = /^\s*(?:[|&\s]*\?\s*)?([a-z]\w*)\s*(?::\s*null\s*)?$/u.exec(expression);
     if (local === null) continue;
     const declaration = new RegExp(
       `(?:IReadOnlyList<[^>]+>\\??|List<[^>]+>|var)\\s+${local[1]}\\s*=\\s*([\\s\\S]*?);`,
       "u",
     ).exec(source);
-    if (declaration !== null) producers.set(field, declaration[1].trim());
+    if (declaration !== null) producers.set(field, stripCapabilityGuards(declaration[1]));
   }
   return { mismatch: null, producers };
 }
@@ -405,37 +405,106 @@ export function methodBody(sources, name) {
  */
 const METHOD_CACHE = new WeakMap();
 
-export function methodBodies(sources, name) {
-  let perList = METHOD_CACHE.get(sources);
-  if (perList === undefined) {
-    perList = new Map();
-    METHOD_CACHE.set(sources, perList);
-  }
-  const cached = perList.get(name);
-  if (cached !== undefined) return cached;
-  const bodies = [];
-  for (const { text } of sources) {
-    for (const match of text.matchAll(/[^\n]*IReadOnlyList<[^\n]*?\b(\w+)\s*\(/g)) {
-      if (match[1] !== name) continue;
-      // The body is taken by PAIRING BRACES ONCE, not by walking characters and pushing at every depth-zero close. The
-      // walk pushed every later balanced pair in the file as another "overload" - measured 606 bodies for a method that has
-      // two, whose minimum ceiling then read as 1 - and that is why ten families were reported unbounded while their
-      // producers state `.Take(64)`.
-      const open = text.indexOf("{", match.index);
-      const arrow = text.indexOf("=>", match.index);
-      const semicolon = text.indexOf(";", match.index);
-      if (arrow >= 0 && arrow < open && arrow < semicolon) {
-        const end = statementEnd(text, arrow);
-        if (end !== null) bodies.push(text.slice(match.index, end + 1));
-        continue;
+function indexSourceMethods(sources) {
+  let index = METHOD_CACHE.get(sources);
+  if (index !== undefined) return index;
+  const listHits = new Map();
+  const voidHits = new Map();
+  const recordHits = (text, pattern, target) => {
+    for (const match of text.matchAll(pattern)) {
+      const name = match[1];
+      let bucket = target.get(name);
+      if (bucket === undefined) {
+        bucket = [];
+        target.set(name, bucket);
       }
-      if (open < 0) continue;
-      const block = braceBlock(text, open);
-      if (block !== null) bodies.push(text.slice(match.index, block.end + 1));
+      bucket.push({ text, matchIndex: match.index, openParenIndex: match.index + match[0].length - 1 });
     }
+  };
+  for (const { text } of sources) {
+    if (text.includes("IReadOnlyList<"))
+      recordHits(
+        text,
+        /^[ \t]*(?:(?:public|private|internal|protected|static|sealed|override|virtual|new|partial)\s+)*IReadOnlyList<[^\n=;]+>\s+(\w+)\s*(?:<[^>()\n]+>)?\s*\(/gmu,
+        listHits,
+      );
+    if (text.includes("void "))
+      recordHits(
+        text,
+        /^[ \t]*(?:(?:public|private|internal|protected|static|sealed|override|virtual|new|partial)\s+)+void\s+(\w+)\s*(?:<[^>()\n]+>)?\s*\(/gmu,
+        voidHits,
+      );
   }
-  perList.set(name, bodies);
-  return bodies;
+  index = { listHits, voidHits, resolved: new Map() };
+  METHOD_CACHE.set(sources, index);
+  return index;
+}
+
+/** Splits C# parameter declarations cleanly, ignoring commas inside generic `<...>` type parameters. */
+function splitCSharpParameters(text) {
+  const parts = [];
+  let depth = 0;
+  let angleDepth = 0;
+  let current = "";
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    const next = text[i + 1];
+    if (ch === "(" || ch === "[" || ch === "{") depth += 1;
+    else if (ch === ")" || ch === "]" || ch === "}") depth -= 1;
+    else if (depth === 0 && ch === "<") angleDepth += 1;
+    else if (depth === 0 && ch === ">" && angleDepth > 0 && text[i - 1] !== "=") angleDepth -= 1;
+    else if (ch === "=" && next === ">") {
+      current += "=>";
+      i += 1;
+      continue;
+    }
+    if (ch === "," && depth === 0 && angleDepth === 0) {
+      parts.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim().length > 0) parts.push(current.trim());
+  return parts;
+}
+
+function parseSignatureAndBody({ text, matchIndex, openParenIndex }) {
+  const signature = balancedParentheses(text, openParenIndex);
+  if (signature === null) return null;
+  const open = text.indexOf("{", signature.end);
+  const arrow = text.indexOf("=>", signature.end);
+  const semicolon = text.indexOf(";", signature.end);
+  let bodyText = null;
+  if (arrow >= 0 && (open < 0 || arrow < open) && (semicolon < 0 || arrow < semicolon)) {
+    const end = statementEnd(text, arrow);
+    if (end !== null) bodyText = text.slice(matchIndex, end + 1);
+  } else if (open >= 0) {
+    const block = braceBlock(text, open);
+    if (block !== null) bodyText = text.slice(matchIndex, block.end + 1);
+  }
+  if (bodyText === null) return null;
+  const params = splitCSharpParameters(signature.inner).map((param) => {
+    const cleaned = param.replace(/\s*=[\s\S]*$/u, "").trim();
+    const parts = cleaned.match(/^([\s\S]+?)\s+(\w+)$/u);
+    return parts === null ? { type: "", name: "" } : { type: parts[1].trim(), name: parts[2] };
+  });
+  return { params, text: bodyText };
+}
+
+function methodEntries(sources, name, includeVoid = false) {
+  const index = indexSourceMethods(sources);
+  const cacheKey = `${includeVoid ? "void:" : "list:"}${name}`;
+  const cached = index.resolved.get(cacheKey);
+  if (cached !== undefined) return cached;
+  const hits = (includeVoid ? index.voidHits : index.listHits).get(name) ?? [];
+  const entries = hits.map(parseSignatureAndBody).filter((entry) => entry !== null);
+  index.resolved.set(cacheKey, entries);
+  return entries;
+}
+
+export function methodBodies(sources, name) {
+  return methodEntries(sources, name, false).map((entry) => entry.text);
 }
 
 /**
@@ -459,10 +528,10 @@ export function methodBodies(sources, name) {
  * Constructs whose ceiling cannot be read are recorded in `declined`; a body with no ceiling at all
  * returns null, which is the `obeliskTargets` defect and must never read as "bounded by its loops".
  */
-export function producerBound(text, constants, arrays, sources = [], depth = 0) {
+export function producerBound(text, constants, arrays, sources = [], depth = 0, returnedOverride = null) {
   const backpackCeiling = constants.get(MAXIMUM_INVENTORY_SLOT_FACT) ?? null;
   const locals = localConstants(text, constants);
-  const returned = returnedListName(text);
+  const returned = returnedOverride ?? returnedListName(text);
   const declined = [];
   const ceilings = [];
   let budgets = 0;
@@ -514,8 +583,8 @@ export function producerBound(text, constants, arrays, sources = [], depth = 0) 
     else if (declaresIntBudget(text, match[1])) budgets += ceiling;
   }
 
-  for (const match of text.matchAll(/foreach \([^)]*\bin (\w+)[^)]*\)/g)) {
-    const source = match[1];
+  for (const match of text.matchAll(/foreach \([^)]*\bin ([\w.]+)[^)]*\)/g)) {
+    const source = match[1].replace(/^[\w.]+\./, "");
     const length = arrays.get(source);
     if (length !== undefined) {
       ceilings.push(length);
@@ -531,33 +600,53 @@ export function producerBound(text, constants, arrays, sources = [], depth = 0) 
     if (block !== null) ceilings.push(splitTopLevel(block.inner).length);
   }
 
-  // A published prefix: `int published = Math.Min(ordered.Length, MaximumDiscoveredSoilTiles); return ordered[..published];`.
-  // This is how the Mod bounds a list it has already ordered, and not reading it was most of the reason 17 families were
-  // called unbounded while their producers state a ceiling one line above the slice.
-  for (const match of text.matchAll(/\[\s*\.\.\s*(\w+)\s*\]|\.(?:Slice|Take)\(\s*0\s*,\s*(\w+)\s*\)/gu)) {
+  // A published prefix: `int published = Math.Min(ordered.Length, MaximumDiscoveredSoilTiles); return ordered[..published];`
+  // or `rows.GetRange(0, MaxSeedSupplyRows)`.
+  for (const match of text.matchAll(/\[\s*\.\.\s*(\w+)\s*\]|\.(?:Slice|Take|GetRange)\(\s*0\s*,\s*(\w+)\s*\)/gu)) {
     const name = match[1] ?? match[2];
     const ceiling = evaluateIntegerBound(name, locals);
     if (ceiling === null) declined.push(`[..${name}]`);
     else ceilings.push(ceiling);
   }
 
-  // A producer that DELEGATES its bound reads it inside the callee, and through EVERY overload.
+  // A producer that DELEGATES its bound reads it inside the callee (including generic `Helper<T>` and `void` helpers
+  // that receive and cap the returned `List<T>`), forwarding any constant `int` arguments at the call site.
   if (depth < 2)
-    // BOTH SPELLINGS ARE FOLLOWED. An overload's first body often tail-calls its sibling WITHOUT a type qualifier
-    // (`DiscoverDoorTargets(player) => … ? DiscoverDoorTargets(location, player) : …`), so reading only `Type.Method(`
-    // stopped at the delegating stub - the measured reason ten families read as unbounded while their real producer ends
-    // `return result.Values.Take(64).ToArray()`.
-    for (const call of text.matchAll(/\b(?:\w+\s*\.\s*)?(\w+)\s*\(/gu)) {
-      const bodies = methodBodies(sources, call[1]);
-      if (bodies.length === 0) continue;
+    for (const call of text.matchAll(/\b(?:\w+\s*\.\s*)?(\w+)\s*(?:<[^>()]+>)?\s*\(/gu)) {
+      const listEntries = methodEntries(sources, call[1], false);
+      const voidEntries = returned === null ? [] : methodEntries(sources, call[1], true);
+      if (listEntries.length === 0 && voidEntries.length === 0) continue;
+      const callParens = balancedParentheses(text, call.index + call[0].length - 1);
+      const callArgs = callParens === null ? [] : splitTopLevel(callParens.inner);
+      const bindIntArgs = (entry) => {
+        const merged = new Map(constants);
+        for (let i = 0; i < entry.params.length && i < callArgs.length; i += 1) {
+          if (entry.params[i].type !== "int" || !entry.params[i].name) continue;
+          const argVal = evaluateIntegerBound(callArgs[i], locals);
+          if (argVal !== null) merged.set(entry.params[i].name, argVal);
+        }
+        return merged;
+      };
       let found = false;
-      for (const body of bodies) {
-        const nested = producerBound(body, constants, arrays, sources, depth + 1);
+      for (const entry of listEntries) {
+        const nested = producerBound(entry.text, bindIntArgs(entry), arrays, sources, depth + 1);
         if (nested.bound === null) continue;
         ceilings.push(nested.bound);
         found = true;
       }
-      if (!found) declined.push(`${call[1]}(): no overload states a ceiling`);
+      if (returned !== null) {
+        for (const entry of voidEntries) {
+          const listParamIndex = callArgs.findIndex((arg) => arg.trim() === returned);
+          if (listParamIndex < 0) continue;
+          const listParam = entry.params[listParamIndex];
+          if (listParam === undefined || !/^List</.test(listParam.type)) continue;
+          const nested = producerBound(entry.text, bindIntArgs(entry), arrays, sources, depth + 1, listParam.name);
+          if (nested.bound === null) continue;
+          ceilings.push(nested.bound);
+          found = true;
+        }
+      }
+      if (listEntries.length > 0 && !found) declined.push(`${call[1]}(): no overload states a ceiling`);
     }
   // A `Take` truncates the whole list, so it caps whatever the budgets produced; without one, the
   // budgets are the only ceiling there is.
