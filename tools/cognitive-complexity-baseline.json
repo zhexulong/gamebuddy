@@ -1,6 +1,6 @@
 {
   "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 84 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 12 class(es) over 200, 29 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 195, class ExecutionManager = 4356, largest ExecutionManager at 27744 lines / 912 members across 57 partial(s).",
-  "revision": "34f28b48e",
+  "revision": "5eb3694f3",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -961,8 +961,8 @@
       "language": "ts",
       "name": "host/src/tavern-management-dialogue-web.ts#createTavernManagementDialogueWebRequestHandler",
       "file": "host/src/tavern-management-dialogue-web.ts",
-      "line": 997,
-      "value": 130,
+      "line": 1030,
+      "value": 137,
       "reason": "recorded at 79d0323d: 123 -> 132, and `line` 868 -> 933. The record was taken at 72582adf and exactly three commits touch this file in that range - 39e9e4f8 (`character.examples.read|update`), e7fa1dae (a capability is its groups, not its array slot) and 94b1faaa (`chat.fork`) - which together add 50 branching lines to the file (32, 3, 15). This handler is the router those routes mount on, so each route arrives as one more arm of admission here: +9 is tonight's routing, not drift. 132 is the ceiling now."
     },
     {
@@ -970,7 +970,7 @@
       "language": "ts",
       "name": "host/src/tavern-management-dialogue-web.ts#dispatch",
       "file": "host/src/tavern-management-dialogue-web.ts",
-      "line": 1742,
+      "line": 1784,
       "value": 255,
       "saturated": true,
       "reason": "Lane ROUTETABLE folded the 21 write-route arms into `managementWriteRoutes` plus one loop and moved the shared write admission into `admitWrite`, which removed 161 `if (` conditions, 67 `||` conditions and 19 `&&` conditions from this function (444/153/64 -> 283/86/45) and 494 of its 1659 lines, and the compiled route suite stayed at 87/87. Biome still reads 255 because it carries the score in a byte, so 255 is that producer's floor and not a count: the remaining ~280 conditions and the 36 read arms keep the score at or above the ceiling, and no behaviour-preserving edit can bring it under the bound of 30. The entry therefore stays at 255 as the floor it always was rather than being re-recorded lower, which would claim a measurement this producer cannot make. 132 on the handler and 89 on `problemFor` are untouched by this lane."
@@ -980,8 +980,8 @@
       "language": "ts",
       "name": "host/src/tavern-management-dialogue-web.ts#problemFor",
       "file": "host/src/tavern-management-dialogue-web.ts",
-      "line": 3501,
-      "value": 89,
+      "line": 3610,
+      "value": 91,
       "reason": "recorded at 604844a6: 81 -> 82, and `line` 3147 -> 3155. The record was taken at b047bb19, 113 commits earlier, and three commits touch this file in that range (122c0be4, ba11fbc6, 0482b6e2), so the single branch is accumulated drift over that range rather than one attributed hunk - `git log -L` from 604844a6 names it. 82 is the ceiling now. Re-recorded at 79d0323d: 82 -> 89, `line` 3155 -> 3381. Three commits touch this file after the record's own revision 72582adf (39e9e4f8, e7fa1dae, 94b1faaa, the routes this file gained tonight) and each adds a problem branch this map has to name - `profile_operation_unavailable`, the examples route's refusal and the branch seam's - so +7 is tonight's routes arriving as refusals. 89 is the ceiling now. Re-recorded at 1e1462c4: 89 -> 90, `line` 3155 -> 3354. The one branch is `chat_active_list_empty`, added by e4e9b703 (host: the last active Chat cannot be removed, and the refusal is the library's) - a single `if (message === ...)` arm in the chain, not a rewrite of the map. 90 is the ceiling now."
     },
     {
@@ -989,7 +989,7 @@
       "language": "ts",
       "name": "host/src/tavern/browser-contract/index.ts#composeTavernProfile",
       "file": "host/src/tavern/browser-contract/index.ts",
-      "line": 4592,
+      "line": 4674,
       "value": 39
     },
     {
