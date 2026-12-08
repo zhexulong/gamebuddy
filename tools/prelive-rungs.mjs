@@ -327,6 +327,17 @@ export const L0_GATES = Object.freeze([
   "gates/stardew/check-csharp-switch-exhaustiveness.mjs",
   // Ensures DayStarted handlers/callees and IClockedGameState machines have behavioral multi-day/multi-cycle xUnit tests rather than source pins alone.
   "gates/stardew/check-multiday-transition-cases.mjs",
+  // A TEST THAT ASSERTS NOTHING IS A GREEN LIGHT WITH NO BULB: this reads every C# test method's body, so a `[Fact]` with no
+  // assertion is named instead of counted as a pass. It passed while running in no rung at all (measured 2026-12-08).
+  "gates/data/check-csharp-test-substance.mjs",
+  // The same question for the Host's cases, which is the other half of the suite the ladder trusts.
+  "gates/data/check-host-test-substance.mjs",
+  // FIXTURES ARE THE THING A TEST MEASURES AGAINST, so a fixture that restates an authority it should import is a second
+  // spelling of a fact - and the one that goes stale while every test still passes.
+  "gates/data/check-test-fixture-authority.mjs",
+  // WHICH MAINTAINED THINGS HAVE NO TEST AT ALL: the scope list is derived from the tree, so a new maintained surface that
+  // nobody covers is named rather than assumed.
+  "gates/meta/check-maintained-test-coverage.mjs",
 ]);
 
 /**
