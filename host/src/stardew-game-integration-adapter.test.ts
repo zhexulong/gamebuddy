@@ -410,10 +410,14 @@ test("a tool action's receipt is completed only with both the selection facts an
   for (const [actionId, reasonCode, detail] of cases) {
     assert.equal(completed(actionId, reasonCode, detail), true, `${actionId}: the producer's shape completes`);
     const withoutRestore = detail.replace(/;tool_restored=[^;]*$/, "");
+    // ABSENT IS ACCEPTED, and that is the contract's own rule: a swing that leaves the declared tool in hand writes no
+    // `tool_restored` at all (`stardew-completion-contracts.ts`, "after a successful use ... writes no `tool_restored`"), so
+    // absence says "nothing had to be put back". The falsifier this replaced claimed a run that never restored could
+    // complete; the fact it was protecting is now stated by the mismatch case below instead.
     assert.equal(
       completed(actionId, reasonCode, withoutRestore),
-      false,
-      `${actionId}: a receipt with no restore fact is not a completion`,
+      true,
+      `${actionId}: a receipt with no restore fact completes, because the producer writes none when the tool stayed in hand`,
     );
     assert.equal(
       completed(actionId, reasonCode, `${detail};tool_after=axe`),
@@ -625,9 +629,14 @@ test("enter_exit completion evidence accepts both terminals it mints, on the exa
     reasonCode: "travel_completed",
     evidence: { detail: warpValid },
   } as const;
-  // ONE id, TWO TERMINALS: the tile a caller names is the map's own door or a plain warp tile, and the Mod mints
-  // `enter_exit_completed` for the first and `travel_completed` for the second. Both are this one action's arrival.
-  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", warpReceipt), true);
+  // ONE id, ONE TERMINAL NOW: this action minted `enter_exit_completed` for the map's own door and `travel_completed` for a
+  // plain warp tile, until `travel` was retired - the Mod no longer mints that code (zero occurrences in its sources), so
+  // the reader refuses it. The retirement is asserted rather than left as an accepted code nothing sends.
+  assert.equal(
+    STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", warpReceipt),
+    false,
+    "a terminal the Mod no longer mints is not completion evidence",
+  );
   assert.equal(
     STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", {
       state: "succeeded",
@@ -638,14 +647,14 @@ test("enter_exit completion evidence accepts both terminals it mints, on the exa
   );
   const exitValid = "expected=SeedShop:4,9;actual=SeedShop:4,9";
   for (const [reasonCode, malformed] of [
-    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:20,13")],
-    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=Town:20,12")],
+    ["enter_exit_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:20,13")],
+    ["enter_exit_completed", warpValid.replace("actual=BusStop:20,12", "actual=Town:20,12")],
     ["enter_exit_completed", exitValid.replace("expected=SeedShop:4,9", "expected=SeedShop:4,09")],
     ["enter_exit_completed", exitValid.replace(";actual=SeedShop:4,9", "")],
-    ["travel_completed", warpValid.replace("expected=BusStop", "expected=none")],
-    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:1001,12")],
-    ["travel_completed", `${warpValid};actual=BusStop:20,12`],
-    ["travel_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:x,12")],
+    ["enter_exit_completed", warpValid.replace("expected=BusStop", "expected=none")],
+    ["enter_exit_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:1001,12")],
+    ["enter_exit_completed", `${warpValid};actual=BusStop:20,12`],
+    ["enter_exit_completed", warpValid.replace("actual=BusStop:20,12", "actual=BusStop:x,12")],
   ] as const) {
     assert.equal(
       STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", {
