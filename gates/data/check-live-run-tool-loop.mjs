@@ -668,7 +668,7 @@ export function ranOutOfSeedCheck(reports, receipts) {
       id: "a_day_that_ran_out_of_seed_bought_some",
       status: "failed",
       reading: `day ${String(empty.dayOf)} · unsown ${String(empty.unsown)} · no seed ledger · shop_purchase 0`,
-      detail: `day ${String(empty.dayOf)} left ${String(empty.unsown)} tilled tiles unsown and never held or bought seed: the report carries no seed ledger at all, so nothing about this day was a shortage`,
+      detail: `day ${String(empty.dayOf)} left ${String(empty.unsown)} tilled tiles unsown, its report carries no seed ledger and the run bought nothing: the report cannot say she was short of seed, so what stopped her is not in these numbers`,
     });
   }
   const worst = stuck[0];

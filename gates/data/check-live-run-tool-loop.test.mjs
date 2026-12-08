@@ -515,7 +515,11 @@ test("a day that tilled the window and obtained no seed at all is not 'still hel
   ];
   const verdict = ranOutOfSeedCheck(noLedger, [receipt("till_soil", "succeeded")]);
   assert.equal(verdict.status, "failed", "a day that never held seed cannot be the day that still held some");
-  assert.match(verdict.detail, /never held or bought seed/u);
+  // THE WORDS SAY WHAT THE REPORT CAN SAY. MEASURED round 95e6d4a2: the run held 15 parsnip seeds in slot 7 in every one of
+  // 776 snapshots, so "never held seed" is a claim the report cannot make - it has no ledger, which is a fact about the report
+  // and not about her pack.
+  assert.match(verdict.detail, /cannot say she was short of seed/u);
+  assert.doesNotMatch(verdict.detail, /never held or bought seed/u);
   // A purchase anywhere in the run still answers the other way: she obtained seed, so the day is about her plan, not the supply.
   assert.equal(ranOutOfSeedCheck(noLedger, [receipt("shop_purchase", "succeeded")]).status, "passed");
   // A day WITH a ledger at zero keeps the reading it had.
