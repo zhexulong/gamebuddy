@@ -3743,6 +3743,14 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
       "invalid_args",
     ),
     tileRow("invalid_target_tile"),
+    requirement(
+      "args.clearPathWeeds",
+      "true or false when present",
+      "invalid_args",
+      (reading) =>
+        reading.args.clearPathWeeds === undefined || typeof reading.args.clearPathWeeds === "boolean",
+      withArg("clearPathWeeds", "yes"),
+    ),
     // THE ONE CEILING A WALK'S AUTHORISATION HAS, and it is the Mod's own number: `PathClearancePolicy.MaximumClears`
     // (16) with `MinimumPathClears` (1) as its floor — a ceiling of zero says nothing an absent authorisation does not
     // already say. Every integer argument the wire pins carries its range here, or the mount that reads that range
@@ -4159,8 +4167,15 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     boundedItemRow("invalid_chest_target", 128),
   ],
   harvest_tree_moss: [
-    exactArgs(["slot", "x", "y", "expectedTargetId"], "invalid_args"),
-    ...toolTileAndTarget("invalid_tool_target"),
+    // THE MOD MINTS THE TARGET ID ON THE GAME THREAD for this action (its catalogue row carries
+    // `ResolvedAtExecution`), so a caller that names the tile and leaves the id to the executor is doing what the action's
+    // own description teaches. `cut_weeds` and `cut_grass` above declare the same and are the shape this copies.
+    exactArgsExceptResolved(
+      ["slot", "x", "y", "expectedTargetId"],
+      ExecutorResolvesTargetIdentity,
+      "invalid_args",
+    ),
+    ...toolTileAndTarget("invalid_tool_target", ExecutorResolvesTargetIdentity),
   ],
   plant_sapling: [
     exactArgsExceptResolved(
@@ -4272,8 +4287,9 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     ...tileAndTarget("invalid_harvest_fruit_tree_target"),
   ],
   shake_tree: [
-    exactArgs(["x", "y", "expectedTargetId"], "invalid_args"),
-    ...tileAndTarget("invalid_shake_tree_target"),
+    // The same omission `harvest_tree_moss` above now allows: the Mod's row resolves the target identity at execution.
+    exactArgsExceptResolved(["x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
+    ...tileAndTarget("invalid_shake_tree_target", ExecutorResolvesTargetIdentity),
   ],
   take_pedestal_item: [
     exactArgs(["x", "y", "expectedTargetId"], "invalid_args"),
