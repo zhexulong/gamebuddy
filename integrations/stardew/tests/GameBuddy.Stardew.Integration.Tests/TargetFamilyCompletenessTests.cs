@@ -1698,6 +1698,26 @@ namespace GameBuddy.Stardew.Integration.Tests;
             return dirt;
         }
 
+        /// <summary>
+        /// A fish pond whose own `CanRefillWateringCan()` answers true, built the way every other engine object here is: an uninitialised
+        /// instance whose net fields `SeedMissingNetFields` fills the way the field initialisers would have. `FishPond` overrides
+        /// `Building.CanRefillWateringCan` with `daysOfConstructionLeft.Value &lt;= 0`, and `GameLocation.CanRefillWateringCanOnTile` asks the
+        /// building over the tile - so this is the one water source a headless world can carry without any building data.
+        /// </summary>
+        internal StardewValley.Buildings.FishPond PlaceFishPond(int x, int y)
+        {
+            var pond = (StardewValley.Buildings.FishPond)FormatterServices.GetUninitializedObject(typeof(StardewValley.Buildings.FishPond));
+            SeedMissingNetFields(pond);
+            pond.tileX.Value = x;
+            pond.tileY.Value = y;
+            pond.tilesWide.Value = 1;
+            pond.tilesHigh.Value = 1;
+            pond.daysOfConstructionLeft.Value = 0;
+            pond.buildingType.Value = "Fish Pond";
+            this.Farm.buildings.Add(pond);
+            return pond;
+        }
+
         /// <summary>One object-layer forageable, the subject `DiscoverForageTargets` scans for.</summary>
         internal void PlaceForage(int x, int y, string qualifiedItemId)
         {

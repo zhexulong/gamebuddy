@@ -392,3 +392,5 @@ ActionPrimitiveBoundaryTests.cs	game	StardewValley.GameData.Crops
 BoundedReceiptLedgerModelPropertyTests.cs	mod-assembly	ExecutionReceiptStore, BodyOwnershipSeam
 RefillSettlementTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 ScytheSweepSettlementTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+RefillWateringCanSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+SweepScytheSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
