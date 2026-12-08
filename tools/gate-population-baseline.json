@@ -2,11 +2,7 @@
   "schema": "gamebuddy-gate-population-baseline/v1",
   "note": "Gates measured silent about their own population at this commit. A record of debt, not an acceptance of it: delete a row by making the gate say what it examined, never by adding one by hand. `--update` writes this file.",
   "gates": [
-    "gate_without_population audit:stardew-action-seam-terminals",
     "gate_without_population check:host-module-graph",
-    "gate_without_population check:smoke-syntax",
-    "gate_without_population report:stardew-remaining-actions",
-    "gate_without_population test:stardew-method-resolution-mutation",
-    "gate_without_population test:stardew-rejected-layer-verdicts-mutation"
+    "gate_without_population check:smoke-syntax"
   ]
 }
