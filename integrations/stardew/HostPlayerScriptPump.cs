@@ -24,6 +24,7 @@ internal sealed class HostPlayerScriptPump
     // without this reading a run reports nothing at all: `multiplayer-loop-56b0e9a9` wrote a 13-step document and not one
     // record, with the host log silent from the save menu onward, so the arm decision was the only fact nobody published.
     private bool reportedWhyNotArmed;
+    private bool reportedSuspend;
     private int settlementMenuStandingFrames;
     private ShippingMenu? committedSettlementMenu;
 
@@ -58,6 +59,15 @@ internal sealed class HostPlayerScriptPump
                 ref this.settlementMenuStandingFrames,
                 ref this.committedSettlementMenu))
             return;
+        if (this.channel is not null && crossDayLifecycle is not null && !this.reportedSuspend)
+        {
+            // THE CHANNEL EXISTS AND GETS NO FRAMES. This gate is invisible otherwise: an armed channel that is never updated
+            // writes no record and logs no adoption, which reads exactly like a channel that never started. Measured
+            // `multiplayer-loop-01605b4c`: `armed: true` in the decision file, zero records, and not one `adopted` line in
+            // either process's flushed SMAPI log.
+            this.reportedSuspend = true;
+            PublishArmDecision(config, armed: true, reason: "suspended_by_cross_day_lifecycle", monitor: monitor);
+        }
         if (this.channel is not null && crossDayLifecycle is null && this.channel.Update())
             this.channel = null;
     }
