@@ -468,6 +468,10 @@ export async function createStardewIntegrationLaunchHandleFromAuthenticatedBridg
  */
 function alreadyAnsweredReceipt(receipt: ExecutionReceipt): boolean {
   if (receipt.state === "cancelled" && receipt.reasonCode === MODEL_STOP_REASON_CODE) return true;
+  // AN INTERRUPTION SHE HAS NOT BEEN TOLD ABOUT IS NOT "ALREADY ANSWERED". `invalidated` is one of the nine terminal states, so
+  // the programme clause below would swallow it - the one case the note above says must reach her, and the case a live run
+  // taught (an interruption that freezes the launcher's materialization projection is news, not a duplicate).
+  if (receipt.state === "invalidated") return false;
   return receipt.origin?.kind === "programme" && isTerminalExecutionState(receipt.state);
 }
 
