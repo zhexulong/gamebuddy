@@ -4,10 +4,10 @@ import { test } from "node:test";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { cancelSafeHookActionIds } from "./test-support/behaviour-hook-artifact.test-support.js";
 import {
   BEHAVIOUR_HOOK_LIMITS,
   BEHAVIOUR_HOOK_POINTS,
-  cancelSafeHookActionIds,
   cancelSafeHookActionIdsFromAdapters,
   validateBehaviourHooks,
 } from "./behaviour-hooks.js";

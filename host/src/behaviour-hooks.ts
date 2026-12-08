@@ -68,31 +68,7 @@ export type BehaviourHooks = readonly BehaviourHook[];
 export type BehaviourHooksRefusal = Readonly<{ ok: false; findings: readonly string[] }>;
 export type BehaviourHooksAcceptance = Readonly<{ ok: true; hooks: BehaviourHooks }>;
 
-type SurfaceActionFacts = Readonly<{
-  actionId: string;
-  kind?: string;
-  lifecycle?: string;
-  effects?: Readonly<{ none?: string }>;
-  targetKinds?: readonly string[];
-}>;
 
-/**
- * The actions a hook may name, read from the Mod's published surface.
- *
- * A read-only action is excluded by `kind`, an action with any declared effect is excluded by `effects.none`, and the
- * `character_` prefix is what keeps gear writes out. The population is printed by the caller's gate so a shrinking set
- * (a posture whose effects were reclassified) is visible rather than silently smaller.
- */
-export function cancelSafeHookActionIds(artifact: Readonly<{ actions?: readonly SurfaceActionFacts[] }>): ReadonlySet<string> {
-  const ids = new Set<string>();
-  for (const action of artifact.actions ?? []) {
-    if (action.kind !== "execution") continue;
-    if (action.effects?.none !== "actor_body_only") continue;
-    if (!(action.targetKinds ?? []).some((kind) => kind.startsWith("character_"))) continue;
-    ids.add(action.actionId);
-  }
-  return ids;
-}
 
 
 /**
