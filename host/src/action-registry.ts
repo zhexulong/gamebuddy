@@ -365,6 +365,32 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     },
   ),
   actionAdapter(
+    "hold_up_item",
+    "Hold up an item",
+    "Raise the item the Farmhand is holding over her head, through the engine's own Farmer.showCarrying. It takes no arguments - the subject is what the body already holds. Every early return showCarrying makes (a cutscene, a horse, sitting, bathing clothes, a bridge, a mid-animation body) is read here first and refused by name, because the call returns void: success is `item_held_up`, proved by reading the sprite's own mostRecentlyGrabbedItem back. Nothing is saved and nothing moves.",
+    ["character_posture"],
+    {
+      reason:
+        "its descriptor is complete - no arguments, `effect: write`, postcondition `item_held_up` and the engine member " +
+        "`Farmer.showCarrying` - so the Host mounts it, while no run on the target version has ever returned `item_held_up`",
+      deleteWhen:
+        "a live run returns `item_held_up` and its Mod registration reaches `live_verified`, which admits it on its own proof",
+    },
+  ),
+  actionAdapter(
+    "accompany_player",
+    "Walk over and stay close",
+    "Walk to a standable tile beside the player and stay there. x and y must be copied exactly from the player's own tile in the MOST RECENT observe result: the Mod picks the nearest standable neighbour itself - through the engine's own placement predicate rather than a distance rule invented in this tool - and walks you there along the same walk leg every other action uses. A player you cannot reach is refused by name, and the arrival is judged against the player's LIVE tile, so a player who stepped away during the walk reads as 'not adjacent' rather than as a success nobody could see.",
+    ["character_posture"],
+    {
+      reason:
+        "its descriptor is complete - the player's tile, `effect: write`, postcondition `beside_player` and the walk's own " +
+        "`StardewBodyController` - so the Host mounts it, while no run on the target version has ever returned `beside_player`",
+      deleteWhen:
+        "a live run returns `beside_player` and its Mod registration reaches `live_verified`, which admits it on its own proof",
+    },
+  ),
+  actionAdapter(
     "interact_npc_with_item",
     "Offer an item to an NPC",
     "Offer one carried inventory item to an adjacent villager; a matching quest delivery completes first.",
@@ -698,6 +724,8 @@ export const EXPRESSION_ONLY_ACTION_IDS = Object.freeze([
   "face_direction",
   "sit_seat",
   "stand_up",
+  "hold_up_item",
+  "accompany_player",
 ] as const satisfies readonly StardewActionId[]);
 
 const EXPRESSION_ONLY_ACTION_ID_SET: ReadonlySet<string> = new Set<string>(EXPRESSION_ONLY_ACTION_IDS);
@@ -784,6 +812,8 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   face_direction: "stardew_face_direction",
   sit_seat: "stardew_sit_seat",
   stand_up: "stardew_stand_up",
+  hold_up_item: "stardew_hold_up_item",
+  accompany_player: "stardew_accompany_player",
   interact_npc_with_item: "stardew_interact_npc_with_item",
   talk_to_npc: "stardew_talk_to_npc",
   equip_wearable: "stardew_equip_wearable",
@@ -973,6 +1003,8 @@ export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "face_direction",
   "sit_seat",
   "stand_up",
+  "hold_up_item",
+  "accompany_player",
   "interact_npc_with_item",
   "talk_to_npc",
   "pet_animal",
@@ -1368,6 +1400,14 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   // names nothing at all because the subject is the body.
   sit_seat: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("seated"), PUBLISHES_NATIVE_BINDING],
   stand_up: [NO_ARGUMENTS, WRITES_EFFECT, mintsPostcondition("stood_up"), PUBLISHES_NATIVE_BINDING],
+  hold_up_item: [NO_ARGUMENTS, WRITES_EFFECT, mintsPostcondition("item_held_up"), PUBLISHES_NATIVE_BINDING],
+  // The player is not a world object the discovery publishes, so the argument pair is the tile and nothing else.
+  accompany_player: [
+    publishesArguments("x", "y"),
+    WRITES_EFFECT,
+    mintsPostcondition("beside_player"),
+    PUBLISHES_NATIVE_BINDING,
+  ],
   // The offer routes through the native GameLocation.checkAction ingress (not a single method binding), so the row
   // covers the exact five-argument shape and the write receipt instead.
   interact_npc_with_item: [TILE_ITEM_AND_TARGET, WRITES_EFFECT, PUBLISHES_POSTCONDITION],

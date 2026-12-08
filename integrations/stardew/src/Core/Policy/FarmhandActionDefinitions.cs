@@ -1169,6 +1169,8 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // the lie this lifecycle member exists to prevent.
         E("sit_seat", "expression", FarmhandActionHandlerGroup.Expression, SelfWalked(SeatA()), FarmhandActionLifecycle.Experimental, "worldObjectTargets"),
         E("stand_up", "expression", FarmhandActionHandlerGroup.Expression, new FarmhandActionDescriptor(Array.Empty<FarmhandActionArgument>(), new Dictionary<string, string>(), EmbodiedActorResource, "write", "stood_up", "Farmer.StopSitting"), FarmhandActionLifecycle.Experimental),
+        E("hold_up_item", "expression", FarmhandActionHandlerGroup.Expression, PostureA("item_held_up", "Farmer.showCarrying"), FarmhandActionLifecycle.Experimental),
+        E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfWalked(BesidePlayerA()), FarmhandActionLifecycle.Experimental),
         E("chest_store", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(ContainerItemTarget(ChestStoreItemMeaning)), FarmhandActionLifecycle.LiveVerified, "chests"),
         E("chest_retrieve", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(ContainerItemTarget(ChestRetrieveItemMeaning)), FarmhandActionLifecycle.LiveVerified, "chests"),
         E("plant_sapling", "farming_crops", FarmhandActionHandlerGroup.Farming, Leaves(SelfWalked(PlantedTarget()), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.LiveVerified, "treeSaplingTargets"),
@@ -1570,6 +1572,12 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["stand_up"] =
                 "`Farmer.StopSitting(animate: false)` clears the same three in-memory fields; a body that was not sitting "
                 + "is answered by name rather than silently",
+            ["hold_up_item"] =
+                "`Farmer.showCarrying` sets a sprite frame and `mostRecentlyGrabbedItem` on the actor and nothing else "
+                + "(`Farmer.cs:3406-3438`): no object, tile, terrain, inventory, container or NPC state is written",
+            ["accompany_player"] =
+                "the shared walk leg moves the actor's own tile and nothing else - no object, terrain, inventory, container "
+                + "or NPC state is written, and the player's own position is read, never set",
         };
 
     /// <summary>
@@ -1839,6 +1847,27 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
     /// builders are different words for two different shapes instead of one helper that guesses from the argument's name.
     /// </para>
     /// </summary>
+    /// <summary>A posture that names no target: the subject is the body, and the postcondition is its own state.</summary>
+    private static FarmhandActionDescriptor PostureA(string postcondition, string nativeBinding) =>
+        new(Array.Empty<FarmhandActionArgument>(), new Dictionary<string, string>(), EmbodiedActorResource, "write", postcondition, nativeBinding);
+
+    /// <summary>
+    /// The accompaniment's argument set: the PLAYER's tile as it was observed. There is no target id, because the player is not
+    /// a world object the discovery publishes - and naming one would let a stale id claim the right person.
+    /// </summary>
+    private static FarmhandActionDescriptor BesidePlayerA() =>
+        new(
+            new[]
+            {
+                new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap),
+                new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap),
+            },
+            new Dictionary<string, string>(),
+            EmbodiedActorResource,
+            "write",
+            "beside_player",
+            "StardewBodyController");
+
     private static FarmhandActionDescriptor SeatA() =>
         new(
             new[]
@@ -2419,6 +2448,8 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["face_direction"] = None(FarmhandActionEffects.ActorBodyOnly),
             ["sit_seat"] = None(FarmhandActionEffects.ActorBodyOnly),
             ["stand_up"] = None(FarmhandActionEffects.ActorBodyOnly),
+            ["hold_up_item"] = None(FarmhandActionEffects.ActorBodyOnly),
+            ["accompany_player"] = None(FarmhandActionEffects.ActorBodyOnly),
             ["chest_store"] = Effects(Consumes("pack_item", "item_not_owned")),
             ["chest_retrieve"] = None(Unproven("pack_item")),
             ["harvest_tree_moss"] = None(Unproven("moss")),

@@ -5611,6 +5611,11 @@
       "additionalProperties": false,
       "maxProperties": 0
     },
+    "holdUpItemArgs": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 0
+    },
     "rideBusArgs": {
       "type": "object",
       "additionalProperties": false,
@@ -7254,6 +7259,44 @@
             ],
             "properties": {
               "action": {
+                "const": "hold_up_item"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/holdUpItemArgs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "const": "accompany_player"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/xyArgs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
                 "enum": [
                   "chest_store",
                   "chest_retrieve",
@@ -7704,6 +7747,8 @@
             "face_direction",
             "sit_seat",
             "stand_up",
+            "hold_up_item",
+            "accompany_player",
             "chest_store",
             "chest_retrieve",
             "harvest_tree_moss",

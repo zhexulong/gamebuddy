@@ -105,6 +105,8 @@
     "face_direction",
     "sit_seat",
     "stand_up",
+    "hold_up_item",
+    "accompany_player",
     "chest_store",
     "chest_retrieve",
     "plant_sapling",
@@ -1103,6 +1105,36 @@
         {
           "kind": "mod_owned",
           "authority": "Farmer.StopSitting",
+          "sensitivity": "mp-insensitive"
+        }
+      ],
+      "admission": {
+        "verdict": "admits_multiplayer"
+      },
+      "requiredLiveTopology": "single_player_native_companion"
+    },
+    {
+      "actionId": "hold_up_item",
+      "lifecycle": "experimental",
+      "seams": [
+        {
+          "kind": "mod_owned",
+          "authority": "Farmer.showCarrying",
+          "sensitivity": "mp-insensitive"
+        }
+      ],
+      "admission": {
+        "verdict": "admits_multiplayer"
+      },
+      "requiredLiveTopology": "single_player_native_companion"
+    },
+    {
+      "actionId": "accompany_player",
+      "lifecycle": "experimental",
+      "seams": [
+        {
+          "kind": "mod_owned",
+          "authority": "StardewBodyController",
           "sensitivity": "mp-insensitive"
         }
       ],

@@ -1635,6 +1635,8 @@ export type ExecutionRequest = Readonly<{
     | "face_direction"
     | "sit_seat"
     | "stand_up"
+    | "hold_up_item"
+    | "accompany_player"
     | "chest_store"
     | "chest_retrieve"
     | "harvest_tree_moss"
@@ -3534,6 +3536,9 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   // in-place body write with no walk at all.
   sit_seat: 60_000,
   stand_up: 60_000,
+  hold_up_item: 60_000,
+  // The accompaniment walks, so it shares the walking window.
+  accompany_player: 60_000,
   chest_store: 60_000,
   chest_retrieve: 60_000,
   harvest_tree_moss: 60_000,
@@ -4152,6 +4157,10 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   // up names nothing because the subject is the body.
   sit_seat: [exactArgs(["x", "y", "expectedTargetId"], "invalid_args"), ...tileAndTarget("invalid_sit_seat_target")],
   stand_up: [exactArgs([], "invalid_args")],
+  hold_up_item: [exactArgs([], "invalid_args")],
+  // THE PLAYER'S TILE, not a target id: the player is not a world object the discovery publishes, and an id here would let
+  // a stale one claim the right person.
+  accompany_player: [exactArgs(["x", "y"], "invalid_args")],
   // THE CONTAINER IS THE TARGET, so these take a container id and an item id - not a slot, a tile and a target id.
   //
   // This row once read the pre-`chests` shape (`slot`, `x`, `y`, `expectedTargetId`). Both the Mod's descriptors

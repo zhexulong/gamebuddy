@@ -134,6 +134,9 @@ const TABLE = {
   // body state uses: `Farmer.isSitting` (NetBool) plus the seat's `sittingFarmers` (NetLongDictionary), both `[XmlIgnore]`.
   sit_seat: ["mod_owned", "Farmer.BeginSitting"],
   stand_up: ["mod_owned", "Farmer.StopSitting"],
+  hold_up_item: ["mod_owned", "Farmer.showCarrying"],
+  // The accompaniment drives the same walk controller `move_to_tile` and `face_direction` do.
+  accompany_player: ["mod_owned", "StardewBodyController"],
   equip_tool: ["mod_owned", "Farmer.CurrentToolIndex"],
   // Hoe/WateringCan/Pickaxe DoFunction read only Game1.multiplayer.broadcastSprites
   // and (Pickaxe) createObjectDebris(...who.UniqueMultiplayerID...). broadcastSprites

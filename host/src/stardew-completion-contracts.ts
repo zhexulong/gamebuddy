@@ -631,6 +631,48 @@ let undeclaredEvidenceInJudgement: readonly string[] = [];
 const SEATED_EVIDENCE_KEYS = Object.freeze(["target", "tile", "location", "sitting_direction"]);
 const ALREADY_SEATED_EVIDENCE_KEYS = Object.freeze(["target", "already_seated"]);
 
+/**
+ * The accompaniment's two shapes: the walk's own arrival (`player_tile`/`actor_tile`/`requested_tile`/`distance`) and the
+ * already-adjacent repeat, which took no step and therefore has no requested tile.
+ */
+const BESIDE_PLAYER_EVIDENCE_KEYS = Object.freeze([
+  "player_tile",
+  "actor_tile",
+  "requested_tile",
+  "requested_player_tile",
+  "distance",
+]);
+const ALREADY_BESIDE_EVIDENCE_KEYS = Object.freeze(["player_tile", "actor_tile", "distance", "already_beside"]);
+
+function hasBesidePlayerEvidence(detail: string): boolean {
+  const evidence = evidenceFields(detail);
+  if (evidence === null) return false;
+  if (!hasOnlyDeclaredEvidenceFields(evidence, [...BESIDE_PLAYER_EVIDENCE_KEYS, "stale_reading_accepted_by"]))
+    return false;
+  return (
+    BESIDE_PLAYER_EVIDENCE_KEYS.every((key) => key in evidence) &&
+    hasTileEvidenceValue(evidence.player_tile) &&
+    hasTileEvidenceValue(evidence.actor_tile) &&
+    hasTileEvidenceValue(evidence.requested_tile) &&
+    hasTileEvidenceValue(evidence.requested_player_tile) &&
+    evidence.distance === "1"
+  );
+}
+
+function hasAlreadyBesideEvidence(detail: string): boolean {
+  const evidence = evidenceFields(detail);
+  if (evidence === null) return false;
+  if (!hasOnlyDeclaredEvidenceFields(evidence, [...ALREADY_BESIDE_EVIDENCE_KEYS, "stale_reading_accepted_by"]))
+    return false;
+  return (
+    ALREADY_BESIDE_EVIDENCE_KEYS.every((key) => key in evidence) &&
+    hasTileEvidenceValue(evidence.player_tile) &&
+    hasTileEvidenceValue(evidence.actor_tile) &&
+    evidence.distance === "1" &&
+    evidence.already_beside === "true"
+  );
+}
+
 function hasSeatedCompletionEvidence(detail: string): boolean {
   const evidence = evidenceFields(detail);
   if (evidence === null) return false;
@@ -4012,6 +4054,31 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
         (e) => e.native_dispatched === "true",
         ["stale_reading_accepted_by"],
       )
+    );
+  },
+  hold_up_item: (claim) => {
+    // farmhandexecutioncontroller.postureactions.cs `RequestLocalHoldUpItem`: `showCarrying` returns void, so the proof is
+    // the sprite's own `mostRecentlyGrabbedItem` read back - `raised` is that id and it must be the item the body holds.
+    return (
+      claim.reasonCode === "item_held_up" &&
+      declaredCompletionEvidence(
+        claim.detail,
+        ["item", "sitting", "moving", "raised"],
+        (e) =>
+          hasOpaqueIdEvidenceValue(e.item) &&
+          e.raised === e.item &&
+          e.sitting === "false" &&
+          e.moving === "false",
+        ["stale_reading_accepted_by"],
+      )
+    );
+  },
+  accompany_player: (claim) => {
+    // TWO SHAPES, and the second is the already-satisfied repeat the posture pair also has: `RequestLocalAccompanyPlayer`
+    // answers `beside_player` with `already_beside=true` without walking anywhere, which is a completion and not a no-op.
+    return (
+      claim.reasonCode === "beside_player" &&
+      (hasBesidePlayerEvidence(claim.detail) || hasAlreadyBesideEvidence(claim.detail))
     );
   },
   interact_npc_with_item: (claim) => {

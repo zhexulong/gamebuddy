@@ -277,4 +277,222 @@ internal sealed partial class ExecutionManager
         evidence = identity;
         return true;
     }
+
+    /// <summary>
+    /// Raises the item the body is holding over its head, through <see cref="Farmer.showCarrying"/>.
+    ///
+    /// <para>
+    /// WHY THE GUARDS ARE OURS. `showCarrying` (Farmer.cs:3406-3434) returns EARLY and silently on `eventUp`, a horse, the
+    /// kill screen, sitting, bathing clothes, a bridge and a mid-animation body, and it raises `mostRecentlyGrabbedItem` -
+    /// which may be some earlier item - when nothing is held. A silent return here would be a receipt that says the item was
+    /// shown when the sprite never moved, so every one of those conditions is read here and named, and the postcondition is
+    /// the actor's own `mostRecentlyGrabbedItem`, never the call's return.
+    /// </para>
+    /// </summary>
+    public LocalExecutionReceipt RequestLocalHoldUpItem(BridgeExecutionRequest request, IExecutionLedger ledger)
+    {
+        if (this.OpenDispatchEnvelope(request, ledger, out string executionId) is DispatchEnvelope.Answered alreadyAnswered)
+            return alreadyAnswered.Receipt;
+
+        long staleReadingBy = this.revision - request.ExpectedRevision;
+        string staleReading = staleReadingBy > 0 ? $";stale_reading_accepted_by={staleReadingBy}" : string.Empty;
+        this.revision++;
+
+        if (!this.TryGetBoundActor(out Farmer? actor, out string guardReason) || actor is null)
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, guardReason, null);
+
+        Item? held = actor.ActiveObject;
+        if (held is null)
+            return this.RememberTerminal(
+                request.RequestId,
+                executionId,
+                ExecutionState.Rejected,
+                "hold_up_item_nothing_held",
+                "active_object=none;native_dispatched=false" + staleReading,
+                this.TryCreateLocalObservation(actor));
+
+        string item = held.QualifiedItemId;
+        string posture = $"item={item};sitting={actor.IsSitting().ToString().ToLowerInvariant()};moving={actor.isMoving().ToString().ToLowerInvariant()}";
+        if (actor.IsSitting())
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "hold_up_item_seated", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(actor));
+        if (actor.isRidingHorse())
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "hold_up_item_riding", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(actor));
+        if (actor.isMoving() || actor.FarmerSprite.PauseForSingleAnimation)
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "actor_moving", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(actor));
+        if (actor.bathingClothes.Value || actor.onBridge.Value)
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "hold_up_item_not_carryable", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(actor));
+
+        try
+        {
+            actor.showCarrying();
+        }
+        catch (Exception nativeException)
+        {
+            return this.RememberTerminal(
+                request.RequestId,
+                executionId,
+                ExecutionState.Uncertain,
+                "hold_up_item_native_exception",
+                posture + $";native_exception={nativeException.GetType().Name}" + staleReading,
+                this.TryCreateLocalObservation(actor));
+        }
+
+        // THE READ BACK IS THE SPRITE'S OWN MEMORY OF WHAT IT RAISED: `showCarrying` writes `mostRecentlyGrabbedItem`
+        // (Farmer.cs:3435-3438), which is the one fact that separates "the item is up" from "the call returned".
+        string raised = actor.mostRecentlyGrabbedItem?.QualifiedItemId ?? "none";
+        return raised == item
+            ? this.RememberTerminal(
+                request.RequestId,
+                executionId,
+                ExecutionState.Succeeded,
+                "item_held_up",
+                posture + $";raised={raised}" + staleReading,
+                this.TryCreateLocalObservation(actor))
+            : this.RememberTerminal(
+                request.RequestId,
+                executionId,
+                ExecutionState.Rejected,
+                "hold_up_item_not_handled",
+                posture + $";raised={raised};native_dispatched=true" + staleReading,
+                this.TryCreateLocalObservation(actor));
+    }
+
+    /// <summary>
+    /// Walks the actor to a standable tile beside the player and stays there, through the shared `RequestLocalTileTarget` leg.
+    ///
+    /// <para>
+    /// THE DESTINATION IS DERIVED, NOT NAMED: the request carries the player's tile as it was observed, and the destination is
+    /// the nearest standable tile next to that tile, chosen by the engine's own
+    /// `isTileLocationTotallyClearAndPlaceable` rather than by a distance rule invented here. The postcondition is read against
+    /// the LIVE player tile after the walk, because a player who moved during it leaves the body beside a tile nobody is on.
+    /// </para>
+    /// </summary>
+    public LocalExecutionReceipt RequestLocalAccompanyPlayer(BridgeExecutionRequest request, IExecutionLedger ledger)
+    {
+        if (this.OpenDispatchEnvelope(request, ledger, out string executionId) is DispatchEnvelope.Answered alreadyAnswered)
+            return alreadyAnswered.Receipt;
+
+        long staleReadingBy = this.revision - request.ExpectedRevision;
+        string staleReading = staleReadingBy > 0 ? $";stale_reading_accepted_by={staleReadingBy}" : string.Empty;
+        this.revision++;
+
+        if (!this.TryGetBoundActor(out Farmer? actor, out string guardReason) || actor is null)
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, guardReason, null);
+
+        int playerX = request.Args.X is null ? -1 : (int)request.Args.X.Value;
+        int playerY = request.Args.Y is null ? -1 : (int)request.Args.Y.Value;
+        if (playerX < 0 || playerY < 0)
+            return this.RememberTerminal(
+                request.RequestId,
+                executionId,
+                ExecutionState.Rejected,
+                "invalid_args",
+                $"x={playerX};y={playerY}{staleReading}");
+
+        if (actor.currentLocation != Game1.player.currentLocation)
+            return this.RememberTerminal(
+                request.RequestId,
+                executionId,
+                ExecutionState.Rejected,
+                "accompany_player_not_current_location",
+                $"player_location={Game1.player.currentLocation.NameOrUniqueName};actor_location={actor.currentLocation.NameOrUniqueName}"
+                + staleReading);
+
+        if (IsBesidePlayer(actor))
+            return this.RememberTerminal(
+                request.RequestId,
+                executionId,
+                ExecutionState.Succeeded,
+                "beside_player",
+                $"player_tile={playerX},{playerY};actor_tile={(int)actor.Tile.X},{(int)actor.Tile.Y};distance=1;already_beside=true"
+                + staleReading,
+                this.TryCreateLocalObservation(actor));
+
+        GameLocation location = actor.currentLocation;
+        (int X, int Y)? destination = null;
+        float nearest = float.MaxValue;
+        foreach (Vector2 offset in BesideOffsets)
+        {
+            Vector2 candidate = new Vector2(playerX, playerY) + offset;
+            if (!location.isTileOnMap(candidate) || !location.isTilePlaceable(candidate)) continue;
+            float distance = Vector2.Distance(actor.Tile, candidate);
+            if (distance >= nearest) continue;
+            nearest = distance;
+            destination = ((int)candidate.X, (int)candidate.Y);
+        }
+
+        if (destination is null)
+            return this.RememberTerminal(
+                request.RequestId,
+                executionId,
+                ExecutionState.Rejected,
+                "accompany_player_no_standing_room",
+                $"player_tile={playerX},{playerY};location={location.NameOrUniqueName};free_neighbours=0" + staleReading);
+
+        (int targetX, int targetY) = destination.Value;
+        return this.RequestLocalTileTarget(
+            "accompany_player",
+            request.RequestId,
+            targetX,
+            targetY,
+            string.Empty,
+            request.DeadlineMs,
+            AdmissionActionabilityProfile.General,
+            authorize: this.AuthorizeActorOnReadyWorld,
+            gate: null,
+            inReach: (candidate, _, _) => IsBesidePlayer(candidate),
+            execute: (admittedExecutionId, admittedRequestId) =>
+                this.ExecuteAccompanyPlayer(admittedExecutionId, admittedRequestId, playerX, playerY, staleReading, targetX, targetY));
+    }
+
+    /// <summary>The four sides of a tile, which is what "beside" means to the engine's own adjacency tests.</summary>
+    private static readonly Vector2[] BesideOffsets =
+    {
+        new(0f, 1f),
+        new(1f, 0f),
+        new(0f, -1f),
+        new(-1f, 0f),
+    };
+
+    /// <summary>
+    /// Adjacency against the player's LIVE tile, not the one the request named: the walk takes ticks and the player is free to
+    /// move during them, so the arrival is judged where the player is now.
+    /// </summary>
+    private static bool IsBesidePlayer(Farmer actor)
+    {
+        if (actor.currentLocation != Game1.player.currentLocation) return false;
+        Vector2 player = Game1.player.Tile;
+        foreach (Vector2 offset in BesideOffsets)
+            if (actor.Tile == player + offset) return true;
+        return false;
+    }
+
+    private LocalExecutionReceipt ExecuteAccompanyPlayer(
+        string executionId,
+        string requestId,
+        int playerX,
+        int playerY,
+        string staleReading,
+        int targetX,
+        int targetY)
+    {
+        if (!this.TryGetBoundActor(out Farmer? actor, out string guardReason) || actor is null)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, guardReason, null);
+
+        // THE POSTCONDITION IS THE LIVE PAIR, and the requested tile is printed only as the place the walk aimed at: a player
+        // who stepped away leaves the body standing beside an empty tile, which is `accompany_player_not_adjacent` rather
+        // than a success nobody could see.
+        string evidence =
+            $"player_tile={(int)Game1.player.Tile.X},{(int)Game1.player.Tile.Y};actor_tile={(int)actor.Tile.X},{(int)actor.Tile.Y};"
+            + $"requested_tile={targetX},{targetY};requested_player_tile={playerX},{playerY}" + staleReading;
+        return IsBesidePlayer(actor)
+            ? this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "beside_player", evidence + ";distance=1", this.TryCreateLocalObservation(actor))
+            : this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Rejected,
+                "accompany_player_not_adjacent",
+                evidence + ";distance=2",
+                this.TryCreateLocalObservation(actor));
+    }
 }

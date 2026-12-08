@@ -201,6 +201,8 @@ const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<st
   face_direction: { direction: "down" },
   sit_seat: TARGET,
   stand_up: {},
+  hold_up_item: {},
+  accompany_player: { x: Number(TILE.x), y: Number(TILE.y) },
   chest_store: { chestId: "chest_1", expectedQualifiedItemId: ITEM_ID },
   chest_retrieve: { chestId: "chest_1", expectedQualifiedItemId: ITEM_ID },
   harvest_tree_moss: SLOT_AND_TARGET,

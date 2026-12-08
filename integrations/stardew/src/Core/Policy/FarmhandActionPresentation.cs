@@ -90,6 +90,12 @@ public static class FarmhandActionPresentationCatalog
             ["stand_up"] = new FarmhandActionPresentation(
                 @"Stand up",
                 ["character_posture"]),
+            ["hold_up_item"] = new FarmhandActionPresentation(
+                @"Hold up an item",
+                ["character_posture"]),
+            ["accompany_player"] = new FarmhandActionPresentation(
+                @"Walk over and stay close",
+                ["character_posture"]),
             ["interact_npc_with_item"] = new FarmhandActionPresentation(
                 @"Offer Item to NPC",
                 ["npc", "inventory_slot"]),
