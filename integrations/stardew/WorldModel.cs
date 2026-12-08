@@ -623,7 +623,11 @@ internal static class WorldModel
             dialogueUp,
             timeOfDay,
             player.Stamina,
-            player.freezePause > 0,
+            // A SEATED BODY IS NOT A TRANSIENT LOCK: `Farmer.BeginSitting` adds 100 to `freezePause` (Farmer.cs:4553) so
+            // the walk loop leaves the body alone, but that is a posture the Body owns and can release in one call - not an
+            // engine lock that clears on its own. Reporting it as one made every seated companion answer `transient_busy`
+            // to a work request; the admission's own yield step releases the seat before the action runs instead.
+            player.freezePause > 0 && !player.IsSitting(),
             player.isEating,
             player.UsingTool,
             player.toolPower is { Value: not 0 },

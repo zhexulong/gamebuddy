@@ -486,6 +486,18 @@ internal sealed class ExecutionAdmission
         if (!this.TryGetBoundActor(out Farmer? boundActor, out string guardReason) || boundActor is null)
             return new AdmissionOutcome.Refused(this.commit.RememberTerminal(requestId, executionId, ExecutionState.Rejected, guardReason, null));
 
+        // THE ONE-FRAME YIELD, BEFORE ANYTHING IS CLASSIFIED.
+        //
+        // A companion who sat down is IDLE, and the engine nevertheless holds her: `Farmer.BeginSitting` adds 100 to
+        // `freezePause` (Farmer.cs:4553) so the walk loop leaves the body alone. Reading that as a transient lock turned every
+        // seated body into `transient_busy` for any work request - the defect this plan names by its outcome, "在坐空闲态拒绝
+        // 工作请求". The posture is OURS and it costs one synchronous call to release, so the body yields here, before the
+        // disposition is read, and the request goes on to be judged against a free body.
+        //
+        // THE POSTURE FAMILY IS EXEMPT: `stand_up` and `sit_seat` decide the posture, so releasing it first would stand her
+        // up and then refuse `stand_up_not_sitting`. The exemption is the catalogue's own postcondition family, not a list.
+        this.YieldOwnedPosture(boundActor, requestId);
+
         // WIA §4.2: read the disposition projection instead of re-deriving
         // CanMove/menu/event. Only the Modal profile may act while the world
         // holds a modal; every other profile still requires Idle (menu / event /
@@ -619,6 +631,24 @@ internal sealed class ExecutionAdmission
     private bool RequestHasEventPath(string requestId) =>
         this.store.TryGetActionId(requestId, out string boundActionId)
         && FarmhandActionCatalog.IsEventActing(boundActionId);
+
+    /// <summary>
+    /// Releases a posture the Body owns, so the admission that follows is judged against a free body.
+    ///
+    /// <para>
+    /// It is deliberately NOT gated on the action: a work request, an emergency, a nap - anything that needs the body to act
+    /// releases the seat first. The only requests exempt are the posture family's own, and that is a catalogue fact
+    /// (<see cref="FarmhandActionCatalog.IsPostureAction"/>). `Halt()` is called beside `StopSitting` because a body that was
+    /// lerped to a chair may still be mid-step.
+    /// </para>
+    /// </summary>
+    private void YieldOwnedPosture(Farmer actor, string requestId)
+    {
+        if (!actor.IsSitting()) return;
+        if (this.store.TryGetActionId(requestId, out string actionId) && FarmhandActionCatalog.IsPostureAction(actionId)) return;
+        actor.StopSitting(animate: false);
+        actor.Halt();
+    }
 
     /// <summary>
     /// Mints the named body-exclusivity refusal through the single owner describer.
