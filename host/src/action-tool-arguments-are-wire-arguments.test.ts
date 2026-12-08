@@ -241,7 +241,7 @@ function mountedTools(published: readonly SurfaceAction[]): readonly MountedTool
 
 type ArgumentsReading = Readonly<{
   examined: number;
-  byRoute: Readonly<Record<"descriptor" | "payload" | "host_side", number>>;
+  byRoute: Readonly<Record<"descriptor" | "payload" | "host_side" | "no_arguments", number>>;
   findings: readonly string[];
 }>;
 
@@ -252,7 +252,7 @@ function argumentsReading(
   hostSideOnly: ReadonlyMap<string, string> = HOST_SIDE_ONLY,
 ): ArgumentsReading {
   const findings: string[] = [];
-  const byRoute = { descriptor: 0, payload: 0, host_side: 0 };
+  const byRoute = { descriptor: 0, payload: 0, host_side: 0, no_arguments: 0 };
   const mountedActionIds = new Set<string>();
   for (const tool of tools) {
     if (!tool.name.startsWith("stardew_")) continue;
@@ -301,6 +301,18 @@ function argumentsReading(
         findings.push(`${tool.name}: declared host-side with no reason for why its arguments reach no wire`);
       continue;
     }
+    // A TOOL WHOSE ARGUMENTS ARE DECLARED TO BE NONE IS DECLARED, and the declaration is the tool's own parameter object:
+    // `Type.Object({}, { additionalProperties: false })` says "this call accepts no argument and refuses every one", which is
+    // the whole answer to "what does this tool take". MEASURED 2026-12-08: `stardew_yield_turn` was the one finding left, and
+    // it is exactly that shape - a turn-ending tool with zero game side effects and zero arguments. Requiring a descriptor or
+    // a payload route for it would have demanded a wire declaration for a call that never reaches the wire.
+    //
+    // It is checked LAST and counted, not skipped: a tool that grows an argument falls out of this branch by construction, and
+    // the reading prints how many are in it.
+    if (accepted.length === 0 && tool.parameters?.additionalProperties === false) {
+      byRoute.no_arguments += 1;
+      continue;
+    }
     findings.push(
       `${tool.name}: reaches neither a published action descriptor nor a declared payload route nor a host-side ` +
         `projection, so nothing says what its arguments reach`,
@@ -318,6 +330,7 @@ function summaryLine(reading: ArgumentsReading): string {
   return (
     `tools examined ${String(reading.examined)} · descriptor route ${String(reading.byRoute.descriptor)} · ` +
     `payload route ${String(reading.byRoute.payload)} · host-side ${String(reading.byRoute.host_side)} · ` +
+    `declares no arguments ${String(reading.byRoute.no_arguments)} · ` +
     `findings ${String(reading.findings.length)}`
   );
 }
