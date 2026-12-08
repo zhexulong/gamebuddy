@@ -199,6 +199,8 @@ const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<st
   dig_artifact_spot: SLOT_AND_TARGET,
   express_emote: { emote: "wave" },
   face_direction: { direction: "down" },
+  sit_seat: TARGET,
+  stand_up: {},
   chest_store: { chestId: "chest_1", expectedQualifiedItemId: ITEM_ID },
   chest_retrieve: { chestId: "chest_1", expectedQualifiedItemId: ITEM_ID },
   harvest_tree_moss: SLOT_AND_TARGET,

@@ -114,13 +114,41 @@ function registrationOf(action: SurfaceAction): ActionRegistration {
 }
 
 /** The first argument each expression action declares, read from the published descriptor rather than written here. */
+/**
+ * One valid `args` for each expression action, read from the published descriptor rather than written here.
+ *
+ * TWO SHAPES, and the difference is the descriptor's own: a gesture names a CLOSED argument (an emote word, a cardinal
+ * direction), while a posture names a PLACE through the tile-and-opaque-target triple (`sit_seat`) or names nothing at all
+ * (`stand_up`). The old body required a closed enum from the first argument, so the first posture action this class ever
+ * carried answered `blocked: ... publishes no closed argument` - the harness refusing to examine an action the product mounts.
+ * A sample is derived from the declared type instead, which is the same rule the wire-argument gate uses.
+ */
 function declaredArgs(registration: ActionRegistration): Readonly<Record<string, unknown>> {
-  const declared = registration.descriptor?.arguments?.[0];
-  assert.ok(
-    declared !== undefined && declared.enum !== undefined && declared.enum.length > 0,
-    `blocked: ${registration.actionId} publishes no closed argument, so this file cannot call its tool`,
-  );
-  return Object.freeze({ [declared.name]: declared.enum[0] });
+  const declared = registration.descriptor?.arguments ?? [];
+  if (declared.length === 0) return Object.freeze({});
+  const args: Record<string, unknown> = {};
+  for (const argument of declared) {
+    if (argument.enum !== undefined && argument.enum.length > 0) {
+      args[argument.name] = argument.enum[0];
+      continue;
+    }
+    if (argument.name.startsWith("expected")) {
+      assert.equal(
+        argument.type,
+        "string",
+        `blocked: ${registration.actionId}'s \`${argument.name}\` is not the opaque target id this file can sample`,
+      );
+      args[argument.name] = `${registration.actionId}_target_01`;
+      continue;
+    }
+    assert.equal(
+      argument.type,
+      "integer",
+      `blocked: ${registration.actionId}'s \`${argument.name}\` is neither closed nor a tile coordinate, so this file has no sample for it`,
+    );
+    args[argument.name] = 12;
+  }
+  return Object.freeze(args);
 }
 
 type Live = Readonly<{ integration: MoveCapableIntegration; dispatched: string[] }>;

@@ -5606,6 +5606,11 @@
       "additionalProperties": false,
       "maxProperties": 0
     },
+    "standUpArgs": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 0
+    },
     "rideBusArgs": {
       "type": "object",
       "additionalProperties": false,
@@ -7211,6 +7216,44 @@
             ],
             "properties": {
               "action": {
+                "const": "sit_seat"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/xyTargetArgs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "const": "stand_up"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/standUpArgs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
                 "enum": [
                   "chest_store",
                   "chest_retrieve",
@@ -7659,6 +7702,8 @@
             "refill_watering_can",
             "express_emote",
             "face_direction",
+            "sit_seat",
+            "stand_up",
             "chest_store",
             "chest_retrieve",
             "harvest_tree_moss",

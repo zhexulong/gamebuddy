@@ -623,6 +623,39 @@ let undeclaredEvidenceInJudgement: readonly string[] = [];
  * `round93`'s real forage pickup, which names no field at all. Here the fields nobody declared are kept for
  * `judgeStardewCompletionEvidence` to publish as `evidence_field_undeclared:<a,b,c>`; acceptance never reads them.
  */
+/**
+ * The fields `sit_seat`'s full success writes (`postureactions.cs` `ExecuteSitSeat`), and the ones its already-satisfied
+ * answer writes. Two shapes because they are two different proofs: a fresh seat was TAKEN (direction + tile + location), and
+ * a repeat found the body already on that exact piece.
+ */
+const SEATED_EVIDENCE_KEYS = Object.freeze(["target", "tile", "location", "sitting_direction"]);
+const ALREADY_SEATED_EVIDENCE_KEYS = Object.freeze(["target", "already_seated"]);
+
+function hasSeatedCompletionEvidence(detail: string): boolean {
+  const evidence = evidenceFields(detail);
+  if (evidence === null) return false;
+  if (!hasOnlyDeclaredEvidenceFields(evidence, [...SEATED_EVIDENCE_KEYS, "stale_reading_accepted_by"])) return false;
+  if (!SEATED_EVIDENCE_KEYS.every((key) => key in evidence)) return false;
+  const direction = evidence.sitting_direction;
+  return (
+    hasOpaqueIdEvidenceValue(evidence.target) &&
+    hasTileEvidenceValue(evidence.tile) &&
+    hasBoundedNonemptyEvidenceValue(evidence.location) &&
+    (direction === "0" || direction === "1" || direction === "2" || direction === "3")
+  );
+}
+
+function hasAlreadySeatedCompletionEvidence(detail: string): boolean {
+  const evidence = evidenceFields(detail);
+  if (evidence === null) return false;
+  if (!hasOnlyDeclaredEvidenceFields(evidence, [...ALREADY_SEATED_EVIDENCE_KEYS, "stale_reading_accepted_by"])) return false;
+  return (
+    ALREADY_SEATED_EVIDENCE_KEYS.every((key) => key in evidence) &&
+    hasOpaqueIdEvidenceValue(evidence.target) &&
+    evidence.already_seated === "true"
+  );
+}
+
 function declaredCompletionEvidence(
   detail: string,
   required: readonly string[],
@@ -3951,6 +3984,33 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
         (e) =>
           (e.direction === "up" || e.direction === "right" || e.direction === "down" || e.direction === "left") &&
           booleanEvidenceValue(e.moving),
+      )
+    );
+  },
+  sit_seat: (claim) => {
+    // farmhandexecutioncontroller.postureactions.cs `ExecuteSitSeat`: the terminal is minted only when the actor re-reads
+    // `IsSitting()` AND its own `sittingFurniture` is the piece the request named, so `target` plus `sitting_direction` is
+    // the whole proof. `tile` and `location` are declared because the receipt writes them beside it, and a field this row
+    // does not know refuses the whole receipt (the same rule `emote_started` learned).
+    //
+    // TWO SHAPES ARE COMPLETIONS, and the second is not a shortcut: a repeat of an already-satisfied request answers
+    // `seated` with `already_seated=true` and nothing else (the shape `equip_wearable` uses), because a retried request
+    // must not read as a new act.
+    return (
+      claim.reasonCode === "seated" &&
+      (hasSeatedCompletionEvidence(claim.detail) || hasAlreadySeatedCompletionEvidence(claim.detail))
+    );
+  },
+  stand_up: (claim) => {
+    // farmhandexecutioncontroller.postureactions.cs `RequestLocalStandUp`: `stood_up` is minted only when `IsSitting()`
+    // reads false after `StopSitting(animate: false)`, and `native_dispatched=true` says the native call was reached.
+    return (
+      claim.reasonCode === "stood_up" &&
+      declaredCompletionEvidence(
+        claim.detail,
+        ["native_dispatched"],
+        (e) => e.native_dispatched === "true",
+        ["stale_reading_accepted_by"],
       )
     );
   },

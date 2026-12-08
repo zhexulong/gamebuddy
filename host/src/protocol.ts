@@ -1633,6 +1633,8 @@ export type ExecutionRequest = Readonly<{
     | "dig_artifact_spot"
     | "express_emote"
     | "face_direction"
+    | "sit_seat"
+    | "stand_up"
     | "chest_store"
     | "chest_retrieve"
     | "harvest_tree_moss"
@@ -3528,6 +3530,10 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   talk_to_npc: 60_000,
   express_emote: 60_000,
   face_direction: 60_000,
+  // A seat must be walked to (the same leg `talk_to_npc` uses), so this window is the walking one; standing up is an
+  // in-place body write with no walk at all.
+  sit_seat: 60_000,
+  stand_up: 60_000,
   chest_store: 60_000,
   chest_retrieve: 60_000,
   harvest_tree_moss: 60_000,
@@ -4142,6 +4148,10 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   ],
   express_emote: [exactArgs(["emote"], "invalid_args"), boundedTextRow("emote", 64, "invalid_emote")],
   face_direction: [exactArgs(["direction"], "invalid_args"), boundedTextRow("direction", 64, "invalid_direction")],
+  // THE POSTURE PAIR: a seat is addressed exactly like every other placed piece (the tile plus the opaque id), and standing
+  // up names nothing because the subject is the body.
+  sit_seat: [exactArgs(["x", "y", "expectedTargetId"], "invalid_args"), ...tileAndTarget("invalid_sit_seat_target")],
+  stand_up: [exactArgs([], "invalid_args")],
   // THE CONTAINER IS THE TARGET, so these take a container id and an item id - not a slot, a tile and a target id.
   //
   // This row once read the pre-`chests` shape (`slot`, `x`, `y`, `expectedTargetId`). Both the Mod's descriptors

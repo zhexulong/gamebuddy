@@ -346,7 +346,16 @@ test("the two expression tools' own descriptions carry the route the floor used 
     const action = SURFACE.find((candidate) => candidate.actionId === actionId);
     assert.ok(action !== undefined, `the Mod publishes ${actionId}, or the declaration exempts nothing`);
     const declared = Object.keys(action.argumentSchema ?? {});
-    assert.ok(declared.length > 0, `blocked: ${action.actionId} declares no argument, so this gate examines nothing`);
+    // A ZERO-ARGUMENT ACTION STATES NOTHING AND IS NOT A BLOCKED READING: `stand_up` names only the body, so its one call
+    // is `{}` and there is no argument a reader could be sent for. The name-the-arguments rule still applies to every
+    // argument a posture DOES declare (`sit_seat`'s tile and target id), which is the sentence this test exists for.
+    if (declared.length === 0) {
+      assert.match(
+        words,
+        /takes no arguments/u,
+        `${actionId} declares no argument, so its description must say so rather than leave the call shape unstated`,
+      );
+    }
     for (const argument of declared)
       assert.ok(
         words.includes(`\`${argument}\``),

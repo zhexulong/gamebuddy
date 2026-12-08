@@ -75,6 +75,7 @@
     "place_crab_pot",
     "bait_crab_pot",
     "place_owned_object",
+    "use_bomb",
     "remove_placed_item",
     "move_placed_furniture",
     "break_container",
@@ -102,6 +103,8 @@
     "talk_to_npc",
     "express_emote",
     "face_direction",
+    "sit_seat",
+    "stand_up",
     "chest_store",
     "chest_retrieve",
     "plant_sapling",
@@ -621,6 +624,21 @@
       "requiredLiveTopology": "single_player_native_companion"
     },
     {
+      "actionId": "use_bomb",
+      "lifecycle": "live_verified",
+      "seams": [
+        {
+          "kind": "mod_owned",
+          "authority": "Object.placementAction",
+          "sensitivity": "mp-insensitive"
+        }
+      ],
+      "admission": {
+        "verdict": "admits_multiplayer"
+      },
+      "requiredLiveTopology": "single_player_native_companion"
+    },
+    {
       "actionId": "remove_placed_item",
       "lifecycle": "live_verified",
       "seams": [
@@ -1055,6 +1073,36 @@
         {
           "kind": "mod_owned",
           "authority": "StardewBodyController",
+          "sensitivity": "mp-insensitive"
+        }
+      ],
+      "admission": {
+        "verdict": "admits_multiplayer"
+      },
+      "requiredLiveTopology": "single_player_native_companion"
+    },
+    {
+      "actionId": "sit_seat",
+      "lifecycle": "experimental",
+      "seams": [
+        {
+          "kind": "mod_owned",
+          "authority": "Farmer.BeginSitting",
+          "sensitivity": "mp-insensitive"
+        }
+      ],
+      "admission": {
+        "verdict": "admits_multiplayer"
+      },
+      "requiredLiveTopology": "single_player_native_companion"
+    },
+    {
+      "actionId": "stand_up",
+      "lifecycle": "experimental",
+      "seams": [
+        {
+          "kind": "mod_owned",
+          "authority": "Farmer.StopSitting",
           "sensitivity": "mp-insensitive"
         }
       ],

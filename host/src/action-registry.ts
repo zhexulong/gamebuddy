@@ -337,6 +337,34 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     "character_facing",
   ]),
   actionAdapter(
+    "sit_seat",
+    "Sit on a seat",
+    "Sit the Farmhand down on one already-placed seat (a chair, bench or stool), through the engine's own Farmer.BeginSitting. x, y and expectedTargetId must be copied exactly from the `worldObjectTargets` entry of the MOST RECENT observe result: the Mod re-resolves the piece from the location's own furniture collection and proves it is the one you saw. A piece that is not a seat is refused by name (`sit_seat_not_a_seat`) and a full bench is refused by name (`sit_seat_occupied`) - both read before the native call, because Farmer.BeginSitting returns void and has five early returns. Success is `seated`, proved by reading the actor's own IsSitting() and its seat back; sitting writes only `[XmlIgnore]` body state, so nothing is saved. Free the body with stardew_stand_up before any action that needs it to move.",
+    ["world_object", "character_posture"],
+    {
+      reason:
+        "its descriptor is complete - the tile, the opaque seat target, `effect: write`, postcondition `seated` and the " +
+        "engine member `Farmer.BeginSitting` - so the Host mounts a working posture tool, while no run on the target " +
+        "version has ever returned `seated`: nothing stages a seat for a live run, and the action has no live gate and no runner",
+      deleteWhen:
+        "a live run returns `seated` and its Mod registration reaches `live_verified`, which admits it on its own proof and " +
+        "makes this declaration dead",
+    },
+  ),
+  actionAdapter(
+    "stand_up",
+    "Stand up",
+    "Stand the Farmhand up off the seat it is on, through the engine's own Farmer.StopSitting(animate: false). It takes no arguments - the subject is the body - and a body that is not sitting is refused by name (`stand_up_not_sitting`) rather than answered with a success that changed nothing. Success is `stood_up`, proved by reading IsSitting() back after the call.",
+    ["character_posture"],
+    {
+      reason:
+        "its descriptor is complete - no arguments, `effect: write`, postcondition `stood_up` and the engine member " +
+        "`Farmer.StopSitting` - so the Host mounts it, while no run on the target version has ever returned `stood_up`",
+      deleteWhen:
+        "a live run returns `stood_up` and its Mod registration reaches `live_verified`, which admits it on its own proof",
+    },
+  ),
+  actionAdapter(
     "interact_npc_with_item",
     "Offer an item to an NPC",
     "Offer one carried inventory item to an adjacent villager; a matching quest delivery completes first.",
@@ -668,6 +696,8 @@ export type StardewActionId = (typeof STARDEW_ACTION_ADAPTERS)[number]["actionId
 export const EXPRESSION_ONLY_ACTION_IDS = Object.freeze([
   "express_emote",
   "face_direction",
+  "sit_seat",
+  "stand_up",
 ] as const satisfies readonly StardewActionId[]);
 
 const EXPRESSION_ONLY_ACTION_ID_SET: ReadonlySet<string> = new Set<string>(EXPRESSION_ONLY_ACTION_IDS);
@@ -752,6 +782,8 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   chop_tree: "stardew_chop_tree",
   express_emote: "stardew_express_emote",
   face_direction: "stardew_face_direction",
+  sit_seat: "stardew_sit_seat",
+  stand_up: "stardew_stand_up",
   interact_npc_with_item: "stardew_interact_npc_with_item",
   talk_to_npc: "stardew_talk_to_npc",
   equip_wearable: "stardew_equip_wearable",
@@ -939,6 +971,8 @@ export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "dismount_transport",
   "express_emote",
   "face_direction",
+  "sit_seat",
+  "stand_up",
   "interact_npc_with_item",
   "talk_to_npc",
   "pet_animal",
@@ -1330,6 +1364,10 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
     PUBLISHES_POSTCONDITION,
     PUBLISHES_NATIVE_BINDING,
   ],
+  // The posture pair: `sit_seat` names a piece the same way every furniture action does (tile + opaque id), and `stand_up`
+  // names nothing at all because the subject is the body.
+  sit_seat: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("seated"), PUBLISHES_NATIVE_BINDING],
+  stand_up: [NO_ARGUMENTS, WRITES_EFFECT, mintsPostcondition("stood_up"), PUBLISHES_NATIVE_BINDING],
   // The offer routes through the native GameLocation.checkAction ingress (not a single method binding), so the row
   // covers the exact five-argument shape and the write receipt instead.
   interact_npc_with_item: [TILE_ITEM_AND_TARGET, WRITES_EFFECT, PUBLISHES_POSTCONDITION],

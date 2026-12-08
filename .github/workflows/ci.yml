@@ -613,6 +613,13 @@ jobs:
       # two declaration halves and names a caller whose catalog member the catalog does not declare.
       - run: pnpm check:stardew-catalog-references
       - run: pnpm test:stardew-catalog-references
+      # THE LAYER THAT WAS UNGUARDED: an action is drafted into the catalog, its descriptor reaches the surface artifact,
+      # the Host mounts its tool - and every call answers `unsupported_action` because no `request.Action switch` arm was
+      # written. The population is the catalog (through the promotion tool's own parser) against the arms the handlers
+      # actually spell, both directions, so an arm nobody can reach is named beside a registration nobody answers.
+      - name: Every registered action is answered by its own handler arm
+        if: ${{ !cancelled() }}
+        run: pnpm check:stardew-handler-arm-coverage
       # The discovery-coverage gate: a `Discover*` function that publishes some of a location's
       # entities but never reads the collection they are stored in. Two live defects had this exact
       # shape (mine stones in `objects` versus a `terrainFeatures`-only scan; furniture in

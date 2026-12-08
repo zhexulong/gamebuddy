@@ -1649,6 +1649,73 @@
         "handlerGroup": null
       },
       {
+        "actionId": "use_bomb",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "use_bomb",
+          "identityVersion": 1,
+          "lifecycle": "live_verified",
+          "kind": "execution",
+          "argumentSchema": {
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "slot": {
+              "type": "integer",
+              "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+              "minimum": 0,
+              "maximum": 36
+            },
+            "expectedQualifiedItemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "bomb_detonated"
+          },
+          "approach": {
+            "relation": "self_walked"
+          },
+          "nativeBinding": "Object.placementAction",
+          "effects": {
+            "declared": [
+              {
+                "class": "consumes",
+                "subject": "pack_item",
+                "observedBy": "bomb_not_held"
+              }
+            ]
+          },
+          "label": "Place a bomb and let it go off",
+          "targetKinds": [
+            "bomb",
+            "tile"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
         "actionId": "remove_placed_item",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -3236,6 +3303,100 @@
           "label": "Face Stardew Direction",
           "targetKinds": [
             "character_facing"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
+        "actionId": "sit_seat",
+        "identityVersion": 1,
+        "lifecycle": "experimental",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "sit_seat",
+          "identityVersion": 1,
+          "lifecycle": "experimental",
+          "kind": "execution",
+          "argumentSchema": {
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "expectedTargetId": {
+              "type": "string",
+              "description": "The opaque `placed_furniture` target id of the seat standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the piece, so it is also what proves the seat is still the one you saw; a piece that is not a seat is refused by name rather than reported as a failed animation.",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "seated"
+          },
+          "approach": {
+            "relation": "self_walked"
+          },
+          "targetFamily": "worldObjectTargets",
+          "nativeBinding": "Farmer.BeginSitting",
+          "effects": {
+            "declared": [],
+            "none": "actor_body_only"
+          },
+          "label": "Sit on a seat",
+          "targetKinds": [
+            "world_object",
+            "character_posture"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
+        "actionId": "stand_up",
+        "identityVersion": 1,
+        "lifecycle": "experimental",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "stand_up",
+          "identityVersion": 1,
+          "lifecycle": "experimental",
+          "kind": "execution",
+          "argumentSchema": {},
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "stood_up"
+          },
+          "nativeBinding": "Farmer.StopSitting",
+          "effects": {
+            "declared": [],
+            "none": "actor_body_only"
+          },
+          "label": "Stand up",
+          "targetKinds": [
+            "character_posture"
           ]
         },
         "handlerGroup": null
@@ -5927,6 +6088,7 @@
       "place_crab_pot",
       "bait_crab_pot",
       "place_owned_object",
+      "use_bomb",
       "remove_placed_item",
       "move_placed_furniture",
       "break_container",
@@ -6024,6 +6186,7 @@
       "place_crab_pot",
       "bait_crab_pot",
       "place_owned_object",
+      "use_bomb",
       "remove_placed_item",
       "move_placed_furniture",
       "break_container",
@@ -6102,7 +6265,9 @@
     ],
     "experimentalActionIds": [
       "put_item_in_fish_tank",
-      "place_item_on_pedestal"
+      "place_item_on_pedestal",
+      "sit_seat",
+      "stand_up"
     ],
     "helloAdvertisement": "catalog_projection",
     "capabilityProvenance": {
@@ -6191,7 +6356,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6201,6 +6368,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6291,7 +6459,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6301,6 +6471,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6391,7 +6562,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6401,6 +6574,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6413,7 +6587,7 @@
     ],
     "toolRouteProvenance": {
       "namedMounts": 10,
-      "descriptorDerived": 88
+      "descriptorDerived": 91
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
@@ -6495,7 +6669,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6505,6 +6681,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6595,7 +6772,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6605,6 +6784,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6695,7 +6875,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6705,6 +6887,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -6801,6 +6984,7 @@
       "cancel_request",
       "companion_presentation_request",
       "system_notice_request",
+      "companion_status_request",
       "farmhand_action_policy_request",
       "system_notice_receipt",
       "companion_presentation_receipt",
@@ -6907,7 +7091,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6917,6 +7103,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "use_item",
       "use_mine_ladder",
       "use_obelisk",
@@ -7043,6 +7230,7 @@
       "toggle_fence_gate",
       "toggle_tool_light",
       "unequip_wearable",
+      "use_bomb",
       "withdraw_silo_hay"
     ]
   },
@@ -7389,6 +7577,11 @@
         "fixtureScenario": "native_world_object_v1"
       },
       {
+        "actionId": "use_bomb",
+        "runner": "run-stardew-native-local-player-use-bomb-smoke.mjs",
+        "fixtureScenario": "native_use_bomb_v1"
+      },
+      {
         "actionId": "equip_wearable",
         "runner": "run-stardew-native-local-player-equip-wearable-smoke.mjs",
         "fixtureScenario": "native_equip_wearable_v1"
@@ -7526,9 +7719,9 @@
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 95,
-      "runnerFound": 86,
-      "sharesHarness": 86,
+      "examined": 96,
+      "runnerFound": 87,
+      "sharesHarness": 87,
       "missing": 0,
       "contractRoute": 9
     },

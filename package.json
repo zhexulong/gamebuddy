@@ -175,6 +175,7 @@
     "check:stale-line-age": "node gates/product/check-stale-line-age.mjs",
     "check:stardew-action-minimality": "node gates/stardew/check-stardew-action-minimality.mjs",
     "check:stardew-action-promotion": "node gates/stardew/check-stardew-action-promotion.mjs",
+    "check:stardew-handler-arm-coverage": "node gates/stardew/check-stardew-handler-arm-coverage.mjs",
     "check:stardew-bundle-manifest": "node gates/stardew/check-stardew-bundle-manifest.mjs",
     "check:stardew-catalog-references": "node gates/stardew/check-stardew-catalog-references.mjs",
     "check:stardew-companion-production-admission": "node gates/stardew/check-stardew-companion-production-admission.mjs",

@@ -1162,6 +1162,13 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         E("talk_to_npc", "npc_social", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(TileA(null, null, "npc_talked", ("x", "integer"), ("y", "integer"), ("expectedTargetId", "string"))), FarmhandActionLifecycle.LiveVerified, "npcRelationshipTargets"),
         E("express_emote", "expression", FarmhandActionHandlerGroup.Expression, new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("emote", "string", EmoteEnum, EmoteMeaning) }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "emote_started", "Farmer.doEmote"), FarmhandActionLifecycle.LiveVerified),
         E("face_direction", "movement_navigation", FarmhandActionHandlerGroup.Movement, new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("direction", "string", DirectionEnum) }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "actor_facing_matches", "Farmer.faceDirection"), FarmhandActionLifecycle.LiveVerified),
+        // THE TWO HALVES OF ONE POSTURE, and the engine's own body state: `Farmer.isSitting` is `[XmlIgnore]` (`Farmer.cs:821`)
+        // and so is the furniture's `sittingFarmers` (`Furniture.cs:89`), so sitting writes nothing that outlives the session -
+        // the same class as `express_emote`. They are EXPERIMENTAL because no run on the target version has ever returned
+        // `seated`/`stood_up`; the promotion gate refuses a live-gate row for an experimental action, so claiming one would be
+        // the lie this lifecycle member exists to prevent.
+        E("sit_seat", "expression", FarmhandActionHandlerGroup.Expression, SelfWalked(SeatA()), FarmhandActionLifecycle.Experimental, "worldObjectTargets"),
+        E("stand_up", "expression", FarmhandActionHandlerGroup.Expression, new FarmhandActionDescriptor(Array.Empty<FarmhandActionArgument>(), new Dictionary<string, string>(), EmbodiedActorResource, "write", "stood_up", "Farmer.StopSitting"), FarmhandActionLifecycle.Experimental),
         E("chest_store", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(ContainerItemTarget(ChestStoreItemMeaning)), FarmhandActionLifecycle.LiveVerified, "chests"),
         E("chest_retrieve", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(ContainerItemTarget(ChestRetrieveItemMeaning)), FarmhandActionLifecycle.LiveVerified, "chests"),
         E("plant_sapling", "farming_crops", FarmhandActionHandlerGroup.Farming, Leaves(SelfWalked(PlantedTarget()), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.LiveVerified, "treeSaplingTargets"),
@@ -1556,6 +1563,13 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["face_direction"] =
                 "`Character.faceDirection` writes the actor's own `FacingDirection` and sprite row: no object, tile, "
                 + "terrain, inventory, container or NPC state is written, and a walk re-asserts its own direction",
+            ["sit_seat"] =
+                "`Farmer.BeginSitting` writes the actor's own `isSitting`/`mapChairSitPosition` and the seat's "
+                + "`sittingFarmers` - all three `[XmlIgnore]` (`Farmer.cs:819-822`, `Furniture.cs:89`) - so nothing is saved and "
+                + "a body that stops updating releases the seat by itself",
+            ["stand_up"] =
+                "`Farmer.StopSitting(animate: false)` clears the same three in-memory fields; a body that was not sitting "
+                + "is answered by name rather than silently",
         };
 
     /// <summary>
@@ -1825,6 +1839,20 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
     /// builders are different words for two different shapes instead of one helper that guesses from the argument's name.
     /// </para>
     /// </summary>
+    private static FarmhandActionDescriptor SeatA() =>
+        new(
+            new[]
+            {
+                new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap),
+                new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap),
+                new FarmhandActionArgument("expectedTargetId", "string", Description: SeatTargetMeaning),
+            },
+            new Dictionary<string, string>(),
+            EmbodiedActorResource,
+            "write",
+            "seated",
+            "Farmer.BeginSitting");
+
     private static FarmhandActionDescriptor TileA(IReadOnlyDictionary<string,string>? facts = null, IReadOnlyList<FarmhandActionResourceTemplateClaim>? resources = null, string postcondition = "native_action_postcondition", params (string,string)[] args) =>
         Describe(facts, resources, postcondition, FarmhandTileSpace.CurrentMap, args);
 
@@ -1943,6 +1971,19 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
     /// natural one.
     /// </summary>
     public const string TransitionSourceTileMeaning = "The SOURCE tile of the transition - the door or warp tile you must already be standing next to. This is NOT the destination: which map and tile you arrive at is decided by the warp itself, and `snapshot.warps[]` lists each one as `{sourceX, sourceY, target, accessible}` with the source side matching these coordinates.";
+
+    /// <summary>
+    /// <summary>
+    /// What `expectedTargetId` means on a seat: the piece, not the tile, and the refusal a non-seat earns.
+    /// </summary>
+    /// <remarks>
+    /// The two refusals this action reads BEFORE the native call are `sit_seat_not_a_seat` (the piece's own
+    /// `GetSeatPositions` is empty - a table, a lamp) and `sit_seat_occupied` (every place the seat publishes is taken);
+    /// `Farmer.BeginSitting` returns void and has five early returns, so a success that cannot be read back is the one answer
+    /// this action must never give.
+    /// </remarks>
+    private const string SeatTargetMeaning =
+        "The opaque `placed_furniture` target id of the seat standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the piece, so it is also what proves the seat is still the one you saw; a piece that is not a seat is refused by name rather than reported as a failed animation.";
 
     /// <summary>
     /// What `emote` means on the gesture that shows it: the two engine guards, and the balloons the GAME sends.
@@ -2376,6 +2417,8 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
             ["talk_to_npc"] = None(FarmhandActionEffects.AddressedRowOnly),
             ["express_emote"] = None(FarmhandActionEffects.ActorBodyOnly),
             ["face_direction"] = None(FarmhandActionEffects.ActorBodyOnly),
+            ["sit_seat"] = None(FarmhandActionEffects.ActorBodyOnly),
+            ["stand_up"] = None(FarmhandActionEffects.ActorBodyOnly),
             ["chest_store"] = Effects(Consumes("pack_item", "item_not_owned")),
             ["chest_retrieve"] = None(Unproven("pack_item")),
             ["harvest_tree_moss"] = None(Unproven("moss")),
