@@ -1351,7 +1351,7 @@ export type Snapshot = Readonly<{
   /** Adjacent native water tiles where the equipped Raft can be launched. */
   raftTargets?: readonly Readonly<{ targetId: string; x: number; y: number }>[];
   horseTargets?: readonly Readonly<{ targetId: string; x: number; y: number; name: string }>[];
-  mineEntranceTargets?: readonly Readonly<{ targetId: string; x: number; y: number }>[];
+  mineEntranceTargets?: readonly Readonly<{ targetId: string; x: number; y: number; kind: string }>[];
   /** Warp obelisks the actor can reach. `route` names which native path reaches it (a
    * Data/Buildings obelisk building, or the island farm obelisk tile) and the opaque id
    * carries it, so an island-tile target can never be replayed against a building. */

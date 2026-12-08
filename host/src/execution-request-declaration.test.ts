@@ -82,7 +82,7 @@ const SNAPSHOT: Snapshot = {
   activeExecution: null,
   raftTargets: [{ targetId: "raft_1", x: TILE.x, y: TILE.y }],
   horseTargets: [{ targetId: TARGET_ID, x: TILE.x, y: TILE.y, name: "Biscuit" }],
-  mineEntranceTargets: [{ targetId: TARGET_ID, x: TILE.x, y: TILE.y }],
+  mineEntranceTargets: [{ targetId: TARGET_ID, x: TILE.x, y: TILE.y, kind: "entrance" }],
   minecartTargets: [
     {
       targetId: MINECART_ID,

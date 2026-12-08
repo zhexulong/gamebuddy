@@ -206,7 +206,7 @@ function buildSnapshot(capabilities: readonly string[]): Snapshot {
     activeExecution: null,
     raftTargets: [{ targetId: TARGET_ID, x: 0, y: 0 }],
     horseTargets: [{ targetId: TARGET_ID, x: 0, y: 0, name: "Horse" }],
-    mineEntranceTargets: [{ targetId: TARGET_ID, x: 0, y: 0 }],
+    mineEntranceTargets: [{ targetId: TARGET_ID, x: 0, y: 0, kind: "entrance" }],
     minecartTargets: [
       {
         targetId: MINECART_TARGET_ID,

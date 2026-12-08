@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isToolSlotFact, isWorldObjectTargetFact } from "./protocol-target-facts.js";
+import { isMineEntranceTargetFact, isToolSlotFact, isWorldObjectTargetFact } from "./protocol-target-facts.js";
 
 /** One world-object row, spelled the way the Mod's `BridgeWorldObjectTarget` writes it. */
 function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -80,4 +80,37 @@ test("a tool slot carries the ceiling it reaches and refuses a number the ladder
   assert.equal(isToolSlotFact(toolSlot({ chargeCeiling: "1" })), false);
   assert.equal(isToolSlotFact(toolSlot({ reaching: "yes" })), false, "a flag is a boolean, not a word");
   assert.equal(isToolSlotFact(toolSlot({ chargeTiles: 3 })), false, "an undeclared key is still refused by name");
+});
+
+/** One mine ladder row, spelled the way the Mod's `BridgeMineEntranceTarget` writes it. */
+function ladderRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    targetId: "mine_entrance_0123456789abcdef",
+    x: 10,
+    y: 3,
+    kind: "exit",
+    ...overrides,
+  };
+}
+
+test("a mine ladder row states which way it goes, or it is not a row", () => {
+  // MEASURED round f4c1fc76 (2026-12-08): a floor published its way out (tile 115) and its way down (tile 173) in ONE family
+  // with no way to tell them apart, so the companion pressed the exit ladder with `use_mine_ladder` and the engine's own
+  // `ExitMine` question took her to the surface. `deepestMineAtLeast: 2` was unreachable for that reason alone - the two
+  // actions that consume these rows are mutually exclusive, so a row that does not name its kind cannot be chosen from.
+  assert.equal(isMineEntranceTargetFact(ladderRow()), true);
+  assert.equal(isMineEntranceTargetFact(ladderRow({ kind: "descent" })), true);
+  assert.equal(isMineEntranceTargetFact(ladderRow({ kind: "entrance" })), true);
+  assert.equal(
+    isMineEntranceTargetFact(ladderRow({ kind: undefined })),
+    false,
+    "the id alone does not say which ladder this is",
+  );
+  assert.equal(
+    isMineEntranceTargetFact(ladderRow({ kind: "mine_ladder_up" })),
+    false,
+    "the map's own fixedInteractionPoints word is not this family's vocabulary",
+  );
+  assert.equal(isMineEntranceTargetFact(ladderRow({ kind: "Exit" })), false, "the vocabulary is closed and lowercase");
+  assert.equal(isMineEntranceTargetFact(ladderRow({ kind: 115 })), false, "a kind is a word, not the tile index");
 });

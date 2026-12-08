@@ -2590,9 +2590,9 @@ internal sealed partial class FarmhandTargetDiscovery
         {
             List<BridgeMineEntranceTarget> ladders = new();
             if (ExecutionManager.TryFindMineExitLadderTile(shaft, out int exitX, out int exitY))
-                ladders.Add(new BridgeMineEntranceTarget(ExecutionManager.BuildMineEntryTargetId(shaft.NameOrUniqueName, exitX, exitY, ExecutionManager.MineExitLadderSelector), exitX, exitY));
+                ladders.Add(new BridgeMineEntranceTarget(ExecutionManager.BuildMineEntryTargetId(shaft.NameOrUniqueName, exitX, exitY, ExecutionManager.MineExitLadderSelector), exitX, exitY, BridgeMineEntranceKinds.Exit));
             if (ExecutionManager.TryFindMineLadderTile(shaft, out int ladderX, out int ladderY))
-                ladders.Add(new BridgeMineEntranceTarget(ExecutionManager.BuildMineEntryTargetId(shaft.NameOrUniqueName, ladderX, ladderY, ExecutionManager.MineLadderSelector), ladderX, ladderY));
+                ladders.Add(new BridgeMineEntranceTarget(ExecutionManager.BuildMineEntryTargetId(shaft.NameOrUniqueName, ladderX, ladderY, ExecutionManager.MineLadderSelector), ladderX, ladderY, BridgeMineEntranceKinds.Descent));
             return ladders;
         }
 
@@ -2605,7 +2605,7 @@ internal sealed partial class FarmhandTargetDiscovery
             string? action = location.doesTileHaveProperty(x, y, "Action", "Buildings");
             if (action is null || !string.Equals(action.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(), ExecutionManager.MineEntranceSelector, StringComparison.Ordinal))
                 continue;
-            result.Add(new BridgeMineEntranceTarget(ExecutionManager.BuildMineEntryTargetId(location.NameOrUniqueName, x, y, ExecutionManager.MineEntranceSelector), x, y));
+            result.Add(new BridgeMineEntranceTarget(ExecutionManager.BuildMineEntryTargetId(location.NameOrUniqueName, x, y, ExecutionManager.MineEntranceSelector), x, y, BridgeMineEntranceKinds.Entrance));
             if (result.Count == 16) return result;
         }
         return result;

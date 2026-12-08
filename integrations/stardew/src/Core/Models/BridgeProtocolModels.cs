@@ -939,7 +939,26 @@ public sealed record BridgeMineElevatorFloorTarget(
     int Floor,
     bool IsCurrentFloor,
     bool IsMineEntrance);
-public sealed record BridgeMineEntranceTarget(string TargetId, int X, int Y);
+/**
+ * One ladder-shaped target in a mine.
+ *
+ * <p>
+ * KIND IS NOT DECORATION. A floor publishes TWO of these - the way out (Buildings tile 115) and, once a stone is broken,
+ * the way down (tile 173) - and the two ACTIONS that consume them are mutually exclusive: `use_mine_ladder` owns 115 and
+ * `enter_mine` owns 173. MEASURED round f4c1fc76 (2026-12-08): 317 snapshots published both rows with one kind, the
+ * companion picked `(10,3)` with `use_mine_ladder`, and the engine's own `ExitMine` question sent her to the surface - the
+ * day's `deepestMineAtLeast: 2` was unreachable because the two choices looked identical, not because she would not descend.
+ * </p>
+ */
+public sealed record BridgeMineEntranceTarget(string TargetId, int X, int Y, string Kind);
+/** The three things a mine target can be: the map's own entrance tile, a floor's way out, a floor's way down. */
+public static class BridgeMineEntranceKinds
+{
+    public const string Entrance = "entrance";
+    public const string Exit = "exit";
+    public const string Descent = "descent";
+}
+
 public sealed record BridgePetBowlTarget(string TargetId, int X, int Y);
 
 public sealed record BridgeSlimeHutchTroughTarget(string TargetId, int X, int Y);
