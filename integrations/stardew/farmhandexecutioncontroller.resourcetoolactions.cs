@@ -1407,7 +1407,7 @@ internal sealed partial class ExecutionManager
                 }
                 return AnswerWeed(location, targetX, targetY, expectedTargetId);
             },
-            execute: (executionId, admittedRequestId) => this.ExecuteCutWeeds(executionId, admittedRequestId, slot, targetX, targetY, expectedTargetId),
+            execute: (executionId, admittedRequestId) => this.ExecuteCutWeeds(executionId, admittedRequestId, slot, targetX, targetY, expectedTargetId, requestedDeadlineMs),
             authorize: null,
             inReach: IsTileWithinToolReach);
 
@@ -1833,7 +1833,7 @@ internal sealed partial class ExecutionManager
         return new ManagedSwingSettlement(state, reason, ToolActionEvidence.Compose(ToolActionEvidence.SweepScythe, evidence), changed.Select(entry => entry.Tile).ToList());
     }
 
-    private LocalExecutionReceipt ExecuteCutWeeds(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId)
+    private LocalExecutionReceipt ExecuteCutWeeds(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
     {
         if (!TrySelectDeclaredTool(Game1.player, "cut_weeds", out DeclaredToolSelection selection, out string toolRefusalCode))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, $"slot={slot}");
@@ -1876,59 +1876,59 @@ internal sealed partial class ExecutionManager
                     ExecutionState.Rejected,
                     weedStamina.ReasonCode,
                     $"target={targetX},{targetY};{weedStamina.Evidence};swings_worst_case={maximumSwingCount}");
-            int swingCount = 0;
-            bool handled = false;
-            bool removed = false;
-            while (!removed && swingCount < maximumSwingCount)
-            {
-                // Native Object.performToolAction weeds branch decrements the
-                // weed health only while shakeTimer <= 0 and then arms that 200ms
-                // cooldown; the scythe caller (MeleeWeapon.DoFunction AoE sweep)
-                // also removes the object from the map only when the action
-                // returns true. Mirror both halves of that native swing here:
-                // reset the shake cooldown as if the next swing started after it
-                // elapsed, call the same native action, and remove the map entry
-                // exactly when the native action reports the weed was cut.
-                weed.shakeTimer = 0;
-                bool cut = weed.performToolAction(weapon);
-                swingCount++;
-                if (cut)
-                {
-                    handled = true;
-                    location.objects.Remove(tile);
-                    removed = true;
-                }
-                else
-                {
-                    removed = !location.objects.TryGetValue(tile, out StardewValley.Object? afterWeed)
-                        || !ReferenceEquals(afterWeed, weed);
-                }
-            }
-            float staminaAfter = Game1.player.Stamina;
-            float staminaDelta = staminaAfter - staminaBefore;
-            // The scythe is a MeleeWeapon: no native code path deducts stamina for
-            // a melee swing (only Axe/Hoe/Pickaxe/WateringCan/MilkPail/Shears do),
-            // so the expected embodied cost is exactly zero. Reporting it as an
-            // explicit zero is the fact the Agent needs ("this family is free").
+            // THE SWING IS THE ENGINE'S, and the engine needs a second pass: `Object.performToolAction`'s weeds branch deals one
+            // damage per swing and a common weed carries two. The request therefore re-arms inside one execution until the weed is
+            // gone or the bounded cap is reached, which keeps one request to one terminal.
+            // The scythe is a MeleeWeapon: no native path deducts stamina for a melee swing, so the embodied cost is exactly zero and
+            // the settle confirms it from the engine's own stamina.
             float expectedStaminaCost = 0f;
+            LocalManagedSwingSpec swing = new(
+                executionId,
+                requestId,
+                location.NameOrUniqueName,
+                targetX,
+                targetY,
+                expectedTargetId,
+                this.revision,
+                requestedDeadlineMs,
+                "cut_weeds",
+                selection.Slot,
+                0,
+                staminaBefore,
+                expectedStaminaCost,
+                weed.QualifiedItemId,
+                healthBefore.ToString(CultureInfo.InvariantCulture),
+                new HashSet<Vector2> { tile },
+                selection.PreviousSlot,
+                null,
+                (manager, spec) => spec.SwingsFolded < maximumSwingCount
+                    && Game1.player.currentLocation.objects.TryGetValue(tile, out StardewValley.Object? standing)
+                    && standing is not null
+                    && standing.MinutesUntilReady > 0,
+                (manager, spec) => this.SettleCutWeeds(spec));
+            if (!StartManagedToolSwing(targetX, targetY, 0))
+            {
+                evidence["target"] = expectedTargetId;
+                evidence["type"] = "weed";
+                evidence["tool"] = "scythe";
+                evidence["qualified_item_id"] = weed.QualifiedItemId;
+                evidence["health_before"] = healthBefore.ToString(CultureInfo.InvariantCulture);
+                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "tool_swing_did_not_start",
+                    ToolActionEvidence.Compose(ToolActionEvidence.CutWeeds, evidence));
+            }
+
+            worked = true;
+            this.slots.ToolSwing.Assign(swing);
             evidence["target"] = expectedTargetId;
             evidence["type"] = "weed";
             evidence["tool"] = "scythe";
             evidence["qualified_item_id"] = weed.QualifiedItemId;
             evidence["health_before"] = healthBefore.ToString(CultureInfo.InvariantCulture);
-            evidence["health_after"] = removed
-                ? "removed"
-                : location.objects.TryGetValue(tile, out StardewValley.Object? remainingWeed) && remainingWeed is not null
-                    ? remainingWeed.MinutesUntilReady.ToString(CultureInfo.InvariantCulture)
-                    : "missing";
-            evidence["swings"] = swingCount.ToString(CultureInfo.InvariantCulture);
-            evidence["removed"] = removed.ToString().ToLowerInvariant();
+            evidence["swings"] = "0";
+            evidence["removed"] = "false";
             evidence["stamina_before"] = staminaBefore.ToString("0.####", CultureInfo.InvariantCulture);
-            evidence["stamina_after"] = staminaAfter.ToString("0.####", CultureInfo.InvariantCulture);
-            evidence["stamina_delta"] = staminaDelta.ToString("0.####", CultureInfo.InvariantCulture);
             evidence["expected_stamina_cost"] = expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture);
-            (state, reasonCode) = PostconditionVerdict(handled && removed, "weeds_cut", "weed_cut_postcondition_unavailable");
-            worked = state == ExecutionState.Succeeded;
+            (state, reasonCode) = (ExecutionState.Accepted, "tool_swing_started");
         }
         finally
         {
@@ -1937,6 +1937,43 @@ internal sealed partial class ExecutionManager
             if (RestoreRefusedTool(worked, selection) is { } handAfterRefusal) evidence["tool_restored"] = handAfterRefusal;
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode, ToolActionEvidence.Compose(ToolActionEvidence.CutWeeds, evidence));
+    }
+
+    /// <summary>
+    /// What a landed weed cut did: whether the weed left the map, and how many engine swings this execution folded to do it. Read HERE,
+    /// after <c>UsingTool</c> cleared, because the swing that cut it is not the tick the request was asked in.
+    /// </summary>
+    private ManagedSwingSettlement SettleCutWeeds(LocalManagedSwingSpec swing)
+    {
+        GameLocation? location = Game1.getLocationFromName(swing.Location);
+        Vector2 tile = new(swing.TargetX, swing.TargetY);
+        bool removed = location is null || !location.objects.ContainsKey(tile);
+        string healthAfter = removed
+            ? "removed"
+            : location!.objects.TryGetValue(tile, out StardewValley.Object? remaining) && remaining is not null
+                ? remaining.MinutesUntilReady.ToString(CultureInfo.InvariantCulture)
+                : "missing";
+        Dictionary<string, string> evidence = new()
+        {
+            ["target"] = swing.Target,
+            ["type"] = "weed",
+            ["tool"] = "scythe",
+            ["qualified_item_id"] = swing.Before,
+            ["health_before"] = swing.Detail,
+            ["health_after"] = healthAfter,
+            ["swings"] = swing.SwingsFolded.ToString(CultureInfo.InvariantCulture),
+            ["removed"] = removed.ToString().ToLowerInvariant(),
+            ["stamina_before"] = swing.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture),
+            ["stamina_after"] = Game1.player.Stamina.ToString("0.####", CultureInfo.InvariantCulture),
+            ["stamina_delta"] = (Game1.player.Stamina - swing.StaminaBefore).ToString("0.####", CultureInfo.InvariantCulture),
+            ["expected_stamina_cost"] = swing.ExpectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture),
+        };
+        (ExecutionState state, string reason) = PostconditionVerdict(removed, "weeds_cut", "weed_cut_postcondition_unavailable");
+        return new ManagedSwingSettlement(
+            state,
+            reason,
+            ToolActionEvidence.Compose(ToolActionEvidence.CutWeeds, evidence),
+            removed ? new List<Vector2> { tile } : new List<Vector2>());
     }
 
     private static int ItemRankForWeapon(Tool item)

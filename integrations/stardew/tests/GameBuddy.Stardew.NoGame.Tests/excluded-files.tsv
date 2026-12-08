@@ -394,3 +394,4 @@ RefillSettlementTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessG
 ScytheSweepSettlementTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 RefillWateringCanSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 SweepScytheSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+CutWeedsSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
