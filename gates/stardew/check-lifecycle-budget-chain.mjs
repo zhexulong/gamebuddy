@@ -25,6 +25,8 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
+
 export const gateDeclaration = {
   id: "check-lifecycle-budget-chain",
   domain: "stardew",
@@ -80,11 +82,6 @@ export function declaredMs(source, name) {
   const match = new RegExp(`\\b${name}\\s*(?::[^=\\n]*)?=\\s*([\\d_]+)\\b`, "u").exec(code);
   if (match === null) return null;
   return Number(match[1].replaceAll("_", ""));
-}
-
-/** Block comments removed, then every line truncated at its first `//`. A declaration always precedes its own trailing comment. */
-function withoutComments(source) {
-  return source.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/\/\/[^\n]*/gu, "");
 }
 
 /**
