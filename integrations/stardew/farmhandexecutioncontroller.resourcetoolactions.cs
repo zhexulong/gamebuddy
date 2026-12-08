@@ -528,15 +528,15 @@ internal sealed partial class ExecutionManager
                 targetX,
                 targetY,
                 expectedTargetId,
-                (arrivalExecutionId, arrivalRequestId) => this.ExecuteDigArtifactSpot(arrivalExecutionId, arrivalRequestId, slot, targetX, targetY, expectedTargetId),
+                (arrivalExecutionId, arrivalRequestId) => this.ExecuteDigArtifactSpot(arrivalExecutionId, arrivalRequestId, slot, targetX, targetY, expectedTargetId, requestedDeadlineMs),
                 nowMs,
                 requestedDeadlineMs);
         }
 
-        return this.ExecuteDigArtifactSpot(executionId, requestId, slot, targetX, targetY, expectedTargetId);
+        return this.ExecuteDigArtifactSpot(executionId, requestId, slot, targetX, targetY, expectedTargetId, requestedDeadlineMs);
     }
 
-    private LocalExecutionReceipt ExecuteDigArtifactSpot(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId)
+    private LocalExecutionReceipt ExecuteDigArtifactSpot(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
     {
         if (!TrySelectDeclaredTool(Game1.player, "dig_artifact_spot", out DeclaredToolSelection selection, out string toolRefusalCode))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "dig_artifact_spot", toolRefusalCode, slot));
@@ -560,32 +560,79 @@ internal sealed partial class ExecutionManager
             // PRICED BEFORE THE NATIVE CALL: the dig grants farming experience, and the engine charged the level the
             // actor held when it swung. See `ExecuteBreakRock` for the measured case.
             float expectedStaminaCost = hoe.IsEfficient ? 0f : 2f - (Game1.player.FarmingLevel * 0.1f);
-            UseNativeToolOnTile(hoe, location, targetX, targetY, Game1.player, staminaBefore);
-            float staminaAfter = Game1.player.Stamina;
-            float staminaDelta = staminaAfter - staminaBefore;
-            bool sourcePresentAfter = location.objects.TryGetValue(tile, out _);
-            bool hoeDirtPresentAfter = location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? afterFeature)
-                && afterFeature is StardewValley.TerrainFeatures.HoeDirt afterDirt
-                && afterDirt.crop is null
-                && !(location.objects.TryGetValue(tile, out StardewValley.Object? placedAfter) && placedAfter is StardewValley.Objects.IndoorPot);
-            bool succeeded = !hoeDirtPresentBefore && !sourcePresentAfter && hoeDirtPresentAfter;
-            string? resultTargetId = succeeded ? BuildArtifactSpotResultTargetId(location, targetX, targetY) : null;
-            if (succeeded)
+            // THE SWING IS THE ENGINE'S: the dig is lit here and its terminal is published from the tile after `UsingTool`
+            // clears, so the receipt describes the use that landed rather than the tick it was asked in. The verdict itself is
+            // `ArtifactSpotSettlement.Verdict`, pure, because the landing spawns debris headless cannot load.
+            LocalManagedSwingSpec swing = new(
+                executionId,
+                requestId,
+                location.NameOrUniqueName,
+                targetX,
+                targetY,
+                expectedTargetId,
+                this.revision,
+                requestedDeadlineMs,
+                "dig_artifact_spot",
+                Game1.player.CurrentToolIndex,
+                0,
+                staminaBefore,
+                expectedStaminaCost,
+                hoeDirtPresentBefore ? "hoedirt" : "bare",
+                sourcePresentBefore ? "spot" : "none",
+                new HashSet<Vector2>(),
+                (manager, spec) => this.SettleDigArtifactSpot(spec));
+            if (!StartManagedToolSwing(targetX, targetY, 0))
             {
-                // The ground the dug tile became: the same reading `soilTiles` publishes, so a spot dug on a porch and
-                // one dug in the field do not arrive as the same row.
-                GroundSurface.Reading ground = GroundSurface.Of(location).At(targetX, targetY);
-                this.artifactSpotResultTarget = new BridgeArtifactSpotResultTarget(resultTargetId!, location.NameOrUniqueName, targetX, targetY, Crop: false, Ground: true, ground.Surface, ground.Owner);
-                this.artifactSpotResultExecutionId = executionId;
-                this.artifactSpotResultRequestId = requestId;
-                this.artifactSpotResultRevision = this.revision;
-                this.artifactSpotResultDay = Game1.Date.TotalDays;
+                reasonCode = "tool_swing_did_not_start";
+                evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};tool=hoe;expected_stamina_cost={expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)};qualified_item_id={artifactSpot.QualifiedItemId}";
+                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, reasonCode, $"{evidence};{SelectionSuffix(selection)}");
             }
-            evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};result_target={resultTargetId ?? "none"};tile={targetX},{targetY};tool=hoe;stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};stamina_delta={staminaDelta.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)};qualified_item_id={artifactSpot.QualifiedItemId};source_present_before={sourcePresentBefore.ToString().ToLowerInvariant()};source_present_after={sourcePresentAfter.ToString().ToLowerInvariant()};hoedirt_present_before={hoeDirtPresentBefore.ToString().ToLowerInvariant()};hoedirt_present_after={hoeDirtPresentAfter.ToString().ToLowerInvariant()};source_removed={(!sourcePresentAfter).ToString().ToLowerInvariant()}";
-            (state, reasonCode) = PostconditionVerdict(succeeded, "artifact_spot_dug", "artifact_spot_postcondition_unavailable");
+
+            this.slots.ToolSwing.Assign(swing);
+            evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};tool=hoe;stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)};qualified_item_id={artifactSpot.QualifiedItemId};source_present_before={sourcePresentBefore.ToString().ToLowerInvariant()};hoedirt_present_before={hoeDirtPresentBefore.ToString().ToLowerInvariant()}";
+            state = ExecutionState.Accepted;
+            reasonCode = "tool_swing_started";
             return null;
         });
         return refusal ?? this.RememberTerminal(requestId, executionId, state, reasonCode, $"{evidence};{SelectionSuffix(selection)}");
+    }
+
+    /// <summary>
+    /// What a landed dig did: the spot the engine removed and the ground it left. Read HERE, after <c>UsingTool</c> cleared, because the
+    /// frame after the landing describes the dig rather than the tick it was asked in.
+    /// </summary>
+    private ManagedSwingSettlement SettleDigArtifactSpot(LocalManagedSwingSpec swing)
+    {
+        GameLocation? location = Game1.getLocationFromName(swing.Location);
+        Vector2 tile = new(swing.TargetX, swing.TargetY);
+        bool sourcePresentAfter = location is null || location.objects.ContainsKey(tile);
+        bool hoeDirtPresentAfter = location is not null
+            && location.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? afterFeature)
+            && afterFeature is StardewValley.TerrainFeatures.HoeDirt afterDirt
+            && afterDirt.crop is null
+            && !(location.objects.TryGetValue(tile, out StardewValley.Object? placedAfter) && placedAfter is StardewValley.Objects.IndoorPot);
+        bool hoeDirtPresentBefore = string.Equals(swing.Before, "hoedirt", StringComparison.Ordinal);
+        bool sourcePresentBefore = string.Equals(swing.Detail, "spot", StringComparison.Ordinal);
+        (ExecutionState state, string reason) = ArtifactSpotSettlement.Verdict(hoeDirtPresentBefore, sourcePresentAfter, hoeDirtPresentAfter);
+        string? resultTargetId = state == ExecutionState.Succeeded && location is not null
+            ? BuildArtifactSpotResultTargetId(location, swing.TargetX, swing.TargetY)
+            : null;
+        if (state == ExecutionState.Succeeded && location is not null)
+        {
+            // The ground the dug tile became: the same reading `soilTiles` publishes, so a spot dug on a porch and one dug in the
+            // field do not arrive as the same row.
+            GroundSurface.Reading ground = GroundSurface.Of(location).At(swing.TargetX, swing.TargetY);
+            this.artifactSpotResultTarget = new BridgeArtifactSpotResultTarget(resultTargetId!, location.NameOrUniqueName, swing.TargetX, swing.TargetY, Crop: false, Ground: true, ground.Surface, ground.Owner);
+            this.artifactSpotResultExecutionId = swing.ExecutionId;
+            this.artifactSpotResultRequestId = swing.RequestId;
+            this.artifactSpotResultRevision = this.revision;
+            this.artifactSpotResultDay = Game1.Date.TotalDays;
+        }
+
+        float staminaAfter = Game1.player.Stamina;
+        float staminaDelta = staminaAfter - swing.StaminaBefore;
+        string evidence = $"location={swing.Location};target={swing.Target};result_target={resultTargetId ?? "none"};tile={swing.TargetX},{swing.TargetY};tool=hoe;stamina_before={swing.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};stamina_delta={staminaDelta.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={swing.ExpectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)};source_present_before={sourcePresentBefore.ToString().ToLowerInvariant()};source_present_after={sourcePresentAfter.ToString().ToLowerInvariant()};hoedirt_present_before={hoeDirtPresentBefore.ToString().ToLowerInvariant()};hoedirt_present_after={hoeDirtPresentAfter.ToString().ToLowerInvariant()};source_removed={(!sourcePresentAfter).ToString().ToLowerInvariant()}";
+        return new ManagedSwingSettlement(state, reason, evidence, new List<Vector2>());
     }
 
     public LocalExecutionReceipt RequestLocalClearHoeDirt(string requestId, int slot, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs) =>
