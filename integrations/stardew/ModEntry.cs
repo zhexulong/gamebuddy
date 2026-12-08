@@ -2018,7 +2018,12 @@ public sealed partial class ModEntry : Mod
     {
         if (state.BodyProgramController is null || state.Executions is null) return;
         if (state.BodyProgramController.HasNonTerminalProgram) return;
-        if (state.Executions.DescribeActiveExecution() is null) return;
+        if (state.Executions.DescribeActiveExecution() is not { } active) return;
+        // A BARE REQUEST IS NOT A PROGRAM'S LEFTOVER. The release exists for an execution a program that is already over left
+        // behind; a request no node ever bound (the Host's own `execution_request`, which every shared-world gate runner and
+        // every bare tool call uses) has no program to be left by, and cancelling it stops the walk it asked for. Measured
+        // 2026-12-08: `approach=cancelled` one step into an `accompany_player` walk, reason `program_terminal_while_native_in_flight`.
+        if (!state.BodyProgramController.BindsExecution(active.ExecutionId)) return;
         state.Executions.CancelActiveExecution("program_terminal_while_native_in_flight");
     }
 

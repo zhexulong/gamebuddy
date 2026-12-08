@@ -433,28 +433,12 @@ internal sealed partial class ExecutionManager
                 + staleReading,
                 this.TryCreateLocalObservation(body));
 
-        GameLocation location = body.currentLocation;
-        (int X, int Y)? destination = null;
-        float nearest = float.MaxValue;
-        foreach (Vector2 offset in BesideOffsets)
-        {
-            Vector2 candidate = new Vector2(playerX, playerY) + offset;
-            if (!location.isTileOnMap(candidate) || !location.isTilePlaceable(candidate)) continue;
-            float distance = Vector2.Distance(body.Tile, candidate);
-            if (distance >= nearest) continue;
-            nearest = distance;
-            destination = ((int)candidate.X, (int)candidate.Y);
-        }
-
-        if (destination is null)
-            return this.RememberTerminal(
-                request.RequestId,
-                executionId,
-                ExecutionState.Rejected,
-                "accompany_player_no_standing_room",
-                $"player_tile={playerX},{playerY};location={location.NameOrUniqueName};free_neighbours=0" + staleReading);
-
-        (int targetX, int targetY) = destination.Value;
+        // THE PLAYER'S OWN TILE IS THE DESTINATION, and the stand tile is the approach leg's business. Asking for the player's
+        // tile (rather than picking a neighbour here) is what makes the action's declared CARDINAL stance do the work: the leg
+        // offers only the four orthogonal neighbours of the target, refuses a diagonal arrival by stance, and the postcondition
+        // below then measures `IsBeside` on the live pair. Picking the neighbour in this handler was a second spelling of the
+        // same geometry - and it chose diagonals, because `isTilePlaceable` has no ring.
+        (int targetX, int targetY) = (playerX, playerY);
         return this.RequestLocalTileTarget(
             "accompany_player",
             request.RequestId,
@@ -465,25 +449,11 @@ internal sealed partial class ExecutionManager
             AdmissionActionabilityProfile.General,
             authorize: this.AuthorizeActorOnReadyWorld,
             gate: null,
-            // IN REACH MEANS STANDING ON IT. This action's target tile is where the body must END UP, not a tile it works
-            // from: the shared approach leg folds "already within the row's own reach" into "no walk needed", and with a
-            // reach of one that fold accepted her own tile - one step from the destination and DIAGONAL to the player -
-            // as a completed approach (measured 2026-12-08: `folded=accepted ... stand_at=45,9` then
-            // `accompany_player_not_adjacent`). Requiring the exact tile makes the walk happen whenever she is not on it.
-            inReach: (candidate, x, y) => (int)candidate.Tile.X == x && (int)candidate.Tile.Y == y,
+            inReach: (candidate, _, _) => IsBeside(candidate, player),
             execute: (admittedExecutionId, admittedRequestId) =>
                 this.ExecuteAccompanyPlayer(admittedExecutionId, admittedRequestId, playerX, playerY, playerId, staleReading, targetX, targetY));
     }
 
-    /// <summary>
-    /// The prologue every posture request shares: open the dispatch envelope, measure how stale the caller's reading was,
-    /// and bump this controller's revision. It is the same three facts for `sit_seat`, `stand_up`, `hold_up_item` and
-    /// `accompany_player`, so it is written once - a copy per handler is what `check-code-duplication` names as a clone group.
-    /// </summary>
-    /// <param name="executionId">The dispatch this request opened, for the receipt's own evidence.</param>
-    /// <param name="staleReading">
-    /// The `;stale_reading_accepted_by=N` suffix every evidence string appends, or empty when the reading was current.
-    /// </param>
     /// <summary>
     /// The prologue and the actor guard, which every posture request needs before it reads its own arguments: the envelope
     /// and its staleness reading, or the receipt that already answers (a repeated request) or refuses (no body actor).

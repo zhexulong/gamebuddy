@@ -1170,7 +1170,12 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         E("sit_seat", "expression", FarmhandActionHandlerGroup.Expression, SelfWalked(SeatA()), FarmhandActionLifecycle.Experimental, "worldObjectTargets"),
         E("stand_up", "expression", FarmhandActionHandlerGroup.Expression, new FarmhandActionDescriptor(Array.Empty<FarmhandActionArgument>(), new Dictionary<string, string>(), EmbodiedActorResource, "write", "stood_up", "Farmer.StopSitting"), FarmhandActionLifecycle.Experimental),
         E("hold_up_item", "expression", FarmhandActionHandlerGroup.Expression, PostureA("item_held_up", "Farmer.showCarrying"), FarmhandActionLifecycle.Experimental),
-        E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfWalked(BesidePlayerA()), FarmhandActionLifecycle.Experimental),
+        // CARDINAL, because "beside" is the four orthogonal neighbours and nothing else. The shared approach leg offers the
+// eight-neighbour ring by default, which is right for a tool aimed at a tile and wrong here: measured 2026-12-08, she
+// walked to a DIAGONAL tile one step from the player's and the postcondition correctly refused it
+// (`accompany_player_not_adjacent`, `distance_now=1.41`). The stance is read by BOTH halves of the leg - the reach test
+// and the stand-tile search - so the walk now ends on a tile the postcondition accepts.
+E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfWalked(BesidePlayerA(), ApproachStance.Cardinal), FarmhandActionLifecycle.Experimental),
         E("chest_store", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(ContainerItemTarget(ChestStoreItemMeaning)), FarmhandActionLifecycle.LiveVerified, "chests"),
         E("chest_retrieve", "inventory_items", FarmhandActionHandlerGroup.MachinesAndAnimals, SelfWalked(ContainerItemTarget(ChestRetrieveItemMeaning)), FarmhandActionLifecycle.LiveVerified, "chests"),
         E("plant_sapling", "farming_crops", FarmhandActionHandlerGroup.Farming, Leaves(SelfWalked(PlantedTarget()), FarmhandChoreDeclaration.RowPairsAStackWithATile), FarmhandActionLifecycle.LiveVerified, "treeSaplingTargets"),
