@@ -85,9 +85,21 @@ public sealed class DurabilityAlarmScopeGateTests
             .Where(row => row.HandlerGroup == FarmhandActionHandlerGroup.Expression)
             .Select(row => row.ActionId)
             .ToHashSet(StringComparer.Ordinal);
-        declaredExpression.Should().BeSubsetOf(
-            exempt,
-            because: $"every action in the catalogue's Expression group changes nothing about the world and must be exempt · {line}");
+        // AN EXPRESSION ACTION IS DECIDED, NOT NECESSARILY EXEMPT. The group is a handler taxonomy; this catalogue now has a
+        // member that changes the world through it - `offer_gift_to_player` sends a proposal the RECIPIENT answers and the item
+        // moves only then - so "Expression implies changes nothing" was a statement about the group's original members, not about
+        // the group. What this gate is named for still holds: a world-changing Expression action must be under the alarm.
+        List<string> expressionThatChangesTheWorld = declaredExpression.Intersect(mutating, StringComparer.Ordinal).ToList();
+        this.output.WriteLine($"  expression actions that change the world: {string.Join(", ", expressionThatChangesTheWorld.OrderBy(id => id, StringComparer.Ordinal))}");
+        // COVERED MEANS JOURNALLED OR REFUSED: the alarm's job is that a world-changing action never writes without a durable record,
+        // and a funnel that refuses it when persistence is broken is the other half of the same job.
+        List<string> uncoveredExpression = expressionThatChangesTheWorld
+            .Where(id => !journalled.Contains(id) && !refused.Contains(id))
+            .ToList();
+        uncoveredExpression.Should().BeEmpty(
+            because: $"an Expression action that changes the world must still be journalled by the durability alarm · uncovered {string.Join(", ", uncoveredExpression)} · {line}");
+        declaredExpression.Except(exempt, StringComparer.Ordinal).Except(mutating, StringComparer.Ordinal).Should().BeEmpty(
+            because: $"every action in the catalogue's Expression group is either exempt with its native reason or declared as changing the world · {line}");
         exempt.Should().BeSubsetOf(population.Select(row => row.ActionId), "an exemption names a catalogued action, never an id nobody serves");
         FarmhandActionCatalog.ActionsThatChangeNothing.Should().OnlyContain(entry => entry.Value.Length > 60, "each exemption states the native reason it cannot change the world");
 
