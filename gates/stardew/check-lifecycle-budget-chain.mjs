@@ -127,12 +127,12 @@ const main = () => {
   };
   const { checked, findings } = deriveChainVerdict({ read });
   if (checked === 0) {
-    process.stdout.write("lifecycle budget chain: no relation could be read, so nothing was judged\n");
+    process.stdout.write("lifecycle budget chain: examined 0 relation(s) - no relation could be read, so nothing was judged\n");
     for (const finding of findings) process.stdout.write(`  [${finding.code}] ${finding.detail}\n`);
     process.exitCode = 1;
     return;
   }
-  process.stdout.write(`lifecycle budget chain: ${String(checked)} relation(s) checked\n`);
+  process.stdout.write(`lifecycle budget chain: examined ${String(checked)} relation(s)\n`);
   for (const finding of findings) process.stdout.write(`  [${finding.code}] ${finding.detail}\n`);
   process.stdout.write(`${String(findings.length)} finding(s)\n`);
   if (findings.length > 0) process.exitCode = 1;
