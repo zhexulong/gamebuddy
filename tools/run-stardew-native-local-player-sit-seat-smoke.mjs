@@ -4,13 +4,16 @@ import { dirname, resolve } from "node:path";
 import {
   NativeSmokeHarnessError,
   assertRequiredCapabilities,
-  delay,
   executeFresh,
   observeFresh,
   summarizeReceipt,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
+import {
+  assertIsolatedNativeLocalFixture,
+  waitForActionableSnapshot,
+} from "./lib/native-local-posture-runner-primitives.mjs";
 
 const ACTION = "sit_seat";
 const STAND_ACTION = "stand_up";
@@ -42,20 +45,11 @@ const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", ACTION
  * </p>
  */
 export async function runSitSeatSmoke(client, receipts, config, { resultFile = null } = {}) {
-  if (config.NativeLocalPlayerFixture?.Enable !== true) throw new Error("native_local_fixture_not_enabled");
-  if (
-    config.Portfolio?.Enable === true ||
-    config.HostAutomation?.Enable === true ||
-    config.HostFarmhandProvisioning?.Enable === true ||
-    config.FarmhandProvisioner?.Enable === true
-  )
-    throw new Error("native_local_fixture_topology_not_isolated");
   // The ordinary world is the one that has furniture in it: she starts in her own farmhouse, whose starter bed and rug are
   // the game's own pieces. Any other scenario warps her outside, where there is nothing to sit on.
-  const scenario = config.NativeLocalPlayerFixture?.FixtureScenario ?? "";
-  if (scenario !== "") throw new Error(`native_local_fixture_invalid_scenario:${scenario}`);
+  const scenario = assertIsolatedNativeLocalFixture(config, "");
 
-  const before = await waitForActionable(client, 30_000);
+  const before = await waitForActionableSnapshot(client, 30_000);
   assertRequiredCapabilities(before, REQUIRED_CAPABILITIES);
   const candidates = furnitureRows(before);
   if (candidates.length === 0)
@@ -70,7 +64,7 @@ export async function runSitSeatSmoke(client, receipts, config, { resultFile = n
       target: { targetId: candidate.targetId, x: candidate.x, y: candidate.y, qualifiedItemId: candidate.qualifiedItemId },
     };
     try {
-      const snapshot = await waitForActionable(client, 20_000);
+      const snapshot = await waitForActionableSnapshot(client, 20_000);
       const requestId = `native_sit_seat_${candidate.targetId}_${Date.now()}`;
       const accepted = await executeFresh(client, {
         requestId,
@@ -146,7 +140,7 @@ export async function runSitSeatSmoke(client, receipts, config, { resultFile = n
 
 /** One `stand_up` against the body the seat above gave back. */
 async function stand(client, receipts) {
-  const snapshot = await waitForActionable(client, 20_000);
+  const snapshot = await waitForActionableSnapshot(client, 20_000);
   const requestId = `native_stand_up_${Date.now()}`;
   const accepted = await executeFresh(client, {
     requestId,
@@ -190,23 +184,6 @@ async function stand(client, receipts) {
  * A world that is still loading answers `actionable: false`, and dispatching into that state is how a run measures the
  * fixture's own startup instead of the action.
  */
-async function waitForActionable(client, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  let latest = await observeFresh(client);
-  while (Date.now() < deadline) {
-    if (latest?.actionable === true && latest.activeExecution == null && Number.isSafeInteger(latest.tile?.x))
-      return latest;
-    await delay(100);
-    try {
-      latest = await observeFresh(client);
-    } catch (error) {
-      if (!(error instanceof NativeSmokeHarnessError && error.code === "stale_native_snapshot")) throw error;
-    }
-  }
-  throw new NativeSmokeHarnessError(
-    `native_sit_seat_actor_never_actionable:location=${latest?.location ?? "unknown"};actionable=${String(latest?.actionable)}`,
-  );
-}
 
 /** The published furniture rows, nearest first, so a run's candidate order is the actor's, not hash order. */
 function furnitureRows(snapshot) {

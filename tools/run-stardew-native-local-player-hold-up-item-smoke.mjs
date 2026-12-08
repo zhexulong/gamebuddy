@@ -10,6 +10,10 @@ import {
   summarizeReceipt,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
+import {
+  assertIsolatedNativeLocalFixture,
+  waitForActionableSnapshot,
+} from "./lib/native-local-posture-runner-primitives.mjs";
 
 const ACTION = "hold_up_item";
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", ACTION];
@@ -31,18 +35,9 @@ const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", ACTION
  * </p>
  */
 export async function runHoldUpItemSmoke(client, receipts, config, { resultFile = null } = {}) {
-  if (config.NativeLocalPlayerFixture?.Enable !== true) throw new Error("native_local_fixture_not_enabled");
-  if (
-    config.Portfolio?.Enable === true ||
-    config.HostAutomation?.Enable === true ||
-    config.HostFarmhandProvisioning?.Enable === true ||
-    config.FarmhandProvisioner?.Enable === true
-  )
-    throw new Error("native_local_fixture_topology_not_isolated");
-  const scenario = config.NativeLocalPlayerFixture?.FixtureScenario ?? "";
-  if (scenario !== "") throw new Error(`native_local_fixture_invalid_scenario:${scenario}`);
+  const scenario = assertIsolatedNativeLocalFixture(config, "");
 
-  const before = await waitForActionable(client, 30_000);
+  const before = await waitForActionableSnapshot(client, 30_000);
   assertRequiredCapabilities(before, REQUIRED_CAPABILITIES);
 
   // The hand the gesture lifts, waited for because the fixture's Given lands a frame or two after the world is actionable.
@@ -128,23 +123,6 @@ async function waitForHand(client, timeoutMs) {
     }
   }
   return null;
-}
-
-async function waitForActionable(client, timeoutMs) {
-  const deadline = Date.now() + timeoutMs;
-  let latest = await observeFresh(client);
-  while (Date.now() < deadline) {
-    if (latest?.actionable === true && latest.activeExecution == null) return latest;
-    await delay(100);
-    try {
-      latest = await observeFresh(client);
-    } catch (error) {
-      if (!(error instanceof NativeSmokeHarnessError && error.code === "stale_native_snapshot")) throw error;
-    }
-  }
-  throw new NativeSmokeHarnessError(
-    `native_hold_up_item_actor_never_actionable:actionable=${String(latest?.actionable)}`,
-  );
 }
 
 function held0(snapshot) {
