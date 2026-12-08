@@ -33,7 +33,20 @@ export type RelationshipToneSource = Readonly<{
   identityProfilePath: string;
 }>;
 
-export async function readSessionRelationshipTone(source: RelationshipToneSource): Promise<string | null> {
+/**
+ * The projection shape this read needs, named so a test can stand in for it at the boundary without a database -
+ * the same injection the management service already accepts.
+ */
+export type RelationshipToneProjection = Readonly<{
+  listMemories(input: Readonly<{ continuityId: string; profileId: string; profileRevision: number }>): Promise<
+    readonly Readonly<{ content: string; category: "semantic" | "interaction"; status: "active" | "permanent" | "archived" }>[]
+  >;
+}>;
+
+export async function readSessionRelationshipTone(
+  source: RelationshipToneSource,
+  injectedProjection?: RelationshipToneProjection,
+): Promise<string | null> {
   let profile;
   try {
     profile = await readIdentityProfile(source.identityProfilePath);
@@ -42,12 +55,14 @@ export async function readSessionRelationshipTone(source: RelationshipToneSource
     return null;
   }
 
-  const projection = createGameBuddyPlayerMemoryReadProjection({
-    continuityId: source.continuityId,
-    runtimeCwd: source.runtimeRoot,
-    profileId: profile.profileId,
-    profileRevision: profile.revision,
-  });
+  const projection =
+    injectedProjection ??
+    createGameBuddyPlayerMemoryReadProjection({
+      continuityId: source.continuityId,
+      runtimeCwd: source.runtimeRoot,
+      profileId: profile.profileId,
+      profileRevision: profile.revision,
+    });
 
   let rows;
   try {

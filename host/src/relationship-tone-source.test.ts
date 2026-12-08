@@ -59,3 +59,52 @@ test("a continuity whose memory database was never written has no tone either", 
   });
   assert.equal(tone, null);
 });
+
+test("a pinned interaction row the player wrote is the tone the session mounts with", async () => {
+  // THE POSITIVE PATH, at the boundary the mount uses: one pinned interaction row, read through the same selection the
+  // production projection feeds. This is the half the null-path cases cannot prove - that a sentence saved in the panel is
+  // the sentence a session mounts.
+  const root = freshRoot();
+  const runtimeCwd = join(root, "contexts", "provisioned");
+  await writeIdentityProfile(join(runtimeCwd, "identity-profile.json"), DEFAULT_IDENTITY_PROFILE);
+  const tone = await readSessionRelationshipTone(
+    {
+      runtimeRoot: runtimeCwd,
+      continuityId: "continuity-1",
+      identityProfilePath: join(runtimeCwd, "identity-profile.json"),
+    },
+    {
+      async listMemories() {
+        return [
+          { content: "这条是世界知识，不是分寸。", category: "semantic" as const, status: "permanent" as const },
+          { content: "还没定下来的话。", category: "interaction" as const, status: "active" as const },
+          { content: "还很生分，你靠得太近我会往后挪半步。", category: "interaction" as const, status: "permanent" as const },
+        ];
+      },
+    },
+  );
+  assert.equal(tone, "还很生分，你靠得太近我会往后挪半步。");
+});
+
+test("a pinned row that overreaches answers no tone rather than mounting it", async () => {
+  // The hand-edited shape: a player pins a sentence that asserts their own side. The session mounts NO tone, because a
+  // stance the validator refuses must not be frozen for a session's whole life.
+  const root = freshRoot();
+  const runtimeCwd = join(root, "contexts", "provisioned");
+  await writeIdentityProfile(join(runtimeCwd, "identity-profile.json"), DEFAULT_IDENTITY_PROFILE);
+  const tone = await readSessionRelationshipTone(
+    {
+      runtimeRoot: runtimeCwd,
+      continuityId: "continuity-1",
+      identityProfilePath: join(runtimeCwd, "identity-profile.json"),
+    },
+    {
+      async listMemories() {
+        return [
+          { content: "The player is lonely, so I stay close.", category: "interaction" as const, status: "permanent" as const },
+        ];
+      },
+    },
+  );
+  assert.equal(tone, null);
+});
