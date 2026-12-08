@@ -2804,6 +2804,25 @@ function isCompanionStatusReason(state: unknown, reason: unknown): boolean {
   return reason === "";
 }
 
+/**
+ * The four-field shape of one behaviour-hooks table: an array of rules, each with a point, an action id, an edge and a
+ * positive integer debounce. The VOCABULARY is not judged here - `behaviour-hooks.ts` owns that, because it is a judgement
+ * about the Mod's published surface and a protocol validator has no business reading one.
+ */
+function isBehaviourHooksPayload(payload: Readonly<Record<string, unknown>>): boolean {
+  if (!hasExactKeys(payload, ["hooks"]) || !Array.isArray(payload.hooks)) return false;
+  for (const hook of payload.hooks as readonly unknown[]) {
+    if (typeof hook !== "object" || hook === null) return false;
+    const rule = hook as Record<string, unknown>;
+    if (!hasExactKeys(rule, ["point", "actionId", "edge", "debounceMs"])) return false;
+    if (typeof rule["point"] !== "string" || !isOpaqueId(rule["point"])) return false;
+    if (typeof rule["actionId"] !== "string" || !isOpaqueId(rule["actionId"])) return false;
+    if (rule["edge"] !== "enter" && rule["edge"] !== "leave") return false;
+    if (!Number.isSafeInteger(rule["debounceMs"]) || (rule["debounceMs"] as number) <= 0) return false;
+  }
+  return true;
+}
+
 export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowMs = Date.now()): string | null {
   const envelopeError = validateEnvelope(value, expectedScope, nowMs);
   if (envelopeError !== null) return envelopeError;
@@ -2913,26 +2932,10 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
         isBcp47Locale(payload.locale)
         ? null
         : "invalid_system_notice_request";
-    case "farmhand_behaviour_hooks_request": {
-      // ONE KEY: the table. Each rule is the four fields the Host's own validator produced (`behaviour-hooks.ts`), so this
-      // arm checks the SHAPE the wire carries, not the vocabulary - a point or an action id is a word, and the judgement
-      // about which words are legal lives in one place rather than being restated here as a regex over two lists.
-      if (!hasExactKeys(payload, ["hooks"]) || !Array.isArray(payload.hooks)) return "invalid_farmhand_behaviour_hooks_request";
-      for (const hook of payload.hooks as readonly unknown[]) {
-        if (typeof hook !== "object" || hook === null) return "invalid_farmhand_behaviour_hooks_request";
-        const rule = hook as Record<string, unknown>;
-        if (!hasExactKeys(rule, ["point", "actionId", "edge", "debounceMs"]))
-          return "invalid_farmhand_behaviour_hooks_request";
-        if (typeof rule["point"] !== "string" || !isOpaqueId(rule["point"]))
-          return "invalid_farmhand_behaviour_hooks_request";
-        if (typeof rule["actionId"] !== "string" || !isOpaqueId(rule["actionId"]))
-          return "invalid_farmhand_behaviour_hooks_request";
-        if (rule["edge"] !== "enter" && rule["edge"] !== "leave") return "invalid_farmhand_behaviour_hooks_request";
-        if (!Number.isSafeInteger(rule["debounceMs"]) || (rule["debounceMs"] as number) <= 0)
-          return "invalid_farmhand_behaviour_hooks_request";
-      }
-      return null;
-    }
+    case "farmhand_behaviour_hooks_request":
+      // THE SHAPE ONLY, in a named predicate: this arm is one call so the validator's own complexity stays where the
+      // baseline froze it, and the judgement about which words are legal still lives in one place (`behaviour-hooks.ts`).
+      return isBehaviourHooksPayload(payload) ? null : "invalid_farmhand_behaviour_hooks_request";
     case "farmhand_action_policy_request":
       // Two keys, and the same two the config document carries. Each list is identifier-shaped and may be empty (the
       // catalogue's default consent set). No length is imposed beyond the frame's own byte bound: the population is the
