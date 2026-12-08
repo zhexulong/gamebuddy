@@ -146,7 +146,11 @@ function gameActionToolFactory(
           policy,
           dispatchAdmissionFactory,
           definition.action,
-          definition.toArgs(params as Static<TSchema>),
+          // ONLY WHAT THE CALLER SET. A mount may name an authorisation switch as a literal and leave its value `undefined`
+          // when the caller set nothing; the envelope drops those keys, but the request object this Host builds does not, and
+          // "the tool declares these arguments, the bridge received those" cannot be answered against a shape that keeps a
+          // placeholder. See `game-tools-argument-contract`: the extra keys were counted as arguments the tool invented.
+          withoutUnsetArguments(definition.toArgs(params as Static<TSchema>)),
           callerRequestIds(params),
           trace,
         );
@@ -1837,6 +1841,10 @@ function candidateArgumentSchema(argument: ActionDescriptorArgument | undefined)
  * statements of one fact, so this reads the declaration's own range: a mount for an action whose range the wire pins
  * (a tool's `charge`) cannot describe a value the validator refuses, and cannot drift when the range moves.
  */
+function withoutUnsetArguments(args: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));
+}
+
 function declaredIntegerArgument(action: ExecutionRequest["action"], name: string): TSchema {
   const bound = executionRequestIntegerBounds(action).find((candidate) => candidate.argument === name);
   if (bound === undefined) throw new Error(`execution_request_integer_bound_missing:${action}:${name}`);
@@ -2164,7 +2172,7 @@ export function createStardewActionTools(
               "stops the walk with clear_step_blocked, whose chain names the tiles and the action that clears them.",
           }),
         ),
-        maxPathClears: declaredIntegerArgument("move_to_tile", "maxPathClears"),
+        maxPathClears: Type.Optional(declaredIntegerArgument("move_to_tile", "maxPathClears")),
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
       }),
@@ -2230,7 +2238,7 @@ export function createStardewActionTools(
       parameters: Type.Object({
         x: TILE_COORDINATE_SCHEMA,
         y: TILE_COORDINATE_SCHEMA,
-        expectedQualifiedItemId: Type.Optional(ITEM_ID_SCHEMA),
+        expectedQualifiedItemId: ITEM_ID_SCHEMA,
         expectedTargetId: OPAQUE_ID_SCHEMA,
         requestId: CALLER_REQUEST_SCHEMA,
         idempotencyKey: CALLER_REQUEST_SCHEMA,
