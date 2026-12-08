@@ -260,6 +260,16 @@ public sealed partial class ModEntry : Mod
             this.Monitor);
         if (critterArrivalFailure is not null)
             this.Monitor.Log($"GameBuddy critter-arrival observation not installed: {critterArrivalFailure}", LogLevel.Warn);
+        // THE ONE PLACE THAT DECIDES WHICH TILE AN ANIMATED TOOL USE WORKS. A swing takes no tile argument: the engine asks
+        // `GetToolLocation`, whose answer is the cursor's tile when the mouse was visible and the facing tile otherwise. Steering
+        // that with `lastClick` only works on one of the two paths (measured `bdc21ca6`: 5 of 22 `till_soil` receipts spent
+        // stamina and tilled nothing at the requested tile), so the managed swing answers the call itself while it is armed and
+        // gives the engine's own answer back the moment the swing ends.
+        string? managedSwingFailure = ManagedToolSwingProbe.TryInstall(
+            new Harmony(this.ModManifest.UniqueID + ".managed-swing"),
+            line => this.Monitor.Log(line, LogLevel.Info));
+        if (managedSwingFailure is not null)
+            this.Monitor.Log($"GameBuddy managed tool swing not installed: {managedSwingFailure}", LogLevel.Warn);
         this.npcDialoguePager = new NpcDialoguePager(this.Monitor);
         this.modalTransitionObserver = new ModalTransitionObserver(this.Monitor);
         helper.Events.GameLoop.GameLaunched += this.OnGameLaunched;

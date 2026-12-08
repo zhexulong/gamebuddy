@@ -15,6 +15,10 @@ internal sealed partial class ExecutionManager
     public void Update()
     {
         this.tick++;
+        // THE AIM BELONGS TO ONE SWING. A tick where the engine is not animating owns no target, so the override is given back
+        // here rather than at each of the settlement, cancellation and cutscene exits - a list that grows and that the next
+        // handler forgets. `StartManagedToolSwing` re-arms before it lights, so this can never clear a swing that is about to run.
+        if (Game1.player is null || !Game1.player.UsingTool) ReleaseManagedToolSwing();
         this.disposition = WorldModel.ComputeDisposition(Game1.player);
         this.UpdateActiveDayAdvance();
         this.UpdateBusRide();

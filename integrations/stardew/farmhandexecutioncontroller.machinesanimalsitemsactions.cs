@@ -479,14 +479,16 @@ internal sealed partial class ExecutionManager
         LocalAnimalProductCollectionSpec specification = new(executionId, requestId, location.NameOrUniqueName, slot, animalTileX, animalTileY, expectedTargetId,
             animal.myID.Value, animal.type.Value, produce.QualifiedItemId, toolKind, produceStack, inventoryBefore, previousSlot, staminaBefore, this.revision, requestedDeadlineMs);
         Game1.player.CurrentToolIndex = slot;
-        // Follow the target-version input path, rather than calling Tool.beginUsing
-        // directly: the Farmer-owned event schedules performBeginUsingTool, which
-        // starts the tool animation and later invokes Farmer.useTool/Tool.DoFunction.
-        // MilkPail/Shears select from GetToolLocation, so orient the Farmhand at the
-        // already-revalidated exact animal before beginning that native lifecycle.
-        Game1.player.FacingDirection = GetCardinalFacingDirectionToTile(Game1.player, animalTileX, animalTileY);
-        Game1.player.lastClick = new Vector2(animalTileX * 64f + 32f, animalTileY * 64f + 32f);
-        Game1.player.BeginUsingTool();
+        // THE SWING AND ITS AIM COME FROM ONE ENTRY, the same one `till_soil` uses: `MilkPail`/`Shears`/`Tool.beginUsing` select
+        // from `GetToolLocation`, so the aim has to be the managed tile rather than a `lastClick` write that only steers the click
+        // path (`Character.cs:1243-1250` forces `ignoreClick` when the cursor was not visible, which is every headless process).
+        if (!StartManagedToolSwing(animalTileX, animalTileY, charge: 0))
+        {
+            Game1.player.CurrentToolIndex = previousSlot;
+            Game1.player.FacingDirection = previousFacingDirection;
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "tool_swing_did_not_start",
+                $"tool={toolKind};target={animalTileX},{animalTileY}");
+        }
         FarmAnimal? boundAnimal = tool switch
         {
             Shears shears => shears.animal,

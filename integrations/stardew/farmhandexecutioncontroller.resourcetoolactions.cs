@@ -796,18 +796,11 @@ internal sealed partial class ExecutionManager
                 hoe.IsEfficient ? 0f : 2f - (Game1.player.FarmingLevel * 0.1f),
                 before,
                 AreaToolFootprint.Observe(targetX, targetY, scanTile => location.GetHoeDirtAtTile(scanTile) is not null));
-            FaceTileForToolSwing(Game1.player, targetX, targetY);
-            // THE CLICK POINT IS THE OTHER HALF OF THE ADDRESS. `Tool.DoFunction` asks `GetToolLocation()`, whose answer prefers
-            // `lastClick` whenever the mouse was visible that frame - true in the live game, false in the harness. Without this line
-            // the swing is played at whatever the previous use left behind: measured `bdc21ca6`, `target=46,16` came back
-            // `before=none;after=none;tiles_changed=0` with `stamina_delta=-2`, stamina spent on a tile the receipt never names.
-            // `milk_animal`/`shear_animal` set the same field for the same reason (`machinesanimalsitemsactions.cs:488`).
-            Game1.player.lastClick = new Vector2(targetX * 64f + 32f, targetY * 64f + 32f);
-            Game1.player.toolPower.Value = charge;
-            Game1.player.BeginUsingTool();
-            // The RELEASE is what starts the engine's swing (the animation runs from `EndUsingTool`, not from the begin).
-            Game1.player.EndUsingTool();
-            if (!Game1.player.UsingTool)
+            // THE SWING AND ITS AIM COME FROM ONE ENTRY: `StartManagedToolSwing` arms the tile for the engine's own
+            // `GetToolLocation` answer and lights the animation, so the swing works the tile the request named on the click
+            // path and on the facing path alike. Measured `bdc21ca6`: without a managed aim, 5 of 22 `till_soil` receipts spent
+            // stamina and tilled nothing at the requested tile.
+            if (!StartManagedToolSwing(targetX, targetY, charge))
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "tool_swing_did_not_start", $"target={targetX},{targetY};charge={charge};using_tool=false");
             swingStarted = true;
             this.slots.SoilTilling.Assign(specification);

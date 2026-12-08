@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using FluentAssertions;
 using Xunit;
 using Xunit.Abstractions;
@@ -9,26 +10,30 @@ using Xunit.Abstractions;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// A SWING THE ENGINE PLAYS IS AIMED BY ENGINE STATE, NOT BY THE ARGUMENT.
+/// AN ANIMATED TOOL USE TAKES NO TILE ARGUMENT, SO ITS TILE MUST COME FROM THE ONE PLACE THAT DECIDES IT.
 ///
 /// <para>
-/// `UseNativeToolOnTile(x, y)` passes the tile as a parameter, so the tile the engine works is the tile the caller
-/// named. `BeginUsingTool()` is the other entry: the engine plays the animation and `Tool.DoFunction` asks
-/// `GetToolLocation()`, whose answer prefers the actor's `lastClick` when the mouse was visible that frame and falls back
-/// to the facing tile otherwise (measured live, round `bdc21ca6`: `target=46,17` tilled, then `target=46,16` answered
-/// `before=none;after=none;tiles_changed=0` with `stamina_delta=-2`). So a handler that lights a swing must leave BOTH
-/// halves of that address pointing at the tile it named, or the engine works a tile the receipt never names.
+/// <c>Tool.beginUsing</c>, <c>MilkPail.beginUsing</c> / <c>Shears.beginUsing</c> and <c>Farmer.useTool</c> all ask
+/// <c>who.GetToolLocation()</c>, whose answer is the cursor's tile when the mouse was visible that frame and the facing tile
+/// otherwise (<c>Character.cs:1243-1250</c>, <c>:1193-1241</c>). Steering that with <c>lastClick</c> works on exactly one of the two
+/// paths, and the suite could not see the difference because the fixture turned the cursor fact off: measured `bdc21ca6`, 5 of 22
+/// <c>till_soil</c> receipts spent stamina and tilled nothing at the requested tile once the swing was lit by the engine, and
+/// `485147d9` then read 0 of 18 uncertain after the click point was written - the same code passing in one context and failing in the
+/// other.
 /// </para>
 ///
 /// <para>
-/// THE POPULATION IS THE SOURCE'S OWN: every `BeginUsingTool()` call site under `integrations/stardew`, derived by scanning
-/// rather than listed here, so a third action that learns to swing is examined the first time it is written. THE PROPERTY
-/// IS PER SITE, not per file: the aim must appear after the previous swing and before this one, so a copied method that
-/// relies on an earlier site's `lastClick` fails here instead of only in a live game.
+/// THE RULE, from `game-embodied-operator-runtime-architecture.md:99-106`: no production handler may steer the engine by writing the
+/// actor's click point, and every <c>BeginUsingTool()</c> goes through the single managed entry
+/// (<c>StartManagedToolSwing</c>), which arms the managed aim and gives it back when the swing ends. Both halves are derived from the
+/// source, so the third action that learns to swing is examined the first time it is written.
 /// </para>
 /// </summary>
 public sealed class EngineSwingAimTests
 {
+    /// <summary>A write of the actor's click point that steers it at a tile. A reset to zero is the engine's own bookkeeping.</summary>
+    private static readonly Regex ClickSteer = new(@"lastClick\s*=\s*([^;]+);", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private readonly ITestOutputHelper output;
 
     public EngineSwingAimTests(ITestOutputHelper output)
@@ -37,79 +42,107 @@ public sealed class EngineSwingAimTests
     }
 
     [Fact]
-    public void EveryEngineSwingAimsTheEngineAtTheTileItNames()
+    public void NoProductionHandlerSteersTheEngineByClickPoint()
     {
-        List<(string File, int Line)> sites = SwingSites(out List<string> examinedFiles);
-        this.output.WriteLine($"files examined: {testOutput(examinedFiles)}");
-        this.output.WriteLine($"swing sites examined: {sites.Count} ({string.Join(", ", sites.Select(site => $"{site.File}:{site.Line}"))})");
+        List<string> files = SourceFiles();
+        this.output.WriteLine($"files examined: {files.Count}");
 
-        sites.Should().NotBeEmpty(
-            "the engine's swing is used by the actions that are a swing; an empty population means this reader stopped "
-                + "finding them, not that nothing swings");
+        List<string> steering = files.SelectMany(path => ClickPointSteers(File.ReadAllText(path), Path.GetFileName(path))).ToList();
+        this.output.WriteLine($"click-point writes examined: {files.Count} file(s) · steering writes: {steering.Count}");
 
-        List<string> unaimed = UnaimedSwings();
-        unaimed.Should().BeEmpty(
-            "a swing that does not aim the engine first works whatever tile `GetToolLocation()` answers - measured "
-                + "`bdc21ca6`, 5 of 22 `till_soil` receipts spent stamina and tilled nothing at the requested tile, and "
-                + "`7f9c1c046^` is the revision where the soil seam had that shape");
+        steering.Should().BeEmpty(
+            "a swing's tile must not be steered through the actor's click point: it works only while the cursor is visible, and " +
+                "`game-embodied-operator-runtime-architecture.md:99-106` forbids it. `7f9c1c046` is the revision that wrote it for " +
+                "`till_soil` and `machinesanimalsitemsactions.cs:488` carried it for `milk_animal`/`shear_animal`");
+    }
+
+    [Fact]
+    public void EveryEngineSwingGoesThroughTheOneManagedEntry()
+    {
+        List<string> files = SourceFiles();
+        List<string> sites = files
+            .SelectMany(path => SwingSites(File.ReadAllText(path), Path.GetFileName(path)))
+            .ToList();
+        this.output.WriteLine($"files examined: {files.Count}");
+        this.output.WriteLine($"swing sites examined: {sites.Count} ({string.Join(", ", sites)})");
+
+        sites.Should().Contain(
+            site => site.Contains("StartManagedToolSwing", StringComparison.Ordinal),
+            "the managed entry is where a swing is lit; an empty or foreign population means this reader stopped finding it");
+        List<string> outside = sites
+            .Where(site => !site.Contains("StartManagedToolSwing", StringComparison.Ordinal))
+            .ToList();
+        outside.Should().BeEmpty(
+            "every `BeginUsingTool()` must be inside `StartManagedToolSwing`, which arms the managed aim, sets the charge, releases " +
+                "the swing and gives the aim back when it ends - a second site spells that sequence a second way");
     }
 
     /// <summary>
-    /// THE CHECKER ITSELF MUST BE ABLE TO FAIL. The text below is the soil seam at `7f9c1c046^`, the revision the live
-    /// round measured: facing and charge are set, `lastClick` is not, and the swing goes unaimed.
+    /// THE CHECKER ITSELF MUST BE ABLE TO FAIL. The first text is the soil seam at `7f9c1c046`, the revision the live round measured.
     /// </summary>
     [Fact]
-    public void TheCheckerReportsASwingThatLightsWithoutAiming()
+    public void TheCheckersReportTheTwoShapesTheyExistToCatch()
     {
-        const string beforeTheFix = """
-            FaceTileForToolSwing(Game1.player, targetX, targetY);
-            Game1.player.toolPower.Value = charge;
-            Game1.player.BeginUsingTool();
-            Game1.player.EndUsingTool();
-            """;
-        UnaimedSwingsIn(beforeTheFix).Should().ContainSingle(
-            "the revision the live round measured lights the swing after setting the facing and the charge, and never "
-                + "sets `lastClick`, which is exactly the shape this gate exists to catch");
+        ClickPointSteers("Game1.player.lastClick = new Vector2(targetX * 64f + 32f, targetY * 64f + 32f);", "before.cs")
+            .Should().ContainSingle("the revision `7f9c1c046` steers the engine through the click point");
+        ClickPointSteers("Game1.player.lastClick = Vector2.Zero;", "reset.cs")
+            .Should().BeEmpty("the engine's own reset is bookkeeping, not steering");
+        ClickPointSteers("// a handler that writes Game1.player.lastClick = target is the fallback this gate forbids", "comment.cs")
+            .Should().BeEmpty("a comment is not a write");
 
-        const string afterTheFix = """
-            FaceTileForToolSwing(Game1.player, targetX, targetY);
-            Game1.player.lastClick = new Vector2(targetX * 64f + 32f, targetY * 64f + 32f);
-            Game1.player.toolPower.Value = charge;
-            Game1.player.BeginUsingTool();
-            """;
-        UnaimedSwingsIn(afterTheFix).Should().BeEmpty("with the click point set there is nothing to report");
-
-        UnaimedSwingsIn("Game1.player.FacingDirection = 2;\nGame1.player.lastClick = Vector2.Zero;\nGame1.player.BeginUsingTool();")
-            .Should().BeEmpty("both halves present is the whole requirement, whatever they are set to");
-
-        UnaimedSwingsIn("Game1.player.lastClick = Vector2.Zero;\nGame1.player.BeginUsingTool();")
-            .Should().ContainSingle("an aim without a facing is half an address, and the engine still decides the rest");
+        SwingSites("Game1.player.BeginUsingTool();", "bare.cs")
+            .Should().ContainSingle("a bare `BeginUsingTool()` is the shape this gate forbids");
+        SwingSites("ExecutionManager.StartManagedToolSwing(x, y, 0);", "managed.cs")
+            .Should().BeEmpty("the managed entry is not itself a site");
     }
 
-    private static string testOutput(IReadOnlyList<string> files) => $"{files.Count}";
-
-    /// <summary>
-    /// The site list, and the files it came from, so a reader can see what was examined before believing the number.
-    /// </summary>
-    private static List<(string File, int Line)> SwingSites(out List<string> examined)
+    private static List<string> ClickPointSteers(string source, string file)
     {
-        examined = SourceFiles();
-        List<(string, int)> sites = new();
-        foreach (string path in examined)
+        List<string> steering = new();
+        string code = WithoutComments(source);
+        foreach (Match match in ClickSteer.Matches(code))
         {
-            string source = File.ReadAllText(path);
-            int from = 0;
-            while (true)
-            {
-                int index = source.IndexOf("BeginUsingTool()", from, StringComparison.Ordinal);
-                if (index < 0) break;
-                sites.Add((Path.GetFileName(path), LineOf(source, index)));
-                from = index + 1;
-            }
+            string value = match.Groups[1].Value.Trim();
+            if (value is "Vector2.Zero" or "default") continue;
+            int line = code[..match.Index].Count(character => character == '\n') + 1;
+            steering.Add($"{file}:{line}: `lastClick = {value}` steers the engine's aim at a tile");
+        }
+
+        return steering;
+    }
+
+    private static List<string> SwingSites(string source, string file)
+    {
+        List<string> sites = new();
+        string code = WithoutComments(source);
+        int from = 0;
+        while (true)
+        {
+            int index = code.IndexOf("BeginUsingTool()", from, StringComparison.Ordinal);
+            if (index < 0) break;
+            int line = code[..index].Count(character => character == '\n') + 1;
+            // The enclosing managed entry, if any, is the nearest `StartManagedToolSwing` before this site with no other
+            // `BeginUsingTool()` between them - a second swing in the same method would be a second spell of the sequence.
+            int managed = code.LastIndexOf("StartManagedToolSwing(", index, StringComparison.Ordinal);
+            int previous = code.LastIndexOf("BeginUsingTool()", index, StringComparison.Ordinal);
+            sites.Add(managed > previous ? $"{file}:{line} inside StartManagedToolSwing" : $"{file}:{line}");
+            from = index + 1;
         }
 
         return sites;
     }
+
+    /// <summary>The source with `///` and `//` comments removed, so a doc comment cannot satisfy or trip either rule.</summary>
+    private static string WithoutComments(string source) =>
+        string.Join(
+            '\n',
+            source
+                .Split('\n')
+                .Select(line =>
+                {
+                    int comment = line.IndexOf("//", StringComparison.Ordinal);
+                    return comment < 0 ? line : line[..comment];
+                }));
 
     private static List<string> SourceFiles()
     {
@@ -119,54 +152,8 @@ public sealed class EngineSwingAimTests
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}tests{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}StrykerOutput{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .OrderBy(path => path, StringComparer.Ordinal)
             .ToList();
-    }
-
-    private static List<string> UnaimedSwings()
-    {
-        List<string> unaimed = new();
-        foreach (string path in SourceFiles())
-        {
-            foreach (string complaint in UnaimedSwingsIn(File.ReadAllText(path), Path.GetFileName(path)))
-                unaimed.Add(complaint);
-        }
-
-        return unaimed;
-    }
-
-    private static List<string> UnaimedSwingsIn(string source, string file = "fixture.cs")
-    {
-        List<string> unaimed = new();
-        int from = 0;
-        int previousSwing = -1;
-        while (true)
-        {
-            int index = source.IndexOf("BeginUsingTool()", from, StringComparison.Ordinal);
-            if (index < 0) break;
-
-            int aim = source.LastIndexOf("lastClick =", index, StringComparison.Ordinal);
-            int facing = Math.Max(
-                source.LastIndexOf("FacingDirection =", index, StringComparison.Ordinal),
-                source.LastIndexOf("FaceTileForToolSwing(", index, StringComparison.Ordinal));
-
-            if (aim <= previousSwing)
-                unaimed.Add($"{file}:{LineOf(source, index)}: a swing that never sets `lastClick` - the engine answers `GetToolLocation()` from its own aim");
-            if (facing <= previousSwing)
-                unaimed.Add($"{file}:{LineOf(source, index)}: a swing that never sets a facing - the other half of the engine's aim is missing");
-
-            previousSwing = index;
-            from = index + 1;
-        }
-
-        return unaimed;
-    }
-
-    private static int LineOf(string source, int index)
-    {
-        int line = 1;
-        for (int at = 0; at < index; at++)
-            if (source[at] == '\n') line++;
-        return line;
     }
 }

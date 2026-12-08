@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using HarmonyLib;
 using StardewValley;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -42,6 +43,16 @@ internal static class ProbeToolSwingSeeding
         WireToolUseEvent(actor, "beginUsingToolEvent", "performBeginUsingTool");
         WireToolUseEvent(actor, "endUsingToolEvent", "performEndUsingTool");
         Game1.wasMouseVisibleThisFrame = false;
+        // THE FIXTURE INSTALLS THE SAME OVERRIDE THE MOD INSTALLS. Without it this process has nothing that answers
+        // `GetToolLocation` for a managed swing, and a test could only pass by turning the cursor fact off - which is the
+        // 躲 the plan names: the suite would then never exercise the path the live game runs (`wasMouseVisibleThisFrame = true`).
+        if (ManagedToolSwingProbe.Installed is null)
+        {
+            string? failure = ManagedToolSwingProbe.TryInstall(
+                new Harmony("gamebuddy.fixture.managed-swing"),
+                _ => { });
+            if (failure is not null) throw new InvalidOperationException($"fixture could not install the managed swing: {failure}");
+        }
     }
 
     /// <summary>

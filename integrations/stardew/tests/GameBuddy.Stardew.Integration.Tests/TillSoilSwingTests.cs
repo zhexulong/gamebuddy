@@ -126,49 +126,69 @@ public sealed class TillSoilSwingTests
     }
 
     /// <summary>
-    /// THE SEAM SETS THE CLICK POINT THE ENGINE'S `GetToolLocation` PREFERS, SO THE SWING WORKS THE NAMED TILE.
+    /// RED TEST 1 OF THE MIGRATION PLAN: the aimed swing works the requested tile on BOTH engine paths, and on a legal diagonal
+    /// fallback stance.
     ///
     /// <para>
-    /// Round `bdc21ca6` sits the consequence in the receipts: `target=46,17` tilled, then `target=46,16` came back
-    /// `before=none;after=none;tiles_changed=0` with `stamina_delta=-2` - a swing the engine played, at a tile the receipt never
-    /// named. `Tool.DoFunction` asks `GetToolLocation()`, and the engine's answer prefers the actor's click point whenever the mouse
-    /// was visible that frame, which is the state the live game is in and the harness is not: setting `wasMouseVisibleThisFrame`
-    /// here drives the engine into the click path and NREs at `Character.cs:1029`, so this case pins the engine-visible state the
-    /// seam must leave behind instead of pretending to exercise a cursor it does not have.
+    /// `Character.GetToolLocation` chooses between the cursor's tile and the facing tile (`Character.cs:1243-1250`), and the suite
+    /// used to turn the cursor fact off so only the facing path ever ran - the same behaviour on the live game and on the fixture
+    /// could therefore never be compared. Each case below plants a click point on a NEIGHBOUR tile first, so the click path answers
+    /// the wrong tile unless something overrides it, and the stance is given explicitly so the facing path answers the wrong tile on
+    /// the diagonal case too.
     /// </para>
     ///
     /// <para>
-    /// `milk_animal` / `shear_animal` (`machinesanimalsitemsactions.cs:488`) set `lastClick` to the target's centre before
-    /// `BeginUsingTool` for exactly this reason. The soil seam set the facing and the charge but never the click point.
+    /// The seam must also leave `lastClick` exactly as it found it: a handler that steers the engine by writing the actor's click
+    /// point is the fallback `game-embodied-operator-runtime-architecture.md:99-106` forbids, and it only worked while the cursor was
+    /// visible (`485147d9`).
     /// </para>
     /// </summary>
-    [Fact]
-    public void AnUnchargedTillLeavesTheEnginesOwnClickPointOnTheTileTheRequestNames()
+    [Theory]
+    [InlineData(true, 0, 1)]
+    [InlineData(false, 0, 1)]
+    [InlineData(true, 1, 1)]
+    [InlineData(false, 1, 1)]
+    public void TheAimedSwingWorksTheRequestedTileOnBothEnginePathsAndOnADiagonal(bool cursorVisible, int dx, int dy)
     {
         using TargetFamilyWorld world = TargetFamilyWorld.Create();
         world.PutToolInPackSlot(0, typeof(Hoe), "(T)Hoe", upgradeLevel: 0);
         world.MakeDiggable(TargetX, TargetY);
-        world.StandAt(TargetX, TargetY - 1);
+        // The stance is what the approach contract chose: orthogonal next to the tile, or the legal diagonal fallback.
+        world.StandAt(TargetX - dx, TargetY - dy);
         Game1.netWorldState.Value!.LocationWeather["Default"] = new StardewValley.Network.LocationWeather();
         Game1.player.CurrentToolIndex = 0;
         Game1.player.FacingDirection = GameBuddy.Stardew.Core.SwingFacing.Down;
-        // What a previous swing leaves behind: a click point that is not this tile.
-        Game1.player.lastClick = new Vector2((TargetX - 1) * 64f + 32f, TargetY * 64f + 32f);
+        // A click point a previous swing left behind, on a tile that is NOT the request's.
+        Vector2 staleClick = new((TargetX - 1) * 64f + 32f, TargetY * 64f + 32f);
+        Game1.player.lastClick = staleClick;
+        Game1.wasMouseVisibleThisFrame = cursorVisible;
         ExecutionManager executions = world.NewExecutionManager("till_soil");
 
-        using (ToolSwingProcessScope.Create())
+        try
         {
-            executions.RequestLocalTillSoil("req_click_point", TargetX, TargetY, charge: 0, requestedDeadlineMs: Deadline())
-                .State.Should().Be(ExecutionState.Accepted);
-            Game1.player.lastClick.Should().Be(
-                new Vector2(TargetX * 64f + 32f, TargetY * 64f + 32f),
-                "the seam has to leave the engine's click point on the tile the request names, or `GetToolLocation` can answer with the previous one");
-            EngineSwingPump.UntilSettled(executions, "req_click_point");
+            using (ToolSwingProcessScope.Create())
+            {
+                executions.RequestLocalTillSoil("req_aimed", TargetX, TargetY, charge: 0, requestedDeadlineMs: Deadline())
+                    .State.Should().Be(ExecutionState.Accepted);
+                // THE SEAM DID NOT STEER BY CLICK POINT: the engine zeroes `lastClick` while it animates, so the claim is about
+                // what this handler wrote - at the moment it lit the swing the value was still the stale one.
+                Game1.player.lastClick.Should().Be(
+                    staleClick,
+                    "the seam must not steer the engine by writing the actor's click point (plan `:99-106`)");
+                EngineSwingPump.UntilSettled(executions, "req_aimed");
+            }
+        }
+        finally
+        {
+            Game1.wasMouseVisibleThisFrame = false;
         }
 
-        executions.TryGetReceipt("req_click_point", out LocalExecutionReceipt terminal).Should().BeTrue();
-        terminal!.State.Should().Be(ExecutionState.Succeeded, terminal.Evidence);
-        world.Farm.GetHoeDirtAtTile(new Vector2(TargetX, TargetY)).Should().NotBeNull("the named tile is the one the swing worked");
+        executions.TryGetReceipt("req_aimed", out LocalExecutionReceipt terminal).Should().BeTrue();
+        terminal!.State.Should().Be(
+            ExecutionState.Succeeded,
+            $"cursorVisible={cursorVisible}; diagonal={dx != 0 && dy != 0}: {terminal.Evidence}");
+        world.Farm.GetHoeDirtAtTile(new Vector2(TargetX, TargetY)).Should().NotBeNull(
+            "the swing works the tile the request named, whatever the engine's own aim would have answered");
     }
 
     private static long Deadline() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000;
