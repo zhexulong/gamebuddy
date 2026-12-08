@@ -68,6 +68,9 @@ export const RUN_BUDGET_FAMILIES = Object.freeze([
       RUN_SPAN_NAMES.promptTools,
       RUN_SPAN_NAMES.promptBlocks,
       RUN_SPAN_NAMES.memoryMount,
+      // THE RECALL IS PROMPT ASSEMBLY, NOT A MODEL STEP: `memory.recall` covers the injected `<memory-recall>` entries, which
+      // are written into the prompt the model is handed. Without a family the taxonomy test named it as unattributed time.
+      RUN_SPAN_NAMES.memoryRecall,
     ]),
   }),
   Object.freeze({
