@@ -22,13 +22,14 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditGameThreadCost } from "../gates/data/check-live-run-game-thread-cost.mjs";
 import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
+import { diskSpace, MIN_FREE_BYTES } from "./lib/disk-space.mjs";
 import { readRunLiveness } from "./lib/run-liveness.mjs";
 import { collectModTraces } from "./lib/mod-trace-collection.mjs";
 import { readCompanionDisconnect } from "./lib/companion-disconnect.mjs";
@@ -482,13 +483,10 @@ export function restoreCleanPairedFixtureSave({
 }
 
 /**
- * How much room a round needs before it is allowed to start.
- *
- * Six gigabytes is three staging trees: one round writes about two, and the copy that follows a rebuild writes another. The
- * number is a floor for "the run can finish and still commit", not a capacity plan - the staging trees are what has to gain a
- * drain, and until they do this only moves the failure earlier and names it.
+ * How much room a round needs before it is allowed to start. The floor and the two answers live in `tools/lib/disk-space.mjs`,
+ * which the capture path uses too: one authority for "is there room", so a round and the tree it writes cannot disagree.
  */
-export const LOOP_MIN_FREE_BYTES = 6 * 1024 ** 3;
+export const LOOP_MIN_FREE_BYTES = MIN_FREE_BYTES;
 
 /**
  * `null` when the volume holding `path` has room, otherwise the code this run refuses with.
@@ -496,17 +494,10 @@ export const LOOP_MIN_FREE_BYTES = 6 * 1024 ** 3;
  * @param path A path on the volume the run writes (the repository root, where the log and the staging tree go).
  */
 export function freeSpaceVerdict(path, minimumBytes = LOOP_MIN_FREE_BYTES) {
-  let stats;
-  try {
-    stats = statfsSync(path);
-  } catch {
-    return "multiplayer_loop_disk_unmeasured";
-  }
-  const freeBytes = Number(stats.bavail) * Number(stats.bsize);
-  if (!Number.isFinite(freeBytes)) return "multiplayer_loop_disk_unmeasured";
-  return freeBytes < minimumBytes
-    ? `multiplayer_loop_disk_below_threshold:${(freeBytes / 1024 ** 3).toFixed(1)}`
-    : null;
+  const reading = diskSpace(path, minimumBytes);
+  if (reading.state === "ok") return null;
+  if (reading.state === "unmeasured") return "multiplayer_loop_disk_unmeasured";
+  return `multiplayer_loop_disk_below_threshold:${((reading.freeBytes ?? 0) / 1024 ** 3).toFixed(1)}`;
 }
 
 export async function main(argv) {

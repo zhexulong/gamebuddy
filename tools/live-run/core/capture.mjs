@@ -1,6 +1,7 @@
 import { appendFile, copyFile, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 
+import { diskSpace } from "../../lib/disk-space.mjs";
 import { RUN_LAUNCH_FILE, readRunLaunch, writeLaunchReceipt } from "./run-closure.mjs";
 
 /**
@@ -272,6 +273,17 @@ export async function openLiveRunCapture({ kind, label, root, budget, dirName, d
   };
 
   let opened = true;
+  // A CAPTURE THAT CANNOT WRITE ITS OWN DIRECTORY IS NOT A CAPTURE. MEASURED 2026-12-08: `E:` reached 0 bytes free while a
+  // round was in flight, the runner died writing its log, and every lane on the machine lost `git commit` in the same minute.
+  // The trees this path creates have no drain, so the disk is the only bound - refuse by name, with the number that stopped it,
+  // instead of half-writing a bundle and calling it a run.
+  const room = diskSpace(resolve(dir));
+  if (room.state !== "ok")
+    throw new Error(
+      `live_run_capture_disk_${room.state}:${
+        room.freeBytes === null ? "unreadable" : (room.freeBytes / 1024 ** 3).toFixed(1)
+      }`,
+    );
   try {
     await mkdir(dir, { recursive: true });
   } catch (error) {
