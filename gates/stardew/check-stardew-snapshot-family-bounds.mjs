@@ -194,6 +194,18 @@ export function balancedParentheses(text, startIndex) {
 }
 
 /** The contents of the brace block that starts at `startIndex`. */
+/** The index of the `;` that ends the statement starting at `from`, pairing parentheses and brackets on the way. */
+function statementEnd(text, from) {
+  let depth = 0;
+  for (let index = from; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === "(" || character === "[" || character === "{") depth += 1;
+    else if (character === ")" || character === "]" || character === "}") depth -= 1;
+    else if (character === ";" && depth <= 0) return index;
+  }
+  return null;
+}
+
 function braceBlock(text, startIndex) {
   const open = text.indexOf("{", startIndex);
   if (open < 0) return null;
@@ -405,27 +417,21 @@ export function methodBodies(sources, name) {
   for (const { text } of sources) {
     for (const match of text.matchAll(/[^\n]*IReadOnlyList<[^\n]*?\b(\w+)\s*\(/g)) {
       if (match[1] !== name) continue;
-      const arrow = text.indexOf("=>", match.index);
+      // The body is taken by PAIRING BRACES ONCE, not by walking characters and pushing at every depth-zero close. The
+      // walk pushed every later balanced pair in the file as another "overload" - measured 606 bodies for a method that has
+      // two, whose minimum ceiling then read as 1 - and that is why ten families were reported unbounded while their
+      // producers state `.Take(64)`.
       const open = text.indexOf("{", match.index);
+      const arrow = text.indexOf("=>", match.index);
       const semicolon = text.indexOf(";", match.index);
       if (arrow >= 0 && arrow < open && arrow < semicolon) {
-        let depth = 0;
-        for (let index = arrow; index < text.length; index += 1) {
-          if (text[index] === "(" || text[index] === "[") depth += 1;
-          else if (text[index] === ")" || text[index] === "]") depth -= 1;
-          else if (text[index] === ";" && depth === 0) bodies.push(text.slice(match.index, index + 1));
-        }
+        const end = statementEnd(text, arrow);
+        if (end !== null) bodies.push(text.slice(match.index, end + 1));
         continue;
       }
       if (open < 0) continue;
-      let depth = 0;
-      for (let index = open; index < text.length; index += 1) {
-        if (text[index] === "{") depth += 1;
-        else if (text[index] === "}") {
-          depth -= 1;
-          if (depth === 0) bodies.push(text.slice(match.index, index + 1));
-        }
-      }
+      const block = braceBlock(text, open);
+      if (block !== null) bodies.push(text.slice(match.index, block.end + 1));
     }
   }
   perList.set(name, bodies);
