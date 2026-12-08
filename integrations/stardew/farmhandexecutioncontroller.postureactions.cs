@@ -115,6 +115,10 @@ internal sealed partial class ExecutionManager
                 $"target={expectedTargetId};tile={targetX},{targetY};location={location.NameOrUniqueName};approach=arrived"
                 + staleReading);
 
+        // BOTH SIDES OF THE NATIVE CALL, because a postcondition is a CHANGE rather than an end state: `BeginSitting`
+        // returns void and declines at five early returns, so `seated_after` alone cannot tell a seat that was taken from
+        // one that was never offered. The pair is the same member read twice, the second read off the object graph.
+        bool seatedBefore = Game1.player.IsSitting();
         try
         {
             Game1.player.BeginSitting(resolved);
@@ -131,7 +135,9 @@ internal sealed partial class ExecutionManager
                 ExecutionState.Uncertain,
                 "sit_seat_native_exception",
                 $"target={expectedTargetId};tile={targetX},{targetY};location={location.NameOrUniqueName};native_exception={nativeException.GetType().Name};"
-                + $"seated={seated.ToString().ToLowerInvariant()};restored={seated.ToString().ToLowerInvariant()}" + staleReading);
+                + $"seated_before={seatedBefore.ToString().ToLowerInvariant()}"
+            + $";seated_after={Game1.player.IsSitting().ToString().ToLowerInvariant()}"
+            + $";restored={seated.ToString().ToLowerInvariant()}" + staleReading);
         }
 
         // THE POSTCONDITION IS THE SEAT, READ BACK: `BeginSitting` returns void and has five early returns, so an actor that
@@ -143,7 +149,9 @@ internal sealed partial class ExecutionManager
                 ExecutionState.Succeeded,
                 "seated",
                 $"target={expectedTargetId};tile={targetX},{targetY};location={location.NameOrUniqueName};"
-                + $"sitting_direction={resolved.GetSittingDirection()}" + staleReading,
+                + $"seated_before={seatedBefore.ToString().ToLowerInvariant()}"
+            + $";seated_after={Game1.player.IsSitting().ToString().ToLowerInvariant()}"
+            + $";sitting_direction={resolved.GetSittingDirection()}" + staleReading,
                 this.TryCreateLocalObservation(Game1.player));
 
         return this.RememberTerminal(
@@ -152,7 +160,9 @@ internal sealed partial class ExecutionManager
             ExecutionState.Rejected,
             "sit_seat_not_handled",
             $"target={expectedTargetId};tile={targetX},{targetY};location={location.NameOrUniqueName};"
-            + $"sitting={Game1.player.IsSitting().ToString().ToLowerInvariant()};can_move={Game1.player.CanMove.ToString().ToLowerInvariant()};"
+            + $"seated_before={seatedBefore.ToString().ToLowerInvariant()}"
+            + $";seated_after={Game1.player.IsSitting().ToString().ToLowerInvariant()};"
+            + $"can_move={Game1.player.CanMove.ToString().ToLowerInvariant()};"
             + $"emoting={Game1.player.IsEmoting.ToString().ToLowerInvariant()}" + staleReading,
             this.TryCreateLocalObservation(Game1.player));
     }
@@ -183,6 +193,9 @@ internal sealed partial class ExecutionManager
                 "sitting=false;native_dispatched=false" + staleReading,
                 this.TryCreateLocalObservation(actor));
 
+        // THE SAME MEMBER, BOTH SIDES, named for the fact the action DECLARES (`stood_up`) rather than for its inverse: the
+        // `stand_up_not_sitting` refusal above already returned, so the before reading is the state this call changes.
+        bool standingBefore = !actor.IsSitting();
         try
         {
             // `animate: false` is the engine's own no-animation release (`Furniture.cs` never runs), which is what makes this
@@ -196,25 +209,31 @@ internal sealed partial class ExecutionManager
                 executionId,
                 ExecutionState.Uncertain,
                 "stand_up_native_exception",
-                $"native_exception={nativeException.GetType().Name};sitting_after={actor.IsSitting().ToString().ToLowerInvariant()}"
+                $"native_exception={nativeException.GetType().Name};stood_up_before={standingBefore.ToString().ToLowerInvariant()}"
+            + $";stood_up_after={(!actor.IsSitting()).ToString().ToLowerInvariant()}"
                 + staleReading,
                 this.TryCreateLocalObservation(actor));
         }
 
-        return actor.IsSitting()
+        // ONE READING, TAKEN OFF THE OBJECT GRAPH, and then the one the branches test: the same value cannot say two
+        // different things about this call.
+        bool standingAfter = !actor.IsSitting();
+        return !standingAfter
             ? this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Rejected,
                 "stand_up_not_handled",
-                "sitting=true;native_dispatched=true" + staleReading,
+                $"stood_up_before={standingBefore.ToString().ToLowerInvariant()}"
+            + $";stood_up_after={standingAfter.ToString().ToLowerInvariant()};native_dispatched=true" + staleReading,
                 this.TryCreateLocalObservation(actor))
             : this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Succeeded,
                 "stood_up",
-                "native_dispatched=true" + staleReading,
+                $"stood_up_before={standingBefore.ToString().ToLowerInvariant()}"
+            + $";stood_up_after={standingAfter.ToString().ToLowerInvariant()};native_dispatched=true" + staleReading,
                 this.TryCreateLocalObservation(actor));
     }
 
@@ -322,6 +341,9 @@ internal sealed partial class ExecutionManager
         if (actor.bathingClothes.Value || actor.onBridge.Value)
             return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "hold_up_item_not_carryable", posture + ";native_dispatched=false" + staleReading, this.TryCreateLocalObservation(actor));
 
+        // WHAT THE SPRITE IS RAISING, BEFORE AND AFTER: `showCarrying` writes `mostRecentlyGrabbedItem` and returns void, so
+        // the pair is the only reading that can tell a raise from a no-op.
+        string heldBefore = actor.mostRecentlyGrabbedItem?.QualifiedItemId ?? "none";
         try
         {
             actor.showCarrying();
@@ -346,14 +368,14 @@ internal sealed partial class ExecutionManager
                 executionId,
                 ExecutionState.Succeeded,
                 "item_held_up",
-                posture + $";raised={raised}" + staleReading,
+                posture + $";held_item_before={heldBefore};held_item_after={raised}" + staleReading,
                 this.TryCreateLocalObservation(actor))
             : this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Rejected,
                 "hold_up_item_not_handled",
-                posture + $";raised={raised};native_dispatched=true" + staleReading,
+                posture + $";held_item_before={heldBefore};held_item_after={raised};native_dispatched=true" + staleReading,
                 this.TryCreateLocalObservation(actor));
     }
 
@@ -482,11 +504,18 @@ internal sealed partial class ExecutionManager
         // THE POSTCONDITION IS THE LIVE PAIR, and the requested tile is printed only as the place the walk aimed at: a player
         // who stepped away leaves the body standing beside an empty tile, which is `accompany_player_not_adjacent` rather
         // than a success nobody could see.
+        //
+        // THE DISTANCE IS MEASURED TWICE, off the same live tiles: a constant `distance=1` would print the same number whether
+        // the body arrived or not, which is the `postcondition_delta_not_measured` shape this gate names.
         string evidence =
             $"player_tile={(int)Game1.player.Tile.X},{(int)Game1.player.Tile.Y};actor_tile={(int)actor.Tile.X},{(int)actor.Tile.Y};"
-            + $"requested_tile={targetX},{targetY};requested_player_tile={playerX},{playerY}" + staleReading;
+            + $"requested_tile={targetX},{targetY};requested_player_tile={playerX},{playerY};"
+            + $"beside_player_before={IsBesidePlayer(actor).ToString().ToLowerInvariant()}"
+            + $";distance_now={Vector2.Distance(actor.Tile, new Vector2(playerX, playerY)):0.00}" + staleReading;
         return IsBesidePlayer(actor)
-            ? this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "beside_player", evidence + ";distance=1", this.TryCreateLocalObservation(actor))
+            ? this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "beside_player", evidence
+                + $";beside_player_after={IsBesidePlayer(actor).ToString().ToLowerInvariant()}"
+                + $";distance_after={Vector2.Distance(actor.Tile, Game1.player.Tile):0.00}", this.TryCreateLocalObservation(actor))
             : this.RememberTerminal(
                 requestId,
                 executionId,

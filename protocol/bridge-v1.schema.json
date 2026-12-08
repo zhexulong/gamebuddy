@@ -56,6 +56,7 @@
         "system_notice_request",
         "companion_status_request",
         "farmhand_action_policy_request",
+        "farmhand_behaviour_hooks_request",
         "system_notice_receipt",
         "companion_presentation_receipt",
         "player_control_receipt",
@@ -467,6 +468,22 @@
         "properties": {
           "payload": {
             "$ref": "#/$defs/farmhandActionPolicyRequest"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "farmhand_behaviour_hooks_request"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/farmhandBehaviourHooksRequest"
           }
         }
       }
@@ -8038,6 +8055,49 @@
           "items": {
             "$ref": "#/$defs/opaqueId"
           }
+        }
+      }
+    },
+    "farmhandBehaviourHooksRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hooks"
+      ],
+      "properties": {
+        "hooks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/farmhandBehaviourHook"
+          }
+        }
+      }
+    },
+    "farmhandBehaviourHook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "point",
+        "actionId",
+        "edge",
+        "debounceMs"
+      ],
+      "properties": {
+        "point": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "actionId": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "edge": {
+          "enum": [
+            "enter",
+            "leave"
+          ]
+        },
+        "debounceMs": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
