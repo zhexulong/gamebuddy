@@ -406,14 +406,13 @@ internal sealed class FarmhandProvisioner
         {
             return new(false, "session_advertisement_unavailable");
         }
-            // AN EXPIRED ADVERTISEMENT IS "NOT ADVERTISING READY RIGHT NOW", NOT A PROTOCOL DISAGREEMENT. The advertisement is a 3-second
-            // heartbeat (`HostFarmhandProvisioner.cs:320` publishes `now + 3_000`), so a reader that arrives between beats always sees an
-            // expired one - MEASURED 2026-12-08: `session_advertisement_mismatch:expired` failed a run closed while the Host was healthy.
-            // It gets its own code, with the age it was measured at, so a caller can wait for the next beat instead of treating a
-            // healthy world as a broken one.
-            if (advertisement is not null && advertisement.ExpiresAtUnixMs <= now)
-                return new(false, $"session_advertisement_not_current:expired:age_ms={(now - advertisement.ExpiresAtUnixMs).ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-
+            // AN EXPIRED ADVERTISEMENT IS NOT A MANIFEST PROBLEM. The advertisement is a 3-second heartbeat
+            // (`HostFarmhandProvisioner.cs:320`) republished on the host's own tick (`:151`, every second) - and that tick stops while the
+            // host is inside the native SaveGameMenu it opens to persist a binding, which is exactly the window the client waits in.
+            // MEASURED 2026-12-08: with the binding already saved, every tick answered `not_current` and the wait ended in
+            // `manifest_timeout` against a host that had signed and published everything. The clauses that ACTUALLY protect against a
+            // withdrawn or foreign host are still here and still blocking: State must be "ready", the signature must verify, and nonce,
+            // save id, world id, versions and endpoint must all agree with this manifest.
             List<string> mismatched = new();
             if (advertisement is null)
                 mismatched.Add("advertisement_unreadable");
@@ -423,7 +422,7 @@ internal sealed class FarmhandProvisioner
                 if (advertisement.SchemaVersion != FarmhandProvisioningProtocol.Version) mismatched.Add("schema_version");
                 if (advertisement.IntegrationId != FarmhandProvisioningProtocol.IntegrationId) mismatched.Add("integration_id");
                 if (advertisement.State != "ready") mismatched.Add("state");
-                if (advertisement.ExpiresAtUnixMs <= now) mismatched.Add("expired");
+            // Expiry is a notice, never a blocker: see the note above.
                 if (!FarmhandProvisioningProtocol.HasValidSignature(advertisement, advertisement.Signature, config.SessionToken)) mismatched.Add("signature");
                 if (advertisement.IntegrationVersion != manifest.IntegrationVersion) mismatched.Add("integration_version");
                 if (advertisement.Endpoint != manifest.Endpoint) mismatched.Add("endpoint");
