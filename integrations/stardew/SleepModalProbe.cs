@@ -379,7 +379,7 @@ public sealed class SleepModalProbeConfig
     public string Mode { get; init; } = string.Empty;
     public string EvidencePath { get; init; } = string.Empty;
     public int TimeoutSeconds { get; init; } = 60;
-    public int SettleFrameBudget { get; init; } = 240;
+    public int SettleFrameBudget { get; init; } = 4 * SleepAndAdvanceDayLifecycle.EngineTicksPerSecond;
 
     internal bool AnswerAndSettle => string.Equals(this.Mode, "p2_answer", StringComparison.Ordinal);
 

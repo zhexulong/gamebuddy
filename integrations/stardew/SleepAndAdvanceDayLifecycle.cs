@@ -112,11 +112,20 @@ internal sealed class SleepAndAdvanceDayLifecycle
     internal const int MaximumTimeOfDay = 2600;
 
     /// <summary>
+    /// The engine's native update rate: one tick per sixtieth of a second.
+    ///
+    /// Every frame budget below is a DURATION in seconds multiplied by this, so `5 * EngineTicksPerSecond` reads as five
+    /// seconds and a bare `300` read as nothing at all. The number 300 was never the decision being made - the duration was -
+    /// and a reader could not tell whether changing it to 400 preserved or destroyed the intent.
+    /// </summary>
+    internal const int EngineTicksPerSecond = 60;
+
+    /// <summary>
     /// Frames to keep watching for the native save boundary before continuing.
     /// The day fact is the authority; a client observes the rollover over the
     /// network without saving locally at all, so this must never block.
     /// </summary>
-    internal const int SaveBoundaryFrameBudget = 300;
+    internal const int SaveBoundaryFrameBudget = 5 * EngineTicksPerSecond;
 
     /// <summary>
     /// Bounds how long the lifecycle may wait to become eligible. The operational
@@ -124,7 +133,7 @@ internal sealed class SleepAndAdvanceDayLifecycle
     /// eligible (actor passed out, menu open, wrong time) would otherwise spin
     /// forever and be misreported as a generic timeout.
     /// </summary>
-    internal const int EligibilityFrameBudget = 36000;
+    internal const int EligibilityFrameBudget = 600 * EngineTicksPerSecond;
 
     /// <summary>
     /// Frames to keep waiting for the new day to truly begin (SMAPI DayStarted)
@@ -142,8 +151,8 @@ internal sealed class SleepAndAdvanceDayLifecycle
     /// than the night as unfinished. The lifecycle's overall <c>timeoutSeconds</c>
     /// deadline still bounds this, so a night that genuinely never starts cannot spin.
     /// </summary>
-    private const int DayStartFrameBudget = 540 * 60;
-    private const int ModalAppearFrameBudget = 120;
+    private const int DayStartFrameBudget = 540 * EngineTicksPerSecond;
+    private const int ModalAppearFrameBudget = 2 * EngineTicksPerSecond;
     private const int MaxBedPromptReapproaches = 1;
 
     private readonly int minimumOnlineFarmers;
