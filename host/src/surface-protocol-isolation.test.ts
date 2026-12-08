@@ -319,7 +319,13 @@ function harnessPopulation(): Readonly<{
 }> {
   const sources = vendorSources();
   const sections = harnessSectionsOf(sources);
-  const markers = harnessMarkersOf(sources).map((name) => Object.freeze({ name, writer: "vendor pi-plugin source" }));
+  // A TOKEN THE GAME PROMPT ITSELF CARRIES IS THE GAME SURFACE'S PROTOCOL, NOT THE HARNESS'S. The vendored extension now
+  // reads GameBuddy's own prompt writers, so its source quotes `<world-state>`, `<world-facts>` and `<execution-result>`; taking
+  // every quoted wrapper token as a harness marker made the gate report the Game surface for carrying the Game surface. The
+  // measured harness marker (`<system-reminder>`, round75 rec#142) is not in the prompt the builder compiles, so it survives.
+  const markers = harnessMarkersOf(sources)
+    .filter((marker) => !GAME_PROMPT.includes(marker))
+    .map((name) => Object.freeze({ name, writer: "vendor pi-plugin source" }));
   const toolsByName = new Map<string, string>();
   for (const source of sources) {
     if (!source.path.startsWith("tools/")) continue;
