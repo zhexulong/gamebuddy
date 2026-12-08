@@ -507,15 +507,12 @@ export async function evaluatePolicyLiteralOwnership({ root = REPOSITORY_ROOT, b
     // `derived` claims the number is COMPUTABLE from another fact. A bare integer cannot be: if the row were computed, the
     // declaration would carry an expression. Anchoring it instead would leave the claim and the code disagreeing.
     if (bucket === "derived" && Number.isInteger(Number(entry.value)))
-      findings.push({
-        code: "policy_bound_derived_cannot_be_literal",
-        detail: `${entry.key} -> declare it as a product`,
-      });
+      findings.push({ code: "policy_bound_derived_cannot_be_literal", detail: `${entry.key} -> declare it as a product` });
   }
   const keys = new Set(observed.map((entry) => entry.key));
-  // A row whose SOURCE file is gone is already `policy_literal_baseline_stale`; reporting it twice would make one absence
-  // look like two. The contract is stale when the file is still there and the literal is not.
   for (const key of buckets.keys())
+    // A row whose SOURCE file is gone is already `policy_literal_baseline_stale`; reporting it twice would make one absence
+    // look like two. The contract is stale when the file is still there and the literal is not.
     if (!keys.has(key) && existsSync(join(root, key.split("::")[0])))
       findings.push({ code: "policy_bound_bucket_stale", detail: key });
 

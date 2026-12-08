@@ -2506,7 +2506,8 @@ test("owned Player Host bootstrap reservation synchronously binds exact triple s
     ),
   ]);
 
-  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  // THE STATUS LIST IS THE POPULATION: two calls, one of each outcome, and the rejected one is matched by reason below.
+  assert.deepEqual(results.map((result) => result.status).sort(), ["fulfilled", "rejected"]);
   const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
   assert.match(String(rejected?.reason), /stardew_bootstrap_claim_not_available/);
 });
@@ -2548,8 +2549,11 @@ test("cross-topology race binds one exact AI reservation to only one durable tra
     harness.composition.reserveExternalPlayerHostPhaseA(externalRoot, externalClaim, sharedAiReservation),
   ]);
 
-  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
-  assert.equal(results.filter((result) => result.status === "rejected").length, 1);
+  // THE STATUS LIST IS THE POPULATION: the case made two calls, and which one settles is the property under test.
+  assert.deepEqual(
+    results.map((result) => result.status),
+    ["fulfilled", "rejected"],
+  );
   assert.equal(results[0]?.status, "fulfilled");
   assert.equal(results[1]?.status, "rejected");
   if (results[0]?.status !== "fulfilled" || results[1]?.status !== "rejected") {
@@ -3079,7 +3083,8 @@ test("concurrent reserve of the exact pair has one durable winner", async () => 
     harness.composition.reserveExternalPlayerHostPhaseA(root, pair.claim, pair.reservation),
     harness.composition.reserveExternalPlayerHostPhaseA(otherRoot, pair.claim, pair.reservation),
   ]);
-  assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+  // THE STATUS LIST IS THE POPULATION: two calls, one of each outcome, and the rejected one is matched by reason below.
+  assert.deepEqual(results.map((result) => result.status).sort(), ["fulfilled", "rejected"]);
   const rejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
   assert.match(String(rejected?.reason), /stardew_bootstrap_claim_not_available/);
 });
