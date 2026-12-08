@@ -189,6 +189,26 @@ public sealed class HeldToolProjectionTests
     }
 
     [Fact]
+    public void AToolTheEngineNeverChargesPublishesNoCeiling()
+    {
+        // THE ROW SAYS NOTHING IT DOES NOT KNOW. The engine's `Tool.UpgradeLevel` is -1 on a tool it never lets charge (a
+        // milk pail, shears), and `ToolChargeCeiling` is `UpgradeLevel + (Reaching ? 1 : 0)` - so the reading there is -1,
+        // which is a SENTINEL for "no ladder", not a ceiling. Publishing it disconnects the bridge on a real farm: the
+        // Host's bound is 0..4 and refuses the row by name (`isToolSlotFact`). MEASURED 2026-12-08: the merged artifact
+        // published `chargeCeiling: -1` for "(T)MilkPail" and `snapshot-loopback` refused the whole family.
+        IList<Item?> items = new List<Item?> { MilkPail(), Shears(), Hoe() };
+
+        IReadOnlyList<BridgeToolSlot> slots = ToolSlots(items);
+
+        slots[0].ChargeCeiling.Should().BeNull("a milk pail has no charge ladder - the engine's -1 is its sentinel for that");
+        slots[1].ChargeCeiling.Should().BeNull("shears answer the same sentinel as the pail");
+        slots[2].ChargeCeiling.Should().Be(0, "a basic hoe charges once, which is a real ceiling and therefore published");
+        // The same two rows already omitted the LEVEL for the same reason: the absence is one rule, not two.
+        slots[0].UpgradeLevel.Should().BeNull();
+        slots[2].UpgradeLevel.Should().Be(0);
+    }
+
+    [Fact]
     public void TheSnapshotPublishesTheActiveSlotAndItsOccupant()
     {
         // CreateBridgeSnapshot reads Game1.player, so the two new fields are pinned at their wiring: the slot comes
