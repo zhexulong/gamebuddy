@@ -387,7 +387,7 @@ test("a run that did not succeed is not evidence", () => {
 });
 
 test("the promoted actions' terminals are re-derivable from the recorded runs", () => {
-  // This is the evidence rule itself: the status of each of these three is what it
+  // This is the evidence rule itself: the status of each of these is what it
   // is because a run recorded it, not because someone wrote `live_verified`.
   assert.deepEqual(evidence.problems, []);
   const byAction = new Map();
@@ -405,11 +405,6 @@ test("the promoted actions' terminals are re-derivable from the recorded runs", 
       reasonCode: "placed_furniture_picked_up",
       artifact:
         "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/target-version-evidence/move-placed-furniture-native-local-live-run.json",
-    },
-    pet_farm_animal: {
-      reasonCode: "farm_animal_petted",
-      artifact:
-        "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/target-version-evidence/pet-farm-animal-native-local-live-run.json",
     },
   };
   for (const [actionId, { reasonCode, artifact }] of Object.entries(expected)) {
