@@ -132,7 +132,7 @@ test("with pacing on, a short sound is heard before the words it introduces", as
       false,
       `the sound must not say \`${claim}\`: ${JSON.stringify(sound)}`,
     );
-  assert.equal(finals.length, 1, "the committed reply lands once");
+  assert.deepEqual(finals, ["我先去看看东边那片。"], "the committed reply lands once, and it is the reply that was streamed");
 });
 
 test("pacing loses no text: the pieces plus the committed reply carry the whole answer", async () => {
@@ -158,6 +158,6 @@ test("a language with no reaction vocabulary says nothing, and the reply still a
     pacing: GAME_DELIVERY_PACING,
     turn: { id: "turn_source_event_02", locale: "xx" },
   });
-  assert.equal(finals.length, 1);
+  assert.deepEqual(finals, ["水浇完了。"], "the reply still arrives, once, even with no sound vocabulary");
   assert.ok(!pieces.some((piece) => piece.length <= 4 && /[。！]/u.test(piece)), "no sound for an unknown language");
 });
