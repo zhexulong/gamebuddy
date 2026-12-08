@@ -8,7 +8,9 @@ import {
   captureModLog,
   deriveLoopVerdict,
   derivePairedVerdict,
+  freeSpaceVerdict,
   isPairedRunner,
+  LOOP_MIN_FREE_BYTES,
   parseLoopArgs,
   parseLoopResult,
   readBridgeDiagnostics,
@@ -565,4 +567,29 @@ test("a refused frame names its kind and clause, and a disconnect with nothing n
     ).codes.length,
     1,
   );
+});
+
+test("a volume with too little room refuses the round by name, before the game starts", () => {
+  // MEASURED 2026-12-08: `E:` reached 0 bytes free mid-round and the runner died writing its own log; the round was lost and
+  // `git commit` failed at the same moment. The staging trees have no drain, so the disk is the only bound - the failure has to
+  // arrive before the game does, and it has to say how much room there was.
+  assert.equal(
+    freeSpaceVerdict(".", 8 * 1024 ** 3),
+    null,
+    "a volume with room answers nothing, so the round proceeds",
+  );
+  const verdict = freeSpaceVerdict(
+    // A path that cannot be read is `unmeasured`, not `there is room`: the two are different answers.
+    join(tmpdir(), "gamebuddy-no-such-volume-6f1c2b", "nested"),
+  );
+  assert.equal(verdict, "multiplayer_loop_disk_unmeasured");
+  assert.ok(LOOP_MIN_FREE_BYTES >= 2 * 1024 ** 3, "the floor has to cover at least one staging tree");
+});
+
+test("the free-space floor is reported in gigabytes to one decimal", async () => {
+  const { statfsSync } = await import("node:fs");
+  const stats = statfsSync(".");
+  const freeBytes = Number(stats.bavail) * Number(stats.bsize);
+  const verdict = freeSpaceVerdict(".", freeBytes + 1);
+  assert.equal(verdict, `multiplayer_loop_disk_below_threshold:${(freeBytes / 1024 ** 3).toFixed(1)}`);
 });

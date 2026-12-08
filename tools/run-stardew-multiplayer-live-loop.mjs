@@ -22,7 +22,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -481,9 +481,44 @@ export function restoreCleanPairedFixtureSave({
   return destination;
 }
 
+/**
+ * How much room a round needs before it is allowed to start.
+ *
+ * Six gigabytes is three staging trees: one round writes about two, and the copy that follows a rebuild writes another. The
+ * number is a floor for "the run can finish and still commit", not a capacity plan - the staging trees are what has to gain a
+ * drain, and until they do this only moves the failure earlier and names it.
+ */
+export const LOOP_MIN_FREE_BYTES = 6 * 1024 ** 3;
+
+/**
+ * `null` when the volume holding `path` has room, otherwise the code this run refuses with.
+ *
+ * @param path A path on the volume the run writes (the repository root, where the log and the staging tree go).
+ */
+export function freeSpaceVerdict(path, minimumBytes = LOOP_MIN_FREE_BYTES) {
+  let stats;
+  try {
+    stats = statfsSync(path);
+  } catch {
+    return "multiplayer_loop_disk_unmeasured";
+  }
+  const freeBytes = Number(stats.bavail) * Number(stats.bsize);
+  if (!Number.isFinite(freeBytes)) return "multiplayer_loop_disk_unmeasured";
+  return freeBytes < minimumBytes
+    ? `multiplayer_loop_disk_below_threshold:${(freeBytes / 1024 ** 3).toFixed(1)}`
+    : null;
+}
+
 export async function main(argv) {
   const request = parseLoopArgs(argv);
   if (process.platform !== "win32") throw new Error("multiplayer_loop_windows_only");
+  // A RUN THAT CANNOT WRITE ITS OWN LOG IS NOT A RUN. MEASURED 2026-12-08: `E:` reached 0 bytes free while a round was in
+  // flight, the runner died on `磁盘空间不足: …\.tmp\live-r25.log`, and the same moment made `git commit` fail. The staging
+  // trees this harness writes have no drain, so the disk is the only bound - this refuses by name BEFORE the game starts
+  // instead of dying mid-write. An unmeasurable volume is refused too, because "I could not read the free space" is not
+  // "there is room".
+  const diskVerdict = freeSpaceVerdict(REPOSITORY_ROOT);
+  if (diskVerdict !== null) throw new Error(diskVerdict);
   if (!existsSync(DRIVER)) throw new Error("multiplayer_loop_driver_missing");
   if (!existsSync(join(request.gamePath, "StardewModdingAPI.exe"))) throw new Error("multiplayer_loop_smapi_missing");
   if (!existsSync(join(request.releaseDir, "GameBuddy.Stardew.dll")))
