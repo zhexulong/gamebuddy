@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 84 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 12 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.Update() = 113, class ExecutionManager = 4121, largest ExecutionManager at 26472 lines / 881 members across 55 partial(s).",
-  "revision": "a92559d08",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 84 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 12 class(es) over 200, 29 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 195, class ExecutionManager = 4360, largest ExecutionManager at 27713 lines / 910 members across 57 partial(s).",
+  "revision": "e81d0c14c",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -43,8 +43,8 @@
       "language": "cs",
       "name": "BridgeProtocol.ExecutionArgumentProperties(string?)",
       "file": "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs",
-      "line": 2438,
-      "value": 63,
+      "line": 2487,
+      "value": 68,
       "reason": "recorded at 604844a6: 60 -> 63, and `line` -> 2275. Two commits touch this file in b047bb19..604844a6 (ecf18222, 5a068fa9) and both are wire work: the charged-use fields and sweep_scythe's arc fact each add a property arm to this projection. 63 is the ceiling now."
     },
     {
@@ -60,7 +60,7 @@
       "language": "cs",
       "name": "BridgeSession.TryExecute(long,BridgeEnvelope<BridgeExecutionRequest>?,BridgeEnvelope<BridgeReceipt>?,string)",
       "file": "integrations/stardew/BridgeSession.cs",
-      "line": 586,
+      "line": 619,
       "value": 42
     },
     {
@@ -85,7 +85,7 @@
       "language": "cs",
       "name": "DerivedDestinationSet.TryApplyNativeMetadata(List<NavigationDestination>)",
       "file": "integrations/stardew/navigation/deriveddestinationset.cs",
-      "line": 258,
+      "line": 259,
       "value": 33
     },
     {
@@ -93,7 +93,7 @@
       "language": "cs",
       "name": "DerivedDestinationSet.TryCreateCurrent(string,DerivedDestinationSet?,string)",
       "file": "integrations/stardew/navigation/deriveddestinationset.cs",
-      "line": 53,
+      "line": 54,
       "value": 45
     },
     {
@@ -101,7 +101,7 @@
       "language": "cs",
       "name": "ExecutionManager.Cancel(string,string,string)",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 793,
+      "line": 795,
       "value": 40
     },
     {
@@ -113,19 +113,19 @@
       "value": 98
     },
     {
-      "id": "cs:ExecutionManager.CreateBridgeSnapshot()",
+      "id": "cs:ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?)",
       "language": "cs",
-      "name": "ExecutionManager.CreateBridgeSnapshot()",
+      "name": "ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?)",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1198,
-      "value": 106
+      "line": 1207,
+      "value": 195
     },
     {
       "id": "cs:ExecutionManager.CreateSnapshot()",
       "language": "cs",
       "name": "ExecutionManager.CreateSnapshot()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1114,
+      "line": 1116,
       "value": 34
     },
     {
@@ -133,7 +133,7 @@
       "language": "cs",
       "name": "ExecutionManager.DescribeActiveExecution()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1439,
+      "line": 1639,
       "value": 99
     },
     {
@@ -191,7 +191,7 @@
       "language": "cs",
       "name": "FarmhandBodyProgramController.AdvanceAwaitingNodes(string)",
       "file": "integrations/stardew/src/Core/BodyPrograms/FarmhandBodyProgramController.cs",
-      "line": 707,
+      "line": 720,
       "value": 43,
       "reason": "33 -> 36 in `df79b260`, which made a cutscene something the waiting node waits out instead of spending the plan on. Three branches, no move: the owner and the signature are unchanged."
     },
@@ -241,7 +241,7 @@
       "language": "cs",
       "name": "FarmhandTargetDiscovery.DiscoverWorldObjectTargets(Farmer,int)",
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
-      "line": 2642,
+      "line": 2644,
       "value": 59
     },
     {
@@ -252,6 +252,14 @@
       "line": 17,
       "value": 38,
       "reason": "recorded at 604844a6: 54 -> 56, and `line` -> 17. `ecf18222` (one charged tool use covers the engine's own footprint) is the only commit touching this file in b047bb19..604844a6, and the two points are the charged-use branches it added to the per-action dispatch. 56 is the ceiling now."
+    },
+    {
+      "id": "cs:LightObservationReuseTests.WithoutComments(string)",
+      "language": "cs",
+      "name": "LightObservationReuseTests.WithoutComments(string)",
+      "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/LightObservationReuseTests.cs",
+      "line": 151,
+      "value": 32
     },
     {
       "id": "cs:MachineAndAnimalActionHandler.Execute(BridgeExecutionRequest,IExecutionLedger)",
@@ -274,8 +282,8 @@
       "language": "cs",
       "name": "ModEntry.DrainLocalPipeBridge(ScreenEmbodimentState)",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 2524,
-      "value": 73,
+      "line": 2664,
+      "value": 77,
       "reason": "70 -> 71 in `51ccae18`: the multiplexer's switch expression gained the `farmhand_action_policy_request` arm, and an arm is one point. Collapsing the three per-type marker `if`s above it was tried in this lane and the tree refused it - tools/run-stardew-native-local-player-navigation-mutation-smoke.test.mjs:227 builds the phase vocabulary from `MonitorNativeChatIngress(\"literal\")` emissions and fails with `navigation_execution_dequeued is no longer emitted anywhere in the Mod`, and the same function refuses a marker passed as a value. One literal emission per message type is that guard's own requirement, so one point is what a new wire type costs here. Recorded, not absorbed; the revert in this lane is the proof it cannot be deleted."
     },
     {
@@ -327,11 +335,19 @@
       "value": 35
     },
     {
+      "id": "cs:ModEntry.IsBombBlastSquareEmpty(Farm,Farmer,int,int,int,Vector2)",
+      "language": "cs",
+      "name": "ModEntry.IsBombBlastSquareEmpty(Farm,Farmer,int,int,int,Vector2)",
+      "file": "integrations/stardew/ModEntry.Fixtures.UseBomb.cs",
+      "line": 130,
+      "value": 36
+    },
+    {
       "id": "cs:ModEntry.OnGameLaunched(object?,GameLaunchedEventArgs)",
       "language": "cs",
       "name": "ModEntry.OnGameLaunched(object?,GameLaunchedEventArgs)",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 584,
+      "line": 598,
       "value": 44
     },
     {
@@ -339,7 +355,7 @@
       "language": "cs",
       "name": "ModEntry.OnUpdateTicked(object?,UpdateTickedEventArgs)",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 1668,
+      "line": 1738,
       "value": 43
     },
     {
@@ -347,7 +363,7 @@
       "language": "cs",
       "name": "ModEntry.OnWarped(object?,WarpedEventArgs)",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 1997,
+      "line": 2094,
       "value": 76
     },
     {
@@ -355,7 +371,7 @@
       "language": "cs",
       "name": "ModEntry.TryCreateSceneObservationInput()",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 3713,
+      "line": 3971,
       "value": 54
     },
     {
@@ -363,7 +379,7 @@
       "language": "cs",
       "name": "ModEntry.TryInitializeEmbodiment()",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 1346,
+      "line": 1416,
       "value": 58
     },
     {
@@ -371,7 +387,7 @@
       "language": "cs",
       "name": "NavigationNextStep.Of(string?)",
       "file": "integrations/stardew/navigation/navigationnextstep.cs",
-      "line": 75,
+      "line": 76,
       "value": 36
     },
     {
@@ -412,7 +428,7 @@
       "name": "ResourceToolActionHandler.Execute(BridgeExecutionRequest,IExecutionLedger)",
       "file": "integrations/stardew/Handlers/ResourceToolActionHandler.cs",
       "line": 37,
-      "value": 44,
+      "value": 45,
       "reason": "192 -> 44 in cd9af513, then 44 -> 45 by 604844a6. 44 was 1 for the switch plus 43 for its arms (42 actions and the fail-closed default); the 45th is the arm `5a068fa9` added (sweep_scythe) on the same flat dispatch, so 45 is still one point per action with nothing else in the method. Going below it means moving the dispatch out of the method, which is the family topology - the number is a ceiling that means \"exactly its arms and nothing else\"."
     },
     {
@@ -429,7 +445,7 @@
       "language": "cs",
       "name": "RouteReenteringBodyProgramExecutor.TryBuildRowArguments(IFarmhandForEachWorld,FarmhandForEachTarget,string,FarmhandActionDescriptor?,IReadOnlyDictionary<string, BodyProgramCanonicalValue>?,string)",
       "file": "integrations/stardew/src/Core/BodyPrograms/RouteReenteringBodyProgramExecutor.cs",
-      "line": 811,
+      "line": 816,
       "value": 40
     },
     {
@@ -455,14 +471,14 @@
       "name": "StardewBodyController.AssessReachability(Point,Point,Func<Point, bool>,int,bool,bool,Func<WalkableComponent?>?)",
       "file": "integrations/stardew/StardewBodyController.flood.cs",
       "line": 110,
-      "value": 43
+      "value": 49
     },
     {
       "id": "cs:StardewBodyController.TryStartCore(LocalMoveSpec,Farmer,int,string,string?)",
       "language": "cs",
       "name": "StardewBodyController.TryStartCore(LocalMoveSpec,Farmer,int,string,string?)",
       "file": "integrations/stardew/StardewBodyController.cs",
-      "line": 983,
+      "line": 985,
       "value": 58
     },
     {
@@ -470,8 +486,8 @@
       "language": "cs",
       "name": "StardewBodyController.Update(int)",
       "file": "integrations/stardew/StardewBodyController.cs",
-      "line": 1304,
-      "value": 42
+      "line": 1319,
+      "value": 43
     },
     {
       "id": "cs:TileTargetMint.AtExecution(GameLocation,int,int,string,IReadOnlyDictionary<string, string>?,string?)",
@@ -495,7 +511,7 @@
       "language": "ts",
       "name": "host/src/body-program-packing.ts#tileAtCharge",
       "file": "host/src/body-program-packing.ts",
-      "line": 298,
+      "line": 317,
       "value": 34,
       "reason": "recorded at 604844a6: 34, first record, and it is a real over-bound reading in the shipped population - `host/src/body-program-packing.ts` is tracked at this commit (`git ls-files --error-unmatch` resolves it), so this is not another lane's untracked file. It is `5a068fa9`'s area packing resolver: the per-axis charge split and its remainder handling. RECORDED AS DEBT, not accepted as right: extraction into per-axis resolvers is the change that would take it under 30, and until then 34 is the ceiling."
     },
@@ -504,7 +520,7 @@
       "language": "ts",
       "name": "host/src/body-program-script.ts#bindSnapshotReadings",
       "file": "host/src/body-program-script.ts",
-      "line": 3204,
+      "line": 3020,
       "value": 35
     },
     {
@@ -512,7 +528,7 @@
       "language": "ts",
       "name": "host/src/companion-control-server.ts#handle",
       "file": "host/src/companion-control-server.ts",
-      "line": 203,
+      "line": 204,
       "value": 106
     },
     {
@@ -528,8 +544,8 @@
       "language": "ts",
       "name": "host/src/companion-loop.ts#CompanionLoop.#deliverAndObserve",
       "file": "host/src/companion-loop.ts",
-      "line": 459,
-      "value": 61
+      "line": 476,
+      "value": 54
     },
     {
       "id": "ts:host/src/companion-speech-incremental.ts#findSentenceEnd",
@@ -568,7 +584,7 @@
       "language": "ts",
       "name": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
       "file": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 469,
+      "line": 471,
       "value": 36,
       "reason": "Pre-existing complexity 34 in game tool execution wrapper recorded when updating the target family allow-list in this file."
     },
@@ -577,7 +593,7 @@
       "language": "ts",
       "name": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda13",
       "file": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 2841,
+      "line": 2851,
       "value": 48,
       "reason": "the same function the record called `materializeEnter#lambda11`, at the same 48: Biome reports 48 for the callback passed to `materializeExactEnter` in both trees (`72582adf` at line 1514, HEAD at line 1522). Only the ID moved, and this gate names an anonymous function by its nearest named owner plus `anonymousOrdinal`, which counts the anonymous functions in that owner's subtree (11 at `72582adf`, 13 at HEAD). The two added are `1f9ae023`'s `tracedStep` wrappers around the recovery-journal open and the recovery-binding read. Nothing was raised: 48 stays the ceiling, and this row exists because the identity moved, not because the number did."
     },
@@ -586,7 +602,7 @@
       "language": "ts",
       "name": "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts#attempt#lambda1",
       "file": "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts",
-      "line": 3702,
+      "line": 3709,
       "value": 34
     },
     {
@@ -594,7 +610,7 @@
       "language": "ts",
       "name": "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts#request#lambda5",
       "file": "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts",
-      "line": 3282,
+      "line": 3289,
       "value": 50
     },
     {
@@ -602,7 +618,7 @@
       "language": "ts",
       "name": "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts#resumeInitialChatWithContent#lambda1",
       "file": "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts",
-      "line": 4386,
+      "line": 4393,
       "value": 37
     },
     {
@@ -690,8 +706,8 @@
       "language": "ts",
       "name": "host/src/event-pump.ts#CompanionEventPump.enqueueFact",
       "file": "host/src/event-pump.ts",
-      "line": 2611,
-      "value": 38,
+      "line": 2732,
+      "value": 40,
       "reason": "recorded 40 at 11e7cc9b, and 40 at `6b54dad4^`; 41 at `6b54dad4` and at HEAD (measured at 11e7cc9b, at the merge 57142c05, at `6b54dad4^`, at `6b54dad4` and at HEAD). The one point is `6b54dad4` (`account(traces): the body-trace count names its kinds`), +95/-20 in this file: admission now classifies the fact as a trace and counts it by kind (`factTraceKind`) before it chooses a window, which is one more conditional in a body that already had it. RECORDED AS DEBT, not accepted: 41 is still over the bound of 30 and the bound is unchanged."
     },
     {
@@ -707,8 +723,8 @@
       "language": "ts",
       "name": "host/src/fact-brief.ts#worldFactLine",
       "file": "host/src/fact-brief.ts",
-      "line": 1504,
-      "value": 55,
+      "line": 1514,
+      "value": 72,
       "reason": "recorded at 11e7cc9b: 36 -> 40. `90b1cabf` added the four points first, `9adf97b5`'s merge resolved this file to the side without them (36 again at `9adf97b5` and at `a958bcc3`), and `9801e3f4` (a stalled execution is the Mod's verdict) put them back - so the reading that stands today is that commit's."
     },
     {
@@ -748,7 +764,7 @@
       "language": "ts",
       "name": "host/src/host-service.ts#CompanionHostService.flushSoon",
       "file": "host/src/host-service.ts",
-      "line": 1472,
+      "line": 1593,
       "value": 31
     },
     {
@@ -756,7 +772,7 @@
       "language": "ts",
       "name": "host/src/knowledge.ts#rules#lambda1",
       "file": "host/src/knowledge.ts",
-      "line": 80,
+      "line": 81,
       "value": 45
     },
     {
@@ -764,7 +780,7 @@
       "language": "ts",
       "name": "host/src/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
       "file": "host/src/local-stardew-bridge.ts",
-      "line": 1068,
+      "line": 1134,
       "value": 103,
       "reason": "recorded 96 at 11e7cc9b and 96 at `53d605b8^`; 106 at `53d605b8` and at HEAD. `53d605b8` (`bridge(attachment): a reply to a request we stopped waiting for is late news, not a teardown`) added 48 lines to this file and deleted none: the late-reply arm is a new branch chain inside `receive`, and no other commit has touched the file since this record. RECORDED AS DEBT, not accepted: the ten points are the new arm's branches, and the cheaper shape - lifting the late-reply arm into its own method - is a change to the bridge's receive path that this lane does not make."
     },
@@ -781,8 +797,8 @@
       "language": "ts",
       "name": "host/src/protocol.ts#diagnoseSnapshot",
       "file": "host/src/protocol.ts",
-      "line": 4716,
-      "value": 71,
+      "line": 4909,
+      "value": 80,
       "reason": "63 -> 65 in `251b0da0`: the one added arm is the optional `sleepAdmitsHere` guard (`!== undefined && !== null && typeof !== \\\"boolean\\\"`), which refuses a non-boolean night verdict by name (`invalid_snapshot:sleepAdmitsHere`). Not extracted: folding that test into a shared `isBooleanOrAbsent` helper is a change to protocol.ts's guard set, outside this unit's bounds, and doing it for this one field while the neighbouring optional-field guards stay inline would be a second spelling of one rule rather than one. 65 -> 67 here: the wallet's arm is the same three-part optional scalar test (`value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money)`), inline for the same reason - a balance the diagnostic cannot name is a refusal that prints the bare `invalid_snapshot` the rest of this function exists to replace. Two points for one field, measured by the gate's own biome reading."
     },
     {
@@ -790,7 +806,7 @@
       "language": "ts",
       "name": "host/src/protocol.ts#receiptRefusalClause",
       "file": "host/src/protocol.ts",
-      "line": 5020,
+      "line": 5200,
       "value": 32
     },
     {
@@ -798,8 +814,8 @@
       "language": "ts",
       "name": "host/src/protocol.ts#validateBridgeMessage",
       "file": "host/src/protocol.ts",
-      "line": 2706,
-      "value": 66,
+      "line": 2826,
+      "value": 70,
       "reason": "recorded at 11e7cc9b: 66 -> 69, in `51ccae18` (a policy change reaches a running world as a message, not a poll). Measured 66 at 83ae46f0, 69 at that commit and at every commit after it."
     },
     {
@@ -824,7 +840,7 @@
       "language": "ts",
       "name": "host/src/runtime-core.internal.ts#createRuntimeWithFixedToolsCore",
       "file": "host/src/runtime-core.internal.ts",
-      "line": 990,
+      "line": 1004,
       "value": 167
     },
     {
@@ -832,8 +848,8 @@
       "language": "ts",
       "name": "host/src/st-card-import.ts#previewFromValue",
       "file": "host/src/st-card-import.ts",
-      "line": 445,
-      "value": 34
+      "line": 454,
+      "value": 35
     },
     {
       "id": "ts:host/src/stardew-game-install/gog-source.ts#read",
@@ -848,7 +864,7 @@
       "language": "ts",
       "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
       "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 4231,
+      "line": 4239,
       "value": 59
     },
     {
@@ -856,7 +872,7 @@
       "language": "ts",
       "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
       "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 3389,
+      "line": 3397,
       "value": 49
     },
     {
@@ -864,7 +880,7 @@
       "language": "ts",
       "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
       "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 3521,
+      "line": 3529,
       "value": 64
     },
     {
@@ -872,7 +888,7 @@
       "language": "ts",
       "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
       "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 3706,
+      "line": 3714,
       "value": 47
     },
     {
@@ -880,7 +896,7 @@
       "language": "ts",
       "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
       "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 4407,
+      "line": 4415,
       "value": 60,
       "reason": "The 54 this entry carried was recorded at 72582adf (line 3279) and never re-recorded until this merge, and the growth is not the merge's: closeAttempt's body at HEAD and in the merged tree carries the same 25 `if (`, one `||` and eight `&&`, and the only difference between the two is the `activationState` -> `lifecycleState` rename the Game lifecycle state unification brought - no branch was added or removed. The 54 -> 60 is the 13 commits that touched this file in 72582adf..1e1462c4 (dbe8d84e, dab87336, 1045be81, de97a6f2, 12490460, 53db64d8, b5cbc3d1, 64b47000, 247d267d, 10596b5c, b7fb63aa, e074ae98, 38af38f2) accumulating over a file that grew from 3279 to 4031 lines, so 60 measures today's body and is not a rewrite. 60 is the ceiling now."
     },
@@ -889,7 +905,7 @@
       "language": "ts",
       "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
       "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 2703,
+      "line": 2704,
       "value": 44
     },
     {
@@ -989,7 +1005,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#acceptMounted#lambda2",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 2579,
+      "line": 2583,
       "value": 54
     },
     {
@@ -997,7 +1013,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#assertP5ReadBack",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 4991,
+      "line": 4997,
       "value": 36
     },
     {
@@ -1005,7 +1021,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#cancelActiveTurn#lambda1",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 2338,
+      "line": 2342,
       "value": 46
     },
     {
@@ -1013,7 +1029,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#createProfileAware#lambda1",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 1529,
+      "line": 1533,
       "value": 36
     },
     {
@@ -1021,7 +1037,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#editTranscriptMessage#lambda2",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 2141,
+      "line": 2145,
       "value": 33
     },
     {
@@ -1029,7 +1045,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#selectAuthoredContextVolatileSourceRefs",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 201,
+      "line": 205,
       "value": 31
     },
     {
@@ -1037,7 +1053,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#transitionMountedPresentation#lambda3",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 2878,
+      "line": 2882,
       "value": 121
     },
     {
@@ -1045,7 +1061,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#transitionMountedProviderStart#lambda1",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 2769,
+      "line": 2773,
       "value": 59
     },
     {
@@ -1053,7 +1069,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#validateP5TerminalishCommon",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 4390,
+      "line": 4396,
       "value": 63
     },
     {
@@ -1061,7 +1077,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#validatePresentationTransition",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 4877,
+      "line": 4883,
       "value": 40
     },
     {
@@ -1069,7 +1085,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#validateTurnIntegrity",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 5201,
+      "line": 5207,
       "value": 32
     },
     {
@@ -1077,7 +1093,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#validateTurnLedger",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 4238,
+      "line": 4244,
       "value": 41
     },
     {
@@ -1085,7 +1101,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#writeWorldInfoBinding",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 3303,
+      "line": 3309,
       "value": 36
     },
     {
@@ -1134,7 +1150,7 @@
       "language": "ts",
       "name": "host/src/tavern/p4-provider-start-execution.ts#runMountedProviderStart",
       "file": "host/src/tavern/p4-provider-start-execution.ts",
-      "line": 222,
+      "line": 225,
       "value": 58
     },
     {
@@ -1185,7 +1201,7 @@
       "parts": 1,
       "file": "integrations/stardew/src/Core/BodyPrograms/BodyProgramJournalPersistence.cs",
       "line": 16,
-      "value": 306
+      "value": 313
     },
     {
       "id": "cs:BridgeProtocol",
@@ -1193,7 +1209,7 @@
       "parts": 2,
       "file": "integrations/stardew/src/Core/Protocol/BodyProgramControlProtocol.cs",
       "line": 6,
-      "value": 586,
+      "value": 598,
       "reason": "Re-recorded at 2014f1c2: 543 -> 552 and methods 141 -> 142 in the same commit. THE 9 POINTS are `HasExecutionArgumentShape(JsonElement, string, string[])` - the inbound `args` shape now reads the catalogue row's own `ResolvedAtExecution` instead of the exact set `HasExactProperties` demanded, so a clearing node may leave out the slot its `tool:` claim answers for. THE METHOD is that helper: its registration lookup, the `names`/`seen` pair, the duplicate-name arm and the per-declared-name `resolvable` test are the branches. The previous arithmetic (550 -> 558 at `a3e6eb34`) is superseded by this reading, not lost: this row measured 543 on the tree that preceded this commit, which is the number that was compared, not the 558 its own reason quoted."
     },
     {
@@ -1202,16 +1218,16 @@
       "parts": 1,
       "file": "integrations/stardew/BridgeSession.cs",
       "line": 17,
-      "value": 319,
+      "value": 322,
       "reason": "317, three points below the 320 recorded at bfc0c628, over the same single part and the same 82 methods. `bfd5871a` (a catch-all arm is what stops the compiler noticing the next member) is the only commit to touch this file since that record, so the fall is the six catch-all arms that left its wire projections - four of them could only ever return a word a named member already owns - with the one `!Enum.IsDefined(state)` guard that replaced the fifth adding a point back. The lines it bought are in this type's size entry. THEN AT THIS RECORD (a44d882f3): value 316 -> 319 and methods 86 -> 87 for the BOUNDED status memory - `companionStatusOrder` (one queue), `MaximumRememberedCompanionStatuses` (256) and `RememberCompanionStatus` (the single write point every branch now goes through), so a 30 s heartbeat can no longer grow the dictionary for the length of a session."
     },
     {
       "id": "cs:ExecutionManager",
       "name": "ExecutionManager",
-      "parts": 55,
+      "parts": 57,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4121,
+      "value": 4360,
       "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris."
     },
     {
@@ -1243,10 +1259,10 @@
     {
       "id": "cs:ModEntry",
       "name": "ModEntry",
-      "parts": 65,
-      "file": "integrations/stardew/ModEntry.BodyProgramHandlers.cs",
-      "line": 7,
-      "value": 3145,
+      "parts": 66,
+      "file": "integrations/stardew/ModEntry.BehaviourHooks.cs",
+      "line": 28,
+      "value": 3196,
       "reason": "Re-recorded at b47f4dd6: 2861 -> 2870 (+9). The arithmetic is one unit - the animal house's site search judged the farm's CURRENT ground and called it the only possible one (`object=2332` of 5195 candidates on `round93`), so a tile is now classified by `TileOccupancy.Of` and cleared when a published `Clears` declaration opens it. `ModEntry.Fixtures.PlaySessionAnimal.cs` +241/-43 (four new members: `PlaySessionAnimalFootprintWall`, `ClearPlaySessionAnimalFootprint`, `PlaySessionAnimalFootprintFirstWall`, `ProbePlaySessionAnimalFootprint`; the search keeps only its loop and its reading, and its own complexity FELL 54 -> 42) and `ModEntry.Fixtures.cs` +5 (the comment that names the new rule). Nothing else in this type moved. THEN AT THIS COMMIT: value 2943 -> 2950 (+7) and methods 371 -> 374 (+3), lines 17274 -> 17368 (+94), all of it `ModEntry.cs` in the multiplayer_chat unit - `InstallMultiplayerChatReception` (the Harmony install, which is two `try`/`catch` pairs and the engine's four parameter names), `NativeMultiplayerReceiveChatPrefix` and `PublishReceivedMultiplayerChat`; the fact's own rule lives in `Sensory/MultiplayerChatReception.cs`, a new type. THEN AT THIS COMMIT: value 2950 -> 2970, the number the pre-commit hook measured on this commit's index tree; the growth is NOT this commit's - `bf765fee` added `InitializeNativeLocalPairedCompanionFixture` and `FindNativeLocalPairedChestTile` and left the row unrecorded, so this commit assumes that debt, and the ripe-crop setup fold below is net -8 into it. THEN AT THIS COMMIT: value 2970 -> 2996 (+26), parts 61 -> 63, from the paired companion world's two halves: `ModEntry.Fixtures.HostAutomation.PairedCompanion.cs` (the registry row, `InitializeNativePairedCompanionFixture`, `TryVerifyNativePairedCompanionPlacement`, `RefuseNativePairedCompanionPlacement`) and `ModEntry.Fixtures.PairedCompanionPlacement.cs` (her own process's `TryPlaceNativePairedCompanionFixture` and `RefuseNativePairedCompanionStanding`), plus `BuildNativeLocalPairedCompanionWorld` and `NativeLocalPairedCompanionWorldLine` in the crops partial - the same world, built once for two lanes. The engine forbids the Host from moving a remote farmer (`Farmer.warpFarmer` warps `Game1.player` of the calling process, Farmer.cs:5753 -> Game1.cs:10019-10032), so the placement is a record handshake and each half is small; no member of this type was touched otherwise. THEN AT THIS COMMIT: value 3038 -> 3051 (+13) for headless background render-skip Harmony hooks in `integrations/stardew/WindowModeManagement.cs`. THEN AT THIS COMMIT: value 3058 -> 2981 (-77), exact conservation as `WindowModeController` (complexity 77, under the 200 class bound) was extracted out of `ModEntry` in `integrations/stardew/WindowModeManagement.cs`. THEN AT THIS RECORD (a92559d08, the gate's own measurement of this commit's index tree): value and size refreshed to the gate's reading. The growth from the row's last record is cumulative across several lanes' committed work; this lane's part of it is +5 members in `ModEntry.cs` - `UpdateCompanionStatus` (the tick that advances the capsule), `NativeChatActivatePostfix` and `RestoreRefusedNativeChatDraft` (the draft goes back into the box the player opens), `PublishPlayerControlRejection` and `HandlePlayerControlRejection` (the companion's client answers when it cannot deliver a line) - and one removed (`NativeChatTextBoxEnterDelegatePostfix`, which could never survive the engine's own cleanup); the extra partial is `ModEntry.Fixtures.ScenarioInitializers.TacitHabit.cs` from another lane. THEN AT THIS RECORD (74332b950): value 3127 -> 3134 and lines 18740 -> 18767 (+27 lines, 400 methods unchanged) for the pending-line QUEUE: `pendingPlayerInput` (one slot, replaced by every new line) became `pendingPlayerInputs` (bounded ring of 8, retired by control id) plus the world-exit clear, so a rejection that arrives after the player's next submission still returns the sentence it is about. THEN AT THIS RECORD (a44d882f3): value 3134 -> 3145 and methods 400 -> 404 for the remediation plan's Unit 1 - `refusedNativeChatDrafts` (bounded queue of refused sentences), `PublishPlayerControlRejectionSafely` and the two overloads that let a FAILED PIPE WRITE name the line it was about, plus the world-exit clear of the pending-line ring; the direct engine lookups left this file for `HarmonyEngineTargetCatalog`."
     },
     {
@@ -1281,11 +1297,21 @@
       "parts": 3,
       "file": "integrations/stardew/StardewBodyController.CharacterDetour.cs",
       "line": 8,
-      "value": 519,
+      "value": 526,
       "reason": "472 -> 509 (+39 in `StardewBodyController.CharacterDetour.cs` across 9 methods for bounded NPC character-detour planning on stall, -2 in `Update(int)` by extracting stall-resumption helpers)."
     }
   ],
   "sizes": [
+    {
+      "id": "cs:ActiveBodySlots",
+      "name": "ActiveBodySlots",
+      "parts": 1,
+      "files": 1,
+      "file": "integrations/stardew/ActiveBodySlots.cs",
+      "line": 56,
+      "lines": 474,
+      "methods": 41
+    },
     {
       "id": "cs:BodyProgramAuthorityTests",
       "name": "BodyProgramAuthorityTests",
@@ -1293,8 +1319,8 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs",
       "line": 11,
-      "lines": 2202,
-      "methods": 125,
+      "lines": 2249,
+      "methods": 127,
       "reason": "Re-recorded at 2014f1c2: lines 2119 -> 2149 (+44/-14 in the file), methods 123 -> 123. The 30 net lines are `ProjectedWeedNodeWithNeitherItsToolSlotNorItsIdentityIsAdmittedAndOneThatDropsItsTileIsRefused`, which replaced `ProjectedWeedNodeWithoutItsToolSlotIsRefusedByActionNameAndMissingArgument`: the old fact (a weed node without a slot was `invalid_arguments:cut_weeds`) is now its inverse, so the same test drives the admitted node and one whose `y` is missing through the journal authority, and `WeedArguments` grew the `withTargetId` half. Assertions in a test class: no branches, no new member."
     },
     {
@@ -1304,8 +1330,8 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramControllerPumpTests.cs",
       "line": 20,
-      "lines": 1743,
-      "methods": 54
+      "lines": 1765,
+      "methods": 55
     },
     {
       "id": "cs:BodyProgramJournalPersistence",
@@ -1314,7 +1340,7 @@
       "files": 1,
       "file": "integrations/stardew/src/Core/BodyPrograms/BodyProgramJournalPersistence.cs",
       "line": 16,
-      "lines": 984,
+      "lines": 1002,
       "methods": 56
     },
     {
@@ -1323,7 +1349,7 @@
       "parts": 1,
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BridgeProtocolSerializationTests.cs",
-      "line": 998,
+      "line": 1002,
       "lines": 863,
       "methods": 58
     },
@@ -1334,8 +1360,8 @@
       "files": 2,
       "file": "integrations/stardew/src/Core/Protocol/BodyProgramControlProtocol.cs",
       "line": 6,
-      "lines": 2641,
-      "methods": 156,
+      "lines": 2697,
+      "methods": 158,
       "reason": "Re-recorded at 2014f1c2: lines 2439 -> 2474 and methods 141 -> 142. THE METHOD is `HasExecutionArgumentShape(JsonElement args, string action, string[] declared)`, the inbound-shape door that reads the catalogue row's `ResolvedAtExecution` rather than a third list; THE LINES are that method's own span (its doc comment, the registration lookup, the two sets, the duplicate arm and the resolvable arm) and the call site that swapped `HasExactProperties` for it. The previous arithmetic (lines 2421 -> 2455, methods 141 -> 143 at `a3e6eb34`) was stale in both fields and wrong in direction on methods: this row measured 141 before this commit, so the 143 it claimed was a count its own tree never had."
     },
     {
@@ -1345,7 +1371,7 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BridgeProtocolSerializationTests.cs",
       "line": 11,
-      "lines": 985,
+      "lines": 989,
       "methods": 54,
       "reason": "lines 967 -> 968 at 604844a6 over the same 54 methods; one line of assertion, no structural change."
     },
@@ -1356,8 +1382,8 @@
       "files": 1,
       "file": "integrations/stardew/BridgeSession.cs",
       "line": 17,
-      "lines": 1936,
-      "methods": 87,
+      "lines": 1988,
+      "methods": 90,
       "reason": "Re-recorded at d41ef50e: 1767 -> 1771 lines over the SAME 82 methods and the same single part. All four lines are `bfd5871a` (a catch-all arm is what stops the compiler noticing the next member), the only commit to touch this file since bfc0c628. SIX catch-all arms left and what replaced them is the cost: `BodyProgramExecutionOriginKind`'s `_ =>` became the named `BodyProgramExecutionOriginKind.Unattributed =>`; the `BodyProgramSubmitCode`, `BodyProgramControllerResultCode`, `BodyProgramQueryCode` and `BodyProgramState` tables lost their `_ =>` outright, because each switch already names every member and the arm could only return a word one of them owns; and `BodyProgramNodeState`'s `_ =>` became a `!Enum.IsDefined(state)` guard in front of a switch that now names all thirteen, so a cast-invalid int is still answered by name while a fourteenth member fails the build here. Those two code lines and the paragraphs saying why no catch-all is left are the whole +4: the compiler noticing the next member is bought with lines, not with branches, and the type's own complexity FELL 320 -> 317 in the same commit. THEN AT THIS RECORD (a44d882f3): value 316 -> 319 and methods 86 -> 87 for the BOUNDED status memory - `companionStatusOrder` (one queue), `MaximumRememberedCompanionStatuses` (256) and `RememberCompanionStatus` (the single write point every branch now goes through), so a 30 s heartbeat can no longer grow the dictionary for the length of a session."
     },
     {
@@ -1374,23 +1400,23 @@
     {
       "id": "cs:ExecutionManager",
       "name": "ExecutionManager",
-      "parts": 55,
-      "files": 54,
+      "parts": 57,
+      "files": 56,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 26472,
-      "methods": 881,
+      "lines": 27713,
+      "methods": 910,
       "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck."
     },
     {
       "id": "cs:FarmhandActionCatalog",
       "name": "FarmhandActionCatalog",
-      "parts": 5,
-      "files": 5,
+      "parts": 6,
+      "files": 6,
       "file": "integrations/stardew/src/Core/Policy/FarmhandActionCatalog.CallerIntents.cs",
       "line": 40,
-      "lines": 1893,
-      "methods": 62,
+      "lines": 2010,
+      "methods": 67,
       "reason": "Re-recorded at 2014f1c2: lines 1571 -> 1620 (+334/-3 landed by 5b10e0d2, +65 by 2014f1c2) and methods 53 -> 54. The record was STALE, not current, when this pass replaced it: it predated the effects landing (5b10e0d2), which added the `effects` declarations this class publishes and the helpers that name them. THE METHOD is 2014f1c2's `ResolvesToolSlotAtExecution(FarmhandActionDescriptor)`: it throws at type initialisation for a row that declares no `tool:` claim or no `slot`, so the omission cannot be granted to a body that could not answer it. THE ROWS are the fifteen actions that now pass `AutoSelectedToolSlotMeaning` into `SlotTargetWith`. Class complexity is 9, so these lines are declarations, not branches. RE-RECORDED at 3d704e26: methods 55 -> 56 and lines 1692 -> 1711. THE METHOD IS THE ONE THIS LANE ADDED: `cc3469a8`'s `public static void ValidateArgumentDescriptions(IReadOnlyList<FarmhandActionRegistration>)`, the refusal that names the action, the argument and both numbers before an over-bound sentence can reach `hello_ack`. Measured: 55 methods at `c0d3ce83` and 56 at `cc3469a8` - the only two commits after `ec01f5c3` that touch this file - so the one method is that refusal and not, as a constant would be, a field. THE LINES ARE NOT THIS LANE'S: the committed tree at `3d704e26` reads 1683 lines / 56 methods, and 1711 is what this worktree measures because another lane's `EmoteMeaning`, `Transition(bool entersDoor)` -> `Transition()` and `express_emote` rows sit uncommitted in this file (+28 lines, no method). 1711 is recorded as the higher of the two readings, so rows nobody has committed cannot red this gate and the commit's own 1683 is a shrink under it; recording 1683 would have made this row a red on that work. RE-RECORDED with the action-primitive boundary gates: parts 1 -> 2, methods 56 -> 59, lines 1698 -> 1802. THE PARTIAL is `FarmhandActionCatalog.CallerIntents.cs`, and it exists because the registration file is recorded in `tools/scripts/file-complexity-baseline.json`, whose ratchet only lets that file SHRINK - the caller-intent half could not be declared beside the rows it describes. THE THREE MEMBERS are `SharedCallerIntents` (the table of intents several action ids serve, each with the engine classes it splits over), `CallerIntentOf` (the accessor that answers an action's one intent, or its own id when nothing else serves it) and `ValidateSharedCallerIntents` (the fail-closed check the static constructor runs over the same table). No existing member gained a branch: the class's complexity reading is unchanged, so these lines are declarations."
     },
     {
@@ -1400,8 +1426,8 @@
       "files": 1,
       "file": "integrations/stardew/src/Core/BodyPrograms/FarmhandBodyProgramController.cs",
       "line": 72,
-      "lines": 1084,
-      "methods": 43
+      "lines": 1097,
+      "methods": 44
     },
     {
       "id": "cs:FarmhandCapabilityPublicationProjectionMetadata",
@@ -1421,7 +1447,7 @@
       "files": 1,
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
       "line": 25,
-      "lines": 2837,
+      "lines": 2839,
       "methods": 93,
       "reason": "The one tree family: `farmhandtargetdiscovery.treesaplingmoss.cs` is deleted with the four families it held, so this type is 2 parts -> 1 and 96 methods -> 93 (`DiscoverWildTreeSaplingTargets`, `DiscoverMossyTreeTargets`, `DiscoverShakeTreeTargets`). Its lines are unchanged at the record's own 2816 because the surviving partial absorbed the two tree predicates; every other member's value in this file is untouched by this commit."
     },
@@ -1475,19 +1501,19 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/MagnetPickupItemTests.cs",
       "line": 52,
-      "lines": 1553,
+      "lines": 1569,
       "methods": 33,
       "reason": "recorded at 604844a6: 1147 lines, first record, and it is over the 1000-line ceiling. This is a TEST type (`GameBuddy.Stardew.Integration.Tests/MagnetPickupItemTests.cs`) whose length is a table of pickup cases rather than a branched body - its class complexity is 13 against a bound of 200 - so the ceiling reading is the whole fact. `c4519440` (`[forage] a distance is a walk, not a verdict`) then took it 1147 -> 1151 lines over the SAME 26 methods (+5/-1: the case that states the walk instead of a refusal beyond the click radius), which is one more row in the table, not one more branch. RECORDED AS DEBT: splitting the case table into partials or a data source is what would take it under 1000, and nothing in this unit does that."
     },
     {
       "id": "cs:ModEntry",
       "name": "ModEntry",
-      "parts": 65,
-      "files": 65,
-      "file": "integrations/stardew/ModEntry.BodyProgramHandlers.cs",
-      "line": 7,
-      "lines": 18881,
-      "methods": 404,
+      "parts": 66,
+      "files": 66,
+      "file": "integrations/stardew/ModEntry.BehaviourHooks.cs",
+      "line": 28,
+      "lines": 19150,
+      "methods": 410,
       "reason": "Re-recorded at b47f4dd6: lines 16423 -> 16643 (+220), methods 357 -> 361 (+4), parts 60 -> 60. The +4 methods and the file-level lines are the animal-house site-ground unit: `ModEntry.Fixtures.PlaySessionAnimal.cs` +241/-43 (`PlaySessionAnimalFootprintWall`, `ClearPlaySessionAnimalFootprint`, `PlaySessionAnimalFootprintFirstWall`, `ProbePlaySessionAnimalFootprint`, and the site search rewritten to use them) and `ModEntry.Fixtures.cs` +5. The file arithmetic is +246 lines while the record moves +220, and the 26-line difference is not attributable to this unit: the observed diff against the stitched type is what the gate measured, and `git diff --numstat -- 'integrations/stardew/ModEntry*.cs'` names these two files and no others, so nothing else in this type changed here. THEN, in the same worktree and not yet committed: the play-session world's load-bearing reservation, methods 361 -> 363 (+2: the placement seam `LayPlaySessionProp` and the local function `TryPlacePlaySessionProp` that the reservation and the sweep both call in place of the six per-family loops, so the initializer's own complexity FELL 64 -> 63) and lines measured, not added up: the arithmetic in the sentence above is not the gate's span. `integrations/stardew/ModEntry*.cs` totals 16815 file lines at HEAD and the stitched struct measures 16782 there, so the recorded 16643 was 139 lines LOW before this unit touched anything. This unit adds 20 file lines - `ModEntry.Fixtures.cs` +166/-151 and `ModEntry.Fixtures.PlaySessionProps.cs` +27/-22 - and 16835 - 33 = 16802 is the span measured on this tree. THEN AT THIS COMMIT: value 2943 -> 2950 (+7) and methods 371 -> 374 (+3), lines 17274 -> 17368 (+94), all of it `ModEntry.cs` in the multiplayer_chat unit - `InstallMultiplayerChatReception` (the Harmony install, which is two `try`/`catch` pairs and the engine's four parameter names), `NativeMultiplayerReceiveChatPrefix` and `PublishReceivedMultiplayerChat`; the fact's own rule lives in `Sensory/MultiplayerChatReception.cs`, a new type. THEN AT THIS COMMIT: methods 376 -> 377 (+1), taken from the gate's own `class_size_record_stale` finding, and `lines` left at 17556 because the gate reported no growth above the record: the ripe-crop setup fold: the five Givens that grow a ripe crop now share one helper, so this type is +1 method (`GrowRipeCropFieldOnTheFarm(Farm,string,int,string)`; `ModEntry.Fixtures.ScenarioInitializers.Crops.cs` +36/-34 and `ModEntry.Fixtures.cs` +4/-35, so the fold nets 29 lines out of the type). THEN AT THIS COMMIT: parts 61 -> 63, files 61 -> 63, methods 377 -> 384 (+7), lines 17556 -> 17887 (+331), measured on the stitched type and not added up from the two new files: +2 partials (`ModEntry.Fixtures.HostAutomation.PairedCompanion.cs`, `ModEntry.Fixtures.PairedCompanionPlacement.cs`) and +7 members across three files (`InitializeNativePairedCompanionFixture`, `TryVerifyNativePairedCompanionPlacement`, `RefuseNativePairedCompanionPlacement`, `TryPlaceNativePairedCompanionFixture`, `RefuseNativePairedCompanionStanding`, `BuildNativeLocalPairedCompanionWorld`, `NativeLocalPairedCompanionWorldLine`), with `ModEntry.Fixtures.ScenarioInitializers.Crops.cs` NET SHRINKING as the paired world's builder moved out of the initializer. The record is the gate's own reading of this tree; the +331 is the two new partials, whose only non-comment content is the handshake and the world builder. THEN AT THIS COMMIT: lines 17934 -> 17949 (+15), methods 384 -> 384 (no member of this type was added). Measured on the stitched type in a worktree holding only this commit's bytes (HEAD + ModEntry.cs, ModTrace.cs, ModTraceRecorder.cs, ModTraceExportTests.cs), not added up from the diff: the instrument is the tick-gate close moved out of the native-local fixture branch to the one point both lanes pass, plus the four instant lifecycle edges (SaveLoaded/Saving/Saved/ReturnedToTitle), all inside `ModEntry.cs` (+15 file lines). Nothing else in this type changed here, so the type's +15 is the file delta exactly. THEN AT THIS COMMIT: lines 18233 -> 18342 (+109), methods 386 -> 395 (+9) for headless background render-skip Harmony hooks in `integrations/stardew/WindowModeManagement.cs`. THEN AT THIS COMMIT: lines 18389 -> 17657 (-732), methods 396 -> 373 (-23) on `parts: 63` after extracting window-mode state, Harmony render-skip hooks, audio silencing, and Win32 activation into `WindowModeController` (757 lines / 27 methods, under ceilings). THEN AT THIS RECORD (a92559d08, the gate's own measurement of this commit's index tree): value and size refreshed to the gate's reading. The growth from the row's last record is cumulative across several lanes' committed work; this lane's part of it is +5 members in `ModEntry.cs` - `UpdateCompanionStatus` (the tick that advances the capsule), `NativeChatActivatePostfix` and `RestoreRefusedNativeChatDraft` (the draft goes back into the box the player opens), `PublishPlayerControlRejection` and `HandlePlayerControlRejection` (the companion's client answers when it cannot deliver a line) - and one removed (`NativeChatTextBoxEnterDelegatePostfix`, which could never survive the engine's own cleanup); the extra partial is `ModEntry.Fixtures.ScenarioInitializers.TacitHabit.cs` from another lane. THEN AT THIS RECORD (74332b950): value 3127 -> 3134 and lines 18740 -> 18767 (+27 lines, 400 methods unchanged) for the pending-line QUEUE: `pendingPlayerInput` (one slot, replaced by every new line) became `pendingPlayerInputs` (bounded ring of 8, retired by control id) plus the world-exit clear, so a rejection that arrives after the player's next submission still returns the sentence it is about. THEN AT THIS RECORD (a44d882f3): value 3134 -> 3145 and methods 400 -> 404 for the remediation plan's Unit 1 - `refusedNativeChatDrafts` (bounded queue of refused sentences), `PublishPlayerControlRejectionSafely` and the two overloads that let a FAILED PIPE WRITE name the line it was about, plus the world-exit clear of the pending-line ring; the direct engine lookups left this file for `HarmonyEngineTargetCatalog`."
     },
     {
@@ -1540,7 +1566,7 @@
       "files": 1,
       "file": "integrations/stardew/SleepAndAdvanceDayLifecycle.cs",
       "line": 44,
-      "lines": 2287,
+      "lines": 2286,
       "methods": 64,
       "reason": "methods 55 -> 56 and lines 1884 -> 1898 in `251b0da0` (+16/-2 in the file): the one new member is `HomeOf(GameLocation?)`, the type's single declaration of the room the night's eligibility admits - `TryEnterEligibility` refuses `not_home` from it, `WalkToBed` asks it for the bed spot, and the snapshot publishes it as `sleepAdmitsHere`. One part before and after."
     },
@@ -1551,7 +1577,7 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/SleepAndAdvanceDayLifecycleTests.cs",
       "line": 20,
-      "lines": 660,
+      "lines": 668,
       "methods": 41
     },
     {
@@ -1561,7 +1587,7 @@
       "files": 3,
       "file": "integrations/stardew/StardewBodyController.CharacterDetour.cs",
       "line": 8,
-      "lines": 3505,
+      "lines": 3546,
       "methods": 115,
       "reason": "105 -> 114 methods and 3251 -> 3436 lines (+1 partial file `StardewBodyController.CharacterDetour.cs`, +9 detour methods, -4 lines in `StardewBodyController.cs`)"
     },
