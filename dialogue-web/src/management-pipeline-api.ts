@@ -1536,6 +1536,9 @@ const PROBLEM_CODES = [
   "character_voice_turn_active",
   // Her example dialogues are the same kind of durable profile field one member over.
   "character_examples_conflict",
+  // Her habit switches ride the same record: the same stale edit, its own name so the panel can say which save
+  // went stale rather than reporting a directive conflict she never touched.
+  "companion_habits_conflict",
   // design/28 §2 import/export row: the staged-card pipeline has its own closed
   // problem codes (rejected card, unknown import, unreviewed confirm).
   "st_card_import_rejected",
