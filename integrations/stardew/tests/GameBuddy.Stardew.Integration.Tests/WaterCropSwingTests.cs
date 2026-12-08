@@ -22,6 +22,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// by a live run's receipt, `till_soil` being the family's existing example (`bdc21ca6`, `485147d9`).
 /// </para>
 /// </summary>
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class WaterCropSwingTests
 {
     private const int TargetX = 10;
