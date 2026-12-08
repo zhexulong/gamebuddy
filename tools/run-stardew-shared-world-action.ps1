@@ -55,6 +55,12 @@ param(
     # menu and blocks with `fixture_live_locale_unavailable` when it expires; the Preview launcher passed the requirement
     # and this driver never did, so the wait was inert on the game path.
     [ValidatePattern('^(zh-CN|en-US)?$')][string]$RequireFixtureLiveLocale = "zh-CN",
+
+    # THE SHAPE THE GAME WINDOW HAS, applied by the Mod itself on the game thread from `GAMEBUDDY_WINDOW_MODE`
+    # (`WindowModeManagement`; the vocabulary is `contracts/live-run-window-modes.v1.json`). It used to be whatever
+    # the player's own config said, so a harness run took the FOREGROUND and stole focus from whoever was working.
+    # The action runner already defaults to `background` for exactly this reason, and this driver now does too.
+    [ValidateSet("visible", "foreground", "minimized", "background")][string]$WindowMode = "background",
     [switch]$AttachOnly,
     # One-time binding provision: attach into the world's EMPTY cabin, let the Host persist the binding through
     # its own native save, and stop at the manifest that save produced. The AI client is not started: nothing
@@ -236,6 +242,7 @@ function Deploy-ReleaseBundle([string]$ModRoot) {
 
 function Start-Smapi([string]$ModsPath, [string]$LaunchGeneration, [string]$StdOut, [string]$StdErr) {
     $env:GAMEBUDDY_STARDEW_LAUNCH_GENERATION = $LaunchGeneration
+    $env:GAMEBUDDY_WINDOW_MODE = $WindowMode
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $StdOut) | Out-Null
     if (Test-Path -LiteralPath $StdOut) { Remove-Item -LiteralPath $StdOut -Force }
     if (Test-Path -LiteralPath $StdErr) { Remove-Item -LiteralPath $StdErr -Force }

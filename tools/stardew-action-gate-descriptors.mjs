@@ -648,6 +648,18 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   sit_seat: "run-stardew-native-local-player-sit-seat-smoke.mjs",
   // The gesture that lifts a held object: same ordinary world, one action, no argument, and a fixture-held hand.
   hold_up_item: "run-stardew-native-local-player-hold-up-item-smoke.mjs",
+
+  // THE FOURTH POSTURE PRIMITIVE, and the only one whose world has two players: `accompany_player` asks her to walk to
+  // ANOTHER farmer's tile, so `--fixture-topology paired` is what makes its gate mean anything (in a one-player world the
+  // Mod answers `accompany_player_no_farmer_at_tile`, correctly, and proves nothing about following anyone). Registered
+  // here rather than in the published table because the action is still Experimental.
+  accompany_player: "run-stardew-native-local-player-accompany-player-smoke.mjs",
+
+  // THE FOURTH POSTURE PRIMITIVE, and the only one whose world has two players: `accompany_player` asks her to walk to
+  // ANOTHER farmer's tile, so `--fixture-topology paired` is what makes its gate mean anything (in a one-player world the
+  // Mod answers `accompany_player_no_farmer_at_tile`, correctly, and proves nothing about following anyone). Registered
+  // here rather than in the published table because the action is still Experimental.
+  accompany_player: "run-stardew-native-local-player-accompany-player-smoke.mjs",
   fridge_store: "run-stardew-native-local-player-chest-store-smoke.mjs",
 
   fridge_retrieve: "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
