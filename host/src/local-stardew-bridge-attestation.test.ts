@@ -799,6 +799,8 @@ test("actual attested pipe mounts no program reader until a submission is record
 
 test("a plan compiled against the live catalog reaches the Mod as the program the compiler produced", async () => {
   const requests: BridgeMessage[] = [];
+  // The nodes the one submission carried, kept so the journal answer below spells the same programme back.
+  let journalNodes: readonly { nodeId: string; actionId: string }[] = [];
   await withHelloAck(
     "farmhand_client",
     generation,
@@ -1028,6 +1030,17 @@ test("a plan compiled against the live catalog reaches the Mod as the program th
           rejectedOmitted: 0,
         });
         assert.equal(submissions().length, 1, "a refused plan submits nothing");
+        // THE CASE CLEANS UP ITS OWN PROGRAMME. The plan ledger is process-wide (`programStatusProgress`), so a plan left in
+        // flight here refuses the NEXT case's ordinary submission with `active_plan_in_flight`. Asking the reader for the
+        // programme the journal has now finished both settles that and asserts it: one plan in flight on the way in, none
+        // on the way out.
+        const settledProgram = await execute("stardew_action_program_status", { programId: payload.programId });
+        assert.equal(
+          settledProgram.remaining,
+          0,
+          "a programme whose every node succeeded stops blocking the next submission",
+        );
+        // The private helper for that call is `sharedWorld.session`-independent: the reader only needed to exist.
       } finally {
         await materialized?.close();
         await binding.close();
@@ -1035,7 +1048,39 @@ test("a plan compiled against the live catalog reaches the Mod as the program th
     },
     (request, socket) => {
       requests.push(request);
+      // THE JOURNAL, AS A MOD WOULD ANSWER IT: the programme settles once its nodes do, and this case asks for that
+      // answer only to leave the process-wide ledger clean (see the cleanup at the end of the operation above).
+      if (request.type === "program_status") {
+        socket.write(
+          frame({
+            ...request,
+            messageId: "mod_program_status_plan_work",
+            type: "program_status_result",
+            payload: {
+              code: "found",
+              snapshot: {
+                programId: (request.payload as { programId?: string }).programId ?? "",
+                state: "completed",
+                catalogRevision: 1,
+                stopEpoch: 0,
+                eventHighWater: 9,
+                nodes: journalNodes.map((node) => ({
+                  nodeId: node.nodeId,
+                  actionId: node.actionId,
+                  state: "succeeded",
+                  nodeAttempt: 1,
+                  admissionAttempt: 1,
+                })),
+              },
+              programs: null,
+              programCount: 1,
+            },
+          }),
+        );
+        return;
+      }
       if (request.type !== "program_submit") return;
+      journalNodes = (request.payload as { nodes: readonly { nodeId: string; actionId: string }[] }).nodes;
       socket.write(
         frame({
           ...request,
