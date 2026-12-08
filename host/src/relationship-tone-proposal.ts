@@ -25,12 +25,15 @@ import { validateRelationshipTone, RELATIONSHIP_TONE_CATEGORY } from "./relation
  */
 export const RELATIONSHIP_TONE_PROPOSAL_MIN_ROWS = 2;
 
+/** The status of an interaction row nobody has promoted: the only rows an offer may rest on. */
+const UNPROMOTED_STATUS = "active";
+
 export type RelationshipToneProposal = Readonly<{
   /** Why she is raising it, in one line she can act on. */
   prompt: string;
   /** The recent interaction rows the proposal rests on, newest first. */
   evidence: readonly string[];
-  /** True when a tone is already mounted, so the proposal is a question about replacing it rather than about having one. */
+  /** Always false today: the offer only exists while no tone is mounted, and that is the fact callers assert. */
   replacing: boolean;
 }>;
 
@@ -52,8 +55,11 @@ export type RelationshipToneProposalInput = Readonly<{
 export function proposeRelationshipToneUpdate(
   input: RelationshipToneProposalInput,
 ): RelationshipToneProposal | null {
+  // A SENTENCE ALREADY EXISTS, so the offer's work is done: it asks for the first tone, and re-asking after the player wrote
+  // one is a nag that no answer can satisfy. Replacing a tone stays a human act in the panel.
+  if (input.mounted !== null && input.mounted.trim().length > 0) return null;
   const recent = input.rows
-    .filter((row) => row.category === RELATIONSHIP_TONE_CATEGORY)
+    .filter((row) => row.category === RELATIONSHIP_TONE_CATEGORY && row.status === UNPROMOTED_STATUS)
     .map((row) => row.content.trim())
     .filter((content) => content.length > 0)
     .slice(-RELATIONSHIP_TONE_PROPOSAL_MIN_ROWS)
@@ -61,15 +67,14 @@ export function proposeRelationshipToneUpdate(
   if (recent.length < RELATIONSHIP_TONE_PROPOSAL_MIN_ROWS) return null;
   // A line that cannot be a tone is still evidence of a night; what it cannot be is the sentence she offers.
   const usable = recent.filter((content) => validateRelationshipTone(content).ok).slice(0, 1);
-  const mounted = input.mounted === null ? null : input.mounted.trim();
+  // ONE OFFER, ONE ANSWER, AND THE ANSWER IS THE PLAYER'S: the sentence says what she noticed and what the panel is for.
+  // It does not claim she can pin it herself - the model has no such tool - and it does not promise to keep asking.
   const prompt =
-    mounted === null
-      ? "最近这两件事你还在想。如果你对 TA 的分寸真的和刚认识时不一样了，可以说一句自己现在是怎么对 TA 的（置顶到记忆里，我下次会用上）。"
-      : "最近这两件事你还在想，而你现在的分寸是「" + truncate(mounted) + "」。如果它已经不合适了，可以说一句新的（置顶到记忆里，替换旧的）。";
+    "最近这两件事你还在想。如果你对 TA 的分寸真的和刚认识时不一样了，可以说一句自己现在是怎么对 TA 的（说给玩家听，由 TA 在记忆面板置顶，我下次会用上）。";
   return Object.freeze({
     prompt,
     evidence: Object.freeze(usable.length === 0 ? recent : usable),
-    replacing: mounted !== null,
+    replacing: false,
   });
 }
 
@@ -78,9 +83,5 @@ export function renderRelationshipToneProposalBlock(proposal: RelationshipTonePr
   return ["<<<RELATIONSHIP TONE - SOMETHING TO NOTICE", proposal.prompt, "RELATIONSHIP TONE - SOMETHING TO NOTICE>>>"].join(
     "\n",
   );
-}
-
-function truncate(text: string): string {
-  return text.length <= 60 ? text : `${text.slice(0, 57)}...`;
 }
 

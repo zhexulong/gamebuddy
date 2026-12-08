@@ -14,6 +14,9 @@ import { proposeRelationshipToneUpdate, renderRelationshipToneProposalBlock } fr
 
 const row = (content: string, category = "interaction", status = "active") => ({ category, status, content });
 
+/** A row the player has already promoted: it is her current manner, not a thing that happened to her. */
+const pinned = (content: string) => row(content, "interaction", "permanent");
+
 test("one line is a moment, not a manner, so two are the floor", () => {
   assert.equal(proposeRelationshipToneUpdate({ rows: [row("他说今天雨很大")], mounted: null }), null);
 });
@@ -29,15 +32,20 @@ test("two recent interaction lines raise a proposal that names them as evidence"
   assert.match(proposal.prompt, /最近这两件事/u);
 });
 
-test("a mounted tone turns the question into one about replacing it, and shows what it would replace", () => {
-  const proposal = proposeRelationshipToneUpdate({
-    rows: [row("他帮我修了篱笆"), row("他记得我不吃辣")],
-    mounted: "跟他说话时少一点客套，多留一点空白",
-  });
-  assert.ok(proposal !== null);
-  assert.equal(proposal.replacing, true);
-  assert.match(proposal.prompt, /跟他说话时少一点客套/u);
+test("a tone the player already pinned ends the offer, because its work is done", () => {
+  // The mounted sentence is a `permanent` interaction row, so it must not also count as one of the two things that happened,
+  // and the offer must not re-mount on every later session: an offer no answer can satisfy is a nag.
+  assert.equal(
+    proposeRelationshipToneUpdate({ rows: [pinned("跟他说话少一点客套"), row("他记得我不吃辣")], mounted: "跟他说话少一点客套" }),
+    null,
+  );
+  assert.equal(
+    proposeRelationshipToneUpdate({ rows: [row("他帮我修了篱笆"), row("他记得我不吃辣")], mounted: "跟他说话时少一点客套，多留一点空白" }),
+    null,
+  );
+  assert.ok(proposeRelationshipToneUpdate({ rows: [row("他帮我修了篱笆"), row("他记得我不吃辣")], mounted: null }) !== null);
 });
+
 
 test("the proposal's own words never overreach, so it can point at a line that would", () => {
   // A line that asserts the player's feelings cannot be mounted as a tone; it is still evidence that a night happened.

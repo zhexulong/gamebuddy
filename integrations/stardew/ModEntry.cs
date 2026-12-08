@@ -2552,34 +2552,35 @@ public sealed partial class ModEntry : Mod
         return null;
     }
 
-    /// <summary>
-    /// One pushed hook table. The Host judged the vocabulary before sending it (`host/src/behaviour-hooks.ts`), so this
-    /// handler applies it verbatim and answers nothing: an empty list is a statement that the card has no hooks, not an
-    /// absent frame, and the scan stops with it.
+        /// <summary>
+        /// One pushed hook table. The Host judged the vocabulary before sending it (`host/src/behaviour-hooks.ts`), so this
+        /// handler applies it verbatim and answers nothing: an empty list is a statement that the card has no hooks, not an
+        /// absent frame, and the scan stops with it.
+        /// </summary>
+        /// <summary>
+    /// The wire's edge word as the envelope's own type, or false when it is not one of the two crossings.
+    ///
+    /// <para>
+    /// REFUSED RATHER THAN DEFAULTED: a rule whose edge the scan cannot name is a wire disagreement, and treating it as "either
+    /// edge" would silently turn a card's `enter` back into "every scan" - which is the behaviour this field exists to remove.
+    /// </para>
     /// </summary>
-    /// <summary>
-/// The wire's edge word as the envelope's own type, or false when it is not one of the two crossings.
-///
-/// <para>
-/// REFUSED RATHER THAN DEFAULTED: a rule whose edge the scan cannot name is a wire disagreement, and treating it as "either
-/// edge" would silently turn a card's `enter` back into "every scan" - which is the behaviour this field exists to remove.
-/// </para>
-/// </summary>
-private static bool TryParseHookEdge(string? word, out HookEdge edge)
-{
-    switch (word)
+    private static bool TryParseHookEdge(string? word, out HookEdge edge)
     {
-        case "enter":
-            edge = HookEdge.Enter;
-            return true;
-        case "leave":
-            edge = HookEdge.Leave;
-            return true;
-        default:
-            edge = HookEdge.Enter;
-            return false;
+        switch (word)
+        {
+            case "enter":
+                edge = HookEdge.Enter;
+                return true;
+            case "leave":
+                edge = HookEdge.Leave;
+                return true;
+            default:
+                edge = HookEdge.Enter;
+                return false;
+        }
     }
-}
+
 private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string json, string? correlationId)
     {
         if (!BridgeProtocol.TryDeserializeInbound(json, "farmhand_behaviour_hooks_request", out BridgeEnvelope<FarmhandBehaviourHooks>? envelope, out string parseReason)

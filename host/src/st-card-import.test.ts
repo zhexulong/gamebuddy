@@ -2539,7 +2539,7 @@ test("a card with no hooks, or a malformed table, carries no hooks at all", () =
   assert.equal(plain.profileCandidate.behaviourHooks, undefined);
   const malformed = previewStCard({
     spec: "chara_card_v3",
-    data: { name: "Rin", extensions: { behaviour_hooks: [{ point: 7 }, "not a rule"] } },
+    data: { name: "Rin", extensions: { gamebuddy: { stardew: { behaviour_hooks: [{ point: 7 }, "not a rule"] } } } },
   });
   assert.equal(malformed.profileCandidate.behaviourHooks, undefined);
 });

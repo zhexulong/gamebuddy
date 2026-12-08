@@ -218,7 +218,7 @@ export type StCardImportPreview = Readonly<{
     examples: readonly Readonly<{ user: string; companion: string }>[];
     firstGreeting?: string;
   /**
-   * The card's declarative behaviour hooks, lifted out of `extensions.behaviour_hooks` because they are a PROFILE fact
+   * The card's declarative behaviour hooks, lifted out of `extensions.gamebuddy.stardew.behaviour_hooks` because they are a PROFILE fact
    * (what the body may do on its own) rather than inert card data. Absent is the empty set, which is the card an older
    * author wrote.
    */

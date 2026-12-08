@@ -49,7 +49,7 @@ export type CompanionCardRecords = Readonly<{
    * The card's declarative behaviour hooks, which live on her PROFILE rather than in `card-extensions.json`.
    *
    * <p>
-   * They are written INTO `extensions.behaviour_hooks` on the wire because the character-card format has no field of its
+   * They are written INTO `extensions.gamebuddy.stardew.behaviour_hooks` on the wire because the character-card format has no field of its
    * own, and read back out of it on import - so a card exported here and imported elsewhere carries them, and a card that
    * wrote none writes no key at all. They are not a duplicate of the extensions record: nothing else stores them, and
    * `card-extensions.json` keeps the author's object exactly as it arrived.
