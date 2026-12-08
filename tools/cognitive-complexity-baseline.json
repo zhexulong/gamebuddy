@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 84 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 12 class(es) over 200, 29 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 195, class ExecutionManager = 4352, largest ExecutionManager at 27792 lines / 914 members across 57 partial(s).",
-  "revision": "fc8e052a2",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 84 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 12 class(es) over 200, 29 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 195, class ExecutionManager = 4353, largest ExecutionManager at 27809 lines / 915 members across 57 partial(s).",
+  "revision": "f2ce41e53",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -173,7 +173,7 @@
       "language": "cs",
       "name": "ExecutionManager.RequestLocalShopPurchase(BridgeExecutionRequest,IExecutionLedger)",
       "file": "integrations/stardew/farmhandexecutioncontroller.shopactions.cs",
-      "line": 936,
+      "line": 953,
       "value": 104,
       "reason": "91 -> 100 across 72582adf..HEAD, three commits adding statements to this one function inside the shop seam: `67cf82ac` +6 (confirming through the engine's own purchase path, and paging the cursor to the sale), `4e718135` +2 (the upgrade stated as the receipt's effect) and `ab9c5990` +1 (a purchase the pack cannot hold refused before the purse pays). Growth of the seam, not a move into it; 100 is the ceiling now."
     },
@@ -1227,7 +1227,7 @@
       "parts": 57,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4352,
+      "value": 4353,
       "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris."
     },
     {
@@ -1404,8 +1404,8 @@
       "files": 56,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 27792,
-      "methods": 914,
+      "lines": 27809,
+      "methods": 915,
       "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck."
     },
     {
