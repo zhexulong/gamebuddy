@@ -2829,3 +2829,37 @@ test("a budget the caller handed this run is read, and says how far past it the 
   assert.equal(budgetExhausted({ elapsedMs: 10_000_000, budgetMs: 0 }), null);
   assert.equal(budgetExhausted({ elapsedMs: 10_000_000, budgetMs: Number.NaN }), null);
 });
+
+test("a day_timeline entry says how late it was, not just which hour it names", async () => {
+  // MEASURED `multiplayer-loop-485147d9`: eleven entries (09:00 through 17:15) were written within 25 ms after a slipped tick, and
+  // every one carried `gameTime: 2010` - the clock of the moment the burst happened. The backfill is deliberate; the stamp was not,
+  // because a reader could not tell an on-time milestone from one eleven hours late.
+  const { milestoneStepPayload } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+
+  const onTime = milestoneStepPayload({ dayOf: 1, atHhmm: 1_200, hhmm: 1_200, armed: true, reason: null });
+  assert.equal(onTime.lagMinutes, 0, "an entry armed at its own hour is not late");
+  assert.equal(onTime.atHhmm, 1_200, "the hour it names");
+  assert.equal(onTime.gameTime, 1_200, "the clock it was written at");
+  assert.equal(onTime.armed, true);
+
+  const late = milestoneStepPayload({ dayOf: 2, atHhmm: 900, hhmm: 2_010, armed: false, reason: "script_busy" });
+  assert.equal(late.lagMinutes, 1_110, "11h 10m late reads as 1110, so a burst is visible in the artifact");
+  assert.equal(late.reason, "script_busy", "the reason still travels with the payload");
+  assert.equal(late.armed, false);
+
+  // A milestone the clock has NOT reached is impossible in the emitter's own loop, and the field must not invent a negative lag.
+  assert.equal(
+    milestoneStepPayload({ dayOf: 1, atHhmm: 1_800, hhmm: 1_200, armed: true, reason: null }).lagMinutes,
+    0,
+  );
+  assert.equal(
+    milestoneStepPayload({ dayOf: 1, atHhmm: 1_800, hhmm: Number.NaN, armed: true, reason: null }).lagMinutes,
+    null,
+    "an unreadable clock is null, not zero: zero would say the entry was on time",
+  );
+  assert.equal(milestoneStepPayload({ dayOf: 1, atHhmm: 1_800, hhmm: 1_800, armed: true }).reason, null);
+  assert.ok(
+    Object.isFrozen(onTime),
+    "the payload is handed to the timeline writer, so a later mutation must not reach the artifact",
+  );
+});

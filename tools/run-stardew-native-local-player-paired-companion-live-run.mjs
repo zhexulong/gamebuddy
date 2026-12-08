@@ -1476,6 +1476,33 @@ const STALL_WAKE_COOLDOWN_MS = 90_000;
  */
 const PAIRED_DAY_CLOSE_HHMM = 2_100;
 
+/**
+ * ONE `day_timeline` ENTRY'S PAYLOAD, and the reason it carries the lag.
+ *
+ * <p>
+ * The emitter backfills every milestone the clock has passed, which is deliberate: a slipped tick must not lose the steps a milestone
+ * arms. The stamp was not: measured `multiplayer-loop-485147d9`, eleven entries (09:00 through 17:15) were written within 25 ms and every
+ * one of them carried `gameTime: 2010` - the clock of the moment the burst happened, not the hour the entry names. A reader could not
+ * tell an on-time milestone from one eleven hours late, and neither could any gate.
+ * </p>
+ *
+ * <p>
+ * `lagMinutes` is the difference, clamped at zero for the case of a milestone the clock has not reached; an on-time entry reads `0`.
+ * The field is additive, so a reader that ignores it sees exactly what it saw before.
+ * </p>
+ */
+export function milestoneStepPayload({ dayOf, atHhmm, hhmm, armed, reason }) {
+  const lag = Number.isFinite(hhmm) && Number.isFinite(atHhmm) ? Math.max(0, hhmm - atHhmm) : null;
+  return Object.freeze({
+    dayOf,
+    atHhmm,
+    gameTime: hhmm,
+    lagMinutes: lag,
+    armed,
+    reason: reason ?? null,
+  });
+}
+
 export function shouldEndPairedDayWindow({ dayOf, hhmm, achieved, gatesDone = false }) {
   if (!Number.isFinite(hhmm)) return false;
   if (dayOf === 1) return hhmm >= PAIRED_DAY_CLOSE_HHMM || (hhmm >= 1_800 && achieved === true);
@@ -2734,13 +2761,13 @@ export async function runPairedLiveRun({
           timeline({
             atMs: now() - startedAtMs,
             type: "day_timeline",
-            payload: {
+            payload: milestoneStepPayload({
               dayOf,
               atHhmm: entry.atHhmm,
-              gameTime: hhmm,
+              hhmm,
               armed: armedStep.ok,
               reason: armedStep.reason ?? null,
-            },
+            }),
           });
         }
         if (hostPlayerScript !== null && typeof session?.closeRuntime === "function") {
