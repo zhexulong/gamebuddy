@@ -37,7 +37,10 @@ public sealed class ChargedFootprintDeclarationTests
     // own swing frame is what calls `DoFunction` later. A reader that named only the first would have called `till_soil`'s
     // pre-check "missing" the moment the swing became the engine's (measured 2026-12-08, when this file reported
     // `charged_footprint_unchecked:till_soil:no_handler`).
-    private static readonly string[] ChargedNativeCalls = { "UseNativeToolOnTile(", "EndUsingTool(" };
+    // THE CHARGED NATIVE CALL IS WHICHEVER ENTRY LIGHTS THE SWING: the synchronous seam dispatches `DoFunction` itself, and
+    // the managed entry (`StartManagedToolSwing`) begins and releases the engine's swing, so it is the charged call for every
+    // action that uses it - `till_soil` did, and a reader that knew only the first two called it "no handler".
+    private static readonly string[] ChargedNativeCalls = { "UseNativeToolOnTile(", "EndUsingTool(", "StartManagedToolSwing(" };
 
     [Fact]
     public void EveryActionThatAcceptsAChargeDeclaresWhatItsFootprintDoes()

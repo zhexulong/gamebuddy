@@ -78,7 +78,7 @@ public sealed class TillSoilSwingTests
             "`Hoe.cs:58` charges 2.0 at power 1 and FarmingLevel 0, so the engine is the one that spent it");
         world.Farm.GetHoeDirtAtTile(new Vector2(TargetX, TargetY)).Should().NotBeNull("the swing landed on the named tile");
         Game1.player.toolPower.Value.Should().Be(0, "the charge belongs to the use, and the engine's own reset is what ends it");
-        BodySlotSeeding.Peek(executions, "activeSoilTilling").Should().BeNull("the body is released once the swing has settled");
+        BodySlotSeeding.Peek(executions, "activeToolSwing").Should().BeNull("the body is released once the swing has settled");
     }
 
     /// <summary>

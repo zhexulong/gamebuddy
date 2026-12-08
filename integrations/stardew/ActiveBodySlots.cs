@@ -80,7 +80,7 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
         this.Pet = new BodySlot<LocalPettingSpec>();
         this.MountTransport = new BodySlot<LocalMountTransportSpec>();
         this.AnimalProduct = new BodySlot<LocalAnimalProductCollectionSpec>();
-        this.SoilTilling = new BodySlot<LocalSoilTillingSpec>();
+        this.ToolSwing = new BodySlot<LocalManagedSwingSpec>();
         this.ItemUse = new BodySlot<LocalItemUseSpec>();
         this.ItemPickup = new BodySlot<LocalItemPickupSpec>();
         this.PedestalTaking = new BodySlot<LocalPedestalTakingSpec>();
@@ -170,13 +170,13 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
                 Code: ExecutionManager.BodyOwnedByActivity,
                 Owner: code => ActivityOwner(code, this.AnimalProduct.Peek()?.ExecutionId, "collect_animal_product")),
             new SlotRow(
-                nameof(this.SoilTilling),
-                () => this.SoilTilling.Peek() is not null,
-                executionId => this.SoilTilling.Peek() is { } swing && string.Equals(swing.ExecutionId, executionId, StringComparison.Ordinal),
+                nameof(this.ToolSwing),
+                () => this.ToolSwing.Peek() is not null,
+                executionId => this.ToolSwing.Peek() is { } swing && string.Equals(swing.ExecutionId, executionId, StringComparison.Ordinal),
                 Settled: true,
                 HoldsIdle: true,
                 Code: ExecutionManager.BodyOwnedByActivity,
-                Owner: code => ActivityOwner(code, this.SoilTilling.Peek()?.ExecutionId, "till_soil")),
+                Owner: code => ActivityOwner(code, this.ToolSwing.Peek()?.ExecutionId, this.ToolSwing.Peek()?.ActionId ?? "tool_swing")),
             new SlotRow(
                 nameof(this.ItemUse),
                 () => this.ItemUse.Peek() is not null,
@@ -269,7 +269,7 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
     /// the calling tick: the call returns `Accepted`, and this slot is what says the body is still taking that use.
     /// </para>
     /// </summary>
-    internal BodySlot<LocalSoilTillingSpec> SoilTilling { get; }
+    internal BodySlot<LocalManagedSwingSpec> ToolSwing { get; }
 
     internal BodySlot<LocalItemUseSpec> ItemUse { get; }
 

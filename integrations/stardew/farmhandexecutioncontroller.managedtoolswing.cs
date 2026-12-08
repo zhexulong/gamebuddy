@@ -49,4 +49,26 @@ internal sealed partial class ExecutionManager
 
     /// <summary>Gives the engine's own aim back. Idempotent, and safe to call from a tick where no swing exists.</summary>
     internal static void ReleaseManagedToolSwing() => ManagedToolSwingProbe.Release();
+
+    /// <summary>
+    /// What a landed hoe swing did: the soil the engine wrote, the tiles around the target that changed since the scan taken
+    /// when the swing was lit, and the stamina the swing cost. Read HERE, after <c>UsingTool</c> cleared, because the frame
+    /// after the landing describes the use rather than the tick it was asked in.
+    /// </summary>
+    private static ManagedSwingSettlement SettleSoilTillingSpec(ExecutionManager manager, LocalManagedSwingSpec swing)
+    {
+        StardewValley.GameLocation? soilLocation = Game1.getLocationFromName(swing.Location);
+        StardewValley.TerrainFeatures.HoeDirt? dirt = soilLocation?.GetHoeDirtAtTile(new Vector2(swing.TargetX, swing.TargetY));
+        HashSet<Vector2> after = AreaToolFootprint.Observe(
+            swing.TargetX,
+            swing.TargetY,
+            scanTile => soilLocation?.GetHoeDirtAtTile(scanTile) is not null);
+        List<Vector2> changed = AreaToolFootprint.Changed(swing.ScanBefore, after);
+        float staminaAfter = Game1.player.Stamina;
+        float staminaDelta = staminaAfter - swing.StaminaBefore;
+        (ExecutionState state, string reason) =
+            ExecutionManager.PostconditionVerdict(dirt is not null, "soil_tilled", "soil_postcondition_unavailable");
+        string evidence = $"location={swing.Location};target={swing.TargetX},{swing.TargetY};before={swing.Before};after={(dirt is null ? "none" : "HoeDirt")};stamina_before={swing.StaminaBefore.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)};stamina_delta={staminaDelta.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)};expected_stamina_cost={swing.ExpectedStaminaCost.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)};charge_requested={swing.Charge.ToString(System.Globalization.CultureInfo.InvariantCulture)};charge_applied={swing.Charge.ToString(System.Globalization.CultureInfo.InvariantCulture)};window={AreaToolFootprint.Window(swing.TargetX, swing.TargetY)};tiles_changed={changed.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)};changed={AreaToolFootprint.Format(changed)}";
+        return new ManagedSwingSettlement(state, reason, evidence, changed);
+    }
 }

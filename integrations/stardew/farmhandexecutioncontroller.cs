@@ -88,7 +88,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     private LocalPettingSpec? activePet => this.slots.Pet.Peek();
     private LocalMountTransportSpec? activeMountTransport => this.slots.MountTransport.Peek();
     private LocalAnimalProductCollectionSpec? activeAnimalProduct => this.slots.AnimalProduct.Peek();
-    private LocalSoilTillingSpec? activeSoilTilling => this.slots.SoilTilling.Peek();
+    private LocalManagedSwingSpec? activeToolSwing => this.slots.ToolSwing.Peek();
     private LocalItemUseSpec? activeItemUse => this.slots.ItemUse.Peek();
     private LocalItemPickupSpec? activeItemPickup => this.slots.ItemPickup.Peek();
     private LocalPedestalTakingSpec? activePedestalTaking => this.slots.PedestalTaking.Peek();
@@ -1770,7 +1770,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     private static IReadOnlyList<string> DescribePendingLevelUps(IReadOnlyList<Point> pairs) =>
         pairs.Count == 0
             ? Array.Empty<string>()
-            : pairs.Select(entry => $"{entry.X}@{entry.Y}").ToArray();
+            : pairs.Take(8).Select(entry => $"{entry.X}@{entry.Y}").ToArray();
 
     /// <summary>
     /// The pending profession MILESTONES, each with the two candidates the engine's own rule offers, the engine's

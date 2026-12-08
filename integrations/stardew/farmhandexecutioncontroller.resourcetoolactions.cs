@@ -781,7 +781,7 @@ internal sealed partial class ExecutionManager
             // `frameStartBehavior` on the swing frames, which is why the call answers `Accepted` and `frameloop` publishes the
             // terminal from the soil reading after `UsingTool` clears. Everything the settle needs is taken NOW, because the
             // frame after the landing describes the tick after the use rather than the use that landed.
-            LocalSoilTillingSpec specification = new(
+            LocalManagedSwingSpec specification = new(
                 executionId,
                 requestId,
                 location.NameOrUniqueName,
@@ -789,13 +789,15 @@ internal sealed partial class ExecutionManager
                 targetY,
                 this.revision,
                 requestedDeadlineMs,
+                "till_soil",
                 Game1.player.CurrentToolIndex,
                 charge,
                 Game1.player.Stamina,
                 // PRICED BEFORE THE SWING: tilling grants farming experience. See `ExecuteBreakRock`.
                 hoe.IsEfficient ? 0f : 2f - (Game1.player.FarmingLevel * 0.1f),
                 before,
-                AreaToolFootprint.Observe(targetX, targetY, scanTile => location.GetHoeDirtAtTile(scanTile) is not null));
+                AreaToolFootprint.Observe(targetX, targetY, scanTile => location.GetHoeDirtAtTile(scanTile) is not null),
+                SettleSoilTillingSpec);
             // THE SWING AND ITS AIM COME FROM ONE ENTRY: `StartManagedToolSwing` arms the tile for the engine's own
             // `GetToolLocation` answer and lights the animation, so the swing works the tile the request named on the click
             // path and on the facing path alike. Measured `bdc21ca6`: without a managed aim, 5 of 22 `till_soil` receipts spent
@@ -803,7 +805,7 @@ internal sealed partial class ExecutionManager
             if (!StartManagedToolSwing(targetX, targetY, charge))
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "tool_swing_did_not_start", $"target={targetX},{targetY};charge={charge};using_tool=false");
             swingStarted = true;
-            this.slots.SoilTilling.Assign(specification);
+            this.slots.ToolSwing.Assign(specification);
             evidence["location"] = specification.Location;
             evidence["target"] = $"{targetX},{targetY}";
             evidence["before"] = before;

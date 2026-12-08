@@ -54,7 +54,17 @@ internal sealed record LocalTravelSpec(
     // does NOT replace `Action`, which is still the action id every other transition in this record names.
     bool DoorOwned = false);
 
-internal sealed record LocalSoilTillingSpec(
+/// <summary>
+/// ONE ANIMATED TOOL SWING, WHATEVER ACTION ASKED FOR IT.
+///
+/// <para>
+/// The engine plays the swing on LATER frames, so every fact a terminal needs is taken when the swing is lit and carried here,
+/// and the action supplies the one thing that is its own: how to read what the swing did. Before this record existed, an animated
+/// action owned a slot of its own, a row in the slot table, a clause in the admission conjunction and a settlement block in the
+/// frame loop - `till_soil` cost five shared-file edits. A new animated action now costs the handler and nothing else.
+/// </para>
+/// </summary>
+internal sealed record LocalManagedSwingSpec(
     string ExecutionId,
     string RequestId,
     string Location,
@@ -62,16 +72,24 @@ internal sealed record LocalSoilTillingSpec(
     int TargetY,
     long RouteRevision,
     long DeadlineMs,
-    // THE SWING IS THE ENGINE'S, SO ITS FACTS ARE TAKEN WHEN IT IS LIT AND CARRIED TO ITS TERMINAL: the slot and the charge
-    // the use replaced, the stamina it started with, the soil reading and the footprint scan before it. `Hoe.DoFunction` runs
-    // on a later frame (`Farmer.cs` swing frames), so a settle that re-read these would describe the tick after the landing
-    // rather than the use that landed.
+    string ActionId,
     int PreviousSlot,
     int Charge,
     float StaminaBefore,
     float ExpectedStaminaCost,
     string Before,
-    HashSet<Vector2> TilledBefore);
+    HashSet<Vector2> ScanBefore,
+    Func<ExecutionManager, LocalManagedSwingSpec, ManagedSwingSettlement> Settle);
+
+/// <summary>
+/// What one swing did, read after the engine's animation cleared <c>UsingTool</c>. The action decides the state, the reason and the
+/// evidence; the frame loop publishes them and records the tiles the swing changed.
+/// </summary>
+internal readonly record struct ManagedSwingSettlement(
+    ExecutionState State,
+    string ReasonCode,
+    string Evidence,
+    List<Vector2> Changed);
 
 internal sealed record LocalForagePickupSpec(
     string ExecutionId,

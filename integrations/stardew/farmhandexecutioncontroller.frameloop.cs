@@ -323,33 +323,23 @@ internal sealed partial class ExecutionManager
                     this.slots.AnimalProduct.Assign(specification with { DeferredTerminalState = ExecutionState.Uncertain, DeferredTerminalReason = "animal_product_postcondition_unavailable" });
             }
         }
-        if (this.activeSoilTilling is { } soilTilling && !Game1.player.UsingTool)
+        if (this.activeToolSwing is { } swing && !Game1.player.UsingTool)
         {
-            // THE SWING LANDED. `UsingTool` clears on the frame the engine finishes the animation, so the soil reading here is
-            // the one the use produced rather than the tick it was asked in. The footprint is measured against the scan taken
-            // when the swing was LIT - `Hoe.DoFunction` covers the engine's own rectangle, so what changed is read, not assumed.
-            Game1.player.CurrentToolIndex = soilTilling.PreviousSlot;
-            StardewValley.GameLocation? soilLocation = Game1.getLocationFromName(soilTilling.Location);
-            StardewValley.TerrainFeatures.HoeDirt? dirt = soilLocation?.GetHoeDirtAtTile(new Vector2(soilTilling.TargetX, soilTilling.TargetY));
-            HashSet<Vector2> tilledAfter = AreaToolFootprint.Observe(
-                soilTilling.TargetX,
-                soilTilling.TargetY,
-                scanTile => soilLocation?.GetHoeDirtAtTile(scanTile) is not null);
-            List<Vector2> changed = AreaToolFootprint.Changed(soilTilling.TilledBefore, tilledAfter);
-            float staminaAfter = Game1.player.Stamina;
-            float staminaDelta = staminaAfter - soilTilling.StaminaBefore;
-            (ExecutionState tilledState, string tilledReason) =
-                ExecutionManager.PostconditionVerdict(dirt is not null, "soil_tilled", "soil_postcondition_unavailable");
-            this.slots.SoilTilling.Clear();
+            // THE SWING LANDED. `UsingTool` clears on the frame the engine finishes the animation, so everything the action reads
+            // here describes the use that landed rather than the tick it was asked in. What the swing DID is the action's own
+            // reading, reached through the spec, so a second animated action does not have to add a block here.
+            Game1.player.CurrentToolIndex = swing.PreviousSlot;
+            ManagedSwingSettlement settlement = swing.Settle(this, swing);
+            this.slots.ToolSwing.Clear();
             this.revision++;
             this.RememberTerminal(
-                soilTilling.RequestId,
-                soilTilling.ExecutionId,
-                tilledState,
-                tilledReason,
-                $"location={soilTilling.Location};target={soilTilling.TargetX},{soilTilling.TargetY};before={soilTilling.Before};after={(dirt is null ? "none" : "HoeDirt")};stamina_before={soilTilling.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};stamina_delta={staminaDelta.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={soilTilling.ExpectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)};charge_requested={soilTilling.Charge.ToString(CultureInfo.InvariantCulture)};charge_applied={soilTilling.Charge.ToString(CultureInfo.InvariantCulture)};window={AreaToolFootprint.Window(soilTilling.TargetX, soilTilling.TargetY)};tiles_changed={changed.Count.ToString(CultureInfo.InvariantCulture)};changed={AreaToolFootprint.Format(changed)}",
-                evicted: AreaToolFootprint.Addresses(changed));
-            this.ledger.PublishIdleAfterRelease(soilTilling.ExecutionId, soilTilling.RequestId);
+                swing.RequestId,
+                swing.ExecutionId,
+                settlement.State,
+                settlement.ReasonCode,
+                settlement.Evidence,
+                evicted: AreaToolFootprint.Addresses(settlement.Changed));
+            this.ledger.PublishIdleAfterRelease(swing.ExecutionId, swing.RequestId);
         }
         if (this.activeMountTransport is not null)
         {
