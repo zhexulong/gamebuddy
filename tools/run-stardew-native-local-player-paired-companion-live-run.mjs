@@ -156,7 +156,7 @@ import {
   HOST_PLAYER_SCRIPT_SCHEMA,
   readHostPlayerRecords,
   sealHostPlayerScript,
-} from "./lib/host-player-script.mjs";
+} from "./lib/stardew-host-player-script.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import {

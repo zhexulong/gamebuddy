@@ -138,7 +138,7 @@ import {
 import { parseReceiptFields } from "./lib/stardew-receipt-evidence.mjs";
 import { killProcessTree, listStardewProcessIds } from "./lib/windows-process-tree.mjs";
 import { resolveStardewActionGateRunner } from "./resolve-stardew-action-gate-runner.mjs";
-import { pairedScenarioOf, runPairedLiveAction } from "./lib/live-action-paired.mjs";
+import { pairedScenarioOf, runPairedLiveAction } from "./lib/stardew-live-action-paired.mjs";
 import { runEquipToolSmoke } from "./run-stardew-native-local-player-equip-tool-smoke.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
@@ -239,7 +239,7 @@ export function parseLiveActionArguments(argv) {
     saveName: null,
     // Which topology this action's gate needs. `native-local` is the single-process fixture every runner started on;
     // `paired` runs the same action against the two-player world through the shared-world driver
-    // (lib/live-action-paired.mjs), whose ACTION_SETUP row names the scenario.
+    // (lib/stardew-live-action-paired.mjs), whose ACTION_SETUP row names the scenario.
     fixtureTopology: "native-local",
     expectedFarmhandId: undefined,
     windowModeExplicit: false,

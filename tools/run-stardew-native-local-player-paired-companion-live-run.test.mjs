@@ -84,7 +84,7 @@ import {
   HOST_PLAYER_SCRIPT_SCHEMA,
   readHostPlayerRecords,
   sealHostPlayerScript,
-} from "./lib/host-player-script.mjs";
+} from "./lib/stardew-host-player-script.mjs";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "gb-paired-"));
 

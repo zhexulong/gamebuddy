@@ -11,7 +11,7 @@ import {
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 import { awaitCompanionPlacement } from "./lib/paired-companion-placement.mjs";
-import { appendHostPlayerScript, awaitHostPlayerRecords } from "./lib/host-player-script.mjs";
+import { appendHostPlayerScript, awaitHostPlayerRecords } from "./lib/stardew-host-player-script.mjs";
 
 const ACTION = "accompany_player";
 const REQUIRED_CAPABILITIES = [ACTION];
