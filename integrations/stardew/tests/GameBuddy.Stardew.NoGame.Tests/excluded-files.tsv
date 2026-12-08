@@ -391,3 +391,4 @@ ToolPreconditionUniformityTests.cs	game	reads the engine surface the no-game lan
 ActionPrimitiveBoundaryTests.cs	game	StardewValley.GameData.Crops
 BoundedReceiptLedgerModelPropertyTests.cs	mod-assembly	ExecutionReceiptStore, BodyOwnershipSeam
 RefillSettlementTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+ScytheSweepSettlementTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
