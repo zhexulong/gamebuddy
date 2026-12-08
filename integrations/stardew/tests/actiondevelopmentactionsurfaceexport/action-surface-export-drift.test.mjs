@@ -19,6 +19,7 @@ const EXPORT_DLL = path.join(
   "net6.0",
   "GameBuddy.Stardew.ActionDevelopmentActionSurfaceExport.dll",
 );
+const EXPORT_PROJECT = path.join(TEST_DIRECTORY, "actiondevelopmentactionsurfaceexport.csproj");
 const GENERATED_ARTIFACT = path.join(
   TEST_DIRECTORY,
   "..",
@@ -78,6 +79,33 @@ function runExporter(args = []) {
     });
   });
 }
+
+test("the exporter is built from the current catalog before its bytes are compared", async () => {
+  // MEASURED 2026-12-08: this suite passed while a brand-new action was in the catalog and in NONE of the three artifacts, because
+  // it ran a Debug DLL built before the catalog edit - stale bytes on both sides compare equal, so the gate reported a fresh tree while
+  // the tree was three artifacts behind. Building here closes that class: the comparison can only be between the current sources and the
+  // committed artifacts.
+  const result = await new Promise((resolve, reject) => {
+    const child = spawn("dotnet", ["build", EXPORT_PROJECT, "-c", "Debug", "--nologo", "-v", "q"], {
+      cwd: TEST_DIRECTORY,
+      shell: false,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stderr = [];
+    child.stdout.on("data", () => undefined);
+    child.stderr.on("data", (chunk) => stderr.push(chunk));
+    child.on("error", reject);
+    child.on("close", (code, signal) => resolve({ code, signal, stderr: Buffer.concat(stderr) }));
+  });
+
+  assert.equal(
+    result.code,
+    0,
+    `action_surface_export_build_failed:${result.code ?? "none"}:${result.signal ?? "none"}:` +
+      `the exporter must be built from the catalog this run before its bytes are trusted: ${result.stderr.toString("utf8")}`,
+  );
+});
 
 test("producer exporter bytes do not drift from the generated action-surface artifact", async () => {
   const [exported, artifact] = await Promise.all([
