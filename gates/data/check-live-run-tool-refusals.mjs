@@ -27,6 +27,7 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { wireMessageText } from "../../tools/lib/wire-message-text.mjs";
 
 /** The codes a Host-side tool answers a call with instead of doing it. Each is a string the tool itself prints. */
 export const REFUSAL_CODES = Object.freeze([
@@ -82,15 +83,7 @@ export function sessionFiles(root) {
   return found;
 }
 
-/** The text one `toolResult` carries, whatever shape its content took. */
-function resultText(message) {
-  const content = message?.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .map((part) => (typeof part === "string" ? part : typeof part?.text === "string" ? part.text : ""))
-    .join("\n");
-}
+const resultText = wireMessageText;
 
 /** The refusal code a result carries, or null. */
 export function refusalCode(text) {

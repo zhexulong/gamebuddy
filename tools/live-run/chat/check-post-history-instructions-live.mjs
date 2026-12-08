@@ -57,6 +57,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { wireMessageText } from "../../lib/wire-message-text.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const HOST_TEST_ROOT = join(REPOSITORY_ROOT, "host", "dist-test");
@@ -83,13 +84,7 @@ class PostHistoryCheckBlocked extends Error {
 const sha256 = (value) => createHash("sha256").update(value, "utf8").digest("hex");
 const bytesOf = (value) => JSON.stringify(value);
 
-/** One wire message's text: a string, or the text parts of a structured content array. */
-export function textOf(message) {
-  const content = message?.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.map((part) => (typeof part === "string" ? part : (part?.text ?? ""))).join("");
-}
+export const textOf = wireMessageText;
 
 function loadTestModule(module) {
   return import(pathToFileURL(join(HOST_TEST_ROOT, module)).href);

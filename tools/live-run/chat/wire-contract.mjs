@@ -15,19 +15,9 @@
  */
 
 import { EVIDENCE_STATE } from "../core/evidence-verdict.mjs";
+import { wireMessageText as wireMessageTextImpl } from "../../lib/wire-message-text.mjs";
 
-/**
- * One wire message's text, from a string or from the text parts of a structured content array.
- *
- * Pi's `openai-completions` adapter posts `content` as an array of parts on some turns and as a bare
- * string on others, so a reading that assumes either one sees `undefined` on the other.
- */
-export function wireMessageText(message) {
-  const content = message?.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.map((part) => messagePartText(part)).join("");
-}
+export { wireMessageText } from "../../lib/wire-message-text.mjs";
 
 /** One content part's text: a bare string, or a `{ type: "text", text }` part. */
 function messagePartText(part) {
