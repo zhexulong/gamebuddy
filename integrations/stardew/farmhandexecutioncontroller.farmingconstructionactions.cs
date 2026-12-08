@@ -328,42 +328,54 @@ internal sealed partial class ExecutionManager
             // and the engine charges the level the actor held when it swung. See `ExecuteBreakRock` for the measured
             // case (`round73`: 270 -> 268 charged 2.0 against a printed 1.9).
             float expectedStaminaCost = wateringCan.IsEfficient ? 0f : 2f * (charge + 1) - (Game1.player.FarmingLevel * 0.1f);
-            UseNativeToolOnTile(wateringCan, location, targetX, targetY, Game1.player, staminaBefore, charge);
-            float staminaAfter = Game1.player.Stamina;
-            float staminaDelta = staminaAfter - staminaBefore;
-            // WateringCan reads the SAME charge for its stamina as for its footprint (`WateringCan.cs:169`: `2 * (power + 1)`),
-            // unlike the hoe, whose stamina keeps the `power` argument and is therefore flat in the charge.
-            // Water is spent by the charge, not by the tiles: `WaterLeft -= power + 1` (`WateringCan.cs:189-191`), so a
-            // charge-4 watering of 18 tiles costs 5 units, and a bottomless can costs none.
+            // THE SWING IS THE ENGINE'S: the use is lit here and answered on a later frame, because `WateringCan.DoFunction` runs
+            // from the engine's own swing frames. Everything the terminal needs is taken NOW - the frame after the landing
+            // describes the tick after the use rather than the use that landed - and the verdict itself is
+            // `CropWaterSettlement.Verdict`, which is pure so it can be tested where the engine's sprite cannot load.
             int waterExpectedCost = wateringCan.IsBottomless ? 0 : charge + 1;
-            bool afterWatered = dirt.isWatered();
-            List<Vector2> changed = AreaToolFootprint.Changed(wateredBefore, AreaToolFootprint.Observe(targetX, targetY, tile => location.GetHoeDirtAtTile(tile) is { } scanDirt && scanDirt.isWatered()));
-            bool waterConsumed = wateringCan.IsBottomless || wateringCan.WaterLeft < beforeWater || Game1.player.hasWateringCanEnchantment;
-            evidence["location"] = specification.Location;
-            // WHICH HALF ANSWERED FOR THE CROP THIS RECEIPT WATERED, and the family it belongs to: `target=` above names the
-            // identity, and this pair says whether she supplied it or the body minted it from the live tile.
+            LocalManagedSwingSpec swing = new(
+                executionId,
+                requestId,
+                specification.Location,
+                targetX,
+                targetY,
+                expectedTargetId,
+                this.revision,
+                requestedDeadlineMs,
+                "water_crop",
+                Game1.player.CurrentToolIndex,
+                charge,
+                staminaBefore,
+                expectedStaminaCost,
+                beforeWatered ? CropWaterSettlement.Watered : "dry",
+                beforeWater.ToString(CultureInfo.InvariantCulture),
+                wateredBefore,
+                SettleWaterCrop);
+            if (!StartManagedToolSwing(targetX, targetY, charge))
+            {
+                reasonCode = "tool_swing_did_not_start";
+                evidence["target"] = expectedTargetId;
+                evidence["tile"] = $"{targetX.ToString(CultureInfo.InvariantCulture)},{targetY.ToString(CultureInfo.InvariantCulture)}";
+                evidence["charge_requested"] = charge.ToString(CultureInfo.InvariantCulture);
+                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, reasonCode,
+                    ToolActionEvidence.Compose(ToolActionEvidence.WaterCrop, evidence));
+            }
+
+            worked = true;
+            this.slots.ToolSwing.Assign(swing);
             evidence["targetId_source"] = TargetIdSource(resolvedAtExecution);
             evidence["targetId_kind"] = TargetIdKind("water_crop");
             evidence["target"] = expectedTargetId;
             evidence["tile"] = $"{targetX.ToString(CultureInfo.InvariantCulture)},{targetY.ToString(CultureInfo.InvariantCulture)}";
             evidence["before_watered"] = beforeWatered.ToString().ToLowerInvariant();
-            evidence["after_watered"] = afterWatered.ToString().ToLowerInvariant();
             evidence["water_before"] = beforeWater.ToString(CultureInfo.InvariantCulture);
-            evidence["water_after"] = wateringCan.WaterLeft.ToString(CultureInfo.InvariantCulture);
-            evidence["water_consumed"] = waterConsumed.ToString().ToLowerInvariant();
             evidence["water_expected_cost"] = waterExpectedCost.ToString(CultureInfo.InvariantCulture);
             evidence["stamina_before"] = staminaBefore.ToString("0.####", CultureInfo.InvariantCulture);
-            evidence["stamina_after"] = staminaAfter.ToString("0.####", CultureInfo.InvariantCulture);
-            evidence["stamina_delta"] = staminaDelta.ToString("0.####", CultureInfo.InvariantCulture);
             evidence["expected_stamina_cost"] = expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture);
             evidence["charge_requested"] = charge.ToString(CultureInfo.InvariantCulture);
-            evidence["charge_applied"] = charge.ToString(CultureInfo.InvariantCulture);
             evidence["window"] = AreaToolFootprint.Window(targetX, targetY);
-            evidence["tiles_changed"] = changed.Count.ToString(CultureInfo.InvariantCulture);
-            evidence["changed"] = AreaToolFootprint.Format(changed);
-            state = !beforeWatered && afterWatered ? ExecutionState.Succeeded : ExecutionState.Uncertain;
-            reasonCode = state == ExecutionState.Succeeded ? "crop_watered" : "crop_water_postcondition_unavailable";
-            worked = state == ExecutionState.Succeeded;
+            state = ExecutionState.Accepted;
+            reasonCode = "tool_swing_started";
         }
         finally
         {
@@ -373,6 +385,54 @@ internal sealed partial class ExecutionManager
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode,
             ToolActionEvidence.Compose(ToolActionEvidence.WaterCrop, evidence));
+    }
+
+    /// <summary>
+    /// What a landed watering swing did: the crop tile the engine wrote, the tiles around it that turned watered since the scan
+    /// taken when the swing was lit, the can's own water and the stamina the swing cost. Read HERE, after <c>UsingTool</c> cleared.
+    /// </summary>
+    private static ManagedSwingSettlement SettleWaterCrop(ExecutionManager manager, LocalManagedSwingSpec swing)
+    {
+        StardewValley.GameLocation? location = Game1.getLocationFromName(swing.Location);
+        StardewValley.TerrainFeatures.HoeDirt? dirt = location?.GetHoeDirtAtTile(new Vector2(swing.TargetX, swing.TargetY));
+        bool beforeWatered = string.Equals(swing.Before, CropWaterSettlement.Watered, StringComparison.Ordinal);
+        bool afterWatered = dirt?.isWatered() ?? false;
+        HashSet<Vector2> wateredAfter = AreaToolFootprint.Observe(
+            swing.TargetX,
+            swing.TargetY,
+            scanTile => location?.GetHoeDirtAtTile(scanTile) is { } scanDirt && scanDirt.isWatered());
+        List<Vector2> changed = AreaToolFootprint.Changed(swing.ScanBefore, wateredAfter);
+        WateringCan? can = swing.PreviousSlot >= 0 && swing.PreviousSlot < Game1.player.Items.Count
+            ? Game1.player.Items[swing.PreviousSlot] as WateringCan
+            : null;
+        int waterBefore = int.TryParse(swing.Detail, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) ? parsed : -1;
+        int waterAfter = can?.WaterLeft ?? -1;
+        bool waterConsumed = can is not null && (can.IsBottomless || waterAfter < waterBefore || Game1.player.hasWateringCanEnchantment);
+        float staminaAfter = Game1.player.Stamina;
+        float staminaDelta = staminaAfter - swing.StaminaBefore;
+        (ExecutionState state, string reason) = CropWaterSettlement.Verdict(beforeWatered, afterWatered, TileTargetRefusalClause.CropAlreadyWatered);
+        Dictionary<string, string> evidence = new()
+        {
+            ["location"] = swing.Location,
+            ["target"] = swing.Target,
+            ["tile"] = $"{swing.TargetX.ToString(CultureInfo.InvariantCulture)},{swing.TargetY.ToString(CultureInfo.InvariantCulture)}",
+            ["before_watered"] = beforeWatered.ToString().ToLowerInvariant(),
+            ["after_watered"] = afterWatered.ToString().ToLowerInvariant(),
+            ["water_before"] = waterBefore.ToString(CultureInfo.InvariantCulture),
+            ["water_after"] = waterAfter.ToString(CultureInfo.InvariantCulture),
+            ["water_consumed"] = waterConsumed.ToString().ToLowerInvariant(),
+            ["water_expected_cost"] = (can?.IsBottomless == true ? 0 : swing.Charge + 1).ToString(CultureInfo.InvariantCulture),
+            ["stamina_before"] = swing.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture),
+            ["stamina_after"] = staminaAfter.ToString("0.####", CultureInfo.InvariantCulture),
+            ["stamina_delta"] = staminaDelta.ToString("0.####", CultureInfo.InvariantCulture),
+            ["expected_stamina_cost"] = swing.ExpectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture),
+            ["charge_requested"] = swing.Charge.ToString(CultureInfo.InvariantCulture),
+            ["charge_applied"] = swing.Charge.ToString(CultureInfo.InvariantCulture),
+            ["window"] = AreaToolFootprint.Window(swing.TargetX, swing.TargetY),
+            ["tiles_changed"] = changed.Count.ToString(CultureInfo.InvariantCulture),
+            ["changed"] = AreaToolFootprint.Format(changed),
+        };
+        return new ManagedSwingSettlement(state, reason, ToolActionEvidence.Compose(ToolActionEvidence.WaterCrop, evidence), changed);
     }
 
     /// <summary>

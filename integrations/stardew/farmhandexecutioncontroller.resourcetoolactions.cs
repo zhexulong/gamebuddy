@@ -787,6 +787,7 @@ internal sealed partial class ExecutionManager
                 location.NameOrUniqueName,
                 targetX,
                 targetY,
+                $"{targetX},{targetY}",
                 this.revision,
                 requestedDeadlineMs,
                 "till_soil",
@@ -796,6 +797,7 @@ internal sealed partial class ExecutionManager
                 // PRICED BEFORE THE SWING: tilling grants farming experience. See `ExecuteBreakRock`.
                 hoe.IsEfficient ? 0f : 2f - (Game1.player.FarmingLevel * 0.1f),
                 before,
+                string.Empty,
                 AreaToolFootprint.Observe(targetX, targetY, scanTile => location.GetHoeDirtAtTile(scanTile) is not null),
                 SettleSoilTillingSpec);
             // THE SWING AND ITS AIM COME FROM ONE ENTRY: `StartManagedToolSwing` arms the tile for the engine's own

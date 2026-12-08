@@ -70,6 +70,9 @@ internal sealed record LocalManagedSwingSpec(
     string Location,
     int TargetX,
     int TargetY,
+    // WHAT THE REQUEST NAMED, in the action's own words: a tile target names coordinates, a crop names its published id. The
+    // terminal quotes the target the caller asked about, not whichever tile the engine happened to write.
+    string Target,
     long RouteRevision,
     long DeadlineMs,
     string ActionId,
@@ -78,6 +81,9 @@ internal sealed record LocalManagedSwingSpec(
     float StaminaBefore,
     float ExpectedStaminaCost,
     string Before,
+    // A SECOND READING THE ACTION NEEDS AT SETTLE, in its own words: the water a can held. `Before` stays the one named reading
+    // every action publishes (`before=`), so an evidence reader keeps one shape.
+    string Detail,
     HashSet<Vector2> ScanBefore,
     Func<ExecutionManager, LocalManagedSwingSpec, ManagedSwingSettlement> Settle);
 
