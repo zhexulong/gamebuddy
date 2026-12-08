@@ -1374,3 +1374,33 @@ test("the surface block's share of the Game prompt is printed, before and after 
   );
   assert.doesNotMatch(GAME_SURFACE_INPUT_HEADER, /[A-Za-z]{4,} [A-Za-z]{4,} [A-Za-z]{4,} [A-Za-z]{4,}/u);
 });
+test("the Game prompt carries the session's tone and its offer, and nothing when it has neither", () => {
+  // THE DEFECT THIS PINS: the builder could always render a tone, and the Game runtime never passed one - so a player who
+  // pinned a manner after a bad night heard it in Chat and met a companion with no memory of it in the next Game session.
+  const withTone = buildGameCompanionSystemPrompt(
+    DEFAULT_COMPANION_PRESET.profile,
+    "zh-CN",
+    undefined,
+    "跟他说话少一点客套，多留一点空白",
+    "<<<RELATIONSHIP TONE - SOMETHING TO NOTICE\n最近这两件事你还在想。\nRELATIONSHIP TONE - SOMETHING TO NOTICE>>>",
+  );
+  assert.match(withTone, /RELATIONSHIP TONE/u);
+  assert.match(withTone, /跟他说话少一点客套/u);
+  assert.match(withTone, /SOMETHING TO NOTICE/u);
+  // Byte-identical for the same inputs: the session builds its prefix once.
+  assert.equal(
+    withTone,
+    buildGameCompanionSystemPrompt(
+      DEFAULT_COMPANION_PRESET.profile,
+      "zh-CN",
+      undefined,
+      "跟他说话少一点客套，多留一点空白",
+      "<<<RELATIONSHIP TONE - SOMETHING TO NOTICE\n最近这两件事你还在想。\nRELATIONSHIP TONE - SOMETHING TO NOTICE>>>",
+    ),
+  );
+  // No tone means the prompt is what it was before the slot existed.
+  assert.equal(
+    buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, "zh-CN", undefined).includes("RELATIONSHIP TONE"),
+    false,
+  );
+});

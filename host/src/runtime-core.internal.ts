@@ -78,6 +78,7 @@ import {
   resolveGamePromptAddition,
   resolveSamplingTemperature,
 } from "./settings/player-preference-store.js";
+import { readSessionRelationshipTone } from "./relationship-tone-source.js";
 import {
   type ExactReceiptRecoveryPort,
   type ReceiptRecoveryOutcome,
@@ -1385,6 +1386,19 @@ export async function createRuntimeWithFixedToolsCore(
   // Chat never reads it: the addition is the Game surface's own, and a Chat mount that consulted
   // it would be reaching for a setting its own settings group does not show.
   const gamePromptAddition = runtimeSurface === "game" ? await resolveGamePromptAddition(paths.root) : undefined;
+  //
+  // THE RELATIONSHIP TONE, resolved the same way and for the same reason (`relationship-tone.ts`): her manner belongs to
+  // the CONTINUITY, so a player who pinned a tone after last night's argument hears it in the next Game session as well as
+  // in Chat. One read at mount, because the prompt is built once and the KV prefix must stay byte-identical for the
+  // session's life; `null` means this continuity has no tone, which is the state every card starts in and not a failure.
+  const gameRelationshipTone =
+    runtimeSurface === "game" && identity.continuityId !== undefined
+      ? await readSessionRelationshipTone({
+          runtimeRoot: paths.runtimeCwd,
+          continuityId: identity.continuityId,
+          identityProfilePath: paths.identityProfilePath,
+        })
+      : null;
   // The generation preset this runtime cwd was provisioned with (`tavern/preset-game-session.ts`). Chat reads none:
   // the ruling is about the Game surface, and a Chat mount that started honouring a preset file would change how
   // every stored conversation is assembled without anyone asking it to.
@@ -1456,7 +1470,18 @@ export async function createRuntimeWithFixedToolsCore(
             ? {}
             : { relationshipToneProposal: chatSurface.relationshipToneProposal }),
         })
-      : withPresetMain(buildGameCompanionSystemPrompt(profile, companionLocale, gamePromptAddition), gameSessionPreset);
+      : withPresetMain(
+          buildGameCompanionSystemPrompt(
+            profile,
+            companionLocale,
+            gamePromptAddition,
+            // THE SAME TWO VALUES THE CHAT BRANCH PASSES, for the same reason: her manner belongs to the continuity,
+            // and the surface she speaks on is not what decides whether she has one.
+            gameRelationshipTone?.tone ?? undefined,
+            gameRelationshipTone?.proposal ?? undefined,
+          ),
+          gameSessionPreset,
+        );
   const companionSystemPrompt = tracedStep(
     runTrace,
     RUN_SPAN_NAMES.promptSystem,

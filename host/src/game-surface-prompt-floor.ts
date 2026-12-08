@@ -131,6 +131,8 @@ export function buildGameCompanionSystemPrompt(
    * </p>
    */
   relationshipTone?: string,
+  /** Something recent she may make a new manner out of; rendered beside the tone, never inside it. */
+  relationshipToneProposal?: string,
 ): string {
   return buildCompanionSystemPrompt(profile, {
     surfaceBlock: gameSurfaceInputHeader(locale),
@@ -138,5 +140,6 @@ export function buildGameCompanionSystemPrompt(
     ...(locale === undefined ? {} : { locale }),
     ...(playerAddition === undefined ? {} : { playerAddition }),
     ...(relationshipTone === undefined ? {} : { relationshipTone }),
+    ...(relationshipToneProposal === undefined ? {} : { relationshipToneProposal }),
   });
 }
