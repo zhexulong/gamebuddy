@@ -106,9 +106,7 @@ internal sealed partial class ExecutionManager
             LocalNavigateSpec specification = this.activeNavigate;
             this.slots.ClearWarpReplan();
             this.LogNavigationWarpDiagnostic("deadline_reached", $"phase={specification.Phase};destination={specification.CanonicalDestinationIdentity}");
-            this.slots.Navigate.Clear();
-            if (this.active is not null)
-                this.slots.Active.Clear();
+            this.slots.ClearNavigation();
             this.revision++;
             ExecutionState deadlineState = specification.Phase == LocalNavigatePhase.AwaitingWarp ? ExecutionState.Uncertain : ExecutionState.Expired;
             string reasonCode = specification.Phase == LocalNavigatePhase.AwaitingWarp ? "navigation_deadline_expired_after_warp" : "navigation_deadline_expired";

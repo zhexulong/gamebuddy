@@ -825,17 +825,13 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             LocalNavigateSpec navigateSpec = this.activeNavigate;            if (navigateSpec.Phase == LocalNavigatePhase.AwaitingWarp)
             {
                 this.slots.ClearWarpReplan();
-                this.slots.Navigate.Clear();
-                if (this.active is not null)
-                    this.slots.Active.Clear();
+                this.slots.ClearNavigation();
                 this.revision++;
                 LocalExecutionReceipt cancelledAfterWarpReceipt = this.RememberTerminal(navigateSpec.RequestId, navigateSpec.ExecutionId, ExecutionState.Uncertain, "navigation_cancelled_after_warp_child", NavigationNextStep.Describe("navigation_cancelled_after_warp_child", $"destination={navigateSpec.CanonicalDestinationIdentity};phase=awaiting_warp;never_retry=true"));
                 return cancelledAfterWarpReceipt;
             }
 
-            this.slots.Navigate.Clear();
-            if (this.active is not null)
-                this.slots.Active.Clear();
+            this.slots.ClearNavigation();
             this.revision++;
             LocalExecutionReceipt navigateReceipt = this.RememberTerminal(navigateSpec.RequestId, navigateSpec.ExecutionId, ExecutionState.Cancelled, reasonCode, $"destination={navigateSpec.CanonicalDestinationIdentity};phase=approaching");
             return navigateReceipt;
@@ -1038,9 +1034,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         {
             LocalNavigateSpec specification = this.activeNavigate;
             this.slots.ClearWarpReplan();
-            this.slots.Navigate.Clear();
-            if (this.active is not null)
-                this.slots.Active.Clear();
+            this.slots.ClearNavigation();
             if (specification.Phase == LocalNavigatePhase.AwaitingWarp)
             {
                 this.revision++;
@@ -3735,9 +3729,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         }
         this.monitor.Log($"[nav-settle-marker] request={navigation.RequestId};state={state};reason={reasonCode};evidence={stated ?? "none"}", LogLevel.Trace);
         this.LogNavigationWarpDiagnostic("settle", $"state={state};reason={reasonCode};evidence={stated ?? "none"}");
-        this.slots.Active.Clear();
-        this.slots.Navigate.Clear();
-        this.slots.NavigationCoordinator.Clear();
+        this.slots.ClearNavigation();
         this.revision++;
         ObserveSceneResultPayload? piggybackedScene =
             state == ExecutionState.Succeeded && reasonCode == "navigation_completed"
@@ -4018,9 +4010,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         if (!this.TryStartApproach(approach, out string reasonCode, out string? approachEvidence, out string? approachHint))
         {
             this.slots.ClearWarpReplan();
-            this.slots.Active.Clear();
-            this.slots.Navigate.Clear();
-            this.slots.NavigationCoordinator.Clear();
+            this.slots.ClearNavigation();
             this.revision++;
             this.RememberTerminal(navigation.RequestId, navigation.ExecutionId, ExecutionState.Uncertain, "navigation_multi_hop_arm_failed",
                 NavigationNextStep.Describe("navigation_multi_hop_arm_failed", $"phase=multi_hop;reason={reasonCode};{(approachEvidence is null ? "" : approachEvidence + ";")}never_retry=true"),

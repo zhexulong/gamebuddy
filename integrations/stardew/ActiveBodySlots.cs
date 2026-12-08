@@ -224,6 +224,24 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
         };
     }
 
+    /// <summary>
+    /// Clear every slot ONE navigation holds, because they are one hold and half of it is a lock nobody can release.
+    ///
+    /// <para>
+    /// <see cref="PeekNavigationOwner"/> answers with the Navigate slot's execution id and the coordinator's own presence, so
+    /// a caller that clears Navigate alone leaves a row reading `owner_execution_id=unknown;phase=committed;cancel_safe=false`
+    /// - a hold with no execution to ever match its release. MEASURED round 95e6d4a2: one navigation expired at its deadline,
+    /// the coordinator stayed, and every later `navigate_to_destination` in that run was refused `body_owned_by_navigation`
+    /// (11 refusals, 0 successes) while `move_to_tile` kept working - she could not leave the farm again.
+    /// </para>
+    /// </summary>
+    internal void ClearNavigation()
+    {
+        this.Navigate.Clear();
+        this.Active.Clear();
+        this.NavigationCoordinator.Clear();
+    }
+
     internal BodySlot<LocalMoveSpec> Active { get; }
 
     internal BodySlot<LocalTravelSpec> Travel { get; }
