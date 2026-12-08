@@ -413,29 +413,8 @@ internal sealed class FarmhandProvisioner
             // `manifest_timeout` against a host that had signed and published everything. The clauses that ACTUALLY protect against a
             // withdrawn or foreign host are still here and still blocking: State must be "ready", the signature must verify, and nonce,
             // save id, world id, versions and endpoint must all agree with this manifest.
-            List<string> mismatched = new();
-            if (advertisement is null)
-                mismatched.Add("advertisement_unreadable");
-            else
-            {
-                if (advertisement.Cabins is null) mismatched.Add("cabins");
-                if (advertisement.SchemaVersion != FarmhandProvisioningProtocol.Version) mismatched.Add("schema_version");
-                if (advertisement.IntegrationId != FarmhandProvisioningProtocol.IntegrationId) mismatched.Add("integration_id");
-                if (advertisement.State != "ready") mismatched.Add("state");
-            // Expiry is a notice, never a blocker: see the note above.
-                if (!FarmhandProvisioningProtocol.HasValidSignature(advertisement, advertisement.Signature, config.SessionToken)) mismatched.Add("signature");
-                if (advertisement.IntegrationVersion != manifest.IntegrationVersion) mismatched.Add("integration_version");
-                if (advertisement.Endpoint != manifest.Endpoint) mismatched.Add("endpoint");
-                if (advertisement.Nonce != manifest.SessionNonce) mismatched.Add("nonce");
-                if (advertisement.SaveId != manifest.SaveId) mismatched.Add("save_id");
-                if (advertisement.WorldId != manifest.WorldId) mismatched.Add("world_id");
-                if (advertisement.GameVersion != manifest.GameVersion) mismatched.Add("game_version");
-                if (advertisement.GameBuildNumber != manifest.GameBuildNumber) mismatched.Add("game_build_number");
-                if (advertisement.SmapiVersion != manifest.SmapiVersion) mismatched.Add("smapi_version");
-                if (advertisement.MultiplayerProtocol != manifest.MultiplayerProtocol) mismatched.Add("multiplayer_protocol");
-            }
-            if (mismatched.Count > 0)
-                return new(false, $"session_advertisement_mismatch:{string.Join(",", mismatched)}");
+            if (AdvertisementMismatch(advertisement, config, manifest) is { } advertisementRefusal)
+                return new(false, advertisementRefusal);
         FarmhandCabinFact[] cabinMatches = advertisement!.Cabins!
             .Where(cabin => cabin.CabinId == manifest.CabinId)
             .ToArray();
@@ -444,6 +423,33 @@ internal sealed class FarmhandProvisioner
             || (cabinMatches[0].BoundCompanionId.Length > 0 && cabinMatches[0].BoundCompanionId != manifest.CompanionId))
             return new(false, "session_cabin_binding_mismatch");
         return new(true, "accepted");
+    }
+
+    /// <summary>
+    /// Null when the advertisement agrees with this manifest, otherwise the refusal that names every fact that did not.
+    /// Every clause here is an agreement between two signed artefacts; an expired heartbeat is deliberately not one of them.
+    /// </summary>
+    private static string? AdvertisementMismatch(FarmhandSessionAdvertisement? advertisement, FarmhandProvisionerConfig config, FarmhandJoinManifest manifest)
+    {
+        if (advertisement is null)
+            return "session_advertisement_mismatch:advertisement_unreadable";
+
+        List<string> mismatched = new();
+        if (advertisement.Cabins is null) mismatched.Add("cabins");
+        if (advertisement.SchemaVersion != FarmhandProvisioningProtocol.Version) mismatched.Add("schema_version");
+        if (advertisement.IntegrationId != FarmhandProvisioningProtocol.IntegrationId) mismatched.Add("integration_id");
+        if (advertisement.State != "ready") mismatched.Add("state");
+        if (!FarmhandProvisioningProtocol.HasValidSignature(advertisement, advertisement.Signature, config.SessionToken)) mismatched.Add("signature");
+        if (advertisement.IntegrationVersion != manifest.IntegrationVersion) mismatched.Add("integration_version");
+        if (advertisement.Endpoint != manifest.Endpoint) mismatched.Add("endpoint");
+        if (advertisement.Nonce != manifest.SessionNonce) mismatched.Add("nonce");
+        if (advertisement.SaveId != manifest.SaveId) mismatched.Add("save_id");
+        if (advertisement.WorldId != manifest.WorldId) mismatched.Add("world_id");
+        if (advertisement.GameVersion != manifest.GameVersion) mismatched.Add("game_version");
+        if (advertisement.GameBuildNumber != manifest.GameBuildNumber) mismatched.Add("game_build_number");
+        if (advertisement.SmapiVersion != manifest.SmapiVersion) mismatched.Add("smapi_version");
+        if (advertisement.MultiplayerProtocol != manifest.MultiplayerProtocol) mismatched.Add("multiplayer_protocol");
+        return mismatched.Count == 0 ? null : $"session_advertisement_mismatch:{string.Join(",", mismatched)}";
     }
 
     /// <summary>

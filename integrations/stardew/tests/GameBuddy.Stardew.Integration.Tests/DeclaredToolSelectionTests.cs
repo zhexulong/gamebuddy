@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.Serialization;
 using System.Text.RegularExpressions;
 using FluentAssertions;
+using static GameBuddy.Stardew.Integration.Tests.DeclaredToolSelectionSupport;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using Netcode;
@@ -476,18 +477,6 @@ public sealed class DeclaredToolSelectionTests
 
     // ---- helpers -------------------------------------------------------------
 
-    /// <summary>
-    /// Where the handler puts the actor's own selection back: the primitive itself, or the one helper that performs it and
-    /// answers what the hand then holds. `RestoreRefusedTool` is not `WithRestoredTool`'s shape - it restores only a use
-    /// that did not land, because a landed swing keeps its tool where the next tile needs it - so the helper IS the restore
-    /// for those handlers, and the ones that used to inline the pair must not inline it again.
-    /// </summary>
-    private static int RestoreIndex(string body)
-    {
-        int direct = body.IndexOf("RestoreToolSelection(Game1.player, selection)", StringComparison.Ordinal);
-        return direct >= 0 ? direct : body.IndexOf("RestoreRefusedTool(worked, selection)", StringComparison.Ordinal);
-    }
-
     private const string ResourceToolActions = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";
     private const string FarmingConstructionActions = "integrations/stardew/farmhandexecutioncontroller.farmingconstructionactions.cs";
     private const string HostCompletionContracts = "host/src/stardew-completion-contracts.ts";
@@ -527,35 +516,6 @@ public sealed class DeclaredToolSelectionTests
     }
 
     /// <summary>The claim an action's own registration publishes, read through the Mod's own resolver.</summary>
-    private static FarmhandActionResourceTemplateClaim? Claim(string actionId) =>
-        (FarmhandActionResourceTemplateClaim?)typeof(ExecutionManager)
-            .GetMethod("DeclaredToolClaim", BindingFlags.NonPublic | BindingFlags.Static)!
-            .Invoke(null, new object?[] { actionId });
-
-    private static DeclaredToolResolution Resolve(IList<Item?> pack, string actionId) =>
-        (DeclaredToolResolution)typeof(ExecutionManager)
-            .GetMethod("ResolveDeclaredTool", BindingFlags.NonPublic | BindingFlags.Static)!
-            .Invoke(null, new object?[] { pack, actionId })!;
-
-    /// <summary>Whether one tool satisfies the WORD a claim names, asked through the Mod's own vocabulary.</summary>
-    private static bool Satisfies(string word, Tool tool) => ExecutionManager.SatisfiesToolRequirement(tool, word);
-
-    /// <summary>The evidence keys the Host pins, read out of the first key array of one validator's source region.</summary>
-    private static IReadOnlyList<string> HostEvidenceKeys(string source, string marker, string endMarker)
-    {
-        int start = source.IndexOf(marker, StringComparison.Ordinal);
-        start.Should().BeGreaterThanOrEqualTo(0, $"{marker} must exist in the Host adapter");
-        int end = source.IndexOf(endMarker, start, StringComparison.Ordinal);
-        end.Should().BeGreaterThan(start, $"{endMarker} must follow {marker}");
-        string region = source[start..end];
-        int arrayStart = region.IndexOf('[', 0);
-        int arrayEnd = region.IndexOf(']', arrayStart);
-        arrayStart.Should().BeGreaterThanOrEqualTo(0);
-        arrayEnd.Should().BeGreaterThan(arrayStart);
-        return Regex.Matches(region[arrayStart..arrayEnd], "\"([A-Za-z0-9_]+)\"")
-            .Select(match => match.Groups[1].Value)
-            .ToArray();
-    }
 
     /// <summary>
     /// The keys of ONE named declaration in the Host contract (`const X_EVIDENCE_KEYS = Object.freeze([...])`). The
