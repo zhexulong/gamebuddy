@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import test from "node:test";
+import test, { beforeEach } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { programStatusProgress } from "./program-status-wait.js";
 
 import { EXPRESSION_ONLY_ACTION_IDS } from "./action-registry.js";
 import {
@@ -256,6 +257,14 @@ async function closeServer(server: Server): Promise<void> {
     server.close((error) => (error === undefined ? resolve() : reject(error))),
   );
 }
+
+beforeEach(() => {
+  // ONE WORLD PER CASE. The plan ledger is one observer for the whole process, and every case here builds its own runtime
+  // against its own fake Mod; a programme that case A left unsettled is not in flight for case B - it is a programme from a
+  // session that no longer exists, and it refuses B's next submission with `active_plan_in_flight`. Measured: with this
+  // reset absent the file answered 34 passed / 5 failed while every one of its 37 cases passed on its own.
+  programStatusProgress.reset();
+});
 
 async function withHelloAck<T>(
   runtimeRole: "farmhand_client" | "native_local_fixture" | "unattested",
