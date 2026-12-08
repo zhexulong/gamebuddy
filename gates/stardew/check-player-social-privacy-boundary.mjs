@@ -80,6 +80,12 @@ const ANSWER = "integrations/stardew/PlayerSocialQuery.cs";
 const HOST_TOOLS = "host/src/game-tools.ts";
 const HOST_CONNECTION = "host/src/game-connection.ts";
 const HOST_BRIDGE = "host/src/local-stardew-bridge.ts";
+/**
+ * THE FACADE THE AGENT ACTUALLY GETS. Every read-only route on `StardewBridgeConnection` is optional, so this wrapper can
+ * drop one and still type-check while `game-tools.ts` refuses every call to it at runtime - measured twice, once for
+ * `tileArea` and again for `playerSocial`.
+ */
+const HOST_FACADE = "host/src/stardew-integration-launcher-body-program.internal.ts";
 const SCHEMA = "protocol/bridge-v1.schema.json";
 
 /** The Mod record the witness producer builds, and the two counter fields a witness event must not carry. */
@@ -190,6 +196,7 @@ export function auditPlayerSocialPrivacyBoundary({ root, channels = membersInSlo
   const tools = codeOf(read(root, HOST_TOOLS));
   const connection = codeOf(read(root, HOST_CONNECTION));
   const bridge = codeOf(read(root, HOST_BRIDGE));
+  const facade = codeOf(read(root, HOST_FACADE));
   const schemaSource = read(root, SCHEMA);
 
   for (const [path, code] of [
@@ -199,9 +206,39 @@ export function auditPlayerSocialPrivacyBoundary({ root, channels = membersInSlo
     [HOST_TOOLS, tools],
     [HOST_CONNECTION, connection],
     [HOST_BRIDGE, bridge],
+    [HOST_FACADE, facade],
     [SCHEMA, schemaSource],
   ])
     if (code === null) notMeasured.push(`${path}: unreadable`);
+
+  // ---- 0. the launcher facade forwards EVERY optional read-only route the connection declares --------------
+  //
+  // THE POPULATION IS `StardewBridgeConnection`'s own optional members, so the next read-only route is judged the day it is
+  // declared rather than the day somebody remembers: a member left in the connection but not forwarded here type-checks
+  // (the seam is optional) and answers `read_only_refusal:<channel>` for every call at runtime.
+  // THE POPULATION IS the connection's own optional REQUEST/ANSWER routes - the ones whose signature is
+  // `(request: XRequest) => Promise<XResult>`. That shape is what makes a route a read this facade owes a line to, and it is
+  // a declaration rather than a list: `executionGate`, `knowledge`, `gameVersion` and the dequeued `execute`/`cancel` are
+  // not request/answer pairs (they are state, or variadic), so they are outside the question this invariant asks.
+  const optionalRoutes =
+    connection === null
+      ? null
+      : [...connection.matchAll(/readonly\s+(\w+)\?\s*:\s*\(\s*request:\s*\w+\s*\)\s*=>\s*Promise</gu)].map(
+          (match) => match[1],
+        );
+  if (optionalRoutes === null) notMeasured.push(`${HOST_CONNECTION}: no optional route was read`);
+  else if (optionalRoutes.length === 0) notMeasured.push(`${HOST_CONNECTION}: the optional route list is empty`);
+  else if (facade !== null)
+    for (const route of optionalRoutes)
+      if (!new RegExp(`\\b${route}\\s*:\\s*\\(`, "u").test(facade))
+        violations.push({
+          code: `launcher_facade_drops_read_only_channel:${route}`,
+          detail:
+            `\`StardewBridgeConnection\` declares the optional route \`${route}\` and \`${HOST_FACADE}\` does not forward it. ` +
+            "The seam is optional, so omitting it type-checks while `game-tools.ts` refuses every call to the route " +
+            "synchronously at runtime - the two read-only routes this already happened to (`tileArea`, `playerSocial`) each " +
+            "reached a testable tool with no runtime path. Forward it beside its siblings.",
+        });
 
   // ---- 1. every on-demand channel is mounted, under the one derived spelling --------------------------------
   const channelIds = channels.map((channel) => channel.id);
@@ -386,11 +423,14 @@ export function auditPlayerSocialPrivacyBoundary({ root, channels = membersInSlo
     }
   }
 
+  // COUNTS THAT ARE READINGS, NOT DECLARATIONS: the file count is how many of the sources this run actually opened, so a
+  // source added to the read list without being read cannot hide behind a stale number.
   const examined = {
     channels: channelIds.length,
     vocabularies: 4,
     bounds: 3,
-    files: 7,
+    files: [models, discovery, answer, tools, connection, bridge, facade, schemaSource].filter((code) => code !== null).length,
+    routes: optionalRoutes?.length ?? 0,
   };
   const blocked = channelIds.length === 0 || notMeasured.length > 0;
   return {

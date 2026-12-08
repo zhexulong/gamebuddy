@@ -1241,7 +1241,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
             float stamina = 270f,
             bool exhausted = false,
             string? hatQualifiedItemId = null,
-            string? bootsQualifiedItemId = null)
+            string? bootsQualifiedItemId = null,
+            int maxStamina = 270)
         {
             var other = (Farmer)FormatterServices.GetUninitializedObject(typeof(Farmer));
             SeedMissingNetFields(other);
@@ -1284,7 +1285,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
             // instances these overwrite, so a zero stamina and an empty shirt id - two states the game cannot be in -
             // are not what a probe body carries.
             SetInstanceField(other, "netStamina", new NetFloat(stamina));
-            SetInstanceField(other, "maxStamina", new NetInt(270));
+            SetInstanceField(other, "maxStamina", new NetInt(maxStamina));
             SetInstanceField(other, "exhausted", new NetBool(exhausted));
             SetInstanceField(other, "shirt", new NetString("1000"));
             SetInstanceField(other, "pants", new NetString("0"));

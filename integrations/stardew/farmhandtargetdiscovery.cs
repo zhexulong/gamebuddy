@@ -1167,17 +1167,34 @@ internal sealed partial class FarmhandTargetDiscovery
     internal const int OtherFarmerWitnessLimit = 8;
 
     /// <summary>
-    /// The last counter values this Mod published, per farmer and per villager, so a social moment reports ONCE.
+    /// The last counter values this Mod published, per (farmer, MAP) and per villager, so a social moment reports ONCE and
+    /// only where somebody could have seen it.
     ///
     /// <para>
     /// THE LEDGER VALUES ARE NOT PUBLISHED - only the increment. <c>Friendship.GiftsToday</c> stays at one for the rest of
     /// the day, so a row that republished it would report the same gift on every observation; comparing with what was
-    /// last published is what turns a counter into an event. The whole dictionary is REBUILT for a farmer on every
-    /// observation, so it holds only the pairs currently visible: a villager who walks off this map, or a farmhand who
-    /// leaves the session, drops out of it rather than accumulating forever.
+    /// last published is what turns a counter into an event.
+    /// </para>
+    /// <para>
+    /// WHY THE MAP IS PART OF THE KEY, and why a villager with no record is IN the baseline. Two measured bugs, one cast:
+    /// <list type="bullet">
+    /// <item>
+    /// a latch keyed by the farmer alone survives a trip. The companion watched a farmer at <c>GiftsToday: 0</c> on the
+    /// farm, the farmer walked to town and gave Penny a gift (<c>1</c>), and came back - and the next observation on the
+    /// farm compared <c>1 &gt; 0</c> and announced a gift nobody saw. Leaving the map now DROPS the latch
+    /// (<see cref="PruneOtherFarmerWitnessBaselines"/>), so coming back is a first sight.
+    /// </item>
+    /// <item>
+    /// a villager the player has never met has no <c>friendshipData</c> entry, so the FIRST gift or the first word ever
+    /// given to them produced a record <c>current</c> carried and <c>previous</c> did not - and the increment was
+    /// swallowed. A villager standing on this map is baselined at <c>0</c> whether or not the save holds a record,
+    /// because "no entry" and "a record at zero" are the same starting point for a counter and only one of them leads to
+    /// a report.
+    /// </item>
+    /// </list>
     /// </para>
     /// </summary>
-    private static readonly Dictionary<long, Dictionary<(string NpcName, string Kind), int>> WitnessedNpcCounters = new();
+    private static readonly Dictionary<(long FarmerId, string Location), Dictionary<(string NpcName, string Kind), int>> WitnessedNpcCounters = new();
 
     /// <summary>
     /// Forget what this farmer's counters read last observation, so the next observation is a BASELINE.
@@ -1185,10 +1202,15 @@ internal sealed partial class FarmhandTargetDiscovery
     /// <para>
     /// The one caller is a headless test that reuses a farmer id across worlds: without this, the second test's world
     /// would be compared with the first's counters and answer an event nobody saw - which is the same first-sight
-    /// hallucination the edge queue refuses, one layer down.
+    /// hallucination the edge queue refuses, one layer down. Every map's entry for the farmer goes, because the caller
+    /// means "this id knows nothing".
     /// </para>
     /// </summary>
-    internal static void ResetOtherFarmerWitnessBaseline(long farmerId) => WitnessedNpcCounters.Remove(farmerId);
+    internal static void ResetOtherFarmerWitnessBaseline(long farmerId)
+    {
+        foreach ((long FarmerId, string Location) key in WitnessedNpcCounters.Keys.Where(key => key.FarmerId == farmerId).ToArray())
+            WitnessedNpcCounters.Remove(key);
+    }
 
     /// <summary>
     /// That player's exertion as a DISCRETE band: the engine's own <c>exhausted</c> flag, then its own warning boundary,
@@ -1203,6 +1225,15 @@ internal sealed partial class FarmhandTargetDiscovery
     /// </summary>
     internal static string DescribeOtherFarmerStaminaBand(Farmer farmer)
     {
+        // A BODY WITH NO CAPACITY HAS NO BAND. A farmhand the engine has not answered for reads `maxStamina.Value == 0`
+        // beside `Stamina == 0`, which the two thresholds below would answer `low` - "she is about to pass out" about a body
+        // nobody measured. `not_measured` is the word `DescribeOtherFarmerDoing` already uses for that situation, and
+        // `PLAYER_STAMINA_BANDS` declares it.
+        //
+        // THE RAW FIELD, NOT THE `MaxStamina` PROPERTY: that property adds `buffs.MaxStamina` (Farmer.cs:1842) and `buffs`
+        // is null on a farmer the engine has not finished constructing, so asking it here threw a NullReferenceException on
+        // the first uninitialised farmhand of every session. `maxStamina` is the synced NetField the capacity is read from.
+        if (farmer.maxStamina.Value <= 0) return OtherFarmerNotMeasured;
         if (farmer.exhausted.Value) return OtherFarmerStaminaExhausted;
         if (farmer.Stamina <= OtherFarmerLowStaminaThreshold) return OtherFarmerStaminaLow;
         return OtherFarmerStaminaNormal;
@@ -1249,28 +1280,48 @@ internal sealed partial class FarmhandTargetDiscovery
     /// </summary>
     internal static IReadOnlyList<BridgeOtherFarmerNpcEvent> DescribeOtherFarmerNpcEvents(Farmer other, GameLocation location)
     {
+        // EVERY VILLAGER STANDING HERE IS IN THE BASELINE, record or no record: a villager nobody has met answers 0/0, and
+        // that is the value the first-ever gift or word is compared against. Skipping them (as this did) is what swallowed
+        // the first interaction with every villager - the increment that CREATES the record was the one nobody reported.
         Dictionary<(string NpcName, string Kind), int> current = new();
         foreach (StardewValley.NPC villager in location.characters.OfType<StardewValley.NPC>())
         {
             if (!villager.IsVillager || string.IsNullOrWhiteSpace(villager.Name)) continue;
-            if (!other.friendshipData.TryGetValue(villager.Name, out Friendship? friendship) || friendship is null) continue;
-            current[(villager.Name, OtherFarmerWitnessGift)] = friendship.GiftsToday;
-            current[(villager.Name, OtherFarmerWitnessTalk)] = friendship.TalkedToToday ? 1 : 0;
+            bool recorded = other.friendshipData.TryGetValue(villager.Name, out Friendship? friendship) && friendship is not null;
+            current[(villager.Name, OtherFarmerWitnessGift)] = recorded ? friendship!.GiftsToday : 0;
+            current[(villager.Name, OtherFarmerWitnessTalk)] = recorded && friendship!.TalkedToToday ? 1 : 0;
         }
 
+        (long, string) key = (other.UniqueMultiplayerID, location.NameOrUniqueName);
         List<BridgeOtherFarmerNpcEvent> events = new();
-        if (WitnessedNpcCounters.TryGetValue(other.UniqueMultiplayerID, out Dictionary<(string, string), int>? previous))
+        if (WitnessedNpcCounters.TryGetValue(key, out Dictionary<(string, string), int>? previous))
         {
             foreach (((string npcName, string kind), int value) in current)
                 if (previous.TryGetValue((npcName, kind), out int before) && value > before)
                     events.Add(new BridgeOtherFarmerNpcEvent(npcName, kind));
         }
-        WitnessedNpcCounters[other.UniqueMultiplayerID] = current;
+        WitnessedNpcCounters[key] = current;
         return events
             .OrderBy(entry => entry.NpcName, StringComparer.Ordinal)
             .ThenBy(entry => entry.Kind, StringComparer.Ordinal)
             .Take(OtherFarmerWitnessLimit)
             .ToArray();
+    }
+
+    /// <summary>
+    /// Forget the baseline of every (farmer, map) this observation did not see, so a departure is a first sight when it
+    /// comes back.
+    ///
+    /// <para>
+    /// The population is the rows this observation PUBLISHED, so the purge is derived rather than maintained: a farmer on
+    /// another map, a farmer past the row budget, a farmer who left the session and the local actor's own previous map all
+    /// drop out in one pass, and none of them can be compared with a counter read before it left.
+    /// </para>
+    /// </summary>
+    private static void PruneOtherFarmerWitnessBaselines(ISet<(long FarmerId, string Location)> visible)
+    {
+        foreach ((long, string) key in WitnessedNpcCounters.Keys.Where(key => !visible.Contains(key)).ToArray())
+            WitnessedNpcCounters.Remove(key);
     }
 
     /// <summary>
@@ -1324,12 +1375,13 @@ internal sealed partial class FarmhandTargetDiscovery
         GameLocation? location = player.currentLocation;
         if (location is null) return Array.Empty<BridgeOtherFarmerTarget>();
 
-        // A farmhand who left the session takes their counter baseline with them, so the latch is bounded by who is in
-        // the world rather than by who ever was.
-        foreach (long absent in WitnessedNpcCounters.Keys.Where(id => !Game1.otherFarmers.ContainsKey(id)).ToArray())
-            WitnessedNpcCounters.Remove(absent);
+        // The prune below is the ONE place a baseline is dropped, and its population is the rows this observation published:
+        // a farmer who left the session, a farmer on another map, a farmer past the row budget and the map the local actor
+        // left all fall out of that set. Two narrower purges used to sit here and neither was enough - one keyed on the
+        // session alone kept a departing farmer's counters, which is how a gift given in town was announced on the farm.
 
         List<BridgeOtherFarmerTarget> result = new();
+        HashSet<(long FarmerId, string Location)> visibleWitnessKeys = new();
         foreach (Farmer other in Game1.otherFarmers.Values
             .Where(other => other is not null && !ReferenceEquals(other, player) && other.UniqueMultiplayerID != player.UniqueMultiplayerID)
             .OrderBy(other => ExecutionManager.ChebyshevDistance(player, (int)other.Tile.X, (int)other.Tile.Y))
@@ -1341,6 +1393,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 omitted += 1;
                 continue;
             }
+            visibleWitnessKeys.Add((other.UniqueMultiplayerID, location.NameOrUniqueName));
             Item? held = DescribeOtherFarmerHeld(other);
             (string hat, string shirt, string pants, string boots) = DescribeOtherFarmerOutfit(other);
             result.Add(new BridgeOtherFarmerTarget(
@@ -1363,6 +1416,8 @@ internal sealed partial class FarmhandTargetDiscovery
                 DescribeOtherFarmerStaminaBand(other),
                 DescribeOtherFarmerNpcEvents(other, location)));
         }
+        // AFTER the loop, so the pairs this observation just baselined are in the set rather than purged by it.
+        PruneOtherFarmerWitnessBaselines(visibleWitnessKeys);
         return result;
     }
 

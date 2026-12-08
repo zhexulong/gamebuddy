@@ -43,6 +43,7 @@ const READ_FILES = Object.freeze([
   "host/src/game-tools.ts",
   "host/src/game-connection.ts",
   "host/src/local-stardew-bridge.ts",
+  "host/src/stardew-integration-launcher-body-program.internal.ts",
   "protocol/bridge-v1.schema.json",
 ]);
 
@@ -129,6 +130,25 @@ test("a witness scan that reads the six-tile action radius is named", (t) => {
   );
   const reading = auditPlayerSocialPrivacyBoundary({ root });
   assert.ok(codes(reading).includes("witness_scan_uses_the_action_radius"), codes(reading).join(", "));
+});
+
+test("a facade that drops a read-only route is named, whatever the route is called", (t) => {
+  const root = fixtureTree(t);
+  // THE REAL DEFECT, injected: the launcher wrapper forwards four of the five request/answer routes and omits the fifth. It
+  // type-checks (the seam is optional) and every call to that tool answers `read_only_refusal:<channel>` at runtime.
+  splice(
+    root,
+    "host/src/stardew-integration-launcher-body-program.internal.ts",
+    /\n\s*playerSocial: \(request: PlayerSocialQueryRequest\) => bridge\.playerSocial\(request\),/u,
+    "",
+  );
+  const reading = auditPlayerSocialPrivacyBoundary({ root });
+  assert.ok(codes(reading).includes("launcher_facade_drops_read_only_channel:playerSocial"), codes(reading).join(", "));
+  assert.equal(
+    spawnSync(process.execPath, [GATE, "--root", root], { encoding: "utf8" }).status,
+    1,
+    "the command exits 1 on a dropped route",
+  );
 });
 
 test("a tree whose declarations cannot be read is blocked", (t) => {

@@ -365,6 +365,85 @@ public sealed class OtherFarmerObservationTests
     }
 
     [Fact]
+    public void AFirstEverGiftToAVillagerNobodyHasMetIsStillWitnessed()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 4, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 5, y: 2, id: OtherFarmerId);
+
+        // THE BASELINE IS EVERY VILLAGER ON THE MAP, not only the ones the save has a record with. Measured bug: the scan
+        // skipped unrecorded villagers, so the FIRST gift or first word ever given to anybody produced a record `current`
+        // carried and `previous` did not - and the one increment that created the relationship was the one never reported.
+        other.friendshipData.ContainsKey("Penny").Should().BeFalse("nobody has met her yet");
+        Single(world, out _).WitnessedNpcEvents.Should().BeEmpty("the first observation is still a baseline");
+
+        other.friendshipData["Penny"] = new Friendship { GiftsToday = 1 };
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        row.WitnessedNpcEvents.Should().ContainSingle("the gift that CREATED the record is a moment like any other");
+        row.WitnessedNpcEvents[0].NpcName.Should().Be("Penny");
+        row.WitnessedNpcEvents[0].Kind.Should().Be("gift");
+    }
+
+    [Fact]
+    public void AFirstEverConversationWithAVillagerNobodyHasMetIsStillWitnessed()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 4, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 5, y: 2, id: OtherFarmerId);
+        Single(world, out _);
+
+        other.friendshipData["Penny"] = new Friendship { TalkedToToday = true };
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        row.WitnessedNpcEvents.Should().ContainSingle("the first conversation is the moment the record appears too");
+        row.WitnessedNpcEvents[0].Kind.Should().Be("talk");
+    }
+
+    [Fact]
+    public void AGiftGivenOnAnotherMapIsNotWitnessedWhenTheFarmerWalksBack()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 4, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 5, y: 2, id: OtherFarmerId);
+        other.friendshipData["Penny"] = new Friendship { GiftsToday = 0 };
+        Single(world, out _);
+
+        // The farmer leaves, gives Penny a gift in town, and comes back. Measured bug: the latch was keyed by the farmer
+        // alone, so the next observation on the FARM compared 1 > the 0 it read before the trip and announced a gift nobody
+        // on this map saw. A departure now drops the baseline, so coming back is a first sight.
+        GameLocation farm = world.Actor.currentLocation;
+        other.currentLocation = new GameLocation();
+        other.friendshipData["Penny"].GiftsToday = 1;
+        world.OtherFarmers(out int omittedWhileAway);
+        omittedWhileAway.Should().Be(1, "the farmer is somewhere else, and the count says so");
+
+        other.currentLocation = farm;
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        row.WitnessedNpcEvents.Should().BeEmpty("the gift happened on another map, and the companion never saw it");
+        // ...and the re-established baseline holds: a real gift HERE, after the return, is reported.
+        other.friendshipData["Penny"].GiftsToday = 2;
+        Single(world, out _).WitnessedNpcEvents.Should().ContainSingle("a gift given now, on this map, is a moment");
+    }
+
+    [Fact]
+    public void ABodyWithNoStaminaCapacityIsNotMeasuredRatherThanNearlyExhausted()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceOtherFarmer(OtherFarmerName, x: 3, y: 2, id: OtherFarmerId, stamina: 0f, maxStamina: 0);
+
+        // A farmhand the engine has not answered for reads `MaxStamina == 0` beside `Stamina == 0`, which the two thresholds
+        // would call `low` - "she is about to pass out" about a body nobody measured. `not_measured` is the vocabulary's word
+        // for that, and `PLAYER_STAMINA_BANDS` declares it.
+        Single(world, out _).StaminaBand.Should().Be(FarmhandTargetDiscovery.OtherFarmerNotMeasured);
+    }
+
+    [Fact]
     public void WitnessingNeverCreatesARelationshipRecordForAVillagerNobodyMet()
     {
         using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();

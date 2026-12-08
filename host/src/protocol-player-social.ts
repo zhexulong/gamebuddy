@@ -49,8 +49,10 @@ export type PlayerSocialQueryRequest = Readonly<{ npcName?: string }>;
 /**
  * One (other player, villager) relationship as the save holds it, or the measured absence of a record.
  *
- * The five counters are present only when `hasRecord` is true: a row of zeros beside `hasRecord: false` would read as
- * "strangers with zero points" when the truth is "nothing is recorded".
+ * EVERY MEMBER IS ALWAYS ON THE WIRE, and `hasRecord` is what tells the two readings apart: the counters carry `0`/`false`
+ * beside `hasRecord: false` and `friendshipStatus: "not_recorded"`, which is a measured "nothing is recorded" rather than
+ * "strangers with zero points". Dropping the counters for an absent record would make the frame's key set depend on the
+ * save's contents, and the Host validates the exact key set.
  */
 export type PlayerNpcRelationshipRow = Readonly<{
   npcName: string;
