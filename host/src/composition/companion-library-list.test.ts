@@ -24,10 +24,9 @@ test("the mounted companion appears in the library list exactly once", () => {
     { handle: "handle-companion_01", name: "琥珀", isCurrent: true },
     { handle: "handle-companion_02", name: "小满", isCurrent: false },
   ]);
-  // The exact regression, by the identity the list carries: the current
-  // companion's handle is present once. A plain concat yields two.
-  assert.equal(list.filter((entry) => entry.handle === "handle-companion_01").length, 1);
-  assert.equal(list.length, 2);
+  // The exact regression is already pinned by the deepEqual above: the current companion's handle is present ONCE in the
+  // list that comparison names in full, and a plain concat would produce two entries and fail there. The count that used to
+  // stand beside it was a weaker restatement of the same fact (`derived-population` 2026-12-08).
 });
 
 test("an unreadable mounted profile keeps the library copy instead of dropping the companion", () => {
