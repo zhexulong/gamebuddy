@@ -768,13 +768,14 @@ namespace GameBuddy.Stardew.Integration.Tests;
     /// </summary>
     private sealed class ForEachHarness : IDisposable
     {
-        private readonly Farmer? playerBefore;
-        private readonly object? worldStateBefore;
+        private readonly Dictionary<string, object?> staticsBefore;
 
         private ForEachHarness(IReadOnlyList<string> enabledActions)
         {
-            this.playerBefore = Game1.player;
-            this.worldStateBefore = typeof(Game1).GetField("netWorldState", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!.GetValue(null);
+            // The statics this harness writes are the ones `HeadlessGameWorld.GameStatics` declares, so the capture is the
+            // population - a hand-written pair left `Game1.game1` installed, and a later class reading
+            // `InstanceGame.IsMainInstance` then threw the NullReferenceException this process's absent GameRunner produces.
+            this.staticsBefore = HeadlessGameWorld.CaptureStatics();
             var root = (NetRoot<NetWorldState>)FormatterServices.GetUninitializedObject(typeof(NetRoot<NetWorldState>));
             root.Value = new NetWorldState();
             typeof(Game1).GetField("netWorldState", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!.SetValue(null, root);
@@ -1003,8 +1004,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
         public void Dispose()
         {
             this.Close();
-            typeof(Game1).GetField("_player", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, this.playerBefore);
-            typeof(Game1).GetField("netWorldState", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!.SetValue(null, this.worldStateBefore);
+            HeadlessGameWorld.RestoreStatics(this.staticsBefore);
         }
 
         /// <summary>The two owners closed in their own order, so a test can reopen the same store behind them.</summary>
