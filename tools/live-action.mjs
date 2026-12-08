@@ -242,6 +242,7 @@ export function parseLiveActionArguments(argv) {
     // (lib/live-action-paired.mjs), whose ACTION_SETUP row names the scenario.
     fixtureTopology: "native-local",
     expectedFarmhandId: undefined,
+    windowModeExplicit: false,
     windowMode: "background",
     timeoutSeconds: 180,
     terminalTimeoutMs: 30_000,
@@ -306,6 +307,7 @@ export function parseLiveActionArguments(argv) {
       case "--window-mode":
         if (!LIVE_RUN_WINDOW_MODES.includes(value)) throw refusal(`invalid_window_mode:${value}`);
         options.windowMode = normalizeLiveRunWindowMode(value);
+        options.windowModeExplicit = true;
         break;
       case "--timeout-seconds":
         options.timeoutSeconds = boundedInteger(value, 30, 300, "invalid_timeout_seconds");
@@ -826,6 +828,7 @@ export async function planLiveAction(options, { env = process.env, roots = null,
     backupName: `native-local-${options.action.replaceAll("_", "-")}-fixture-backup`,
     action: options.action,
     fixtureTopology: options.fixtureTopology,
+    windowModeExplicit: options.windowModeExplicit,
     expectedFarmhandId: options.expectedFarmhandId,
     scenario: paired ? pairedScenarioOf(options.action) : fixtureScenario(actions, options.action),
     actions,
@@ -1475,13 +1478,16 @@ export async function runLiveAction(plan) {
   // all (in a one-player world the only honest answer is its named refusal), so the paired branch runs BEFORE this
   // function's single-player fixture gate and hands the topology to the driver that already owns it.
   if (plan.fixtureTopology === "paired") {
-    return await runPairedLiveAction({
+    // THE PAIRED PATH ANSWERS IN THE SAME SHAPE AS THE SINGLE-PLAYER ONE: `{ block, failure }`, which is what `main`
+    // destructures. Returning the block itself printed `undefined` and reported `refused: undefined` - a wrapper bug that
+    // made a finished run look like a refusal.
+    const pairedBlock = await runPairedLiveAction({
       ...plan,
       runnerFile: resolveStardewActionGateRunner(plan.action),
     });
+    return { block: pairedBlock, failure: pairedBlock.state === "passed" ? null : new Error(pairedBlock.reasonCode), executorResult: null };
   }
 
-  let receipts = [];
   let snapshotBefore = null;
   let snapshotReread = null;
   let heldBefore = null;

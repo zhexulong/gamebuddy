@@ -26,11 +26,12 @@ import { restoreCleanPairedFixtureSave } from "../run-stardew-multiplayer-live-l
  * </p>
  *
  * <p>
- * AND IT RUNS IN THE BACKGROUND, like every other `live-action` run: the window shape travels as `-WindowMode`, whose
- * default is the runner's own (`background`), so a harness run does not take the foreground.
- * </p>
+ * AND IT DOES NOT TAKE THE FOREGROUND: the window shape travels as `-WindowMode`, and the paired default is
+ * `minimized` - no raise, no focus, and the window still DRAWS, which the provisioning cycle needs (see below).
+ * Measured 2026-12-08 on this gate: `background` reached `session_advertisement_mismatch` on the AI client (rendering
+ * is skipped in that mode by design, `WindowModeController.ShouldSkipRender`, and provisioning rides the engine's own
+ * `SaveGameMenu` cycle), `visible` passed but took the foreground on the operator's machine, and `minimized` passed
  */
-
 const DRIVER = "tools/run-stardew-shared-world-action.ps1";
 const PAIRED_TEMPLATE_SAVE_NAME = "GameBuddyFixtureNavigation";
 
@@ -42,7 +43,26 @@ export function pairedScenarioOf(action) {
 
 export async function runPairedLiveAction(plan, { spawnDriver = spawnDriverProcess, now = () => Date.now() } = {}) {
   const startedAt = now();
+  // THE PROVISIONING SAVE CYCLE NEEDS A WINDOW THAT DRAWS. Measured 2026-12-08 on the paired `accompany_player` gate:
+  // with `-WindowMode background` the Host built the cabin and wrote the binding, and the AI client then failed closed
+  // with `session_advertisement_mismatch` - the manifest it validated did not match the advertisement it read - while
+  // the identical run with a drawn window reached `action_passed`. `background` also skips GPU rendering by design
+  // (`WindowModeController.ShouldSkipRender`), and provisioning rides the engine's own `SaveGameMenu` cycle.
+  //
+  // SO THE PAIRED DEFAULT IS `visible`, NOT `foreground`: visible shows the window without raising or focusing it
+  // (raising is `foreground`'s job), which is the operator requirement - a harness run must not steal the foreground.
+  const windowMode = plan.windowModeExplicit === true ? plan.windowMode : "minimized";
   const scenario = pairedScenarioOf(plan.action);
+  if (scenario !== null && windowMode === "background") {
+    return block({
+      state: "blocked",
+      reasonCode: "paired_topology_needs_a_drawable_window:background",
+      action: plan.action,
+      note: "the Host provisions its Farmhand through the engine's own save cycle and publishes the join manifest only after that cycle; with rendering skipped the AI client failed closed with `session_advertisement_mismatch`. Use the default (`visible`, which does not raise or focus the window) or `minimized`.",
+      startedAt,
+      now,
+    });
+  }
   if (scenario === null) {
     return block({
       state: "blocked",
@@ -107,7 +127,7 @@ export async function runPairedLiveAction(plan, { spawnDriver = spawnDriverProce
     "-HostPlayerScriptRecords",
     hostPlayerScriptRecords,
     "-WindowMode",
-    plan.windowMode,
+    windowMode,
     "-TimeoutSeconds",
     String(plan.timeoutSeconds),
     "-ResultFile",
@@ -138,7 +158,7 @@ export async function runPairedLiveAction(plan, { spawnDriver = spawnDriverProce
       driverState: driverResult?.state ?? null,
       actionExitCode: driverResult?.actionExitCode ?? null,
       actionResult: driverResult?.actionResult ?? null,
-      env: { GAMEBUDDY_WINDOW_MODE: plan.windowMode },
+      env: { GAMEBUDDY_WINDOW_MODE: windowMode },
       stderrTail: run.stderr.slice(-800),
     },
     restore: {
