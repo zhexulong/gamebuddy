@@ -121,7 +121,7 @@ export const RUNTIME_PACKAGE_VERSIONS = Object.freeze({
   // resolved from `vendor/magic-context/packages/pi-plugin`. Keep this equal to
   // that package's `version`; a run manifest must never record an identity no
   // artifact carries.
-  magicContext: "0.48.0-airp.1",
+  magicContext: "0.49.130-airp.1",
 });
 
 /** The selected fork domain; activation gates remain independently fail-closed. */
@@ -651,7 +651,7 @@ export async function createChatRuntimeConstructionInternal(
   options: Readonly<{
     tavernNarrativeGateNonceSha256?: string;
     relationshipTone?: string;
-  relationshipToneProposal?: string;
+    relationshipToneProposal?: string;
   }> = {},
 ): Promise<ChatRuntimeConstructionProduct> {
   const construction = await prepareExactChatRuntimeConstruction(execution, permit, options);
@@ -676,9 +676,9 @@ export async function createChatRuntimeConstructionInternal(
     Object.freeze({
       presetThreadSources: construction.presetThreadSources,
       ...(options.relationshipTone === undefined ? {} : { relationshipTone: options.relationshipTone }),
-    ...(options.relationshipToneProposal === undefined
-      ? {}
-      : { relationshipToneProposal: options.relationshipToneProposal }),
+      ...(options.relationshipToneProposal === undefined
+        ? {}
+        : { relationshipToneProposal: options.relationshipToneProposal }),
     }),
   );
   let appliedModelConfig = construction.modelConfig;
@@ -1463,9 +1463,7 @@ export async function createRuntimeWithFixedToolsCore(
     runtimeSurface === "chat"
       ? buildChatCompanionSystemPrompt(profile, companionLocale, {
           omitPresetMarkerFields: chatPresetSampling !== null,
-          ...(chatSurface?.relationshipTone === undefined
-            ? {}
-            : { relationshipTone: chatSurface.relationshipTone }),
+          ...(chatSurface?.relationshipTone === undefined ? {} : { relationshipTone: chatSurface.relationshipTone }),
           ...(chatSurface?.relationshipToneProposal === undefined
             ? {}
             : { relationshipToneProposal: chatSurface.relationshipToneProposal }),
