@@ -144,8 +144,11 @@ export function authoredTokensFor(content: string): number {
   return Math.ceil(content.length / 4);
 }
 
-/** The two knobs Magic Context's historian resolves the history budget from. */
-const HISTORY_BUDGET_PERCENTAGE = 0.15;
+/**
+ * The two knobs Magic Context's historian resolves the history budget from. The default is the vendor's own
+ * `DEFAULT_HISTORY_BUDGET_PERCENTAGE`.
+ */
+const HISTORY_BUDGET_PERCENTAGE = 0.15; // policy-anchor: vendor/magic-context/packages/plugin/src/config/schema/magic-context.ts
 const EXECUTE_THRESHOLD_PERCENTAGE = 65;
 
 /**

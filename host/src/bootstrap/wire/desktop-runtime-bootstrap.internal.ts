@@ -57,7 +57,7 @@ const MAX_WIRE_BYTES = 32_768;
  */
 export const MAX_GUARDIAN_WIRE_BYTES = 16_384;
 const MAX_PRIVATE_FRAME_BYTES = 65_536;
-const MAX_GUARDIAN_DEADLINE_HORIZON_MS = 300_000;
+const MAX_GUARDIAN_DEADLINE_HORIZON_MS = 300_000; // transport-limit: desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs
 const guardianSessionSchema = "gamebuddy-desktop-guardian-session/v1";
 const bootstrapSchema = "gamebuddy-desktop-host-bootstrap/v1";
 const statusSchema = "gamebuddy-desktop-host-bootstrap-status/v1";
@@ -75,7 +75,7 @@ const generation = /^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/;
 const opaqueGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // One bounded wait budget for arm/contain/recovery. A launch deadline is
 // deliberately not reusable as a generic operation horizon.
-const MAX_GUARDIAN_OPERATION_WAIT_BUDGET_MS = 300_000;
+const MAX_GUARDIAN_OPERATION_WAIT_BUDGET_MS = 300_000; // transport-limit: desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs
 // The recovery wire answers four acknowledgements with one identical key set, and
 // a recovery ack identifies the recovery actor instead of a containment role.
 const recoveryAcknowledgementKeys = [

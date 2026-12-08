@@ -31,7 +31,7 @@ export const BRIDGE_MAXIMUM_MESSAGE_BYTES = 128 * 1024;
  * The per-tile byte budget the Mod's `TileAreaQuery.AreaLimit` divides the frame bound by (`BridgeProtocol.MaximumMessageBytes
  * / TileAreaQuery.BytesPerTileBudget`), measured 2026-12-05 at about 263 bytes per tile.
  */
-export const TILE_AREA_BYTES_PER_TILE_BUDGET = 300;
+export const TILE_AREA_BYTES_PER_TILE_BUDGET = 300; // policy-anchor: integrations/stardew/TileAreaQuery.cs
 
 /**
  * The largest rectangle one tile-area answer carries, in tiles: the frame bound divided by the per-tile budget, exactly

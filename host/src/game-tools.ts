@@ -90,7 +90,7 @@ const DEFAULT_DISPATCH_DEADLINE_MS = 30_000;
  * The ceiling a Mod-published watchdog is clamped to. It matches the bridge's own maximum request timeout, so a
  * Mod cannot hand the Host a wait the transport would refuse anyway.
  */
-const MAX_DISPATCH_DEADLINE_MS = 600_000;
+const MAX_DISPATCH_DEADLINE_MS = 600_000; // policy-anchor: integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs
 
 /** A bridge that executes only Mod-declared player-enabled capabilities. */
 export interface MoveCapableIntegration extends StardewBridgeConnection {

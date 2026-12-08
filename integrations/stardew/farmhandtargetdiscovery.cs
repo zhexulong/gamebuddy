@@ -2076,7 +2076,7 @@ internal sealed partial class FarmhandTargetDiscovery
     /// How many rows the forage half of `itemTargets` may take, so one bounded family cannot be filled entirely by the
     /// object layer and leave the chunks this actor mined unpublishable.
     /// </summary>
-    private const int ForageRowBudget = 32;
+    private const int ForageRowBudget = 32; // policy-anchor: host/src/protocol.ts
 
     /// <summary>
     /// The <c>kind: forage</c> half of `itemTargets`: the forageable objects standing in <c>location.objects</c>, nearest

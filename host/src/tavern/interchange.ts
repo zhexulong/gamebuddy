@@ -28,7 +28,7 @@ export const TAVERN_INTERCHANGE_LIMITS_V1 = Object.freeze({
  * interchange must accept exactly what the book itself accepts, or a file it just wrote would fail
  * to read back.
  */
-const KEY_WORD_MAX_CHARS = 64;
+const KEY_WORD_MAX_CHARS = 64; // policy-anchor: host/src/worldbook.ts
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/u;
 /** The members a worldbook interchange entry may carry; the gate members are optional because `WorldBookEntry` makes them so. */
 const SAFE_WORLDBOOK_ENTRY_KEYS = Object.freeze([
