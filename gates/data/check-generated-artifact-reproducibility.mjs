@@ -162,15 +162,25 @@ const SURFACE_INPUTS = Object.freeze([
  */
 function vocabularyContractProducers() {
   const contractsDir = path.join(REPOSITORY_ROOT, "contracts");
-  return fs
+  // A CONTRACT WITHOUT `outputs` IS NOT A VOCABULARY CONTRACT: `policy-bounds.v1.json` states bounds and emits nothing, and
+  // assuming every `*.v1.json` is a vocabulary contract made `Object.entries(undefined)` throw, which read as the whole gate
+  // crashing rather than as one contract being out of scope (measured 2026-12-08). The skip is PRINTED, so a vocabulary
+  // contract that loses its outputs by mistake is still visible instead of silently dropping out of the population.
+  const skipped = [];
+  const producers = [];
+  for (const name of fs
     .readdirSync(contractsDir)
-    .filter((name) => name.endsWith(".v1.json"))
-    .sort()
-    .flatMap((name) => {
-      const contractPath = `contracts/${name}`;
-      const { outputs } = JSON.parse(fs.readFileSync(path.join(contractsDir, name), "utf8"));
-      const inputs = Object.freeze([contractPath, VOCABULARY_GENERATOR]);
-      return Object.entries(outputs).map(([target, output]) => ({
+    .filter((entry) => entry.endsWith(".v1.json"))
+    .sort()) {
+    const contractPath = `contracts/${name}`;
+    const { outputs } = JSON.parse(fs.readFileSync(path.join(contractsDir, name), "utf8"));
+    if (outputs === undefined || outputs === null) {
+      skipped.push(name);
+      continue;
+    }
+    const inputs = Object.freeze([contractPath, VOCABULARY_GENERATOR]);
+    for (const [target, output] of Object.entries(outputs)) {
+      producers.push({
         artefact: output.path,
         producer: `node ${VOCABULARY_GENERATOR} --contract ${contractPath} --target ${target}`,
         run: {
@@ -180,8 +190,12 @@ function vocabularyContractProducers() {
         },
         requires: { commands: [], paths: [...inputs] },
         inputs: [...inputs],
-      }));
-    });
+      });
+    }
+  }
+  if (skipped.length > 0)
+    process.stderr.write(`contracts with no declared outputs (not vocabulary contracts): ${skipped.join(", ")}\n`);
+  return producers;
 }
 export const ARTEFACT_PRODUCERS = Object.freeze([
   ...vocabularyContractProducers(),
