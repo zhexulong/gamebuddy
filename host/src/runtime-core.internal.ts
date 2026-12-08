@@ -647,7 +647,11 @@ export type ChatRuntimeConstructionProduct = Readonly<{
 export async function createChatRuntimeConstructionInternal(
   execution: ChatRuntimeBindingExecution,
   permit: ProductionChatRuntimePermit,
-  options: Readonly<{ tavernNarrativeGateNonceSha256?: string; relationshipTone?: string }> = {},
+  options: Readonly<{
+    tavernNarrativeGateNonceSha256?: string;
+    relationshipTone?: string;
+  relationshipToneProposal?: string;
+  }> = {},
 ): Promise<ChatRuntimeConstructionProduct> {
   const construction = await prepareExactChatRuntimeConstruction(execution, permit, options);
   // A Chat with no activated connection mounts with no model configured in Pi: passing nothing skips
@@ -671,6 +675,9 @@ export async function createChatRuntimeConstructionInternal(
     Object.freeze({
       presetThreadSources: construction.presetThreadSources,
       ...(options.relationshipTone === undefined ? {} : { relationshipTone: options.relationshipTone }),
+    ...(options.relationshipToneProposal === undefined
+      ? {}
+      : { relationshipToneProposal: options.relationshipToneProposal }),
     }),
   );
   let appliedModelConfig = construction.modelConfig;
@@ -810,6 +817,11 @@ export type ChatSurfaceConstructionFacts = Readonly<{
    * </p>
    */
   relationshipTone?: string;
+  /**
+   * Something recent she may make a new manner out of (`relationship-tone-proposal.ts`), read from the SAME rows as the
+   * tone so the two cannot describe different moments.
+   */
+  relationshipToneProposal?: string;
 }>;
 
 /**
@@ -1440,6 +1452,9 @@ export async function createRuntimeWithFixedToolsCore(
           ...(chatSurface?.relationshipTone === undefined
             ? {}
             : { relationshipTone: chatSurface.relationshipTone }),
+          ...(chatSurface?.relationshipToneProposal === undefined
+            ? {}
+            : { relationshipToneProposal: chatSurface.relationshipToneProposal }),
         })
       : withPresetMain(buildGameCompanionSystemPrompt(profile, companionLocale, gamePromptAddition), gameSessionPreset);
   const companionSystemPrompt = tracedStep(

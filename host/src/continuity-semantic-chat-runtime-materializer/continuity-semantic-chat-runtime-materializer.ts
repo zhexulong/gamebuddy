@@ -28,6 +28,7 @@ export type HostChatRuntimeMaterializerOptions = Readonly<{
    * the prompt is built once per mount, and a reader here would tempt the next caller to build it per turn.
    */
   relationshipTone?: string;
+  relationshipToneProposal?: string;
 }>;
 
 export function createHostChatRuntimeMaterializer(
@@ -57,7 +58,10 @@ export function createHostChatRuntimeMaterializer(
           closeChatThreadStore,
         } = await createChatRuntimeConstructionInternal(execution, permit, {
           ...options,
-          ...(relationshipTone === null ? {} : { relationshipTone }),
+          ...(relationshipTone === null || relationshipTone.tone === null ? {} : { relationshipTone: relationshipTone.tone }),
+    ...(relationshipTone === null || relationshipTone.proposal === null
+      ? {}
+      : { relationshipToneProposal: relationshipTone.proposal }),
         });
         let currentCapability = capability;
         const clearAuthoredContext = async (): Promise<void> => {

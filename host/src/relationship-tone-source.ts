@@ -22,6 +22,7 @@
  */
 import { createGameBuddyPlayerMemoryReadProjection } from "@cortexkit/pi-magic-context/memory";
 import { readIdentityProfile } from "./identity-profile.js";
+import { proposeRelationshipToneUpdate, renderRelationshipToneProposalBlock } from "./relationship-tone-proposal.js";
 import { selectRelationshipTone } from "./relationship-tone.js";
 
 export type RelationshipToneSource = Readonly<{
@@ -46,7 +47,7 @@ export type RelationshipToneProjection = Readonly<{
 export async function readSessionRelationshipTone(
   source: RelationshipToneSource,
   injectedProjection?: RelationshipToneProjection,
-): Promise<string | null> {
+): Promise<Readonly<{ tone: string | null; proposal: string | null }> | null> {
   let profile;
   try {
     profile = await readIdentityProfile(source.identityProfilePath);
@@ -76,5 +77,12 @@ export async function readSessionRelationshipTone(
     return null;
   }
 
-  return selectRelationshipTone(rows)?.text ?? null;
+  // THE SAME ROWS ANSWER BOTH QUESTIONS: the mounted tone, and whether something recent would justify a new one. Two reads
+  // would let a row appear between them and describe a curve the session does not have.
+  const mounted = selectRelationshipTone(rows)?.text ?? null;
+  const proposal = proposeRelationshipToneUpdate({ rows, mounted });
+  return Object.freeze({
+    tone: mounted,
+    proposal: proposal === null ? null : renderRelationshipToneProposalBlock(proposal),
+  });
 }

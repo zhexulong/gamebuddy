@@ -106,6 +106,10 @@ export type ExactChatRuntimeConstruction = Readonly<{
 
 export type ChatRuntimeConstructionOptions = Readonly<{
   tavernNarrativeGateNonceSha256?: string;
+  /** Her manner right now, already validated and frozen for the session (`relationship-tone.ts`). */
+  relationshipTone?: string;
+  /** Something recent she may make a new manner out of; rendered beside the tone, never inside it. */
+  relationshipToneProposal?: string;
 }>;
 
 /**

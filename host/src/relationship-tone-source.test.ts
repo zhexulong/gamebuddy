@@ -6,7 +6,10 @@ import { after, before, test } from "node:test";
 
 import { DEFAULT_IDENTITY_PROFILE, writeIdentityProfile } from "./identity-profile.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
-import { readSessionRelationshipTone } from "./relationship-tone-source.js";
+import { readSessionRelationshipTone as readTone } from "./relationship-tone-source.js";
+
+/** The mounted tone alone, which is what these cases are about; the proposal half has its own suite. */
+const readSessionRelationshipTone = async (...input: Parameters<typeof readTone>) => (await readTone(...input))?.tone ?? null;
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
 
 const roots: string[] = [];
