@@ -64,8 +64,17 @@ test("defaults launch the authoritative paired companion runner, while smoke fla
   const tacitSlices = parseLoopArgs([...BASE, "--slices", "tacit_habit_action"]);
   assert.equal(tacitSlices.scenario, "");
   assert.equal(tacitSlices.runner, "run-stardew-native-local-player-paired-companion-live-run.mjs");
-  const smokeByDuration = parseLoopArgs([...BASE, "--duration-seconds", "60"]);
-  assert.equal(smokeByDuration.runner, "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs");
+  // A WALL-CLOCK BUDGET IS NOT A RUNNER. This assertion used to pin the opposite, and the pin was the defect: `--duration-seconds`
+  // alone selected the smoke runner, so "run for twenty minutes" silently changed WHAT ran. MEASURED round 95e6d4a2: the run only
+  // stayed on the paired companion runner because `--runner` was also passed. How long to run and what to run are two facts.
+  const budgetOnly = parseLoopArgs([...BASE, "--duration-seconds", "1200"]);
+  assert.equal(budgetOnly.runner, "run-stardew-native-local-player-paired-companion-live-run.mjs");
+  assert.equal(budgetOnly.durationSeconds, 1200);
+  assert.equal(
+    parseLoopArgs([...BASE]).durationSeconds,
+    0,
+    "no flag means no budget: the runner says how many days with --days, never with a default clock",
+  );
   const explicitSmoke = parseLoopArgs([
     ...BASE,
     "--runner",

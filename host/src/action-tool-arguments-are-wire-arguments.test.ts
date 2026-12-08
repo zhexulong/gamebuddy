@@ -13,6 +13,7 @@ import type {
   isValidObserveSceneRequest as ObserveSceneValidator,
 } from "./protocol.js";
 import { isValidNavigationReadRequest, isValidObserveSceneRequest } from "./protocol.js";
+import { validatePlayerSocialQueryRequest } from "./protocol-player-social.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
 
 /**
@@ -97,6 +98,33 @@ const PAYLOAD_ROUTES: Readonly<
     sample: { nodeRef: "node_ref_sample", cursor: "cursor_sample" },
   },
   find_destination: { wireAction: "find_destination", names: ["query"], sample: { query: "Farm" } },
+});
+
+/**
+ * The read-only QUERY routes, reconciled against their own frame's validator.
+ *
+ * A separate table from `PAYLOAD_ROUTES` because these are not navigation reads: `isValidNavigationReadRequest` does not
+ * know `player_social_query_request`, so driving them through it would be a test of the wrong validator. Each entry names
+ * the payload's own validator, so the two directions are checked here exactly as they are for the navigation routes -
+ * every declared name accepted with the sample, a member outside the set refused.
+ */
+const QUERY_ROUTES: Readonly<
+  Record<
+    string,
+    Readonly<{
+      wireAction: string;
+      names: readonly string[];
+      sample: Readonly<Record<string, string>>;
+      accepts: (payload: Readonly<Record<string, unknown>>) => boolean;
+    }>
+  >
+> = Object.freeze({
+  inspect_player_npc_relationship: {
+    wireAction: "player_social_query_request",
+    names: ["npcName"],
+    sample: { npcName: "Penny" },
+    accepts: (payload) => validatePlayerSocialQueryRequest(payload) === null,
+  },
 });
 
 /**
@@ -246,7 +274,7 @@ function mountedTools(published: readonly SurfaceAction[]): readonly MountedTool
 
 type ArgumentsReading = Readonly<{
   examined: number;
-  byRoute: Readonly<Record<"descriptor" | "payload" | "host_side" | "no_arguments", number>>;
+  byRoute: Readonly<Record<"descriptor" | "payload" | "query" | "host_side" | "no_arguments", number>>;
   findings: readonly string[];
 }>;
 
@@ -257,7 +285,7 @@ function argumentsReading(
   hostSideOnly: ReadonlyMap<string, string> = HOST_SIDE_ONLY,
 ): ArgumentsReading {
   const findings: string[] = [];
-  const byRoute = { descriptor: 0, payload: 0, host_side: 0, no_arguments: 0 };
+  const byRoute = { descriptor: 0, payload: 0, query: 0, host_side: 0, no_arguments: 0 };
   const mountedActionIds = new Set<string>();
   for (const tool of tools) {
     if (!tool.name.startsWith("stardew_")) continue;
@@ -306,6 +334,26 @@ function argumentsReading(
         findings.push(`${tool.name}: declared host-side with no reason for why its arguments reach no wire`);
       continue;
     }
+    // A READ-ONLY QUERY ROUTE: its arguments reach a wire frame rather than an action descriptor, and the frame's own
+    // payload admits exactly the names this table declares.
+    const queryRoute = QUERY_ROUTES[actionId];
+    if (queryRoute !== undefined) {
+      byRoute.query += 1;
+      const wire = new Set(queryRoute.names);
+      for (const name of accepted)
+        if (!wire.has(name))
+          findings.push(
+            `${tool.name}: accepts \`${name}\`, which the ${queryRoute.wireAction} frame does not carry - the call this ` +
+              `schema admits cannot succeed`,
+          );
+      for (const name of wire)
+        if (!accepted.includes(name))
+          findings.push(
+            `${tool.name}: the ${queryRoute.wireAction} frame carries \`${name}\` and no mounted tool can pass it - a ` +
+              `dead argument`,
+          );
+      continue;
+    }
     // A TOOL WHOSE ARGUMENTS ARE DECLARED TO BE NONE IS DECLARED, and the declaration is the tool's own parameter object:
     // `Type.Object({}, { additionalProperties: false })` says "this call accepts no argument and refuses every one", which is
     // the whole answer to "what does this tool take". MEASURED 2026-12-08: `stardew_yield_turn` was the one finding left, and
@@ -334,7 +382,8 @@ function argumentsReading(
 function summaryLine(reading: ArgumentsReading): string {
   return (
     `tools examined ${String(reading.examined)} · descriptor route ${String(reading.byRoute.descriptor)} · ` +
-    `payload route ${String(reading.byRoute.payload)} · host-side ${String(reading.byRoute.host_side)} · ` +
+    `payload route ${String(reading.byRoute.payload)} · query route ${String(reading.byRoute.query)} · ` +
+    `host-side ${String(reading.byRoute.host_side)} · ` +
     `declares no arguments ${String(reading.byRoute.no_arguments)} · ` +
     `findings ${String(reading.findings.length)}`
   );
@@ -411,12 +460,29 @@ test("a_tool_argument_is_a_wire_argument: the payload key sets are the validator
       `${route.wireAction} accepts a member the route table does not declare`,
     );
   }
+  for (const route of Object.values(QUERY_ROUTES)) {
+    for (const name of route.names)
+      assert.equal(
+        route.accepts({ [name]: route.sample[name] }),
+        true,
+        `${route.wireAction} refuses its own \`${name}\`, which the route table declares admissible`,
+      );
+    assert.equal(
+      route.accepts({ notDeclared: "Penny" }),
+      false,
+      `${route.wireAction} accepts a member the route table does not declare`,
+    );
+    assert.equal(route.accepts({}), true, `${route.wireAction} refuses its empty form, which is the overview question`);
+  }
   t.diagnostic(
     `validators checked: observe_scene radius 0..30 accepted, outside refused · ` +
       `${Object.values(PAYLOAD_ROUTES)
         .map((route) => route.wireAction)
         .filter((actionId) => actionId !== "observe_scene")
-        .join(", ")}: each declared name accepted, an undeclared one refused`,
+        .join(", ")}: each declared name accepted, an undeclared one refused · ` +
+      `${Object.values(QUERY_ROUTES)
+        .map((route) => route.wireAction)
+        .join(", ")}: same, against the query frame's own validator`,
   );
 });
 

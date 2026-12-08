@@ -615,6 +615,27 @@ string? bodyProgramUnavailableReason = null,
         return true;
     }
 
+    /// <summary>
+    /// One social question about another human player, answered from the live save on the game thread.
+    ///
+    /// <para>
+    /// Read-only and receipt-free for the same reason the tile and content queries are: it mutates nothing, creates no
+    /// execution and touches no NPC, so it is deliberately not gated on a published capability. `PLAYER_STATE_POLICY` files
+    /// this channel `on_demand_only`, which is why the answer exists at all instead of riding on every snapshot row.
+    /// </para>
+    /// </summary>
+    internal bool TryPlayerSocialQuery(long generation, BridgeEnvelope<BridgePlayerSocialQueryRequest>? envelope, out BridgeEnvelope<BridgePlayerSocialQueryResult>? response, out string reasonCode)
+    {
+        response = null;
+        if (!IsAuthenticated(generation, out reasonCode) || !IsValidEnvelope(envelope, "player_social_query_request", out reasonCode)) return false;
+        if (!this.actionRouter.IsOnOwnerThread) { reasonCode = "game_thread_required"; return false; }
+
+        BridgePlayerSocialQueryResult answer = PlayerSocialQuery.Answer(Game1.player, envelope!.Payload.NpcName, this.CurrentRevision);
+        response = Reply("player_social_query_result", envelope.CorrelationId, answer);
+        reasonCode = "accepted";
+        return true;
+    }
+
     internal bool TryExecute(long generation, BridgeEnvelope<BridgeExecutionRequest>? envelope, out BridgeEnvelope<BridgeReceipt>? response, out string reasonCode)
     {
         response = null;

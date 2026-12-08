@@ -222,4 +222,241 @@ public sealed class OtherFarmerObservationTests
         rows.Should().ContainSingle("the fixture puts exactly one other farmer on the actor's map");
         return rows[0];
     }
+
+    [Fact]
+    public void EveryGarmentSlotAnswersWithAMeasurementRatherThanSilence()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceOtherFarmer(OtherFarmerName, x: 3, y: 2, id: OtherFarmerId);
+
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        // `none` is the engine's answer that the slot is EMPTY (`hat`/`boots` are `NetRef` slots that answer null), and it is
+        // a different fact from `not_measured`. The headless world loads no item registry, so a shirt or pants id the engine
+        // supplies by default cannot be described - and the row says so instead of publishing `(S)1000`.
+        row.HatDisplayName.Should().Be("none", "nothing is worn on a fresh farmer's head");
+        row.BootsDisplayName.Should().Be("none", "and nothing on its feet");
+        row.ShirtDisplayName.Should().Be(
+            FarmhandTargetDiscovery.OtherFarmerNotMeasured,
+            "the engine's own default shirt id cannot be described without item data, which is a measurement gap");
+        row.PantsDisplayName.Should().Be(
+            FarmhandTargetDiscovery.OtherFarmerNotMeasured,
+            "same for the default pants");
+    }
+
+    [Fact]
+    public void AGarmentIsNeverPublishedAsAnInternalItemId()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceOtherFarmer(OtherFarmerName, x: 3, y: 2, id: OtherFarmerId, hatQualifiedItemId: "(H)0", bootsQualifiedItemId: "(B)0");
+
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        // The whole reason the four members are display names: a companion talking about someone's hat must not read
+        // `(H)0`, and an id the registry cannot describe falls back to `not_measured`, NOT to the id.
+        foreach (string answer in new[] { row.HatDisplayName, row.BootsDisplayName, row.ShirtDisplayName, row.PantsDisplayName })
+        {
+            answer.Should().NotStartWith("(", "a garment slot never publishes a qualified item id");
+            answer.Should().NotContain("1000", "nor an id in another spelling");
+        }
+        row.HatDisplayName.Should().Be(FarmhandTargetDiscovery.OtherFarmerNotMeasured, "a worn hat the registry cannot describe");
+    }
+
+    [Theory]
+    [InlineData(270f, false, "normal")]
+    [InlineData(16f, false, "normal")]
+    [InlineData(15f, false, "low")]
+    [InlineData(1f, false, "low")]
+    [InlineData(0f, true, "exhausted")]
+    [InlineData(270f, true, "exhausted")]
+    public void TheExertionBandCrossesTheEnginesOwnBoundariesAndPublishesNoNumber(float stamina, bool exhausted, string band)
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceOtherFarmer(OtherFarmerName, x: 3, y: 2, id: OtherFarmerId, stamina: stamina, exhausted: exhausted);
+
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        // `Farmer.checkForExhaustion` warns at `stamina <= 15f` (Farmer.cs:6864-6867) and sets `exhausted` at `stamina <= 0f`
+        // (Farmer.cs:6872-6875), so 15 and 0 are the two boundaries the band must respect - not a percentage I invented.
+        row.StaminaBand.Should().Be(band);
+        row.StaminaBand.Should().NotMatchRegex("^\\d", "the band is a word, never a stamina number");
+    }
+
+    [Fact]
+    public void ASocialMomentIsWitnessedOncePerIncrementOnTheSameMap()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 4, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 5, y: 2, id: OtherFarmerId);
+        // A gift given BEFORE the first observation belongs to the baseline: the companion did not see it happen.
+        other.friendshipData["Penny"] = new Friendship { GiftsToday = 1 };
+
+        Single(world, out _).WitnessedNpcEvents.Should().BeEmpty("the first observation is a baseline, not a witness");
+
+        other.friendshipData["Penny"].GiftsToday = 2;
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        row.WitnessedNpcEvents.Should().ContainSingle("one increment is one moment");
+        row.WitnessedNpcEvents[0].NpcName.Should().Be("Penny");
+        row.WitnessedNpcEvents[0].Kind.Should().Be("gift");
+
+        // The counter stays at 2 for the rest of the day; a row that republished it would repeat the same gift every frame.
+        Single(world, out _).WitnessedNpcEvents.Should().BeEmpty("a counter that does not move is not a new moment");
+    }
+
+    [Fact]
+    public void AConversationWitnessIsTheFirstWordOfTheDayAndIsReportedOnce()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 4, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 5, y: 2, id: OtherFarmerId);
+        other.friendshipData["Penny"] = new Friendship { TalkedToToday = false };
+        Single(world, out _);
+
+        other.friendshipData["Penny"].TalkedToToday = true;
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        row.WitnessedNpcEvents.Should().ContainSingle("`TalkedToToday` turning true is one moment");
+        row.WitnessedNpcEvents[0].Kind.Should().Be("talk");
+        Single(world, out _).WitnessedNpcEvents.Should().BeEmpty("a measured `talked today` is not an event on every frame");
+    }
+
+    [Fact]
+    public void AVillagerTwentyTilesAwayIsStillWitnessedBecauseTheBoundIsTheMap()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 22, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 22, y: 3, id: OtherFarmerId);
+        other.friendshipData["Penny"] = new Friendship { GiftsToday = 0 };
+        Single(world, out _);
+
+        other.friendshipData["Penny"].GiftsToday = 1;
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        // `npcRelationshipTargets` is Chebyshev-bounded to six tiles, and reusing that window here would make two people
+        // interacting across the farm invisible - the same defect the person family itself was fixed for.
+        row.WitnessedNpcEvents.Should().ContainSingle("the scan is the whole current map, not the action radius");
+    }
+
+    [Fact]
+    public void AGiftGivenOnAnotherMapIsNeverWitnessed()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 4, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 5, y: 2, id: OtherFarmerId);
+        other.friendshipData["Penny"] = new Friendship { GiftsToday = 0 };
+        Single(world, out _);
+
+        // The farmer walks to another map and hands the gift over there. Nothing on THIS map can see it.
+        var elsewhere = new GameLocation();
+        other.currentLocation = elsewhere;
+        other.friendshipData["Penny"].GiftsToday = 1;
+
+        IReadOnlyList<BridgeOtherFarmerTarget> rows = world.OtherFarmers(out int omitted);
+        rows.Should().BeEmpty("another map's farmer is not a row of this family");
+        omitted.Should().Be(1, "and the count says they exist somewhere else");
+    }
+
+    [Fact]
+    public void AFirstEverGiftToAVillagerNobodyHasMetIsStillWitnessed()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 4, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 5, y: 2, id: OtherFarmerId);
+
+        // THE BASELINE IS EVERY VILLAGER ON THE MAP, not only the ones the save has a record with. Measured bug: the scan
+        // skipped unrecorded villagers, so the FIRST gift or first word ever given to anybody produced a record `current`
+        // carried and `previous` did not - and the one increment that created the relationship was the one never reported.
+        other.friendshipData.ContainsKey("Penny").Should().BeFalse("nobody has met her yet");
+        Single(world, out _).WitnessedNpcEvents.Should().BeEmpty("the first observation is still a baseline");
+
+        other.friendshipData["Penny"] = new Friendship { GiftsToday = 1 };
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        row.WitnessedNpcEvents.Should().ContainSingle("the gift that CREATED the record is a moment like any other");
+        row.WitnessedNpcEvents[0].NpcName.Should().Be("Penny");
+        row.WitnessedNpcEvents[0].Kind.Should().Be("gift");
+    }
+
+    [Fact]
+    public void AFirstEverConversationWithAVillagerNobodyHasMetIsStillWitnessed()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 4, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 5, y: 2, id: OtherFarmerId);
+        Single(world, out _);
+
+        other.friendshipData["Penny"] = new Friendship { TalkedToToday = true };
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        row.WitnessedNpcEvents.Should().ContainSingle("the first conversation is the moment the record appears too");
+        row.WitnessedNpcEvents[0].Kind.Should().Be("talk");
+    }
+
+    [Fact]
+    public void AGiftGivenOnAnotherMapIsNotWitnessedWhenTheFarmerWalksBack()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 4, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 5, y: 2, id: OtherFarmerId);
+        other.friendshipData["Penny"] = new Friendship { GiftsToday = 0 };
+        Single(world, out _);
+
+        // The farmer leaves, gives Penny a gift in town, and comes back. Measured bug: the latch was keyed by the farmer
+        // alone, so the next observation on the FARM compared 1 > the 0 it read before the trip and announced a gift nobody
+        // on this map saw. A departure now drops the baseline, so coming back is a first sight.
+        GameLocation farm = world.Actor.currentLocation;
+        other.currentLocation = new GameLocation();
+        other.friendshipData["Penny"].GiftsToday = 1;
+        world.OtherFarmers(out int omittedWhileAway);
+        omittedWhileAway.Should().Be(1, "the farmer is somewhere else, and the count says so");
+
+        other.currentLocation = farm;
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        row.WitnessedNpcEvents.Should().BeEmpty("the gift happened on another map, and the companion never saw it");
+        // ...and the re-established baseline holds: a real gift HERE, after the return, is reported.
+        other.friendshipData["Penny"].GiftsToday = 2;
+        Single(world, out _).WitnessedNpcEvents.Should().ContainSingle("a gift given now, on this map, is a moment");
+    }
+
+    [Fact]
+    public void ABodyWithNoStaminaCapacityIsNotMeasuredRatherThanNearlyExhausted()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceOtherFarmer(OtherFarmerName, x: 3, y: 2, id: OtherFarmerId, stamina: 0f, maxStamina: 0);
+
+        // A farmhand the engine has not answered for reads `MaxStamina == 0` beside `Stamina == 0`, which the two thresholds
+        // would call `low` - "she is about to pass out" about a body nobody measured. `not_measured` is the vocabulary's word
+        // for that, and `PLAYER_STAMINA_BANDS` declares it.
+        Single(world, out _).StaminaBand.Should().Be(FarmhandTargetDiscovery.OtherFarmerNotMeasured);
+    }
+
+    [Fact]
+    public void WitnessingNeverCreatesARelationshipRecordForAVillagerNobodyMet()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceVillager("Penny", 4, 2, friendship: null);
+        world.PlaceVillager("Jodi", 6, 2, friendship: null);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 5, y: 2, id: OtherFarmerId);
+
+        world.OtherFarmers(out _);
+
+        // A read is a read. `TryGetValue` only, so the observation cannot write into another player's save - which is the
+        // invariant the on-demand query is built to keep.
+        other.friendshipData.ContainsKey("Penny").Should().BeFalse();
+        other.friendshipData.ContainsKey("Jodi").Should().BeFalse();
+    }
 }

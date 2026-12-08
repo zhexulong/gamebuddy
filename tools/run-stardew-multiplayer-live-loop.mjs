@@ -141,10 +141,13 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
   if (plan !== null && !existsSync(plan)) throw new Error("multiplayer_loop_plan_missing");
   const durationSeconds = Number(values.get("--duration-seconds") ?? 0);
   if (!Number.isSafeInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 7_200)
-    throw new Error("invalid_multiplayer_loop_duration_seconds");
-  const releaseDir = values.get("--release-dir") ?? DEFAULT_RELEASE_DIR;
+    throw new Error("invalid_multiplayer_loop_duration_seconds");  const releaseDir = values.get("--release-dir") ?? DEFAULT_RELEASE_DIR;
   if (!isAbsolute(releaseDir)) throw new Error("invalid_multiplayer_loop_release_dir");
-  const explicitSmokeMode = values.has("--plan") || values.has("--duration-seconds") || values.has("--scenario");
+  // A WALL-CLOCK BUDGET DOES NOT SELECT A RUNNER. MEASURED round 95e6d4a2: `--duration-seconds 1200` was passed beside an
+  // explicit `--runner`, and only the explicit flag kept the run on the paired companion runner - the time budget alone was
+  // read as "this is a smoke run". How long to run and WHAT to run are two facts, and `--days` is already the second one's
+  // own knob; a caller that passes only a time budget now gets the same runner it would have got without it.
+  const explicitSmokeMode = values.has("--plan") || values.has("--scenario");
   const rawRunner = values.get("--runner") ?? (explicitSmokeMode ? LOOP_RUNNER : PAIRED_COMPANION_RUNNER);
   // `run-stardew-shared-world-action.ps1` joins `-SmokeScript` onto `tools/`, so strip a leading `tools/` prefix
   // when a caller passes a repo-relative runner path instead of a bare filename.
@@ -608,10 +611,12 @@ export async function main(argv) {
   const childEnv = {
     ...process.env,
     GAMEBUDDY_LOOP_TRACE_DIR: traceRoot,
-    GAMEBUDDY_LOOP_DURATION_SECONDS: String(request.durationSeconds),
     GAMEBUDDY_LOOP_HOST_LOG: hostLog,
     GAMEBUDDY_LOOP_AI_LOG: aiLog,
   };
+  // NO BUDGET IS SAID BY ABSENCE, not by a zero the child has to interpret: a run told `0` and a run told nothing are the same
+  // thing here, and one of them can be printed as "none" without a second spelling.
+  if (request.durationSeconds > 0) childEnv.GAMEBUDDY_LOOP_DURATION_SECONDS = String(request.durationSeconds);
   if (request.plan !== null) childEnv.GAMEBUDDY_LOOP_PLAN = request.plan;
   if (request.slices !== null) childEnv.GAMEBUDDY_PAIRED_SLICES = request.slices;
   if (request.days !== null) childEnv.GAMEBUDDY_PAIRED_DAYS = String(request.days);
