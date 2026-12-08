@@ -267,6 +267,8 @@ TileStopWindowTests.cs	mod-assembly	TileStopWindow@TileStopWindow.cs, TargetFami
 TileTargetSeamBranchTests.cs	mod-assembly	ExecutionManager
 TillSoilRefusalNamingTests.cs	mod-assembly	Xna, ExecutionManager, Farmer, Game1, GameLocation, Netcode, StardewValley, Tool, FarmhandCapabilityPublication
 TillSoilSwingTests.cs	mod-assembly	TargetFamilyWorld@TargetFamilyCompletenessTests.cs, ExecutionManager, BodySlotSeeding, EngineSwingPump, ToolSwingProcessScope, Xna, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+WaterCropSwingTests.cs	mod-assembly	TargetFamilyWorld@TargetFamilyCompletenessTests.cs, ExecutionManager, BodySlotSeeding, EngineSwingAimTests@EngineSwingAimTests.cs, Xna, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
+DigArtifactSpotSwingTests.cs	mod-assembly	TargetFamilyWorld@TargetFamilyCompletenessTests.cs, ExecutionManager, BodySlotSeeding, Xna, StardewValley, Netcode, HeadlessGameWorld@HeadlessGameWorld.cs
 ToggleAnimalDoorActionTests.cs	mod-assembly	Handlers
 ToolApproachClearStepTests.cs	mod-assembly	Handlers, ResourceToolActionHandler, ExecutionManager, TargetFamilyWorld@TargetFamilyCompletenessTests.cs, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 ToolFootprintTableParityTests.cs	game	Xna, StardewValley, Farmer, Tool, Hoe, Vector2
