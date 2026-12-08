@@ -5587,6 +5587,58 @@
         "handlerGroup": null
       },
       {
+        "actionId": "offer_gift_to_player",
+        "identityVersion": 1,
+        "lifecycle": "experimental",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "offer_gift_to_player",
+          "identityVersion": 1,
+          "lifecycle": "experimental",
+          "kind": "execution",
+          "argumentSchema": {
+            "slot": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 36
+            },
+            "expectedTargetId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "expectedQualifiedItemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "gift_offered"
+          },
+          "effects": {
+            "declared": [],
+            "none": "resource_unproven_by_the_receipt:gift_proposal"
+          },
+          "label": "Offer a gift to a teammate",
+          "targetKinds": [
+            "gift",
+            "multiplayer"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
         "actionId": "color_placed_object",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -6359,7 +6411,8 @@
     ],
     "experimentalActionIds": [
       "put_item_in_fish_tank",
-      "place_item_on_pedestal"
+      "place_item_on_pedestal",
+      "offer_gift_to_player"
     ],
     "helloAdvertisement": "catalog_projection",
     "capabilityProvenance": {
@@ -6425,6 +6478,7 @@
       "name_entity",
       "navigate_to_destination",
       "npc_relationship",
+      "offer_gift_to_player",
       "open_geode",
       "pan_ore",
       "pet_animal",
@@ -6530,6 +6584,7 @@
       "name_entity",
       "navigate_to_destination",
       "npc_relationship",
+      "offer_gift_to_player",
       "open_geode",
       "pan_ore",
       "pet_animal",
@@ -6635,6 +6690,7 @@
       "name_entity",
       "navigate_to_destination",
       "npc_relationship",
+      "offer_gift_to_player",
       "open_geode",
       "pan_ore",
       "pet_animal",
@@ -6685,7 +6741,7 @@
     ],
     "toolRouteProvenance": {
       "namedMounts": 10,
-      "descriptorDerived": 93
+      "descriptorDerived": 94
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
@@ -6744,6 +6800,7 @@
       "name_entity",
       "navigate_to_destination",
       "npc_relationship",
+      "offer_gift_to_player",
       "open_geode",
       "pan_ore",
       "pet_animal",
@@ -6849,6 +6906,7 @@
       "name_entity",
       "navigate_to_destination",
       "npc_relationship",
+      "offer_gift_to_player",
       "open_geode",
       "pan_ore",
       "pet_animal",
@@ -6954,6 +7012,7 @@
       "name_entity",
       "navigate_to_destination",
       "npc_relationship",
+      "offer_gift_to_player",
       "open_geode",
       "pan_ore",
       "pet_animal",
@@ -7179,6 +7238,7 @@
       "name_entity",
       "navigate_to_destination",
       "npc_relationship",
+      "offer_gift_to_player",
       "open_geode",
       "pan_ore",
       "pet_animal",
