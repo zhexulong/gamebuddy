@@ -170,6 +170,11 @@
       "evidence": "CompanionStatus.cs declares MaximumTtlMs = 120_000 and refuses a ttl above it, so the Host copy must not be shorter than the Mod's acceptance bound"
     },
     {
+      "key": "host/src/relationship-tone.ts::RELATIONSHIP_TONE_MAX_CHARS=400",
+      "bucket": "heuristic_retry",
+      "evidence": "\"a tone longer than this is a diary entry, not a stance\" - a chosen stylistic ceiling on a stored string, not computable, not a platform fact, and not an algorithmic cost"
+    },
+    {
       "key": "host/src/stardew-game-install/gog-source.ts::timeout=10000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
@@ -395,6 +400,7 @@
       "host/src/path-lock.ts::LOCK_TIMEOUT_MS=10000",
       "host/src/program-status-wait.ts::PROGRAM_STATUS_POLL_INTERVAL_MS=250",
       "host/src/protocol-target-facts.ts::TILE_AREA_BYTES_PER_TILE_BUDGET=300",
+      "host/src/relationship-tone.ts::RELATIONSHIP_TONE_MAX_CHARS=400",
       "host/src/stardew-game-install/gog-source.ts::timeout=10000",
       "host/src/stardew-owned-farmhand-game-world-creation-seam.internal.ts::DEFAULT_POLL_INTERVAL_MS=25",
       "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS=45000",

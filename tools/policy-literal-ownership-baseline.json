@@ -26,6 +26,7 @@
     "host/src/observation-compressor.ts::EDGE_TTL_MS=180000",
     "host/src/path-lock.ts::LOCK_TIMEOUT_MS=10000",
     "host/src/program-status-wait.ts::PROGRAM_STATUS_POLL_INTERVAL_MS=250",
+    "host/src/relationship-tone.ts::RELATIONSHIP_TONE_MAX_CHARS=400",
     "host/src/stardew-game-install/gog-source.ts::timeout=10000",
     "host/src/stardew-owned-farmhand-game-world-creation-seam.internal.ts::DEFAULT_POLL_INTERVAL_MS=25",
     "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS=45000",
