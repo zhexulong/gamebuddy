@@ -352,7 +352,12 @@ test("every path that bumps the publisher's snapshot is accounted for, and the s
     console.log(`snapshot site accounted: ${accounted[1]}`);
   }
   const silent = Object.entries(ACCOUNTED).filter(([, reason]) => reason.startsWith("SILENT"));
-  assert.equal(silent.length, 1, "exactly one bump site advances the revision without publishing a fact");
+  // THE SIGNATURE IS THE POPULATION: which write is silent matters, so it is named rather than counted.
+  assert.deepEqual(
+    silent.map(([signature]) => signature),
+    ["...currentSnapshot"],
+    "exactly one bump site advances the revision without publishing a fact",
+  );
   console.log(
     `snapshot gate: examined ${String(sites.length)} snapshot write site(s); ${String(silent.length)} silent advancement`,
   );

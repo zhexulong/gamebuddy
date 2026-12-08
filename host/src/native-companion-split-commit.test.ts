@@ -112,9 +112,10 @@ const squash = (value: string) => value.replace(/[\s\n\r]/gu, "");
 
 test("a long Chat reply commits whole, not just its tail", async () => {
   const { committed } = await deliver(CHAT_PACED_DELIVERY, LONG_REPLY);
-  assert.equal(
-    committed.length,
-    1,
+  // THE COMMITTED LIST IS THE POPULATION: exactly one commit, and it is the reply that was streamed.
+  assert.deepEqual(
+    committed,
+    [LONG_REPLY],
     `the durable commit happens exactly once, saw ${JSON.stringify(committed).slice(0, 120)}`,
   );
   const row = squash(committed[0]!);

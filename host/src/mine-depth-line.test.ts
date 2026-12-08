@@ -65,5 +65,10 @@ test("the line the model reads carries it, after the tile it belongs beside", ()
   const tile = texts.findIndex((text: string) => text.includes("10"));
   assert.ok(mine > -1, `the depth is on the line: ${texts.join(" · ")}`);
   assert.equal(mine, tile + 1, "the depth sits right beside the tile it belongs to");
-  assert.equal(texts.filter((text: string) => text.startsWith("floor")).length, 1);
+  // THE DEPTH POPULATION IS THE FIXTURE'S OWN: the environment carries one mine level, so exactly one depth row - and it is
+  // the level the fixture was built with.
+  assert.deepEqual(
+    texts.filter((text: string) => text.startsWith("floor")).map((text: string) => text.split(" ")[1]),
+    ["12"],
+  );
 });
