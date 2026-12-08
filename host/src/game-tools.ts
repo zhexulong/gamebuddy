@@ -585,7 +585,11 @@ async function refreshObservation(
 ): Promise<ObservationRefresh> {
   if (typeof integration.observe !== "function") return { kind: "cached", error: null };
   try {
-    await integration.observe(OBSERVATION_LOOK.full, "launcher");
+    // THE PAYER IS THE MODEL, NOT THE LAUNCHER: this is `stardew_observe` answering her own request to look, and the bill has to
+    // be able to tell that apart from the launcher's own refreshes. MEASURED round 95e6d4a2: every one of the 1242 censuses in
+    // that run was billed to `launcher`, so the line could not say who bought them - and `model` was already in the closed
+    // vocabulary for exactly this call site.
+    await integration.observe(OBSERVATION_LOOK.full, "model");
     return { kind: "fresh", error: null };
   } catch (error) {
     return { kind: "cached", error: String(error instanceof Error ? error.message : String(error)) };
