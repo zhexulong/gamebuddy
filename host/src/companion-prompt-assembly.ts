@@ -258,6 +258,16 @@ export function buildCompanionSystemPrompt(
      * </p>
      */
     relationshipTone?: string;
+  /**
+   * Something recent she may want to make a tone out of (`relationship-tone-proposal.ts`).
+   *
+   * <p>
+   * IT SITS BESIDE THE TONE, NEVER INSIDE IT: the tone is how she treats the player; this is a thing she noticed that
+   * MIGHT justify changing it. The proposal writes nothing - a human pins the row - so the frozen prefix keeps meaning
+   * "her manner", not "her options".
+   * </p>
+   */
+  relationshipToneProposal?: string;
   }>,
 ): string {
   const macros = identityProfileMacros(profile, options.locale);
@@ -274,6 +284,8 @@ export function buildCompanionSystemPrompt(
   if (profile.characterVoice !== undefined) lines.push("", renderCardDirective(profile.characterVoice, macros));
   if (options.relationshipTone !== undefined && options.relationshipTone.length > 0)
     lines.push("", renderRelationshipToneBlock(options.relationshipTone));
+  if (options.relationshipToneProposal !== undefined && options.relationshipToneProposal.length > 0)
+    lines.push("", options.relationshipToneProposal);
   if (options.playerAddition !== undefined && options.playerAddition.length > 0)
     lines.push("", renderPlayerPromptAddition(options.playerAddition));
   return lines.filter((line): line is string => typeof line === "string").join("\n");
