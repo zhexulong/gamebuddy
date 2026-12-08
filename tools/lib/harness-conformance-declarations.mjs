@@ -55,6 +55,11 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
   // Prints the partial count against its baseline and names an added or stale partial; its falsifier is
   // gates/stardew/check-stardew-modentry-partial-growth.test.mjs.
   "check-stardew-modentry-partial-growth.mjs",
+  // Prints the population it derived from both authorities (the Mod catalog and the handler arms) and fails by naming the
+  // member that drifted - `handler_arm_missing:stand_up` for a registration with no arm, `handler_arm_unregistered:x` for an
+  // arm nothing registers - so its default run IS the report. Its falsifier is
+  // gates/stardew/check-stardew-handler-arm-coverage.test.mjs, which deletes one arm and reads the finding back.
+  "check-stardew-handler-arm-coverage.mjs",
   // Prints the C# test files it read and names a root lookup anchored on AGENTS.md; its falsifier is
   // gates/stardew/check-stardew-test-repo-root.test.mjs.
   "check-stardew-test-repo-root.mjs",

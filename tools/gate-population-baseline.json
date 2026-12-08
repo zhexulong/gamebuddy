@@ -5,7 +5,6 @@
     "gate_without_population audit:stardew-action-seam-terminals",
     "gate_without_population check:host-module-graph",
     "gate_without_population check:smoke-syntax",
-    "gate_without_population report:stardew-remaining-actions",
     "gate_without_population test:stardew-method-resolution-mutation",
     "gate_without_population test:stardew-rejected-layer-verdicts-mutation"
   ]

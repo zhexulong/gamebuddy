@@ -28,7 +28,6 @@
  * all: it fails on the first half.
  * </p>
  */
-import { readFileSync } from "node:fs";
 
 /** The closed set of moments a hook may fire on. A card writes one of these words, never a frame or a tick. */
 export const BEHAVIOUR_HOOK_POINTS = Object.freeze([
@@ -95,9 +94,6 @@ export function cancelSafeHookActionIds(artifact: Readonly<{ actions?: readonly 
   return ids;
 }
 
-export function readCancelSafeHookActionIds(artifactPath: string): ReadonlySet<string> {
-  return cancelSafeHookActionIds(JSON.parse(readFileSync(artifactPath, "utf8")) as Readonly<{ actions?: readonly SurfaceActionFacts[] }>);
-}
 
 /**
  * The same population, derived at RUNTIME from the Host's own adapters.

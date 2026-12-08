@@ -9,7 +9,6 @@ import {
   BEHAVIOUR_HOOK_POINTS,
   cancelSafeHookActionIds,
   cancelSafeHookActionIdsFromAdapters,
-  readCancelSafeHookActionIds,
   validateBehaviourHooks,
 } from "./behaviour-hooks.js";
 
@@ -18,7 +17,8 @@ const ARTIFACT = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
 );
-const CANCEL_SAFE = readCancelSafeHookActionIds(ARTIFACT);
+// The derivation production reads, fed the committed artifact's text: one rule, one population.
+const CANCEL_SAFE = cancelSafeHookActionIds(JSON.parse(readFileSync(ARTIFACT, "utf8")));
 
 function hook(overrides: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
   return { point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5_000, ...overrides };

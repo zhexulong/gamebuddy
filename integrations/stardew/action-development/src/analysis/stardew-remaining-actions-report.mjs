@@ -1,9 +1,13 @@
 #!/usr/bin/env node
+// red-proof: inject  把一件写出 `NetField`/`NetEvent` 联机表现态的方法重新压回 C 类（从 B2 判据里删掉对 `Net*` 声明的
+//   索引）-> 本报告输出 `b2_misclassified_as_noise:<成员>` 并以 1 退出；恢复判据即绿。观察于 2026-12-07(run 8f3d5ff2f)。
 /**
  * 从「候选 action 派生」的产物生成「还需要哪些 action」的分档报告，并给出一份可裁定的账本。
  *
  * 分档依据（全机械，顺序即优先级）：
  *   A  catalog 有对应 intent 且有 gameplay 写入            → 已在计划内
+ *
+ *
  *   B1 有真实世界/经济 gameplay 写入但无 intent            → catalog 可能漏记，需裁定
  *   B2 只写视觉/计时器字段，但其中一处是 `Net*` 声明字段或联机广播
  *                                                          → 联机可观察具身状态，需裁定

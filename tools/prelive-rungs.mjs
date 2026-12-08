@@ -108,6 +108,11 @@ export const L0_GATES = Object.freeze([
   // member, in the Mod's handler or in the Host's completion-evidence contract. It reads the real handler source and
   // the real Host switch, so it costs a file read rather than a live run.
   "gates/stardew/check-stardew-postcondition-delta.mjs",
+  // The third question about the same contract, and the one no unit test could ask: does the action have a HAND at all?
+  // The Mod's dispatch is a per-family `request.Action switch` ending in `unsupported_action`, so an action registered
+  // without its arm is silent - catalog, artifact, mount and tool all say yes and every call comes back refused. Two
+  // file reads over the catalog and the arms, derived from both sides rather than listed here.
+  "gates/stardew/check-stardew-handler-arm-coverage.mjs",
   "gates/stardew/check-stardew-promotion-parity.mjs",
   "gates/stardew/check-stardew-action-minimality.mjs",
   // The refusal-detail state set: one fact owned by the Mod's `MayCarryRefusalDetail`, projected by

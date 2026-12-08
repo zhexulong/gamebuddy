@@ -22,6 +22,17 @@
  * THE ONE DECLARED EXCEPTION is `READ_ONLY_ACTION_IDS`: those are answered by the read-only lane rather than an execution
  * arm, and they are read from the surface artifact's own `kind` field rather than written here.
  */
+// red-proof: inject  deleting one arm from its family switch
+//   (`"stand_up" => this.executions.RequestLocalStandUp(...)` in
+//   `integrations/stardew/Handlers/ExpressionActionHandler.cs`) -> `handler_arm_missing:stand_up`, exit 1; restore it and
+//   the gate is green again. Watched 2026-12-07 on this checkout.
+//
+// source-invariant: the Mod's dispatch is per-family `request.Action switch` expressions, so "this action has a hand"
+//   exists only as a spelling in C# source - the compiler cannot require one switch arm per catalog registration across
+//   files. This gate reads the catalog through the promotion tool's own parser and the arms through that switch spelling.
+// source-expiry: when the Mod generates its dispatch from the catalog (or the catalog from the arms) so the compiler or
+//   the generator owns the pairing, retire this gate and read the generated table instead
+
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseModRegistrations, PROMOTION_PATHS } from "../../tools/promote-stardew-action.mjs";
@@ -105,6 +116,19 @@ function main() {
     )} · findings ${String(report.findings.length)}\n`,
   );
   for (const finding of report.findings) process.stdout.write(`  ${finding}\n`);
+  // THE VERDICT BLOCK, because a gate in the harness registry is read as a self report: the population it derived,
+  // the two directions it checked, and the findings by name. A gate that printed prose would be unreadable there.
+  process.stdout.write(
+    `${JSON.stringify({
+      gate: "stardew_handler_arm_coverage",
+      mode: "contract",
+      status: report.findings.length === 0 ? "passed" : "failed",
+      examined: report.examined,
+      readOnly: report.readOnly,
+      arms: report.arms,
+      findings: report.findings,
+    })}\n`,
+  );
   if (report.findings.length > 0) process.exitCode = 1;
   else process.stdout.write("every registered action is answered by its own handler arm\n");
 }
