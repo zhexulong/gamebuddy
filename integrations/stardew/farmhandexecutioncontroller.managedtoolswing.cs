@@ -39,6 +39,10 @@ internal sealed partial class ExecutionManager
         Game1.player.BeginUsingTool();
         Game1.player.EndUsingTool();
         if (Game1.player.UsingTool) return true;
+        // A CHARGE NOBODY TOOK IS A CHARGE LEFT ON THE HAND, which holds the body forever (`toolPower != 0` is part of the
+        // physical-embodiment predicate). The engine zeroes `toolPower` when its own animation ends, so the only path that needs
+        // this restore is the one where no animation started.
+        Game1.player.toolPower.Value = 0;
         ReleaseManagedToolSwing();
         return false;
     }

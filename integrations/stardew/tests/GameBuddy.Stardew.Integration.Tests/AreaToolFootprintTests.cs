@@ -102,16 +102,16 @@ public sealed class AreaToolFootprintTests
         // G2. `toolPower` is the one piece of actor state this unit writes, and a value left behind holds the body
         // forever. TWO SEAMS OWN IT, and each one restores on its own exits:
         //
-        //   the SYNCHRONOUS seam (`UseNativeToolOnTile`) writes the charge, runs `DoFunction` inside a try and zeroes it in an
-        //   unconditional finally - so a refusal, a STOP or an exception all leave the hand uncharged;
-        //   the SWING seam (`RequestLocalTillSoil`) writes the charge because the engine's own swing reads `toolPower` on a
-        //   LATER frame, which is the whole point of the two-phase shape. Its restore is the engine's own reset when the swing
-        //   lands (`Game1.cs` zeroes `toolPower` at the end of the animation), which is why the settle is required to happen
-        //   only after `UsingTool` cleared.
+        // the SYNCHRONOUS seam (`UseNativeToolOnTile`) writes the charge, runs `DoFunction` inside a try and zeroes it in an
+        // unconditional finally - so a refusal, a STOP or an exception all leave the hand uncharged;
+        // the SWING seam is the one managed entry (`StartManagedToolSwing`, `farmhandexecutioncontroller.managedtoolswing.cs`):
+        // it writes the charge because the engine's own swing reads `toolPower` on a LATER frame, which is the whole point of the
+        // two-phase shape. Its restore is the engine's own reset when the swing lands, and the entry zeroes the charge itself on
+        // the one path where no animation started (asserted below).
         //
         // A write in a THIRD place, a synchronous seam without its restore, and a swing seam that hands the charge over without
         // starting a swing are all still failures - the invariant moved from "one writer" to "one owner per seam", not away.
-        const string SwingSource = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";
+        const string SwingSource = "integrations/stardew/farmhandexecutioncontroller.managedtoolswing.cs";
         const string FrameloopSource = "integrations/stardew/farmhandexecutioncontroller.frameloop.cs";
         string executionManager = Read(ExecutionManagerSource);
         string seam = MethodBody(executionManager, "private static void UseNativeToolOnTile(");
@@ -160,10 +160,23 @@ public sealed class AreaToolFootprintTests
         // terminal would be published on the frame the swing was lit and the charge would still be on the hand.
         swingSource.Should().Contain("BeginUsingTool(", "tool_power_not_reset_on:swing_never_lit: the charge is written but nothing starts the swing");
         swingSource.Should().Contain("EndUsingTool(", "tool_power_not_reset_on:swing_never_released: the engine's swing starts from the release");
-        swingSource.Should().NotContain("toolPower.Value = 0",
-            "tool_power_not_reset_on:arm_zeroes_the_charge: that would spend the charge before the swing read it");
-        settlement.Should().Contain("!Game1.player.UsingTool",
+        // ORDER, NOT PRESENCE: a zero BEFORE the swing reads the charge would spend it, and a swing the engine did not take must
+        // give it back. Measured `31e35f833`: `StartManagedToolSwing` returned false with the charge still on the hand, which is
+        // `toolPower != 0` - one of the fields that holds the body.
+        int litAt = swingSource.IndexOf("BeginUsingTool(", StringComparison.Ordinal);
+        int zeroAt = swingSource.IndexOf("toolPower.Value = 0", StringComparison.Ordinal);
+        zeroAt.Should().BeGreaterThan(
+            litAt,
+            "tool_power_not_reset_on:arm_zeroes_the_charge: a zero before the swing reads the charge spends it");
+        swingSource[litAt..].Should().Contain(
+            "toolPower.Value = 0",
+            "tool_power_not_reset_on:failed_swing_keeps_the_charge: the path where no animation started must restore the charge");
+        settlement.Should().Contain(
+            "!swinging.UsingTool",
             "tool_power_not_reset_on:settle_before_animation_complete: the terminal must wait for the engine's swing to end");
+        settlement.Should().Contain(
+            "ReleaseManagedToolSwing()",
+            "tool_power_not_reset_on:aim_outlives_the_swing: the managed aim must be given back on the same tick the swing ends");
     }
 
     [Fact]
