@@ -565,7 +565,11 @@ function parseHostEntries(source) {
 function hasSnapshotCapabilitySurfaceProvenance(source) {
   const body =
     source.match(
-      /public BridgeSnapshot CreateBridgeSnapshot\(\)[\s\S]*?\n {4}private BridgeSnapshot CreateWorldNotReadyBridgeSnapshot/,
+      // THE PARAMETER LIST IS NOT PART OF WHAT THIS ASKS. `CreateBridgeSnapshot` gained an optional `spatialFamilies`
+      // argument (the light-observation reuse), and anchoring on `CreateBridgeSnapshot()` turned every read below into a
+      // read of the empty string - so the gate answered `snapshot_not_from_capability_surface` about a body that still
+      // states all three facts. The anchor names the method and stops at its own closing paren instead.
+      /public BridgeSnapshot CreateBridgeSnapshot\([^)]*\)[\s\S]*?\n {4}private BridgeSnapshot CreateWorldNotReadyBridgeSnapshot/,
     )?.[0] ?? "";
   return (
     body.includes(
