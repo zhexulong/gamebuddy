@@ -60,6 +60,34 @@ export type IdentityProfile = Readonly<{
    * renders byte-identically to before this field existed.
    */
   characterVoice?: CharacterVoice;
+  /**
+   * The card's declarative behaviour hooks: moments it may act on its own, and the body-language action it names.
+   *
+   * <p>
+   * SHAPE ONLY HERE. Whether an action is cancel-safe body language is a judgement about the MOD's published surface,
+   * so it is made where that surface is in scope - `behaviour-hooks.ts` for the Host, and the Mod's own frame handler as
+   * the backstop - rather than by a card validator that would have to know what a Stardew action is. A card with no
+   * hooks carries no field at all, and a card written before hooks existed loads exactly as it did.
+   * </p>
+   */
+  behaviourHooks?: readonly Readonly<{
+    point: string;
+    actionId: string;
+    edge: "enter" | "leave";
+    debounceMs: number;
+  }>[];
+  /**
+   * The habits the player switched off, by `behaviourHookId` - the rule's own three facts rather than its position, so a
+   * re-imported card cannot move a switch onto a different rule.
+   *
+   * <p>
+   * IT IS AN OVERRIDE, NOT A SECOND CARD. The rules above stay exactly what the card wrote (and what the card export
+   * writes back), so "restore card defaults" is emptying this list - there is nothing else to restore from. An id that
+   * names no rule is kept rather than dropped: it is what a re-imported card leaves behind, and the surface reports it
+   * instead of showing a switch that does nothing.
+   * </p>
+   */
+  disabledBehaviourHooks?: readonly string[];
 }>;
 
 export type IdentityProfileMetadata = Readonly<{
@@ -169,6 +197,23 @@ function canonicalIdentityProfile(profile: IdentityProfile): string {
     ...(profile.characterVoice === undefined
       ? {}
       : { characterVoice: { text: profile.characterVoice.text, source: profile.characterVoice.source } }),
+    // THE HOOKS ARE PART OF THE CANONICAL FORM, not decoration: they decide what the body may do on its own, so two profiles
+    // that differ only in their hooks are two different companions and the hash has to say so. Leaving them out made a hook
+    // edit invisible to the revision and dropped from the written file - the `serialization_field_dropped` finding this
+    // field's gate exists for.
+    ...(profile.disabledBehaviourHooks === undefined
+    ? {}
+    : { disabledBehaviourHooks: [...profile.disabledBehaviourHooks] }),
+  ...(profile.behaviourHooks === undefined
+      ? {}
+      : {
+          behaviourHooks: profile.behaviourHooks.map((hook) => ({
+            point: hook.point,
+            actionId: hook.actionId,
+            edge: hook.edge,
+            debounceMs: hook.debounceMs,
+          })),
+        }),
   });
 }
 
@@ -241,7 +286,11 @@ export function validateIdentityProfile(value: unknown): IdentityProfile {
         ))) ||
     (value.characterVoice !== undefined &&
       (!(isRecord(value.characterVoice) && isBoundedText(value.characterVoice.text, MAX_PROFILE_TEXT_CHARS)) ||
-        (value.characterVoice.source !== "card" && value.characterVoice.source !== "player")))
+        (value.characterVoice.source !== "card" && value.characterVoice.source !== "player"))) ||
+    (value.behaviourHooks !== undefined && !isBehaviourHookShape(value.behaviourHooks)) ||
+    (value.disabledBehaviourHooks !== undefined &&
+      (!Array.isArray(value.disabledBehaviourHooks) ||
+        !value.disabledBehaviourHooks.every((id: unknown) => typeof id === "string" && id.length > 0)))
   ) {
     throw new Error("invalid_identity_profile");
   }
@@ -283,7 +332,43 @@ export function validateIdentityProfile(value: unknown): IdentityProfile {
             source: value.characterVoice.source as "card" | "player",
           }),
         }),
+    ...(value.disabledBehaviourHooks === undefined
+      ? {}
+      : {
+          disabledBehaviourHooks: Object.freeze([...(value.disabledBehaviourHooks as readonly string[])].sort()),
+        }),
+    ...(value.behaviourHooks === undefined
+      ? {}
+      : {
+          behaviourHooks: Object.freeze(
+            (value.behaviourHooks as readonly Record<string, unknown>[]).map((hook) =>
+              Object.freeze({
+                point: hook["point"] as string,
+                actionId: hook["actionId"] as string,
+                edge: hook["edge"] as "enter" | "leave",
+                debounceMs: hook["debounceMs"] as number,
+              }),
+            ),
+          ),
+        }),
   });
+}
+
+/**
+ * The SHAPE half of the hook table: an array of four-field rules. The vocabulary half - which points exist, which
+ * actions are cancel-safe body language, whether the debounce clears the ping-pong floor - is `behaviour-hooks.ts`'s,
+ * because it is a judgement about the Mod's surface and this module has no business reading one.
+ */
+function isBehaviourHookShape(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  return value.every((hook: unknown) =>
+    isRecord(hook) &&
+    typeof hook.point === "string" &&
+    typeof hook.actionId === "string" &&
+    (hook.edge === "enter" || hook.edge === "leave") &&
+    Number.isSafeInteger(hook.debounceMs) &&
+    (hook.debounceMs as number) > 0,
+  );
 }
 
 function validateIdentityProfileBinding(value: unknown): IdentityProfileBinding {

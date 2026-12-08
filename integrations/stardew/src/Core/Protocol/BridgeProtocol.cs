@@ -2637,6 +2637,12 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
         "use_item" => new[] { "slot", "expectedQualifiedItemId" },
         "navigate_to_destination" => new[] { "destination" },
         "express_emote" => new[] { "emote" },
+        // THE POSTURE PAIR. `sit_seat` names a seat the same way every furniture action does (`x`, `y` and the opaque id), so
+        // the wire has one spelling for "this piece on this tile"; `stand_up` names nothing, because the subject is the body.
+        "sit_seat" => new[] { "x", "y", "expectedTargetId" },
+        "stand_up" => Array.Empty<string>(),
+        "hold_up_item" => Array.Empty<string>(),
+        "accompany_player" => new[] { "x", "y" },
         "send_multiplayer_chat" => new[] { "text" },
         "face_direction" => new[] { "direction" },
         // Loop-closure W0a registrations (FarmhandActionCatalog): the wire list

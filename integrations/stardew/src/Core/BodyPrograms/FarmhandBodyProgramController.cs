@@ -321,6 +321,20 @@ public sealed class FarmhandBodyProgramController
     /// </remarks>
     public bool HasNonTerminalProgram => this.authority.Snapshot.Programs.Any(program => program.State == BodyProgramState.Active);
 
+    /// <summary>
+    /// Whether a PROGRAM NODE ever bound this execution - the question <see cref="HasNonTerminalProgram"/> cannot answer.
+    /// </summary>
+    /// <remarks>
+    /// MEASURED 2026-12-08 (the two-player `accompany_player` gate): a bare `execution_request` - the Host's own route, and
+    /// the one every shared-world gate runner uses - walks the body with no program open at all, so
+    /// `HasNonTerminalProgram` is false from the first frame and the Mod's leftover-release cancelled the walk
+    /// (`approach=cancelled` one step in, reason `program_terminal_while_native_in_flight`). The release exists for ONE
+    /// thing: an execution a program that is already over left behind. A request no node ever bound is not that, and the
+    /// journal's own record says so - `NodeExecutionBinding.ExecutionId` is the fact, and it is absent for a bare request.
+    /// </remarks>
+    public bool BindsExecution(string executionId) =>
+        BodyProgramExecutionBinding.Binds(this.authority.Snapshot.Programs, executionId);
+
     /// <summary>Why the pump has nothing to dispatch, as one line - Core has no monitor, so the Mod logs it.</summary>
     internal string PumpSummary()
     {

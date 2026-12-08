@@ -165,6 +165,126 @@ export const STARDEW_INGRESS_ROOT_GROUPS = Object.freeze({
 export const STARDEW_ROUTING_LAYER_SHAPE = /^Check[A-Z]\w*$/;
 export const STARDEW_ROUTING_LAYER_DEPTH = 1;
 
+/**
+ * The key/shortcut roots inside `Game1`'s REAL input dispatch, each with the branch that was read.
+ *
+ * <p>
+ * WHY METHOD NAMES ARE NOT ENOUGH FOR THESE. `STARDEW_INGRESS_ROOT_GROUPS` names methods, and the reachability pass
+ * follows INVOCATIONS by name - so a branch of `UpdateControlInput` that only ASSIGNS a field
+ * (`player.CurrentToolIndex = 5`), or only CONSTRUCTS a menu (`new QuestLog()`), produces no call edge and its whole
+ * capability disappears from the population. These are not hypothetical gaps: they are the keyboard and shortcut entries a
+ * real player uses - the emote menu, the quest log, the map, the pause menu, the twelve toolbar slots, sprint.
+ * </p>
+ *
+ * <p>
+ * SO EACH ENTRY NAMES WHAT THE BRANCH ACTUALLY DOES, in the three forms the engine expresses it: the members it calls
+ * (`entryMembers`, unioned into the reachability roots), the menus it opens (`opensMenus`), and the fields it writes
+ * directly (`directWrites`, the forms with no call edge at all). Every member and menu named here must resolve in the
+ * target tree - `stardew-player-reachable-exits.mjs` refuses a root it cannot resolve, so a stale entry fails loudly
+ * instead of silently shrinking the population.
+ * </p>
+ *
+ * <p>
+ * EVIDENCE: each `verifiedAt` is a line range of the target-version decompiled `Game1.cs` that was read to write the row.
+ * The decompiler build is `STARDEW_DECOMPILER_VERSION`.
+ * </p>
+ */
+export const STARDEW_INPUT_DISPATCH_ROOTS = Object.freeze([
+  {
+    id: "chat_box",
+    dispatcher: "UpdateChatBox",
+    input: "options.chatButton",
+    verifiedAt: "StardewValley/Game1.cs:12454-12491",
+    entryMembers: ["showTextEntry"],
+    opensMenus: [],
+    directWrites: [],
+  },
+  {
+    id: "emote_menu",
+    dispatcher: "UpdateControlInput",
+    input: "options.emoteButton",
+    verifiedAt: "StardewValley/Game1.cs:13345-13354",
+    entryMembers: ["CanEmote", "Halt"],
+    opensMenus: ["EmoteMenu"],
+    directWrites: [],
+  },
+  {
+    id: "inventory_slot_selection",
+    dispatcher: "UpdateControlInput",
+    input: "options.inventorySlot1..12",
+    verifiedAt: "StardewValley/Game1.cs:13300-13343",
+    entryMembers: [],
+    opensMenus: [],
+    directWrites: ["Farmer.CurrentToolIndex"],
+  },
+  {
+    id: "pause_menu",
+    dispatcher: "UpdateControlInput",
+    input: "options.menuButton",
+    verifiedAt: "StardewValley/Game1.cs:13379-13405",
+    entryMembers: ["CanShowPauseMenu", "exitActiveMenu"],
+    opensMenus: ["GameMenu"],
+    directWrites: [],
+  },
+  {
+    id: "quest_log",
+    dispatcher: "UpdateControlInput",
+    input: "options.journalButton",
+    verifiedAt: "StardewValley/Game1.cs:13407-13419",
+    entryMembers: ["skipEvent"],
+    opensMenus: ["QuestLog"],
+    directWrites: [],
+  },
+  {
+    id: "map_menu",
+    dispatcher: "UpdateControlInput",
+    input: "options.mapButton",
+    verifiedAt: "StardewValley/Game1.cs:13420-13434",
+    entryMembers: [],
+    opensMenus: ["GameMenu"],
+    directWrites: [],
+  },
+  {
+    id: "run_toggle",
+    dispatcher: "UpdateControlInput",
+    input: "run key",
+    verifiedAt: "StardewValley/Game1.cs:13435",
+    entryMembers: ["checkForRunButton"],
+    opensMenus: [],
+    directWrites: [],
+  },
+]);
+
+/**
+ * The engine's multiplayer-synchronised field family, by DECLARED TYPE.
+ *
+ * <p>
+ * THIS IS THE OBJECTIVE CRITERION for "a write a player could see", and the reason a name deny-list is not enough. A write
+ * to a `Net*` member is the engine's own broadcast of state - `Farmer.isSitting` (`NetBool`), `Grass.numberOfWeeds`
+ * (`NetInt`), a `NetRef<Item>` - so it is observable by every player in the session by construction, whatever the field is
+ * called. The deny-list in `STARDEW_NON_GAMEPLAY_FIELDS` names visual/timer fields, and a `Net*` member can share one of
+ * those names (`facing`, `CanMove`, `freezePause`): classifying it as noise would erase an embodiment state the engine
+ * broadcasts, which is the defect this criterion exists to catch.
+ * </p>
+ */
+export const STARDEW_NET_OBSERVABLE_TYPE = /^Net[A-Z]\w*$/;
+
+/**
+ * Members whose call IS a multiplayer broadcast (the engine's other sync path, beside `Net*` fields).
+ *
+ * <p>
+ * A unit whose branch reaches one of these sends state to the session directly, so it is observable for the same reason a
+ * `Net*` write is - and it must be adjudicated as such rather than filed as local noise.
+ * </p>
+ */
+export const STARDEW_MULTIPLAYER_BROADCAST_MEMBERS = Object.freeze([
+  "sendMessage",
+  "sendChatMessage",
+  "sendMessageAsync",
+  "netDoEmote",
+  "doEmoteEvent",
+]);
+
 // ---------------------------------------------------------------------------
 // Menu binding signals
 // ---------------------------------------------------------------------------

@@ -32,6 +32,12 @@
       "to": "tools/lib/stardew-action-smoke-contract.mjs"
     },
     {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/harvest-stardew-receipts.mjs",
+      "to": "host/dist-test/stardew-receipt-corpus.js"
+    },
+    {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
       "from": "tools/lib/action-breadth.mjs",
@@ -135,14 +141,52 @@
       "reason": "read-only import of the CLI's option reader (`readPairedOptions`) from a test of the same run's helpers; the edge predates this unit and the structural fix is to publish the option reader from `tools/lib/` so a test need not reach the command module"
     },
     {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/lib/paired-companion-session-continuity.mjs",
+      "to": "host/dist-test/composition/companion-session-reflection.js",
+      "reason": "same shape the baseline already carries for `tools/lib/task-purpose.mjs` and `tools/harvest-stardew-receipts.mjs`: the reader needs the Host's own decision function, not a copy of it. The structural fix is a tools-owned module the Host imports, and it is not this unit"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/lib/paired-companion-session-continuity.mjs",
+      "to": "host/dist-test/runtime-identity.js",
+      "reason": "the second reading from the same module, recorded for the same reason and with the same structural fix"
+    },
+    {
+      "rule": "no-tools-circular-dependencies",
+      "severity": "error",
+      "from": "tools/lib/stardew-action-gate-route.mjs",
+      "to": "tools/lib/stardew-action-smoke-contract.mjs"
+    },
+    {
+      "rule": "tools-must-not-import-host-production-sources",
+      "severity": "error",
+      "from": "tools/lib/stardew-player-probe-driver.test.mjs",
+      "to": "host/src/protocol.ts"
+    },
+    {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
       "from": "tools/lib/task-purpose.mjs",
       "to": "gates/stardew/audit-stardew-clearing-vocabulary.mjs"
     },
     {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/lib/task-purpose.mjs",
+      "to": "host/dist-test/game-world-vocabulary.js"
+    },
+    {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
+      "from": "tools/lib/task-purpose.mjs",
+      "to": "host/dist-test/stardew-completion-contracts.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
       "from": "tools/lib/task-purpose.mjs",
       "to": "host/dist-test/stardew-completion-contracts.js"
     },
@@ -163,6 +207,12 @@
       "severity": "warn",
       "from": "tools/lib/task-purpose.test.mjs",
       "to": "gates/stardew/check-stardew-snapshot-family-bounds.mjs"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/lib/task-purpose.test.mjs",
+      "to": "host/dist-test/game-world-vocabulary.js"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -187,6 +237,12 @@
       "severity": "warn",
       "from": "tools/live-action.mjs",
       "to": "tools/lib/stardew-lane-scope.mjs"
+    },
+    {
+      "rule": "generic-tools-must-not-depend-on-game-tools",
+      "severity": "warn",
+      "from": "tools/live-action.mjs",
+      "to": "tools/lib/stardew-live-action-paired.mjs"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -339,11 +395,23 @@
       "to": "tools/lib/stardew-mod-folder.mjs"
     },
     {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/multiday-day-note.test.mjs",
+      "to": "host/dist-test/fact-brief.js"
+    },
+    {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
       "from": "tools/live-run/game/paired-session-speech-gate.test.mjs",
       "to": "tools/run-stardew-native-local-player-paired-companion-live-run.mjs",
       "reason": "the same read-only option reader, from the speech gate's test; recorded rather than fixed here because the fix is the same one as the row above and belongs with it"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/program-node-outcomes.mjs",
+      "to": "host/dist-test/program-status-wait.js"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -356,6 +424,90 @@
       "severity": "warn",
       "from": "tools/live-run/game/run-single-step.mjs",
       "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/action-registry.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/companion-speech-dehydration.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/deployment-manifest.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/local-stardew-bridge.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/path-lock.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/runtime-identity.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/stardew-game-integration-adapter.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/stardew-integration-launcher.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/voice-gateway-client.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/windows-stale-lock-reclaimer/index.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.support.mjs",
+      "to": "host/dist-test/action-registry.js"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -532,6 +684,72 @@
       "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
     },
     {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/replay-stardew-destination-search-operation.mjs",
+      "to": "host/dist-test/protocol.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/replay-stardew-destination-search-operation.mjs",
+      "to": "host/dist-test/strict-bridge-json.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/replay-stardew-navigation-multisource-characterization.test.mjs",
+      "to": "host/dist-test/protocol.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/replay-stardew-navigation-operation.mjs",
+      "to": "host/dist-test/protocol.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/replay-stardew-navigation-operation.mjs",
+      "to": "host/dist-test/stardew-game-integration-adapter.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/replay-stardew-navigation-operation.test.mjs",
+      "to": "host/dist-test/protocol.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/replay-stardew-world-map-operation.mjs",
+      "to": "host/dist-test/protocol.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/replay-stardew-world-map-operation.mjs",
+      "to": "host/dist-test/strict-bridge-json.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/run-live-chat-card-e2e.mjs",
+      "to": "host/dist-test/game-surface-prompt-floor.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/run-live-chat-card-e2e.mjs",
+      "to": "host/dist-test/identity-profile.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/run-live-chat-card-e2e.mjs",
+      "to": "host/dist-test/st-card-import.js"
+    },
+    {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
       "from": "tools/run-native-action-slice.mjs",
@@ -626,218 +844,6 @@
       "severity": "warn",
       "from": "tools/run-native-action-slice.test.mjs",
       "to": "tools/stardew-action-gate-descriptors.mjs"
-    },
-    {
-      "rule": "no-tools-circular-dependencies",
-      "severity": "error",
-      "from": "tools/lib/stardew-action-gate-route.mjs",
-      "to": "tools/lib/stardew-action-smoke-contract.mjs"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/harvest-stardew-receipts.mjs",
-      "to": "host/dist-test/stardew-receipt-corpus.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/lib/paired-companion-session-continuity.mjs",
-      "to": "host/dist-test/composition/companion-session-reflection.js",
-      "reason": "same shape the baseline already carries for `tools/lib/task-purpose.mjs` and `tools/harvest-stardew-receipts.mjs`: the reader needs the Host's own decision function, not a copy of it. The structural fix is a tools-owned module the Host imports, and it is not this unit"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/lib/paired-companion-session-continuity.mjs",
-      "to": "host/dist-test/runtime-identity.js",
-      "reason": "the second reading from the same module, recorded for the same reason and with the same structural fix"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/lib/task-purpose.mjs",
-      "to": "host/dist-test/game-world-vocabulary.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/lib/task-purpose.mjs",
-      "to": "host/dist-test/stardew-completion-contracts.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/lib/task-purpose.test.mjs",
-      "to": "host/dist-test/game-world-vocabulary.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/multiday-day-note.test.mjs",
-      "to": "host/dist-test/fact-brief.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/program-node-outcomes.mjs",
-      "to": "host/dist-test/program-status-wait.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/action-registry.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/companion-speech-dehydration.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/deployment-manifest.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/local-stardew-bridge.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/path-lock.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/runtime-identity.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/stardew-game-integration-adapter.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/stardew-integration-launcher.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/voice-gateway-client.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/windows-stale-lock-reclaimer/index.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/game/run-stardew-native-local-agent-ab-live.support.mjs",
-      "to": "host/dist-test/action-registry.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/replay-stardew-destination-search-operation.mjs",
-      "to": "host/dist-test/protocol.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/replay-stardew-destination-search-operation.mjs",
-      "to": "host/dist-test/strict-bridge-json.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/replay-stardew-navigation-multisource-characterization.test.mjs",
-      "to": "host/dist-test/protocol.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/replay-stardew-navigation-operation.mjs",
-      "to": "host/dist-test/protocol.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/replay-stardew-navigation-operation.mjs",
-      "to": "host/dist-test/stardew-game-integration-adapter.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/replay-stardew-navigation-operation.test.mjs",
-      "to": "host/dist-test/protocol.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/replay-stardew-world-map-operation.mjs",
-      "to": "host/dist-test/protocol.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/replay-stardew-world-map-operation.mjs",
-      "to": "host/dist-test/strict-bridge-json.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/run-live-chat-card-e2e.mjs",
-      "to": "host/dist-test/game-surface-prompt-floor.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/run-live-chat-card-e2e.mjs",
-      "to": "host/dist-test/identity-profile.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/run-live-chat-card-e2e.mjs",
-      "to": "host/dist-test/st-card-import.js"
-    },
-    {
-      "rule": "tools-must-not-import-host-production-sources",
-      "severity": "error",
-      "from": "tools/lib/stardew-player-probe-driver.test.mjs",
-      "to": "host/src/protocol.ts"
     }
   ]
 }

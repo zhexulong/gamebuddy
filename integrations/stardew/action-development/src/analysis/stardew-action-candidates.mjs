@@ -23,9 +23,15 @@
  *     --source-root <decompiled-root> --action-register <register.json> [--out <file>] [--pretty]
  */
 
+import { censusNonGuarantees, emitAnalysisArtifact } from "./analysis-artifact-output.mjs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { STARDEW_INTERACTION_SHAPES, memberNameOfSignature } from "../stardew-source-analysis-vocabulary.mjs";
+import {
+  STARDEW_INTERACTION_SHAPES,
+  STARDEW_MULTIPLAYER_BROADCAST_MEMBERS,
+  STARDEW_NET_OBSERVABLE_TYPE,
+  memberNameOfSignature,
+} from "../stardew-source-analysis-vocabulary.mjs";
 import { createParser, extractBranches } from "./stardew-branch-writeset.mjs";
 
 /**
@@ -105,11 +111,42 @@ const walk = async (d) => {
 await walk(sourceRoot);
 
 const units = [];
+/**
+ * The `Net*` field declarations of the whole tree, by field name.
+ *
+ * <p>
+ * BUILT IN THE ONE PASS THAT PARSES EVERY FILE, because a second pass doubled peak memory and the parser aborted on the
+ * largest sources (46 units silently became extraction errors - a population that shrinks when you measure it twice is the
+ * defect this file's own docblock is about). The criterion is the field's DECLARED TYPE (`STARDEW_NET_OBSERVABLE_TYPE`), not
+ * its name: a `NetBool` write is the engine's own multiplayer broadcast of state, so a unit that writes one is observable by
+ * every player whatever the field is called - including fields whose names sit in the visual/timer deny-list. `declaredIn`
+ * keeps the declaration that proves the type for a reader.
+ * </p>
+ */
+const netFieldDeclarations = new Map();
 for (const f of files) {
   const src = await readFile(f, "utf8");
   const tree = parser.parse(src);
   const rel = path.relative(sourceRoot, f).replace(/\\/g, "/");
   for (const cls of collect(tree.rootNode, "class_declaration")) {
+    for (const field of collect(cls, "field_declaration")) {
+      // The type sits on the `variable_declaration` inside the field (`public NetBool isSitting = new NetBool()`:
+      // field_declaration -> modifier + variable_declaration), not on the field node itself.
+      for (const declaration of collect(field, "variable_declaration")) {
+        const declaredType = declaration.childForFieldName("type")?.text ?? "";
+        if (!STARDEW_NET_OBSERVABLE_TYPE.test(declaredType)) continue;
+        for (const declarator of collect(declaration, "variable_declarator")) {
+          const name = declarator.childForFieldName("name")?.text;
+          if (!name) continue;
+          if (!netFieldDeclarations.has(name))
+            netFieldDeclarations.set(name, {
+              field: name,
+              type: declaredType,
+              declaredIn: `${rel}:${String(field.startPosition.row + 1)}`,
+            });
+        }
+      }
+    }
     const clsName = cls.childForFieldName("name")?.text;
     if (!clsName) continue;
     for (const m of collect(cls, "method_declaration")) {
@@ -121,6 +158,41 @@ for (const f of files) {
 }
 
 // ---- 九谓词 ----------------------------------------------------------------
+
+/** The field name a write targets: accessor suffixes and indexes stripped, last segment taken. */
+const TARGET_ACCESSOR = /\.(Value|Milliseconds|Seconds|X|Y|Count|Length|Stack)$/i;
+const tailOfWrite = (write) =>
+  String(write)
+    .replace(TARGET_ACCESSOR, "")
+    .replace(/\[.*?\]/g, "")
+    .split(".")
+    .pop();
+
+/**
+ * The writes and calls on a unit that reach the multiplayer session, in the engine's own two mechanisms.
+ *
+ * <p>
+ * THE CRITERION IS THE DECLARATION, NOT THE NAME. A write to a field declared with a `Net*` type is a synchronised write by
+ * construction (`STARDEW_NET_OBSERVABLE_TYPE`, indexed above from the field declarations themselves), so a unit that does
+ * one has an embodiment state every player can see - even when the field's name sits in the visual/timer deny-list. The same
+ * goes for a call to a broadcast member: it sends state rather than changing a local animation.
+ * </p>
+ */
+function netObservableOf(writes, delegates) {
+  const found = new Map();
+  for (const write of writes) {
+    const declaration = netFieldDeclarations.get(tailOfWrite(write));
+    if (declaration === undefined) continue;
+    const key = `field:${declaration.field}`;
+    if (!found.has(key)) found.set(key, { kind: "net_field", write, ...declaration });
+  }
+  for (const delegated of delegates) {
+    if (!STARDEW_MULTIPLAYER_BROADCAST_MEMBERS.includes(delegated)) continue;
+    const key = `broadcast:${delegated}`;
+    if (!found.has(key)) found.set(key, { kind: "broadcast", write: delegated, field: delegated, type: null, declaredIn: null });
+  }
+  return [...found.values()].sort((left, right) => left.write.localeCompare(right.write));
+}
 
 const candidates = [];
 const rejected = [];
@@ -161,6 +233,21 @@ for (const u of units) {
        */
       writes: [...new Set(branches.flatMap((b) => b.writes ?? []))].sort(),
       delegates: [...new Set(cands.flatMap((b) => b.delegates))].sort(),
+      /**
+       * The writes and calls that put state into the multiplayer session, by the engine's own mechanism.
+       *
+       * <p>
+       * A write whose field is DECLARED `Net*` is the engine's broadcast of that state, and a call to one of
+       * `STARDEW_MULTIPLAYER_BROADCAST_MEMBERS` sends it directly - so both are observable by every player whatever the field
+       * is named. Carried on the unit because this is the pass that has the tree: the report can then adjudicate them instead
+       * of filing them as local noise, and `field_classification_uses_a_named_deny_list_not_a_semantic_proof` stops being the
+       * only word on the subject.
+       * </p>
+       */
+      netObservable: netObservableOf(
+        branches.flatMap((b) => b.writes ?? []),
+        cands.flatMap((b) => b.delegates),
+      ),
     });
   else
     rejected.push({
@@ -192,6 +279,7 @@ const artifact = {
     matchedWithRegistered: matched.length,
     unmatchedCandidateUnits: unmatched.length,
     registeredWithoutCandidateSeam: registeredWithoutCandidate.length,
+    unitsWithNetObservableState: candidates.filter((c) => c.netObservable.length > 0).length,
   },
   matched: matched.map((c) => ({ member: c.member, class: c.class, file: c.file, line: c.line })),
   unmatchedCandidates: unmatched.map((c) => ({
@@ -202,6 +290,7 @@ const artifact = {
     candidateBranchCount: c.candidateBranchCount,
     writes: c.writes.slice(0, 8),
     delegates: c.delegates.slice(0, 4),
+    netObservable: c.netObservable.slice(0, 8),
   })),
   registeredWithoutCandidateSeam: registeredWithoutCandidate.map((r) => ({
     actionId: r.actionId,
@@ -217,19 +306,7 @@ const artifact = {
     rejectedByFallback: r.rejectedByFallback ?? null,
     extractionError: r.extractionError,
   })),
-  nonGuarantees: Object.freeze([
-    "no_action_identity_inferred",
-    "unit_is_exit_x_class_not_player_intent",
-    "nine_predicates_reject_but_do_not_authorize",
-    "unmatched_candidate_is_a_review_input_not_a_required_action",
-    "registered_without_candidate_usually_means_mod_calls_the_internal_method_directly",
-  ]),
+  nonGuarantees: censusNonGuarantees(),
 };
 
-const serialized = `${JSON.stringify(artifact, null, options.pretty ? 2 : 0)}\n`;
-if (options.out) {
-  await writeFile(options.out, serialized);
-  process.stdout.write(`${JSON.stringify({ state: "written", out: options.out, ...artifact.counts })}\n`);
-} else {
-  process.stdout.write(serialized);
-}
+await emitAnalysisArtifact({ artifact, out: options.out, pretty: options.pretty });

@@ -589,6 +589,8 @@ const PROBLEM_SENTENCES: Readonly<Record<TavernProblemCode, ProblemSentence>> = 
   greeting_conflict: revisionConflict,
   character_voice_conflict: revisionConflict,
   character_examples_conflict: revisionConflict,
+  // Her habit switches ride the same record, so a stale save is the same ordinary stale edit.
+  companion_habits_conflict: revisionConflict,
   character_voice_turn_active: characterVoiceTurnActive,
   companion_world_book_conflict: revisionConflict,
   world_info_revision_conflict: revisionConflict,

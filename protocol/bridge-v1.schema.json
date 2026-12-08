@@ -58,6 +58,7 @@
         "system_notice_request",
         "companion_status_request",
         "farmhand_action_policy_request",
+        "farmhand_behaviour_hooks_request",
         "system_notice_receipt",
         "companion_presentation_receipt",
         "player_control_receipt",
@@ -501,6 +502,22 @@
         "properties": {
           "payload": {
             "$ref": "#/$defs/farmhandActionPolicyRequest"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "farmhand_behaviour_hooks_request"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/farmhandBehaviourHooksRequest"
           }
         }
       }
@@ -5722,6 +5739,16 @@
       "additionalProperties": false,
       "maxProperties": 0
     },
+    "standUpArgs": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 0
+    },
+    "holdUpItemArgs": {
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 0
+    },
     "rideBusArgs": {
       "type": "object",
       "additionalProperties": false,
@@ -7485,6 +7512,82 @@
             ],
             "properties": {
               "action": {
+                "const": "sit_seat"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/xyTargetArgs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "const": "stand_up"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/standUpArgs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "const": "hold_up_item"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/holdUpItemArgs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "const": "accompany_player"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/$defs/xyArgs"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
                 "enum": [
                   "chest_store",
                   "chest_retrieve",
@@ -7933,6 +8036,10 @@
             "refill_watering_can",
             "express_emote",
             "face_direction",
+            "sit_seat",
+            "stand_up",
+            "hold_up_item",
+            "accompany_player",
             "chest_store",
             "chest_retrieve",
             "harvest_tree_moss",
@@ -8222,6 +8329,49 @@
           "items": {
             "$ref": "#/$defs/opaqueId"
           }
+        }
+      }
+    },
+    "farmhandBehaviourHooksRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hooks"
+      ],
+      "properties": {
+        "hooks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/farmhandBehaviourHook"
+          }
+        }
+      }
+    },
+    "farmhandBehaviourHook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "point",
+        "actionId",
+        "edge",
+        "debounceMs"
+      ],
+      "properties": {
+        "point": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "actionId": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "edge": {
+          "enum": [
+            "enter",
+            "leave"
+          ]
+        },
+        "debounceMs": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },

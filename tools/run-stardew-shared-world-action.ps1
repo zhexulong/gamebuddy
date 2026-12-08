@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 <#
 .SYNOPSIS
   Thin parameterized shared-world (multiplayer) action driver.
@@ -55,6 +55,12 @@ param(
     # menu and blocks with `fixture_live_locale_unavailable` when it expires; the Preview launcher passed the requirement
     # and this driver never did, so the wait was inert on the game path.
     [ValidatePattern('^(zh-CN|en-US)?$')][string]$RequireFixtureLiveLocale = "zh-CN",
+
+    # THE SHAPE THE GAME WINDOW HAS, applied by the Mod itself on the game thread from `GAMEBUDDY_WINDOW_MODE`
+    # (`WindowModeManagement`; the vocabulary is `contracts/live-run-window-modes.v1.json`). It used to be whatever
+    # the player's own config said, so a harness run took the FOREGROUND and stole focus from whoever was working.
+    # The action runner already defaults to `background` for exactly this reason, and this driver now does too.
+    [ValidateSet("visible", "foreground", "minimized", "background")][string]$WindowMode = "background",
     [switch]$AttachOnly,
     # One-time binding provision: attach into the world's EMPTY cabin, let the Host persist the binding through
     # its own native save, and stop at the manifest that save produced. The AI client is not started: nothing
@@ -144,6 +150,11 @@ $ACTION_SETUP = @{
     # live-verified, and naming one under ExperimentalActions makes the AI profile's whole policy invalid
     # (`ActionPolicyEngine.ValidateActionPolicy`), which the client logs as a rejection and then never acts.
     paired_companion = @{ scenario = "native_paired_companion_v1"; experimental = $false }
+# `accompany_player` needs the SAME two-body world, and the opposite opt-in: it is still Experimental on the AI side,
+# so the profile must list it under ExperimentalActions or the policy engine refuses the whole policy and the client
+# never acts. The world is the paired one because the action's meaning is "walk to the other player's tile" - a
+# one-player fixture has nobody to walk to, and the Mod answers the named refusal there.
+accompany_player = @{ scenario = "native_paired_companion_v1"; experimental = $false }
     # The cross-day lifecycle has two drivers, and the mapping differs because the
     # precondition differs:
     #
@@ -231,6 +242,7 @@ function Deploy-ReleaseBundle([string]$ModRoot) {
 
 function Start-Smapi([string]$ModsPath, [string]$LaunchGeneration, [string]$StdOut, [string]$StdErr) {
     $env:GAMEBUDDY_STARDEW_LAUNCH_GENERATION = $LaunchGeneration
+    $env:GAMEBUDDY_WINDOW_MODE = $WindowMode
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $StdOut) | Out-Null
     if (Test-Path -LiteralPath $StdOut) { Remove-Item -LiteralPath $StdOut -Force }
     if (Test-Path -LiteralPath $StdErr) { Remove-Item -LiteralPath $StdErr -Force }

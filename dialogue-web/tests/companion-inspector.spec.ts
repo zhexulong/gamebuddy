@@ -37,6 +37,15 @@ const composedRoot = {
     browserContract: "composed_reference_game_browser_api/v1",
     profileId: "gamebuddy.composed.reference-game",
   },
+  // The platform member the shell paints the session, the appearance and the interface language from; without it the
+  // page states that it and the GameBuddy answering it do not agree on what a root is.
+  platform: {
+    apiVersion: 1,
+    csrfToken,
+    browserSession: { expiresAtMs },
+    preference: { revision: 0, appearance: "system", locale: null },
+    connection: "available",
+  },
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },
@@ -125,6 +134,7 @@ function absentProfile(name: string): Projection {
     scenario: { present: false, name: null, description: null },
     greetings: { present: false, label: null, variants: [] },
     worldBook: { apiVersion: 1, present: false, revision: null, entries: [] },
+    habits: { present: false, items: [], staleDisabledIds: [] },
   };
 }
 
@@ -167,6 +177,12 @@ test("a companion who carries her authored facts shows all of them, each one fol
         { label: "Default", text: "You are late, and the kettle is cold." },
         { label: "Rain", text: "Come in before the mud takes your boots." },
       ],
+    },
+    // What she does on her own: the section states these as readable lines, so one rule is one line.
+    habits: {
+      present: true,
+      items: [{ id: "on_idle_tick:sit_seat:enter", text: "闲下来的时候会找张椅子坐下歇歇", disabled: false }],
+      staleDisabledIds: [],
     },
     worldBook: hostWorldBookReply({
       apiVersion: 1,
@@ -237,6 +253,7 @@ test("a companion provisioned without them says so, and an empty book is not an 
     ...absentProfile("Bare"),
     name: "Bookless",
     worldBook: { apiVersion: 1, present: true, revision: 3, entries: [] },
+    habits: { present: false, items: [], staleDisabledIds: [] },
   };
   await stubCharacters(
     page,

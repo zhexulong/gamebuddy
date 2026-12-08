@@ -580,6 +580,7 @@ test("game.create whose first AI activation bridge retry expires settles durably
           },
           recoverDeadOwner: async () => undefined,
           pushActionPolicy: () => false,
+          pushBehaviourHooks: () => false,
           close: async () => undefined,
         });
       },

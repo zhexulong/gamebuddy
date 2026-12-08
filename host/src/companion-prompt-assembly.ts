@@ -61,6 +61,7 @@
 import { type CharacterVoice, type IdentityProfile, identityProfileMacros } from "./identity-profile.js";
 import type { GamePromptAddition } from "./settings/player-preference-store.js";
 import { type MacroTable, renderMacros } from "./tavern/macro-engine.js";
+import { renderRelationshipToneBlock } from "./relationship-tone.js";
 import { CHAT_SURFACE_DIVERGENCE } from "./chat-surface-block.js";
 
 /**
@@ -213,12 +214,16 @@ export function renderPlayerPromptAddition(addition: GamePromptAddition): string
 export function buildChatCompanionSystemPrompt(
   profile: IdentityProfile,
   locale?: string,
-  options?: Readonly<{ omitPresetMarkerFields?: boolean }>,
+  options?: Readonly<{ omitPresetMarkerFields?: boolean; relationshipTone?: string; relationshipToneProposal?: string }>,
 ): string {
   return buildCompanionSystemPrompt(profile, {
     surfaceBlock: CHAT_SURFACE_DIVERGENCE,
     ...(locale === undefined ? {} : { locale }),
     ...(options?.omitPresetMarkerFields ? { omitPresetMarkerFields: true } : {}),
+    ...(options?.relationshipTone === undefined ? {} : { relationshipTone: options.relationshipTone }),
+    ...(options?.relationshipToneProposal === undefined
+      ? {}
+      : { relationshipToneProposal: options.relationshipToneProposal }),
   });
 }
 
@@ -245,6 +250,27 @@ export function buildCompanionSystemPrompt(
     locale?: string;
     playerAddition?: GamePromptAddition;
     omitPresetMarkerFields?: boolean;
+    /**
+     * The current relationship tone, already validated and already frozen for this session (`relationship-tone.ts`).
+     *
+     * <p>
+     * IT SITS AFTER THE CARD'S DIRECTIVE and before the player's addition, because it modulates HER manner rather than
+     * stating who she is: the card's own words stay the voice, and this says how that voice is pitched right now. The
+     * caller resolves it ONCE when the session mounts, which is what keeps the front of the prefix byte-identical across
+     * the turns of one session.
+     * </p>
+     */
+    relationshipTone?: string;
+  /**
+   * Something recent she may want to make a tone out of (`relationship-tone-proposal.ts`).
+   *
+   * <p>
+   * IT SITS BESIDE THE TONE, NEVER INSIDE IT: the tone is how she treats the player; this is a thing she noticed that
+   * MIGHT justify changing it. The proposal writes nothing - a human pins the row - so the frozen prefix keeps meaning
+   * "her manner", not "her options".
+   * </p>
+   */
+  relationshipToneProposal?: string;
   }>,
 ): string {
   const macros = identityProfileMacros(profile, options.locale);
@@ -259,6 +285,10 @@ export function buildCompanionSystemPrompt(
     ),
   );
   if (profile.characterVoice !== undefined) lines.push("", renderCardDirective(profile.characterVoice, macros));
+  if (options.relationshipTone !== undefined && options.relationshipTone.length > 0)
+    lines.push("", renderRelationshipToneBlock(options.relationshipTone));
+  if (options.relationshipToneProposal !== undefined && options.relationshipToneProposal.length > 0)
+    lines.push("", options.relationshipToneProposal);
   if (options.playerAddition !== undefined && options.playerAddition.length > 0)
     lines.push("", renderPlayerPromptAddition(options.playerAddition));
   return lines.filter((line): line is string => typeof line === "string").join("\n");

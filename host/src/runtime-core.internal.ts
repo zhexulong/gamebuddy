@@ -647,7 +647,11 @@ export type ChatRuntimeConstructionProduct = Readonly<{
 export async function createChatRuntimeConstructionInternal(
   execution: ChatRuntimeBindingExecution,
   permit: ProductionChatRuntimePermit,
-  options: Readonly<{ tavernNarrativeGateNonceSha256?: string }> = {},
+  options: Readonly<{
+    tavernNarrativeGateNonceSha256?: string;
+    relationshipTone?: string;
+  relationshipToneProposal?: string;
+  }> = {},
 ): Promise<ChatRuntimeConstructionProduct> {
   const construction = await prepareExactChatRuntimeConstruction(execution, permit, options);
   // A Chat with no activated connection mounts with no model configured in Pi: passing nothing skips
@@ -668,7 +672,13 @@ export async function createChatRuntimeConstructionInternal(
     "chat",
     undefined,
     construction.tavernNarrativeGateNonceSha256,
-    Object.freeze({ presetThreadSources: construction.presetThreadSources }),
+    Object.freeze({
+      presetThreadSources: construction.presetThreadSources,
+      ...(options.relationshipTone === undefined ? {} : { relationshipTone: options.relationshipTone }),
+    ...(options.relationshipToneProposal === undefined
+      ? {}
+      : { relationshipToneProposal: options.relationshipToneProposal }),
+    }),
   );
   let appliedModelConfig = construction.modelConfig;
   /**
@@ -796,6 +806,22 @@ export type GameCompanionRuntimeAttachment = Readonly<{
 export type ChatSurfaceConstructionFacts = Readonly<{
   /** The chat thread's bound persona and scenario: the two values `presetRequestMacros` cannot read here. */
   presetThreadSources: PresetThreadSources;
+  /**
+   * The session's frozen relationship tone (`relationship-tone.ts`), read once at mount by
+   * `relationship-tone-source.ts`.
+   *
+   * <p>
+   * It lives in this bag rather than as another scalar because it is a Chat-surface fact the runtime core cannot read
+   * itself: the row is a managed Memory record, and the read needs the runtime root and the identity profile this core
+   * receives only as an already-parsed profile.
+   * </p>
+   */
+  relationshipTone?: string;
+  /**
+   * Something recent she may make a new manner out of (`relationship-tone-proposal.ts`), read from the SAME rows as the
+   * tone so the two cannot describe different moments.
+   */
+  relationshipToneProposal?: string;
 }>;
 
 /**
@@ -1423,6 +1449,12 @@ export async function createRuntimeWithFixedToolsCore(
     runtimeSurface === "chat"
       ? buildChatCompanionSystemPrompt(profile, companionLocale, {
           omitPresetMarkerFields: chatPresetSampling !== null,
+          ...(chatSurface?.relationshipTone === undefined
+            ? {}
+            : { relationshipTone: chatSurface.relationshipTone }),
+          ...(chatSurface?.relationshipToneProposal === undefined
+            ? {}
+            : { relationshipToneProposal: chatSurface.relationshipToneProposal }),
         })
       : withPresetMain(buildGameCompanionSystemPrompt(profile, companionLocale, gamePromptAddition), gameSessionPreset);
   const companionSystemPrompt = tracedStep(

@@ -148,6 +148,15 @@ import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { gameClockHhmmFromMs, gameClockMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
+// The host player's step channel (script document + record stream) lives in `lib/`, beside the other harness pieces:
+// a runner that appends one step must not import this 205 KB file.
+import {
+  appendHostPlayerScript,
+  awaitHostPlayerRecords,
+  HOST_PLAYER_SCRIPT_SCHEMA,
+  readHostPlayerRecords,
+  sealHostPlayerScript,
+} from "./lib/stardew-host-player-script.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import {
@@ -223,7 +232,6 @@ import { readBubbleCadence, readDeliveredBubbles } from "./live-run/game/turn-sp
  * same document, every step carries the 1-based `seq` this run gives it, and the Mod's cursor over those positions is
  * what makes a step new. v2 is that contract: v1 had no positions and could not be extended.
  */
-export const HOST_PLAYER_SCRIPT_SCHEMA = "gamebuddy-host-player-script/v2";
 
 /**
  * THE COVENANT: the one promise S4 asks about, made by the player in S1 through the world's own chat.
@@ -646,156 +654,12 @@ export function planHostNightScript() {
   return Object.freeze([Object.freeze({ stepId: "sleep", action: "sleep" })]);
 }
 
-/**
- * Hand the Host player's channel one slice's steps, appended behind the ones already armed. The returned `seqs` are this
- * slice's positions in the document - what a wait is matched by and what a record is attributed to - and the writer is
- * the only thing that assigns them, so two slices cannot name the same position.
- *
- * THE WRITE IS A REPLACE, NOT A TRUNCATE. The Mod polls this path while the world runs, so a partial document would be
- * read as an unreadable one and stop the channel for the rest of the run: the text lands in a staging file first and is
- * renamed over the document, which the reader sees either whole-old or whole-new.
- *
- * A SEALED DOCUMENT REFUSES THE APPEND BY NAME. `sealed` is the fixture saying it will append no more, and the Mod stops
- * reading the file when it sees one - so a step written past it would be performed by nobody and a slice would wait out
- * its budget for a cue that was never armed. That is exactly how S3's night would disappear, which is why the refusal is
- * here rather than in the slice that notices the wait.
- */
-export function appendHostPlayerScript(path, steps, { sealed = false } = {}) {
-  if (typeof path !== "string" || path.length === 0)
-    return Object.freeze({ ok: false, reason: "host_player_script_not_configured", seqs: Object.freeze([]) });
-  const existing = readHostPlayerScriptDocument(path);
-  if (existing.reason !== null) return Object.freeze({ ok: false, reason: existing.reason, seqs: Object.freeze([]) });
-  if (existing.sealed === true)
-    return Object.freeze({ ok: false, reason: "host_player_script_sealed", seqs: Object.freeze([]) });
-  const appended = arrayOf(steps).map((step, offset) =>
-    Object.freeze({ ...step, seq: existing.steps.length + offset + 1 }),
-  );
-  const staging = `${path}.writing`;
-  writeFileSync(
-    staging,
-    `${JSON.stringify({ schema: HOST_PLAYER_SCRIPT_SCHEMA, sealed, steps: [...existing.steps, ...appended] }, null, 2)}\n`,
-  );
-  renameWithWindowsRetry(staging, path, { rename: renameSync });
-  return Object.freeze({ ok: true, reason: null, seqs: Object.freeze(appended.map((step) => step.seq)) });
-}
 
-/**
- * The fixture saying it will append no more. This is the only way the channel ends quietly: an open document whose steps
- * have all settled is a wait for the next slice, and a run that never seals would leave it polling a file nobody writes.
- */
-export function sealHostPlayerScript(path) {
-  return appendHostPlayerScript(path, [], { sealed: true });
-}
 
 /** The document as it stands, or the reason it cannot be extended. A missing file is an empty document, not an error. */
-function readHostPlayerScriptDocument(path) {
-  let text;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    return { steps: [], sealed: false, reason: null };
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { steps: [], sealed: false, reason: "host_player_script_unreadable" };
-  }
-  if (parsed?.schema !== HOST_PLAYER_SCRIPT_SCHEMA)
-    return { steps: [], sealed: false, reason: "host_player_script_schema_mismatch" };
-  if (!Array.isArray(parsed.steps)) return { steps: [], sealed: false, reason: "host_player_script_steps_missing" };
-  return { steps: parsed.steps, sealed: parsed.sealed === true, reason: null };
-}
 
-/**
- * One record the Host player's channel wrote, normalised into the same field names a receipt is read by. `seq` is the
- * step's position in the document and is what makes the record attributable to the slice that appended it.
- */
-export function normalizeHostRecord(payload) {
-  const tile =
-    Number.isInteger(payload?.x) && Number.isInteger(payload?.y)
-      ? Object.freeze({ x: payload.x, y: payload.y, source: "host_player_record" })
-      : null;
-  return Object.freeze({
-    seq: Number.isSafeInteger(payload?.seq) ? payload.seq : null,
-    stepId: typeof payload?.stepId === "string" ? payload.stepId : null,
-    action: typeof payload?.action === "string" ? payload.action : "unknown",
-    state: payload?.state ?? "unknown",
-    reasonCode: payload?.reasonCode ?? null,
-    location: typeof payload?.location === "string" ? payload.location : null,
-    targetTile: tile,
-    tGameMs: gameClockMs(payload?.timeOfDay),
-    dayOfMonth: Number.isSafeInteger(payload?.dayOfMonth) ? payload.dayOfMonth : null,
-    detail: typeof payload?.detail === "string" ? payload.detail : null,
-  });
-}
 
-/**
- * The Host player's records, as written. A line that cannot be parsed is reported as one unreadable record rather than
- * dropped: a trace with a missing line and a trace with a corrupt line are different facts.
- */
-export function readHostPlayerRecords(path) {
-  if (typeof path !== "string" || path.length === 0) return [];
-  let text;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    return [];
-  }
-  const records = [];
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) continue;
-    try {
-      records.push(normalizeHostRecord(JSON.parse(trimmed)));
-    } catch {
-      records.push(
-        Object.freeze({
-          seq: null,
-          stepId: null,
-          action: "records",
-          state: "unreadable",
-          reasonCode: "host_player_record_unreadable",
-          location: null,
-          targetTile: null,
-          tGameMs: null,
-          dayOfMonth: null,
-          detail: trimmed.slice(0, 200),
-        }),
-      );
-    }
-  }
-  return records;
-}
 
-/**
- * Wait until the channel has settled the steps THIS slice appended, or the slice's budget runs out.
- *
- * A WAIT IS MATCHED BY POSITION, NOT BY STEP ID AND NOT BY "THE FILE CHANGED". The document is shared by every slice, and
- * S1's `walk` and S2's `walk` are two different steps in it, so a wait keyed on the name would be satisfied by the
- * previous slice's record the instant it started - which is exactly how S2 used to read as dispatched when nothing had
- * dispatched it. `seqs` is what the writer handed back, so a stale record from an earlier slice cannot match.
- *
- * A CHANNEL-LEVEL REFUSAL ends the wait at once and travels with the records: the channel is finished, no further step
- * will ever settle, and a slice that waited out its budget instead would report its own clock as the finding.
- *
- * The steps are performed by the OTHER process on the game thread, so a wait is the only way to read them; `timedOut`
- * travels with the records because "the player did not arrive in time" and "the player arrived" are different readings
- * of the same file.
- */
-export async function awaitHostPlayerRecords({ path, seqs = [], timeoutMs, now = () => Date.now(), pollMs = 250 }) {
-  const wanted = arrayOf(seqs);
-  const deadline = now() + timeoutMs;
-  while (true) {
-    const all = readHostPlayerRecords(path);
-    const own = all.filter((record) => record.seq !== null && wanted.includes(record.seq));
-    const refusal = all.find((record) => record.action === "script" && record.state === "rejected") ?? null;
-    if (refusal !== null) return { records: [...own, refusal], timedOut: false };
-    if (wanted.every((seq) => own.some((record) => record.seq === seq))) return { records: own, timedOut: false };
-    if (now() >= deadline) return { records: own, timedOut: true };
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
-  }
-}
 
 /** The tile the Host player actually reached, from the walk step's own record; null when she never got there. */
 function hostWalkTile(records) {

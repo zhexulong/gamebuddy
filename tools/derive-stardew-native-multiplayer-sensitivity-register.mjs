@@ -130,6 +130,13 @@ const TABLE = {
   navigate_to_destination: ["mod_owned", "StardewBodyController"],
   face_direction: ["mod_owned", "StardewBodyController"],
   express_emote: ["mod_owned", "Farmer.doEmote"],
+  // THE POSTURE PAIR WRITES THE ACTOR'S OWN BODY, and the engine broadcasts it with the same NetField mechanism every other
+  // body state uses: `Farmer.isSitting` (NetBool) plus the seat's `sittingFarmers` (NetLongDictionary), both `[XmlIgnore]`.
+  sit_seat: ["mod_owned", "Farmer.BeginSitting"],
+  stand_up: ["mod_owned", "Farmer.StopSitting"],
+  hold_up_item: ["mod_owned", "Farmer.showCarrying"],
+  // The accompaniment drives the same walk controller `move_to_tile` and `face_direction` do.
+  accompany_player: ["mod_owned", "StardewBodyController"],
   equip_tool: ["mod_owned", "Farmer.CurrentToolIndex"],
   // Hoe/WateringCan/Pickaxe DoFunction read only Game1.multiplayer.broadcastSprites
   // and (Pickaxe) createObjectDebris(...who.UniqueMultiplayerID...). broadcastSprites
@@ -730,6 +737,7 @@ const TABLE = {
   ],
 
   // The world-object lane: three actions, three natives on objects that occupy world tiles.
+  use_bomb: ["mod_owned", "Object.placementAction"],
   place_owned_object: [
     "StardewValley/Object.cs",
     "public virtual bool placementAction",

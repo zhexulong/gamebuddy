@@ -65,12 +65,15 @@ async function report() {
   return cached;
 }
 
-test("三档计数之和等于未匹配候选总数（总数来自 candidates 产物）", async () => {
+test("四档计数之和等于未匹配候选总数（总数来自 candidates 产物）", async () => {
   const { artifact: a, candidates } = await report();
   assert.equal(a.artifactKind, "stardew_remaining_action_report");
   const { counts } = a;
   assert.equal(
-    counts.tierA_catalogIntentExists + counts.tierB_noCatalogIntent + counts.tierC_nonGameplayWrites,
+    counts.tierA_catalogIntentExists +
+      counts.tierB1_noCatalogIntent +
+      counts.tierB2_multiplayerObservableEmbodiment +
+      counts.tierC_nonGameplayWrites,
     counts.unmatchedCandidateUnits,
   );
   // 总数不是本测试能钉住的事实：它是 candidates 产物的行数，而那份产物随 register 与源码树增长。
@@ -83,7 +86,8 @@ test("三档计数之和等于未匹配候选总数（总数来自 candidates �
   );
   // 每个档位计数必须等于那一档的行数（分类不能静默丢行）
   assert.equal(counts.tierA_catalogIntentExists, a.tiers.A_catalog_intent_exists.length);
-  assert.equal(counts.tierB_noCatalogIntent, a.tiers.B_no_catalog_intent.length);
+  assert.equal(counts.tierB1_noCatalogIntent, a.tiers.B1_no_catalog_intent.length);
+  assert.equal(counts.tierB2_multiplayerObservableEmbodiment, a.tiers.B2_multiplayer_observable_embodiment.length);
   assert.equal(counts.tierC_nonGameplayWrites, a.tiers.C_non_gameplay_writes.length);
   // 2026-09-30 switch_section 作用域修正（见 action-inventory-method.md §三）：
   // case 是兄弟作用域，不再被外层 if 吞掉。原先被 `if (who.IsLocalPlayer)` 吞掉的
@@ -136,13 +140,13 @@ test("A 档每条都带 catalog intent 引用", async () => {
 
 test("B 档有 gameplay 写入但无 intent 引用——这是『可能漏记』", async () => {
   const { artifact: a } = await report();
-  assert.ok(a.tiers.B_no_catalog_intent.length > 0);
-  for (const r of a.tiers.B_no_catalog_intent) {
+  assert.ok(a.tiers.B1_no_catalog_intent.length > 0);
+  for (const r of a.tiers.B1_no_catalog_intent) {
     assert.deepEqual(r.referenceIntents, []);
     assert.ok(r.gameplayWrites.length > 0);
   }
   // 抽查：PetBowl 给碗加水应在此档（catalog 无 pet bowl intent）
-  assert.ok(a.tiers.B_no_catalog_intent.some((r) => r.class === "PetBowl" && /watered/.test(r.gameplayWrites.join())));
+  assert.ok(a.tiers.B1_no_catalog_intent.some((r) => r.class === "PetBowl" && /watered/.test(r.gameplayWrites.join())));
 });
 
 test("每个单元都带源码锚点", async () => {
@@ -162,8 +166,12 @@ test("产物声明一单元不等于一 action、且未做语义归并", async (
     "no_action_identity_inferred",
     "no_semantic_merge_performed",
     "catalog_is_a_reference_column_not_a_discovery_input",
-    "tier_b_means_no_intent_matched_by_word_form_it_does_not_prove_the_intent_is_absent",
+    "tier_b1_means_no_intent_matched_by_word_form_it_does_not_prove_the_intent_is_absent",
     "field_classification_uses_a_named_deny_list_not_a_semantic_proof",
+    // 这两条是本轮升级的自我声明：B2 的判据来源，以及账本 disposition 的来源。声明本身就是可复核的边界，
+    // 缺了它们，下一次修改就无法区分「机械档位」与「人工裁定」。
+    "tier_b2_is_read_from_declared_net_field_types_and_broadcast_calls_and_overrides_the_deny_list",
+    "ledger_disposition_is_derived_from_the_tier_unless_an_adjudication_with_a_reason_and_an_expiry_says_otherwise",
   ])
     assert.ok(a.nonGuarantees.includes(g), `产物必须声明 ${g}`);
 });
@@ -176,4 +184,219 @@ test("报告是纯函数式的（同输入同输出）", async () => {
   await rm(twicePath, { force: true });
   const serialized = JSON.stringify(a.tiers);
   assert.ok(serialized.length > 1000);
+});
+
+// ---------------------------------------------------------------------------
+// B2：multiplayer 可观察状态不得被压成噪音，且必须进入同一份裁决账本
+// ---------------------------------------------------------------------------
+
+const REPORT_SCRIPT = path.join(HERE, "..", "src", "analysis", "stardew-remaining-actions-report.mjs");
+
+/** 一份只含一个单位的 candidates 产物：写入命中视觉名单、但字段声明是 `Net*`（引擎联机同步）。 */
+function netObservableCandidate() {
+  return {
+    artifactKind: "stardew_action_candidate_derivation",
+    unmatchedCandidates: [
+      {
+        member: "checkForAction",
+        class: "Chest",
+        file: "StardewValley.Objects/Chest.cs",
+        line: 758,
+        candidateBranchCount: 1,
+        writes: ["frameCounter.Value", "Game1.player.freezePause"],
+        delegates: [],
+        netObservable: [
+          {
+            kind: "net_field",
+            write: "frameCounter.Value",
+            field: "frameCounter",
+            type: "NetInt",
+            declaredIn: "StardewValley.Objects/Chest.cs:46",
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/**
+ * 在脚本同目录下跑一份（可改写的）report，返回退出码与输出。
+ *
+ * 同目录是必须的：脚本按相对路径 import 词汇表模块，拷到别处就变成另一个程序了。
+ * 每个变异体用独立文件名，跑完即删，绝不覆盖生产脚本。
+ */
+let mutantCounter = 0;
+async function runReportScript({ candidatesPath, adjudicationsPath, mutate }) {
+  // THE MUTANT LIVES BESIDE THE REAL SCRIPT: it imports the vocabulary module by relative path, so a copy anywhere else is a
+  // different program. Both scratch names carry the pid and are removed in `finally`.
+  const analysisDir = path.dirname(REPORT_SCRIPT);
+  const base = path.join(analysisDir, `.tmp-report-run-${String(process.pid)}-${String((mutantCounter += 1))}`);
+  const scriptPath = mutate === undefined ? REPORT_SCRIPT : `${base}.mjs`;
+  const outPath = `${base}.json`;
+  if (mutate !== undefined) {
+    const source = await readFile(REPORT_SCRIPT, "utf8");
+    const mutated = mutate(source);
+    assert.notEqual(mutated, source, "the mutation must actually change the report script, or it proves nothing");
+    await writeFile(scriptPath, mutated);
+  }
+  const args = [scriptPath, "--candidates", candidatesPath, "--catalog", CATALOG, "--out", outPath];
+  if (adjudicationsPath !== undefined) args.push("--adjudications", adjudicationsPath);
+  try {
+    const { stdout } = await execFileAsync(process.execPath, args, {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      cwd: ROOT,
+    });
+    return { ok: true, stdout, artifact: JSON.parse(await readFile(outPath, "utf8")) };
+  } catch (error) {
+    return { ok: false, stderr: String(error.stderr ?? ""), stdout: String(error.stdout ?? "") };
+  } finally {
+    // A MUTANT IS OURS TO DELETE; THE PRODUCTION SCRIPT IS NOT. (The first draft of this helper removed `scriptPath`
+    // unconditionally, which deleted the real report the moment an unmutated case ran - a test that destroys its subject
+    // can only pass while nobody runs it.)
+    if (mutate !== undefined) await rm(scriptPath, { force: true });
+    await rm(outPath, { force: true });
+  }
+}
+
+async function withFixture(contents, suffix, body) {
+  const fixturePath = path.join(HERE, `.tmp-report-${String(process.pid)}-${suffix}.json`);
+  await writeFile(fixturePath, JSON.stringify(contents));
+  try {
+    return await body(fixturePath);
+  } finally {
+    await rm(fixturePath, { force: true });
+  }
+}
+
+test("a_net_observable_embodiment_is_not_noise: 每个 Net* 写入的单元都在 B2，且 C 档没有 Net* 写入", async () => {
+  const { artifact: a } = await report();
+  // THE POPULATION IS THE ARTIFACT: every row that carries a Net-observable write, wherever the report filed it.
+  const withNetObservable = Object.values(a.tiers)
+    .flat()
+    .filter((row) => (row.netObservable ?? []).length > 0);
+  assert.ok(
+    Object.values(a.tiers).flat().length > 100,
+    `examined ${String(Object.values(a.tiers).flat().length)} units: the population is the candidates artifact`,
+  );
+  for (const row of withNetObservable)
+    assert.notEqual(
+      row.tier,
+      "C_non_gameplay_writes",
+      `${row.class}.${row.member} writes ${row.netObservable.map((e) => `${e.type} ${e.field}`).join(",")} - the engine broadcasts that state to every player, so it can never be filed as local noise`,
+    );
+  for (const row of a.tiers.C_non_gameplay_writes)
+    assert.deepEqual(
+      row.netObservable ?? [],
+      [],
+      `${row.class}.${row.member} is in C but carries a multiplayer-observable write: ${JSON.stringify(row.netObservable)}`,
+    );
+  // 不是「恰好 0 个」：这条规则的存在意义就是至少有一个真实单元落在 B2（当前树上是 Chest 的箱盖动画）。
+  assert.ok(
+    a.tiers.B2_multiplayer_observable_embodiment.length > 0 ||
+      withNetObservable.length === 0 ||
+      withNetObservable.every((row) => row.tier === "A_catalog_intent_exists" || row.tier === "B1_no_catalog_intent"),
+    "B2 examined 0 while units carrying Net* writes exist: the tier is unreachable",
+  );
+});
+
+test("every_unit_is_in_the_ledger: 裁决账本对每个单元恰好一行，且 disposition 只在四个成员里", async () => {
+  const { artifact: a } = await report();
+  const rows = Object.values(a.tiers).flat();
+  assert.equal(a.ledger.length, rows.length, "the ledger must have exactly one row per examined unit");
+  assert.equal(a.counts.ledgerRows, rows.length);
+  const ledgerUnits = new Set(a.ledger.map((row) => row.unit));
+  for (const row of rows)
+    assert.ok(
+      ledgerUnits.has(`${row.class}.${row.member}`),
+      `${row.class}.${row.member} is examined but missing from the ledger`,
+    );
+  for (const row of a.ledger) {
+    assert.ok(
+      ["implemented", "planned", "deferred", "excluded"].includes(row.disposition),
+      `${row.unit}: ${row.disposition} is not a ledger disposition`,
+    );
+    if (row.disposition === "deferred") {
+      assert.ok(row.reason?.trim().length >= 12, `${row.unit}: a deferral must state why`);
+      assert.ok(row.expiresWhen?.trim().length >= 12, `${row.unit}: a deferral must state what makes it expire`);
+    }
+  }
+  // 每条 B2 行都必须带 Net 证据：档位不是标签，是可复核的事实。
+  for (const row of a.ledger.filter((entry) => entry.tier === "B2_multiplayer_observable_embodiment"))
+    assert.ok(row.netObservable.length > 0, `${row.unit}: B2 without a Net* / broadcast fact is an unsupported tier`);
+});
+
+test("Red-Proof: 把 B2 分支删掉让 Net* 写入落回 C，报告必须以具名错误失败", async () => {
+  const outcome = await withFixture(netObservableCandidate(), "b2-mutated", (candidatesPath) =>
+    runReportScript({
+      candidatesPath,
+      // 删掉 B2 那一行：这是「把联机可见状态压回本地噪音」的精确变异。
+      mutate: (source) =>
+        source.replace('  else if (netObservable.length > 0) tier = "B2_multiplayer_observable_embodiment";\n', ""),
+    }),
+  );
+  assert.equal(outcome.ok, false, "the mutated report must not claim success");
+  assert.match(
+    outcome.stderr ?? "",
+    /net_observable_embodiment_suppressed_as_noise/u,
+    `the gate must fail BY NAME on the suppressed embodiment: ${outcome.stderr ?? ""}`,
+  );
+});
+
+test("Red-Proof: 从账本里删掉一行，报告必须以 unit_missing_from_ledger 失败", async () => {
+  const outcome = await withFixture(netObservableCandidate(), "ledger-mutated", (candidatesPath) =>
+    runReportScript({
+      candidatesPath,
+      mutate: (source) => source.replace("const ledger = rows.map(", "const ledger = rows.slice(1).map("),
+    }),
+  );
+  assert.equal(outcome.ok, false, "a ledger that does not cover its population must not pass");
+  assert.match(outcome.stderr ?? "", /unit_missing_from_ledger/u, `and it must say which: ${outcome.stderr ?? ""}`);
+});
+
+test("a_deferral_expires_with_its_unit: 给不存在的单元挂 deferred 裁定会让报告失败", async () => {
+  const outcome = await withFixture(netObservableCandidate(), "expired", (candidatesPath) =>
+    withFixture(
+      {
+        artifactKind: "stardew_remaining_action_ledger_adjudications",
+        adjudications: [
+          {
+            unit: "Gone.checkForAction",
+            disposition: "deferred",
+            reason: "a unit that no longer exists",
+            expiresWhen: "the unit reappears in the candidates artifact",
+          },
+        ],
+      },
+      "expired-adjudications",
+      (adjudicationsPath) => runReportScript({ candidatesPath, adjudicationsPath }),
+    ),
+  );
+  assert.equal(outcome.ok, false, "an exemption whose target is gone must not keep looking enforced");
+  assert.match(outcome.stderr ?? "", /adjudication_expired/u, `and it must name the expiry: ${outcome.stderr ?? ""}`);
+});
+
+test("a_deferred_verdict_on_a_real_unit_is_carried_into_the_ledger", async () => {
+  const outcome = await withFixture(netObservableCandidate(), "deferred", (candidatesPath) =>
+    withFixture(
+      {
+        artifactKind: "stardew_remaining_action_ledger_adjudications",
+        adjudications: [
+          {
+            unit: "Chest.checkForAction",
+            disposition: "deferred",
+            reason: "the lid animation is synced but no capability owns it yet",
+            expiresWhen: "an action drives Chest.frameCounter through a real seam",
+          },
+        ],
+      },
+      "deferred-adjudications",
+      (adjudicationsPath) => runReportScript({ candidatesPath, adjudicationsPath }),
+    ),
+  );
+  assert.equal(outcome.ok, true, `a deferral with a reason and an expiry must be accepted: ${outcome.stderr ?? ""}`);
+  const row = outcome.artifact.ledger.find((entry) => entry.unit === "Chest.checkForAction");
+  assert.equal(row?.disposition, "deferred");
+  assert.equal(row?.tier, "B2_multiplayer_observable_embodiment", "the tier still says why it is in the ledger");
+  assert.match(row?.expiresWhen ?? "", /real seam/u);
 });

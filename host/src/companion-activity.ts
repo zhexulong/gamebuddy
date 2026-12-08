@@ -24,6 +24,8 @@
  * </p>
  */
 
+import type { CompanionStatusState } from "./protocol.js";
+
 /**
  * The closed set, in the order a turn usually visits it. One declaration: the point type, the publisher and the
  * bundle's reader are all derived from this list, so a state cannot be spelled two ways.
@@ -37,6 +39,38 @@
 export const COMPANION_ACTIVITY_STATES = Object.freeze(["thinking", "speaking", "working", "busy", "idle"] as const);
 
 export type CompanionActivityState = (typeof COMPANION_ACTIVITY_STATES)[number];
+
+/**
+ * What each activity state is on the in-game capsule, in the capsule's own six words.
+ *
+ * <p>
+ * WHY THIS TABLE EXISTS AND WHY IT IS NOT A SECOND VOCABULARY. `COMPANION_ACTIVITY_STATES` is the Host's own state machine
+ * (written by `companion-loop.ts` from facts it already has); the capsule's six states are the Mod's, declared in
+ * `CompanionStatusProtocol` and typed on this side as `CompanionStatusState` (`protocol.ts`). Neither list may be re-spelled
+ * here, so the table's VALUES are the protocol's own type and its KEYS are this module's own union - adding an activity state
+ * is a compile error until somebody says which capsule state it is, which is the whole point: a player watching a silent
+ * screen has to be able to tell "she is thinking" from "her own day took her somewhere", and that answer is exactly this
+ * mapping.
+ * </p>
+ *
+ * <p>
+ * `speaking` and `working` are deliberately coarser on the capsule: the Mod has no bubble state (the bubble IS the speech) and
+ * no per-tool state, and `acting` is its word for "her body is doing something in the world". Coarser is not lossy here - the
+ * two states that fold into `thinking`/`acting` are the ones the player can already see for themselves.
+ * </p>
+ */
+export const CAPSULE_STATE_OF_ACTIVITY: Readonly<Record<CompanionActivityState, CompanionStatusState>> = Object.freeze({
+  thinking: "thinking",
+  speaking: "thinking",
+  working: "acting",
+  busy: "acting",
+  idle: "idle",
+});
+
+/** The one way either side asks what an activity state looks like on the capsule. */
+export function capsuleStateOfActivity(state: CompanionActivityState): CompanionStatusState {
+  return CAPSULE_STATE_OF_ACTIVITY[state];
+}
 
 /** One transition: the state from this moment on, and the wall-clock millisecond it was entered. */
 export type CompanionActivityPoint = Readonly<{ state: CompanionActivityState; atMs: number }>;

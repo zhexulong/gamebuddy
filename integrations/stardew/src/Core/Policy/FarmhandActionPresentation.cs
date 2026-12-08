@@ -84,6 +84,18 @@ public static class FarmhandActionPresentationCatalog
             ["face_direction"] = new FarmhandActionPresentation(
                 @"Face Stardew Direction",
                 ["character_facing"]),
+            ["sit_seat"] = new FarmhandActionPresentation(
+                @"Sit on a seat",
+                ["world_object", "character_posture"]),
+            ["stand_up"] = new FarmhandActionPresentation(
+                @"Stand up",
+                ["character_posture"]),
+            ["hold_up_item"] = new FarmhandActionPresentation(
+                @"Hold up an item",
+                ["character_posture"]),
+            ["accompany_player"] = new FarmhandActionPresentation(
+                @"Walk over and stay close",
+                ["character_posture"]),
             ["interact_npc_with_item"] = new FarmhandActionPresentation(
                 @"Offer Item to NPC",
                 ["npc", "inventory_slot"]),

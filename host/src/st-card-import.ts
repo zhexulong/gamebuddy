@@ -1,4 +1,5 @@
 import { inflateSync } from "node:zlib";
+import { readCardBehaviourHooks as readCardHooks } from "./behaviour-hooks.js";
 import type { IdentityProfile } from "./identity-profile.js";
 import { isLeftLiteralStandardMacro, renderWorldBookText, unrenderedMacros } from "./tavern/macro-engine.js";
 import { ST_CARD_DECODER_LIMITS_V1 } from "./tavern/compatibility-manifest.v1.js";
@@ -216,6 +217,12 @@ export type StCardImportPreview = Readonly<{
     persona?: IdentityProfile["persona"];
     examples: readonly Readonly<{ user: string; companion: string }>[];
     firstGreeting?: string;
+  /**
+   * The card's declarative behaviour hooks, lifted out of `extensions.gamebuddy.stardew.behaviour_hooks` because they are a PROFILE fact
+   * (what the body may do on its own) rather than inert card data. Absent is the empty set, which is the card an older
+   * author wrote.
+   */
+  behaviourHooks?: readonly Readonly<{ point: string; actionId: string; edge: "enter" | "leave"; debounceMs: number }>[];
     /** The card's other openings, beside the default. These are Thread History
      *  (a new chat's first assistant message), never Stable Prefix Context. */
     alternateGreetings?: readonly string[];
@@ -375,6 +382,9 @@ export function candidateToIdentityProfile(
     ...(persona === undefined ? {} : { persona }),
     ...(examples === undefined ? {} : { examples }),
     ...(characterVoice === undefined ? {} : { characterVoice }),
+    // The card's hooks reach the PROFILE, which is where the Stardew side reads them from when it pushes the table to a
+    // running world: without this hop the export/import round trip would carry them and the runtime would still see none.
+    ...(profileCandidate.behaviourHooks === undefined ? {} : { behaviourHooks: profileCandidate.behaviourHooks }),
   });
 }
 
@@ -551,6 +561,10 @@ function previewFromValue(value: Record<string, unknown>, fallbackProfileId: str
       });
   }
   const extensions = readInertExtensions(data.extensions);
+// The card's hooks travel in `extensions` on the wire because the character-card format has no field of its own; the
+// SHAPE is checked here (four fields, an edge, a positive debounce) and the vocabulary is judged where the Mod's surface
+// is in scope. Anything that is not an array is not a hook table, and the review step shows none.
+const behaviourHooks = readCardBehaviourHooks(extensions);
   const unsupportedFields = Object.keys(data).filter(isExecutableControlField).sort();
   // Product policy: limits only prevent physical blowup, never the player's
   // choices. Description text loads losslessly. A soft hint (not a gate) is
@@ -581,6 +595,12 @@ function previewFromValue(value: Record<string, unknown>, fallbackProfileId: str
         continuity: "Maintain one continuous shared experience with the player across chat and game surfaces.",
       }),
       ...(persona === undefined ? {} : { persona }),
+      // THE CARD'S HOOKS ARE A PROFILE FACT, not inert card data: they decide what the body may do on its own, so they
+      // are lifted out of `extensions` (where the export writes them, because the card format has no field of its own)
+      // and carried on the profile candidate the review step shows. A card that wrote none carries no field, which is
+      // the empty set - and whatever else the extensions object holds keeps travelling to `card-extensions.json`
+      // untouched.
+      ...(behaviourHooks === undefined ? {} : { behaviourHooks }),
       examples: Object.freeze(parsedExamples),
       ...(greeting === undefined ? {} : { firstGreeting: greeting }),
       ...(alternateGreetings === undefined ? {} : { alternateGreetings }),
@@ -1210,6 +1230,36 @@ function isExecutableControlField(key: string): boolean {
  * 8192-character ceiling a reviewed candidate field carries.
  */
 const MAX_INERT_EXTENSIONS_CHARS = ST_CARD_DECODER_LIMITS_V1.cardExtensionsJsonChars;
+/**
+ * The hooks a card carries under its open-by-design `extensions`, or `undefined` when it carries none.
+ *
+ * <p>
+ * It reads the SHAPE only, and it is deliberately tolerant at this boundary: the import's job is to carry what the card
+ * wrote, and refusing an import over a hook belongs to the review step that can name the field. A malformed table is
+ * reported as no hooks - which is the empty set an old card has - rather than crashing a decode.
+ * </p>
+ */
+function readCardBehaviourHooks(
+  extensions: Readonly<Record<string, unknown>> | undefined,
+): readonly Readonly<{ point: string; actionId: string; edge: "enter" | "leave"; debounceMs: number }>[] | undefined {
+  const raw = readCardHooks(extensions);
+  if (!Array.isArray(raw)) return undefined;
+  const hooks: { point: string; actionId: string; edge: "enter" | "leave"; debounceMs: number }[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const candidate = entry as Record<string, unknown>;
+    const point = candidate["point"];
+    const actionId = candidate["actionId"];
+    const edge = candidate["edge"];
+    const debounceMs = candidate["debounceMs"];
+    if (typeof point !== "string" || typeof actionId !== "string") continue;
+    if (edge !== "enter" && edge !== "leave") continue;
+    if (typeof debounceMs !== "number" || !Number.isSafeInteger(debounceMs) || debounceMs <= 0) continue;
+    hooks.push({ point, actionId, edge, debounceMs });
+  }
+  return hooks.length === 0 ? undefined : Object.freeze(hooks);
+}
+
 function readInertExtensions(value: unknown): Readonly<Record<string, unknown>> | undefined {
   if (!isRecord(value) || Object.keys(value).length === 0) return undefined;
   let text: string;

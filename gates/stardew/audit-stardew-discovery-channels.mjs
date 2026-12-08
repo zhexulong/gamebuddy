@@ -181,6 +181,9 @@ export const TARGET_FIELD = Object.freeze({
   // fence removal act on a `placed_furniture` row, and the tank and pedestal name the piece that holds
   // the item. Same projection, four more consumers.
   rotate_furniture: "WorldObjectTargets",
+  // The posture lands on a seat the discovery already publishes: `sit_seat` names a `placed_furniture` row (the piece,
+  // not the tile) exactly as the furniture wave does, so it declares the same projection it reads.
+  sit_seat: "WorldObjectTargets",
   remove_fence: "WorldObjectTargets",
   put_item_in_fish_tank: "WorldObjectTargets",
   place_item_on_pedestal: "WorldObjectTargets",

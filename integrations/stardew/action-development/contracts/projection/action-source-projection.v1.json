@@ -3308,6 +3308,186 @@
         "handlerGroup": null
       },
       {
+        "actionId": "sit_seat",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "sit_seat",
+          "identityVersion": 1,
+          "lifecycle": "live_verified",
+          "kind": "execution",
+          "argumentSchema": {
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "expectedTargetId": {
+              "type": "string",
+              "description": "The opaque `placed_furniture` target id of the seat standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the piece, so it is also what proves the seat is still the one you saw; a piece that is not a seat is refused by name rather than reported as a failed animation.",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "seated"
+          },
+          "approach": {
+            "relation": "self_walked"
+          },
+          "targetFamily": "worldObjectTargets",
+          "nativeBinding": "Farmer.BeginSitting",
+          "effects": {
+            "declared": [],
+            "none": "actor_body_only"
+          },
+          "label": "Sit on a seat",
+          "targetKinds": [
+            "world_object",
+            "character_posture"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
+        "actionId": "stand_up",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "stand_up",
+          "identityVersion": 1,
+          "lifecycle": "live_verified",
+          "kind": "execution",
+          "argumentSchema": {},
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "stood_up"
+          },
+          "nativeBinding": "Farmer.StopSitting",
+          "effects": {
+            "declared": [],
+            "none": "actor_body_only"
+          },
+          "label": "Stand up",
+          "targetKinds": [
+            "character_posture"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
+        "actionId": "hold_up_item",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "hold_up_item",
+          "identityVersion": 1,
+          "lifecycle": "live_verified",
+          "kind": "execution",
+          "argumentSchema": {},
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "item_held_up"
+          },
+          "nativeBinding": "Farmer.showCarrying",
+          "effects": {
+            "declared": [],
+            "none": "actor_body_only"
+          },
+          "label": "Hold up an item",
+          "targetKinds": [
+            "character_posture"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
+        "actionId": "accompany_player",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "accompany_player",
+          "identityVersion": 1,
+          "lifecycle": "live_verified",
+          "kind": "execution",
+          "argumentSchema": {
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            }
+          },
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "beside_player"
+          },
+          "approach": {
+            "relation": "self_walked"
+          },
+          "nativeBinding": "StardewBodyController",
+          "effects": {
+            "declared": [],
+            "none": "actor_body_only"
+          },
+          "label": "Walk over and stay close",
+          "targetKinds": [
+            "character_posture"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
         "actionId": "chest_store",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -6017,6 +6197,10 @@
       "talk_to_npc",
       "express_emote",
       "face_direction",
+      "sit_seat",
+      "stand_up",
+      "hold_up_item",
+      "accompany_player",
       "chest_store",
       "chest_retrieve",
       "plant_sapling",
@@ -6115,6 +6299,10 @@
       "talk_to_npc",
       "express_emote",
       "face_direction",
+      "sit_seat",
+      "stand_up",
+      "hold_up_item",
+      "accompany_player",
       "chest_store",
       "chest_retrieve",
       "plant_sapling",
@@ -6183,6 +6371,7 @@
     "adapterActionIds": [
       "accept_daily_quest",
       "accept_special_order",
+      "accompany_player",
       "answer_dialogue",
       "bait_crab_pot",
       "break_container",
@@ -6224,6 +6413,7 @@
       "harvest_crop",
       "harvest_fruit_tree",
       "harvest_tree_moss",
+      "hold_up_item",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6260,7 +6450,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6284,6 +6476,7 @@
     "toolActionIds": [
       "accept_daily_quest",
       "accept_special_order",
+      "accompany_player",
       "answer_dialogue",
       "bait_crab_pot",
       "break_container",
@@ -6325,6 +6518,7 @@
       "harvest_crop",
       "harvest_fruit_tree",
       "harvest_tree_moss",
+      "hold_up_item",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6361,7 +6555,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6385,6 +6581,7 @@
     "toolRouteActionIds": [
       "accept_daily_quest",
       "accept_special_order",
+      "accompany_player",
       "answer_dialogue",
       "bait_crab_pot",
       "break_container",
@@ -6426,6 +6623,7 @@
       "harvest_crop",
       "harvest_fruit_tree",
       "harvest_tree_moss",
+      "hold_up_item",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6462,7 +6660,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6485,11 +6685,12 @@
     ],
     "toolRouteProvenance": {
       "namedMounts": 10,
-      "descriptorDerived": 89
+      "descriptorDerived": 93
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
       "accept_special_order",
+      "accompany_player",
       "answer_dialogue",
       "bait_crab_pot",
       "break_container",
@@ -6531,6 +6732,7 @@
       "harvest_crop",
       "harvest_fruit_tree",
       "harvest_tree_moss",
+      "hold_up_item",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6567,7 +6769,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6591,6 +6795,7 @@
     "envelopeValidatorActionIds": [
       "accept_daily_quest",
       "accept_special_order",
+      "accompany_player",
       "answer_dialogue",
       "bait_crab_pot",
       "break_container",
@@ -6632,6 +6837,7 @@
       "harvest_crop",
       "harvest_fruit_tree",
       "harvest_tree_moss",
+      "hold_up_item",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6668,7 +6874,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6692,6 +6900,7 @@
     "executionRequestUnionActionIds": [
       "accept_daily_quest",
       "accept_special_order",
+      "accompany_player",
       "answer_dialogue",
       "bait_crab_pot",
       "break_container",
@@ -6733,6 +6942,7 @@
       "harvest_crop",
       "harvest_fruit_tree",
       "harvest_tree_moss",
+      "hold_up_item",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6769,7 +6979,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -6818,6 +7030,7 @@
       "companion_status_request",
       "system_notice_request",
       "farmhand_action_policy_request",
+      "farmhand_behaviour_hooks_request",
       "system_notice_receipt",
       "companion_presentation_receipt",
       "player_control_receipt",
@@ -6883,6 +7096,7 @@
       "system_notice_request",
       "companion_status_request",
       "farmhand_action_policy_request",
+      "farmhand_behaviour_hooks_request",
       "system_notice_receipt",
       "companion_presentation_receipt",
       "player_control_receipt",
@@ -6911,6 +7125,7 @@
     "schemaExecutionActionIds": [
       "accept_daily_quest",
       "accept_special_order",
+      "accompany_player",
       "answer_dialogue",
       "bait_crab_pot",
       "break_container",
@@ -6952,6 +7167,7 @@
       "harvest_crop",
       "harvest_fruit_tree",
       "harvest_tree_moss",
+      "hold_up_item",
       "interact_npc_with_item",
       "load_building_chest",
       "machine_collect_output",
@@ -6988,7 +7204,9 @@
       "shake_tree",
       "ship_item",
       "shop_purchase",
+      "sit_seat",
       "sleep",
+      "stand_up",
       "sweep_scythe",
       "tailor_clothing",
       "take_pedestal_item",
@@ -7134,6 +7352,26 @@
       {
         "actionId": "move_to_tile",
         "runner": "run-stardew-native-local-player-move-smoke.mjs",
+        "fixtureScenario": null
+      },
+      {
+        "actionId": "sit_seat",
+        "runner": "run-stardew-native-local-player-sit-seat-smoke.mjs",
+        "fixtureScenario": null
+      },
+      {
+        "actionId": "stand_up",
+        "runner": "run-stardew-native-local-player-stand-up-smoke.mjs",
+        "fixtureScenario": null
+      },
+      {
+        "actionId": "hold_up_item",
+        "runner": "run-stardew-native-local-player-hold-up-item-smoke.mjs",
+        "fixtureScenario": null
+      },
+      {
+        "actionId": "accompany_player",
+        "runner": "run-stardew-native-local-player-accompany-player-smoke.mjs",
         "fixtureScenario": null
       },
       {
@@ -7614,9 +7852,9 @@
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 96,
-      "runnerFound": 87,
-      "sharesHarness": 87,
+      "examined": 100,
+      "runnerFound": 91,
+      "sharesHarness": 91,
       "missing": 0,
       "contractRoute": 9
     },

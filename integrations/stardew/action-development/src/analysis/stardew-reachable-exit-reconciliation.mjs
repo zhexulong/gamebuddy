@@ -17,6 +17,7 @@
  *     [--out <file>] [--pretty]
  */
 
+import { censusNonGuarantees, emitAnalysisArtifact } from "./analysis-artifact-output.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -273,20 +274,7 @@ const artifact = {
     uncoveredAndNotMenuBound: uncovered.filter((r) => r.menuBinding.bound === false).length,
   },
   rows,
-  nonGuarantees: Object.freeze([
-    "catalog_is_a_reference_column_not_a_discovery_input",
-    "semantic_equivalence_entries_are_curated_and_must_cite_a_reason",
-    "menu_signal_detection_is_a_bounded_pattern_match_not_a_proof_of_ui_exclusivity",
-    "domain_classification_is_a_named_deny_list_not_a_semantic_proof",
-    "reachability_is_bounded_by_max_depth",
-    "no_action_identity_inferred",
-  ]),
+  nonGuarantees: censusNonGuarantees("catalog_is_a_reference_column_not_a_discovery_input", "semantic_equivalence_entries_are_curated_and_must_cite_a_reason", "menu_signal_detection_is_a_bounded_pattern_match_not_a_proof_of_ui_exclusivity", "domain_classification_is_a_named_deny_list_not_a_semantic_proof", "reachability_is_bounded_by_max_depth"),
 };
 
-const serialized = `${JSON.stringify(artifact, null, options.pretty ? 2 : 0)}\n`;
-if (options.out) {
-  await writeFile(options.out, serialized);
-  process.stdout.write(`${JSON.stringify({ state: "written", out: options.out, ...artifact.counts })}\n`);
-} else {
-  process.stdout.write(serialized);
-}
+await emitAnalysisArtifact({ artifact, out: options.out, pretty: options.pretty });

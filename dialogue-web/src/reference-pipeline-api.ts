@@ -432,6 +432,9 @@ export const PROBLEM_CODES = [
   // Her example dialogues are the same kind of durable profile field one member over: the
   // whole set is CASed on the profile revision the browser read.
   "character_examples_conflict",
+  // Her habit switches ride the same profile record: the same stale edit, its own name so the panel can say which save
+  // went stale.
+  "companion_habits_conflict",
   // The managed World Info library's own refusals (`world-info.create`/`update`/`delete`/`detail`).
   "world_info_not_found",
   "world_info_already_exists",

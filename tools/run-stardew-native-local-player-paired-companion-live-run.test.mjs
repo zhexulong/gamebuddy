@@ -58,15 +58,12 @@ import {
 } from "./lib/stardew-player-probe-driver.mjs";
 import {
   allocationLeaksTile,
-  appendHostPlayerScript,
   attentionStaging,
-  awaitHostPlayerRecords,
   budgetExhausted,
   DAILY_PAIRED_SLICES,
   fixtureGapLine,
   gameMinutesBetween,
   HOST_BED_TIME_SOURCE,
-  HOST_PLAYER_SCRIPT_SCHEMA,
   judgeConcurrentClaim,
   judgeCoopNight,
   judgeJointAttention,
@@ -75,15 +72,20 @@ import {
   planHostClaimScript,
   planHostNightScript,
   readHostNightFromSleepRecord,
-  readHostPlayerRecords,
   readPairedOptions,
   renderSliceLine,
   runPairedLiveRun,
   S1_INTERACTION_RADIUS_TILES,
-  sealHostPlayerScript,
   sliceAllocation,
   topologyFacts,
 } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
+import {
+  appendHostPlayerScript,
+  awaitHostPlayerRecords,
+  HOST_PLAYER_SCRIPT_SCHEMA,
+  readHostPlayerRecords,
+  sealHostPlayerScript,
+} from "./lib/stardew-host-player-script.mjs";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "gb-paired-"));
 

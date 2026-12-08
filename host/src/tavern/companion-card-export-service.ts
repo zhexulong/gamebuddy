@@ -126,6 +126,7 @@ export function createCompanionCardExportService(
         ...(profile?.persona === undefined ? {} : { persona: profile.persona }),
         ...(profile?.examples === undefined ? {} : { examples: profile.examples }),
         ...(profile?.characterVoice === undefined ? {} : { characterVoice: profile.characterVoice }),
+    ...(profile?.behaviourHooks === undefined ? {} : { behaviourHooks: profile.behaviourHooks }),
         ...(scenario === null ? {} : { scenario: scenario.description }),
         ...(greetings === null
           ? {}

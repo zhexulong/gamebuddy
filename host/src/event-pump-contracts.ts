@@ -53,6 +53,30 @@ export type DeliveryDisposition = "steer" | "follow_up" | "hold";
  */
 export const CARRIED_BACKLOG_SEMANTIC_KIND = "carried_backlog";
 
+/**
+ * The semantic kind of the pump's own free-time fact: nothing is pending, so a stretch of the day is hers.
+ *
+ * <p>
+ * IT STATES THE ABSENCE AND NOT AN INSTRUCTION. What it says is the one thing no other fact can: the world has stopped
+ * talking, her body is free, nobody has asked her anything - so the next thing that happens may be her own choice. Whether
+ * that becomes a walk, a chair, a fish or nothing at all is hers to decide, and a turn opened on this fact may deliver no
+ * text at all (`silent_terminator:due`). The line the model reads is composed in `fact-brief.ts`; the payload carries only
+ * the readings (clock, quiet stretch, gap) so a run can count when it fired.
+ * </p>
+ */
+export const IDLE_INTENTION_SEMANTIC_KIND = "idle_intention";
+
+/**
+ * The Mod's own name for the fact that says "a card rule would act now".
+ *
+ * <p>
+ * Its producer is the Mod's 5 Hz scan (`ModEntry.AdvanceBehaviourHooks`), which publishes AT MOST ONE candidate per
+ * debounce window and never executes anything itself: the Host issues the action through the ordinary request path, so
+ * the ledger and receipt a conversation can see stay the Host's.
+ * </p>
+ */
+export const HOOK_CANDIDATE_SEMANTIC_KIND = "hook_candidate";
+
 export const HISTORIAN_CHUNK_FALLBACK_TOKENS = 22_879;
 
 /**

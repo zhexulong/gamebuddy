@@ -537,6 +537,12 @@ export type CompanionProfileV1 = Readonly<{
   scenario: CompanionProfileScenarioV1;
   greetings: CompanionProfileGreetingsV1;
   worldBook: CompanionWorldBookV1;
+  /** The habits her card gave her, as the player reads them; `disabled` marks one they switched off. */
+  habits: Readonly<{
+    present: boolean;
+    items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
+    staleDisabledIds: readonly string[];
+  }>;
 }>;
 /**
  * The read-back of one stored picture: which companion it belongs to, and the digest of
@@ -616,6 +622,12 @@ export type CompanionExamplesV1 = Readonly<{
   examples: readonly CompanionExamplePairV1[];
 }>;
 /** One save of the whole set, in the order the player sees them. An empty set clears them. */
+/** One save of her habit switches: the whole disabled set, CASed on the profile revision the panel read. */
+export type UpdateCompanionHabitsCommandV1 = Readonly<{
+  apiVersion: 1;
+  expectedProfileRevision: number;
+  disabledHookIds: readonly string[];
+}>;
 export type UpdateCompanionExamplesCommandV1 = Readonly<{
   apiVersion: 1;
   expectedProfileRevision: number;
@@ -1400,6 +1412,10 @@ const OPERATION_IDS = [
   // few-shot rows the Chat prompt prints under `[Dialogue Examples]`.
   "character.examples.read",
   "character.examples.update",
+  // design/28 §2 what she does on her own: the habits her card gave her, and the player's own switches on them - the
+  // same mounted record as the two above, one member over.
+  "character.habits.read",
+  "character.habits.update",
   // design/28 §2 import/export row: reviewed ST-card import pipeline.
   "character.import.stage",
   "character.import.read",
@@ -1524,6 +1540,9 @@ const PROBLEM_CODES = [
   "character_voice_turn_active",
   // Her example dialogues are the same kind of durable profile field one member over.
   "character_examples_conflict",
+  // Her habit switches ride the same record: the same stale edit, its own name so the panel can say which save
+  // went stale rather than reporting a directive conflict she never touched.
+  "companion_habits_conflict",
   // design/28 §2 import/export row: the staged-card pipeline has its own closed
   // problem codes (rejected card, unknown import, unreviewed confirm).
   "st_card_import_rejected",
@@ -2341,7 +2360,9 @@ const COMPANION_PROFILE_KEYS = [
   "scenario",
   "greetings",
   "worldBook",
+  "habits",
 ] as const;
+const COMPANION_PROFILE_HABIT_KEYS = ["id", "text", "disabled"] as const;
 const COMPANION_PROFILE_PERSONA_KEYS = ["present", "core", "interactionStyle", "expressionStyle"] as const;
 const COMPANION_PROFILE_SCENARIO_KEYS = ["present", "name", "description"] as const;
 const COMPANION_PROFILE_GREETINGS_KEYS = ["present", "label", "variants"] as const;
@@ -2352,6 +2373,25 @@ const COMPANION_PROFILE_GREETING_VARIANT_KEYS = ["label", "text"] as const;
  * voice projections carry), and the world book reuses the mirror's own validator,
  * so this read can never widen what the neighbouring read accepts.
  */
+/**
+ * The habit list: a bounded table of readable lines, each with a stable id and its switch, plus the ids that no longer
+ * name a rule. The bounds are the Host's own (`BEHAVIOUR_HOOK_LIMITS.maxHooks`), so a mirror cannot accept a longer list
+ * than the Host can produce.
+ */
+function isCompanionHabits(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.present !== "boolean") return false;
+  if (!Array.isArray(value.items) || value.items.length > 12) return false;
+  for (const item of value.items) {
+    if (!isRecord(item)) return false;
+    if (!hasExactKeys(item, COMPANION_PROFILE_HABIT_KEYS)) return false;
+    if (!isLengthBoundedString(item.id, 1, 200)) return false;
+    if (!isLengthBoundedString(item.text, 1, 200)) return false;
+    if (typeof item.disabled !== "boolean") return false;
+  }
+  if (!Array.isArray(value.staleDisabledIds) || value.staleDisabledIds.length > 12) return false;
+  return value.staleDisabledIds.every((id: unknown) => isLengthBoundedString(id, 1, 200));
+}
+
 function isCompanionProfile(value: unknown): value is CompanionProfileV1 {
   return (
     isRecord(value) &&
@@ -2362,7 +2402,8 @@ function isCompanionProfile(value: unknown): value is CompanionProfileV1 {
     isCompanionProfilePersona(value.persona) &&
     isCompanionProfileScenario(value.scenario) &&
     isCompanionProfileGreetings(value.greetings) &&
-    isCompanionWorldBook(value.worldBook)
+    isCompanionWorldBook(value.worldBook) &&
+    isCompanionHabits(value.habits)
   );
 }
 
@@ -3585,7 +3626,17 @@ export function validateCompanionVoice(value: unknown): CompanionVoiceV1 {
   return value;
 }
 
-export function validateCompanionExamples(value: unknown): CompanionExamplesV1 {
+export /** The habits reply: the readable rows and the player's switches, both bounded by the Host's own 12-rule table. */
+function validateCompanionHabits(value: unknown): CompanionProfileV1["habits"] & Readonly<{ profileRevision: number }> {
+  if (!isRecord(value) || value.apiVersion !== TAVERN_BROWSER_API_VERSION) throw new TavernProtocolError();
+  if (!Number.isSafeInteger(value.profileRevision) || (value.profileRevision as number) < 0)
+    throw new TavernProtocolError();
+  if (!Array.isArray(value.items) || value.items.length > 12) throw new TavernProtocolError();
+  if (!Array.isArray(value.staleDisabledIds) || value.staleDisabledIds.length > 12) throw new TavernProtocolError();
+  return value as CompanionProfileV1["habits"] & Readonly<{ profileRevision: number }>;
+}
+
+function validateCompanionExamples(value: unknown): CompanionExamplesV1 {
   if (!isCompanionExamples(value)) throw new TavernProtocolError();
   return value;
 }
@@ -4104,6 +4155,15 @@ export type ManagementPipelineApi = Readonly<{
    * the read carried. The reply is the Host's own re-projection, so the surface re-renders from
    * what it returned and never from what it asked for.
    */
+  /**
+   * PUT /api/tavern/v1/companions/:handle/habits: the whole disabled set, CASed on the revision the panel read. An
+   * empty set restores the card's own habits, and the reply is the Host's re-projection.
+   */
+  updateCompanionHabits(
+    handle: string,
+    command: UpdateCompanionHabitsCommandV1,
+    csrfToken: string,
+  ): Promise<CompanionProfileV1["habits"] & Readonly<{ profileRevision: number }>>;
   updateCompanionExamples(
     handle: string,
     command: UpdateCompanionExamplesCommandV1,
@@ -4847,6 +4907,26 @@ export function createManagementPipelineApi(
       );
       observe("character.voice.update", "passed", String(result.profileRevision));
       return result;
+    },
+    async updateCompanionHabits(
+      handle: string,
+      command: UpdateCompanionHabitsCommandV1,
+      csrfToken: string,
+    ): Promise<CompanionProfileV1["habits"] & Readonly<{ profileRevision: number }>> {
+      if (!(isOpaqueHandle(handle) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
+      return await exchange(
+        fetchLike,
+        "PUT",
+        `/api/tavern/v1/companions/${handle}/habits`,
+        200,
+        validateCompanionHabits,
+        { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+        {
+          apiVersion: TAVERN_BROWSER_API_VERSION,
+          expectedProfileRevision: command.expectedProfileRevision,
+          disabledHookIds: [...command.disabledHookIds],
+        },
+      );
     },
     async updateCompanionExamples(
       handle: string,

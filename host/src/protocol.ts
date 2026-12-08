@@ -1703,6 +1703,10 @@ export type ExecutionRequest = Readonly<{
     | "dig_artifact_spot"
     | "express_emote"
     | "face_direction"
+    | "sit_seat"
+    | "stand_up"
+    | "hold_up_item"
+    | "accompany_player"
     | "chest_store"
     | "chest_retrieve"
     | "harvest_tree_moss"
@@ -2377,6 +2381,24 @@ export type FarmhandActionPolicyRequest = Readonly<{
 }>;
 
 /**
+ * One card rule as the Mod receives it. The Host has already judged it (`behaviour-hooks.ts`): the point is one of the
+ * closed set, the action is cancel-safe body language, the edge is declared and the debounce is above the ping-pong
+ * floor. The Mod enforces only the half that needs the world.
+ */
+export type FarmhandBehaviourHookRequest = Readonly<{
+  point: string;
+  actionId: string;
+  edge: "enter" | "leave";
+  debounceMs: number;
+}>;
+
+/**
+ * The pushed hook table for one world. An EMPTY list is a statement that the card carries no hooks, so a world that had
+ * rules and now has none stops scanning rather than keeping stale ones.
+ */
+export type FarmhandBehaviourHooksRequest = Readonly<{ hooks: readonly FarmhandBehaviourHookRequest[] }>;
+
+/**
  * One observation request.
  *
  * <p>
@@ -2478,6 +2500,7 @@ export type BridgeMessage =
   | Envelope<"system_notice_request", SystemNoticeRequest>
   | Envelope<"companion_status_request", CompanionStatusRequest>
   | Envelope<"farmhand_action_policy_request", FarmhandActionPolicyRequest>
+  | Envelope<"farmhand_behaviour_hooks_request", FarmhandBehaviourHooksRequest>
   | Envelope<"system_notice_receipt", SystemNoticeReceipt>
   | Envelope<"companion_presentation_receipt", Readonly<{ expressionId: string; presentationEpoch: number }>>
   | Envelope<"player_control_receipt", PlayerControlReceipt>
@@ -2528,6 +2551,7 @@ const BRIDGE_MESSAGE_TYPES = [
   "companion_status_request",
   "system_notice_request",
   "farmhand_action_policy_request",
+  "farmhand_behaviour_hooks_request",
   "system_notice_receipt",
   "companion_presentation_receipt",
   "player_control_receipt",
@@ -2858,6 +2882,25 @@ function isCompanionStatusReason(state: unknown, reason: unknown): boolean {
   return reason === "";
 }
 
+/**
+ * The four-field shape of one behaviour-hooks table: an array of rules, each with a point, an action id, an edge and a
+ * positive integer debounce. The VOCABULARY is not judged here - `behaviour-hooks.ts` owns that, because it is a judgement
+ * about the Mod's published surface and a protocol validator has no business reading one.
+ */
+function isBehaviourHooksPayload(payload: Readonly<Record<string, unknown>>): boolean {
+  if (!hasExactKeys(payload, ["hooks"]) || !Array.isArray(payload.hooks)) return false;
+  for (const hook of payload.hooks as readonly unknown[]) {
+    if (typeof hook !== "object" || hook === null) return false;
+    const rule = hook as Record<string, unknown>;
+    if (!hasExactKeys(rule, ["point", "actionId", "edge", "debounceMs"])) return false;
+    if (typeof rule["point"] !== "string" || !isOpaqueId(rule["point"])) return false;
+    if (typeof rule["actionId"] !== "string" || !isOpaqueId(rule["actionId"])) return false;
+    if (rule["edge"] !== "enter" && rule["edge"] !== "leave") return false;
+    if (!Number.isSafeInteger(rule["debounceMs"]) || (rule["debounceMs"] as number) <= 0) return false;
+  }
+  return true;
+}
+
 export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowMs = Date.now()): string | null {
   const envelopeError = validateEnvelope(value, expectedScope, nowMs);
   if (envelopeError !== null) return envelopeError;
@@ -2971,6 +3014,10 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
         isBcp47Locale(payload.locale)
         ? null
         : "invalid_system_notice_request";
+    case "farmhand_behaviour_hooks_request":
+      // THE SHAPE ONLY, in a named predicate: this arm is one call so the validator's own complexity stays where the
+      // baseline froze it, and the judgement about which words are legal still lives in one place (`behaviour-hooks.ts`).
+      return isBehaviourHooksPayload(payload) ? null : "invalid_farmhand_behaviour_hooks_request";
     case "farmhand_action_policy_request":
       // Two keys, and the same two the config document carries. Each list is identifier-shaped and may be empty (the
       // catalogue's default consent set). No length is imposed beyond the frame's own byte bound: the population is the
@@ -3610,6 +3657,13 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   talk_to_npc: 60_000,
   express_emote: 60_000,
   face_direction: 60_000,
+  // A seat must be walked to (the same leg `talk_to_npc` uses), so this window is the walking one; standing up is an
+  // in-place body write with no walk at all.
+  sit_seat: 60_000,
+  stand_up: 60_000,
+  hold_up_item: 60_000,
+  // The accompaniment walks, so it shares the walking window.
+  accompany_player: 60_000,
   chest_store: 60_000,
   chest_retrieve: 60_000,
   harvest_tree_moss: 60_000,
@@ -4232,6 +4286,14 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   ],
   express_emote: [exactArgs(["emote"], "invalid_args"), boundedTextRow("emote", 64, "invalid_emote")],
   face_direction: [exactArgs(["direction"], "invalid_args"), boundedTextRow("direction", 64, "invalid_direction")],
+  // THE POSTURE PAIR: a seat is addressed exactly like every other placed piece (the tile plus the opaque id), and standing
+  // up names nothing because the subject is the body.
+  sit_seat: [exactArgs(["x", "y", "expectedTargetId"], "invalid_args"), ...tileAndTarget("invalid_sit_seat_target")],
+  stand_up: [exactArgs([], "invalid_args")],
+  hold_up_item: [exactArgs([], "invalid_args")],
+  // THE PLAYER'S TILE, not a target id: the player is not a world object the discovery publishes, and an id here would let
+  // a stale one claim the right person.
+  accompany_player: [exactArgs(["x", "y"], "invalid_args")],
   // THE CONTAINER IS THE TARGET, so these take a container id and an item id - not a slot, a tile and a target id.
   //
   // This row once read the pre-`chests` shape (`slot`, `x`, `y`, `expectedTargetId`). Both the Mod's descriptors

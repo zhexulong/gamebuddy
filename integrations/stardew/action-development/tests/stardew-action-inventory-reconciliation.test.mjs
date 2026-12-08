@@ -122,14 +122,15 @@ test("归并计数与分层数字", async () => {
   // UPDATED 2026-10-11 with the tier-B sweep. The old literal (23) predated the sweep and was one of the
   // reasons this test could not pass: the tool threw `tier_b_unit_without_verdict` before reaching the count.
   // REMOVED the literal 54 on 2026-11-03: it could only ever restate the next assertion (`methodUnitsTotal`
-  // IS the number of B-tier units that carry a verdict, which is what `remaining.counts.tierB_noCatalogIntent`
+  // IS the number of B-tier units that carry a verdict, which is what `remaining.counts.tierB1_noCatalogIntent`
   // counts), so it was a second spelling of one measurement that went stale the moment the register grew a
   // row. The pair that makes drift visible is the derived one: if a verdict ever lands on an A/C-tier unit,
   // the equality below fails and names the count instead of a hand-copied number.
   assert.equal(
     a.counts.methodUnitsTotal,
-    remaining.counts.tierB_noCatalogIntent,
-    `方法层裁定数应与 remaining report 的 B 档单元数相同（实测 artifact ${a.counts.methodUnitsTotal} vs report ${remaining.counts.tierB_noCatalogIntent}）`,
+    remaining.counts.tierB1_noCatalogIntent + remaining.counts.tierB2_multiplayerObservableEmbodiment,
+    `方法层裁定数应覆盖 remaining report 的 B1+B2 单元数（实测 artifact ${a.counts.methodUnitsTotal} vs report ` +
+      `${remaining.counts.tierB1_noCatalogIntent + remaining.counts.tierB2_multiplayerObservableEmbodiment}）`,
   );
 
   // 参照列不参与计数，但必须在产物里如实出现
@@ -296,7 +297,8 @@ test("产物记录方法层分档来自哪份 remaining report，以及它派生
   assert.ok(a.provenance.remainingReport.candidatesPath, "remaining report 的 inputs.candidates 必须被带出来");
   assert.deepEqual(a.inputs.remainingReportTiers, [
     "A_catalog_intent_exists",
-    "B_no_catalog_intent",
+    "B1_no_catalog_intent",
+    "B2_multiplayer_observable_embodiment",
     "C_non_gameplay_writes",
   ]);
 });
@@ -310,7 +312,12 @@ test("把 candidates artifact 当 remaining report 传入会被具名拒绝", ()
   );
   assert.throws(() => assertRemainingReport({ artifactKind: "something_else" }, "x"), /missing_tiers/);
   assert.throws(() => assertRemainingReport(null, "x"), /remaining_report_invalid/);
-  for (const tier of ["A_catalog_intent_exists", "B_no_catalog_intent", "C_non_gameplay_writes"])
+  for (const tier of [
+    "A_catalog_intent_exists",
+    "B1_no_catalog_intent",
+    "B2_multiplayer_observable_embodiment",
+    "C_non_gameplay_writes",
+  ])
     assert.throws(
       () => assertRemainingReport({ tiers: { [tier]: [] }, counts: { unmatchedCandidateUnits: 0 } }, "x"),
       /remaining_report_invalid/,
@@ -319,7 +326,12 @@ test("把 candidates artifact 当 remaining report 传入会被具名拒绝", ()
     () =>
       assertRemainingReport(
         {
-          tiers: { A_catalog_intent_exists: [], B_no_catalog_intent: [], C_non_gameplay_writes: [] },
+          tiers: {
+            A_catalog_intent_exists: [],
+            B1_no_catalog_intent: [],
+            B2_multiplayer_observable_embodiment: [],
+            C_non_gameplay_writes: [],
+          },
           counts: {},
         },
         "x",
@@ -380,9 +392,10 @@ function syntheticInputs() {
     counts: { unmatchedCandidateUnits: 1 },
     tiers: {
       A_catalog_intent_exists: [],
-      B_no_catalog_intent: [
+      B1_no_catalog_intent: [
         { class: "Mannequin", member: "performToolAction", file: "Mannequin.cs", line: 358 },
       ],
+      B2_multiplayer_observable_embodiment: [],
       C_non_gameplay_writes: [],
     },
   };
@@ -440,7 +453,7 @@ test("完备性①：裁定表里有 selector 未被任何 selector 命中 → s
 
 test("完备性②：B 档有单元没有裁定 → tier_b_unit_without_verdict", () => {
   const inputs = syntheticInputs();
-  inputs.remainingReport.tiers.B_no_catalog_intent = [
+  inputs.remainingReport.tiers.B1_no_catalog_intent = [
     { class: "Mannequin", member: "performToolAction", file: "Mannequin.cs", line: 358 },
     { class: "Nobody", member: "checkAction", file: "Nobody.cs", line: 7 },
   ];
@@ -455,7 +468,7 @@ test("完备性③：裁定表里的单元不在候选池 → method_verdict_not
   const inputs = syntheticInputs();
   // 行号漂移：候选池里是 Mannequin@399（实际语义已移动），裁定表还钉在 @358。
   // 两个方向必须都能报警：先抽 B 档（@399 未裁定），后抽 stray（@358 不在池里）。
-  inputs.remainingReport.tiers.B_no_catalog_intent = [
+  inputs.remainingReport.tiers.B1_no_catalog_intent = [
     { class: "Mannequin", member: "performToolAction", file: "Mannequin.cs", line: 399 },
   ];
   assert.throws(
@@ -464,7 +477,7 @@ test("完备性③：裁定表里的单元不在候选池 → method_verdict_not
   );
 
   // 候选池里只剩一个**非 B 档**单元：Mannequin@358 不在池里 → method_verdict_not_in_candidate_pool
-  inputs.remainingReport.tiers.B_no_catalog_intent = [];
+  inputs.remainingReport.tiers.B1_no_catalog_intent = [];
   inputs.remainingReport.tiers.A_catalog_intent_exists = [{ class: "Other", member: "checkAction", file: "Other.cs", line: 5 }];
   inputs.remainingReport.counts.unmatchedCandidateUnits = 1;
   assert.throws(

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  capsuleStateOfActivity,
   COMPANION_ACTIVITY_LINE,
   COMPANION_ACTIVITY_STATES,
   type CompanionActivityPoint,
@@ -289,4 +290,32 @@ test("no published state reaches the prompt Pi receives or the text the player i
         `a bare state token reached the player as text: ${part}`,
       );
   }
+});
+
+test("a_state_the_capsule_cannot_show_is_a_compile_error, and the projection is total", () => {
+  // THE PROJECTION IS TOTAL AND ITS VALUES ARE THE CAPSULE'S OWN: `CAPSULE_STATE_OF_ACTIVITY` is typed
+  // `Record<CompanionActivityState, CompanionStatusState>`, so a state added to the activity union cannot be left out, and a
+  // value outside the Mod's six words cannot be written. This case is the reading a reader needs: every state, and what a
+  // player sees for it. Without it the table could be deleted and every other case would still pass.
+  const projected = COMPANION_ACTIVITY_STATES.map((state) => ({ state, capsule: capsuleStateOfActivity(state) }));
+  assert.equal(
+    projected.length,
+    COMPANION_ACTIVITY_STATES.length,
+    `states examined ${String(projected.length)}: the projection must cover the whole machine`,
+  );
+  const shown = new Set(projected.map((entry) => entry.capsule));
+  // A PLAYER MUST BE ABLE TO TELL "SHE IS THINKING" FROM "HER BODY IS DOING SOMETHING" FROM "NOTHING IS PENDING" - those are the
+  // three answers the silence needs; folding them into fewer would put us back at a screen that reads as dead.
+  for (const capsule of ["thinking", "acting", "idle"])
+    assert.ok(
+      shown.has(capsule as never),
+      `no activity state is shown as \`${capsule}\`: a player could not tell it apart (${JSON.stringify(projected)})`,
+    );
+  // ONE WAY, AND NOT A SECOND: every value the table returns is a capsule word the protocol already declares.
+  const CAPSULE_WORDS = ["waiting_model", "thinking", "acting", "idle", "provider_error", "terminated"];
+  for (const entry of projected)
+    assert.ok(
+      CAPSULE_WORDS.includes(entry.capsule),
+      `${entry.state} projects to \`${entry.capsule}\`, which is not a capsule word`,
+    );
 });

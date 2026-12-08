@@ -74,6 +74,7 @@ test("game.resume.cancel terminates the reconnect epoch, keeps the armed generat
       },
       recoverDeadOwner: async () => undefined,
       pushActionPolicy: () => false,
+      pushBehaviourHooks: () => false,
       close: async () => undefined,
     });
   const transientError = Object.assign(new Error("bridge-not-ready"), { code: "ECONNREFUSED" });
@@ -261,6 +262,7 @@ test("close stops an in-flight resume at its next safe point and settles without
           runEnter: async () => connectedSemanticGameLeaseFixture(),
           recoverDeadOwner: async () => undefined,
           pushActionPolicy: () => false,
+          pushBehaviourHooks: () => false,
           close: async () => undefined,
         });
       },

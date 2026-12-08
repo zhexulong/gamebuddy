@@ -57,17 +57,6 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     "Place a bomb and let it go off",
     "Put one crafted explosive from the pack on a tile you name yourself and let the game's own fuse run out. slot, x, y and expectedQualifiedItemId must be copied exactly from the MOST RECENT observe result for the current location: slot is the backpack slot holding the bomb (a `toolSlots` row lists tools only, so an item's slot comes from `inventoryItemFacts`) and expectedQualifiedItemId is that stack's own `(O)` id. There is no target id to copy: a bomb goes on a bare tile the caller names, and discovery publishes no 'a tile a bomb may go on' family. The Mod refuses by name before anything is placed when the pack does not hold the explosive (`bomb_not_held`), the tile is off the map (`bomb_target_out_of_map`), the engine's own placement predicate refuses it (`bomb_target_not_standable`), or the blast would catch another farmer (`bomb_would_catch_a_farmer`) or a building or machine (`bomb_would_catch_a_building`) - those last two are refusals, never warnings. Success is `bomb_detonated`, which needs the engine's own sprite to have run its whole fuse out (`settled_by=engine_flag:bomb_sprite_fuse_completed`), never the placement call that only lights it; a fuse that did not finish is reported as `bomb_fuse_interrupted`.",
     ["bomb", "tile"],
-    {
-      reason:
-        "its descriptor is complete - the tile, the backpack slot, the item's wire identity, `effect: write`, " +
-        "postcondition `bomb_detonated` and the engine member `Object.placementAction` - so the Host mounts a " +
-        "working tool for a live write, while no run on the target version has ever returned " +
-        "`bomb_detonated`: nothing in a live run has placed an explosive, and the action has no live gate " +
-        "and no runner",
-      deleteWhen:
-        "a live run returns `bomb_detonated` and its Mod registration reaches `live_verified`, which admits it " +
-        "on its own proof and makes this declaration dead",
-    },
   ),
   actionAdapter(
     "remove_placed_item",
@@ -336,6 +325,64 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter("face_direction", "Face a cardinal direction", "Turn the Farmhand to face a cardinal direction.", [
     "character_facing",
   ]),
+  actionAdapter(
+    "sit_seat",
+    "Sit on a seat",
+    "Sit the Farmhand down on one already-placed seat (a chair, bench or stool), through the engine's own Farmer.BeginSitting. x, y and expectedTargetId must be copied exactly from the `worldObjectTargets` entry of the MOST RECENT observe result: the Mod re-resolves the piece from the location's own furniture collection and proves it is the one you saw. A piece that is not a seat is refused by name (`sit_seat_not_a_seat`) and a full bench is refused by name (`sit_seat_occupied`) - both read before the native call, because Farmer.BeginSitting returns void and has five early returns. Success is `seated`, proved by reading the actor's own IsSitting() and its seat back; sitting writes only `[XmlIgnore]` body state, so nothing is saved. Free the body with stardew_stand_up before any action that needs it to move.",
+    ["world_object", "character_posture"],
+    {
+      reason:
+        "its descriptor is complete - the tile, the opaque seat target, `effect: write`, postcondition `seated` and the " +
+        "engine member `Farmer.BeginSitting` - so the Host mounts a working posture tool. A live run DID return `seated` " +
+        "on 2026-12-08 (`seated_before=false;seated_after=true`, after a walk to the tile beside the farmhouse bed), so " +
+        "what this declaration still names is the registration: the Mod publishes the action as `experimental` and " +
+        "nothing has promoted it on that receipt.",
+      deleteWhen:
+        "a live run returns `seated` and its Mod registration reaches `live_verified`, which admits it on its own proof and " +
+        "makes this declaration dead",
+    },
+  ),
+  actionAdapter(
+    "stand_up",
+    "Stand up",
+    "Stand the Farmhand up off the seat it is on, through the engine's own Farmer.StopSitting(animate: false). It takes no arguments - the subject is the body - and a body that is not sitting is refused by name (`stand_up_not_sitting`) rather than answered with a success that changed nothing. Success is `stood_up`, proved by reading IsSitting() back after the call.",
+    ["character_posture"],
+    {
+      reason:
+        "its descriptor is complete - no arguments, `effect: write`, postcondition `stood_up` and the engine member " +
+        "`Farmer.StopSitting` - so the Host mounts it. A live run DID return `stood_up` on 2026-12-08, in the same " +
+        "session as the seat it stood up from; the registration is still `experimental`, which is the fact left.",
+      deleteWhen:
+        "a live run returns `stood_up` and its Mod registration reaches `live_verified`, which admits it on its own proof",
+    },
+  ),
+  actionAdapter(
+    "hold_up_item",
+    "Hold up an item",
+    "Raise the item the Farmhand is holding over her head, through the engine's own Farmer.showCarrying. It takes no arguments - the subject is what the body already holds. Every early return showCarrying makes (a cutscene, a horse, sitting, bathing clothes, a bridge, a mid-animation body) is read here first and refused by name, because the call returns void: success is `item_held_up`, proved by reading the sprite's own mostRecentlyGrabbedItem back. Nothing is saved and nothing moves.",
+    ["character_posture"],
+    {
+      reason:
+        "its descriptor is complete - no arguments, `effect: write`, postcondition `item_held_up` and the engine member " +
+        "`Farmer.showCarrying` - so the Host mounts it. A live run DID return `item_held_up` on 2026-12-08, lifting the " +
+        "object a fixture-held hand carried; the registration is still `experimental`, which is the fact left.",
+      deleteWhen:
+        "a live run returns `item_held_up` and its Mod registration reaches `live_verified`, which admits it on its own proof",
+    },
+  ),
+  actionAdapter(
+    "accompany_player",
+    "Walk over to them once",
+    "Walk to a standable tile beside ANOTHER PLAYER and stand there once. This is NOT a follower: it does not keep tracking them, and calling it again is what following means. x and y must be copied exactly from that player's tile in the MOST RECENT observe result's `otherFarmers` rows - the Mod resolves which farmer is standing on the tile you named, remembers them by identity and re-reads them after the walk, so a player who stepped away reads as 'not adjacent' rather than as a success nobody could see; a tile no other player stands on is refused by name as `accompany_player_no_farmer_at_tile`, which is the honest answer in a one-player world: the Mod picks the nearest standable neighbour itself - through the engine's own placement predicate rather than a distance rule invented in this tool - and walks you there along the same walk leg every other action uses. A player you cannot reach is refused by name, and the arrival is judged against the player's LIVE tile, so a player who stepped away during the walk reads as 'not adjacent' rather than as a success nobody could see.",
+    ["character_posture"],
+    {
+      reason:
+        "its descriptor is complete - the player's tile, `effect: write`, postcondition `beside_player` and the walk's own " +
+        "`StardewBodyController` - so the Host mounts it, while no run on the target version has ever returned `beside_player`",
+      deleteWhen:
+        "a live run returns `beside_player` and its Mod registration reaches `live_verified`, which admits it on its own proof",
+    },
+  ),
   actionAdapter(
     "interact_npc_with_item",
     "Offer an item to an NPC",
@@ -668,6 +715,10 @@ export type StardewActionId = (typeof STARDEW_ACTION_ADAPTERS)[number]["actionId
 export const EXPRESSION_ONLY_ACTION_IDS = Object.freeze([
   "express_emote",
   "face_direction",
+  "sit_seat",
+  "stand_up",
+  "hold_up_item",
+  "accompany_player",
 ] as const satisfies readonly StardewActionId[]);
 
 const EXPRESSION_ONLY_ACTION_ID_SET: ReadonlySet<string> = new Set<string>(EXPRESSION_ONLY_ACTION_IDS);
@@ -752,6 +803,10 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   chop_tree: "stardew_chop_tree",
   express_emote: "stardew_express_emote",
   face_direction: "stardew_face_direction",
+  sit_seat: "stardew_sit_seat",
+  stand_up: "stardew_stand_up",
+  hold_up_item: "stardew_hold_up_item",
+  accompany_player: "stardew_accompany_player",
   interact_npc_with_item: "stardew_interact_npc_with_item",
   talk_to_npc: "stardew_talk_to_npc",
   equip_wearable: "stardew_equip_wearable",
@@ -939,6 +994,10 @@ export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "dismount_transport",
   "express_emote",
   "face_direction",
+  "sit_seat",
+  "stand_up",
+  "hold_up_item",
+  "accompany_player",
   "interact_npc_with_item",
   "talk_to_npc",
   "pet_animal",
@@ -1328,6 +1387,18 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
     publishesArgumentEnum("direction"),
     WRITES_EFFECT,
     PUBLISHES_POSTCONDITION,
+    PUBLISHES_NATIVE_BINDING,
+  ],
+  // The posture pair: `sit_seat` names a piece the same way every furniture action does (tile + opaque id), and `stand_up`
+  // names nothing at all because the subject is the body.
+  sit_seat: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("seated"), PUBLISHES_NATIVE_BINDING],
+  stand_up: [NO_ARGUMENTS, WRITES_EFFECT, mintsPostcondition("stood_up"), PUBLISHES_NATIVE_BINDING],
+  hold_up_item: [NO_ARGUMENTS, WRITES_EFFECT, mintsPostcondition("item_held_up"), PUBLISHES_NATIVE_BINDING],
+  // The player is not a world object the discovery publishes, so the argument pair is the tile and nothing else.
+  accompany_player: [
+    publishesArguments("x", "y"),
+    WRITES_EFFECT,
+    mintsPostcondition("beside_player"),
     PUBLISHES_NATIVE_BINDING,
   ],
   // The offer routes through the native GameLocation.checkAction ingress (not a single method binding), so the row

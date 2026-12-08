@@ -272,6 +272,12 @@ function parseHostToolRoutes(source, registry) {
   // \`if (isVisible("x")) {\` shape no longer exists in game-tools.ts and made this
   // parser report tool_routes_empty for the whole Host surface.
   const routes = [];
+  // THE GAP BETWEEN `action:` AND `toArgs:` MAY CARRY COMMENTS, and the mount that proves it is `move_to_tile`: its
+  // `action: "move_to_tile",` is followed by three comment lines that explain why the arguments are read from the declared
+  // descriptor (`game-tools.ts:2175-2179`). The regex used to allow only whitespace there, so that mount did not match at all
+  // and the lazy `[\s\S]*?` ran on to the NEXT mount's `action:` - which read as `tool_route_identity_drift:move_to_tile`, a
+  // refusal naming an action whose route was in fact correct. Comments between the two keys are legal in the file, so they are
+  // legal here.
   for (const entry of source.matchAll(
     // A COMMENT BETWEEN THEM IS STILL THE SAME ROUTE. MEASURED 2026-12-08: `move_to_tile` grew three comment lines
     // between `action: "move_to_tile",` and `toArgs:` to explain why its two switches are forwarded as literals, and this

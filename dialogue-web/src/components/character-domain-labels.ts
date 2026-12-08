@@ -183,6 +183,13 @@ export type CharacterLabels = Readonly<{
   companionInspectorGreetingsAbsent: string;
   companionInspectorWorldBookTitle: string;
   companionInspectorWorldBookAbsent: string;
+  companionInspectorHabitsTitle: string;
+  companionInspectorHabitsAbsent: string;
+/** What a switch that no longer names any habit says: the card changed, the switch did not. */
+  companionInspectorHabitsStaleSwitch: string;
+/** The button that clears the player's switches: her card decides again. */
+  companionInspectorHabitsRestore: string;
+  habitsSaveFailed: string;
   /** "She was made without one" for a group whose heading already names the group. */
   companionInspectorAbsent: string;
   newCompanionTitle: string;
@@ -632,6 +639,11 @@ const en: CharacterLabels = Object.freeze({
   companionInspectorGreetingsAbsent: "She was made without an opening; a chat with her starts empty.",
   companionInspectorWorldBookTitle: "Her own world book",
   companionInspectorWorldBookAbsent: "She was made without a world book.",
+  companionInspectorHabitsTitle: "Her own habits",
+  companionInspectorHabitsAbsent: "Her card gave her none she acts on by herself.",
+  companionInspectorHabitsStaleSwitch: "A switched-off habit is no longer in her card.",
+  companionInspectorHabitsRestore: "Restore the habits her card gave her",
+  habitsSaveFailed: "Could not save her habits. Try again.",
   companionInspectorAbsent: "She was made without one.",
   newCompanionTitle: "New companion",
   newCompanionHint: "You choose her name and nothing else: GameBuddy creates the rest of her.",
@@ -977,6 +989,11 @@ const zh: CharacterLabels = Object.freeze({
   companionInspectorGreetingsAbsent: "创建她时没有开场白；与她的对话会以空白开始。",
   companionInspectorWorldBookTitle: "她自己的世界书",
   companionInspectorWorldBookAbsent: "创建她时没有世界书。",
+  companionInspectorHabitsTitle: "她自己的习性",
+  companionInspectorHabitsAbsent: "这张卡没有给她能自己动起来的习性。",
+  companionInspectorHabitsStaleSwitch: "有一个关掉的习性已经不在她的卡里了。",
+  companionInspectorHabitsRestore: "还原她卡片自带的习性",
+  habitsSaveFailed: "无法保存她的习性，请再试一次。",
   companionInspectorAbsent: "创建她时没有这项设定。",
   newCompanionTitle: "新建伙伴",
   newCompanionHint: "你只需要给她起个名字，她其余的身份由 GameBuddy 生成。",

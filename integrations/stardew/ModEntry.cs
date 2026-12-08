@@ -205,6 +205,10 @@ public sealed partial class ModEntry : Mod
     private ModalTransitionObserver? modalTransitionObserver;
     private readonly ISalientEventFilter salientEventFilter = new SalientEventFilter();
 
+    /// <summary>The card's hook table for this world, and the debounce table that belongs to it. Empty until the Host
+    /// pushes one, which is why a world whose card declares no hooks never scans.</summary>
+    private readonly Sensory.CompanionHookScan behaviourHookScan = new();
+
     public override void Entry(IModHelper helper)
     {
         // The ONE config.json read. It is startup state and stays: a policy the player set while the
@@ -1758,6 +1762,9 @@ public sealed partial class ModEntry : Mod
         // on her last colour (measured by review 2026-12-06: the three lines that did this went out with the deleted
         // drawer, and nothing else called Tick - a lone `idle` never became green and a dead provider never went red).
         this.UpdateCompanionStatus();
+        // The card-s hook scan rides the same tick, at its own 5 Hz beat: the four boundaries it judges are world facts,
+        // so this is the only place they can be read.
+        this.AdvanceBehaviourHooks(this.GetEmbodimentState());
         // The engine's pass-out decision, published while it is still knowable. `NewDay` resets `player.passedOut` before
         // `DayStarted` runs (Game1.cs:7880), so reading it there always sees false - which is how round17's second night was
         // certified as a pass when it was a 02:00 pass-out. `timeOfDay >= 2600` is the engine's own condition
@@ -2011,7 +2018,12 @@ public sealed partial class ModEntry : Mod
     {
         if (state.BodyProgramController is null || state.Executions is null) return;
         if (state.BodyProgramController.HasNonTerminalProgram) return;
-        if (state.Executions.DescribeActiveExecution() is null) return;
+        if (state.Executions.DescribeActiveExecution() is not { } active) return;
+        // A BARE REQUEST IS NOT A PROGRAM'S LEFTOVER. The release exists for an execution a program that is already over left
+        // behind; a request no node ever bound (the Host's own `execution_request`, which every shared-world gate runner and
+        // every bare tool call uses) has no program to be left by, and cancelling it stops the walk it asked for. Measured
+        // 2026-12-08: `approach=cancelled` one step into an `accompany_player` walk, reason `program_terminal_while_native_in_flight`.
+        if (!state.BodyProgramController.BindsExecution(active.ExecutionId)) return;
         state.Executions.CancelActiveExecution("program_terminal_while_native_in_flight");
     }
 
@@ -2540,6 +2552,68 @@ public sealed partial class ModEntry : Mod
         return null;
     }
 
+        /// <summary>
+        /// One pushed hook table. The Host judged the vocabulary before sending it (`host/src/behaviour-hooks.ts`), so this
+        /// handler applies it verbatim and answers nothing: an empty list is a statement that the card has no hooks, not an
+        /// absent frame, and the scan stops with it.
+        /// </summary>
+        /// <summary>
+    /// The wire's edge word as the envelope's own type, or false when it is not one of the two crossings.
+    ///
+    /// <para>
+    /// REFUSED RATHER THAN DEFAULTED: a rule whose edge the scan cannot name is a wire disagreement, and treating it as "either
+    /// edge" would silently turn a card's `enter` back into "every scan" - which is the behaviour this field exists to remove.
+    /// </para>
+    /// </summary>
+    private static bool TryParseHookEdge(string? word, out HookEdge edge)
+    {
+        switch (word)
+        {
+            case "enter":
+                edge = HookEdge.Enter;
+                return true;
+            case "leave":
+                edge = HookEdge.Leave;
+                return true;
+            default:
+                edge = HookEdge.Enter;
+                return false;
+        }
+    }
+
+private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string json, string? correlationId)
+    {
+        if (!BridgeProtocol.TryDeserializeInbound(json, "farmhand_behaviour_hooks_request", out BridgeEnvelope<FarmhandBehaviourHooks>? envelope, out string parseReason)
+            || envelope?.Payload is null)
+        {
+            this.Monitor.Log($"GameBuddy rejected a malformed Farmhand behaviour-hooks push: {parseReason}.", LogLevel.Warn);
+            return this.SerializeError(state, correlationId, parseReason);
+        }
+
+        List<HookRule> rules = new();
+        foreach (FarmhandBehaviourHook hook in envelope.Payload.Hooks)
+        {
+            // THE MOD REFUSES BY NAME WHAT IT CANNOT ACT ON: an unknown point would never hold, and an action outside the
+            // posture family would be a launch this scan has no way to describe. The Host's own validator already refuses
+            // both, so reaching here with one is a wire disagreement rather than a card mistake - and it fails closed.
+            if (!HookSafetyEnvelope.IsKnownPoint(hook.Point))
+                return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_point");
+            if (!FarmhandActionCatalog.IsPostureAction(hook.ActionId))
+                return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_action");
+            // THE EDGE TRAVELS WITH THE RULE. Dropping it here is what made every rule a level question, so a condition that stayed
+            // true (rain, a player beside her, an idle tick) re-fired once per debounce window and opened a model turn each time. An
+            // edge the scan cannot name is refused rather than defaulted to "either", because a default silently turns a card's
+            // `enter` into "every scan" - the defect, spelled as leniency.
+            if (!TryParseHookEdge(hook.Edge, out HookEdge edge))
+                return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_edge");
+            rules.Add(new HookRule(hook.Point, hook.ActionId, hook.DebounceMs, edge));
+        }
+
+        this.behaviourHookScan.Apply(rules);
+        this.Monitor.Log($"GameBuddy applied {rules.Count} behaviour hook(s) from the Host.", LogLevel.Trace);
+        return null;
+    }
+
     /// <summary>
     /// Game-thread only policy application. It can only re-publish the fixed catalog's enabled subset,
     /// so a pushed policy can never add an action the Mod does not register. Returns false when the
@@ -2696,6 +2770,7 @@ public sealed partial class ModEntry : Mod
                         "system_notice_request" => this.HandleSystemNotice(state, inbound.Generation, inbound.Json),
                         "companion_status_request" => this.HandleCompanionStatus(state, inbound.Generation, inbound.Json, correlationId),
                         "farmhand_action_policy_request" => this.HandleFarmhandActionPolicy(state, inbound.Json, correlationId),
+            "farmhand_behaviour_hooks_request" => this.HandleFarmhandBehaviourHooks(state, inbound.Json, correlationId),
                         _ => this.SerializeError(state, correlationId, "unknown_message_type"),
                     };
                 }

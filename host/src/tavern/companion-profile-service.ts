@@ -10,6 +10,7 @@ import {
   TAVERN_BROWSER_API_VERSION,
 } from "./browser-contract/index.js";
 import { projectRenderedCompanionWorldBook } from "./companion-world-book-service.js";
+import { projectCompanionHabits } from "./companion-habits-service.js";
 import { createGreetingManagementService } from "./greeting-management/greeting-management.js";
 import { type MacroTable, macroTable, renderMacros } from "./macro-engine.js";
 import { createScenarioManagementService } from "./scenario-management/scenario-management.js";
@@ -134,6 +135,7 @@ export function createCompanionProfileService(
           ),
         }),
         worldBook: await projectRenderedCompanionWorldBook(runtimePaths.runtimeCwd, macros),
+      habits: projectCompanionHabits(identityProfile),
       });
     },
   });
@@ -164,3 +166,14 @@ function renderProfileLabel(text: string, macros: MacroTable): string {
   if (rendered.length > COMPANION_PROFILE_NAME_MAX_LENGTH) throw new Error("companion_profile_text_too_long");
   return rendered;
 }
+
+/**
+ * The habit list the inspector shows: one readable line per rule, the switched-off ones marked, and the ids that no longer
+ * name a rule reported rather than dropped.
+ *
+ * <p>
+ * The population is judged the way the push judges it - the Host's own adapters decide what a hook may name - so a card
+ * whose hooks are invalid produces NO list rather than a list of things that will never happen.
+ * </p>
+ */
+

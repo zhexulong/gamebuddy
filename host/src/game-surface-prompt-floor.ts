@@ -121,11 +121,22 @@ export function buildGameCompanionSystemPrompt(
   profile: IdentityProfile,
   locale?: string,
   playerAddition?: GamePromptAddition,
+  /**
+   * The session's frozen relationship tone (`relationship-tone.ts`), resolved ONCE by the caller that mounts the session.
+   *
+   * <p>
+   * It is a parameter rather than a read here for the reason the whole cache invariant rests on: this function is called
+   * once per session, and a function that read the row would tempt the next caller to build the prompt per turn. Absent
+   * means the continuity has no tone, and the prompt is byte-identical to the one before this slot existed.
+   * </p>
+   */
+  relationshipTone?: string,
 ): string {
   return buildCompanionSystemPrompt(profile, {
     surfaceBlock: gameSurfaceInputHeader(locale),
     deliveryBlock: GAME_DELIVERY_READING_RULE,
     ...(locale === undefined ? {} : { locale }),
     ...(playerAddition === undefined ? {} : { playerAddition }),
+    ...(relationshipTone === undefined ? {} : { relationshipTone }),
   });
 }

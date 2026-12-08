@@ -185,6 +185,7 @@ test("manifest-admitted Farmhand Bridge retries only pipe-not-ready before authe
           runEnter: async () => connectedSemanticGameLeaseFixture(),
           recoverDeadOwner: async () => undefined,
           pushActionPolicy: () => false,
+          pushBehaviourHooks: () => false,
           close: async () => undefined,
         });
       },
@@ -266,6 +267,7 @@ test("manifest-admitted semantic Game enter failure is one-shot uncertain and cl
           },
           recoverDeadOwner: async () => undefined,
           pushActionPolicy: () => false,
+          pushBehaviourHooks: () => false,
           close: async () => {
             closeCalls += 1;
           },

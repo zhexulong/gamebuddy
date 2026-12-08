@@ -1,3 +1,4 @@
+import { withCardBehaviourHooks } from "../behaviour-hooks.js";
 import type { WorldBook } from "../worldbook.js";
 import { ST_CARD_DECODER_LIMITS_V1 } from "./compatibility-manifest.v1.js";
 
@@ -44,6 +45,17 @@ export type CompanionCardRecords = Readonly<{
    * writes no `extensions` field rather than an empty object.
    */
   extensions?: Readonly<Record<string, unknown>>;
+  /**
+   * The card's declarative behaviour hooks, which live on her PROFILE rather than in `card-extensions.json`.
+   *
+   * <p>
+   * They are written INTO `extensions.gamebuddy.stardew.behaviour_hooks` on the wire because the character-card format has no field of its
+   * own, and read back out of it on import - so a card exported here and imported elsewhere carries them, and a card that
+   * wrote none writes no key at all. They are not a duplicate of the extensions record: nothing else stores them, and
+   * `card-extensions.json` keeps the author's object exactly as it arrived.
+   * </p>
+   */
+  behaviourHooks?: readonly Readonly<{ point: string; actionId: string; edge: "enter" | "leave"; debounceMs: number }>[];
   /**
    * The author fields this product does not interpret (`creator_notes`, `tags`, `creator`,
    * `character_version`, and whatever else the format allows), as her own `card-metadata.json` holds
@@ -178,6 +190,8 @@ export function buildCompanionCard(records: CompanionCardRecords): TavernCardV3 
   const [first, ...alternates] = records.openings ?? [];
   const mesExample = examplesToMesExample(records.examples ?? []);
   const book = bookOf(records.worldBook);
+  // ONE CALL, so the presence test and the value are the same reading.
+  const extensions = exportedExtensions(records);
   return Object.freeze({
     spec: TAVERN_CARD_SPEC,
     spec_version: TAVERN_CARD_SPEC_VERSION,
@@ -193,7 +207,7 @@ export function buildCompanionCard(records: CompanionCardRecords): TavernCardV3 
       ...(mesExample === undefined ? {} : { mes_example: mesExample }),
       ...(records.characterVoice === undefined ? {} : { system_prompt: records.characterVoice.text }),
       ...(book === undefined ? {} : { character_book: book }),
-      ...(records.extensions === undefined ? {} : { extensions: records.extensions }),
+      ...(extensions === undefined ? {} : { extensions }),
       // The card's own closing direction, written back where its author put it.
       ...(records.postHistoryInstructions === undefined
         ? {}
@@ -216,6 +230,25 @@ export function buildCompanionCard(records: CompanionCardRecords): TavernCardV3 
  * and a companion whose records do not is refused by name rather than emitted as a
  * file the Host would reject on the way back in.
  */
+/**
+ * The card's `extensions` object as it goes on the wire: the author's own keys, plus the hooks this product keeps on her
+ * profile.
+ *
+ * <p>
+ * ONE OBJECT, ONE SCOPE. The character-card format has no field for behaviour hooks, so they ride inside the
+ * open-by-design `extensions` - the same place the import reads it back from. A card with neither writes no `extensions`
+ * field at all, which is the state a card authored before either concept existed is in.
+ * </p>
+ */
+function exportedExtensions(
+  records: CompanionCardRecords,
+): Readonly<Record<string, unknown>> | undefined {
+  if (records.behaviourHooks === undefined || records.behaviourHooks.length === 0)
+    return records.extensions === undefined ? undefined : Object.freeze({ ...records.extensions });
+  // The spelling lives in `behaviour-hooks.ts`, beside the reader the import uses: one namespace, two callers.
+  return withCardBehaviourHooks(records.extensions, records.behaviourHooks);
+}
+
 export function exportCompanionCard(records: CompanionCardRecords): CompanionCardExport {
   const card = buildCompanionCard(records);
   const text = JSON.stringify(card);

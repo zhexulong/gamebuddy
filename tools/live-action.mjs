@@ -138,6 +138,7 @@ import {
 import { parseReceiptFields } from "./lib/stardew-receipt-evidence.mjs";
 import { killProcessTree, listStardewProcessIds } from "./lib/windows-process-tree.mjs";
 import { resolveStardewActionGateRunner } from "./resolve-stardew-action-gate-runner.mjs";
+import { pairedScenarioOf, runPairedLiveAction } from "./lib/stardew-live-action-paired.mjs";
 import { runEquipToolSmoke } from "./run-stardew-native-local-player-equip-tool-smoke.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
@@ -147,6 +148,9 @@ const DEFAULT_RELEASE_DIR = "integrations/stardew/bin/Release/net6.0";
 const SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 const FIXTURE_SAVE_HARNESS = "tools/prepare-stardew-action-fixture.ps1";
 const HELD_ACTION = "equip_tool";
+// The paired world's template is a SET (its inner save is renamed to the slot on restore), which is why the paired
+// topology names this directory rather than the slot.
+const PAIRED_TEMPLATE_SET = "GameBuddyFixtureNavigation_447088730";
 const TARGET_POLICIES = Object.freeze(["nearest", "first"]);
 const MAX_EVIDENCE_CHARS = 1_024;
 const MAX_TARGET_ROWS = 5;
@@ -171,7 +175,10 @@ export const USAGE = `usage: node tools/live-action.mjs --action <actionId> [opt
   --release-dir <dir>        staged Mod bundle (default: ${DEFAULT_RELEASE_DIR})
   --game-path <dir>          game install (default: GAMEBUDDY_STARDEW_GAME_DIR or ${DEFAULT_GAME_INSTALL})
   --save-name <slot>         observed save slot (default: the fixture root's single binding)
-  --window-mode <mode>       ${LIVE_RUN_WINDOW_MODES.join("|")} (default: background)
+  --fixture-topology <t>     native-local|paired (default: native-local) - the topology the action's gate needs;
+                           paired runs it on the two-player world through the shared-world driver
+--expected-farmhand-id <n> reuse an existing two-player Farmhand binding instead of minting one
+--window-mode <mode>       ${LIVE_RUN_WINDOW_MODES.join("|")} (default: background)
   --timeout-seconds <n>      bridge pipe budget, 30..300 (default: 180)
   --terminal-timeout-ms <n>  budget for the post-action re-read, 1000..600000 (default: 30000)
   --help                     print this text
@@ -206,6 +213,8 @@ const VALUE_FLAGS = Object.freeze([
   "--release-dir",
   "--game-path",
   "--save-name",
+  "--fixture-topology",
+  "--expected-farmhand-id",
   "--window-mode",
   "--timeout-seconds",
   "--terminal-timeout-ms",
@@ -228,6 +237,12 @@ export function parseLiveActionArguments(argv) {
     releaseDir: null,
     gamePath: null,
     saveName: null,
+    // Which topology this action's gate needs. `native-local` is the single-process fixture every runner started on;
+    // `paired` runs the same action against the two-player world through the shared-world driver
+    // (lib/stardew-live-action-paired.mjs), whose ACTION_SETUP row names the scenario.
+    fixtureTopology: "native-local",
+    expectedFarmhandId: undefined,
+    windowModeExplicit: false,
     windowMode: "background",
     timeoutSeconds: 180,
     terminalTimeoutMs: 30_000,
@@ -281,9 +296,18 @@ export function parseLiveActionArguments(argv) {
       case "--save-name":
         options.saveName = value;
         break;
+      case "--fixture-topology":
+        if (value !== "native-local" && value !== "paired") throw refusal(`invalid_fixture_topology:${value}`);
+        options.fixtureTopology = value;
+        break;
+      case "--expected-farmhand-id":
+        if (!/^-?[0-9]{6,20}$/u.test(value)) throw refusal(`invalid_expected_farmhand_id:${value}`);
+        options.expectedFarmhandId = value;
+        break;
       case "--window-mode":
         if (!LIVE_RUN_WINDOW_MODES.includes(value)) throw refusal(`invalid_window_mode:${value}`);
         options.windowMode = normalizeLiveRunWindowMode(value);
+        options.windowModeExplicit = true;
         break;
       case "--timeout-seconds":
         options.timeoutSeconds = boundedInteger(value, 30, 300, "invalid_timeout_seconds");
@@ -715,10 +739,16 @@ export async function planLiveAction(options, { env = process.env, roots = null,
       `live_action_transaction_live:${transaction.backupName ?? "unknown"}:${transaction.ownerId ?? "unknown"}`,
     );
 
+  // THE PAIRED TOPOLOGY HAS NO NATIVE-LOCAL BINDING TO RESOLVE. Its world is the fixture's own paired template and the
+  // Farmhand binding is minted (or named) by the driver's provisioning step, so `singleBinding` - which requires exactly
+  // one native-local binding file in the root - is the wrong question there: it refused
+  // `live_action_binding_ambiguous` on a root that legitimately holds two historical ones.
   let saveName = options.saveName;
-  let bindingPath;
-  let binding;
-  if (saveName === null) {
+  let bindingPath = null;
+  let binding = null;
+  if (options.fixtureTopology === "paired") {
+    saveName = saveName ?? "GameBuddyFixtureNavigation";
+  } else if (saveName === null) {
     ({ binding, bindingPath } = singleBinding(fixtureRoot));
     saveName = binding.observedSaveSlot;
   } else {
@@ -726,18 +756,23 @@ export async function planLiveAction(options, { env = process.env, roots = null,
     if (!existsSync(bindingPath)) throw refusal(`live_action_binding_missing:${bindingPath}`);
     binding = JSON.parse(readFileSync(bindingPath, "utf8"));
   }
-  if (!/^GameBuddyFixture[A-Za-z0-9]{0,64}_[0-9]{1,32}$/u.test(String(saveName)))
-    throw refusal(`invalid_fixture_observed_save_slot:${String(saveName)}`);
-
-  // The registry answers "is this an action at all" before anything asks what world it needs: an id no authority
-  // publishes is refused by that name, not as a missing fixture scenario.
-  const executor = await resolveActionExecutor(options.action);
-
-  let declared;
-  try {
-    declared = fixtureActionSet({ action: options.action });
-  } catch (error) {
-    throw refusal(`live_action_no_fixture_scenario:${options.action}`, error);
+  // TWO SAVE-SLOT VOCABULARIES, and the topology picks one: the single-player fixture slot carries its observed player id
+  // (`GameBuddyFixturePaired_453048112`), while the paired world is a template by name
+  // (`GameBuddyFixtureNavigation`) whose Farmhand id is minted later. One regex for both would refuse a legal slot.
+  const saveSlotPattern =
+    options.fixtureTopology === "paired" ? /^GameBuddyFixture[A-Za-z0-9_-]{1,96}$/u : /^GameBuddyFixture[A-Za-z0-9]{0,64}_[0-9]{1,32}$/u;
+  if (!saveSlotPattern.test(String(saveName))) throw refusal(`invalid_fixture_observed_save_slot:${String(saveName)}`);
+  // THE PAIRED TOPOLOGY NAMES ITS WORLD IN THE DRIVER'S OWN TABLE (`$ACTION_SETUP`), not in the single-player fixture's, and
+  // its template save is the paired one. Asking the single-player table here refused `accompany_player` with
+  // `live_action_no_fixture_scenario` - a true statement about the wrong table.
+  const paired = options.fixtureTopology === "paired";
+  let declared = [];
+  if (!paired) {
+    try {
+      declared = fixtureActionSet({ action: options.action });
+    } catch (error) {
+      throw refusal(`live_action_no_fixture_scenario:${options.action}`, error);
+    }
   }
 
   if (options.held !== null && !heldToolCategories({ surfacePath }).includes(options.held)) {
@@ -755,18 +790,28 @@ export async function planLiveAction(options, { env = process.env, roots = null,
   if (options.targetRequested && targetField === null)
     throw refusal(`target_policy_unavailable:${options.action}:no_declared_target_field`);
 
-  const templatePath = join(fixtureRoot, "templates", saveName);
+  // THE PAIRED WORLD'S TEMPLATE AND WORKING SAVE ARE THE DRIVER'S FACTS, not this plan's: the template lives in the repo
+  // (`fixtures/stardew/templates/<slot>`), the driver restores it, and a leftover working save is what the restore
+  // replaces. Both checks below are the single-player lane's, and running them here refused a legal paired run with
+  // `live_action_template_missing` for a path the paired flow never reads.
+  const templatePath = paired
+    ? join(REPO, "fixtures", "stardew", "templates", PAIRED_TEMPLATE_SET)
+    : join(fixtureRoot, "templates", saveName);
   if (!existsSync(templatePath)) throw refusal(`live_action_template_missing:${templatePath}`);
 
-  // A working save an earlier run left behind is not a fixture: the game would load a world that has already been
-  // played, and every later fact of the run would describe that world instead of the one this plan named. The plan
-  // mutates nothing, so the refusal is free — and it is what stops a launch from measuring a dirty save.
   const stardewSaveRoot = gameStardewSaveRoot({ appData: env.APPDATA });
-  const workingSave = describeSaveAt({ directory: join(stardewSaveRoot, saveName), saveName });
-  if (workingSave.present)
+  const workingSave = paired
+    ? { present: false, path: join(stardewSaveRoot, saveName), saveName }
+    : describeSaveAt({ directory: join(stardewSaveRoot, saveName), saveName });
+  if (!paired && workingSave.present)
     throw refusal(`live_action_working_save_present:${workingSave.path}`, undefined, workingSave);
+  // THE PAIRED RUN'S ACTION SET IS THE DRIVER'S OWN `$ACTION_SETUP` ROW, not the single-player fixture's world: asking
+  // that table for `accompany_player` refused it with `invalid_native_local_fixture_action`.
+  const actions = paired ? [options.action] : fixtureActionSet({ action: options.action, extraActions: heldExtra });
 
-  const actions = fixtureActionSet({ action: options.action, extraActions: heldExtra });
+  // THE EXECUTOR IS RESOLVED FOR BOTH TOPOLOGIES, and before either path runs: it is what refuses an action id no
+  // authority publishes, which is a fact about the action rather than about the world it needs.
+  const executor = await resolveActionExecutor(options.action);
   return Object.freeze({
     fixtureRoot,
     modsPath,
@@ -782,7 +827,10 @@ export async function planLiveAction(options, { env = process.env, roots = null,
     clientConfigPath: join(modsPath, STARDEW_MOD_FOLDER, "config.json"),
     backupName: `native-local-${options.action.replaceAll("_", "-")}-fixture-backup`,
     action: options.action,
-    scenario: fixtureScenario(actions, options.action),
+    fixtureTopology: options.fixtureTopology,
+    windowModeExplicit: options.windowModeExplicit,
+    expectedFarmhandId: options.expectedFarmhandId,
+    scenario: paired ? pairedScenarioOf(options.action) : fixtureScenario(actions, options.action),
     actions,
     heldExtra,
     held: options.held,
@@ -1425,6 +1473,20 @@ export async function runLiveAction(plan) {
   };
   const runningPids = listStardewProcessIds();
   if (runningPids.length > 0) throw refusal(`live_action_game_already_running:${runningPids.join(",")}`);
+
+  // THE TOPOLOGY IS A PROPERTY OF THE ACTION. An action whose gate lives in a two-player world cannot be measured here at
+  // all (in a one-player world the only honest answer is its named refusal), so the paired branch runs BEFORE this
+  // function's single-player fixture gate and hands the topology to the driver that already owns it.
+  if (plan.fixtureTopology === "paired") {
+    // THE PAIRED PATH ANSWERS IN THE SAME SHAPE AS THE SINGLE-PLAYER ONE: `{ block, failure }`, which is what `main`
+    // destructures. Returning the block itself printed `undefined` and reported `refused: undefined` - a wrapper bug that
+    // made a finished run look like a refusal.
+    const pairedBlock = await runPairedLiveAction({
+      ...plan,
+      runnerFile: resolveStardewActionGateRunner(plan.action),
+    });
+    return { block: pairedBlock, failure: pairedBlock.state === "passed" ? null : new Error(pairedBlock.reasonCode), executorResult: null };
+  }
 
   let receipts = [];
   let snapshotBefore = null;

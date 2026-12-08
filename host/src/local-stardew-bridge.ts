@@ -33,6 +33,7 @@ import {
   type ExecutionRequest,
   type FactKind,
   type FarmhandActionPolicyRequest,
+  type FarmhandBehaviourHooksRequest,
   type FarmhandPolicyIdentity,
   type NavigationReadRequest,
   type NavigationReadResult,
@@ -818,6 +819,23 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    * rather than a failure: the durable record was already committed and the next world load reads it from
    * `config.json`, which is the half of this payload that a pipe cannot deliver.
    */
+  /**
+   * Push the card's behaviour hooks to a RUNNING Mod.
+   *
+   * One-way, exactly like `pushActionPolicy`: the Mod applies the table and the scan it feeds publishes its own
+   * candidates as world facts, so awaiting a receipt here would be a second spelling of an answer the fact channel
+   * already carries. Returns false when no world is attached - a state rather than a failure, because a table is only
+   * meaningful to a world that is running.
+   */
+  public pushBehaviourHooks(hooks: FarmhandBehaviourHooksRequest): boolean {
+    if (!(this.transport.connected && this.#authenticated)) return false;
+    try {
+      this.transport.send(newEnvelope("farmhand_behaviour_hooks_request", this.scope, hooks, randomUUID()));
+      return true;
+    } catch {
+      return false;
+    }
+  }
   public pushActionPolicy(policy: FarmhandActionPolicyRequest): boolean {
     if (!(this.transport.connected && this.#authenticated)) return false;
     try {

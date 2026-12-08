@@ -20,6 +20,10 @@ internal sealed class ExpressionActionHandler : IFarmhandActionHandler
         return request.Action switch
         {
             "express_emote" => this.executions.RequestLocalExpressEmote(request, ledger),
+            "sit_seat" => this.executions.RequestLocalSitSeat(request, ledger),
+            "stand_up" => this.executions.RequestLocalStandUp(request, ledger),
+            "hold_up_item" => this.executions.RequestLocalHoldUpItem(request, ledger),
+            "accompany_player" => this.executions.RequestLocalAccompanyPlayer(request, ledger),
             "send_multiplayer_chat" => this.executions.RequestLocalSendMultiplayerChat(
                 request.RequestId,
                 request.Args.Text ?? string.Empty,

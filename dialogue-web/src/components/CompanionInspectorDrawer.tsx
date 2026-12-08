@@ -6,6 +6,7 @@ import type { CompanionProfileV1, ManagementPipelineApi } from "../management-pi
 import { MAX_AVATAR_FILE_BYTES, TavernProblemError } from "../management-pipeline-api";
 import { useArmedConfirmation } from "./armed-confirmation";
 import { CompanionAvatar } from "./CompanionAvatar";
+import { CompanionHabitsSection } from "./CompanionHabitsSection";
 import { ContextDrawer } from "./ContextDrawer";
 import { characterLabels, type CharacterLabels } from "./character-domain-labels";
 import { canonicalBase64Of, pngBytesOfPickedPicture } from "./png-character-card";
@@ -162,7 +163,14 @@ export function CompanionInspectorDrawer({
       ) : view.kind === "unavailable" ? (
         <p data-companion-inspector-unavailable>{labels.companionInspectorUnavailable}</p>
       ) : (
-        <CompanionProfileBody profile={view.profile} labels={labels} />
+        <CompanionProfileBody
+                  profile={view.profile}
+                  labels={labels}
+                  handle={companion.handle}
+                  api={api}
+                  csrfToken={csrfToken}
+                  locale={locale}
+                />
       )}
     </ContextDrawer>
   );
@@ -485,9 +493,17 @@ function companionRemovalRefusal(labels: CharacterLabels, error: unknown, proble
 function CompanionProfileBody({
   profile,
   labels,
+  handle,
+  api,
+  csrfToken,
+  locale,
 }: {
   profile: CompanionProfileV1;
   labels: CharacterLabels;
+  handle: string;
+  api: ManagementPipelineApi;
+  csrfToken: string;
+  locale: Locale;
 }): ReactElement {
   return (
     <>
@@ -617,6 +633,15 @@ function CompanionProfileBody({
           <p data-companion-inspector-absent>{labels.companionInspectorWorldBookAbsent}</p>
         )}
       </section>
+      <CompanionHabitsSection
+        habits={profile.habits}
+        profileRevision={profile.revision}
+        handle={handle}
+        api={api}
+        csrfToken={csrfToken}
+        labels={labels}
+        locale={locale}
+      />
     </>
   );
 }
