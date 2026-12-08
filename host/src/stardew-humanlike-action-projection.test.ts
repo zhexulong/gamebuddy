@@ -569,7 +569,7 @@ test("candidate actions marked 'published' but lacking complete descriptor are e
 
   const catalog = [noDescriptor, missingEnum, emptyEnum, missingNative];
   const visible = visibleActionsFromModCatalog(catalog, ["express_emote"], DEFAULT_ACTION_POLICY);
-  assert.equal(visible.length, 0, "Incomplete candidate descriptors must be excluded from visible actions");
+  assert.deepEqual(visible, [], "Incomplete candidate descriptors must be excluded from visible actions");
 
   assert.equal(isModDescriptorComplete("express_emote", undefined), false);
   assert.equal(isModDescriptorComplete("express_emote", missingEnum.descriptor), false);

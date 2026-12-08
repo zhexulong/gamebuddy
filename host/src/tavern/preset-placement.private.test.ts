@@ -117,7 +117,7 @@ test("the placement reading and the assembler agree on every entry's segment", (
     );
   assert.deepEqual(identifiers(placements, "disabled"), [...assembly.disabled]);
   assert.deepEqual(identifiers(placements, "cut"), ["chatHistory"]);
-  assert.equal(identifiers(placements, "unplaced").length, 0);
+  assert.deepEqual(identifiers(placements, "unplaced"), []);
 
   // The four facts a document cannot restate: one entry per row, and the cut reaches neither side.
   assert.equal(placements.length, FULL_ORDER.length);
@@ -278,6 +278,6 @@ test("a document with no readable order is refused by name, never read as everyt
 
 test("every marker in the table is either the one cut or a slot, and exactly one says cut", () => {
   const kinds = Object.values(PRESET_MARKERS);
-  assert.equal(kinds.filter((kind) => kind === "cut").length, 1);
+  assert.deepEqual(kinds.filter((kind) => kind === "cut"), ["cut"]);
   assert.ok(kinds.filter((kind) => kind === "slot").length > 0);
 });
