@@ -793,9 +793,9 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
     /// from the world as it is now, which is the whole reason a loop can address a patch no observation ever carried.
     /// </para>
     /// <para>
-    /// THE IDENTITY IS RESOLVED AFTER THE ROW'S OWN SCALARS. A `do` that omits `slot` is told that, not told that the world
-    /// cannot name the tile - so the caller's arguments are lifted first and the identity is minted last, and a refusal
-    /// always names the thing the caller can fix.
+    /// THE IDENTITY IS RESOLVED AFTER THE ROW'S OWN NAMES. A `do` that omits `slot` or carries `buildingType` is told that,
+    /// not told that the world cannot name the tile - so the caller's arguments are lifted and checked against the
+    /// descriptor first and the identity is minted last, and a refusal always names the thing the caller can fix.
     /// </para>
     /// <para>
     /// A ROW WHOSE IDENTITY CANNOT BE MINTED IS REFUSED HERE, NOT DISPATCHED, and the two ways that happens are TWO
@@ -860,6 +860,16 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
             reasonCode = $"row_argument_missing:{argument.Name}";
             return false;
         }
+        // THE CALLER'S OWN NAMES ARE ANSWERED BEFORE THE WORLD IS ASKED ANYTHING. `row_argument_unknown` reads only the
+        // descriptor, so it holds on every tile; asked after identity, an action declaring `expectedTargetId` with no target
+        // family answered `row_target_identity_unavailable:<actionId>:none` - blaming the world for an invented name.
+        if (target.Arguments is not null)
+            foreach (string name in target.Arguments.Keys)
+                if (descriptor.Arguments.All(argument => !string.Equals(argument.Name, name, StringComparison.Ordinal)))
+                {
+                    reasonCode = $"row_argument_unknown:{name}";
+                    return false;
+                }
         if (descriptor.Arguments.Any(argument => string.Equals(argument.Name, ExpectedTargetIdArgument, StringComparison.Ordinal)))
         {
             string? family = descriptor.TargetFamily;
@@ -882,13 +892,6 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
             }
             values[ExpectedTargetIdArgument] = new BodyProgramCanonicalValue(BodyProgramArgumentKind.String, targetId);
         }
-        if (target.Arguments is not null)
-            foreach (string name in target.Arguments.Keys)
-                if (descriptor.Arguments.All(argument => !string.Equals(argument.Name, name, StringComparison.Ordinal)))
-                {
-                    reasonCode = $"row_argument_unknown:{name}";
-                    return false;
-                }
         canonical = values;
         reasonCode = "accepted";
         return true;
