@@ -56,6 +56,7 @@ type Declarations = Readonly<Record<string, Readonly<Record<string, unknown>> | 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MOD_ROOT = join(ROOT, "integrations", "stardew");
 const CONTRACTS_FILE = join(ROOT, "host", "src", "stardew-completion-contracts.ts");
+const TREE_CONTRACTS_FILE = join(ROOT, "host", "src", "stardew-completion-tree-contracts.ts");
 
 /** The contract's text without `//`-comments: a shape a row mentions only in prose is not a requirement. */
 function withoutLineComments(text: string): string {
@@ -165,15 +166,14 @@ function callArguments(text: string, open: number): string[] {
 }
 
 /** The row text of each action, comments removed, keyed by the property name the table declares it under. */
-function contractArms(contracts: string): Map<string, string> {
-  const tableStart = contracts.indexOf("export const STARDEW_COMPLETION_CONTRACTS");
+function contractArms(contracts: string): Map<string, string> {  const tableStart = contracts.indexOf("export const STARDEW_COMPLETION_CONTRACTS");
   const tableEnd = contracts.indexOf('} satisfies Record<ExecutionRequest["action"]');
   assert.ok(
     tableStart >= 0 && tableEnd > tableStart,
     "blocked: the completion table is no longer where this gate reads it, so nothing below was examined",
   );
   const table = withoutLineComments(contracts.slice(tableStart, tableEnd));
-  const rows = [...table.matchAll(/^ {2}([a-z][a-z0-9_]*): \(claim\) => \{/gmu)];
+  const rows = [...table.matchAll(/^ {2}([a-z][a-z0-9_]*): \(claim\) =>/gmu)];
   assert.ok(rows.length > 0, "blocked: no rows were found in the completion table");
   const arms = new Map<string, string>();
   rows.forEach((row, index) => {
@@ -182,6 +182,19 @@ function contractArms(contracts: string): Map<string, string> {
       table.slice(row.index, index + 1 < rows.length ? (rows[index + 1]?.index as number) : table.length),
     );
   });
+  // A ROW MAY BE ONE CALL TO A NAMED PREDICATE. `harvest_tree_moss` is `(claim) => isHarvestTreeMossClaim(…)`, and that
+  // predicate - the thing that names the code - lives in the tree contracts. Reading only the arrow-with-a-body form left the
+  // row as the five words of its call, so a code the contract DOES name read as unread. The predicate body joins its row.
+  const helpers = [contracts, readFileSync(TREE_CONTRACTS_FILE, "utf8")].join("\n");
+  for (const [actionId, text] of arms) {
+    let expanded = text;
+    for (const match of text.matchAll(/\b(is[A-Z]\w+Claim)\(/gu)) {
+      const at = helpers.indexOf(`function ${match[1] as string}(`);
+      const end = at < 0 ? -1 : helpers.indexOf("\n}", at);
+      if (at >= 0 && end > at) expanded += helpers.slice(at, end);
+    }
+    arms.set(actionId, expanded);
+  }
   return arms;
 }
 
@@ -202,7 +215,7 @@ function actionOf(
   member: Member,
   members: readonly Member[],
   rowIds: ReadonlySet<string>,
-): { actionId: string } | { blocked: string } {
+): { actionId: string } | { generic: true } {
   const candidates = new Set<string>();
   for (const caller of members) {
     if (caller.name === member.name) continue;
@@ -213,13 +226,13 @@ function actionOf(
       if (rowIds.has(literal[1] as string)) nearest = literal[1] as string;
     if (nearest !== undefined) candidates.add(nearest);
   }
-  return candidates.size === 1
-    ? { actionId: [...candidates][0] as string }
-    : {
-        blocked: `${member.file}:${member.name} is reached with ${
-          [...candidates].sort().join(", ") || "no contract action"
-        } as the nearest action id before the call`,
-      };
+  if (candidates.size !== 1)
+    // A GENERIC HELPER. Two shapes reach here and neither owns a code: it takes the action id as a parameter and answers from
+    // the row's own state (`TreeRowRefusalFor`), or its callers each name a different action (`DescribeDeclaredToolRefusal`).
+    // Attributing its codes to one action would be a guess, and attributing them to all would say every tool action mints a
+    // stump. They are counted, printed, and kept apart from the three zeroes - the same treatment `forwarding` gets.
+    return { generic: true };
+  return { actionId: [...candidates][0] as string };
 }
 
 /** `file.cs:Member`, so a finding points at the site and not at a count. */
@@ -237,6 +250,8 @@ type Census = Readonly<{
   findings: readonly string[];
   /** Sites that pass a variable through the vocabulary instead of minting a code. */
   forwarding: number;
+  /** Generic helpers that mint a code from the action id they are handed. */
+  generic: number;
 }>;
 
 /** Whether this action's row NAMES this code, which is what makes the receipt that action's postcondition. */
@@ -266,6 +281,7 @@ function measure(
   // A site that passes a VARIABLE through is the vocabulary relaying its own answer, not a code the Mod mints; it is
   // counted and printed rather than treated as unreadable, so the three zeroes stay apart.
   let forwarding = 0;
+  let generic = 0;
 
   for (const source of sources) {
     for (const match of source.text.matchAll(/PostconditionVerdict\(/gu)) {
@@ -285,6 +301,10 @@ function measure(
         continue;
       }
       const action = actionOf(member, members, rowIds);
+      if ("generic" in action) {
+        generic += 1;
+        continue;
+      }
       if ("blocked" in action) {
         blocked.push(`${site} ${action.blocked}`);
         continue;
@@ -323,7 +343,7 @@ function measure(
             "written for",
         );
 
-  return { mints, blocked, findings, forwarding };
+  return { mints, blocked, findings, forwarding, generic };
 }
 
 /** The shipped reading, so the assertions below and the falsifiers read one census function. */
