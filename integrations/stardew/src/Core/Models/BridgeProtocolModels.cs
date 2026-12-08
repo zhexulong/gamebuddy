@@ -471,7 +471,13 @@ public sealed record BridgeToolSlot(
     // one charge above its upgrade level. Published because the Host's map from a charge to the tiles it touches is static and
     // the ceiling is not - without it the model is told a tool's ceiling is its upgrade level, which is false for an enchanted
     // tool.
-    int ChargeCeiling,
+    //
+    // ABSENT WHEN THE TOOL HAS NO LADDER, for the reason `upgradeLevel` is: `Tool.UpgradeLevel` is -1 on a tool the engine
+    // never lets charge (a milk pail answers `-1 + 0`), and -1 is not a ceiling - it is the engine's sentinel for "this tool
+    // has none". The Host's bound is `0..4` and refuses anything else by name (`isToolSlotFact`), so publishing the sentinel
+    // would disconnect the bridge on the first farmhand holding a pail. MEASURED 2026-12-08: the merged artifact published
+    // `chargeCeiling: -1` for "(T)MilkPail" and the Host refused the row.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ChargeCeiling,
     bool Reaching);
 
 public sealed record BridgeWateringCanFact(int Slot, string QualifiedItemId, string Label, int Water, int Max);

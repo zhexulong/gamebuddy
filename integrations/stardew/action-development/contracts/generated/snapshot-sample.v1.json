@@ -399,7 +399,6 @@
       },
       {
         "category": "milk_pail",
-        "chargeCeiling": -1,
         "label": "(T)MilkPail",
         "reaching": false,
         "slot": 1

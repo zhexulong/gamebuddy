@@ -2147,12 +2147,14 @@ internal sealed partial class FarmhandTargetDiscovery
         for (int slot = 0; slot < items.Count; slot++)
         {
             if (items[slot] is not Tool tool) continue;
+            int ceiling = ExecutionManager.ToolChargeCeiling(tool);
             slots.Add(new BridgeToolSlot(
                 slot,
                 ExecutionManager.DescribeTool(tool) ?? "tool",
                 tool.UpgradeLevel >= 0 ? tool.UpgradeLevel : null,
                 ExecutionManager.ToolCategory(tool) ?? "unknown",
-                ExecutionManager.ToolChargeCeiling(tool),
+                // The engine's `-1` is "this tool never charges", not a ceiling, and the Host refuses it by name.
+                ceiling >= 0 ? ceiling : null,
                 ExecutionManager.ToolReachesFurther(tool)));
         }
 
