@@ -1639,9 +1639,9 @@ internal sealed partial class ExecutionManager
                 ResolveDeclaredTool(Game1.player.Items, "sweep_scythe").RefusalCode is { } toolRefusal
                     ? new TileTargetRefusal(toolRefusal, DescribeDeclaredToolRefusal(Game1.player.Items, "sweep_scythe", toolRefusal))
                     : null,
-            execute: (executionId, admittedRequestId) => this.ExecuteSweepScythe(executionId, admittedRequestId, targetX, targetY));
+            execute: (executionId, admittedRequestId) => this.ExecuteSweepScythe(executionId, admittedRequestId, targetX, targetY, requestedDeadlineMs));
 
-    private LocalExecutionReceipt ExecuteSweepScythe(string executionId, string requestId, int targetX, int targetY)
+    private LocalExecutionReceipt ExecuteSweepScythe(string executionId, string requestId, int targetX, int targetY, long requestedDeadlineMs)
     {
         if (!TrySelectDeclaredTool(Game1.player, "sweep_scythe", out DeclaredToolSelection selection, out string toolRefusalCode))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "sweep_scythe", toolRefusalCode));
@@ -1720,49 +1720,53 @@ internal sealed partial class ExecutionManager
             int sweepable = arc.Count(tile => MeleeSweepOccupancy.Sweepable.Contains(before[tile].Occupant));
 
             float staminaBefore = Game1.player.Stamina;
-            UseNativeMeleeSweep(weapon, location, targetX, targetY, Game1.player, staminaBefore, facing);
-            float staminaAfter = Game1.player.Stamina;
-            float staminaDelta = staminaAfter - staminaBefore;
+            // `MeleeWeapon` writes no stamina on its swing path, so the use is priced at zero and the settle confirms it.
             float expectedStaminaCost = 0f;
-            Dictionary<Vector2, MeleeSweepTile> after = new();
-            foreach (Vector2 tile in arc)
-                after[tile] = MeleeSweepOccupancy.Read(location, world, tile);
-            List<(Vector2 Tile, string Kind)> changed = MeleeSweepOccupancy.Changes(arc, before, after);
-            bool namedMoved = MeleeSweepOccupancy.Changed(before[named], after[named]);
-            bool everySweepableMoved = arc
-                .Where(tile => MeleeSweepOccupancy.Sweepable.Contains(before[tile].Occupant))
-                .All(tile => MeleeSweepOccupancy.Changed(before[tile], after[tile]));            evidence["location"] = location.NameOrUniqueName;
+            LocalManagedSwingSpec swing = new(
+                executionId,
+                requestId,
+                location.NameOrUniqueName,
+                targetX,
+                targetY,
+                $"{targetX},{targetY}",
+                this.revision,
+                requestedDeadlineMs,
+                "sweep_scythe",
+                selection.Slot,
+                0,
+                staminaBefore,
+                expectedStaminaCost,
+                before[named].Occupant,
+                string.Empty,
+                new HashSet<Vector2>(),
+                selection.PreviousSlot,
+                new ScytheSweepPayload(arc, before, named),
+                (manager, spec) => this.SettleScytheSweep(spec));
+            // THE ENGINE RUNS THE ARC ITSELF (`MeleeWeapon.DoDamage` seven times per swing), so the handler only aims it and the settle
+            // reads what the arc did. Nothing destructive has happened yet: the refusals above already named what this arc would destroy.
+            if (!StartManagedToolSwing(targetX, targetY, 0))
+            {
+                evidence["location"] = location.NameOrUniqueName;
+                evidence["target"] = $"{targetX},{targetY}";
+                evidence["arc_tiles"] = arc.Count.ToString(CultureInfo.InvariantCulture);
+                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "tool_swing_did_not_start",
+                    ToolActionEvidence.Compose(ToolActionEvidence.SweepScythe, evidence));
+            }
+
+            worked = true;
+            this.slots.ToolSwing.Assign(swing);
+            evidence["location"] = location.NameOrUniqueName;
             evidence["target"] = $"{targetX},{targetY}";
             evidence["before_occupant"] = before[named].Occupant;
-            evidence["after_occupant"] = after[named].Occupant;
-            evidence["named_moved"] = namedMoved.ToString().ToLowerInvariant();
             evidence["arc_tiles"] = arc.Count.ToString(CultureInfo.InvariantCulture);
             evidence["arc_sweepable"] = sweepable.ToString(CultureInfo.InvariantCulture);
             evidence["arc_clear"] = arc
                 .Count(tile => string.Equals(before[tile].Occupant, FarmhandForEachHealing.NoOccupant, StringComparison.Ordinal))
                 .ToString(CultureInfo.InvariantCulture);
-            evidence["changed"] = MeleeSweepOccupancy.Describe(changed);
-            evidence["tiles_changed"] = changed.Count.ToString(CultureInfo.InvariantCulture);
             evidence["stamina_before"] = staminaBefore.ToString("0.####", CultureInfo.InvariantCulture);
-            evidence["stamina_after"] = staminaAfter.ToString("0.####", CultureInfo.InvariantCulture);
-            evidence["stamina_delta"] = staminaDelta.ToString("0.####", CultureInfo.InvariantCulture);
             evidence["expected_stamina_cost"] = expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture);
-            if (changed.Count == 0)
-            {
-                state = ExecutionState.Uncertain;
-                reasonCode = "sweep_postcondition_unavailable";
-            }
-            else if (namedMoved && everySweepableMoved)
-            {
-                state = ExecutionState.Succeeded;
-                worked = true;
-                reasonCode = "scythe_sweep_cut";
-            }
-            else
-            {
-                state = ExecutionState.PartiallySucceeded;
-                reasonCode = "scythe_sweep_partial";
-            }
+            state = ExecutionState.Accepted;
+            reasonCode = "tool_swing_started";
         }
         finally
         {
@@ -1771,6 +1775,59 @@ internal sealed partial class ExecutionManager
             if (RestoreRefusedTool(worked, selection) is { } handAfterRefusal) evidence["tool_restored"] = handAfterRefusal;
         }
         return this.RememberTerminal(requestId, executionId, state, reasonCode, ToolActionEvidence.Compose(ToolActionEvidence.SweepScythe, evidence));
+    }
+
+    /// <summary>
+    /// What the engine's own arc did: every tile of the payload's arc is read again and compared with what stood there when the swing was
+    /// lit. A scythe is the one tool whose whole effect the engine runs itself, so this is a reading rather than a dispatch.
+    /// </summary>
+    private ManagedSwingSettlement SettleScytheSweep(LocalManagedSwingSpec swing)
+    {
+        ScytheSweepPayload payload = (ScytheSweepPayload)swing.Payload!;
+        GameLocation? location = Game1.getLocationFromName(swing.Location);
+        FarmhandForEachFarmWorld world = new(location!, MeleeSweepOccupancy.NoActionsEnabled, () => false);
+        Dictionary<Vector2, MeleeSweepTile> after = new();
+        foreach (Vector2 tile in payload.Arc)
+            after[tile] = MeleeSweepOccupancy.Read(location!, world, tile);
+        List<(Vector2 Tile, string Kind)> changed = MeleeSweepOccupancy.Changes(payload.Arc, payload.Before, after);
+        bool namedMoved = MeleeSweepOccupancy.Changed(payload.Before[payload.Named], after[payload.Named]);
+        bool everySweepableMoved = payload.Arc
+            .Where(tile => MeleeSweepOccupancy.Sweepable.Contains(payload.Before[tile].Occupant))
+            .All(tile => MeleeSweepOccupancy.Changed(payload.Before[tile], after[tile]));
+        (ExecutionState state, string reason) = ScytheSweepSettlement.Verdict(changed.Count, namedMoved, everySweepableMoved);
+
+        // THE SELECTION FACTS ARE REBUILT FROM THE SPEC, because the frame loop has already put the hand back on `RestoreSlot`:
+        // `tool_before`/`tool_restored` name what the hand came back to, `tool_selected`/`slot` name what swung.
+        Item? swung = swing.PreviousSlot >= 0 && swing.PreviousSlot < Game1.player.Items.Count
+            ? Game1.player.Items[swing.PreviousSlot]
+            : null;
+        Dictionary<string, string> evidence = new()
+        {
+            ["tool_selected"] = DescribeToolCategory(swung as Tool),
+            ["slot"] = swing.PreviousSlot.ToString(CultureInfo.InvariantCulture),
+            ["tool_before"] = DescribeToolCategory(Game1.player.CurrentTool),
+            ["slot_before"] = swing.RestoreSlot.ToString(CultureInfo.InvariantCulture),
+            ["tool_restored"] = DescribeToolCategory(Game1.player.CurrentTool),
+            ["location"] = swing.Location,
+            ["target"] = swing.Target,
+            ["before_occupant"] = payload.Before[payload.Named].Occupant,
+            ["after_occupant"] = after[payload.Named].Occupant,
+            ["named_moved"] = namedMoved.ToString().ToLowerInvariant(),
+            ["arc_tiles"] = payload.Arc.Count.ToString(CultureInfo.InvariantCulture),
+            ["arc_sweepable"] = payload.Arc
+                .Count(tile => MeleeSweepOccupancy.Sweepable.Contains(payload.Before[tile].Occupant))
+                .ToString(CultureInfo.InvariantCulture),
+            ["arc_clear"] = payload.Arc
+                .Count(tile => string.Equals(payload.Before[tile].Occupant, FarmhandForEachHealing.NoOccupant, StringComparison.Ordinal))
+                .ToString(CultureInfo.InvariantCulture),
+            ["changed"] = MeleeSweepOccupancy.Describe(changed),
+            ["tiles_changed"] = changed.Count.ToString(CultureInfo.InvariantCulture),
+            ["stamina_before"] = swing.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture),
+            ["stamina_after"] = Game1.player.Stamina.ToString("0.####", CultureInfo.InvariantCulture),
+            ["stamina_delta"] = (Game1.player.Stamina - swing.StaminaBefore).ToString("0.####", CultureInfo.InvariantCulture),
+            ["expected_stamina_cost"] = swing.ExpectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture),
+        };
+        return new ManagedSwingSettlement(state, reason, ToolActionEvidence.Compose(ToolActionEvidence.SweepScythe, evidence), changed.Select(entry => entry.Tile).ToList());
     }
 
     private LocalExecutionReceipt ExecuteCutWeeds(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId)

@@ -729,6 +729,10 @@ namespace GameBuddy.Stardew.Integration.Tests;
 
             var actor = (Farmer)FormatterServices.GetUninitializedObject(typeof(Farmer));
             SeedMissingNetFields(actor);
+            // `Farmer.temporaryPassableTiles` is `new BoundingBoxGroup()` in the field initializer (`Farmer.cs:743`), so an
+            // uninitialized farmer has null there and `MeleeWeapon.doSwipe` dereferences it on the local-player branch
+            // (`MeleeWeapon.cs:1132-1135`) - measured while migrating `sweep_scythe`, where the swing died inside doSwipe.
+            SetInstanceField(actor, "temporaryPassableTiles", new StardewValley.Util.BoundingBoxGroup());
             SetInstanceField(actor, "position", new NetPosition());
             SetInstanceField(actor, "currentLocationRef", new NetLocationRef());
             SetInstanceField(actor, "netMount", new NetRef<StardewValley.Characters.Horse>());

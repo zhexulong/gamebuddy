@@ -208,25 +208,33 @@ public sealed class ScytheSweepTests
     public void TheArcIsReadBeforeTheSwingAndTheHandlerSwingsNothingItself()
     {
         // ONE SET OF FACTS. The arc the swing will use is asked of the engine BEFORE anything is written, so the
-        // destructive pre-check and the `sweep_arc_misses_target` refusal are about the same rectangles the swing will
-        // drive. The handler itself calls no native method: `UseNativeMeleeSweep` is the only one, which is what makes
-        // the actor-state invariant above cover every path.
-        string handler = MethodBody(Read(ResourceToolActionsSource), "private LocalExecutionReceipt ExecuteSweepScythe(");
+        // destructive pre-check and the `sweep_arc_misses_target` refusal are about the same rectangles the swing will drive.
+        // The handler itself calls no native method: `StartManagedToolSwing` only lights the one managed swing, which is what makes
+        // the actor-state invariant above cover every path. THE AFTER-READ MOVED WITH THE TERMINAL: the engine runs seven
+        // `DoDamage` passes on later frames, so `changed` is measured in `SettleScytheSweep`, never predicted in the handler.
+        string source = Read(ResourceToolActionsSource);
+        string handler = MethodBody(source, "private LocalExecutionReceipt ExecuteSweepScythe(");
 
         int arc = handler.IndexOf("MeleeSweepArc.Sampled(", StringComparison.Ordinal);
         int misses = handler.IndexOf("sweep_arc_misses_target", StringComparison.Ordinal);
         int destroy = handler.IndexOf("MeleeSweepOccupancy.Undeclared(", StringComparison.Ordinal);
-        int swing = handler.IndexOf("UseNativeMeleeSweep(", StringComparison.Ordinal);
-        int after = handler.IndexOf("MeleeSweepOccupancy.Changed(", StringComparison.Ordinal);
+        int swing = handler.IndexOf("StartManagedToolSwing(", StringComparison.Ordinal);
 
         arc.Should().BeGreaterThanOrEqualTo(0, "the handler asks the engine for the arc");
         misses.Should().BeGreaterThan(arc, "the arc is read first, then the named tile is proved to be inside it");
         destroy.Should().BeGreaterThan(misses, "the destruction rule is answered against that same arc");
         swing.Should().BeGreaterThan(destroy, "nothing is swung before the destructive tiles are refused by name");
-        after.Should().BeGreaterThan(swing, "`changed` is measured after the swing, never predicted before it");
 
         handler.Should().NotContain("performToolAction(", "the handler must drive no per-tile native call of its own");
         handler.Should().NotContain(".DoDamage(", "the one DoDamage call site is the seam, so one gate covers every path");
+        handler.Should().NotContain("MeleeSweepOccupancy.Changed(",
+            "the after-read belongs to the settle: the engine sweeps on later frames, so the handler cannot measure what it cut");
+
+        string settle = MethodBody(source, "private ManagedSwingSettlement SettleScytheSweep(");
+        settle.Should().Contain("MeleeSweepOccupancy.Changed(",
+            "the terminal is measured in the settle, against the before-reading the handler carried in the payload");
+        settle.Should().Contain("ScytheSweepSettlement.Verdict(",
+            "the settle grades the arc through the one rule, so a second spelling cannot disagree with it");
     }
 
     // ---- helpers -------------------------------------------------------------
