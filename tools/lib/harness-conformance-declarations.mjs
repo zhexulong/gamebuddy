@@ -549,7 +549,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       " `new Vector2(47, 12)` is `test_hand_built_standing_coordinate` while the same file calling" +
       " `TileStopWindow.Centre(...)` is clean and a coordinate computed from a fixture value is not a hand-picked tile; a" +
       " case constructing `new BridgeExecutionRequest(…)` is `test_hand_built_wire_value`; a Host case calling" +
-      " `mock.module(\"./composition.js\", …)` is `test_stubbed_internal_collaborator` while `mock.module(\"node:fs/promises\", …)`" +
+      ' `mock.module("./composition.js", …)` is `test_stubbed_internal_collaborator` while `mock.module("node:fs/promises", …)`' +
       " is clean; a comment naming the constructor is not a fixture; an unparsable file is named" +
       " `test_fixture_file_unreadable`; the ledger holds a recorded row and reports a gone one stale; and an empty tree" +
       " exits 2",
@@ -707,7 +707,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "ABOUT the refusal is not the refusal - the shape `multiplayer-loop-cf5a22e4` printed: 210 refusals of " +
       "`stardew_yield_turn` that no world-reading gate could see",
   },
-    {
+  {
     gate: "check-live-run-stalled-execution.mjs",
     reason:
       "reads a FINISHED run's own trace/timeline.jsonl - a directory the default conformance run does not have - and " +
@@ -717,7 +717,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "names a move with no receipt after it is red, a hold longer than the ceiling is red with its duration, a later " +
       "receipt clears it, and a run with no snapshot is not_measured - the shape multiplayer-loop-2c047365 printed",
   },
-{
+  {
     gate: "check-live-run-tool-loop.mjs",
     reason:
       "prints its reading as lines (`streaks examined 2 · loop 5 · few 4`) for `--self-check` and a `{gate," +
@@ -1503,4 +1503,40 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "prints one summary line (`stardew_action_minimality: actions examined N · inspect handlers M · clearing rows K · violations V`) and `✖` violation lines rather than a `{gate, checks[]}` report, so a zero-violation run does not prove it can fail. Its falsifiers are `gates/stardew/check-stardew-action-minimality.test.mjs` plus `--revision c8345c615` and `--revision 139f8006e` real-history replays asserting `duplicate_action_contract`, `duplicate_clearing_contract`, and `read_inspection_declared_as_write`",
   },
   ...AUDIT_WITHOUT_SELF_REPORT.map((gate) => ({ gate, reason: AUDIT_WITHOUT_SELF_REPORT_REASON })),
+  {
+    gate: "check-player-state-scope-policy.mjs",
+    reason:
+      "prints `player state scope: wire fields examined N · policy members M · restricted names R · passive renderers P ·" +
+      " vocabularies V · status S` beside one record rather than a `checks[]` report. Its falsifier is" +
+      " gates/product/check-player-state-scope-policy.test.mjs, whose fixtures are copies of the real tree: a" +
+      " \`redProofProbe\` key added to \`isOtherFarmerFact\`'s own list is \`unclassified_player_field:redProofProbe\``," +
+      " a restricted read spliced into \`otherFarmerSuffix\` is" +
+      " \`restricted_player_field_reaches_the_passive_block:hatDisplayName:host/src/game-world-vocabulary.ts\`, a" +
+      " \`Stamina\` parameter added to \`BridgeOtherFarmerTarget\` is" +
+      " \`private_player_family_on_the_wire:continuous_stamina:stamina\`, a policy member nothing publishes is" +
+      " \`player_policy_field_not_on_the_wire:<id>\`, an \`enum\` the schema lost is" +
+      " \`player_vocabulary_drift:staminaBand\`, and a tree with no Mod row declaration exits 2",
+  },
+  {
+    gate: "check-observation-edge-contract.mjs",
+    reason:
+      "prints `observation edge contract: fields examined N · groups G · watched W · base kinds B · status S` beside one" +
+      " record. Its falsifier is gates/product/check-observation-edge-contract.test.mjs, which edits COPIES of the" +
+      " shipped compressor so what is measured is the real algorithm minus one guard: the \`exertion\` group deleted is" +
+      " \`missing_edge_detector:staminaBand\`, a detector on a per-turn field is" +
+      " \`edge_detector_watches_an_unclassified_field:x\`, the first-sight guard removed is" +
+      " \`edge_emitted_on_first_sight:<field>\` for every field of the copying group, and a no-op" +
+      " \`markTurnDelivered\` is \`edge_survived_delivery:staminaBand\`",
+  },
+  {
+    gate: "check-player-social-privacy-boundary.mjs",
+    reason:
+      "prints `player social boundary: channels examined N · vocabularies V · bounds B · files F · status S` beside one" +
+      " record. Its falsifier is gates/stardew/check-player-social-privacy-boundary.test.mjs, whose fixtures are copies of" +
+      " the real Mod and Host files: \`friendshipData[npcName] = new Friendship()\` in the answer is" +
+      " \`read_creates_a_friendship_record:integrations/stardew/PlayerSocialQuery.cs\`, the same-map guard removed from" +
+      " \`DiscoverOtherFarmers\` is \`witness_scan_is_not_bounded_by_the_map\`, \`int Points\` added to" +
+      " \`BridgeOtherFarmerNpcEvent\` is \`witness_event_carries_a_ledger_value:points\`, a Chebyshev window inside the" +
+      " witness scan is \`witness_scan_uses_the_action_radius\`, and an unreadable \`PlayerSocialQuery.cs\` exits 2",
+  },
 ]);

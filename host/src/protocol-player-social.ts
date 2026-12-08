@@ -170,10 +170,10 @@ export function validatePlayerSocialQueryResult(value: Record<string, unknown>):
   if (typeof value.revision !== "number" || !Number.isSafeInteger(value.revision) || value.revision < 0)
     return "invalid_player_social_query_result:revision";
   if (!Array.isArray(value.players) || !value.players.every(isPlayerSocialAnswerRow))
-    return "invalid_player_social_query_result:players";
+    return "invalid_player_social_query_result:players.entry";
   // AN ANSWERED FRAME NAMES AT LEAST ONE PLAYER, and the two refusals name none: an `answered` body with no rows is a
   // measurement nobody made, and a refusal carrying rows is an answer pretending to be a refusal.
-  if (answered && value.players.length === 0) return "invalid_player_social_query_result:players";
-  if (!answered && value.players.length > 0) return "invalid_player_social_query_result:players";
+  if (answered && value.players.length === 0) return "invalid_player_social_query_result:players.empty_answer";
+  if (!answered && value.players.length > 0) return "invalid_player_social_query_result:players.rows_on_an_absence";
   return null;
 }
