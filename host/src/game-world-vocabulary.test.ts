@@ -1804,6 +1804,17 @@ test("a_row_states_the_state_its_producer_carries: the merged rows print each ph
     }),
     /可捡的东西 Daffodil \(野物 10,10\) ×2/u,
   );
+  // ONE FAMILY, TWO DIRECTIONS, AND THE LINE HAS TO SAY WHICH. MEASURED round f4c1fc76 (2026-12-08): a floor published its
+  // way out and its way down under one family with nothing between them, the companion pressed the exit ladder with
+  // `use_mine_ladder`, and `deepestMineAtLeast: 2` was unreachable - 293 `mineLevel` readings, every one `1`.
+  const mineFloor = render({
+    mineEntranceTargets: [
+      { targetId: "mine_entrance_0000000000000010", x: 10, y: 3, kind: "exit" },
+      { targetId: "mine_entrance_0000000000000008", x: 8, y: 9, kind: "descent" },
+    ],
+  });
+  assert.match(mineFloor, /出矿梯 10,3/u, "the way out says it is the way out");
+  assert.match(mineFloor, /下层梯 8,9/u, "the way down says it is the way down");
   assert.match(
     render({
       petTargets: [

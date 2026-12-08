@@ -1437,6 +1437,14 @@ const ROW_KIND_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>>
   // on the map and the chunks of ground debris, and "a daffodil by the path" and "the copper she just mined" are the same
   // act with different walks: the row's own `kind` (the seam the Mod runs) is printed as its kind word.
   itemTargets: Object.freeze({ forage: "野物", item: "地上的物品" }),
+  // ONE FAMILY, TWO DIRECTIONS, AND THE KIND IS WHAT THE CALLER CHOOSES BY. A mine floor publishes its way out (Buildings
+  // tile 115, owned by `use_mine_ladder`) and, once a stone is broken, its way down (tile 173, owned by `enter_mine`) under
+  // ONE family, and the two actions are mutually exclusive - each refuses the other's tile by name. MEASURED round
+  // f4c1fc76 (2026-12-08): 317 snapshots printed `矿洞入口 (10,3)` and `(7,15)` with nothing between them, she pressed the
+  // exit ladder with `use_mine_ladder`, the engine's own `ExitMine` question took her to the surface, and the day's
+  // `deepestMineAtLeast: 2` was unreachable - 293 `mineLevel` readings, every one `1`. The map's own entrance tile keeps
+  // the empty word, because the family label is already the word for it.
+  mineEntranceTargets: Object.freeze({ entrance: "", exit: "出矿梯", descent: "下层梯" }),
 });
 
 /**
