@@ -355,7 +355,18 @@ internal sealed class FarmhandProvisioner
         if (!FarmhandProvisioningProtocol.HasValidSignature(manifest, manifest.Signature, config.SessionToken))
             return new(false, "manifest_authentication_failed");
         if (manifest.ExpiresAtUnixMs <= now || manifest.IssuedAtUnixMs > now + 30_000 || manifest.ExpiresAtUnixMs <= manifest.IssuedAtUnixMs)
-            return new(false, "manifest_expired");
+        {
+            // NAMED, FOR THE SAME REASON THE ADVERTISEMENT IS: three clauses answer one code, and a manifest is the only thing
+            // that can make a healthy client fail closed. MEASURED 2026-12-08: a run answered `manifest_expired` with nothing
+            // else to read, and the three possibilities (stale, issued in the future by a skewed clock, or a zero lifetime)
+            // are indistinguishable from the code alone.
+            string facts = manifest.ExpiresAtUnixMs <= manifest.IssuedAtUnixMs
+                ? $"expires_not_after_issued:issued={manifest.IssuedAtUnixMs};expires={manifest.ExpiresAtUnixMs}"
+                : manifest.IssuedAtUnixMs > now + 30_000
+                    ? $"issued_in_the_future:issued={manifest.IssuedAtUnixMs};now={now}"
+                    : $"stale:age_ms={(now - manifest.ExpiresAtUnixMs).ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+            return new(false, $"manifest_expired:{facts}");
+        }
         if (!FarmhandProvisioningProtocol.IsValidOpaque(manifest.RequestId) || !FarmhandProvisioningProtocol.IsValidOpaque(manifest.CompanionId) || !FarmhandProvisioningProtocol.TryParseNativeId(manifest.FarmhandId, out _))
             return new(false, "manifest_identity_mismatch");
         if (!FarmhandProvisioningProtocol.IsValidEndpoint(manifest.Endpoint) || !FarmhandProvisioningProtocol.IsValidOpaque(manifest.SaveId) || !FarmhandProvisioningProtocol.IsValidOpaque(manifest.WorldId) || !FarmhandProvisioningProtocol.IsValidOpaque(manifest.CabinId) || !FarmhandProvisioningProtocol.IsValidOpaque(manifest.SessionNonce))
