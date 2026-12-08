@@ -1,3 +1,16 @@
+// THE FALSIFIER SUITE FOR THE HANDLER-ARM GATE.
+//
+// The gate exists because a registered action with no `request.Action` arm reports nothing: the catalog, the derived
+// artifacts, the mount and the tool all say it works, and every call answers `unsupported_action`. That is only provable by
+// DELETING an arm, which is what these cases replay in memory over the real catalog and the real arm list.
+//
+// red-proof: inject  deleting `stand_up`'s arm from `FarmhandExecutionController.PostureActions.cs` and running the gate
+//   over the tree printed `handler_arm_missing:stand_up`; restoring the arm made it green again (measured 2026-12-07, and
+//   the same injection is what these cases model).
+//
+// red-proof: inject  adding `sit_seat` to the arm list with no registration printed
+//   `handler_arm_unregistered:sit_seat`; the catalog is the population and an arm without an action is drift in the other
+//   direction.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
