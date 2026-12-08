@@ -36,31 +36,10 @@ import { join, resolve, sep } from "node:path";
 /** The one spelling of the refusal a recording prints when the worktree holds measured bytes the index does not. */
 export const UNCOMMITTED_MEASUREMENT = "baseline_would_record_uncommitted_measurements";
 
-/**
- * The environment every git command here runs in: the caller's, minus the two variables a HOOK sets.
- *
- * WHY. Git exports `GIT_DIR` when it runs a hook, and in a linked worktree that is the ADMIN directory
- * (`<main>/.git/worktrees/<name>`), not a worktree. With `GIT_DIR` inherited and no `GIT_WORK_TREE`, `git checkout-index`
- * answers `fatal: this operation must be run in a work tree` even though the process's cwd IS the worktree root - measured
- * 2026-12-08 in this lane: the pre-commit hook's own ratchet step crashed with `index.dispose is not a function` because
- * the materialisation had failed and the failure path returns no disposer. Discovery from `cwd` is what this module
- * requires anyway (`root` must BE the worktree root, which is checked), so the two variables are removed and git
- * rediscovers both halves from the directory it was given.
- *
- * `GIT_INDEX_FILE` is KEPT: it is how a lane with a private index gets its own bytes read instead of the shared index's.
- */
-const environment = () => {
-  const env = { ...process.env };
-  delete env.GIT_DIR;
-  delete env.GIT_WORK_TREE;
-  return env;
-};
-
 /** One git command, with its status handed back rather than thrown: every caller here decides what a failure means. */
 const git = (cwd, args, spawn) =>
   spawn("git", args, {
     cwd,
-    env: environment(),
     encoding: "utf8",
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
