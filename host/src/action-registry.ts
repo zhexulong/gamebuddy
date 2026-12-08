@@ -57,17 +57,6 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     "Place a bomb and let it go off",
     "Put one crafted explosive from the pack on a tile you name yourself and let the game's own fuse run out. slot, x, y and expectedQualifiedItemId must be copied exactly from the MOST RECENT observe result for the current location: slot is the backpack slot holding the bomb (a `toolSlots` row lists tools only, so an item's slot comes from `inventoryItemFacts`) and expectedQualifiedItemId is that stack's own `(O)` id. There is no target id to copy: a bomb goes on a bare tile the caller names, and discovery publishes no 'a tile a bomb may go on' family. The Mod refuses by name before anything is placed when the pack does not hold the explosive (`bomb_not_held`), the tile is off the map (`bomb_target_out_of_map`), the engine's own placement predicate refuses it (`bomb_target_not_standable`), or the blast would catch another farmer (`bomb_would_catch_a_farmer`) or a building or machine (`bomb_would_catch_a_building`) - those last two are refusals, never warnings. Success is `bomb_detonated`, which needs the engine's own sprite to have run its whole fuse out (`settled_by=engine_flag:bomb_sprite_fuse_completed`), never the placement call that only lights it; a fuse that did not finish is reported as `bomb_fuse_interrupted`.",
     ["bomb", "tile"],
-    {
-      reason:
-        "its descriptor is complete - the tile, the backpack slot, the item's wire identity, `effect: write`, " +
-        "postcondition `bomb_detonated` and the engine member `Object.placementAction` - so the Host mounts a " +
-        "working tool for a live write, while no run on the target version has ever returned " +
-        "`bomb_detonated`: nothing in a live run has placed an explosive, and the action has no live gate " +
-        "and no runner",
-      deleteWhen:
-        "a live run returns `bomb_detonated` and its Mod registration reaches `live_verified`, which admits it " +
-        "on its own proof and makes this declaration dead",
-    },
   ),
   actionAdapter(
     "remove_placed_item",
@@ -344,8 +333,10 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     {
       reason:
         "its descriptor is complete - the tile, the opaque seat target, `effect: write`, postcondition `seated` and the " +
-        "engine member `Farmer.BeginSitting` - so the Host mounts a working posture tool, while no run on the target " +
-        "version has ever returned `seated`: nothing stages a seat for a live run, and the action has no live gate and no runner",
+        "engine member `Farmer.BeginSitting` - so the Host mounts a working posture tool. A live run DID return `seated` " +
+        "on 2026-12-08 (`seated_before=false;seated_after=true`, after a walk to the tile beside the farmhouse bed), so " +
+        "what this declaration still names is the registration: the Mod publishes the action as `experimental` and " +
+        "nothing has promoted it on that receipt.",
       deleteWhen:
         "a live run returns `seated` and its Mod registration reaches `live_verified`, which admits it on its own proof and " +
         "makes this declaration dead",
@@ -359,7 +350,8 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     {
       reason:
         "its descriptor is complete - no arguments, `effect: write`, postcondition `stood_up` and the engine member " +
-        "`Farmer.StopSitting` - so the Host mounts it, while no run on the target version has ever returned `stood_up`",
+        "`Farmer.StopSitting` - so the Host mounts it. A live run DID return `stood_up` on 2026-12-08, in the same " +
+        "session as the seat it stood up from; the registration is still `experimental`, which is the fact left.",
       deleteWhen:
         "a live run returns `stood_up` and its Mod registration reaches `live_verified`, which admits it on its own proof",
     },
@@ -372,7 +364,8 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     {
       reason:
         "its descriptor is complete - no arguments, `effect: write`, postcondition `item_held_up` and the engine member " +
-        "`Farmer.showCarrying` - so the Host mounts it, while no run on the target version has ever returned `item_held_up`",
+        "`Farmer.showCarrying` - so the Host mounts it. A live run DID return `item_held_up` on 2026-12-08, lifting the " +
+        "object a fixture-held hand carried; the registration is still `experimental`, which is the fact left.",
       deleteWhen:
         "a live run returns `item_held_up` and its Mod registration reaches `live_verified`, which admits it on its own proof",
     },
