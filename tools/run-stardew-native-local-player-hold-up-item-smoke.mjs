@@ -13,7 +13,7 @@ import {
 import {
   assertIsolatedNativeLocalFixture,
   waitForActionableSnapshot,
-} from "./lib/native-local-posture-runner-primitives.mjs";
+} from "./lib/stardew-native-local-posture-runner-primitives.mjs";
 
 const ACTION = "hold_up_item";
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", ACTION];

@@ -13,7 +13,7 @@ import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 import {
   assertIsolatedNativeLocalFixture,
   waitForActionableSnapshot,
-} from "./lib/native-local-posture-runner-primitives.mjs";
+} from "./lib/stardew-native-local-posture-runner-primitives.mjs";
 
 const ACTION = "sit_seat";
 const STAND_ACTION = "stand_up";
