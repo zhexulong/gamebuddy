@@ -1,9 +1,9 @@
-// red-proof: a recorded literal with no bucket row reports `policy_bound_unclassified` and names the five choices, a row whose
-// bucket is `derived` while its declaration is still a bare integer reports `policy_bound_derived_cannot_be_literal`, a bucket
-// naming a row the ledger no longer holds reports `policy_bound_bucket_stale`, and an unknown bucket name is refused rather than
-// read as "close enough". MEASURED 2026-12-08: the first bucket pass classified eight Windows-specific TIMEOUTS as
-// `external_abi` because their FILES declare a P/Invoke - the same mistake as keying a bound on its value, one level up - which
-// is why every row now starts in `heuristic_retry` and leaving it needs a traced consumer.
+// red-proof: inject a recorded literal with no bucket row and the gate reports `policy_bound_unclassified` naming the five
+// choices; bucket that row `derived` while its declaration is still a bare integer and it reports
+// `policy_bound_derived_cannot_be_literal`; name a row the ledger no longer holds and it reports `policy_bound_bucket_stale`;
+// give an unknown bucket name and it is refused rather than read as "close enough". MEASURED 2026-12-08: the first bucket pass
+// classified eight Windows-specific TIMEOUTS as `external_abi` because their FILES declare a P/Invoke - the same mistake as
+// keying a bound on its value, one level up - which is why every row now starts in `heuristic_retry`.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
