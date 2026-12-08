@@ -127,6 +127,7 @@
     "check:live-run-speech": "node gates/data/check-live-run-speech.mjs --rules",
     "check:live-run-speech-delivery": "node gates/data/check-live-run-speech-delivery.mjs --self-check",
     "check:live-run-tool-loop": "node gates/data/check-live-run-tool-loop.mjs --self-check",
+    "check:live-run-stalled-execution": "node gates/data/check-live-run-stalled-execution.mjs --self-check",
     "check:live-run-tool-refusals": "node gates/data/check-live-run-tool-refusals.mjs --self-check",
     "check:live-run-verdict-guards": "node gates/data/check-live-run-verdict-guards.mjs",
     "check:local-ci-parity": "node tools/check-local-ci-parity.mjs",
