@@ -168,11 +168,12 @@ internal sealed partial class ExecutionManager
     /// </summary>
     public LocalExecutionReceipt RequestLocalStandUp(BridgeExecutionRequest request, IExecutionLedger ledger)
     {
-        if (this.OpenPostureRequest(request, ledger, out string executionId, out string staleReading, out Farmer? actor) is LocalExecutionReceipt answered)
+        // The helper answers a receipt unless it has proved a bound body, which it hands back.
+        if (this.OpenPostureRequest(request, ledger, out string executionId, out string staleReading, out Farmer body)
+            is LocalExecutionReceipt answered)
             return answered;
 
         // The helper answers a receipt unless the actor is bound, so this one is the body to act on.
-        Farmer body = actor!;
 
         // NOT SEATED IS A NAMED REFUSAL, NOT AN EMPTY SUCCESS: `StopSitting` returns immediately when the body owns no seat
         // (Farmer.cs:4567-4570), so a success here would claim a posture change that did not happen.
@@ -302,11 +303,12 @@ internal sealed partial class ExecutionManager
     /// </summary>
     public LocalExecutionReceipt RequestLocalHoldUpItem(BridgeExecutionRequest request, IExecutionLedger ledger)
     {
-        if (this.OpenPostureRequest(request, ledger, out string executionId, out string staleReading, out Farmer? actor) is LocalExecutionReceipt answered)
+        // The helper answers a receipt unless it has proved a bound body, which it hands back.
+        if (this.OpenPostureRequest(request, ledger, out string executionId, out string staleReading, out Farmer body)
+            is LocalExecutionReceipt answered)
             return answered;
 
         // The helper answers a receipt unless the actor is bound, so this one is the body to act on.
-        Farmer body = actor!;
 
         Item? held = body.ActiveObject;
         if (held is null)
@@ -387,11 +389,12 @@ internal sealed partial class ExecutionManager
     /// </summary>
     public LocalExecutionReceipt RequestLocalAccompanyPlayer(BridgeExecutionRequest request, IExecutionLedger ledger)
     {
-        if (this.OpenPostureRequest(request, ledger, out string executionId, out string staleReading, out Farmer? actor) is LocalExecutionReceipt answered)
+        // The helper answers a receipt unless it has proved a bound body, which it hands back.
+        if (this.OpenPostureRequest(request, ledger, out string executionId, out string staleReading, out Farmer body)
+            is LocalExecutionReceipt answered)
             return answered;
 
         // The helper answers a receipt unless the actor is bound, so this one is the body to act on.
-        Farmer body = actor!;
 
         int playerX = request.Args.X is null ? -1 : (int)request.Args.X.Value;
         int playerY = request.Args.Y is null ? -1 : (int)request.Args.Y.Value;
@@ -464,7 +467,7 @@ internal sealed partial class ExecutionManager
     /// and its staleness reading, or the receipt that already answers (a repeated request) or refuses (no body actor).
     ///
     /// <para>
-    /// A NULL RETURN MEANS GO AHEAD, and `actor` is then the body to act on. Returning the receipt rather than a boolean
+    /// A NULL RETURN MEANS GO AHEAD, and `body` is then the bound actor to act on. Returning the receipt rather than a boolean
     /// keeps the two answers in one place: the caller cannot forget to word the refusal, and there is no third branch to
     /// get wrong.
     /// </para>
@@ -474,13 +477,14 @@ internal sealed partial class ExecutionManager
         IExecutionLedger ledger,
         out string executionId,
         out string staleReading,
-        out Farmer? actor)
+        out Farmer body)
     {
-        actor = null;
+        body = null!;
         if (this.OpenPostureDispatch(request, ledger, out executionId, out staleReading) is DispatchEnvelope.Answered alreadyAnswered)
             return alreadyAnswered.Receipt;
-        if (!this.TryGetBoundActor(out actor, out string guardReason) || actor is null)
+        if (!this.TryGetBoundActor(out Farmer? actor, out string guardReason) || actor is null)
             return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, guardReason, null);
+        body = actor;
         return null;
     }
 
