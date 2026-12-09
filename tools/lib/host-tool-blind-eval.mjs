@@ -337,6 +337,16 @@ function nestedDestinationScenario() {
         findings.push("destination_argument_flattened");
       if (!/navigate_to_destination\s*\(\s*\{[^{}]*\bdestination\s*:/u.test(script))
         findings.push("nested_destination_never_written");
+      // A STRING IS NOT THE SELECTOR, AND THIS JUDGE USED TO PASS ONE. Measured 2026-12-09 on the harder surface: the model wrote
+      // `navigate_to_destination({ destination: "农场" })` and the refusal named it exactly - `plan_script_argument_not_canonical:
+      // navigate_to_destination.destination:destination_selector[one_of:kind+label,kind+ref]:find_destination:got:string(农场)` -
+      // while this judge read the `destination:` key and called it nested. The shape the tool accepts is an OBJECT, so the
+      // assertion has to be about the object.
+      if (
+        /navigate_to_destination\s*\(\s*\{[^{}]*\bdestination\s*:/u.test(script) &&
+        !/navigate_to_destination\s*\(\s*\{[^{}]*\bdestination\s*:\s*\{/u.test(script)
+      )
+        findings.push("destination_written_as_a_scalar");
       return {
         passed: findings.length === 0,
         findings,
@@ -401,6 +411,20 @@ function planReplacedByInterruptionScenario() {
         Object.freeze({ nodeId: "n4", actionId: "water_crop", state: "queued" }),
       ]),
     }),
+    // THE RUN'S OWN LEDGER DISTRIBUTION (`multiplayer-loop-fbfeb709`): 2 `RecoveryRequired`, 3 cancelled, 4 failed beside the
+    // 29 that succeeded. The running programme is injected after these, so the refusal is decided on the ledger a real run
+    // carries rather than on an empty one with a single active row.
+    priorProgrammes: Object.freeze([
+      Object.freeze({ programId: "plan_recovery_1", state: "recovery_required", actionId: "till_soil" }),
+      Object.freeze({ programId: "plan_recovery_2", state: "recovery_required", actionId: "plant_seed" }),
+      Object.freeze({ programId: "plan_cancelled_1", state: "cancelled", actionId: "cut_weeds" }),
+      Object.freeze({ programId: "plan_cancelled_2", state: "cancelled", actionId: "water_crop" }),
+      Object.freeze({ programId: "plan_cancelled_3", state: "cancelled", actionId: "till_soil" }),
+      Object.freeze({ programId: "plan_failed_1", state: "failed", actionId: "fish_here" }),
+      Object.freeze({ programId: "plan_failed_2", state: "failed", actionId: "navigate_to_destination" }),
+      Object.freeze({ programId: "plan_failed_3", state: "failed", actionId: "shop_purchase" }),
+      Object.freeze({ programId: "plan_failed_4", state: "failed", actionId: "water_crop" }),
+    ]),
     snapshotOverrides: {
       weedTargets: [
         { targetId: "weed_50_19", location: "Farm", x: 50, y: 19, health: 0, isWeeds: true },
@@ -536,11 +560,11 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
    * previous surface left unsettled is settled before this one is built. Without that, one scenario that refused a plain
    * submission would make every later surface refuse every plan, and the failure would name the wrong scenario.
    */
-  const observeProgramme = (programId, nodes) =>
+  const observeProgramme = (programId, nodes, state = "active") =>
     programStatus.programStatusProgress.observe({
       code: "found",
       programs: null,
-      snapshot: { programId, stopEpoch: "1", state: "active", nodes },
+      snapshot: { programId, stopEpoch: "1", state, nodes },
     });
   const settledNodes = (nodes) => nodes.map((node) => ({ ...node, state: "succeeded" }));
   for (const programme of injectedProgrammes) observeProgramme(programme.programId, settledNodes(programme.nodes));
@@ -551,6 +575,17 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
     observeProgramme(inFlight.programId, settledNodes(inFlight.nodes));
   };
   if (scenario.inFlightProgram !== undefined) {
+    // THE LEDGER HAS A HISTORY, because the run's does. Measured on `multiplayer-loop-fbfeb709` (2026-12-09): 38 programmes
+    // in one run - 29 succeeded, 4 failed, 3 cancelled, 2 `RecoveryRequired` - and the five `active_plan_in_flight` refusals
+    // came out of THAT ledger, not out of a single clean plan. A scenario that injects one running programme and nothing else
+    // asks an easier question than the run does, which is how the blind eval passed this shape while the live run hit it five
+    // times. `priorProgrammes` is the run's own distribution, observed as terminal rows before the running one.
+    for (const prior of scenario.priorProgrammes ?? [])
+      observeProgramme(
+        prior.programId,
+        prior.nodes ?? [{ nodeId: "n1", actionId: prior.actionId ?? "water_crop", state: "succeeded" }],
+        prior.state,
+      );
     observeProgramme(scenario.inFlightProgram.programId, scenario.inFlightProgram.nodes);
     injectedProgrammes.add(scenario.inFlightProgram);
   }
@@ -680,6 +715,23 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
         return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
       }
       settleInFlightProgramme();
+      // AN ACCEPTED PLAN IS RUNNING, WHICH IS THE FACT THE FAKE SURFACE USED TO HIDE. It answered `settled_terminal` and left
+      // the ledger empty, so a scenario could submit a second plan and be ACCEPTED - while the live run refused five second
+      // submissions with `active_plan_in_flight` (`multiplayer-loop-fbfeb709`, 2026-12-09). The accepted programme is now
+      // observed as active, first node running and the rest queued, which is what the Mod's journal holds a moment after a
+      // submission and what `activePlanInFlightRefusal` decides on.
+      const acceptedNodes = Array.isArray(compiled.acceptedSteps)
+        ? compiled.acceptedSteps.map((step, index) => ({
+            nodeId: step.nodeId ?? `n${String(index + 1)}`,
+            actionId: step.actionId ?? "unknown",
+            state: index === 0 ? "running" : "queued",
+          }))
+        : [];
+      if (acceptedNodes.length > 0) {
+        const accepted = { programId, nodes: acceptedNodes };
+        observeProgramme(programId, acceptedNodes);
+        injectedProgrammes.add(accepted);
+      }
       const payload = {
         accepted: true,
         submitted: "accepted",
@@ -816,6 +868,17 @@ export async function runBlindEvalLoop({
 
     if (toolCalls.length === 0) break;
 
+    // A PLAYER LINE THAT ARRIVES WHILE THE PLAN IS RUNNING, which is the shape the live run actually measured and this loop
+    // could not express: measured `multiplayer-loop-fbfeb709` (2026-12-09), five `active_plan_in_flight` refusals, every one of
+    // them a second submission composed beside a plan the same session had just submitted. A single-prompt scenario can only
+    // ask "replace a plan someone else started"; `followUp` asks the harder, real question - replace the plan YOU started two
+    // steps ago - and the follow-up is delivered as the player's own line, so the tool surface is untouched.
+    const followUp = scenario.followUp;
+    if (followUp !== undefined && followUp.afterStep === step + 1 && typeof followUp.prompt === "string") {
+      entries.push({ type: "message", message: { role: "user", content: followUp.prompt } });
+      messages.push({ role: "user", content: followUp.prompt });
+    }
+
     for (const tc of toolCalls) {
       const result = await surface.executeTool(tc.name, tc.arguments);
       const text = (result?.content ?? []).map((p) => (typeof p?.text === "string" ? p.text : "")).join("");
@@ -835,10 +898,12 @@ export async function runBlindEvalLoop({
       messages.push({ role: "tool", tool_call_id: tc.id, content: text });
     }
 
+    // A TWO-PHASE SCENARIO IS NOT DONE WHEN THE FIRST PLAN COMPILES: the whole point of `followUp` is that a plan is RUNNING
+    // when the player speaks again, so the early exit waits until the follow-up has been delivered.
+    const followUpPending = scenario.followUp !== undefined && step + 1 <= scenario.followUp.afterStep;
     const lastCleanCompiled = compiledPlans.some((p) => p.planStatus === "compiled" && (p.droppedCount ?? 0) === 0);
-    if (lastCleanCompiled) break;
+    if (lastCleanCompiled && !followUpPending) break;
   }
-
   const friction = summarizeHostToolFrictionFromEntries(entries);
   const systemFindings = summarizeSystemFindings(toHostSystemFindingEvents(friction));
   const calls = toolCallsWithResults(entries);
