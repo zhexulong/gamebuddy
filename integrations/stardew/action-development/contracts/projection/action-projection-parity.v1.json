@@ -4683,7 +4683,9 @@
           },
           "expectedPlayerId": {
             "type": "string",
-            "description": "The TEAMMATE this offer is for, copied from `otherFarmers[].playerId` in the most recent observe result - a multiplayer player id, which is the only id that family publishes. A stale copy is refused rather than applied: the body re-resolves the live farmer from it before the proposal is filed."
+            "description": "The TEAMMATE this offer is for, copied from `otherFarmers[].playerId` in the most recent observe result - a multiplayer player id, which is the only id that family publishes. A stale copy is refused rather than applied: the body re-resolves the live farmer from it before the proposal is filed.",
+            "minLength": 1,
+            "maxLength": 128
           },
           "expectedQualifiedItemId": {
             "type": "string",
