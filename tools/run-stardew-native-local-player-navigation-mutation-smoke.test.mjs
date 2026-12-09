@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { runNavigationMutationSmoke } from "./run-stardew-native-local-player-navigation-mutation-smoke.mjs";
 
 const CAPABILITIES = [
@@ -135,23 +136,24 @@ function methodBodies(sources) {
   return methods;
 }
 
-/** Every `if (<condition>) { ... }` block in the Mod whose condition names one scenario literal. */
-function scenarioGuardBlocks(sources, scenario) {
-  const blocks = [];
+/**
+ * Every fixture scenario row in the Mod's declaration table that names one scenario, with the initializer it wires.
+ *
+ * The Mod dispatches a fixture scenario through a declaration table (`NativeLocalFixtureScenarioRow.<stage>("name",
+ * static (mod, …) => mod.InitializeX(…))`), not through a chain of `if (FixtureScenario == "…")` branches, so "what
+ * does this scenario build" is read from the row and then from the method that row names. Reading the row keeps the
+ * check true across a rename of the initializer, and it fails by name when a scenario is declared but wired to nothing.
+ */
+function scenarioInitializerRows(sources, scenario) {
+  const row = new RegExp(
+    `NativeLocalFixtureScenarioRow\\.\\w+\\(\\s*"${scenario}"\\s*,\\s*static\\s*\\([^)]*\\)\\s*=>\\s*mod\\.(\\w+)\\(`,
+    "g",
+  );
+  const rows = [];
   for (const { file, text } of sources) {
-    for (const guard of text.matchAll(/\bif\s*\(/g)) {
-      const open = guard.index + guard[0].length - 1;
-      const close = matchingBracket(text, open, "(", ")");
-      if (close < 0) continue;
-      if (!text.slice(open + 1, close).includes(`"${scenario}"`)) continue;
-      const bodyOpen = text.indexOf("{", close);
-      if (bodyOpen < 0 || text.slice(close + 1, bodyOpen).trim().length > 0) continue;
-      const bodyClose = matchingBracket(text, bodyOpen, "{", "}");
-      if (bodyClose < 0) continue;
-      blocks.push({ file, body: text.slice(bodyOpen, bodyClose + 1) });
-    }
+    for (const declaration of text.matchAll(row)) rows.push({ file, initializer: declaration[1] });
   }
-  return blocks;
+  return rows;
 }
 
 /**
@@ -290,7 +292,11 @@ function fake({
   const calls = [];
   const receipts = [];
   const client = {
-    state: { snapshot: snapshot(location, revision), latestReceipt: null },
+    state: {
+      catalogRegistrations: publishedActionRegistrations(),
+      snapshot: snapshot(location, revision),
+      latestReceipt: null,
+    },
     observe: async () => {
       const value = snapshot(location, revision);
       client.state.snapshot = value;
@@ -515,19 +521,30 @@ test("source constraints forbid hardcoded destination, direct warp, and fixture 
   );
 
   // The Mod half is about the fixture's own preparation, and it is found by the SCENARIO LITERAL
-  // rather than by `ModEntry.cs`: the branch moved to `ModEntry.Fixtures.cs` when that file was split,
-  // and the previous assertion kept reading the old file, so it silently stopped covering anything.
+  // rather than by `ModEntry.cs`: the dispatch moved to a declaration table in
+  // `ModEntry.Fixtures.ScenarioInitializers.cs`, and a guard-shaped assertion kept reading the retired
+  // `if (fixture.FixtureScenario == …)` chain, so it silently stopped covering anything.
   const sources = await readModSources();
-  const blocks = scenarioGuardBlocks(sources, "navigation_mutation_v1");
-  assert.ok(blocks.length > 0, "no fixture branch selects navigation_mutation_v1 any more");
-  for (const block of blocks) {
-    assert.doesNotMatch(
-      block.body,
-      /warpFarmer|Game1\.warp|terrainFeatures|objects\.|player\.Items|Position\s*=/,
-      `${block.file}: the navigation-mutation fixture mutates the world, which it may never do`,
-    );
-  }
-  const branch = blocks.map((block) => block.body).join("\n");
+  const rows = scenarioInitializerRows(sources, "navigation_mutation_v1");
+  assert.deepEqual(
+    rows.map((row) => row.initializer),
+    ["InitializeNativeLocalNavigationMutationFixture"],
+    "no single fixture scenario row declares and wires navigation_mutation_v1 any more",
+  );
+  const [row] = rows;
+  const initializer = methodBodies(sources).find(
+    (method) => method.name === row.initializer && method.file === row.file,
+  );
+  assert.ok(
+    initializer,
+    `${row.file} declares ${row.initializer} for navigation_mutation_v1 but defines no such method`,
+  );
+  const branch = initializer.body;
+  assert.doesNotMatch(
+    branch,
+    /warpFarmer|Game1\.warp|terrainFeatures|objects\.|player\.Items|Position\s*=/,
+    `${row.file}: the navigation-mutation fixture mutates the world, which it may never do`,
+  );
   assert.match(branch, /DerivedDestinationSet\.TryCreateCurrent/);
   assert.match(branch, /Game1NavigationWorldSource/);
   assert.match(branch, /NavigationRoutePlanner/);

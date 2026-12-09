@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { runCraftPartialRecoveryChainSmoke } from "./run-stardew-native-local-player-craft-partial-recovery-chain-smoke.mjs";
 
 const SCENARIO = "native_craft_item_partial_v1";
@@ -33,6 +34,11 @@ const CONTAINER_SOURCE = fileURLToPath(
 );
 const CONTROLLER_SOURCE = fileURLToPath(
   new URL("../integrations/stardew/farmhandexecutioncontroller.cs", import.meta.url),
+);
+// `BridgeRecipeTarget` rows and the wire identity behind them are built in the target-discovery
+// walk, not in the action handler: the handler re-resolves the identity the row published.
+const TARGET_DISCOVERY_SOURCE = fileURLToPath(
+  new URL("../integrations/stardew/farmhandtargetdiscovery.cs", import.meta.url),
 );
 
 const SOURCE_CRAFT_PARTIAL_STATE = "partially_succeeded";
@@ -141,7 +147,7 @@ function createMock({ revision, retainedStack, carriedStack, count, chestStack }
 
 function createClient(mock, overrides = {}) {
   const client = {
-    state: { snapshot: mock.snapshot() },
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot: mock.snapshot() },
     observe: async () => mock.snapshot(),
     execute: async (request) => {
       if (overrides.execute) return overrides.execute(request, mock, client);
@@ -207,7 +213,9 @@ test("craft partial chain: partial craft -> store retained -> same recipe now co
         };
       }
       if (request.action === "chest_store") {
-        assert.equal(request.args.expectedQualifiedItemId, PRODUCT_ITEM_ID);
+        // The declared wire args are `chestId` + `expectedQualifiedItemId` and nothing else
+        // (`BridgeProtocol.cs` `"chest_store" or "chest_retrieve" => new[] { "chestId", "expectedQualifiedItemId" }`).
+        assert.deepEqual(request.args, { chestId: CHEST_TARGET_ID, expectedQualifiedItemId: PRODUCT_ITEM_ID });
         // Storing frees the slot; the native homing then delivers the four.
         const revision = mock.advance({
           retainedStack: 0,
@@ -384,6 +392,7 @@ test("craft partial chain fails closed when the chest did not receive the retain
         };
       }
       if (request.action === "chest_store") {
+        assert.deepEqual(request.args, { chestId: CHEST_TARGET_ID, expectedQualifiedItemId: PRODUCT_ITEM_ID });
         // Claims success but the chest only got part of the stack.
         const revision = mock.advance({ retainedStack: 0, chestStack: 100 }).revision;
         return {
@@ -459,8 +468,18 @@ test("craft partial chain's terminals and dispositions exist in the Mod source",
   // The partial terminal is real and distinct from the full-success one.
   assert.match(craft, /ExecutionState\.PartiallySucceeded, "crafted_item_created"/);
   assert.match(craft, /ExecutionState\.Succeeded, "crafted_item_created"/);
-  // It is reached only after the Mod's own postconditions held.
-  assert.match(craft, /never report a full success/);
+  // It is reached only after the Mod's own postconditions held: the guard that refuses a terminal when any
+  // of them is false returns `Uncertain` FIRST, and both the full and the partial terminal sit below it.
+  const postconditionGuard = craft.indexOf("crafted_item_postcondition_unavailable");
+  assert.ok(postconditionGuard >= 0, "the craft postcondition guard no longer exists in the Mod source");
+  for (const terminal of [
+    'ExecutionState.Succeeded, "crafted_item_created"',
+    'ExecutionState.PartiallySucceeded, "crafted_item_created"',
+  ])
+    assert.ok(
+      craft.indexOf(terminal) > postconditionGuard,
+      `${terminal} is not behind the postcondition guard, so a partial completion could be reported without one`,
+    );
   // The disposition vocabulary the runner asserts.
   assert.match(craft, /"partially_dropped_on_ground"/);
   assert.match(craft, /"added_to_inventory"/);
@@ -482,17 +501,17 @@ test("craft partial chain selects the recipe by its WIRE IDENTITY, not its local
   // recipe.DisplayName, …)`, and the display name is LOCALIZED (the content data row
   // for Bait carries "[LocalizedText Strings\\Objects:Bait_Name]"). A runner matching
   // on displayName found nothing even though the recipe was advertised.
-  const craft = readFileSync(CRAFT_SOURCE, "utf8");
+  const discovery = readFileSync(TARGET_DISCOVERY_SOURCE, "utf8");
   const runner = readFileSync(
     new URL("./run-stardew-native-local-player-craft-partial-recovery-chain-smoke.mjs", import.meta.url),
     "utf8",
   );
   assert.match(
-    craft,
-    /new BridgeRecipeTarget\(wireIdentity, recipe\.DisplayName, recipe\.doesFarmerHaveIngredientsInInventory\(\), MissingRecipeIngredients\(player, recipe\)\)/,
+    discovery,
+    /new BridgeRecipeTarget\(wireIdentity, recipe\.DisplayName, recipe\.doesFarmerHaveIngredientsInInventory\(\), ExecutionManager\.MissingRecipeIngredients\(player, recipe\)\)/,
   );
   // The wire identity is what the action itself resolves back to the live key.
-  assert.match(craft, /TryBuildWireRecipeIdentity\(table\.Keys, recipeKey\)/);
+  assert.match(discovery, /TryBuildWireRecipeIdentity\(table\.Keys, recipeKey\)/);
   assert.match(runner, /target\.targetId === RECIPE_ALIAS/);
   assert.doesNotMatch(runner, /displayName\.toLowerCase\(\) === RECIPE_ALIAS/);
 });
@@ -504,13 +523,23 @@ test("craft partial chain reads the retained stack from the Mod's own storable t
     "utf8",
   );
 
-  // The Mod advertises the storable slot through chestStoreTargets
-  // (BridgeChestStoreTarget). inventoryItemFacts is deliberately NOT used: it is
-  // published only for animal-product/inventory-offer capabilities, so it is absent
-  // here and would silently read zero.
+  // The container family the Mod publishes under the `chest_store`/`chest_retrieve` capability gate is `chests`
+  // (`CreateBridgeSnapshot`: `containerActionsAdvertised ? FarmhandTargetDiscovery.DiscoverChestStates(player) : null`),
+  // one `BridgeChestState` row per container, and `BridgeChestState.ChestId` is the opaque id `chest_store` resolves.
+  // `inventoryItemFacts` is deliberately NOT used: it is published only for the animal-product/inventory-offer
+  // capabilities, so it is absent here and would silently read zero.
+  //
+  // The runner still reads `chestStoreTargets`, the row-per-pair family this replaced: `host/src/protocol.ts` refuses
+  // that key on a snapshot (`invalid_snapshot:unexpected_keys:chestStoreTargets`), and no published family carries the
+  // ACTOR's own stack of the product under these capabilities. Both facts are reported with this change; neither is
+  // asserted as correct here.
   assert.match(
     controller,
-    /advertisedCapabilities\.Contains\("chest_store", StringComparer\.Ordinal\) \? DiscoverChestStoreTargets\(player\)/,
+    /bool containerActionsAdvertised = advertisedCapabilities\.Contains\("chest_store", StringComparer\.Ordinal\)\s*\|\|\s*advertisedCapabilities\.Contains\("chest_retrieve", StringComparer\.Ordinal\);/,
+  );
+  assert.match(
+    controller,
+    /containerActionsAdvertised \? FarmhandTargetDiscovery\.DiscoverChestStates\(player\) : null/,
   );
   assert.match(runner, /snapshot\.chestStoreTargets/);
   assert.doesNotMatch(runner, /snapshot\.inventoryItemFacts/);

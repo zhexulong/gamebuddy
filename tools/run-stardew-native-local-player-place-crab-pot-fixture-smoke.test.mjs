@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { connectNativeLocalClient } from "./lib/stardew-native-smoke-harness-v1.mjs";
+import { connectNativeLocalClient, publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { runPlaceCrabPotFixtureSmoke } from "./run-stardew-native-local-player-place-crab-pot-fixture-smoke.mjs";
 
 const target = {
@@ -44,7 +44,7 @@ test("fixture runner prepares the crab-pot fixture without any production reques
   const snapshot = liveSnapshot();
   let dispatched = false;
   const client = {
-    state: { snapshot },
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot },
     observe: async () => snapshot,
     execute: async () => {
       dispatched = true;
@@ -63,7 +63,7 @@ test("fixture runner prepares the crab-pot fixture without any production reques
 test("fixture runner fails closed on capability profile and capability surface", async () => {
   const snapshot = liveSnapshot();
   const client = {
-    state: { snapshot },
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot },
     observe: async () => snapshot,
     execute: async () => {
       throw new Error("must not dispatch");
@@ -77,7 +77,7 @@ test("fixture runner fails closed on capability profile and capability surface",
   );
   const missingCapability = { ...snapshot, capabilities: ["cancel_active_execution", "move_to_tile", "enter_exit"] };
   const client2 = {
-    state: { snapshot: missingCapability },
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot: missingCapability },
     observe: async () => missingCapability,
     execute: async () => {
       throw new Error("must not dispatch");
@@ -90,7 +90,7 @@ test("fixture runner fails closed on actionability, item, and target misses", as
   const snapshot = liveSnapshot();
   const notActionable = { ...snapshot, actionable: false };
   const client = {
-    state: { snapshot: notActionable },
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot: notActionable },
     observe: async () => notActionable,
     execute: async () => {
       throw new Error("must not dispatch");
@@ -100,7 +100,7 @@ test("fixture runner fails closed on actionability, item, and target misses", as
 
   const wrongItem = { ...snapshot, crabPotTargets: [{ ...target, qualifiedItemId: "(O)685" }] };
   const client2 = {
-    state: { snapshot: wrongItem },
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot: wrongItem },
     observe: async () => wrongItem,
     execute: async () => {
       throw new Error("must not dispatch");
@@ -110,7 +110,7 @@ test("fixture runner fails closed on actionability, item, and target misses", as
 
   const noTarget = { ...snapshot, crabPotTargets: [] };
   const client3 = {
-    state: { snapshot: noTarget },
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot: noTarget },
     observe: async () => noTarget,
     execute: async () => {
       throw new Error("must not dispatch");
@@ -164,7 +164,7 @@ test("fixture session uses the shared harness and tears down exactly once", asyn
     new URL("./run-stardew-native-local-player-place-crab-pot-fixture-smoke.mjs", import.meta.url),
     "utf8",
   );
-  assert.match(source, /connectNativeLocalClient\(config\)/);
+  assert.match(source, /connectNativeLocalClient\(config, \{ loadModule: loadHostTestModule \}\)/);
   assert.match(source, /finally \{\s+session\.close\(\);\s+\}/);
   assert.doesNotMatch(source, /LocalStardewBridgeClient\.connect/);
   assert.doesNotMatch(source, /host-production-module/);

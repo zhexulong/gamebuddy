@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runTalkToNpcSmoke } from "./run-stardew-native-local-player-talk-to-npc-smoke.mjs";
 import { isAdmissionHold } from "./lib/stardew-admission-hold-codes.mjs";
+import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
+import { runTalkToNpcSmoke } from "./run-stardew-native-local-player-talk-to-npc-smoke.mjs";
 
 const ACTION = "talk_to_npc";
 const UNKNOWN_TARGET_ID = "npc_relationship_0000000000000000";
@@ -59,7 +60,10 @@ function makeClient({ holdingItem = false, targets = [VILLAGER], location = "Tow
   const receipts = [];
   let pendingNotAdmitted = notAdmittedOnce;
   const client = {
-    state: { snapshot: snapshotWith({ revision: 1, targets, location }) },
+    state: {
+      catalogRegistrations: publishedActionRegistrations(),
+      snapshot: snapshotWith({ revision: 1, targets, location }),
+    },
     observe: async () => {
       // The shared-world bridge refuses to re-admit a revision it already admitted;
       // that refusal is a `observe_snapshot_not_admitted` error, and the harness's
@@ -410,7 +414,10 @@ function makeSharedWorldClient({
   };
 
   const client = {
-    state: { snapshot: snapshotAt(start, maps[start]?.tile ?? { x: 1, y: 1 }, 1) },
+    state: {
+      catalogRegistrations: publishedActionRegistrations(),
+      snapshot: snapshotAt(start, maps[start]?.tile ?? { x: 1, y: 1 }, 1),
+    },
     observe: async () => {
       if (pendingNotAdmitted) {
         pendingNotAdmitted = false;
@@ -544,24 +551,24 @@ function makeSharedWorldClient({
         return receipt;
       }
       if (request.action === "enter_exit") {
-        // The product's own range rule: a form named for a source tile it cannot reach from where
-        // the actor stands answers with its own out-of-range code.
+        // The product's own range rule: a request naming a source tile the actor cannot reach from
+        // where it stands answers with the door form's out-of-range code.
         if (rangeUnlessOnSource && (live.tile.x !== request.args.x || live.tile.y !== request.args.y)) {
           const outOfRange = {
             requestId: request.requestId,
             revision: live.revision + 1,
             executionId: `walk-${request.action}-range-${receipts.length}`,
             state: "rejected",
-            reasonCode: request.action === "enter_exit" ? "door_out_of_range" : "warp_out_of_range",
+            reasonCode: "door_out_of_range",
             evidence: { detail: `source=${request.args.x},${request.args.y}` },
           };
           receipts.push(outOfRange);
           return outOfRange;
         }
-        // Both actions resolve the SAME published transition; which one owns a given tile
-        // is the Mod's business, so the fake answers both and the runner's own order
-        // decides. `enter_exit` carries the door form's refusal name and `travel` the
-        // plain warp's, because the two are genuinely different native calls.
+        // `enter_exit` resolves BOTH native shapes for a tile - the map's own door when the tile
+        // carries one, otherwise the plain warp at that tile
+        // (`RequestLocalEnterExit`/`ResolveDoorWarp`/`ResolveLocationWarp`) - so the fake answers
+        // from the published `warps` and `doorTargets` alike.
         const entry = [...(live.warps ?? []), ...(live.doorTargets ?? [])].find(
           (candidate) => candidate.sourceX === request.args.x && candidate.sourceY === request.args.y,
         );
@@ -570,7 +577,7 @@ function makeSharedWorldClient({
             ...base,
             executionId: `walk-${request.action}-${receipts.length}`,
             state: "rejected",
-            reasonCode: request.action === "enter_exit" ? "door_not_available" : "warp_not_available",
+            reasonCode: "door_not_available",
             evidence: { detail: `source=${request.args.x},${request.args.y}` },
           };
           receipts.push(receipt);
@@ -586,7 +593,7 @@ function makeSharedWorldClient({
           executionId: `walk-${request.action}-${entry.sourceX}-${entry.sourceY}-${receipts.length}`,
           state: "succeeded",
           // The live code for the door form, so the suite mirrors the artifact the run produces.
-          reasonCode: request.action === "enter_exit" ? "enter_exit_completed" : `${request.action}_completed`,
+          reasonCode: "enter_exit_completed",
           evidence: { detail: `target=${entry.targetLocation}` },
         };
         receipts.push(receipt);
@@ -1393,8 +1400,8 @@ test("talk_to_npc: a dead end is left once, and a second retreat is refused so t
 
 test("talk_to_npc: a refused hop on the way to a far destination names the refusal, not the walk", async () => {
   // The navigation is blocked - the live `destination_unreachable` for a far destination - and
-  // the transition the hop would use is refused by both native forms: the walk says WHICH hop was
-  // refused, from which tile, and what each form answered, instead of collapsing it into a walk
+  // the transition the hop would use is refused by the product: the walk says WHICH hop was
+  // refused, from which tile, and what the drive answered, instead of collapsing it into a walk
   // failure.
   const session = runShared({ navigateBlockedCount: 1, navigateBlockedReasonCode: "destination_unreachable" });
   const original = session.client.execute;
@@ -1405,7 +1412,7 @@ test("talk_to_npc: a refused hop on the way to a far destination names the refus
         revision: session.client.state.snapshot.revision + 1,
         executionId: `walk-refused-${request.action}`,
         state: "rejected",
-        reasonCode: request.action === "enter_exit" ? "door_out_of_range" : "warp_out_of_range",
+        reasonCode: "door_out_of_range",
         evidence: { detail: `source=${request.args.x},${request.args.y}` },
       };
       session.receipts.push(receipt);
@@ -1418,7 +1425,7 @@ test("talk_to_npc: a refused hop on the way to a far destination names the refus
   assert.equal(
     result.reasonCode,
     `talk_to_npc_shared_world_walk_transition_refused:${FARMHOUSE}:tile=5,5:tried=1` +
-      `:refusals=Farm@6,5:rejected/warp_out_of_range`,
+      `:refusals=Farm@6,5:rejected/door_out_of_range`,
   );
   assert.deepEqual(
     result.trace.filter((entry) => entry.step === "hop_refused").map((entry) => entry.tried.length),

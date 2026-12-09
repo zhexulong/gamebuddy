@@ -1,3 +1,6 @@
+import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
+import { isAdmissionHold } from "./lib/stardew-admission-hold-codes.mjs";
 import {
   assertRequiredCapabilities,
   classifyTopology,
@@ -10,9 +13,6 @@ import {
   waitForActionable,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { isAdmissionHold } from "./lib/stardew-admission-hold-codes.mjs";
-import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 
 const ACTION = "talk_to_npc";
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", ACTION];
@@ -38,8 +38,8 @@ const SHARED_WORLD_DECLARED_LOCATION = "Saloon";
  * `navigate_to_destination` is the product's own multi-hop cross-map navigation and is
  * the primary walk; `find_destination` is the read-only search that names the Saloon the
  * way the product names destinations, so no label or coordinate is guessed here. The
- * hop-by-hop fallback below additionally needs `move_to_tile`/`travel`/`enter_exit` and
- * says so by name if they are absent.
+ * hop-by-hop fallback below additionally needs `move_to_tile`/`enter_exit` and says so by
+ * name if they are absent.
  */
 const SHARED_WORLD_WALK_CAPABILITIES = ["find_destination", "navigate_to_destination"];
 
@@ -392,7 +392,7 @@ export async function runTalkToNpcSmoke(
  *  2. The hop itself is ONE MAP: the current location's published transitions (`warps` plus
  *     the `doorTargets` that share their fields) are read FRESH from the snapshot, the declared
  *     location wins if it is next door, and otherwise the first transition leading somewhere the
- *     walk has not already stood is driven with `enter_exit` then `travel` on its source tile.
+ *     walk has not already stood is driven with `enter_exit` on its source tile.
  *     The landing location is the truth about whether the hop worked. The product's destination
  *     search is asked about each candidate and recorded, but it does not GATE the hop: measured
  *     live, it cannot name `Farm` at all while the Farm transition drives perfectly.
@@ -656,7 +656,7 @@ async function walkSharedWorldActorToDestination(
     // `!PlayerActionable` (`navigationoutcomedecider.cs:79-81`).
     //
     // A hold that survives the whole window is NOT answered with a hop: every action needs a free
-    // actor (`move_to_tile`, `enter_exit` and `travel` all admit on it), so a hop could not leave the
+    // actor (`move_to_tile` and `enter_exit` both admit on it), so a hop could not leave the
     // map either. What the walk owes the reader is the place and the duration, which is what this
     // failure names - and it replaces what used to look like a transport or bridge fault.
     const free = await observeActionableActor(client, stepTimeoutMs);
@@ -890,7 +890,7 @@ function locationTransitions(snapshot) {
   const bySource = new Map();
   for (const entry of [...(snapshot.warps ?? []), ...(snapshot.doorTargets ?? [])]) {
     if (typeof entry?.targetLocation !== "string" || entry.targetLocation.length === 0) continue;
-    if (!Number.isInteger(entry.sourceX) || !Number.isInteger(entry.sourceY)) continue;
+    if (!(Number.isInteger(entry.sourceX) && Number.isInteger(entry.sourceY))) continue;
     bySource.set(`${entry.sourceX},${entry.sourceY}`, entry);
   }
   return [...bySource.values()];
@@ -1006,14 +1006,21 @@ function inTransitionRange(tile, source) {
 /**
  * Drive one transition, from within the product's range of its source tile.
  *
- * Returns the arrival snapshot, or the refusals that stopped it - one entry per native form tried,
+ * Returns the arrival snapshot, or the refusals that stopped it - one entry per attempt tried,
  * each carrying THAT call's own reason code and the source tile it was aimed at. A refusal here is
  * a different finding from a location that publishes no transition at all, so it is reported
  * rather than collapsed.
  *
+ * `enter_exit` is the ONLY published action that drives a published transition: it is the one
+ * registration whose handler resolves a warp or the map's own door BY SOURCE TILE
+ * (`Handlers/MovementActionHandler.cs:53` -> `RequestLocalEnterExit`,
+ * `farmhandexecutioncontroller.movementactions.cs:966`). The walk used to try a second, invented id
+ * (`travel`) after it, which no catalog declares - the shared harness now refuses an unadvertised
+ * action by name (`native_action_watchdog_unpublished:travel`) before anything is dispatched.
+ *
  * The transition is always driven with the WARP'S OWN coordinates, never with the tile the actor
- * happens to be standing on: `travel` resolves the warp by source tile
- * (`farmhandexecutioncontroller.movementactions.cs:317`), so the approach exists only to satisfy
+ * happens to be standing on: `enter_exit` resolves the warp by source tile
+ * (`farmhandexecutioncontroller.movementactions.cs:966`), so the approach exists only to satisfy
  * its range check. A range refusal is the product saying "not from here", so the actor is walked
  * onto the source tile and the SAME form is tried once more before it counts as a refusal for this
  * candidate - and any other refusal counts immediately.
@@ -1021,61 +1028,58 @@ function inTransitionRange(tile, source) {
 async function takeTransition(client, receipts, trace, transition, timeoutMs, context) {
   const source = { x: transition.sourceX, y: transition.sourceY };
   const refusals = [];
-  let here = await approachTransitionSource(client, receipts, trace, source, timeoutMs, refusals);
+  const here = await approachTransitionSource(client, receipts, trace, source, timeoutMs, refusals);
   if (here === null) return { arrived: null, refusals };
   // Report the tile the drive is dispatched from, not the one the attempt began on: if anything
   // throws from here on, this is the position that makes the failure readable.
   context.tile = here.tile;
 
-  for (const action of ["enter_exit", "travel"]) {
-    // Re-read before each form: the previous form may have moved the actor (its range retry does),
-    // and a request bound to a snapshot the world has already left is not the request the
-    // observation justified.
-    let snapshot = await observeTopologySnapshot(client, "shared_world_farmhand", { actionable: true, timeoutMs });
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const requestId = `native_local_talk_to_npc_${action}_${attempt}_${Date.now()}`;
-      const accepted = await executeFresh(client, {
-        requestId,
-        idempotencyKey: `${requestId}_idem`,
-        action,
-        args: { x: source.x, y: source.y },
-        snapshot,
-        timeoutMs,
-      });
-      const terminal = await waitForTerminal(receipts, accepted, timeoutMs);
-      trace.push({ step: action, source, attempt, receipt: summarizeReceipt(terminal) });
-      if (terminal.state !== "succeeded") {
-        if (attempt === 0 && SHARED_WORLD_TRANSITION_RANGE_REASONS.includes(terminal.reasonCode)) {
-          const closer = await approachTransitionSource(client, receipts, trace, source, timeoutMs, refusals, {
-            force: true,
-          });
-          if (closer !== null) {
-            snapshot = closer;
-            continue;
-          }
-        }
-        refusals.push({
-          action,
-          state: terminal.state,
-          reasonCode: terminal.reasonCode,
-          sourceX: source.x,
-          sourceY: source.y,
-        });
-        break;
-      }
+  // Re-read before the form: the approach above may have moved the actor, and a request bound to a
+  // snapshot the world has already left is not the request the observation justified.
+  let snapshot = await observeTopologySnapshot(client, "shared_world_farmhand", { actionable: true, timeoutMs });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const requestId = `native_local_talk_to_npc_enter_exit_${attempt}_${Date.now()}`;
+    const accepted = await executeFresh(client, {
+      requestId,
+      idempotencyKey: `${requestId}_idem`,
+      action: "enter_exit",
+      args: { x: source.x, y: source.y },
+      snapshot,
+      timeoutMs,
+    });
+    const terminal = await waitForTerminal(receipts, accepted, timeoutMs);
+    trace.push({ step: "enter_exit", source, attempt, receipt: summarizeReceipt(terminal) });
+    if (terminal.state === "succeeded") {
       const after = await observeTopologySnapshot(client, "shared_world_farmhand", { timeoutMs });
       if (after.location === transition.targetLocation) return { arrived: after, refusals };
       // The call succeeded and the actor is somewhere else: name where it went instead of
       // reading as a refusal.
       refusals.push({
-        action,
+        action: "enter_exit",
         state: terminal.state,
         reasonCode: `arrived_at_${after.location ?? "unknown"}`,
         sourceX: source.x,
         sourceY: source.y,
       });
-      break;
+      return { arrived: null, refusals };
     }
+    if (attempt === 0 && SHARED_WORLD_TRANSITION_RANGE_REASONS.includes(terminal.reasonCode)) {
+      const closer = await approachTransitionSource(client, receipts, trace, source, timeoutMs, refusals, {
+        force: true,
+      });
+      if (closer !== null) {
+        snapshot = closer;
+        continue;
+      }
+    }
+    refusals.push({
+      action: "enter_exit",
+      state: terminal.state,
+      reasonCode: terminal.reasonCode,
+      sourceX: source.x,
+      sourceY: source.y,
+    });
+    break;
   }
   return { arrived: null, refusals };
 }

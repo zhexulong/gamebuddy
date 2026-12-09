@@ -1,3 +1,5 @@
+import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runner-primitives.mjs";
 import {
   assertRequiredCapabilities,
   connectNativeLocalClient,
@@ -5,13 +7,11 @@ import {
   observeFresh,
   readNativeClientConfig,
   summarizeReceipt,
-  validateNativeLocalFixturePolicy,
   summarizeSnapshot,
+  validateNativeLocalFixturePolicy,
   waitForFreshSnapshot,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runner-primitives.mjs";
 
 /**
  * Native-local recovery-chain contract for Lane G「断点续作 / 部分完成」(partial
@@ -197,17 +197,19 @@ export async function runCraftPartialRecoveryChainSmoke(
 
     // 2. Recovery: store the retained stack into the container. This frees the
     //    slot the native debris homing needs, and the game then delivers the
-    //    dropped remainder on its own.
+    //    dropped remainder on its own. The container action names the container and the
+    //    item and nothing else (`BridgeProtocol.cs`:
+    //    `"chest_store" or "chest_retrieve" => new[] { "chestId", "expectedQualifiedItemId" }`,
+    //    declared for `ContainerItemTarget`); the id is the row's own `targetId`, which the
+    //    Mod documents as the same opaque identity (`BridgeChestState.ChestId` is
+    //    `BuildContainerTargetId`).
     const storeTarget = chooseChestStoreTarget(snapshot);
     const recoveryAccepted = await execute(
       "recover_store",
       "chest_store",
       {
-        slot: storeTarget.slot,
-        x: storeTarget.x,
-        y: storeTarget.y,
+        chestId: storeTarget.targetId,
         expectedQualifiedItemId: storeTarget.qualifiedItemId,
-        expectedTargetId: storeTarget.targetId,
       },
       snapshot,
       trace,
@@ -447,7 +449,7 @@ async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutM
       entry.targetX === warp.targetX &&
       entry.targetY === warp.targetY,
   );
-  if (!freshWarp || !adjacent(fresh.tile, { x: freshWarp.sourceX, y: freshWarp.sourceY }))
+  if (!(freshWarp && adjacent(fresh.tile, { x: freshWarp.sourceX, y: freshWarp.sourceY })))
     throw new Error("fresh_farm_warp_unavailable");
   const accepted = await execute(
     "travel_to_farm",
@@ -611,7 +613,7 @@ function adjacent(tile, target) {
 }
 
 function cardinalAdjacent(tile, target) {
-  if (!Number.isInteger(tile?.x) || !Number.isInteger(tile?.y)) return false;
+  if (!(Number.isInteger(tile?.x) && Number.isInteger(tile?.y))) return false;
   return Math.abs(tile.x - target.x) + Math.abs(tile.y - target.y) === 1;
 }
 

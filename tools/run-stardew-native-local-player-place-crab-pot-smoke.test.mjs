@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { connectNativeLocalClient } from "./lib/stardew-native-smoke-harness-v1.mjs";
+import { connectNativeLocalClient, publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { runPlaceCrabPotSmoke } from "./run-stardew-native-local-player-place-crab-pot-smoke.mjs";
 
 const target = {
@@ -56,7 +56,7 @@ function liveClient() {
   let readsDone = 0;
   return {
     client: {
-      state: { snapshot: before },
+      state: { catalogRegistrations: publishedActionRegistrations(), snapshot: before },
       observe: async () => (++readsDone === 1 ? before : after),
       execute: async (request) => ({
         requestId: request.requestId,
@@ -193,6 +193,7 @@ test("place-crab-pot session uses the shared harness and tears down exactly once
   const instance = {
     listeners: new Set(),
     closed: 0,
+    state: { catalogRegistrations: publishedActionRegistrations() },
     observe: base.client.observe,
     execute: async (request) => {
       const receipt = await base.client.execute(request);
@@ -240,7 +241,7 @@ test("place-crab-pot session uses the shared harness and tears down exactly once
     new URL("./run-stardew-native-local-player-place-crab-pot-smoke.mjs", import.meta.url),
     "utf8",
   );
-  assert.match(source, /connectNativeLocalClient\(config\)/);
+  assert.match(source, /connectNativeLocalClient\(config, \{ loadModule: loadHostTestModule \}\)/);
   assert.match(source, /finally \{\s+session\.close\(\);\s+\}/);
   assert.match(source, /waitForFreshSnapshot\(client, \{/);
   assert.doesNotMatch(source, /LocalStardewBridgeClient\.connect/);
