@@ -20,7 +20,7 @@
  * decides it rather than worked around in the question:
  *
  *   - A run's session is not only under its own `runtime-root`. A run stopped by hand never captures one, so its session
- *     is still in the runtime root the launcher was given - the same one `tools/live-run/game/launch-ladder-live.mjs`
+ *     is still in the runtime root the launcher was given - the same one `tools/live-run/stardew/launch-ladder-live.mjs`
  *     passes as `GAMEBUDDY_RUNTIME_ROOT`, defaulting to `%LOCALAPPDATA%/GameBuddy`. Every root tried is printed with
  *     what was found under it, and a live root is narrowed to the record created seconds after this run started, never
  *     to whichever record happens to be newest.
@@ -199,7 +199,7 @@ function sessionFiles(root) {
  * The runtime roots a run's session can be under, in the order they are trusted.
  *
  * The launcher resolves this one way - `GAMEBUDDY_RUNTIME_ROOT`, defaulting to `%LOCALAPPDATA%/GameBuddy`
- * (`tools/live-run/game/launch-ladder-live.mjs` passes exactly that) - so this is that resolution, not a second guess
+ * (`tools/live-run/stardew/launch-ladder-live.mjs` passes exactly that) - so this is that resolution, not a second guess
  * at it. The run's own `runtime-root/contexts` comes first because it is the copy taken at THAT run's teardown, and a
  * copy taken at teardown cannot hold a later run's session.
  */

@@ -11,7 +11,7 @@ import {
 } from "../../gates/stardew/audit-stardew-clearing-vocabulary.mjs";
 import { readHostCompletionContracts } from "../../gates/stardew/check-stardew-postcondition-delta.mjs";
 import { modConstants } from "../../gates/stardew/check-stardew-snapshot-family-bounds.mjs";
-import { taskPurposeVerdict } from "../live-run/game/run-verdicts.mjs";
+import { taskPurposeVerdict } from "../live-run/stardew/run-verdicts.mjs";
 import { MAXIMUM_BASELINE_DAYS, MINIMUM_BASELINE_DAYS } from "./multiday-baseline.mjs";
 import { DAILY_TASK_ACTION_HINTS, DAILY_TASK_ROTATION, dayTaskSchedule } from "./multiday-daily-tasks.mjs";
 import {
@@ -3179,7 +3179,7 @@ test("a strip sown into ground an earlier day tilled is a strip this day laid", 
  * Day 2 tilled twenty tiles of the ground the sown day later used, could not buy a seed, and went to bed. The reading is
  * `0/60 ... tilled 20 ... nothing_sown` and it is TRUE: the day did not lay the strip. What was wrong was that the day
  * was scheduled at all - see `a_sowing_day_is_refused_on_the_world_that_holds_no_seed` in
- * `tools/live-run/game/task-pool-feasibility.test.mjs`, which is the half of this measurement the pool owns.
+ * `tools/live-run/stardew/task-pool-feasibility.test.mjs`, which is the half of this measurement the pool owns.
  * </p>
  */
 test("round96's strip day left twenty tilled tiles and no plot, and the count says so", (t) => {

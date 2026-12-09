@@ -6,7 +6,7 @@
  * rows: 124 }` and was judged on its other clauses. It had attempted 15 distinct actions, one of them (`cut_weeds`)
  * for a quarter of its executions, and its catalog said nothing about either fact. This entry is the on-demand half of
  * the fix; the other half is the `action_breadth` clause the runner publishes in every bundle
- * (`tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs`), so a narrow run is visible in its own verdict.
+ * (`tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs`), so a narrow run is visible in its own verdict.
  *
  * THE DENOMINATOR IS THE RUN'S OWN WORLD, NOT THE CATALOG. The first version divided by the 95 published actions; but
  * a target-bound action is only constructible while its `*Targets` family has a row in the snapshot, and the snapshot

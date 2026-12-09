@@ -50,7 +50,7 @@ exist before the launcher starts, with its own `stardew-profiles\A-host` and
 take an explicit `-FixtureRoot` keep taking the root you pass them; the
 environment variables drive the default-computing entries
 (`tools/launch-stardew-navigation-fixture.ps1`,
-`tools/live-run/game/launch-ladder-live.mjs`) and the launcher.
+`tools/live-run/stardew/launch-ladder-live.mjs`) and the launcher.
 
 **What this does not do.** The process guard stays global: a run still refuses
 to start while any `StardewModdingAPI` / `Stardew Valley` process is running,
@@ -1760,11 +1760,11 @@ validates (`manifest.json` + `actionTrace.jsonl` + `timeline.jsonl`, `verdict.st
 
 ```powershell
 # morning_routine: any armed world
-node tools/live-run/game/launch-ladder-live.mjs --scenario morning_routine --action play_session --label c
+node tools/live-run/stardew/launch-ladder-live.mjs --scenario morning_routine --action play_session --label c
 # memory_covenant: needs the strawberry fixture AND a configured GAMEBUDDY_RUNTIME_ROOT (the rule must come from memory)
-node tools/live-run/game/launch-ladder-live.mjs --scenario memory_covenant --action strawberry_covenant --label c
+node tools/live-run/stardew/launch-ladder-live.mjs --scenario memory_covenant --action strawberry_covenant --label c
 # npc_social_and_presence: needs the Jodi fixture
-node tools/live-run/game/launch-ladder-live.mjs --scenario npc_social_and_presence --action jodi_harvest_deliver --label n
+node tools/live-run/stardew/launch-ladder-live.mjs --scenario npc_social_and_presence --action jodi_harvest_deliver --label n
 ```
 
 The launcher restores the native template as the disposable working save, prepares the
@@ -2557,7 +2557,7 @@ Command (the ladder runner drives the REAL Host tool layer, not the bridge direc
 ```
 GAMEBUDDY_AGENT_PROMPT=<player-level goal, no action id / no coordinates>
 GAMEBUDDY_WIA_PROMPT_SHA256=755043f5343f672b141c61e57ea681c92755097227f0a6434f57d35f2beede18
-node tools/live-run/game/launch-ladder-live.mjs --scenario morning_routine \
+node tools/live-run/stardew/launch-ladder-live.mjs --scenario morning_routine \
   --action wia_modal_dismiss_chain --label <label> --save <observed slot>
 ```
 

@@ -26,8 +26,15 @@ recorded blocker is a decision rather than a defect.
 ```
 what the companion tried     tool calls + program submission ids from its session record
 where it stopped             the exact node state and reason code, quoted
-what it cost                 wall clock, submissions, in-game time reached
+what it cost                 wall clock, submissions, in-game time reached, and hostToolFriction
 ```
+
+`hostToolFriction` is the fourth number and the one the first three hide. A run can cut the same weeds, succeed at every step,
+and still have paid five `active_plan_in_flight` refusals and eleven dropped steps - measured `multiplayer-loop-fbfeb709`
+(2026-12-09), where the action trace looked ordinary. Read it from the run report (`toolTiming.hostFriction`) and compare it
+against the previous run with `node tools/compare-live-run-findings.mjs <before> <after>`, which grades `planWork.refused`,
+`planWork.droppedSteps`, `discovery.zeroMatchCount`, `toolRefusals.count` and `repeatedCalls.count` and exits 1 when any of
+them got worse. A `VERDICT` without that comparison says what the run did, not what it cost.
 
 A guess is not an answer. If an artifact does not say, the next step is a probe, not a change.
 

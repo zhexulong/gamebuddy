@@ -73,7 +73,7 @@ export const GAP_PREFIX = "gap:";
 export const ELSEWHERE_PREFIX = "elsewhere:";
 
 export const ELSEWHERE_OWNERS = Object.freeze([
-  /** The two-player live-run lane: `tools/live-run/game/**` + `tools/live-run/core/player-input-admission.mjs`. */
+  /** The two-player live-run lane: `tools/live-run/stardew/**` + `tools/live-run/core/player-input-admission.mjs`. */
   "game-lane",
 ]);
 
@@ -341,7 +341,7 @@ export const CHAIN_STEPS = Object.freeze([
     fact: "GAME_TURN_ACCOUNT player_input",
     reason: "the words enter through the engine's own chat box, which the game lane owns",
     owner:
-      "the game lane: tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs (tools.acceptPlayerText) over tools/live-run/core/player-input-admission.mjs; the route itself is integrations/stardew/ModEntry.cs:243,499,522 -> host/src/host-service.ts acceptIntegrationFact -> acceptPlayerInput",
+      "the game lane: tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs (tools.acceptPlayerText) over tools/live-run/core/player-input-admission.mjs; the route itself is integrations/stardew/ModEntry.cs:243,499,522 -> host/src/host-service.ts acceptIntegrationFact -> acceptPlayerInput",
   }),
   Object.freeze({
     id: "daily-stop",

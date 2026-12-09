@@ -38,7 +38,7 @@ const SCRIPT_ENTRY_TRIGGER_RE = /(?:^|\/)package\.json$|^\.github\/workflows\/.+
 const STARDEW_TASK_AUTHORITIES = new Set([
   "tools/lib/multiday-daily-tasks.mjs",
   "tools/lib/task-purpose.mjs",
-  "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+  "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
   "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
 ]);
 const STARDEW_ACTION_AUTHORITIES_RE =

@@ -2954,7 +2954,7 @@ no duplicate keys - belongs beside `check-ci-dead-conditions` and is owed.
    and no other entry has claimed), which `ci.yml`'s `pnpm test:tool-corpus` step runs. The residual that remains is the
    shape one step worse and still unfixed: two test files import `host/dist-test` at module top level, where a missing
    artifact is `ERR_MODULE_NOT_FOUND` for the whole file and a stale one is silent - `tools/lib/task-purpose.test.mjs:14`
-   and `tools/live-run/game/multiday-day-note.test.mjs:55`.
+   and `tools/live-run/stardew/multiday-day-note.test.mjs:55`.
 4. **`host/src/game-lookup.ts:839-847` answers any `SNAPSHOT_KEYS` family through `familyRows` while `:45-54` advertises
    seven subjects and `game-tools.ts:1148` closes the union to exactly those.** The module's documented door to the other
    families is unreachable through the tool. Widening it puts ~100 names in front of the model and rewrites

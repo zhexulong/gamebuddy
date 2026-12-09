@@ -1,7 +1,7 @@
 {
   "entries": [
     {
-      "file": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "file": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -419,7 +419,7 @@
   ],
   "primitiveCopies": [
     {
-      "file": "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+      "file": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
       "primitive": "parseEvidence",
       "reason": "predates_the_primitives"
     },

@@ -51,7 +51,7 @@ import { spawn } from "node:child_process";
  *    prove the harness, not the product.
  * 3. After each real run, audit the trace with the `auditing-runs` skill and
  *    dispatch a reviewer subagent over it (the same requirement is recorded in
- *    tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs). Findings feed the next
+ *    tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs). Findings feed the next
  *    iteration of THIS file. A fluent reply is never evidence that persistence,
  *    source placement, privacy or surface isolation worked.
  * 4. Never upgrade `blocked`/`inconclusive` to `passed`, and never suppress an

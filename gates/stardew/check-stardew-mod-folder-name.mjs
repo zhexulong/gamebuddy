@@ -78,7 +78,7 @@ const report = (path, message) => findings.push({ path, message });
 const NAMED_SOURCES = Object.freeze([
   ["integrations/stardew/GameBuddy.Stardew.csproj", PROJECT],
   ["tools/lib/stardew-fixture-profile.mjs", PROFILE],
-  ["tools/live-run/game/launch-ladder-live.mjs", LAUNCHER],
+  ["tools/live-run/stardew/launch-ladder-live.mjs", LAUNCHER],
   ["tools/lib/stardew-mod-config.ps1", POWERSHELL_HELPER],
 ]);
 
@@ -109,7 +109,7 @@ if (declared === null) {
 
 for (const [label, source] of [
   ["tools/lib/stardew-fixture-profile.mjs", profile],
-  ["tools/live-run/game/launch-ladder-live.mjs", launcher],
+  ["tools/live-run/stardew/launch-ladder-live.mjs", launcher],
 ]) {
   if (!source.includes("STARDEW_MOD_FOLDER")) {
     report(label, "must build the Mod path from STARDEW_MOD_FOLDER rather than spelling the name");

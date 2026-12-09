@@ -29,7 +29,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describeTaskPoolAtOpening, estimateTaskPoolAtOpening } from "../live-run/game/task-pool-feasibility.mjs";
+import { describeTaskPoolAtOpening, estimateTaskPoolAtOpening } from "../live-run/stardew/task-pool-feasibility.mjs";
 import { loadHostTestModule } from "./host-test-module.mjs";
 import { REBUILD_COMMAND, assessLiveRunArtifactFreshness } from "./live-run-artifact-freshness.mjs";
 import {

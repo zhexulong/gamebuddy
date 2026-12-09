@@ -646,7 +646,7 @@ const DECLARED = Object.freeze([
   // Both capture closers report the failure INSIDE the frozen summary they return, which is the artifact.
   Object.freeze({
     kind: "silent-catch",
-    path: "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+    path: "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
     symbol: "closeCapture",
     reason: "reports the failure in the returned capture summary (failures: summary.failures), not on a log line",
     witness: 'schema: "gamebuddy_live_run_capture/v1"',
@@ -690,7 +690,7 @@ const DECLARED = Object.freeze([
   }),
   Object.freeze({
     kind: "silent-catch",
-    path: "tools/live-run/game/stardew-world-survival-live.mjs",
+    path: "tools/live-run/stardew/stardew-world-survival-live.mjs",
     symbol: "observeWorld",
     reason:
       "a connection that could not observe is closed best-effort; the reading this function returns is the observation or the named last error, so a close failure changes no claim",
@@ -699,7 +699,7 @@ const DECLARED = Object.freeze([
   }),
   Object.freeze({
     kind: "silent-catch",
-    path: "tools/live-run/game/stardew-world-survival-live.mjs",
+    path: "tools/live-run/stardew/stardew-world-survival-live.mjs",
     symbol: "teardownWorld",
     reason:
       "a failed reclamation is reported through note(...) and then judged by the survivor list below it; throwing here would replace that measurement with an exception",

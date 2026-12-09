@@ -113,7 +113,7 @@ const completeFailure = {
 
 const completeRepro = {
   command:
-    "node tools/live-run/game/run-single-step.mjs --day-start-slot GameBuddyFixtureStable_1 --day-action-trace actionTrace.jsonl --turn 2",
+    "node tools/live-run/stardew/run-single-step.mjs --day-start-slot GameBuddyFixtureStable_1 --day-action-trace actionTrace.jsonl --turn 2",
   expectedWallClockMs: 112_000,
   reach: "the_failing_day",
 };
@@ -278,7 +278,7 @@ async function main() {
       output = execFileSync(
         process.execPath,
         [
-          "tools/live-run/game/run-single-step.mjs",
+          "tools/live-run/stardew/run-single-step.mjs",
           "--dry-run",
           "--day-start-slot",
           "GameBuddyFixtureStable_1",
@@ -321,7 +321,7 @@ async function main() {
       execFileSync(
         process.execPath,
         [
-          "tools/live-run/game/run-single-step.mjs",
+          "tools/live-run/stardew/run-single-step.mjs",
           "--fast-forward",
           "--day-start-slot",
           "s",

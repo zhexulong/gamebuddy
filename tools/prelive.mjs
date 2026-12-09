@@ -122,7 +122,7 @@ import {
 const REPO = fileURLToPath(new URL("..", import.meta.url));
 const TOOLS = path.join(REPO, "tools");
 
-/** The launcher's default game installation (`tools/live-run/game/launch-ladder-live.mjs`). */
+/** The launcher's default game installation (`tools/live-run/stardew/launch-ladder-live.mjs`). */
 export const DEFAULT_GAME_INSTALL = "D:/Steam/steamapps/common/Stardew Valley";
 
 /**

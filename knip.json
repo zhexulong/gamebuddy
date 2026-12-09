@@ -80,8 +80,8 @@
         "tools/harvest-stardew-receipts.mjs", // producer of host/src/test-fixtures/stardew-receipts/corpus.json, named by host/src/stardew-receipt-corpus.ts:5
         "tools/lib/source-citation.mjs", // imported by gates/stardew/check-stardew-source-citations.mjs:87
         "tools/lib/stardew-actor-holds.mjs", // imported by gates/stardew/check-stardew-actor-admissibility.mjs:80
-        "tools/live-run/game/capability-audit.mjs", // read by tools/live-run/game/run-stardew-native-local-agent-ab-live.support.mjs:48
-        "tools/live-run/game/stardew-world-survival-live.mjs", // silent-catch site row in tools/lib/silent-failure.mjs:691
+        "tools/live-run/stardew/capability-audit.mjs", // read by tools/live-run/stardew/run-stardew-native-local-agent-ab-live.support.mjs:48
+        "tools/live-run/stardew/stardew-world-survival-live.mjs", // silent-catch site row in tools/lib/silent-failure.mjs:691
         "tools/record-stardew-live-receipts.mjs", // regenerates host/src/test-fixtures/stardew-live-receipts.json, named by gates/stardew/check-stardew-action-promotion.mjs:48
         "tools/run-windows-sensevoice-final-transcript-gate.mjs", // read by tools/lib/voice-gateway-probe-client.test.mjs:54
         "tools/run-windows-voice-output-gate.mjs", // read by tools/lib/voice-gateway-probe-client.test.mjs:53

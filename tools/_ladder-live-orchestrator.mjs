@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { launchStardewLiveRun, normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
 import { listStardewProcessIds } from "./lib/windows-process-tree.mjs";
 import { firstToLeaveLine, openChildRoster, writeChildRecord } from "./live-run/core/child-roster.mjs";
-import { judgeRunnerExit } from "./live-run/game/ladder-runner-exit.mjs";
+import { judgeRunnerExit } from "./live-run/stardew/ladder-runner-exit.mjs";
 
 // One-shot orchestrator for the ladder live run.
 //
@@ -95,12 +95,13 @@ try {
 
   // 2. Now run the ladder runner against the live bridge.
   const hostStartedAtMs = Date.now();
-  const runner = spawn(process.execPath, ["tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs"], {
+  const runner = spawn(process.execPath, ["tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs"], {
     cwd: process.cwd(),
     env: { ...process.env, GAMEBUDDY_STARDEW_LANE_LOG_PATH: laneLogPath },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  if (Number.isInteger(runner.pid)) childRoster.started({ role: "host", pid: runner.pid, startedAtMs: hostStartedAtMs });
+  if (Number.isInteger(runner.pid))
+    childRoster.started({ role: "host", pid: runner.pid, startedAtMs: hostStartedAtMs });
   let runnerStdout = "";
   runner.stdout.setEncoding("utf8");
   runner.stderr.setEncoding("utf8");

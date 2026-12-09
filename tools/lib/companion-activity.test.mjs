@@ -136,7 +136,7 @@ test("the reader and the Host name the channel the same way", () => {
   // because a field in the bundle is not a reading an operator sees, and the 55.9 s this unit exists for was invisible
   // for exactly that reason.
   const runner = readFileSync(
-    resolve(repositoryRoot, "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs"),
+    resolve(repositoryRoot, "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs"),
     "utf8",
   );
   assert.equal(

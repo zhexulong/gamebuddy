@@ -41,7 +41,7 @@ ladder.
   `actionTrace.jsonl`;
 - the run's session, searched in the three roots the launcher can have used, printed as one `root` line each:
   1. `$RUN/runtime-root/contexts` - the capture taken at this run's teardown, so read by its newest record;
-  2. `$GAMEBUDDY_RUNTIME_ROOT/contexts` - the root the launcher was given (`tools/live-run/game/launch-ladder-live.mjs`
+  2. `$GAMEBUDDY_RUNTIME_ROOT/contexts` - the root the launcher was given (`tools/live-run/stardew/launch-ladder-live.mjs`
      passes exactly this);
   3. `%LOCALAPPDATA%/GameBuddy/contexts` - the launcher's default when that variable is unset.
 

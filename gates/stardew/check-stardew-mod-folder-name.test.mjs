@@ -42,7 +42,7 @@ async function agreeingTree() {
   await write("tools/lib/stardew-fixture-profile.mjs", "export const modRoot = join(mods, STARDEW_MOD_FOLDER);\n");
   await write("tools/lib/stardew-mod-config.ps1", "function Get-GameBuddyStardewModConfigPath([string]$ModsPath) {}\n");
   await write(
-    "tools/live-run/game/launch-ladder-live.mjs",
+    "tools/live-run/stardew/launch-ladder-live.mjs",
     "const config = join(mods, STARDEW_MOD_FOLDER, 'config.json');\n",
   );
   await write(

@@ -831,43 +831,43 @@
       "cited": "HostFarmhandProvisioner.cs:572-580"
     },
     {
-      "path": "tools/live-run/game/launch-ladder-live.mjs",
+      "path": "tools/live-run/stardew/launch-ladder-live.mjs",
       "cited": "farmhandexecutioncontroller.lifecycleactions.cs:103-107"
     },
     {
-      "path": "tools/live-run/game/launch-ladder-live.mjs",
+      "path": "tools/live-run/stardew/launch-ladder-live.mjs",
       "cited": "ModConfig.cs:66-68"
     },
     {
-      "path": "tools/live-run/game/night-verdict.mjs",
+      "path": "tools/live-run/stardew/night-verdict.mjs",
       "cited": "farmhandexecutioncontroller.lifecycleactions.cs:108-117"
     },
     {
-      "path": "tools/live-run/game/night-verdict.mjs",
+      "path": "tools/live-run/stardew/night-verdict.mjs",
       "cited": "farmhandexecutioncontroller.lifecycleactions.cs:135-154"
     },
     {
-      "path": "tools/live-run/game/night-verdict.mjs",
+      "path": "tools/live-run/stardew/night-verdict.mjs",
       "cited": "SleepAndAdvanceDayLifecycle.cs:1056-1101"
     },
     {
-      "path": "tools/live-run/game/night-verdict.mjs",
+      "path": "tools/live-run/stardew/night-verdict.mjs",
       "cited": "SleepAndAdvanceDayLifecycle.cs:1091-1099"
     },
     {
-      "path": "tools/live-run/game/night-verdict.test.mjs",
+      "path": "tools/live-run/stardew/night-verdict.test.mjs",
       "cited": "farmhandexecutioncontroller.lifecycleactions.cs:108-117"
     },
     {
-      "path": "tools/live-run/game/night-verdict.test.mjs",
+      "path": "tools/live-run/stardew/night-verdict.test.mjs",
       "cited": "SleepAndAdvanceDayLifecycle.cs:1069-1070"
     },
     {
-      "path": "tools/live-run/game/run-stardew-native-local-agent-ab-live.test.mjs",
+      "path": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.test.mjs",
       "cited": "farmhandexecutioncontroller.lifecycleactions.cs:135-154"
     },
     {
-      "path": "tools/live-run/game/run-stardew-native-local-agent-ab-live.test.mjs",
+      "path": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.test.mjs",
       "cited": "SleepAndAdvanceDayLifecycle.cs:1085-1100"
     },
     {

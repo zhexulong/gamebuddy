@@ -11,7 +11,7 @@
     "host/src/stardew-production-lifecycle-coordinator.internal.ts"
   ],
   "source": {
-    "file": "tools/live-run/game/readings/gamebuddy-world-survival-readings-full.json",
+    "file": "tools/live-run/stardew/readings/gamebuddy-world-survival-readings-full.json",
     "examined": 31,
     "agreed": 31
   },
@@ -53,7 +53,7 @@
   ],
   "reason": "authenticated_gameended_projection_unmeasured: the containment half of explicit endgame is measured on a real world, but the authoritative gameended projection after an authenticated game_endgame was not observed on this run",
   "instrument": [
-    "tools/live-run/game/stardew-world-survival-live.mjs",
+    "tools/live-run/stardew/stardew-world-survival-live.mjs",
     "tools/lib/windows-process-tree.mjs"
   ]
 }

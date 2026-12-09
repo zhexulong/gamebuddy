@@ -5,7 +5,7 @@ import {
   COVENANT_PROMISE_TOKENS,
   COVENANT_SUBJECT_TOKENS,
   judgeCrossDayMemory,
-} from "./live-run/game/paired-memory-recall-attribution.mjs";
+} from "./live-run/stardew/paired-memory-recall-attribution.mjs";
 
 test("S4 accepts classifier paraphrase ('青苔那棵') without '树' verbatim", () => {
   const anchor = { tile: { x: 39, y: 18 }, itemId: "(O)256", displayName: "番茄" };

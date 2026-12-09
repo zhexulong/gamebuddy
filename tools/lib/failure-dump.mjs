@@ -29,7 +29,7 @@ export { SEASON_NAMES };
  */
 
 /** The single-step replay entry point, relative to the repository root. */
-export const SINGLE_STEP_ENTRY = "tools/live-run/game/run-single-step.mjs";
+export const SINGLE_STEP_ENTRY = "tools/live-run/stardew/run-single-step.mjs";
 
 /**
  * The error classes that mean THIS CODE is wrong rather than that the run went wrong.

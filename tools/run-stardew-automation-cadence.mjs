@@ -16,7 +16,7 @@
  *   | block                | the verdict it reads                              | owning authority |
  *   |----------------------|--------------------------------------------------|------------------|
  *   | b2_action_gates      | the whole-table pass's own rollup (`state` + `reasonCode`) | `tools/run-stardew-action-gates-batch.mjs` (`gamebuddy-stardew-action-gate-batch/v1`) |
- *   | b3_companion_session | the ladder runner's own result `state`, at the path the launcher prints | `tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs` (launched by `tools/live-run/game/launch-ladder-live.mjs`) |
+ *   | b3_companion_session | the ladder runner's own result `state`, at the path the launcher prints | `tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs` (launched by `tools/live-run/stardew/launch-ladder-live.mjs`) |
  *   | b4_shared_world      | the shared-world gate's own reduced outcome        | `tools/run-stardew-multiplayer-gate.mjs` (`classifyMultiplayerGateOutcome`) |
  *
  * WHICH BLOCKS A CADENCE RUNS (§3's table, local rows only)
@@ -118,7 +118,7 @@ export const MACHINE_CANNOT_HOST_REASONS = Object.freeze([
 /**
  * The four ladder scenarios, for the release cadence.
  *
- * A read-only mirror of `tools/live-run/game/launch-ladder-live.mjs`'s own `SCENARIOS`: that file
+ * A read-only mirror of `tools/live-run/stardew/launch-ladder-live.mjs`'s own `SCENARIOS`: that file
  * launches a real game at module scope, so it cannot be imported. The offline suite reads it as text
  * and compares, and a rename fails closed from BOTH sides - this driver refuses a scenario the
  * launcher no longer knows (`unknown_scenario:<name>`), and the launcher refuses one this list does
@@ -188,7 +188,7 @@ export const BLOCK_ENTRIES = Object.freeze({
     timeoutMs: 8 * 60 * 60 * 1000,
   }),
   b3_companion_session: Object.freeze({
-    entry: "tools/live-run/game/launch-ladder-live.mjs",
+    entry: "tools/live-run/stardew/launch-ladder-live.mjs",
     failureCode: "companion_session_not_passed",
     // The ladder's own run budget (600 s default, 4 h multi-day) plus arming, SMAPI readiness and restore.
     timeoutMs: (4 * 60 + 30) * 60 * 1000,

@@ -404,7 +404,7 @@ test("the published schedule is the engine's own decision, per step", () => {
 
 test("the entry point the plan names exists, and a trace round-trips through disk", () => {
   assert.ok(
-    existsSync(new URL("../live-run/game/run-single-step.mjs", import.meta.url)),
+    existsSync(new URL("../live-run/stardew/run-single-step.mjs", import.meta.url)),
     `${SINGLE_STEP_ENTRY} is named by repro plans but missing`,
   );
   const dir = mkdtempSync(join(tmpdir(), "gb-repro-"));

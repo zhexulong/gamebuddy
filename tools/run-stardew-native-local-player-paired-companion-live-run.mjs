@@ -174,22 +174,22 @@ import {
 // `gate.assert` owns whether her answer was the one the gate exists for; a co-op session has no reason to ask different
 // questions at the same hours.
 import { planGateDeliveries, SCHEDULED_DIALOGUE_GATES, scheduledClockGatesForDay } from "./live-run/dialogue-gates.mjs";
-import { publishCadence } from "./live-run/game/action-cadence-reading.mjs";
-import { sessionIdFromSessionRecord } from "./live-run/game/agent-session-record.mjs";
-import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/game/dialogue-reply-window.mjs";
-import { EMOTIONAL_HOOK_SLICE, runEmotionalHookProbe } from "./live-run/game/emotional-hook-action.mjs";
-import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
+import { publishCadence } from "./live-run/stardew/action-cadence-reading.mjs";
+import { sessionIdFromSessionRecord } from "./live-run/stardew/agent-session-record.mjs";
+import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/stardew/dialogue-reply-window.mjs";
+import { EMOTIONAL_HOOK_SLICE, runEmotionalHookProbe } from "./live-run/stardew/emotional-hook-action.mjs";
+import { describeEvidenceBundle } from "./live-run/stardew/evidence-bundle.mjs";
 // THE RECORD HAS TO BE COMPLETE, not only present: the single-player lane has published this identity since
 // execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
 // unread looked exactly like a run that did nothing.
-import { executionTraceInvariant, programExecutionRows } from "./live-run/game/execution-trace.mjs";
-import { smapiLogPaths } from "./live-run/game/game-locale-attribution.mjs";
-import { gateWeightsFrom } from "./live-run/game/gate-severity.mjs";
-import { readModLogSource } from "./live-run/game/mod-log-decoding.mjs";
-import { judgeUncrossedNight } from "./live-run/game/night-verdict.mjs";
-import { sleepWitnessesFromReceipts } from "./live-run/game/night-witness.mjs";
-import { readObservationUsage } from "./live-run/game/observation-usage.mjs";
-import { judgeDeliveredDialogueReply } from "./live-run/game/paired-delivered-reply.mjs";
+import { executionTraceInvariant, programExecutionRows } from "./live-run/stardew/execution-trace.mjs";
+import { smapiLogPaths } from "./live-run/stardew/game-locale-attribution.mjs";
+import { gateWeightsFrom } from "./live-run/stardew/gate-severity.mjs";
+import { readModLogSource } from "./live-run/stardew/mod-log-decoding.mjs";
+import { judgeUncrossedNight } from "./live-run/stardew/night-verdict.mjs";
+import { sleepWitnessesFromReceipts } from "./live-run/stardew/night-witness.mjs";
+import { readObservationUsage } from "./live-run/stardew/observation-usage.mjs";
+import { judgeDeliveredDialogueReply } from "./live-run/stardew/paired-delivered-reply.mjs";
 // THE TWO JUDGEMENTS MOVED OUT OF THIS FILE: the tacit habit probe (its six gates, its world and its bounded day-two window)
 // and the per-turn memory-recall attribution. Both are judgements over values this runner hands them, so they live beside
 // their tests and this file imports them rather than answering for them.
@@ -202,30 +202,30 @@ import {
   judgeCrossDayMemory,
   readAutoSearchRecallDecisions,
   summarizeMemoryRecall,
-} from "./live-run/game/paired-memory-recall-attribution.mjs";
+} from "./live-run/stardew/paired-memory-recall-attribution.mjs";
 import {
   promptDeliveredAtFromSessionJsonl,
   waitForCompanionSpeech,
-} from "./live-run/game/paired-session-speech-gate.mjs";
-import { describePresentationPiece } from "./live-run/game/presentation-piece-time.mjs";
+} from "./live-run/stardew/paired-session-speech-gate.mjs";
+import { describePresentationPiece } from "./live-run/stardew/presentation-piece-time.mjs";
 // WAS THE FAMILY EVER PUBLISHED? Recorded at every observation, because the question is about the world the run was
 // given - and a companion who walks around an obstacle reads the same whether the target existed or not.
-import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/game/snapshot-census.mjs";
+import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/stardew/snapshot-census.mjs";
 // ONE MOD RECEIPT, NORMALISED (the shape this run folds and the probes match by typed address), and the S4 covenant judgement
 // with the per-turn attribution it is read beside.
-import { normalizeReceipt } from "./live-run/game/stardew-paired-companion-receipts.mjs";
+import { normalizeReceipt } from "./live-run/stardew/stardew-paired-companion-receipts.mjs";
 import {
   runTacitHabitProbe,
   TACIT_DAY_TWO_GREETING,
   TACIT_FIXTURE_ARMS,
   TACIT_SLICE,
-} from "./live-run/game/tacit-habit-action.mjs";
-import { estimateTaskPoolAtOpening } from "./live-run/game/task-pool-feasibility.mjs";
-import { describeTurnSettled } from "./live-run/game/turn-settled.mjs";
+} from "./live-run/stardew/tacit-habit-action.mjs";
+import { estimateTaskPoolAtOpening } from "./live-run/stardew/task-pool-feasibility.mjs";
+import { describeTurnSettled } from "./live-run/stardew/turn-settled.mjs";
 // WHAT REACHED THE PLAYER, and what the assembler refused to read as her speech. The single-player lane has published
 // this since `turn-speech.mjs`; without it a run cannot tell "she said one long paragraph" from "the bubble was never
 // delivered", and the paired stance gate reads the same text either way.
-import { readBubbleCadence, readDeliveredBubbles } from "./live-run/game/turn-speech.mjs";
+import { readBubbleCadence, readDeliveredBubbles } from "./live-run/stardew/turn-speech.mjs";
 
 /**
  * The Host player's script wire (`integrations/stardew/HostPlayerScript.cs`). The run writes this schema and the Mod
@@ -3453,7 +3453,7 @@ export async function runPairedLiveRun({
   });
 
   // ---- THE TACIT PROBE ----------------------------------------------------------------------------------------------
-  // The probe is the module's (`tools/live-run/game/tacit-habit-action.mjs`): it owns the sequence, the six gates and the
+  // The probe is the module's (`tools/live-run/stardew/tacit-habit-action.mjs`): it owns the sequence, the six gates and the
   // day-two window. This run owns everything it asks for - the scripted player's voice, the night, the boundary rebuild, the
   // receipts and the store - and `tacitSeams` is that handover and nothing else.
   const tacitSeams = {

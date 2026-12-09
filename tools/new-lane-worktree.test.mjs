@@ -117,7 +117,7 @@ test("a mount the main tree lacks is refused by name, because the gate that need
  */
 test("the native pair is placed where the live-run launcher checks for it", async () => {
   const launcher = fileURLToPath(
-    new URL("../tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs", import.meta.url),
+    new URL("../tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs", import.meta.url),
   );
   const source = await readFile(launcher, "utf8");
   const declared = /new URL\(\s*"([^"]*windows-stale-lock-reclaimer[^"]*)"\s*,\s*import\.meta\.url\s*\)/u.exec(source);

@@ -13,7 +13,7 @@ classify → cheapest falsifier → fix + gate → verify → live only for a re
 
 | Question | First check |
 | --- | --- |
-| Did the paired judge or observation reading get the evidence right? | `node tools/live-run/game/rejudge-stardew-paired-run.mjs <run-root>` |
+| Did the paired judge or observation reading get the evidence right? | `node tools/live-run/stardew/rejudge-stardew-paired-run.mjs <run-root>` |
 | Does the actual receiver admit what the compiler sends? | Replay the original input through the real compiler and admission gate. |
 | Does the action settle in the engine? | Use the action or program slice in §2. |
 | Does behaviour hold across two bodies, days, or autonomous decisions? | Run the smallest live scenario that can falsify that claim. |
@@ -109,7 +109,7 @@ The freshness gate refusing you (`live_run_artifact_stale`, `live_run_mod_stale`
 ## 6. Controlled eval & A/B before full game runs
 
 - **Offline/stubbed eval & A/B**: `pnpm eval` (`tools/eval.mjs`), `tools/ab-historian-voice.mjs`, `tools/run-stardew-native-local-player-machine-ab-smoke.mjs`.
-- **Live agent A/B**: `tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs`.
+- **Live agent A/B**: `tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs`.
 - **Rule out input drift first**: diff `input-manifest.json` between two runs with `node tools/compare-run-inputs.mjs <runA> <runB>` before attributing behavioural differences.
 - **Composition / Chat / Frontend live checks** (seconds, stubbed provider): `pnpm run:post-history-live`, `pnpm run:chat-live-audit`, `pnpm run:frontend`, `pnpm run:memory-live`.
 

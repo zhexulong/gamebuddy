@@ -6,7 +6,7 @@
  * (`worldNightEndingsFromFacts`), what the Host farmer's `sleep` step recorded on the game thread, what her own receipt
  * took the bed hour to be, and what one clock conversion says about two bodies in the same world. The paired runner hands
  * those records over; deciding what they mean is what is on trial here, which is why they live beside the runner at the
- * tools root (a file under `tools/live-run/game/` may not import the game runner) and not in the module suites.
+ * tools root (a file under `tools/live-run/stardew/` may not import the game runner) and not in the module suites.
  * </p>
  *
  * <p>

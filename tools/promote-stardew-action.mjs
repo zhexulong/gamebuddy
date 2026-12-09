@@ -69,7 +69,7 @@
  * postcondition is `npc_talked` (the Host's descriptor-completeness gate requires
  * exactly that string), while the Mod emits `talk_to_npc_talked` - and the gate
  * row is consumed as the emitted code by
- * `live-run/game/run-stardew-native-local-agent-ab-live.mjs`, which compares it
+ * `live-run/stardew/run-stardew-native-local-agent-ab-live.mjs`, which compares it
  * with a raw receipt `reasonCode`. Writing `npc_talked` there would produce a row
  * no static gate catches and the live A/B run would call the execution a failure.
  *

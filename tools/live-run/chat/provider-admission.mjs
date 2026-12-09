@@ -22,7 +22,7 @@ import { loadHostProviderCatalog, loadHostRuntimeIdentity } from "./host-build-m
 // environmental twice over: the child inherited a `MAGIC_CONTEXT_STORAGE_DIR` owned by a store this runtime does
 // not own, and nothing had asked the provider whether it could answer at all. Both facts are knowable before the
 // child exists, so both refuse here, by name, with no runtime behind them. The game runner has made exactly this
-// refusal since 2026-10-19 (`tools/live-run/game/**` -> `tools/lib/live-run-preflight.mjs`); this is the Chat
+// refusal since 2026-10-19 (`tools/live-run/stardew/**` -> `tools/lib/live-run-preflight.mjs`); this is the Chat
 // surface's port of it, with the same `provider_not_ready:<provider>:<model>:<reason>` vocabulary.
 const MAGIC_CONTEXT_STORE_VARIABLE = "MAGIC_CONTEXT_STORAGE_DIR";
 /** The provider a saved Chat model profile resolves to, per `resolveModelProfileConfig`. */

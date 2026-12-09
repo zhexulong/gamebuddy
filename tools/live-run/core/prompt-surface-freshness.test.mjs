@@ -524,8 +524,8 @@ describe("a comparison that cannot be made is not_measured with a name, never a 
  * `markPhase("game_launched")` sits there, 300 lines before anything runs. Anchoring on that text would report the
  * game's start as earlier than the fixture's, and the guard would pass for the wrong reason forever.
  */
-const LADDER = "tools/live-run/game/launch-ladder-live.mjs";
-const RUNNER = "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs";
+const LADDER = "tools/live-run/stardew/launch-ladder-live.mjs";
+const RUNNER = "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs";
 const GATE_CALL = "assertPromptSurfaceFresh(";
 
 const gateRunsBeforeTheLaunchStarts = (source) => {

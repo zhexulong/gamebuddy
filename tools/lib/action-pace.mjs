@@ -43,12 +43,12 @@ import { readStardewActionFamilies } from "./stardew-published-action-registry.m
  * to reconstruct which wall clock a number belongs to.
  *
  * `flat`: `actionTrace.jsonl`, written by
- *   `tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs:3811` (dispatch,
+ *   `tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs:3811` (dispatch,
  *   stamped immediately BEFORE the bridge call) and `:3835` (settle, stamped
  *   immediately AFTER the receipt returns). Contains the pipe round trip and the
  *   Mod's game-thread work; contains no model step.
  * `program`: `result.json` -> `programOutcomes[].executions[]`, the Mod's own
- *   monotonic `atMs`/`settledAtMs` (`tools/live-run/game/execution-trace.mjs:44`).
+ *   monotonic `atMs`/`settledAtMs` (`tools/live-run/stardew/execution-trace.mjs:44`).
  *   Contains the Mod's work only. The action id is not on the row: it is joined from
  *   `programOutcomes[].nodeOutcomes[].actionId` by `nodeId`.
  *
@@ -157,7 +157,7 @@ const TICK_TO_MS_DIVISOR = Object.freeze({
 const PACE_RESOLUTION_MS = Object.freeze({
   value: 1,
   source: engine(
-    "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+    "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
     3811,
     "const dispatchedAtMs = Date.now();",
   ),

@@ -12,7 +12,7 @@
  * WHAT IS MEASURED, and from which artifact:
  *
  *   wall    `programTrace.jsonl` - the Mod's own monotonic `atMs`/`settledAtMs` for every node it
- *           dispatched (`tools/live-run/game/execution-trace.mjs`). One program's wall clock is its
+ *           dispatched (`tools/live-run/stardew/execution-trace.mjs`). One program's wall clock is its
  *           first node's dispatch to its last node's settle, on one clock. It contains the walking,
  *           the Host round trips between nodes, the admission gate and the journal writes.
  *   floor   `result.json` -> `programOutcomes[].nodeOutcomes[]`: the action id and the tile each node

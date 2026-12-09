@@ -6,7 +6,7 @@
  * WHY. Every single-action live check in this tree was stranded behind a multi-day launcher: `prelive.mjs` has the
  * right shape at the STATIC level (one action id in, one verdict out, no game), but the LIVE level only existed inside
  * long runs. Measured 2026-11-09: `node tools/run-stardew-native-local-player-pet-animal-smoke.mjs` refuses with
- * `invalid_native_client_config` (it is a contract, not a driver), and `tools/live-run/game/run-single-step.mjs` needs a
+ * `invalid_native_client_config` (it is a contract, not a driver), and `tools/live-run/stardew/run-single-step.mjs` needs a
  * recorded day plus a copy of its client config — so verifying one action cost a 48-minute run instead of 40 seconds.
  *
  * IT OWNS NO MECHANISM OF ITS OWN. Five pieces already exist and are used here as they are:

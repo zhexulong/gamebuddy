@@ -153,7 +153,7 @@ test("the population comes from the directory scan: a new token census under too
     const verdict = await gate(root);
     assert.deepEqual(
       verdict.bare.map((finding) => finding.file),
-      ["tools/audit-something.mjs", "tools/live-run/game/fresh-verdict.mjs"],
+      ["tools/audit-something.mjs", "tools/live-run/stardew/fresh-verdict.mjs"],
     );
     assert.equal(verdict.exitCode, 1);
   } finally {

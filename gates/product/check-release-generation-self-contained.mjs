@@ -12,7 +12,7 @@
  *     `production_dynamic_external_module_missing:composition/companion-session-reflection.js`
  *     (production-artifact.mjs:1202, reached from `verifyExternalRuntimeClosure` through
  *     `assertCompleteProductionArtifact`) - that is the exact refusal the live gate records at
- *     `tools/live-run/game/stardew-world-survival-live.mjs:861`;
+ *     `tools/live-run/stardew/stardew-world-survival-live.mjs:861`;
  *   * `host/dist/current.json` points at `g-mv94khq7-26648-835362d81e8e486db0ca40e9444d3465`, whose
  *     `composition/` holds three emitted modules and whose inventory records a seven-rule
  *     `externalRuntimeClosure`, while `host/production-artifact.config.json` declares eight;

@@ -243,11 +243,13 @@ const launchedAtMs = Date.now();
 // `core/run-outcome-exit.mjs`).
 let launcherExitCode = null;
 if (!dryRun) {
-  process.stdout.write(`\n$ node tools/live-run/game/launch-ladder-live.mjs --scenario ${SCENARIO} --label ${label}\n`);
+  process.stdout.write(
+    `\n$ node tools/live-run/stardew/launch-ladder-live.mjs --scenario ${SCENARIO} --label ${label}\n`,
+  );
   const launched = spawnSync(
     "node",
     [
-      "tools/live-run/game/launch-ladder-live.mjs",
+      "tools/live-run/stardew/launch-ladder-live.mjs",
       "--scenario",
       SCENARIO,
       "--action",

@@ -93,7 +93,7 @@ test("the cadence schema, the block table and the cadence map are the driver's o
   });
   // Every block names the ONE existing entry the plan names for it, and that entry is on disk.
   assert.equal(BLOCK_ENTRIES.b2_action_gates.entry, "tools/run-stardew-action-gates-batch.mjs");
-  assert.equal(BLOCK_ENTRIES.b3_companion_session.entry, "tools/live-run/game/launch-ladder-live.mjs");
+  assert.equal(BLOCK_ENTRIES.b3_companion_session.entry, "tools/live-run/stardew/launch-ladder-live.mjs");
   assert.equal(BLOCK_ENTRIES.b4_shared_world.entry, "tools/run-stardew-multiplayer-gate.mjs");
   for (const [block, entry] of Object.entries(BLOCK_ENTRIES))
     assert.ok(existsSync(new URL(`../${entry.entry}`, import.meta.url)), `${block} must name a real entry`);
@@ -108,7 +108,7 @@ test("the cadence schema, the block table and the cadence map are the driver's o
 test("the ladder scenarios mirror the launcher's own list", () => {
   // `launch-ladder-live.mjs` launches a real game at module scope, so it cannot be imported; the
   // list is compared as text, the way `run-scenarios.test.mjs` pins the runner's own literals.
-  const source = readFileSync(new URL("./live-run/game/launch-ladder-live.mjs", import.meta.url), "utf8");
+  const source = readFileSync(new URL("./live-run/stardew/launch-ladder-live.mjs", import.meta.url), "utf8");
   const declared = /const SCENARIOS = Object\.freeze\(\[([^\]]*)\]\);/u.exec(source);
   assert.ok(declared !== null, "the launcher must still declare SCENARIOS as one literal");
   assert.deepEqual(

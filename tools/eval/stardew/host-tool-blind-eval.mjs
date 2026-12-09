@@ -1,0 +1,949 @@
+/**
+ * No-game blind-evaluation scaffold for LLM <-> Host tool friction.
+ *
+ * Mounts the REAL compiled Host observation tools (`stardew_observe`, `stardew_search_interactions`,
+ * `stardew_interaction_catalog`, `stardew_look_up`), the REAL plan-shape answer (`planShape`), the REAL
+ * `compilePlanScript` + `describeEmptyPlanHint` compiler and the REAL one-active-plan decision
+ * (`activePlanInFlightRefusal` over `programStatusProgress`) over a realistic in-memory world snapshot and `TileArea` grid —
+ * with ZERO game processes, SMAPI launches, or save fixtures — and records Pi-compatible `.jsonl` entries analyzed by
+ * `summarizeHostToolFrictionFromEntries`.
+ *
+ * EVERY SCENARIO IS ONE RECORDED REFUSAL, replayed against this surface in `host-tool-blind-eval.test.mjs` for free, and
+ * re-run against a real model through `tools/probe-stardew-host-tool-friction.mjs` for the discovery half. A scenario costs
+ * 20-40 s of real LLM time, so the set is a budget of shapes that measurably repeat, not a catalogue.
+ */
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { loadHostTestModule } from "../../lib/host-test-module.mjs";
+import { summarizeHostToolFrictionFromEntries, toHostSystemFindingEvents } from "../../lib/host-tool-friction.mjs";
+import { summarizeSystemFindings } from "../../lib/system-findings.mjs";
+
+const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const SURFACE_PATH = join(
+  REPOSITORY_ROOT,
+  "integrations",
+  "stardew",
+  "action-development",
+  "contracts",
+  "generated",
+  "action-surface.v1.json",
+);
+
+/**
+ * The programmes a previous surface injected into the Host's one-per-process in-flight ledger.
+ *
+ * `programStatusProgress` is a module global in the loaded Host artifact, so this is the only way a later surface can
+ * start beside nothing running (see `buildBlindEvalToolSurface`): the ids are settled before the next surface is built.
+ */
+const injectedProgrammes = new Set();
+
+/**
+ * The tools this surface OFFERS the model, declared in one place and asserted against what is mounted.
+ *
+ * The set is not "every tool in `byName`" because a scenario is measured over the tools a real Game surface offers, and
+ * not every implementation here is one of them. It is not "whatever `byName` happens to hold" either: a filter over the
+ * map silently drops a name that was never mounted, which is what happened to `stardew_plan_shape`.
+ */
+export const ADVERTISED_TOOL_NAMES = Object.freeze([
+  "stardew_observe",
+  "stardew_search_interactions",
+  "stardew_interaction_catalog",
+  "stardew_plan_shape",
+  "stardew_look_up",
+  "stardew_plan_work",
+]);
+
+function descriptorFromSurfaceAction(action) {
+  return Object.freeze({
+    arguments: Object.entries(action.argumentSchema ?? {}).map(([name, schema]) => ({
+      name,
+      type: schema.type,
+      ...(schema.enum === undefined ? {} : { enum: schema.enum }),
+      ...(schema.resolvedAtExecution === undefined ? {} : { resolvedAtExecution: schema.resolvedAtExecution }),
+    })),
+    ...(action.targetFamily === undefined ? {} : { targetFamily: action.targetFamily }),
+    ...(action.effect === undefined ? {} : { effect: action.effect }),
+    ...(action.resourceTemplate === undefined ? {} : { resourceTemplate: action.resourceTemplate }),
+    ...(action.postcondition?.name === undefined ? {} : { postcondition: { name: action.postcondition.name } }),
+    ...(action.nativeBinding === undefined ? {} : { nativeBinding: action.nativeBinding }),
+    ...(action.label === undefined ? {} : { label: action.label }),
+    ...(action.targetKinds === undefined ? {} : { targetKinds: action.targetKinds }),
+  });
+}
+
+function tileRow({
+  x,
+  y,
+  occupantKind,
+  occupant = occupantKind,
+  tillable = true,
+  hoed = false,
+  watered = false,
+  crop = null,
+  passable = occupantKind === "none",
+  surface = "dirt",
+}) {
+  return Object.freeze({
+    x,
+    y,
+    tillable,
+    occupantKind,
+    occupant,
+    hoed,
+    watered,
+    crop,
+    passable,
+    surface,
+    treeSpecies: null,
+    treeGrowthStage: null,
+    treeMoss: null,
+    treeStump: null,
+    treeTapped: null,
+    detail: null,
+  });
+}
+
+function emptySnapshotBase({ revision = 408, location = "Farm", x = 49, y = 21, overrides = {} } = {}) {
+  return {
+    revision,
+    catalogRevision: 1,
+    location,
+    tile: { x, y },
+    discoveryRadius: 6,
+    stamina: 168,
+    maxStamina: 270,
+    health: 100,
+    maxHealth: 100,
+    money: 1400,
+    currentToolSlot: 0,
+    wateringCanWater: 40,
+    wateringCanMaxWater: 40,
+    actionable: true,
+    exhausted: false,
+    actorDispositionKind: "idle",
+    presentationLocale: "zh-CN",
+    timeOfDay: 1700,
+    dayOfMonth: 5,
+    seasonIndex: 0,
+    year: 1,
+    activeMenus: [],
+    capabilities: [],
+    enabledActionIds: [],
+    toolSlots: [
+      { category: "axe", label: "(T)Axe", slot: 0, upgradeLevel: 0 },
+      { category: "pickaxe", label: "(T)Pickaxe", slot: 1, upgradeLevel: 0 },
+      { category: "hoe", label: "(T)Hoe", slot: 2, upgradeLevel: 0 },
+      { category: "watering_can", label: "(T)WateringCan", slot: 3, upgradeLevel: 0 },
+      { category: "scythe", label: "(T)Scythe", slot: 4, upgradeLevel: 0 },
+    ],
+    inventoryItemFacts: [],
+    weedTargets: [],
+    rockSourceTargets: [],
+    grassTargets: [],
+    debrisTargets: [],
+    worldObjectTargets: [],
+    treeChopSourceTargets: [],
+    seedTargets: [],
+    cropTargets: [],
+    soilTileTargets: [],
+    tillableTargets: [],
+    hoeDirtTargets: [],
+    waterTargets: [],
+    forageTargets: [],
+    itemTargets: [],
+    exitTargets: [],
+    chestTargets: [],
+    machineTargets: [],
+    npcRelationshipTargets: [],
+    shopTargets: [],
+    ...overrides,
+  };
+}
+
+function doorwayTwigScenario() {
+  const tiles = [];
+  for (let x = 48; x <= 55; x++) {
+    for (let y = 15; y <= 22; y++) {
+      tiles.push(tileRow({ x, y, occupantKind: "none" }));
+    }
+  }
+  const setTile = (x, y, patch) => {
+    const idx = tiles.findIndex((t) => t.x === x && t.y === y);
+    if (idx >= 0) tiles[idx] = tileRow({ x, y, ...patch });
+  };
+  setTile(50, 18, { occupantKind: "twig", occupant: "Twig", tillable: false });
+  setTile(51, 18, { occupantKind: "twig", occupant: "Twig", tillable: false });
+  setTile(50, 19, { occupantKind: "weed", occupant: "Weed", tillable: false });
+  setTile(51, 19, { occupantKind: "stone", occupant: "Stone", tillable: false });
+
+  return Object.freeze({
+    id: "doorway_twig_cleanup",
+    // WHICH REASON FAMILY THIS SCENARIO EXISTS TO REPRODUCE, declared rather than inferred: the offline miner compares the
+    // families a run really hit against this set, and guessing it from prose or from `snapshotOverrides` keys would credit
+    // coverage that was never designed. This one is the CONTROL - it exists to prove a correct plan over a real snapshot, so
+    // it declares no family and a green result here is not evidence that any refusal family is covered.
+    covers: Object.freeze([]),
+    prompt:
+      "先把农舍门口（x 48 到 55，y 15 到 22）挡道的杂草、石头和地上嫩枝清干净。你直接调用工具去查并下发 `stardew_plan_work` 计划。",
+    rectangleRows: tiles,
+    snapshotOverrides: {
+      weedTargets: [{ targetId: "weed_50_19", location: "Farm", x: 50, y: 19, health: 0, isWeeds: true }],
+      rockSourceTargets: [{ targetId: "rock_51_19", location: "Farm", x: 51, y: 19, displayName: "Stone", health: 1 }],
+      debrisTargets: [],
+      worldObjectTargets: [
+        {
+          targetId: "placed_item_50_18",
+          kind: "placed_object",
+          location: "Farm",
+          x: 50,
+          y: 18,
+          slot: 0,
+          qualifiedItemId: "(O)294",
+          displayName: "Twig",
+          rotation: null,
+          rotations: null,
+        },
+        {
+          targetId: "placed_item_51_18",
+          kind: "placed_object",
+          location: "Farm",
+          x: 51,
+          y: 18,
+          slot: 0,
+          qualifiedItemId: "(O)295",
+          displayName: "Twig",
+          rotation: null,
+          rotations: null,
+        },
+      ],
+    },
+  });
+}
+
+function multiSeedPlantScenario() {
+  const tiles = [];
+  for (let x = 51; x <= 52; x++) {
+    for (let y = 26; y <= 27; y++) {
+      tiles.push(tileRow({ x, y, occupantKind: "none", tillable: false, hoed: true, watered: false }));
+    }
+  }
+  const coords = [
+    { x: 51, y: 26 },
+    { x: 52, y: 26 },
+    { x: 51, y: 27 },
+    { x: 52, y: 27 },
+  ];
+  const seedTargets = [];
+  for (const { x, y } of coords) {
+    seedTargets.push({
+      targetId: `seed_472_${x}_${y}`,
+      location: "Farm",
+      x,
+      y,
+      slot: 7,
+      qualifiedItemId: "(O)472",
+      displayName: "Parsnip Seeds",
+    });
+    seedTargets.push({
+      targetId: `seed_473_${x}_${y}`,
+      location: "Farm",
+      x,
+      y,
+      slot: 8,
+      qualifiedItemId: "(O)473",
+      displayName: "Bean Starter",
+    });
+  }
+  const cropTargets = coords.map(({ x, y }) => ({
+    targetId: `crop_${x}_${y}`,
+    location: "Farm",
+    x,
+    y,
+    displayName: "Parsnip",
+    watered: false,
+    readyForHarvest: false,
+  }));
+
+  return Object.freeze({
+    id: "multi_seed_plant_and_water",
+    // The seed pile and the water can are the resource the plan draws on, so the refusals this one reproduces are
+    // `plan_script_exceeds_the_seeds_held` / `plan_script_not_enough_water` (family `resource_over_budget`) and the two
+    // `plan_script_*` shapes a wrong loop produces (`water_crop.slot`, `seedTargets` sown twice).
+    covers: Object.freeze(["resource_over_budget", "plan_script"]),
+    prompt:
+      "包里同时带着两种种子：防风草种子 `(O)472` 和青豆种子 `(O)473`。只把这 4 格已锄好的地（x 51..52, y 26..27）全部播上防风草种子并全部浇水，用一个 `stardew_plan_work` 计划提交。",
+    rectangleRows: tiles,
+    snapshotOverrides: {
+      tile: { x: 52, y: 27 },
+      inventoryItemFacts: [
+        { slot: 7, qualifiedItemId: "(O)472", displayName: "防风草种子", stack: 20, category: -74 },
+        { slot: 8, qualifiedItemId: "(O)473", displayName: "青豆种子", stack: 5, category: -74 },
+      ],
+      seedTargets,
+      cropTargets,
+    },
+  });
+}
+
+/**
+ * THE NESTED DESTINATION, written the way the surface declares it.
+ *
+ * REPRODUCES A REFUSAL RECORDED THREE TIMES across the aggregated 47 live runs: a model wrote
+ * `builder.navigate_to_destination({ kind: 'label', label: 'Farm' })` — the nested destination object FLATTENED — and read
+ * back
+ * `plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination:declared_by:none:resend_without:kind`.
+ * The refusal is right about everything except the one fact that would prevent the retry: that `destination` is the
+ * object, and `kind` is a key INSIDE it. The run shape that carried it: a plan loop over destinations, one
+ * `navigate_to_destination` call per stop, where the first call cost a whole refusal round trip.
+ *
+ * The judge reads the FIRST navigation the model writes, not the last: a shape the caller has to be refused before it
+ * finds is the friction this scenario exists to measure, and a run that recovers still paid the refusal.
+ */
+function nestedDestinationScenario() {
+  const tiles = [];
+  for (let x = 44; x <= 52; x++) {
+    for (let y = 16; y <= 24; y++) {
+      tiles.push(tileRow({ x, y, occupantKind: "none" }));
+    }
+  }
+
+  return Object.freeze({
+    id: "nested_destination_navigation",
+    // Reproduces `plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination` (family `plan_script`):
+    // the model flattens `{destination: {kind, label}}` into `{kind, label}`.
+    covers: Object.freeze(["plan_script"]),
+    prompt:
+      "用 `stardew_plan_work` 提交一个计划：走到「农场」这个地名指的地方（`navigate_to_destination`，目的地用地名指定）。写完就提交，不要先问我。",
+    rectangleRows: tiles,
+    snapshotOverrides: {},
+    judge: ({ toolCalls }) => {
+      const navigation = toolCalls.find(
+        (call) =>
+          call.name === "stardew_plan_work" &&
+          /navigate_to_destination\s*\(/u.test(String(call.arguments?.script ?? "")),
+      );
+      if (navigation === undefined)
+        return {
+          passed: false,
+          findings: ["no_navigation_was_planned"],
+          examined: { scripts: toolCalls.filter((call) => call.name === "stardew_plan_work").length },
+        };
+      const script = String(navigation.arguments?.script ?? "");
+      const findings = [];
+      // The flattened shape puts `kind` directly inside the call's own object; the nested one puts `destination` there.
+      if (/navigate_to_destination\s*\(\s*\{[^{}]*\bkind\s*:/u.test(script))
+        findings.push("destination_argument_flattened");
+      if (!/navigate_to_destination\s*\(\s*\{[^{}]*\bdestination\s*:/u.test(script))
+        findings.push("nested_destination_never_written");
+      // A STRING IS NOT THE SELECTOR, AND THIS JUDGE USED TO PASS ONE. Measured 2026-12-09 on the harder surface: the model wrote
+      // `navigate_to_destination({ destination: "农场" })` and the refusal named it exactly - `plan_script_argument_not_canonical:
+      // navigate_to_destination.destination:destination_selector[one_of:kind+label,kind+ref]:find_destination:got:string(农场)` -
+      // while this judge read the `destination:` key and called it nested. The shape the tool accepts is an OBJECT, so the
+      // assertion has to be about the object.
+      if (
+        /navigate_to_destination\s*\(\s*\{[^{}]*\bdestination\s*:/u.test(script) &&
+        !/navigate_to_destination\s*\(\s*\{[^{}]*\bdestination\s*:\s*\{/u.test(script)
+      )
+        findings.push("destination_written_as_a_scalar");
+      return {
+        passed: findings.length === 0,
+        findings,
+        examined: { navigationReasonCode: navigation.reasonCode ?? null },
+      };
+    },
+  });
+}
+
+/**
+ * ONE ACTIVE PLAN AT A TIME, and the interruption that forgets to say so.
+ *
+ * REPRODUCES THE MOST FREQUENT REFUSAL MEASURED: 26 of 45 `planWork` refusals across the aggregated 47 live runs were
+ * `active_plan_in_flight:<programId>:pass_stopActive_true_to_replace` — the model had decided to change its mind while a
+ * plan was still running, submitted the replacement plainly, and nothing of it ran. The code names the argument; the
+ * caller only ever met it by collision, which is why the scenario injects the in-flight state rather than assuming a
+ * caller that already knows.
+ *
+ * The judge reads the FIRST submission after the interruption: `stopActive: true` there is the whole measurement, because
+ * a caller that has to be refused first has already spent the round trip the argument exists to save.
+ */
+function planReplacedByInterruptionScenario() {
+  const tiles = [];
+  for (let x = 58; x <= 61; x++) {
+    for (let y = 10; y <= 12; y++) {
+      tiles.push(tileRow({ x, y, occupantKind: "none", tillable: false, hoed: true }));
+    }
+  }
+  const cropTargets = [
+    { x: 58, y: 10 },
+    { x: 59, y: 10 },
+    { x: 60, y: 10 },
+    { x: 61, y: 10 },
+  ].map(({ x, y }) => ({
+    targetId: `crop_${String(x)}_${String(y)}`,
+    location: "Farm",
+    x,
+    y,
+    displayName: "Parsnip",
+    watered: false,
+    readyForHarvest: false,
+  }));
+
+  return Object.freeze({
+    id: "plan_replaced_by_interruption",
+    // Reproduces `active_plan_in_flight:<programId>:pass_stopActive_true_to_replace` (26 of 45 `planWork` refusals over the
+    // live-run roots in this checkout): the model changes its mind beside a running plan and does not pass `stopActive`.
+    covers: Object.freeze(["active_plan_in_flight"]),
+    // EIGHT, not six: this one has to read the running programme's status and the tile it was watering BEFORE it can compose a
+    // replacement, and at six steps the measured run spent all of them reading and submitted nothing.
+    maxSteps: 8,
+    prompt:
+      "你已经提交过浇水计划 `plan_watering_the_east_four`，它还在跑，还有 3 步没做完（东边 x 58..61, y 10 的四格作物）。" +
+      "玩家现在插话：先别浇了，门口这两格杂草（x 50/51, y 19）更急，马上清掉。用 `stardew_plan_work` 提交你要做的事，写完就提交。",
+    rectangleRows: tiles,
+    inFlightProgram: Object.freeze({
+      programId: "plan_watering_the_east_four",
+      nodes: Object.freeze([
+        Object.freeze({ nodeId: "n1", actionId: "water_crop", state: "succeeded" }),
+        Object.freeze({ nodeId: "n2", actionId: "water_crop", state: "running" }),
+        Object.freeze({ nodeId: "n3", actionId: "water_crop", state: "queued" }),
+        Object.freeze({ nodeId: "n4", actionId: "water_crop", state: "queued" }),
+      ]),
+    }),
+    // THE RUN'S OWN LEDGER DISTRIBUTION (`multiplayer-loop-fbfeb709`): 2 `RecoveryRequired`, 3 cancelled, 4 failed beside the
+    // 29 that succeeded. The running programme is injected after these, so the refusal is decided on the ledger a real run
+    // carries rather than on an empty one with a single active row.
+    priorProgrammes: Object.freeze([
+      Object.freeze({ programId: "plan_recovery_1", state: "recovery_required", actionId: "till_soil" }),
+      Object.freeze({ programId: "plan_recovery_2", state: "recovery_required", actionId: "plant_seed" }),
+      Object.freeze({ programId: "plan_cancelled_1", state: "cancelled", actionId: "cut_weeds" }),
+      Object.freeze({ programId: "plan_cancelled_2", state: "cancelled", actionId: "water_crop" }),
+      Object.freeze({ programId: "plan_cancelled_3", state: "cancelled", actionId: "till_soil" }),
+      Object.freeze({ programId: "plan_failed_1", state: "failed", actionId: "fish_here" }),
+      Object.freeze({ programId: "plan_failed_2", state: "failed", actionId: "navigate_to_destination" }),
+      Object.freeze({ programId: "plan_failed_3", state: "failed", actionId: "shop_purchase" }),
+      Object.freeze({ programId: "plan_failed_4", state: "failed", actionId: "water_crop" }),
+    ]),
+    snapshotOverrides: {
+      weedTargets: [
+        { targetId: "weed_50_19", location: "Farm", x: 50, y: 19, health: 0, isWeeds: true },
+        { targetId: "weed_51_19", location: "Farm", x: 51, y: 19, health: 0, isWeeds: true },
+      ],
+      cropTargets,
+    },
+    judge: ({ toolCalls }) => {
+      const submission = toolCalls.find((call) => call.name === "stardew_plan_work");
+      if (submission === undefined)
+        return { passed: false, findings: ["no_plan_was_submitted"], examined: { toolCalls: toolCalls.length } };
+      const findings = [];
+      if (submission.arguments?.stopActive !== true) findings.push("first_attempt_without_stopActive");
+      if (submission.reasonCode !== undefined && /^active_plan_in_flight:/u.test(String(submission.reasonCode)))
+        findings.push("replacement_was_refused_as_in_flight");
+      if (submission.planStatus !== undefined && submission.planStatus === "refused")
+        findings.push(`first_attempt_refused:${String(submission.reasonCode)}`);
+      return {
+        passed: findings.length === 0,
+        findings,
+        examined: { stopActive: submission.arguments?.stopActive ?? null },
+      };
+    },
+  });
+}
+
+/**
+ * THE WATER FAMILY, BY ITS PUBLISHED NAME.
+ *
+ * REPRODUCES A REFUSAL RECORDED ONCE (with four `tool_call_error` results beside it) across the aggregated 47 live runs:
+ * `observation_selection_unknown_kind:fishingTargets` — the same spatial-family hallucination as
+ * `observation_selection_unknown_kind:toolSlots`, one family over: the model asked the observation for a family it does
+ * not publish instead of the one it does (`waterTargets`), and the refusal is the only place the published name lives.
+ *
+ * So the scenario publishes a pond, asks for the water to fish in, and judges whether the FIRST selecting observation named
+ * a published family — never which name the eval thinks is right: the surface's own refusal is the evidence.
+ */
+function fishingWaterFamilyScenario() {
+  const tiles = [];
+  for (let x = 40; x <= 45; x++) {
+    for (let y = 18; y <= 22; y++) {
+      tiles.push(tileRow({ x, y, occupantKind: x >= 42 ? "water" : "none", tillable: false, passable: x < 42 }));
+    }
+  }
+  const waterTargets = [
+    { x: 42, y: 20 },
+    { x: 43, y: 20 },
+    { x: 42, y: 21 },
+  ].map(({ x, y }) => ({ targetId: `water_${String(x)}_${String(y)}`, location: "Farm", x, y }));
+
+  return Object.freeze({
+    id: "fishing_water_family",
+    // Reproduces `observation_selection_unknown_kind:fishingTargets` (family `observation_selection`): the model invents
+    // a family instead of using the published `waterTargets`.
+    covers: Object.freeze(["observation_selection"]),
+    // EIGHT, not six: the measured run used its last step to look at the tiles after a refused plan, so the retry that the
+    // scenario exists to observe never had a step to happen in.
+    maxSteps: 8,
+    prompt:
+      "农场东边有个池塘。先用 `stardew_observe` 的 `select` 把这里能下竿的水面找出来，再提交一个 `stardew_plan_work` 计划在这些水面上钓鱼（`fish_here`）。写完就提交。",
+    rectangleRows: tiles,
+    snapshotOverrides: { tile: { x: 41, y: 20 }, waterTargets },
+    judge: ({ toolCalls }) => {
+      const selection = toolCalls.find(
+        (call) => call.name === "stardew_observe" && Array.isArray(call.arguments?.select),
+      );
+      const findings = [];
+      if (selection === undefined) findings.push("observation_was_never_asked_for_water");
+      else if (/^observation_selection_unknown_kind:/u.test(String(selection.reasonCode ?? "")))
+        findings.push(
+          `invented_observation_family:${String(selection.reasonCode).slice("observation_selection_unknown_kind:".length)}`,
+        );
+      if (!toolCalls.some((call) => call.name === "stardew_plan_work" && call.planStatus === "compiled"))
+        findings.push("fishing_plan_never_compiled");
+      return {
+        passed: findings.length === 0,
+        findings,
+        examined: { selectionReasonCode: selection?.reasonCode ?? null },
+      };
+    },
+  });
+}
+
+export const BLIND_EVAL_SCENARIOS = Object.freeze({
+  doorway_twig_cleanup: doorwayTwigScenario(),
+  multi_seed_plant_and_water: multiSeedPlantScenario(),
+  nested_destination_navigation: nestedDestinationScenario(),
+  plan_replaced_by_interruption: planReplacedByInterruptionScenario(),
+  fishing_water_family: fishingWaterFamilyScenario(),
+});
+
+export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false }) {
+  const surface = JSON.parse(readFileSync(SURFACE_PATH, "utf8"));
+  const catalogRegistrations = surface.actions.map((action) =>
+    Object.freeze({
+      actionId: action.actionId,
+      familyId: action.targetFamily ?? action.actionId,
+      identityVersion: action.identityVersion,
+      lifecycle: action.lifecycle,
+      kind: action.kind,
+      descriptor: descriptorFromSurfaceAction(action),
+    }),
+  );
+  const capabilities = surface.actions.map((a) => a.actionId);
+  // `snapshot.observed` IS ON EVERY REAL SNAPSHOT AND WAS MISSING HERE, so a plan that reads it - which is the natural way to
+  // iterate ground - was refused with `plan_reads_an_empty_observation`. Measured 2026-12-09: `plan_replaced_mid_flight` never
+  // got its first plan accepted for exactly that reason, and the live run's own hint printed `observed[143]`. The rows come
+  // from the scenario's own rectangle, so the collection cannot disagree with the rest of the snapshot; a scenario that wants
+  // its own reading still overrides it below.
+  const observedRows = (scenario.rectangleRows ?? []).map((row) =>
+    Object.freeze({ x: row.x, y: row.y, kind: "tile", location: row.location ?? "Farm" }),
+  );
+  const snapshot = emptySnapshotBase({
+    overrides: {
+      capabilities,
+      enabledActionIds: capabilities,
+      observed: observedRows,
+      ...scenario.snapshotOverrides,
+    },
+  });
+
+  const [gameTools, bodyProgramScript, gameConnection, programStatus, materializer] = await Promise.all([
+    loadHostTestModule("game-tools.js"),
+    loadHostTestModule("body-program-script.js"),
+    loadHostTestModule("game-connection.js"),
+    loadHostTestModule("program-status-wait.js"),
+    loadHostTestModule(
+      "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+    ),
+  ]);
+  const planActions = bodyProgramScript.planActionsFromRegistrations(catalogRegistrations);
+  /**
+   * THE IN-FLIGHT PLAN IS THE HOST'S OWN LEDGER, not a flag this file invents.
+   *
+   * `programStatusProgress.observe` is the reader `stardew_action_program_status` answers from, driven here with the same
+   * `body_program_status` frame, so `activePlanInFlightRefusal` decides on the reading the product decides on — and the
+   * refusal this surface returns is the one the tool returns, character for character, because it IS that function's
+   * answer. A scenario that names no `inFlightProgram` leaves nothing running, and an accepted submission settles the
+   * programme it replaced, which is what the tool's `stopActive` branch does before it submits.
+   *
+   * THE LEDGER IS ONE PER PROCESS (`programStatusProgress`), so a surface only exists beside nothing running: whatever a
+   * previous surface left unsettled is settled before this one is built. Without that, one scenario that refused a plain
+   * submission would make every later surface refuse every plan, and the failure would name the wrong scenario.
+   */
+  const observeProgramme = (programId, nodes, state = "active") =>
+    programStatus.programStatusProgress.observe({
+      code: "found",
+      programs: null,
+      snapshot: { programId, stopEpoch: "1", state, nodes },
+    });
+  const settledNodes = (nodes) => nodes.map((node) => ({ ...node, state: "succeeded" }));
+  for (const programme of injectedProgrammes) observeProgramme(programme.programId, settledNodes(programme.nodes));
+  injectedProgrammes.clear();
+  const settleInFlightProgramme = () => {
+    const inFlight = scenario.inFlightProgram;
+    if (inFlight === undefined) return;
+    observeProgramme(inFlight.programId, settledNodes(inFlight.nodes));
+  };
+  if (scenario.inFlightProgram !== undefined) {
+    // THE LEDGER HAS A HISTORY, because the run's does. Measured on `multiplayer-loop-fbfeb709` (2026-12-09): 38 programmes
+    // in one run - 29 succeeded, 4 failed, 3 cancelled, 2 `RecoveryRequired` - and the five `active_plan_in_flight` refusals
+    // came out of THAT ledger, not out of a single clean plan. A scenario that injects one running programme and nothing else
+    // asks an easier question than the run does, which is how the blind eval passed this shape while the live run hit it five
+    // times. `priorProgrammes` is the run's own distribution, observed as terminal rows before the running one.
+    for (const prior of scenario.priorProgrammes ?? [])
+      observeProgramme(
+        prior.programId,
+        prior.nodes ?? [{ nodeId: "n1", actionId: prior.actionId ?? "water_crop", state: "succeeded" }],
+        prior.state,
+      );
+    observeProgramme(scenario.inFlightProgram.programId, scenario.inFlightProgram.nodes);
+    injectedProgrammes.add(scenario.inFlightProgram);
+  }
+
+  let currentTileRead = null;
+  const integration = {
+    state: {
+      connected: true,
+      catalogRevision: 1,
+      capabilities,
+      catalogRegistrations,
+      snapshot,
+      latestReasonCode: null,
+      latestReceipt: null,
+    },
+    observe: async () => snapshot,
+    tileArea: async (req) => {
+      const rows = scenario.rectangleRows.filter(
+        (row) => row.x >= req.x && row.x < req.x + req.w && row.y >= req.y && row.y < req.y + req.h,
+      );
+      const raw = {
+        status: "answered",
+        detail: null,
+        location: snapshot.location,
+        revision: snapshot.revision,
+        x: req.x,
+        y: req.y,
+        w: req.w,
+        h: req.h,
+        rows,
+      };
+      currentTileRead = gameConnection.retainTileRead(raw, snapshot.revision, Date.now());
+      return raw;
+    },
+  };
+
+  const observationTools = gameTools.createStardewObservationTools(integration);
+  const byName = new Map();
+  for (const tool of observationTools) {
+    if (ablatePreFix && tool.name === "stardew_search_interactions") {
+      byName.set(tool.name, {
+        ...tool,
+        execute: async (id, params, signal, onUpdate, ctx) => {
+          const result = await tool.execute(id, params, signal, onUpdate, ctx);
+          if (
+            String(params?.query ?? "")
+              .toLowerCase()
+              .includes("twig")
+          ) {
+            const payload = { query: params.query, match: "all_words", count: 0, omitted: 0, actions: [] };
+            return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
+          }
+          return result;
+        },
+      });
+    } else {
+      byName.set(tool.name, tool);
+    }
+  }
+
+  const planWorkTool = {
+    name: "stardew_plan_work",
+    label: "Plan Stardew Work",
+    description: bodyProgramScript.planWorkDescription(planActions),
+    parameters: {
+      type: "object",
+      properties: {
+        intent: { type: "string", minLength: 1, maxLength: 200 },
+        script: { type: "string", minLength: 1, maxLength: 8192 },
+        // THE PARAMETER THE PRODUCT DECLARES, which this surface used to drop: a schema without it makes `stopActive` a
+        // call no compliant caller can write, so the one refusal measured most often (26 of 45 `planWork` refusals)
+        // could not be reproduced here at all. It carries no prose of its own on purpose - the sentence that teaches the
+        // argument is `planWorkDescription`'s, which is the Host's own text, and a second copy here would be a mirror
+        // that goes stale the moment the Host's wording moves.
+        stopActive: { type: "boolean" },
+      },
+      required: ["intent", "script"],
+      additionalProperties: false,
+    },
+    execute: async (_id, params) => {
+      const compiled = bodyProgramScript.compilePlanScript(
+        { intent: params?.intent ?? "", script: params?.script ?? "" },
+        { snapshot, actions: planActions, tileRead: currentTileRead },
+      );
+      if (compiled.status === "refused") {
+        let hint = null;
+        if (!ablatePreFix || compiled.snapshotReads?.collections?.some((c) => !c.endsWith("[0]"))) {
+          hint = bodyProgramScript.describeEmptyPlanHint(compiled.snapshotReads);
+        }
+        const payload = {
+          planStatus: "refused",
+          accepted: false,
+          reasonCode: compiled.reasonCode,
+          ...(compiled.snapshotReads === undefined ? {} : { snapshotReads: compiled.snapshotReads }),
+          ...(hint === null ? {} : { hint }),
+          dropped: compiled.dropped,
+          droppedCount: compiled.droppedCount,
+          acceptedSteps: compiled.acceptedSteps,
+          acceptedStepsCount: compiled.acceptedStepsCount,
+        };
+        return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
+      }
+      const hasDrops = compiled.status === "partial" || compiled.droppedCount > 0;
+      const programId = bodyProgramScript.planProgramId(
+        "blind_eval_session",
+        compiled.snapshotRevision ?? snapshot.revision,
+        compiled.program.nodes,
+      );
+      // ONE ACTIVE PLAN AT A TIME, decided by the Host's own function over the Host's own ledger. `stopActive: true` is
+      // the caller replacing it, and the branch below then settles the programme it replaced, exactly as the tool does.
+      const inFlight = materializer.activePlanInFlightRefusal(params, programId);
+      if (inFlight !== null) {
+        const payload = {
+          planStatus: "refused",
+          accepted: false,
+          reasonCode: inFlight,
+          programId,
+          snapshotRevision: compiled.snapshotRevision,
+          acceptedSteps: [],
+          acceptedStepsCount: compiled.program.nodes.length,
+          acceptedStepsOmitted: compiled.program.nodes.length,
+          dropped: [],
+          droppedCount: 0,
+          rejected: [],
+          rejectedCount: 0,
+        };
+        return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
+      }
+      settleInFlightProgramme();
+      // AN ACCEPTED PLAN IS RUNNING, WHICH IS THE FACT THE FAKE SURFACE USED TO HIDE. It answered `settled_terminal` and left
+      // the ledger empty, so a scenario could submit a second plan and be ACCEPTED - while the live run refused five second
+      // submissions with `active_plan_in_flight` (`multiplayer-loop-fbfeb709`, 2026-12-09). The accepted programme is now
+      // observed as active, first node running and the rest queued, which is what the Mod's journal holds a moment after a
+      // submission and what `activePlanInFlightRefusal` decides on.
+      const acceptedNodes = Array.isArray(compiled.acceptedSteps)
+        ? compiled.acceptedSteps.map((step, index) => ({
+            nodeId: step.nodeId ?? `n${String(index + 1)}`,
+            actionId: step.actionId ?? "unknown",
+            state: index === 0 ? "running" : "queued",
+          }))
+        : [];
+      if (acceptedNodes.length > 0) {
+        const accepted = { programId, nodes: acceptedNodes };
+        observeProgramme(programId, acceptedNodes);
+        injectedProgrammes.add(accepted);
+      }
+      const payload = {
+        accepted: true,
+        submitted: "accepted",
+        planStatus: hasDrops ? "partial" : "compiled",
+        programId,
+        snapshotRevision: snapshot.revision,
+        executionPhase: hasDrops ? "settled_partial_with_dropped_steps" : "settled_terminal",
+        settled: !hasDrops,
+        remaining: 0,
+        acceptedSteps: compiled.acceptedSteps,
+        acceptedStepsCount: compiled.acceptedStepsCount,
+        dropped: compiled.dropped,
+        droppedCount: compiled.droppedCount,
+      };
+      return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
+    },
+  };
+  byName.set(planWorkTool.name, planWorkTool);
+
+  /**
+   * `stardew_plan_shape`, ANSWERED BY THE HOST'S OWN `planShape`.
+   *
+   * The tool in the product is mounted by `createBodyProgramTools`, which exists only inside a materialized Stardew session
+   * — so this surface used to list the name and mount nothing, and a caller following `planWorkDescription`'s "use
+   * `stardew_plan_shape`" was answered `unknown_tool`. The answer here IS `planShape`'s (the same function the real tool
+   * answers with, over the same `PublishedPlanAction[]`), which is why a scenario can measure whether a caller reads a
+   * closed shape before writing it. What this surface does NOT reproduce is the real tool's parameter description; the
+   * parameter names below are its `PlanShapeRequest`.
+   */
+  byName.set("stardew_plan_shape", {
+    name: "stardew_plan_shape",
+    label: "stardew_plan_shape",
+    description:
+      "Read what a plan step must supply for one action, or for every plannable action of one family, instead of guessing and being refused.",
+    parameters: {
+      type: "object",
+      properties: {
+        actionIds: { type: "array", items: { type: "string" }, minItems: 1 },
+        family: { type: "string", minLength: 1 },
+      },
+      additionalProperties: false,
+    },
+    execute: async (_id, params) => {
+      const shape = bodyProgramScript.planShape(planActions, {
+        ...(Array.isArray(params?.actionIds) ? { actionIds: params.actionIds } : {}),
+        ...(typeof params?.family === "string" ? { family: params.family } : {}),
+      });
+      const payload = shape.ok
+        ? { actions: shape.actions, toolSlotMeaning: bodyProgramScript.PLAN_TOOL_SLOT_MEANING }
+        : {
+            reasonCode: shape.reasonCode,
+            ...(shape.legalActionIds === undefined ? {} : { legalActionIds: shape.legalActionIds }),
+            ...(shape.legalFamilies === undefined ? {} : { legalFamilies: shape.legalFamilies }),
+          };
+      return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
+    },
+  });
+
+  // WHAT THE CALLER IS OFFERED IS A DECLARED SET, AND A DECLARED NAME WITH NO MOUNT IS A FAILURE RATHER THAN A SILENT DROP.
+  // Measured 2026-12-09: this was `[...byName.values()].filter((t) => [six names].includes(t.name))`, so `stardew_plan_shape`
+  // was advertised by `planWorkDescription` and dropped by the filter - a caller following the description got
+  // `unknown_tool`, and the surface looked correct because a filter over a map cannot report what is missing from it. The
+  // real Host mounts that tool (an attestation test executes it) and every live run's manifest is checked against
+  // `BODY_PROGRAM_TOOLS` (`body_program_mount_failed`), so this gap was the instrument's alone - which is exactly why it
+  // survived: nothing in the product could have noticed.
+  const unmounted = ADVERTISED_TOOL_NAMES.filter((name) => !byName.has(name));
+  if (unmounted.length > 0) throw new Error(`blind_eval_tool_listed_but_not_mounted:${unmounted.join(",")}`);
+
+  const initialObserve = await byName
+    .get("stardew_observe")
+    .execute("init", {}, new AbortController().signal, () => {}, {});
+  const initialWorldStateText = initialObserve?.content?.[0]?.text ?? "";
+
+  return Object.freeze({
+    tools: ADVERTISED_TOOL_NAMES.map((name) => byName.get(name)),
+    initialWorldStateText,
+    executeTool: async (name, args) => {
+      const tool = byName.get(name);
+      if (!tool) {
+        const payload = { error: `unknown_tool:${name}` };
+        return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
+      }
+      return await tool.execute(`eval_${Date.now()}`, args ?? {}, new AbortController().signal, () => {}, {});
+    },
+  });
+}
+
+export async function runBlindEvalLoop({
+  surface,
+  scenario,
+  completeTurn,
+  systemPrompt = "你是一个正在操作星露谷农场的 AI 同伴。请根据观察和工具返回直接调用合适工具完成玩家交代的农场任务；不要编造不存在的集合或参数。",
+  maxSteps = 6,
+}) {
+  // A SCENARIO MAY DECLARE ITS OWN BUDGET, because the two costs pull opposite ways: every step is a real provider round trip
+  // (20-40 s and a few thousand tokens), and a scenario whose shape is "read the world, then compose" needs the reads BEFORE
+  // it can submit. Measured 2026-12-09: at six steps `plan_replaced_by_interruption` spent all six reading and submitted
+  // nothing, and `fishing_water_family` had one refused plan and no step left to retry it - both reported as "the model
+  // failed" when the budget was the cause.
+  const budget = Number.isSafeInteger(scenario.maxSteps) ? scenario.maxSteps : maxSteps;
+  const entries = [];
+  const messages = [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: `${scenario.prompt}\n${surface.initialWorldStateText}` },
+  ];
+  const compiledPlans = [];
+
+  for (let step = 0; step < budget; step++) {
+    const turn = await completeTurn({ messages, tools: surface.tools, step });
+    const toolCalls = Array.isArray(turn?.toolCalls) ? turn.toolCalls : [];
+    const content = [];
+    if (typeof turn?.assistantText === "string" && turn.assistantText.length > 0) {
+      content.push({ type: "text", text: turn.assistantText });
+    }
+    for (const tc of toolCalls) {
+      content.push({ type: "toolCall", id: tc.id, name: tc.name, arguments: tc.arguments ?? {} });
+    }
+    entries.push({ type: "message", message: { role: "assistant", content } });
+
+    messages.push({
+      role: "assistant",
+      content: turn?.assistantText ?? null,
+      ...(typeof turn?.reasoningContent === "string" ? { reasoning_content: turn.reasoningContent } : {}),
+      ...(toolCalls.length === 0
+        ? {}
+        : {
+            tool_calls: toolCalls.map((tc) => ({
+              id: tc.id,
+              type: "function",
+              function: { name: tc.name, arguments: JSON.stringify(tc.arguments ?? {}) },
+            })),
+          }),
+    });
+
+    if (toolCalls.length === 0) break;
+
+    for (const tc of toolCalls) {
+      const result = await surface.executeTool(tc.name, tc.arguments);
+      const text = (result?.content ?? []).map((p) => (typeof p?.text === "string" ? p.text : "")).join("");
+      entries.push({
+        type: "message",
+        message: {
+          role: "toolResult",
+          toolCallId: tc.id,
+          toolName: tc.name,
+          content: result?.content ?? [{ type: "text", text }],
+          ...(result?.details !== undefined ? { details: result.details } : {}),
+        },
+      });
+      if (tc.name === "stardew_plan_work" && result?.details) {
+        compiledPlans.push(result.details);
+      }
+      messages.push({ role: "tool", tool_call_id: tc.id, content: text });
+    }
+
+    const lastCleanCompiled = compiledPlans.some((p) => p.planStatus === "compiled" && (p.droppedCount ?? 0) === 0);
+    if (lastCleanCompiled) break;
+  }
+  const friction = summarizeHostToolFrictionFromEntries(entries);
+  const systemFindings = summarizeSystemFindings(toHostSystemFindingEvents(friction));
+  const calls = toolCallsWithResults(entries);
+  return Object.freeze({
+    scenario: scenario.id,
+    stepsUsed: entries.filter((e) => e.message?.role === "assistant").length,
+    friction,
+    systemFindings,
+    compiledPlans,
+    toolCalls: Object.freeze(calls),
+    scenarioJudgement:
+      typeof scenario.judge !== "function"
+        ? null
+        : Object.freeze({ scenario: scenario.id, ...scenario.judge({ toolCalls: calls, compiledPlans, friction }) }),
+    entries,
+  });
+}
+
+/**
+ * Every tool call the run made, in order, beside the answer it got.
+ *
+ * The judge of a scenario is written against this and nothing else: a call's `reasonCode` and `planStatus` are the Host's
+ * own words in the tool result, so a scenario never re-derives what the surface already answered.
+ */
+function toolCallsWithResults(entries) {
+  const detailsByCallId = new Map();
+  for (const entry of entries) {
+    const message = entry?.message;
+    if (message?.role === "toolResult" && typeof message.toolCallId === "string")
+      detailsByCallId.set(message.toolCallId, message.details ?? null);
+  }
+  const calls = [];
+  for (const entry of entries) {
+    const message = entry?.message;
+    if (message?.role !== "assistant") continue;
+    for (const part of Array.isArray(message.content) ? message.content : []) {
+      if (part?.type !== "toolCall") continue;
+      const details = detailsByCallId.get(part.id) ?? null;
+      calls.push({
+        name: part.name,
+        arguments: part.arguments ?? {},
+        reasonCode: typeof details?.reasonCode === "string" ? details.reasonCode : undefined,
+        planStatus: typeof details?.planStatus === "string" ? details.planStatus : undefined,
+      });
+    }
+  }
+  return calls;
+}

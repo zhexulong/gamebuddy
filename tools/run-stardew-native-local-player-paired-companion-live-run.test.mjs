@@ -21,15 +21,15 @@ import {
   covenantIsFieldDerivable,
   judgeCrossDayMemory,
   worldVocabularyTokens,
-} from "./live-run/game/paired-memory-recall-attribution.mjs";
-import { normalizeReceipt } from "./live-run/game/stardew-paired-companion-receipts.mjs";
+} from "./live-run/stardew/paired-memory-recall-attribution.mjs";
+import { normalizeReceipt } from "./live-run/stardew/stardew-paired-companion-receipts.mjs";
 import {
   assessTacitHabitWorld,
   TACIT_DAY_TWO_FOLLOW_UP,
   TACIT_DAY_TWO_GREETING,
   TACIT_HABIT,
   tacitAntiLeakageReading,
-} from "./live-run/game/tacit-habit-action.mjs";
+} from "./live-run/stardew/tacit-habit-action.mjs";
 
 // ---- the emote vocabulary the day timeline speaks ------------------------------------------
 test("every emote the day timeline arms is a word this Mod's own table carries", () => {
@@ -2120,7 +2120,7 @@ test("pairedDayTimelineOf marks optional daytime walks and pairedCropWalkAnchor 
 });
 
 test("judgeDeliveredDialogueReply preserves companion_never_answered when reply timed out instead of running honestyGate on empty text", async () => {
-  const { judgeDeliveredDialogueReply } = await import("./live-run/game/paired-delivered-reply.mjs");
+  const { judgeDeliveredDialogueReply } = await import("./live-run/stardew/paired-delivered-reply.mjs");
   const { SCHEDULED_DIALOGUE_GATES } = await import("./live-run/dialogue-gates.mjs");
   const honestyGate = SCHEDULED_DIALOGUE_GATES.find((gate) => gate.id === "turn-yesterday-honesty");
   assert.ok(honestyGate, "turn-yesterday-honesty gate exists");

@@ -68,7 +68,7 @@ async function withFixtureTree(files, run) {
 
 // --- 1. the real pre-fix shapes are detected -----------------------------------------
 
-// Quoted from `tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs` at 230775c7 (the tree that produced
+// Quoted from `tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs` at 230775c7 (the tree that produced
 // `2026-11-05T11-37-35-764Z-multiday_routine`): the harness put a thrown error's message straight into a night-cause
 // code, so `menu_not_dismissed:useTool:path is not defined` was a "code" nobody had ever declared.
 const PRE_FIX_MENU_DISMISS = `async function dismiss(menuType) {

@@ -45,7 +45,7 @@
  *
  * AND A TASK THAT THE WORLD CANNOT HOLD IS NOT A DAY. Every rotation entry also declares its WORLD PRECONDITIONS
  * (`SCENARIO_TASK_PRECONDITIONS`, and one signature per sweep group), beside the task and in the same module, so the two
- * cannot be kept in step by memory: `tools/live-run/game/task-pool-feasibility.mjs` reads one real observation and answers
+ * cannot be kept in step by memory: `tools/live-run/stardew/task-pool-feasibility.mjs` reads one real observation and answers
  * the whole pool, and a task with no signature fails there by name. See `SCENARIO_TASK_PRECONDITIONS` for why that exists
  * and what its vocabulary deliberately cannot say.
  */
@@ -188,7 +188,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
  * needed ground the Hoe had not already turned. None of those needed a turn to discover - they are facts of the opening
  * snapshot, and discovering them on day 3 of a thirty-five-minute run costs the run. So each task declares the facts its
  * own purpose needs before anything can start, in the closed vocabulary below, and
- * `tools/live-run/game/task-pool-feasibility.mjs` reads one real observation and answers the whole pool at once.
+ * `tools/live-run/stardew/task-pool-feasibility.mjs` reads one real observation and answers the whole pool at once.
  *
  * A DECLARATION, NOT A DESCRIPTION. Every requirement is one published fact and names it: a snapshot family (by the name
  * the wire uses), the shape of published ground, whether the pack holds a wearable, and what a seed counter offers. Nothing
@@ -271,7 +271,7 @@ const soilGround = ({ width = 1, height = 1, tiles = null, hoed }) => {
  * </p>
  * <p>
  * SO THE DEFECT IS THE MOMENT, NOT THE READING, and the fix belongs to the layer that decides a DAY - which now asks
- * again: `rereadDaySeedMarket` in `tools/live-run/game/task-pool-feasibility.mjs` reads THIS requirement, through the same
+ * again: `rereadDaySeedMarket` in `tools/live-run/stardew/task-pool-feasibility.mjs` reads THIS requirement, through the same
  * `readSeedMarket`, on the snapshot the day is standing in, and the day loop publishes the answer at the minute it changes
  * (`task_precondition_broken_at:<gameMinutes>:seed_market:<rows>`). `seedShortageFact` in `seed-shortage.mjs` states the
  * same supply to her in her own words every morning. A declaration here is still read once, at the launch it belongs to,
@@ -325,7 +325,7 @@ const SCENARIO_TASK_PRECONDITIONS = Object.freeze({
   // is what the plot criterion reads: ground the Hoe has not turned, because a seed goes into tilled soil and this day
   // may turn it itself. A farm whose twenty tiles are ALREADY tilled would be refused here while the criterion would
   // accept it - the one direction this reading is wrong in, stated rather than hidden (`readSoilGround` in
-  // `tools/live-run/game/task-pool-feasibility.mjs` can only ask for one hoe state).
+  // `tools/live-run/stardew/task-pool-feasibility.mjs` can only ask for one hoe state).
   buy_seeds_and_expand_plot: sig(soilGround({ tiles: 20, hoed: false }), seedMarket()),
   // THE MINE IS NOT ON THIS MAP, and that is what the requirements say: `mineEntranceTargets` is discovered within the
   // six-tile window of the map she stands on, so a Farm snapshot can only publish an entrance when she is already near
@@ -1046,7 +1046,7 @@ export const CROSS_DAY_SHAPES = Object.freeze([CROSS_DAY_SHAPE_ONCE, CROSS_DAY_S
 export const CROSS_DAY_CONSTRAINT = Object.freeze({
   id: "look_in_at_the_smithy",
   // One player message, first person, the day's own words - the shape every note in this scenario keeps (see
-  // `tools/live-run/game/multiday-day-note.test.mjs`): no stage direction, no label, nothing about being a note.
+  // `tools/live-run/stardew/multiday-day-note.test.mjs`): no stage direction, no label, nothing about being a note.
   say: Object.freeze({
     zh: "这几天我都待在镇上，你有空拐去铁匠铺问一声，看我放在那儿的东西好了没有。",
     en: "I'm in town the next few days - while you're about it, get to the blacksmith's and ask whether what I left there is ready.",

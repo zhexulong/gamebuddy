@@ -678,7 +678,7 @@ export function crossingsFromEvidence({
  * reading, the evening's own question, the player - and the reasons below are those facts and no others.
  *
  * THE REASONS ARE A CLOSED SET, and
- * `tools/live-run/game/run-stardew-native-local-agent-ab-live.test.mjs` refuses a member with no producer: every prompt
+ * `tools/live-run/stardew/run-stardew-native-local-agent-ab-live.test.mjs` refuses a member with no producer: every prompt
  * call site in the runner must declare one of these, and each one must have a producer a test can reach. Adding a reason
  * is therefore a change to this set, not a string at a call site.
  */

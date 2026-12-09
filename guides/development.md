@@ -59,7 +59,7 @@ pnpm --dir host test   # Host 编译产物测试（Node runner）
 
 - [tools/README.md](../tools/README.md)：live-run、游戏表面检查、语音门禁与各类审计工具索引。
 - [fixtures/stardew/RUNBOOK.md](../fixtures/stardew/RUNBOOK.md)：本地 fixture 与多 lane 隔离。
-- `tools/live-run/game/`：游戏 ladder、live bundle 与真实游戏 runner。
+- `tools/live-run/stardew/`：游戏 ladder、live bundle 与真实游戏 runner。
 - 游戏侧的 typed action 走 `game-action-boundary → game-action-implement → game-action-close` 流程，不跳过边界冻结与 live gate。
 
 原则：测试只能观察生产 authority，不能替代或扩大它；fixture 可以准备前置状态，但不能直接写集合绕过原生校验。

@@ -14,7 +14,7 @@
       "count": 3,
       "files": [
         "tools/lib/stardew-fixture-profile.mjs",
-        "tools/live-run/game/resolve-stardew-live-run-environment.mjs",
+        "tools/live-run/stardew/resolve-stardew-live-run-environment.mjs",
         "tools/provision-stardew-multiplayer-profiles.mjs"
       ]
     },
@@ -205,7 +205,7 @@
       "key": "BridgeToken|CompanionId|PipeName|PlayerId|SaveId|WorldId",
       "count": 6,
       "files": [
-        "tools/live-run/game/stardew-world-survival-live.mjs",
+        "tools/live-run/stardew/stardew-world-survival-live.mjs",
         "tools/run-stardew-agent-context-reentry.mjs",
         "tools/run-stardew-agent-game-smoke.mjs",
         "tools/run-stardew-body-smoke.mjs",
@@ -412,7 +412,7 @@
       "count": 4,
       "files": [
         "tools/lib/evidence-bundle.mjs",
-        "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs"
+        "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs"
       ]
     },
     {
@@ -502,8 +502,8 @@
       "key": "memory_covenant|morning_routine|multiday_routine|npc_social_and_presence",
       "count": 4,
       "files": [
-        "tools/live-run/game/launch-ladder-live.mjs",
-        "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
+        "tools/live-run/stardew/launch-ladder-live.mjs",
+        "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
         "tools/run-stardew-automation-cadence.mjs"
       ]
     },
