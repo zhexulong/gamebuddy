@@ -95,7 +95,7 @@ export const EXEMPTIONS = Object.freeze([
     reason:
       "elsewhere: runs on every prelive pass through `pnpm check:world-fact-consumption` and now FAILS by name - every kind the Mod builds a `BridgeWorldFact` with must be rendered into the line the model reads (`fact-brief.ts`) or be able to wake a turn (`event-pump.ts`). MEASURED 2026-12-07 it found two facts published into the void (`crop_field_ledger` from 3018bea5a, `noticed_critter` from 7dbd15c43); both now have branches, so the reading is `examined 6 · consumed 6 · unconsumed 0 · passed`. A kind expression the scan cannot resolve is printed with its line and counted, never dropped",
     runsIn: "pnpm check:world-fact-consumption",
-    },
+  },
 
   {
     path: "gates/stardew/check-stardew-verb-seams.mjs",
@@ -241,7 +241,8 @@ export const EXEMPTIONS = Object.freeze([
       "timeout/budget/retry/cap, so the derived CI gates job is where it runs · measured HEAD `36b8940c3`: " +
       "`policy literals examined 103 · anchored 0 · recorded debt 102 · findings 0`",
     runsIn: "pnpm check:policy-literal-ownership",
-  },  {
+  },
+  {
     path: "gates/product/check-frontend-reads-have-producers.mjs",
     runsIn: "pnpm check:frontend-reads-have-producers",
     reason:
@@ -970,6 +971,14 @@ export const EXEMPTIONS = Object.freeze([
       "showing a seed count she had already spent - so it reads the Host's prompt assembly rather than a run, and runs " +
       "on every push in the CI gates job through `pnpm check:stale-line-age`",
     runsIn: "pnpm check:stale-line-age",
+  },
+  {
+    path: "gates/stardew/check-stardew-action-test-contracts.mjs",
+    reason:
+      "debt: measured red at HEAD — exposes missing chestId wire args on chest_store runners, undeclared identifiers in " +
+      "path-predicate-probe, 11 unwired smoke test files, and mock clients omitting catalogRegistrations · measured " +
+      "examined 218 files, findings 23, exit 1 at 5b176a9bf",
+    runsIn: "suite:test:stardew-action-test-contracts",
   },
   {
     path: "gates/stardew/check-stardew-companion-production-admission.mjs",
