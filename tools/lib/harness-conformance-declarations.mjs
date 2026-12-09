@@ -1554,4 +1554,18 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       " \`BridgeOtherFarmerNpcEvent\` is \`witness_event_carries_a_ledger_value:points\`, a Chebyshev window inside the" +
       " witness scan is \`witness_scan_uses_the_action_radius\`, and an unreadable \`PlayerSocialQuery.cs\` exits 2",
   },
+  {
+    gate: "check-stardew-action-test-contracts.mjs",
+    reason:
+      "prints `examined N files (runners R, smoke tests S, declared actions A) · findings K` and one line per finding " +
+      "rather than a `{gate, checks[]}` report, so a zero-finding run does not prove it can fail. Its falsifier is " +
+      "gates/stardew/check-stardew-action-test-contracts.test.mjs, which drives the gate's own judge over synthetic " +
+      "roots and asserts each of the four classes by name: a `till_soil` dispatch whose args literal omits `charge` is " +
+      "`runner_wire_args_missing` with `missing: [\"charge\"]`, a runner calling undeclared `travelToFarm()` is " +
+      "`action_file_undeclared_identifier`, a `*-smoke.test.mjs` absent from every package script is " +
+      "`smoke_test_unwired_in_package_scripts`, a mock client of `{ state, execute }` with no `catalogRegistrations` is " +
+      "`smoke_test_mock_missing_catalog_registrations` while the same mock that TESTS " +
+      "`native_catalog_registrations_missing` stays clean, and a missing surface or an unparseable AST blocks (exit 2) " +
+      "instead of passing over nothing",
+  },
 ]);

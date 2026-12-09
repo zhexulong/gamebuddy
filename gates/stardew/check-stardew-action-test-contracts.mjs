@@ -17,15 +17,18 @@
  *      to drive a runner but omits `catalogRegistrations` / `publishedActionRegistrations` / `catalogRegistrationsFor`
  *      (without testing `native_catalog_registrations_missing`), guaranteeing `native_catalog_registrations_missing`.
  *
- * // source-invariant: runner dispatch call shapes, mock client literals, and package script wiring are properties of ASTs and generated contract manifests across JS/JSON boundaries with no single compiler covering both.
- * // source-expiry: when smoke runners validate arguments statically via TypeScript against generated action schemas and all smoke tests share one typed mock builder wired into a single directory-derived runner.
- *
  * red-proof: inject  (a) a runner calling `executeFresh` on `till_soil` without `charge` -> `runner_wire_args_missing`;
  *   (b) a runner calling undeclared `travelToFarm()` -> `action_file_undeclared_identifier`; (c) an unwired
  *   `*-smoke.test.mjs` absent from `package.json` -> `smoke_test_unwired_in_package_scripts`; (d) a mock client
  *   omitting `catalogRegistrations` -> `smoke_test_mock_missing_catalog_registrations`
  *   (gates/stardew/check-stardew-action-test-contracts.test.mjs).
  */
+
+// source-invariant: runner dispatch call shapes, mock client literals, and package script wiring are properties of ASTs
+// and generated contract manifests across JS/JSON boundaries with no single compiler covering both.
+// source-expiry: when smoke runners validate arguments statically via TypeScript against generated action schemas and all
+// smoke tests share one typed mock builder wired into a single directory-derived runner.
+
 export const gateDeclaration = {
   id: "check-stardew-action-test-contracts",
   domain: "stardew",

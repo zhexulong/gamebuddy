@@ -346,6 +346,12 @@ export const L0_GATES = Object.freeze([
   // A FRAME BUDGET THAT DOES NOT FIT INSIDE THE LIFECYCLE IT BOUNDS is a declaration nothing honours: this reads the three
   // relations the budgets make with each other. It passed while running in no rung at all (measured 2026-12-08).
   "gates/stardew/check-lifecycle-budget-chain.mjs",
+  // THE FORTY SECONDS A LIVE RUN SPENDS BEFORE ITS FIRST TURN are spent on a runner and a fake that nothing checked: this
+  // reads every `run-stardew-native-local-*.mjs` as an AST and every `*-smoke.test.mjs` against `package.json`, so a
+  // dispatch missing a declared wire argument, an undeclared identifier, an unrun suite and a fake that publishes no
+  // advertisement are named in milliseconds instead. Adopted the day its own reading went clean: measured 2026-12-09 at
+  // `dd5cb547d`, 23 findings over 218 files, three of them suites testing an action the surface no longer declares.
+  "gates/stardew/check-stardew-action-test-contracts.mjs",
 ]);
 
 /**

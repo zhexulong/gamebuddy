@@ -973,14 +973,6 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:stale-line-age",
   },
   {
-    path: "gates/stardew/check-stardew-action-test-contracts.mjs",
-    reason:
-      "debt: measured red at HEAD — exposes missing chestId wire args on chest_store runners, undeclared identifiers in " +
-      "path-predicate-probe, 11 unwired smoke test files, and mock clients omitting catalogRegistrations · measured " +
-      "examined 218 files, findings 23, exit 1 at 5b176a9bf",
-    runsIn: "suite:test:stardew-action-test-contracts",
-  },
-  {
     path: "gates/stardew/check-stardew-companion-production-admission.mjs",
     reason:
       "arguments: reports admission_cli_required_flag_missing without a caller's evidence paths (same entry as " +
