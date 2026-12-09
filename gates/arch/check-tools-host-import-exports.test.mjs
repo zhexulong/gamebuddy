@@ -199,6 +199,29 @@ test("MUTATION: a Host load the derivation cannot read is named, instead of shri
   }
 });
 
+test("MUTATION: a population that GREW leaves the mark behind, and says how to raise it", async () => {
+  // A mark that is never raised is the same silent slack as a constant floor: `157` against a tree measuring `243` would
+  // have let eighty-six checks vanish. Growth is therefore named, and `--update` is the only way to raise the mark.
+  const root = makeFixtureTree({
+    "host/src/mod.ts": "export const KEEP = 1;\n",
+    "tools/caller.mjs": 'import { KEEP } from "../host/dist-test/mod.js";\n',
+  });
+  try {
+    const grew = await checkToolsHostImportExports({ root, populationFloor: 0 });
+    assert.equal(grew.status, "failed");
+    assert.deepEqual(
+      grew.findings.map((f) => f.code),
+      ["host_binding_population_unrecorded_growth"],
+    );
+    assert.match(grew.findings[0].detail, /1 more than the recorded high-water mark of 0/u);
+    assert.match(grew.findings[0].detail, /--update/u);
+    const recorded = await checkToolsHostImportExports({ root, populationFloor: 1 });
+    assert.equal(recorded.status, "passed");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("MUTATION: a population below the recorded floor fails even when every check it did make passed", async () => {
   const root = makeFixtureTree({
     "host/src/mod.ts": "export const KEEP = 1;\n",
@@ -211,7 +234,7 @@ test("MUTATION: a population below the recorded floor fails even when every chec
       below.findings.map((f) => f.code),
       ["host_binding_population_shrank"],
     );
-    assert.match(below.findings[0].detail, /below the recorded floor of 4/u);
+    assert.match(below.findings[0].detail, /below the recorded high-water mark of 4/u);
     const met = await checkToolsHostImportExports({ root, populationFloor: 1 });
     assert.equal(met.status, "passed");
     assert.equal(met.floor, 1);

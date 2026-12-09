@@ -35,7 +35,7 @@ export const gateDeclaration = {
   kind: "contract",
 };
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -680,14 +680,31 @@ async function inspectCallerFile(root, callerRel) {
 }
 
 /**
- * The number of Host binding checks this gate made on this tree when it was taught the probe-loader shape.
+ * The highest Host-binding population this tree has ever been measured at - a high-water mark, recorded in
+ * `tools/baselines/tools-host-import-exports-population.json` and raised with `--update`.
  *
  * The reading alone was not enough: it printed `143 bindings` for a year of nine tools loading their Host modules through
- * probe loaders, and the number was noticed rather than enforced. A caller shape the derivation does not read now FAILS
- * here instead of shrinking the population quietly. If a shape change legitimately removes checkable callers, lower this
- * floor in the same edit and say in the message which shape replaced them.
+ * probe loaders, and the number was noticed rather than enforced. A constant floor was the first answer and it was the wrong
+ * one - it names 157 while the tree measures 243, so the eighty-six checks the probe-loader derivation recovered could have
+ * disappeared again without a word. The mark is what this gate has actually seen, so a shrink of ANY size fails, and a
+ * legitimate shape change is recorded by raising the mark rather than by editing a number in the gate.
  */
-const BINDING_FLOOR = 157;
+const POPULATION_RECORD = "tools/baselines/tools-host-import-exports-population.json";
+const POPULATION_SCHEMA = "gamebuddy-tools-host-import-exports-population/v1";
+
+function readPopulationRecord(root) {
+  let parsed;
+  try {
+    parsed = JSON.parse(readFileSync(path.join(root, POPULATION_RECORD), "utf8"));
+  } catch {
+    return { bindings: 0, problem: "host_binding_population_record_unreadable" };
+  }
+  if (parsed?.schema !== POPULATION_SCHEMA)
+    return { bindings: 0, problem: "host_binding_population_record_schema_mismatch" };
+  if (!Number.isInteger(parsed?.bindings) || parsed.bindings < 0)
+    return { bindings: 0, problem: "host_binding_population_record_malformed" };
+  return { bindings: parsed.bindings, problem: null };
+}
 
 /**
  * Main gate entry point over `root`.
@@ -696,7 +713,9 @@ const BINDING_FLOOR = 157;
  * states its own floor when it wants one checked.
  */
 export async function checkToolsHostImportExports({ root = DEFAULT_ROOT, populationFloor } = {}) {
-  const floor = populationFloor ?? (path.resolve(root) === DEFAULT_ROOT ? BINDING_FLOOR : 0);
+  const atRepositoryRoot = path.resolve(root) === DEFAULT_ROOT;
+  const record = atRepositoryRoot ? readPopulationRecord(root) : { bindings: 0, problem: null };
+  const floor = populationFloor ?? record.bindings;
   const callerFiles = [];
   for (const treeRoot of GATE_TREE_ROOTS) walkCallerFiles(root, treeRoot, callerFiles);
   callerFiles.sort();
@@ -786,9 +805,16 @@ export async function checkToolsHostImportExports({ root = DEFAULT_ROOT, populat
   if (floor > 0 && examinedBindings < floor) {
     findings.push({
       code: "host_binding_population_shrank",
-      detail: `checked ${examinedBindings} Host bindings, below the recorded floor of ${floor}: ${floor - examinedBindings} checks stopped being made. A caller changed shape into something this derivation does not read - teach it the shape, or lower BINDING_FLOOR in the edit that removes those callers`,
+      detail: `checked ${examinedBindings} Host bindings, below the recorded high-water mark of ${floor}: ${floor - examinedBindings} checks stopped being made. A caller changed shape into something this derivation does not read - teach it the shape, or re-record the mark in the edit that really removes those callers`,
     });
   }
+  // GROWTH IS NOT A FAILURE, but it leaves the mark behind, and a mark left behind is the same silent slack the constant
+  // floor had. It is named, and the record is raised with `--update`.
+  if ((atRepositoryRoot || populationFloor !== undefined) && examinedBindings > floor)
+    findings.push({
+      code: "host_binding_population_unrecorded_growth",
+      detail: `checked ${examinedBindings} Host bindings, ${examinedBindings - floor} more than the recorded high-water mark of ${floor} - raise it with \`node gates/arch/check-tools-host-import-exports.mjs --update\` so that a later shrink of any size is a finding`,
+    });
 
   const missingModule = findings.filter((f) => f.code === "host_module_missing").length;
   const missingExport = findings.filter((f) => f.code === "host_export_missing").length;
@@ -813,10 +839,20 @@ export async function checkToolsHostImportExports({ root = DEFAULT_ROOT, populat
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = rootFromArgv(process.argv.slice(2), DEFAULT_ROOT);
   const report = await checkToolsHostImportExports({ root });
-  process.stdout.write(
-    `tools_host_imports examined ${report.examined} files (${report.filesWithHostRefs} referencing host) · ${report.bindings} bindings (floor ${report.floor}, delta ${report.bindings - report.floor}) · ${report.hostModules} host modules · findings ${report.findings.length}\n`,
-  );
-  for (const f of report.findings) process.stderr.write(`  [${f.code}] ${f.detail}\n`);
-  process.stdout.write(`${JSON.stringify(report)}\n`);
-  process.exitCode = report.status === "passed" ? 0 : report.status === "blocked" ? 2 : 1;
+  if (process.argv.slice(2).includes("--update")) {
+    writeFileSync(
+      path.join(root, POPULATION_RECORD),
+      `${JSON.stringify({ schema: POPULATION_SCHEMA, bindings: report.bindings }, null, 2)}\n`,
+      "utf8",
+    );
+    process.stdout.write(`raised the high-water mark to ${report.bindings} Host bindings\n`);
+    process.exitCode = 0;
+  } else {
+    process.stdout.write(
+      `tools_host_imports examined ${report.examined} files (${report.filesWithHostRefs} referencing host) · ${report.bindings} bindings (mark ${report.floor}, delta ${report.bindings - report.floor}) · ${report.hostModules} host modules · findings ${report.findings.length}\n`,
+    );
+    for (const f of report.findings) process.stderr.write(`  [${f.code}] ${f.detail}\n`);
+    process.stdout.write(`${JSON.stringify(report)}\n`);
+    process.exitCode = report.status === "passed" ? 0 : report.status === "blocked" ? 2 : 1;
+  }
 }
