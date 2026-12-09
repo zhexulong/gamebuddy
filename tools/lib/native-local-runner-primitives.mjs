@@ -33,19 +33,22 @@
  * and how many). An option nobody's copy used was not added: `parseEvidence` has no `trim`, because not one lenient copy
  * trimmed, and a parser that starts trimming is a parser whose keys changed.
  */
+
+import { loadHostTestModule } from "./host-test-module.mjs";
 import {
   assertRequiredCapabilities,
   connectNativeLocalClient,
   delay,
+  executeFresh,
   NativeSmokeHarnessError,
   observeFresh,
+  readNativeClientConfig,
   summarizeReceipt,
   validateNativeLocalFixturePolicy,
   waitForActionable,
   waitForFreshSnapshot,
   waitForTerminal,
 } from "./stardew-native-smoke-harness-v1.mjs";
-import { loadHostTestModule } from "./host-test-module.mjs";
 
 /** The topology the primitives report, spelled once. */
 export const NATIVE_LOCAL_TOPOLOGY = "native_local_player_fixture";
@@ -341,6 +344,37 @@ export function tilesCardinallyAdjacent(left, right) {
 /** The distance itself (Chebyshev), for the 3 `chebyshev` copies that rank candidates rather than test one. */
 export function tileChebyshevDistance(left, right) {
   return Math.max(Math.abs(left.x - right.x), Math.abs(left.y - right.y));
+}
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * ONE FRAME
+ * ------------------------------------------------------------------------------------------------------------- */
+
+/**
+ * Submit ONE frame against the observation it was computed from, and append its trace row.
+ *
+ * The four `execute` copies that spelled this (`mine-elevator`, `ride-bus`, `use-mine-ladder`, `use-obelisk`) differed in
+ * exactly one token - the runner's own name inside the request id - so that name is the one argument. The deadline is not
+ * an option because no copy wrote a different one: all four wrote 30 s (see the header: an option nobody's copy used was
+ * not added).
+ *
+ * `snapshot` is required and travels unchanged. `executeFresh` binds a request to the observation it was computed against,
+ * and that binding is what stops a stale plan from being replayed; a helper that observed again would be deciding the
+ * caller's reading was stale, which is the caller's decision. What the frame DOES is returned untouched: nothing here
+ * reads evidence, asserts a reason code or decides a postcondition.
+ */
+export async function submitFreshAction({ client, trace, requestIdPrefix, phase, action, args, snapshot }) {
+  const requestId = `${requestIdPrefix}_${phase}_${Date.now()}_${trace.length}`;
+  const receipt = await executeFresh(client, {
+    requestId,
+    idempotencyKey: `${requestId}_idem`,
+    action,
+    args,
+    snapshot,
+    timeoutMs: 30_000,
+  });
+  trace.push({ phase, action, args, requestId, receipt: summarizeReceipt(receipt) });
+  return receipt;
 }
 
 /* ---------------------------------------------------------------------------------------------------------------
@@ -660,4 +694,35 @@ export function isCropTargetSettled(snapshot, target) {
       (entry?.targetId !== target?.targetId && (entry?.x !== target?.x || entry?.y !== target?.y)) ||
       entry?.watered === true,
   );
+}
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * THE CLI ENTRY
+ * ------------------------------------------------------------------------------------------------------------- */
+
+/**
+ * The `import.meta.main` session the four runners opened word for word: read the config, connect once, run, and close in
+ * `finally`.
+ *
+ * The runner keeps what it SAYS - the result it prints and the exit code it sets - because the harness must be able to tell
+ * "ran and reported" from "exited 0", and a shared helper that printed on a runner's behalf would hide the one line the
+ * entry guard reads (`stardew-native-local-runner-entry.test.mjs`). What moves here is the part every copy spelled
+ * identically: the config read and the connect.
+ *
+ * It is NOT `runSmokeScenarioMain` (`native-local-runner-scaffold.mjs`), and the difference is a decision, not drift: that
+ * one drives a `defineSmokeScenario` definition, waits for the pipe with `connectWithRetry`, and writes a non-passing
+ * verdict to stderr. These four runners declare no scenario definition and print every verdict to stdout, so folding them
+ * onto the scaffold would move a failing run's JSON off stdout - a change to what a launcher reads, not a refactor.
+ *
+ * The test-artifact loader is the same precedent every other native-local gate uses: the immutable production generation
+ * can predate the current protocol, which the Mod then rejects as `invalid_hello_ack`.
+ */
+export async function withNativeLocalSession(runSmoke) {
+  const config = await readNativeClientConfig();
+  const session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
+  try {
+    return await runSmoke(session.client, session.receipts, config);
+  } finally {
+    session.close();
+  }
 }

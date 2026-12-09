@@ -1,5 +1,11 @@
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runner-primitives.mjs";
+import {
+  parseEvidence,
+  sameTile,
+  tilesAdjacent,
+  tilesCardinallyAdjacent,
+  validFixtureSlotRelationship,
+} from "./lib/native-local-runner-primitives.mjs";
 import {
   assertRequiredCapabilities,
   connectNativeLocalClient,
@@ -164,7 +170,7 @@ export async function runCraftPartialRecoveryChainSmoke(
       throw new Error(
         `recovery_chain_breakpoint_missing:expected=partially_succeeded/${BREAKPOINT_REASON};actual=${breakpoint.state}/${breakpoint.reasonCode}`,
       );
-    const breakpointEvidence = parseEvidence(breakpoint.evidence, CRAFT_EVIDENCE_KEYS);
+    const breakpointEvidence = parseEvidence(breakpoint.evidence, { requiredKeys: CRAFT_EVIDENCE_KEYS });
     const breakpointDisposition = breakpointEvidence.disposition;
     const breakpointGained = Number(breakpointEvidence.inventory_gained_stack);
     const breakpointDropped = Number(breakpointEvidence.dropped_stack);
@@ -218,18 +224,20 @@ export async function runCraftPartialRecoveryChainSmoke(
     const recovery = await waitForTerminal(receipts, recoveryAccepted, terminalTimeoutMs);
     if (recovery.state !== "succeeded" || recovery.reasonCode !== RECOVERY_REASON)
       throw new Error(`recovery_store_failed:${recovery.reasonCode}`);
-    const recoveryEvidence = parseEvidence(recovery.evidence, [
-      "chest_stack_after",
-      "chest_stack_before",
-      "container",
-      "item",
-      "native_menu_opened",
-      "player_stack_after",
-      "player_stack_before",
-      "source_consumed",
-      "target",
-      "tile",
-    ]);
+    const recoveryEvidence = parseEvidence(recovery.evidence, {
+      requiredKeys: [
+        "chest_stack_after",
+        "chest_stack_before",
+        "container",
+        "item",
+        "native_menu_opened",
+        "player_stack_after",
+        "player_stack_before",
+        "source_consumed",
+        "target",
+        "tile",
+      ],
+    });
     const storeConsumed =
       recoveryEvidence.source_consumed === "true" &&
       recoveryEvidence.item === PRODUCT_ITEM_ID &&
@@ -264,7 +272,7 @@ export async function runCraftPartialRecoveryChainSmoke(
     const retry = await waitForTerminal(receipts, retryAccepted, terminalTimeoutMs);
     if (retry.state !== "succeeded" || retry.reasonCode !== RETRY_REASON)
       throw new Error(`retry_craft_failed:${retry.state}/${retry.reasonCode}`);
-    const retryEvidence = parseEvidence(retry.evidence, CRAFT_EVIDENCE_KEYS);
+    const retryEvidence = parseEvidence(retry.evidence, { requiredKeys: CRAFT_EVIDENCE_KEYS });
     const retryDisposition = retryEvidence.disposition;
     const retryGained = Number(retryEvidence.inventory_gained_stack);
     const retryDropped = Number(retryEvidence.dropped_stack);
@@ -428,7 +436,7 @@ async function execute(phase, action, args, snapshot, trace, client) {
 async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
   let fresh = await observeCraftPartialActionable(client);
   const warp = resolveFarmWarp(fresh);
-  if (!adjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
+  if (!tilesAdjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
     fresh = await moveToTile(
       client,
       receipts,
@@ -449,7 +457,7 @@ async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutM
       entry.targetX === warp.targetX &&
       entry.targetY === warp.targetY,
   );
-  if (!(freshWarp && adjacent(fresh.tile, { x: freshWarp.sourceX, y: freshWarp.sourceY })))
+  if (!(freshWarp && tilesAdjacent(fresh.tile, { x: freshWarp.sourceX, y: freshWarp.sourceY })))
     throw new Error("fresh_farm_warp_unavailable");
   const accepted = await execute(
     "travel_to_farm",
@@ -484,7 +492,7 @@ async function moveToTile(client, receipts, snapshot, target, phase, trace, stab
     timeoutMs: stabilizeTimeoutMs,
     requireActionable: true,
     check: (latest) =>
-      latest.activeExecution == null && (sameTile(latest.tile, target) || cardinalAdjacent(latest.tile, target)),
+      latest.activeExecution == null && (sameTile(latest.tile, target) || tilesCardinallyAdjacent(latest.tile, target)),
   });
 }
 
@@ -552,7 +560,7 @@ function chooseChestStoreTarget(snapshot) {
       Number.isInteger(target.y) &&
       Number.isInteger(target.slot) &&
       target.qualifiedItemId === PRODUCT_ITEM_ID &&
-      adjacent(snapshot.tile, target),
+      tilesAdjacent(snapshot.tile, target),
   );
   if (targets.length === 0) throw new Error("no_adjacent_live_chest_store_target");
   return targets[0];
@@ -583,38 +591,6 @@ async function observeCraftPartialActionable(client) {
   )
     throw new Error("native_local_craft_partial_snapshot_invalid");
   return snapshot;
-}
-
-function parseEvidence(evidence, requiredKeys) {
-  const detail = typeof evidence?.detail === "string" ? evidence.detail : "";
-  if (detail.length === 0) throw new Error("native_local_evidence_empty");
-  const fields = Object.fromEntries(
-    detail
-      .split(";")
-      .map((pair) => {
-        const index = pair.indexOf("=");
-        return index > 0 ? [pair.slice(0, index), pair.slice(index + 1)] : null;
-      })
-      .filter(Boolean),
-  );
-  for (const key of requiredKeys)
-    if (typeof fields[key] !== "string") throw new Error(`native_local_evidence_missing_key:${key}`);
-  return fields;
-}
-
-function adjacent(tile, target) {
-  return (
-    Number.isInteger(tile?.x) &&
-    Number.isInteger(tile?.y) &&
-    Number.isInteger(target?.x) &&
-    Number.isInteger(target?.y) &&
-    Math.max(Math.abs(tile.x - target.x), Math.abs(tile.y - target.y)) <= 1
-  );
-}
-
-function cardinalAdjacent(tile, target) {
-  if (!(Number.isInteger(tile?.x) && Number.isInteger(tile?.y))) return false;
-  return Math.abs(tile.x - target.x) + Math.abs(tile.y - target.y) === 1;
 }
 
 function summarizeWithTargets(snapshot) {

@@ -17,21 +17,15 @@
 // identity, terminal wait, owned teardown) come from
 // `stardew-native-smoke-harness-v1.mjs`.
 
+import { submitFreshAction, withNativeLocalSession } from "./lib/native-local-runner-primitives.mjs";
 import {
   assertRequiredCapabilities,
-  connectNativeLocalClient,
-  executeFresh,
   observeFresh,
-  readNativeClientConfig,
   summarizeReceipt,
   summarizeSnapshot,
   waitForFreshSnapshot,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
-// The native-local lane loads the compiled test artifact, exactly like the other
-// chain runners: the immutable production generation can predate the current
-// protocol, which the Mod then rejects as invalid_hello_ack.
-import { loadHostTestModule } from "./lib/host-test-module.mjs";
 
 const EXPECTED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "ride_bus"];
 const BUS_STOP_LOCATION = "BusStop";
@@ -51,7 +45,15 @@ export async function runRideBusSmoke(client, receipts, config, { rideTimeoutMs 
     if (before.location !== BUS_STOP_LOCATION)
       throw new Error(`ride_bus_route_must_start_at_the_bus_stop:${before.location}`);
 
-    const dispatched = await execute(client, trace, "ride", "ride_bus", {}, before);
+    const dispatched = await submitFreshAction({
+      client,
+      trace,
+      requestIdPrefix: "native_local_ride_bus",
+      phase: "ride",
+      action: "ride_bus",
+      args: {},
+      snapshot: before,
+    });
 
     // Admission is instantaneous, the ride is not: the Running receipt announces the
     // departure and the terminal arrives when the world finishes the cutscene. A
@@ -179,28 +181,8 @@ export function parseStrictEvidence(evidence) {
   return fields;
 }
 
-async function execute(client, trace, phase, action, args, snapshot) {
-  const requestId = `native_local_ride_bus_${phase}_${Date.now()}_${trace.length}`;
-  const receipt = await executeFresh(client, {
-    requestId,
-    idempotencyKey: `${requestId}_idem`,
-    action,
-    args,
-    snapshot,
-    timeoutMs: 30_000,
-  });
-  trace.push({ phase, action, args, requestId, receipt: summarizeReceipt(receipt) });
-  return receipt;
-}
-
 if (import.meta.main) {
-  const config = await readNativeClientConfig();
-  const session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
-  try {
-    const result = await runRideBusSmoke(session.client, session.receipts, config);
-    console.log(JSON.stringify(result));
-    if (result.state !== "passed") process.exitCode = 2;
-  } finally {
-    session.close();
-  }
+  const result = await withNativeLocalSession(runRideBusSmoke);
+  console.log(JSON.stringify(result));
+  if (result.state !== "passed") process.exitCode = 2;
 }

@@ -16,13 +16,10 @@
 // An IMMEDIATE terminal is accepted exactly like `accepted`-then-terminal: the answer sometimes warps
 // synchronously and sometimes through the native Warped edge, and demanding one shape fails a correct run.
 
-import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import { submitFreshAction, withNativeLocalSession } from "./lib/native-local-runner-primitives.mjs";
 import {
   assertRequiredCapabilities,
-  connectNativeLocalClient,
-  executeFresh,
   observeFresh,
-  readNativeClientConfig,
   summarizeReceipt,
   summarizeSnapshot,
   TERMINAL_STATES,
@@ -57,7 +54,15 @@ export async function runUseMineLadderSmoke(
     const actor = requireActorTile(before);
 
     const standing = chooseStandingTile(actor, ladder);
-    const move = await execute(client, trace, "reach_exit_ladder", "move_to_tile", standing, before);
+    const move = await submitFreshAction({
+      client,
+      trace,
+      requestIdPrefix: "native_local_use_mine_ladder",
+      phase: "reach_exit_ladder",
+      action: "move_to_tile",
+      args: standing,
+      snapshot: before,
+    });
     const moveTerminal = TERMINAL_STATES.has(move.state) ? move : await waitForTerminal(receipts, move, moveTimeoutMs);
     if (moveTerminal.state !== "succeeded" || moveTerminal.reasonCode !== "target_reached")
       throw new Error(`use_mine_ladder_move_failed:${moveTerminal.state}/${moveTerminal.reasonCode}`);
@@ -75,14 +80,15 @@ export async function runUseMineLadderSmoke(
     if (requireMineLevel(settled.location) !== beforeLevel)
       throw new Error(`use_mine_ladder_level_drifted:${settled.location}`);
 
-    const dispatched = await execute(
+    const dispatched = await submitFreshAction({
       client,
       trace,
-      "use_mine_ladder",
-      ACTION,
-      { x: ladder.x, y: ladder.y, expectedTargetId: ladder.targetId },
-      settled,
-    );
+      requestIdPrefix: "native_local_use_mine_ladder",
+      phase: "use_mine_ladder",
+      action: ACTION,
+      args: { x: ladder.x, y: ladder.y, expectedTargetId: ladder.targetId },
+      snapshot: settled,
+    });
     const terminal = TERMINAL_STATES.has(dispatched.state)
       ? dispatched
       : await waitForTerminal(receipts, dispatched, exitTimeoutMs);
@@ -260,31 +266,8 @@ function parseEvidence(text) {
   return fields;
 }
 
-// `snapshot` is required: executeFresh binds the request to the observation it was computed against.
-async function execute(client, trace, phase, action, args, snapshot) {
-  const requestId = `native_local_use_mine_ladder_${phase}_${Date.now()}_${trace.length}`;
-  const receipt = await executeFresh(client, {
-    requestId,
-    idempotencyKey: `${requestId}_idem`,
-    action,
-    args,
-    snapshot,
-    timeoutMs: 30_000,
-  });
-  trace.push({ phase, action, args, requestId, receipt: summarizeReceipt(receipt) });
-  return receipt;
-}
-
 if (import.meta.main) {
-  const config = await readNativeClientConfig();
-  // The production Host generation is not available in this environment; the test loader
-  // is the same precedent the other native-local gates use.
-  const session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
-  try {
-    const result = await runUseMineLadderSmoke(session.client, session.receipts, config);
-    console.log(JSON.stringify(result));
-    if (result.state !== "passed") process.exitCode = 2;
-  } finally {
-    session.close();
-  }
+  const result = await withNativeLocalSession(runUseMineLadderSmoke);
+  console.log(JSON.stringify(result));
+  if (result.state !== "passed") process.exitCode = 2;
 }

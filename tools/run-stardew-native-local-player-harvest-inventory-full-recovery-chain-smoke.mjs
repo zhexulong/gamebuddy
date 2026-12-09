@@ -1,5 +1,11 @@
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runner-primitives.mjs";
+import {
+  parseEvidence,
+  sameTile,
+  tilesAdjacent,
+  tilesCardinallyAdjacent,
+  validFixtureSlotRelationship,
+} from "./lib/native-local-runner-primitives.mjs";
 import {
   assertRequiredCapabilities,
   connectNativeLocalClient,
@@ -144,15 +150,17 @@ export async function runHarvestInventoryFullRecoveryChainSmoke(
     const recovery = await waitForTerminal(receipts, recoveryAccepted, terminalTimeoutMs);
     if (recovery.state !== "succeeded" || recovery.reasonCode !== RECOVERY_REASON)
       throw new Error(`recovery_store_failed:${recovery.reasonCode}`);
-    const recoveryEvidence = parseEvidence(recovery.evidence, [
-      "chest_stack_after",
-      "chest_stack_before",
-      "item",
-      "native_menu_opened",
-      "source_consumed",
-      "target",
-      "tile",
-    ]);
+    const recoveryEvidence = parseEvidence(recovery.evidence, {
+      requiredKeys: [
+        "chest_stack_after",
+        "chest_stack_before",
+        "item",
+        "native_menu_opened",
+        "source_consumed",
+        "target",
+        "tile",
+      ],
+    });
     const storeConsumed =
       recoveryEvidence.source_consumed === "true" &&
       recoveryEvidence.item === storeTarget.qualifiedItemId &&
@@ -184,18 +192,20 @@ export async function runHarvestInventoryFullRecoveryChainSmoke(
     const retry = await waitForTerminal(receipts, retryAccepted, terminalTimeoutMs);
     if (retry.state !== "succeeded" || retry.reasonCode !== RETRY_REASON)
       throw new Error(`retry_harvest_failed:${retry.reasonCode}`);
-    const evidence = parseEvidence(retry.evidence, [
-      "crop_present_after",
-      "inventory_after",
-      "inventory_before",
-      "inventory_gained",
-      "item",
-      "native_accepted",
-      "regrow_advanced",
-      "regrows",
-      "target",
-      "tile",
-    ]);
+    const evidence = parseEvidence(retry.evidence, {
+      requiredKeys: [
+        "crop_present_after",
+        "inventory_after",
+        "inventory_before",
+        "inventory_gained",
+        "item",
+        "native_accepted",
+        "regrow_advanced",
+        "regrows",
+        "target",
+        "tile",
+      ],
+    });
     const after = await waitForFreshSnapshot(client, {
       minRevision: retry.revision,
       timeoutMs: postconditionTimeoutMs,
@@ -332,7 +342,7 @@ async function execute(phase, action, args, snapshot, trace, client) {
 async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
   let fresh = await observeHarvestActionable(client);
   const warp = resolveFarmWarp(fresh);
-  if (!adjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
+  if (!tilesAdjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
     fresh = await moveToTile(
       client,
       receipts,
@@ -353,7 +363,7 @@ async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutM
       entry.targetX === warp.targetX &&
       entry.targetY === warp.targetY,
   );
-  if (!(freshWarp && adjacent(fresh.tile, { x: freshWarp.sourceX, y: freshWarp.sourceY })))
+  if (!(freshWarp && tilesAdjacent(fresh.tile, { x: freshWarp.sourceX, y: freshWarp.sourceY })))
     throw new Error("fresh_farm_warp_unavailable");
   const accepted = await execute(
     "travel_to_farm",
@@ -491,7 +501,7 @@ async function moveToTile(client, receipts, snapshot, target, phase, trace, stab
     timeoutMs: stabilizeTimeoutMs,
     requireActionable: true,
     check: (latest) =>
-      latest.activeExecution == null && (sameTile(latest.tile, target) || cardinalAdjacent(latest.tile, target)),
+      latest.activeExecution == null && (sameTile(latest.tile, target) || tilesCardinallyAdjacent(latest.tile, target)),
   });
 }
 
@@ -535,7 +545,7 @@ function validHarvestTargets(snapshot) {
       target.qualifiedHarvestItemId.length > 0 &&
       target.readyForHarvest === true &&
       (target.harvestMethod === undefined || target.harvestMethod === "grab") &&
-      adjacent(snapshot.tile, target),
+      tilesAdjacent(snapshot.tile, target),
   );
 }
 
@@ -554,7 +564,7 @@ function validChestStoreTargets(snapshot) {
       Number.isInteger(target.slot) &&
       typeof target.qualifiedItemId === "string" &&
       target.qualifiedItemId.length > 0 &&
-      adjacent(snapshot.tile, target),
+      tilesAdjacent(snapshot.tile, target),
   );
 }
 
@@ -579,38 +589,6 @@ async function observeHarvestActionable(client) {
   )
     throw new Error("native_local_harvest_full_bag_snapshot_invalid");
   return snapshot;
-}
-
-function parseEvidence(evidence, requiredKeys) {
-  const detail = typeof evidence?.detail === "string" ? evidence.detail : "";
-  if (detail.length === 0) throw new Error("native_local_evidence_empty");
-  const fields = Object.fromEntries(
-    detail
-      .split(";")
-      .map((pair) => {
-        const index = pair.indexOf("=");
-        return index > 0 ? [pair.slice(0, index), pair.slice(index + 1)] : null;
-      })
-      .filter(Boolean),
-  );
-  for (const key of requiredKeys)
-    if (typeof fields[key] !== "string") throw new Error(`native_local_evidence_missing_key:${key}`);
-  return fields;
-}
-
-function adjacent(tile, target) {
-  return (
-    Number.isInteger(tile?.x) &&
-    Number.isInteger(tile?.y) &&
-    Number.isInteger(target?.x) &&
-    Number.isInteger(target?.y) &&
-    Math.max(Math.abs(tile.x - target.x), Math.abs(tile.y - target.y)) <= 1
-  );
-}
-
-function cardinalAdjacent(tile, target) {
-  if (!(Number.isInteger(tile?.x) && Number.isInteger(tile?.y))) return false;
-  return Math.abs(tile.x - target.x) + Math.abs(tile.y - target.y) === 1;
 }
 
 function summarizeWithTargets(snapshot) {

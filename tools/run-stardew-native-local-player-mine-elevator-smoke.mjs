@@ -18,18 +18,15 @@
 // arrival floor as the current one). The fixture only stages mine progress and puts
 // the actor on a level that carries the elevator tile; it emits no receipt.
 
+import { submitFreshAction, withNativeLocalSession } from "./lib/native-local-runner-primitives.mjs";
 import {
   assertRequiredCapabilities,
-  connectNativeLocalClient,
-  executeFresh,
   observeFresh,
-  readNativeClientConfig,
   summarizeReceipt,
   summarizeSnapshot,
   waitForFreshSnapshot,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { loadHostTestModule } from "./lib/host-test-module.mjs";
 
 const EXPECTED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "select_mine_elevator_floor"];
 const SCENARIO = "native_mine_elevator_v1";
@@ -54,16 +51,17 @@ export async function runMineElevatorSmoke(client, receipts, config, { floorsTim
     const chosen = floorsBefore.find((f) => !f.isMineEntrance && !f.isCurrentFloor);
     if (!chosen) throw new Error(`mine_elevator_no_selectable_floor:${floorsBefore.map((f) => f.floor).join("/")}`);
 
-    const dispatched = await execute(
+    const dispatched = await submitFreshAction({
       client,
       trace,
-      "select",
-      "select_mine_elevator_floor",
-      {
+      requestIdPrefix: "native_local_mine_elevator",
+      phase: "select",
+      action: "select_mine_elevator_floor",
+      args: {
         expectedTargetId: chosen.targetId,
       },
-      before,
-    );
+      snapshot: before,
+    });
 
     // The dispatch is accepted, not terminal: Game1.enterMine performs a warp, and the
     // single terminal arrives on the Warped edge (measured live: reading the level in
@@ -217,30 +215,8 @@ function readFloorTargets(snapshot) {
   }));
 }
 
-// `snapshot` is required: executeFresh binds the request to the observation it was
-// computed against, which is what stops a stale plan from being replayed.
-async function execute(client, trace, phase, action, args, snapshot) {
-  const requestId = `native_local_mine_elevator_${phase}_${Date.now()}_${trace.length}`;
-  const receipt = await executeFresh(client, {
-    requestId,
-    idempotencyKey: `${requestId}_idem`,
-    action,
-    args,
-    snapshot,
-    timeoutMs: 30_000,
-  });
-  trace.push({ phase, action, args, requestId, receipt: summarizeReceipt(receipt) });
-  return receipt;
-}
-
 if (import.meta.main) {
-  const config = await readNativeClientConfig();
-  const session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
-  try {
-    const result = await runMineElevatorSmoke(session.client, session.receipts, config);
-    console.log(JSON.stringify(result));
-    if (result.state !== "passed") process.exitCode = 2;
-  } finally {
-    session.close();
-  }
+  const result = await withNativeLocalSession(runMineElevatorSmoke);
+  console.log(JSON.stringify(result));
+  if (result.state !== "passed") process.exitCode = 2;
 }

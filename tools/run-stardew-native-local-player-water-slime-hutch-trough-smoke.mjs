@@ -12,7 +12,12 @@ import {
   validateNativeLocalFixturePolicy,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { sameTile } from "./lib/native-local-runner-primitives.mjs";
+import {
+  parseEvidence,
+  sameTile,
+  tilesCardinallyAdjacent,
+  tilesNeighbouring,
+} from "./lib/native-local-runner-primitives.mjs";
 
 const ACTION = "water_slime_hutch_trough";
 const SCENARIO = "native_water_slime_hutch_trough_v1";
@@ -86,7 +91,9 @@ export async function runWaterSlimeHutchTroughSmoke(
         (equipTerminal.reasonCode !== "tool_equipped" && equipTerminal.reasonCode !== "already_equipped")
       )
         throw new Error(`watering_can_equip_failed:${equipTerminal.reasonCode}`);
-      const equipEvidence = parseEvidence(equipTerminal.evidence, ["after", "before", "expected", "tool"]);
+      const equipEvidence = parseEvidence(equipTerminal.evidence, {
+        requiredKeys: ["after", "before", "expected", "tool"],
+      });
       if (equipEvidence.expected !== wateringCan.label || equipEvidence.after !== wateringCan.label)
         throw new Error("watering_can_equip_evidence_mismatch");
       snapshot = await observeSlimeHutch(client);
@@ -113,21 +120,23 @@ export async function runWaterSlimeHutchTroughSmoke(
       snapshot,
     );
     const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-    const evidence = parseEvidence(terminal.evidence, [
-      "after_watered",
-      "before_watered",
-      "expected_stamina_cost",
-      "location",
-      "native_menu_opened",
-      "stamina_after",
-      "stamina_before",
-      "stamina_delta",
-      "target",
-      "tile",
-      "water_after",
-      "water_before",
-      "water_consumed",
-    ]);
+    const evidence = parseEvidence(terminal.evidence, {
+      requiredKeys: [
+        "after_watered",
+        "before_watered",
+        "expected_stamina_cost",
+        "location",
+        "native_menu_opened",
+        "stamina_after",
+        "stamina_before",
+        "stamina_delta",
+        "target",
+        "tile",
+        "water_after",
+        "water_before",
+        "water_consumed",
+      ],
+    });
     const after = await waitForStableRevision(client, {
       revision: terminal.revision,
       timeoutMs: postconditionTimeoutMs,
@@ -245,7 +254,7 @@ async function move(client, receipts, snapshot, target, phase, trace, stabilizeT
     requireActionable: true,
     check: (latest) =>
       latest.activeExecution == null &&
-      (sameTile(latest.tile, target) || cardinalAdjacent(latest.tile, target)) === true,
+      (sameTile(latest.tile, target) || tilesCardinallyAdjacent(latest.tile, target)) === true,
   });
 }
 
@@ -298,6 +307,10 @@ function chooseReachableTrough(snapshot) {
   return targets[0];
 }
 
+/**
+ * The trough must be a NEIGHBOURING tile: the copy this replaced said `=== 1`, so `tilesAdjacent` - which accepts the
+ * actor's own tile - would widen what this runner will walk to.
+ */
 function validTroughTargets(snapshot) {
   return (snapshot.slimeHutchTroughTargets ?? []).filter(
     (target) =>
@@ -306,7 +319,7 @@ function validTroughTargets(snapshot) {
       Number.isInteger(target.y) &&
       target.x >= 0 &&
       target.y >= 0 &&
-      adjacent(snapshot.tile, target),
+      tilesNeighbouring(snapshot.tile, target),
   );
 }
 
@@ -354,36 +367,6 @@ function validateNativeLocalConfig(config) {
   validateNativeLocalFixturePolicy(config, { requiredActions: EXPECTED_ACTIONS });
   if (config?.NativeLocalPlayerFixture?.FixtureScenario !== SCENARIO)
     throw new Error("native_local_water_slime_hutch_trough_scenario_invalid");
-}
-
-function parseEvidence(evidence, requiredKeys) {
-  const detail = typeof evidence?.detail === "string" ? evidence.detail : "";
-  if (detail.length === 0) throw new Error("native_local_evidence_empty");
-  const fields = Object.fromEntries(
-    detail
-      .split(";")
-      .map((pair) => {
-        const index = pair.indexOf("=");
-        return index > 0 ? [pair.slice(0, index), pair.slice(index + 1)] : null;
-      })
-      .filter(Boolean),
-  );
-  for (const key of requiredKeys)
-    if (typeof fields[key] !== "string") throw new Error(`native_local_evidence_missing_key:${key}`);
-  return fields;
-}
-
-function adjacent(tile, target) {
-  return (
-    Number.isInteger(tile?.x) &&
-    Number.isInteger(tile?.y) &&
-    Math.max(Math.abs(tile.x - target.x), Math.abs(tile.y - target.y)) === 1
-  );
-}
-
-function cardinalAdjacent(tile, target) {
-  if (!Number.isInteger(tile?.x) || !Number.isInteger(tile?.y)) return false;
-  return Math.abs(tile.x - target.x) + Math.abs(tile.y - target.y) === 1;
 }
 
 function summarize(snapshot) {

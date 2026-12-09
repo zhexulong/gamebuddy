@@ -11,7 +11,13 @@ import {
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runner-primitives.mjs";
+import {
+  parseEvidence,
+  sameTile,
+  tilesAdjacent,
+  tilesCardinallyAdjacent,
+  validFixtureSlotRelationship,
+} from "./lib/native-local-runner-primitives.mjs";
 
 /**
  * Native-local recovery-chain contract for Lane G「体力低下」(low stamina).
@@ -127,16 +133,18 @@ export async function runStaminaRecoveryChainSmoke(
       throw new Error(
         `recovery_chain_breakpoint_missing:expected=succeeded/${BREAKPOINT_REASON};actual=${breakpoint.state}/${breakpoint.reasonCode}`,
       );
-    const breakpointEvidence = parseEvidence(breakpoint.evidence, [
-      "after",
-      "before",
-      "expected_stamina_cost",
-      "location",
-      "stamina_after",
-      "stamina_before",
-      "stamina_delta",
-      "target",
-    ]);
+    const breakpointEvidence = parseEvidence(breakpoint.evidence, {
+      requiredKeys: [
+        "after",
+        "before",
+        "expected_stamina_cost",
+        "location",
+        "stamina_after",
+        "stamina_before",
+        "stamina_delta",
+        "target",
+      ],
+    });
     const staminaBefore = Number(breakpointEvidence.stamina_before);
     const staminaAfterBreakpoint = Number(breakpointEvidence.stamina_after);
     const staminaDropped =
@@ -173,17 +181,19 @@ export async function runStaminaRecoveryChainSmoke(
     const recovery = await waitForTerminal(receipts, recoveryAccepted, terminalTimeoutMs);
     if (recovery.state !== "succeeded" || recovery.reasonCode !== RECOVERY_REASON)
       throw new Error(`recovery_use_item_failed:${recovery.reasonCode}`);
-    const recoveryEvidence = parseEvidence(recovery.evidence, [
-      "animation_complete",
-      "drink",
-      "edibility",
-      "item",
-      "slot",
-      "stack_after",
-      "stack_before",
-      "stamina_after",
-      "stamina_before",
-    ]);
+    const recoveryEvidence = parseEvidence(recovery.evidence, {
+      requiredKeys: [
+        "animation_complete",
+        "drink",
+        "edibility",
+        "item",
+        "slot",
+        "stack_after",
+        "stack_before",
+        "stamina_after",
+        "stamina_before",
+      ],
+    });
     const staminaBeforeEat = Number(recoveryEvidence.stamina_before);
     const staminaAfterEat = Number(recoveryEvidence.stamina_after);
     const stackBeforeEat = Number(recoveryEvidence.stack_before);
@@ -225,16 +235,18 @@ export async function runStaminaRecoveryChainSmoke(
     const resume = await waitForTerminal(receipts, resumeAccepted, terminalTimeoutMs);
     if (resume.state !== "succeeded" || resume.reasonCode !== RESUME_REASON)
       throw new Error(`resume_till_failed:${resume.reasonCode}`);
-    const resumeEvidence = parseEvidence(resume.evidence, [
-      "after",
-      "before",
-      "expected_stamina_cost",
-      "location",
-      "stamina_after",
-      "stamina_before",
-      "stamina_delta",
-      "target",
-    ]);
+    const resumeEvidence = parseEvidence(resume.evidence, {
+      requiredKeys: [
+        "after",
+        "before",
+        "expected_stamina_cost",
+        "location",
+        "stamina_after",
+        "stamina_before",
+        "stamina_delta",
+        "target",
+      ],
+    });
     const after = await waitForFreshSnapshot(client, {
       minRevision: resume.revision,
       timeoutMs: postconditionTimeoutMs,
@@ -370,7 +382,7 @@ async function execute(phase, action, args, snapshot, trace, client) {
 async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
   let fresh = await observeStaminaActionable(client);
   const warp = resolveFarmWarp(fresh);
-  if (!adjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
+  if (!tilesAdjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
     fresh = await moveToTile(
       client,
       receipts,
@@ -457,7 +469,7 @@ async function moveToTile(client, receipts, snapshot, target, phase, trace, stab
     timeoutMs: stabilizeTimeoutMs,
     requireActionable: true,
     check: (latest) =>
-      latest.activeExecution == null && (sameTile(latest.tile, target) || cardinalAdjacent(latest.tile, target)),
+      latest.activeExecution == null && (sameTile(latest.tile, target) || tilesCardinallyAdjacent(latest.tile, target)),
   });
 }
 
@@ -480,7 +492,7 @@ function discoveredSoilTiles(snapshot) {
 
 /** A soil tile the actor can ACT on right now (`till_soil` requires Chebyshev-1). */
 function chooseReachableSoilTile(snapshot) {
-  return discoveredSoilTiles(snapshot).find((tile) => adjacent(snapshot.tile, tile)) ?? null;
+  return discoveredSoilTiles(snapshot).find((tile) => tilesAdjacent(snapshot.tile, tile)) ?? null;
 }
 
 /** The single edible Object slot the fixture supplies. The Mod advertises edibles
@@ -530,38 +542,6 @@ async function observeStaminaActionable(client) {
   )
     throw new Error("native_local_stamina_snapshot_invalid");
   return snapshot;
-}
-
-function parseEvidence(evidence, requiredKeys) {
-  const detail = typeof evidence?.detail === "string" ? evidence.detail : "";
-  if (detail.length === 0) throw new Error("native_local_evidence_empty");
-  const fields = Object.fromEntries(
-    detail
-      .split(";")
-      .map((pair) => {
-        const index = pair.indexOf("=");
-        return index > 0 ? [pair.slice(0, index), pair.slice(index + 1)] : null;
-      })
-      .filter(Boolean),
-  );
-  for (const key of requiredKeys)
-    if (typeof fields[key] !== "string") throw new Error(`native_local_evidence_missing_key:${key}`);
-  return fields;
-}
-
-function adjacent(tile, target) {
-  return (
-    Number.isInteger(tile?.x) &&
-    Number.isInteger(tile?.y) &&
-    Number.isInteger(target?.x) &&
-    Number.isInteger(target?.y) &&
-    Math.max(Math.abs(tile.x - target.x), Math.abs(tile.y - target.y)) <= 1
-  );
-}
-
-function cardinalAdjacent(tile, target) {
-  if (!Number.isInteger(tile?.x) || !Number.isInteger(tile?.y)) return false;
-  return Math.abs(tile.x - target.x) + Math.abs(tile.y - target.y) === 1;
 }
 
 function summarizeStamina(snapshot) {
