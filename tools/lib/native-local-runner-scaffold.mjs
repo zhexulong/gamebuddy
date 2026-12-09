@@ -74,7 +74,6 @@
  */
 import {
   assertRequiredCapabilities,
-  executeFresh,
   executeFreshAfterReobserve,
   observeFresh,
   readNativeClientConfig,

@@ -67,7 +67,6 @@ import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
-import { ARMED_PROFILE_ROLES } from "./lib/deployed-module-identity.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { STARDEW_SHARED_WORLD_ACTION_SCENARIOS } from "./stardew-action-gate-descriptors.mjs";
 

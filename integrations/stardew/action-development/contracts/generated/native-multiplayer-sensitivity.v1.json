@@ -630,15 +630,17 @@
       "lifecycle": "live_verified",
       "seams": [
         {
-          "kind": "mod_owned",
-          "authority": "Object.placementAction",
-          "sensitivity": "mp-insensitive"
+          "kind": "native",
+          "file": "StardewValley/GameLocation.cs",
+          "signature": "public void explode(",
+          "sensitivity": "mp-semantic",
+          "semanticEffect": "the fuse is the Mod's (`TemporaryAnimatedSprite` reaches its last frame and calls the engine's `explode`), but what the blast reaches is the LOCATION's: the method walks `characters` and applies its own damage to every actor in the radius, then destroys `objects`/`terrainFeatures` in the same square set. A second farmer standing beside the bomb is therefore hit by the same swing that would hit nobody in single-player, and a chest or machine the other player placed is destroyed by an effect this actor only aimed (explode[5182074bb9d709fb]). The Mod's own blast policy decides WHERE and WHETHER to light it (empty-square admission, radius from `ExecutionManager.BombBlastRadiusTiles`, no farmer or building inside the square), so the sensitivity is in the effect, not in the aim"
         }
       ],
       "admission": {
         "verdict": "admits_multiplayer"
       },
-      "requiredLiveTopology": "single_player_native_companion"
+      "requiredLiveTopology": "shared_world_multiplayer"
     },
     {
       "actionId": "remove_placed_item",

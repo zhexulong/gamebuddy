@@ -15,15 +15,9 @@
  */
 
 import { EVIDENCE_STATE } from "../core/evidence-verdict.mjs";
-import { wireMessageText as wireMessageTextImpl } from "../../lib/wire-message-text.mjs";
+import { wireMessageText } from "../../lib/wire-message-text.mjs";
 
 export { wireMessageText } from "../../lib/wire-message-text.mjs";
-
-/** One content part's text: a bare string, or a `{ type: "text", text }` part. */
-function messagePartText(part) {
-  if (typeof part === "string") return part;
-  return typeof part?.text === "string" ? part.text : "";
-}
 
 /**
  * The card's closing direction, written through the product's own record writer (`post_history_

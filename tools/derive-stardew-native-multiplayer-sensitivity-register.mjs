@@ -737,7 +737,6 @@ const TABLE = {
   ],
 
   // The world-object lane: three actions, three natives on objects that occupy world tiles.
-  use_bomb: ["mod_owned", "Object.placementAction"],
   place_owned_object: [
     "StardewValley/Object.cs",
     "public virtual bool placementAction",

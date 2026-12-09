@@ -1,5 +1,4 @@
 import {
-  assertRequiredCapabilities,
   connectNativeLocalClient,
   executeFresh,
   observeFresh,
@@ -12,7 +11,6 @@ import { readFileSync } from "node:fs";
 import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 
 const ACTION = "offer_gift_to_player";
-const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", ACTION];
 
 /**
  * Offer a carried item to the other farmer standing within reach, and assert what the engine's own proposal says
@@ -25,16 +23,11 @@ const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", ACTION
  * and an unanswered offer settles as `gift_unanswered` with `result=pending` rather than as a gift that arrived.
  * </p>
  */
-export async function runOfferGiftToPlayerSmoke(
-  client,
-  receipts,
-  config,
-  { terminalTimeoutMs = 20_000 } = {},
-) {
+export async function runOfferGiftToPlayerSmoke(client, receipts, config, { terminalTimeoutMs = 20_000 } = {}) {
   const trace = [];
   const startedAt = Date.now();
   try {
-    const before = await waitForActionableObservation(client, 60_000);
+    await waitForActionableObservation(client, 60_000);
     // THE OTHER FARMER ARRIVES; HE IS NOT THERE AT t=0. Measured 2026-12-09 (`gift-gate-110123`): 349 ms after the client
     // launched `otherFarmers` was empty, and the runner answered `gift_recipient_none_in_reach_of_0` - true of the first frame
     // and false of the world. Presence is waited for, then reach is walked to.
@@ -78,9 +71,7 @@ export async function runOfferGiftToPlayerSmoke(
     for (let attempt = 0; attempt < 3; attempt += 1) {
       observedForOffer = await waitForActionableObservation(client, 60_000);
       const mine = observedForOffer.self ?? {};
-      const here = (observedForOffer.otherFarmers ?? []).find(
-        (row) => row?.playerId === recipient.playerId,
-      );
+      const here = (observedForOffer.otherFarmers ?? []).find((row) => row?.playerId === recipient.playerId);
       if (here && Number.isInteger(mine.x) && Number.isInteger(mine.y)) {
         if (Math.max(Math.abs(here.x - mine.x), Math.abs(here.y - mine.y)) <= 1) break;
       }
@@ -125,9 +116,7 @@ export async function runOfferGiftToPlayerSmoke(
     // what it answered, which the Host player's script channel writes while it presses the key for real.
     const recipientRecord = readRecipientAnswerRecord(evidence.sent_at);
     const unanswered =
-      terminal.state === "uncertain" &&
-      terminal.reasonCode === "gift_unanswered" &&
-      evidence.result === "pending";
+      terminal.state === "uncertain" && terminal.reasonCode === "gift_unanswered" && evidence.result === "pending";
     const declined = terminal.state === "failed" && terminal.reasonCode === "gift_declined";
     const answered = terminal.state === "succeeded" && terminal.reasonCode === "gift_accepted";
     // THE PROPOSAL IS GONE, AND THE SENDER NEVER LEARNED WHICH WAY. The engine removes the team's entry the moment the
@@ -135,9 +124,7 @@ export async function runOfferGiftToPlayerSmoke(
     // the host answered Yes and the sender read `sender_saw_proposal=absent`). Reporting this as a pass is the honest
     // reading of the property the gate protects - the offer reached the team and the sender did not fabricate a decision.
     const gone =
-      terminal.state === "uncertain" &&
-      terminal.reasonCode === "gift_proposal_gone" &&
-      evidence.result === "gone";
+      terminal.state === "uncertain" && terminal.reasonCode === "gift_proposal_gone" && evidence.result === "gone";
     const passed =
       Boolean(evidence.proposal_id) &&
       evidence.recipient_player_id === recipient.playerId &&
@@ -148,7 +135,11 @@ export async function runOfferGiftToPlayerSmoke(
       topology: "native_local_player_fixture",
       // A `gone` proposal settles as accepted only when the recipient's own record says it answered - the sender's terminal
       // alone cannot tell acceptance from a decision it never saw.
-      reasonCode: passed ? (gone && recipientRecord.answeredYes ? "gift_accepted_by_recipient_record" : terminal.reasonCode) : "offer_gift_postcondition_mismatch",
+      reasonCode: passed
+        ? gone && recipientRecord.answeredYes
+          ? "gift_accepted_by_recipient_record"
+          : terminal.reasonCode
+        : "offer_gift_postcondition_mismatch",
       recipient,
       carried,
       receipt: summarizeReceipt(terminal),
@@ -246,7 +237,8 @@ function firstDoorTile(snapshot) {
   // `Greenhouse:10,23` while the host stands on the Farm, so that door could never have put her beside him. Farm doors win.
   const candidates = [];
   for (const building of Array.isArray(snapshot.buildings) ? snapshot.buildings : [])
-    if (building?.humanDoor) candidates.push({ ...building.humanDoor, targetLocation: building.humanDoorTargetLocation });
+    if (building?.humanDoor)
+      candidates.push({ ...building.humanDoor, targetLocation: building.humanDoorTargetLocation });
   for (const target of Array.isArray(snapshot.doorTargets) ? snapshot.doorTargets : []) candidates.push(target);
   const usable = candidates
     .map((entry) => ({
@@ -347,7 +339,7 @@ async function takeOneFromAChest(client, receipts) {
   );
   if (chests.length === 0) {
     const all = Array.isArray(snapshot.chests) ? snapshot.chests : [];
-    const items = all.reduce((total, chest) => total + ((chest?.items ?? []).length), 0);
+    const items = all.reduce((total, chest) => total + (chest?.items ?? []).length, 0);
     throw new Error(`gift_item_none_carried_and_no_chest_with_items:chests=${all.length}:items=${items}`);
   }
   const chest = chests[0];
