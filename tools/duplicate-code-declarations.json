@@ -80,13 +80,6 @@
       "reason": "the runner tail at `throw new Error(\"native_local_fixture_topology_not_isolated\");` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "6b4fd53b61dc",
-      "sites": 3,
-      "tokens": 135,
-      "owner": "live-run gate self-check reporting (gates/data/check-live-run-*)",
-      "reason": "the shared window is a gate self-check reporting tail: the closing ]; , the failed filter, the per-direction ok/MISMATCH loop and the summary write. Extracting it into tools/lib/gate-self-check.mjs was tried twice and measured net-neutral (clone groups 259 -> 259, duplication sites 610 -> 610, new unchanged): the helper and its three call sites reproduce the same window the tail had, so the gate itself says this convention is not the duplication it charges. Each gate keeps printing its own directions in its own words, which is the point of a self-check"
-    },
-    {
       "hash": "765c18227959",
       "sites": 5,
       "tokens": 168,
