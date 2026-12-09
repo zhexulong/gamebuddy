@@ -502,15 +502,16 @@ try {
         } -Force
     }
     if ($null -ne $setup -and $setup.experimental) {
-        $aiConfig.ExperimentalActions = @($Action)
+        # A RUN MAY NEED A SECOND ACTION TO REACH THE FIRST ONE'S PRECONDITION. `offer_gift_to_player` needs a non-tool
+        # object in her hands and the paired fixture keeps the only one in a chest; `chest_retrieve` is Experimental too,
+        # so the profile must name both or the policy engine refuses the whole policy and the client never acts.
+        $alsoExperimental = if ($setup.ContainsKey('alsoExperimental')) { @($setup['alsoExperimental']) } else { @() }
+        $aiConfig.ExperimentalActions = @(@($Action) + $alsoExperimental)
     }
     # A dispatched sleep must not quietly become a solo night: if the other
     # player is still connecting the world looks single-player and the native path
     # would advance the day alone. This governs the WIRE action and is deliberately
     # separate from SleepLifecycle below, which arms the evidence-file lifecycle.
-    if ($Action -eq "sleep") {
-        $aiConfig | Add-Member -NotePropertyName AdvanceDayMinimumOnlineFarmers -NotePropertyValue $SleepMinimumOnlineFarmers -Force
-    }
     # The cross-day lifecycle is opt-in Mod configuration, not a policy action.
     # It is enabled on the AI client only, because that is the process whose
     # Farmhand walks to its own cabin bed and declares readiness; the Host player

@@ -59,7 +59,16 @@ export async function runOfferGiftToPlayerSmoke(
     });
     const recipient = await waitForOtherFarmer(client, 60_000);
     await standBeside(client, recipient);
-    const carried = chooseGiftableItem(await waitForActionableObservation(client, 60_000));
+    let carried = chooseGiftableItemOrNull(await waitForActionableObservation(client, 60_000));
+    if (carried === null) {
+      // A GIFT MUST BE A NON-TOOL OBJECT, AND THE PAIRED FIXTURE KEEPS THE ONLY ONE IN A CHEST (`chestItem (O)388` at
+      // 43,9 in its own placement record). So the run takes one: measured `gift-gate-122442`, where the whole chain
+      // worked and stopped at `gift_item_none_carried`.
+      const taken = await takeOneFromAChest(client, receipts);
+      trace.push({ step: "chest_retrieve", receipt: taken.summary, evidence: taken.evidence });
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      carried = chooseGiftableItem(await waitForActionableObservation(client, 60_000));
+    }
     const requestId = `native_local_offer_gift_${Date.now()}`;
     const accepted = await executeFresh(client, {
       requestId,
@@ -237,6 +246,41 @@ async function standBeside(client, recipient) {
     timeoutMs: 30_000,
   });
   await new Promise((resolve) => setTimeout(resolve, 2_000));
+}
+
+function chooseGiftableItemOrNull(snapshot) {
+  try {
+    return chooseGiftableItem(snapshot);
+  } catch {
+    return null;
+  }
+}
+
+async function takeOneFromAChest(client, receipts) {
+  const snapshot = await waitForActionableObservation(client, 60_000);
+  const targets = [
+    ...(Array.isArray(snapshot.chestRetrieveTargets) ? snapshot.chestRetrieveTargets : []),
+    ...(Array.isArray(snapshot.chestTargets) ? snapshot.chestTargets : []),
+  ].filter((entry) => Number.isInteger(entry?.x) && Number.isInteger(entry?.y));
+  if (targets.length === 0) throw new Error("gift_item_none_carried_and_no_chest_published");
+  const target = targets[0];
+  const requestId = `native_local_gift_take_${Date.now()}`;
+  const receipt = await executeFresh(client, {
+    requestId,
+    idempotencyKey: `${requestId}_idem`,
+    action: "chest_retrieve",
+    args: {
+      x: target.x,
+      y: target.y,
+      ...(Number.isInteger(target.slot) ? { slot: target.slot } : {}),
+      ...(typeof target.qualifiedItemId === "string" ? { expectedQualifiedItemId: target.qualifiedItemId } : {}),
+      ...(typeof target.targetId === "string" ? { expectedTargetId: target.targetId } : {}),
+    },
+    snapshot,
+    timeoutMs: 30_000,
+  });
+  const terminal = await waitForTerminal(receipts, receipt, 30_000);
+  return { summary: summarizeReceipt(terminal), evidence: parseEvidence(terminal.evidence) };
 }
 
 function chooseGiftableItem(snapshot) {
