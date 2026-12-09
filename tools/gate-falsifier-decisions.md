@@ -2940,23 +2940,35 @@ no duplicate keys - belongs beside `check-ci-dead-conditions` and is owed.
 
 ### Residual, with the decision each one needs
 
-1. **`offer_gift_to_player` addresses a player with `expectedTargetId`, and `protocol-catalog-agreement.test.ts` is red
-   on it** (`offer_gift_to_player -> (no targetFamily) -> targetId`). The family that publishes a player is `otherFarmers`,
-   whose row field is `playerId` - so this is a row-shape decision (rename the argument, or declare a family that
-   publishes `targetId`), not a one-line catalog edit. Proven pre-existing: `git show HEAD:<artifact>` already carried
-   `expectedTargetId` with no `targetFamily`.
+1. **CLOSED - `offer_gift_to_player` now addresses a teammate with `expectedPlayerId`** and declares
+   `targetFamily: "otherFarmers"` (`cb051b1f8`). The rename reached all three faces that would have made it a green build
+   with a dead action: the deserialization property, the plan executor's argument-name switch, and the schema sentence
+   that said no published action takes a human player as its target.
 2. **`check-stardew-native-multiplayer-sensitivity` reports 16 blocking findings instead of 15.** The restore added
    `[seam-call-mismatch] use_bomb: register cites GameLocation.explode but RequestLocalUseBomb never calls it (called:
    placementAction)` - the same "one level of delegation" shape as the other fifteen, which `break_container`'s own
    comment documents. The classification is now true; the citation is one level off. That gate is `debt`-registered.
-3. **`tools/live-run/chat/wire-contract.test.mjs` is 3 pass / 3 fail.** `houseFloorAnchor` imports
-   `COMPANION_ACTION_SYNTAX` from `host/dist-test/identity-profile.js` while the constant lives in
-   `host/src/chat-surface-block.ts`. Its gate (`test:wire-contract`) is named by `package.json` only - no CI step, no rung -
-   the same class as the smoke suite this batch wired.
+3. **CLOSED - `tools/live-run/chat/wire-contract.test.mjs` is 6/6.** `ec9956d08` pointed the import at
+   `chat-surface-block.js` and put `check-tools-host-import-exports` in front of the class, and the suite is reachable from
+   CI by derivation (`tools/run-tool-test-corpus.mjs` enrols every `test:*` script that runs `node --test` under `tools/`
+   and no other entry has claimed), which `ci.yml`'s `pnpm test:tool-corpus` step runs. The residual that remains is the
+   shape one step worse and still unfixed: two test files import `host/dist-test` at module top level, where a missing
+   artifact is `ERR_MODULE_NOT_FOUND` for the whole file and a stale one is silent - `tools/lib/task-purpose.test.mjs:14`
+   and `tools/live-run/game/multiday-day-note.test.mjs:55`.
 4. **`host/src/game-lookup.ts:839-847` answers any `SNAPSHOT_KEYS` family through `familyRows` while `:45-54` advertises
    seven subjects and `game-tools.ts:1148` closes the union to exactly those.** The module's documented door to the other
    families is unreachable through the tool. Widening it puts ~100 names in front of the model and rewrites
    `game-lookup-tool.test.ts`'s "exactly LOOKUP_SUBJECTS" assertion, so it stays closed and named.
-5. **`enter_mine`'s descent branch is armed and live-unproven.** The key `enter_mine_descent` and its world exist; no
-   runner drives them. A runner is the next unit (the key and the Given are already there), and the gate names the lane
-   until one lands.
+5. **CLOSED, and the branch turned out to be refused rather than unproven.** `3952c0bc4` gives `enter_mine_descent` a
+   runner, and the measurement is that the world CANNOT descend: the floor guard requires a monster-free target and a
+   legal descent always lands on a floor `≡ 0 (mod 10)`, so every dispatch is
+   `mine_floor_requires_unpublished_capability:combat`. The runner asserts the refusal plus the retreat (origin floor and
+   `exit` ladder still published, no `mine_entered` minted) and expires with the instruction to assert the floor change
+   the day `combat` is published. The floor change itself stays a named gap: no world can prove it today.
+6. **`check-code-duplication`'s group identity is keyed on the site list**, so deleting one of five copies re-keys the
+   surviving four into a `new` group the ratchet refuses - the `--no-verify` escape's root cause. The re-key (window
+   tokens, comments dropped, identifiers masked, the token count deliberately NOT in the key) is implemented and its
+   patch is preserved at `.tmp/q-identity.patch`, but it also MOVES the population (`clone groups 233 -> 237`,
+   `duplication 113 -> 114`, `syntax-floor 453 -> 468 sites`), which a re-key cannot do by itself. Landing it means
+   deleting `tools/duplicate-code-baseline.json` and rebuilding it from the tree plus rewriting 22 declaration hashes by
+   hand - a whole commit of its own, once no other lane needs the hook, and only after the population delta is explained.
