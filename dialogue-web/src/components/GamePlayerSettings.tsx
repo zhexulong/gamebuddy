@@ -8,6 +8,7 @@ import {
   type StardewPlayerSettingsV1,
   type StardewPlayerWindowMode,
 } from "../composed-reference-game-browser-api";
+import { STARDEW_NAMED_CODES } from "@gamebuddy/stardew-problem-vocabulary";
 
 /**
  * The player's own Stardew settings, on the Game surface.
@@ -282,7 +283,10 @@ export function GamePlayerSettings({
     } catch (error) {
       // A record that moved is the one refusal the player can act on: read it again
       // and show what it now says, never overwrite it with the stale form.
-      if (error instanceof ComposedReferenceGameProblemError && error.code === "stardew_settings_revision_conflict") {
+      if (
+        error instanceof ComposedReferenceGameProblemError &&
+        error.code === STARDEW_NAMED_CODES.settingsRevisionConflict
+      ) {
         setNotice("conflict");
         try {
           apply(await api.readStardewPlayerSettings());

@@ -12,11 +12,11 @@
   "lockfiles": {
     "pnpm-lock.yaml": {
       "present": true,
-      "sha256": "658bfca5198a67b5786048501b2a5c72738cf836f145775b7b3057c9eb4484e9"
+      "sha256": "5915d319e5490e78c78a1f113a97c20bec65b924e10cd609d17e39be8ce1f1f7"
     },
     "vendor/magic-context/bun.lock": {
       "present": true,
-      "sha256": "5f8b0c7089743ea645277846664bfdeab59115ad8919048204ccc963047301ef"
+      "sha256": "92f634a8781a19b1c76c2a1c4bf44d4890acad8e28825cdda1dc3e9b679928e9"
     },
     "integrations/stardew/packages.lock.json": {
       "present": true,

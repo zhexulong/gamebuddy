@@ -76,6 +76,9 @@ importers:
 
   dialogue-web:
     dependencies:
+      '@gamebuddy/stardew-problem-vocabulary':
+        specifier: workspace:*
+        version: link:../packages/stardew-problem-vocabulary
       dompurify:
         specifier: 3.4.17
         version: 3.4.17
@@ -161,6 +164,8 @@ importers:
         version: 0.26.11
 
   packages/game-action-program: {}
+
+  packages/stardew-problem-vocabulary: {}
 
 packages:
 

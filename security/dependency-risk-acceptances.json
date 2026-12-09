@@ -3,8 +3,8 @@
   "artifactKind": "dependency_risk_acceptances",
   "snapshotId": "minimatch-11.0.3-zero-advisories",
   "lockfileHashes": {
-    "pnpm-lock.yaml": "658bfca5198a67b5786048501b2a5c72738cf836f145775b7b3057c9eb4484e9",
-    "vendor/magic-context/bun.lock": "5f8b0c7089743ea645277846664bfdeab59115ad8919048204ccc963047301ef",
+    "pnpm-lock.yaml": "5915d319e5490e78c78a1f113a97c20bec65b924e10cd609d17e39be8ce1f1f7",
+    "vendor/magic-context/bun.lock": "92f634a8781a19b1c76c2a1c4bf44d4890acad8e28825cdda1dc3e9b679928e9",
     "integrations/stardew/packages.lock.json": "7b2b7f4f8325e4a144e8a73b6dbc805a499940be6204d7d5f6ccb8e0e64ec660"
   },
   "records": []

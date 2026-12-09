@@ -1622,7 +1622,7 @@ async function hostAnswers(port) {
 
   /*
    * The pair the driver calls ready is `running` + `attached`, and the instance word is published by the
-   * coordinator's own projection of its launch state (`host/src/stardew-role-lifecycle-projection.internal.ts:44-45`
+   * coordinator's own projection of its launch state (`host/src/games/stardew/lifecycle/stardew-role-lifecycle-projection.internal.ts:44-45`
    * -> `host/src/game-browser/game-browser-state-provider.ts:167-172`). For a GameBuddy-launched host that
    * word can never be `running` (see `PRODUCT_GAPS` in `game-launch-verdict.mjs`), so a run that waited for
    * it would wait out its budget on every machine for ever. What is measured instead is the chain: how far

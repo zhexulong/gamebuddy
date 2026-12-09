@@ -6,6 +6,11 @@ import {
   type GameProblemCode,
 } from "./composed-reference-game-browser-api";
 import type { Messages } from "./i18n";
+import {
+  STARDEW_GAME_CAUSE_LABEL_KEYS,
+  STARDEW_PROBLEM_VIEW_ROWS,
+  type StardewProblemCode,
+} from "@gamebuddy/stardew-problem-vocabulary";
 import type { TavernProblemCode } from "./reference-pipeline-api";
 import { PROBLEM_CODES, TavernProblemError, TavernProtocolError } from "./reference-pipeline-api";
 import { ReferencePipelineSessionError } from "./reference-pipeline-session";
@@ -701,18 +706,14 @@ type GameProblemView = Readonly<{
  * fault that can no longer happen. The values are catalogue keys' text, so the clause is translated
  * like every other sentence (`i18n.1`/`i18n.2`), and none of them names a mechanism.
  */
-export const GAME_CAUSE_CLAUSES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze({
-  stardew_contained_player_host_launch_failed: (labels) => labels.gameCauseContainedPlayerHostLaunchFailed,
-  stardew_contained_ai_client_launch_failed: (labels) => labels.gameCauseContainedAiClientLaunchFailed,
-  stardew_player_host_launch_failed: (labels) => labels.gameCausePlayerHostLaunchFailed,
-  stardew_player_host_launch_runtime_unavailable: (labels) => labels.gameCauseLaunchRuntimeUnavailable,
-  stardew_native_launch_plan_executable_invalid: (labels) => labels.gameCauseLaunchExecutableInvalid,
-  stardew_cabin_handoff_unavailable: (labels) => labels.gameCauseCabinHandoffUnavailable,
-  stardew_player_host_cabin_unavailable: (labels) => labels.gameCauseCabinUnavailable,
-  stardew_cabin_publication_uncertain: (labels) => labels.gameCauseCabinPublicationUncertain,
-  stardew_game_create_world_held_by_player_resume_required: (labels) => labels.gameCauseWorldHeldByPlayer,
-  stardew_game_create_slot_holder_not_proven_gone: (labels) => labels.gameCauseSlotHolderNotGone,
-});
+export const GAME_CAUSE_CLAUSES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze(
+  Object.fromEntries(
+    Object.entries(STARDEW_GAME_CAUSE_LABEL_KEYS).map(([cause, labelKey]) => [
+      cause,
+      (labels: Messages) => String(labels[labelKey as keyof Messages]),
+    ]),
+  ),
+);
 
 /**
  * What a bounded cause means, in the words a player reads — or the honest admission that we do not
@@ -870,6 +871,33 @@ const gameCreateSlotHeldByEarlierAttempt: ProblemSentence = (labels) =>
  * Every member of the game contract's `GameProblemCode` union, and what the player reads for it.
  * The annotation is the exhaustiveness proof, exactly as it is above.
  */
+/**
+ * The game's rows, resolved against this module's own sentences.
+ *
+ * `STARDEW_PROBLEM_VIEW_ROWS` says which code reads which sentence and whether the code means "refused" or "unsettled";
+ * the wording is here because it resolves the catalogue. The cast is safe by construction: the record is keyed by the
+ * package's own union, and the annotation on `GAME_PROBLEM_VIEWS` below still proves the merge is exhaustive.
+ */
+const STARDEW_PROBLEM_SENTENCES: Readonly<Record<string, ProblemSentence>> = Object.freeze({
+  gameCabinChoiceStale,
+  gameHandoffUncertain,
+  revisionConflict,
+  gamePlayerHostExited,
+  gameCabinMissing,
+  gameRegistrationHeld,
+  gameCreateWorldHeldByPlayer,
+  gameCreateSlotHeldByEarlierAttempt,
+});
+
+const stardewProblemViews = Object.fromEntries(
+  Object.entries(STARDEW_PROBLEM_VIEW_ROWS).map(([code, row]) => [
+    code,
+    row.outcome === "unsettled"
+      ? unsettled(STARDEW_PROBLEM_SENTENCES[row.sentenceKey])
+      : refused(STARDEW_PROBLEM_SENTENCES[row.sentenceKey]),
+  ]),
+) as Record<StardewProblemCode, GameProblemView>;
+
 const GAME_PROBLEM_VIEWS: Readonly<Record<GameProblemCode, GameProblemView>> = {
   unauthorized: refused(sessionExpired),
   csrf_failed: refused(sessionExpired),
@@ -886,8 +914,6 @@ const GAME_PROBLEM_VIEWS: Readonly<Record<GameProblemCode, GameProblemView>> = {
   game_instance_not_found: refused(gameInstanceGone),
   game_attachment_conflict: refused(gameAttachmentMoved),
   game_operation_in_progress: refused(stillRunning),
-  stardew_cabin_choice_stale: refused(gameCabinChoiceStale),
-  stardew_manifest_handoff_uncertain: unsettled(gameHandoffUncertain),
   game_runtime_unavailable: unsettled(gameRuntimeUnavailable),
   game_launch_unreachable: refused(gameLaunchUnreachable),
   game_storage_unavailable: refused(gameStorageUnavailable),
@@ -897,16 +923,10 @@ const GAME_PROBLEM_VIEWS: Readonly<Record<GameProblemCode, GameProblemView>> = {
   not_found: refused(gameRouteUnavailable),
   state_unavailable: unsettled(gameStateUnavailable),
   game_endgame_settlement_unavailable: unsettled(gameEndgameSettlement),
-  // A settings save that lost the race on the record's revision. The Host states it
-  // wrote nothing, so the player's next step is the ordinary stale-edit one: look at
-  // what it says now and save again. Same fact and same step as every other settings
-  // CAS in the product, which is why it reads the shared sentence.
-  stardew_settings_revision_conflict: refused(revisionConflict),
-  stardew_player_host_exited: refused(gamePlayerHostExited),
-  stardew_player_host_cabin_missing: refused(gameCabinMissing),
-  stardew_bootstrap_registration_held: refused(gameRegistrationHeld),
-  stardew_game_create_world_held_by_player: refused(gameCreateWorldHeldByPlayer),
-  stardew_game_create_slot_held_by_earlier_attempt: refused(gameCreateSlotHeldByEarlierAttempt),
+  // THE STARDEW ROWS COME FROM THE GAME'S OWN TABLE. The sentences are this module's (they resolve the catalogue); which code
+  // reads which sentence, and whether the code means "refused" or "unsettled", is the game's fact. A code the package adds is a
+  // type error here until it has words, which is the exhaustiveness this table exists for.
+  ...stardewProblemViews,
 };
 
 /** The codes the game contract declares, for the untyped boundary below the map. */

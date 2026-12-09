@@ -104,7 +104,7 @@ import { buildChatCompanionSystemPrompt } from "../../host/src/companion-prompt-
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const HOST = join(REPO, "host", "src");
-const ACTION_REGISTRY = join(HOST, "action-registry.ts");
+const ACTION_REGISTRY = join(HOST, "games", "stardew", "tools", "action-registry.ts");
 
 /** A token the Agent would read as a tool name. */
 const TOOL_TOKEN = /stardew_[a-z0-9_]+/gu;
@@ -289,8 +289,8 @@ export function mountedToolTexts(file, mounted = mountedGameToolNames()) {
  */
 export function promptTextReading(mounted = mountedGameToolNames()) {
   const subagent = join(HOST, "gameplay-task-subagent.ts");
-  const tools = join(HOST, "game-tools.ts");
-  const remedy = join(HOST, "stardew-action-remedy.ts");
+  const tools = join(HOST, "games", "stardew", "tools", "game-tools.ts");
+  const remedy = join(HOST, "games", "stardew", "stardew-action-remedy.ts");
   const toolTexts = mountedToolTexts(tools, mounted);
   return {
     entries: [

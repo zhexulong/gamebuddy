@@ -53,6 +53,7 @@ import {
   STARDEW_GAME_INTEGRATION_ID,
   type ViewState,
 } from "./composed-reference-game-view";
+import { STARDEW_NAMED_CODES } from "@gamebuddy/stardew-problem-vocabulary";
 
 /**
  * Who asked for the cabin read, which decides how the panel reports it.
@@ -280,7 +281,7 @@ export function GameSurface({
    */
   const cabinViewFor = (error: unknown, reread: boolean): CabinViewState => {
     const code = (error as { code?: unknown } | null)?.code;
-    return code === "stardew_player_host_cabin_missing" ? { kind: "missing", reread } : { kind: "unavailable", reread };
+    return code === STARDEW_NAMED_CODES.cabinMissing ? { kind: "missing", reread } : { kind: "unavailable", reread };
   };
 
   /**
@@ -716,7 +717,7 @@ export function GameSurface({
         });
         setCabinView({ kind: "admitted", cabinLabel: renewed.displayLabel });
       } catch (error) {
-        if (error instanceof ComposedReferenceGameProblemError && error.code === "stardew_cabin_choice_stale") {
+        if (error instanceof ComposedReferenceGameProblemError && error.code === STARDEW_NAMED_CODES.cabinChoiceStale) {
           cabinConfirmationActiveRef.current = false;
           await readCabins("stale_choice");
           return;
@@ -759,7 +760,7 @@ export function GameSurface({
    */
   const isInstallationNotConfiguredRefusal = (error: unknown): boolean =>
     error instanceof ComposedReferenceGameProblemError &&
-    error.causeCode === "stardew_bootstrap_registration_unavailable";
+    error.causeCode === STARDEW_NAMED_CODES.bootstrapRegistrationUnavailable;
 
   /**
    * First-run lifecycle activation. The composed Game projection carries no

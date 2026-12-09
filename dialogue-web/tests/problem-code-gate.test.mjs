@@ -139,6 +139,18 @@ const CLIENT_MIRRORS = [join(WEB, "reference-pipeline-api.ts"), join(WEB, "manag
 const GAME_CLIENT = join(WEB, "composed-reference-game-browser-api.ts");
 
 /**
+ * THE SPREADS A DECLARATION NAMES, and the file each one is declared in.
+ *
+ * The game's own codes moved out of the front end into `packages/stardew-problem-vocabulary`, so the mirror is now its own
+ * literals plus the spread it names. Reading only the literals would have counted 21 of 29 and reported the eight moved codes
+ * as drift - the population has to follow the declaration, not the file it happens to sit in. A spread whose owner is not
+ * named here throws, so a future one cannot silently leave the population.
+ */
+const SPREAD_DECLARATIONS = Object.freeze({
+  STARDEW_PROBLEM_CODES: join(REPO, "packages/stardew-problem-vocabulary", "src", "index.ts"),
+});
+
+/**
  * The management surface's own mapper module. `problem-code.12` reads it two ways: it drives
  * `problemTextWithCode` for every declared code, and it scans the module's own string builders for
  * one that reads a `.code`.
@@ -851,7 +863,18 @@ test("problem-code.9: the composed game client's mirror IS the game contract's u
   // corruption, or (here) as an internal error.
   const { game } = authorities();
   const entries = literalsInDeclaration(GAME_CLIENT, "GAME_PROBLEM_CODES");
-  const mirrored = new Set(entries.map((entry) => entry.value));
+  // Follow the spreads THE PROBLEM-CODE DECLARATION names, so a code that moved into a package is still counted here. Scoped
+  // to that declaration: the same file spreads other constant lists, and reading them as codes would invent members.
+  const clientSource = readFileSync(GAME_CLIENT, "utf8");
+  const declarationStart = clientSource.indexOf("export const GAME_PROBLEM_CODES = [");
+  const declarationEnd = clientSource.indexOf("] as const;", declarationStart);
+  const declarationText = clientSource.slice(declarationStart, declarationEnd);
+  const spreadEntries = [...declarationText.matchAll(/\.\.\.([A-Z][A-Z0-9_]*)/gu)].flatMap((match) => {
+    const declaring = SPREAD_DECLARATIONS[match[1]];
+    if (declaring === undefined) throw new Error(`spread_declaration_unknown:${match[1]}`);
+    return literalsInDeclaration(declaring, match[1]);
+  });
+  const mirrored = new Set([...entries, ...spreadEntries].map((entry) => entry.value));
   const findings = codeSetDrift("composed-reference-game-browser-api.ts", mirrored, game, "game route");
   t.diagnostic(
     `problem-code.9: ${mirrored.size} mirrored game code(s) checked for equality against ${game.size} declared, ${findings.length} drifted`,
