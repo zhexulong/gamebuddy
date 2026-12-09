@@ -127,10 +127,15 @@ function parseCli(argv) {
     else if (arg === "--mine-sessions") {
       const next = argv[i + 1];
       if (typeof next === "string" && !next.startsWith("--")) {
-        mineSessions = resolve(next);
+        mineSessions = [resolve(next)];
         i += 1;
       } else {
-        mineSessions = resolveLiveRunRoot({ repoRoot: REPOSITORY_ROOT });
+        // BOTH POPULATIONS, because they hold different runs and the eval is written against the second one. `.live-runs` holds
+        // the ladder and memory rounds; `%LOCALAPPDATA%/GameBuddy/multiplayer-loop-*` holds every paired/single live run the
+        // two-body lane writes. Mining only the first reported `active_plan_in_flight` and `resource_over_budget` as `declared
+        // but never observed` while `check-live-run-tool-refusals` had just counted 129 of the first in the second population -
+        // a coverage report that cannot see the runs the scenarios were built from measures the wrong archive.
+        mineSessions = [resolveLiveRunRoot({ repoRoot: REPOSITORY_ROOT }), ...gameBuddyLoopRoots()];
       }
     } else throw new Error(`unknown_arg:${arg}`);
   }
@@ -234,28 +239,64 @@ function attributeRuns(counts, label, runsByCode) {
 /**
  * WHICH FAMILIES THE BLIND EVAL DOES NOT COVER YET.
  *
- * The eval's scenarios are `{id, prompt, rectangleRows, snapshotOverrides, judge}`: what a scenario exercises lives in its
- * fixture and its judge, and neither publishes a reason-code family. So this section says exactly that instead of guessing
- * from prose, and prints the families the mine observed - ranked, with their top codes - so the next scenario can be named.
+ * <p>
+ * A scenario DECLARES the reason-code families it exists to reproduce, in `covers`. This section used to print
+ * `not_measured` because no scenario had such a field - true then, false the moment one was added, and a hard-coded
+ * `not_measured` cannot tell the difference. It reads the declaration now, and prints each observed family against the
+ * scenarios that claim it, so the next scenario is named by the gap rather than by whoever read the mine last.
+ * </p>
+ * <p>
+ * A family the mine ranks but nothing covers is printed as `NOT COVERED` with its top codes; a declared family the mine never
+ * observed is printed too, because a scenario that reproduces nothing is either measuring a world the runs no longer have or
+ * is not reaching the code it names.
+ * </p>
  */
-function blindEvalCoverageLines(familyRanking) {
+function blindEvalCoverageLines(familyRanking, archiveRoot = null) {
   const scenarios = Object.values(BLIND_EVAL_SCENARIOS);
+  const declared = new Map();
+  for (const scenario of scenarios) {
+    for (const family of scenario.covers ?? []) {
+      const ids = declared.get(family) ?? [];
+      ids.push(scenario.id);
+      declared.set(family, ids);
+    }
+  }
   const lines = [
     `blind-eval scenarios: ${scenarios
       .map((scenario) => scenario.id)
       .sort()
       .join(", ")}`,
-    "blind-eval coverage: not_measured — a scenario declares no reason-code family (the module exports ids, fixtures and",
-    "  judges, never the codes a scenario exists to reproduce), so which family is covered cannot be read off it and is",
-    "  not guessed from prose. Families this mine observed, for the next scenario:",
   ];
+  // WHICH ARCHIVES THIS SECTION SPEAKS FOR. The mine reads two populations that hold different runs, and a coverage line without
+  // its population reads as a contradiction beside the other one (measured 2026-12-09: the same run printed `observed 4` and
+  // `observed 2` in one output). The count, not the list: forty absolute paths bury the numbers they describe.
+  if (archiveRoot !== null) lines.push(`blind-eval coverage archives: ${archiveRoot}`);
+  if (declared.size === 0) {
+    lines.push("blind-eval coverage: not_measured — no scenario declares a `covers` family");
+  } else {
+    const observedFamilies = familyRanking.map((entry) => entry.family);
+    const covered = observedFamilies.filter((family) => declared.has(family));
+    lines.push(
+      `blind-eval coverage: declared ${String(declared.size)} famil(ies) · observed ${String(observedFamilies.length)} · ` +
+        `covered ${String(covered.length)} · uncovered ${String(observedFamilies.length - covered.length)}`,
+    );
+    const neverObserved = [...declared.keys()].filter((family) => !observedFamilies.includes(family));
+    if (neverObserved.length > 0)
+      lines.push(
+        `  declared but never observed by this mine: ${neverObserved
+          .map((family) => `${family} (${(declared.get(family) ?? []).join(",")})`)
+          .join(" · ")}`,
+      );
+  }
   if (familyRanking.length === 0) lines.push("  (none: no refusal carried a reason code)");
-  for (const entry of familyRanking)
+  for (const entry of familyRanking) {
+    const by = declared.get(entry.family);
     lines.push(
       `  ${String(entry.count).padStart(7)}  ${entry.family}  (top: ${
         entry.top.map((top) => `${top.code} x${String(top.count)}`).join(", ") || "none"
-      })`,
+      })${by === undefined ? "  ← NOT COVERED" : `  ← ${by.join(",")}`}`,
     );
+  }
   return lines;
 }
 
@@ -267,8 +308,7 @@ function mineSessions(dir) {
     process.stdout.write(
       `not_measured · no live-run root (no ${RUNTIME_ROOT_DIR} tree and no run receipt) under ${dir}\n`,
     );
-    process.exitCode = 1;
-    return;
+    return {};
   }
   const perRun = runRoots.map((run) => Object.freeze({ ...run, audit: auditToolRefusals({ root: run.root }) }));
   const measured = perRun.filter((run) => run.audit.reading !== null);
@@ -278,8 +318,7 @@ function mineSessions(dir) {
       `not_measured · ${String(perRun.length)} run root(s) under ${dir} carried no session record with an assistant turn\n` +
         `  ${String(overall.reason)}\n`,
     );
-    process.exitCode = 1;
-    return;
+    return {};
   }
 
   const runsByCode = new Map();
@@ -350,13 +389,31 @@ function mineSessions(dir) {
       Object.keys(overall.toolRefusals.reasonCounts).length,
     ),
     ...rankedBlock("zeroQueries", rankReasonCodes(zeroQueries, MINE_TOP), runsByCode, Object.keys(zeroQueries).length),
-    ...blindEvalCoverageLines(
-      Object.entries(familyCounts)
-        .map(([family, value]) => Object.freeze({ family, count: value.count, top: rankReasonCodes(value.codes, 2) }))
-        .sort((left, right) => right.count - left.count),
-    ),
   );
   for (const line of lines) process.stdout.write(`${line}\n`);
+  // THE COVERAGE IS ONE READING OVER EVERY ARCHIVE, so it is returned rather than printed here: a per-root section read as a
+  // contradiction beside the next root's (measured 2026-12-09: `observed 4` and `observed 2` in one output, both true of their
+  // own archive and neither the number a reader wanted).
+  return familyCounts;
+}
+
+/**
+ * EVERY LIVE RUN ROOT THE GAME WRITES, beside the repo's own archive.
+ *
+ * <p>
+ * The paired and single lanes write under `%LOCALAPPDATA%/GameBuddy/multiplayer-loop-*`; `.live-runs` never sees them. Both
+ * are the eval's subject, so both are mined.
+ * </p>
+ */
+function gameBuddyLoopRoots() {
+  const base = process.env.LOCALAPPDATA;
+  if (typeof base !== "string" || base.length === 0) return [];
+  const root = join(base, "GameBuddy");
+  if (!existsSync(root)) return [];
+  return readdirSync(root)
+    .filter((entry) => entry.startsWith("multiplayer-loop-"))
+    .map((entry) => join(root, entry))
+    .sort();
 }
 
 async function main() {
@@ -368,7 +425,30 @@ async function main() {
     mineSessions: mineDir,
   } = parseCli(process.argv.slice(2));
   if (mineDir !== null) {
-    mineSessions(mineDir);
+    const totals = {};
+    for (const dir of mineDir) {
+      if (!existsSync(dir)) {
+        console.log(`mine root absent, skipped: ${dir}`);
+        continue;
+      }
+      for (const [family, value] of Object.entries(mineSessions(dir))) {
+        totals[family] ??= { count: 0, codes: {} };
+        totals[family].count += value.count;
+        for (const [code, count] of Object.entries(value.codes))
+          totals[family].codes[code] = (totals[family].codes[code] ?? 0) + count;
+      }
+    }
+    const ranking = Object.entries(totals)
+      .map(([family, value]) => Object.freeze({ family, count: value.count, top: rankReasonCodes(value.codes, 2) }))
+      .sort((left, right) => right.count - left.count);
+    const archiveLabel =
+      mineDir.length === 1
+        ? mineDir[0]
+        : `${String(mineDir.length)} archives (${basename(mineDir[0])} + ${String(mineDir.length - 1)} game root(s))`;
+    for (const line of blindEvalCoverageLines(ranking, archiveLabel)) process.stdout.write(`${line}\n`);
+    // A ROOT WITH NOTHING TO READ IS NOT A FAILURE WHILE ANOTHER ROOT MEASURED: cleaned archives keep their directory and hold
+    // no session record, and the mine's job is to rank what the runs wrote, not to demand every archive have runs in it.
+    if (ranking.length === 0) process.exitCode = 1;
     return;
   }
   const provider = resolveProviderFromRuntimeRoot(runtimeRoot);
