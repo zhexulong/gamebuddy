@@ -111,9 +111,10 @@
  *   game contract with no producer at all until the copy beside it was deleted.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { resolveRelativeTsModule, workspacePackageRoots } from "./lib/ts-declaration-literals.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -787,12 +788,13 @@ export function vocabulariesIn(root, file) {
   for (const declaration of constDeclarations(code)) {
     const vocabulary = vocabularyAt(code, declaration.at) ?? discriminantUnionAt(code, declaration.at);
     if (vocabulary === null) continue;
+    const members = membersFollowingSpreads(root, file, code, declaration, vocabulary, new Set());
     found.push({
       file,
       name: declaration.name,
       line: lineOf(code, declaration.at),
       kind: vocabulary.kind,
-      members: Object.freeze(vocabulary.members),
+      members: Object.freeze(members),
     });
   }
   return found;
@@ -1144,6 +1146,72 @@ export function scanUnproducedCodes(root) {
 // ---------------------------------------------------------------------------
 
 /** The declaration a record names, looked up in the scan, or undefined when it has gone. */
+/** The identifiers a declaration spreads, read from its own text to the next declaration. */
+function spreadsIn(code, at) {
+  // THE INITIALIZER, not the rest of the file: a slice that ran to the next `const` swept up every spread in between, and
+  // following those turned one derivation into a walk over the whole module.
+  const start = code.slice(at).search(/[[{]/u);
+  if (start < 0) return [];
+  const body = code.slice(at + start);
+  let depth = 0;
+  let end = body.length;
+  for (let index = 0; index < body.length; index += 1) {
+    const character = body[index];
+    if (character === "[" || character === "{") depth += 1;
+    else if (character === "]" || character === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        end = index + 1;
+        break;
+      }
+    }
+  }
+  return [...body.slice(0, end).matchAll(/\.\.\.([A-Za-z_][A-Za-z0-9_]*)/gu)].map((match) => match[1]);
+}
+
+/** Where a spread identifier is declared: its import's file (relative or workspace package), or this file. */
+function importedDeclaration(root, file, code, name) {
+  const pattern = new RegExp(`import\\s*\\{[^}]*\\b${name}\\b[^}]*\\}\\s*from\\s*["']([^"']+)["']`, "u");
+  const match = pattern.exec(code);
+  if (match === null) return { file, name };
+  const specifier = match[1];
+  const resolved =
+    resolveRelativeTsModule(resolve(root, file), specifier) ?? workspacePackageRoots(root)[specifier] ?? null;
+  if (resolved === null) return null;
+  // A package answer is already repository-relative; a relative import is absolute.
+  return { file: isAbsolute(resolved) ? relative(root, resolved).replace(/\\/gu, "/") : resolved, name };
+}
+
+/**
+ * A declaration's members, INCLUDING the ones it derives.
+ *
+ * `[...STARDEW_PROBLEM_CODES]` writes no members of its own, so a reader that stops at the array reports the eight codes the
+ * browser still declares as eight members only the Host has. The spread is followed to the declaration it names - through a
+ * relative import, or through the workspace package the file imports it from.
+ */
+/**
+ * A declaration's members, INCLUDING the ones it derives.
+ *
+ * `[...STARDEW_PROBLEM_CODES]` writes no members of its own, so a reader that stops at the array reports the eight codes the
+ * browser still declares as eight members only the Host has. The spread is followed to the declaration it names - through a
+ * relative import, or through the workspace package the file imports it from.
+ *
+ * `visiting` is the guard that makes the walk finite: a declaration reached twice contributes once, so a cycle (or a spread
+ * that resolves back to its own file) stops instead of recursing.
+ */
+function membersFollowingSpreads(root, file, code, declaration, vocabulary, visiting = new Set()) {
+  const key = `${file}::${declaration.name}`;
+  const members = [...vocabulary.members];
+  if (visiting.has(key)) return members;
+  visiting.add(key);
+  for (const spread of spreadsIn(code, declaration.at)) {
+    const target = importedDeclaration(root, file, code, spread);
+    if (target === null) continue;
+    const nested = declarationIn(root, target.file, target.name, visiting);
+    if (nested !== undefined) members.push(...nested.members);
+  }
+  return [...new Set(members)];
+}
 function declarationAt(scan, file, name) {
   return scan.declarations.find((declaration) => declaration.file === file && declaration.name === name);
 }
@@ -1156,7 +1224,7 @@ function declarationAt(scan, file, name) {
  * the population would report that as "the declaration is gone", which is the wrong sentence and sends the next reader
  * looking for a deletion. The record pins IDENTITY; the scan pins MEMBERSHIP.
  */
-function declarationIn(root, file, name) {
+function declarationIn(root, file, name, visiting = new Set()) {
   let code;
   try {
     code = readSource(root, file);
@@ -1167,12 +1235,13 @@ function declarationIn(root, file, name) {
     if (declaration.name !== name) continue;
     const vocabulary = vocabularyAt(code, declaration.at) ?? discriminantUnionAt(code, declaration.at);
     if (vocabulary === null) continue;
+    const members = membersFollowingSpreads(root, file, code, declaration, vocabulary);
     return {
       file,
       name,
       line: lineOf(code, declaration.at),
       kind: vocabulary.kind,
-      members: Object.freeze(vocabulary.members),
+      members: Object.freeze(members),
     };
   }
   return undefined;

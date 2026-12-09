@@ -49,12 +49,15 @@ const summary = readings
       `${reading.compared ? "" : ",compared=false"})`,
   )
   .join(" ");
+// The sample's own width is part of the reading: the corpus is interleaved by macro name, so a budget narrower than the
+// names the vocabulary compares silently drops the last one from the report - which is how `vars` went missing.
+const budget = `printBudget=${String(MAX_PRINTED_FINDINGS)}`;
 
 for (const finding of printed) process.stdout.write(`${formatFinding(finding)}\n`);
 if (findings.length === 0) {
-  process.stdout.write(`parser_agreement vocabularies=${readings.length} ${summary}: readers agree\n`);
+  process.stdout.write(`parser_agreement vocabularies=${readings.length} ${summary} ${budget}: readers agree\n`);
 } else {
   const shown = printed.length === findings.length ? "all" : `first=${printed.length} (--all prints every finding)`;
-  process.stdout.write(`parser_agreement_findings total=${findings.length} shown=${shown} ${summary}\n`);
+  process.stdout.write(`parser_agreement_findings total=${findings.length} shown=${shown} ${summary} ${budget}\n`);
 }
 process.exitCode = findings.length === 0 ? 0 : 1;

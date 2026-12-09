@@ -4,6 +4,9 @@ import { assertNever } from "./assert-never.js";
 // reason `management-pipeline-api.ts` imports them: this module emits nothing for either, and the guard beside the
 // platform member re-spells the members the Host contract declares.
 import { APPEARANCE_CHOICES, type AppearanceChoice } from "./appearance.js";
+// THE STARDEW PROBLEM CODES ARE THE GAME'S, so they live in the package named for the game and this module spreads them into
+// the contract's own union.
+import { STARDEW_PROBLEM_CODES } from "@gamebuddy/stardew-problem-vocabulary";
 import { COMPANION_MOD_OUTCOMES } from "./companion-mod-outcomes.generated.js";
 import { GAME_RESYNC_REASONS, type GameResyncReasonV1 } from "./game-event-stream-resync-reasons.generated.js";
 import type { Locale } from "./i18n.js";
@@ -133,8 +136,7 @@ export const GAME_PROBLEM_CODES = [
   "game_instance_not_found",
   "game_attachment_conflict",
   "game_operation_in_progress",
-  "stardew_cabin_choice_stale",
-  "stardew_manifest_handoff_uncertain",
+  ...STARDEW_PROBLEM_CODES,
   "game_runtime_unavailable",
   "game_launch_unreachable",
   "game_storage_unavailable",
@@ -143,12 +145,6 @@ export const GAME_PROBLEM_CODES = [
   "not_found",
   "state_unavailable",
   "game_endgame_settlement_unavailable",
-  "stardew_settings_revision_conflict",
-  "stardew_player_host_exited",
-  "stardew_player_host_cabin_missing",
-  "stardew_bootstrap_registration_held",
-  "stardew_game_create_world_held_by_player",
-  "stardew_game_create_slot_held_by_earlier_attempt",
 ] as const;
 export type GameProblemCode = (typeof GAME_PROBLEM_CODES)[number];
 

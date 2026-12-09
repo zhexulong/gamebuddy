@@ -112,7 +112,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanOutputLines } from "../../tools/lib/subprocess-output.mjs";
-import { collectDeclarationLiterals } from "../../tools/lib/ts-declaration-literals.mjs";
+import { collectDeclarationLiterals, workspacePackageRoots } from "../../tools/lib/ts-declaration-literals.mjs";
 
 // TypeScript is a per-package dependency here (`host/node_modules`), so it is resolved through the Host's own
 // manifest rather than from the repository root, where no `typescript` is installed.
@@ -1801,7 +1801,7 @@ function literalsInDeclaration(sources, file, name, property = null) {
     pattern: BOUNDED_CODE,
     file,
     name,
-    property,
+    property, packageRoots: workspacePackageRoots(sources.root),
   });
 }
 
