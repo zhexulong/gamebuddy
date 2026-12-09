@@ -9,6 +9,8 @@ import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-task
 import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
 // THE PRECONDITION THIS MACHINE CANNOT GIVE, as a reason code rather than a date: the reader lives beside the suite it serves.
 import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
+import { readToolTiming, TOOL_TIMING_CATEGORIES } from "./lib/tool-timing.mjs";
+import { collectPairedSharedReadings } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
 import { fixtureActions, fixtureScenario } from "./lib/stardew-native-local-player-fixture.mjs";
 import {
   COVENANT_LINE,
@@ -2349,7 +2351,6 @@ test("the last hour of the day is still the day, so a nudge may still reach her"
   assert.equal(wake(2_100), false, "a closed window is closed");
 });
 
-
 test("waitForCompanionSpeech skips pre-gate presentation pieces emitted before the gate prompt lands in the session record", async () => {
   const { waitForCompanionSpeech } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
   const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
@@ -2848,10 +2849,7 @@ test("a day_timeline entry says how late it was, not just which hour it names", 
   assert.equal(late.armed, false);
 
   // A milestone the clock has NOT reached is impossible in the emitter's own loop, and the field must not invent a negative lag.
-  assert.equal(
-    milestoneStepPayload({ dayOf: 1, atHhmm: 1_800, hhmm: 1_200, armed: true, reason: null }).lagMinutes,
-    0,
-  );
+  assert.equal(milestoneStepPayload({ dayOf: 1, atHhmm: 1_800, hhmm: 1_200, armed: true, reason: null }).lagMinutes, 0);
   assert.equal(
     milestoneStepPayload({ dayOf: 1, atHhmm: 1_800, hhmm: Number.NaN, armed: true, reason: null }).lagMinutes,
     null,
@@ -2862,4 +2860,59 @@ test("a day_timeline entry says how late it was, not just which hour it names", 
     Object.isFrozen(onTime),
     "the payload is handed to the timeline writer, so a later mutation must not reach the artifact",
   );
+});
+
+// THE SHARED FRICTION READER, ASSERTED WHERE IT IS WIRED. This case used to live in `lib/host-tool-friction.test.mjs`,
+// which made a generic module's test import this game runner - the one direction `check-tools-boundaries` forbids
+// (`generic-tools-must-not-depend-on-game-tools`). The subject of the assertion is this file's own
+// `collectPairedSharedReadings`, so it belongs here; the lib's own suite keeps the three cases that only exercise the lib.
+test("readToolTiming and collectPairedSharedReadings attach hostFriction and propagate it to systemFindings", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shared-friction-wiring-"));
+  const sessionPath = join(dir, "session.jsonl");
+  try {
+    writeFileSync(
+      sessionPath,
+      [
+        JSON.stringify({
+          type: "message",
+          timestamp: "2026-12-09T10:00:00.000Z",
+          message: {
+            role: "assistant",
+            content: [{ type: "toolCall", id: "p1", name: "stardew_plan_work", arguments: { script: "x" } }],
+          },
+        }),
+        JSON.stringify({
+          type: "message",
+          timestamp: "2026-12-09T10:00:01.000Z",
+          message: {
+            role: "toolResult",
+            toolCallId: "p1",
+            toolName: "stardew_plan_work",
+            content: [{ type: "text", text: "{}" }],
+            details: { planStatus: "refused", accepted: false, reasonCode: "plan_script_empty_no_builder_call" },
+          },
+        }),
+      ].join("\n"),
+    );
+
+    const timing = readToolTiming(sessionPath, {
+      executionTraceFlat: null,
+      categories: TOOL_TIMING_CATEGORIES,
+      categoryOf: () => "plan_work",
+      planToolNames: ["stardew_plan_work"],
+    });
+    assert.equal(timing.hostFriction.state, "measured");
+    assert.equal(timing.hostFriction.planWork.refused, 1);
+
+    const shared = collectPairedSharedReadings({
+      hostLog: null,
+      sessionJsonlPath: sessionPath,
+      receipts: [{ actionId: "cut_weeds", state: "succeeded", reasonCode: "weeds_cut", atMs: 1_000 }],
+      facts: [],
+    });
+    assert.equal(shared.toolTiming.hostFriction.state, "measured");
+    assert.equal(shared.systemFindings.reasonSummaries.plan_script_empty_no_builder_call, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
