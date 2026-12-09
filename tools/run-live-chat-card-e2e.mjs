@@ -15,7 +15,7 @@
  * address of its own invention.
  */
 
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,9 +47,47 @@ function recordGate(gateId, name, passed, details) {
   console.log();
 }
 
-import { previewStCard, candidateToIdentityProfile } from "../host/dist-test/st-card-import.js";
-import { buildGameCompanionSystemPrompt } from "../host/dist-test/game-surface-prompt-floor.js";
-import { buildChatCompanionSystemPrompt } from "../host/dist-test/companion-prompt-assembly.js";
+/**
+ * THE THREE COMPILED HOST MODULES THIS RUN NEEDS, PROBED AND LOADED WHERE IT FIRST USES THEM.
+ *
+ * `pnpm --dir host build:test` writes `host/dist-test`; a static `import ... from "../host/dist-test/..."` of it makes
+ * this WHOLE file unloadable when that build was never run, and the failure is `ERR_MODULE_NOT_FOUND` - it names a FILE,
+ * which reads as a missing file rather than a missing fact, and an artifact older than the `host/src` it claims to be is
+ * followed in silence. So each module is probed here and loaded at the moment of use, and an absent one is refused BY
+ * NAME, which is the thing this run can act on.
+ */
+const ST_CARD_IMPORT_ARTIFACT = new URL("../host/dist-test/st-card-import.js", import.meta.url);
+const GAME_SURFACE_PROMPT_FLOOR_ARTIFACT = new URL("../host/dist-test/game-surface-prompt-floor.js", import.meta.url);
+const COMPANION_PROMPT_ASSEMBLY_ARTIFACT = new URL("../host/dist-test/companion-prompt-assembly.js", import.meta.url);
+
+/** The one answer this tree gives for an artifact `pnpm --dir host build:test` was never run for. */
+const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
+
+/**
+ * One compiled Host module, and the FACT this run is missing when it is not there.
+ *
+ * `fact` is part of the refusal because this run opens on none of them optionally: a reader who gets the named error has
+ * to know which of the three was asked for, not merely that some `.js` file was absent.
+ */
+function hostArtifact(url, fact) {
+  if (!existsSync(url)) throw new Error(`${HOST_ARTIFACT_ABSENT} (asked for ${fact})`);
+  return import(url.href);
+}
+
+// The card's ingress into an identity profile, the Chat prompt every turn's context is assembled from, and the Game
+// surface's floor the scenario-isolation gate below compares against.
+const { previewStCard, candidateToIdentityProfile } = await hostArtifact(
+  ST_CARD_IMPORT_ARTIFACT,
+  "the character card ingested into an identity profile",
+);
+const { buildGameCompanionSystemPrompt } = await hostArtifact(
+  GAME_SURFACE_PROMPT_FLOOR_ARTIFACT,
+  "the Game surface system prompt the scenario-isolation gate compares against",
+);
+const { buildChatCompanionSystemPrompt } = await hostArtifact(
+  COMPANION_PROMPT_ASSEMBLY_ARTIFACT,
+  "the Chat companion system prompt every turn's context is built from",
+);
 
 // --- 1. Load Real Character Card & Process through GameBuddy Host Pipeline ---
 let rawCardData;
