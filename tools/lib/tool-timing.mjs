@@ -9,6 +9,7 @@
  */
 import { readFileSync } from "node:fs";
 
+import { summarizeHostToolFrictionFromEntries } from "./host-tool-friction.mjs";
 import { sessionEntries } from "./session-jsonl.mjs";
 
 export const TOOL_TIMING_LONGEST_LIMIT = 10;
@@ -143,7 +144,8 @@ export function readToolTiming(
   let multiToolTurns = 0;
   let maxBatch = 0;
   const planCalls = {};
-  for (const entry of sessionEntries(raw)) {
+  const entries = sessionEntries(raw);
+  for (const entry of entries) {
     if (entry?.type !== "message") continue;
     const atMs = Date.parse(entry.timestamp);
     if (!Number.isFinite(atMs)) continue;
@@ -212,6 +214,7 @@ export function readToolTiming(
       maxBatch,
       meanBatch: turnsWithToolCalls > 0 ? Number((totalToolCalls / turnsWithToolCalls).toFixed(2)) : null,
     }),
+    hostFriction: summarizeHostToolFrictionFromEntries(entries),
     invariant,
   });
 }

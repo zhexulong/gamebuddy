@@ -1,19 +1,8 @@
 /**
  * System-level diagnostics for live agent runs.
- *
- * A live run is evidence about the SYSTEM (its observation design, action
- * contracts, verifier, orchestration), not only about the model. This module
- * turns the raw per-action trace into a small set of "system findings": each
- * finding names a component, a category, a count, and a recommendation — so a
- * run yields a system health report instead of just pass/blocked.
- *
- * There is no score here and none should be added: the findings are facts to
- * read and act on. To judge whether a system change helped, compare two runs
- * with tools/compare-live-run-findings.mjs.
- *
- * Game-agnostic: it knows nothing about Stardew or any specific action; the
- * reason-to-component table is the only game-tuned extension point.
+ * ...
  */
+import { summarizeHostToolFriction, toHostSystemFindingEvents } from "./host-tool-friction.mjs";
 
 /** Maps a rejection reasonCode to the system component most likely at fault. */
 const REASON_COMPONENT = Object.freeze({
@@ -71,6 +60,29 @@ const REASON_COMPONENT = Object.freeze({
   execution_receipt_replay_rejected: "delivery",
   integration_not_ready: "delivery",
   expired_deadline: "delivery",
+  // Host tool-layer friction: compiler refusals, argument mismatches, and empty discovery.
+  plan_script_empty_no_builder_call: "observation",
+  plan_script_empty_no_node_added: "contract",
+  plan_script_unknown_argument: "contract",
+  plan_script_unknown_action: "contract",
+  plan_script_missing_argument: "contract",
+  plan_script_tile_sown_twice: "contract",
+  plan_script_invalid: "contract",
+  plan_script_orphaned_by_a_refused_predecessor: "contract",
+  plan_reads_an_empty_observation: "observation",
+  plan_observed_is_from_another_map: "observation",
+  observation_selection_unknown_kind: "observation",
+  observation_selection_unknown_key: "observation",
+  observation_selection_axis_invalid: "observation",
+  observation_selection_axis_partial: "observation",
+  observation_selection_limit_invalid: "observation",
+  observation_selection_too_many_kinds: "observation",
+  observation_selection_too_many_ranges: "observation",
+  observation_selection_too_many_tiles: "observation",
+  observation_selection_tile_invalid: "observation",
+  observation_selection_empty: "observation",
+  host_discovery_zero_match: "observation",
+  active_plan_in_flight: "orchestration",
 });
 
 /**
@@ -103,17 +115,22 @@ function componentOf(reasonCode, evidence) {
 dispatch the run issued, including refusals that threw instead of returning a receipt
  * @returns {Readonly<{findings: readonly any[], summaries: Readonly<Record<string, number>>, rejectedCount: number, acceptedCount: number}>}
  */
-export function summarizeSystemFindings(actionTrace, executionFailures = {}) {
+export function summarizeSystemFindings(actionTrace, executionFailures = {}, hostFrictionOrSessionPath = null) {
+  const hostFriction =
+    typeof hostFrictionOrSessionPath === "string"
+      ? summarizeHostToolFriction(hostFrictionOrSessionPath)
+      : hostFrictionOrSessionPath;
+  const combinedTrace = [...actionTrace, ...toHostSystemFindingEvents(hostFriction)];
   // Evidence per reason code, so a finding can attribute by what the refusal SAID rather than by its name
   // alone.
   const evidenceByCode = {};
-  for (const entry of actionTrace) {
+  for (const entry of combinedTrace) {
     const code = entry?.reasonCode;
     if (typeof code !== "string" || typeof entry?.evidence !== "string") continue;
     (evidenceByCode[code] ??= []).push(entry.evidence);
   }
-  const rejected = actionTrace.filter((entry) => entry?.state === "rejected");
-  const accepted = actionTrace.filter((entry) => entry?.state === "accepted" || entry?.state === "succeeded");
+  const rejected = combinedTrace.filter((entry) => entry?.state === "rejected");
+  const accepted = combinedTrace.filter((entry) => entry?.state === "accepted" || entry?.state === "succeeded");
 
   // Reason coverage: which rejection reasons appeared, and how dominant.
   const reasonCounts = {};
@@ -125,7 +142,7 @@ export function summarizeSystemFindings(actionTrace, executionFailures = {}) {
 
   const findings = [];
   const totalRejected = rejected.length;
-  const total = actionTrace.length;
+  const total = combinedTrace.length;
 
   // Finding 1: blind-guess enumeration — the same action rejected many times
   // with DIFFERENT coordinates/args. This is the classic observation-gap

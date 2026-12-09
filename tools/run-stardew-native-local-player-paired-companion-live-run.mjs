@@ -149,9 +149,6 @@ import {
 } from "./lib/paired-companion-session-continuity.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
 import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
-import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
-import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { gameClockHhmmFromMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
 // The host player's step channel (script document + record stream) lives in `lib/`, beside the other harness pieces:
 // a runner that appends one step must not import this 205 KB file.
 import {
@@ -163,6 +160,9 @@ import {
   readHostPlayerScriptRefusal,
   sealHostPlayerScript,
 } from "./lib/stardew-host-player-script.mjs";
+import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
+import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
+import { gameClockHhmmFromMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import {
@@ -177,6 +177,7 @@ import { planGateDeliveries, SCHEDULED_DIALOGUE_GATES, scheduledClockGatesForDay
 import { publishCadence } from "./live-run/game/action-cadence-reading.mjs";
 import { sessionIdFromSessionRecord } from "./live-run/game/agent-session-record.mjs";
 import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/game/dialogue-reply-window.mjs";
+import { EMOTIONAL_HOOK_SLICE, runEmotionalHookProbe } from "./live-run/game/emotional-hook-action.mjs";
 import { describeEvidenceBundle } from "./live-run/game/evidence-bundle.mjs";
 // THE RECORD HAS TO BE COMPLETE, not only present: the single-player lane has published this identity since
 // execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
@@ -213,7 +214,6 @@ import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/game/s
 // ONE MOD RECEIPT, NORMALISED (the shape this run folds and the probes match by typed address), and the S4 covenant judgement
 // with the per-turn attribution it is read beside.
 import { normalizeReceipt } from "./live-run/game/stardew-paired-companion-receipts.mjs";
-import { runEmotionalHookProbe, EMOTIONAL_HOOK_SLICE } from "./live-run/game/emotional-hook-action.mjs";
 import {
   runTacitHabitProbe,
   TACIT_DAY_TWO_GREETING,
@@ -1762,7 +1762,7 @@ function findContextDatabase(contextsRoot) {
   return null;
 }
 
-function collectPairedSharedReadings({
+export function collectPairedSharedReadings({
   hostLog,
   presentationPieces = [],
   window = null,
@@ -1818,7 +1818,7 @@ function collectPairedSharedReadings({
     actionCadence: cadence,
     runCost,
     morningLiveness: assessMorningLiveness({ facts, endedAtMs }),
-    systemFindings: summarizeSystemFindings(actionTrace),
+    systemFindings: summarizeSystemFindings(actionTrace, {}, toolTiming?.hostFriction),
   });
 }
 
