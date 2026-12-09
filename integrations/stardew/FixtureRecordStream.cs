@@ -129,7 +129,7 @@ internal static class FixtureRecordStream
     {
         Dictionary<string, object?> record = new()
         {
-            ["schema"] = HostPlayerScriptChannel.Schema,
+            ["schema"] = HostScriptStepNames.Schema,
             ["seq"] = null,
             ["stepId"] = null,
             ["action"] = PlacementAction,

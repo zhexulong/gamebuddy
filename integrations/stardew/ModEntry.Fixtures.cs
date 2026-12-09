@@ -1988,12 +1988,10 @@ private static (Vector2 TargetTile, Vector2 StandingTile)? FindNativeLocalChestF
         }
         if (this.IsNativeAutomationWorldReady())
         {
-            if (automation.FixtureScenario.Length > 0
-                && !this.hostAutomationFixtureInitialized
-                // A farmhand can only join a LAN server this branch starts, so waiting for a joined fixture deadlocked
-                && automation.FixtureScenario != "native_paired_companion_v1"
-                // ONLY THE PROCESS THAT ARMS THE FIXTURE WAITS FOR IT: every other scenario runs in the AI client
-                && this.IsConfiguredNativeLocalPlayer(out _, out _))
+            if (FixtureWaitGate.MustWaitForFixture(
+                    automation.FixtureScenario,
+                    this.hostAutomationFixtureInitialized,
+                    this.IsConfiguredNativeLocalPlayer(out _, out _)))
                 return;
             if (!NativeChatPresentationPolicy.IsFixtureLiveLocaleAvailable(automation.RequireFixtureLiveLocale, NativeChatPresentationPolicy.CurrentBcp47Locale()))
             {

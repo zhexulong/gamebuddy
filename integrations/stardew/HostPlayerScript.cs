@@ -166,24 +166,12 @@ internal sealed record HostPlayerScriptDocument(IReadOnlyList<HostPlayerScriptSt
 /// </summary>
 internal sealed class HostPlayerScriptChannel
 {
-    internal const string Schema = "gamebuddy-host-player-script/v2";
 
     /// <summary>
     /// Frames between re-reads of the document. The channel is pumped once per tick and the fixture appends a handful of
     /// steps per slice, so a read on every frame would be sixty reads a second of a file that changed once.
     /// </summary>
     private const int ReloadIntervalFrames = 15;
-
-    /// <summary>The five actions a script may name; a sixth is a different protocol, not a step this file guesses at.</summary>
-    private const string WalkStep = "walk_to_tile";
-    private const string EmoteStep = "emote";
-    private const string ChestStep = "chest_take";
-    private const string SayStep = "say";
-    private const string ChatEnterStep = "chat_enter";
-    private const string ChatOpenStep = "chat_open";
-    private const string SleepStep = "sleep";
-
-    private const string AnswerQuestionYesStep = "answer_question_yes";
 
     /// <summary>
     /// The walk's node budget. The cross-day bed search spends the engine settler walk's own 10000
@@ -349,7 +337,7 @@ internal sealed class HostPlayerScriptChannel
             this.Stop("script_unreadable", $"exception={error.GetType().Name}");
             return false;
         }
-        if (!TryParseScript(text, out HostPlayerScriptDocument document, out string reasonCode, out string detail))
+        if (!ScriptDocumentParser.Parse(text, out HostPlayerScriptDocument document, out string reasonCode, out string detail))
         {
             if (this.readGrace.Retry($"{reasonCode};{detail}", this.monitor))
                 return true;
@@ -404,209 +392,6 @@ internal sealed class HostPlayerScriptChannel
     /// stop the script instead of being skipped.
     /// </para>
     /// </summary>
-    internal static bool TryParseScript(
-        string text,
-        out HostPlayerScriptDocument document,
-        out string reasonCode,
-        out string detail)
-    {
-        document = new HostPlayerScriptDocument(Array.Empty<HostPlayerScriptStep>(), false);
-        reasonCode = string.Empty;
-        detail = string.Empty;
-        JsonDocument parsed;
-        try
-        {
-            parsed = JsonDocument.Parse(text);
-        }
-        catch (JsonException error)
-        {
-            reasonCode = "script_unreadable";
-            detail = $"exception={error.GetType().Name}";
-            return false;
-        }
-
-        using (parsed)
-        {
-            if (parsed.RootElement.ValueKind != JsonValueKind.Object
-                || !parsed.RootElement.TryGetProperty("schema", out JsonElement schema)
-                || !string.Equals(schema.GetString(), Schema, StringComparison.Ordinal))
-            {
-                reasonCode = "script_schema_unknown";
-                detail = $"expected={Schema}";
-                return false;
-            }
-
-            if (!parsed.RootElement.TryGetProperty("steps", out JsonElement list) || list.ValueKind != JsonValueKind.Array)
-            {
-                reasonCode = "script_steps_missing";
-                detail = "field=steps";
-                return false;
-            }
-
-            // ABSENT IS OPEN. A writer that never sealed is a writer that may still append, which waits rather than ends
-            // the channel; a `sealed` of any other kind is a writer bug and is refused instead of read as false.
-            bool sealedDocument = false;
-            if (parsed.RootElement.TryGetProperty("sealed", out JsonElement sealedElement))
-            {
-                if (sealedElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                {
-                    reasonCode = "script_sealed_invalid";
-                    detail = "field=sealed";
-                    return false;
-                }
-                sealedDocument = sealedElement.ValueKind == JsonValueKind.True;
-            }
-
-            var steps = new List<HostPlayerScriptStep>();
-            foreach (JsonElement entry in list.EnumerateArray())
-            {
-                if (!TryReadSequence(entry, steps.Count + 1, out string sequenceDetail))
-                {
-                    reasonCode = "script_step_not_sequenced";
-                    detail = sequenceDetail;
-                    return false;
-                }
-                if (!TryParseStep(entry, steps.Count + 1, out HostPlayerScriptStep? step, out string stepReason))
-                {
-                    reasonCode = "script_step_invalid";
-                    detail = stepReason;
-                    return false;
-                }
-                steps.Add(step!);
-            }
-
-            document = new HostPlayerScriptDocument(steps, sealedDocument);
-            return true;
-        }
-    }
-
-    /// <summary>
-    /// A step's position, which is the whole of its identity. Required, whole, and exactly this step's place in the
-    /// document: the channel's cursor advances by position, so a duplicate (2, 2) would make one position performable
-    /// twice and a gap (1, 3) would leave a number nothing can settle. The detail names the step and the number a reader
-    /// must write, the way a bad coordinate does.
-    /// </summary>
-    private static bool TryReadSequence(JsonElement entry, int expected, out string detail)
-    {
-        string stepId = StringOf(entry, "stepId") ?? "unnamed";
-        detail = $"step={stepId};field=seq;expected={expected}";
-        if (entry.ValueKind != JsonValueKind.Object
-            || !entry.TryGetProperty("seq", out JsonElement seq)
-            || seq.ValueKind != JsonValueKind.Number
-            || !seq.TryGetInt32(out int value))
-            return false;
-        if (value != expected)
-        {
-            detail = $"step={stepId};field=seq;expected={expected};actual={value}";
-            return false;
-        }
-        detail = string.Empty;
-        return true;
-    }
-
-    private static bool TryParseStep(JsonElement entry, int seq, out HostPlayerScriptStep? step, out string reason)
-    {
-        step = null;
-        reason = "step_not_an_object";
-        if (entry.ValueKind != JsonValueKind.Object)
-            return false;
-        string stepId = StringOf(entry, "stepId") ?? "unnamed";
-        string action = StringOf(entry, "action") ?? string.Empty;
-        bool optional = BoolOf(entry, "optional");
-        switch (action)
-        {
-            case WalkStep:
-                if (!TryReadTile(entry, "x", out int x))
-                {
-                    reason = $"step={stepId};field=x";
-                    return false;
-                }
-                if (!TryReadTile(entry, "y", out int y))
-                {
-                    reason = $"step={stepId};field=y";
-                    return false;
-                }
-                step = new HostPlayerScriptStep(
-                    seq,
-                    stepId,
-                    HostPlayerScriptStepKind.WalkToTile,
-                    StringOf(entry, "location") ?? string.Empty,
-                    x,
-                    y,
-                    BoolOf(entry, "nearby"),
-                    string.Empty,
-                    optional);
-                reason = string.Empty;
-                return true;
-            case EmoteStep:
-                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Emote, string.Empty, 0, 0, false, StringOf(entry, "emote") ?? string.Empty, optional);
-                reason = string.Empty;
-                return true;
-            case ChatEnterStep:
-                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.ChatEnter, string.Empty, 0, 0, false, StringOf(entry, "text") ?? string.Empty, optional);
-                reason = string.Empty;
-                return true;
-            case ChatOpenStep:
-                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.ChatOpen, string.Empty, 0, 0, false, string.Empty, optional);
-                reason = string.Empty;
-                return true;
-            case AnswerQuestionYesStep:
-                // No payload: the question is the engine's, and pressing Yes agrees to whatever it asks.
-                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.AnswerQuestionYes, string.Empty, 0, 0, false, StringOf(entry, "text") ?? string.Empty, optional);
-                reason = string.Empty;
-                return true;
-            case SayStep:
-                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Say, string.Empty, 0, 0, false, StringOf(entry, "text") ?? string.Empty, optional);
-                reason = string.Empty;
-                return true;
-            case ChestStep:
-                step = new HostPlayerScriptStep(
-                    seq,
-                    stepId,
-                    HostPlayerScriptStepKind.ChestTake,
-                    string.Empty,
-                    0,
-                    0,
-                    false,
-                    $"{StringOf(entry, "targetRef") ?? string.Empty}|{StringOf(entry, "expectedQualifiedItemId") ?? string.Empty}",
-                    optional);
-                reason = string.Empty;
-                return true;
-            case SleepStep:
-                // No payload: WHICH bed is the engine's own answer (`FarmHouse.GetPlayerBedSpot`), and a step that named a
-                // tile would be a second spelling of it - one the fixture would have to keep in step with the save's rooms.
-                step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.Sleep, string.Empty, 0, 0, false, string.Empty, optional);
-                reason = string.Empty;
-                return true;
-            default:
-                if (HostPlayerScriptCoopActions.TryParseStep(action, entry, seq, stepId, optional, StringOf, out step, out reason))
-                    return true;
-                if (reason.Length == 0)
-                    reason = $"step={stepId};action={action}";
-                return false;
-        }
-    }
-
-    private static string? StringOf(JsonElement entry, string name) =>
-        entry.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-
-    /// <summary>
-    /// A tile coordinate as the harness writes it: a JSON number, only a whole one, and never negative - the engine's
-    /// map coordinates start at (0,0), so a negative tile is a script error rather than a place to walk to, and the step
-    /// is refused by the field a reader must fix instead of being walked at. Read through the same field name the
-    /// snapshot publishes, so a script and an observation spell a tile the same way.
-    /// </summary>
-    private static bool TryReadTile(JsonElement entry, string name, out int value)
-    {
-        value = 0;
-        return entry.TryGetProperty(name, out JsonElement element)
-            && element.ValueKind == JsonValueKind.Number
-            && element.TryGetInt32(out value)
-            && value >= 0;
-    }
-
-    private static bool BoolOf(JsonElement entry, string name) =>
-        entry.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.True;
 
     /// <summary>One frame of work on the current step. A step that is not settled by this frame stays current.</summary>
     private void StepThrough(HostPlayerScriptStep step)
@@ -1255,16 +1040,16 @@ internal sealed class HostPlayerScriptChannel
 
     private static string ActionOf(HostPlayerScriptStep step) => step.Kind switch
     {
-        HostPlayerScriptStepKind.WalkToTile => WalkStep,
-        HostPlayerScriptStepKind.Emote => EmoteStep,
-        HostPlayerScriptStepKind.ChestTake => ChestStep,
+        HostPlayerScriptStepKind.WalkToTile => HostScriptStepNames.WalkStep,
+        HostPlayerScriptStepKind.Emote => HostScriptStepNames.EmoteStep,
+        HostPlayerScriptStepKind.ChestTake => HostScriptStepNames.ChestStep,
         HostPlayerScriptStepKind.ChestPut => "chest_put",
         HostPlayerScriptStepKind.ClearTile => "clear_tile",
-        HostPlayerScriptStepKind.Say => SayStep,
-        HostPlayerScriptStepKind.ChatEnter => ChatEnterStep,
-        HostPlayerScriptStepKind.ChatOpen => ChatOpenStep,
-        HostPlayerScriptStepKind.Sleep => SleepStep,
-        HostPlayerScriptStepKind.AnswerQuestionYes => AnswerQuestionYesStep,
+        HostPlayerScriptStepKind.Say => HostScriptStepNames.SayStep,
+        HostPlayerScriptStepKind.ChatEnter => HostScriptStepNames.ChatEnterStep,
+        HostPlayerScriptStepKind.ChatOpen => HostScriptStepNames.ChatOpenStep,
+        HostPlayerScriptStepKind.Sleep => HostScriptStepNames.SleepStep,
+        HostPlayerScriptStepKind.AnswerQuestionYes => HostScriptStepNames.AnswerQuestionYesStep,
         _ => "unknown",
     };
 
@@ -1330,7 +1115,7 @@ internal sealed class HostPlayerScriptChannel
             GameLocation? location = Game1.player?.currentLocation;
             var record = new Dictionary<string, object?>
             {
-                ["schema"] = Schema,
+                ["HostScriptStepNames.Schema"] = HostScriptStepNames.Schema,
                 ["seq"] = step?.Seq,
                 ["stepId"] = step?.StepId,
                 ["action"] = action,

@@ -29,7 +29,7 @@ public sealed class HostPlayerScriptChannelTests
     private static string Script(params string[] steps) => ScriptDocument(false, steps);
 
     private static string ScriptDocument(bool sealedDocument, params string[] steps) =>
-        "{\"schema\":\"" + HostPlayerScriptChannel.Schema + "\",\"sealed\":" + (sealedDocument ? "true" : "false")
+        "{\"schema\":\"" + HostScriptStepNames.Schema + "\",\"sealed\":" + (sealedDocument ? "true" : "false")
         + ",\"steps\":[" + string.Join(",", steps) + "]}";
 
     private static HostPlayerScriptChannel Armed(string scriptPath, string recordsPath) =>
@@ -45,12 +45,12 @@ public sealed class HostPlayerScriptChannelTests
         // The run's own constant is asserted against the same literal, so a drift on either side fails its own test
         // instead of producing a script the other side refuses at run time. It is v2 because the consumption model
         // changed: one file read once (v1) could never carry S2's steps, and a v1 document has no `seq` to order them by.
-        HostPlayerScriptChannel.Schema.Should().Be("gamebuddy-host-player-script/v2");
+        HostScriptStepNames.Schema.Should().Be("gamebuddy-host-player-script/v2");
 
     [Fact]
     public void TryParseScript_ReadsAllFiveStepsTheChannelCanPerform()
     {
-        bool parsed = HostPlayerScriptChannel.TryParseScript(
+        bool parsed = ScriptDocumentParser.Parse(
             Script(
                 "{\"seq\":1,\"stepId\":\"walk\",\"action\":\"walk_to_tile\",\"location\":\"Farm\",\"x\":39,\"y\":17,\"nearby\":true}",
                 "{\"seq\":2,\"stepId\":\"emote\",\"action\":\"emote\",\"emote\":\"exclamation\"}",
@@ -93,7 +93,7 @@ public sealed class HostPlayerScriptChannelTests
     [Fact]
     public void TryParseScript_ReadsTheStepThatGoesThroughTheChatBox()
     {
-        bool parsed = HostPlayerScriptChannel.TryParseScript(
+        bool parsed = ScriptDocumentParser.Parse(
             Script("{\"seq\":1,\"stepId\":\"type\",\"action\":\"chat_enter\",\"text\":\"/stop\"}"),
             out HostPlayerScriptDocument document,
             out string reasonCode,
@@ -113,7 +113,7 @@ public sealed class HostPlayerScriptChannelTests
     [Fact]
     public void TryParseScript_ReadsTheStepThatOpensTheChatBox()
     {
-        bool parsed = HostPlayerScriptChannel.TryParseScript(
+        bool parsed = ScriptDocumentParser.Parse(
             Script("{\"seq\":1,\"stepId\":\"key\",\"action\":\"chat_open\"}"),
             out HostPlayerScriptDocument document,
             out string reasonCode,
@@ -129,7 +129,7 @@ public sealed class HostPlayerScriptChannelTests
     [Fact]
     public void TryParseScript_ReadsTheSealTheFixtureEndsTheDocumentWith()
     {
-        HostPlayerScriptChannel.TryParseScript(
+        ScriptDocumentParser.Parse(
             ScriptDocument(true, "{\"seq\":1,\"stepId\":\"emote\",\"action\":\"emote\",\"emote\":\"heart\"}"),
             out HostPlayerScriptDocument document,
             out _,
@@ -139,8 +139,8 @@ public sealed class HostPlayerScriptChannelTests
 
         // A `sealed` that is not a boolean is a writer bug, and reading it as `false` would leave the channel waiting
         // for steps nobody will write.
-        HostPlayerScriptChannel.TryParseScript(
-            "{\"schema\":\"" + HostPlayerScriptChannel.Schema + "\",\"sealed\":\"yes\",\"steps\":[]}",
+        ScriptDocumentParser.Parse(
+            "{\"schema\":\"" + HostScriptStepNames.Schema + "\",\"sealed\":\"yes\",\"steps\":[]}",
             out _,
             out string reasonCode,
             out string sealedDetail).Should().BeFalse();
@@ -151,7 +151,7 @@ public sealed class HostPlayerScriptChannelTests
     [Fact]
     public void TryParseScript_RefusesAnActionItCannotPerformInsteadOfSkippingIt()
     {
-        HostPlayerScriptChannel.TryParseScript(
+        ScriptDocumentParser.Parse(
             Script("{\"seq\":1,\"stepId\":\"harvest\",\"action\":\"harvest_crop\",\"targetRef\":\"sr1_A\"}"),
             out HostPlayerScriptDocument document,
             out string reasonCode,
@@ -171,7 +171,7 @@ public sealed class HostPlayerScriptChannelTests
     [Fact]
     public void TryParseScript_RefusesAStepWithoutItsOwnPosition()
     {
-        HostPlayerScriptChannel.TryParseScript(
+        ScriptDocumentParser.Parse(
             Script("{\"stepId\":\"walk\",\"action\":\"walk_to_tile\",\"location\":\"Farm\",\"x\":39,\"y\":17}"),
             out _,
             out string missingCode,
@@ -180,7 +180,7 @@ public sealed class HostPlayerScriptChannelTests
         missingDetail.Should().Contain("field=seq", "the field a reader must write is named");
         missingDetail.Should().Contain("expected=1");
 
-        HostPlayerScriptChannel.TryParseScript(
+        ScriptDocumentParser.Parse(
             Script(
                 "{\"seq\":1,\"stepId\":\"walk\",\"action\":\"walk_to_tile\",\"location\":\"Farm\",\"x\":39,\"y\":17}",
                 "{\"seq\":1,\"stepId\":\"emote\",\"action\":\"emote\",\"emote\":\"heart\"}"),
@@ -191,7 +191,7 @@ public sealed class HostPlayerScriptChannelTests
         duplicateDetail.Should().Contain("expected=2", "the duplicate is caught where a reader can see the number to write");
         duplicateDetail.Should().Contain("actual=1");
 
-        HostPlayerScriptChannel.TryParseScript(
+        ScriptDocumentParser.Parse(
             Script(
                 "{\"seq\":1,\"stepId\":\"walk\",\"action\":\"walk_to_tile\",\"location\":\"Farm\",\"x\":39,\"y\":17}",
                 "{\"seq\":3,\"stepId\":\"emote\",\"action\":\"emote\",\"emote\":\"heart\"}"),
@@ -206,7 +206,7 @@ public sealed class HostPlayerScriptChannelTests
     [Fact]
     public void TryParseScript_RefusesAnotherSchemaAndAMalformedWalk()
     {
-        HostPlayerScriptChannel.TryParseScript(
+        ScriptDocumentParser.Parse(
             "{\"schema\":\"gamebuddy-host-player-script/v1\",\"steps\":[]}",
             out _,
             out string schemaCode,
@@ -214,7 +214,7 @@ public sealed class HostPlayerScriptChannelTests
         schemaCode.Should().Be("script_schema_unknown");
         schemaDetail.Should().Contain("gamebuddy-host-player-script/v2", "the version that changed the consumption model is the one named");
 
-        HostPlayerScriptChannel.TryParseScript(
+        ScriptDocumentParser.Parse(
             Script("{\"seq\":1,\"stepId\":\"walk\",\"action\":\"walk_to_tile\",\"location\":\"Farm\",\"x\":39}"),
             out _,
             out string stepCode,
@@ -224,7 +224,7 @@ public sealed class HostPlayerScriptChannelTests
 
         // A tile is a map coordinate: the engine's maps start at (0,0), so a negative one is a script error and not a
         // place to walk to. It fails by the FIELD that carries it, the way a missing one does.
-        HostPlayerScriptChannel.TryParseScript(
+        ScriptDocumentParser.Parse(
             Script("{\"seq\":1,\"stepId\":\"walk\",\"action\":\"walk_to_tile\",\"location\":\"Farm\",\"x\":-3,\"y\":17}"),
             out _,
             out string negativeCode,
@@ -232,10 +232,10 @@ public sealed class HostPlayerScriptChannelTests
         negativeCode.Should().Be("script_step_invalid");
         negativeDetail.Should().Contain("field=x", "the coordinate a reader must fix is the one named");
 
-        HostPlayerScriptChannel.TryParseScript("{not json", out _, out string jsonCode, out _).Should().BeFalse();
+        ScriptDocumentParser.Parse("{not json", out _, out string jsonCode, out _).Should().BeFalse();
         jsonCode.Should().Be("script_unreadable");
 
-        HostPlayerScriptChannel.TryParseScript(
+        ScriptDocumentParser.Parse(
             "{\"schema\":\"gamebuddy-host-player-script/v2\"}",
             out _,
             out string stepsCode,
@@ -563,7 +563,7 @@ public sealed class HostPlayerScriptChannelTests
     [Fact]
     public void TryParseScript_ReadsClearTileAndChestPutCoopSteps()
     {
-        bool parsed = HostPlayerScriptChannel.TryParseScript(
+        bool parsed = ScriptDocumentParser.Parse(
             Script(
                 "{\"seq\":1,\"stepId\":\"clear_1\",\"action\":\"clear_tile\",\"location\":\"Farm\",\"x\":52,\"y\":18,\"optional\":true}",
                 "{\"seq\":2,\"stepId\":\"put_1\",\"action\":\"chest_put\",\"targetRef\":\"chest_Farm_43_11\",\"expectedQualifiedItemId\":\"(O)388\",\"optional\":true}"),
