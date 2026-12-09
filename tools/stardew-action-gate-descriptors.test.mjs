@@ -167,8 +167,17 @@ test("every published gate resolves to the native-local artifact for its route k
       // the one implementation, reached through the template the project is moving runners onto. Requiring the direct import
       // made this predicate the ONLY reader of the older shape: it named ten scaffold runners as hand-written while
       // `gates/stardew/check-native-local-runner-scaffold.mjs` (the gate that owns the question) called them conforming.
-      if (!/from "\.\/lib\/stardew-native-smoke-harness-v1\.mjs"/u.test(runnerSource)
-          && !/from "\.\/lib\/native-local-runner-scaffold\.mjs"/u.test(runnerSource))
+      //
+      // A DELEGATING RUNNER IS THE THIRD SHAPE: `stand_up` has its own route because `live-action` judges by the terminal a
+      // run reports, and the seat run reports `seated` - so its file is one import of the seat runner. That file rolls
+      // nothing of its own either, so the question is asked of the runner it delegates to, one level deep.
+      const sharedHarness = (source) =>
+        /from "\.\/lib\/stardew-native-smoke-harness-v1\.mjs"/u.test(source) ||
+        /from "\.\/lib\/native-local-runner-scaffold\.mjs"/u.test(source);
+      const delegated = /from "\.\/(run-stardew-native-local-player-[a-z0-9-]+\.mjs)"/u.exec(runnerSource);
+      const delegatesToSharedHarness =
+        delegated !== null && sharedHarness(await readFile(resolve(ROOT, "tools", delegated[1]), "utf8"));
+      if (!sharedHarness(runnerSource) && !delegatesToSharedHarness)
         problems.push(`${route.action}: ${route.gate} must be a shared-harness runner`);
       if (/host-production-module/u.test(runnerSource))
         problems.push(`${route.action}: ${route.gate} must not use the legacy host route`);
