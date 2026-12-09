@@ -733,12 +733,14 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
     gate: "check-live-run-tool-refusals.mjs",
     reason:
       "reads a FINISHED run's own `sessions/*.jsonl` - a directory the default conformance run does not have - and prints " +
-      "`<verdict> · examined N refusals across M session file(s) · loops K` as a line rather than a `{gate, checks[]}` " +
-      "report. Its falsifier is `gates/data/live-run-tool-refusals.test.mjs` (`test:live-run-tool-refusals`): three " +
-      "refusals of one tool are a loop (red, naming the tool and its code), two are a retry (green), two tools refusing " +
-      "once each are not one loop (green), a run with no session file is `not_measured` rather than green, and a phrase " +
-      "ABOUT the refusal is not the refusal - the shape `multiplayer-loop-cf5a22e4` printed: 210 refusals of " +
-      "`stardew_yield_turn` that no world-reading gate could see",
+      "`<verdict> · examined N rejected calls across M session file(s)` plus one line per finding and the Top 3 reason codes, " +
+      "rather than a `{gate, checks[]}` report. It parses nothing itself: the reading is `summarizeHostToolFriction`, the same " +
+      "parser the run summary and the offline miner use. Its falsifier is `gates/data/check-live-run-tool-refusals.test.mjs` " +
+      "(`test:live-run-tool-refusals`): a plan settled `partial` with dropped steps is red (including drops published as " +
+      "objects), a refusal outside the old seven-string list is red under its prefix family, a resource-budget refusal and an " +
+      "`active_plan_in_flight` refusal are their own findings, a search answered `{actions: []}` is a zero-match query, a clean " +
+      "run is green and still prints its thresholds and Top 3, and no session file is `not_measured` with a different reason " +
+      "from a session with no assistant turn",
   },
   {
     gate: "check-live-run-stalled-execution.mjs",

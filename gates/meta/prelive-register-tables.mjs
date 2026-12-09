@@ -812,10 +812,11 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/data/check-live-run-tool-refusals.mjs",
     reason:
-      "elsewhere: reads a finished run's own sessions/*.jsonl for one Host-side tool refused three times with no success " +
-      "between them, which needs a run directory a prelive rung does not have; every live gate that only reads the world " +
-      "is blind to it (measured cf5a22e4: 210 refusals of stardew_yield_turn, ~400 s), and its own test drives both " +
-      "directions plus a run with no session file answering not_measured",
+      "elsewhere: reads a finished run's own sessions/*.jsonl and judges the whole friction reading - dropped steps on a " +
+      "`partial` plan, refusals outside a known family, resource-budget refusals, `active_plan_in_flight`, zero-match " +
+      "searches - which needs a run directory a prelive rung does not have; every live gate that only reads the world is " +
+      "blind to it (measured cf5a22e4: 210 refusals of stardew_yield_turn, ~400 s), and its own test drives both directions " +
+      "plus a run with no session file answering not_measured",
     runsIn: "pnpm check:live-run-tool-refusals",
   },
   {

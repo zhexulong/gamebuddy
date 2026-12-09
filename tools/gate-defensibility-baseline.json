@@ -19,7 +19,6 @@
     "gates/data/check-live-run-isolation.mjs::gate_raw_source_matcher",
     "gates/data/check-live-run-speech.mjs::gate_raw_source_matcher",
     "gates/data/check-live-run-tool-loop.mjs::gate_raw_source_matcher",
-    "gates/data/check-live-run-tool-refusals.mjs::gate_raw_source_matcher",
     "gates/data/check-live-run-verdict-guards.mjs::gate_raw_source_matcher",
     "gates/data/check-observe-entry-seams.mjs::gate_raw_source_matcher",
     "gates/data/check-release-live-evidence.mjs::gate_raw_source_matcher",

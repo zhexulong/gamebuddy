@@ -1,82 +1,258 @@
-// red-proof: history the run `multiplayer-loop-cf5a22e4` and these directions are the same population - three refusals of
-// one tool is a loop (red, and the loop names the tool and its code), two is a retry (green), two tools refusing once each
-// are not one loop (green), a run that wrote no session file is `not_measured` rather than green, and a sentence ABOUT a
-// refusal is not the refusal. Before this gate, `cf5a22e4`'s 210 refusals of `stardew_yield_turn` were invisible to every
-// gate in the repo because all of them read the world.
+// red-proof: history the live-run roots in `.live-runs`. `2026-11-09T07-25-10-632Z-multiday_routine` settles plans `partial`
+// after dropping `plant_seed` steps (`dropped[]` entries published as OBJECTS), `2026-11-18T14-41-27-250Z-multiday_routine`
+// refuses `observation_selection_unknown_kind:warps`, and 2,394 `stardew_search_interactions` answers in the same tree carry
+// `{actions: []}`. The gate this replaced held seven hand-written codes and fired only on three CONSECUTIVE refusals of one
+// tool, so it read every one of those runs as clean; each direction below is red under the old reading and green here only
+// when the family it names is the family that failed.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { auditToolRefusals, refusalCode, refusalLoops } from "./check-live-run-tool-refusals.mjs";
+import { auditToolRefusals, formatAudit, frictionFindings, REASON_FAMILIES } from "./check-live-run-tool-refusals.mjs";
+import { summarizeHostToolFrictionFromEntries, unionHostToolFriction } from "../../tools/lib/host-tool-friction.mjs";
 
-const result = (tool, text, timestamp = "2026-12-06T10:00:00.000Z") =>
-  JSON.stringify({
-    type: "message",
-    timestamp,
-    message: { role: "toolResult", toolName: tool, content: [{ type: "text", text }] },
-  });
+const call = (id, name, args) => ({
+  type: "message",
+  message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] },
+});
 
-function runRoot(files) {
-  const root = mkdtempSync(join(tmpdir(), "refusal-audit-"));
+const answer = (id, toolName, details) => ({
+  type: "message",
+  message: {
+    role: "toolResult",
+    toolCallId: id,
+    toolName,
+    details,
+    content: [{ type: "text", text: JSON.stringify(details) }],
+  },
+});
+
+/** A run root holding exactly the session records handed in, written the way the Host writes them. */
+function runRoot(records) {
+  const root = mkdtempSync(join(tmpdir(), "friction-audit-"));
   mkdirSync(join(root, "surface-sessions", "game-1", "sessions"), { recursive: true });
-  for (const [name, lines] of Object.entries(files))
-    writeFileSync(join(root, "surface-sessions", "game-1", "sessions", name), `${lines.join("\n")}\n`);
+  for (const [name, entries] of Object.entries(records))
+    writeFileSync(
+      join(root, "surface-sessions", "game-1", "sessions", name),
+      `${entries.map((e) => JSON.stringify(e)).join("\n")}\n`,
+    );
   return root;
 }
 
-test("three refusals of one tool with no success between them is a loop, and the loop names the tool", () => {
-  const refusals = [
-    { tool: "stardew_yield_turn", code: "silent_turn_owes_the_player", at: "t1" },
-    { tool: "stardew_yield_turn", code: "silent_turn_owes_the_player", at: "t2" },
-    { tool: "stardew_yield_turn", code: "silent_turn_owes_the_player", at: "t3" },
-  ];
-  const loops = refusalLoops(refusals);
-  assert.equal(loops.length, 1);
-  assert.equal(loops[0].tool, "stardew_yield_turn");
-  assert.equal(loops[0].count, 3);
-  // One refusal, or two, is a retry: the gate must not call a model lazy for asking twice.
-  assert.equal(refusalLoops(refusals.slice(0, 2)).length, 0);
-  // Two tools refusing once each are two retries, not one loop.
+/** The finding one set of records produces, read through the same union and the same findings the gate prints. */
+function findingOf(entries, id) {
+  const findings = frictionFindings(unionHostToolFriction([summarizeHostToolFrictionFromEntries(entries)]));
+  const finding = findings.find((candidate) => candidate.id === id);
+  assert.notEqual(finding, undefined, `no finding named ${id}: ${findings.map((c) => c.id).join(",")}`);
+  return finding;
+}
+
+test("a plan settled partial with dropped steps is red under its own finding, because some steps running is not all of them", () => {
+  const dropped = findingOf(
+    [
+      call("p1", "stardew_plan_work", { script: "plant + water" }),
+      answer("p1", "stardew_plan_work", {
+        planStatus: "partial",
+        accepted: true,
+        acceptedStepsCount: 2,
+        droppedCount: 2,
+        dropped: [
+          "n05:plan_script_argument_not_canonical:harvest_crop.expectedQualifiedItemId:got:missing",
+          { call: 7, actionId: "plant_seed", reasonCode: "plan_script_missing_argument:plant_seed.expectedTargetId" },
+        ],
+      }),
+    ],
+    "dropped_steps",
+  );
+  assert.equal(dropped.observed, 2);
+  assert.equal(dropped.verdict, "failed");
+  assert.equal(dropped.limit, 0);
+  // The object shape is the one 143 real session files carry: read through `String(entry)` both entries collapse into one
+  // `[object Object]` key, which is how the ranking used to name the reader instead of the model's mistake.
+  const root = runRoot({
+    "s1.jsonl": [
+      call("p1", "stardew_plan_work", { script: "x" }),
+      answer("p1", "stardew_plan_work", {
+        planStatus: "partial",
+        accepted: true,
+        droppedCount: 1,
+        dropped: [{ call: 2, actionId: "plant_seed", reasonCode: "plan_script_missing_argument:plant_seed.slot" }],
+      }),
+    ],
+  });
+  const reading = auditToolRefusals({ root });
+  assert.equal(reading.top.droppedReasons[0].code, "plan_script_missing_argument:plant_seed.slot");
+  assert.equal(reading.top.droppedReasons[0].count, 1);
+  // A plan that settled clean is not a drop, in the other direction.
   assert.equal(
-    refusalLoops([
-      { tool: "a", code: "silent_turn_owes_the_player", at: "t1" },
-      { tool: "b", code: "silent_turn_owes_the_player", at: "t2" },
-    ]).length,
+    findingOf(
+      [
+        call("p1", "stardew_plan_work", { script: "x" }),
+        answer("p1", "stardew_plan_work", {
+          planStatus: "compiled",
+          accepted: true,
+          acceptedStepsCount: 2,
+          droppedCount: 0,
+          dropped: [],
+        }),
+      ],
+      "dropped_steps",
+    ).verdict,
+    "passed",
+  );
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("the seven string families are gone: a refusal is sorted by its own prefix and a new code still fails", () => {
+  const refusal = (reasonCode) =>
+    findingOf(
+      [call("p1", "stardew_observe", {}), answer("p1", "stardew_observe", { reasonCode, accepted: false })],
+      REASON_FAMILIES.find((family) => family.matches.test(reasonCode)).id,
+    );
+  // `observation_selection_unknown_kind:fishableWaterTiles` - the spatial hallucination one family over from `toolSlots`.
+  assert.equal(refusal("observation_selection_unknown_kind:fishableWaterTiles").observed, 1);
+  // `plan_script_unknown_argument:navigate_to_destination.kind` - the model flattened `{destination:{...}}`.
+  assert.equal(refusal("plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination").observed, 1);
+  // `plan_script_threw:ReferenceError` - a thrown script is not a refusal code a list can hold.
+  assert.equal(refusal("plan_script_threw:ReferenceError").observed, 1);
+  // A thrown tool call itself.
+  assert.equal(refusal("tool_call_error").observed, 1);
+  // The catch-all: a code from a family nobody has named yet is counted, printed and failed on, never skipped.
+  const newFamily = refusal("something_the_host_learned_to_say_last_week");
+  assert.equal(newFamily.observed, 1);
+  assert.equal(newFamily.verdict, "failed");
+  assert.deepEqual(
+    newFamily.top.map((entry) => entry.code),
+    ["something_the_host_learned_to_say_last_week"],
+  );
+});
+
+test("a resource budget and an in-flight plan are their own findings, not ordinary compiler argument errors", () => {
+  const planRefusal = (reasonCode) =>
+    findingOf(
+      [
+        call("p1", "stardew_plan_work", { script: "x" }),
+        answer("p1", "stardew_plan_work", { planStatus: "refused", accepted: false, reasonCode }),
+      ],
+      REASON_FAMILIES.find((family) => family.matches.test(reasonCode)).id,
+    );
+  assert.equal(planRefusal("plan_script_exceeds_the_seeds_held:(O)472:planned=2:held=0").observed, 1);
+  assert.equal(planRefusal("plan_script_not_enough_water:planned=55:held=40").observed, 1);
+  assert.equal(planRefusal("active_plan_in_flight:plan_7f21:pass_stopActive_true_to_replace").observed, 1);
+  // The two prefixes are ordered: a resource refusal must not be read as the ordinary `plan_script` family.
+  assert.equal(
+    findingOf(
+      [
+        call("p1", "stardew_plan_work", { script: "x" }),
+        answer("p1", "stardew_plan_work", {
+          planStatus: "refused",
+          accepted: false,
+          reasonCode: "plan_script_not_enough_water:planned=55:held=40",
+        }),
+      ],
+      "plan_script",
+    ).observed,
     0,
   );
 });
 
-test("the audit reads the run's own session files, and a run with none is not_measured rather than green", () => {
-  const withLoop = runRoot({
+test("a discovery answer of `{actions: []}` is a zero-match query, and its query comes from the call's arguments", () => {
+  const root = runRoot({
     "s1.jsonl": [
-      result("stardew_yield_turn", "blocked: silent_turn_owes_the_player", "2026-12-06T10:00:01.000Z"),
-      result("stardew_yield_turn", "blocked: silent_turn_owes_the_player", "2026-12-06T10:00:03.000Z"),
-      result("stardew_yield_turn", "blocked: silent_turn_owes_the_player", "2026-12-06T10:00:05.000Z"),
+      call("d1", "stardew_search_interactions", { query: "move" }),
+      answer("d1", "stardew_search_interactions", { actions: [] }),
+      call("d2", "stardew_search_interactions", { query: "twig" }),
+      answer("d2", "stardew_search_interactions", { actions: [{ actionId: "remove_placed_item" }] }),
     ],
-    "s2.jsonl": [result("stardew_observe", "ok")],
   });
-  const red = auditToolRefusals({ root: withLoop });
-  assert.equal(red.verdict, "failed");
-  assert.match(red.reason, /^stardew_yield_turn:silent_turn_owes_the_player:x3:/u);
-  assert.equal(red.examined, 3);
-  // The falsifier in the other direction: a run whose tools answered every time is a pass, and says the zero is real.
-  const clean = runRoot({ "s1.jsonl": [result("stardew_observe", "ok"), result("stardew_plan_work", "accepted")] });
-  const green = auditToolRefusals({ root: clean });
-  assert.equal(green.verdict, "passed");
-  assert.equal(green.reason, "no_tool_refused");
-  // A run that wrote no session file measured nothing, and must not read as a pass.
-  const empty = mkdtempSync(join(tmpdir(), "refusal-audit-empty-"));
+  const reading = auditToolRefusals({ root });
+  const zeroMatch = reading.findings.find((finding) => finding.id === "zero_match_discovery");
+  assert.equal(zeroMatch.observed, 1);
+  assert.equal(reading.reading.discovery.calls, 2);
+  assert.deepEqual(
+    reading.top.zeroMatchQueries.map((entry) => entry.code),
+    ["stardew_search_interactions:move"],
+  );
+  // A run that never asked a discovery tool has not measured "nothing matched": the reading says so instead of a zero.
+  const noDiscovery = findingOf(
+    [call("o1", "stardew_observe", {}), answer("o1", "stardew_observe", { available: true })],
+    "zero_match_discovery",
+  );
+  assert.equal(noDiscovery.verdict, "not_measured");
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("a clean run passes and still prints its thresholds and Top 3, so a green run teaches the reader something", () => {
+  const root = runRoot({
+    "s1.jsonl": [
+      call("o1", "stardew_observe", {}),
+      answer("o1", "stardew_observe", { available: true }),
+      call("p1", "stardew_plan_work", { script: "x" }),
+      answer("p1", "stardew_plan_work", {
+        planStatus: "compiled",
+        accepted: true,
+        acceptedStepsCount: 1,
+        droppedCount: 0,
+        dropped: [],
+      }),
+      call("d1", "stardew_search_interactions", { query: "twig" }),
+      answer("d1", "stardew_search_interactions", { actions: [{ actionId: "remove_placed_item" }] }),
+    ],
+  });
+  const reading = auditToolRefusals({ root });
+  assert.equal(reading.verdict, "passed");
+  assert.equal(reading.examined, 0);
+  const lines = formatAudit(reading);
+  assert.ok(
+    lines.some((line) => line.includes("thresholds dropped_steps=0")),
+    lines.join("\n"),
+  );
+  assert.ok(
+    lines.some((line) => line.includes("top refusal reasons: (none)")),
+    lines.join("\n"),
+  );
+  assert.ok(
+    lines.some((line) => line.includes("top dropped reasons: (none)")),
+    lines.join("\n"),
+  );
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("a failed run names every family it failed on, in one line, with its Top 3 reason codes", () => {
+  const root = runRoot({
+    "s1.jsonl": [
+      call("p1", "stardew_plan_work", { script: "x" }),
+      answer("p1", "stardew_plan_work", {
+        planStatus: "refused",
+        accepted: false,
+        reasonCode: "plan_script_empty_no_builder_call",
+      }),
+      call("p2", "stardew_observe", {}),
+      answer("p2", "stardew_observe", { reasonCode: "observation_selection_unknown_kind:warps", accepted: false }),
+    ],
+  });
+  const reading = auditToolRefusals({ root });
+  assert.equal(reading.verdict, "failed");
+  assert.match(reading.reason, /^observation_selection:1>0 · plan_script:1>0/u);
+  assert.match(reading.reason, /plan_script_empty_no_builder_call x1/u);
+  assert.match(reading.reason, /observation_selection_unknown_kind:warps x1/u);
+  // The failed findings carry the reason their limit is that number; a passing one does not need it printed.
+  const failed = reading.findings.filter((finding) => finding.verdict === "failed").map((finding) => finding.id);
+  assert.deepEqual(failed, ["observation_selection", "plan_script"]);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("a run that measured nothing says which nothing: no session file, or none that carried a turn", () => {
+  const empty = mkdtempSync(join(tmpdir(), "friction-audit-empty-"));
   const unmeasured = auditToolRefusals({ root: empty });
   assert.equal(unmeasured.verdict, "not_measured");
   assert.equal(unmeasured.reason, "no_session_files_under_this_run_root");
-  for (const path of [withLoop, clean, empty]) rmSync(path, { recursive: true, force: true });
-});
-
-test("a code is a code the tool printed, not a word that happens to appear", () => {
-  assert.equal(refusalCode("blocked: silent_turn_owes_the_player"), "silent_turn_owes_the_player");
-  assert.equal(refusalCode("everything is fine"), null);
-  // The words alone are not the code: a message ABOUT the refusal is not a refusal.
-  assert.equal(refusalCode("the player was told the turn stays open"), null);
+  // A record the run wrote before the model said anything is a different nothing, with a different reason.
+  const silent = runRoot({ "s1.jsonl": [answer("x1", "stardew_observe", { available: true })] });
+  const silentReading = auditToolRefusals({ root: silent });
+  assert.equal(silentReading.verdict, "not_measured");
+  assert.match(silentReading.reason, /^no_session_record_carried_an_assistant_turn:/u);
+  for (const path of [empty, silent]) rmSync(path, { recursive: true, force: true });
 });

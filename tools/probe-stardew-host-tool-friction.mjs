@@ -2,15 +2,31 @@
 /**
  * Fast no-game probe for LLM <-> Host tool-layer friction.
  *
- * Resolves the live model profile/provider from a runtime root (no Stardew/SMAPI launch) and runs the real
- * Host tools + `compilePlanScript` over blind-eval scenarios, outputting `hostToolFriction` and `systemFindings`.
+ * Two modes, one parser (`tools/lib/host-tool-friction.mjs`):
+ *
+ * - DEFAULT: resolves the live model profile/provider from a runtime root (no Stardew/SMAPI launch) and runs the real
+ *   Host tools + `compilePlanScript` over blind-eval scenarios, outputting `hostToolFriction` and `systemFindings`.
+ * - `--mine-sessions [dir]`: ZERO tokens and no provider. Reads the session records the runs already wrote, through the
+ *   same live-run gate the run report is graded by, and ranks what the model actually stumbled on - which is what the
+ *   real-LLM blind eval should be taught to reproduce, and which families it is still missing.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
+import { auditToolRefusals, REASON_FAMILIES } from "../gates/data/check-live-run-tool-refusals.mjs";
 import { BLIND_EVAL_SCENARIOS, buildBlindEvalToolSurface, runBlindEvalLoop } from "./lib/host-tool-blind-eval.mjs";
+import { rankReasonCodes, unionHostToolFriction } from "./lib/host-tool-friction.mjs";
+import { resolveLiveRunRoot } from "./live-run/core/capture.mjs";
+import { RUN_LAUNCH_FILE, RUN_CLOSURE_FILE } from "./live-run/core/run-closure.mjs";
+
+const REPOSITORY_ROOT = fileURLToPath(new URL("..", import.meta.url));
+const MINE_TOP = 10;
+const MINE_RUNS_PER_ROW = 3;
+/** The directory a run writes its own runtime tree into; a directory owning one is that run's root. */
+const RUNTIME_ROOT_DIR = "runtime-root";
 
 function defaultRuntimeRoot() {
   if (process.env.GAMEBUDDY_RUNTIME_ROOT) return resolve(process.env.GAMEBUDDY_RUNTIME_ROOT);
@@ -101,13 +117,22 @@ function parseCli(argv) {
   let runtimeRoot = defaultRuntimeRoot();
   let ablatePreFix = false;
   let failOnFriction = false;
+  let mineSessions = null;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--scenario") scenario = argv[++i];
     else if (arg === "--runtime-root") runtimeRoot = resolve(argv[++i]);
     else if (arg === "--ablate-pre-fix") ablatePreFix = true;
     else if (arg === "--fail-on-friction") failOnFriction = true;
-    else throw new Error(`unknown_arg:${arg}`);
+    else if (arg === "--mine-sessions") {
+      const next = argv[i + 1];
+      if (typeof next === "string" && !next.startsWith("--")) {
+        mineSessions = resolve(next);
+        i += 1;
+      } else {
+        mineSessions = resolveLiveRunRoot({ repoRoot: REPOSITORY_ROOT });
+      }
+    } else throw new Error(`unknown_arg:${arg}`);
   }
   let scenarios;
   if (scenario === "all") {
@@ -117,7 +142,7 @@ function parseCli(argv) {
   } else {
     throw new Error(`unknown_scenario:${scenario}`);
   }
-  return { scenarios, runtimeRoot, ablatePreFix, failOnFriction };
+  return { scenarios, runtimeRoot, ablatePreFix, failOnFriction, mineSessions };
 }
 
 function summarizeToolTrace(entries) {
@@ -146,15 +171,213 @@ function summarizeToolTrace(entries) {
   return trace;
 }
 
+/**
+ * Every live-run root under a directory, labelled by its path from that directory.
+ *
+ * A run root is the directory that owns the run's own `runtime-root` (the tree its session records are written under) or its
+ * launch/closure receipt. MEASURED over the layouts in `.live-runs`: one directory per run (`.live-runs/<runId>/runtime-root`),
+ * one per ladder round (`.live-runs/game-ladder/<stamp>-<kind>/runtime-root`) and one per memory-loop leg
+ * (`.live-runs/memory-loop/<stamp>-<kind>/runtime-root`, which writes `capture-summary.json` and no `launch.json`). Runs
+ * whose `runtime-root` was already CLEANED keep their directory and hold no session record, so they are not run roots here
+ * - a directory handed in as the run root itself is its own answer, so the miner also works on exactly one run.
+ */
+function liveRunRoots(dir) {
+  const roots = [];
+  const walk = (directory) => {
+    let entries;
+    try {
+      entries = readdirSync(directory, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const files = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
+    const ownsRuntimeRoot = entries.some((entry) => entry.isDirectory() && entry.name === RUNTIME_ROOT_DIR);
+    if (ownsRuntimeRoot || files.has(RUN_LAUNCH_FILE) || files.has(RUN_CLOSURE_FILE)) roots.push(directory);
+    for (const entry of entries) if (entry.isDirectory()) walk(join(directory, entry.name));
+  };
+  walk(dir);
+  return roots.sort().map((root) => {
+    const relativePath = relative(dir, root);
+    return Object.freeze({
+      root,
+      label: relativePath.length === 0 ? basename(root) : relativePath.split(sep).join("/"),
+    });
+  });
+}
+
+/** One ranked block: the Top N codes with the runs each came from. */
+function rankedBlock(title, entries, runsByCode, total) {
+  const lines = [`${title} (Top ${String(MINE_TOP)} of ${String(total)})`];
+  if (entries.length === 0) {
+    lines.push("  (none)");
+    return lines;
+  }
+  const width = Math.max(...entries.map((entry) => String(entry.count).length));
+  for (const entry of entries) {
+    const runs = [...(runsByCode.get(entry.code) ?? [])].sort();
+    const shown = runs.slice(0, MINE_RUNS_PER_ROW).join(", ");
+    const more = runs.length > MINE_RUNS_PER_ROW ? ` +${String(runs.length - MINE_RUNS_PER_ROW)} more run(s)` : "";
+    lines.push(`  ${String(entry.count).padStart(width)}  ${entry.code}  — ${shown}${more}`);
+  }
+  return lines;
+}
+
+/** Every code of one count map paired with the runs that published it, so a row names a run and not just a number. */
+function attributeRuns(counts, label, runsByCode) {
+  for (const code of Object.keys(counts)) {
+    const runs = runsByCode.get(code) ?? new Set();
+    runs.add(label);
+    runsByCode.set(code, runs);
+  }
+}
+
+/**
+ * WHICH FAMILIES THE BLIND EVAL DOES NOT COVER YET.
+ *
+ * The eval's scenarios are `{id, prompt, rectangleRows, snapshotOverrides, judge}`: what a scenario exercises lives in its
+ * fixture and its judge, and neither publishes a reason-code family. So this section says exactly that instead of guessing
+ * from prose, and prints the families the mine observed - ranked, with their top codes - so the next scenario can be named.
+ */
+function blindEvalCoverageLines(familyRanking) {
+  const scenarios = Object.values(BLIND_EVAL_SCENARIOS);
+  const lines = [
+    `blind-eval scenarios: ${scenarios
+      .map((scenario) => scenario.id)
+      .sort()
+      .join(", ")}`,
+    "blind-eval coverage: not_measured — a scenario declares no reason-code family (the module exports ids, fixtures and",
+    "  judges, never the codes a scenario exists to reproduce), so which family is covered cannot be read off it and is",
+    "  not guessed from prose. Families this mine observed, for the next scenario:",
+  ];
+  if (familyRanking.length === 0) lines.push("  (none: no refusal carried a reason code)");
+  for (const entry of familyRanking)
+    lines.push(
+      `  ${String(entry.count).padStart(7)}  ${entry.family}  (top: ${
+        entry.top.map((top) => `${top.code} x${String(top.count)}`).join(", ") || "none"
+      })`,
+    );
+  return lines;
+}
+
+/** `--mine-sessions`: rank the friction the runs already wrote, offline and with no provider involved. */
+function mineSessions(dir) {
+  const startedAt = Date.now();
+  const runRoots = liveRunRoots(dir);
+  if (runRoots.length === 0) {
+    process.stdout.write(
+      `not_measured · no live-run root (no ${RUNTIME_ROOT_DIR} tree and no run receipt) under ${dir}\n`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+  const perRun = runRoots.map((run) => Object.freeze({ ...run, audit: auditToolRefusals({ root: run.root }) }));
+  const measured = perRun.filter((run) => run.audit.reading !== null);
+  const overall = unionHostToolFriction(measured.map((run) => run.audit.reading));
+  if (overall.state !== "measured") {
+    process.stdout.write(
+      `not_measured · ${String(perRun.length)} run root(s) under ${dir} carried no session record with an assistant turn\n` +
+        `  ${String(overall.reason)}\n`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  const runsByCode = new Map();
+  const zeroQueries = {};
+  const familyCounts = {};
+  for (const run of measured) {
+    const reading = run.audit.reading;
+    attributeRuns(reading.planWork.refusalReasonCounts, run.label, runsByCode);
+    attributeRuns(reading.planWork.droppedReasonCounts, run.label, runsByCode);
+    attributeRuns(reading.toolRefusals.reasonCounts, run.label, runsByCode);
+    // The parser keeps at most 50 zero-match queries per session record (`MAX_LISTED_ITEMS`), so this block ranks the
+    // queries it named rather than every one it counted; `reading.discovery.zeroMatchCount` is the true number and is
+    // printed beside each failing run.
+    for (const query of reading.discovery.zeroMatchQueries) {
+      const key = `${query.tool}:${query.query ?? "(no query)"}`;
+      zeroQueries[key] = (zeroQueries[key] ?? 0) + 1;
+      attributeRuns({ [key]: 1 }, run.label, runsByCode);
+    }
+    for (const counts of [reading.planWork.refusalReasonCounts, reading.toolRefusals.reasonCounts]) {
+      for (const [code, count] of Object.entries(counts)) {
+        const family = REASON_FAMILIES.find((candidate) => candidate.matches.test(code)).id;
+        familyCounts[family] ??= { count: 0, codes: {} };
+        familyCounts[family].count += count;
+        familyCounts[family].codes[code] = (familyCounts[family].codes[code] ?? 0) + count;
+      }
+    }
+  }
+
+  const fileCount = perRun.reduce((total, run) => total + run.audit.files, 0);
+  const readCount = perRun.reduce((total, run) => total + run.audit.measuredFiles, 0);
+  const unreadableCount = perRun.reduce((total, run) => total + run.audit.unreadable, 0);
+  const failing = perRun.filter((run) => run.audit.verdict === "failed");
+  const lines = [
+    `mined ${String(perRun.length)} run root(s) under ${dir} · ${String(fileCount)} session file(s) · ${String(
+      readCount,
+    )} read · ${String(unreadableCount)} unreadable · ${String(measured.length)} run(s) measured · ${String(
+      Date.now() - startedAt,
+    )} ms`,
+    `  ${String(perRun.length - failing.length)} run(s) would pass the live-run gate · ${String(failing.length)} would fail`,
+  ];
+  for (const run of failing) {
+    const reading = run.audit.reading;
+    lines.push(
+      `    ${run.label}  plans ${String(reading.planWork.calls)} (${String(reading.planWork.refused)} refused, ${String(
+        reading.planWork.partialWithDrops,
+      )} partial) · dropped ${String(reading.planWork.droppedSteps)} · refusals ${String(
+        reading.toolRefusals.count,
+      )} · zero-match ${String(reading.discovery.zeroMatchCount)} · retries ${String(reading.repeatedCalls.count)}`,
+    );
+  }
+  lines.push(
+    ...rankedBlock(
+      "refusalReasons",
+      rankReasonCodes(overall.planWork.refusalReasonCounts, MINE_TOP),
+      runsByCode,
+      Object.keys(overall.planWork.refusalReasonCounts).length,
+    ),
+    ...rankedBlock(
+      "droppedReasons",
+      rankReasonCodes(overall.planWork.droppedReasonCounts, MINE_TOP),
+      runsByCode,
+      Object.keys(overall.planWork.droppedReasonCounts).length,
+    ),
+    ...rankedBlock(
+      "toolRefusalReasons",
+      rankReasonCodes(overall.toolRefusals.reasonCounts, MINE_TOP),
+      runsByCode,
+      Object.keys(overall.toolRefusals.reasonCounts).length,
+    ),
+    ...rankedBlock("zeroQueries", rankReasonCodes(zeroQueries, MINE_TOP), runsByCode, Object.keys(zeroQueries).length),
+    ...blindEvalCoverageLines(
+      Object.entries(familyCounts)
+        .map(([family, value]) => Object.freeze({ family, count: value.count, top: rankReasonCodes(value.codes, 2) }))
+        .sort((left, right) => right.count - left.count),
+    ),
+  );
+  for (const line of lines) process.stdout.write(`${line}\n`);
+}
+
 async function main() {
-  const { scenarios, runtimeRoot, ablatePreFix, failOnFriction } = parseCli(process.argv.slice(2));
+  const {
+    scenarios,
+    runtimeRoot,
+    ablatePreFix,
+    failOnFriction,
+    mineSessions: mineDir,
+  } = parseCli(process.argv.slice(2));
+  if (mineDir !== null) {
+    mineSessions(mineDir);
+    return;
+  }
   const provider = resolveProviderFromRuntimeRoot(runtimeRoot);
   const completeTurn = makeOpenAiCompleter(provider);
   const results = [];
 
   for (const scenario of scenarios) {
     const surface = await buildBlindEvalToolSurface({ scenario, ablatePreFix });
-    const outcome = await runBlindEvalLoop({ surface, scenario, completeTurn, maxSteps: 6 });
+    const outcome = await runBlindEvalLoop({ surface, scenario, completeTurn });
     results.push({
       scenario: outcome.scenario,
       ablatePreFix,
@@ -165,6 +388,9 @@ async function main() {
       toolRefusals: outcome.friction.toolRefusals,
       repeatedCalls: outcome.friction.repeatedCalls,
       systemFindings: outcome.systemFindings.reasonSummaries,
+      // THE SCENARIO'S OWN VERDICT, so a regression run says whether each shape was reproduced rather than leaving a
+      // reader to infer it from step counts and refusal tallies.
+      judgement: outcome.scenarioJudgement,
       toolTrace: summarizeToolTrace(outcome.entries),
     });
   }

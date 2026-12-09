@@ -36,9 +36,26 @@ function parseToolPayload(toolResult) {
   return typeof toolResult?.content === "string" ? leadingJson(toolResult.content) : null;
 }
 
+/**
+ * The reason code one entry of a plan's `dropped[]` array carries.
+ *
+ * MEASURED over the 42 live-run roots in this checkout: the compiler has published two shapes. The older one is a
+ * string (`n05:plan_script_tile_sown_twice:seedTargets:52,32:sown_by=n01`); 143 session files carry the newer one, an
+ * object (`{call, actionId, reasonCode, missingArguments}`). Read through `String(entry)`, every object became the same
+ * `[object Object]` key - 1401 drops in one reading - so the `droppedReasons` ranking named the reader's own `toString`
+ * instead of what the model got wrong.
+ */
+function droppedCode(entry) {
+  if (entry !== null && typeof entry === "object") {
+    const code = entry.reasonCode ?? entry.code ?? entry.reason;
+    return typeof code === "string" && code.length > 0 ? code : "unknown_drop";
+  }
+  return String(entry ?? "");
+}
+
 /** Normalize one entry of a plan's `dropped[]` array into a stable grouping key without hardcoding action names. */
 function normalizeDroppedReason(entry) {
-  const stripped = String(entry ?? "").replace(/^n\d+:/u, "");
+  const stripped = droppedCode(entry).replace(/^n\d+:/u, "");
   if (stripped.startsWith("plan_script_unknown_argument:")) {
     const allowedIdx = stripped.indexOf(":allowed:");
     return allowedIdx > 0 ? stripped.slice(0, allowedIdx) : stripped;
@@ -92,10 +109,30 @@ function isPlanEnvelope(payload) {
   );
 }
 
-function isSearchZeroMatch(payload) {
-  if (payload === null || typeof payload.query !== "string") return false;
-  if (typeof payload.count === "number" && payload.count === 0) return true;
-  return payload.status === "none" || payload.status === "no_match";
+/**
+ * A tool result that lists the interactions a query matched.
+ *
+ * MEASURED over the 42 live-run roots in this checkout: `stardew_search_interactions` answered 2,394 times with
+ * `{actions: []}` in `details`, and never with the `query`/`count` pair this reader used to require. So the discovery
+ * reading was a FALSE ZERO - `calls: 0` beside 2,394 real searches, of which every single one matched nothing - which is
+ * the one zero a reader must never print. The listing is recognised by the array it publishes, and the query comes from
+ * the CALL's own arguments, because that is where the Host puts it.
+ */
+function isDiscoveryAnswer(payload) {
+  return payload !== null && (Array.isArray(payload.actions) || typeof payload.query === "string");
+}
+
+function isZeroMatch(payload) {
+  if (typeof payload?.count === "number") return payload.count === 0;
+  if (Array.isArray(payload?.actions)) return payload.actions.length === 0;
+  return payload?.status === "none" || payload?.status === "no_match";
+}
+
+function discoveryQuery(part, payload) {
+  for (const candidate of [part?.arguments?.query, payload?.query]) {
+    if (typeof candidate === "string" && candidate.length > 0) return candidate;
+  }
+  return null;
 }
 
 function toolRefusalReason(result, payload) {
@@ -146,7 +183,7 @@ function recordPlanPartial(acc, part, droppedList, droppedTotal) {
       args: part.arguments ?? null,
       state: "rejected",
       reasonCode: key,
-      evidence: String(entry),
+      evidence: droppedCode(entry),
     });
   }
   return droppedList.length > 0 ? normalizeDroppedReason(droppedList[0]) : "plan_partial_drop";
@@ -168,14 +205,15 @@ function recordPlanOutcome(acc, part, payload) {
 
 function recordDiscoveryOutcome(acc, part, payload) {
   acc.discoveryCalls += 1;
-  if (!isSearchZeroMatch(payload)) {
+  if (!isZeroMatch(payload)) {
     acc.events.push({ action: part.name, args: part.arguments ?? null, state: "accepted", reasonCode: null });
     return null;
   }
+  const query = discoveryQuery(part, payload);
   const reasonCode = `host_discovery_zero_match:${part.name}`;
   acc.zeroMatchQueries.push({
     tool: part.name,
-    query: payload.query,
+    query,
     match: typeof payload.match === "string" ? payload.match : (payload.status ?? "zero"),
   });
   acc.events.push({
@@ -183,7 +221,7 @@ function recordDiscoveryOutcome(acc, part, payload) {
     args: part.arguments ?? null,
     state: "rejected",
     reasonCode,
-    evidence: `query=${payload.query}`,
+    evidence: `query=${query ?? "(no query)"}`,
   });
   return reasonCode;
 }
@@ -193,7 +231,7 @@ function processToolCall(acc, part, result, failedSignatures) {
   if (isSuccessfulStateChange(payload)) failedSignatures.clear();
 
   let failureReason = isPlanEnvelope(payload) ? recordPlanOutcome(acc, part, payload) : null;
-  if (payload !== null && typeof payload.query === "string") {
+  if (isDiscoveryAnswer(payload)) {
     failureReason = recordDiscoveryOutcome(acc, part, payload) ?? failureReason;
   }
   if (!isPlanEnvelope(payload)) {
@@ -320,4 +358,115 @@ export function summarizeHostToolFrictionFromEntries(entries) {
 export function toHostSystemFindingEvents(friction) {
   if (friction?.state !== "measured" || !Array.isArray(friction.events)) return [];
   return friction.events;
+}
+/**
+ * Several session readings as one, for the callers whose subject is a RUN (or a directory of runs) rather than a record.
+ *
+ * <p>
+ * A run writes one session record per surface session and per restart, so the friction of a run is the union of the
+ * readings of its records - and every consumer that wants that union must build it the same way, or the live-run gate
+ * and the offline miner disagree about a run neither of them changed. `state` is `measured` when at least one record was:
+ * the caller prints how many records went unmeasured rather than letting their absence dilute the count.
+ * </p>
+ *
+ * <p>
+ * `events` is empty by construction: the rejection stream is per-record (it is what `summarizeSystemFindings` folds) and
+ * grows with the run in a way an aggregate must not.
+ * </p>
+ */
+export function unionHostToolFriction(readings) {
+  const list = Array.isArray(readings) ? readings.filter((reading) => reading !== null && reading !== undefined) : [];
+  const measured = list.filter((reading) => reading.state === "measured");
+  if (measured.length === 0) {
+    const reasons = [...new Set(list.map((reading) => String(reading?.reason ?? "no_reading")))];
+    return emptyTelemetry({
+      state: "not_measured",
+      reason: list.length === 0 ? "no_reading_handed_in" : reasons.join(" · "),
+    });
+  }
+  const totals = {
+    examinedTurns: 0,
+    examinedToolCalls: 0,
+    planCalls: 0,
+    planAccepted: 0,
+    planPartialWithDrops: 0,
+    planRefused: 0,
+    droppedSteps: 0,
+    discoveryCalls: 0,
+    toolRefusalCount: 0,
+    repeatedCount: 0,
+  };
+  const refusalReasonCounts = {};
+  const droppedReasonCounts = {};
+  const emptyReadCollections = {};
+  const toolRefusalReasonCounts = {};
+  const zeroMatchQueries = [];
+  const repeatedItems = [];
+  for (const reading of measured) {
+    totals.examinedTurns += reading.examinedTurns;
+    totals.examinedToolCalls += reading.examinedToolCalls;
+    totals.planCalls += reading.planWork.calls;
+    totals.planAccepted += reading.planWork.accepted;
+    totals.planPartialWithDrops += reading.planWork.partialWithDrops;
+    totals.planRefused += reading.planWork.refused;
+    totals.droppedSteps += reading.planWork.droppedSteps;
+    totals.discoveryCalls += reading.discovery.calls;
+    totals.toolRefusalCount += reading.toolRefusals.count;
+    totals.repeatedCount += reading.repeatedCalls.count;
+    for (const [code, count] of Object.entries(reading.planWork.refusalReasonCounts))
+      refusalReasonCounts[code] = (refusalReasonCounts[code] ?? 0) + count;
+    for (const [code, count] of Object.entries(reading.planWork.droppedReasonCounts))
+      droppedReasonCounts[code] = (droppedReasonCounts[code] ?? 0) + count;
+    for (const [code, count] of Object.entries(reading.planWork.emptyReadCollections))
+      emptyReadCollections[code] = (emptyReadCollections[code] ?? 0) + count;
+    for (const [code, count] of Object.entries(reading.toolRefusals.reasonCounts))
+      toolRefusalReasonCounts[code] = (toolRefusalReasonCounts[code] ?? 0) + count;
+    zeroMatchQueries.push(...reading.discovery.zeroMatchQueries);
+    repeatedItems.push(...reading.repeatedCalls.items);
+  }
+  return Object.freeze({
+    state: "measured",
+    reason: null,
+    examinedTurns: totals.examinedTurns,
+    examinedToolCalls: totals.examinedToolCalls,
+    planWork: Object.freeze({
+      calls: totals.planCalls,
+      accepted: totals.planAccepted,
+      partialWithDrops: totals.planPartialWithDrops,
+      refused: totals.planRefused,
+      droppedSteps: totals.droppedSteps,
+      refusalReasonCounts: Object.freeze(refusalReasonCounts),
+      droppedReasonCounts: Object.freeze(droppedReasonCounts),
+      emptyReadCollections: Object.freeze(emptyReadCollections),
+    }),
+    discovery: Object.freeze({
+      calls: totals.discoveryCalls,
+      zeroMatchCount: zeroMatchQueries.length,
+      zeroMatchQueries: Object.freeze(zeroMatchQueries.slice(0, MAX_LISTED_ITEMS)),
+    }),
+    toolRefusals: Object.freeze({
+      count: totals.toolRefusalCount,
+      reasonCounts: Object.freeze(toolRefusalReasonCounts),
+    }),
+    repeatedCalls: Object.freeze({
+      count: totals.repeatedCount,
+      items: Object.freeze(repeatedItems.slice(0, MAX_LISTED_ITEMS)),
+    }),
+    events: Object.freeze([]),
+  });
+}
+
+/**
+ * The most frequent reason codes of one count map, highest first, as `{code, count}` pairs.
+ *
+ * One implementation because the gate and the miner both rank the same maps: two spellings of "Top N of a reason map"
+ * drift the moment one of them stops breaking ties the same way.
+ */
+export function rankReasonCodes(counts, limit = 10) {
+  return Object.freeze(
+    Object.entries(counts ?? {})
+      .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+      .slice(0, limit)
+      .map(([code, count]) => Object.freeze({ code, count })),
+  );
 }
