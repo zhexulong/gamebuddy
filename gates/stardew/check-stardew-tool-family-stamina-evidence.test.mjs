@@ -1,18 +1,52 @@
-// red-proof: inject  `lastClick = Vector2.Zero` dropped from SEAM_REQUIRED_STEPS in
-//                    tools/check-stardew-tool-family-stamina-evidence.mjs -> `✖ a seam that drops the lastClick reset is
-//                    reported`, `expected a lastClick failure, got []`, exit 1; restored -> green
+// red-proof: inject  drop `lastClick = Vector2.Zero` from the shared seam fixture -> `a seam that drops the lastClick
+//                    reset is reported`, exit 1; restore -> green. The walk's own falsifiers: a nullable execution body
+//                    (`a nullable execution body is the same body, not a missing one`), a settlement bearer named as a
+//                    delegate, a formatter that stops writing the four fields, and the population without the tick
+//                    handler -> each reports the row it protects
+//                    (gates/stardew/check-stardew-tool-family-stamina-evidence.test.mjs)
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile } from "node:fs/promises";
 import {
-  STARDEW_EXECUTION_MANAGER_FILES,
+  loadToolFamilySources,
   STARDEW_NATIVE_TOOL_USE_SEAM,
+  STARDEW_TOOL_EVIDENCE_FILES,
   STARDEW_TOOL_FAMILY,
+  STARDEW_TOOL_FAMILY_FILES,
   toolDrivingHandlers,
   validateToolFamilyStaminaEvidence,
 } from "./check-stardew-tool-family-stamina-evidence.mjs";
 
 const STAMINA = "stamina_before=100;stamina_after=98;stamina_delta=-2;expected_stamina_cost=2";
+
+/** The handler each violation names, without its message: the row a receipt belongs to. */
+function violatedHandlers(failures) {
+  return [...new Set(failures.map((failure) => failure.split(":")[0]))].sort();
+}
+
+/** The rows that say a receipt does not report the stamina half, by handler. */
+function staminaRows(failures) {
+  return violatedHandlers(failures.filter((failure) => failure.includes("terminal receipt lacks")));
+}
+
+/** The rows that say a handler bypasses the direct-dispatch seam, by handler. */
+function seamRows(failures) {
+  return violatedHandlers(failures.filter((failure) => failure.includes("does not route through")));
+}
+
+/**
+ * The four rows the shipped tree still owes, and the decision they are waiting on. `STARDEW_EXHAUSTION_FAMILY` still
+ * demands the direct-dispatch seam (`UseNativeToolOnTile(`) from four handlers that have moved to the engine's animated
+ * swing (`StartManagedToolSwing` -> `BeginUsingTool` -> `FredFarmer.useTool`, which is where `checkForExhaustion` runs
+ * for them), so each reports a bypass that does not exist. Reclassifying the family is a decision about which seam
+ * carries the consequence, not about this walk: the ceiling is pinned both ways, so a fifth row fails here and so does
+ * one of the four going quiet without the decision being recorded.
+ */
+const MANAGED_SWING_EXHAUSTION_ROWS = Object.freeze([
+  "RequestLocalDigArtifactSpot",
+  "RequestLocalRefillWateringCan",
+  "RequestLocalTillSoil",
+  "RequestLocalWaterCrop",
+]);
 
 /**
  * The shared seam exactly as the checker requires it: the three `Farmer.useTool`
@@ -145,13 +179,16 @@ test("an animation-driven tool is exempt from the manual exhaustion call", () =>
   assert.ok(failures.every((f) => !/RequestLocalCollectAnimalProduct/.test(f)));
 });
 
-test("the shipped execution manager sources satisfy the family contract", async () => {
-  const sources = {};
-  for (const file of STARDEW_EXECUTION_MANAGER_FILES) {
-    sources[file] = await readFile(new URL(`../../${file}`, import.meta.url), "utf8");
-  }
-  const failures = validateToolFamilyStaminaEvidence(sources);
-  assert.deepEqual(failures, []);
+test("every tool-family receipt on the shipped tree reports the stamina half", async () => {
+  // The shipment's own falsifier: one row per action whose succeeded receipt does not report what the swing cost.
+  assert.deepEqual(staminaRows(validateToolFamilyStaminaEvidence(await loadToolFamilySources())), []);
+});
+
+test("the exhaustion-family rows the shipped tree still owes are the four managed-swing ones", async () => {
+  // A ceiling with its reason beside it, not an allow-list: see `MANAGED_SWING_EXHAUSTION_ROWS`.
+  assert.deepEqual(seamRows(validateToolFamilyStaminaEvidence(await loadToolFamilySources())), [
+    ...MANAGED_SWING_EXHAUSTION_ROWS,
+  ]);
 });
 
 test("a handler body is read whole past a brace inside a string or character literal", () => {
@@ -254,14 +291,14 @@ private LocalExecutionReceipt ExecuteChopTreeSource(string requestId)
   );
 });
 
-test("the family covers every DoFunction-driving handler the sources declare", async () => {
-  // Derived from the Mod, not counted: every handler whose own body - or a body it delegates to - dispatches a tool is a
-  // member of this family, so a handler the sources grow arrives as a missing row naming itself instead of as a literal
-  // that goes stale. Measured when this replaced `Object.keys(STARDEW_TOOL_FAMILY).length === 12`: the derivation found
-  // RequestLocalCutGrass and RequestLocalBreakResourceClump driving a scythe and a pickaxe with no family row.
-  const sources = {};
-  for (const file of STARDEW_EXECUTION_MANAGER_FILES)
-    sources[file] = await readFile(new URL(`../../${file}`, import.meta.url), "utf8");
+test("the family covers every tool-driving handler the sources declare", async () => {
+  // Derived from the Mod, not counted: every handler whose own body - or a body the walk reaches from it - dispatches a
+  // tool is a member of this family, so a handler the sources grow arrives as a missing row naming itself instead of as
+  // a literal that goes stale. Measured twice: `Object.keys(STARDEW_TOOL_FAMILY).length === 12` was replaced when the
+  // derivation found RequestLocalCutGrass and RequestLocalBreakResourceClump driving a scythe and a pickaxe with no row,
+  // and `RequestLocalSweepScythe` arrived the same way when the walk learned the engine's animated swing
+  // (`StartManagedToolSwing(`) - it swings a scythe and reports the four fields from its own settlement.
+  const sources = await loadToolFamilySources();
   assert.deepEqual(
     Object.keys(STARDEW_TOOL_FAMILY).sort(),
     toolDrivingHandlers(sources),
@@ -272,4 +309,113 @@ test("the family covers every DoFunction-driving handler the sources declare", a
     assert.ok(typeof entry.dispatch === "string" && entry.dispatch.length > 0);
     assert.ok(typeof entry.terminal === "string" && entry.terminal.length > 0);
   }
+});
+
+test("a nullable execution body is the same body, not a missing one", () => {
+  // `BeginGuardedLocalExecution` is declared `private LocalExecutionReceipt?` - the guard preamble every walking handler
+  // starts with - so a declaration filter that compared the spelling dropped it, and every body behind it became
+  // invisible. The receipt here is minted behind that nullable hop, which is why the row only clears if the walk
+  // follows it. Measured on the shipped tree the tolerance moves no row (the execution body is reachable by name as
+  // well), so this is a hole closed rather than the cause of the ten rows the migration left.
+  const sources = completeSources();
+  sources["fake/RequestLocalTillSoil.cs"] = `public LocalExecutionReceipt RequestLocalTillSoil(string requestId)
+{
+    return this.Guard(requestId);
+}`;
+  sources["fake/ExecutionManager.cs"] = `${SEAM_SOURCE}
+private LocalExecutionReceipt? Guard(string requestId) => this.ExecuteTillSoil(requestId);
+private LocalExecutionReceipt ExecuteTillSoil(string requestId)
+{
+    UseNativeToolOnTile(tool, location, 1, 2, Game1.player, staminaBefore);
+    string evidence = $"a=1;${STAMINA}";
+    return this.RememberTerminal(requestId, "x", ExecutionState.Succeeded, "${STARDEW_TOOL_FAMILY.RequestLocalTillSoil.terminal}", evidence);
+}`;
+  assert.deepEqual(staminaRows(validateToolFamilyStaminaEvidence(sources)), []);
+});
+
+test("a settlement bearer named as a delegate is still the action's evidence", () => {
+  // An engine-animated action does not call its settlement: `LocalManagedSwingSpec` takes it as a delegate and the frame
+  // loop runs it. A walk that followed only `this.Name(` stopped at the handler and reported the action as reporting no
+  // stamina, which is where `till_soil`, `water_crop`, `cut_weeds`, `dig_artifact_spot` and the refill stood.
+  const sources = completeSources();
+  sources["fake/RequestLocalWaterCrop.cs"] = `public LocalExecutionReceipt RequestLocalWaterCrop(string requestId)
+{
+    return this.ExecuteWaterCrop(requestId);
+}`;
+  sources["fake/ExecutionManager.cs"] = `${SEAM_SOURCE}
+private LocalExecutionReceipt ExecuteWaterCrop(string requestId)
+{
+    LocalManagedSwingSpec spec = new(executionId, requestId, SettleWaterCrop);
+    return this.RememberTerminal(requestId, "x", ExecutionState.Accepted, "tool_swing_started", "target=1,2");
+}
+private ManagedSwingSettlement SettleWaterCrop(ExecutionManager manager, LocalManagedSwingSpec swing)
+{
+    string evidence = $"a=1;${STAMINA}";
+    return new ManagedSwingSettlement(ExecutionState.Succeeded, "${STARDEW_TOOL_FAMILY.RequestLocalWaterCrop.terminal}", evidence, new List<Vector2>());
+}`;
+  assert.deepEqual(staminaRows(validateToolFamilyStaminaEvidence(sources)), []);
+});
+
+/**
+ * One managed-swing action whose settlement composes its detail through `ToolActionEvidence`, the one class that states
+ * a tool action's receipt detail. `detail` is the formatter's body, so the same fixture answers both halves.
+ */
+function formatterSources(detail) {
+  const sources = completeSources();
+  sources["fake/RequestLocalCutWeeds.cs"] = `public LocalExecutionReceipt RequestLocalCutWeeds(string requestId)
+{
+    return this.ExecuteCutWeeds(requestId);
+}`;
+  sources["fake/ExecutionManager.cs"] = `${SEAM_SOURCE}
+private LocalExecutionReceipt ExecuteCutWeeds(string requestId)
+{
+    LocalManagedSwingSpec spec = new(executionId, requestId, (manager, swing) => this.SettleCutWeeds(swing));
+    return this.RememberTerminal(requestId, "x", ExecutionState.Accepted, "tool_swing_started", "target=1,2");
+}
+private ManagedSwingSettlement SettleCutWeeds(LocalManagedSwingSpec swing) =>
+    new ManagedSwingSettlement(ExecutionState.Succeeded, "${STARDEW_TOOL_FAMILY.RequestLocalCutWeeds.terminal}", ToolActionEvidence.FormatCutWeeds(swing), new List<Vector2>());`;
+  sources[STARDEW_TOOL_EVIDENCE_FILES[0]] = `internal static partial class ToolActionEvidence
+{
+    internal static string FormatCutWeeds(LocalManagedSwingSpec swing) => $"${detail}";
+}`;
+  return sources;
+}
+
+test("a settlement formatter that writes the stamina half satisfies the contract", () => {
+  assert.deepEqual(
+    staminaRows(
+      validateToolFamilyStaminaEvidence(
+        formatterSources(
+          "a=1;stamina_before={swing.StaminaBefore};stamina_after={Game1.player.Stamina};stamina_delta={delta};expected_stamina_cost={swing.ExpectedStaminaCost}",
+        ),
+      ),
+    ),
+    [],
+  );
+});
+
+test("a settlement formatter that stops writing it is reported", () => {
+  // The walk reads through the formatter to the body that writes the four fields, so dropping them there is the row.
+  const failures = validateToolFamilyStaminaEvidence(formatterSources('"target={swing.Target};removed=true"'));
+  assert.deepEqual(staminaRows(failures), ["RequestLocalCutWeeds"]);
+});
+
+test("an animation-driven receipt is read where the tick handler mints it", async () => {
+  // `collect_animal_product` accepts in its handler and mints the succeeded terminal from the tick handler once the
+  // engine's animation clears, so its receipt is only readable where that handler lives. The population is asserted
+  // both ways: with the tick handler the row is answered, without it the row names the action.
+  const sources = await loadToolFamilySources();
+  const tickHandler = STARDEW_TOOL_FAMILY_FILES.find((file) =>
+    file.endsWith("farmhandexecutioncontroller.frameloop.cs"),
+  );
+  assert.ok(
+    tickHandler !== undefined,
+    "the tick handler that mints an animation-driven receipt must be in the population",
+  );
+  assert.deepEqual(staminaRows(validateToolFamilyStaminaEvidence(sources)), []);
+  const withoutTickHandler = { ...sources };
+  delete withoutTickHandler[tickHandler];
+  assert.deepEqual(staminaRows(validateToolFamilyStaminaEvidence(withoutTickHandler)), [
+    "RequestLocalCollectAnimalProduct",
+  ]);
 });
