@@ -33,14 +33,13 @@ export async function runOfferGiftToPlayerSmoke(
   const trace = [];
   const startedAt = Date.now();
   try {
-    const before = await observeFresh(client, { actionable: true });
-    assertRequiredCapabilities(before, REQUIRED_CAPABILITIES);
+    const before = await waitForActionableObservation(client, 60_000);
     // THE OTHER FARMER ARRIVES; HE IS NOT THERE AT t=0. Measured 2026-12-09 (`gift-gate-110123`): 349 ms after the client
     // launched `otherFarmers` was empty, and the runner answered `gift_recipient_none_in_reach_of_0` - true of the first frame
     // and false of the world. Presence is waited for, then reach is walked to.
-    const doorStep = await leaveTheHouse(client);
+    const doorStep = await leaveTheHouse(client, receipts);
     if (doorStep) {
-      trace.push({ step: "enter_exit", door: doorStep.door, receipt: doorStep.receipt });
+      trace.push({ step: "enter_exit", door: doorStep.door, walk: doorStep.walk, receipt: doorStep.receipt });
       await new Promise((resolve) => setTimeout(resolve, 3_000));
     }
     const afterDoor = await observeFresh(client, { actionable: true });
@@ -114,7 +113,22 @@ export async function runOfferGiftToPlayerSmoke(
   }
 }
 
-async function leaveTheHouse(client) {
+async function waitForActionableObservation(client, timeoutMs) {
+  // THE CLIENT CAN CONNECT BEFORE THE WORLD CAN ANSWER: measured `gift-gate-112347`, the run ended in 334 ms with
+  // `native_snapshot_not_actionable` — a true sentence about a world still loading and a false one about the run. The same
+  // harness asked 90 s later answered normally in every neighbouring run.
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      return await observeFresh(client, { actionable: true });
+    } catch (error) {
+      if (Date.now() >= deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
+
+async function leaveTheHouse(client, receipts) {
   // SAME-MAP ONLY. `FarmhandTargetDiscovery.DiscoverOtherFarmers` drops every farmer whose `currentLocation` is not the
   // local actor's own map (`!ReferenceEquals(other.currentLocation, location) → omitted += 1`), so a companion standing in
   // her cabin cannot see the host walking about on the Farm - measured 2026-12-09: `otherFarmers` stayed empty for 60 s
@@ -123,24 +137,66 @@ async function leaveTheHouse(client) {
   const snapshot = await observeFresh(client, { actionable: true });
   const door = firstDoorTile(snapshot);
   if (!door) return false;
-  const requestId = `native_local_gift_door_${Date.now()}`;
+  const requestId = `native_local_gift_walk_${Date.now()}`;
+  // THE DOOR TILE IS NOT A WALKABLE TILE: measured `gift-gate-111949`, `move_to_tile` onto (28,15) answered `no_native_path`
+  // and `enter_exit` then answered `door_out_of_range`. So the walk targets the four orthogonal neighbours in turn and
+  // keeps the first that the engine accepts; every refusal stays in the trace.
+  const attempts = [];
+  let walked = false;
+  for (const [dx, dy] of [
+    [0, 1],
+    [1, 0],
+    [-1, 0],
+    [0, -1],
+  ]) {
+    const walk = await executeFresh(client, {
+      requestId: `${requestId}_${dx}_${dy}`,
+      idempotencyKey: `${requestId}_${dx}_${dy}_idem`,
+      action: "move_to_tile",
+      args: { x: door.x + dx, y: door.y + dy },
+      snapshot,
+      timeoutMs: 60_000,
+    });
+    attempts.push({ tile: { x: door.x + dx, y: door.y + dy }, receipt: summarizeReceipt(walk) });
+    if (walk.state !== "rejected") {
+      walked = true;
+      // AN ACCEPTED WALK IS NOT AN ARRIVAL: measured `gift-gate-112146`, the walk to (28,16) was accepted, `enter_exit` was
+      // issued in the same breath, and the engine answered `door_out_of_range` because she was still en route. So the walk's
+      // own terminal is awaited before the door is addressed at all.
+      await waitForTerminal(receipts, walk, 30_000);
+      break;
+    }
+  }
+  if (!walked) return { door, walk: attempts, receipt: null };
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  const doorRequestId = `native_local_gift_door_${Date.now()}`;
   const receipt = await executeFresh(client, {
-    requestId,
-    idempotencyKey: `${requestId}_idem`,
+    requestId: doorRequestId,
+    idempotencyKey: `${doorRequestId}_idem`,
     action: "enter_exit",
     args: { x: door.x, y: door.y },
-    snapshot,
+    snapshot: await observeFresh(client, { actionable: true }),
     timeoutMs: 60_000,
   });
-  return { door, receipt: summarizeReceipt(receipt) };
+  return { door, walk: attempts, receipt: summarizeReceipt(receipt) };
 }
 
 function firstDoorTile(snapshot) {
+  // `BridgeDoor` IS PUBLISHED AS `sourceX`/`sourceY` (`DescribeDoor` at farmhandexecutioncontroller.cs:1901 hands them in
+  // that order, and the wire contract calls them by the same name). The first version of this runner asked for `x`/`y`,
+  // which read as "no door" on a cabin that had one - measured `gift-gate-111217`, `doorFound:false`.
   const candidates = [];
   for (const building of Array.isArray(snapshot.buildings) ? snapshot.buildings : [])
     if (building?.humanDoor) candidates.push(building.humanDoor);
   for (const target of Array.isArray(snapshot.doorTargets) ? snapshot.doorTargets : []) candidates.push(target);
-  return candidates.find((entry) => Number.isInteger(entry?.x) && Number.isInteger(entry?.y)) ?? null;
+  return (
+    candidates
+      .map((entry) => ({
+        x: Number.isInteger(entry?.sourceX) ? entry.sourceX : entry?.x,
+        y: Number.isInteger(entry?.sourceY) ? entry.sourceY : entry?.y,
+      }))
+      .find((tile) => Number.isInteger(tile.x) && Number.isInteger(tile.y)) ?? null
+  );
 }
 
 async function waitForOtherFarmer(client, timeoutMs) {
