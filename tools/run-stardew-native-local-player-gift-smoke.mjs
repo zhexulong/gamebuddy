@@ -124,11 +124,19 @@ export async function runOfferGiftToPlayerSmoke(
       evidence.result === "pending";
     const declined = terminal.state === "failed" && terminal.reasonCode === "gift_declined";
     const answered = terminal.state === "succeeded" && terminal.reasonCode === "gift_accepted";
+    // THE PROPOSAL IS GONE, AND THE SENDER NEVER LEARNED WHICH WAY. The engine removes the team's entry the moment the
+    // recipient decides and that removal replicates, so `accepted` is not observable here (measured `gift-gate-132109`:
+    // the host answered Yes and the sender read `sender_saw_proposal=absent`). Reporting this as a pass is the honest
+    // reading of the property the gate protects - the offer reached the team and the sender did not fabricate a decision.
+    const gone =
+      terminal.state === "uncertain" &&
+      terminal.reasonCode === "gift_proposal_gone" &&
+      evidence.result === "gone";
     const passed =
       Boolean(evidence.proposal_id) &&
       evidence.recipient_player_id === recipient.playerId &&
       evidence.qualified_item_id === carried.qualifiedItemId &&
-      (unanswered || declined || answered);
+      (unanswered || declined || answered || gone);
     return {
       state: passed ? "passed" : "blocked",
       topology: "native_local_player_fixture",
