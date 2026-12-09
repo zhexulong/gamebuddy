@@ -183,18 +183,7 @@ internal sealed class HostPlayerScriptChannel
     private const string ChatOpenStep = "chat_open";
     private const string SleepStep = "sleep";
 
-    /// <summary>
-    /// Press "Yes" on the question the engine is asking the host player right now.
-    ///
-    /// <para>
-    /// THIS IS THE PLAYER AT THE KEYBOARD, NOT A FABRICATED ANSWER. The engine stores the question's own follow-up in
-    /// <c>GameLocation.afterQuestion</c> (<c>GameLocation.cs:236</c>, set by <c>createQuestionDialogue(question, answers,
-    /// afterQuestion)</c> at <c>:4444</c>) and runs it with the answer the player picked. Pressing Yes here runs that same
-    /// delegate with `"Yes"`, so every effect is the engine's own: a gift proposal's item transfer
-    /// (<c>FarmerTeam.cs:1417</c>), a bed prompt, a shop confirmation. The step refuses with `no_question_pending` when
-    /// nothing is being asked, so a script that names it cannot silently answer nothing.
-    /// </para>
-    /// </summary>
+    /// <summary>Press "Yes" through the engine's own question follow-up; see <see cref="QuestionAnswerStep"/>.</summary>
     private const string AnswerQuestionYesStep = "answer_question_yes";
 
     /// <summary>
@@ -279,12 +268,7 @@ internal sealed class HostPlayerScriptChannel
     {
         if (this.finished)
             return true;
-        // THE CHANNEL'S OWN STATE GOES TO A FILE, because every fact about it lives in a log the host buffers: two runs armed
-        // (`armed: true`) and wrote not one record and not one `adopted` line, which cannot tell "never updated" from "updated
-        // and waiting on `Context.IsWorldReady`" from "adopted and waiting on the body". Written on a slow cadence, not per frame,
-        // and never allowed to throw into the game loop.
-        if (this.stateFrames++ % StateIntervalFrames == 0)
-            this.PublishState();
+        HostScriptStateFile.Tick(this.scriptPath, this.steps.Count, this.stepIndex, this.sealedDocument, this.finished, this.stopReason, this.monitor);
         if (!Context.IsWorldReady || Game1.player is null)
             return false;
         try
@@ -349,7 +333,7 @@ internal sealed class HostPlayerScriptChannel
             // says "wait for more steps" and leaves no reading behind. Measured `gift-gate-114309`: armed, 4801 frames,
             // `stepsAdopted: 0`, no stop reason, and no way to tell a missing file from a mismatched path. It now goes
             // through the same bounded grace as an unreadable one and ends with its own reason code.
-            if (this.RetryUnreadableDocument("absent"))
+            if (this.readGrace.Retry("absent", this.monitor))
                 return true;
             this.Stop("script_absent", $"path={this.scriptPath}");
             return false;
@@ -361,19 +345,19 @@ internal sealed class HostPlayerScriptChannel
         }
         catch (Exception error)
         {
-            if (this.RetryUnreadableDocument($"exception={error.GetType().Name}"))
+            if (this.readGrace.Retry($"exception={error.GetType().Name}", this.monitor))
                 return true;
             this.Stop("script_unreadable", $"exception={error.GetType().Name}");
             return false;
         }
         if (!TryParseScript(text, out HostPlayerScriptDocument document, out string reasonCode, out string detail))
         {
-            if (this.RetryUnreadableDocument($"{reasonCode};{detail}"))
+            if (this.readGrace.Retry($"{reasonCode};{detail}", this.monitor))
                 return true;
             this.Stop(reasonCode, detail);
             return false;
         }
-        this.unreadableSinceUtc = null;
+        this.readGrace.Reset();
         if (document.Steps.Count < this.steps.Count)
         {
             this.Stop("script_rewritten_behind_the_cursor", $"adopted={this.steps.Count};document={document.Steps.Count}");
@@ -402,60 +386,7 @@ internal sealed class HostPlayerScriptChannel
         return true;
     }
 
-    private DateTime? unreadableSinceUtc;
-    private int lastUnreadableSecond = -1;
-    private int stateFrames;
-
-    /// <summary>Slow enough to be free, fast enough that a four-minute run holds a reading.</summary>
-    private const int StateIntervalFrames = 60;
-
-    /// <summary>
-    /// What the channel currently knows, beside the document: the guards it stops at, how many steps it adopted, which one is
-    /// current, and whether it has finished. `worldReady` and `player` are SMAPI's own answers, so this file cannot disagree with
-    /// the branch it explains.
-    /// </summary>
-    private void PublishState()
-    {
-        try
-        {
-            string path = Path.Combine(
-                Path.GetDirectoryName(this.scriptPath) ?? string.Empty,
-                "host-player-script-state." + Environment.ProcessId + ".json");
-            if (Path.GetDirectoryName(this.scriptPath) is null)
-                return;
-            File.WriteAllText(
-                path,
-                $"{{\n  \"schema\": \"gamebuddy-host-player-script-state/v1\",\n  \"frames\": {this.stateFrames},\n  \"worldReady\": {(Context.IsWorldReady ? "true" : "false")},\n  \"playerPresent\": {(Game1.player is null ? "false" : "true")},\n  \"stepsAdopted\": {this.steps.Count},\n  \"stepIndex\": {this.stepIndex},\n  \"sealed\": {(this.sealedDocument ? "true" : "false")},\n  \"finished\": {(this.finished ? "true" : "false")},\n  \"scriptPath\": {System.Text.Json.JsonSerializer.Serialize(this.scriptPath)},\n  \"scriptExists\": {(File.Exists(this.scriptPath) ? "true" : "false")},\n  \"stopReason\": {(this.stopReason is null ? "null" : System.Text.Json.JsonSerializer.Serialize(this.stopReason))}\n}}\n");
-        }
-        catch (Exception error)
-        {
-            this.monitor.Log(
-                $"GameBuddy HostPlayerScript could not publish its state: {error.GetType().Name}.",
-                LogLevel.Trace);
-        }
-    }
-
-    // THE DOCUMENT IS READ WHILE IT IS WRITTEN. Run 106 ended a whole paired run with `script_unreadable`: the fixture had created the file and was still appending when
-    // this read it, and one partial read must not end the script. The grace is bounded and named, so a genuinely broken document still stops the channel with its
-    // own reason code once the writer has had time to finish.
-    private static readonly TimeSpan UnreadableGrace = TimeSpan.FromSeconds(15);
-
-    private bool RetryUnreadableDocument(string detail)
-    {
-        this.unreadableSinceUtc ??= DateTime.UtcNow;
-        TimeSpan waited = DateTime.UtcNow - this.unreadableSinceUtc.Value;
-        if (waited >= UnreadableGrace)
-            return false;
-        int second = (int)waited.TotalSeconds;
-        if (second != this.lastUnreadableSecond)
-        {
-            this.lastUnreadableSecond = second;
-            this.monitor.Log(
-                $"GameBuddy HostPlayerScript cannot read the document yet;{detail};waited={second}s;grace={UnreadableGrace.TotalSeconds}s.",
-                LogLevel.Info);
-        }
-        return true;
-    }
+    private readonly DocumentReadGrace readGrace = new();
 
     /// <summary>End the channel on the document's own word: every step settled and the fixture will append no more.</summary>
     private void Complete()    {
@@ -621,7 +552,7 @@ internal sealed class HostPlayerScriptChannel
                 reason = string.Empty;
                 return true;
             case AnswerQuestionYesStep:
-                // No payload: the question is the engine's, and pressing Yes means agreeing to whatever it is asking.
+                // No payload: the question is the engine's, and pressing Yes agrees to whatever it asks.
                 step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.AnswerQuestionYes, string.Empty, 0, 0, false, StringOf(entry, "text") ?? string.Empty, optional);
                 reason = string.Empty;
                 return true;
@@ -1054,7 +985,6 @@ internal sealed class HostPlayerScriptChannel
     /// answer was given. Whether the night CROSSED is not stated here: the world states that, and the run reads it from the
     /// world's own facts rather than from this step.
     /// </para>
-    private string? PerformAnswerQuestionYes(HostPlayerScriptStep step) => this.questionAnswerStep.Answer(step);
 
     private string? PerformSleep(HostPlayerScriptStep step)
     {
