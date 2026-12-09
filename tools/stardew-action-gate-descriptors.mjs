@@ -671,6 +671,12 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
 
   fridge_store: "run-stardew-native-local-player-chest-store-smoke.mjs",
 
+  // THE OFFER IS THE SENDER'S HALF OF A TWO-SIDED ACT. `offer_gift_to_player` asks a teammate to accept an item, and
+  // only the recipient's answer in `PendingProposalDialog` moves the team's proposal to accepted or declined, so this
+  // runner asserts the shapes the sender can be held to: the offer reached the team carrying the item the request
+  // named, and an unanswered offer settles as `gift_unanswered` with `result=pending` rather than as a gift delivered.
+  offer_gift_to_player: "run-stardew-native-local-player-gift-smoke.mjs",
+
   fridge_retrieve: "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
   // Same ship_item capability over IslandWest's island bin. The runner is
   // identical because the action advertises through the same shippingBinTargets

@@ -903,6 +903,11 @@ export function fixtureActions(action) {
   // which a tool in the slot does not provide. The world supplies it through `HeldItemQualifiedId`; the runner refuses to
   // measure the gesture against a tool rather than treating its refusal as the action's answer.
   if (action === "hold_up_item") return ["hold_up_item"];
+  // THE OFFER NEEDS TWO PLAYERS AND ONE OBJECT. Its Given is a paired world (a teammate within the engine's own
+  // Chebyshev-1 reach) and an object in the sender's pack - a tool is refused by name (`gift_item_is_tool`), so the
+  // world must hand her something else. Nothing else is a prerequisite: the recipient's answer is the other player's
+  // to give, and this run does not grant it.
+  if (action === "offer_gift_to_player") return ["offer_gift_to_player"];
   throw new Error("invalid_native_local_fixture_action");
 }
 export function fixtureScenario(actions, action) {
@@ -928,6 +933,10 @@ export function fixtureScenario(actions, action) {
   // `sit_seat` would be measured against a room with nothing to sit on.
   if (action === "sit_seat" || action === "stand_up") return "";
   if (action === "hold_up_item") return "";
+  // The paired world is the only one with a second farmer in it, and a second farmer is the whole subject of this
+  // action: in a one-player world the Mod answers `multiplayer_unavailable`, correctly, and proves nothing about
+  // offering anything to anyone.
+  if (action === "offer_gift_to_player") return "native_paired_companion_v1";
   // The bomb world is its own Given: one Cherry Bomb in the pack and an actor standing beside a Farm tile whose whole
   // blast square is empty of every other farmer, building footprint, placed object and piece of furniture. Action-keyed
   // before every `includes()` fallback because no other scenario owns a clear square at all. `use_bomb` is
