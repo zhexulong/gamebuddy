@@ -16,7 +16,7 @@ const SCENARIO = "native_interact_npc_with_item_v1";
 const GIFT_ITEM_ID = "(O)190";
 const DELIVERY_QUEST_NUMBER = 1;
 const DELIVERY_FRIENDSHIP_AMOUNT = 255;
-const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "travel", ACTION];
+const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", ACTION];
 
 /**
  * Execute the interact_npc_with_item contract against an already-connected
@@ -188,7 +188,7 @@ async function travelToLocation(
   fresh = await waitForActionable(client, fresh, stabilizeTimeoutMs);
   warp = chooseNearestLiveWarp(fresh, expectedLocation, phase);
   if (!adjacent(fresh.tile, warpSource(warp))) throw new Error(`${phase}_fresh_warp_unavailable`);
-  const accepted = await execute(`${phase}_travel`, "travel", warpSource(warp), fresh, trace, client);
+  const accepted = await execute(`${phase}_travel`, "enter_exit", warpSource(warp), fresh, trace, client);
   if (accepted.state !== "accepted") throw new Error(`${phase}_travel_not_accepted:${accepted.reasonCode}`);
   const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
   if (terminal.state !== "succeeded" || terminal.reasonCode !== "travel_completed")

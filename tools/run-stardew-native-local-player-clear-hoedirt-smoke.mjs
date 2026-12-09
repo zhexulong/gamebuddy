@@ -13,14 +13,14 @@ import {
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 
 const SCENARIO = "native_clear_hoedirt_v1";
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "clear_hoedirt"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "equip_tool", "clear_hoedirt"];
 const REQUIRED_CAPABILITIES = [
   "cancel_active_execution",
   "clear_hoedirt",
   "equip_tool",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
 ];
 
 /** Execute the clear-hoedirt contract against an already-connected bridge session. */
@@ -124,7 +124,7 @@ export async function runClearHoeDirtSmoke(
     const warp = warps[0];
     if (!adjacent(snapshot.tile, { x: warp.sourceX, y: warp.sourceY }))
       snapshot = await move(snapshot, { x: warp.sourceX, y: warp.sourceY }, "move_to_farm_warp");
-    const accepted = await execute("travel", "travel", { x: warp.sourceX, y: warp.sourceY }, snapshot);
+    const accepted = await execute("enter_exit", "enter_exit", { x: warp.sourceX, y: warp.sourceY }, snapshot);
     if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
     const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
     if (terminal.state !== "succeeded") throw new Error(`travel_failed:${terminal.reasonCode}`);

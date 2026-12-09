@@ -32,7 +32,7 @@ const REQUIRED_CAPABILITIES = [
   "move_to_tile",
   "observe_scene",
   "pickup_forage",
-  "travel",
+  "enter_exit",
 ];
 
 /**
@@ -200,7 +200,7 @@ async function travelToFarm(client, receipts, trace, snapshot, moveTimeoutMs, tr
     client,
     trace,
     "travel_to_farm",
-    "travel",
+    "enter_exit",
     { x: freshWarp.sourceX, y: freshWarp.sourceY },
     snapshot,
   );

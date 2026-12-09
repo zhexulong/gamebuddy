@@ -33,7 +33,7 @@ const CAPABILITIES = [
   "inspect_self",
   "move_to_tile",
   "refill_watering_can",
-  "travel",
+  "enter_exit",
   "water_crop",
 ];
 
@@ -49,11 +49,12 @@ const EQUIP_EVIDENCE = "after=Watering Can;before=Watering Can;expected=Watering
  * would deadlock the runner's `minRevision` reread waits rather than exercise
  * them, which is exactly the failure this harness must not hide.
  */
-function createMock({ revision, water, cropPresent, refillPresent = true }) {
+function createMock({ revision, water, cropPresent, cropWatered = false, refillPresent = true }) {
   const state = {
     revision,
     water,
     cropPresent,
+    cropWatered,
     refillPresent,
     client: null,
   };
@@ -78,7 +79,7 @@ function createMock({ revision, water, cropPresent, refillPresent = true }) {
       },
     ],
     refillWateringCanTargets: state.refillPresent ? [{ ...REFILL }] : [],
-    cropTargets: state.cropPresent ? [{ ...CROP }] : [],
+    cropTargets: state.cropPresent ? [{ ...CROP, watered: state.cropWatered }] : [],
   });
   const advance = (patch) => {
     state.revision += 1;
@@ -112,6 +113,7 @@ test("resource-depletion chain: reject -> refill -> same-target retry succeeds",
         };
       }
       if (request.action === "water_crop") {
+        assert.equal(request.args.charge, 0);
         if (mock.state.water === 0) {
           // Breakpoint: deterministic rejection, no mutation.
           const revision = mock.advance({}).revision;
@@ -211,6 +213,7 @@ test("resource-depletion chain does not claim success when the retry postconditi
         };
       }
       if (request.action === "water_crop") {
+        assert.equal(request.args.charge, 0);
         if (mock.state.water === 0) {
           const revision = mock.advance({}).revision;
           return {
@@ -275,6 +278,7 @@ test("resource-depletion chain refuses a recovery that reports no refill", async
         };
       }
       if (request.action === "water_crop") {
+        assert.equal(request.args.charge, 0);
         const revision = mock.advance({}).revision;
         return {
           requestId: request.requestId,
@@ -329,4 +333,64 @@ test("resource-depletion chain rejects a scenario it is not authorized for", asy
     () => runWaterCropResourceRecoveryChainSmoke(client, [], wrongActions),
     /native_fixture_policy_denies_required/,
   );
+});
+
+test("resource-depletion chain accepts unified cropTargets row kept with watered:true after retry", async () => {
+  const mock = createMock({ revision: 5, water: 0, cropPresent: true });
+  const client = {
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot: mock.snapshot() },
+    observe: async () => mock.snapshot(),
+    execute: async (request) => {
+      if (request.action === "equip_tool") {
+        const revision = mock.advance({}).revision;
+        return {
+          requestId: request.requestId,
+          executionId: "equip-execution",
+          state: "succeeded",
+          reasonCode: "already_equipped",
+          revision,
+          evidence: { detail: EQUIP_EVIDENCE },
+        };
+      }
+      if (request.action === "water_crop") {
+        if (mock.state.water === 0) {
+          const revision = mock.advance({}).revision;
+          return {
+            requestId: request.requestId,
+            executionId: "bp-execution",
+            state: "rejected",
+            reasonCode: "watering_can_empty",
+            revision,
+            evidence: { detail: "reason=watering_can_empty" },
+          };
+        }
+        const revision = mock.advance({ water: mock.state.water - 1, cropWatered: true }).revision;
+        return {
+          requestId: request.requestId,
+          executionId: "retry-execution",
+          state: "succeeded",
+          reasonCode: "crop_watered",
+          revision,
+          evidence: { detail: WATER_EVIDENCE },
+        };
+      }
+      if (request.action === "refill_watering_can") {
+        const revision = mock.advance({ water: 40 }).revision;
+        return {
+          requestId: request.requestId,
+          executionId: "recovery-execution",
+          state: "succeeded",
+          reasonCode: "watering_can_refilled",
+          revision,
+          evidence: { detail: REFILL_EVIDENCE },
+        };
+      }
+      throw new Error(`unexpected_action:${request.action}`);
+    },
+  };
+  mock.state.client = client;
+
+  const result = await runWaterCropResourceRecoveryChainSmoke(client, [], config, { postconditionTimeoutMs: 120 });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.freshTargetGone, true);
 });

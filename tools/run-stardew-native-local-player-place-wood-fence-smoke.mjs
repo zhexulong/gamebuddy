@@ -15,7 +15,7 @@ import { loadHostTestModule } from "./lib/host-test-module.mjs";
 import { validateNativeLocalFixtureConfig } from "./lib/native-local-runner-primitives.mjs";
 
 const ACTION = "place_wood_fence";
-const REQUIRED_CAPABILITIES = [ACTION, "move_to_tile", "travel"];
+const REQUIRED_CAPABILITIES = [ACTION, "move_to_tile", "enter_exit"];
 
 export async function runPlaceWoodFenceSmoke(
   client,
@@ -164,7 +164,14 @@ async function travelToFarm(client, receipts, trace, snapshot, moveTimeoutMs, tr
   if (!warp) throw new Error("farm_warp_missing");
   if (!adjacent(snapshot.tile, warp))
     snapshot = await move(client, receipts, trace, snapshot, warp, "move_to_farm_warp", moveTimeoutMs);
-  const accepted = await dispatch(client, trace, "travel", "travel", { x: warp.sourceX, y: warp.sourceY }, snapshot);
+  const accepted = await dispatch(
+    client,
+    trace,
+    "enter_exit",
+    "enter_exit",
+    { x: warp.sourceX, y: warp.sourceY },
+    snapshot,
+  );
   const terminal = await waitForTerminal(receipts, accepted, transitionTimeoutMs);
   if (terminal.state !== "succeeded") throw new Error(`navigation_failed:${terminal.reasonCode}`);
   return waitForFreshSnapshot(client, {

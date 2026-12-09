@@ -59,7 +59,7 @@ function makeClient({
           "navigate_to_destination",
           "observe_scene",
           "till_soil",
-          "travel",
+          "enter_exit",
         ],
         soilTiles: SOIL,
         toolSlots: [],

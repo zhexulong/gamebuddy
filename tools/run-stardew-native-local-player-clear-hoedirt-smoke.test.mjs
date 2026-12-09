@@ -9,7 +9,7 @@ const CAPABILITIES = [
   "equip_tool",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
 ];
 
 const target = {

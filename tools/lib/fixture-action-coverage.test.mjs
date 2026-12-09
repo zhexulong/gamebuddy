@@ -7,7 +7,10 @@ import { test } from "node:test";
 import {
   fixtureActionCoverageViolations,
   parseFixtureActionSets,
+  parseProtocolControls,
+  parseRunnerRequiredCapabilities,
   REQUIRED_LANE_ACTIONS,
+  runnerFixtureCapabilityViolations,
 } from "./fixture-action-coverage.mjs";
 
 const FIXTURE = readFileSync(new URL("./stardew-native-local-player-fixture.mjs", import.meta.url), "utf8");
@@ -135,4 +138,44 @@ test("the REAL fixture grants every required action, and only published ones", (
   assert.ok(sets.size > 20, `expected the fixture's lane sets, saw ${String(sets.size)}`);
   const violations = fixtureActionCoverageViolations({ sets, publishedIds, required: REQUIRED_LANE_ACTIONS });
   assert.deepEqual(violations, [], `fixture action coverage: ${violations.map((entry) => entry.code).join(", ")}`);
+});
+
+test("runnerFixtureCapabilityViolations catches a runner capability omitted by fixtureActionSet and ignores ProtocolControls", () => {
+  const protocolControls = parseProtocolControls(`
+    private static readonly IReadOnlyList<string> ProtocolControls = Array.AsReadOnly(new[]
+    {
+        "inspect_self",
+        "cancel_active_execution",
+    });
+  `);
+  assert.deepEqual([...protocolControls].sort(), ["cancel_active_execution", "inspect_self"]);
+
+  const runnerSource = `
+    const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "till_soil"];
+    const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "travel", "till_soil"].sort();
+  `;
+  assert.deepEqual(parseRunnerRequiredCapabilities(runnerSource), [
+    "cancel_active_execution",
+    "equip_tool",
+    "inspect_self",
+    "move_to_tile",
+    "till_soil",
+    "travel",
+  ]);
+
+  const missingTravel = runnerFixtureCapabilityViolations({
+    sets: new Map([["till_soil", ["move_to_tile", "enter_exit", "equip_tool", "till_soil"]]]),
+    runners: [{ actionId: "till_soil", runnerFile: "run-till.mjs", runnerSource }],
+    protocolControls,
+  });
+  assert.deepEqual(missingTravel, [
+    { code: "fixture_action_set_missing_runner_capability:till_soil:travel", where: "run-till.mjs" },
+  ]);
+
+  const complete = runnerFixtureCapabilityViolations({
+    sets: new Map([["till_soil", ["move_to_tile", "travel", "equip_tool", "till_soil"]]]),
+    runners: [{ actionId: "till_soil", runnerFile: "run-till.mjs", runnerSource }],
+    protocolControls,
+  });
+  assert.deepEqual(complete, []);
 });

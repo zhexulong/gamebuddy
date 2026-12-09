@@ -40,14 +40,14 @@ import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runne
  * Harness-only chain scenario; it grants no capability and changes no lifecycle.
  */
 const SCENARIO = "native_stamina_recovery_v1";
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "till_soil", "use_item"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "equip_tool", "till_soil", "use_item"];
 const REQUIRED_CAPABILITIES = [
   "cancel_active_execution",
   "equip_tool",
   "inspect_self",
   "move_to_tile",
   "till_soil",
-  "travel",
+  "enter_exit",
   "use_item",
 ].sort();
 
@@ -114,7 +114,14 @@ export async function runStaminaRecoveryChainSmoke(
     // 1. Breakpoint: one real tool action whose receipt shows the stamina drop.
     const breakpointTarget = chooseReachableSoilTile(snapshot);
     if (breakpointTarget === null) throw new Error("no_adjacent_live_soil_tile");
-    const breakpointAccepted = await execute("breakpoint_till", "till_soil", breakpointTarget, snapshot, trace, client);
+    const breakpointAccepted = await execute(
+      "breakpoint_till",
+      "till_soil",
+      { x: breakpointTarget.x, y: breakpointTarget.y, charge: 0 },
+      snapshot,
+      trace,
+      client,
+    );
     const breakpoint = await waitForTerminal(receipts, breakpointAccepted, terminalTimeoutMs);
     if (breakpoint.state !== "succeeded" || breakpoint.reasonCode !== BREAKPOINT_REASON)
       throw new Error(
@@ -207,7 +214,14 @@ export async function runStaminaRecoveryChainSmoke(
     if (resumeTarget === null) throw new Error("no_adjacent_live_soil_tile_for_resume");
     if (resumeTarget.x === breakpointTarget.x && resumeTarget.y === breakpointTarget.y)
       throw new Error("resume_soil_tile_not_distinct_from_breakpoint_tile");
-    const resumeAccepted = await execute("resume_till", "till_soil", resumeTarget, snapshot, trace, client);
+    const resumeAccepted = await execute(
+      "resume_till",
+      "till_soil",
+      { x: resumeTarget.x, y: resumeTarget.y, charge: 0 },
+      snapshot,
+      trace,
+      client,
+    );
     const resume = await waitForTerminal(receipts, resumeAccepted, terminalTimeoutMs);
     if (resume.state !== "succeeded" || resume.reasonCode !== RESUME_REASON)
       throw new Error(`resume_till_failed:${resume.reasonCode}`);
@@ -369,7 +383,7 @@ async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutM
     );
   const accepted = await execute(
     "travel_to_farm",
-    "travel",
+    "enter_exit",
     { x: warp.sourceX, y: warp.sourceY },
     fresh,
     trace,

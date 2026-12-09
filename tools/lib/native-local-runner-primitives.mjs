@@ -34,10 +34,14 @@
  * trimmed, and a parser that starts trimming is a parser whose keys changed.
  */
 import {
+  assertRequiredCapabilities,
   connectNativeLocalClient,
   delay,
   NativeSmokeHarnessError,
+  observeFresh,
+  summarizeReceipt,
   validateNativeLocalFixturePolicy,
+  waitForActionable,
   waitForFreshSnapshot,
   waitForTerminal,
 } from "./stardew-native-smoke-harness-v1.mjs";
@@ -402,4 +406,258 @@ export async function waitForNavigationTerminal(client, receipts, accepted, pred
     }),
   );
   return { receipt: terminal, snapshot };
+}
+
+function validWarpCoord(value) {
+  return Number.isInteger(value) && value >= 0;
+}
+
+/**
+ * Resolve the unique warp leading back onto `Farm` from a house/interior snapshot.
+ */
+export function resolveFarmWarp(snapshot) {
+  const warps = Array.isArray(snapshot?.warps) ? snapshot.warps : [];
+  const matches = warps.filter(
+    (warp) =>
+      warp?.targetLocation === "Farm" &&
+      validWarpCoord(warp.sourceX) &&
+      validWarpCoord(warp.sourceY) &&
+      validWarpCoord(warp.targetX) &&
+      validWarpCoord(warp.targetY),
+  );
+  if (matches.length !== 1) throw new Error(matches.length ? "ambiguous_farm_warp" : "farm_warp_missing");
+  return matches[0];
+}
+
+function assertNavigationTerminal({
+  terminal,
+  failurePrefix,
+  allowedReasons,
+  requireEvidence,
+  trace,
+  terminalTracePhase,
+}) {
+  const reasonOk = !allowedReasons || allowedReasons.includes(terminal.reasonCode);
+  if (terminal.state !== "succeeded" || !reasonOk) throw new Error(`${failurePrefix}:${terminal.reasonCode}`);
+  const detail = typeof terminal?.evidence?.detail === "string" ? terminal.evidence.detail.trim() : "";
+  if (requireEvidence && detail.length === 0) throw new Error("navigation_succeeded_evidence_missing");
+  if (terminalTracePhase && Array.isArray(trace))
+    trace.push({ phase: terminalTracePhase, receipt: summarizeReceipt(terminal) });
+}
+
+/**
+ * Dispatch `move_to_tile` to a target tile and wait for an adjacent actionable snapshot.
+ */
+export async function moveToAdjacentTile({
+  client,
+  receipts,
+  snapshot,
+  target,
+  phase,
+  dispatch,
+  stabilizeTimeoutMs,
+  terminalTimeoutMs,
+  failurePrefix = `${phase}_failed`,
+  allowedReasons = ["target_reached"],
+  requireEvidence = false,
+  trace = null,
+  terminalTracePhase = null,
+  check = (latest) => tilesAdjacent(latest.tile, target),
+}) {
+  const fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
+  const accepted = await dispatch(phase, "move_to_tile", { x: target.x, y: target.y }, fresh);
+  if (accepted.state !== "accepted") throw new Error(`${phase}_not_accepted:${accepted.reasonCode}`);
+  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
+  assertNavigationTerminal({ terminal, failurePrefix, allowedReasons, requireEvidence, trace, terminalTracePhase });
+  return waitForFreshSnapshot(client, {
+    minRevision: terminal.revision,
+    timeoutMs: stabilizeTimeoutMs,
+    requireActionable: true,
+    check: (latest) => check(latest, target),
+  });
+}
+
+/**
+ * Walk adjacent to the Farm warp if needed, then exit to `Farm` via `enter_exit`.
+ */
+export async function travelToFarmViaEnterExit({
+  client,
+  receipts,
+  snapshot,
+  dispatch,
+  stabilizeTimeoutMs,
+  terminalTimeoutMs,
+  moveFailurePrefix = "move_to_farm_warp_failed",
+  moveAllowedReasons = ["target_reached"],
+  moveCheck = (latest, target) => tilesAdjacent(latest.tile, target),
+  travelFailurePrefix = "travel_failed",
+  travelAllowedReasons = ["travel_completed", "enter_exit_completed"],
+  requireEvidence = false,
+  trace = null,
+  moveTerminalTracePhase = null,
+  travelTerminalTracePhase = null,
+  checkArrival = (latest) => latest.location === "Farm",
+}) {
+  let fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
+  const warp = resolveFarmWarp(fresh);
+  const warpTile = { x: warp.sourceX, y: warp.sourceY };
+  if (!tilesAdjacent(fresh.tile, warpTile)) {
+    fresh = await moveToAdjacentTile({
+      client,
+      receipts,
+      snapshot: fresh,
+      target: warpTile,
+      phase: "move_to_farm_warp",
+      dispatch,
+      stabilizeTimeoutMs,
+      terminalTimeoutMs,
+      failurePrefix: moveFailurePrefix,
+      allowedReasons: moveAllowedReasons,
+      requireEvidence,
+      trace,
+      terminalTracePhase: moveTerminalTracePhase,
+      check: (latest) => moveCheck(latest, warpTile),
+    });
+  }
+  const accepted = await dispatch("enter_exit", "enter_exit", warpTile, fresh);
+  if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
+  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
+  assertNavigationTerminal({
+    terminal,
+    failurePrefix: travelFailurePrefix,
+    allowedReasons: travelAllowedReasons,
+    requireEvidence,
+    trace,
+    terminalTracePhase: travelTerminalTracePhase,
+  });
+  return waitForFreshSnapshot(client, {
+    minRevision: terminal.revision,
+    timeoutMs: stabilizeTimeoutMs,
+    requireActionable: true,
+    check: checkArrival,
+  });
+}
+
+/**
+ * Choose the farthest `soilTiles` entry at Chebyshev distance >= 2 from the actor.
+ */
+export function chooseDistantSoilTile(snapshot) {
+  const player = { x: snapshot.tile?.x, y: snapshot.tile?.y };
+  if (!Number.isInteger(player.x) || !Number.isInteger(player.y)) return null;
+  const ranks = Array.isArray(snapshot.soilTiles)
+    ? snapshot.soilTiles
+        .filter((tile) => Number.isInteger(tile?.x) && Number.isInteger(tile?.y))
+        .map((tile) => ({
+          ...tile,
+          distance: Math.max(Math.abs(tile.x - player.x), Math.abs(tile.y - player.y)),
+        }))
+        .filter((tile) => tile.distance >= 2)
+        .sort((a, b) => b.distance - a.distance)
+    : [];
+  return ranks.length > 0 ? { x: ranks[0].x, y: ranks[0].y, distance: ranks[0].distance } : null;
+}
+
+/**
+ * Shared WIA pre-step: observe, verify capabilities, travel onto `Farm` if needed, and pick a distant soil tile.
+ */
+export async function prepareFarmDistantSoil({
+  client,
+  receipts,
+  requiredCapabilities,
+  dispatch,
+  stabilizeTimeoutMs,
+  travelTimeoutMs,
+}) {
+  let snapshot = await observeFresh(client);
+  assertRequiredCapabilities(snapshot, requiredCapabilities);
+  if (snapshot.location !== "Farm") {
+    snapshot = await travelToFarmViaEnterExit({
+      client,
+      receipts,
+      snapshot,
+      dispatch,
+      stabilizeTimeoutMs,
+      terminalTimeoutMs: travelTimeoutMs,
+    });
+  }
+  const target = chooseDistantSoilTile(snapshot);
+  if (target === null) throw new Error("no_distant_live_soil_tile");
+  return { snapshot, target };
+}
+
+function ringWaypoints(origin, radius, filterWaypoint) {
+  const candidates = [];
+  for (let dx = -radius; dx <= radius; dx++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+      const point = { x: origin.x + dx, y: origin.y + dy };
+      if (!filterWaypoint || filterWaypoint(point)) candidates.push(point);
+    }
+  }
+  return candidates;
+}
+
+/**
+ * Search expanding Chebyshev rings via `moveToAdjacentTile` until `chooseTarget(snapshot)` succeeds.
+ */
+export async function moveToReachableTarget({
+  client,
+  receipts,
+  snapshot,
+  chooseTarget,
+  phase,
+  dispatch,
+  missingErrorCode,
+  stabilizeTimeoutMs,
+  moveTimeoutMs,
+  startRadius = 2,
+  maxRadius = 12,
+  filterWaypoint = null,
+  tolerateMoveError = (reason) =>
+    reason.endsWith("_not_accepted:no_native_path") ||
+    reason.endsWith("_not_accepted:target_reached") ||
+    reason.startsWith("navigation_failed:no_native_path") ||
+    reason.startsWith(`${phase}_failed:no_native_path`),
+  refreshOnReject = () => observeFresh(client),
+  moveOptions = {},
+}) {
+  if (chooseTarget(snapshot)) return snapshot;
+  let current = snapshot;
+  for (let radius = startRadius; radius <= maxRadius; radius++) {
+    for (const waypoint of ringWaypoints(current.tile, radius, filterWaypoint)) {
+      try {
+        const moved = await moveToAdjacentTile({
+          client,
+          receipts,
+          snapshot: current,
+          target: waypoint,
+          phase,
+          dispatch,
+          stabilizeTimeoutMs,
+          terminalTimeoutMs: moveTimeoutMs,
+          ...moveOptions,
+        });
+        if (chooseTarget(moved)) return moved;
+        current = moved;
+      } catch (error) {
+        const reason = String(error instanceof Error ? error.message : error);
+        if (!tolerateMoveError(reason)) throw error;
+        current = await refreshOnReject();
+        if (chooseTarget(current)) return current;
+      }
+    }
+  }
+  throw new Error(missingErrorCode);
+}
+
+/**
+ * Unified `cropTargets` keeps watered crop rows published with `watered: true` rather than removing them.
+ */
+export function isCropTargetSettled(snapshot, target) {
+  if (!Array.isArray(snapshot?.cropTargets)) return false;
+  return snapshot.cropTargets.every(
+    (entry) =>
+      (entry?.targetId !== target?.targetId && (entry?.x !== target?.x || entry?.y !== target?.y)) ||
+      entry?.watered === true,
+  );
 }

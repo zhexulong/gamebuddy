@@ -30,7 +30,7 @@ const config = {
   },
 };
 
-const CAPABILITIES = ["cancel_active_execution", "move_to_tile", "observe_scene", "travel", "dismiss_modal"];
+const CAPABILITIES = ["cancel_active_execution", "move_to_tile", "observe_scene", "enter_exit", "dismiss_modal"];
 
 function baseSnapshot(revision, extra) {
   return {

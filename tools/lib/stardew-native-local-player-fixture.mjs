@@ -1,12 +1,23 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { cp, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { cp, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { COMPANION_LOCALE } from "./companion-locale.mjs";
 import { MOD_BUNDLE_FILE_NAMES } from "./stardew-mod-bundle.mjs";
 import { STARDEW_BRIDGE_PIPE_NAME, STARDEW_MOD_FOLDER } from "./stardew-mod-folder.mjs";
+import {
+  assertTransaction,
+  beginTransaction,
+  deployBundle,
+  digest,
+  endTransaction,
+  exists,
+  lockPath,
+  readJson,
+  readJsonIfPresent,
+  writeJson,
+} from "./stardew-native-local-player-fixture-fs.mjs";
 import { readExperimentalStardewActionIds } from "./stardew-published-action-registry.mjs";
 
-const LOCK_DIRECTORY = ".stardew-native-local-player-fixture.lock";
 const PUBLIC_ERROR_CODES = new Set([
   "invalid_fixture_backup_entry",
   "invalid_fixture_backup_manifest",
@@ -529,7 +540,8 @@ export function fixtureActions(action) {
   // reachable live tiles and nothing else - it creates the in-flight body itself by issuing a walk and a second
   // directive while that walk is running. No fixture fact about ownership is created: the ownership under test is
   // the product own.
-  if (action === "body_owner_hold") return ["move_to_tile", "enter_exit", "equip_tool", "till_soil"];
+  if (action === "body_owner_hold")
+    return ["move_to_tile", "enter_exit", "navigate_to_destination", "observe_scene", "equip_tool", "till_soil"];
   // Lane G resource-depletion recovery chain: the empty-can water_crop fixture
   // drives breakpoint rejected/watering_can_empty -> refill recovery -> retry
   // succeeded on the SAME crop target within one native-local session.
@@ -805,8 +817,8 @@ export function fixtureActions(action) {
   // The world-object lane: one scenario arms all three Givens, and none of the three needs another
   // action as a precondition.
   if (action === "place_owned_object") return ["place_owned_object"];
-  if (action === "remove_placed_item") return ["remove_placed_item"];
-  if (action === "break_container") return ["break_container"];
+  if (action === "remove_placed_item") return ["equip_tool", "remove_placed_item"];
+  if (action === "break_container") return ["equip_tool", "break_container"];
   // Picking a piece of placed furniture up needs no fixture fact at all: a brand-new save's own
   // FarmHouse already stands a bed beside the actor, and that is the Given. `remove_placed_item` is
   // listed ONLY so the shared `worldObjectTargets` projection is published at all - the Mod publishes
@@ -826,11 +838,11 @@ export function fixtureActions(action) {
   // §4.3): the SAME published move_to_tile action runs over fixtures that stage
   // a pass-out or a modal mid-move; travel is needed only if the actor starts
   // inside the FarmHouse.
-  if (action === "wia_pass_out") return ["move_to_tile", "enter_exit"];
-  if (action === "wia_modal_interrupt") return ["move_to_tile", "enter_exit"];
-  if (action === "wia_modal_dismiss_chain") return ["move_to_tile", "dismiss_modal", "enter_exit"];
+  if (action === "wia_pass_out") return ["move_to_tile", "enter_exit", "observe_scene"];
+  if (action === "wia_modal_interrupt") return ["move_to_tile", "enter_exit", "observe_scene"];
+  if (action === "wia_modal_dismiss_chain") return ["move_to_tile", "dismiss_modal", "enter_exit", "observe_scene"];
   if (action === "wia_eat_interrupt") return ["use_item", "dismiss_modal"];
-  if (action === "wia_answer_question") return ["move_to_tile", "answer_dialogue"];
+  if (action === "wia_answer_question") return ["move_to_tile", "enter_exit", "observe_scene", "answer_dialogue"];
   // The three non-movement/non-navigation WIA slots each own a body-holding
   // execution whose interruption must be measured while the slot is live.
   if (action === "wia_tool_approach_interrupt") return ["equip_tool", "chop_tree", "dismiss_modal"];
@@ -878,10 +890,12 @@ export function fixtureActions(action) {
   // single-player night rollover's own LevelUpMenu over `connectNativeLocalClient`, and it is
   // registered in STARDEW_PUBLISHED_ACTION_GATES like every other gated action. So the fixture
   // owns it - the same action set its runner declares in EXPECTED_ACTIONS.
-  if (action === "respond_level_up") return ["sleep", "respond_level_up", "move_to_tile", "observe_scene"];
+  if (action === "respond_level_up")
+    return ["sleep", "dismiss_modal", "respond_level_up", "move_to_tile", "observe_scene"];
   // The MILESTONE half runs the SAME action set over a different world (the milestone skill left below 10 with its
   // level-5 profession unchosen), so it is an action key of its own - exactly like the move-stall pair above.
-  if (action === "respond_level_up_branch") return ["sleep", "respond_level_up", "move_to_tile", "observe_scene"];
+  if (action === "respond_level_up_branch")
+    return ["sleep", "dismiss_modal", "respond_level_up", "move_to_tile", "observe_scene"];
   if (action === "sleep") return ["sleep"];
   // THE NIGHT'S OWN REFUSAL, SUBMITTED FROM WHERE IT IS REFUSED. Every other sleep key arms a world the actor sleeps in,
   // so `not_home` could only be reached by walking out of the house first - which is a step of a DIFFERENT programme. This
@@ -895,10 +909,10 @@ export function fixtureActions(action) {
   if (action === "use_bomb") return ["use_bomb"];
   // The posture pair is one call of two halves: she sits on a piece of the game's own starter furniture, and the stand gives
   // the body back. Both halves are published because the run invokes both - the same rule every set above follows.
-        if (action === "sit_seat") return ["sit_seat", "stand_up"];
-        // `stand_up` is the second half of the same world: driving it alone is legal (its runner sits her first), and the
-        // fixture set is the pair either way - a set that published only the half being invoked could not sit her.
-        if (action === "stand_up") return ["sit_seat", "stand_up"];
+  if (action === "sit_seat") return ["sit_seat", "stand_up"];
+  // `stand_up` is the second half of the same world: driving it alone is legal (its runner sits her first), and the
+  // fixture set is the pair either way - a set that published only the half being invoked could not sit her.
+  if (action === "stand_up") return ["sit_seat", "stand_up"];
   // The gesture lifts what the hand already holds, and the hand must hold an OBJECT: `showCarrying` shows `ActiveObject`,
   // which a tool in the slot does not provide. The world supplies it through `HeldItemQualifiedId`; the runner refuses to
   // measure the gesture against a tool rather than treating its refusal as the action's answer.
@@ -1745,74 +1759,4 @@ async function restoreManagedFiles(context, backup, removeBackup) {
   }
   if (removeBackup) await rm(backup, { recursive: true, force: true });
   return Object.freeze({ state: "restored", backup, backupRemoved: removeBackup });
-}
-async function deployBundle(context) {
-  await mkdir(context.modRoot, { recursive: true });
-  for (const name of MOD_BUNDLE_FILE_NAMES) {
-    const source = join(context.releaseDir, name);
-    if (!(await exists(source))) throw new Error(`release_bundle_missing:${source}`);
-    const sourceBytes = await readFile(source);
-    await cp(source, join(context.modRoot, name));
-    const deployedBytes = await readFile(join(context.modRoot, name));
-    if (digest(sourceBytes) !== digest(deployedBytes))
-      throw new Error(`native_local_fixture_bundle_deploy_hash_mismatch:${name}`);
-  }
-}
-function lockPath(context) {
-  return join(context.root, LOCK_DIRECTORY);
-}
-async function beginTransaction(context, backupName) {
-  const path = lockPath(context);
-  await mkdir(context.root, { recursive: true });
-  try {
-    await mkdir(path);
-  } catch (error) {
-    if (error?.code === "EEXIST") throw new Error("native_local_fixture_transaction_locked");
-    throw error;
-  }
-  await writeJson(join(path, "transaction.json"), {
-    version: 1,
-    backupName,
-    ownerId: randomUUID(),
-    startedAtUnixMs: Date.now(),
-  });
-}
-async function assertTransaction(context, backupName) {
-  const owner = await readJson(join(lockPath(context), "transaction.json"));
-  if (owner?.version !== 1 || owner.backupName !== backupName || typeof owner.ownerId !== "string")
-    throw new Error("native_local_fixture_transaction_owner_mismatch");
-}
-async function endTransaction(context, backupName) {
-  await assertTransaction(context, backupName);
-  await rm(lockPath(context), { recursive: true, force: false });
-}
-async function exists(path) {
-  try {
-    await stat(path);
-    return true;
-  } catch (error) {
-    if (error?.code === "ENOENT") return false;
-    throw error;
-  }
-}
-async function readJson(path) {
-  return JSON.parse(await readFile(path, "utf8"));
-}
-
-/// The file's value, or null when it does not exist. Absence is an answer here - a first run has no Config
-/// yet - and it is not the same fact as "the file is there and unreadable", which still throws.
-async function readJsonIfPresent(path) {
-  try {
-    return JSON.parse(await readFile(path, "utf8"));
-  } catch (error) {
-    if (error?.code === "ENOENT") return null;
-    throw error;
-  }
-}
-async function writeJson(path, value) {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
-}
-function digest(bytes) {
-  return createHash("sha256").update(bytes).digest("hex");
 }

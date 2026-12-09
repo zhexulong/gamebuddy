@@ -9,7 +9,7 @@ const CAPABILITIES = [
   "move_to_tile",
   "observe_scene",
   "pickup_forage",
-  "travel",
+  "enter_exit",
 ];
 
 /**
@@ -124,7 +124,7 @@ function createFake({
         publish({ ...accepted, state: "succeeded", reasonCode: "target_reached", revision });
         return accepted;
       }
-      if (action === "travel") {
+      if (action === "enter_exit") {
         revision += 1;
         publish(accepted);
         currentLocation = "Farm";
@@ -294,7 +294,7 @@ test("pickup-forage runner travels to Farm before picking up forage", async () =
   assert.equal(result.reasonCode, "forage_picked_up");
   assert.deepEqual(
     result.trace.map((entry) => entry.action),
-    ["travel", "pickup_forage"],
+    ["enter_exit", "pickup_forage"],
   );
   assert.equal(result.before.hasLocation, true);
   assert.equal(result.after.hasLocation, true);

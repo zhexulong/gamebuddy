@@ -11,7 +11,7 @@ import {
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 
 const ACTION = "place_crab_pot";
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "place_crab_pot"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "place_crab_pot"];
 
 /** Execute the place-crab-pot contract against an already-connected bridge session. */
 export async function runPlaceCrabPotSmoke(client, config, { postconditionTimeoutMs = 5_000 } = {}) {

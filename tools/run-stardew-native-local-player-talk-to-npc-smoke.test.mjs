@@ -297,7 +297,7 @@ const SHARED_WORLD_CAPABILITIES = Object.freeze([
   "move_to_tile",
   "navigate_to_destination",
   ACTION,
-  "travel",
+  "enter_exit",
   "use_warp_item",
 ]);
 
@@ -543,7 +543,7 @@ function makeSharedWorldClient({
         settle({ location: live.location, tile: { x: request.args.x, y: request.args.y }, revision: receipt.revision });
         return receipt;
       }
-      if (request.action === "enter_exit" || request.action === "travel") {
+      if (request.action === "enter_exit") {
         // The product's own range rule: a form named for a source tile it cannot reach from where
         // the actor stands answers with its own out-of-range code.
         if (rangeUnlessOnSource && (live.tile.x !== request.args.x || live.tile.y !== request.args.y)) {
@@ -865,7 +865,7 @@ test("talk_to_npc: a transition refused for range is retried after the actor ste
   assert.equal(result.state, "passed");
   assert.equal(result.actorLocation, "Saloon");
   const forms = result.trace
-    .filter((entry) => entry.step === "enter_exit" || entry.step === "travel")
+    .filter((entry) => entry.step === "enter_exit")
     .map((entry) => `${entry.step}#${entry.attempt}:${entry.receipt.state}/${entry.receipt.reasonCode}`);
   assert.deepEqual(
     forms.slice(1, 3),
@@ -989,8 +989,7 @@ test("talk_to_npc: an error thrown inside a hop becomes a named walk failure, no
   const session = runShared({ navigateBlockedCount: 1, navigateBlockedReasonCode: "destination_unreachable" });
   const original = session.client.execute;
   session.client.execute = async (request) => {
-    if (request.action === "enter_exit" || request.action === "travel")
-      throw new Error("bridge_disconnected:pipe_closed");
+    if (request.action === "enter_exit") throw new Error("bridge_disconnected:pipe_closed");
     return await original(request);
   };
   const result = await session.result();
@@ -1089,7 +1088,7 @@ test("talk_to_npc: refused candidates are paced rather than flooded at the game 
   });
   const original = session.client.execute;
   session.client.execute = async (request) => {
-    if (request.action === "enter_exit" || request.action === "travel") {
+    if (request.action === "enter_exit") {
       const receipt = {
         requestId: request.requestId,
         revision: session.client.state.snapshot.revision + 1,
@@ -1400,7 +1399,7 @@ test("talk_to_npc: a refused hop on the way to a far destination names the refus
   const session = runShared({ navigateBlockedCount: 1, navigateBlockedReasonCode: "destination_unreachable" });
   const original = session.client.execute;
   session.client.execute = async (request) => {
-    if (request.action === "enter_exit" || request.action === "travel") {
+    if (request.action === "enter_exit") {
       const receipt = {
         requestId: request.requestId,
         revision: session.client.state.snapshot.revision + 1,

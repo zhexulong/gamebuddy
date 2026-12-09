@@ -20,8 +20,8 @@ import {
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 
 const SCENARIO = "native_break_rock_source_v1";
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "break_rock"];
-const EXPECTED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "travel", "break_rock"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "equip_tool", "break_rock"];
+const EXPECTED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", "break_rock"];
 
 /** Execute the break-rock-source contract against an already-connected bridge session. */
 export async function runBreakRockSourceSmoke(
@@ -207,7 +207,14 @@ async function travelToFarm(client, receipts, trace, snapshot, stabilizeTimeoutM
       stabilizeTimeoutMs,
       moveTimeoutMs,
     );
-  const accepted = await execute(client, trace, "travel", "travel", { x: warp.sourceX, y: warp.sourceY }, snapshot);
+  const accepted = await execute(
+    client,
+    trace,
+    "enter_exit",
+    "enter_exit",
+    { x: warp.sourceX, y: warp.sourceY },
+    snapshot,
+  );
   if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
   const terminal = await waitForTerminal(receipts, accepted, travelTimeoutMs);
   if (terminal.state !== "succeeded") throw new Error(`travel_failed:${terminal.reasonCode}`);
@@ -217,7 +224,7 @@ async function travelToFarm(client, receipts, trace, snapshot, stabilizeTimeoutM
     requireActionable: true,
     check: (latest) => latest.location === "Farm",
   });
-  recordTerminalReceipt(trace, "travel", "travel", { x: warp.sourceX, y: warp.sourceY }, terminal);
+  recordTerminalReceipt(trace, "enter_exit", "enter_exit", { x: warp.sourceX, y: warp.sourceY }, terminal);
   return completion;
 }
 

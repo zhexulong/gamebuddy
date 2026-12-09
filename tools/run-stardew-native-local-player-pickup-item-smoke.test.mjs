@@ -3,7 +3,7 @@ import test from "node:test";
 import { runPickupItemSmoke } from "./run-stardew-native-local-player-pickup-item-smoke.mjs";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 
-const CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "travel", "pickup_item"];
+const CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", "pickup_item"];
 const TARGET = { x: 5, y: 5, targetId: "target-1", qualifiedItemId: "(O)128", stack: 2 };
 const PICKUP_EVIDENCE = [
   "location=Farm",
@@ -79,7 +79,7 @@ function createFake({
         publish({ ...receipt, state: "succeeded", reasonCode: "target_reached", revision });
         return receipt;
       }
-      if (action === "travel") {
+      if (action === "enter_exit") {
         revision += 1;
         const receipt = { requestId, executionId, state: "accepted", reasonCode: "accepted", revision };
         publish(receipt);
@@ -143,13 +143,15 @@ test("pickup item runner travels from FarmHouse before picking up", async () => 
   assert.equal(result.reasonCode, "item_picked_up");
   assert.deepEqual(
     result.trace.map((entry) => entry.action),
-    ["move_to_tile", "travel", "pickup_item"],
+    ["move_to_tile", "enter_exit", "pickup_item"],
   );
   assert.equal(result.after.location, "Farm");
 });
 
 test("pickup item runner blocks on a non-isolated capability surface", async () => {
-  const client = createFake({ capabilities: ["cancel_active_execution", "inspect_self", "move_to_tile", "travel"] });
+  const client = createFake({
+    capabilities: ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit"],
+  });
   const receipts = [];
   client.onFact((fact) => {
     if (fact.type === "execution_receipt") receipts.push(fact.payload);

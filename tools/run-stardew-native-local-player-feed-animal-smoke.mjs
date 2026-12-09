@@ -19,14 +19,7 @@ import {
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 
 const SCENARIO = "native_feed_animal_v1";
-const REQUIRED_CAPABILITIES = [
-  "cancel_active_execution",
-  "inspect_self",
-  "move_to_tile",
-  "travel",
-  "enter_exit",
-  "feed_animal",
-];
+const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", "feed_animal"];
 
 // Last fresh observation, kept for bounded diagnostic door facts only.
 let lastSnapshot = null;
@@ -165,7 +158,7 @@ function validateConfig(value) {
   )
     throw new Error("native_local_feed_animal_topology_invalid");
   validateNativeLocalFixturePolicy(value, {
-    requiredActions: ["move_to_tile", "travel", "enter_exit", "feed_animal"],
+    requiredActions: ["move_to_tile", "enter_exit", "feed_animal"],
   });
 }
 async function observeActionable(client) {
@@ -188,13 +181,13 @@ async function travelToFarm(client, receipts, trace, snapshot) {
     client,
     trace,
     "travel_to_farm",
-    "travel",
+    "enter_exit",
     { x: fresh.sourceX, y: fresh.sourceY },
     snapshot,
   );
   if (accepted.state !== "accepted") throw new Error(`travel_to_farm_not_accepted:${accepted.reasonCode}`);
   const terminal = await waitForTerminal(receipts, accepted, 20_000);
-  trace.push({ phase: "travel_to_farm_terminal", action: "travel", receipt: summarizeReceipt(terminal) });
+  trace.push({ phase: "travel_to_farm_terminal", action: "enter_exit", receipt: summarizeReceipt(terminal) });
   if (terminal.state !== "succeeded" || terminal.reasonCode !== "travel_completed")
     throw new Error(`travel_to_farm_failed:${terminal.reasonCode}`);
   const after = await observeActionable(client);

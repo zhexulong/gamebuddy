@@ -58,7 +58,7 @@ const GEODE_COUNTER_LOCATION = "Blacksmith";
  * actor outside the shop, and a runner that named the door tile without observing it would
  * be inventing coordinates.
  */
-const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "travel", ACTION];
+const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", ACTION];
 
 /**
  * The engine's own geode set (`Utility.IsGeode`): ordinary, frozen, magma and omni. The
@@ -289,7 +289,7 @@ function validateConfig(value) {
   // `open_geode` is an Experimental registration, so the fixture's derived policy
   // legitimately opts it in - and nothing else.
   validateNativeLocalFixturePolicy(value, {
-    requiredActions: ["move_to_tile", "travel", ACTION],
+    requiredActions: ["move_to_tile", "enter_exit", ACTION],
     experimentalActions: [ACTION],
   });
 }
@@ -334,7 +334,14 @@ async function ensureAtGeodeCounter(client, receipts, trace, snapshot, navigatio
       "move_to_counter_exit",
       navigationTimeoutMs,
     );
-  const accepted = await execute(client, trace, "travel", "travel", { x: exit.sourceX, y: exit.sourceY }, snapshot);
+  const accepted = await execute(
+    client,
+    trace,
+    "enter_exit",
+    "enter_exit",
+    { x: exit.sourceX, y: exit.sourceY },
+    snapshot,
+  );
   if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
   const completion = await waitForNavigationTerminal(
     client,
@@ -346,7 +353,7 @@ async function ensureAtGeodeCounter(client, receipts, trace, snapshot, navigatio
   trace.push({
     phase: "counter_reached",
     location: completion.snapshot.location,
-    via: "travel",
+    via: "enter_exit",
     tile: completion.snapshot.tile,
   });
   return completion.snapshot;

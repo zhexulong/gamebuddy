@@ -9,17 +9,16 @@ import {
   waitForActionable,
   waitForFreshSnapshot,
   waitForTerminal,
-  validateNativeLocalFixturePolicy,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 import { validateNativeLocalFixtureConfig } from "./lib/native-local-runner-primitives.mjs";
 
-const EXPECTED_ACTIONS = ["cancel_active_execution", "dismiss_modal", "move_to_tile", "travel", "observe_scene"];
+const EXPECTED_ACTIONS = ["cancel_active_execution", "dismiss_modal", "move_to_tile", "enter_exit", "observe_scene"];
 const REQUIRED_CAPABILITIES = [
   "cancel_active_execution",
   "move_to_tile",
   "observe_scene",
-  "travel",
+  "enter_exit",
   "dismiss_modal",
 ].sort();
 
@@ -292,7 +291,14 @@ async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutM
       stabilizeTimeoutMs,
       terminalTimeoutMs,
     );
-  const accepted = await execute("travel", "travel", { x: warp.sourceX, y: warp.sourceY }, fresh, trace, client);
+  const accepted = await execute(
+    "enter_exit",
+    "enter_exit",
+    { x: warp.sourceX, y: warp.sourceY },
+    fresh,
+    trace,
+    client,
+  );
   if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
   const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
   if (terminal.state !== "succeeded" || terminal.reasonCode !== "travel_completed")

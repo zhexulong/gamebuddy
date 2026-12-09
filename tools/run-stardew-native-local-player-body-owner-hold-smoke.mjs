@@ -44,7 +44,7 @@ const REQUIRED_CAPABILITIES = [
   "navigate_to_destination",
   "observe_scene",
   "till_soil",
-  "travel",
+  "enter_exit",
 ];
 
 /** The owner kinds this lane may publish; the fixture's walk must be one of them. */

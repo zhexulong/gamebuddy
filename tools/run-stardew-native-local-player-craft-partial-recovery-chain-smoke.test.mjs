@@ -72,7 +72,14 @@ const config = {
   },
 };
 
-const CAPABILITIES = ["cancel_active_execution", "chest_store", "craft_item", "inspect_self", "move_to_tile", "travel"];
+const CAPABILITIES = [
+  "cancel_active_execution",
+  "chest_store",
+  "craft_item",
+  "inspect_self",
+  "move_to_tile",
+  "enter_exit",
+];
 const CHEST_TARGET_ID = "chest_0123456789abcdef";
 
 // Evidence spellings follow the Mod's format strings exactly.

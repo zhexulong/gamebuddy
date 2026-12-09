@@ -13,7 +13,13 @@ import {
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 
 const SCENARIO = "native_npc_relationship_v1";
-const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "travel", "npc_relationship"];
+const REQUIRED_CAPABILITIES = [
+  "cancel_active_execution",
+  "inspect_self",
+  "move_to_tile",
+  "enter_exit",
+  "npc_relationship",
+];
 
 /** Execute the npc_relationship contract against an already-connected bridge session. */
 export async function runNpcRelationshipSmoke(
@@ -222,7 +228,7 @@ async function travelToLocation(
   if (fresh.location !== expectedOrigin) throw new Error(`${phase}_fresh_origin_changed`);
   warp = chooseNearestLiveWarp(fresh, expectedLocation, phase);
   if (!adjacent(fresh.tile, warpSource(warp))) throw new Error(`${phase}_fresh_warp_unavailable`);
-  const accepted = await execute(`${phase}_travel`, "travel", warpSource(warp), fresh, trace, client);
+  const accepted = await execute(`${phase}_travel`, "enter_exit", warpSource(warp), fresh, trace, client);
   if (accepted.state !== "accepted") throw new Error(`${phase}_travel_not_accepted:${accepted.reasonCode}`);
   const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
   if (terminal.state !== "succeeded" || terminal.reasonCode !== "travel_completed")
@@ -414,7 +420,7 @@ function validateNativeLocalConfig(value) {
     throw new Error("native_local_fixture_topology_not_isolated");
   // `npc_relationship` is live-verified, so it needs no experimental opt-in; the
   // stale check that demanded one rejected every real fixture config.
-  validateNativeLocalFixturePolicy(value, { requiredActions: ["move_to_tile", "travel", "npc_relationship"] });
+  validateNativeLocalFixturePolicy(value, { requiredActions: ["move_to_tile", "enter_exit", "npc_relationship"] });
   if (
     ["SaveId", "WorldId", "PlayerId", "CompanionId", "PipeName", "BridgeToken"].some(
       (key) => typeof value[key] !== "string" || value[key].length === 0,

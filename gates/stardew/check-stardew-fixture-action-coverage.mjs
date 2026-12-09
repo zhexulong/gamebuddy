@@ -26,10 +26,16 @@ import { join } from "node:path";
 import {
   fixtureActionCoverageViolations,
   parseFixtureActionSets,
+  parseProtocolControls,
   REQUIRED_LANE_ACTIONS,
+  runnerFixtureCapabilityViolations,
 } from "../../tools/lib/fixture-action-coverage.mjs";
 import { fixtureScenario } from "../../tools/lib/stardew-native-local-player-fixture.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import {
+  STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
+  STARDEW_PUBLISHED_ACTION_GATES,
+} from "../../tools/stardew-action-gate-descriptors.mjs";
 
 const REPO = repositoryRoot(import.meta.url);
 const FIXTURE = join(REPO, "tools", "lib", "stardew-native-local-player-fixture.mjs");
@@ -57,6 +63,25 @@ const publishedIds = new Set(JSON.parse(readFileSync(SURFACE, "utf8")).actions.m
 for (const entry of fixtureActionCoverageViolations({ sets, publishedIds, required: REQUIRED_LANE_ACTIONS })) {
   violation(entry.code, entry.where);
 }
+
+const CAPABILITY_SET_PATH = join(REPO, "integrations", "stardew", "src", "Core", "Policy", "farmhandcapabilityset.cs");
+const protocolControls = parseProtocolControls(readFileSync(CAPABILITY_SET_PATH, "utf8"));
+const descriptorRunners = [
+  ...STARDEW_PUBLISHED_ACTION_GATES.map((g) => ({ actionId: g.actionId, runnerFile: g.runner })),
+  ...Object.entries(STARDEW_EXPERIMENTAL_ACTION_RUNNERS).map(([actionId, r]) => ({
+    actionId,
+    runnerFile: typeof r === "string" ? r : r.runner,
+  })),
+]
+  .filter((entry) => typeof entry.runnerFile === "string" && entry.runnerFile.length > 0)
+  .map((entry) => ({
+    ...entry,
+    runnerSource: readFileSync(join(REPO, "tools", entry.runnerFile), "utf8"),
+  }));
+for (const entry of runnerFixtureCapabilityViolations({ sets, runners: descriptorRunners, protocolControls })) {
+  violation(entry.code, entry.where);
+}
+check("runners_examined_against_fixture_sets", descriptorRunners.length > 0, String(descriptorRunners.length));
 
 // The join the fixture rules cannot make on their own.
 //

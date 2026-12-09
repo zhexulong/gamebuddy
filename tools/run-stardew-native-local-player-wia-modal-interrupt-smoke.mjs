@@ -1,21 +1,22 @@
 import {
-  assertRequiredCapabilities,
   connectNativeLocalClient,
   executeFresh,
-  observeFresh,
   readNativeClientConfig,
   summarizeReceipt,
   summarizeSnapshot,
   waitForActionable,
   waitForFreshSnapshot,
   waitForTerminal,
-  validateNativeLocalFixturePolicy,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { validateNativeLocalFixtureConfig } from "./lib/native-local-runner-primitives.mjs";
+import {
+  parseCompleteEvidence,
+  prepareFarmDistantSoil,
+  validateNativeLocalFixtureConfig,
+} from "./lib/native-local-runner-primitives.mjs";
 
-const EXPECTED_ACTIONS = ["cancel_active_execution", "move_to_tile", "travel", "observe_scene"];
-const REQUIRED_CAPABILITIES = ["cancel_active_execution", "move_to_tile", "observe_scene", "travel"].sort();
+const EXPECTED_ACTIONS = ["cancel_active_execution", "move_to_tile", "enter_exit", "observe_scene"];
+const REQUIRED_CAPABILITIES = ["cancel_active_execution", "move_to_tile", "observe_scene", "enter_exit"].sort();
 
 /**
  * WIA modal interruption live proof (world-interruption-arbitration.md §4.1
@@ -42,13 +43,14 @@ export async function runWiaModalInterruptSmoke(
   const startedAt = Date.now();
   validateNativeLocalFixtureConfig(config, { action: "wia_modal_interrupt", requiredActions: EXPECTED_ACTIONS });
   try {
-    let snapshot = await observeFresh(client);
-    assertRequiredCapabilities(snapshot, REQUIRED_CAPABILITIES);
-    if (snapshot.location !== "Farm")
-      snapshot = await travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, travelTimeoutMs);
-
-    const target = chooseDistantSoilTile(snapshot);
-    if (target === null) throw new Error("no_distant_live_soil_tile");
+    const { snapshot, target } = await prepareFarmDistantSoil({
+      client,
+      receipts,
+      requiredCapabilities: REQUIRED_CAPABILITIES,
+      dispatch: (phase, action, args, current) => execute(phase, action, args, current, trace, client),
+      stabilizeTimeoutMs,
+      travelTimeoutMs,
+    });
     const fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
     const accepted = await execute(
       "wia_modal_interrupt",
@@ -65,7 +67,7 @@ export async function runWiaModalInterruptSmoke(
       throw new Error(`wia_modal_interrupt_missing:state=${receipt.state};reason=${receipt.reasonCode}`);
     }
 
-    const evidence = parseStrictEvidence(receipt.evidence);
+    const evidence = parseCompleteEvidence(receipt.evidence);
     const targetCoords = parseTargetCoordinates(evidence.target_tile);
     const interruptedAt = parseTargetCoordinates(evidence.interrupted_at);
     const evidenceOk =
@@ -137,101 +139,6 @@ async function execute(phase, action, args, snapshot, trace, client) {
   });
   trace.push({ phase, action, args, requestId, receipt: summarizeReceipt(receipt) });
   return receipt;
-}
-async function moveToTile(client, receipts, snapshot, target, phase, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
-  const fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-  const accepted = await execute(phase, "move_to_tile", target, fresh, trace, client);
-  if (accepted.state !== "accepted") throw new Error(`${phase}_not_accepted:${accepted.reasonCode}`);
-  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-  if (terminal.state !== "succeeded" || terminal.reasonCode !== "target_reached")
-    throw new Error(`${phase}_failed:${terminal.reasonCode}`);
-  return waitForFreshSnapshot(client, {
-    minRevision: terminal.revision,
-    timeoutMs: stabilizeTimeoutMs,
-    requireActionable: true,
-    check: (latest) => adjacent(latest.tile, target),
-  });
-}
-async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
-  let fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-  const warp = resolveFarmWarp(fresh);
-  if (!adjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
-    fresh = await moveToTile(
-      client,
-      receipts,
-      fresh,
-      { x: warp.sourceX, y: warp.sourceY },
-      "move_to_farm_warp",
-      trace,
-      stabilizeTimeoutMs,
-      terminalTimeoutMs,
-    );
-  const accepted = await execute("travel", "travel", { x: warp.sourceX, y: warp.sourceY }, fresh, trace, client);
-  if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
-  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-  if (terminal.state !== "succeeded" || terminal.reasonCode !== "travel_completed")
-    throw new Error(`travel_failed:${terminal.reasonCode}`);
-  return waitForFreshSnapshot(client, {
-    minRevision: terminal.revision,
-    timeoutMs: stabilizeTimeoutMs,
-    requireActionable: true,
-    check: (latest) => latest.location === "Farm",
-  });
-}
-function resolveFarmWarp(snapshot) {
-  const matches = Array.isArray(snapshot.warps)
-    ? snapshot.warps.filter(
-        (warp) =>
-          warp?.targetLocation === "Farm" &&
-          Number.isInteger(warp.sourceX) &&
-          Number.isInteger(warp.sourceY) &&
-          Number.isInteger(warp.targetX) &&
-          Number.isInteger(warp.targetY) &&
-          warp.sourceX >= 0 &&
-          warp.sourceY >= 0 &&
-          warp.targetX >= 0 &&
-          warp.targetY >= 0,
-      )
-    : [];
-  if (matches.length !== 1) throw new Error(matches.length ? "ambiguous_farm_warp" : "farm_warp_missing");
-  return matches[0];
-}
-function adjacent(left, right) {
-  return (
-    Number.isInteger(left?.x) &&
-    Number.isInteger(left?.y) &&
-    Number.isInteger(right?.x) &&
-    Number.isInteger(right?.y) &&
-    Math.abs(left.x - right.x) <= 1 &&
-    Math.abs(left.y - right.y) <= 1
-  );
-}
-function chooseDistantSoilTile(snapshot) {
-  const player = { x: snapshot.tile?.x, y: snapshot.tile?.y };
-  if (!Number.isInteger(player.x) || !Number.isInteger(player.y)) return null;
-  const ranks = Array.isArray(snapshot.soilTiles)
-    ? snapshot.soilTiles
-        .filter((tile) => Number.isInteger(tile?.x) && Number.isInteger(tile?.y))
-        .map((tile) => ({
-          ...tile,
-          distance: Math.max(Math.abs(tile.x - player.x), Math.abs(tile.y - player.y)),
-        }))
-        .filter((tile) => tile.distance >= 2)
-        .sort((a, b) => b.distance - a.distance)
-    : [];
-  return ranks.length > 0 ? { x: ranks[0].x, y: ranks[0].y, distance: ranks[0].distance } : null;
-}
-function parseStrictEvidence(evidence) {
-  const detail = typeof evidence?.detail === "string" ? evidence.detail : "";
-  const result = {};
-  for (const part of detail.split(";")) {
-    const index = part.indexOf("=");
-    if (index <= 0 || index === part.length - 1) return {};
-    const key = part.slice(0, index);
-    if (Object.hasOwn(result, key)) return {};
-    result[key] = part.slice(index + 1);
-  }
-  return result;
 }
 function parseTargetCoordinates(value) {
   const match = typeof value === "string" ? value.match(/^([\d.]+),([\d.]+)$/) : null;

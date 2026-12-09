@@ -43,7 +43,7 @@ function createFake({ capabilities, terminalReasonCode = "wood_fence_placed" } =
     tile: { x: 2, y: 2 },
     actionable: true,
     activeExecution: null,
-    capabilities: capabilities ?? ["place_wood_fence", "move_to_tile", "travel"],
+    capabilities: capabilities ?? ["place_wood_fence", "move_to_tile", "enter_exit"],
     woodFenceTargets: [target],
     woodFenceResultTargets: [],
   };

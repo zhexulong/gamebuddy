@@ -3,7 +3,7 @@ import test from "node:test";
 import { runNpcRelationshipSmoke } from "./run-stardew-native-local-player-npc-relationship-smoke.mjs";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 
-const CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "travel", "npc_relationship"];
+const CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", "npc_relationship"];
 
 const WARP = { sourceX: 4, sourceY: 3, targetX: 24, targetY: 17, targetLocation: "Farm" };
 
@@ -80,7 +80,7 @@ function createFake({ movedTo = null } = {}) {
       revision += 1;
       const receipt = { requestId, executionId, state: "accepted", reasonCode: "accepted", revision };
       publish(receipt);
-      if (action === "travel") {
+      if (action === "enter_exit") {
         location = "Farm";
         tile = { x: WARP.targetX, y: WARP.targetY };
         publish({ ...receipt, state: "succeeded", reasonCode: "travel_completed", revision });
@@ -131,7 +131,7 @@ test("npc-relationship runner passes a travel-hop inspected fixture with unchang
   assert.equal(result.after.revision >= result.receipt.revision, true);
   assert.deepEqual(
     result.trace.map((entry) => entry.action),
-    ["travel", "npc_relationship"],
+    ["enter_exit", "npc_relationship"],
   );
 });
 

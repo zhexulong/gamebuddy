@@ -69,3 +69,53 @@ export function fixtureActionCoverageViolations({ sets, publishedIds, required =
   }
   return violations;
 }
+
+/** Extracts `ProtocolControls` always-granted ids from `farmhandcapabilityset.cs`. */
+export function parseProtocolControls(source) {
+  const withoutComments = String(source ?? "").replace(/\/\/[^\n]*/gu, "");
+  const match = /ProtocolControls\s*=\s*Array\.AsReadOnly\(new\[\]\s*\{([\s\S]*?)\}\)/u.exec(withoutComments);
+  if (!match) return new Set();
+  return new Set([...match[1].matchAll(/"([a-z0-9_]+)"/gu)].map((m) => m[1]));
+}
+
+const RUNNER_CAPABILITY_LIST_NAMES = Object.freeze([
+  "EXPECTED_ACTIONS",
+  "_EXPECTED_ACTIONS",
+  "REQUIRED_CAPABILITIES",
+  "EXPECTED_CAPABILITIES",
+]);
+
+/** Extracts `EXPECTED_ACTIONS` and `REQUIRED_CAPABILITIES` string literals declared at top level in a smoke runner. */
+export function parseRunnerRequiredCapabilities(runnerSource) {
+  const withoutComments = String(runnerSource ?? "").replace(/\/\/[^\n]*/gu, "");
+  const required = new Set();
+  for (const name of RUNNER_CAPABILITY_LIST_NAMES) {
+    const match = new RegExp(`(?:const|export\\s+const)\\s+${name}\\s*=\\s*\\[([^\\]]*)\\]`, "u").exec(withoutComments);
+    if (!match) continue;
+    for (const token of match[1].matchAll(/"([a-z0-9_]+)"/gu)) {
+      required.add(token[1]);
+    }
+  }
+  return [...required].sort();
+}
+
+/** Asserts that every runner's declared required capabilities are granted by its `fixtureActionSet` entry. */
+export function runnerFixtureCapabilityViolations({ sets, runners, protocolControls }) {
+  const violations = [];
+  const controls = protocolControls instanceof Set ? protocolControls : new Set(protocolControls ?? []);
+  for (const { actionId, runnerFile, runnerSource } of runners ?? []) {
+    const granted = sets?.get(actionId);
+    if (!Array.isArray(granted)) continue;
+    const needed = parseRunnerRequiredCapabilities(runnerSource);
+    for (const cap of needed) {
+      if (controls.has(cap)) continue;
+      if (!granted.includes(cap)) {
+        violations.push({
+          code: `fixture_action_set_missing_runner_capability:${actionId}:${cap}`,
+          where: runnerFile,
+        });
+      }
+    }
+  }
+  return violations;
+}

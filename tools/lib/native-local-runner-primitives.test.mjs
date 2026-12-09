@@ -24,6 +24,10 @@ import {
   validFixtureSlotRelationship,
   validateNativeLocalFixtureConfig,
   connectWithRetry,
+  moveToAdjacentTile,
+  moveToReachableTarget,
+  resolveFarmWarp,
+  travelToFarmViaEnterExit,
   waitForNavigationTerminal,
 } from "./native-local-runner-primitives.mjs";
 
@@ -353,4 +357,167 @@ test("waitForNavigationTerminal maps the harness's timeout back to the navigatio
     ),
     { message: "navigation_timeout:exec-1" },
   );
+});
+
+test("resolveFarmWarp requires a unique valid Farm warp", () => {
+  assert.throws(() => resolveFarmWarp({ warps: [] }), { message: "farm_warp_missing" });
+  assert.throws(
+    () =>
+      resolveFarmWarp({
+        warps: [
+          { targetLocation: "Farm", sourceX: 1, sourceY: 2, targetX: 3, targetY: 4 },
+          { targetLocation: "Farm", sourceX: 5, sourceY: 6, targetX: 7, targetY: 8 },
+        ],
+      }),
+    { message: "ambiguous_farm_warp" },
+  );
+  assert.deepEqual(
+    resolveFarmWarp({
+      warps: [{ targetLocation: "Farm", sourceX: 1, sourceY: 2, targetX: 3, targetY: 4 }],
+    }),
+    { targetLocation: "Farm", sourceX: 1, sourceY: 2, targetX: 3, targetY: 4 },
+  );
+});
+
+test("travelToFarmViaEnterExit accepts both travel_completed and enter_exit_completed receipts", async () => {
+  for (const reasonCode of ["travel_completed", "enter_exit_completed"]) {
+    let revision = 1;
+    let current = {
+      revision: 1,
+      location: "FarmHouse",
+      actionable: true,
+      tile: { x: 3, y: 10 },
+      warps: [{ targetLocation: "Farm", sourceX: 3, sourceY: 11, targetX: 64, targetY: 15 }],
+    };
+    const receipts = [{ requestId: "req-1", executionId: "exec-1", state: "succeeded", reasonCode, revision: 2 }];
+    const client = {
+      state: { latestSnapshot: current, catalogRegistrations: [{ id: "enter_exit" }] },
+      observe: async () => current,
+      getReceipt: (id) => receipts.find((entry) => entry.executionId === id),
+    };
+    const arrived = await travelToFarmViaEnterExit({
+      client,
+      receipts,
+      snapshot: current,
+      dispatch: async (_phase, action) => {
+        assert.equal(action, "enter_exit");
+        current = { revision: ++revision, location: "Farm", actionable: true, tile: { x: 64, y: 15 }, warps: [] };
+        client.state.latestSnapshot = current;
+        return { state: "accepted", requestId: "req-1", executionId: "exec-1" };
+      },
+      stabilizeTimeoutMs: 500,
+      terminalTimeoutMs: 500,
+    });
+    assert.equal(arrived.location, "Farm");
+  }
+  const rejectedSnapshot = {
+    revision: 1,
+    location: "FarmHouse",
+    actionable: true,
+    tile: { x: 3, y: 10 },
+    warps: [{ targetLocation: "Farm", sourceX: 3, sourceY: 11, targetX: 64, targetY: 15 }],
+  };
+  await assert.rejects(
+    moveToAdjacentTile({
+      client: {
+        state: { latestSnapshot: rejectedSnapshot },
+        getReceipt: () => undefined,
+      },
+      receipts: [{ requestId: "req-m", executionId: "exec-m", state: "failed", reasonCode: "blocked", revision: 2 }],
+      snapshot: rejectedSnapshot,
+      target: { x: 3, y: 11 },
+      phase: "move_to_farm_warp",
+      dispatch: async () => ({ state: "accepted", requestId: "req-m", executionId: "exec-m" }),
+      stabilizeTimeoutMs: 500,
+      terminalTimeoutMs: 500,
+    }),
+    { message: "move_to_farm_warp_failed:blocked" },
+  );
+});
+
+test("moveToReachableTarget continues searching when a waypoint rejects with target_reached or no_native_path", async () => {
+  let revision = 1;
+  let tile = { x: 10, y: 10 };
+  let step = 0;
+  const receipts = [];
+  const snapshotOf = () => ({ revision, location: "Farm", actionable: true, tile, warps: [] });
+  const client = {
+    state: { latestSnapshot: snapshotOf(), catalogRegistrations: [{ id: "move_to_tile" }] },
+    observe: async () => {
+      const s = snapshotOf();
+      client.state.latestSnapshot = s;
+      return s;
+    },
+    getReceipt: () => undefined,
+  };
+  const found = await moveToReachableTarget({
+    client,
+    receipts,
+    snapshot: await client.observe(),
+    chooseTarget: (s) => (s.tile.x === 8 ? { x: s.tile.x, y: s.tile.y } : null),
+    phase: "move_to_native_till_fixture_ground",
+    dispatch: async (_phase, _action, args) => {
+      step++;
+      revision++;
+      if (step === 1) return { state: "rejected", reasonCode: "target_reached" };
+      if (step === 2) return { state: "rejected", reasonCode: "no_native_path" };
+      tile = { x: args.x, y: args.y };
+      const executionId = `exec-${step}`;
+      receipts.push({
+        requestId: `req-${step}`,
+        executionId,
+        state: "succeeded",
+        reasonCode: "target_reached",
+        revision,
+      });
+      return { state: "accepted", requestId: `req-${step}`, executionId };
+    },
+    missingErrorCode: "no_reachable_ground",
+    stabilizeTimeoutMs: 500,
+    moveTimeoutMs: 500,
+  });
+  assert.equal(found.tile.x, 8);
+});
+
+test("moveToReachableTarget forwards waypoint to moveOptions.check(latest, waypoint)", async () => {
+  let revision = 1;
+  let tile = { x: 10, y: 10 };
+  const receipts = [];
+  const snapshotOf = () => ({ revision, location: "Farm", actionable: true, tile, warps: [] });
+  const client = {
+    state: { latestSnapshot: snapshotOf(), catalogRegistrations: [{ id: "move_to_tile" }] },
+    observe: async () => {
+      const s = snapshotOf();
+      client.state.latestSnapshot = s;
+      return s;
+    },
+    getReceipt: () => undefined,
+  };
+  const found = await moveToReachableTarget({
+    client,
+    receipts,
+    snapshot: await client.observe(),
+    chooseTarget: (s) => (s.tile.x === 8 ? s.tile : null),
+    phase: "move_check_test",
+    dispatch: async (_phase, _action, args) => {
+      revision++;
+      tile = { x: args.x, y: args.y };
+      const executionId = `exec-${revision}`;
+      receipts.push({
+        requestId: `req-${revision}`,
+        executionId,
+        state: "succeeded",
+        reasonCode: "target_reached",
+        revision,
+      });
+      return { state: "accepted", requestId: `req-${revision}`, executionId };
+    },
+    missingErrorCode: "not_found",
+    stabilizeTimeoutMs: 120,
+    moveTimeoutMs: 120,
+    moveOptions: {
+      check: (latest, target) => latest.tile.x === target.x && latest.tile.y === target.y,
+    },
+  });
+  assert.equal(found.tile.x, 8);
 });

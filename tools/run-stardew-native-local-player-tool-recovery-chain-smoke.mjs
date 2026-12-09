@@ -13,7 +13,11 @@ import {
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { validFixtureSlotRelationship } from "./lib/native-local-runner-primitives.mjs";
+import {
+  parseEvidence,
+  tilesCardinallyAdjacent,
+  validFixtureSlotRelationship,
+} from "./lib/native-local-runner-primitives.mjs";
 
 /**
  * Native-local recovery-chain contract for Lane G「工具缺手」.
@@ -39,13 +43,13 @@ import { validFixtureSlotRelationship } from "./lib/native-local-runner-primitiv
  * change any action lifecycle.
  */
 const SCENARIO = "native_till_soil_v1";
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "till_soil"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "equip_tool", "till_soil"];
 const REQUIRED_CAPABILITIES = [
   "cancel_active_execution",
   "equip_tool",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
   "till_soil",
 ].sort();
 
@@ -99,7 +103,14 @@ export async function runToolRecoveryChainSmoke(
 
     // 1. Breakpoint: till_soil before equipping the Hoe -> deterministic
     //    rejection before any native ingress.
-    const breakpointAccepted = await execute("breakpoint_till", "till_soil", target, snapshot, trace, client);
+    const breakpointAccepted = await execute(
+      "breakpoint_till",
+      "till_soil",
+      { x: target.x, y: target.y, charge: 0 },
+      snapshot,
+      trace,
+      client,
+    );
     const breakpoint = await waitForTerminal(receipts, breakpointAccepted, terminalTimeoutMs);
     if (breakpoint.state !== "rejected" || breakpoint.reasonCode !== BREAKPOINT_REASON)
       throw new Error(
@@ -137,7 +148,14 @@ export async function runToolRecoveryChainSmoke(
     });
 
     // 3. Retry the same target -> authoritative succeeded receipt.
-    const retryAccepted = await execute("retry_till", "till_soil", target, snapshot, trace, client);
+    const retryAccepted = await execute(
+      "retry_till",
+      "till_soil",
+      { x: target.x, y: target.y, charge: 0 },
+      snapshot,
+      trace,
+      client,
+    );
     const retry = await waitForTerminal(receipts, retryAccepted, terminalTimeoutMs);
     if (retry.state !== "succeeded" || retry.reasonCode !== RETRY_REASON)
       throw new Error(`retry_till_failed:${retry.reasonCode}`);
@@ -149,7 +167,7 @@ export async function runToolRecoveryChainSmoke(
         latest.actionable === true &&
         latest.activeExecution == null &&
         latest.location === snapshot.location &&
-        sameTile(latest.tile, snapshot.tile) &&
+        tilesCardinallyAdjacent(latest.tile, target) &&
         Array.isArray(latest.soilTiles),
     });
     const evidenceTarget = parseTargetCoordinates(evidence.target);
@@ -166,7 +184,7 @@ export async function runToolRecoveryChainSmoke(
       after.actionable === true &&
       after.activeExecution == null &&
       after.location === snapshot.location &&
-      sameTile(after.tile, snapshot.tile) &&
+      tilesCardinallyAdjacent(after.tile, target) &&
       freshTargetGone &&
       // Same-journal lineage: the three chain receipts share the session; the
       // reject (side-effect free) and the two mutations each advance revision.
@@ -305,7 +323,14 @@ export async function travelToFarm(client, receipts, snapshot, trace, stabilizeT
       stabilizeTimeoutMs,
       terminalTimeoutMs,
     );
-  const accepted = await execute("travel", "travel", { x: warp.sourceX, y: warp.sourceY }, fresh, trace, client);
+  const accepted = await execute(
+    "enter_exit",
+    "enter_exit",
+    { x: warp.sourceX, y: warp.sourceY },
+    fresh,
+    trace,
+    client,
+  );
   if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
   const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
   if (terminal.state !== "succeeded" || terminal.reasonCode !== "travel_completed")
@@ -377,35 +402,24 @@ export function sameTile(left, right) {
 }
 
 export function chooseReachableSoilTile(snapshot) {
-  return (
-    snapshot.soilTiles?.find(
-      (tile) => Number.isInteger(tile.x) && Number.isInteger(tile.y) && adjacent(snapshot.tile, tile),
-    ) ?? null
+  const tile = snapshot.soilTiles?.find(
+    (entry) => !entry.hoed && Number.isInteger(entry.x) && Number.isInteger(entry.y) && adjacent(snapshot.tile, entry),
   );
+  return tile ? { x: tile.x, y: tile.y } : null;
 }
 export function parseStrictEvidence(evidence) {
-  const detail = typeof evidence?.detail === "string" ? evidence.detail : "";
-  const expected = [
-    "location",
-    "target",
-    "before",
-    "after",
-    "stamina_before",
-    "stamina_after",
-    "stamina_delta",
-    "expected_stamina_cost",
-  ];
-  const result = {};
-  for (const part of detail.split(";")) {
-    const index = part.indexOf("=");
-    if (index <= 0 || index === part.length - 1) return {};
-    const key = part.slice(0, index);
-    if (Object.hasOwn(result, key)) return {};
-    result[key] = part.slice(index + 1);
-  }
-  return Object.keys(result).length === expected.length && expected.every((key) => Object.hasOwn(result, key))
-    ? result
-    : {};
+  return parseEvidence(evidence, {
+    requiredKeys: [
+      "location",
+      "target",
+      "before",
+      "after",
+      "stamina_before",
+      "stamina_after",
+      "stamina_delta",
+      "expected_stamina_cost",
+    ],
+  });
 }
 function parseTargetCoordinates(value) {
   const match = typeof value === "string" ? value.match(/^(\d+),(\d+)$/) : null;

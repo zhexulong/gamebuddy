@@ -68,14 +68,14 @@ import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runne
  * action lifecycle.
  */
 const SCENARIO = "native_craft_item_partial_v1";
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "craft_item", "chest_store"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "craft_item", "chest_store"];
 const REQUIRED_CAPABILITIES = [
   "cancel_active_execution",
   "chest_store",
   "craft_item",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
 ].sort();
 
 const RECIPE_ALIAS = "Bait";
@@ -451,7 +451,7 @@ async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutM
     throw new Error("fresh_farm_warp_unavailable");
   const accepted = await execute(
     "travel_to_farm",
-    "travel",
+    "enter_exit",
     { x: freshWarp.sourceX, y: freshWarp.sourceY },
     fresh,
     trace,

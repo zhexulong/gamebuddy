@@ -6,22 +6,21 @@ import {
   readNativeClientConfig,
   summarizeReceipt,
   summarizeSnapshot,
-  waitForActionable,
-  waitForFreshSnapshot,
   waitForStableRevision,
   waitForTerminal,
   validateNativeLocalFixturePolicy,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import { moveToAdjacentTile, tilesAdjacent, travelToFarmViaEnterExit } from "./lib/native-local-runner-primitives.mjs";
 
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "chop_tree"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "equip_tool", "chop_tree"];
 const REQUIRED_CAPABILITIES = [
   "cancel_active_execution",
   "chop_tree",
   "equip_tool",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
 ].sort();
 
 /**
@@ -66,7 +65,15 @@ export async function runChopTreeSourceApproachSmoke(
     let snapshot = await observeFresh(client, { actionable: true });
     assertRequiredCapabilities(snapshot, REQUIRED_CAPABILITIES);
     if (snapshot.location !== "FarmHouse") throw new Error("chop_tree_source_route_must_start_at_farmhouse");
-    snapshot = await travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, travelTimeoutMs);
+    snapshot = await travelToFarmViaEnterExit({
+      client,
+      receipts,
+      snapshot,
+      dispatch: (phase, action, args, current) => execute(client, trace, phase, action, args, current),
+      stabilizeTimeoutMs,
+      terminalTimeoutMs: travelTimeoutMs,
+      checkArrival: (latest) => latest.location === "Farm" && latest.activeExecution == null,
+    });
 
     // The fixture guarantees exactly one qualifying tree, discoverable from
     // inside the discovery radius. Standing anywhere with that single target
@@ -211,40 +218,6 @@ async function execute(client, trace, phase, action, args, snapshot) {
   return receipt;
 }
 
-async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
-  let fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-  const warp = resolveFarmWarp(fresh);
-  if (!adjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
-    fresh = await moveToTile(
-      client,
-      receipts,
-      fresh,
-      { x: warp.sourceX, y: warp.sourceY },
-      "move_to_farm_warp",
-      trace,
-      stabilizeTimeoutMs,
-      terminalTimeoutMs,
-    );
-  const accepted = await execute(client, trace, "travel", "travel", { x: warp.sourceX, y: warp.sourceY }, fresh);
-  if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
-  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-  if (terminal.state !== "succeeded" || terminal.reasonCode !== "travel_completed")
-    throw new Error(`travel_failed:${terminal.reasonCode}`);
-  return waitForFreshSnapshot(client, {
-    minRevision: terminal.revision,
-    timeoutMs: stabilizeTimeoutMs,
-    requireActionable: true,
-    check: (latest) => latest.location === "Farm" && latest.activeExecution == null,
-  });
-}
-
-/**
- * Puts the actor on a tile that is inside the tree's DISCOVERY radius but outside
- * the INTERACTION radius, which is exactly the situation the native click path
- * resolves by walking. Movement failures for a single candidate are tolerated (a
- * tile may be unwalkable); the loop stops as soon as the target is visible from
- * Chebyshev-farther than 1.
- */
 async function standOutsideInteractionRange(client, receipts, snapshot, trace, stabilizeTimeoutMs, moveTimeoutMs) {
   const tree = chooseChopTree(await observeFresh(client, { actionable: true }));
   for (let radius = 2; radius <= 5; radius++) {
@@ -254,16 +227,18 @@ async function standOutsideInteractionRange(client, receipts, snapshot, trace, s
         const candidate = { x: tree.x + dx, y: tree.y + dy };
         if (!validTile(candidate.x) || !validTile(candidate.y)) continue;
         try {
-          const settled = await moveToTile(
+          const settled = await moveToAdjacentTile({
             client,
             receipts,
             snapshot,
-            candidate,
-            "move_out_of_interaction_range",
-            trace,
+            target: candidate,
+            phase: "move_out_of_interaction_range",
+            dispatch: (phase, action, args, current) => execute(client, trace, phase, action, args, current),
             stabilizeTimeoutMs,
-            moveTimeoutMs,
-          );
+            terminalTimeoutMs: moveTimeoutMs,
+            failurePrefix: "move_failed",
+            check: (latest) => latest.activeExecution == null && tilesAdjacent(latest.tile, candidate),
+          });
           const visible = chopTreeCandidates(settled);
           if (
             visible.length === 1 &&
@@ -337,33 +312,6 @@ function findSameChopResult(snapshot, target) {
       entry?.y === target.y &&
       entry?.treeType === target.treeType,
   );
-}
-
-function resolveFarmWarp(snapshot) {
-  const warps = (snapshot.warps ?? []).filter(
-    (entry) => entry?.targetLocation === "Farm" && validTile(entry.sourceX) && validTile(entry.sourceY),
-  );
-  if (warps.length !== 1) throw new Error(warps.length ? "ambiguous_farm_warp" : "farm_warp_missing");
-  return warps[0];
-}
-
-async function moveToTile(client, receipts, snapshot, target, phase, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
-  snapshot = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-  const accepted = await execute(client, trace, phase, "move_to_tile", target, snapshot);
-  if (accepted.state !== "accepted") throw new Error(`${phase}_not_accepted:${accepted.reasonCode}`);
-  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-  if (terminal.state !== "succeeded" || terminal.reasonCode !== "target_reached")
-    throw new Error(`move_failed:${terminal.reasonCode}`);
-  return waitForFreshSnapshot(client, {
-    minRevision: terminal.revision,
-    timeoutMs: stabilizeTimeoutMs,
-    requireActionable: true,
-    check: (latest) => latest.activeExecution == null && adjacent(latest.tile, target),
-  });
-}
-
-function adjacent(left, right) {
-  return Math.abs(left.x - right.x) <= 1 && Math.abs(left.y - right.y) <= 1;
 }
 
 function validTile(value) {

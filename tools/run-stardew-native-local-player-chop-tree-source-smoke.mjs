@@ -6,22 +6,25 @@ import {
   readNativeClientConfig,
   summarizeReceipt,
   summarizeSnapshot,
-  waitForActionable,
-  waitForFreshSnapshot,
   waitForStableRevision,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { validateNativeLocalFixtureConfig } from "./lib/native-local-runner-primitives.mjs";
+import {
+  moveToReachableTarget,
+  tilesAdjacent,
+  travelToFarmViaEnterExit,
+  validateNativeLocalFixtureConfig,
+} from "./lib/native-local-runner-primitives.mjs";
 
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "chop_tree"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "equip_tool", "chop_tree"];
 const REQUIRED_CAPABILITIES = [
   "cancel_active_execution",
   "chop_tree",
   "equip_tool",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
 ].sort();
 
 /** Execute the chop-tree-source contract against an already-connected bridge session. */
@@ -44,8 +47,34 @@ export async function runChopTreeSourceSmoke(
     let snapshot = await observeFresh(client, { actionable: true });
     assertRequiredCapabilities(snapshot, REQUIRED_CAPABILITIES);
     if (snapshot.location !== "FarmHouse") throw new Error("chop_tree_source_route_must_start_at_farmhouse");
-    snapshot = await travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, travelTimeoutMs);
-    snapshot = await moveToReachableChopTree(client, receipts, snapshot, trace, stabilizeTimeoutMs, moveTimeoutMs);
+    snapshot = await travelToFarmViaEnterExit({
+      client,
+      receipts,
+      snapshot,
+      dispatch: (phase, action, args, current) => execute(client, trace, phase, action, args, current),
+      stabilizeTimeoutMs,
+      terminalTimeoutMs: travelTimeoutMs,
+    });
+    snapshot = await moveToReachableTarget({
+      client,
+      receipts,
+      snapshot,
+      chooseTarget: (current) => chopTreeCandidates(current).length === 1,
+      phase: "move_to_chop_tree_fixture",
+      dispatch: (phase, action, args, current) => execute(client, trace, phase, action, args, current),
+      missingErrorCode: "no_reachable_unique_native_chop_tree_target",
+      stabilizeTimeoutMs,
+      moveTimeoutMs,
+      startRadius: 1,
+      filterWaypoint: (point) => validTile(point.x) && validTile(point.y),
+      tolerateMoveError: (reason) =>
+        reason.endsWith("_not_accepted:no_native_path") || reason.startsWith("move_failed:no_native_path"),
+      refreshOnReject: () => observeFresh(client, { actionable: true }),
+      moveOptions: {
+        failurePrefix: "move_failed",
+        check: (latest, target) => latest.activeExecution == null && tilesAdjacent(latest.tile, target),
+      },
+    });
     const target = chooseChopTree(snapshot);
     const axe = chooseAxe(snapshot);
     const equipped = await execute(client, trace, "equip_axe", "equip_tool", { tool: "axe" }, snapshot);
@@ -143,81 +172,6 @@ async function execute(client, trace, phase, action, args, snapshot) {
   return receipt;
 }
 
-async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
-  let fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-  const warp = resolveFarmWarp(fresh);
-  if (!adjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
-    fresh = await moveToTile(
-      client,
-      receipts,
-      fresh,
-      { x: warp.sourceX, y: warp.sourceY },
-      "move_to_farm_warp",
-      trace,
-      stabilizeTimeoutMs,
-      terminalTimeoutMs,
-    );
-  const accepted = await execute(client, trace, "travel", "travel", { x: warp.sourceX, y: warp.sourceY }, fresh);
-  if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
-  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-  if (terminal.state !== "succeeded" || terminal.reasonCode !== "travel_completed")
-    throw new Error(`travel_failed:${terminal.reasonCode}`);
-  return waitForFreshSnapshot(client, {
-    minRevision: terminal.revision,
-    timeoutMs: stabilizeTimeoutMs,
-    requireActionable: true,
-    check: (latest) => latest.location === "Farm",
-  });
-}
-
-async function moveToReachableChopTree(client, receipts, snapshot, trace, stabilizeTimeoutMs, moveTimeoutMs) {
-  if (chopTreeCandidates(snapshot).length === 1) return snapshot;
-  for (let radius = 1; radius <= 12; radius++) {
-    for (let dx = -radius; dx <= radius; dx++) {
-      for (let dy = -radius; dy <= radius; dy++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
-        const target = { x: snapshot.tile.x + dx, y: snapshot.tile.y + dy };
-        if (!(validTile(target.x) && validTile(target.y))) continue;
-        try {
-          snapshot = await moveToTile(
-            client,
-            receipts,
-            snapshot,
-            target,
-            "move_to_chop_tree_fixture",
-            trace,
-            stabilizeTimeoutMs,
-            moveTimeoutMs,
-          );
-          if (chopTreeCandidates(snapshot).length === 1) return snapshot;
-        } catch (error) {
-          const reason = String(error instanceof Error ? error.message : error);
-          if (!(reason.endsWith("_not_accepted:no_native_path") || reason.startsWith("move_failed:no_native_path")))
-            throw error;
-          snapshot = await observeFresh(client, { actionable: true });
-          if (chopTreeCandidates(snapshot).length === 1) return snapshot;
-        }
-      }
-    }
-  }
-  throw new Error("no_reachable_unique_native_chop_tree_target");
-}
-
-async function moveToTile(client, receipts, snapshot, target, phase, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
-  snapshot = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-  const accepted = await execute(client, trace, phase, "move_to_tile", target, snapshot);
-  if (accepted.state !== "accepted") throw new Error(`${phase}_not_accepted:${accepted.reasonCode}`);
-  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-  if (terminal.state !== "succeeded" || terminal.reasonCode !== "target_reached")
-    throw new Error(`move_failed:${terminal.reasonCode}`);
-  return waitForFreshSnapshot(client, {
-    minRevision: terminal.revision,
-    timeoutMs: stabilizeTimeoutMs,
-    requireActionable: true,
-    check: (latest) => latest.activeExecution == null && adjacent(latest.tile, target),
-  });
-}
-
 function chopTreeCandidates(snapshot) {
   return (snapshot.treeChopSourceTargets ?? []).filter(
     (entry) => validChopTree(entry) && entry.health === 1 && entry.stump === false,
@@ -294,16 +248,6 @@ function parseEvidence(evidence) {
 }
 function validTile(value) {
   return Number.isInteger(value) && value >= 0 && value <= 1000;
-}
-function adjacent(left, right) {
-  return Math.abs(left.x - right.x) <= 1 && Math.abs(left.y - right.y) <= 1;
-}
-function resolveFarmWarp(snapshot) {
-  const warps = (snapshot.warps ?? []).filter(
-    (entry) => entry?.targetLocation === "Farm" && validTile(entry.sourceX) && validTile(entry.sourceY),
-  );
-  if (warps.length !== 1) throw new Error(warps.length ? "ambiguous_farm_warp" : "farm_warp_missing");
-  return warps[0];
 }
 function summarizeWithChop(snapshot) {
   return {

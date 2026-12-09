@@ -65,7 +65,7 @@ const CAPABILITIES = [
   "inspect_self",
   "move_to_tile",
   "till_soil",
-  "travel",
+  "enter_exit",
   "use_item",
 ];
 

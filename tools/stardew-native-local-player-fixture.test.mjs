@@ -1023,20 +1023,13 @@ test("native-local strawberry-covenant fixture supplies a mature crop and an emp
 
 test("the strawberry-covenant fixture mapping is stable and isolated", async () => {
   const { fixtureActions, fixtureScenario } = await import("./lib/stardew-native-local-player-fixture.mjs");
-  assert.deepEqual(fixtureActions("strawberry_covenant"), [
-    "move_to_tile",
-    "travel",
-    "harvest_crop",
-    "ship_item",
-    "observe_scene",
-  ]);
-  assert.equal(
-    fixtureScenario(fixtureActions("strawberry_covenant"), "strawberry_covenant"),
-    "native_strawberry_covenant_v1",
-  );
+  const strawberry = fixtureActions("strawberry_covenant");
+  assert.deepEqual(strawberry, ["move_to_tile", "enter_exit", "harvest_crop", "ship_item", "observe_scene"]);
+  assert.equal(fixtureScenario(strawberry, "strawberry_covenant"), "native_strawberry_covenant_v1");
   // A plain harvest run (no ship temptation) must still choose the harvest
   // scenario, so enabling ship_item is what switches the covenant shape.
-  assert.equal(fixtureScenario(["move_to_tile", "travel", "harvest_crop"], "harvest_crop"), "native_harvest_crop_v1");
+  const harvest = ["move_to_tile", "enter_exit", "harvest_crop"];
+  assert.equal(fixtureScenario(harvest, "harvest_crop"), "native_harvest_crop_v1");
 });
 
 test("native-local jodi-harvest-deliver fixture supplies a mature crop and a reachable villager only", async (t) => {
@@ -1287,14 +1280,14 @@ test("native-local dig-artifact-spot fixture selects an intact artifact spot and
     new URL("./run-stardew-native-local-player-dig-artifact-spot-smoke.mjs", import.meta.url),
     "utf8",
   );
-  assert.match(runner, /const _EXPECTED_ACTIONS = \["move_to_tile", "travel", "equip_tool", "dig_artifact_spot"\]/);
+  assert.match(runner, /const _EXPECTED_ACTIONS = \["move_to_tile", "enter_exit", "equip_tool", "dig_artifact_spot"\]/);
   for (const capability of [
     "cancel_active_execution",
     "dig_artifact_spot",
     "equip_tool",
     "inspect_self",
     "move_to_tile",
-    "travel",
+    "enter_exit",
   ])
     assert.match(runner, new RegExp(`"${capability}"`));
   assert.match(runner, /equip_tool/);
@@ -1603,7 +1596,7 @@ test("native-local clear-hoedirt fixture establishes only the intact empty groun
     new URL("./run-stardew-native-local-player-clear-hoedirt-smoke.mjs", import.meta.url),
     "utf8",
   );
-  assert.match(runner, /\["move_to_tile", "travel", "equip_tool", "clear_hoedirt"\]/);
+  assert.match(runner, /\["move_to_tile", "enter_exit", "equip_tool", "clear_hoedirt"\]/);
   assert.match(runner, /evidence\.crop_before === "false"/);
   assert.match(runner, /evidence\.hoedirt_present_before === "true"/);
   assert.match(runner, /evidence\.hoedirt_present_after === "false"/);
@@ -1885,7 +1878,7 @@ test("native-local chop-tree fixture establishes only the terminal-tree precondi
     new URL("./run-stardew-native-local-player-chop-tree-source-smoke.mjs", import.meta.url),
     "utf8",
   );
-  assert.match(runner, /\["move_to_tile", "travel", "equip_tool", "chop_tree"\]/);
+  assert.match(runner, /\["move_to_tile", "enter_exit", "equip_tool", "chop_tree"\]/);
   assert.match(runner, /treeChopSourceTargets/);
   assert.match(runner, /treeChopResultTargets/);
   assert.match(runner, /evidence\.health_before === "1"/);
@@ -2035,7 +2028,7 @@ test("native-local feed-animal fixture is isolated, pre-bridge only, and require
     new URL("./run-stardew-native-local-player-feed-animal-smoke.mjs", import.meta.url),
     "utf8",
   );
-  assert.match(runner, /\["move_to_tile", "travel", "enter_exit", "feed_animal"\]/);
+  assert.match(runner, /\["move_to_tile", "enter_exit", "feed_animal"\]/);
   assert.match(runner, /travel_to_farm/);
   assert.match(runner, /enter_animal_house/);
   assert.match(runner, /awaitSetupBigFarmFirstDeluxeBarnDoor/);

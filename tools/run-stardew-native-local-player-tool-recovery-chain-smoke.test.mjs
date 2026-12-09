@@ -3,7 +3,14 @@ import test from "node:test";
 import { runToolRecoveryChainSmoke } from "./run-stardew-native-local-player-tool-recovery-chain-smoke.mjs";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 
-const CAPABILITIES = ["cancel_active_execution", "equip_tool", "inspect_self", "move_to_tile", "travel", "till_soil"];
+const CAPABILITIES = [
+  "cancel_active_execution",
+  "equip_tool",
+  "inspect_self",
+  "move_to_tile",
+  "enter_exit",
+  "till_soil",
+];
 
 function fixtureConfig(overrides = {}) {
   return {
@@ -43,7 +50,7 @@ function createFake() {
       { label: "Axe", slot: 1 },
     ],
     currentTool: tool,
-    soilTiles: tilled ? [] : [{ x: 2, y: 1 }],
+    soilTiles: tilled ? [] : [{ x: 2, y: 1, hoed: false }],
   });
   const client = {
     state: { catalogRegistrations: publishedActionRegistrations(), snapshot: snapshotOf() },
@@ -60,6 +67,7 @@ function createFake() {
         return { requestId, executionId, state: "succeeded", reasonCode: "tool_equipped", revision };
       }
       if (action === "till_soil") {
+        assert.deepEqual(args, { x: 2, y: 1, charge: 0 });
         if (!hoeEquipped) {
           // Deterministic breakpoint: rejected before any native ingress.
           hoeEquipped = tool.toLowerCase().includes("hoe");

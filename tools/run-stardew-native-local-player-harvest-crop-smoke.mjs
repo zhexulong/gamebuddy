@@ -12,7 +12,7 @@ import {
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 import { validateNativeLocalFixtureConfig } from "./lib/native-local-runner-primitives.mjs";
 
-const REQUIRED_CAPABILITIES = ["cancel_active_execution", "harvest_crop", "inspect_self", "move_to_tile", "travel"];
+const REQUIRED_CAPABILITIES = ["cancel_active_execution", "harvest_crop", "inspect_self", "move_to_tile", "enter_exit"];
 
 /** Execute the harvest contract against an already-connected bridge session. */
 export async function runHarvestCropSmoke(
@@ -190,7 +190,7 @@ async function travelToFarm(client, receipts, _snapshot, trace, stabilizeTimeout
     client,
     trace,
     "travel_to_farm",
-    "travel",
+    "enter_exit",
     { x: freshWarp.sourceX, y: freshWarp.sourceY },
     fresh,
   );

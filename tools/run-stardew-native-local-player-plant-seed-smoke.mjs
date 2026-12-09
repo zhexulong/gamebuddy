@@ -8,16 +8,21 @@ import {
   summarizeSnapshot,
   validateNativeLocalFixturePolicy,
   waitForActionable,
-  waitForFreshSnapshot,
   waitForStableRevision,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runner-primitives.mjs";
+import {
+  moveToReachableTarget,
+  sameTile,
+  tilesAdjacent,
+  travelToFarmViaEnterExit,
+  validFixtureSlotRelationship,
+} from "./lib/native-local-runner-primitives.mjs";
 
 const SCENARIO = "native_plant_seed_v1";
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "plant_seed"];
-const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "plant_seed", "travel"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "plant_seed"];
+const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "plant_seed", "enter_exit"];
 const EXPECTED_EVIDENCE_KEYS = ["crop", "inventory_after", "inventory_before", "item", "location", "target", "tile"];
 
 /** Execute the plant-seed contract against an already-connected bridge session. */
@@ -42,8 +47,38 @@ export async function runPlantSeedSmoke(
     assertRequiredCapabilities(snapshot, REQUIRED_CAPABILITIES);
     snapshot = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
     if (snapshot.location !== "Farm")
-      snapshot = await travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, travelTimeoutMs);
-    snapshot = await moveToReachableSeedTarget(client, receipts, snapshot, trace, stabilizeTimeoutMs, moveTimeoutMs);
+      snapshot = await travelToFarmViaEnterExit({
+        client,
+        receipts,
+        snapshot,
+        dispatch: (phase, action, args, current) => execute(client, trace, phase, action, args, current),
+        stabilizeTimeoutMs,
+        terminalTimeoutMs: travelTimeoutMs,
+        moveFailurePrefix: "navigation_failed",
+        moveAllowedReasons: null,
+        travelFailurePrefix: "navigation_failed",
+        travelAllowedReasons: null,
+        trace,
+        moveTerminalTracePhase: "prerequisite_terminal",
+        travelTerminalTracePhase: "travel_terminal",
+      });
+    snapshot = await moveToReachableTarget({
+      client,
+      receipts,
+      snapshot,
+      chooseTarget: chooseReachableSeedTarget,
+      phase: "move_to_native_plant_seed_fixture",
+      dispatch: (phase, action, args, current) => execute(client, trace, phase, action, args, current),
+      missingErrorCode: "no_reachable_native_plant_seed_fixture_target",
+      stabilizeTimeoutMs,
+      moveTimeoutMs,
+      moveOptions: {
+        failurePrefix: "navigation_failed",
+        allowedReasons: null,
+        trace,
+        terminalTracePhase: "prerequisite_terminal",
+      },
+    });
     if (snapshot.actionable !== true || snapshot.activeExecution != null)
       throw new Error("player_not_actionable_before_plant");
 
@@ -170,84 +205,6 @@ async function execute(client, trace, phase, action, args, snapshot) {
   return receipt;
 }
 
-async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
-  let fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-  const warp = resolveFarmWarp(fresh);
-  if (!adjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
-    fresh = await moveToTile(
-      client,
-      receipts,
-      fresh,
-      { x: warp.sourceX, y: warp.sourceY },
-      "move_to_farm_warp",
-      trace,
-      stabilizeTimeoutMs,
-      terminalTimeoutMs,
-    );
-  const accepted = await execute(client, trace, "travel", "travel", { x: warp.sourceX, y: warp.sourceY }, fresh);
-  if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
-  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-  if (terminal.state !== "succeeded") throw new Error(`navigation_failed:${terminal.reasonCode}`);
-  trace.push({ phase: "travel_terminal", receipt: summarizeReceipt(terminal) });
-  return waitForFreshSnapshot(client, {
-    minRevision: terminal.revision,
-    timeoutMs: stabilizeTimeoutMs,
-    requireActionable: true,
-    check: (latest) => latest.location === "Farm",
-  });
-}
-
-async function moveToTile(client, receipts, snapshot, target, phase, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
-  const fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-  const accepted = await execute(client, trace, phase, "move_to_tile", target, fresh);
-  if (accepted.state !== "accepted") throw new Error(`${phase}_not_accepted:${accepted.reasonCode}`);
-  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-  if (terminal.state !== "succeeded") throw new Error(`navigation_failed:${terminal.reasonCode}`);
-  trace.push({ phase: "prerequisite_terminal", receipt: summarizeReceipt(terminal) });
-  return waitForFreshSnapshot(client, {
-    minRevision: terminal.revision,
-    timeoutMs: stabilizeTimeoutMs,
-    requireActionable: true,
-    check: (latest) => adjacent(latest.tile, target),
-  });
-}
-
-async function moveToReachableSeedTarget(client, receipts, snapshot, trace, stabilizeTimeoutMs, moveTimeoutMs) {
-  if (chooseReachableSeedTarget(snapshot)) return snapshot;
-  for (let radius = 2; radius <= 12; radius++) {
-    const candidates = [];
-    for (let dx = -radius; dx <= radius; dx++) {
-      for (let dy = -radius; dy <= radius; dy++) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
-        candidates.push({ x: snapshot.tile.x + dx, y: snapshot.tile.y + dy });
-      }
-    }
-    for (const waypoint of candidates) {
-      try {
-        const moved = await moveToTile(
-          client,
-          receipts,
-          snapshot,
-          waypoint,
-          "move_to_native_plant_seed_fixture",
-          trace,
-          stabilizeTimeoutMs,
-          moveTimeoutMs,
-        );
-        if (chooseReachableSeedTarget(moved)) return moved;
-        snapshot = moved;
-      } catch (error) {
-        const reason = String(error instanceof Error ? error.message : error);
-        if (!reason.endsWith("_not_accepted:no_native_path") && !reason.startsWith("navigation_failed:no_native_path"))
-          throw error;
-        snapshot = await observeFresh(client);
-        if (chooseReachableSeedTarget(snapshot)) return snapshot;
-      }
-    }
-  }
-  throw new Error("no_reachable_native_plant_seed_fixture_target");
-}
-
 function chooseReachableSeedTarget(snapshot) {
   return (
     snapshot.seedTargets?.find(
@@ -259,7 +216,7 @@ function chooseReachableSeedTarget(snapshot) {
         target.targetId.length > 0 &&
         typeof target.qualifiedItemId === "string" &&
         target.qualifiedItemId.length > 0 &&
-        adjacent(snapshot.tile, target),
+        tilesAdjacent(snapshot.tile, target),
     ) ?? null
   );
 }
@@ -291,25 +248,6 @@ function validateNativeLocalFixtureConfig(value) {
   validateNativeLocalFixturePolicy(value, { requiredActions: EXPECTED_ACTIONS });
 }
 
-function resolveFarmWarp(snapshot) {
-  const matches = Array.isArray(snapshot.warps)
-    ? snapshot.warps.filter(
-        (warp) =>
-          warp?.targetLocation === "Farm" &&
-          Number.isInteger(warp.sourceX) &&
-          Number.isInteger(warp.sourceY) &&
-          Number.isInteger(warp.targetX) &&
-          Number.isInteger(warp.targetY) &&
-          warp.sourceX >= 0 &&
-          warp.sourceY >= 0 &&
-          warp.targetX >= 0 &&
-          warp.targetY >= 0,
-      )
-    : [];
-  if (matches.length !== 1) throw new Error(matches.length ? "ambiguous_farm_warp" : "farm_warp_missing");
-  return matches[0];
-}
-
 function parseEvidence(evidence) {
   const detail = typeof evidence?.detail === "string" ? evidence.detail : "";
   const result = {};
@@ -325,17 +263,6 @@ function parseEvidence(evidence) {
   if (JSON.stringify(Object.keys(result).sort()) !== JSON.stringify(EXPECTED_EVIDENCE_KEYS))
     throw new Error("plant_seed_evidence_keys_mismatch");
   return result;
-}
-
-function adjacent(left, right) {
-  return (
-    Number.isInteger(left?.x) &&
-    Number.isInteger(left?.y) &&
-    Number.isInteger(right?.x) &&
-    Number.isInteger(right?.y) &&
-    Math.abs(left.x - right.x) <= 1 &&
-    Math.abs(left.y - right.y) <= 1
-  );
 }
 
 function summarizeWithSeed(snapshot) {

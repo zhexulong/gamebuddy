@@ -6,23 +6,27 @@ import {
   readNativeClientConfig,
   summarizeReceipt,
   waitForActionable,
-  waitForFreshSnapshot,
   waitForStableRevision,
   waitForTerminal,
   validateNativeLocalFixturePolicy,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { sameTile } from "./lib/native-local-runner-primitives.mjs";
+import {
+  moveToReachableTarget,
+  sameTile,
+  tilesAdjacent,
+  travelToFarmViaEnterExit,
+} from "./lib/native-local-runner-primitives.mjs";
 
 const ACTION = "water_pet_bowl";
 const SCENARIO = "native_water_pet_bowl_v1";
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "water_pet_bowl"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "equip_tool", "water_pet_bowl"];
 const REQUIRED_CAPABILITIES = [
   "cancel_active_execution",
   "equip_tool",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
   "water_pet_bowl",
 ].sort();
 
@@ -55,7 +59,15 @@ export async function runWaterPetBowlSmoke(
     let snapshot = await observeActionable(client);
     assertRequiredCapabilities(snapshot, REQUIRED_CAPABILITIES);
     if (snapshot.location !== "Farm")
-      snapshot = await travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, travelTimeoutMs);
+      snapshot = await travelToFarmViaEnterExit({
+        client,
+        receipts,
+        snapshot,
+        dispatch: (phase, action, args, current) => execute(client, trace, phase, action, args, current),
+        stabilizeTimeoutMs,
+        terminalTimeoutMs: travelTimeoutMs,
+        checkArrival: (latest) => latest.location === "Farm" && latest.activeExecution == null,
+      });
 
     const wateringCan = chooseWateringCan(snapshot);
     if (snapshot.currentTool !== wateringCan.label) {
@@ -79,11 +91,33 @@ export async function runWaterPetBowlSmoke(
       snapshot = await observeActionable(client);
       if (snapshot.currentTool !== wateringCan.label) throw new Error("watering_can_postcondition_missing");
       if (snapshot.location !== "Farm")
-        snapshot = await travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, travelTimeoutMs);
+        snapshot = await travelToFarmViaEnterExit({
+          client,
+          receipts,
+          snapshot,
+          dispatch: (phase, action, args, current) => execute(client, trace, phase, action, args, current),
+          stabilizeTimeoutMs,
+          terminalTimeoutMs: travelTimeoutMs,
+          checkArrival: (latest) => latest.location === "Farm" && latest.activeExecution == null,
+        });
     }
 
     snapshot = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-    snapshot = await moveToReachableBowl(client, receipts, snapshot, trace, stabilizeTimeoutMs, moveTimeoutMs);
+    snapshot = await moveToReachableTarget({
+      client,
+      receipts,
+      snapshot,
+      chooseTarget: chooseOnlyReachableBowlOrNull,
+      phase: "move_to_native_water_pet_bowl_fixture",
+      dispatch: (phase, action, args, current) => execute(client, trace, phase, action, args, current),
+      missingErrorCode: "no_reachable_native_water_pet_bowl_fixture_target",
+      stabilizeTimeoutMs,
+      moveTimeoutMs,
+      refreshOnReject: () => observeActionable(client),
+      moveOptions: {
+        check: (latest, target) => latest.activeExecution == null && tilesAdjacent(latest.tile, target),
+      },
+    });
     snapshot = await waitForActionable(client, snapshot, 3_000);
     if (snapshot.actionable !== true || snapshot.activeExecution != null)
       throw new Error("player_not_actionable_before_water_pet_bowl");
@@ -214,87 +248,6 @@ async function execute(client, trace, phase, action, args, snapshot) {
   });
   trace.push({ phase, action, args, requestId, receipt: summarizeReceipt(receipt) });
   return receipt;
-}
-
-async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
-  let fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-  const warp = fresh.warps?.find((entry) => entry.targetLocation === "Farm");
-  if (!warp) throw new Error("farm_warp_missing");
-  if (!adjacent(fresh.tile, { x: warp.sourceX, y: warp.sourceY }))
-    fresh = await move(
-      client,
-      receipts,
-      fresh,
-      { x: warp.sourceX, y: warp.sourceY },
-      "move_to_farm_warp",
-      trace,
-      stabilizeTimeoutMs,
-      terminalTimeoutMs,
-    );
-  const accepted = await execute(client, trace, "travel", "travel", { x: warp.sourceX, y: warp.sourceY }, fresh);
-  if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
-  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-  if (terminal.state !== "succeeded" || terminal.reasonCode !== "travel_completed")
-    throw new Error(`travel_failed:${terminal.reasonCode}`);
-  return waitForFreshSnapshot(client, {
-    minRevision: terminal.revision,
-    timeoutMs: stabilizeTimeoutMs,
-    requireActionable: true,
-    check: (latest) => latest.location === "Farm" && latest.activeExecution == null,
-  });
-}
-
-async function move(client, receipts, snapshot, target, phase, trace, stabilizeTimeoutMs, terminalTimeoutMs) {
-  const fresh = await waitForActionable(client, snapshot, stabilizeTimeoutMs);
-  const accepted = await execute(client, trace, phase, "move_to_tile", target, fresh);
-  if (accepted.state !== "accepted") throw new Error(`${phase}_not_accepted:${accepted.reasonCode}`);
-  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
-  if (terminal.state !== "succeeded" || terminal.reasonCode !== "target_reached")
-    throw new Error(`${phase}_failed:${terminal.reasonCode}`);
-  return waitForFreshSnapshot(client, {
-    minRevision: terminal.revision,
-    timeoutMs: stabilizeTimeoutMs,
-    requireActionable: true,
-    check: (latest) => latest.activeExecution == null && adjacent(latest.tile, target),
-  });
-}
-
-async function moveToReachableBowl(client, receipts, snapshot, trace, stabilizeTimeoutMs, moveTimeoutMs) {
-  if (chooseOnlyReachableBowlOrNull(snapshot)) return snapshot;
-  for (let radius = 2; radius <= 12; radius++) {
-    const candidates = [];
-    for (let dx = -radius; dx <= radius; dx++)
-      for (let dy = -radius; dy <= radius; dy++)
-        if (Math.max(Math.abs(dx), Math.abs(dy)) === radius)
-          candidates.push({ x: snapshot.tile.x + dx, y: snapshot.tile.y + dy });
-    for (const waypoint of candidates) {
-      try {
-        const moved = await move(
-          client,
-          receipts,
-          snapshot,
-          waypoint,
-          "move_to_native_water_pet_bowl_fixture",
-          trace,
-          stabilizeTimeoutMs,
-          moveTimeoutMs,
-        );
-        if (chooseOnlyReachableBowlOrNull(moved)) return moved;
-        snapshot = moved;
-      } catch (error) {
-        const reason = String(error instanceof Error ? error.message : error);
-        if (
-          !reason.endsWith("_not_accepted:no_native_path") &&
-          !reason.startsWith("navigation_failed:no_native_path") &&
-          !reason.startsWith("move_to_native_water_pet_bowl_fixture_failed:no_native_path")
-        )
-          throw error;
-        snapshot = await observeActionable(client);
-        if (chooseOnlyReachableBowlOrNull(snapshot)) return snapshot;
-      }
-    }
-  }
-  throw new Error("no_reachable_native_water_pet_bowl_fixture_target");
 }
 
 function chooseOnlyReachableBowl(snapshot) {

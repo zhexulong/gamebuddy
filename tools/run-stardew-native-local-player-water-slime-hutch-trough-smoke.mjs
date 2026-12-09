@@ -16,13 +16,13 @@ import { sameTile } from "./lib/native-local-runner-primitives.mjs";
 
 const ACTION = "water_slime_hutch_trough";
 const SCENARIO = "native_water_slime_hutch_trough_v1";
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "water_slime_hutch_trough"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "equip_tool", "water_slime_hutch_trough"];
 const REQUIRED_CAPABILITIES = [
   "cancel_active_execution",
   "equip_tool",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
   "water_slime_hutch_trough",
 ].sort();
 

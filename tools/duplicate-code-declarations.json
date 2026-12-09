@@ -101,25 +101,11 @@
       "reason": "the window at `};` closes the same three-store write in host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:1340; the Host lane owns those stores"
     },
     {
-      "hash": "866bce1db3c2",
-      "sites": 3,
-      "tokens": 102,
-      "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
-      "reason": "the runner tail at `const key = part.slice(0, index);` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
-    },
-    {
       "hash": "8d7cbc002d5b",
       "sites": 3,
       "tokens": 42,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `throw lastError ?? new Error(\"native_local_bridge_connect_timeout\");` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
-    },
-    {
-      "hash": "98fca398edd9",
-      "sites": 3,
-      "tokens": 73,
-      "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
-      "reason": "the runner tail at `validateNativeLocalFixtureConfig(config, { action: \"answer_dialogue\", requiredActions: ...` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
       "hash": "a573ecdd12e1",
@@ -137,7 +123,7 @@
     },
     {
       "hash": "b8f3ebe8b8c8",
-      "sites": 7,
+      "sites": 6,
       "tokens": 83,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `return match ? { x: Number(match[1]), y: Number(match[2]) } : null;` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
@@ -169,13 +155,6 @@
       "tokens": 47,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `if (adjacent.length === 0) throw new Error(\"clear_cask_no_adjacent_target\");` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
-    },
-    {
-      "hash": "fa794682dc27",
-      "sites": 3,
-      "tokens": 791,
-      "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
-      "reason": "the runner tail at `return waitForFreshSnapshot(client, {` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     }
   ]
 }

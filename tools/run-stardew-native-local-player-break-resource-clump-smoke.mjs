@@ -39,7 +39,7 @@ const REQUIRED_CAPABILITIES = [
   "inspect_self",
   "equip_tool",
   "move_to_tile",
-  "travel",
+  "enter_exit",
   ACTION,
 ];
 /**
@@ -257,7 +257,7 @@ function validateConfig(value) {
   // `break_resource_clump` is an Experimental registration, so the fixture's
   // derived policy legitimately opts it in - and nothing else.
   validateNativeLocalFixturePolicy(value, {
-    requiredActions: ["move_to_tile", "travel", "equip_tool", ACTION],
+    requiredActions: ["move_to_tile", "enter_exit", "equip_tool", ACTION],
     experimentalActions: [ACTION],
   });
 }
@@ -280,7 +280,14 @@ async function ensureOnFarm(client, receipts, trace, snapshot, navigationTimeout
       "move_to_farm_warp",
       navigationTimeoutMs,
     );
-  const accepted = await execute(client, trace, "travel", "travel", { x: warp.sourceX, y: warp.sourceY }, snapshot);
+  const accepted = await execute(
+    client,
+    trace,
+    "enter_exit",
+    "enter_exit",
+    { x: warp.sourceX, y: warp.sourceY },
+    snapshot,
+  );
   if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
   const completion = await waitForNavigationTerminal(
     client,

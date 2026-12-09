@@ -16,7 +16,7 @@ import {
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 
-const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "travel", "pickup_item"];
+const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", "pickup_item"];
 const REQUEST_TIMEOUT_MS = 30_000;
 
 /** Execute the pickup_item contract against an already-connected bridge session. */
@@ -174,7 +174,7 @@ async function travelToFarm(client, receipts, trace, snapshot, travelTimeoutMs, 
     client,
     trace,
     "travel_to_farm",
-    "travel",
+    "enter_exit",
     { x: freshWarp.sourceX, y: freshWarp.sourceY },
     snapshot,
   );

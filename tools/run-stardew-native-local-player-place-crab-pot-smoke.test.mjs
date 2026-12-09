@@ -38,7 +38,7 @@ function liveSnapshots() {
     tile: { x: 3, y: 3 },
     actionable: true,
     activeExecution: null,
-    capabilities: ["cancel_active_execution", "move_to_tile", "travel", "place_crab_pot"],
+    capabilities: ["cancel_active_execution", "move_to_tile", "enter_exit", "place_crab_pot"],
     crabPotTargets: [target],
     crabPotResultTargets: [],
   };
@@ -125,7 +125,7 @@ test("place-crab-pot runner fails closed on capability profile and target misses
     runPlaceCrabPotSmoke(client, { ...config, DeniedActions: ["move_to_tile", "place_crab_pot"] }),
     /native_fixture_policy_denies_required/,
   );
-  const missingCapability = { ...before, capabilities: ["cancel_active_execution", "move_to_tile", "travel"] };
+  const missingCapability = { ...before, capabilities: ["cancel_active_execution", "move_to_tile", "enter_exit"] };
   const client2 = {
     state: { snapshot: missingCapability },
     observe: async () => missingCapability,

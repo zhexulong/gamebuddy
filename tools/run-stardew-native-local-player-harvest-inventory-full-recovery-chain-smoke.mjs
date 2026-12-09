@@ -40,14 +40,14 @@ import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runne
  * action lifecycle.
  */
 const SCENARIO = "native_harvest_crop_inventory_full_recovery_v1";
-const EXPECTED_ACTIONS = ["move_to_tile", "travel", "harvest_crop", "chest_store"];
+const EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "harvest_crop", "chest_store"];
 const REQUIRED_CAPABILITIES = [
   "cancel_active_execution",
   "chest_store",
   "harvest_crop",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
 ].sort();
 
 const BREAKPOINT_REASON = "inventory_full";
@@ -357,7 +357,7 @@ async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutM
     throw new Error("fresh_farm_warp_unavailable");
   const accepted = await execute(
     "travel_to_farm",
-    "travel",
+    "enter_exit",
     { x: freshWarp.sourceX, y: freshWarp.sourceY },
     fresh,
     trace,

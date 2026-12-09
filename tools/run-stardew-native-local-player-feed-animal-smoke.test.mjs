@@ -4,7 +4,7 @@ import { runFeedAnimalSmoke } from "./run-stardew-native-local-player-feed-anima
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 
 const BARN_LOCATION = "Barn3aaaaaaaa-0000-0000-0000-000000000000";
-const CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "travel", "enter_exit", "feed_animal"];
+const CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", "feed_animal"];
 const FARM_WARP = { sourceX: 1, sourceY: 2, targetLocation: "Farm", targetX: 3, targetY: 4 };
 const BARN_DOOR = { sourceX: 17, sourceY: 12, targetX: 0, targetY: 0, targetLocation: BARN_LOCATION };
 const TARGET = { targetId: "trough_0123456789abcdef", slot: 1, x: 20, y: 19, bagHay: 5 };
@@ -89,7 +89,7 @@ function createFake({ startLocation = BARN_LOCATION, capabilities = CAPABILITIES
         tile = { x: args.x, y: args.y };
         return receipt;
       }
-      if (action === "travel") {
+      if (action === "enter_exit" && location === "FarmHouse") {
         revision += 1;
         publish({ ...receipt, state: "succeeded", reasonCode: "travel_completed", revision });
         location = "Farm";
@@ -191,7 +191,7 @@ test("feed-animal runner navigates Farm to the SetupBigFarm Deluxe Barn door, en
 
 test("feed-animal runner blocks on a non-isolated capability surface", async () => {
   const client = createFake({
-    capabilities: ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", "feed_animal"],
+    capabilities: ["cancel_active_execution", "inspect_self", "move_to_tile", "feed_animal"],
   });
   const receipts = collectReceipts(client);
   const result = await runFeedAnimalSmoke(client, receipts, fixtureConfig());

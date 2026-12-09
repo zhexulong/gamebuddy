@@ -12,7 +12,7 @@ import {
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 
 const SCENARIO = "native_dig_artifact_spot_v1";
-const _EXPECTED_ACTIONS = ["move_to_tile", "travel", "equip_tool", "dig_artifact_spot"];
+const _EXPECTED_ACTIONS = ["move_to_tile", "enter_exit", "equip_tool", "dig_artifact_spot"];
 /**
  * The diggable artifact spots the target version actually spawns. `Object.cs:1310`
  * routes both ids through the same `t is Hoe` dig branch, and every spawn site
@@ -28,7 +28,7 @@ const EXPECTED_CAPABILITIES = [
   "equip_tool",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
 ];
 // Evidence values are serialized with up to four decimal places; allow rounding plus binary floating-point noise.
 const DIG_ARTIFACT_STAMINA_EVIDENCE_EPSILON = 0.011;

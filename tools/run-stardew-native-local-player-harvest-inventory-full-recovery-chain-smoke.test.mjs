@@ -45,7 +45,7 @@ const CAPABILITIES = [
   "harvest_crop",
   "inspect_self",
   "move_to_tile",
-  "travel",
+  "enter_exit",
 ];
 
 // Field spellings must match the Mod exactly: the handler emits
