@@ -401,3 +401,4 @@ AccompanyPlayerGateTests.cs	mod-assembly	ExecutionManager, StardewValley, Headle
 RefusalForANonChangingActionGateTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 EngineSwingAimTests.cs	mod-assembly	the population is scanned from integrations/stardew sources through ExecutionManager's own call sites
 DeclaredToolSelectionSupport.cs	mod-assembly	the reader returns ExecutionManager members, so the helper needs the Mod assembly too
+GiftProposalSettlementTests.cs	mod-assembly	the three observations are a present/absent flag, two response flags and a deadline, but the verdict names ExecutionState from the Mod assembly
