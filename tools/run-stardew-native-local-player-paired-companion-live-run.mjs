@@ -3923,10 +3923,21 @@ export async function runPairedLiveRun({
   clearInterval(readingsCheckpoint);
   writeReadingsCheckpoint();
   writeFileSync(join(traceDir, "paired-report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  console.log(`PAIRED_TOPOLOGY ${JSON.stringify(report.topology)}`);
-  console.log(`PAIRED_RESULT ${JSON.stringify(report)}`);
+  // THE BUNDLE IS COMPUTED TWICE ON PURPOSE, because `trace/paired-report.json` is one of the files it examines: the first
+  // pass cannot see the file this same statement is about to create, so it reported it `absent`. Measured
+  // `multiplayer-loop-fbfeb709` (2026-12-09): the finished report's own `evidenceBundle.absent` listed
+  // `trace/paired-report.json`. A manifest that names its own report missing is worse than no manifest - a reader checks the
+  // list, sees a hole, and cannot tell an unwritten file from a miscount. Writing once, re-reading the directory, and writing
+  // the corrected bundle back is the only way the list describes the directory that exists.
+  const withEvidence = Object.freeze({
+    ...report,
+    readings: Object.freeze({ ...report.readings, evidenceBundle: describeEvidenceBundle(dirname(traceDir)) }),
+  });
+  writeFileSync(join(traceDir, "paired-report.json"), `${JSON.stringify(withEvidence, null, 2)}\n`);
+  console.log(`PAIRED_TOPOLOGY ${JSON.stringify(withEvidence.topology)}`);
+  console.log(`PAIRED_RESULT ${JSON.stringify(withEvidence)}`);
   if (typeof session?.dispose === "function") session.dispose();
-  return report;
+  return withEvidence;
 }
 
 /**
