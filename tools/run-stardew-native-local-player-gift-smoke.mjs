@@ -8,6 +8,7 @@ import {
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import { readFileSync } from "node:fs";
 import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 
 const ACTION = "offer_gift_to_player";
@@ -118,6 +119,11 @@ export async function runOfferGiftToPlayerSmoke(
     if (terminal.executionId !== accepted.executionId || terminal.requestId !== requestId)
       throw new Error("offer_gift_terminal_identity_mismatch");
     const evidence = parseEvidence(terminal.evidence);
+    // THE RECIPIENT'S OWN RECORD IS THE AUTHORITY FOR ACCEPTANCE (owner ruling, this run): the engine removes the team's
+    // proposal the moment the recipient decides and that removal replicates, so the sender can only ever observe
+    // `present/None` or `absent` - never `Accepted`. What this gate can therefore hold to is the recipient's own record of
+    // what it answered, which the Host player's script channel writes while it presses the key for real.
+    const recipientRecord = readRecipientAnswerRecord(evidence.sent_at);
     const unanswered =
       terminal.state === "uncertain" &&
       terminal.reasonCode === "gift_unanswered" &&
@@ -140,11 +146,14 @@ export async function runOfferGiftToPlayerSmoke(
     return {
       state: passed ? "passed" : "blocked",
       topology: "native_local_player_fixture",
-      reasonCode: passed ? terminal.reasonCode : "offer_gift_postcondition_mismatch",
+      // A `gone` proposal settles as accepted only when the recipient's own record says it answered - the sender's terminal
+      // alone cannot tell acceptance from a decision it never saw.
+      reasonCode: passed ? (gone && recipientRecord.answeredYes ? "gift_accepted_by_recipient_record" : terminal.reasonCode) : "offer_gift_postcondition_mismatch",
       recipient,
       carried,
       receipt: summarizeReceipt(terminal),
       evidence,
+      recipientRecord,
       trace,
       durationMs: Date.now() - startedAt,
     };
@@ -276,6 +285,48 @@ async function standBeside(client, recipient) {
     timeoutMs: 30_000,
   });
   await new Promise((resolve) => setTimeout(resolve, 2_000));
+}
+
+function readRecipientAnswerRecord(sentAtMs) {
+  // THE HOST PLAYER'S CHANNEL IS WHAT ANSWERED, AND IT SAYS SO IN ITS OWN RECORDS. The driver passes the path it armed the
+  // channel with (`--host-player-script-records`), so a run can read the recipient's own sentence instead of inferring a
+  // decision from a proposal the engine already deleted. Bounded and total: a missing file or unparsable line answers
+  // `answeredYes: false` with the reason, never an exception that would hide the offer's own reading.
+  const path = argumentValue("--host-player-script-records");
+  if (!path) return { answeredYes: false, reason: "records_path_not_passed" };
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return { answeredYes: false, reason: `records_unreadable:${path}` };
+  }
+  const answered = text
+    .split(/\r?\n/u)
+    .filter((line) => line.trim().length > 0)
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line)];
+      } catch {
+        return [];
+      }
+    })
+    .filter(
+      (record) =>
+        record?.action === "answer_question_yes" &&
+        record?.state === "succeeded" &&
+        record?.reasonCode === "answered_yes" &&
+        (sentAtMs === undefined || Number(record?.atUnixMs) >= Number(sentAtMs) - 60_000),
+    );
+  return {
+    answeredYes: answered.length > 0,
+    reason: answered.length > 0 ? "answered_yes" : "recipient_never_answered",
+    count: answered.length,
+  };
+}
+
+function argumentValue(name) {
+  const index = process.argv.indexOf(name);
+  return index >= 0 && index + 1 < process.argv.length ? process.argv[index + 1] : null;
 }
 
 function chooseGiftableItemOrNull(snapshot) {
