@@ -53,6 +53,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { csharpMethods, csharpReturnStatements } from "../../tools/lib/csharp-parser.mjs";
 import { braceEnd } from "../../tools/lib/gate-preamble.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -193,18 +194,6 @@ export function balancedParentheses(text, startIndex) {
 }
 
 /** The contents of the brace block that starts at `startIndex`. */
-/** The index of the `;` that ends the statement starting at `from`, pairing parentheses and brackets on the way. */
-function statementEnd(text, from) {
-  let depth = 0;
-  for (let index = from; index < text.length; index += 1) {
-    const character = text[index];
-    if (character === "(" || character === "[" || character === "{") depth += 1;
-    else if (character === ")" || character === "]" || character === "}") depth -= 1;
-    else if (character === ";" && depth <= 0) return index;
-  }
-  return null;
-}
-
 function braceBlock(text, startIndex) {
   const open = text.indexOf("{", startIndex);
   if (open < 0) return null;
@@ -410,86 +399,23 @@ function indexSourceMethods(sources) {
   if (index !== undefined) return index;
   const listHits = new Map();
   const voidHits = new Map();
-  const recordHits = (text, pattern, target) => {
-    for (const match of text.matchAll(pattern)) {
-      const name = match[1];
-      let bucket = target.get(name);
-      if (bucket === undefined) {
-        bucket = [];
-        target.set(name, bucket);
-      }
-      bucket.push({ text, matchIndex: match.index, openParenIndex: match.index + match[0].length - 1 });
-    }
+  const record = (method) => {
+    let target = null;
+    if (method.returnType.startsWith("IReadOnlyList<")) target = listHits;
+    else if (method.returnType === "void") target = voidHits;
+    if (target === null) return;
+    const bucket = target.get(method.name) ?? [];
+    bucket.push(method);
+    target.set(method.name, bucket);
   };
   for (const { text } of sources) {
-    if (text.includes("IReadOnlyList<"))
-      recordHits(
-        text,
-        /^[ \t]*(?:(?:public|private|internal|protected|static|sealed|override|virtual|new|partial)\s+)*IReadOnlyList<[^\n=;]+>\??\s+(\w+)\s*(?:<[^>()\n]+>)?\s*\(/gmu,
-        listHits,
-      );
-    if (text.includes("void "))
-      recordHits(
-        text,
-        /^[ \t]*(?:(?:public|private|internal|protected|static|sealed|override|virtual|new|partial)\s+)+void\s+(\w+)\s*(?:<[^>()\n]+>)?\s*\(/gmu,
-        voidHits,
-      );
+    // A file that names neither return shape cannot declare a producer this gate reads, and the parse is the expensive part.
+    if (!(text.includes("IReadOnlyList<") || text.includes("void "))) continue;
+    for (const method of csharpMethods(text)) record(method);
   }
   index = { listHits, voidHits, resolved: new Map() };
   METHOD_CACHE.set(sources, index);
   return index;
-}
-
-/** Splits C# parameter declarations cleanly, ignoring commas inside generic `<...>` type parameters. */
-function splitCSharpParameters(text) {
-  const parts = [];
-  let depth = 0;
-  let angleDepth = 0;
-  let current = "";
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i];
-    const next = text[i + 1];
-    if (ch === "(" || ch === "[" || ch === "{") depth += 1;
-    else if (ch === ")" || ch === "]" || ch === "}") depth -= 1;
-    else if (depth === 0 && ch === "<") angleDepth += 1;
-    else if (depth === 0 && ch === ">" && angleDepth > 0 && text[i - 1] !== "=") angleDepth -= 1;
-    else if (ch === "=" && next === ">") {
-      current += "=>";
-      i += 1;
-      continue;
-    }
-    if (ch === "," && depth === 0 && angleDepth === 0) {
-      parts.push(current.trim());
-      current = "";
-      continue;
-    }
-    current += ch;
-  }
-  if (current.trim().length > 0) parts.push(current.trim());
-  return parts;
-}
-
-function parseSignatureAndBody({ text, matchIndex, openParenIndex }) {
-  const signature = balancedParentheses(text, openParenIndex);
-  if (signature === null) return null;
-  const open = text.indexOf("{", signature.end);
-  const arrow = text.indexOf("=>", signature.end);
-  const semicolon = text.indexOf(";", signature.end);
-  let bodyText = null;
-  if (arrow >= 0 && (open < 0 || arrow < open) && (semicolon < 0 || arrow < semicolon)) {
-    const end = statementEnd(text, arrow);
-    if (end !== null) bodyText = text.slice(matchIndex, end + 1);
-  } else if (open >= 0) {
-    const block = braceBlock(text, open);
-    if (block !== null) bodyText = text.slice(matchIndex, block.end + 1);
-  }
-  if (bodyText === null) return null;
-  const params = splitCSharpParameters(signature.inner).map((param) => {
-    const cleaned = param.replace(/\s*=[\s\S]*$/u, "").trim();
-    const parts = cleaned.match(/^([\s\S]+?)\s+(\w+)$/u);
-    return parts === null ? { type: "", name: "" } : { type: parts[1].trim(), name: parts[2] };
-  });
-  return { params, text: bodyText };
 }
 
 function methodEntries(sources, name, includeVoid = false) {
@@ -497,8 +423,7 @@ function methodEntries(sources, name, includeVoid = false) {
   const cacheKey = `${includeVoid ? "void:" : "list:"}${name}`;
   const cached = index.resolved.get(cacheKey);
   if (cached !== undefined) return cached;
-  const hits = (includeVoid ? index.voidHits : index.listHits).get(name) ?? [];
-  const entries = hits.map(parseSignatureAndBody).filter((entry) => entry !== null);
+  const entries = (includeVoid ? index.voidHits : index.listHits).get(name) ?? [];
   index.resolved.set(cacheKey, entries);
   return entries;
 }
@@ -595,10 +520,8 @@ export function producerBound(text, constants, arrays, sources = [], depth = 0, 
     else ceilings.push(delegated);
   }
 
-  for (const match of text.matchAll(/return new[\w.]*(?:\[\])?\s*\{/g)) {
-    const block = braceBlock(text, match.index + match[0].length - 1);
-    if (block !== null) ceilings.push(splitTopLevel(block.inner).length);
-  }
+  for (const statement of csharpReturnStatements(text))
+    if (statement.initializerElements !== null) ceilings.push(statement.initializerElements);
 
   // A published prefix: `int published = Math.Min(ordered.Length, MaximumDiscoveredSoilTiles); return ordered[..published];`
   // or `rows.GetRange(0, MaxSeedSupplyRows)`.
@@ -620,10 +543,10 @@ export function producerBound(text, constants, arrays, sources = [], depth = 0, 
       const callArgs = callParens === null ? [] : splitTopLevel(callParens.inner);
       const bindIntArgs = (entry) => {
         const merged = new Map(constants);
-        for (let i = 0; i < entry.params.length && i < callArgs.length; i += 1) {
-          if (entry.params[i].type !== "int" || !entry.params[i].name) continue;
+        for (let i = 0; i < entry.parameters.length && i < callArgs.length; i += 1) {
+          if (entry.parameters[i].type !== "int" || !entry.parameters[i].name) continue;
           const argVal = evaluateIntegerBound(callArgs[i], locals);
-          if (argVal !== null) merged.set(entry.params[i].name, argVal);
+          if (argVal !== null) merged.set(entry.parameters[i].name, argVal);
         }
         return merged;
       };
@@ -638,7 +561,7 @@ export function producerBound(text, constants, arrays, sources = [], depth = 0, 
         for (const entry of voidEntries) {
           const listParamIndex = callArgs.findIndex((arg) => arg.trim() === returned);
           if (listParamIndex < 0) continue;
-          const listParam = entry.params[listParamIndex];
+          const listParam = entry.parameters[listParamIndex];
           if (listParam === undefined || !/^List</.test(listParam.type)) continue;
           const nested = producerBound(entry.text, bindIntArgs(entry), arrays, sources, depth + 1, listParam.name);
           if (nested.bound === null) continue;
