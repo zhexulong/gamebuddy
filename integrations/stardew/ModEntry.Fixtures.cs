@@ -2180,7 +2180,7 @@ private static (Vector2 TargetTile, Vector2 StandingTile)? FindNativeLocalChestF
         // The engine's own flag is `Game1.game1.IsSaving` (cleared by `SaveGameMenu.complete()`, `:43`), and `readyToClose()` answers
         // false for this menu by design (`:50-53`), so nothing but an explicit `exitActiveMenu` can close it once the Mod opened it
         // outside the end-of-night flow.
-        if (this.nativeSaveMenuOpened && Game1.activeClickableMenu is SaveGameMenu && !Game1.game1.IsSaving)
+        if (NativeSaveMenuGate.IsStandingAfterSaving(this.nativeSaveMenuOpened))
         {
             this.nativeSaveMenuOpened = false;
             Game1.exitActiveMenu();

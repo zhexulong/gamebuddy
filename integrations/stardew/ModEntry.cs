@@ -284,8 +284,7 @@ public sealed partial class ModEntry : Mod
         helper.Events.GameLoop.UpdateTicking += (_, _) =>
         {
             long ticking = Interlocked.Increment(ref this.tickingCounter);
-            if (ticking <= 500 || ticking % 600 == 0)
-                this.PublishTickHeartbeat(ticking);
+                    ModTickHeartbeat.Publish(this.Helper.DirectoryPath, ticking, Interlocked.Read(ref this.tickCounter));
         };
         helper.Events.GameLoop.DayStarted += this.OnDayStarted;
         helper.Events.Player.Warped += this.OnWarped;
@@ -1766,36 +1765,6 @@ public sealed partial class ModEntry : Mod
     /// still means SMAPI stopped raising `UpdateTicked` in this process, and both stopping means the game loop itself did. Measured on
     /// `multiplayer-loop-e36222b1`: the host's update handler entered 95 times and the client's 15 480 times, with the engine neither
     /// paused nor in a menu, so this file is what separates the two owners.
-    /// </summary>
-    private void PublishTickHeartbeat(long ticking)
-    {
-        try
-        {
-            string directory = Path.Combine(this.Helper.DirectoryPath, "tick-heartbeat");
-            string trace = Environment.GetEnvironmentVariable("GAMEBUDDY_LOOP_TRACE_DIR") ?? directory;
-            Directory.CreateDirectory(trace);
-            File.WriteAllText(
-                Path.Combine(trace, $"gamebuddy-tick-heartbeat.{Environment.ProcessId}.json"),
-                $"{{\n  \"ticking\": {ticking},\n  \"ticked\": {Interlocked.Read(ref this.tickCounter)}\n}}\n");
-        }
-        catch (Exception)
-        {
-            // A diagnostic must never be the reason a run stops.
-        }
-    }
-
-    private void PumpHostBodyDrivers()
-    {
-        if (this.sleepLifecycle is not null && this.sleepLifecycle.Update())
-            this.sleepLifecycle = null;
-        this.hostPlayerScriptPump.Update(
-            this.Monitor,
-            this.config.HostAutomation?.HostPlayerScript,
-            this.hostAutomationServerStarted,
-            this.sleepLifecycle,
-            this.tickCounter);
-    }
-
     private void OnUpdateTicked(object? sender, UpdateTickedEventArgs e)
     {
         long tick = ++this.tickCounter;
@@ -1823,7 +1792,13 @@ public sealed partial class ModEntry : Mod
         // native-local lane's own pump, and the result was measured - `multiplayer-loop-68434961` left `pump.46728 {calls: 61, armed:
         // true}` beside `pump.25592 {calls: 16801, armed: false}`, i.e. the host pumped for one second and the client for the whole run,
         // so the host player never walked, spoke or slept.
-        this.PumpHostBodyDrivers();
+        this.sleepLifecycle = HostBodyDrivers.PumpLifecycle(this.sleepLifecycle);
+        this.hostPlayerScriptPump.Update(
+            this.Monitor,
+            this.config.HostAutomation?.HostPlayerScript,
+            this.hostAutomationServerStarted,
+            this.sleepLifecycle,
+            this.tickCounter);
         // The capsule is presentation on this client only, and THIS is where it lives: the debounce, the staleness bound and
         // the periodic binding re-read all elapse on the world's tick, not on the draw. Read before this tick's
         // configuration gates return, so a companion whose session is half-configured still turns red instead of freezing
