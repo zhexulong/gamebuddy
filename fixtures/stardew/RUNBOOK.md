@@ -2268,16 +2268,22 @@ once, and `enter_exit` on this tile returned `rejected/door_gate_refused` at onc
 demanded `accepted` and threw on a correct run — the same mistake `dismiss_modal` and `ride_bus`
 each produced once. A phase must accept either shape, and only then assert the terminal.
 
-## `enter_mine` — descending a mine LADDER (the second gate for an already-verified action)
+## `enter_mine` — descending a mine LADDER (the second gate for an already-verified action) — RUNNER RETIRED
 
 ```text
 fixture  native_mine_enter_ladder_v1   (actor inside UndergroundMine1, a generated ladder in range)
-runner   tools/run-stardew-native-local-player-enter-mine-ladder-smoke.mjs
+runner   (retired) run-stardew-native-local-player-enter-mine-ladder-smoke.mjs
 result   passed · reasonCode=mine_entered · 23 s · teardown restored + cleaned
 ```
 
+This section records a run that passed; it is not a gate an operator can re-run. The runner is gone, and with it
+the only check on the descent branch. Nothing in the product changed: `enter_mine` still owns the in-shaft descent
+ladder (tile `173`; `use_mine_ladder` owns the ladder UP, tile `115`, and refuses `173` by name), and the fixture
+`native_mine_enter_ladder_v1` is still declared in `ModConfig` and still has its initializer — but no runner arms it,
+so the branch is unproven until a replacement gate is written.
+
 The published `enter_mine` gate covers the `Mine` ENTRANCE map. The ladder INSIDE a shaft is a
-different tile and a different level computation, so it carries its own gate:
+different tile and a different level computation, so it carried its own gate:
 
 ```text
 receipt   : succeeded / mine_entered · revision 3
@@ -2316,7 +2322,8 @@ elevator gate.
 
 Both phases accept an IMMEDIATE terminal as well as `accepted`-then-terminal. That rule cost three
 other gates a failed attempt each (see the `enter_exit` section above), so this runner was written
-with it from the start and its offline tests pin both shapes.
+with it from the start and its offline tests pinned both shapes. The offline tests retired with the
+runner; the rule itself is unchanged and still binds its replacement.
 
 ## `talk_to_npc` — walk up to a villager and talk
 

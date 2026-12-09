@@ -59,12 +59,6 @@
       "reason": "asserted immediately after the minecart ride, i.e. while the native transition may still be settling"
     },
     {
-      "file": "run-stardew-native-local-player-travel-smoke.mjs",
-      "fact": "tile",
-      "count": 1,
-      "reason": "asserted immediately after travel, the warp-family action this rule exists for"
-    },
-    {
       "file": "run-stardew-native-local-player-use-item-smoke.mjs",
       "fact": "revision",
       "count": 1,

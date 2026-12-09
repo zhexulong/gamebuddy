@@ -4,7 +4,7 @@
   "declarations": [
     {
       "hash": "0ba836ed5f28",
-      "sites": 6,
+      "sites": 5,
       "tokens": 72,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `throw new Error(\"native_local_fixture_topology_not_isolated\");` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
@@ -109,7 +109,7 @@
     },
     {
       "hash": "a573ecdd12e1",
-      "sites": 83,
+      "sites": 80,
       "tokens": 49,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `const result = await runAcceptSpecialOrderSmoke(session.client, session.receipts, config);` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands. Declared at 81, measured 2026-11-25: the two sites beyond the 79 declared before them arrived with `ab22d2d0`, which ADDED two runners, not converted two - and 81 is not derivable from the runner population: 119 runner files exist, 12 already run on the scaffold, and only 81 of the 107 that do not spell this window identically, so this is a reading of how many files agree today, not a count of a family Declared at 83, measured 2026-12-08 on 4b6dfaf6b: the two sites beyond the 81 counted before arrived with this lane's posture runners (stand_up's runner and accompany_player's paired runner), which ADD product entries rather than convert existing ones, and the same two files. Like the count recorded before it, this is a reading of how many files agree today, not a count of a family"

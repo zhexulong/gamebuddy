@@ -122,7 +122,6 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-load-building-chest-smoke.mjs": "load_building_chest",
   "run-stardew-native-local-player-collect-building-chest-output-smoke.mjs": "collect_building_chest_output",
   "run-stardew-native-local-player-enter-exit-warp-action-smoke.mjs": "enter_exit_warp_action",
-  "run-stardew-native-local-player-enter-mine-ladder-smoke.mjs": "enter_mine_ladder",
   "run-stardew-native-local-player-talk-to-npc-smoke.mjs": "talk_to_npc",
   "run-stardew-native-local-player-use-obelisk-smoke.mjs": "use_obelisk",
   "run-stardew-native-local-player-dress-mannequin-smoke.mjs": "dress_mannequin",

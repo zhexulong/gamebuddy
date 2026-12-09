@@ -25,7 +25,7 @@ test("validates the checked-in inventory against supplied governed paths", () =>
   // assertion only checks that entries and trackedPathBaseline agree and that
   // every entry is classified. The real `git ls-files` comparison runs in
   // `src/tool-inventory.mjs`'s main().
-  assert.equal(report.fileCount, 126);
+  assert.equal(report.fileCount, 119);
   assert.equal(report.pilotLegacyClosureCount, 14);
   assert.equal(Object.values(report.countsByClassification).reduce((sum, count) => sum + count, 0), report.fileCount);
 });

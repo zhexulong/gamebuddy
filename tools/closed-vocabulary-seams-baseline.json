@@ -367,14 +367,6 @@
       ]
     },
     {
-      "count": 5,
-      "key": "dirt|grass|other|stone|wood",
-      "files": [
-        "host/src/protocol.ts",
-        "tools/run-stardew-native-local-player-pickup-forage-smoke.mjs"
-      ]
-    },
-    {
       "key": "discrimination|isolation|retention|supersession",
       "count": 4,
       "files": [

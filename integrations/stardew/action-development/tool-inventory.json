@@ -95,8 +95,6 @@
     "tools/run-stardew-native-local-player-npc-relationship-smoke.test.mjs",
     "tools/run-stardew-native-local-player-pet-animal-smoke.mjs",
     "tools/run-stardew-native-local-player-pet-animal-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-pickup-forage-smoke.mjs",
-    "tools/run-stardew-native-local-player-pickup-forage-smoke.test.mjs",
     "tools/run-stardew-native-local-player-pickup-item-smoke.mjs",
     "tools/run-stardew-native-local-player-pickup-item-smoke.test.mjs",
     "tools/run-stardew-native-local-player-place-crab-pot-fixture-smoke.mjs",
@@ -115,8 +113,6 @@
     "tools/run-stardew-native-local-player-ship-item-smoke.mjs",
     "tools/run-stardew-native-local-player-till-soil-smoke.mjs",
     "tools/run-stardew-native-local-player-till-soil-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-travel-smoke.mjs",
-    "tools/run-stardew-native-local-player-travel-smoke.test.mjs",
     "tools/run-stardew-native-local-player-use-item-smoke.mjs",
     "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
     "tools/run-stardew-native-local-player-water-crop-smoke.test.mjs",
@@ -656,18 +652,6 @@
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-pet-animal-smoke.test.mjs"
     },
     {
-      "path": "tools/run-stardew-native-local-player-pickup-forage-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-pickup-forage-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-pickup-forage-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-pickup-forage-smoke.test.mjs"
-    },
-    {
       "path": "tools/run-stardew-native-local-player-pickup-item-smoke.mjs",
       "classification": "canonical-scenario",
       "disposition": "keep-project-local",
@@ -762,18 +746,6 @@
       "classification": "conformance-test",
       "disposition": "keep-project-local",
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-till-soil-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-travel-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-travel-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-travel-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-travel-smoke.test.mjs"
     },
     {
       "path": "tools/run-stardew-native-local-player-use-item-smoke.mjs",

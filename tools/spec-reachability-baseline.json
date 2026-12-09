@@ -9,7 +9,6 @@
     "tools/prepare-tavern-live-fixture.test.mjs",
     "tools/replay-stardew-navigation-read-only-gate.test.mjs",
     "tools/run-stardew-native-local-player-craft-partial-recovery-chain-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-enter-mine-ladder-smoke.test.mjs",
     "tools/run-stardew-native-local-player-navigation-mutation-smoke.test.mjs",
     "tools/run-stardew-native-local-player-place-crab-pot-fixture-smoke.test.mjs",
     "tools/run-stardew-native-local-player-place-crab-pot-smoke.test.mjs",

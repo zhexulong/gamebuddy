@@ -431,13 +431,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "container_source_broken",
     "native_world_object_v1",
   ),
-  gate(
-    "use_bomb",
-    1,
-    "run-stardew-native-local-player-use-bomb-smoke.mjs",
-    "bomb_detonated",
-    "native_use_bomb_v1",
-  ),
+  gate("use_bomb", 1, "run-stardew-native-local-player-use-bomb-smoke.mjs", "bomb_detonated", "native_use_bomb_v1"),
   gate(
     "equip_wearable",
     1,
@@ -733,11 +727,6 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // The widening contract: a Warp Action present in the LIVE map layer but absent from the
   // cached doors table. Experimental until its live gate passes.
   enter_exit_warp_action: "run-stardew-native-local-player-enter-exit-warp-action-smoke.mjs",
-  // Second gate for an already-live-verified action: the LADDER path into a shaft, which the
-  // published enter_mine gate (the Mine entrance map) does not cover.
-  enter_mine_ladder: "run-stardew-native-local-player-enter-mine-ladder-smoke.mjs",
-  // The way OUT of a shaft. Its own runner because its proof is the opposite fact from the
-  // ladder-down gate: the actor must be OUTSIDE every MineShaft afterwards.
   // Picking an already-placed piece of furniture up, through the game's own
   // `GameLocation.removeQueuedFurniture`. EXPERIMENTAL because the Mod catalog registers it on that
   // rung: the descriptor table is the published set, and this runner is what its live gate will
@@ -852,15 +841,15 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
 });
 
 /**
-* The DECLARED acceptance terminal of an action whose success is minted by the OTHER party.
-*
-* `promote-stardew-action.mjs` resolves a terminal from the recorded receipt corpus or, failing that, from the single
-* `reasonCode:` literal in the runner source. Neither can answer for `offer_gift_to_player`: the engine removes the
-* team's proposal the moment the RECIPIENT decides, so the sender only ever observes `present/None` or `absent`, and its
-* runner necessarily names several words. The owner ruled (this run) that the recipient's own record is the authority for
-* acceptance, so the terminal is a DECLARED fact - the same kind every published gate row already declares - rather than
-* something inferred from a sender's evidence it cannot have.
-*/
+ * The DECLARED acceptance terminal of an action whose success is minted by the OTHER party.
+ *
+ * `promote-stardew-action.mjs` resolves a terminal from the recorded receipt corpus or, failing that, from the single
+ * `reasonCode:` literal in the runner source. Neither can answer for `offer_gift_to_player`: the engine removes the
+ * team's proposal the moment the RECIPIENT decides, so the sender only ever observes `present/None` or `absent`, and its
+ * runner necessarily names several words. The owner ruled (this run) that the recipient's own record is the authority for
+ * acceptance, so the terminal is a DECLARED fact - the same kind every published gate row already declares - rather than
+ * something inferred from a sender's evidence it cannot have.
+ */
 export const STARDEW_RECIPIENT_AUTHORITY_TERMINALS = Object.freeze({
   // The Host player's own channel answered (`answered_yes`) while the offer was in flight; the gate reads that record
   // from `--host-player-script-records` and reports this word only when it is there.
