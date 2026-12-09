@@ -1471,7 +1471,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   send_multiplayer_chat: [publishesArguments("text"), WRITES_EFFECT, mintsPostcondition("chat_message_sent")],
   // The item leaves her pack only when the other player accepts, so the effect is declared and the postcondition is the OFFER.
   offer_gift_to_player: [
-    publishesArguments("slot", "expectedTargetId", "expectedQualifiedItemId"),
+    publishesArguments("slot", "expectedPlayerId", "expectedQualifiedItemId"),
     WRITES_EFFECT,
     mintsPostcondition("gift_offered"),
   ],

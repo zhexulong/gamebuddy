@@ -3384,7 +3384,7 @@
             "$ref": "#/$defs/otherFarmer"
           },
           "maxItems": 16,
-          "description": "The other HUMAN PLAYERS standing on this observation's own map (`Game1.otherFarmers`, the engine's dictionary of the players that are not the local one), nearest first, bounded by the MAP and by this family's row budget rather than by the discovery radius: a person waving from across the farm is on this map and is published. A perception fact only: no published action takes a human player as its target, so a row carries no address."
+          "description": "The other HUMAN PLAYERS standing on this observation's own map (`Game1.otherFarmers`, the engine's dictionary of the players that are not the local one), nearest first, bounded by the MAP and by this family's row budget rather than by the discovery radius: a person waving from across the farm is on this map and is published. `playerId` is this family's ADDRESS: `offer_gift_to_player` targets a teammate and copies exactly that property as its `expectedPlayerId`, so a row here is a row the model can act on and not only a perception fact."
         },
         "otherFarmersOmitted": {
           "type": "integer",

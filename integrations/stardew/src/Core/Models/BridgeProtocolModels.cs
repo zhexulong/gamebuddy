@@ -1611,6 +1611,10 @@ public sealed class BridgeExecutionArgs
     public string? Tool { get; init; }
     public string? ExpectedQualifiedItemId { get; init; }
     public string? ExpectedTargetId { get; init; }
+    /// <summary>The teammate a <c>offer_gift_to_player</c> addresses, copied from
+    /// <c>otherFarmers[].playerId</c>. It is a DIFFERENT fact from <see cref="ExpectedTargetId"/>: that
+    /// one names a published target row, and the family a teammate appears in publishes `playerId`.</summary>
+    public string? ExpectedPlayerId { get; init; }
     /// <summary>The `Data/Buildings` type id a build_farm_building commission is for (the value
     /// `CarpenterMenu.BlueprintEntry.Id` carries for the selected blueprint).</summary>
     public string? BuildingType { get; init; }

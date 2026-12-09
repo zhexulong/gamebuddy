@@ -224,6 +224,7 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
         string? choice = null;
         string? expectedQualifiedItemId = null;
         string? expectedTargetId = null;
+        string? expectedPlayerId = null;
         string? chestId = null;
         string? emote = null;
         string? direction = null;
@@ -309,6 +310,12 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
                 case "expectedTargetId" when value.Kind == BodyProgramArgumentKind.String:
                     expectedTargetId = value.CanonicalValue;
                     break;
+                // The teammate a gift is offered to, named by the `otherFarmers` row's own `playerId`. Without this case
+                // a program node that named a recipient reached the handler with null and the offer was refused
+                // `recipient_not_present` before it left the Mod - the same silent drop the `chestId` case below exists for.
+                case "expectedPlayerId" when value.Kind == BodyProgramArgumentKind.String:
+                    expectedPlayerId = value.CanonicalValue;
+                    break;
                 // The container pair names its container through `chestId`, which IS the address: it binds
                 // the location, the tile and the chest type, so there is no x/y or slot beside it. Without
                 // this case a program node carrying a legal chestId reached the handler with null and was
@@ -378,6 +385,7 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
                 Choice = choice,
                 ExpectedQualifiedItemId = expectedQualifiedItemId,
                 ExpectedTargetId = expectedTargetId,
+                ExpectedPlayerId = expectedPlayerId,
                 ChestId = chestId,
                 Emote = emote,
                 Direction = direction,

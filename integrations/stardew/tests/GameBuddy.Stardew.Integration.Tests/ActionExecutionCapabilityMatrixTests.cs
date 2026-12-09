@@ -159,7 +159,7 @@ public sealed class ActionExecutionCapabilityMatrixTests
         ["hold_up_item"] = "the subject is the item already in the actor's own hands; the sprite frame is what the action changes",
         // A PLAYER IS NOT A TILE: the recipient is a teammate the request names by their own player id, and the reach is
         // read live from the two bodies (Chebyshev-1), so there is no coordinate for the caller to carry.
-        ["offer_gift_to_player"] = "the subject is a teammate, not a world tile: `expectedTargetId` is the recipient's player id and the slot plus `expectedQualifiedItemId` name the item",
+        ["offer_gift_to_player"] = "the subject is a teammate, not a world tile: `expectedPlayerId` is the recipient's player id and the slot plus `expectedQualifiedItemId` name the item",
 
         // Travel and menus whose identity is the whole address.
         ["navigate_to_destination"] = "the destination is a `destination_selector` the navigation layer resolves, not a tile the caller names",

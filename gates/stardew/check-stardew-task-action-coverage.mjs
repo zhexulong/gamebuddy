@@ -96,7 +96,7 @@ export const TASK_ACTION_EXCLUSIONS = Object.freeze([
   Object.freeze({
     actionId: "offer_gift_to_player",
     reason:
-      "needs a second player, and that player is the one who decides: `expectedTargetId` is the recipient's own multiplayer id, `Farmer.cs:7499` only files the offer as a proposal, and the item leaves the sender's pack when the recipient answers on `PendingProposalDialog` - so a task asking her to give a gift would be false both about a teammate standing in a one-Farmhand world (the Mod refuses `multiplayer_unavailable`) and about the gift being hers to make happen.",
+      "needs a second player, and that player is the one who decides: `expectedPlayerId` is the recipient's own multiplayer id, `Farmer.cs:7499` only files the offer as a proposal, and the item leaves the sender's pack when the recipient answers on `PendingProposalDialog` - so a task asking her to give a gift would be false both about a teammate standing in a one-Farmhand world (the Mod refuses `multiplayer_unavailable`) and about the gift being hers to make happen.",
   }),
   Object.freeze({
     actionId: "mount_transport",

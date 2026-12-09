@@ -9,7 +9,7 @@ namespace GameBuddy.Stardew;
 ///
 /// <para>
 /// The row carries the farmer's <c>playerId</c> as a decimal string. It is the ONLY name a published action can use for a
-/// teammate - <c>offer_gift_to_player</c> takes <c>expectedTargetId</c>, and before this field existed a companion could
+/// teammate - <c>offer_gift_to_player</c> copies it as <c>expectedPlayerId</c>, and before this field existed a companion could
 /// see Sam standing beside her with nothing to put in that request.
 /// </para>
 /// </summary>

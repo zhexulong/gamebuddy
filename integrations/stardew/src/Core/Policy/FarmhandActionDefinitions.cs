@@ -1366,10 +1366,11 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
         // A GIFT TO A TEAMMATE IS A PROPOSAL, NOT AN EFFECT. `Farmer.cs:7499` hands the item to the team
         // (`who.team.SendProposal(this, ProposalType.Gift, who.ActiveObject.getOne())`), the recipient answers on
         // `PendingProposalDialog` (`:43`), and only that answer moves it - so the sender's terminal cannot claim delivery.
-        // `expectedTargetId` IS the recipient's multiplayer id: it is the identity the request targets, and a second spelling
-        // for the same fact would be the third one in this catalog. EXPERIMENTAL because no run on the target version has ever
-        // returned `gift_accepted`.
-        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, Described(new[] { new FarmhandActionArgument("slot", "integer", null, OfferedGiftSlotMeaning), new FarmhandActionArgument("expectedTargetId", "string"), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, "gift_offered"), FarmhandActionLifecycle.LiveVerified),
+        // THE RECIPIENT IS ADDRESSED BY THE ROW THE OBSERVATION PUBLISHES HER IN: `expectedPlayerId` is
+        // `otherFarmers[].playerId`, so the argument is spelled after the property the model copies instead of being
+        // re-named into a second identity for one teammate. `targetFamily` states that row list, which is why the family's
+        // description may no longer call itself a perception fact with no address.
+        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, Described(new[] { new FarmhandActionArgument("slot", "integer", null, OfferedGiftSlotMeaning), new FarmhandActionArgument("expectedPlayerId", "string"), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, "gift_offered"), FarmhandActionLifecycle.LiveVerified, "otherFarmers"),
         // Empties a built fish pond through `FishPond.ClearPond()` (Buildings/FishPond.cs:840) -
         // public, no arguments, and reached in-game only through the pond menu's two-click
         // confirmation, which is UI-only state with no game-logic fork. The body DROPS the fish as

@@ -1100,14 +1100,15 @@ export type Snapshot = Readonly<{
    * were all published, and a co-op session in which someone stood three tiles away with a watering can read as a farm
    * with nobody else on it.
    *
-   * A PERCEPTION FACT, NOT A TARGET: no published action takes a human player as its target, so a row carries no
-   * `targetId` and nothing may be addressed through one. The family label says the same thing to the model. The local
-   * player is never a row: her body is `tile`, `currentTool`, `stamina` and the disposition fields.
+   * THIS FAMILY HAS AN ADDRESS, NOT ONLY A FACT: `offer_gift_to_player` targets a teammate, and `playerId` is what it is
+   * called with. There is no second `targetId` for the same person - one fact, one spelling - so the action's argument is
+   * spelled after this property. The local player is never a row: her body is `tile`, `currentTool`, `stamina` and the
+   * disposition fields.
    */
   otherFarmers?: readonly Readonly<{
     /**
      * WHO THIS ROW IS, in the engine's own words: `Farmer.UniqueMultiplayerID`, as a decimal string - the same spelling
-     * the join manifest uses for `farmhandId` and the one `offer_gift_to_player`'s `expectedTargetId` is parsed from.
+     * the join manifest uses for `farmhandId` and the one `offer_gift_to_player`'s `expectedPlayerId` is parsed from.
      * Without it a caller could see a teammate standing beside her and had nothing to put in the request; measured
      * `gift-gate-114905`, where `otherFarmers: 1` and no addressable identity existed.
      */
@@ -4097,10 +4098,12 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   // One string and nothing else, bounded by the SAME length the Mod enforces (its ChatMessageMaximumLength): an argument
   // the wire accepts but the handler refuses would be a registered capability that cannot be invoked.
   send_multiplayer_chat: [textOnlyRow(256)],
-  // The teammate's id IS the target identity the request names, and the item is named by its wire identity - the same three
-  // spellings every other slot-bearing action uses. Both are re-read on the game thread; the recipient's answer is what settles it.
+  // The teammate's id IS the address the request names, and it is spelled after the row property the model copies -
+  // `otherFarmers[].playerId` - so one teammate has one spelling across the snapshot and the request. The item is named by
+  // its wire identity, the same two spellings every other slot-bearing action uses. Both are re-read on the game thread;
+  // the recipient's answer is what settles it.
   offer_gift_to_player: [
-      exactArgs(["slot", "expectedTargetId", "expectedQualifiedItemId"], "invalid_execution_request"),
+      exactArgs(["slot", "expectedPlayerId", "expectedQualifiedItemId"], "invalid_execution_request"),
       integerRow("slot", 0, null, "invalid_gift_slot"),
       itemRow("invalid_expected_item"),
   ],
@@ -4810,11 +4813,12 @@ function isWitnessedNpcEventFact(value: unknown): boolean {
  * that renderer the moment one of these six names appears in it. The row carries them because the edge queue is fed from
  * the snapshot; the block does not, because their whole value is the frame they changed on.
  *
- * `playerId` IS THE ADDRESS, AND THIS FAMILY HAD NONE. The rule above used to read "no `targetId`, deliberately: no
+ * `playerId` IS THE ADDRESS, AND IT IS THE ONE SPELLING. The rule above used to read "no `targetId`, deliberately: no
  * published action takes a human player as its target" - and `offer_gift_to_player` does exactly that: its
- * `expectedTargetId` is a teammate's `UniqueMultiplayerID`. Measured `gift-gate-114905`: `otherFarmers: 1`, a teammate
+ * `expectedPlayerId` is a teammate's `UniqueMultiplayerID`. Measured `gift-gate-114905`: `otherFarmers: 1`, a teammate
  * standing beside her, and nothing to put in the request. A family that names a person must say who he is, in the same
- * decimal spelling the join manifest uses for `farmhandId`.
+ * decimal spelling the join manifest uses for `farmhandId` - so the action copies `playerId` rather than the row growing a
+ * second name for the same person.
  */
 function isOtherFarmerFact(value: unknown): boolean {
   return (

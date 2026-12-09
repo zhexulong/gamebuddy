@@ -33,7 +33,7 @@ internal sealed class ExpressionActionHandler : IFarmhandActionHandler
                 this.executions,
                 request.RequestId,
                 request.Args.Slot ?? 0,
-                request.Args.ExpectedTargetId ?? string.Empty,
+                request.Args.ExpectedPlayerId ?? string.Empty,
                 request.Args.ExpectedQualifiedItemId ?? string.Empty,
                 request.DeadlineMs),
             _ => new LocalExecutionReceipt(

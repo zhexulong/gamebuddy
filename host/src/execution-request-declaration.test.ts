@@ -55,6 +55,8 @@ const NOW = 1_000_000;
 const TARGET_ID = "target_1";
 const ITEM_ID = "(O)322";
 const MINECART_ID = "minecart_0123456789abcdef";
+/** A teammate's `otherFarmers[].playerId`: the engine's `UniqueMultiplayerID`, in its own decimal spelling. */
+const PLAYER_ID = "112233445566";
 const TILE = { x: 10, y: 11 };
 
 /**
@@ -119,6 +121,8 @@ const TARGET = { ...TILE, expectedTargetId: TARGET_ID };
 const SLOT_AND_TARGET = { ...TARGET, slot: 2 };
 const ITEM_AND_TARGET = { ...TARGET, expectedQualifiedItemId: ITEM_ID };
 const SLOT_ITEM_AND_TARGET = { ...ITEM_AND_TARGET, slot: 2 };
+/** `offer_gift_to_player` addresses a TEAMMATE, and the row a teammate appears in publishes `playerId`, not `targetId`. */
+const SLOT_ITEM_AND_PLAYER = { slot: 2, expectedPlayerId: PLAYER_ID, expectedQualifiedItemId: ITEM_ID };
 
 /** One valid `args` per action, typed by the union so a forgotten action is a compile error rather than an empty case. */
 const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<string, unknown>>>> = Object.freeze({
@@ -156,8 +160,8 @@ const VALID_ARGS: Readonly<Record<ExecutionRequest["action"], Readonly<Record<st
   open_geode: { slot: 2, expectedQualifiedItemId: ITEM_ID },
   color_placed_object: { ...TARGET, colorSelection: 3 },
   send_multiplayer_chat: { text: "hello" },
-  // A gift names the slot it leaves from, the recipient's multiplayer id as the target identity, and the item's wire identity.
-  offer_gift_to_player: SLOT_ITEM_AND_TARGET,
+  // A gift names the slot it leaves from, the recipient's `otherFarmers[].playerId`, and the item's wire identity.
+  offer_gift_to_player: SLOT_ITEM_AND_PLAYER,
   name_entity: { text: "Biscuit" },
   use_warp_item: { slot: 2, expectedQualifiedItemId: ITEM_ID },
   pan_ore: { slot: 2, ...TILE },

@@ -90,7 +90,7 @@ export async function runOfferGiftToPlayerSmoke(client, receipts, config, { term
       action: ACTION,
       args: {
         slot: carried.slot,
-        expectedTargetId: recipient.playerId,
+        expectedPlayerId: recipient.playerId,
         expectedQualifiedItemId: carried.qualifiedItemId,
       },
       snapshot: observedForOffer,

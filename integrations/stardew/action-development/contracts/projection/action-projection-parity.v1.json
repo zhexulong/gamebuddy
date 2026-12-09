@@ -1646,7 +1646,7 @@
           },
           "slot": {
             "type": "integer",
-            "description": "The TOOL's backpack slot, which must also be `snapshot.currentToolSlot`: the tool family validates `CurrentToolIndex == slot` and the tool's own type. `equipFor` writes the equip step and answers this slot for you.",
+            "description": "The TOOL's backpack slot, which must also be `snapshot.currentToolSlot`: the tool family validates `CurrentToolIndex == slot` and the tool's own type. `equipFor` answers this slot for you and writes no step - the handler selects the tool its own claim names.",
             "minimum": 0,
             "maximum": 36
           },
@@ -4670,6 +4670,51 @@
         ]
       },
       {
+        "actionId": "offer_gift_to_player",
+        "identityVersion": 1,
+        "lifecycle": "live_verified",
+        "kind": "execution",
+        "argumentSchema": {
+          "slot": {
+            "type": "integer",
+            "description": "The item's backpack slot, and the ITEM is the address: `expectedQualifiedItemId` names what she offers, a slot that does not hold that item is refused `gift_item_not_held`, and the body re-resolves the live slot from the item id afterwards, so a pack that shifted since the plan was written cannot send the wrong stack. The recipient answers the proposal, so nothing leaves her pack here.",
+            "minimum": 0,
+            "maximum": 36
+          },
+          "expectedPlayerId": {
+            "type": "string"
+          },
+          "expectedQualifiedItemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "outputFacts": {},
+        "resourceTemplate": {
+          "claims": [
+            {
+              "key": "embodied_actor",
+              "value": "ScopePlayer"
+            }
+          ]
+        },
+        "effect": "write",
+        "postcondition": {
+          "name": "gift_offered"
+        },
+        "targetFamily": "otherFarmers",
+        "effects": {
+          "declared": [],
+          "none": "resource_unproven_by_the_receipt:gift_proposal"
+        },
+        "label": "Offer a gift to a teammate",
+        "targetKinds": [
+          "gift",
+          "multiplayer"
+        ]
+      },
+      {
         "actionId": "color_placed_object",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -5242,6 +5287,7 @@
       "respond_level_up",
       "sleep",
       "send_multiplayer_chat",
+      "offer_gift_to_player",
       "color_placed_object",
       "clear_fish_pond",
       "build_farm_building",
@@ -5372,6 +5418,7 @@
       "respond_level_up",
       "sleep",
       "send_multiplayer_chat",
+      "offer_gift_to_player",
       "color_placed_object",
       "clear_fish_pond",
       "build_farm_building",

@@ -5603,10 +5603,8 @@
               "minimum": 0,
               "maximum": 36
             },
-            "expectedTargetId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
+            "expectedPlayerId": {
+              "type": "string"
             },
             "expectedQualifiedItemId": {
               "type": "string",
@@ -5627,6 +5625,7 @@
           "postcondition": {
             "name": "gift_offered"
           },
+          "targetFamily": "otherFarmers",
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:gift_proposal"
