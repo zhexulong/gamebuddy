@@ -36,10 +36,27 @@ import { join, resolve, sep } from "node:path";
 /** The one spelling of the refusal a recording prints when the worktree holds measured bytes the index does not. */
 export const UNCOMMITTED_MEASUREMENT = "baseline_would_record_uncommitted_measurements";
 
+/** Environment keys by which git redirects a child git process back to the parent hook's repository/index. */
+const REPO_BINDING_ENV_KEYS = Object.freeze([
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_INDEX_FILE",
+  "GIT_COMMON_DIR",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+]);
+
+function isolatedGitEnv() {
+  const env = { ...process.env };
+  for (const key of REPO_BINDING_ENV_KEYS) delete env[key];
+  return env;
+}
+
 /** One git command, with its status handed back rather than thrown: every caller here decides what a failure means. */
-const git = (cwd, args, spawn) =>
+const git = (cwd, args, spawn, env = process.env) =>
   spawn("git", args, {
     cwd,
+    env,
     encoding: "utf8",
     windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
@@ -89,11 +106,12 @@ export function materializeIndexTree({ root = process.cwd(), repository = false,
   const checkout = git(root, ["checkout-index", "-a", `--prefix=${tree}${sep}`], spawn);
   if (checkout.status !== 0) return unreadable(firstLine(checkout.stderr));
   if (repository) {
+    const repoEnv = isolatedGitEnv();
     for (const args of [
       ["init", "-q"],
       ["add", "-N", "."],
     ]) {
-      const outcome = git(tree, args, spawn);
+      const outcome = git(tree, args, spawn, repoEnv);
       if (outcome.status !== 0) return unreadable(`git ${args[0]}: ${firstLine(outcome.stderr)}`);
     }
   }
