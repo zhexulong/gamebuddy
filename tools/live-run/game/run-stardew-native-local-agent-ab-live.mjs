@@ -5313,14 +5313,14 @@ try {
   // tools/compare-live-run-findings.mjs to judge whether a fix helped.
   const systemFindings = summarizeSystemFindings(
     actionTrace,
-    // Per-action failed-execution counts, so a retry loop that never produced a REFUSAL is still visible
-    // (the dispatch says `accepted`; only the execution's terminal failure shows the loop).
+    // Per-action failed-execution counts: an accepted dispatch can still fail terminally, which is how a retry loop shows.
     Object.fromEntries(
       (capabilityAudit?.attempts ?? []).map((entry) => [
         entry.actionId,
         { failedTerminalReasonCodes: entry.failedTerminalReasonCodes ?? {} },
       ]),
     ),
+    runSessionRecord.path,
   );
   // Presence mechanisms (design stardew-companion-presence-mechanisms §1.5/§2.4), computed from facts this run
   // already holds — no new product producer. `presentation` (the chunking evidence) is published by buildRunResult;

@@ -48,9 +48,27 @@ test("the runner writes its bundle through the shared validator, and names a ref
     SOURCE,
     /import \{ EVIDENCE_BUNDLE_FILES, writeEvidenceBundle \} from "\.\.\/\.\.\/lib\/evidence-bundle\.mjs";/,
   );
+  // THE DUMP COMES FROM THE GAME-FACING CALLER MODULE, WHICH DELEGATES TO THE ONE SHARED IMPLEMENTATION. The facing
+  // vocabulary moved out of this runner (`check-tools-boundaries` refuses a `tools/lib/` module that reaches a
+  // game-facing generated module), so `./failure-dump-stardew.mjs` is now the caller and `lib/failure-dump.mjs` is still
+  // the only producer. Anchored to the DECLARATIONS - the runner's import, and the delegations inside that module -
+  // rather than to how the import line is wrapped: this assertion spelled the old import out character for character,
+  // so it went red on a change that kept the very fact it was guarding.
+  const dumpCaller = readFileSync(new URL("./failure-dump-stardew.mjs", import.meta.url), "utf8");
   assert.match(
     SOURCE,
-    /import \{ buildFailureSnapshot, buildReproPlan, classifyFailure \} from "\.\.\/\.\.\/lib\/failure-dump\.mjs";/,
+    /import \{[\s\S]{0,200}?buildStardewFailureSnapshot as buildFailureSnapshot,[\s\S]{0,200}?\} from "\.\/failure-dump-stardew\.mjs";/u,
+    "the runner must build the dump through the Stardew-facing caller, which supplies this game's facing names",
+  );
+  assert.match(
+    dumpCaller,
+    /import \{ buildFailureSnapshot \} from "\.\.\/\.\.\/lib\/failure-dump\.mjs";/u,
+    "the caller wraps the shared producer instead of carrying a second copy of it",
+  );
+  assert.match(
+    dumpCaller,
+    /export \{ buildReproPlan, classifyFailure \} from "\.\.\/\.\.\/lib\/failure-dump\.mjs";/u,
+    "the two producers the caller does not wrap are re-exported from the shared module, not reimplemented",
   );
   assert.match(SOURCE, /async function writeRunBundle\(\{/);
   assert.match(
@@ -275,17 +293,35 @@ test("both result paths carry the run window, so the tail is measurable even whe
   // Both exits go through it: a window written on only one of them is the defect this test exists for.
   const exits = SOURCE.slice(SOURCE.indexOf("\ntry {\n"), SOURCE.indexOf("\n} finally {"));
   assert.equal((exits.match(/await buildRunResult\(\{/gu) ?? []).length, 2);
-  assert.match(SOURCE, /runStartedAtMs: Date\.now\(\)/u, "the phase clock is the start the results publish");
-  test("every program submission is recorded, because a shipped path that runs nothing must be visible", () => {
-    // Measured 2026-10-20 by an audit of the Pi session logs: one run submitted ten programs, executed zero actions
-    // through them, and its result said nothing about it - `agentProgramId` only ever proves a program EXISTS. The
-    // falsifier is the shape: a submissions array beside it, with the code and whether the Mod accepted each one.
-    assert.match(SOURCE, /const programSubmissions = \[\];/);
-    assert.match(SOURCE, /programSubmissions\.push\(/);
-    assert.match(SOURCE, /programSubmissions: Object\.freeze\(\[\.\.\.programSubmissions\]\)/);
-    // Recording must not be able to claim an execution nobody observed.
-    assert.match(SOURCE, /accepted: submit\?\.code === "accepted"/);
-  });
+  // THE START IS THE LAUNCH'S, NOT THIS MODULE'S. `phaseTimings.runStartedAtMs` used to be `Date.now()` taken part-way
+  // through module evaluation, so the seconds spent resolving the import graph and measuring the environment were
+  // outside every window the artifact published. The clock now continues the launcher's own (`launch-phase.mjs`) and
+  // falls back to this process's start only when there is no handover, so the assertion is on that derivation: "some
+  // reading of now" is what the old spelling pinned, and it was the wrong reading.
+  assert.match(
+    SOURCE,
+    /const phaseTimings = \{ runStartedAtMs: launchPhases\.startedAtMs, marks: \{\} \};/u,
+    "the phase clock is the start the results publish",
+  );
+  assert.match(
+    SOURCE,
+    /startedAtMs: launcherPhases === null \? processStartedAtMs : launcherPhases\.startedAtMs,/u,
+    "the clock continues the launcher's handover, or this process's own start when there is none",
+  );
+});
+
+// THIS CASE WAS NESTED INSIDE THE ONE ABOVE, declared in that test's body: it ran only while the enclosing test ran, and
+// after that test went red it did not run at all. It is the case that makes "a shipped path that runs nothing" visible,
+// and a case nothing runs is the defect it exists for, so it is its own top-level test.
+test("every program submission is recorded, because a shipped path that runs nothing must be visible", () => {
+  // Measured 2026-10-20 by an audit of the Pi session logs: one run submitted ten programs, executed zero actions
+  // through them, and its result said nothing about it - `agentProgramId` only ever proves a program EXISTS. The
+  // falsifier is the shape: a submissions array beside it, with the code and whether the Mod accepted each one.
+  assert.match(SOURCE, /const programSubmissions = \[\];/);
+  assert.match(SOURCE, /programSubmissions\.push\(/);
+  assert.match(SOURCE, /programSubmissions: Object\.freeze\(\[\.\.\.programSubmissions\]\)/);
+  // Recording must not be able to claim an execution nobody observed.
+  assert.match(SOURCE, /accepted: submit\?\.code === "accepted"/);
 });
 
 test("a tool call's duration names its owner: nested agent, planning, program, or flat dispatch", () => {

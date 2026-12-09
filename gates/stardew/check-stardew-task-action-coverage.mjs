@@ -47,7 +47,7 @@
  * red-proof: inject  a published execution action no task names and no exclusion explains ->
  *                    `uncovered_action_without_an_exclusion:ghost_action` and exit 1; and an exclusion for a
  *                    covered action -> `exclusion_names_a_covered_action:cut_weeds`
- *                    (tools/check-stardew-task-action-coverage.test.mjs)
+ *                    (gates/stardew/check-stardew-task-action-coverage.test.mjs)
  */
 
 export const gateDeclaration = {
@@ -92,6 +92,11 @@ export const TASK_ACTION_EXCLUSIONS = Object.freeze([
     actionId: "send_multiplayer_chat",
     reason:
       "needs a second connected player: the play-session fixture is one Farmhand in a single-player world, so a message would be sent to nobody while its `chat_message_sent` receipt reported a delivery.",
+  }),
+  Object.freeze({
+    actionId: "offer_gift_to_player",
+    reason:
+      "needs a second player, and that player is the one who decides: `expectedTargetId` is the recipient's own multiplayer id, `Farmer.cs:7499` only files the offer as a proposal, and the item leaves the sender's pack when the recipient answers on `PendingProposalDialog` - so a task asking her to give a gift would be false both about a teammate standing in a one-Farmhand world (the Mod refuses `multiplayer_unavailable`) and about the gift being hers to make happen.",
   }),
   Object.freeze({
     actionId: "mount_transport",

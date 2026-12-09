@@ -249,6 +249,23 @@ test("the runner emits system findings as a first-class health signal", () => {
   // REFUSAL, so a refusal-only reading reported nothing while the caller retried a dead request.
   assert.match(RUNNER_SOURCE, /const systemFindings = summarizeSystemFindings\(/);
   assert.match(RUNNER_SOURCE, /failedTerminalReasonCodes: entry\.failedTerminalReasonCodes \?\? \{\}/);
+  // ...AND THE SESSION RECORD THAT NAMES THE HOST/TOOL FRICTION. `plan_work` refusals, dropped steps and zero-match
+  // lookups are facts about TOOL CALLS, and no action trace carries them: they are read out of the Pi session's own
+  // tool results, which `summarizeSystemFindings` takes as its third argument (a path to this run's record). A report
+  // wired without it published only what the Mod refused, so the layer the blind eval measured - `planWork 42 calls, 6
+  // refusals, 32 dropped steps` - was invisible in every run's health report.
+  assert.match(
+    RUNNER_SOURCE,
+    /const systemFindings = summarizeSystemFindings\(\n\s+actionTrace,[\s\S]{0,600}?\n\s+runSessionRecord\.path,\n\s+\);/u,
+    "the run's own session record must reach the findings, or the Host/tool friction half is never read",
+  );
+  // The record is BOUND before it is handed in, so the path is this run's own (and `undefined` only when the binding
+  // named a reason) rather than whatever a neighbour wrote.
+  assert.ok(
+    RUNNER_SOURCE.indexOf("runSessionRecord = Object.freeze({\n    path: sessionSearch.path,") <
+      RUNNER_SOURCE.indexOf("const systemFindings = summarizeSystemFindings("),
+    "the session record must be bound before the findings read it",
+  );
   // First-class fields of the result JSON: the health report and its
   // companion observation block (roll-monitoring data) sit next to the
   // presented text in the same result object.
@@ -3427,7 +3444,13 @@ test("a run interrupted from outside publishes its own verdict, with the evidenc
   const runtimeRoot = mkdtempSync(join(tmpdir(), "gb-killed-root-"));
   const written = [];
   const previousWindowMode = process.env.GAMEBUDDY_WINDOW_MODE;
-  process.env.GAMEBUDDY_WINDOW_MODE = "hidden";
+  // A MODE THE VOCABULARY ACTUALLY HAS. `hidden` was one when this fixture was written; the live-run vocabulary is now
+  // `visible|foreground|minimized|background` (`tools/live-run-window-modes.generated.mjs`), so the contract refused the
+  // killed run's bundle with `env_window_mode_unknown` - and, because an unknown mode is not a headless one, with
+  // `env_fact_not_measured` for the GPU and display this fixture deliberately does not probe. `background` IS the
+  // headless mode, and then a null probe is the accepted `headless_environment` case. The run's own bundle is built
+  // from the launcher's export, which is one of these four, so the fixture now states a launch that can exist.
+  process.env.GAMEBUDDY_WINDOW_MODE = "background";
   const dayRecords = [
     {
       day: 1,
