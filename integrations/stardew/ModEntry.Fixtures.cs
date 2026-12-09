@@ -370,22 +370,9 @@ public sealed partial class ModEntry : Mod
             this.nativeLocalPlayerFixtureTerminal = true;
             string description = FixtureSetupFailureDescription.Describe(exception);
             this.Monitor.Log($"GameBuddy native-local-player fixture setup failed: scenario={fixture.FixtureScenario}; error={description}; exception_type={exception.GetType().Name}.", LogLevel.Error);
-            // AND TO A FILE, BECAUSE THE CONSOLE CANNOT BE READ FROM OUTSIDE. A refused fixture stops the world from ever
-            // becoming ready, and all the launcher could say was `Host did not become native-LAN ready` with a UTF-16
-            // mangled tail (measured `sweep-gate-134449`). The reason already exists in this sentence; writing it where a
-            // driver can read it is what makes the next refusal diagnosable instead of a four-minute guess.
-            try
-            {
-                string directory = Path.Combine(Constants.DataPath, "ErrorLogs");
-                Directory.CreateDirectory(directory);
-                File.AppendAllText(
-                    Path.Combine(directory, "gamebuddy-fixture-refused.jsonl"),
-                    $"{{\"schema\":\"gamebuddy-fixture-refused/v1\",\"atUnixMs\":{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()},\"scenario\":\"{fixture.FixtureScenario}\",\"stage\":\"{row.Stage}\",\"exceptionType\":\"{exception.GetType().Name}\",\"reason\":\"{description.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"}}{Environment.NewLine}");
-            }
-            catch
-            {
-                // The log line above is the primary report; this file is what a driver outside the process can read.
-            }
+            // AND TO A FILE, BECAUSE THE CONSOLE CANNOT BE READ FROM OUTSIDE: the reason already exists in this sentence,
+            // and writing it where a harness can read it is what makes the next refusal diagnosable (see the helper).
+            FixtureRefusalFile.Record(this.Monitor, fixture.FixtureScenario, row.Stage.ToString(), exception, description);
         }
     }
 
