@@ -1316,7 +1316,15 @@ export async function runOneAction({ plan, session, config }) {
   // The target question is answered here, before the executor is invoked, so the run cannot spend an action on a world
   // with nothing to name. The refusal is one of three NAMED facts (see `describeTargetOutcome`), never a bare "no
   // target", and the snapshot revision travels with it.
-  if (!observed.outcome.ok)
+  // Farm-target scenarios that start indoors (`FarmHouse`) exit onto `Farm` via `enter_exit` inside the runner before
+  // inspecting `<family>`; only empty families that the runner cannot leave (`!enter_exit` or already outdoors) refuse
+  // here before `invoke`.
+  const deferredInteriorTarget =
+    !observed.outcome.ok &&
+    observed.outcome.code === `live_action_family_empty:${plan.targetField}` &&
+    snapshotBefore.location === "FarmHouse" &&
+    plan.actions.includes("enter_exit");
+  if (!observed.outcome.ok && !deferredInteriorTarget)
     throw refusal(observed.outcome.code, undefined, {
       revision: observed.outcome.revision,
       actionable: snapshotBefore.actionable === true,
@@ -1332,12 +1340,23 @@ export async function runOneAction({ plan, session, config }) {
       target: observed.outcome.chosen?.targetId ?? null,
       activeExecution: snapshotBefore.activeExecution ?? null,
     });
-  const target = plan.targetField === null ? null : { rows: observed.outcome.rows, chosen: observed.outcome.chosen };
+  let target =
+    plan.targetField === null || deferredInteriorTarget
+      ? null
+      : { rows: observed.outcome.rows, chosen: observed.outcome.chosen };
   process.stderr.write(
     `[live-action] ${observed.outcome.code} revision=${String(observed.outcome.revision)} location=${String(snapshotBefore.location)}\n`,
   );
 
   const executorResult = await plan.executor.invoke(session.client, receipts, config);
+  if (deferredInteriorTarget && typeof executorResult?.target?.targetId === "string") {
+    const chosenTarget = {
+      targetId: executorResult.target.targetId,
+      x: Number.isInteger(executorResult.target.x) ? executorResult.target.x : null,
+      y: Number.isInteger(executorResult.target.y) ? executorResult.target.y : null,
+    };
+    target = { rows: [chosenTarget], chosen: chosenTarget };
+  }
 
   const actionReceipt = terminalReceiptFor(receipts, plan.action);
   const snapshotReread = await waitForFreshSnapshot(session.client, {

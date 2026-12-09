@@ -865,6 +865,26 @@ test("an empty target family is refused at the first observation, naming the fam
   });
 });
 
+test("an empty target family inside FarmHouse defers to a runner that carries enter_exit", async () => {
+  const { plan, config } = await planForStub({ held: null });
+  const farmHousePlan = {
+    ...plan,
+    actions: [...plan.actions, "enter_exit"],
+    executor: {
+      ...plan.executor,
+      invoke: async () => ({
+        state: "passed",
+        reasonCode: "pet_completed",
+        target: { targetId: "pet_0123456789abcdef", x: 6, y: 5 },
+      }),
+    },
+  };
+  const session = stubBridgeSession({ pets: [], location: "FarmHouse" });
+  const outcome = await runOneAction({ plan: farmHousePlan, session, config });
+  assert.equal(outcome.executorResult.state, "passed");
+  assert.equal(outcome.target?.chosen?.targetId, "pet_0123456789abcdef");
+});
+
 test("a family the snapshot never published is refused as ABSENT, never as an empty family", async () => {
   const { plan, config } = await planForStub({ held: null });
   const session = stubBridgeSession({ publishFamily: false });
@@ -1244,6 +1264,7 @@ function stubBridgeSession({
   holding = null,
   holdingItem = null,
   pets = null,
+  location = "Farm",
   publishFamily = true,
   capabilities = ["cancel_active_execution", "inspect_self", "pet_animal", "equip_tool"],
 }) {
@@ -1266,7 +1287,7 @@ function stubBridgeSession({
   const executed = [];
   const snapshot = () => ({
     revision,
-    location: "Farm",
+    location,
     tile: { x: 5, y: 5 },
     actionable: true,
     activeExecution: null,
