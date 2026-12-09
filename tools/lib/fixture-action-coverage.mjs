@@ -85,7 +85,24 @@ const RUNNER_CAPABILITY_LIST_NAMES = Object.freeze([
   "EXPECTED_CAPABILITIES",
 ]);
 
-/** Extracts `EXPECTED_ACTIONS` and `REQUIRED_CAPABILITIES` string literals declared at top level in a smoke runner. */
+/** The option a runner passes the same requirement inline to `validateNativeLocalFixturePolicy`. */
+const RUNNER_REQUIRED_ACTIONS_OPTION = "requiredActions";
+
+/**
+ * Every spelling a smoke runner uses to declare the actions its run requires.
+ *
+ * One exported list, because any consumer that hand-copies a subset of it judges the class by whichever spelling it
+ * happened to remember: `gates/arch/check-closed-vocabulary-seams.mjs` copied two of these five names, missed
+ * `_EXPECTED_ACTIONS` and the inline `requiredActions`, and reported a runner's requirement against its own fixture as a
+ * duplicated closed vocabulary. A runner requirement is a SUBSET ASSERTION about `fixtureActions(action)`, and
+ * `runnerFixtureCapabilityViolations` below is the check that owns it.
+ */
+export const RUNNER_REQUIREMENT_DECLARATION_NAMES = Object.freeze([
+  ...RUNNER_CAPABILITY_LIST_NAMES,
+  RUNNER_REQUIRED_ACTIONS_OPTION,
+]);
+
+/** Extracts the requirement ids a smoke runner declares, from every spelling in `RUNNER_REQUIREMENT_DECLARATION_NAMES`. */
 export function parseRunnerRequiredCapabilities(runnerSource) {
   const withoutComments = String(runnerSource ?? "").replace(/\/\/[^\n]*/gu, "");
   const required = new Set();
@@ -95,6 +112,10 @@ export function parseRunnerRequiredCapabilities(runnerSource) {
     for (const token of match[1].matchAll(/"([a-z0-9_]+)"/gu)) {
       required.add(token[1]);
     }
+  }
+  const inline = new RegExp(`${RUNNER_REQUIRED_ACTIONS_OPTION}\\s*:\\s*\\[([^\\]]*)\\]`, "gu");
+  for (const match of withoutComments.matchAll(inline)) {
+    for (const token of match[1].matchAll(/"([a-z0-9_]+)"/gu)) required.add(token[1]);
   }
   return [...required].sort();
 }

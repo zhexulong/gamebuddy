@@ -8,6 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { evaluateClosedVocabularySeams } from "./check-closed-vocabulary-seams.mjs";
+import { RUNNER_REQUIREMENT_DECLARATION_NAMES } from "../../tools/lib/fixture-action-coverage.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const GATE_CLI = join(REPO, "gates", "arch", "check-closed-vocabulary-seams.mjs");
@@ -104,6 +105,57 @@ test("red proof: resolving a baselined duplicate without deleting its entry trig
     const result = evaluateClosedVocabularySeams(root, { useBaseline: true });
     assert.equal(result.status, "failed");
     assert.ok(result.staleBaseline.some((f) => f.code === "stale_closed_vocabulary_baseline"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a smoke runner's declared requirement is a subset assertion against its fixture, under every spelling", () => {
+  // The runner asserts that the actions its run needs are granted by the fixture (the deny lists are that set's
+  // complement), and `gates/stardew/check-stardew-fixture-action-coverage.mjs` checks every spelling of that assertion
+  // against `fixtureActions(action)`. Listing a set the fixture also lists is therefore agreement, not a second
+  // authority: `bad179525` renamed `travel` to `enter_exit` inside one runner's requirement, moved its token set onto
+  // the fixture's, and this gate reported the agreement while it had reported nothing about the disagreement replaced.
+  const root = mkdtempSync(join(tmpdir(), "closed-vocab-runner-requirement-"));
+  try {
+    mkdirSync(join(root, "tools", "lib"), { recursive: true });
+    writeFileSync(
+      join(root, "tools", "lib", "fixture.mjs"),
+      'export function fixtureActions(action) {\n  if (action === "feed_animal") return ["move_to_tile", "enter_exit", "feed_animal"];\n  return [];\n}\n',
+    );
+    assert.ok(RUNNER_REQUIREMENT_DECLARATION_NAMES.length > 0);
+    for (const spelling of RUNNER_REQUIREMENT_DECLARATION_NAMES) {
+      writeFileSync(
+        join(root, "tools", `run-${spelling.toLowerCase()}-smoke.mjs`),
+        `const ${spelling} = ["move_to_tile", "enter_exit", "feed_animal"];\nconst config = { ${spelling}: ["move_to_tile", "enter_exit", "feed_animal"] };\n`,
+      );
+    }
+    const result = evaluateClosedVocabularySeams(root, { useBaseline: true });
+    assert.deepEqual(result.newFindings, [], JSON.stringify(result.newFindings));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the narrowing is scoped to the coverage authority's names, so a duplicated domain in a runner is still reported", () => {
+  const root = mkdtempSync(join(tmpdir(), "closed-vocab-runner-domain-"));
+  try {
+    mkdirSync(join(root, "tools", "lib"), { recursive: true });
+    writeFileSync(
+      join(root, "tools", "lib", "seasons.mjs"),
+      'export const SEASON_NAMES = ["fall", "spring", "summer", "winter"];',
+    );
+    writeFileSync(
+      join(root, "tools", "run-scenario-smoke.mjs"),
+      'const SCENARIO_SEASONS = ["fall", "spring", "summer", "winter"];',
+    );
+    const result = evaluateClosedVocabularySeams(root, { useBaseline: true });
+    assert.ok(
+      result.newFindings.some(
+        (f) => f.code === "untracked_closed_vocabulary_copy" && f.detail.includes("fall|spring|summer|winter"),
+      ),
+      JSON.stringify(result.newFindings),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

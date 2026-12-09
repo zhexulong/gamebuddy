@@ -26,7 +26,8 @@
  *
  * red-proof: inject  a second literal `["visible","minimized","hidden","background"]`
  *   in a scratch tree -> `untracked_closed_vocabulary_copy`; resolve a recorded debt
- *   -> `stale_closed_vocabulary_baseline`; empty tree -> exit 2 (`blocked`).
+ *   -> `stale_closed_vocabulary_baseline`; empty tree -> exit 2 (`blocked`); a smoke runner declaring
+ *   a requirement its fixture also lists -> no copy finding while a duplicated domain beside it still is one.
  *   (gates/arch/check-closed-vocabulary-seams.test.mjs)
  */
 // source-invariant: A closed string-literal vocabulary (>= 3 domain tokens) has one literal copy in the tree; a second copy
@@ -44,6 +45,7 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import process from "node:process";
+import { RUNNER_REQUIREMENT_DECLARATION_NAMES } from "../../tools/lib/fixture-action-coverage.mjs";
 import { runGateMain, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { executeBaselineGate } from "../../tools/lib/tightening-baseline.mjs";
@@ -81,8 +83,15 @@ function isValidVocabularyTokens(items, name, rel) {
   if (unique.some((t) => NOISE_TOKENS.has(t) || !DOMAIN_TOKEN.test(t))) return null;
   // Skip pure CLI flag lists (`--foo`, `-z`) which belong to command invocations rather than closed domain vocabularies.
   if (unique.filter((t) => t.startsWith("-")).length >= 2) return null;
-  // Skip per-smoke test expectations inside `tools/run-*.mjs` (each smoke declares what that scenario checks).
-  if (rel.startsWith("tools/run-") && (name === "EXPECTED_ACTIONS" || name === "REQUIRED_CAPABILITIES")) return null;
+  // Skip a smoke runner's declaration of what its scenario must provide. It is a SUBSET ASSERTION about the fixture's
+  // own action set - `tools/lib/stardew-native-local-player-fixture.mjs` `fixtureActions(action)` is the authority, and
+  // `gates/stardew/check-stardew-fixture-action-coverage.mjs` checks every spelling of that assertion against it - so
+  // it is not a closed vocabulary and a second copy of the SET is not a second authority.
+  //
+  // The name list is the coverage authority's (`RUNNER_REQUIREMENT_DECLARATION_NAMES`), never a copy of it here. The copy
+  // this replaced held two of the five spellings, so `_EXPECTED_ACTIONS` and an inline `requiredActions` were reported
+  // as duplicated vocabularies while `EXPECTED_ACTIONS` beside them was not - the same fact judged by its name.
+  if (rel.startsWith("tools/run-") && RUNNER_REQUIREMENT_DECLARATION_NAMES.includes(name)) return null;
   return unique;
 }
 
