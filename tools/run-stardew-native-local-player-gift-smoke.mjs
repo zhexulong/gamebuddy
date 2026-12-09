@@ -57,18 +57,40 @@ export async function runOfferGiftToPlayerSmoke(
       otherFarmersOmitted: afterDoor.otherFarmersOmitted ?? null,
       doorFound: Boolean(firstDoorTile(afterDoor)),
     });
-    const recipient = await waitForOtherFarmer(client, 60_000);
-    await standBeside(client, recipient);
     let carried = chooseGiftableItemOrNull(await waitForActionableObservation(client, 60_000));
     if (carried === null) {
-      // A GIFT MUST BE A NON-TOOL OBJECT, AND THE PAIRED FIXTURE KEEPS THE ONLY ONE IN A CHEST (`chestItem (O)388` at
-      // 43,9 in its own placement record). So the run takes one: measured `gift-gate-122442`, where the whole chain
-      // worked and stopped at `gift_item_none_carried`.
+      // TAKE THE OBJECT BEFORE WALKING AWAY FROM IT. `DiscoverChestStates` publishes a radius-6 window around her own
+      // tile (`farmhandexecutioncontroller.cs:1230` gates it on an advertised container action); measured
+      // `gift-gate-123700`, the chest list was empty after she walked to the host, while the fixture's chest at 43,9
+      // sits five tiles from where the door walk leaves her (44,14). Measured `gift-gate-124235`, the take then
+      // succeeded: item (O)388, chest stack 1 -> 0, inventory 30 -> 31.
       const taken = await takeOneFromAChest(client, receipts);
       trace.push({ step: "chest_retrieve", receipt: taken.summary, evidence: taken.evidence });
       await new Promise((resolve) => setTimeout(resolve, 1_000));
-      carried = chooseGiftableItem(await waitForActionableObservation(client, 60_000));
     }
+    const recipient = await waitForOtherFarmer(client, 60_000);
+    // WALK UNTIL THE TWO BODIES ARE ACTUALLY ADJACENT. `standBeside` asks the engine for one tile next to where the host
+    // stood when it looked; measured `gift-gate-125023` the gift was then refused `recipient_out_of_reach` because he had
+    // moved on (his own script step walks him to 45,12). So the walk is re-decided from a fresh reading each time and the
+    // offer's own authorisation comes from the same reading that saw the two of them side by side.
+    let observedForOffer = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      observedForOffer = await waitForActionableObservation(client, 60_000);
+      const mine = observedForOffer.self ?? {};
+      const here = (observedForOffer.otherFarmers ?? []).find(
+        (row) => row?.playerId === recipient.playerId,
+      );
+      if (here && Number.isInteger(mine.x) && Number.isInteger(mine.y)) {
+        if (Math.max(Math.abs(here.x - mine.x), Math.abs(here.y - mine.y)) <= 1) break;
+      }
+      await standBeside(client, here ?? recipient);
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+    }
+    // ONE FRESH LOOK FOR BOTH HALVES: the slot the pack hands back and the revision the request authorises against must
+    // come from the same reading. Measured `gift-gate-124420`, the offer carried the observation taken before the walk
+    // and the Host answered `stale_native_snapshot`.
+    observedForOffer = await waitForActionableObservation(client, 60_000);
+    if (carried === null) carried = chooseGiftableItem(observedForOffer);
     const requestId = `native_local_offer_gift_${Date.now()}`;
     const accepted = await executeFresh(client, {
       requestId,
@@ -79,7 +101,7 @@ export async function runOfferGiftToPlayerSmoke(
         expectedTargetId: recipient.playerId,
         expectedQualifiedItemId: carried.qualifiedItemId,
       },
-      snapshot: before,
+      snapshot: observedForOffer,
       timeoutMs: 30_000,
     });
     trace.push({
@@ -89,7 +111,7 @@ export async function runOfferGiftToPlayerSmoke(
       receipt: summarizeReceipt(accepted),
     });
 
-    if (accepted.state !== "accepted" || accepted.reasonCode !== "gift_offered")
+    if (accepted.state !== "accepted" || accepted.reasonCode !== "gift_proposed")
       throw new Error(`offer_gift_refused:${accepted.reasonCode}`);
 
     const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
@@ -276,12 +298,12 @@ async function takeOneFromAChest(client, receipts) {
     requestId,
     idempotencyKey: `${requestId}_idem`,
     action: "chest_retrieve",
+    // EXACTLY TWO ARGUMENTS, and the Host says so: `chest_retrieve: exactArgs(["chestId","expectedQualifiedItemId"])`
+    // (protocol.ts:4324). A tile and a slot are not part of this envelope - the first attempt sent them and the Host
+    // answered `bridge_rejected:invalid_envelope`.
     args: {
-      x: chest.x,
-      y: chest.y,
-      slot: item.slot,
+      chestId: chest.chestId,
       expectedQualifiedItemId: item.qualifiedItemId,
-      expectedTargetId: chest.chestId,
     },
     snapshot,
     timeoutMs: 30_000,
@@ -290,10 +312,23 @@ async function takeOneFromAChest(client, receipts) {
   return { summary: summarizeReceipt(terminal), evidence: parseEvidence(terminal.evidence) };
 }
 function chooseGiftableItem(snapshot) {
-  const carried = Array.isArray(snapshot.chestStoreTargets) ? snapshot.chestStoreTargets : [];
+  // HER OWN PACK, NOT THE CHEST ACTION'S ELIGIBILITY LIST. `chestStoreTargets` names what `chest_store` could put
+  // away; after a `chest_retrieve` succeeded (measured `gift-gate-124235`: item (O)388, inventory 30 -> 31) that list
+  // was still empty and the offer answered `gift_item_none_carried`. `inventoryItemFacts` publishes what she actually
+  // carries, with the slot and qualified id a request needs.
+  const carried = [
+    ...(Array.isArray(snapshot.inventoryItemFacts) ? snapshot.inventoryItemFacts : []),
+    ...(Array.isArray(snapshot.chestStoreTargets) ? snapshot.chestStoreTargets : []),
+  ];
   const giftable = carried.filter(
     (entry) =>
       typeof entry?.qualifiedItemId === "string" &&
+      // A TOOL IS NEVER A GIFT: the handler refuses `gift_item_is_tool` (measured `gift-gate-124749`, where the chooser
+      // handed over `(T)Axe`). Tools are the `(T)` family and everything else is fair to offer.
+      !/^\(T\)/u.test(entry.qualifiedItemId) &&
+      // AND A WEAPON IS A TOOL TO THE HANDLER TOO: measured `gift-gate-124903`, the next pick was `(W)47` and the same
+      // `gift_item_is_tool` came back. The engine spells tools `(T)` and weapons `(W)`.
+      !/^\(W\)/u.test(entry.qualifiedItemId) &&
       entry.qualifiedItemId.length > 0 &&
       (Number.isInteger(entry.slot) || entry.slot === 0),
   );
@@ -305,7 +340,13 @@ if (import.meta.main) {
   const config = await readNativeClientConfig();
   const session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
   try {
-    const result = await runOfferGiftToPlayerSmoke(session.client, session.receipts, config);
+    // THE TERMINAL IS MINTED BY THE TEAM'S OWN PROPOSAL, NOT BY THE OFFER FRAME, and it only lands once the request's
+    // deadline has passed with the recipient still silent (`GiftProposalAuthority.Pump`: `decision == "pending" && nowMs <
+    // gift.DeadlineMs` returns early). The request carries 30 s, so the wait must outlast it: measured
+    // `gift-gate-125306`, a 20 s wait answered `native_terminal_receipt_missing_or_stale` about a proposal still in flight.
+    const result = await runOfferGiftToPlayerSmoke(session.client, session.receipts, config, {
+      terminalTimeoutMs: 90_000,
+    });
     console.log(JSON.stringify(result));
     if (result.state !== "passed") process.exitCode = 2;
   } finally {
