@@ -2008,7 +2008,14 @@ private static (Vector2 TargetTile, Vector2 StandingTile)? FindNativeLocalChestF
                 // THE PAIRED WORLD IS THE ONE SCENARIO WHOSE FIXTURE NEEDS A JOINED FARMHAND, and a farmhand
                 // can only join a LAN server this branch starts. Waiting for the fixture here was a deadlock:
                 // no readiness marker -> the driver never started the client -> no farmhand -> no init.
-                && automation.FixtureScenario != "native_paired_companion_v1")
+                && automation.FixtureScenario != "native_paired_companion_v1"
+                // AND A FIXTURE ARMED BY A CLIENT MUST NOT HOLD THIS PROCESS'S SERVER HOSTAGE EITHER. Every other scenario
+                // runs in the native-local-player lane, which is the AI client's process - so when THIS process is the host
+                // its own `hostAutomationFixtureInitialized` can never become true, and the readiness line below never
+                // prints. Measured `sweep-gate-135714`: the host logged its cabin provisioning and then stopped, with no
+                // `native world ready for save ...` at all, because `native_cut_weeds_v1` is the client's fixture. Only the
+                // process that will actually arm the fixture waits for it.
+                && this.IsConfiguredNativeLocalPlayer(out _, out _))
                 return;
             if (!NativeChatPresentationPolicy.IsFixtureLiveLocaleAvailable(automation.RequireFixtureLiveLocale, NativeChatPresentationPolicy.CurrentBcp47Locale()))
             {
