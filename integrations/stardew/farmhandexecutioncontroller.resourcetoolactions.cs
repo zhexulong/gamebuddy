@@ -540,8 +540,9 @@ internal sealed partial class ExecutionManager
     {
         if (!TrySelectDeclaredTool(Game1.player, "dig_artifact_spot", out DeclaredToolSelection selection, out string toolRefusalCode))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusalCode, DescribeDeclaredToolRefusal(Game1.player.Items, "dig_artifact_spot", toolRefusalCode, slot));
-        (ExecutionState state, string reasonCode, string evidence) = (ExecutionState.Uncertain, string.Empty, string.Empty);
-        LocalExecutionReceipt? refusal = this.WithRestoredTool(Game1.player, selection, () =>
+        bool swingStarted = false;
+        Dictionary<string, string> acceptedEvidence = ToolActionEvidence.SelectionFacts(selection);
+        try
         {
             if (selection.Tool is not Hoe hoe)
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, $"tool_not_selected:{selection.Category}", $"slot={selection.Slot}");
@@ -557,12 +558,7 @@ internal sealed partial class ExecutionManager
             if (hoeDirtPresentBefore)
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "artifact_spot_hoedirt_present_before", $"target={targetX},{targetY};hoedirt_present_before=true");
             float staminaBefore = Game1.player.Stamina;
-            // PRICED BEFORE THE NATIVE CALL: the dig grants farming experience, and the engine charged the level the
-            // actor held when it swung. See `ExecuteBreakRock` for the measured case.
             float expectedStaminaCost = hoe.IsEfficient ? 0f : 2f - (Game1.player.FarmingLevel * 0.1f);
-            // THE SWING IS THE ENGINE'S: the dig is lit here and its terminal is published from the tile after `UsingTool`
-            // clears, so the receipt describes the use that landed rather than the tick it was asked in. The verdict itself is
-            // `ArtifactSpotSettlement.Verdict`, pure, because the landing spawns debris headless cannot load.
             LocalManagedSwingSpec swing = new(
                 executionId,
                 requestId,
@@ -573,31 +569,49 @@ internal sealed partial class ExecutionManager
                 this.revision,
                 requestedDeadlineMs,
                 "dig_artifact_spot",
-                Game1.player.CurrentToolIndex,
+                selection.Slot,
                 0,
                 staminaBefore,
                 expectedStaminaCost,
                 hoeDirtPresentBefore ? "hoedirt" : "bare",
                 sourcePresentBefore ? "spot" : "none",
                 new HashSet<Vector2>(),
-                Game1.player.CurrentToolIndex,
+                selection.PreviousSlot,
+                artifactSpot.QualifiedItemId,
                 null,
-                null,
-                (manager, spec) => this.SettleDigArtifactSpot(spec));
+                (manager, spec) => this.SettleDigArtifactSpot(spec),
+                ToolActionEvidence.SettlementSelection(selection, restored: true));
             if (!StartManagedToolSwing(targetX, targetY, 0))
             {
-                reasonCode = "tool_swing_did_not_start";
-                evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};tool=hoe;expected_stamina_cost={expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)};qualified_item_id={artifactSpot.QualifiedItemId}";
-                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, reasonCode, $"{evidence};{SelectionSuffix(selection)}");
+                acceptedEvidence["location"] = location.NameOrUniqueName;
+                acceptedEvidence["target"] = expectedTargetId;
+                acceptedEvidence["tile"] = $"{targetX},{targetY}";
+                acceptedEvidence["tool"] = "hoe";
+                acceptedEvidence["expected_stamina_cost"] = expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture);
+                acceptedEvidence["qualified_item_id"] = artifactSpot.QualifiedItemId;
+                acceptedEvidence["tool_restored"] = DescribeToolCategory(selection.PreviousTool);
+                return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "tool_swing_did_not_start",
+                    ToolActionEvidence.Compose(ToolActionEvidence.DigArtifactSpot, acceptedEvidence));
             }
 
+            swingStarted = true;
             this.slots.ToolSwing.Assign(swing);
-            evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};tool=hoe;stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)};qualified_item_id={artifactSpot.QualifiedItemId};source_present_before={sourcePresentBefore.ToString().ToLowerInvariant()};hoedirt_present_before={hoeDirtPresentBefore.ToString().ToLowerInvariant()}";
-            state = ExecutionState.Accepted;
-            reasonCode = "tool_swing_started";
-            return null;
-        });
-        return refusal ?? this.RememberTerminal(requestId, executionId, state, reasonCode, $"{evidence};{SelectionSuffix(selection)}");
+            acceptedEvidence["location"] = location.NameOrUniqueName;
+            acceptedEvidence["target"] = expectedTargetId;
+            acceptedEvidence["tile"] = $"{targetX},{targetY}";
+            acceptedEvidence["tool"] = "hoe";
+            acceptedEvidence["stamina_before"] = staminaBefore.ToString("0.####", CultureInfo.InvariantCulture);
+            acceptedEvidence["expected_stamina_cost"] = expectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture);
+            acceptedEvidence["qualified_item_id"] = artifactSpot.QualifiedItemId;
+            acceptedEvidence["source_present_before"] = sourcePresentBefore.ToString().ToLowerInvariant();
+            acceptedEvidence["hoedirt_present_before"] = hoeDirtPresentBefore.ToString().ToLowerInvariant();
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "tool_swing_started",
+                ToolActionEvidence.Compose(ToolActionEvidence.DigArtifactSpot, acceptedEvidence));
+        }
+        finally
+        {
+            _ = RestoreRefusedTool(swingStarted, selection);
+        }
     }
 
     /// <summary>
@@ -632,9 +646,8 @@ internal sealed partial class ExecutionManager
             this.artifactSpotResultDay = Game1.Date.TotalDays;
         }
 
-        float staminaAfter = Game1.player.Stamina;
-        float staminaDelta = staminaAfter - swing.StaminaBefore;
-        string evidence = $"location={swing.Location};target={swing.Target};result_target={resultTargetId ?? "none"};tile={swing.TargetX},{swing.TargetY};tool=hoe;stamina_before={swing.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)};stamina_delta={staminaDelta.ToString("0.####", CultureInfo.InvariantCulture)};expected_stamina_cost={swing.ExpectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture)};source_present_before={sourcePresentBefore.ToString().ToLowerInvariant()};source_present_after={sourcePresentAfter.ToString().ToLowerInvariant()};hoedirt_present_before={hoeDirtPresentBefore.ToString().ToLowerInvariant()};hoedirt_present_after={hoeDirtPresentAfter.ToString().ToLowerInvariant()};source_removed={(!sourcePresentAfter).ToString().ToLowerInvariant()}";
+        string evidence = ToolActionEvidence.FormatDigArtifactSpotSettlement(
+            swing, resultTargetId, sourcePresentBefore, sourcePresentAfter, hoeDirtPresentBefore, hoeDirtPresentAfter);
         return new ManagedSwingSettlement(state, reason, evidence, new List<Vector2>());
     }
 
@@ -852,7 +865,8 @@ internal sealed partial class ExecutionManager
                 Game1.player.CurrentToolIndex,
                 null,
                 null,
-                SettleSoilTillingSpec);
+                SettleSoilTillingSpec,
+                ToolActionEvidence.SettlementSelection(selection, restored: false));
             // THE SWING AND ITS AIM COME FROM ONE ENTRY: `StartManagedToolSwing` arms the tile for the engine's own
             // `GetToolLocation` answer and lights the animation, so the swing works the tile the request named on the click
             // path and on the facing path alike. Measured `bdc21ca6`: without a managed aim, 5 of 22 `till_soil` receipts spent
@@ -1905,7 +1919,8 @@ internal sealed partial class ExecutionManager
                     && Game1.player.currentLocation.objects.TryGetValue(tile, out StardewValley.Object? standing)
                     && standing is not null
                     && standing.MinutesUntilReady > 0,
-                (manager, spec) => this.SettleCutWeeds(spec));
+                (manager, spec) => this.SettleCutWeeds(spec),
+                ToolActionEvidence.SettlementSelection(selection, restored: true));
             if (!StartManagedToolSwing(targetX, targetY, 0))
             {
                 evidence["target"] = expectedTargetId;
@@ -1953,26 +1968,11 @@ internal sealed partial class ExecutionManager
             : location!.objects.TryGetValue(tile, out StardewValley.Object? remaining) && remaining is not null
                 ? remaining.MinutesUntilReady.ToString(CultureInfo.InvariantCulture)
                 : "missing";
-        Dictionary<string, string> evidence = new()
-        {
-            ["target"] = swing.Target,
-            ["type"] = "weed",
-            ["tool"] = "scythe",
-            ["qualified_item_id"] = swing.Before,
-            ["health_before"] = swing.Detail,
-            ["health_after"] = healthAfter,
-            ["swings"] = swing.SwingsFolded.ToString(CultureInfo.InvariantCulture),
-            ["removed"] = removed.ToString().ToLowerInvariant(),
-            ["stamina_before"] = swing.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture),
-            ["stamina_after"] = Game1.player.Stamina.ToString("0.####", CultureInfo.InvariantCulture),
-            ["stamina_delta"] = (Game1.player.Stamina - swing.StaminaBefore).ToString("0.####", CultureInfo.InvariantCulture),
-            ["expected_stamina_cost"] = swing.ExpectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture),
-        };
         (ExecutionState state, string reason) = PostconditionVerdict(removed, "weeds_cut", "weed_cut_postcondition_unavailable");
         return new ManagedSwingSettlement(
             state,
             reason,
-            ToolActionEvidence.Compose(ToolActionEvidence.CutWeeds, evidence),
+            ToolActionEvidence.FormatCutWeedsSettlement(swing, healthAfter, removed),
             removed ? new List<Vector2> { tile } : new List<Vector2>());
     }
 
@@ -2214,158 +2214,4 @@ internal sealed partial class ExecutionManager
         _ = specification.Execute(specification.ExecutionId, specification.RequestId);
     }
 
-}
-
-/// <summary>What one action's pack answers for its declared tool, before anything is switched.</summary>
-internal readonly record struct DeclaredToolResolution(string Category, int Slot, string? RefusalCode, int OwnedUpgrade = -1)
-{
-    /// <summary>
-    /// The layer detail a refusal of this claim carries on `blocked_by`: the tool CATEGORY the action's own row named.
-    ///
-    /// <para>
-    /// Derived here, beside the resolution that decides it, rather than at each refusal site - the category and the
-    /// refusal code are two readings of one decision, and a call site that composed its own detail would be the second
-    /// copy this Mod keeps rediscovering. `undeclared` is the honest detail when a handler asked for a claim its own row
-    /// does not carry: that is a registration defect, not something the world is missing.
-    /// </para>
-    /// </summary>
-    internal string? RefusalDetail => this.RefusalCode is null
-        ? null
-        : this.Category.Length > 0 ? this.Category : "undeclared";
-}
-
-/// <summary>
-/// The actor's tool selection while one action runs: the tool taken, the category it satisfies, the index it
-/// replaced, and the tool that index held - which is what every exit restores and what the receipt reports.
-/// </summary>
-internal readonly record struct DeclaredToolSelection(Tool Tool, string Category, int Slot, int PreviousSlot, Tool? PreviousTool);
-
-/// <summary>
-/// What one `<c>Pickaxe.DoFunction</c> call on a breakable stone achieved.
-///
-/// <para>
-/// The swing subtracts `Math.Max(1, upgradeLevel + 1) + additionalPower` from the rock's `MinutesUntilReady`
-/// (`Pickaxe.cs:139-140`) and returns early while the remainder is positive (`Pickaxe.cs:142-146`); only a durability
-/// that reaches zero takes the object out of the layer (`Pickaxe.cs:169-178`). So the engine gives exactly two ways to
-/// have made progress — the rock got weaker, or the rock is gone — and either is a completed dispatch. Anything else
-/// means the swing did not land on the source this action was pointed at.
-/// </para>
-/// </summary>
-internal static class RockSourceSwing
-{
-    internal static bool MadeProgress(int durabilityBefore, int? durabilityAfter) =>
-        durabilityAfter is null || durabilityAfter.Value < durabilityBefore;
-}
-
-/// <summary>
-/// The receipt-detail key set of each tool action, stated ONCE per action.
-///
-/// The Host pins every one of these sets EXACTLY (`host/src/stardew-game-integration-adapter.ts`: the `cut_weeds` and
-/// `cut_grass` branches, `hasWaterCropCompletionEvidence`, `hasBreakRockSourceCompletionEvidence`), so a success with
-/// an unexpected key - or without one - is a success the Host does not recognise.
-///
-/// The tool-selection keys are written by the side that performs the fact: `ToolActionEvidence.SelectionFacts` states
-/// what the handler took while that tool is in hand, and `tool_restored` is written only after
-/// `RestoreToolSelection` has actually run. A run that dies between the two emits no `tool_restored` rather than
-/// claiming a restore it did not perform.
-/// </summary>
-internal static partial class ToolActionEvidence
-{
-    internal static readonly IReadOnlyList<string> CutWeeds = Array.AsReadOnly(new[]
-    {
-        "target", "type", "tool", "tool_selected", "slot", "tool_before", "slot_before", "qualified_item_id",
-        "health_before", "health_after", "swings", "removed", "stamina_before", "stamina_after", "stamina_delta",
-        "expected_stamina_cost", "tool_restored",
-    });
-
-    internal static readonly IReadOnlyList<string> CutGrass = Array.AsReadOnly(new[]
-    {
-        "target", "type", "tool", "tool_selected", "slot", "tool_before", "slot_before", "grass_type",
-        "weeds_before", "weeds_after", "swings", "removed", "tuft_removed", "stamina_before", "stamina_after",
-        "stamina_delta", "expected_stamina_cost", "tool_restored",
-    });
-
-    /// <summary>
-    /// sweep_scythe's detail, declared ONCE and compared against the Host's own copy by
-    /// `DeclaredToolSelectionTests.EveryToolActionStillPublishesExactlyTheEvidenceKeysTheHostPins`.
-    ///
-    /// <para>
-    /// `arc_tiles`/`arc_sweepable`/`arc_clear` describe the arc the engine's own six rectangles sampled: how many tiles
-    /// it held, how many of them carried something a scythe cuts, and how many carried nothing at all. Unlike the charged
-    /// tools' `window`, this box is not a superset - it is the exact set the engine samples - so "already clear" is a
-    /// measurement here rather than a class the Mod cannot tell apart. `changed` names the tiles that MOVED, each with
-    /// what stood there before the swing, because after a successful cut the tile is empty and the kind would otherwise
-    /// be unrecoverable. Nothing about hits, kills or projectiles is published: six `DoDamage` evaluations are not
-    /// vanilla's seven and a combat claim would describe a swing the engine did not exactly perform.
-    /// </para>
-    /// </summary>
-    internal static readonly IReadOnlyList<string> SweepScythe = Array.AsReadOnly(new[]
-    {
-        "location", "target", "before_occupant", "after_occupant", "named_moved", "arc_tiles", "arc_sweepable",
-        "arc_clear", "changed", "tiles_changed", "tool_selected", "slot", "tool_before", "slot_before",
-        "stamina_before", "stamina_after", "stamina_delta", "expected_stamina_cost", "tool_restored",
-    });
-
-    internal static readonly IReadOnlyList<string> BreakRockSource = Array.AsReadOnly(new[]
-    {
-        "target", "tool", "tool_selected", "slot", "tool_before", "slot_before", "qualified_item_id",
-        "durability_before", "durability_after", "removed", "stamina_before", "stamina_after", "stamina_delta",
-        "expected_stamina_cost", "tool_restored",
-    });
-
-    internal static readonly IReadOnlyList<string> WaterCrop = Array.AsReadOnly(new[]
-    {
-        "location", "target", "tile", "tool_selected", "slot", "tool_before", "slot_before", "before_watered",
-        "after_watered", "water_before", "water_after", "water_consumed", "water_expected_cost",
-        "charge_requested", "charge_applied", "window", "tiles_changed", "changed", "stamina_before", "stamina_after",
-        "stamina_delta", "expected_stamina_cost", "tool_restored",
-    });
-
-    internal static readonly IReadOnlyList<string> BreakResourceClump = Array.AsReadOnly(new[]
-    {
-        "location", "target", "tile", "parent", "required_upgrade", "tool", "tool_selected", "slot",
-        "tool_before", "slot_before", "health_before", "health_after", "swings", "clump_removed", "drop_observed",
-        "stamina_before", "stamina_after", "stamina_delta", "expected_stamina_cost", "tool_restored",
-    });
-
-    internal static readonly IReadOnlyList<string> TillSoil = Array.AsReadOnly(new[]
-    {
-        "location", "target", "tool_selected", "slot", "tool_before", "slot_before", "before", "after",
-        "charge_requested", "charge_applied", "window", "tiles_changed", "changed", "stamina_before",
-        "stamina_after", "stamina_delta", "expected_stamina_cost", "tool_restored",
-    });
-
-    /// <summary>
-    /// The selection half of one action's detail: the tool the handler took, the slot it came from, and the tool and
-    /// slot it displaced. `slot` is the one the SELECTION put in hand, never the number a request carried.
-    /// </summary>
-    internal static Dictionary<string, string> SelectionFacts(DeclaredToolSelection selection) => new()
-    {
-        ["tool_selected"] = selection.Category,
-        ["slot"] = selection.Slot.ToString(CultureInfo.InvariantCulture),
-        ["tool_before"] = ExecutionManager.DescribeToolCategory(selection.PreviousTool),
-        ["slot_before"] = selection.PreviousSlot.ToString(CultureInfo.InvariantCulture),
-    };
-
-    internal static string SelectionSuffix(DeclaredToolSelection selection, string restoredCategory) =>
-        string.Join(";", SelectionFacts(selection).Select(fact => $"{fact.Key}={fact.Value}"))
-        + $";tool_restored={restoredCategory}";
-
-    /// <summary>
-    /// One receipt detail from a key list and its values, in the LIST's order.
-    ///
-    /// <para>
-    /// A KEY WITH NO VALUE IS OMITTED, WHICH IS A DIFFERENT STATEMENT FROM A KEY WITHOUT A VALUE BEING WRONG. The list is
-    /// the contract's vocabulary - what this action may say - and some of those fields are by-products that only exist on
-    /// one branch: `tool_restored` is written when the tool really was put back, and the hand keeps the hoe when the swing
-    /// worked. Throwing on the absent key made "this action does not have that fact this time" impossible to express, and
-    /// that landed as `KeyNotFoundException` in the first attempt at leaving the tool in hand.
-    /// </para>
-    /// <para>
-    /// A key that HAS a value always appears, in the list's order, so the list still decides the detail's shape and a
-    /// half-built detail cannot reach the wire: only keys the producer deliberately did not write can be missing.
-    /// </para>
-    /// </summary>
-    internal static string Compose(IReadOnlyList<string> keys, IReadOnlyDictionary<string, string> values) =>
-        string.Join(";", keys.Where(values.ContainsKey).Select(key => $"{key}={values[key]}"));
 }

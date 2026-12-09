@@ -1240,11 +1240,8 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             ?? (advertisedCapabilities.Contains("build_farm_building", StringComparer.Ordinal)
                 ? FarmhandTargetDiscovery.DiscoverBuildFarmBuildingTargets(player, out farmBuildingTargetsOmitted)
                 : null);
-        int waterTargetsOmitted = spatialFamilies?.WaterTargetsOmitted ?? 0;
-        IReadOnlyList<BridgeWaterTarget>? waterTargets = spatialFamilies?.WaterTargets
-            ?? (advertisedCapabilities.Contains("fish_here", StringComparer.Ordinal)
-                ? FarmhandTargetDiscovery.DiscoverWaterTargets(player, out waterTargetsOmitted)
-                : null);
+        IReadOnlyList<BridgeWaterTarget>? waterTargets = WaterTargetDiscovery.Resolve(
+            spatialFamilies, advertisedCapabilities, player, out int waterTargetsOmitted);
         bool exclusionFamilyAdvertised = ExclusionReportingCapabilities
             .Any(entry => advertisedCapabilities.Contains(entry.Capability, StringComparer.Ordinal));
         IReadOnlyList<BridgeInventoryItemFact>? inventoryItemFacts = spatialFamilies?.InventoryItemFacts

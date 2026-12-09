@@ -408,7 +408,8 @@ internal sealed partial class ExecutionManager
                 Game1.player.CurrentToolIndex,
                 null,
                 null,
-                SettleWaterCrop);
+                SettleWaterCrop,
+                ToolActionEvidence.SettlementSelection(selection, restored: false));
             if (!StartManagedToolSwing(targetX, targetY, charge))
             {
                 reasonCode = "tool_swing_did_not_start";
@@ -466,31 +467,11 @@ internal sealed partial class ExecutionManager
         int waterBefore = int.TryParse(swing.Detail, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) ? parsed : -1;
         int waterAfter = can?.WaterLeft ?? -1;
         bool waterConsumed = can is not null && (can.IsBottomless || waterAfter < waterBefore || Game1.player.hasWateringCanEnchantment);
-        float staminaAfter = Game1.player.Stamina;
-        float staminaDelta = staminaAfter - swing.StaminaBefore;
         (ExecutionState state, string reason) = CropWaterSettlement.Verdict(beforeWatered, afterWatered, TileTargetRefusalClause.CropAlreadyWatered);
-        Dictionary<string, string> evidence = new()
-        {
-            ["location"] = swing.Location,
-            ["target"] = swing.Target,
-            ["tile"] = $"{swing.TargetX.ToString(CultureInfo.InvariantCulture)},{swing.TargetY.ToString(CultureInfo.InvariantCulture)}",
-            ["before_watered"] = beforeWatered.ToString().ToLowerInvariant(),
-            ["after_watered"] = afterWatered.ToString().ToLowerInvariant(),
-            ["water_before"] = waterBefore.ToString(CultureInfo.InvariantCulture),
-            ["water_after"] = waterAfter.ToString(CultureInfo.InvariantCulture),
-            ["water_consumed"] = waterConsumed.ToString().ToLowerInvariant(),
-            ["water_expected_cost"] = (can?.IsBottomless == true ? 0 : swing.Charge + 1).ToString(CultureInfo.InvariantCulture),
-            ["stamina_before"] = swing.StaminaBefore.ToString("0.####", CultureInfo.InvariantCulture),
-            ["stamina_after"] = staminaAfter.ToString("0.####", CultureInfo.InvariantCulture),
-            ["stamina_delta"] = staminaDelta.ToString("0.####", CultureInfo.InvariantCulture),
-            ["expected_stamina_cost"] = swing.ExpectedStaminaCost.ToString("0.####", CultureInfo.InvariantCulture),
-            ["charge_requested"] = swing.Charge.ToString(CultureInfo.InvariantCulture),
-            ["charge_applied"] = swing.Charge.ToString(CultureInfo.InvariantCulture),
-            ["window"] = AreaToolFootprint.Window(swing.TargetX, swing.TargetY),
-            ["tiles_changed"] = changed.Count.ToString(CultureInfo.InvariantCulture),
-            ["changed"] = AreaToolFootprint.Format(changed),
-        };
-        return new ManagedSwingSettlement(state, reason, ToolActionEvidence.Compose(ToolActionEvidence.WaterCrop, evidence), changed);
+        string evidence = ToolActionEvidence.FormatWaterCropSettlement(
+            swing, beforeWatered, afterWatered, waterBefore, waterAfter, waterConsumed,
+            can?.IsBottomless == true ? 0 : swing.Charge + 1, changed);
+        return new ManagedSwingSettlement(state, reason, evidence, changed);
     }
 
     /// <summary>

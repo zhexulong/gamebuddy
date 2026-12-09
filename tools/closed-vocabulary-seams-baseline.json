@@ -275,7 +275,7 @@
       "count": 20,
       "files": [
         "host/src/stardew-completion-contracts.ts",
-        "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs"
+        "integrations/stardew/ToolActionEvidence.cs"
       ]
     },
     {
@@ -421,6 +421,14 @@
       "files": [
         "host/src/protocol.ts",
         "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs"
+      ]
+    },
+    {
+      "key": "expected_stamina_cost|hoedirt_present_after|hoedirt_present_before|location|qualified_item_id|result_target|slot|slot_before|source_present_after|source_present_before|source_removed|stamina_after|stamina_before|stamina_delta|target|tile|tool|tool_before|tool_restored|tool_selected",
+      "count": 20,
+      "files": [
+        "host/src/stardew-completion-contracts.ts",
+        "integrations/stardew/ToolActionEvidence.cs"
       ]
     },
     {

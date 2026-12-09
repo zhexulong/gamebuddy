@@ -1632,7 +1632,7 @@ const PRODUCER_EVIDENCE_SOURCES: readonly Readonly<{
   },
   {
     actionId: "sweep_scythe",
-    file: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs",
+    file: "integrations/stardew/ToolActionEvidence.cs",
     read: (source) => {
       const at = source.indexOf("internal static readonly IReadOnlyList<string> SweepScythe = Array.AsReadOnly(new[]");
       assert.ok(at >= 0, "blocked: ToolActionEvidence.SweepScythe is no longer where this reads it");

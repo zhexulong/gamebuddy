@@ -97,7 +97,8 @@ internal sealed record LocalManagedSwingSpec(
     // the settle has been read but before anything is published: true means `StartManagedToolSwing` lights the next swing and the
     // execution stays open, so one request still publishes exactly one terminal (`ExecutionTerminalUniquenessTests`).
     Func<ExecutionManager, LocalManagedSwingSpec, bool>? Rearm,
-    Func<ExecutionManager, LocalManagedSwingSpec, ManagedSwingSettlement> Settle)
+    Func<ExecutionManager, LocalManagedSwingSpec, ManagedSwingSettlement> Settle,
+    IReadOnlyDictionary<string, string>? SelectionEvidence = null)
 {
     /// <summary>How many swings of this execution the frame loop lit and folded, including the one in flight.</summary>
     internal int SwingsFolded { get; set; } = 1;

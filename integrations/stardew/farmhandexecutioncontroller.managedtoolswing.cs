@@ -64,11 +64,8 @@ internal sealed partial class ExecutionManager
             swing.TargetY,
             scanTile => soilLocation?.GetHoeDirtAtTile(scanTile) is not null);
         List<Vector2> changed = AreaToolFootprint.Changed(swing.ScanBefore, after);
-        float staminaAfter = Game1.player.Stamina;
-        float staminaDelta = staminaAfter - swing.StaminaBefore;
         (ExecutionState state, string reason) =
             ExecutionManager.PostconditionVerdict(dirt is not null, "soil_tilled", "soil_postcondition_unavailable");
-        string evidence = $"location={swing.Location};target={swing.Target};before={swing.Before};after={(dirt is null ? "none" : "HoeDirt")};stamina_before={swing.StaminaBefore.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)};stamina_delta={staminaDelta.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)};expected_stamina_cost={swing.ExpectedStaminaCost.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)};charge_requested={swing.Charge.ToString(System.Globalization.CultureInfo.InvariantCulture)};charge_applied={swing.Charge.ToString(System.Globalization.CultureInfo.InvariantCulture)};window={AreaToolFootprint.Window(swing.TargetX, swing.TargetY)};tiles_changed={changed.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)};changed={AreaToolFootprint.Format(changed)}";
-        return new ManagedSwingSettlement(state, reason, evidence, changed);
+        return new ManagedSwingSettlement(state, reason, ToolActionEvidence.FormatSoilTillingSettlement(swing, dirt is not null, changed), changed);
     }
 }

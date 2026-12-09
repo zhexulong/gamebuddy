@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using Microsoft.Xna.Framework;
@@ -91,5 +93,51 @@ public sealed class CutWeedsSwingTests
             terminal.Evidence.Should().Contain("removed=true", "the weed left the map between the swings");
             BodySlotSeeding.Peek(executions, "activeToolSwing").Should().BeNull("the body is free once the terminal is published");
         }
+    }
+
+    [Fact]
+    public void EveryScytheManagedSwingActionDeclaresCardinalApproachStance()
+    {
+        IReadOnlyList<string> scytheSwingActions = GameBuddy.Stardew.Core.Policy.FarmhandActionCatalog.Registrations
+            .Where(reg => reg.Descriptor?.ResourceTemplate?.Any(c => c.Key == "tool:scythe") == true)
+            .Select(reg => reg.ActionId)
+            .Where(id => id is "cut_weeds" or "sweep_scythe")
+            .ToArray();
+        scytheSwingActions.Should().NotBeEmpty();
+
+        foreach (string actionId in scytheSwingActions)
+        {
+            GameBuddy.Stardew.Core.Policy.FarmhandActionCatalog.ApproachOf(actionId)?.Stance.Should().Be(
+                GameBuddy.Stardew.Core.ApproachStance.Cardinal,
+                $"{actionId} drives MeleeWeapon whose hitbox sweeps only in FacingDirection, never diagonally");
+        }
+    }
+
+    [Fact]
+    public void DiagonalCutWeedsApproachesACardinalStandTileInsteadOfSwingingBlindly()
+    {
+        AnimalBuildingSiteGroundTests.SeedFloorPathLookup();
+        using TargetFamilyWorld world = TargetFamilyWorld.Create();
+        world.PutToolInPackSlot(0, typeof(MeleeWeapon), "(W)47", upgradeLevel: 0);
+        world.PlaceWeed(TargetX, TargetY);
+        world.Farm.objects[new Vector2(TargetX, TargetY)].MinutesUntilReady = 2;
+        world.StandAt(TargetX - 1, TargetY - 1);
+        Game1.player.CurrentToolIndex = 0;
+        Game1.player.FacingDirection = GameBuddy.Stardew.Core.SwingFacing.Up;
+        ExecutionManager executions = world.NewExecutionManager("cut_weeds");
+
+        LocalExecutionReceipt accepted = executions.RequestLocalCutWeeds(
+            "req_cut_weed_diagonal",
+            0,
+            TargetX,
+            TargetY,
+            ExecutionManager.BuildWeedTargetId(world.Farm, TargetX, TargetY, world.Farm.objects[new Vector2(TargetX, TargetY)]),
+            Deadline());
+
+        accepted.State.Should().Be(ExecutionState.Accepted, accepted.Evidence);
+        accepted.ReasonCode.Should().Be(
+            "accepted",
+            $"diagonal stand tile cannot face a melee swing cleanly, so cut_weeds must enter tool approach first (got {accepted.ReasonCode}: {accepted.Evidence})");
+        BodySlotSeeding.Peek(executions, "activeToolSwing").Should().BeNull("swing must not light before walking to a cardinal stand tile");
     }
 }
