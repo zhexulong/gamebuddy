@@ -230,16 +230,16 @@ const TABLE = {
   // pet today, :646 is false for everyone, so this farmer's pet grants 0 friendship.
   // The Mod receipt nonetheless asserts before+12 (:378/:387) — a pre-existing defect.
   //
-  // A BOMB IS THE ONE ACTION WHOSE EFFECT LEAVES THE ACTOR: `explode` walks the location's own characters and objects,
-  // so the same swing lands differently depending on who else is standing in the shared world. Measured 2026-12-08: the
-  // producer refused the whole register (`action needs an explicit seam entry: use_bomb`) once the action was promoted,
-  // which is the register doing its job - an action on the published surface with no declared seam is an unclassified
-  // multiplayer fact, not a missing line of boilerplate.
+  // A BOMB IS THE ONE ACTION WHOSE EFFECT LEAVES THE ACTOR, AND THE HANDLER NEVER CALLS THE BLAST. `Object.placementAction`'s
+  // (O)286/(O)287/(O)288 branch lights the fuse and returns; the detonation is the engine's own sprite tick
+  // (`TemporaryAnimatedSprite.update` under `Game1.IsMasterGame`) calling `GameLocation.explode`. The seam is therefore the
+  // PLACEMENT, and the deferred explosion is stated in `semanticEffect` where both halves can be read: the Mod must not
+  // detonate a fuse the engine owns, so citing `explode` as a seam the handler reaches described a consequence as a call.
   use_bomb: [
-    "StardewValley/GameLocation.cs",
-    "public void explode(",
+    "StardewValley/Object.cs",
+    "public virtual bool placementAction",
     "mp-semantic",
-    `the fuse is the Mod's (\`TemporaryAnimatedSprite\` reaches its last frame and calls the engine's \`explode\`), but what the blast reaches is the LOCATION's: the method walks \`characters\` and applies its own damage to every actor in the radius, then destroys \`objects\`/\`terrainFeatures\` in the same square set. A second farmer standing beside the bomb is therefore hit by the same swing that would hit nobody in single-player, and a chest or machine the other player placed is destroyed by an effect this actor only aimed (${cite("StardewValley/GameLocation.cs", "explode")}). The Mod's own blast policy decides WHERE and WHETHER to light it (empty-square admission, radius from \`ExecutionManager.BombBlastRadiusTiles\`, no farmer or building inside the square), so the sensitivity is in the effect, not in the aim`,
+    `the placement is only the fuse: this branch refuses a tile that already holds a temp sprite, then broadcasts the lit sprite and its sparks (Game1.multiplayer.broadcastSprites, the mirror read place_wood_fence records as collateral), starts the fuse audio and returns true - it detonates nothing (${cite("StardewValley/Object.cs", "placementAction")}). The blast is the engine's own sprite tick: TemporaryAnimatedSprite.update, on the last loop and only under Game1.IsMasterGame, calls parent.explode(tile, bombRadius, owner, damageFarmers: true, bombDamage) (${cite("StardewValley/TemporaryAnimatedSprite.cs", "update")}), so a farmhand's client never runs it and the master always does. What that blast reaches is the LOCATION's, not the actor's: explode destroys the location's own objects/terrainFeatures in its square set - a second player's chest, machine or furniture - and fires damagePlayersEvent, a networked NetEvent1 whose handler reads only Game1.player, so every client weighs its own farmer against the same area (${cite("StardewValley/GameLocation.cs", "explode")}). That split is why this row is mp-semantic while the seed rows on the same method are mp-observational: a seed branch decides the result inside the call, a bomb branch decides only when the engine detonates. The Mod's own blast policy decides WHERE and WHETHER to light it (empty-square admission, radius from \`ExecutionManager.BombBlastRadiusTiles\`, no farmer or building inside the square), so the sensitivity is in the effect, not in the aim`,
   ],
   // ONE ROW, TWO SEAMS. `pet_animal` publishes a household `Pet` row (`kind: pet`, this
   // method) and a barn/coop `FarmAnimal` row (`kind: farm_animal`, `FarmAnimal.pet`), and it

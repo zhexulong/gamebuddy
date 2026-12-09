@@ -631,10 +631,10 @@
       "seams": [
         {
           "kind": "native",
-          "file": "StardewValley/GameLocation.cs",
-          "signature": "public void explode(",
+          "file": "StardewValley/Object.cs",
+          "signature": "public virtual bool placementAction",
           "sensitivity": "mp-semantic",
-          "semanticEffect": "the fuse is the Mod's (`TemporaryAnimatedSprite` reaches its last frame and calls the engine's `explode`), but what the blast reaches is the LOCATION's: the method walks `characters` and applies its own damage to every actor in the radius, then destroys `objects`/`terrainFeatures` in the same square set. A second farmer standing beside the bomb is therefore hit by the same swing that would hit nobody in single-player, and a chest or machine the other player placed is destroyed by an effect this actor only aimed (explode[5182074bb9d709fb]). The Mod's own blast policy decides WHERE and WHETHER to light it (empty-square admission, radius from `ExecutionManager.BombBlastRadiusTiles`, no farmer or building inside the square), so the sensitivity is in the effect, not in the aim"
+          "semanticEffect": "the placement is only the fuse: this branch refuses a tile that already holds a temp sprite, then broadcasts the lit sprite and its sparks (Game1.multiplayer.broadcastSprites, the mirror read place_wood_fence records as collateral), starts the fuse audio and returns true - it detonates nothing (placementAction[0d5baccf6db96ece]). The blast is the engine's own sprite tick: TemporaryAnimatedSprite.update, on the last loop and only under Game1.IsMasterGame, calls parent.explode(tile, bombRadius, owner, damageFarmers: true, bombDamage) (update[49156f80936b5c8c]), so a farmhand's client never runs it and the master always does. What that blast reaches is the LOCATION's, not the actor's: explode destroys the location's own objects/terrainFeatures in its square set - a second player's chest, machine or furniture - and fires damagePlayersEvent, a networked NetEvent1 whose handler reads only Game1.player, so every client weighs its own farmer against the same area (explode[5182074bb9d709fb]). That split is why this row is mp-semantic while the seed rows on the same method are mp-observational: a seed branch decides the result inside the call, a bomb branch decides only when the engine detonates. The Mod's own blast policy decides WHERE and WHETHER to light it (empty-square admission, radius from `ExecutionManager.BombBlastRadiusTiles`, no farmer or building inside the square), so the sensitivity is in the effect, not in the aim"
         }
       ],
       "admission": {
