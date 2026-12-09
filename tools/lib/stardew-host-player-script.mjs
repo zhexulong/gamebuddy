@@ -1,4 +1,5 @@
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { gameClockMs } from "./stardew-player-probe-driver.mjs";
 import { renameWithWindowsRetry } from "./paired-companion-coop-interaction.mjs";
 
@@ -30,6 +31,7 @@ export const HOST_PLAYER_SCRIPT_SCHEMA = "gamebuddy-host-player-script/v2";
 export function preparePairedHostPlayerChannel({ hostPlayerScript, hostPlayerScriptRecords }) {
   for (const channelPath of [hostPlayerScript, hostPlayerScriptRecords]) {
     if (typeof channelPath !== "string" || channelPath.length === 0) continue;
+    mkdirSync(dirname(channelPath), { recursive: true });
     try {
       unlinkSync(channelPath);
     } catch {

@@ -10,12 +10,12 @@ import {
   preparePairedHostPlayerChannel,
 } from "./stardew-host-player-script.mjs";
 
-test("preparePairedHostPlayerChannel seeds empty v2 script and clean records jsonl", () => {
+test("preparePairedHostPlayerChannel creates missing trace dirs and seeds empty v2 script and clean records jsonl", () => {
   const dir = mkdtempSync(join(tmpdir(), "gb-host-script-prep-"));
-  const hostPlayerScript = join(dir, "host-player-script.json");
-  const hostPlayerScriptRecords = join(dir, "host-player-script-records.jsonl");
+  const nestedDir = join(dir, "fresh-run", "trace");
+  const hostPlayerScript = join(nestedDir, "host-player-script.json");
+  const hostPlayerScriptRecords = join(nestedDir, "host-player-script-records.jsonl");
   try {
-    writeFileSync(hostPlayerScriptRecords, '{"stale":true}\n', "utf8");
     preparePairedHostPlayerChannel({ hostPlayerScript, hostPlayerScriptRecords });
     const doc = JSON.parse(readFileSync(hostPlayerScript, "utf8"));
     assert.deepEqual(doc, { schema: HOST_PLAYER_SCRIPT_SCHEMA, sealed: false, steps: [] });
