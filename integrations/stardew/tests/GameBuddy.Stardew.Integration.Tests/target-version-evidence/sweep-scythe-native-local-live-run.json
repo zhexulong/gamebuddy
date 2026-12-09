@@ -6,7 +6,7 @@
   "recordedFrom": {
     "artifact": ".tmp/live-captures/sweep_scythe.log",
     "durable": false,
-    "note": "The runner prints its result object to stdout and writes nothing durable. This bundle is that object, verbatim, captured from the stdout of one disposable native-local run driven by tools/run-stardew-native-local-player-move-fixture.ps1 (-Action sweep_scythe -WindowMode hidden -TimeoutSeconds 180) from template GameBuddyFixtureStable2_453048112; the capture path is gitignored and will not survive."
+    "note": "The runner prints its result object to stdout and writes nothing durable. This bundle is that object, verbatim, captured from the stdout of one disposable native-local run driven by packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1 (-Action sweep_scythe -WindowMode hidden -TimeoutSeconds 180) from template GameBuddyFixtureStable2_453048112; the capture path is gitignored and will not survive."
   },
   "run": {
     "state": "passed",

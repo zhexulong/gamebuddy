@@ -8,7 +8,7 @@ import {
   readPublishedStardewActionIds,
   readStardewActionToolClaims,
   readStardewActionWatchdogs,
-} from "./stardew-published-action-registry.mjs";
+} from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 const registrations = `
 public static readonly IReadOnlyList<FarmhandActionRegistration> Registrations = Array.AsReadOnly(new[]

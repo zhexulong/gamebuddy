@@ -80,6 +80,22 @@ module.exports = {
       to: { path: "^integrations/" },
     },
     {
+      name: "tools-lib-must-not-import-the-game-runners-or-the-evals",
+      comment:
+        "tools/lib is the game-agnostic shelf: a parser, a telemetry reader, a repository path. It may not import tools/live-run/ (a runner that starts the game) or tools/eval/ (a probe that drives a model), because either import makes a generic library unloadable without a game and a provider.",
+      severity: "error",
+      from: { path: "^tools/lib/" },
+      to: { path: "^tools/(?:live-run|eval)/" },
+    },
+    {
+      name: "tools-eval-must-not-import-the-live-run",
+      comment:
+        "tools/eval/ is the no-game tier: a blind eval that costs a minute and starts nothing. An import of tools/live-run/ would drag the game launcher into it, which is the one thing the tier exists to keep out.",
+      severity: "error",
+      from: { path: "^tools/eval/" },
+      to: { path: "^tools/live-run/" },
+    },
+    {
       name: "generic-tools-must-not-depend-on-game-tools",
       comment:
         "Directional signal only: a game-neutral tool file that depends on a game-named tool file is a decoupling candidate. The split is name-derived, so this stays a warning.",

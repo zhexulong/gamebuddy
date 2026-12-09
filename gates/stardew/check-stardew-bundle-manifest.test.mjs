@@ -152,7 +152,7 @@ test("a consumer that declares the names again is named, and a converted one is 
     // The conversion this reading asks for: the same file reading the manifest instead.
     writeFileSync(
       consumer,
-      'import { MOD_BUNDLE_FILE_NAMES } from "../../tools/lib/stardew-mod-bundle.mjs";\nexport const BUNDLE = MOD_BUNDLE_FILE_NAMES;\n',
+      'import { MOD_BUNDLE_FILE_NAMES } from "../../packages/stardew-tooling/src/stardew-mod-bundle.mjs";\nexport const BUNDLE = MOD_BUNDLE_FILE_NAMES;\n',
     );
     // The recorded entry's expiry is checked against this temp tree too, so only the restatement reading is asserted.
     assert.deepEqual(

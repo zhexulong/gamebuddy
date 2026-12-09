@@ -35,7 +35,7 @@ import { commitVerdictFrom, MIN_FREE_COMMIT_BYTES, readCommitCharge } from "./li
 import { collectModTraces } from "./lib/mod-trace-collection.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
 import { readRunLiveness } from "./lib/run-liveness.mjs";
-import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
+import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { preparePairedHostPlayerChannel } from "./lib/stardew-host-player-script.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { armGateProfiles, parseDriverResult } from "./run-stardew-multiplayer-gate.mjs";

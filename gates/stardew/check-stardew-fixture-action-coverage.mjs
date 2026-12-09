@@ -30,7 +30,7 @@ import {
   REQUIRED_LANE_ACTIONS,
   runnerFixtureCapabilityViolations,
 } from "../../tools/lib/fixture-action-coverage.mjs";
-import { fixtureScenario } from "../../tools/lib/stardew-native-local-player-fixture.mjs";
+import { fixtureScenario } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import {
   STARDEW_EXPERIMENTAL_ACTION_RUNNERS,

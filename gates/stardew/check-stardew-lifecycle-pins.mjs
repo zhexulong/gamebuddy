@@ -87,7 +87,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "./audit-stardew-test-shape.mjs";
-import { readStardewActionIds } from "../../tools/lib/stardew-published-action-registry.mjs";
+import { readStardewActionIds } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 

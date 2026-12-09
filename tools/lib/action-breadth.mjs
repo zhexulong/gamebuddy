@@ -100,7 +100,7 @@ import {
   readAllPublishedExecutionStardewActionIds,
   readStardewActionFamilies,
   readStardewActionToolClaims,
-} from "./stardew-published-action-registry.mjs";
+} from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 const root = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 

@@ -2,7 +2,7 @@ import { writePrivateResultFile } from "../src/devkit-local/private-result-file.
 import { connectNativeLocalClient, readNativeClientConfig } from "../../../../tools/lib/stardew-native-smoke-harness-v1.mjs";
 import { runEquipToolSmoke } from "../../../../tools/run-stardew-native-local-player-equip-tool-smoke.mjs";
 import { observeFresh } from "../../../../tools/lib/stardew-native-smoke-harness-v1.mjs";
-import { readPublishedStardewActionIds } from "../../../../tools/lib/stardew-published-action-registry.mjs";
+import { readPublishedStardewActionIds } from "../../../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { runEquipToolReadOnlyPreflight } from "./equip-tool-preflight.mjs";
 
 function required(name) {

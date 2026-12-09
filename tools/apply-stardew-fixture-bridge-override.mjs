@@ -1,6 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
-import { applyFixtureBridgeOverride } from "./lib/stardew-fixture-profile.mjs";
+import { applyFixtureBridgeOverride } from "../packages/stardew-tooling/src/stardew-fixture-profile.mjs";
 
 const args = process.argv.slice(2);
 if (args.length !== 4 || args[0] !== "--backup-name" || args[2] !== "--override-file")

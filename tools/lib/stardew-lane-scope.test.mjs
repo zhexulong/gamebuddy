@@ -7,8 +7,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { gameStardewSaveRoot, laneSaveName, laneSmapiLogPath, resolveLaneSaveRoot } from "./stardew-lane-scope.mjs";
-import { STARDEW_MOD_FOLDER } from "./stardew-mod-folder.mjs";
-import { MOD_BUNDLE_FILE_NAMES } from "./stardew-mod-bundle.mjs";
+import { STARDEW_MOD_FOLDER } from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
+import { MOD_BUNDLE_FILE_NAMES } from "../../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
 
 const repoRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const bootstrapCli = join(repoRoot, "tools", "bootstrap-stardew-native-local-player-fixture.mjs");

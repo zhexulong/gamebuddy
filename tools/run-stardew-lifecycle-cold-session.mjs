@@ -39,7 +39,7 @@
  * generation (so the Host production modules and the Mod package can be read), and an
  * armed native-local fixture for the requested action - the same precondition every
  * native-local runner has. Arming and restoring the fixture is the EXISTING launcher's
- * transaction (`tools/run-stardew-native-local-player-move-fixture.ps1` and its
+ * transaction (`packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1` and its
  * `prepare-`/`restore-` steps); this driver does not duplicate that ordering, so it
  * neither prepares nor restores it.
  *

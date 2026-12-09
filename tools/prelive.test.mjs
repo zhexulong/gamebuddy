@@ -22,7 +22,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ARTEFACT_PRODUCERS, inputsMovedSince } from "../gates/data/check-generated-artifact-reproducibility.mjs";
-import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "./lib/stardew-published-action-registry.mjs";
+import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import {
   actionRegistryRung,
   actionRung,

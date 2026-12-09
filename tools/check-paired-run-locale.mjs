@@ -37,7 +37,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { COMPANION_LOCALE } from "./lib/companion-locale.mjs";
+import { COMPANION_LOCALE } from "../packages/stardew-tooling/src/companion-locale.mjs";
 import { localeMismatchesForRun, smapiLogPaths } from "./live-run/stardew/game-locale-attribution.mjs";
 
 /** What kind of verifier this is, beside the outcome: a per-run reader, not a static gate. */

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { prepareNativeLocalPlayerFixture } from "./lib/stardew-native-local-player-fixture.mjs";
+import { prepareNativeLocalPlayerFixture } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { resolveLaneSaveRoot } from "./lib/stardew-lane-scope.mjs";
 
 const values = parseArguments(process.argv.slice(2));

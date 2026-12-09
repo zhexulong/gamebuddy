@@ -6,7 +6,7 @@
   "recordedFrom": {
     "artifact": ".tmp/live-captures/rotate_furniture.log",
     "durable": false,
-    "note": "The runner prints its result object to stdout and writes nothing durable. This bundle is that object, verbatim, captured from the stdout of one disposable native-local run driven by tools/run-stardew-native-local-player-move-fixture.ps1; the capture path is gitignored and will not survive."
+    "note": "The runner prints its result object to stdout and writes nothing durable. This bundle is that object, verbatim, captured from the stdout of one disposable native-local run driven by packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1; the capture path is gitignored and will not survive."
   },
   "run": {
     "state": "passed",

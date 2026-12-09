@@ -67,7 +67,7 @@ import { fileURLToPath } from "node:url";
 
 import { publishedRowFields } from "../../integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs";
 import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
-import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../tools/lib/stardew-decompile-root.mjs";
+import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);

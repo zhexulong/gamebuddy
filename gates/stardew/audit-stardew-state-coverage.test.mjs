@@ -20,7 +20,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { auditStateCoverage, deriveEngineGuardStates, STATE_COVERAGE } from "./audit-stardew-state-coverage.mjs";
-import { resolveStardewDecompileRoot } from "../../tools/lib/stardew-decompile-root.mjs";
+import { resolveStardewDecompileRoot } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 

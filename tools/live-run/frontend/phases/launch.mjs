@@ -17,7 +17,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runPaths, loadRunConfig } from "../lib/config.mjs";
-import { COMPANION_LOCALE } from "../../../lib/companion-locale.mjs";
+import { COMPANION_LOCALE } from "../../../../packages/stardew-tooling/src/companion-locale.mjs";
 import { acquireCdpPortLock, cdpPortLockDir } from "../lib/cdp-port-lock.mjs";
 import { seedRunConnection } from "../lib/seed-connection.mjs";
 import { seedRunLocale } from "../lib/seed-locale.mjs";

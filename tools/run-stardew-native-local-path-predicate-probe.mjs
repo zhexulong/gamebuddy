@@ -38,7 +38,7 @@ import {
 import {
   prepareNativeLocalPlayerFixture,
   restoreNativeLocalPlayerFixture,
-} from "./lib/stardew-native-local-player-fixture.mjs";
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 
 const SCHEMA = "gamebuddy-path-predicate-probe/v1";
 const FIXTURE_PROFILE_FOLDER = "GameBuddy.Stardew";

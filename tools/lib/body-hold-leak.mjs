@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { ANIMATION_CLASS } from "./action-pace.mjs";
 import { MAX_SILENT_STRETCH_MS } from "./latency-silence.mjs";
-import { readStardewActionIds } from "./stardew-published-action-registry.mjs";
+import { readStardewActionIds } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 /**
  * A BODY THAT CAME BACK LOCKED AFTER AN EXECUTION ENDED IS A LEAK, AND THE VERDICT NAMES THE WRITER.

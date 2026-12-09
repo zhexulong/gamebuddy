@@ -1,4 +1,4 @@
-import { FIXTURE_SCENARIOS, prepareFixtureProfile } from "./lib/stardew-fixture-profile.mjs";
+import { FIXTURE_SCENARIOS, prepareFixtureProfile } from "../packages/stardew-tooling/src/stardew-fixture-profile.mjs";
 
 const values = new Map();
 for (let index = 2; index < process.argv.length; index += 2) {

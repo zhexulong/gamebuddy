@@ -17,7 +17,7 @@ import { DAILY_TASK_ACTION_HINTS, DAILY_TASK_ROTATION, dayTaskSchedule } from ".
 import {
   readAllPublishedExecutionStardewActionIds,
   readExperimentalStardewActionIds,
-} from "./stardew-published-action-registry.mjs";
+} from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import {
   CARRIED_ITEM_ACTIONS,
   CARRIED_ITEM_SPEND_ACTIONS,

@@ -11,7 +11,7 @@ import {
   parseWorldTargetFamilies,
   rotationRequirement,
 } from "./multiday-task-families.mjs";
-import { readStardewActionFamilies } from "./stardew-published-action-registry.mjs";
+import { readStardewActionFamilies } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 const FIXTURES_DIR = new URL("../../integrations/stardew/", import.meta.url);
 const actionFamilies = readStardewActionFamilies();

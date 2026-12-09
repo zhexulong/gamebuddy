@@ -57,8 +57,11 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { fixtureActions, fixtureScenario } from "../../tools/lib/stardew-native-local-player-fixture.mjs";
-import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../../tools/lib/stardew-published-action-registry.mjs";
+import {
+  fixtureActions,
+  fixtureScenario,
+} from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { parseKnownFixtureScenarios } from "../../tools/prelive.mjs";
 import {
   parseExperimentalEntries,

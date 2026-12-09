@@ -38,8 +38,11 @@ import {
   namedRunner,
   resolveStardewActionGateRoutes,
 } from "./lib/stardew-action-gate-route.mjs";
-import { configureNativeLocalPlayer, fixtureActions } from "./lib/stardew-native-local-player-fixture.mjs";
-import { readExperimentalStardewActionIds } from "./lib/stardew-published-action-registry.mjs";
+import {
+  configureNativeLocalPlayer,
+  fixtureActions,
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { readExperimentalStardewActionIds } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import {
   STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
   STARDEW_PUBLISHED_ACTION_GATES,

@@ -44,7 +44,7 @@ import {
   REASON_KINDS,
   readRegisterSeams,
 } from "./check-engine-affordance-census.mjs";
-import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../tools/lib/stardew-decompile-root.mjs";
+import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);

@@ -26,7 +26,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { resolveStardewDecompileRoot } from "../../tools/lib/stardew-decompile-root.mjs";
+import { resolveStardewDecompileRoot } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");

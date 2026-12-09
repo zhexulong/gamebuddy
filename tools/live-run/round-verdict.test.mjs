@@ -18,7 +18,7 @@ import {
   readProbeLines,
   USING_TOOL_BOUND_MS,
 } from "../lib/body-hold-leak.mjs";
-import { readStardewActionIds } from "../lib/stardew-published-action-registry.mjs";
+import { readStardewActionIds } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 const REPO = resolve(import.meta.dirname, "..", "..");
 const VERDICT = join(REPO, "tools", "live-run", "round-verdict.mjs");

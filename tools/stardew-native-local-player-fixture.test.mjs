@@ -13,9 +13,9 @@ import {
   prepareNativeLocalPlayerFixture,
   restoreNativeLocalPlayerFixture,
   validateNativeLocalPlayerFixturePreparation,
-} from "./lib/stardew-native-local-player-fixture.mjs";
-import { STARDEW_MOD_FOLDER } from "./lib/stardew-mod-folder.mjs";
-import { MOD_BUNDLE_FILE_NAMES } from "./lib/stardew-mod-bundle.mjs";
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { STARDEW_MOD_FOLDER } from "../packages/stardew-tooling/src/stardew-mod-folder.mjs";
+import { MOD_BUNDLE_FILE_NAMES } from "../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
 import { REBUILD_COMMAND } from "./lib/live-run-artifact-freshness.mjs";
 import {
   PRELIVE_FAILURE_CODES,
@@ -920,7 +920,9 @@ test("native-local fridge fixture provisions a kitchen container without touchin
 });
 
 test("the fridge reuses the chest container runner and its second fixture scenario", async () => {
-  const { fixtureActions, fixtureScenario } = await import("./lib/stardew-native-local-player-fixture.mjs");
+  const { fixtureActions, fixtureScenario } = await import(
+    "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"
+  );
   assert.deepEqual(fixtureActions("fridge_store"), ["chest_store"]);
   assert.deepEqual(fixtureActions("fridge_retrieve"), ["chest_retrieve"]);
   assert.equal(fixtureScenario(fixtureActions("fridge_store"), "fridge_store"), "native_fridge_store_v1");
@@ -936,7 +938,9 @@ test("the fridge reuses the chest container runner and its second fixture scenar
 });
 
 test("the move-stall probe reuses the move_to_tile action and its own blocker scenarios", async () => {
-  const { fixtureActions, fixtureScenario } = await import("./lib/stardew-native-local-player-fixture.mjs");
+  const { fixtureActions, fixtureScenario } = await import(
+    "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"
+  );
   // The pet scenario advertises pet_animal ONLY so the Pet projection publishes
   // the blocker position; the runner never invokes it. The scenario selection
   // must therefore override the plain action->scenario mapping, or the pet
@@ -969,7 +973,9 @@ test("the move-stall probe reuses the move_to_tile action and its own blocker sc
 });
 
 test("the island shipping bin reuses the ship_item runner and its own fixture scenario", async () => {
-  const { fixtureActions, fixtureScenario } = await import("./lib/stardew-native-local-player-fixture.mjs");
+  const { fixtureActions, fixtureScenario } = await import(
+    "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"
+  );
   assert.deepEqual(fixtureActions("ship_item_island"), ["ship_item"]);
   assert.equal(fixtureScenario(fixtureActions("ship_item_island"), "ship_item_island"), "native_ship_item_island_v1");
   // The Farm bin harness action keeps its original scenario and action set.
@@ -1022,7 +1028,9 @@ test("native-local strawberry-covenant fixture supplies a mature crop and an emp
 });
 
 test("the strawberry-covenant fixture mapping is stable and isolated", async () => {
-  const { fixtureActions, fixtureScenario } = await import("./lib/stardew-native-local-player-fixture.mjs");
+  const { fixtureActions, fixtureScenario } = await import(
+    "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"
+  );
   const strawberry = fixtureActions("strawberry_covenant");
   assert.deepEqual(strawberry, ["move_to_tile", "enter_exit", "harvest_crop", "ship_item", "observe_scene"]);
   assert.equal(fixtureScenario(strawberry, "strawberry_covenant"), "native_strawberry_covenant_v1");

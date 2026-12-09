@@ -146,7 +146,7 @@ import { fail } from "../../tools/lib/gate-preamble.mjs";
 import {
   assertStardewDecompileRoot,
   STARDEW_DECOMPILE_ROOT_RELATIVE_PATH,
-} from "../../tools/lib/stardew-decompile-root.mjs";
+} from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);

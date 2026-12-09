@@ -51,7 +51,7 @@
  */
 import { readdirSync, readFileSync } from "node:fs";
 
-import { readStardewActionFamilies } from "./stardew-published-action-registry.mjs";
+import { readStardewActionFamilies } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 /** The published action ids each SCENARIO task expects the companion to reach for. Used by the run's own audit. */
 const SCENARIO_TASK_ACTION_HINTS = Object.freeze({

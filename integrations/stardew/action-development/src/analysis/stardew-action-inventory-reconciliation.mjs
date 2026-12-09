@@ -71,7 +71,7 @@ import {
 } from "./stardew-mod-csharp-source.mjs";
 import { TARGET_FIELD } from "../../../../../gates/stardew/audit-stardew-discovery-channels.mjs";
 import { perTurnFamilies } from "../../../../../gates/product/check-snapshot-field-rendering.mjs";
-import { resolveStardewDecompileRoot } from "../../../../../tools/lib/stardew-decompile-root.mjs";
+import { resolveStardewDecompileRoot } from "../../../../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 
 // ---------------------------------------------------------------------------
 // 规则 3：分类级默认

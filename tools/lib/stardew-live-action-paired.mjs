@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { STARDEW_SHARED_WORLD_ACTION_SCENARIOS } from "../stardew-action-gate-descriptors.mjs";
-import { resolveStardewFixtureRoots } from "./stardew-fixture-roots.mjs";
+import { resolveStardewFixtureRoots } from "../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { preparePairedHostPlayerChannel } from "./stardew-host-player-script.mjs";
 import { armGateProfiles } from "../run-stardew-multiplayer-gate.mjs";
 import { restoreCleanPairedFixtureSave } from "../run-stardew-multiplayer-live-loop.mjs";

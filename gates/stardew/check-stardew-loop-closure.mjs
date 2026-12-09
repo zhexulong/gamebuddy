@@ -42,7 +42,7 @@ import {
   METHOD_VERDICTS,
 } from "../../integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs";
 import { REJECTED_LAYER_VERDICTS } from "../../integrations/stardew/action-development/src/analysis/stardew-rejected-layer-verdicts.mjs";
-import { resolveStardewDecompileRoot } from "../../tools/lib/stardew-decompile-root.mjs";
+import { resolveStardewDecompileRoot } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 // An absent or empty decompile tree is "I could not look", not "no anchor problems": resolve it

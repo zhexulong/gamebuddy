@@ -198,9 +198,9 @@ export async function inspectEquipToolReleaseBundle(profile) {
   });
 }
 async function loadCanonicalDependencies() {
-  const fixture = await import("../../../../tools/lib/stardew-fixture-profile.mjs");
-  const nativeFixture = await import("../../../../tools/lib/stardew-native-local-player-fixture.mjs");
-  const targetVersion = await import("../../../../tools/lib/stardew-target-version-inspector.mjs");
+  const fixture = await import("../../../../packages/stardew-tooling/src/stardew-fixture-profile.mjs");
+  const nativeFixture = await import("../../../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs");
+  const targetVersion = await import("../../../../packages/stardew-tooling/src/stardew-target-version-inspector.mjs");
   return {
     inspectFixture: (profile) => fixture.inspectFixtureTransaction({ root: profile.fixtureTransactionRoot }),
     inspectLifecyclePreparation: async (profile) => {

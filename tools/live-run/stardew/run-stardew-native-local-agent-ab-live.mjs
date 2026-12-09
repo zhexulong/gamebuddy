@@ -39,7 +39,7 @@ import {
   assessSpokenUtterances,
   readObservedEvents,
 } from "../../lib/companion-interaction-gate.mjs";
-import { COMPANION_LOCALE, COMPANION_LOCALE_KEY } from "../../lib/companion-locale.mjs";
+import { COMPANION_LOCALE, COMPANION_LOCALE_KEY } from "../../../packages/stardew-tooling/src/companion-locale.mjs";
 import { collectContextSummary } from "../../lib/context-db-summary.mjs";
 import { checkHistorianRubric, readCompartments } from "../../lib/historian-rubric.mjs";
 import { chooseLevelUpResolution, readPendingLevelUpsFromSnapshot } from "../../lib/level-up-evidence.mjs";

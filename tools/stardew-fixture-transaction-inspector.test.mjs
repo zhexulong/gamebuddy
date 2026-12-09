@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { inspectFixtureTransaction } from "./lib/stardew-fixture-profile.mjs";
+import { inspectFixtureTransaction } from "../packages/stardew-tooling/src/stardew-fixture-profile.mjs";
 
 async function writeJson(path, value) {
   await mkdir(dirname(path), { recursive: true });

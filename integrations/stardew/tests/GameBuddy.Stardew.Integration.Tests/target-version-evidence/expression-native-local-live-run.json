@@ -4,7 +4,7 @@
   "secondaryAction": "face_direction",
   "fixtureScenario": "native_express_emote_v1",
   "saveName": "GameBuddyFixtureStable_445936768",
-  "channel": "tools/run-stardew-native-local-player-move-fixture.ps1 -Action express_emote",
+  "channel": "packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1 -Action express_emote",
   "resolvedRunner": "run-stardew-native-local-player-expression-smoke.mjs",
   "requiredLiveTopology": "single_player_native_companion",
   "run": {

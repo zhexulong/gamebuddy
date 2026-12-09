@@ -172,7 +172,11 @@ export async function runStardewClosureBackend({
     actionResultFile,
     lifecycleResultFile,
   });
-  const script = path.resolve(projectRoot, "../../../tools/run-stardew-native-local-player-move-fixture.ps1");
+  // THE FIXTURE LIFECYCLE SCRIPT IS SHARED TOOLING, so it lives on the neutral shelf (`packages/stardew-tooling/scripts/`)
+  // rather than in `tools/`. A package computing a path into the tooling tree is the reverse edge
+  // `tools/migrations/stardew-decoupling-red.test.mjs` Case 4 refuses; `integrations -> packages` is the direction the
+  // layering allows.
+  const script = path.resolve(projectRoot, "../../../../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1");
   const args = [
     "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
     "-GamePath", profile.gameInstallPath,

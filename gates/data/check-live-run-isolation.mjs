@@ -44,9 +44,9 @@ import { join } from "node:path";
 
 import { classifyPathEntry, listStardewProcessIds, removeSandboxTree } from "../../tools/lib/windows-process-tree.mjs";
 import { appendLaneOutput, laneDiagnosis, liveLaneVerdict } from "../../tools/lib/lane-diagnosis.mjs";
-import { STARDEW_MOD_FOLDER } from "../../tools/lib/stardew-mod-folder.mjs";
+import { STARDEW_MOD_FOLDER } from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 import { laneSaveName, laneSmapiLogPath } from "../../tools/lib/stardew-lane-scope.mjs";
-import { MOD_BUNDLE_FILE_NAMES } from "../../tools/lib/stardew-mod-bundle.mjs";
+import { MOD_BUNDLE_FILE_NAMES } from "../../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPO = repositoryRoot(import.meta.url);

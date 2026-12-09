@@ -30,20 +30,23 @@ import { fileURLToPath } from "node:url";
 
 import { loadHostTestModule } from "../../lib/host-test-module.mjs";
 import { installLiveRunInterrupt } from "../../lib/live-run-teardown.mjs";
-import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "../../lib/stardew-fixture-roots.mjs";
+import {
+  announceStardewFixtureRoots,
+  resolveStardewFixtureRoots,
+} from "../../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { gameStardewSaveRoot } from "../../lib/stardew-lane-scope.mjs";
 import {
   launchStardewLiveRun,
   LIVE_RUN_WINDOW_MODES,
   normalizeLiveRunWindowMode,
 } from "../../lib/stardew-live-run.mjs";
-import { STARDEW_MOD_FOLDER } from "../../lib/stardew-mod-folder.mjs";
+import { STARDEW_MOD_FOLDER } from "../../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 import {
   fixtureActionSet,
   fixtureScenario,
   prepareNativeLocalPlayerFixture,
   validateNativeLocalPlayerFixturePreparation,
-} from "../../lib/stardew-native-local-player-fixture.mjs";
+} from "../../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import {
   closeSession,
   connectNativeLocalClient,

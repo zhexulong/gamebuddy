@@ -78,7 +78,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
+import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
 import { killProcessTree } from "./lib/windows-process-tree.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";

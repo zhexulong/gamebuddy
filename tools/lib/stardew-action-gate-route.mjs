@@ -30,7 +30,7 @@ import {
   STARDEW_PUBLISHED_ACTION_GATES,
 } from "../stardew-action-gate-descriptors.mjs";
 import { SMOKE_CONTRACT_SCHEMA } from "./stardew-action-smoke-contract.mjs";
-import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "./stardew-published-action-registry.mjs";
+import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 

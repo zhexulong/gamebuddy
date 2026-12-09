@@ -1,4 +1,4 @@
-import { restoreNativeLocalPlayerFixture } from "./lib/stardew-native-local-player-fixture.mjs";
+import { restoreNativeLocalPlayerFixture } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 
 const values = new Map();
 for (let index = 2; index < process.argv.length; index += 2) {

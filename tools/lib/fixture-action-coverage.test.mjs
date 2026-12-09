@@ -13,7 +13,7 @@ import {
   runnerFixtureCapabilityViolations,
 } from "./fixture-action-coverage.mjs";
 
-const FIXTURE = readFileSync(new URL("./stardew-native-local-player-fixture.mjs", import.meta.url), "utf8");
+const FIXTURE = readFileSync(new URL("../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs", import.meta.url), "utf8");
 
 /**
  * The play-session world the multi-day lane runs in, as the Given that builds its animal house declares it.

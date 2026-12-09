@@ -14,8 +14,8 @@ import {
   announceStardewFixtureRoots,
   formatStardewFixtureRoots,
   resolveStardewFixtureRoots,
-} from "./lib/stardew-fixture-roots.mjs";
-import { inspectFixtureTransaction } from "./lib/stardew-fixture-profile.mjs";
+} from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import { inspectFixtureTransaction } from "../packages/stardew-tooling/src/stardew-fixture-profile.mjs";
 
 const execFile = promisify(execFileCallback);
 const TOOLS_DIR = fileURLToPath(new URL(".", import.meta.url));

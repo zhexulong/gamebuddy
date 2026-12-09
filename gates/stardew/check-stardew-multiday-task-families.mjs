@@ -63,7 +63,7 @@ import {
   parseWorldTargetFamilies,
   rotationRequirement,
 } from "../../tools/lib/multiday-task-families.mjs";
-import { readStardewActionFamilies } from "../../tools/lib/stardew-published-action-registry.mjs";
+import { readStardewActionFamilies } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPO = repositoryRoot(import.meta.url);

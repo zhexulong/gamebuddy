@@ -42,17 +42,18 @@
     "tools/lib/stardew-native-local-player-fixture.mjs": 1774,
     "tools/lib/task-purpose.mjs": 2368,
     "tools/lib/task-purpose.test.mjs": 3686,
-    "tools/live-action.mjs": 1706,
+    "tools/live-action.mjs": 1709,
     "tools/live-run/dialogue-gates.test.mjs": 1706,
     "tools/live-run/frontend/capture/v-injection-claims.cjs": 999,
     "tools/live-run/frontend/capture/w-game-launch.cjs": 1938,
     "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs": 6711,
     "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.test.mjs": 4656,
     "tools/live-run/round-verdict.mjs": 1969,
-    "tools/migrate-runner-to-template.mjs": 1945,
+    "tools/migrate-runner-to-template.mjs": 1948,
     "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 4108,
-    "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 2981,
-    "tools/stardew-native-local-player-fixture.test.mjs": 2510
+    "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 2984,
+    "tools/stardew-native-local-player-fixture.test.mjs": 2518,
+    "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs": 1774
   },
   "reasons": {
     "integrations/stardew/ModEntry.cs": "4443 = 4434 + 9. HEAD is already 4434 against a record of 3665, so 769 lines predate this lane and stay unclaimed debt (the next lane that touches this file splits the query dispatcher out of it, or re-records with its own arithmetic); this lane adds the `player_social_query_request` arm and its nine-line handler.",

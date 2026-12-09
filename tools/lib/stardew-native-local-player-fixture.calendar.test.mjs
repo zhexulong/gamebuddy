@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { assertSaveCalendarConsistent } from "./stardew-native-local-player-fixture.mjs";
+import { assertSaveCalendarConsistent } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 
 // Every case is a REAL save from this machine, not an invented one: a test written from a guess passes against the guess.
 const save = ({ dayOfMonth, daysPlayed, season = "spring" }) =>

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
-import { MOD_BUNDLE_FILE_NAMES } from "./lib/stardew-mod-bundle.mjs";
+import { MOD_BUNDLE_FILE_NAMES } from "../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
 import { readFixtureManifest } from "./run-stardew-navigation-p4-runtime-probe.mjs";
 import { validateMultiSourceTransitionCharacterization } from "./stardew-navigation-multisource-characterization-validator.mjs";
 

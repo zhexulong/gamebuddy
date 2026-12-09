@@ -319,7 +319,7 @@ an alternate action runtime.
    launches the game, so a missing seed cannot masquerade as a timeout again.
    Run these scripts with `pwsh` (PowerShell 7): the harness uses
    `[IO.Path]::IsPathFullyQualified`, which Windows PowerShell 5.1 does not have.
-2. Run `tools/run-stardew-native-local-player-move-fixture.ps1` with
+2. Run `packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1` with
    `-BootstrapNativeSave`. The Mod invokes only target-version native new-game
    creation (`skipIntro: true`), keeps the bridge closed, then waits for real
    `SaveLoaded`.

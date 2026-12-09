@@ -41,8 +41,8 @@ const EXAMPLE_BRIDGE_CONFIG = JSON.parse(
 import {
   configureNativeLocalPlayer,
   verifyNativeLocalPlayerFixture,
-} from "./lib/stardew-native-local-player-fixture.mjs";
-import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "./lib/stardew-published-action-registry.mjs";
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import {
   buildBlock,
   chooseTargetRow,

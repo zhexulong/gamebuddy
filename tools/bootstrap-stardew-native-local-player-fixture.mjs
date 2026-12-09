@@ -1,4 +1,4 @@
-import { bootstrapNativeLocalPlayerFixture } from "./lib/stardew-native-local-player-fixture.mjs";
+import { bootstrapNativeLocalPlayerFixture } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { laneSaveName } from "./lib/stardew-lane-scope.mjs";
 
 const values = parseArguments(process.argv.slice(2));

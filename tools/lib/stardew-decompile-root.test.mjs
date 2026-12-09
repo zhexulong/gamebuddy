@@ -12,7 +12,7 @@ import {
   STARDEW_DECOMPILE_ROOT_RELATIVE_PATH,
   STARDEW_DECOMPILER_VERSION,
   StardewDecompileRootMissingError,
-} from "./stardew-decompile-root.mjs";
+} from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 
 /**
  * The guard exists so that "I could not look" can never read as "there is nothing". These

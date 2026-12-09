@@ -19,7 +19,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { resolveStardewActionGateRoute } from "../../lib/stardew-action-gate-route.mjs";
-import { fixtureActions, fixtureScenario } from "../../lib/stardew-native-local-player-fixture.mjs";
+import {
+  fixtureActions,
+  fixtureScenario,
+} from "../../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import {
   CATALOG_PATH,
   checkLiveRunnerCoverage,

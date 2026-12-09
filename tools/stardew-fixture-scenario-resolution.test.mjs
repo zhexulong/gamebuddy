@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { fixtureActions, fixtureScenario } from "./lib/stardew-native-local-player-fixture.mjs";
+import { fixtureActions, fixtureScenario } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 
-const SOURCE = new URL("./lib/stardew-native-local-player-fixture.mjs", import.meta.url);
+const SOURCE = new URL("../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs", import.meta.url);
 
 /**
  * `fixtureScenario` decides a run's world from the requested harness action. Two

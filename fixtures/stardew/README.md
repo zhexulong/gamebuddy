@@ -45,7 +45,7 @@ save XML and it refuses to touch any save whose name does not begin with
 
 ## Native-local-player action fixture
 
-`tools/run-stardew-native-local-player-move-fixture.ps1` is a deliberately
+`packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1` is a deliberately
 minimal, single-process harness for existing shared actions. It currently
 supports separately allowlisted `move_to_tile`, `travel`, `enter_exit`, `feed_animal`, `collect_animal_product`, `break_rock_source`, `equip_tool`, `till_soil`, `water_crop`, `refill_watering_can`, `plant_seed`, `fertilize_tile`, `harvest_crop`, `pickup_forage`, `pickup_item`, `machine_inspect`, `use_item`, and `clear_debris`; each run exposes only the
 capability required by its selected slice (plus separately receipted
@@ -124,7 +124,7 @@ profile and no existing save of that logical name, run:
 # Run with pwsh (PowerShell 7): the harness uses [IO.Path]::IsPathFullyQualified, absent from 5.1.
 # Seed <ModsPath>\GameBuddy\config.json first (config.example.json as the shape, EnableLocalBridge=true,
 # legal PipeName/BridgeToken/scope ids) - the Mod opens the pipe this run waits on only when it is enabled.
-pwsh -NoProfile -File tools/run-stardew-native-local-player-move-fixture.ps1 `
+pwsh -NoProfile -File packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1 `
   -GamePath "D:\Steam\steamapps\common\Stardew Valley" `
   -ModsPath "$env:LOCALAPPDATA\GameBuddy\stardew-profiles\native-local-stable" `
   -FixtureRoot "$env:LOCALAPPDATA\GameBuddy\stardew-fixtures" `

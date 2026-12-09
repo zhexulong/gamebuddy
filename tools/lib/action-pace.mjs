@@ -36,7 +36,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { readStardewActionFamilies } from "./stardew-published-action-registry.mjs";
+import { readStardewActionFamilies } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 /**
  * The two timestamps that bound the game-side interval, named once so no reader has

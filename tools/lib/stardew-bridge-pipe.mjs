@@ -8,7 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { STARDEW_MOD_FOLDER } from "./stardew-mod-folder.mjs";
+import { STARDEW_MOD_FOLDER } from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 
 /** The Mod's own config path inside a mods directory. */
 export function bridgeConfigPath(modsPath) {
@@ -36,7 +36,7 @@ export function bridgePipeNameFor(modsPath) {
 /**
  * Print the config path for a mods directory, so a PowerShell harness can join no folder name of its own.
  *
- * The harnesses cannot import this module, and `tools/run-stardew-native-local-player-move-fixture.ps1` spelled the
+ * The harnesses cannot import this module, and `packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1` spelled the
  * folder by hand instead: it read `Mods/GameBuddy.Stardew/config.json` while every fixture deploys `Mods/GameBuddy`,
  * so a correct lane failed preflight with `Missing harness path` and a name that pointed at the wrong half.
  */

@@ -5,7 +5,7 @@
  * WHY THIS EXISTS (`.pi/tools/game-automation-plan.md` §3 B2 / §5 G1 / §6 slice 1)
  * -------------------------------------------------------------------------------
  * Every published action already has its own live gate, and each one is a
- * separate operator invocation of `tools/run-stardew-native-local-player-move-fixture.ps1
+ * separate operator invocation of `packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1
  * -Action <id>`: only the invocation was manual, so nothing ran them together and
  * nothing rolled the outcomes into one record. This driver is that loop, and it
  * does nothing else:
@@ -51,7 +51,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
+import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
 
@@ -222,7 +222,7 @@ export function classifyGate({ timedOut, exitCode, verdict, lifecycle }) {
 
 /**
  * The launcher invocation for one action. Every parameter below is a mandatory
- * parameter of `tools/run-stardew-native-local-player-move-fixture.ps1` except
+ * parameter of `packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1` except
  * `-ScenarioIdentity`, which its `equip_tool` branch requires and no other branch
  * reads.
  */

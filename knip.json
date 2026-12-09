@@ -50,7 +50,7 @@
         // Spawned by a PowerShell entry point, which knip cannot read at all.
         "tools/apply-stardew-fixture-bridge-override.mjs", // tools/start-farmhand-launcher.ps1:478
         "tools/await-stardew-fixture-readiness.mjs", // tools/run-stardew-attachment-regression.ps1:161
-        "tools/bootstrap-stardew-native-local-player-fixture.mjs", // tools/run-stardew-native-local-player-move-fixture.ps1:422
+        "tools/bootstrap-stardew-native-local-player-fixture.mjs", // packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1:422
         "tools/capture-mimo-contract.mjs", // tools/capture-mimo-contract.ps1:11
         "tools/live-run/frontend/probes/verified-helper-pair.mjs", // tools/live-run/frontend/phases/pin.ps1:17
         "tools/prepare-stardew-fixture-profile.mjs", // tools/start-farmhand-launcher.ps1:432

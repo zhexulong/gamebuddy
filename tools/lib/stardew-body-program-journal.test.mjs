@@ -12,7 +12,7 @@ import {
   executionsFromJournalEvents,
   stardewDataPath,
 } from "./stardew-body-program-journal.mjs";
-import { BODY_PROGRAM_JOURNAL_ARCHIVE_NAME } from "./stardew-native-local-player-fixture.mjs";
+import { BODY_PROGRAM_JOURNAL_ARCHIVE_NAME } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 
 /**
  * One journal document in the shape the Mod actually writes (`WindowsBodyProgramJournalStore.cs`, schemaVersion 1),

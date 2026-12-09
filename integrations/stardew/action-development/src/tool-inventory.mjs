@@ -28,7 +28,7 @@ const EXPECTED_CLOSURE = Object.freeze([
   "tools/lib/stardew-native-smoke-harness-v1.mjs",
   "tools/lib/host-production-module.mjs",
   "host/scripts/production-artifact.mjs",
-  "tools/run-stardew-native-local-player-move-fixture.ps1",
+  "packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1",
   "tools/lib/stardew-named-pipe-readiness.ps1",
   "tools/prepare-stardew-action-fixture.ps1",
   "tools/lib/stardew-native-local-player-fixture.mjs",

@@ -49,7 +49,10 @@ export const gateDeclaration = {
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { STARDEW_MOD_FOLDER, STARDEW_MOD_FOLDER_ALIASES } from "../../tools/lib/stardew-mod-folder.mjs";
+import {
+  STARDEW_MOD_FOLDER,
+  STARDEW_MOD_FOLDER_ALIASES,
+} from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const DEFAULT_ROOT = repositoryRoot(import.meta.url);

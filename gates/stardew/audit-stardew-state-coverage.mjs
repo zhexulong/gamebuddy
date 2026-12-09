@@ -72,7 +72,7 @@ import { fileURLToPath } from "node:url";
 import {
   resolveStardewDecompileRoot,
   StardewDecompileRootMissingError,
-} from "../../tools/lib/stardew-decompile-root.mjs";
+} from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 

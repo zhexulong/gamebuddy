@@ -12,7 +12,7 @@ import {
   prepareFixtureProfile,
   restoreFixtureProfile,
   verifyFixtureProfile,
-} from "./lib/stardew-fixture-profile.mjs";
+} from "../packages/stardew-tooling/src/stardew-fixture-profile.mjs";
 
 const hostBase = Object.freeze({
   HostAutomation: { Enable: true, SaveName: "ordinary-save", FixtureScenario: "", TimeoutSeconds: 120 },

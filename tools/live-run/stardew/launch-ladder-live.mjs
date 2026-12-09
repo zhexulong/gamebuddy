@@ -54,8 +54,11 @@ import { waitForFixtureRootFree } from "../core/fixture-wait.mjs";
 import { resolveLiveRunRoot, runDirectoryName } from "../core/capture.mjs";
 import { openRunClosure } from "../core/run-closure.mjs";
 import { assertPromptSurfaceFresh } from "../core/prompt-surface-freshness.mjs";
-import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "../../lib/stardew-fixture-roots.mjs";
-import { STARDEW_MOD_FOLDER } from "../../lib/stardew-mod-folder.mjs";
+import {
+  announceStardewFixtureRoots,
+  resolveStardewFixtureRoots,
+} from "../../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import { STARDEW_MOD_FOLDER } from "../../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 import { normalizeLiveRunWindowMode } from "../../lib/stardew-live-run.mjs";
 import { createLaunchPhaseLog, writeLaunchPhaseHandover } from "../core/launch-phase.mjs";
 

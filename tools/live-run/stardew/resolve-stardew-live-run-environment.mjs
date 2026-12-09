@@ -53,7 +53,7 @@ import { isAbsolute, resolve, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { resolveProductionModule } from "../../../host/scripts/production-artifact.mjs";
-import { resolveStardewFixtureRoots } from "../../lib/stardew-fixture-roots.mjs";
+import { resolveStardewFixtureRoots } from "../../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 
 export const LIVE_RUN_ENVIRONMENT_SCHEMA = "gamebuddy-stardew-live-run-environment/v1";
 export const HOST_GENERATION_POINTER_SCHEMA = "gamebuddy-host-production-current/v2";

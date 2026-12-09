@@ -4,7 +4,7 @@
 
 import { readFile } from "node:fs/promises";
 import { loadHostProductionModule } from "./host-production-module.mjs";
-import { readStardewActionWatchdogs } from "./stardew-published-action-registry.mjs";
+import { readStardewActionWatchdogs } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { TERMINAL_EXECUTION_STATES } from "../terminal-execution-states.generated.mjs";
 
 export const TERMINAL_STATES = new Set(TERMINAL_EXECUTION_STATES);

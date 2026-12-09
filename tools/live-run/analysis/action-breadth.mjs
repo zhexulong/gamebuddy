@@ -105,7 +105,7 @@ import {
 // writes a day's note from. Read by import, never parsed out of their text, so a task added tomorrow is anchored today.
 import { DAILY_TASK_ACTION_HINTS, sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
 import { createReadingLedger, FROM_RESULT, FROM_RUNNER_LOG } from "../../lib/reading-source.mjs";
-import { readStardewActionFamilies } from "../../lib/stardew-published-action-registry.mjs";
+import { readStardewActionFamilies } from "../../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 // The one definition of what a program execution IS, so this reading cannot count a redelivered journal event twice
 // while the run's own manifest counted it once.
 import { programExecutionRows } from "../game/execution-trace.mjs";

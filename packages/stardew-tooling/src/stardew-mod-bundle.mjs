@@ -23,7 +23,7 @@ export const STARDEW_BUNDLE_BUILD = "integrations/stardew/GameBuddy.Stardew.cspr
 const MANIFEST_SCHEMA = "gamebuddy-stardew-mod-bundle/v1";
 
 function readManifest() {
-  const parsed = JSON.parse(readFileSync(new URL(`../../${STARDEW_BUNDLE_MANIFEST_PATH}`, import.meta.url), "utf8"));
+  const parsed = JSON.parse(readFileSync(new URL(`../../../${STARDEW_BUNDLE_MANIFEST_PATH}`, import.meta.url), "utf8"));
   if (parsed.schema !== MANIFEST_SCHEMA) throw new Error(`stardew_bundle_manifest_schema:${String(parsed.schema)}`);
   if (parsed.build !== STARDEW_BUNDLE_BUILD) throw new Error(`stardew_bundle_manifest_build:${String(parsed.build)}`);
   const files = parsed.files;

@@ -13,7 +13,7 @@ import {
   observeFresh,
   readNativeClientConfig,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { readPublishedStardewActionIds } from "./lib/stardew-published-action-registry.mjs";
+import { readPublishedStardewActionIds } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 const ACTION = "equip_tool";
 const READY = "READY";

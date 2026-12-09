@@ -17,7 +17,7 @@ import {
   GATE_EXEMPT_PUBLISHED_ACTIONS,
   readAllPublishedExecutionStardewActionIds,
   readPublishedStardewActionIds,
-} from "./lib/stardew-published-action-registry.mjs";
+} from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");

@@ -45,7 +45,7 @@ import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
-import { MOD_BUNDLE_FILE_NAMES } from "./lib/stardew-mod-bundle.mjs";
+import { MOD_BUNDLE_FILE_NAMES } from "../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_RELEASE_DIR = join(REPOSITORY_ROOT, "integrations", "stardew", "bin", "Release", "net6.0");

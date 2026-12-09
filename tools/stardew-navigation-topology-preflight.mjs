@@ -14,7 +14,7 @@ import {
   validateMultiSourceTransitionCharacterization,
 } from "./stardew-navigation-multisource-characterization-validator.mjs";
 import { productionMultiSourceReceiptLedger } from "./stardew-navigation-multisource-receipt-ledger.mjs";
-import { MOD_BUNDLE_FILE_NAMES } from "./lib/stardew-mod-bundle.mjs";
+import { MOD_BUNDLE_FILE_NAMES } from "../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
 
 /**
  * Zero-dispatch static topology preflight for the Task 7 navigation gate.

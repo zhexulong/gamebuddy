@@ -109,9 +109,12 @@ import { fileURLToPath } from "node:url";
 import { ARTEFACT_PRODUCERS, inputsMovedSince } from "../gates/data/check-generated-artifact-reproducibility.mjs";
 import { readDeclarations } from "../gates/registry.mjs";
 import { containedChildEnvironment } from "./lib/crash-report-containment.mjs";
-import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
-import { fixtureActions, fixtureScenario } from "./lib/stardew-native-local-player-fixture.mjs";
-import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "./lib/stardew-published-action-registry.mjs";
+import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import {
+  fixtureActions,
+  fixtureScenario,
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { L0_GATES, L0B_GATES, PRELUDE_RUNGS } from "./prelive-rungs.mjs";
 import {

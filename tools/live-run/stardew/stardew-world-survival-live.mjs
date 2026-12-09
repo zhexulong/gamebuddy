@@ -78,10 +78,10 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadSelectedHostProductionModule, selectHostProductionArtifact } from "../../lib/host-production-module.mjs";
-import { resolveStardewFixtureRoots } from "../../lib/stardew-fixture-roots.mjs";
+import { resolveStardewFixtureRoots } from "../../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { connectNativeLocalClient, observeFresh } from "../../lib/stardew-native-smoke-harness-v1.mjs";
 import { launchStardewLiveRun } from "../../lib/stardew-live-run.mjs";
-import { fixtureScenario } from "../../lib/stardew-native-local-player-fixture.mjs";
+import { fixtureScenario } from "../../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import {
   killProcessTree,
   listStardewProcessIds,

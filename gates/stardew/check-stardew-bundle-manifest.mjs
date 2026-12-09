@@ -61,7 +61,10 @@ import { fileURLToPath } from "node:url";
 
 import process from "node:process";
 
-import { STARDEW_BUNDLE_BUILD, STARDEW_BUNDLE_MANIFEST_PATH } from "../../tools/lib/stardew-mod-bundle.mjs";
+import {
+  STARDEW_BUNDLE_BUILD,
+  STARDEW_BUNDLE_MANIFEST_PATH,
+} from "../../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
 import { vocabulariesIn } from "../../tools/check-fact-seams.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 

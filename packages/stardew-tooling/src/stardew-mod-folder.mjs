@@ -41,7 +41,7 @@ export const STARDEW_MOD_FOLDER = "GameBuddy";
  * `stardew_pipe_not_listening`.
  */
 export const STARDEW_BRIDGE_PIPE_NAME = JSON.parse(
-  readFileSync(new URL("../../integrations/stardew/config.example.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../../../integrations/stardew/config.example.json", import.meta.url), "utf8"),
 ).PipeName;
 
 /**

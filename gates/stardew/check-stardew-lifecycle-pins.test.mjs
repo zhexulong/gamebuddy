@@ -37,7 +37,7 @@ import {
   readLifecycleRungs,
   TESTS_ROOT,
 } from "./check-stardew-lifecycle-pins.mjs";
-import { readStardewActionIds } from "../../tools/lib/stardew-published-action-registry.mjs";
+import { readStardewActionIds } from "../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 
 const GATE = fileURLToPath(new URL("./check-stardew-lifecycle-pins.mjs", import.meta.url));
 
