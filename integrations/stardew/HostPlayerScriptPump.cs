@@ -54,7 +54,7 @@ internal sealed class HostPlayerScriptPump
         {
             File.WriteAllText(
                 Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, "host-player-script-pump." + Environment.ProcessId + ".json"),
-                $"{{\n  \"schema\": \"gamebuddy-host-player-script-pump/v1\",\n  \"calls\": {calls},\n  \"tick\": {tick},\n  \"armed\": {(armed ? "true" : "false")},\n  \"channelPresent\": {(channelPresent ? "true" : "false")},\n  \"lifecyclePresent\": {(lifecyclePresent ? "true" : "false")}\n}}\n");
+                $"{{\n  \"schema\": \"gamebuddy-host-player-script-pump/v1\",\n  \"calls\": {calls},\n  \"tick\": {tick},\n  \"armed\": {(armed ? "true" : "false")},\n  \"channelPresent\": {(channelPresent ? "true" : "false")},\n  \"lifecyclePresent\": {(lifecyclePresent ? "true" : "false")},\n  \"paused\": {(Game1.paused ? "true" : "false")},\n  \"menu\": {(Game1.activeClickableMenu is null ? "null" : System.Text.Json.JsonSerializer.Serialize(Game1.activeClickableMenu.GetType().Name))}\n}}\n");
         }
         catch (Exception error)
         {
