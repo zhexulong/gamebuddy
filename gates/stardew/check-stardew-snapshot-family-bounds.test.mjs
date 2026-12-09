@@ -8,6 +8,7 @@ import {
   evaluateIntegerBound,
   FAMILIES_WITHOUT_A_HOST_CAP,
   hostFamilyCaps,
+  methodBodies,
   MODELS_PATH,
   modConstants,
   PRODUCER_BOUND_FORMS,
@@ -191,6 +192,56 @@ test("the ceiling is the minimum over truncations, never their sum", () => {
     arrays,
   );
   assert.equal(twoBudgets.bound, 16);
+});
+
+test("a NULLABLE list-returning producer is indexed, and a nullable one that states no ceiling stays unreadable", () => {
+  // `waterTargets` at `dba18b0ff`: `WaterTargetDiscovery.Resolve` returns `IReadOnlyList<BridgeWaterTarget>?` and delegates
+  // its bound one hop away, and the index's signature pattern required the closing `>` to be followed by whitespace, so the
+  // producer was never indexed at all - the gate reported `unreadable_bound` with an EMPTY `declined` list, which is the
+  // shape of "never looked" rather than "looked and could not read". A `?` is not a different producer.
+  const constants = new Map();
+  const arrays = new Map();
+  const sources = [
+    {
+      file: "integrations/stardew/WaterTargetDiscovery.cs",
+      text: [
+        "internal static class WaterTargetDiscovery",
+        "{",
+        "    internal static IReadOnlyList<BridgeWaterTarget>? Resolve(Farmer player) => Discover(player);",
+        "    internal static IReadOnlyList<BridgeWaterTarget> Discover(Farmer player)",
+        "    {",
+        "        List<BridgeWaterTarget> result = new();",
+        "        return result.Take(32).ToArray();",
+        "    }",
+        "}",
+      ].join("\n"),
+    },
+  ];
+  const bodies = methodBodies(sources, "Resolve");
+  assert.equal(bodies.length, 1, "a nullable return type is the same producer, not a different one");
+  assert.equal(producerBound(bodies[0], constants, arrays, sources).bound, 32);
+
+  // The other direction: being indexed must not become a ceiling. A nullable producer whose callee states none is still
+  // unreadable, because "no ceiling" and "a ceiling of zero" are different findings.
+  const uncapped = [
+    {
+      file: "integrations/stardew/WaterTargetDiscovery.cs",
+      text: [
+        "internal static class WaterTargetDiscovery",
+        "{",
+        "    internal static IReadOnlyList<BridgeWaterTarget>? Resolve(Farmer player) => Discover(player);",
+        "    internal static IReadOnlyList<BridgeWaterTarget> Discover(Farmer player)",
+        "    {",
+        "        List<BridgeWaterTarget> result = new();",
+        "        return result.ToArray();",
+        "    }",
+        "}",
+      ].join("\n"),
+    },
+  ];
+  const uncappedBodies = methodBodies(uncapped, "Resolve");
+  assert.equal(uncappedBodies.length, 1);
+  assert.equal(producerBound(uncappedBodies[0], constants, arrays, uncapped).bound, null);
 });
 
 test("integer expressions resolve only where a ceiling is genuinely stated", () => {

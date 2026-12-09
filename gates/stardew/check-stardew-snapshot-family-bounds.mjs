@@ -425,7 +425,7 @@ function indexSourceMethods(sources) {
     if (text.includes("IReadOnlyList<"))
       recordHits(
         text,
-        /^[ \t]*(?:(?:public|private|internal|protected|static|sealed|override|virtual|new|partial)\s+)*IReadOnlyList<[^\n=;]+>\s+(\w+)\s*(?:<[^>()\n]+>)?\s*\(/gmu,
+        /^[ \t]*(?:(?:public|private|internal|protected|static|sealed|override|virtual|new|partial)\s+)*IReadOnlyList<[^\n=;]+>\??\s+(\w+)\s*(?:<[^>()\n]+>)?\s*\(/gmu,
         listHits,
       );
     if (text.includes("void "))
