@@ -6,8 +6,10 @@ import { resolveStardewDecompileRoot } from "./lib/stardew-decompile-root.mjs";
 import {
   collectContextTokens,
   collectDecisiveTokens,
+  collectDispatchUnit,
   deriveNativeSeamEvidence,
   extractMethodBody,
+  indexMethodBodies,
   validateMultiplayerSensitivityRegister,
 } from "./lib/stardew-native-multiplayer-sensitivity.mjs";
 
@@ -114,7 +116,7 @@ test("derives seam evidence by brace-balanced method extraction", () => {
   assert.deepEqual(evidence.contextTokens, ["team"]);
 });
 
-test("bounds a dispatch unit at the methods the dispatch really reaches", async () => {
+test("bounds a dispatch unit at the methods the dispatch really reaches", () => {
   // The reading the checker makes of a Mod handler. It ran from one handler's declaration
   // to the NEXT handler's, so a handler's body silently carried every private helper
   // declared after it - including another action's execution body. Measured on the real
@@ -122,7 +124,6 @@ test("bounds a dispatch unit at the methods the dispatch really reaches", async 
   // `Object.performToolAction` by the line `weed.performToolAction(weapon)` inside
   // `ExecuteCutWeeds`, which belongs to `cut_weeds`. A unit that names a call the action
   // does not make turns a missing seam into a passing one.
-  const { indexMethodBodies, collectDispatchUnit } = await import("./lib/stardew-native-multiplayer-sensitivity.mjs");
   const handlers = [
     "public LocalExecutionReceipt RequestLocalSweepScythe(string requestId)",
     "{",
@@ -151,6 +152,118 @@ test("bounds a dispatch unit at the methods the dispatch really reaches", async 
     !unit.includes("weed.performToolAction(weapon)"),
     "a neighbouring action's body must not be credited to this dispatch",
   );
+});
+
+/**
+ * The method reader this slice replaced, kept here because the red direction of the two tests below is its behaviour
+ * and not a description of it: it matched a declaration with one regex and then took the next `{` after the match, so
+ * an EXPRESSION-bodied method was indexed as the block of the method declared after it.
+ *
+ * Measured on the real tree before the replacement: of the 106 registered actions, 18 handlers are expression-bodied,
+ * 0 of them carried their own body, and the gate reported 15 `[seam-call-mismatch]` findings, every one of them
+ * `called: none`. After it: 2, and those two name the call their handler really makes.
+ */
+function braceCountedIndexMethodBodies(sourceText, accessibility = "private|protected|internal") {
+  const bodies = new Map();
+  const re = new RegExp(
+    `(?:${accessibility})(?:\\s+(?:static|virtual|override|async|sealed|partial))*\\s+[\\w<>,\\[\\].\\?]+\\s+(\\w+)\\s*\\([^)]*\\)\\s*(?:=>\\s*[^;]+;|\\{)`,
+    "g",
+  );
+  let m;
+  while ((m = re.exec(sourceText))) {
+    const open = sourceText.indexOf("{", m.index + m[0].length - 1);
+    if (open < 0) continue;
+    let depth = 0;
+    let started = false;
+    for (let j = open; j < sourceText.length; j += 1) {
+      if (sourceText[j] === "{") {
+        depth += 1;
+        started = true;
+      } else if (sourceText[j] === "}") {
+        depth -= 1;
+        if (started && depth === 0) {
+          bodies.set(m[1], sourceText.slice(open, j + 1));
+          break;
+        }
+      }
+    }
+  }
+  return bodies;
+}
+
+/**
+ * The shape that motivated the migration, in the order the real file declares it: an expression-bodied handler that
+ * delegates to its own `execute:` helper, and - declared between the two - another action's execution body.
+ */
+const EXPRESSION_BODIED_HANDLERS = [
+  "public LocalExecutionReceipt RequestLocalSweepScythe(string requestId) =>",
+  '    this.RequestLocalTileTarget("sweep_scythe", requestId, execute: (executionId) => this.ExecuteSweepScythe(executionId));',
+  "",
+  "private LocalExecutionReceipt ExecuteCutWeeds(string executionId)",
+  "{",
+  "    return weed.performToolAction(weapon);",
+  "}",
+  "",
+  "private LocalExecutionReceipt ExecuteSweepScythe(string executionId)",
+  "{",
+  "    return weapon.DoDamage(executionId);",
+  "}",
+].join("\n");
+
+test("an expression-bodied handler's dispatch unit is its own expression, not the next method's block", () => {
+  const bodies = indexMethodBodies(EXPRESSION_BODIED_HANDLERS, "public|private|internal|protected");
+  assert.match(
+    bodies.get("RequestLocalSweepScythe"),
+    /this\.RequestLocalTileTarget\(/,
+    "an expression-bodied method's body is the expression it runs",
+  );
+  const unit = collectDispatchUnit(bodies.get("RequestLocalSweepScythe"), bodies);
+  // The `execute:` lambda names the helper that makes the native call, so the seam is reached and the gate's
+  // `[seam-call-mismatch]` is not reported for this action.
+  assert.ok(unit.includes("ExecuteSweepScythe("), "the helper the execute lambda names must stay in the unit");
+  assert.ok(unit.includes("DoDamage("), "the seam the unit reaches sits in that helper");
+  assert.ok(
+    !unit.includes("weed.performToolAction(weapon)"),
+    "the method declared after the handler is another action's body and must not be credited to this dispatch",
+  );
+
+  // The same fixture under the reader this one replaced: the handler indexes as `ExecuteCutWeeds`'s block, so the
+  // action is credited with a call it never makes and loses the one it does - which is the finding, verbatim:
+  // `[seam-call-mismatch] sweep_scythe: register cites ...MeleeWeapon.cs::DoDamage but RequestLocalSweepScythe never
+  // calls it (called: performToolAction)`.
+  const legacy = braceCountedIndexMethodBodies(EXPRESSION_BODIED_HANDLERS, "public|private|internal|protected");
+  assert.equal(
+    legacy.get("RequestLocalSweepScythe"),
+    legacy.get("ExecuteCutWeeds"),
+    "the reader this slice replaced really did hand back the next method's block",
+  );
+  const legacyUnit = collectDispatchUnit(legacy.get("RequestLocalSweepScythe"), legacy);
+  assert.ok(!legacyUnit.includes("DoDamage("), "the replaced reader lost the seam the handler reaches");
+  assert.ok(legacyUnit.includes("performToolAction("), "and credited the neighbouring action's seam instead");
+});
+
+test("a handler that never calls its seam is still reported, whatever shape its body has", () => {
+  // The reverse direction: bounding the unit must not become "widen the unit until everything passes". This handler
+  // has a BLOCK body, reaches only its own terminal bookkeeping, and its neighbouring body does make the native call.
+  const handlers = [
+    "public LocalExecutionReceipt RequestLocalPlantSeed(string requestId)",
+    "{",
+    "    return this.RememberTerminal(requestId);",
+    "}",
+    "",
+    "private LocalExecutionReceipt ExecutePlantSeed(string executionId)",
+    "{",
+    "    return Object.placementAction(executionId);",
+    "}",
+  ].join("\n");
+  for (const index of [indexMethodBodies, braceCountedIndexMethodBodies]) {
+    const bodies = index(handlers, "public|private|internal|protected");
+    const unit = collectDispatchUnit(bodies.get("RequestLocalPlantSeed"), bodies);
+    assert.ok(
+      !unit.includes("placementAction("),
+      "the neighbour's body is not reachable from this handler, so `[seam-call-mismatch]` must stand",
+    );
+  }
 });
 
 test("accepts a mod-owned seam and refuses to give it a native sensitivity", () => {

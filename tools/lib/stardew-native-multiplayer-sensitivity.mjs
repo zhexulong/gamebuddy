@@ -33,6 +33,7 @@
  *            control-flow forks in the native source it rests on.
  */
 import { STARDEW_MATURITY_TIERS } from "../stardew-maturity-tiers.generated.mjs";
+import { csharpMethods } from "./csharp-parser.mjs";
 
 /**
  * DECISIVE multiplayer tokens: identifiers whose value genuinely differs between a
@@ -244,45 +245,73 @@ const SKIPPED_SEAM_CALLS = new Set([
 ]);
 
 /**
- * Every private/protected/internal method body in one source file, keyed by
- * member name. Used to follow the real effect when a seam's own body reads no
- * multiplayer token but delegates the mutation to a helper (the same shape the
+ * Every private/protected/internal method body in one decompiled source, keyed by member name. Used to follow the real
+ * effect when a seam's own body reads no multiplayer token but delegates the mutation to a helper (the same shape the
  * seam-terminal audit calls terminal_in_delegate).
+ *
+ * MEMOISED on the source record, because axis 1 asks the same file for its helpers once per token-free seam (`GameLocation.cs`
+ * six times, `Building.cs` four) and a build is a full parse of a file that reaches 600 KB. The record is the key rather
+ * than its text so the index lives exactly as long as the `sources` map the caller assembled - a `WeakMap` over strings
+ * is not a thing, and one over the texts would keep every tree the process ever read.
  */
-function indexHelperBodies(sourceText) {
-  return indexMethodBodies(sourceText);
+const HELPER_BODIES = new WeakMap();
+
+function indexHelperBodies(source) {
+  let bodies = HELPER_BODIES.get(source);
+  if (bodies === undefined) {
+    bodies = indexMethodBodies(source.text);
+    HELPER_BODIES.set(source, bodies);
+  }
+  return bodies;
 }
 
 /**
- * Every method body in one source text, keyed by member name, bounded at its OWN closing
- * brace. `accessibility` is the modifier set the caller wants to index: a seam's helper hop
- * reads only the non-public members (a public one is a second seam, not a hop), while a
- * dispatch unit needs every member it can reach.
+ * The modifiers written in front of a declaration's return type.
+ *
+ * `csharpMethods` states a declaration from its first modifier through the end of its body, so everything in front of
+ * the return type is the modifier list. A declaration with no modifier starts at its return type and has none.
+ */
+function declarationModifiers(method) {
+  const header = method.text.slice(0, method.text.indexOf(method.returnType)).trim();
+  return header === "" ? [] : header.split(/\s+/);
+}
+
+/**
+ * The code one declaration runs: its block body from the opening brace, or the expression after the arrow.
+ *
+ * The declaration's text already ends where its body ends, so neither slice needs a brace count. Which of the two
+ * shapes it is, is read from the tail rather than by looking for a brace: an expression body may itself contain `{`
+ * (`=> this.Refuse(new TileTargetRefusal { Code = … })`), and a brace scan would then hand back that initializer as
+ * if it were the body.
+ */
+function declarationBody(method) {
+  const { text } = method;
+  if (text.endsWith("}")) return text.slice(text.indexOf("{"));
+  const arrow = text.indexOf("=>");
+  return text.slice(arrow + 2, text.length - (text.endsWith(";") ? 1 : 0)).trim();
+}
+
+/**
+ * Every method body in one source text, keyed by member name.
+ *
+ * The bodies come from the pinned C# grammar (`./csharp-parser.mjs`), where a `}` inside a string, a character or a
+ * lambda is one leaf rather than a brace to miscount, and a body written as an EXPRESSION is the one statement it is.
+ * The brace scan this replaced took the next `{` after the declaration, so an expression-bodied Mod handler indexed as
+ * its own NEIGHBOUR's block: `RequestLocalSweepScythe` as `{\n}`, `RequestLocalPlantSeed` as the body of the method
+ * declared after it. None of the Mod's eighteen expression-bodied handlers carried its own body, so no such handler's
+ * `execute:` helper ever entered its dispatch unit. Reading the declaration fixed that: thirteen of the fifteen
+ * `[seam-call-mismatch]` findings the gate reported cleared, and the two that remain (`cut_weeds`, `sweep_scythe`) now
+ * name the call their handler really makes.
+ *
+ * `accessibility` is the modifier set the caller wants to index: a seam's helper hop reads only the non-public members
+ * (a public one is a second seam, not a hop), while a dispatch unit needs every member it can reach.
  */
 export function indexMethodBodies(sourceText, accessibility = "private|protected|internal") {
+  const wanted = new Set(accessibility.split("|"));
   const bodies = new Map();
-  const re = new RegExp(
-    `(?:${accessibility})(?:\\s+(?:static|virtual|override|async|sealed|partial))*\\s+[\\w<>,\\[\\].\\?]+\\s+(\\w+)\\s*\\([^)]*\\)\\s*(?:=>\\s*[^;]+;|\\{)`,
-    "g",
-  );
-  let m;
-  while ((m = re.exec(sourceText))) {
-    const open = sourceText.indexOf("{", m.index + m[0].length - 1);
-    if (open < 0) continue;
-    let depth = 0;
-    let started = false;
-    for (let j = open; j < sourceText.length; j += 1) {
-      if (sourceText[j] === "{") {
-        depth += 1;
-        started = true;
-      } else if (sourceText[j] === "}") {
-        depth -= 1;
-        if (started && depth === 0) {
-          bodies.set(m[1], sourceText.slice(open, j + 1));
-          break;
-        }
-      }
-    }
+  for (const method of csharpMethods(sourceText)) {
+    if (!declarationModifiers(method).some((modifier) => wanted.has(modifier))) continue;
+    bodies.set(method.name, declarationBody(method));
   }
   return bodies;
 }
@@ -322,11 +351,11 @@ export function collectDispatchUnit(dispatchBody, methodBodies) {
  * Follow one hop of same-file helper calls from a seam body, collecting any
  * multiplayer tokens the helpers carry. Returns { decisive, context, helpers }.
  */
-function collectDelegatedTokens(bodyText, sourceText) {
+function collectDelegatedTokens(bodyText, source) {
   const decisive = [];
   const context = [];
   const helpers = [];
-  const bodies = indexHelperBodies(sourceText);
+  const bodies = indexHelperBodies(source);
   const seen = new Set();
   for (const match of bodyText.matchAll(/\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/g)) {
     const name = match[1];
@@ -388,7 +417,7 @@ export function deriveNativeSeamEvidence(seams, sources) {
     const contextTokens = collectContextTokens(body);
     let delegatedHelpers;
     if (decisiveTokens.length === 0 && contextTokens.length === 0) {
-      const delegated = collectDelegatedTokens(body, source.text);
+      const delegated = collectDelegatedTokens(body, source);
       for (const d of delegated.decisive) if (!decisiveTokens.includes(d)) decisiveTokens.push(d);
       for (const c of delegated.context) if (!contextTokens.includes(c)) contextTokens.push(c);
       if (delegated.helpers.length > 0) delegatedHelpers = Object.freeze(delegated.helpers);
