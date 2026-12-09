@@ -5118,6 +5118,8 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
     return "invalid_snapshot:worldObjectTargetsOmitted";
   if (value.otherFarmersOmitted !== undefined && value.otherFarmersOmitted !== null && !isNonNegativeSafeInteger(value.otherFarmersOmitted))
     return "invalid_snapshot:otherFarmersOmitted";
+  if (value.waterTargetsOmitted !== undefined && value.waterTargetsOmitted !== null && !isNonNegativeSafeInteger(value.waterTargetsOmitted))
+    return "invalid_snapshot:waterTargetsOmitted";
   if (typeof value.location !== "string") return "invalid_snapshot:location";
   if (!(isRecord(value.tile) && isFiniteNumber(value.tile.x) && isFiniteNumber(value.tile.y)))
     return "invalid_snapshot:tile";
@@ -5319,6 +5321,9 @@ function snapshotDecisionScalarsAccepted(value: Record<string, unknown>): boolea
     (value.discoveryExclusionsOmitted === undefined ||
       value.discoveryExclusionsOmitted === null ||
       isNonNegativeSafeInteger(value.discoveryExclusionsOmitted)) &&
+    (value.waterTargetsOmitted === undefined ||
+      value.waterTargetsOmitted === null ||
+      isNonNegativeSafeInteger(value.waterTargetsOmitted)) &&
     (value.chestsSummary === undefined || isChestsSummaryFact(value.chestsSummary)) &&
     isStringArray(value.capabilities) &&
     isNonNegativeSafeInteger(value.catalogRevision) &&
