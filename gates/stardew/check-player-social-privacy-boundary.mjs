@@ -76,6 +76,7 @@ import { WITNESSED_NPC_EVENT_LIMIT } from "../../host/src/player-state-policy.ts
 
 const MODELS = "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs";
 const DISCOVERY = "integrations/stardew/farmhandtargetdiscovery.cs";
+const ROW = "integrations/stardew/OtherFarmerRow.cs";
 const ANSWER = "integrations/stardew/PlayerSocialQuery.cs";
 const HOST_TOOLS = "host/src/game-tools.ts";
 const HOST_CONNECTION = "host/src/game-connection.ts";
@@ -192,6 +193,7 @@ export function auditPlayerSocialPrivacyBoundary({ root, channels = membersInSlo
   const notMeasured = [];
   const models = codeOf(read(root, MODELS));
   const discovery = codeOf(read(root, DISCOVERY));
+  const rowDescriptor = codeOf(read(root, ROW));
   const answer = codeOf(read(root, ANSWER));
   const tools = codeOf(read(root, HOST_TOOLS));
   const connection = codeOf(read(root, HOST_CONNECTION));
@@ -331,16 +333,25 @@ export function auditPlayerSocialPrivacyBoundary({ root, channels = membersInSlo
     }
 
     // The same-map guard must run BEFORE the witness call: an event computed for a farmer on another map is the peek.
+    // A ROW DESCRIPTOR IS STILL A CALL. `DescribeOtherFarmerNpcEvents` is reached through `OtherFarmerRow.Describe`,
+    // which is what `DiscoverOtherFarmers` calls, so a reader that only looks for the producer's own name in the family
+    // body reports `-1` and calls a correctly guarded path unbounded. The hop is resolved through the descriptor's own
+    // body - a call that does NOT reach the producer is not a call this rule is about.
     const family = bodyOf(discovery, "DiscoverOtherFarmers");
     if (family === null) notMeasured.push(`${DISCOVERY}: \`DiscoverOtherFarmers\` was not read`);
     else {
       const guard = family.indexOf(SAME_MAP_GUARD);
-      const call = family.indexOf(`${WITNESS_PRODUCER}(`);
+      const direct = family.indexOf(`${WITNESS_PRODUCER}(`);
+      const descriptor = family.indexOf("OtherFarmerRow.Describe(");
+      const descriptorBody = rowDescriptor === null ? null : bodyOf(rowDescriptor, "Describe");
+      const viaDescriptor = descriptorBody !== null && descriptorBody.includes(`${WITNESS_PRODUCER}(`);
+      const call = direct >= 0 ? direct : viaDescriptor ? descriptor : -1;
+      const hop = direct >= 0 ? "" : " through `OtherFarmerRow.Describe`";
       if (guard < 0 || call < 0 || guard > call)
         violations.push({
           code: "witness_scan_is_not_bounded_by_the_map",
           detail:
-            `\`DiscoverOtherFarmers\` calls \`${WITNESS_PRODUCER}\` (at ${String(call)}) before or without its ` +
+            `\`DiscoverOtherFarmers\` calls \`${WITNESS_PRODUCER}\`${hop} (at ${String(call)}) before or without its ` +
             `\`${SAME_MAP_GUARD}\` guard (at ${String(guard)}). A farmer on another map has no row of this family, and a gift ` +
             "handed over there must never be witnessed.",
         });

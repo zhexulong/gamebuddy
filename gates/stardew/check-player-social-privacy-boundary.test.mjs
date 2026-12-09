@@ -60,9 +60,17 @@ function fixtureTree(t) {
 function splice(root, relative, from, to) {
   const path = join(root, relative);
   const source = readFileSync(path, "utf8");
-  const present = from instanceof RegExp ? from.test(source) : source.includes(from);
+  // A MULTI-LINE TARGET IS WRITTEN WITH `\n` AND THE CHECKOUT MAY STORE `\r\n`, so a raw `includes` compares the same text
+  // as different bytes and the case fails on its FIXTURE rather than on the property it protects - which is what happened
+  // to the two multi-line cases here: they had been failing on their own splice for long enough to be read as "the gate
+  // changed". Both sides are normalised to `\n` and the file's own line ending is restored on write.
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  const normalized = source.split("\r\n").join("\n");
+  const target = typeof from === "string" ? from.split("\r\n").join("\n") : from;
+  const present = target instanceof RegExp ? target.test(normalized) : normalized.includes(target);
   assert.ok(present, `the fixture no longer contains the text this case edits in ${relative}: ${String(from)}`);
-  writeFileSync(path, source.replace(from, to));
+  const replaced = normalized.replace(target, typeof to === "string" ? to.split("\r\n").join("\n") : to);
+  writeFileSync(path, eol === "\n" ? replaced : replaced.split("\n").join("\r\n"));
 }
 
 const codes = (reading) => reading.violations.map((violation) => violation.code);
