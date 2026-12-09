@@ -5589,12 +5589,12 @@
       {
         "actionId": "offer_gift_to_player",
         "identityVersion": 1,
-        "lifecycle": "experimental",
+        "lifecycle": "live_verified",
         "kind": "execution",
         "descriptor": {
           "actionId": "offer_gift_to_player",
           "identityVersion": 1,
-          "lifecycle": "experimental",
+          "lifecycle": "live_verified",
           "kind": "execution",
           "argumentSchema": {
             "slot": {
@@ -6290,6 +6290,7 @@
       "respond_level_up",
       "sleep",
       "send_multiplayer_chat",
+      "offer_gift_to_player",
       "color_placed_object",
       "clear_fish_pond",
       "build_farm_building",
@@ -6392,6 +6393,7 @@
       "respond_level_up",
       "sleep",
       "send_multiplayer_chat",
+      "offer_gift_to_player",
       "color_placed_object",
       "clear_fish_pond",
       "build_farm_building",
@@ -6411,8 +6413,7 @@
     ],
     "experimentalActionIds": [
       "put_item_in_fish_tank",
-      "place_item_on_pedestal",
-      "offer_gift_to_player"
+      "place_item_on_pedestal"
     ],
     "helloAdvertisement": "catalog_projection",
     "capabilityProvenance": {
@@ -7908,13 +7909,18 @@
         "actionId": "sweep_scythe",
         "runner": "run-stardew-native-local-player-sweep-scythe-smoke.mjs",
         "fixtureScenario": "native_cut_weeds_v1"
+      },
+      {
+        "actionId": "offer_gift_to_player",
+        "runner": "run-stardew-native-local-player-gift-smoke.mjs",
+        "fixtureScenario": "native_paired_companion_v1"
       }
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 100,
-      "runnerFound": 91,
-      "sharesHarness": 91,
+      "examined": 101,
+      "runnerFound": 92,
+      "sharesHarness": 92,
       "missing": 0,
       "contractRoute": 9
     },
