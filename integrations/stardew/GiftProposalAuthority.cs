@@ -132,12 +132,19 @@ internal sealed class GiftProposalAuthority
             return;
 
         Proposal? proposal = Game1.player.team.GetOutgoingProposal();
-        string decision = proposal?.response.Value switch
-        {
-            ProposalResponse.Accepted => "accepted",
-            ProposalResponse.Rejected => "rejected",
-            _ => "pending",
-        };
+        // "NO PROPOSAL" IS NOT "STILL PENDING", AND THE TWO MUST NOT SHARE A WORD. The engine removes the team's entry as
+        // soon as the recipient answers (`FarmerTeam.cs` closes the dialog on a decided response), and that removal
+        // replicates - so a sender that waits for `Accepted` may only ever observe that the proposal is gone. Measured
+        // `gift-gate-131630`: `sender_saw_proposal=absent` at the deadline, reported as `gift_unanswered` with
+        // `result=pending` - `pending` about an entry that no longer existed.
+        string decision = proposal is null
+            ? "gone"
+            : proposal.response.Value switch
+            {
+                ProposalResponse.Accepted => "accepted",
+                ProposalResponse.Rejected => "rejected",
+                _ => "pending",
+            };
         if (decision == "pending" && nowMs < gift.DeadlineMs)
             return;
 
@@ -151,6 +158,7 @@ internal sealed class GiftProposalAuthority
         {
             "accepted" => "gift_accepted",
             "rejected" => "gift_declined",
+            "gone" => "gift_proposal_gone",
             _ => "gift_unanswered",
         };
         this.outgoingGift = null;
@@ -169,6 +177,6 @@ internal sealed class GiftProposalAuthority
             gift.ExecutionId,
             state,
             reason,
-            $"proposal_id={gift.ProposalId};recipient_player_id={gift.RecipientPlayerId};recipient_name={gift.RecipientName};qualified_item_id={gift.QualifiedItemId};sent_at={gift.SentAtMs.ToString(CultureInfo.InvariantCulture)};answered_at={nowMs.ToString(CultureInfo.InvariantCulture)};result={decision}");
+            $"proposal_id={gift.ProposalId};recipient_player_id={gift.RecipientPlayerId};recipient_name={gift.RecipientName};qualified_item_id={gift.QualifiedItemId};sent_at={gift.SentAtMs.ToString(CultureInfo.InvariantCulture)};answered_at={nowMs.ToString(CultureInfo.InvariantCulture)};result={decision};sender_saw_proposal={(proposal is null ? "absent" : "present")};sender_saw_response={(proposal is null ? "absent" : proposal.response.Value.ToString())}");
     }
 }
