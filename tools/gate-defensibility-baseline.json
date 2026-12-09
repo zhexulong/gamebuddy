@@ -52,7 +52,6 @@
     "gates/stardew/check-stardew-mod-folder-name.mjs::gate_raw_source_matcher",
     "gates/stardew/check-stardew-snapshot-family-bounds.mjs::gate_raw_brace_depth_walk",
     "gates/stardew/check-stardew-source-citations.mjs::gate_raw_source_matcher",
-    "gates/stardew/check-stardew-tool-family-stamina-evidence.mjs::gate_raw_brace_depth_walk",
     "tools/audit-hotspots.mjs::gate_raw_source_matcher",
     "tools/check-armed-destructive-actions.mjs::gate_raw_source_matcher"
   ]

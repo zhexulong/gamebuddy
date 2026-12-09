@@ -44,6 +44,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
+import { csharpMethods } from "../../tools/lib/csharp-parser.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
 export const STARDEW_EXECUTION_MANAGER_FILES = Object.freeze([
@@ -99,7 +100,7 @@ export function toolDrivingHandlers(sources) {
   for (const text of Object.values(sources)) {
     for (const match of text.matchAll(/public LocalExecutionReceipt (Request[A-Za-z0-9_]*)\(/gu)) {
       const handler = match[1];
-      const declaration = handlerBody(text, `public LocalExecutionReceipt ${handler}(`);
+      const declaration = handlerBody(sources, HANDLER_DECLARATION, handler);
       if (declaration === null) continue;
       const bodies = [declaration, ...reachableExecutionBodies(sources, declaration)];
       if (bodies.some((body) => TOOL_DISPATCH_CALLS.some((call) => body.includes(call)))) handlers.add(handler);
@@ -145,23 +146,48 @@ const SEAM_REQUIRED_STEPS = Object.freeze(["DoFunction(", "lastClick = Vector2.Z
  */
 export const STARDEW_NATIVE_ANIMATION_FAMILY = Object.freeze(["RequestLocalCollectAnimalProduct"]);
 
-/** Extract one handler body by brace balance from its declaration. */
-function handlerBody(source, signature) {
-  const start = source.indexOf(signature);
-  if (start < 0) return null;
-  let depth = 0;
-  let started = false;
-  for (let i = start; i < source.length; i += 1) {
-    const c = source[i];
-    if (c === "{") {
-      depth += 1;
-      started = true;
-    } else if (c === "}") {
-      depth -= 1;
-      if (started && depth === 0) return source.slice(start, i + 1);
+/** How the declarations this gate reads are spelled, from their modifiers through their return type. */
+const HANDLER_DECLARATION = "public LocalExecutionReceipt";
+const EXECUTION_BODY_DECLARATION = "private LocalExecutionReceipt";
+const SEAM_DECLARATION = "private static void";
+
+/**
+ * Every method declaration in `sources`, by name, in file order and then source order.
+ *
+ * The two facts a lookup needs are a declaration's name and the modifiers-plus-return-type spelling in front of it,
+ * because the handler a request names and the shared body it delegates to carry the SAME return type. Both come from
+ * the pinned C# grammar (`tools/lib/csharp-parser.mjs`), so a `}`, `{`, `"` or `'` inside a body is one leaf rather
+ * than a brace to miscount, and a body written as an expression is read as the one statement it is.
+ *
+ * MEMOISED on the source list: the gate asks the same handful of names from every handler, and re-parsing the four
+ * execution-manager files per lookup is the whole cost of the gate.
+ */
+const DECLARATIONS = new WeakMap();
+
+function declarationsByName(sources) {
+  let index = DECLARATIONS.get(sources);
+  if (index !== undefined) return index;
+  index = new Map();
+  for (const text of Object.values(sources)) {
+    for (const method of csharpMethods(text)) {
+      const bucket = index.get(method.name);
+      if (bucket === undefined) index.set(method.name, [method.text]);
+      else bucket.push(method.text);
     }
   }
-  return null;
+  DECLARATIONS.set(sources, index);
+  return index;
+}
+
+/** The declarations of `name` spelled `<declaration> <name>`, in file order and then source order. */
+function declaredBodies(sources, declaration, name) {
+  const bucket = declarationsByName(sources).get(name) ?? [];
+  return bucket.filter((text) => text.startsWith(`${declaration} ${name}`));
+}
+
+/** The first declaration of `name` spelled `<declaration> <name>`, or null when no source states one. */
+function handlerBody(sources, declaration, name) {
+  return declaredBodies(sources, declaration, name)[0] ?? null;
 }
 
 /**
@@ -185,9 +211,7 @@ function reachableExecutionBodies(sources, body, depth = 0, seen = new Set()) {
     const name = match[1];
     if (seen.has(name)) continue;
     seen.add(name);
-    for (const text of Object.values(sources)) {
-      const delegated = handlerBody(text, `private LocalExecutionReceipt ${name}(`);
-      if (delegated === null) continue;
+    for (const delegated of declaredBodies(sources, EXECUTION_BODY_DECLARATION, name)) {
       found.push(delegated);
       found.push(...reachableExecutionBodies(sources, delegated, depth + 1, seen));
     }
@@ -197,12 +221,7 @@ function reachableExecutionBodies(sources, body, depth = 0, seen = new Set()) {
 
 /** The shared seam body, or null when no execution-manager file declares it. */
 function toolUseSeamBody(sources) {
-  const signature = `private static void ${STARDEW_NATIVE_TOOL_USE_SEAM}(`;
-  for (const text of Object.values(sources)) {
-    const body = handlerBody(text, signature);
-    if (body !== null) return body;
-  }
-  return null;
+  return handlerBody(sources, SEAM_DECLARATION, STARDEW_NATIVE_TOOL_USE_SEAM);
 }
 
 /**
@@ -238,22 +257,14 @@ function seamStepFailures(sources) {
 export function validateToolFamilyStaminaEvidence(sources) {
   const failures = [];
   const bodies = new Map();
-  const files = Object.keys(sources);
   const allSources = Object.values(sources).join("\n");
-  /** A handler lives in one of the provided source files; search all, first hit wins. */
   for (const [handler, entry] of Object.entries(TOOL_FAMILY)) {
-    let found = false;
-    for (const file of files) {
-      const text = sources[file] ?? "";
-      const sig = `public LocalExecutionReceipt ${handler}(`;
-      const body = handlerBody(text, sig);
-      if (body !== null) {
-        bodies.set(handler, { body, tool: entry.tool, dispatch: entry.dispatch, terminal: entry.terminal, file });
-        found = true;
-        break;
-      }
+    const body = handlerBody(sources, HANDLER_DECLARATION, handler);
+    if (body === null) {
+      failures.push(`handler ${handler} not found in any execution-manager file`);
+      continue;
     }
-    if (!found) failures.push(`handler ${handler} not found in any execution-manager file`);
+    bodies.set(handler, { body, tool: entry.tool, dispatch: entry.dispatch, terminal: entry.terminal });
   }
 
   for (const [handler, { body, tool, dispatch, terminal }] of bodies) {

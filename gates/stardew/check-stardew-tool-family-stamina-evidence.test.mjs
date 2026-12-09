@@ -148,10 +148,65 @@ test("an animation-driven tool is exempt from the manual exhaustion call", () =>
 test("the shipped execution manager sources satisfy the family contract", async () => {
   const sources = {};
   for (const file of STARDEW_EXECUTION_MANAGER_FILES) {
-    sources[file] = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+    sources[file] = await readFile(new URL(`../../${file}`, import.meta.url), "utf8");
   }
   const failures = validateToolFamilyStaminaEvidence(sources);
   assert.deepEqual(failures, []);
+});
+
+test("a handler body is read whole past a brace inside a string or character literal", () => {
+  // The extraction this gate used to do counted `{`/`}` over raw text, so the first `}` written inside a literal ended
+  // the body: everything after it - the native swing, the stamina receipt - became invisible and the handler reported
+  // violations it does not have. All four literal shapes are here, because only the interpolated one keeps its own
+  // braces balanced; a `$` interpolation closed by a bare `}` truncates the old reader just as `"}"` does.
+  const sources = completeSources();
+  sources["fake/RequestLocalChopTreeSource.cs"] =
+    `public LocalExecutionReceipt RequestLocalChopTreeSource(string requestId)
+{
+    string closing = "}";
+    char brace = '}';
+    string verbatim = @"a } and a ""quoted"" {";
+    string interpolated = $"closing={closing}";
+    UseNativeToolOnTile(tool, location, 1, 2, Game1.player, staminaBefore);
+    string evidence = $"a=1;${STAMINA}";
+    return this.RememberTerminal(requestId, "x", ExecutionState.Succeeded, "${STARDEW_TOOL_FAMILY.RequestLocalChopTreeSource.terminal}", evidence);
+}`;
+  assert.deepEqual(validateToolFamilyStaminaEvidence(sources), []);
+});
+
+test("an expression-bodied handler is read as its own declaration, not as the block it contains", () => {
+  // The shipped handlers delegate through `this.RequestLocalTileTarget(..., gate: location => { ... }, execute: ...)`.
+  // Counting braces ended that body at the `gate` lambda's closing brace, which hid the `execute:` leg - and with it
+  // the delegated body carrying the swing and the receipt. Both halves are asserted: the family derivation must still
+  // see the handler driving a tool, and the contract must be satisfied by the body the handler actually reaches.
+  const handlerText = `public LocalExecutionReceipt RequestLocalChopTreeSource(string requestId, int slot) =>
+    this.RequestLocalTileTarget(
+        "chop_tree", requestId,
+        gate: location =>
+        {
+            if (slot < 0) return null;
+            return location;
+        },
+        execute: (executionId, admittedRequestId) => this.ExecuteChopTree(executionId, admittedRequestId, slot));`;
+  const executionBodyText = `${SEAM_SOURCE}
+private LocalExecutionReceipt ExecuteChopTree(string executionId, string requestId, int slot)
+{
+    UseNativeToolOnTile(tool, location, 1, 2, Game1.player, staminaBefore);
+    string evidence = $"a=1;${STAMINA}";
+    return this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "${STARDEW_TOOL_FAMILY.RequestLocalChopTreeSource.terminal}", evidence);
+}`;
+  // The derivation over these two sources alone, so only this handler can answer the question.
+  assert.deepEqual(
+    toolDrivingHandlers({
+      "fake/ExecutionManager.cs": executionBodyText,
+      "fake/RequestLocalChopTreeSource.cs": handlerText,
+    }),
+    ["RequestLocalChopTreeSource"],
+  );
+  const sources = completeSources();
+  sources["fake/RequestLocalChopTreeSource.cs"] = handlerText;
+  sources["fake/ExecutionManager.cs"] = executionBodyText;
+  assert.deepEqual(validateToolFamilyStaminaEvidence(sources), []);
 });
 
 test("a thin wrapper delegating to a shared execution body still satisfies the contract", () => {
@@ -206,7 +261,7 @@ test("the family covers every DoFunction-driving handler the sources declare", a
   // RequestLocalCutGrass and RequestLocalBreakResourceClump driving a scythe and a pickaxe with no family row.
   const sources = {};
   for (const file of STARDEW_EXECUTION_MANAGER_FILES)
-    sources[file] = await readFile(new URL(`../${file}`, import.meta.url), "utf8");
+    sources[file] = await readFile(new URL(`../../${file}`, import.meta.url), "utf8");
   assert.deepEqual(
     Object.keys(STARDEW_TOOL_FAMILY).sort(),
     toolDrivingHandlers(sources),
