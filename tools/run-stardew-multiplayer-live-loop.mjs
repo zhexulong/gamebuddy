@@ -180,7 +180,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     timeoutSeconds,
     slices: values.get("--slices") ?? null,
     days,
-    skipNativeSaveAfterBinding: values.has("--skip-native-save-after-binding"),
+    skipNativeSaveAfterBinding: values.get("--skip-native-save-after-binding") === "true",
   });
 }
 
