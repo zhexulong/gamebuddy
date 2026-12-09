@@ -1240,6 +1240,11 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             ?? (advertisedCapabilities.Contains("build_farm_building", StringComparer.Ordinal)
                 ? FarmhandTargetDiscovery.DiscoverBuildFarmBuildingTargets(player, out farmBuildingTargetsOmitted)
                 : null);
+        int waterTargetsOmitted = spatialFamilies?.WaterTargetsOmitted ?? 0;
+        IReadOnlyList<BridgeWaterTarget>? waterTargets = spatialFamilies?.WaterTargets
+            ?? (advertisedCapabilities.Contains("fish_here", StringComparer.Ordinal)
+                ? FarmhandTargetDiscovery.DiscoverWaterTargets(player, out waterTargetsOmitted)
+                : null);
         bool exclusionFamilyAdvertised = ExclusionReportingCapabilities
             .Any(entry => advertisedCapabilities.Contains(entry.Capability, StringComparer.Ordinal));
         IReadOnlyList<BridgeInventoryItemFact>? inventoryItemFacts = spatialFamilies?.InventoryItemFacts
@@ -1486,8 +1491,8 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             // snapshot rather than gated on a capability the way the target families are.
             OtherFarmers: otherFarmers,
             OtherFarmersOmitted: otherFarmersOmitted,
-            WaterTargets: spatialFamilies?.WaterTargets
-                ?? (advertisedCapabilities.Contains("fish_here", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverWaterTargets(player) : null),
+            WaterTargets: waterTargets,
+            WaterTargetsOmitted: waterTargets is null ? null : waterTargetsOmitted,
             // The same `HomeOf` the night's own eligibility refuses `not_home` from, so the projection's Sleep line can
             // state where the day ends instead of claiming it ends anywhere. Published on every ready-world snapshot:
             // it is one type test, and a line that needed the `sleep` capability to be advertised would be silent on

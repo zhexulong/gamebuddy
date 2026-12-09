@@ -3350,6 +3350,13 @@
           },
           "maxItems": 32
         },
+        "waterTargetsOmitted": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
         "villagerWhereabouts": {
           "type": "array",
           "items": {

@@ -2221,6 +2221,15 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
     ),
     "accepted",
   );
+  // THE ANSWER TO "WHY IS THERE NO WATER" HAS TO SURVIVE THE WIRE TOO. `fishingAdmitsHere: true` with an empty
+  // `waterTargets` is what day 2 of `.tmp/loop-1209-161905` saw on the Farm, and without this counter the two questions -
+  // "this map has no fishable tile" and "every fishable tile has no approach a body can stand on" - share one reading.
+  const waterSnapshot = newEnvelope("snapshot", scope, { ...snapshot, waterTargets: [], waterTargetsOmitted: 3 }, "snapshot_water_01", now);
+  assert.equal(diagnoseBridgeMessage(waterSnapshot, scope, now), "accepted");
+  assert.equal(
+    diagnoseBridgeMessage({ ...waterSnapshot, payload: { ...waterSnapshot.payload, waterTargetsOmitted: -1 } }, scope, now),
+    "invalid_snapshot:waterTargetsOmitted",
+  );
   // The exclusion register: what discovery WITHHELD and why. `SNAPSHOT_FAMILY_RULES` is walked by BOTH the decision
   // path (`validateSnapshot`) and the diagnostic (`diagnoseSnapshot`), so one assertion here covers the two - a family
   // can no longer be validated in one and forgotten by the other.

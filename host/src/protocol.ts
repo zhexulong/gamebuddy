@@ -593,6 +593,17 @@ export type Snapshot = Readonly<{
    */
   soilTilesOmitted?: number | null;
   /**
+   * The fishable tiles this map has but no body can stand beside and reach, so `waterTargets` is empty while
+   * `fishingAdmitsHere` is true. Null when `fish_here` was not advertised.
+   *
+   * <p>
+   * The two are different questions and the snapshot used to answer only the first: measured day 2 of
+   * `.tmp/loop-1209-161905`, `fishingAdmitsHere: true` with `waterTargets: []` on the Farm - the map admits a rod, every
+   * tile that admits one had no standable approach, and nothing said which of those two it was.
+   * </p>
+   */
+  waterTargetsOmitted?: number | null;
+  /**
    * The farm buildings the Mod's cap left out of `farmBuildingTargets`, so a farm with more buildings than the bound
    * says so instead of reading as exactly the bound. Null when the family itself was not measured
    * (`build_farm_building` not advertised).
@@ -2628,6 +2639,7 @@ export const SNAPSHOT_KEYS = [
   "wateringCanFacts",
   "refillWateringCanTargets",
   "waterTargets",
+  "waterTargetsOmitted",
   "itemTargets",
   "cropTargets",
   "petBowlTargets",

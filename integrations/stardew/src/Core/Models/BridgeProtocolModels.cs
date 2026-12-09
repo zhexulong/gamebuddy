@@ -1449,6 +1449,7 @@ public sealed record BridgeSnapshot(
     // expectedTargetId comes from. Published only while `fish_here` is advertised. Defaulted and LAST for the same reason
     // as its siblings above: the positional list is already closed by the parameters before them.
     IReadOnlyList<BridgeWaterTarget>? WaterTargets = null,
+    int? WaterTargetsOmitted = null,
     // Whether the LOCATION half of the night's own eligibility admits where the actor stands - the same `HomeOf`
     // declaration `TryEnterEligibility` refuses `not_home` from, read on the game thread. Only the location half: the
     // clock, an open menu, a running event and the co-op minimum are separate and transient, so this answers "can the

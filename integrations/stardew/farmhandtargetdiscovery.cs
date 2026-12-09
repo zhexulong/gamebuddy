@@ -412,9 +412,10 @@ internal sealed partial class FarmhandTargetDiscovery
             .ToArray();
     }
 
-    internal static IReadOnlyList<BridgeWaterTarget> DiscoverWaterTargets(Farmer player)
+    internal static IReadOnlyList<BridgeWaterTarget> DiscoverWaterTargets(Farmer player, out int omitted)
     {
         GameLocation? location = player.currentLocation;
+        omitted = 0;
         if (location?.map is null || location.map.Layers.Count == 0) return Array.Empty<BridgeWaterTarget>();
         if (!location.canFishHere()) return Array.Empty<BridgeWaterTarget>();
         int width = location.map.Layers[0].LayerWidth;
@@ -431,7 +432,14 @@ internal sealed partial class FarmhandTargetDiscovery
         for (int x = 0; x < width; x++)
         {
             if (!location.isTileFishable(x, y)) continue;
-            if (ExecutionManager.SelectToolApproachTile((x, y), actor, isStandable, isReachable) is null) continue;
+            // THE TILE IS WATER AND NOTHING MAY STAND BESIDE IT: counted rather than dropped silently, because
+            // `fishingAdmitsHere` is the MAP's answer and this is the body's (measured day 2 of `.tmp/loop-1209-161905`:
+            // admitted=true with `waterTargets` 0, so `fish_here` had no tile to name and the day could not start).
+            if (ExecutionManager.SelectToolApproachTile((x, y), actor, isStandable, isReachable) is null)
+            {
+                omitted += 1;
+                continue;
+            }
             candidates.Add((x, y));
         }
         return candidates
