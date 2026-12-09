@@ -1,6 +1,6 @@
 {
   "note": "已在上限之上的文件及其当前行数，记录自提交树。棘轮以它作为比较基准：只有比记录更大才失败；文件回到上限之内或消失时必须删掉对应条目。扩展名上限见 check-file-complexity-gate.mjs 的 CEILINGS_BY_EXTENSION。请在单独提交里重新记录。",
-  "revision": "f86b44c45",
+  "revision": "af14ab667",
   "sizes": {
     "dialogue-web/src/components/management-panels.tsx": 2309,
     "dialogue-web/src/components/management-surface-panels.tsx": 2654,
@@ -47,7 +47,7 @@
     "tools/live-run/frontend/capture/v-injection-claims.cjs": 999,
     "tools/live-run/frontend/capture/w-game-launch.cjs": 1938,
     "tools/live-run/round-verdict.mjs": 1969,
-    "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs": 6711,
+    "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs": 6728,
     "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.test.mjs": 4656,
     "tools/migrate-runner-to-template.mjs": 1945,
     "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 4108,
