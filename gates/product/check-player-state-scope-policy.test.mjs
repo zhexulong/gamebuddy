@@ -35,6 +35,7 @@ import { fileURLToPath } from "node:url";
 import { auditPlayerStateScope, hostRowFields, modRowFields, wireName } from "./check-player-state-scope-policy.mjs";
 import { PLAYER_STATE_POLICY } from "../../host/src/player-state-policy.ts";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { splice } from "../../tools/lib/fixture-splice.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const GATE = fileURLToPath(new URL("./check-player-state-scope-policy.mjs", import.meta.url));
@@ -57,15 +58,6 @@ function fixtureTree(t) {
     writeFileSync(join(root, relative), readFileSync(join(REPOSITORY_ROOT, relative)));
   }
   return root;
-}
-
-/** Replace `from` with `to` in one fixture file, asserting the splice landed so a stale case reds as itself. */
-function splice(root, relative, from, to) {
-  const path = join(root, relative);
-  const source = readFileSync(path, "utf8");
-  const present = from instanceof RegExp ? from.test(source) : source.includes(from);
-  assert.ok(present, `the fixture no longer contains the text this case edits in ${relative}: ${String(from)}`);
-  writeFileSync(path, source.replace(from, to));
 }
 
 /** The gate as a command, so the exit code is measured rather than read off the module. */

@@ -136,6 +136,15 @@ export const L0_GATES = Object.freeze([
   "gates/product/check-player-state-scope-policy.mjs",
   "gates/product/check-observation-edge-contract.mjs",
   "gates/stardew/check-player-social-privacy-boundary.mjs",
+  // The instrument for the three gates above and every other falsifier that splices a defect into a copy of a real file.
+  // It reads each suite, derives the helpers that read-substitute-write, resolves each call's target and needle from the
+  // call itself, and counts the needle in the REPOSITORY file the fixture copies. A needle that is gone, or that only
+  // matches after `\r\n` is folded through a helper that does not fold, means the case has been asserting about an
+  // unmodified tree: measured 2026-12-09 at `11dbe0983` it named two such cases that had been red on their own fixture
+  // (`check-observation-not-pinned.test.mjs:100`, `check-player-state-scope-policy.test.mjs:152`), and its falsifiers
+  // cover the absence, the fragile needle, the unresolvable needle and the empty population. 1.1 s: it parses the ~30
+  // suites that read and write a file, not all 655.
+  "gates/meta/check-fixture-splices-are-live.mjs",
   "integrations/stardew/action-development/tests/action-source-projection-drift.test.mjs",
   "integrations/stardew/action-development/tests/action-projection-parity-drift.test.mjs",
   // The vendored patch set. `vendor/magic-context` is a pin we do not own, and the SillyTavern preset seam
