@@ -257,24 +257,31 @@ function chooseGiftableItemOrNull(snapshot) {
 }
 
 async function takeOneFromAChest(client, receipts) {
+  // THE CHEST FAMILY IS `chests`, NOT `chestRetrieveTargets`. Measured `gift-gate-123358`: the observation publishes
+  // `buildingChestTargets,chests,chestsSummary`, and a chest row carries `chestId`, its tile, and the `items` it holds
+  // (`chest` in bridge-v1.schema.json). So the take names the chest it read and the item it saw in it.
   const snapshot = await waitForActionableObservation(client, 60_000);
-  const targets = [
-    ...(Array.isArray(snapshot.chestRetrieveTargets) ? snapshot.chestRetrieveTargets : []),
-    ...(Array.isArray(snapshot.chestTargets) ? snapshot.chestTargets : []),
-  ].filter((entry) => Number.isInteger(entry?.x) && Number.isInteger(entry?.y));
-  if (targets.length === 0) throw new Error("gift_item_none_carried_and_no_chest_published");
-  const target = targets[0];
+  const chests = (Array.isArray(snapshot.chests) ? snapshot.chests : []).filter(
+    (chest) => Number.isInteger(chest?.x) && Number.isInteger(chest?.y) && (chest.items ?? []).length > 0,
+  );
+  if (chests.length === 0) {
+    const all = Array.isArray(snapshot.chests) ? snapshot.chests : [];
+    const items = all.reduce((total, chest) => total + ((chest?.items ?? []).length), 0);
+    throw new Error(`gift_item_none_carried_and_no_chest_with_items:chests=${all.length}:items=${items}`);
+  }
+  const chest = chests[0];
+  const item = chest.items[0];
   const requestId = `native_local_gift_take_${Date.now()}`;
   const receipt = await executeFresh(client, {
     requestId,
     idempotencyKey: `${requestId}_idem`,
     action: "chest_retrieve",
     args: {
-      x: target.x,
-      y: target.y,
-      ...(Number.isInteger(target.slot) ? { slot: target.slot } : {}),
-      ...(typeof target.qualifiedItemId === "string" ? { expectedQualifiedItemId: target.qualifiedItemId } : {}),
-      ...(typeof target.targetId === "string" ? { expectedTargetId: target.targetId } : {}),
+      x: chest.x,
+      y: chest.y,
+      slot: item.slot,
+      expectedQualifiedItemId: item.qualifiedItemId,
+      expectedTargetId: chest.chestId,
     },
     snapshot,
     timeoutMs: 30_000,
@@ -282,7 +289,6 @@ async function takeOneFromAChest(client, receipts) {
   const terminal = await waitForTerminal(receipts, receipt, 30_000);
   return { summary: summarizeReceipt(terminal), evidence: parseEvidence(terminal.evidence) };
 }
-
 function chooseGiftableItem(snapshot) {
   const carried = Array.isArray(snapshot.chestStoreTargets) ? snapshot.chestStoreTargets : [];
   const giftable = carried.filter(
