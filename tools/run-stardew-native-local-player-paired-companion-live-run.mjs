@@ -4039,10 +4039,28 @@ if (import.meta.main) {
     console.log(`PAIRED_RESULT ${JSON.stringify({ state: "blocked", reasonCode: "paired_trace_dir_required" })}`);
     process.exitCode = 2;
   } else {
-    const config = await readNativeClientConfig();
-    const report = await runPairedLiveRun({ config, ...options });
-    // Every fact is on disk by this line, and the product runtime keeps handles open (bridge socket, timers) - the
-    // same reason the multiplayer loop exits explicitly instead of letting the driver time it out.
-    process.exit(report.state === "passed" ? 0 : report.state === "failed" ? 1 : 2);
+    // THE ARTIFACT IS ASKED FOR BEFORE ANYTHING IS OPENED, because the fact it carries is asked for at the END of a run:
+    // `judgeTaskPurpose` loads `host/dist-test/stardew-completion-contracts.js` when it meets the day's first `succeeded`
+    // receipt (`tools/lib/task-purpose.mjs`, `purposeReceipts`), so an artifact that was never built reports
+    // `host_dist_test_artifact_absent` from inside the day - after this process launched, opened its session and spent it.
+    // An absent artifact is `stale: true, reason: "artifact_missing"`, and the reason code says which fact was wrong.
+    const artifactFreshnessBeforeTheSession = await assessLiveRunArtifactFreshness({
+      repositoryRoot: join(process.cwd()),
+    });
+    if (artifactFreshnessBeforeTheSession.stale === true) {
+      console.log(
+        `PAIRED_RESULT ${JSON.stringify({
+          state: "blocked",
+          reasonCode: `live_run_artifact_stale:${artifactFreshnessBeforeTheSession.reason}`,
+        })}`,
+      );
+      process.exitCode = 2;
+    } else {
+      const config = await readNativeClientConfig();
+      const report = await runPairedLiveRun({ config, ...options });
+      // Every fact is on disk by this line, and the product runtime keeps handles open (bridge socket, timers) - the
+      // same reason the multiplayer loop exits explicitly instead of letting the driver time it out.
+      process.exit(report.state === "passed" ? 0 : report.state === "failed" ? 1 : 2);
+    }
   }
 }

@@ -1,9 +1,11 @@
 // red-proof: history  both s1_attention cases were red here before the named prerequisite (56/54/2, measured 2026-12-06).
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { parseReceiptEvidence } from "./lib/multiday-baseline.mjs";
 import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
 import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
@@ -90,6 +92,9 @@ import {
 } from "./lib/stardew-host-player-script.mjs";
 
 const scratch = () => mkdtempSync(join(tmpdir(), "gb-paired-"));
+
+/** The runner itself, spawned by the preflight cases at the end of this file as the process it really is. */
+const RUNNER_URL = new URL("./run-stardew-native-local-player-paired-companion-live-run.mjs", import.meta.url);
 
 /** The four slices one launch carries. IT IS THE REQUEST, NOT THE MODULE'S LIST: `--slices` exists to make that distinction. */
 const PAIRED_FOUR_SLICES = Object.freeze(["s1_attention", "s2_claim", "s3_night", "s4_memory"]);
@@ -2912,6 +2917,63 @@ test("readToolTiming and collectPairedSharedReadings attach hostFriction and pro
     });
     assert.equal(shared.toolTiming.hostFriction.state, "measured");
     assert.equal(shared.systemFindings.reasonSummaries.plan_script_empty_no_builder_call, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * THE ARTIFACT IS ASKED FOR BEFORE THE SESSION IS OPENED, and this spawns the real entry to see where the answer lands.
+ *
+ * `judgeTaskPurpose` loads `host/dist-test/stardew-completion-contracts.js` the moment it meets the day's first
+ * `succeeded` receipt, so a tree whose artifact was never built discovered that fact inside the day's report - after the
+ * process had launched, opened its session and spent the day (measured: an unchanged runner in `.tmp/lane-g-mirror`, whose
+ * only artifact-less symptom at the entry was `invalid_native_client_config` from the line after this one).
+ */
+const spawnRunner = (cwd, traceDir) =>
+  spawnSync(process.execPath, [fileURLToPath(RUNNER_URL), "--trace-dir", traceDir], {
+    cwd,
+    encoding: "utf8",
+    timeout: 120_000,
+  });
+
+test("a tree whose host/dist-test was never built is refused before it opens a session, by name", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gb-paired-artifact-absent-"));
+  try {
+    // THE ONE STATE UNDER TEST: a source root, no artifact, and a fresh trace directory - the only thing that could stop
+    // this run is the absence itself.
+    mkdirSync(join(dir, "host", "src"), { recursive: true });
+    writeFileSync(join(dir, "host", "src", "marker.ts"), "export const marker = true;\n");
+    const traceDir = join(dir, "trace");
+    const run = spawnRunner(dir, traceDir);
+    assert.equal(
+      run.stdout.trim(),
+      'PAIRED_RESULT {"state":"blocked","reasonCode":"live_run_artifact_stale:artifact_missing"}',
+      `the refusal names the fact, in the blocked shape the run already uses: ${run.stdout}${run.stderr}`,
+    );
+    assert.equal(run.status, 2, "the exit code `paired_trace_dir_required` and the report both use for blocked");
+    // BEFORE THE SESSION, NOT AFTER IT: the next statement of the entry is the client config, which fails by name when it
+    // is absent, so a run that reached it says so instead of the artifact.
+    assert.doesNotMatch(
+      `${run.stdout}${run.stderr}`,
+      /invalid_native_client_config|paired_bridge_pipe_never_appeared/u,
+    );
+    assert.equal(existsSync(join(traceDir, "timeline.jsonl")), false, "no session was opened, so nothing was traced");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a root with no host/src is not refused by the artifact preflight", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gb-paired-no-source-root-"));
+  try {
+    // `assessLiveRunArtifactFreshness` answers `stale: false, no_source_root` here: there is no artifact that could be
+    // stale, so a preflight that refused this would stop every caller who is not standing in a checkout.
+    const run = spawnRunner(dir, join(dir, "trace"));
+    assert.doesNotMatch(run.stdout, /live_run_artifact_stale/u, `the preflight has nothing to refuse: ${run.stdout}`);
+    // THE OLD PATH, REACHED UNCHANGED: the entry's next statement is the client config, and this run was given none.
+    assert.match(run.stderr, /invalid_native_client_config/u, run.stderr);
+    assert.equal(run.status, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
