@@ -1091,6 +1091,13 @@ export type Snapshot = Readonly<{
    * player is never a row: her body is `tile`, `currentTool`, `stamina` and the disposition fields.
    */
   otherFarmers?: readonly Readonly<{
+    /**
+     * WHO THIS ROW IS, in the engine's own words: `Farmer.UniqueMultiplayerID`, as a decimal string - the same spelling
+     * the join manifest uses for `farmhandId` and the one `offer_gift_to_player`'s `expectedTargetId` is parsed from.
+     * Without it a caller could see a teammate standing beside her and had nothing to put in the request; measured
+     * `gift-gate-114905`, where `otherFarmers: 1` and no addressable identity existed.
+     */
+    playerId: string;
     /** The map the other player stands on - the observation's own location, since only that map is read. */
     location: string;
     x: number;
@@ -4788,13 +4795,17 @@ function isWitnessedNpcEventFact(value: unknown): boolean {
  * that renderer the moment one of these six names appears in it. The row carries them because the edge queue is fed from
  * the snapshot; the block does not, because their whole value is the frame they changed on.
  *
- * NO `targetId`, deliberately: no published action takes a human player as its target, so there is no address any row of
- * this family could carry. A validator that demanded one would be demanding an address nothing mints.
+ * `playerId` IS THE ADDRESS, AND THIS FAMILY HAD NONE. The rule above used to read "no `targetId`, deliberately: no
+ * published action takes a human player as its target" - and `offer_gift_to_player` does exactly that: its
+ * `expectedTargetId` is a teammate's `UniqueMultiplayerID`. Measured `gift-gate-114905`: `otherFarmers: 1`, a teammate
+ * standing beside her, and nothing to put in the request. A family that names a person must say who he is, in the same
+ * decimal spelling the join manifest uses for `farmhandId`.
  */
 function isOtherFarmerFact(value: unknown): boolean {
   return (
     isRecord(value) &&
     hasExactKeys(value, [
+      "playerId",
       "location",
       "x",
       "y",
@@ -4811,6 +4822,8 @@ function isOtherFarmerFact(value: unknown): boolean {
       "staminaBand",
       "witnessedNpcEvents",
     ]) &&
+    typeof value.playerId === "string" &&
+    /^[0-9]{1,20}$/u.test(value.playerId) &&
     typeof value.location === "string" &&
     value.location.length > 0 &&
     value.location.length <= 256 &&

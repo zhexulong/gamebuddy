@@ -45,6 +45,7 @@ function farmerSnapshot(
  * each literal - the fixture is a producer of the shape, not a second copy of it.
  */
 const FARMER_ROW: NonNullable<Snapshot["otherFarmers"]>[number] = Object.freeze({
+  playerId: "2002",
   location: "Farm",
   x: 52,
   y: 12,
