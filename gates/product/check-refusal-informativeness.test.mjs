@@ -37,6 +37,7 @@ import { describeMemberDiff } from "../../tools/lib/member-diff.mjs";
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const CLI_PATH = fileURLToPath(new URL("check-refusal-informativeness.mjs", import.meta.url));
+const GIFT_PROPOSAL_SOURCE = "integrations/stardew/GiftProposalAuthority.cs";
 
 const read = (relativePath) => readFileSync(path.join(REPOSITORY_ROOT, relativePath), "utf8");
 const run = (overrides) => checkRefusalInformativeness({ overrides });
@@ -124,6 +125,53 @@ test("a reason code is a closed family, not a free-form string", () => {
   assert.equal(classifyReasonCode("The pickaxe was wrong"), null);
   assert.equal(classifyReasonCode("InvalidToolSelector"), null);
   assert.equal(classifyReasonCode(""), null);
+});
+
+test("the gift-proposal refusals are decided by what each one is about", () => {
+  // THE FOUR CODES `GiftProposalAuthority` SHIPS MATCH NO FAMILY WORD, so their class is the decision table's, and this is
+  // what keeps a later edit from moving one: an unclassified code already blocks the verdict, but nothing else pins WHICH
+  // class each of these was decided to be. The population is the file's own rejected receipts, so a fifth refusal arrives
+  // here by construction.
+  const shipped = [...read(GIFT_PROPOSAL_SOURCE).matchAll(/ExecutionState\.Rejected,\s*"([a-z0-9_]+)"/gu)].map(
+    (match) => match[1],
+  );
+  assert.equal(shipped.length > 0, true, `not_measured: no rejected receipt was read from ${GIFT_PROPOSAL_SOURCE}`);
+  for (const code of shipped) assert.notEqual(classifyReasonCode(code), null, `${code} ships with no class at all`);
+  // The pack not holding the item the request named is the argument's own question (its siblings `bomb_not_held` and
+  // `item_not_owned_in_pack` are argument); a peer absent from this lobby, an offer of ours still unanswered and the
+  // engine's own `SendProposal` throwing are the world's, which is where `player_gone`, `no_farmer_at_tile` and this
+  // refusal's own sibling `recipient_out_of_reach` already sit.
+  const decided = {
+    gift_item_not_held: "argument",
+    gift_proposal_failed: "state",
+    proposal_already_in_flight: "state",
+    recipient_not_present: "state",
+  };
+  for (const [code, classId] of Object.entries(decided))
+    assert.equal(
+      classifyReasonCode(code),
+      classId,
+      `${code} is decided ${classId} here and reads ${String(classifyReasonCode(code))}`,
+    );
+});
+
+test("FALSIFIER: a refusal family with no table row and no family word blocks the verdict", () => {
+  // THE RULE THIS GATE IS, proved now that the shipped tree satisfies it: the four decisions above took the last
+  // `unclassified_reason_code` out of the reading, so without a falsifier nothing would notice the rule being deleted. A
+  // code nobody decided is a blocking finding that names it, and it could belong to any class, so it blocks them all.
+  const line = lineOf(read(GIFT_PROPOSAL_SOURCE), 'Rejected, "recipient_not_present"');
+  const mutated = mutateLine(GIFT_PROPOSAL_SOURCE, line, (text) =>
+    text.replace('"recipient_not_present"', '"recipient_vanished"'),
+  );
+
+  const report = run({ [GIFT_PROPOSAL_SOURCE]: mutated });
+  assert.deepEqual(
+    findingsOf(report, "unclassified_reason_code").map((item) => item.subject),
+    ["recipient_vanished"],
+    "a code no table row and no family word decides was not reported",
+  );
+  assert.equal(report.verdict, "blocked", "an undecided refusal must block the verdict");
+  assert.equal(report.classVerdicts.state, "not_informative", "an undecided code could be any class");
 });
 
 test("an argument refusal that names the surface argument is informative without evidence", () => {

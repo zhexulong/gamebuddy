@@ -50,11 +50,11 @@
  *     declared rather than exempted by code (`refusal_target_kind_undeclared`).
  * red-proof: inject  a Mod price refusal whose evidence drops `held=` ->
  * *                    `price_comparison_missing <file>:868 - ... names price= but not held=`, exit 1
- * *                    (tools/check-refusal-informativeness.mjs, the price rule this marker names)
+ * *                    (gates/product/check-refusal-informativeness.mjs, the price rule this marker names)
  * red-proof: history  the shipped `soil_not_diggable` evidence before the soil-guidance commit, replayed by
  * *                    removing `{DescribeSoilGuidance(...)}` from its line ->
  * *                    `refusal_names_nothing_actionable soil_not_diggable:<file>:<line>`, exit 1
- * *                    (tools/check-refusal-informativeness.test.mjs, "FALSIFIER: the measured soil verdict")
+ * *                    (gates/product/check-refusal-informativeness.test.mjs, "FALSIFIER: the measured soil verdict")
  */
 
 export const gateDeclaration = {
@@ -191,15 +191,9 @@ export const EXPLICIT_CLASSES = Object.freeze(
     // THE WATER THIS CAST NAMED CANNOT BE FISHED FROM (`farmhandexecutioncontroller.fishingactions.cs:85`,
     // `:233` both carry the reason and the tile), so it is a target refusal: another spot, not another rod.
     ["water_not_fishable", "target"],
-    // THE REST OF THE REGISTERED DEBT (`gates/meta/prelive-register-tables.mjs:796-805`: 29 unclassified codes at
-    // `449f0fb0`, expiring when the count reaches zero). Each entry is decided by what the code is ABOUT, not by the
-    // words it happens to use, and the table in `design/operations/paired-live-instrumentation.md` carries the same
-    // decision beside the site that emits it:
-    //   argument - the caller's item or argument is not what the receiver accepts (a pot, a pedestal, a machine, the pack);
-    //   target   - the named place is gone, unreachable, occupied, protected, or refuses what was put on it;
-    //   state    - the world or the lifecycle is not in a state this action can run in;
-    //   body     - the actor is held by the game;   tool - the thing the action needs is not in hand;
-    //   program  - the action's own declaration or dispatch is what is missing.
+    // EVERY ENTRY BELOW IS DECIDED BY WHAT THE CODE IS ABOUT, not by the words it happens to use: `REFUSAL_CLASSES[*]`
+    // above carries what each class means, and `design/operations/paired-live-instrumentation.md` the same decision beside
+    // the site that emits it. Nothing counts this list any more - an undecided code is `unclassified_reason_code`.
     ["bait_not_accepted_by_pot", "argument"],
     ["building_unreachable", "target"],
     ["charged_use_would_destroy", "target"],
@@ -239,6 +233,12 @@ export const EXPLICIT_CLASSES = Object.freeze(
     ["bomb_would_catch_a_building", "target"],
     ["bomb_fuse_interrupted", "state"],
     ["use_bomb_target_changed", "target"],
+    // THE GIFT-PROPOSAL FAMILY (`GiftProposalAuthority.cs`): the pack holding no such item is the ARGUMENT's question;
+    // a peer absent from this lobby, our own offer unanswered and `SendProposal` throwing are the WORLD's - state.
+    ["gift_item_not_held", "argument"],
+    ["gift_proposal_failed", "state"],
+    ["proposal_already_in_flight", "state"],
+    ["recipient_not_present", "state"],
   ]),
 );
 
