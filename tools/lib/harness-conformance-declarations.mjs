@@ -52,6 +52,9 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
   // Prints the forwarding populations it walked and names the field a seam dropped; its falsifier is
   // gates/arch/check-manual-field-forwarding.test.mjs.
   "check-manual-field-forwarding.mjs",
+  // Prints examined files/bindings/hostModules and names missing Host modules or moved exports; its falsifier is
+  // gates/arch/check-tools-host-import-exports.test.mjs.
+  "check-tools-host-import-exports.mjs",
   // Prints the partial count against its baseline and names an added or stale partial; its falsifier is
   // gates/stardew/check-stardew-modentry-partial-growth.test.mjs.
   "check-stardew-modentry-partial-growth.mjs",
@@ -1561,7 +1564,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "rather than a `{gate, checks[]}` report, so a zero-finding run does not prove it can fail. Its falsifier is " +
       "gates/stardew/check-stardew-action-test-contracts.test.mjs, which drives the gate's own judge over synthetic " +
       "roots and asserts each of the four classes by name: a `till_soil` dispatch whose args literal omits `charge` is " +
-      "`runner_wire_args_missing` with `missing: [\"charge\"]`, a runner calling undeclared `travelToFarm()` is " +
+      '`runner_wire_args_missing` with `missing: ["charge"]`, a runner calling undeclared `travelToFarm()` is ' +
       "`action_file_undeclared_identifier`, a `*-smoke.test.mjs` absent from every package script is " +
       "`smoke_test_unwired_in_package_scripts`, a mock client of `{ state, execute }` with no `catalogRegistrations` is " +
       "`smoke_test_mock_missing_catalog_registrations` while the same mock that TESTS " +

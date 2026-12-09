@@ -110,7 +110,7 @@ async function loadProduct() {
     loadTestModule("tavern/macro-engine.js"),
     loadTestModule("tavern/chat-thread-store.js"),
     loadTestModule("identity-profile.js"),
-    loadTestModule("identity-profile.js"),
+    loadTestModule("chat-surface-block.js"),
     loadTestModule("action-registry.js"),
     loadTestModule("path-lock.js"),
     loadTestModule("windows-stale-lock-reclaimer/index.js"),

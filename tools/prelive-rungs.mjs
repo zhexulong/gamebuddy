@@ -306,6 +306,8 @@ export const L0_GATES = Object.freeze([
   "gates/arch/check-closed-vocabulary-seams.mjs",
   // Typed forwarding and persistence/config serialization seams must preserve every shared or stored property.
   "gates/arch/check-manual-field-forwarding.mjs",
+  // Every `host/dist-test/*.js` (and `host/src/*.ts`) import/load in `tools/` and `gates/` must resolve cleanly against `host/src/*.ts` exports at L0.
+  "gates/arch/check-tools-host-import-exports.mjs",
   // ModEntry keeps its partials from sprawling across fixtures and new responsibilities.
   "gates/stardew/check-stardew-modentry-partial-growth.mjs",
   // C# tests must resolve the true repository root rather than stopping at nested AGENTS.md files.

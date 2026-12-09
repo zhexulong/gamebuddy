@@ -1,0 +1,132 @@
+/**
+ * Falsifiers for `gates/arch/check-tools-host-import-exports.mjs`.
+ *
+ * red-proof: inject  delete an exported Host binding from `host/src/*.ts`, move a binding without updating
+ *   a dynamic `Promise.all` / `await import(...)` caller, or point an import at a missing Host module ->
+ *   `host_export_missing` / `host_module_missing` naming caller, line, symbol and target (gates/arch/check-tools-host-import-exports.test.mjs).
+ */
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { checkToolsHostImportExports } from "./check-tools-host-import-exports.mjs";
+
+function makeFixtureTree(files) {
+  const root = mkdtempSync(join(tmpdir(), "tools-host-exports-"));
+  for (const [rel, content] of Object.entries(files)) {
+    const full = join(root, rel);
+    mkdirSync(join(full, ".."), { recursive: true });
+    writeFileSync(full, content, "utf8");
+  }
+  return root;
+}
+
+test("the live repository's tools/ and gates/ references to host/dist-test/*.js match host/src/*.ts exports", async () => {
+  const report = await checkToolsHostImportExports();
+  assert.equal(report.status, "passed", JSON.stringify(report.findings, null, 2));
+  assert.ok(report.bindings >= 30, `expected >= 30 checked bindings, saw ${report.bindings}`);
+  assert.ok(report.hostModules >= 10, `expected >= 10 host modules, saw ${report.hostModules}`);
+});
+
+test("MUTATION: moving or deleting a Host export breaks static ESM callers by name and line", async () => {
+  const root = makeFixtureTree({
+    "host/src/identity-profile.ts": "export const KEEP = 1;\n",
+    "tools/e2e.mjs":
+      'import { KEEP, buildChatCompanionSystemPrompt } from "../host/dist-test/identity-profile.js";\nconsole.log(KEEP, buildChatCompanionSystemPrompt);\n',
+  });
+  try {
+    const report = await checkToolsHostImportExports({ root });
+    assert.equal(report.status, "failed");
+    assert.deepEqual(
+      report.findings.map((f) => [f.code, f.file, f.line, f.symbol, f.target]),
+      [["host_export_missing", "tools/e2e.mjs", 1, "buildChatCompanionSystemPrompt", "host/src/identity-profile.ts"]],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("MUTATION: dynamic Promise.all, loader wrapper, and member-access callers detect moved exports", async () => {
+  const root = makeFixtureTree({
+    "host/src/identity-profile.ts": "export function readIdentityProfile() {}\n",
+    "host/src/action-registry.ts": "export const STARDEW_ACTION_TOOL_NAMES = {};\n",
+    "tools/wire-capture.mjs": [
+      'const HOST_ROOT = join(dir, "host");',
+      "export async function load() {",
+      "  const [{ STARDEW_ACTION_TOOL_NAMES }, { COMPANION_ACTION_SYNTAX }] = await Promise.all([",
+      '    import(pathToFileURL(join(HOST_ROOT, "dist-test", "action-registry.js")).href),',
+      '    import(pathToFileURL(join(HOST_ROOT, "dist-test", "identity-profile.js")).href),',
+      "  ]);",
+      "  return { STARDEW_ACTION_TOOL_NAMES, COMPANION_ACTION_SYNTAX };",
+      "}",
+    ].join("\n"),
+    "tools/wire-contract.test.mjs": [
+      'const HOST_TEST_ROOT = join(fileURLToPath(new URL("../host/", import.meta.url)), "dist-test");',
+      "const loadTestModule = (module) => import(pathToFileURL(join(HOST_TEST_ROOT, module)).href);",
+      "async function anchor() {",
+      '  const mod = await import(pathToFileURL(join(HOST_TEST_ROOT, "identity-profile.js")).href);',
+      '  const [{ COMPANION_ACTION_SYNTAX }] = await Promise.all([loadTestModule("identity-profile.js")]);',
+      "  return mod.COMPANION_ACTION_SYNTAX ?? COMPANION_ACTION_SYNTAX;",
+      "}",
+    ].join("\n"),
+  });
+  try {
+    const report = await checkToolsHostImportExports({ root });
+    assert.equal(report.status, "failed");
+    assert.deepEqual(report.findings.map((f) => `${f.code}:${f.file}:${f.line}:${f.symbol}`).sort(), [
+      "host_export_missing:tools/wire-capture.mjs:5:COMPANION_ACTION_SYNTAX",
+      "host_export_missing:tools/wire-contract.test.mjs:5:COMPANION_ACTION_SYNTAX",
+      "host_export_missing:tools/wire-contract.test.mjs:6:COMPANION_ACTION_SYNTAX",
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("MUTATION: barrel `export *` re-exports pass cleanly and a deleted module reports host_module_missing", async () => {
+  const root = makeFixtureTree({
+    "host/src/pkg/internal.ts": "export async function createHelper() {}\nexport type HelperType = string;\n",
+    "host/src/pkg/index.ts": 'export * from "./internal.js";\n',
+    "tools/caller.mjs": [
+      'import { createHelper } from "../host/dist-test/pkg/index.js";',
+      'import { anything } from "../host/dist-test/deleted.js";',
+    ].join("\n"),
+  });
+  try {
+    const report = await checkToolsHostImportExports({ root });
+    assert.equal(report.status, "failed");
+    assert.deepEqual(
+      report.findings.map((f) => [f.code, f.target]),
+      [["host_module_missing", "host/src/deleted.ts"]],
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("MUTATION: importing a pure TypeScript type alias as a runtime binding is rejected", async () => {
+  const root = makeFixtureTree({
+    "host/src/mod.ts": "export type OnlyAType = { ok: true };\n",
+    "tools/caller.mjs": 'import { OnlyAType } from "../host/dist-test/mod.js";\nconsole.log(OnlyAType);\n',
+  });
+  try {
+    const report = await checkToolsHostImportExports({ root });
+    assert.equal(report.status, "failed");
+    assert.equal(report.findings[0]?.code, "host_export_missing");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an empty population exits blocked rather than passing silently", async () => {
+  const root = makeFixtureTree({ "tools/plain.mjs": "export const a = 1;\n" });
+  try {
+    const report = await checkToolsHostImportExports({ root });
+    assert.equal(report.status, "blocked");
+    assert.equal(report.findings[0]?.code, "tools_host_imports_population_empty");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

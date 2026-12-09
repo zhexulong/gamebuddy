@@ -47,7 +47,7 @@ async function stardewToolNames() {
  * block and the card's directive - so it is the floor's own position, not a sentence transcribed here.
  */
 async function houseFloorAnchor() {
-  const module = await import(pathToFileURL(join(HOST_TEST_ROOT, "identity-profile.js")).href);
+  const module = await import(pathToFileURL(join(HOST_TEST_ROOT, "chat-surface-block.js")).href);
   const anchor = module.COMPANION_ACTION_SYNTAX;
   assert.equal(typeof anchor, "string");
   assert.ok(anchor.length > 0, "the product declared no action syntax, so the floor has no anchor");
@@ -212,6 +212,7 @@ test("the sentinels are synthetic: no product asset carries them", async () => {
   const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
   const sources = [
     join(repositoryRoot, "assets", "tavern", "presets", "default-companion", "card.json"),
+    join(repositoryRoot, "host", "src", "chat-surface-block.ts"),
     join(repositoryRoot, "host", "src", "identity-profile.ts"),
     join(repositoryRoot, "host", "src", "tavern", "post-history-instructions.ts"),
   ];
@@ -224,7 +225,7 @@ test("the sentinels are synthetic: no product asset carries them", async () => {
     assert.equal(text.includes(WIRE_CARD_VOICE_SENTINEL), false, `${path} already carries the card-voice sentinel`);
     // The floor anchor is the opposite kind of constant: it MUST be in the product, or the ordering
     // assertion has no reference point.
-    if (path.endsWith("identity-profile.ts"))
+    if (path.endsWith("chat-surface-block.ts"))
       assert.equal(text.includes(houseFloor), true, "the floor anchor is no longer declared by the product");
   }
   assert.equal(new Set(digests).size, digests.length, "two sources hashed equal, so the read is not per-file");

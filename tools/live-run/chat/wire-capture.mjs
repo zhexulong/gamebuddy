@@ -204,7 +204,7 @@ export async function admitWireCaptureRun({ runtimeRoot, agentDir, stub, env = p
 export async function loadWireContractAnchors() {
   const [{ STARDEW_ACTION_TOOL_NAMES }, { COMPANION_ACTION_SYNTAX }] = await Promise.all([
     import(pathToFileURL(join(HOST_ROOT, "dist-test", "action-registry.js")).href),
-    import(pathToFileURL(join(HOST_ROOT, "dist-test", "identity-profile.js")).href),
+    import(pathToFileURL(join(HOST_ROOT, "dist-test", "chat-surface-block.js")).href),
   ]);
   return Object.freeze({
     gameToolNames: Object.freeze(Object.values(STARDEW_ACTION_TOOL_NAMES)),
