@@ -108,6 +108,12 @@
  *                     "a steps: key that carries a sequence of no items is a job with no steps ..." fails with
  *                     `steps_not_a_list`, i.e. an unreadable file where there is only a job with no steps (same suite)
  */
+// source-invariant: a workflow step's SHAPE - exactly one of `run`/`uses`, no duplicate key inside one step - is a fact
+//   about YAML mappings that no compiler relates to the runner that reads them, and a step with neither key is not a type
+//   error anywhere else in this tree.
+// source-expiry: when the workflows are generated from a typed declaration, or when a runner refuses to start on a step it
+//   cannot classify, retire this reading.
+
 export const gateDeclaration = {
   id: "check-workflow-step-shape",
   domain: "meta",

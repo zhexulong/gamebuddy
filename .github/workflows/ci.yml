@@ -399,6 +399,10 @@ jobs:
       # `run:` key in the next step - and all four line-reading workflow gates stayed green. This one builds step objects.
       - run: node gates/meta/check-workflow-step-shape.mjs
       - run: pnpm run test:workflow-step-shape
+      # A `test:*` script nothing invokes is a suite that rots. `suite:stardew-native-local-smoke` was already being RE-RUN by
+      # the derived `test:tool-corpus` aggregate before anything named it, which is why "named" and "run" are two different
+      # questions this gate reports separately.
+      - run: pnpm run test:test-suite-wiring
       - run: node gates/meta/check-ci-coverage.mjs
       # `check-ci-coverage` asks whether a gate script runs in a workflow. This asks the neighbouring
       # question about the LADDER a developer runs (`pnpm prelive`): the ladder's members are read from

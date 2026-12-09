@@ -32,6 +32,17 @@ const AUDIT_WITHOUT_SELF_REPORT_REASON =
   "gates/meta/audit-gate-red-proofs.mjs reads and counts as proven (and fails on when it is unreadable)";
 
 export const GATES_WITH_FALSIFIER = Object.freeze([
+  // Prints `workflow_step_shape examined N step(s) across M workflow file(s)` and a `{gate, checks[]}` verdict with one
+  // check per rule, so its default run is the report this suite reads. Its falsifier is
+  // gates/meta/check-workflow-step-shape.test.mjs: a step with neither `run` nor `uses`, a duplicate key inside one step, a
+  // `run: |` body full of YAML-looking lines that must not be read as structure, and an empty workflows directory as exit 2.
+  "check-workflow-step-shape.mjs",
+  // Prints `test_suite_wiring examined N · reachable R · exempted E · unreachable U` and a `{gate, checks[]}` verdict, so
+  // its default run is the report this suite reads. Its falsifier is gates/meta/check-test-suite-wiring.test.mjs: an
+  // unreachable script named by name, the corpus derivation counted as an invoker and suppressed to prove both directions,
+  // an exemption that expires with its script, an unreadable `package.json` as `not_measured`, and the duplicate `run:`
+  // key at `8def5a025^` that made a script's step vanish.
+  "check-test-suite-wiring.mjs",
   // Prints `window modes examined N · settings fields examined M · examined T · findings K` and fails by naming the field and the
   // layer that dropped it (`settings_field_dropped_in_store_write:windowMode`, `…_in_coordinator:…`, `…_in_composer:WindowMode`,
   // `window_mode_missing_in_mod:background`, `window_mode_drift_in_client:background`), so its default run is the report this

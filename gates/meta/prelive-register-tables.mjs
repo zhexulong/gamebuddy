@@ -208,6 +208,15 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:vendor-build-artifacts",
   },
   {
+    path: "gates/meta/check-test-suite-wiring.mjs",
+    reason:
+      "elsewhere: derives its population from `package.json`'s own `test:*`/`suite:*` scripts and their reachability from " +
+      "`.github/workflows/*.yml` (importing `tools/run-tool-test-corpus.mjs`'s derivation rather than restating it), so it " +
+      "reads the same files the CI `gates` job runs against; a prelive rung would examine a machine that has no workflows " +
+      "of its own and no CI steps to find",
+    runsIn: "pnpm check:test-suite-wiring",
+  },
+  {
     path: "gates/meta/check-workflow-step-shape.mjs",
     reason:
       "elsewhere: reads `.github/workflows/*.yml` as STEP OBJECTS (exactly one of `run`/`uses`, no duplicate key inside a " +
