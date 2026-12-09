@@ -38,6 +38,18 @@ export async function runOfferGiftToPlayerSmoke(
     // THE OTHER FARMER ARRIVES; HE IS NOT THERE AT t=0. Measured 2026-12-09 (`gift-gate-110123`): 349 ms after the client
     // launched `otherFarmers` was empty, and the runner answered `gift_recipient_none_in_reach_of_0` - true of the first frame
     // and false of the world. Presence is waited for, then reach is walked to.
+    const doorStep = await leaveTheHouse(client);
+    if (doorStep) {
+      trace.push({ step: "enter_exit", door: doorStep.door, receipt: doorStep.receipt });
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+    }
+    const afterDoor = await observeFresh(client, { actionable: true });
+    trace.push({
+      step: "after_door",
+      location: afterDoor.self?.location ?? null,
+      otherFarmers: (afterDoor.otherFarmers ?? []).length,
+      doorFound: Boolean(firstDoorTile(afterDoor)),
+    });
     const recipient = await waitForOtherFarmer(client, 60_000);
     await standBeside(client, recipient);
     const carried = chooseGiftableItem(await observeFresh(client, { actionable: true }));
@@ -100,6 +112,35 @@ export async function runOfferGiftToPlayerSmoke(
       durationMs: Date.now() - startedAt,
     };
   }
+}
+
+async function leaveTheHouse(client) {
+  // SAME-MAP ONLY. `FarmhandTargetDiscovery.DiscoverOtherFarmers` drops every farmer whose `currentLocation` is not the
+  // local actor's own map (`!ReferenceEquals(other.currentLocation, location) → omitted += 1`), so a companion standing in
+  // her cabin cannot see the host walking about on the Farm - measured 2026-12-09: `otherFarmers` stayed empty for 60 s
+  // while the host's own placement record said Farm 45,9. The door is the engine's own tile (`humanDoor`), which is what
+  // `enter_exit` addresses.
+  const snapshot = await observeFresh(client, { actionable: true });
+  const door = firstDoorTile(snapshot);
+  if (!door) return false;
+  const requestId = `native_local_gift_door_${Date.now()}`;
+  const receipt = await executeFresh(client, {
+    requestId,
+    idempotencyKey: `${requestId}_idem`,
+    action: "enter_exit",
+    args: { x: door.x, y: door.y },
+    snapshot,
+    timeoutMs: 60_000,
+  });
+  return { door, receipt: summarizeReceipt(receipt) };
+}
+
+function firstDoorTile(snapshot) {
+  const candidates = [];
+  for (const building of Array.isArray(snapshot.buildings) ? snapshot.buildings : [])
+    if (building?.humanDoor) candidates.push(building.humanDoor);
+  for (const target of Array.isArray(snapshot.doorTargets) ? snapshot.doorTargets : []) candidates.push(target);
+  return candidates.find((entry) => Number.isInteger(entry?.x) && Number.isInteger(entry?.y)) ?? null;
 }
 
 async function waitForOtherFarmer(client, timeoutMs) {
