@@ -20,7 +20,7 @@ const FIXTURE_SCENARIO = "native_cut_weeds_v1";
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", ACTION];
 const NAVIGATION_TIMEOUT_MS = 55_000;
 // Bounded: each attempt costs a walk, and a stance the engine cannot reach does not become reachable by waiting.
-const STANCE_ATTEMPTS = 4;
+const STANCE_ATTEMPTS = 6;
 
 /**
  * How far from the ACTOR the engine's arc can reach, in tiles, as a conservative envelope.
@@ -83,7 +83,10 @@ const scenario = defineSmokeScenario({
     // `no_native_path` twice). The next ranked stance is tried against a fresh reading, bounded, and every refusal stays
     // in the trace.
     const unreachable = [];
-    let preferTile = null;
+    // START FROM WHERE SHE STANDS: the Given warps her onto a standable tile beside the weed it planted, so that tile is the
+    // one stance the map is already known to accept (measured `sweep-gate-161408`: every other stance of every published weed
+    // answered `no_native_path` - the map refuses those cells before any path is walked).
+    let preferTile = { ...reached.tile };
     for (let attempt = 0; attempt < STANCE_ATTEMPTS; attempt++) {
       const plan = chooseStance(reached, unreachable, preferTile);
       try {
@@ -97,7 +100,15 @@ const scenario = defineSmokeScenario({
         const standing = /stance_not_reached:(-?\d+),(-?\d+):/u.exec(reason);
         const candidate = standing === null ? null : { x: Number(standing[1]), y: Number(standing[2]) };
         preferTile = candidate !== null && stanceOffered(reached, candidate) ? candidate : null;
-        if (preferTile === null) unreachable.push(plan.stance);
+        // `no_native_path` IS THE MAP SAYING THE TILE IS NOT A PLACE (StardewBodyController answers it from
+        // `IsAddressableTile` before any flood), and a weed standing on such ground has all four neighbours answered the
+        // same way - so the WHOLE weed is skipped, not one stance at a time. Measured `sweep-gate-161223`: four stances of
+        // one clump, four `no_native_path`.
+        if (preferTile === null) {
+          if (reason.includes("no_native_path"))
+            unreachable.push(...cardinalNeighbours(plan.named));
+          else unreachable.push(plan.stance);
+        }
         reached = await observeFresh(client, { actionable: true });
       }
     }
