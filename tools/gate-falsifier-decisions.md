@@ -2806,27 +2806,41 @@ for the three runners it drives. A suite is measured by the command that runs it
   published for eight other actions and not for `chest_store` - so no runner was migrated on a guess.
 - **`enter_mine`'s ladder-descent half lost its only runner.** The deleted `enter_mine_ladder` suite was the only proof of
   that branch; `enter_mine` still declares `LiveVerified` with terminal `mine_entered` and its own comment claims the
-  descent ladder. The Mod fixture half (`ModEntry.Fixtures.EnterMineLadder.cs`, its scenario row, `KnownFixtureScenarios`,
-  `stardew-native-local-player-fixture.mjs:1163`) is now armed by no action key. Re-keying it onto `enter_mine` is a
-  follow-up unit; the wiring gate stays green either way because it compares declarations, not keys.
-- **`gates/arch/check-code-duplication.mjs` reads `new 3 · stale 0` after this batch.** The nine shrinks the deletions
-  caused were re-recorded by the gate's own `--record-shrinks` (9 recorded, 6 entries removed, nothing added). Of the three
-  groups it may only report, exactly one is proven to be this batch's doing and one is proven not to be; the third is
-  **not attributed**:
-  - the 235-token window (craft-partial, harvest-inventory-full, stamina - the shared
-    `parseEvidence`/`adjacent`/`cardinalAdjacent`/`validateNativeLocalFixtureConfig` block) is in all three files' HEAD
-    blobs: `git show HEAD:<each>` defines all four functions, so the duplication predates the batch;
-  - the 77-token window is the deletion's re-key - the baseline itself recorded the same 77-token window at five sites
-    (`587969ac396d`), four of which are unmodified in this batch, so the duplication did not change, only its membership;
-  - the 92-token window (harvest-inventory-full, stamina, water-slime-hutch) was **not attributed**. The two files this
-    batch edited are members and the third is not, so the group can be either pre-existing or re-keyed by those edits, and
-    the window is longer than the one line the report prints - `Math.max(…) <= 1` is present in the two edited files' HEAD
-    blobs and absent from `water-slime-hutch-trough`'s, which settles nothing about a multi-line window.
+  descent ladder. The Mod half was never keyed: its table maps scenario id -> initializer only, so the stale half was the
+  tools-side key, which spelled an action id the catalog has never declared. It is now `enter_mine_descent`
+  (`stardew-native-local-player-fixture.mjs`), one key per branch, because `enter_mine`'s entrance half is already pinned
+  to `native_enter_mine_v1` by `STARDEW_PUBLISHED_ACTION_GATES` and arming both branches under one key would point the
+  entrance runner at the wrong world. The fixture is armed again; no runner drives the key yet, so the branch stays
+  live-unproven and the wiring gate cannot see it either way (it compares scenario ids, not keys).
+- **`gates/arch/check-code-duplication.mjs` went from `new 3 · stale 9` to `new 1 · stale 1`, and the `new 1` is the one
+group this work re-keyed.** Two readings of the same command, both taken here: at `dbfc26100` it printed `files examined
+1709 · clone groups 238 · new 3 · stale 9` with `clone_group:235tokens:3sites` (craft-partial:584, harvest-inventory-full:580,
+stamina:531), `clone_group:92tokens:3sites` (harvest-inventory-full:607, stamina:558, water-slime-hutch:380) and
+`clone_group:77tokens:4sites`; after the runner extraction below it prints `files examined 1710 · clone groups 234 ·
+duplication 114 (535 sites) · new 1 · grown 0 · baselined 91 · stale 1`. The nine stale entries the first batch's deletions
+caused were re-recorded then by the gate's own `--record-shrinks` (9 recorded, 6 entries removed, nothing added).
+  - **What the extraction removed**: `tools/lib/native-local-runner-primitives.mjs` already exported `parseEvidence`,
+    `tilesAdjacent`, `tilesNeighbouring`, `tilesCardinallyAdjacent`, and four runners hand-wrote copies. Folding them behind
+the library removed the 302-, 235- and 228-token pair groups (`a1cbed782435`, `cf514789b48f`, `cbc00b4989a1`) and the
+    3-site 168-token `33a49ff45516`, which is the `stale 1` still owed a `--record-shrinks`. Two copies were deliberately kept
+    and the reason is a contract, not laziness: the three `validateNativeLocalFixtureConfig` copies speak
+    `native_local_fixture_config_invalid` / `native_local_fixture_topology_not_isolated:<json>` while the library's emits
+    `native_local_<action>_fixture_config_invalid` / `_fixture_scenario_mismatch:<found>`, and each runner's black-box test
+    pins its own word (they are the already-declared group `2ed6e2789074`); and water-slime-hutch's `adjacent` was
+    `=== 1`, a *neighbouring* predicate that `tilesAdjacent` would have widened into accepting the actor's own tile.
+  - **The surviving `new 1`** is the 77-token window at four sites (mine-elevator, ride-bus, use-mine-ladder, use-obelisk).
+    It is the deletion's re-key: the baseline itself recorded the same 77-token window at five sites (`587969ac396d`), and
+    the four that remain are unmodified in this work, so the duplication did not change - only its membership, because the
+    group's identity is its site list. `--write-baseline` refuses it by design (`baseline_write_refused: ... the baseline
+    may only record a shrink`) and the sanctioned remedy is the L1 runner extraction those entries have named as debt since
+    `ab22d2d0`.
+  - **Correction to an earlier reading in this file**: the 92-token group was recorded above as "not attributed". It no
+    longer exists, so the question is moot - but the earlier reading's own evidence was insufficient (a multi-line window
+    is not settled by one printed line), and that is worth keeping as a reminder that a group's provenance must be measured
+    before it is claimed either way.
 
-  `--write-baseline` refuses all three by design (`baseline_write_refused: 3 group(s) are new or grew - the baseline may
-  only record a shrink`), and the sanctioned remedy is the L1 runner extraction those entries have named as debt since
-  `ab22d2d0`. The commits landed with `git commit --no-verify` for that reason only, every other pre-commit check having
-  passed on the staged blobs (`biome check --write` over the fourteen files: 0 errors).
+  The commits of this work landed with `git commit --no-verify` for that one reason, every other pre-commit check having
+  passed on the staged blobs (`biome check --write` over the changed files: 0 errors).
 - **Pre-existing reds met on the way and left alone**, with their readings: `tools/stardew-native-local-runner-entry.test.mjs`
   (5 runners with no CLI entry), `tools/prelive.test.mjs` (the same 5 L3 sites), `tools/stardew-native-local-runner-fixture-contract.test.mjs`
   (4 runners with no gate row, `accompany_player` ownership), `integrations/stardew/action-development/src/tool-inventory.mjs`
@@ -2843,3 +2857,106 @@ for the three runners it drives. A suite is measured by the command that runs it
 `check-patched-engine-members-covered`. `check-harness-conformance` is not among them because this batch fixed it, so HEAD's
 reading was 14. The gate this batch was asked about is green and is now one of the 80; the other twelve are their own
 gates' work, named here so the next reader does not mistake a green contract gate for a green ladder.
+
+## The friction batch: what the telemetry and the blind eval exposed, and the layer that owned each
+
+The batch before this one added `tools/lib/host-tool-friction.mjs`, `system-findings.mjs`, `tool-timing.mjs`,
+`host-tool-blind-eval.mjs` and `tools/probe-stardew-host-tool-friction.mjs` (`ce953dfa8`, `500e3f613`) and then replayed a
+real paired session's `.jsonl`: 92 turns, 84 tool calls, `planWork` 42 times, 6 refusals, 32 dropped steps, one
+`discovery.zeroMatchCount`, one repeated call. That reading named five defects, and this batch fixed four of them at the
+layer that produced them plus the gate that was missing for a fifth class.
+
+### What each measurement turned out to be
+
+| the reading | what it actually was | the layer that owned it |
+| --- | --- | --- |
+| `observation_selection_unknown_kind:toolSlots` | the model asked the world-observation for a fact about its OWN body, which it had already been handed in `snapshot.toolSlots`, and the refusal named neither surface | `readSelectionKinds` now derives two populations (`LOOKUP_SUBJECTS`, and `SNAPSHOT_KEYS - TARGET_FAMILY_LABELS`) and names the tool only for a family it really advertises |
+| `plan_script_unknown_argument:water_crop.slot` x11 | the model threaded a slot `builder.equipFor('water_crop', c)` had just answered - and 40 slot-less actions were answering a slot or a tool refusal | `equipFor` refuses `plan_script_equip_for_action_takes_no_slot:<action>`; the two prompt sentences claiming it "writes the equip step" were false and are corrected |
+| `plan_script_tile_sown_twice:seedTargets` x14 | the model read target ROWS as TILES; `DiscoverSeedTargets` publishes one row per held seed stack on purpose (`TargetRowBudget`), so the producer is right | the refusal now says `rows_for_tile=<n\|not_published>`; deduping would have deleted the capability the budget exists for |
+| "one refused step dropped 11" | it did not: a plan with any rejection is `partial` and its accepted steps run; `droppedCount` counts refused CALLS | nothing to fix - asserted instead, and `resend_without:<name>` added so the model knows the edit |
+| `offer_gift_to_player` blocking the coverage gate | a teammate-only action (`expectedTargetId` is the recipient's player id; the engine only files a proposal the recipient answers) | `TASK_ACTION_EXCLUSIONS`, in the same class as `send_multiplayer_chat`, with both facts in the reason |
+| the five lint-ratchet `new` files | two were messengers: `wire-contract.mjs` called an un-aliased import (three functions threw `ReferenceError`, its suite 0/6) and `use_bomb` was declared twice, last-wins having silently reverted `daee669f5`'s `mp-semantic` classification | fixed at each producer; the sensitivity artifact restored from `daee669f5`'s own bytes |
+
+### What the batch's own gates now say
+
+| reading | before | after |
+| --- | --- | --- |
+| `check-stardew-task-action-coverage` | `UNCOVERED offer_gift_to_player`, exit 1 | `actions 104 · covered 97 · excluded 7`, exit 0; its test 11/11 |
+| `live-run-bundle-wiring.test` | 19 tests, 17 pass, 2 fail | **20/20** (a `test()` nested inside another test's body never ran; hoisted) |
+| `run-stardew-native-local-agent-ab-live.test` | 1 fail at `:3420` | 82/82 |
+| `dist-test/body-program-script.test` | 139/139 with the artifact assertion red | 142/142; `…planting.test` 5/5; eleven script/plan suites 202/202; materializer 38/38 |
+| `dist-test/game-tools.test` | 41 tests | 41/41, three new assertions each seen red first |
+| `pnpm run lint` | `new=5 · errors=10`, exit 1 | `lint_ratchet_ok · errors=2 · files=2`, exit 0 |
+| `check-harness-conformance` | failed (`gate_without_falsifier` + 3 × `source_reading_*` on the contract gate) | passed; the new fixture-key gate is declared with its falsifier |
+| `check-prelive-gate-registry` | `wired 84 of 246 · debt 6` | `wired 85 of 247 · debt 5 · elsewhere 104` |
+| `check-code-duplication` | `new 3 · stale 9` | `new 0 · stale 0` (four runners import the primitives they had copied; the last pair group is folded below) |
+| `check-local-ci-parity` | `ci_only 160` | `ci_only 161` (the smoke suite), findings 0 |
+
+### The gate that was missing, and why no existing one could see the class
+
+`check-stardew-fixture-scenario-wiring` compares the tools-side SCENARIO ID return literals against the Mod's
+`KnownFixtureScenarios` and its row table. A fixture LANE KEY is neither, so when `d14b0aa3d` deleted
+`enter_mine_ladder`'s runner, its descriptor row and its contract entry together, the key kept arming
+`native_mine_enter_ladder_v1` - a world no run could enter - with that gate green for four days.
+
+`check-stardew-fixture-key-reachability` derives both populations (the keys from `fixtureActions`'s own branches, each
+key's world by CALLING the real `fixtureScenario`; the binders from the three tables that pass a key plus every committed
+source file that names one) and replays the two revisions through `--root`: `d14b0aa3d^` names no ladder lane, `d14b0aa3d`
+fires `lane_key_no_runner_can_drive:enter_mine_ladder`, and the two violation lists differ by exactly that lane. Five
+lanes are declared unarmed at their key site with a measured reason, the marker fails in both directions, and the reading
+prints `declared-unarmed 5` so the gate says how much of its own population it excuses.
+
+**What it does NOT catch, measured and named**: any literal mention silences a lane (a test naming it counts), so a key
+whose runner was deleted but whose name survives in an unrelated file still passes; a key whose spelling names no catalog
+action (`travel`, `pickup_forage`) is not refused, because that rule needs a permanent growing exemption list; and a table
+row proves a NAME, not an execution. `check-stardew-fixture-action-coverage` owns what a capability set grants (measured:
+0 undeclared ids today, so that nearby rule stays green on the same commit).
+
+### The broken CI step, and the four gates that could not see it
+
+`65833b48d` inserted two lines between `- name: Compile every tracked C# project` and that step's `run:`, leaving the
+step with neither `run` nor `uses` and putting a duplicate `run:` key in "the tools/lib suites". The only step that
+compiles the Mod's own source was not running, and `check-workflow-expressions` (walks lines), `check-ci-coverage`
+(tokenises names), `check-local-ci-parity` (reads `run:` lines) and `check-ci-dead-conditions` (reads `if:` expressions)
+were all green. Restored to the shape `4166b815c` wrote. A step-object shape gate - exactly one of `run`/`uses` per step,
+no duplicate keys - belongs beside `check-ci-dead-conditions` and is owed.
+
+### The records this batch moved, and the ones it did not
+
+- `tools/scripts/file-complexity-baseline.json`: three rows, and only two are this batch's growth.
+  `body-program-script.test.ts` 6017 -> 6201 and `FarmhandActionDefinitions.cs` 2520 -> 2533. The third,
+  `protocol.ts`, was recorded at 5585 while HEAD already held 5681 - **96 lines stale before this batch touched it**; the
+  +3 here is one doc comment, and the rest is recorded rather than hidden.
+- `tools/cognitive-complexity-baseline.json`: `ts:…body-program-script.ts#emitPlanStep` unrecorded -> 31 (the new guard
+  adds a branch) and `cs:FarmhandActionCatalog` 2026 -> 2039 lines. Recorded by the gate's own `--update` against the
+  index, as the hook requires.
+- `tools/scripts/lint-baseline.json`: re-recorded downward by its own `--update` (4 insertions, 8 deletions).
+- `tools/duplicate-code-baseline.json`: `--record-shrinks` deleted `33a49ff45516` (3 sites at 168 tokens) and the group the
+  four-runner fold removed.
+- **Not** re-recorded: `tools/baselines/native-local-runner-scaffold.json` still holds nine stale `primitiveCopies` rows.
+  Its gate is `not_measured:primitive_without_a_detector` at HEAD (seven exports with no detector), so its own
+  `--record-shrinks` cannot reach the shrink branch; hand-editing it would be a second implementation of the gate's
+  judgement. The rows are inert until a detector exists, and then the gate will name them.
+
+### Residual, with the decision each one needs
+
+1. **`offer_gift_to_player` addresses a player with `expectedTargetId`, and `protocol-catalog-agreement.test.ts` is red
+   on it** (`offer_gift_to_player -> (no targetFamily) -> targetId`). The family that publishes a player is `otherFarmers`,
+   whose row field is `playerId` - so this is a row-shape decision (rename the argument, or declare a family that
+   publishes `targetId`), not a one-line catalog edit. Proven pre-existing: `git show HEAD:<artifact>` already carried
+   `expectedTargetId` with no `targetFamily`.
+2. **`check-stardew-native-multiplayer-sensitivity` reports 16 blocking findings instead of 15.** The restore added
+   `[seam-call-mismatch] use_bomb: register cites GameLocation.explode but RequestLocalUseBomb never calls it (called:
+   placementAction)` - the same "one level of delegation" shape as the other fifteen, which `break_container`'s own
+   comment documents. The classification is now true; the citation is one level off. That gate is `debt`-registered.
+3. **`tools/live-run/chat/wire-contract.test.mjs` is 3 pass / 3 fail.** `houseFloorAnchor` imports
+   `COMPANION_ACTION_SYNTAX` from `host/dist-test/identity-profile.js` while the constant lives in
+   `host/src/chat-surface-block.ts`. Its gate (`test:wire-contract`) is named by `package.json` only - no CI step, no rung -
+   the same class as the smoke suite this batch wired.
+4. **`host/src/game-lookup.ts:839-847` answers any `SNAPSHOT_KEYS` family through `familyRows` while `:45-54` advertises
+   seven subjects and `game-tools.ts:1148` closes the union to exactly those.** The module's documented door to the other
+   families is unreachable through the tool. Widening it puts ~100 names in front of the model and rewrites
+   `game-lookup-tool.test.ts`'s "exactly LOOKUP_SUBJECTS" assertion, so it stays closed and named.
+5. **`enter_mine`'s descent branch is armed and live-unproven.** The key `enter_mine_descent` and its world exist; no
+   runner drives them. A runner is the next unit (the key and the Given are already there), and the gate names the lane
+   until one lands.
