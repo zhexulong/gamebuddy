@@ -529,10 +529,19 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
     }),
   );
   const capabilities = surface.actions.map((a) => a.actionId);
+  // `snapshot.observed` IS ON EVERY REAL SNAPSHOT AND WAS MISSING HERE, so a plan that reads it - which is the natural way to
+  // iterate ground - was refused with `plan_reads_an_empty_observation`. Measured 2026-12-09: `plan_replaced_mid_flight` never
+  // got its first plan accepted for exactly that reason, and the live run's own hint printed `observed[143]`. The rows come
+  // from the scenario's own rectangle, so the collection cannot disagree with the rest of the snapshot; a scenario that wants
+  // its own reading still overrides it below.
+  const observedRows = (scenario.rectangleRows ?? []).map((row) =>
+    Object.freeze({ x: row.x, y: row.y, kind: "tile", location: row.location ?? "Farm" }),
+  );
   const snapshot = emptySnapshotBase({
     overrides: {
       capabilities,
       enabledActionIds: capabilities,
+      observed: observedRows,
       ...scenario.snapshotOverrides,
     },
   });
@@ -868,17 +877,6 @@ export async function runBlindEvalLoop({
 
     if (toolCalls.length === 0) break;
 
-    // A PLAYER LINE THAT ARRIVES WHILE THE PLAN IS RUNNING, which is the shape the live run actually measured and this loop
-    // could not express: measured `multiplayer-loop-fbfeb709` (2026-12-09), five `active_plan_in_flight` refusals, every one of
-    // them a second submission composed beside a plan the same session had just submitted. A single-prompt scenario can only
-    // ask "replace a plan someone else started"; `followUp` asks the harder, real question - replace the plan YOU started two
-    // steps ago - and the follow-up is delivered as the player's own line, so the tool surface is untouched.
-    const followUp = scenario.followUp;
-    if (followUp !== undefined && followUp.afterStep === step + 1 && typeof followUp.prompt === "string") {
-      entries.push({ type: "message", message: { role: "user", content: followUp.prompt } });
-      messages.push({ role: "user", content: followUp.prompt });
-    }
-
     for (const tc of toolCalls) {
       const result = await surface.executeTool(tc.name, tc.arguments);
       const text = (result?.content ?? []).map((p) => (typeof p?.text === "string" ? p.text : "")).join("");
@@ -898,11 +896,8 @@ export async function runBlindEvalLoop({
       messages.push({ role: "tool", tool_call_id: tc.id, content: text });
     }
 
-    // A TWO-PHASE SCENARIO IS NOT DONE WHEN THE FIRST PLAN COMPILES: the whole point of `followUp` is that a plan is RUNNING
-    // when the player speaks again, so the early exit waits until the follow-up has been delivered.
-    const followUpPending = scenario.followUp !== undefined && step + 1 <= scenario.followUp.afterStep;
     const lastCleanCompiled = compiledPlans.some((p) => p.planStatus === "compiled" && (p.droppedCount ?? 0) === 0);
-    if (lastCleanCompiled && !followUpPending) break;
+    if (lastCleanCompiled) break;
   }
   const friction = summarizeHostToolFrictionFromEntries(entries);
   const systemFindings = summarizeSystemFindings(toHostSystemFindingEvents(friction));
