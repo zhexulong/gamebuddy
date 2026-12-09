@@ -221,6 +221,46 @@ test("a site named by several pairs is one group, and one site is counted once",
   assert.equal(groups[0].tokens, 50);
 });
 
+test("a group's identity is the token window, not the spelling of the site that rendered it", () => {
+  // The defect this pins: the identity used to be the first site's raw slice, so the copy whose bytes were rendered
+  // carried its own method name into the hash - and deleting THAT copy re-keyed the four survivors as a new group.
+  const renamed = FRAGMENT.replace("replay", "replayTerminal").replaceAll("receipt", "terminalReceipt");
+  assert.equal(
+    groupHash(renamed),
+    groupHash(FRAGMENT),
+    "an identifier is matched by its position, so its spelling is not the group's identity",
+  );
+  assert.equal(
+    groupHash(`// the note one lane left above its copy\n${FRAGMENT}`),
+    groupHash(FRAGMENT),
+    "a comment is not a token",
+  );
+  assert.equal(groupHash(FRAGMENT.replaceAll("  ", "    ")), groupHash(FRAGMENT), "whitespace is not a token");
+  assert.notEqual(
+    groupHash(`${FRAGMENT}\n  extra();`),
+    groupHash(FRAGMENT),
+    "a longer window is more text, so it is a different group",
+  );
+  assert.notEqual(
+    groupHash(FRAGMENT.replace("return terminal;", 'return "done";')),
+    groupHash(FRAGMENT),
+    "a literal's text is compared, so it is identity",
+  );
+});
+
+test("a keyword is a token the matcher compares, so two of its groups never fold into one identity", () => {
+  const loop = (head) =>
+    [
+      `${head} (const entry of entries) {`,
+      "  const terminal = lookup(entry);",
+      "  if (terminal === null) return playback(entry);",
+      "  return terminal;",
+      "}",
+    ].join("\n");
+  assert.notEqual(groupHash(loop("for")), groupHash(loop("while")), "`for` and `while` are different tokens");
+  assert.notEqual(groupHash(loop("for")), groupHash(loop("foreach")), "`foreach` is neither of them");
+});
+
 test("a site's path is relative to the examined tree, in forward slashes, with no extended-length prefix", () => {
   assert.equal(normaliseSitePath(join(REPO, "host/src/a.ts")), "host/src/a.ts");
   assert.equal(normaliseSitePath("host\\src\\a.ts"), "host/src/a.ts");
@@ -703,6 +743,60 @@ test("a real shrink recorded against jscpd's report turns the same tree green, a
   assert.equal(after.status, "passed");
   assert.equal(after.stale, 0);
   assert.equal(after.duplication.length, 1);
+});
+
+test("a group that loses the site its bytes were rendered from is the same group, not a new one", () => {
+  // The defect, measured on the real tree: a five-site group lost one site and the gate read `new 1` - because the
+  // identity was that site's raw slice, and the surviving copies spelled another method name. A commit that removed a
+  // copy could not get past the ratchet at all: the new group refused --write-baseline and there was nothing to lower.
+  const { root, trees, formats } = workspace(copies(["Alpha", "Bravo", "Charlie", "Delta", "Echo"]));
+  const baseline = baselinePayload(checkCodeDuplication({ root, trees, formats, baseline: null }).duplication);
+  assert.equal(baseline.groups.length, 1);
+  assert.equal(baseline.groups[0].sites.length, 5);
+
+  rmSync(join(root, "host/src/Alpha.cs"));
+  const shrunk = checkCodeDuplication({ root, trees, formats, baseline });
+  assert.equal(shrunk.newGroups, 0, "the four survivors are the recorded group, not a fifth family");
+  assert.deepEqual(
+    shrunk.findings.map((entry) => entry.code),
+    ["stale_clone_baseline"],
+    "a shrink is a record to lower, never a new copy",
+  );
+  assert.equal(shrunk.findings[0].hash, baseline.groups[0].hash);
+
+  // Both writes the ratchet offers can follow the shrink, which is the whole point: neither is refused.
+  assert.deepEqual(baselineWriteRefusal({ reading: shrunk, creating: false }), []);
+  const outcome = recordShrinks({ reading: shrunk, baseline });
+  assert.deepEqual([outcome.removed, outcome.lowered], [[], [baseline.groups[0].hash]]);
+  assert.deepEqual(
+    outcome.payload.groups.map((entry) => entry.sites.length),
+    [4],
+  );
+  assert.deepEqual(outcome.after.findings, []);
+});
+
+test("a copy that lands at the site the window would be rendered from is the same group, and it grew", () => {
+  const { root, trees, formats } = workspace(copies(["Alpha", "Bravo", "Charlie"]));
+  const baseline = baselinePayload(checkCodeDuplication({ root, trees, formats, baseline: null }).duplication);
+
+  // `Aardvark` sorts before the site the scanner renders the fragment from, so this is the copy that used to arrive as
+  // a NEW group beside a stale entry - which read as "a new family" and hid the growth it actually was.
+  writeFileSync(join(root, "host/src/Aardvark.cs"), copies(["Aardvark"])["host/src/Aardvark.cs"], "utf8");
+  git(root, ["add", "host/src/Aardvark.cs"]);
+  const grown = checkCodeDuplication({ root, trees, formats, baseline });
+  assert.deepEqual(
+    grown.findings.map((entry) => entry.code),
+    ["clone_group_grew"],
+    "one group that grew, not a new group beside a stale entry",
+  );
+  assert.equal(grown.findings[0].hash, baseline.groups[0].hash);
+  assert.match(grown.findings[0].detail, /now 4 sites/);
+  assert.match(grown.findings[0].detail, /host\/src\/Aardvark\.cs:\d+/);
+  assert.deepEqual(
+    baselineWriteRefusal({ reading: grown, creating: false }).map((entry) => entry.code),
+    ["clone_group_grew"],
+    "the growth is still refused, because a group that gains a site is never recorded",
+  );
 });
 
 /** A site in the native-local smoke-runner family, spelled as the family's own gate derives it. */

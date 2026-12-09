@@ -238,18 +238,44 @@
  *      the same reason; a baseline entry that records one is `syntax_floor_clone_baselined`, and `--record-shrinks`
  *      deletes it, because the record claims debt the split does not agree is debt.
  *
- * THE TOKEN COUNT IS PUBLISHED, NOT RATCHETED, BECAUSE IT CANNOT HOLD STILL. A group's identity is `groupHash` of
- * `fragment`, which is the FIRST site's source slice from the match's start line to its end line; the `tokens` jscpd
- * reports is per PAIR, and grouping keeps `max` over the pairs. Those are two different granularities of one match, so
- * the number can move while the text cannot: at a hash that matches a recorded entry, the fragment is the same bytes by
- * construction, and what changed is how far the run matched WITHIN that slice against the other sites. Measured on one
- * run of this tree: of 2191 fragment groups, 100 carry more than one pair token count (`269d6807cfe7` reads 45 and 40
- * over its three pairs). Measured on real history: `9b99db60ab88` is recorded at 91 tokens and measures 97 today while
- * its fragment hashes to the recorded hash, so the record and the tree describe the same text and disagree about it.
- * A monotone ratchet cannot hold a quantity that moves in both directions without the thing it measures moving, and
- * recording 91 -> 97 would be growing a record in the face of no new copy - so growth is decided by the site count, and
- * a token reading that differs from the record is published as `token_count_unstable:<hash>: <a> -> <b> tokens at N
- * sites` and does not fail the gate. Nothing is lost by that: a LONGER copied block moves the fragment's end line, so it
+ * THE IDENTITY IS THE WINDOW, NOT THE SITE THAT RENDERED IT, AND THAT IS THE ONE THING A RATCHET MUST NOT CONFUSE WITH
+ * A NEW COPY. A group's hash used to be the FIRST site's raw source slice - jscpd reports every pair of a group from the
+ * first file it scanned - so the copy whose bytes were rendered carried its own method name into the identity. Deleting
+ * that copy re-keyed the survivors as a group the record had never seen: measured on this tree, a five-site group that
+ * lost one site read `new 1 · stale 0` with `clone_group:77tokens:4sites`, and `--write-baseline` refused it by design
+ * ("a new or grown clone is not a re-record"), so a commit that strictly REMOVED duplication could only land with
+ * `--no-verify` - which is the reason this gate exists, spent to get past the gate. The identity is now the token window
+ * (`windowTokens`): the matched text with comments and whitespace dropped, literals kept, identifiers masked to one
+ * placeholder each, keywords spelled. That is what the matcher itself compares - an identifier is matched by its
+ * position, which is why `RequestLocalPlantSeed` and `RequestLocalClearCask` are one group - and it is a property of the
+ * copies, not of which of them exists. What that means for the three directions a record can move:
+ *
+ *   - SHRUNK - the same window at FEWER sites. The hash does not move, so the entry is `stale_clone_baseline` naming the
+ *     count the tree has now, and both writes follow it: `--record-shrinks` lowers the entry onto the surviving sites, and
+ *     `--write-baseline` records the tree (it refuses only a group that is new or grew). This is the direction the defect
+ *     above had no spelling for.
+ *   - GROWN - the same window at MORE sites. Also the same hash, and still `clone_group_grew` and still refused, because
+ *     the identity the copies share must never buy the copy that arrives tomorrow (THE BASELINE IS A RATCHET, below).
+ *   - GONE - the window is not in the duplication population at all: `stale_clone_baseline`, delete the entry.
+ *
+ * It is a RE-KEY of the record, not a rename of it: every entry written under the raw slice names a digest this identity
+ * cannot produce, so `tools/duplicate-code-baseline.json` (93 entries, 92 after the re-key retired the two rows that
+ * named a group a declaration already names) and `tools/duplicate-code-declarations.json` (22) are records to re-write,
+ * not to lower. Measured at this revision, the same tree both ways: the raw slice read
+ * `clone groups 233 · syntax-floor 113 (454 sites) · duplication 113 (526 sites)` and the window reads `237 ·
+ * 116 (468) · 114 (532)` - foldings that were separate fragment groups of one window. So the census is printed beside
+ * the verdict on every run rather than being the verdict.
+ *
+ * THE TOKEN COUNT IS PUBLISHED, NOT RATCHETED, BECAUSE IT CANNOT HOLD STILL. The `tokens` jscpd reports is per PAIR, and
+ * grouping keeps `max` over the pairs, so the number is not a property of the window: it moves with WHICH SITES the run
+ * paired. Measured on one run of this tree: of 2248 fragment groups, 78 carry more than one pair token count
+ * (`6fbeb18547d9` reads 73 and 71 over its three pairs). Measured on real history: a recorded group read 91 tokens in its
+ * entry and 97 on the tree while both described the same text. That is also why the count is NOT part of the identity: a
+ * per-pair maximum in the hash would re-key a group whenever the site set changed, which is the defect just described
+ * wearing a different field. A monotone ratchet cannot hold a quantity that moves in both directions without the thing it
+ * measures moving, and recording 91 -> 97 would be growing a record in the face of no new copy - so growth is decided by
+ * the site count, and a token reading that differs from the record is published as `token_count_unstable:<hash>: <a> ->
+ * <b> tokens at N sites` and does not fail the gate. Nothing is lost by that: a LONGER copied block is more window, so it
  * arrives as a different hash, which is an unrecorded `clone_group` and fails; a block copied MORE times arrives as a
  * site, which is `clone_group_grew` and fails. The token count stays in the baseline as the reading `--write-baseline`
  * refreshes, so a reader can still see how much of a window actually matched.
@@ -392,6 +418,13 @@
  *                    `clone_group:64tokens:9sites: integrations/stardew/farmhandexecutioncontroller.<each partial>.cs`
  *                    beside `files examined 1270 · clone groups 354 · new 354`; an entry whose sites are gone ->
  *                    `stale_clone_baseline:<hash>`.
+ * red-proof: inject  five copies of one body, record them, and delete the copy whose bytes the window was rendered from ->
+ *                    `new 0` and `stale_clone_baseline:<the recorded hash>: the baseline recorded 5 sites` - the survivors
+ *                    are the recorded group, `--record-shrinks` lowers it to 4 and the run after is green; a sixth copy
+ *                    added at a path that sorts FIRST (so it is the copy the window would be rendered from) ->
+ *                    `clone_group_grew:<the recorded hash>: now 4 sites`, never `new 1 · stale 1`; and the identity itself
+ *                    holds still across an identifier rename, a comment and indentation, while it moves for a longer
+ *                    window or a changed literal (gates/arch/check-code-duplication.test.mjs)
  * red-proof: inject  a baseline recording 4 sites beside a tree that now has 3 -> `--record-shrinks` prints
  *                    `shrinks recorded: 1 · removed 0 · nothing added`, the entry's site list is lowered to those 3, and
  *                    `stale_clone_baseline` is gone from the next reading; a group deleted from the tree entirely -> its
@@ -512,9 +545,122 @@ export function isRunnerSite(file) {
   return file.startsWith("tools/") && RUNNER_FILE.test(path.basename(file));
 }
 
-/** The identity of a clone group: the text jscpd matched, hashed so a baseline line stays readable. */
+/**
+ * The words a language spells rather than names. The matcher compares these as tokens, so masking them would let two of
+ * jscpd's own groups fold into one identity - and a folded group's sites are a growth no copy ever added. Everything the
+ * rule does not read is an identifier, which the matcher treats as its position and not its spelling.
+ */
+const LANGUAGE_WORDS = new Set(
+  (
+    "abstract as async await base bool break byte case catch char checked class const continue decimal default delegate " +
+    "delete do double else enum event explicit extern false finally fixed float for foreach from function get goto if " +
+    "implicit import in instanceof int interface internal is let lock long namespace new null object of operator out " +
+    "override params private protected public readonly ref return sbyte sealed set short sizeof stackalloc static string " +
+    "struct super switch this throw true try type typeof uint ulong unchecked unsafe ushort using value var virtual void " +
+    "volatile when where while with yield"
+  ).split(" "),
+);
+
+const IDENTIFIER_START = /[A-Za-z_$]/u;
+const IDENTIFIER_BODY = /[\w$]/u;
+
+/**
+ * Where a string, character or template literal ends - its text is compared by the matcher, so it stays whole. A C#
+ * verbatim literal (`@"..."`) escapes a quote by doubling it and takes no backslash escape.
+ */
+function literalEnd(text, start) {
+  const verbatim = text[start - 1] === "@";
+  const delimiter = text[start];
+  let index = start + 1;
+  while (index < text.length) {
+    if (!verbatim && text[index] === "\\") {
+      index += 2;
+      continue;
+    }
+    if (text[index] !== delimiter) {
+      index += 1;
+      continue;
+    }
+    if (verbatim && text[index + 1] === delimiter) {
+      index += 2;
+      continue;
+    }
+    return index + 1;
+  }
+  return text.length;
+}
+
+/**
+ * THE IDENTITY IS THE TOKEN WINDOW, AND THIS IS THAT WINDOW: the matched text with its comments and whitespace dropped
+ * (neither is a token), its literals kept (their text is compared) and its identifiers masked to one placeholder each
+ * (the matcher normalises an identifier to its position, which is why `RequestLocalPlantSeed` and `RequestLocalClearCask`
+ * are one group). Two word tokens keep their separator so `int slot` and `intslot` cannot collide; a keyword keeps its
+ * spelling so `for` and `while` cannot.
+ *
+ * WHY NOT THE RAW SLICE, WHICH IS WHAT THIS USED TO BE. The raw slice is one SITE's rendering - jscpd reports every pair
+ * of a group from the first file it scanned - so the site's own method name was part of the group's identity. Deleting
+ * that copy re-keyed the survivors: measured on this tree, a five-site group that lost one site read `new 1 · stale 0`
+ * with `clone_group:77tokens:4sites`, and `--write-baseline` refused it because a new group is not a re-record. A commit
+ * that strictly reduced duplication could only pass with `--no-verify`. The site list is not the group: the window is.
+ *
+ * It is a RE-KEY of the record, and says so: every entry written under the raw slice names a digest this function cannot
+ * produce, so `tools/duplicate-code-baseline.json` and `tools/duplicate-code-declarations.json` are records to re-write
+ * rather than to lower.
+ */
+export function windowTokens(fragment) {
+  let window = "";
+  let wordBefore = false;
+  const push = (text, word) => {
+    window += word && wordBefore ? ` ${text}` : text;
+    wordBefore = word;
+  };
+  let index = 0;
+  while (index < fragment.length) {
+    const character = fragment[index];
+    const next = fragment[index + 1];
+    if (character === "/" && next === "/") {
+      const end = fragment.indexOf("\n", index);
+      index = end === -1 ? fragment.length : end + 1;
+      continue;
+    }
+    if (character === "/" && next === "*") {
+      const end = fragment.indexOf("*/", index + 2);
+      index = end === -1 ? fragment.length : end + 2;
+      continue;
+    }
+    if (character === '"' || character === "'" || character === "`") {
+      const end = literalEnd(fragment, index);
+      push(fragment.slice(index, end), false);
+      index = end;
+      continue;
+    }
+    // `$"..."`, `@"..."` and their two orders are one literal prefix, not an identifier: `$` starts a name in JavaScript.
+    if ((character === "$" || character === "@") && (next === '"' || next === "$" || next === "@")) {
+      push(character, false);
+      index += 1;
+      continue;
+    }
+    if (/\s/u.test(character)) {
+      index += 1;
+      continue;
+    }
+    if (IDENTIFIER_START.test(character)) {
+      let end = index + 1;
+      while (end < fragment.length && IDENTIFIER_BODY.test(fragment[end])) end += 1;
+      const word = fragment.slice(index, end);
+      push(LANGUAGE_WORDS.has(word) ? word : "_", true);
+      index = end;
+      continue;
+    }
+    push(character, false);
+    index += 1;
+  }
+  return window;
+}
+
+/** The identity of a clone group: its token window, hashed so a baseline line stays readable. */
 export function groupHash(fragment) {
-  return createHash("sha256").update(fragment).digest("hex").slice(0, 12);
+  return createHash("sha256").update(windowTokens(fragment)).digest("hex").slice(0, 12);
 }
 
 const compareSites = (left, right) => left.file.localeCompare(right.file) || left.line - right.line;
@@ -671,9 +817,13 @@ export function firstLineOf(fragment) {
 }
 
 /**
- * jscpd's pairwise report, folded into groups: one entry per repeated text, holding every site it was reported at.
+ * jscpd's pairwise report, folded into groups: one entry per repeated window, holding every site it was reported at.
  * A pair's two files are both sites, and a site reported by several pairs is counted once. Each group carries the
  * population it belongs to (`facade`, `floor` or `duplication`), decided once from the text that is its identity.
+ *
+ * `fragment` is the first pair's rendering of that window - the raw slice a reader recognises, never the identity (THE
+ * IDENTITY IS THE WINDOW, above): two renderings of one window differ only in what the matcher normalises, so they fold
+ * into one group whose printed first line is whichever rendering the report listed first.
  */
 export function groupClones(duplicates, root = REPO) {
   const groups = new Map();

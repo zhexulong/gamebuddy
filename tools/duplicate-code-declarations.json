@@ -1,156 +1,156 @@
 {
   "schema": "gamebuddy-duplicate-code-declarations/v1",
-  "note": "Groups tools/check-code-duplication.mjs reads as STRUCTURAL duplication whose fix is owned by a lane this one may not edit. An entry is a HOLD WITH AN OWNER, not a claim that the copies should exist: it names the group by the hash of the text, the site count it was declared at, the lane that owns the fix, and why that fix is not here. Nothing writes this file but a hand editing it - the gate only reads it - and the gate fails an entry whose group GREW (a declaration never buys a new copy), whose group SHRANK, and whose group left the population (the fix landed: delete the entry). The declared groups stay in the census as duplication and are printed one per run, so the door cannot hide what walked through it. Do not declare a group this repository can fix here; that is what the rule and the baseline are for. A count that is RAISED states its measurement in the reason - which commit added the sites, and why they are new runner files rather than copies of an extracted slab - because a number a hand raises without one is a number the next reader cannot check.",
+  "note": "Groups tools/check-code-duplication.mjs reads as STRUCTURAL duplication whose fix is owned by a lane this one may not edit. An entry is a HOLD WITH AN OWNER, not a claim that the copies should exist: it names the group by the hash of its token window (not of the site that rendered it), the site count it was declared at, the lane that owns the fix, and why that fix is not here. Nothing writes this file but a hand editing it - the gate only reads it - and the gate fails an entry whose group GREW (a declaration never buys a new copy), whose group SHRANK, and whose group left the population (the fix landed: delete the entry). The declared groups stay in the census as duplication and are printed one per run, so the door cannot hide what walked through it. Do not declare a group this repository can fix here; that is what the rule and the baseline are for. A count that is RAISED states its measurement in the reason - which commit added the sites, and why they are new runner files rather than copies of an extracted slab - because a number a hand raises without one is a number the next reader cannot check.",
   "declarations": [
     {
-      "hash": "0ba836ed5f28",
+      "hash": "66517f021192",
       "sites": 5,
       "tokens": 72,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `throw new Error(\"native_local_fixture_topology_not_isolated\");` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "26572fedd8b4",
+      "hash": "58eeb1485890",
       "sites": 6,
       "tokens": 43,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `species: readings.map((reading) => reading.species),` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "2ed6e2789074",
+      "hash": "dfa466925c2b",
       "sites": 3,
       "tokens": 156,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `chestStoreTargets: snapshot.chestStoreTargets?.length ?? 0,` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "35ce7f9d7e62",
+      "hash": "6b4fd53b61dc",
       "sites": 3,
       "tokens": 135,
       "owner": "live-run gate self-check reporting (gates/data/check-live-run-*)",
       "reason": "the shared window is a gate self-check reporting tail: the closing ]; , the failed filter, the per-direction ok/MISMATCH loop and the summary write. Extracting it into tools/lib/gate-self-check.mjs was tried twice and measured net-neutral (clone groups 259 -> 259, duplication sites 610 -> 610, new unchanged): the helper and its three call sites reproduce the same window the tail had, so the gate itself says this convention is not the duplication it charges. Each gate keeps printing its own directions in its own words, which is the point of a self-check"
     },
     {
-      "hash": "36fc0ca1faad",
+      "hash": "20c4436d33df",
       "sites": 5,
       "tokens": 44,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `throw new Error(\"chest_retrieve_target_malformed\");` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "41b6a9a0ee14",
+      "hash": "fa6b99975627",
       "sites": 14,
       "tokens": 52,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `throw new Error(`break_container_source_evidence_${key}:${evidence[key] ?? \"missing\"}:$...` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands. Declared at 14, measured 2026-11-25: the two sites beyond the 12 declared before them arrived with `ab22d2d0`, which ADDED `run-stardew-native-local-player-place-item-on-pedestal-smoke.mjs` and `-put-item-in-fish-tank-smoke.mjs` - so the count follows the number of runner files that still hand-write this loop and does not follow the number converted, because a converted runner imports `runSmokeScenarioMain` and its copy is deleted rather than counted"
     },
     {
-      "hash": "4979a64a0bf7",
+      "hash": "40eca195a2f6",
       "sites": 12,
       "tokens": 42,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `return text.length > 0 ? text : \"no_evidence\";` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands Declared at 13, measured 2026-12-08 on 4b6dfaf6b: the two sites beyond the 11 counted before arrived with this lane's posture runners (stand_up's runner and accompany_player's paired runner), which ADD product entries rather than convert existing ones. Like the count recorded before it, this is a reading of how many files agree today, not a count of a family"
     },
     {
-      "hash": "51337c58ae5e",
+      "hash": "27bc6a7a47c4",
       "sites": 4,
       "tokens": 53,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `export async function runChopTreeSourceApproachSmoke(` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "54032cab30fd",
+      "hash": "eba3c5094d9f",
       "sites": 4,
       "tokens": 77,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `reasonCode: String(error instanceof Error ? error.message : error).slice(0, 256),` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "54f5045b81ca",
+      "hash": "98dc05475d3c",
       "sites": 3,
       "tokens": 86,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `throw new Error(`claim_mail_attachment_evidence_${key}:${evidence[key] ?? \"missing\"}:${...` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "5e82f92b30fd",
+      "hash": "d98ffe98a147",
       "sites": 11,
       "tokens": 50,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `export async function runAcceptSpecialOrderSmoke(client, receipts, _config, { terminalT...` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "667e632dbd8e",
+      "hash": "765c18227959",
       "sites": 5,
       "tokens": 168,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `reasonCode: passed ? \"stump_cleared\" : \"chop_stump_postcondition_mismatch\",` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "6a9b796652f9",
+      "hash": "088b5ed7736d",
       "sites": 3,
       "tokens": 70,
       "owner": "native-local runner extraction (tools/run-stardew-native-local-player-*-smoke.mjs)",
       "reason": "the shared window is each runner result-assembly tail - evidence, receipt: summarizeReceipt(terminal), trace - and unifying it would force one result factory over runners whose shapes deliberately differ: use-bomb and dismount-transport carry a repeat block for re-entrant actions and the others do not, and each runner is an independent CLI entry whose job is to say what it measured, not to share a return shape. Declared as debt of the runner extraction the L1 family above already names"
     },
     {
-      "hash": "6b4320dbe568",
+      "hash": "88f21f445b7b",
       "sites": 3,
       "tokens": 62,
       "owner": "Host continuity lane (host/src/continuity-semantic-game-runtime-materializer)",
       "reason": "the window at `};` closes the same three-store write in host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:1340; the Host lane owns those stores"
     },
     {
-      "hash": "8d7cbc002d5b",
+      "hash": "1e03384bd533",
       "sites": 3,
       "tokens": 42,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `throw lastError ?? new Error(\"native_local_bridge_connect_timeout\");` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "a573ecdd12e1",
+      "hash": "186e28ee16cc",
       "sites": 76,
       "tokens": 49,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `const result = await runAcceptSpecialOrderSmoke(session.client, session.receipts, config);` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands. Declared at 81, measured 2026-11-25: the two sites beyond the 79 declared before them arrived with `ab22d2d0`, which ADDED two runners, not converted two - and 81 is not derivable from the runner population: 119 runner files exist, 12 already run on the scaffold, and only 81 of the 107 that do not spell this window identically, so this is a reading of how many files agree today, not a count of a family Declared at 83, measured 2026-12-08 on 4b6dfaf6b: the two sites beyond the 81 counted before arrived with this lane's posture runners (stand_up's runner and accompany_player's paired runner), which ADD product entries rather than convert existing ones, and the same two files. Like the count recorded before it, this is a reading of how many files agree today, not a count of a family"
     },
     {
-      "hash": "abb765138e86",
+      "hash": "3acf9502a8db",
       "sites": 3,
       "tokens": 69,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `if (detail.length === 0) throw new Error(\"native_local_evidence_empty\");` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "b8f3ebe8b8c8",
+      "hash": "9225868bdd01",
       "sites": 6,
       "tokens": 83,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `return match ? { x: Number(match[1]), y: Number(match[2]) } : null;` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "bd38a6981159",
+      "hash": "4ef383a95e24",
       "sites": 5,
       "tokens": 43,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `postconditionTimeoutMs = 5_000,` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "c865fd79ddcb",
+      "hash": "c79bae524362",
       "sites": 4,
       "tokens": 67,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `evidence,` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "dbfd66005ada",
+      "hash": "091d437043e0",
       "sites": 3,
       "tokens": 43,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `const result = await runInteractNpcWithItemSmoke(session.client, session.receipts, conf...` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "f5abe50285a4",
+      "hash": "e43bf75274c1",
       "sites": 4,
       "tokens": 47,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
