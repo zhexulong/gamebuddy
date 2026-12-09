@@ -80,12 +80,12 @@
 
 import { readFile } from "node:fs/promises";
 
-import { DAILY_TASK_ROTATION, TASK_PRECONDITIONS } from "../../lib/multiday-daily-tasks.mjs";
+import { DAILY_TASK_ROTATION, TASK_PRECONDITIONS } from "./multiday-daily-tasks.mjs";
 import {
   connectNativeLocalClient,
   readNativeClientConfig,
   summarizeSnapshot,
-} from "../../lib/stardew-native-smoke-harness-v1.mjs";
+} from "./stardew-native-smoke-harness-v1.mjs";
 
 /** The wall-clock budget the whole command gets. See the header: the reading itself is milliseconds. */
 export const TASK_POOL_BUDGET_MS = 15_000;
@@ -664,7 +664,11 @@ async function main(argv) {
     const config = await readNativeClientConfig(["--client-config", configArg]);
     const session = await withBudget(connectNativeLocalClient(config), budgetMs, "task_pool_connect_over_budget");
     try {
-      snapshot = await withBudget(session.client.observe("full", "launcher"), budgetMs, "task_pool_snapshot_over_budget");
+      snapshot = await withBudget(
+        session.client.observe("full", "launcher"),
+        budgetMs,
+        "task_pool_snapshot_over_budget",
+      );
     } finally {
       await session.close();
     }

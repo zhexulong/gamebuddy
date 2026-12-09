@@ -20,7 +20,7 @@
 //
 // This module is the one place that splits them, so the watcher's reason, the day record published in the artifact
 // and the summary line cannot describe the same night differently.
-import { parseReceiptEvidence } from "../../lib/multiday-baseline.mjs";
+import { parseReceiptEvidence } from "./multiday-baseline.mjs";
 
 /** No `sleep` dispatch reached the game in this night's window: she never entered the day-advance path. */
 export const COMPANION_DID_NOT_SLEEP = "companion_did_not_sleep";

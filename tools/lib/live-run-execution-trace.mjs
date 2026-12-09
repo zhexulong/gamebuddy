@@ -25,7 +25,7 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { EVIDENCE_BUNDLE_FILES } from "../../lib/evidence-bundle.mjs";
+import { EVIDENCE_BUNDLE_FILES } from "./evidence-bundle.mjs";
 
 /** The parallel trace file, in the same run directory as the flat one. */
 export const PROGRAM_TRACE_FILE = "programTrace.jsonl";

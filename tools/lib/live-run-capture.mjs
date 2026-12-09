@@ -1,9 +1,9 @@
 import { appendFile, copyFile, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 
-import { diskSpace } from "../../lib/disk-space.mjs";
-import { summarizeHostToolFriction } from "../../lib/host-tool-friction.mjs";
-import { RUN_LAUNCH_FILE, readRunLaunch, writeLaunchReceipt } from "./run-closure.mjs";
+import { diskSpace } from "./disk-space.mjs";
+import { summarizeHostToolFriction } from "./host-tool-friction.mjs";
+import { RUN_LAUNCH_FILE, readRunLaunch, writeLaunchReceipt } from "./live-run-closure.mjs";
 
 /**
  * Live-run capture: one local directory per run, holding everything the harness

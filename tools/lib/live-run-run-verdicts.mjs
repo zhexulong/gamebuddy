@@ -11,7 +11,7 @@
  * `assessmentRungClauses` turns an assessment's own clause list into rung clauses, one for one, so a clause a gate
  * produces is a clause the verdict reads without anyone restating it in the runner.
  */
-import { executedActionIds } from "../../lib/live-run-execution-trace.mjs";
+import { executedActionIds } from "./live-run-execution-trace.mjs";
 
 // Actions that MOVE the actor, LOOK at the world, or change only the actor's own gear.
 // A play session that did nothing but these has not played: run H attempted 14 actions,
@@ -102,7 +102,8 @@ export function dispatchMarkers(trace, submissions) {
 export function lastDispatchedReceipt(trace, submissions) {
   const flat = Array.isArray(trace) && trace.length > 0 ? trace[trace.length - 1] : null;
   const program = Array.isArray(submissions) && submissions.length > 0 ? submissions[submissions.length - 1] : null;
-  const node = Array.isArray(program?.nodes) && program.nodes.length > 0 ? program.nodes[program.nodes.length - 1] : null;
+  const node =
+    Array.isArray(program?.nodes) && program.nodes.length > 0 ? program.nodes[program.nodes.length - 1] : null;
   if (node === null && flat === null) return null;
   const flatAt = Number.isFinite(flat?.settledAtMs) ? flat.settledAtMs : null;
   const programAt = Number.isFinite(program?.submittedAtMs) ? program.submittedAtMs : null;

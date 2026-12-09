@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, join, sep } from "node:path";
 
-import { openRunProgress, readRunProgressFile, RUN_PROGRESS_FILE } from "./run-progress.mjs";
+import { openRunProgress, readRunProgressFile, RUN_PROGRESS_FILE } from "../live-run/core/run-progress.mjs";
 
 /**
  * THE RECORD OF HOW A RUN ENDED, written by the process that outlives it.
