@@ -30,6 +30,9 @@ internal sealed class HostPlayerScriptPump
     /// <summary>Slow enough to be free, fast enough that a four-minute run holds a reading.</summary>
     private const int StateIntervalFrames = 60;
 
+    /// <summary>Written one call at a time, so the tick at which the pump stops is a reading rather than an inference.</summary>
+    private const int EarlyCallWrites = 500;
+
     /// <summary>
     /// Whether the PUMP is running at all, beside the document: its own call count and the three facts its guard reads. The
     /// channel has its own file; when both exist, a frozen pair names the pump as the owner and a live pump beside a frozen channel
@@ -72,7 +75,10 @@ internal sealed class HostPlayerScriptPump
         // THE PUMP'S OWN CALL COUNT GOES TO A FILE, because the channel's state froze at `frames: 61` in `multiplayer-loop-5dd9c1ee`
         // WITH the starvation fix deployed: either the pump stopped being called or the channel stopped advancing, and those are
         // different owners. One counter separates them without another guessed reading.
-        if (this.pumpCalls++ % StateIntervalFrames == 0)
+        // EVERY CALL EARLY, THEN SPARSELY. `multiplayer-loop-8384a9c9` wrote `calls: 61, tick: 61` for the host and `16021/16021` for
+        // the client: the pair froze together, which means the WRITES stopped, and a cadence of 60 cannot say whether the pump stopped
+        // being called at 61 or just stopped writing. The first 500 calls are written one by one, which pins the transition exactly.
+        if (this.pumpCalls++ <= EarlyCallWrites || this.pumpCalls % StateIntervalFrames == 0)
             PublishPumpState(config, this.pumpCalls, tick, this.armed, this.channel is not null, crossDayLifecycle is not null, monitor);
         // THE LAN MASTER'S BODY ONLY. `hostAutomationServerStarted` is false in every other process today, so this
         // guard changes nothing about how the channel arms - but the same config field is now also written into the
