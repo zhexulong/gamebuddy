@@ -112,8 +112,12 @@ function relativeImports(root, gatePath, raw) {
 
 function usesAstOrStripping(code, importedText) {
   const combined = `${code}\n${importedText}`;
+  // A comment-stripping delegate counts whatever it is called and whatever format it strips: `withoutComments` and
+  // `stripComments` were the only two names this pattern knew, so a gate that imports `stripYamlComments` - which does
+  // exactly the sanctioned thing to a workflow file - read as a raw matcher. The rule is "drops comments before matching",
+  // not "is spelled one of two ways".
   return (
-    /\b(?:withoutComments|stripComments|blankCommentsAndStrings|readSourceShape)\b/u.test(combined) ||
+    /\b(?:without\w*Comments|strip\w*Comments|blank\w*Comments\w*|readSourceShape)\b/u.test(combined) ||
     PARSE_SEAM.test(combined)
   );
 }
