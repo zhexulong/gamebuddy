@@ -61,7 +61,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "remove_placed_item",
     "Remove a placed object",
-    "Remove one object occupying a world tile with an axe or pickaxe from the pack (slot optional; the Mod selects the tool and restores the previous selection on exit). Read the opaque target id and its tile (and optionally tool slot) from `worldObjectTargets` of the most recent observation. A tool that cannot remove that exact object is refused by name (`remove_placed_item_tool_cannot_remove_target`), never reported as a silent no-op, and the postcondition is the object being GONE from the tile.",
+    'Remove one placed object or ground twig litter (`twig`, `(O)294`/`(O)295`) occupying a world tile with an axe or pickaxe from the pack (slot optional; the Mod selects the tool and restores the previous selection on exit). Read the opaque target id and its tile (and optionally tool slot) from `worldObjectTargets` of the most recent observation (or iterate `snapshot.observed` where `occupantKind === "twig"`). A tool that cannot remove that exact object is refused by name (`remove_placed_item_tool_cannot_remove_target`), never reported as a silent no-op, and the postcondition is the object being GONE from the tile.',
     ["world_object"],
   ),
   actionAdapter(
@@ -404,7 +404,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "break_resource_clump",
     "Break a large stump, log or boulder",
-    "Use the Axe or Pickaxe this clump's own native requirement demands on a live large stump, hollow log, boulder or meteorite. x, y and expectedTargetId must be copied exactly from the debrisTargets entries of the MOST RECENT observe result (never invent or guess coordinates). The handler selects that tool and restores the actor's own selection, so the request names no slot and the actor need not be holding it; a pack that cannot supply the level the clump needs is refused clump_tool_too_weak. One call swings until the clump is gone and returns succeeded/clump_broken, or uncertain/postcondition_not_observed when the clump survived.",
+    "Use the Axe or Pickaxe this clump's own native requirement demands on a live large stump, hollow log (`hollow_log`), boulder, quarry boulder (`quarry_boulder`), large mine rock (`mine_rock_1`, `mine_rock_2`, `mine_rock_3`, `mine_rock_4`) or meteorite (large ResourceClump obstacles only, not small ground litter which uses `remove_placed_item` / `worldObjectTargets`). x, y and expectedTargetId must be copied exactly from the debrisTargets entries of the MOST RECENT observe result (never invent or guess coordinates). The handler selects that tool and restores the actor's own selection, so the request names no slot and the actor need not be holding it; a pack that cannot supply the level the clump needs is refused clump_tool_too_weak. One call swings until the clump is gone and returns succeeded/clump_broken, or uncertain/postcondition_not_observed when the clump survived.",
     ["debris", "tool"],
   ),
   actionAdapter(
@@ -1621,7 +1621,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
  * here.
  */
 export function isModDescriptorComplete(actionId: string, descriptor: ActionRegistration["descriptor"]): boolean {
-  if (!descriptor || !isValidActionDescriptor(descriptor)) return false;
+  if (!(descriptor && isValidActionDescriptor(descriptor))) return false;
   if (!isDescriptorDerivedActionId(actionId)) return false;
   return MOD_DESCRIPTOR_REQUIREMENTS[actionId].every((required) => required.isMet(descriptor));
 }

@@ -16,6 +16,7 @@ import {
   toolChargeCeilingForClaim,
 } from "./body-program-packing.js";
 import { planSecondSowRefusal } from "./body-program-planting.js";
+import { buildPlanSnapshotReads, describeEmptyPlanHint, type PlanSnapshotReads } from "./body-program-script-reads.js";
 import type { StardewTileRead } from "./game-connection.js";
 import { MAX_PROGRAM_STATUS_WAIT_MS } from "./program-status-wait.js";
 import {
@@ -1950,7 +1951,7 @@ export function compilePlanScript(
       undefined,
       state,
       undefined,
-      planSnapshotReads(state),
+      planSnapshotReads(state, snapshot),
     );
   // The one case `accepted: false` was always right about: not one call produced a node, so there is no plan. The refusal
   // is the FIRST call's, with the shape it demanded, because that is the one to fix first; every other refusal travels
@@ -2183,31 +2184,19 @@ function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScr
 
 /**
  * What a script that composed NOTHING actually read, in the two refusal codes that mean exactly that.
- *
- * WHY IT EXISTS. `d9en` line 30-32 looped `snapshot.observed` behind `if (!t.occupantKind)` - false on every tile, because
- * empty ground answers `occupantKind: "none"` - and the refusal said only that no step was added: nothing said the read had
- * happened, how many tiles it covered, or what one of them looked like, so the correction was a guess.
- *
- * `collections` is one `<name>[<rows>]` per collection the SCRIPT read, in the order it first read each - never the
- * families the builder reads on its own behalf - and `sample` is one real entry of the first that carried any, cut.
+ * Re-exported from `./body-program-script-reads.js`.
  */
-type PlanSnapshotReads = Readonly<{
-  collections: readonly string[];
-  collectionsCount: number;
-  /**
-   * The readings that came back EMPTY, by name.
-   *
-   * <p>
-   * `mineEntranceTargets[0]` in a refusal says the count; it does not say that the `if` guarding the only builder call never
-   * ran because that count was zero. Measured `cf5a22e4`: the script read `mineEntranceTargets` and `itemTargets`, found both
-   * empty, composed nothing, and answered `plan_script_empty_no_builder_call` - which names the symptom and not the cause, so
-   * she re-submitted the same shape. Naming the empty readings is the difference between "you wrote no steps" and "the list
-   * you guarded on was empty".
-   * </p>
-   */
-  emptyReadings?: readonly string[];
-  sample?: string;
-}>;
+export { describeEmptyPlanHint };
+
+function planSnapshotReads(state: PlanScriptState, snapshot?: Snapshot): PlanSnapshotReads {
+  return buildPlanSnapshotReads({
+    readCollections: state.readCollections,
+    observedRowsCount: state.tileRead?.rows.length ?? 0,
+    snapshot,
+    maxReadings: MAX_REPORTED_PLAN_READINGS,
+    maxSampleChars: MAX_REPORTED_PLAN_SAMPLE_CHARS,
+  });
+}
 
 /**
  * The `snapshot` the script reads, recording every collection it touches; the BUILDER gets the unrecorded one.
@@ -2225,63 +2214,6 @@ function planRecordingSnapshot(snapshot: PlanScriptSnapshot, state: PlanScriptSt
     },
   });
 }
-
-/** The collections the script read with their sizes, and one real first entry, cut: what an empty plan is answered with. */
-function planSnapshotReads(state: PlanScriptState): PlanSnapshotReads {
-  const collections: string[] = [];
-  const emptyReadings: string[] = [];
-  let sample: string | undefined;
-  for (const [name, entries] of state.readCollections) {
-    collections.push(`${name}[${String(entries.length)}]`);
-    if (entries.length === 0) emptyReadings.push(name);
-    if (sample === undefined && entries.length > 0) sample = planSampleText(name, entries[0]);
-  }
-  return Object.freeze({
-    collections: Object.freeze(collections.slice(0, MAX_REPORTED_PLAN_READINGS)),
-    collectionsCount: collections.length,
-    ...(emptyReadings.length === 0
-      ? {}
-      : { emptyReadings: Object.freeze(emptyReadings.slice(0, MAX_REPORTED_PLAN_READINGS)) }),
-    ...(sample === undefined ? {} : { sample }),
-  });
-}
-
-/**
- * The sentence an empty plan owes her when it read collections that were NOT empty.
- *
- * <p>
- * `plan_script_empty_no_builder_call` with `weedTargets[16]` in hand means the loop was there and its GUARD was false - a
- * different mistake from "the world had nothing", and the two arrived as one code. Measured `multiplayer-loop-73b4a9ec`: eight
- * refusals for adding no node, every one of them after reading collections with entries in them.
- * </p>
- *
- * <p>
- * It names the fields to compare rather than guessing which predicate failed, because the compiler does not record the
- * guard's own evaluation - and a sentence that guessed would be the same defect one layer up.
- * </p>
- */
-export function describeEmptyPlanHint(reads: PlanSnapshotReads | undefined): string | null {
-  if (reads === undefined) return null;
-  const populated = reads.collections.filter((entry) => !entry.endsWith("[0]"));
-  const empty = reads.emptyReadings ?? [];
-  if (populated.length === 0) return null;
-  return (
-    `you composed no step, and ${populated.join(", ")} each came back with entries — so the loop ran and its guard said ` +
-    `false rather than the world being empty${empty.length === 0 ? "" : ` (${empty.join(", ")} really were empty)`}. ` +
-    `Compare the field names on the sample entry with the ones your guard tests` +
-    `${reads.sample === undefined ? "" : `: ${reads.sample}`}` +
-    `.`
-  );
-}
-
-/** One real reading spelled `<name>[0]=<json>`, cut at `MAX_REPORTED_PLAN_SAMPLE_CHARS` when the entry is longer. */
-function planSampleText(name: string, entry: unknown): string {
-  const text = JSON.stringify(entry) ?? String(entry);
-  const cut =
-    text.length <= MAX_REPORTED_PLAN_SAMPLE_CHARS ? text : `${text.slice(0, MAX_REPORTED_PLAN_SAMPLE_CHARS)}…`;
-  return `${name}[0]=${cut}`;
-}
-
 /**
  * Runs the script once, in a context of its own, under one window.
  *

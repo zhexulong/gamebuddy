@@ -267,11 +267,13 @@ test("a_script_that_guarded_on_an_empty_list_is_told_the_list_was_empty", () => 
   const reads = readsOf(guarded);
   assert.ok(reads !== undefined, "and the refusal still says what the script read");
   assert.deepEqual(reads.collections, ["itemTargets[0]"], "the collection, with its count of zero");
-  assert.deepEqual(reads.emptyReadings, ["itemTargets"], "and that the reading was empty, which is why the guard failed");
-  // A script whose reads were NOT empty must not carry the field: it would say "your guard was empty" about a guard that ran.
-  const notEmpty = compile(
-    "const strip = snapshot.observed;\nbuilder.cut_weeds({ x: strip[0].x, y: strip[0].y });",
+  assert.deepEqual(
+    reads.emptyReadings,
+    ["itemTargets"],
+    "and that the reading was empty, which is why the guard failed",
   );
+  // A script whose reads were NOT empty must not carry the field: it would say "your guard was empty" about a guard that ran.
+  const notEmpty = compile("const strip = snapshot.observed;\nbuilder.cut_weeds({ x: strip[0].x, y: strip[0].y });");
   const readsOfNotEmpty = readsOf(notEmpty);
   assert.equal(readsOfNotEmpty?.emptyReadings, undefined, "no empty reading, no claim about one");
 });
@@ -292,10 +294,36 @@ test("an_empty_plan_that_read_populated_collections_says_the_guard_was_false", (
   assert.doesNotMatch(populated, /debrisTargets\[0\]/u, "and not the empty one as if it were evidence");
   assert.match(populated, /\(debrisTargets really were empty\)/u, "it still says which ones were empty");
   assert.match(populated, /Compare the field names on the sample entry/u, "and what to do about it");
-  // Every read empty: the world really had nothing, so there is no guard diagnosis to make.
+  // Every read empty and no alternative non-empty snapshot collections: the world really had nothing, so no hint is added.
   assert.equal(
     describeEmptyPlanHint({ collections: ["debrisTargets[0]"], collectionsCount: 1, emptyReadings: ["debrisTargets"] }),
     null,
   );
+  // Every read collection was empty, WHILE the live snapshot had non-empty target collections elsewhere (measured on `twig` vs `debrisTargets`).
+  const emptyWithOtherTargets = compile(
+    "for (const d of (snapshot.debrisTargets || [])) { builder.sweep_scythe({ x: d.x, y: d.y }); }",
+    {
+      debrisTargets: [],
+      worldObjectTargets: [
+        {
+          targetId: "placed_item_1",
+          kind: "placed_object",
+          location: "Farm",
+          x: 52,
+          y: 15,
+          slot: 0,
+          qualifiedItemId: "(O)294",
+          displayName: "Twig",
+          rotation: null,
+          rotations: null,
+        },
+      ],
+    } as Partial<Snapshot>,
+  );
+  assert.equal(refusalOf(emptyWithOtherTargets), "plan_script_empty_no_builder_call");
+  const hintWithOtherTargets = describeEmptyPlanHint(readsOf(emptyWithOtherTargets));
+  assert.ok(hintWithOtherTargets !== null, "empty reads alongside populated snapshot collections must emit a hint");
+  assert.match(hintWithOtherTargets, /0 is the count, not index 0/u);
+  assert.match(hintWithOtherTargets, /worldObjectTargets\[1\]/u);
   assert.equal(describeEmptyPlanHint(undefined), null, "no reads at all is not a reading about a guard");
 });

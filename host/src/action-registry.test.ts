@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   DEFAULT_ACTION_POLICY,
@@ -9,6 +12,7 @@ import {
   searchActionsWithMatch,
   visibleActionsFromModCatalog,
 } from "./action-registry.js";
+import type { ActionRegistration } from "./protocol.js";
 import { publishedDescriptor, TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
 
 test("action visibility requires the authenticated Mod catalog", () => {
@@ -328,4 +332,71 @@ test("interaction search matches per word, and says when it had to match any of 
   // AND THE OTHER HALF OF THE OLD GUARANTEE STANDS: words the surface knows nothing about still answer nothing, so this
   // did not become a match-everything search.
   assert.deepEqual(searchActionsFromModCatalog(catalog, capabilities, "zzz warf"), []);
+});
+
+test("interaction search resolves every Mod-cleared occupantKind published for observation tiles", async () => {
+  let directory = dirname(fileURLToPath(import.meta.url));
+  while (!existsSync(join(directory, "integrations", "stardew", "action-development"))) {
+    const parent = dirname(directory);
+    if (parent === directory) throw new Error("repository_root_not_found");
+    directory = parent;
+  }
+  const { checkStardewClearingVocabulary } = (await import(
+    pathToFileURL(join(directory, "gates", "stardew", "audit-stardew-clearing-vocabulary.mjs")).href
+  )) as { checkStardewClearingVocabulary: () => { cleared: readonly string[] } };
+  const vocab = checkStardewClearingVocabulary();
+  assert.ok(vocab.cleared.length > 0, "population of Mod-cleared occupant kinds must be non-empty");
+
+  const surfacePath = join(
+    directory,
+    "integrations",
+    "stardew",
+    "action-development",
+    "contracts",
+    "generated",
+    "action-surface.v1.json",
+  );
+  const surface = JSON.parse(readFileSync(surfacePath, "utf8")) as {
+    actions: readonly {
+      actionId: string;
+      identityVersion: number;
+      lifecycle: string;
+      kind: string;
+      argumentSchema?: Record<string, { type: string; enum?: readonly string[] }>;
+      effect?: "read" | "write";
+      postcondition?: { name?: string };
+      nativeBinding?: string;
+      label?: string;
+      targetKinds?: readonly string[];
+    }[];
+  };
+  const catalog: ActionRegistration[] = surface.actions.map((action) => ({
+    actionId: action.actionId,
+    familyId: action.actionId,
+    identityVersion: action.identityVersion,
+    lifecycle: action.lifecycle as ActionRegistration["lifecycle"],
+    kind: action.kind as ActionRegistration["kind"],
+    descriptor: {
+      arguments: Object.entries(action.argumentSchema ?? {}).map(([name, schema]) => ({
+        name,
+        type: schema.type,
+        ...(schema.enum === undefined ? {} : { enum: schema.enum }),
+      })),
+      ...(action.effect === undefined ? {} : { effect: action.effect }),
+      ...(action.postcondition?.name === undefined ? {} : { postcondition: { name: action.postcondition.name } }),
+      ...(action.nativeBinding === undefined ? {} : { nativeBinding: action.nativeBinding }),
+      ...(action.label === undefined ? {} : { label: action.label }),
+      ...(action.targetKinds === undefined ? {} : { targetKinds: action.targetKinds }),
+    },
+  }));
+  const capabilities = surface.actions.map((a) => a.actionId);
+
+  const missing: string[] = [];
+  for (const occupantKind of vocab.cleared) {
+    const matched = searchActionsWithMatch(catalog, capabilities, occupantKind);
+    if (matched.actions.length === 0) missing.push(occupantKind);
+  }
+  assert.deepEqual(missing, [], `every cleared occupantKind must match >=1 searchable action: ${missing.join(", ")}`);
+  const twigMatches = searchActionsWithMatch(catalog, capabilities, "twig").actions.map((a) => a.actionId);
+  assert.ok(twigMatches.includes("remove_placed_item"), `twig must resolve remove_placed_item, got ${twigMatches}`);
 });
