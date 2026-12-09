@@ -54,11 +54,15 @@ internal sealed class HostPlayerScriptPump
         // is the LAN master, nobody is at its keyboard, and a settlement sheet left standing keeps `Game1.NewDay` half-finished so the
         // next day's clock never leaves 06:00 (measured 2026-11-27: the Host process printed `sleep lifecycle` zero times while its own
         // body had passed out at 2:00 and the run's day two armed no clock threshold).
-        if (SleepAndAdvanceDayLifecycle.TryForwardStandingSettlementMenu(
-                monitor,
-                ref this.settlementMenuStandingFrames,
-                ref this.committedSettlementMenu))
-            return;
+        //
+        // THE CHANNEL'S FRAME DOES NOT DEPEND ON THAT ANSWER. It used to: this call returned early whenever it forwarded the menu, and
+        // the channel's `Update` sat behind that return. `multiplayer-loop-16dfef3e` measured the consequence - `frames: 61` frozen for
+        // minutes with `worldReady: true`, `playerPresent: true` and `stepsAdopted: 0`, i.e. a channel that armed, took one second of
+        // frames and then starved for the rest of the run while a settlement sheet stood. Two concerns, two answers.
+        SleepAndAdvanceDayLifecycle.TryForwardStandingSettlementMenu(
+            monitor,
+            ref this.settlementMenuStandingFrames,
+            ref this.committedSettlementMenu);
         if (this.channel is not null && crossDayLifecycle is not null && !this.reportedSuspend)
         {
             // THE CHANNEL EXISTS AND GETS NO FRAMES. This gate is invisible otherwise: an armed channel that is never updated
