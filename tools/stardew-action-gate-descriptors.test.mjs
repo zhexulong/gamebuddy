@@ -200,7 +200,6 @@ test("fixture-backed descriptor coverage is explicit rather than inferred", () =
     fixtureBacked.map((gate) => gate.actionId),
     [
       "till_soil",
-      "pickup_forage",
       "pickup_item",
       "water_crop",
       "plant_seed",
@@ -264,6 +263,7 @@ test("fixture-backed descriptor coverage is explicit rather than inferred", () =
       "place_owned_object",
       "remove_placed_item",
       "break_container",
+      "use_bomb",
       "equip_wearable",
       "unequip_wearable",
       "dismount_transport",
@@ -290,10 +290,21 @@ test("fixture-backed descriptor coverage is explicit rather than inferred", () =
       "remove_fence",
       "open_geode",
       "sweep_scythe",
+      "offer_gift_to_player",
     ],
   );
   assert.deepEqual(
     STARDEW_PUBLISHED_ACTION_GATES.filter((gate) => gate.fixtureScenario === null).map((gate) => gate.actionId),
-    ["move_to_tile", "equip_tool", "enter_exit", "sleep", "move_placed_furniture"],
+    [
+      "move_to_tile",
+      "sit_seat",
+      "stand_up",
+      "hold_up_item",
+      "accompany_player",
+      "equip_tool",
+      "enter_exit",
+      "sleep",
+      "move_placed_furniture",
+    ],
   );
 });
