@@ -675,6 +675,8 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // only the recipient's answer in `PendingProposalDialog` moves the team's proposal to accepted or declined, so this
   // runner asserts the shapes the sender can be held to: the offer reached the team carrying the item the request
   // named, and an unanswered offer settles as `gift_unanswered` with `result=pending` rather than as a gift delivered.
+  // ITS ACCEPTANCE TERMINAL IS DECLARED IN `STARDEW_RECIPIENT_AUTHORITY_TERMINALS` below, because the sender cannot spell
+  // it: the engine deletes the proposal the moment the recipient decides, so the run reads the recipient's own record.
   offer_gift_to_player: "run-stardew-native-local-player-gift-smoke.mjs",
 
   fridge_retrieve: "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
@@ -841,6 +843,25 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // charged for (`Tool.cs:875-895`, `ShopMenu.cs:1369-1378`). One runner, two worlds, because no single world stands in
   // two shops; the published gate above keeps its own terminal and its own scenario.
   shop_purchase_tool_upgrade: "run-stardew-native-local-player-shop-purchase-smoke.mjs",
+});
+
+/**
+* The DECLARED acceptance terminal of an action whose success is minted by the OTHER party.
+*
+* `promote-stardew-action.mjs` resolves a terminal from the recorded receipt corpus or, failing that, from the single
+* `reasonCode:` literal in the runner source. Neither can answer for `offer_gift_to_player`: the engine removes the
+* team's proposal the moment the RECIPIENT decides, so the sender only ever observes `present/None` or `absent`, and its
+* runner necessarily names several words. The owner ruled (this run) that the recipient's own record is the authority for
+* acceptance, so the terminal is a DECLARED fact - the same kind every published gate row already declares - rather than
+* something inferred from a sender's evidence it cannot have.
+*/
+export const STARDEW_RECIPIENT_AUTHORITY_TERMINALS = Object.freeze({
+  // The Host player's own channel answered (`answered_yes`) while the offer was in flight; the gate reads that record
+  // from `--host-player-script-records` and reports this word only when it is there.
+  offer_gift_to_player: Object.freeze({
+    reasonCode: "gift_accepted_by_recipient_record",
+    authority: "recipient_record",
+  }),
 });
 
 /**

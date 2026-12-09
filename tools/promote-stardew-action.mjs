@@ -88,6 +88,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readDurableLiveEvidence } from "../gates/stardew/check-stardew-action-promotion.mjs";
+import { STARDEW_RECIPIENT_AUTHORITY_TERMINALS } from "./stardew-action-gate-descriptors.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -356,7 +357,13 @@ function resolveTerminal({ actionId, runner, runnerSource, receiptCorpus }) {
   const recordedCodes = [...new Set(recorded.map((receipt) => receipt.reasonCode))];
   if (recordedCodes.length > 1) problems.push(`recorded_terminal_ambiguous:${actionId}:${recordedCodes.join(",")}`);
   const verdict = runnerVerdictTerminal(runnerSource);
-  const terminalReasonCode = recordedCodes.length === 1 ? recordedCodes[0] : verdict;
+  // A DECLARED TERMINAL BEATS AN INFERRED ONE. For an action whose success is minted by the other party the runner
+  // necessarily names more than one word, and the recorded store only holds `succeeded` receipts the sender cannot
+  // mint - so the descriptor table declares the word instead of the promoter guessing it.
+  const declared = STARDEW_RECIPIENT_AUTHORITY_TERMINALS[actionId]?.reasonCode ?? null;
+  const terminalReasonCode = recordedCodes.length === 1 ? recordedCodes[0] : (declared ?? verdict);
+  if (declared !== null && verdict !== null && verdict !== declared)
+    notes.push(`declared_terminal_differs_from_runner_verdict:${actionId}:${declared}:${verdict}`);
   if (recordedCodes.length === 1 && verdict !== null && verdict !== terminalReasonCode)
     notes.push(`recorded_terminal_differs_from_runner_verdict:${actionId}:${terminalReasonCode}:${verdict}`);
   if (terminalReasonCode === undefined || terminalReasonCode === null)
