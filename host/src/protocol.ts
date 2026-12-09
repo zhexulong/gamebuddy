@@ -4823,7 +4823,7 @@ function isOtherFarmerFact(value: unknown): boolean {
       "witnessedNpcEvents",
     ]) &&
     typeof value.playerId === "string" &&
-    /^[0-9]{1,20}$/u.test(value.playerId) &&
+    /^-?[0-9]{1,20}$/u.test(value.playerId) &&
     typeof value.location === "string" &&
     value.location.length > 0 &&
     value.location.length <= 256 &&

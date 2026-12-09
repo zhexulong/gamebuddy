@@ -48,7 +48,7 @@ export async function runOfferGiftToPlayerSmoke(
       });
       await new Promise((resolve) => setTimeout(resolve, 3_000));
     }
-    const afterDoor = await observeFresh(client, { actionable: true });
+    const afterDoor = await waitForActionableObservation(client, 60_000);
     trace.push({
       step: "after_door",
       location: afterDoor.self?.location ?? null,
@@ -59,7 +59,7 @@ export async function runOfferGiftToPlayerSmoke(
     });
     const recipient = await waitForOtherFarmer(client, 60_000);
     await standBeside(client, recipient);
-    const carried = chooseGiftableItem(await observeFresh(client, { actionable: true }));
+    const carried = chooseGiftableItem(await waitForActionableObservation(client, 60_000));
     const requestId = `native_local_offer_gift_${Date.now()}`;
     const accepted = await executeFresh(client, {
       requestId,
@@ -142,7 +142,7 @@ async function leaveTheHouse(client, receipts) {
   // her cabin cannot see the host walking about on the Farm - measured 2026-12-09: `otherFarmers` stayed empty for 60 s
   // while the host's own placement record said Farm 45,9. The door is the engine's own tile (`humanDoor`), which is what
   // `enter_exit` addresses.
-  const snapshot = await observeFresh(client, { actionable: true });
+  const snapshot = await waitForActionableObservation(client, 60_000);
   const door = firstDoorTile(snapshot);
   if (!door) return false;
   const requestId = `native_local_gift_walk_${Date.now()}`;
@@ -183,7 +183,7 @@ async function leaveTheHouse(client, receipts) {
     idempotencyKey: `${doorRequestId}_idem`,
     action: "enter_exit",
     args: { x: door.x, y: door.y },
-    snapshot: await observeFresh(client, { actionable: true }),
+    snapshot: await waitForActionableObservation(client, 60_000),
     timeoutMs: 60_000,
   });
   return { door, walk: attempts, receipt: summarizeReceipt(receipt), evidence: parseEvidence(receipt.evidence) };
@@ -213,7 +213,7 @@ function firstDoorTile(snapshot) {
 async function waitForOtherFarmer(client, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const snapshot = await observeFresh(client, { actionable: true });
+    const snapshot = await waitForActionableObservation(client, 60_000);
     const farmers = Array.isArray(snapshot.otherFarmers) ? snapshot.otherFarmers : [];
     const named = farmers.find((farmer) => farmer?.playerId !== undefined && String(farmer.playerId).length > 0);
     if (named) return named;
@@ -224,7 +224,7 @@ async function waitForOtherFarmer(client, timeoutMs) {
 
 async function standBeside(client, recipient) {
   if (!Number.isInteger(recipient.x) || !Number.isInteger(recipient.y)) return;
-  const snapshot = await observeFresh(client, { actionable: true });
+  const snapshot = await waitForActionableObservation(client, 60_000);
   const mine = snapshot.self ?? {};
   if (Math.max(Math.abs(recipient.x - mine.x), Math.abs(recipient.y - mine.y)) <= 1) return;
   const requestId = `native_local_gift_walk_${Date.now()}`;

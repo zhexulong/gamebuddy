@@ -2576,7 +2576,7 @@
       "properties": {
         "playerId": {
           "type": "string",
-          "pattern": "^[0-9]{1,20}$"
+          "pattern": "^-?[0-9]{1,20}$"
         },
         "location": {
           "type": "string",
@@ -4476,7 +4476,7 @@
         },
         "ownerId": {
           "type": "string",
-          "pattern": "^[0-9]{1,20}$"
+            "pattern": "^[0-9]{1,20}$"
         },
         "readyToCollect": {
           "type": "boolean"
@@ -4742,7 +4742,7 @@
         },
         "ownerId": {
           "type": "string",
-          "pattern": "^[0-9]{1,20}$"
+            "pattern": "^[0-9]{1,20}$"
         },
         "baitStack": {
           "const": 1
