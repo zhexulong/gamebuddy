@@ -20,14 +20,7 @@ const testOutputRoot = resolve(hostRoot, "dist-test");
  * import. It is a loader only: it grants no capability and changes no lifecycle.
  */
 export async function loadHostTestModule(module) {
-  if (typeof module !== "string" || !/^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.js$/.test(module))
-    throw new Error("host_test_module_not_configured");
-  const modulePath = resolve(testOutputRoot, module);
-  if (modulePath !== resolve(testOutputRoot, module)) throw new Error("host_test_module_escapes_test_root");
-  // THE EMITTED TREE MIRRORS `host/src`, so a module the source tree keeps under `games/<gameId>/` is emitted under
-  // `dist-test/games/<gameId>/`. A caller that names only the file - which is what this seam is for - is answered from the
-  // tree that exists, and an ambiguous name is refused rather than guessed.
-  const resolvedPath = existsSync(modulePath) ? modulePath : findEmittedModule(module);
+  const resolvedPath = hostTestModulePath(module);
   // Refuse to run a live gate against an artifact older than the sources it was compiled from. This is the one
   // place every native-local runner passes through, and a stale artifact is otherwise invisible: the run tests
   // the wrong code and the failure looks like a product bug (observed as an unsupported committed action, a fix
@@ -54,4 +47,19 @@ function findEmittedModule(module) {
   if (matches.length === 0) throw new Error(`host_test_module_missing:${module}`);
   if (matches.length > 1) throw new Error(`host_test_module_ambiguous:${module}:${String(matches.length)}`);
   return matches[0];
+}
+
+/**
+ * The path of one emitted Host module, for the callers that need a path rather than a namespace - a child process argv, a
+ * script that is spawned, a manifest field.
+ *
+ * Same resolution as the loader and no freshness check: asking where a module is does not run it. A runner that spawns a child
+ * with this path still goes through `assertLiveRunArtifactFresh` on its own side.
+ */
+export function hostTestModulePath(module) {
+  if (typeof module !== "string" || !/^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.js$/.test(module))
+    throw new Error("host_test_module_not_configured");
+  const modulePath = resolve(testOutputRoot, module);
+  if (modulePath !== resolve(testOutputRoot, module)) throw new Error("host_test_module_escapes_test_root");
+  return existsSync(modulePath) ? modulePath : findEmittedModule(module);
 }

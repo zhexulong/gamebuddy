@@ -29,10 +29,38 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { freemem as freeMemory } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { dehydrateCompanionSpeech } from "../../../host/dist-test/companion-speech-dehydration.js";
-import { LocalStardewBridgeClient } from "../../../host/dist-test/games/stardew/local-stardew-bridge.js";
-import { identityKey } from "../../../host/dist-test/runtime-identity.js";
-import { LocalVoiceGatewayClient } from "../../../host/dist-test/voice-gateway-client.js";
+
+// THE HOST'S EMITTED MODULES ARE REACHED THROUGH ONE SEAM.
+//
+// `tools/lib/host-test-module.mjs` resolves a module by name from the tree that exists, refuses a missing or ambiguous one,
+// and refuses a stale artifact. A static import of the emitted path bypasses all three - and it is what pinned this
+// runner to the flat layout, so the modules that moved into `host/src/games/stardew/` broke it at import time. The
+// decoupling suite (`tools/migrations/stardew-decoupling-red.test.mjs`, Case 6) refuses the static form for that reason.
+import { loadHostTestModule } from "../../lib/host-test-module.mjs";
+
+const { dehydrateCompanionSpeech } = await loadHostTestModule("companion-speech-dehydration.js");
+const { LocalStardewBridgeClient } = await loadHostTestModule("games/stardew/local-stardew-bridge.js");
+const { identityKey, resolveRuntimePaths } = await loadHostTestModule("runtime-identity.js");
+const { LocalVoiceGatewayClient } = await loadHostTestModule("voice-gateway-client.js");
+const { STARDEW_ACTION_TOOL_NAMES } = await loadHostTestModule("games/stardew/tools/action-registry.js");
+const { reserveGameRuntimeMaterialization, withConsumedBindingExecution } = await loadHostTestModule(
+  "continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js",
+);
+const { createGameRuntimeBindingFromReceiptBackedLaunch } = await loadHostTestModule(
+  "continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js",
+);
+const { createHostGameRuntimeMaterializer } = await loadHostTestModule(
+  "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+);
+const { loadHostDeploymentManifest } = await loadHostTestModule("deployment-manifest.js");
+const { bindWindowsStaleLockReclaimer } = await loadHostTestModule("path-lock.js");
+const { STARDEW_GAME_INTEGRATION_ADAPTER } = await loadHostTestModule(
+  "games/stardew/stardew-game-integration-adapter.js",
+);
+const { createStardewIntegrationLaunchHandleFromAuthenticatedBridge, STARDEW_INTEGRATION_LAUNCHER } =
+  await loadHostTestModule("games/stardew/stardew-integration-launcher.js");
+const { createBuildWindowsStaleLockReclaimer } = await loadHostTestModule("windows-stale-lock-reclaimer/index.js");
+
 import { summarizeActionCadence } from "../../lib/action-cadence.mjs";
 import {
   assessCompanionInteraction,
@@ -122,7 +150,12 @@ import {
 import { assessInteractionValue } from "../interaction-value-gate.mjs";
 import { fileNightReceiptsOnTheirOwnNights } from "./night-receipt-filing.mjs";
 import { DIALOGUE_REPLY_WINDOW_MS } from "./dialogue-reply-window.mjs";
-import { judgeUncrossedNight, sleepReceiptOf, sleepVerdictCase, summarizeCrossings } from "../../lib/live-run-night-verdict.mjs";
+import {
+  judgeUncrossedNight,
+  sleepReceiptOf,
+  sleepVerdictCase,
+  summarizeCrossings,
+} from "../../lib/live-run-night-verdict.mjs";
 import { createLedger, ledgerSpans, ledgerSummary } from "./run-ledger.mjs";
 import { rereadDaySeedMarket } from "../../lib/live-run-task-pool-feasibility.mjs";
 
@@ -136,22 +169,6 @@ const TERMINAL_REASON_CODES = Object.freeze(
 // The mounted action tool names: the only tool calls that reach `client.execute`. Read from the Host's own table
 // rather than derived from a `stardew_` prefix, because `stardew_observe` and `stardew_execution_status` are reads
 // that never dispatch an action and must not be counted as one.
-import { STARDEW_ACTION_TOOL_NAMES } from "../../../host/dist-test/games/stardew/tools/action-registry.js";
-import {
-  reserveGameRuntimeMaterialization,
-  withConsumedBindingExecution,
-} from "../../../host/dist-test/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
-import { createGameRuntimeBindingFromReceiptBackedLaunch } from "../../../host/dist-test/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
-import { createHostGameRuntimeMaterializer } from "../../../host/dist-test/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
-import { loadHostDeploymentManifest } from "../../../host/dist-test/deployment-manifest.js";
-import { bindWindowsStaleLockReclaimer } from "../../../host/dist-test/path-lock.js";
-import { resolveRuntimePaths } from "../../../host/dist-test/runtime-identity.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "../../../host/dist-test/games/stardew/stardew-game-integration-adapter.js";
-import {
-  createStardewIntegrationLaunchHandleFromAuthenticatedBridge,
-  STARDEW_INTEGRATION_LAUNCHER,
-} from "../../../host/dist-test/games/stardew/stardew-integration-launcher.js";
-import { createBuildWindowsStaleLockReclaimer } from "../../../host/dist-test/windows-stale-lock-reclaimer/index.js";
 import {
   actionBreadthClause,
   addSnapshotToCensus,
@@ -845,7 +862,7 @@ process.once("unhandledRejection", exitAfterDump);
  */
 installLiveRunInterrupt({ onInterrupt: writeKilledDump });
 
-// This file imports fifteen modules of `host/dist-test` directly, so a stale artifact silently tests the wrong
+// This file reaches fifteen modules of the Host's emitted artifact through `loadHostTestModule`, which refuses a stale one, so
 // code — observed as an `Unsupported candidate action:` for an action that was already committed. Refuse to
 // start rather than spend a game launch, a fixture prepare and a session on it.
 await assertLiveRunArtifactFresh();
