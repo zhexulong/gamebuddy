@@ -52,7 +52,9 @@ export async function runOfferGiftToPlayerSmoke(
     trace.push({
       step: "after_door",
       location: afterDoor.self?.location ?? null,
+      actorTile: afterDoor.self?.tile ?? null,
       otherFarmers: (afterDoor.otherFarmers ?? []).length,
+      otherFarmersOmitted: afterDoor.otherFarmersOmitted ?? null,
       doorFound: Boolean(firstDoorTile(afterDoor)),
     });
     const recipient = await waitForOtherFarmer(client, 60_000);
@@ -191,18 +193,21 @@ function firstDoorTile(snapshot) {
   // `BridgeDoor` IS PUBLISHED AS `sourceX`/`sourceY` (`DescribeDoor` at farmhandexecutioncontroller.cs:1901 hands them in
   // that order, and the wire contract calls them by the same name). The first version of this runner asked for `x`/`y`,
   // which read as "no door" on a cabin that had one - measured `gift-gate-111217`, `doorFound:false`.
+  //
+  // AND THE DOOR HAS TO LEAD SOMEWHERE WORTH GOING: `gift-gate-113105` showed the first door on her map targeting
+  // `Greenhouse:10,23` while the host stands on the Farm, so that door could never have put her beside him. Farm doors win.
   const candidates = [];
   for (const building of Array.isArray(snapshot.buildings) ? snapshot.buildings : [])
-    if (building?.humanDoor) candidates.push(building.humanDoor);
+    if (building?.humanDoor) candidates.push({ ...building.humanDoor, targetLocation: building.humanDoorTargetLocation });
   for (const target of Array.isArray(snapshot.doorTargets) ? snapshot.doorTargets : []) candidates.push(target);
-  return (
-    candidates
-      .map((entry) => ({
-        x: Number.isInteger(entry?.sourceX) ? entry.sourceX : entry?.x,
-        y: Number.isInteger(entry?.sourceY) ? entry.sourceY : entry?.y,
-      }))
-      .find((tile) => Number.isInteger(tile.x) && Number.isInteger(tile.y)) ?? null
-  );
+  const usable = candidates
+    .map((entry) => ({
+      x: Number.isInteger(entry?.sourceX) ? entry.sourceX : entry?.x,
+      y: Number.isInteger(entry?.sourceY) ? entry.sourceY : entry?.y,
+      targetLocation: entry?.targetLocation ?? null,
+    }))
+    .filter((tile) => Number.isInteger(tile.x) && Number.isInteger(tile.y));
+  return usable.find((tile) => tile.targetLocation === "Farm") ?? usable[0] ?? null;
 }
 
 async function waitForOtherFarmer(client, timeoutMs) {
