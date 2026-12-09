@@ -128,6 +128,8 @@ public sealed partial class ModEntry : Mod
     private bool hostAutomationServerStarted;
     private bool hostAutomationTerminal;
     private long hostAutomationDeadlineUnixMs;
+    /// <summary>Counts `UpdateTicking` — the event BEFORE `UpdateTicked` — so a host whose update handler goes silent can be told apart from a host whose game loop stopped.</summary>
+    private long tickingCounter;
     private LiveGameLocaleWait? hostAutomationLocaleWait;
     private long nextFarmhandProvisionerAttemptAtMs;
     private bool nativeSaveMenuOpened;
@@ -275,6 +277,16 @@ public sealed partial class ModEntry : Mod
         helper.Events.GameLoop.GameLaunched += this.OnGameLaunched;
         helper.Events.GameLoop.SaveLoaded += this.OnSaveLoaded;
         helper.Events.GameLoop.UpdateTicked += this.OnUpdateTicked;
+        // A SECOND EVENT'S COUNTER, so "the host stopped ticking" can be separated from "this handler stopped being raised".
+        // `multiplayer-loop-e36222b1` measured the host's update handler entering 95 times in a run whose engine was neither paused
+        // nor in a menu, while the client's identical code entered it 15 480 times; a second event that keeps counting names SMAPI's
+        // handler removal, and one that also stops names the game loop itself.
+        helper.Events.GameLoop.UpdateTicking += (_, _) =>
+        {
+            long ticking = Interlocked.Increment(ref this.tickingCounter);
+            if (ticking <= 500 || ticking % 600 == 0)
+                this.PublishTickHeartbeat(ticking);
+        };
         helper.Events.GameLoop.DayStarted += this.OnDayStarted;
         helper.Events.Player.Warped += this.OnWarped;
         helper.Events.GameLoop.Saving += this.OnSaving;
@@ -1749,6 +1761,29 @@ public sealed partial class ModEntry : Mod
     /// to bed) and the fixture's script channel (which walks, waves and speaks it). One actor cannot be walked to a bed and to a
     /// crop in the same frame, so the pump owns the ordering and yields the script to the lifecycle.
     /// </summary>
+    /// <summary>
+    /// The two counters side by side, from the event that runs BEFORE the update handler: `ticking` climbing while `ticked` stands
+    /// still means SMAPI stopped raising `UpdateTicked` in this process, and both stopping means the game loop itself did. Measured on
+    /// `multiplayer-loop-e36222b1`: the host's update handler entered 95 times and the client's 15 480 times, with the engine neither
+    /// paused nor in a menu, so this file is what separates the two owners.
+    /// </summary>
+    private void PublishTickHeartbeat(long ticking)
+    {
+        try
+        {
+            string directory = Path.Combine(this.Helper.DirectoryPath, "tick-heartbeat");
+            string trace = Environment.GetEnvironmentVariable("GAMEBUDDY_LOOP_TRACE_DIR") ?? directory;
+            Directory.CreateDirectory(trace);
+            File.WriteAllText(
+                Path.Combine(trace, $"gamebuddy-tick-heartbeat.{Environment.ProcessId}.json"),
+                $"{{\n  \"ticking\": {ticking},\n  \"ticked\": {Interlocked.Read(ref this.tickCounter)}\n}}\n");
+        }
+        catch (Exception)
+        {
+            // A diagnostic must never be the reason a run stops.
+        }
+    }
+
     private void PumpHostBodyDrivers()
     {
         if (this.sleepLifecycle is not null && this.sleepLifecycle.Update())
