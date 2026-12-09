@@ -41,6 +41,8 @@ const STARDEW_TASK_AUTHORITIES = new Set([
   "tools/live-run/game/run-stardew-native-local-agent-ab-live.mjs",
   "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
 ]);
+const STARDEW_ACTION_AUTHORITIES_RE =
+  /^(?:integrations\/stardew\/(?:farmhandexecutioncontroller(?:\.[^/]+)?\.cs|ExecutionModels\.cs|ToolActionEvidence\.cs|src\/Core\/Policy\/FarmhandActionDefinitions\.cs)|host\/src\/stardew-completion-contracts\.ts)$/;
 
 const git = (args, options = {}) =>
   execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 26, ...options }).trim();
@@ -726,5 +728,25 @@ if (
     runBlockingStep("stardew task-action coverage", ["gates/stardew/check-stardew-task-action-coverage.mjs"]);
     runBlockingStep("stardew multiday task families", ["gates/stardew/check-stardew-multiday-task-families.mjs"]);
     runBlockingStep("stardew task gap reasons", ["gates/stardew/check-stardew-task-gap-reasons.mjs"]);
+  }
+}
+
+const stardewActionsTouched = staged.filter((path) => STARDEW_ACTION_AUTHORITIES_RE.test(path));
+if (stardewActionsTouched.length > 0) {
+  const unstaged = git(["diff", "--name-only", "--ignore-submodules=all", "--", ...stardewActionsTouched]);
+  if (unstaged.length > 0) {
+    console.log(
+      `pre-commit: skipping stardew action-contract checks because worktree holds unstaged edits to ${unstaged.split(/\r?\n/u).join(", ")}`,
+    );
+  } else {
+    const actionChecks = [
+      ["stardew handler arm coverage", "gates/stardew/check-stardew-handler-arm-coverage.mjs"],
+      ["stardew receipt transition fields", "gates/stardew/audit-stardew-receipt-transition-fields.mjs"],
+      ["stardew promotion parity", "gates/stardew/check-stardew-promotion-parity.mjs"],
+      ["stardew terminal commit single entry", "gates/stardew/check-terminal-commit-single-entry.mjs"],
+    ];
+    for (const [label, gate] of actionChecks) {
+      if (existsSync(gate)) runBlockingStep(label, [gate]);
+    }
   }
 }

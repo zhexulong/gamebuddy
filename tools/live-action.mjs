@@ -115,6 +115,20 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { TARGET_FIELD } from "../gates/stardew/audit-stardew-discovery-channels.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import {
+  chosenTile,
+  completionContractBlocker,
+  describeCalendar,
+  describeHeldState,
+  describeRecovery,
+  firstGroup,
+  loadCompletionContractJudge,
+  numberOrNull,
+  refusalNote,
+  snapshotProjection,
+  summarizeReceipt,
+} from "./lib/live-action-completion-contract.mjs";
+export { describeHeldState, describeRecovery, refusalNote };
 import { evidenceDetail } from "./lib/level-up-evidence.mjs";
 import { installLiveRunInterrupt, restoreFixtureTransaction } from "./lib/live-run-teardown.mjs";
 import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
@@ -152,7 +166,6 @@ const HELD_ACTION = "equip_tool";
 // topology names this directory rather than the slot.
 const PAIRED_TEMPLATE_SET = "GameBuddyFixtureNavigation_447088730";
 const TARGET_POLICIES = Object.freeze(["nearest", "first"]);
-const MAX_EVIDENCE_CHARS = 1_024;
 const MAX_TARGET_ROWS = 5;
 /** How long a stopped launch gets to disappear: 20 reads at 250 ms each. */
 const RECLAIM_ATTEMPTS = 20;
@@ -502,24 +515,6 @@ export function describeSaveAt({ directory, saveName }) {
   return Object.freeze({ path: directory, present: true, mtime, gameId, farmName, calendar });
 }
 
-function firstGroup(text, pattern) {
-  return pattern.exec(text)?.[1] ?? null;
-}
-
-function numberOrNull(value) {
-  const number = Number(value);
-  return Number.isInteger(number) ? number : null;
-}
-
-function describeCalendar(calendar) {
-  if (calendar === null || typeof calendar !== "object") return "calendar=unreadable";
-  const where =
-    calendar.season === null
-      ? "unknown season"
-      : `${calendar.season} ${String(calendar.dayOfMonth)} Y${String(calendar.year)}`;
-  return `calendar=${where} (dayOfMonth=${String(calendar.dayOfMonth)}, daysPlayed=${String(calendar.daysPlayed)})`;
-}
-
 /**
  * The one line printed before a launch: what this run will exercise, and which world it will be loaded from.
  *
@@ -547,42 +542,7 @@ export function describeExercise(plan) {
 }
 
 /**
- * The sentence a refusal block owes for the codes whose meaning is "not measured, and here is why".
- *
- * A bare code invites the next reader to read its absence as a pass, and these three are exactly the cases where nothing
- * was exercised: a declared hand the world did not show, and a leftover world the launch never touched.
- */
-export function refusalNote(reasonCode) {
-  if (reasonCode.startsWith("live_action_held_item_not_in_hand:"))
-    return "not measured: the fixture declared this hand and the first snapshot does not show it in the selected slot, so no action ran. The Mod refuses a hand it cannot mint by name (`fixture_held_item_unknown`, `fixture_held_item_no_room`) — read its log for that code before looking anywhere else";
-  if (reasonCode.startsWith("live_action_working_save_present:"))
-    return "not measured: an earlier run left this working save behind, and the game would load that world instead of the fixture's. Nothing was mutated and no game was launched. Clear it with `node tools/live-action.mjs --recover` (which refuses while a game is running)";
-  return undefined;
-}
-
-/** The held state exactly as the Mod projects it: the tool in hand, its slot, and whatever occupies that slot. */
-export function describeHeldState(snapshot) {
-  return {
-    tool: typeof snapshot?.currentTool === "string" && snapshot.currentTool.length > 0 ? snapshot.currentTool : null,
-    slot: Number.isInteger(snapshot?.currentToolSlot) ? snapshot.currentToolSlot : null,
-    item:
-      typeof snapshot?.currentToolSlotItem === "string" && snapshot.currentToolSlotItem.length > 0
-        ? snapshot.currentToolSlotItem
-        : null,
-  };
-}
-
-function sameHeldState(left, right) {
-  return left.tool === right.tool && left.slot === right.slot && left.item === right.item;
-}
-
-/**
  * The answer a held-state perturbation ended in, or `no_answer`.
- *
- * The three accepted endings are `HeldStatePerturbationTests`': it selected what it needed and the hand came back
- * (`selected_and_restored`), it never needed the hand (`ran_without_selecting`), or it refused BY NAME. A hand left
- * somewhere else (`selected_hand_not_restored`, `ran_with_hand_changed`) is NAMED rather than accepted, because "and the
- * hand was restored" is part of the ending the rule allows; a terminal with no reason code is `no_answer`.
  */
 export function describeHeldAnswer({ receipt, heldBefore, heldAfter }) {
   if (receipt === null || receipt === undefined) return { answer: "no_answer", ok: false };
@@ -593,7 +553,8 @@ export function describeHeldAnswer({ receipt, heldBefore, heldAfter }) {
   const fields = parseReceiptFields(evidenceDetail(receipt.evidence));
   const selected = fields?.get("tool_selected") ?? null;
   const restored = fields?.get("tool_restored") ?? null;
-  const unchanged = sameHeldState(heldBefore, heldAfter);
+  const unchanged =
+    heldBefore.tool === heldAfter.tool && heldBefore.slot === heldAfter.slot && heldBefore.item === heldAfter.item;
   if (selected !== null) {
     if (restored !== null && unchanged) return { answer: "selected_and_restored", ok: true, selected, restored };
     return { answer: "selected_hand_not_restored", ok: false, selected, restored };
@@ -760,7 +721,9 @@ export async function planLiveAction(options, { env = process.env, roots = null,
   // (`GameBuddyFixturePaired_453048112`), while the paired world is a template by name
   // (`GameBuddyFixtureNavigation`) whose Farmhand id is minted later. One regex for both would refuse a legal slot.
   const saveSlotPattern =
-    options.fixtureTopology === "paired" ? /^GameBuddyFixture[A-Za-z0-9_-]{1,96}$/u : /^GameBuddyFixture[A-Za-z0-9]{0,64}_[0-9]{1,32}$/u;
+    options.fixtureTopology === "paired"
+      ? /^GameBuddyFixture[A-Za-z0-9_-]{1,96}$/u
+      : /^GameBuddyFixture[A-Za-z0-9]{0,64}_[0-9]{1,32}$/u;
   if (!saveSlotPattern.test(String(saveName))) throw refusal(`invalid_fixture_observed_save_slot:${String(saveName)}`);
   // THE PAIRED TOPOLOGY NAMES ITS WORLD IN THE DRIVER'S OWN TABLE (`$ACTION_SETUP`), not in the single-player fixture's, and
   // its template save is the paired one. Asking the single-player table here refused `accompany_player` with
@@ -929,24 +892,6 @@ export async function planRecovery(options, { env = process.env, roots = null } 
   });
 }
 
-/** What `--recover --dry-run` prints: which transaction and which save recovery would take back. */
-export function describeRecovery(recovery) {
-  return {
-    state: recovery.transaction === null ? "clear" : "recoverable",
-    fixtureRoot: recovery.fixtureRoot,
-    modsPath: recovery.modsPath,
-    releaseDir: recovery.releaseDir,
-    backupName: recovery.transaction?.backupName ?? null,
-    ownerId: recovery.transaction?.ownerId ?? null,
-    workingSave: recovery.workingSave,
-    bindingProblem: recovery.bindingProblem,
-    note:
-      recovery.transaction === null
-        ? "no fixture transaction is live in this root"
-        : "a dead run left this transaction behind; --recover releases it through the same restore the teardown uses",
-  };
-}
-
 /**
  * Take back what a dead run left: its fixture transaction, and the working save its slice was copied into.
  *
@@ -1009,18 +954,22 @@ export async function recoverFixture(
   return Object.freeze(facts);
 }
 
-function bound(text, limit) {
-  if (typeof text !== "string") return null;
-  return text.length <= limit ? text : `${text.slice(0, limit)}…`;
-}
-
 /**
  * Every blocker a run has to clear, from the executor's verdict, the receipt it named, and the ending.
  *
  * Exported because the LIST is the verdict: "the action passed" is `blockers.length === 0`, and a caller that cannot
  * drive a live game still has to be able to ask whether a run the executor called passed would read as blocked.
  */
-export function describeBlockers({ action, executorState, executorReason, receipts, held, perturbation, ending }) {
+export function describeBlockers({
+  action,
+  executorState,
+  executorReason,
+  receipts,
+  held,
+  perturbation,
+  ending,
+  judgeCompletion = null,
+}) {
   const blockers = [];
   if (executorState !== "passed") blockers.push(`executor_state:${executorState}`);
   if (held !== null && perturbation?.answer?.ok !== true)
@@ -1031,6 +980,10 @@ export function describeBlockers({ action, executorState, executorReason, receip
   else if (judged.receipt === null) blockers.push("no_terminal_receipt");
   else if (judged.receipt.state !== "succeeded" && judged.receipt.state !== "partially_succeeded")
     blockers.push(`receipt_state:${judged.receipt.state}`);
+  else if (judged.receipt.state === "succeeded") {
+    const completionBlocker = completionContractBlocker({ action, receipt: judged.receipt, judgeCompletion });
+    if (completionBlocker !== null) blockers.push(completionBlocker);
+  }
   if (ending !== null && ending !== undefined) blockers.push(ending);
   return blockers;
 }
@@ -1077,53 +1030,6 @@ export function judgedReceipt({ receipts, action, executorReason }) {
   return { receipt: matching[matching.length - 1], terminals, seen, mismatch: null };
 }
 
-function summarizeReceipt(receipt) {
-  if (receipt === null) return null;
-  const fields = parseReceiptFields(evidenceDetail(receipt.evidence));
-  return {
-    actionId: receipt.actionId,
-    state: receipt.state,
-    reasonCode: receipt.reasonCode,
-    revision: receipt.revision,
-    evidence: bound(evidenceDetail(receipt.evidence), MAX_EVIDENCE_CHARS),
-    target: fields?.get("target") ?? fields?.get("target_id") ?? null,
-    tile: fields?.get("tile") ?? null,
-  };
-}
-
-/** The target's own tile, in the `x,y` form a receipt writes it. */
-function chosenTile(chosen) {
-  return Number.isInteger(chosen?.x) && Number.isInteger(chosen?.y) ? `${chosen.x},${chosen.y}` : null;
-}
-
-function tileOf(snapshot) {
-  return Number.isInteger(snapshot?.tile?.x) && Number.isInteger(snapshot?.tile?.y)
-    ? `${snapshot.tile.x},${snapshot.tile.y}`
-    : null;
-}
-
-/** The engine's own post-state: an observation, never the receipt's claim. */
-function snapshotProjection(snapshot, targetField) {
-  if (snapshot === null || snapshot === undefined) return null;
-  return {
-    revision: Number.isInteger(snapshot.revision) ? snapshot.revision : null,
-    location: typeof snapshot.location === "string" ? snapshot.location : null,
-    tile: tileOf(snapshot),
-    actionable: snapshot.actionable === true,
-    activeExecution:
-      snapshot.activeExecution === null || snapshot.activeExecution === undefined
-        ? null
-        : { state: snapshot.activeExecution.state ?? null, reasonCode: snapshot.activeExecution.reasonCode ?? null },
-    held: describeHeldState(snapshot),
-    // What the pack actually holds, so a perturbation refused as `tool_not_found` explains itself instead of costing a
-    // second run to look.
-    tools: Array.isArray(snapshot.toolSlots)
-      ? snapshot.toolSlots.slice(0, 8).map((row) => ({ slot: row?.slot ?? null, label: row?.label ?? null }))
-      : null,
-    targets: targetField === null ? null : targetRows(snapshot, targetField),
-  };
-}
-
 /**
  * One bounded block: the run's verdict plus every fact the receipt block owes, in one object.
  *
@@ -1148,7 +1054,7 @@ export function buildBlock({
   executorReason = "",
 }) {
   const judged = judgedReceipt({ receipts, action: plan.action, executorReason });
-  const actionReceipt = summarizeReceipt(judged.receipt);
+  const actionReceipt = summarizeReceipt(judged.receipt, parseReceiptFields);
   const chosen = target?.chosen ?? null;
   const receiptTarget = actionReceipt?.target ?? null;
   return {
@@ -1184,8 +1090,8 @@ export function buildBlock({
     receipt: actionReceipt,
     // EVERY terminal this action minted, so a reader sees the probe a runner dispatched on purpose beside the execution
     // the run was judged on.
-    terminals: judged.terminals.map((receipt) => summarizeReceipt(receipt)),
-    reread: snapshotProjection(reread, plan.targetField),
+    terminals: judged.terminals.map((receipt) => summarizeReceipt(receipt, parseReceiptFields)),
+    reread: snapshotProjection(reread, plan.targetField, { describeHeldState, targetRows }),
     perturbation,
     executor: { runnerFile: plan.executor.runnerFile, export: plan.executor.export, shape: plan.executor.shape },
     restore,
@@ -1387,7 +1293,7 @@ export async function runOneAction({ plan, session, config }) {
       tool: plan.held,
       state: typeof equip?.state === "string" ? equip.state : "blocked",
       reasonCode: typeof equip?.reasonCode === "string" ? equip.reasonCode : null,
-      receipt: summarizeReceipt(terminalReceiptFor(receipts, HELD_ACTION)),
+      receipt: summarizeReceipt(terminalReceiptFor(receipts, HELD_ACTION), parseReceiptFields),
     };
     if (perturbation.state !== "passed") {
       perturbation.answer = { answer: `held_perturbation_refused:${perturbation.reasonCode ?? "unknown"}`, ok: false };
@@ -1485,7 +1391,11 @@ export async function runLiveAction(plan) {
       ...plan,
       runnerFile: resolveStardewActionGateRunner(plan.action),
     });
-    return { block: pairedBlock, failure: pairedBlock.state === "passed" ? null : new Error(pairedBlock.reasonCode), executorResult: null };
+    return {
+      block: pairedBlock,
+      failure: pairedBlock.state === "passed" ? null : new Error(pairedBlock.reasonCode),
+      executorResult: null,
+    };
   }
 
   let receipts = [];
@@ -1594,6 +1504,12 @@ export async function runLiveAction(plan) {
   const executorReason = typeof executorResult?.reasonCode === "string" ? executorResult.reasonCode : "";
   // Stepwise, and every absence is a NAMED blocker rather than a silent pass: an executor that reports success the
   // Mod never minted a receipt for is the one thing this tool must not call a pass.
+  let judgeCompletion = null;
+  try {
+    judgeCompletion = await loadCompletionContractJudge();
+  } catch (error) {
+    judgeCompletion = error;
+  }
   const blockers = describeBlockers({
     action: plan.action,
     executorState,
@@ -1601,7 +1517,8 @@ export async function runLiveAction(plan) {
     receipts,
     held: plan.held,
     perturbation,
-    ending,
+    ending: ending ?? (judgeCompletion instanceof Error ? judgeCompletion.message : null),
+    judgeCompletion: judgeCompletion instanceof Error ? null : judgeCompletion,
   });
   const passed = blockers.length === 0;
   const judged = judgedReceipt({ receipts, action: plan.action, executorReason });
