@@ -49,7 +49,11 @@ async function stardewToolNames() {
 async function houseFloorAnchor() {
   const module = await import(pathToFileURL(join(HOST_TEST_ROOT, "chat-surface-block.js")).href);
   const anchor = module.COMPANION_ACTION_SYNTAX;
-  assert.equal(typeof anchor, "string");
+  assert.equal(
+    typeof anchor,
+    "string",
+    "host/dist-test/chat-surface-block.js exports no COMPANION_ACTION_SYNTAX: the artifact is stale (`pnpm --dir host build:test`) or the constant moved again",
+  );
   assert.ok(anchor.length > 0, "the product declared no action syntax, so the floor has no anchor");
   return anchor;
 }

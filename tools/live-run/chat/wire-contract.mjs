@@ -31,8 +31,8 @@ export const WIRE_POST_HISTORY_SENTINEL =
 
 /**
  * The card's own voice, appended to the identity profile's `characterVoice` - the field the product
- * compiles from the card's `system_prompt` and renders AFTER the Host floor
- * (`host/src/identity-profile.ts`, `renderCharacterVoice`).
+ * compiles from the card's `system_prompt` and renders AFTER the surface block and the identity block
+ * (`host/src/companion-prompt-assembly.ts`, `renderCardDirective`).
  */
 export const WIRE_CARD_VOICE_SENTINEL = "[wire-sentinel:card-voice]";
 
@@ -40,7 +40,7 @@ export const WIRE_CARD_VOICE_SENTINEL = "[wire-sentinel:card-voice]";
  * The Host floor anchor is NOT declared here.
  *
  * The caller supplies it from the product's own declaration (`COMPANION_ACTION_SYNTAX`,
- * `host/src/identity-profile.ts`), which renders inside the surface block that precedes both the identity
+ * `host/src/chat-surface-block.ts`), which renders inside the surface block that precedes both the identity
  * block and the card's directive. A transcribed copy would drift the day the floor's wording changed and
  * would then keep asserting against a sentence the product no longer ships, so a missing anchor is a
  * caller error this module reports rather than a default it invents.
