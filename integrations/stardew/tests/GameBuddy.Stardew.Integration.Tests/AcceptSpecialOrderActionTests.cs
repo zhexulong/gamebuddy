@@ -6,6 +6,7 @@ using FluentAssertions;
 using GameBuddy.Stardew.Core.Abstractions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
+using GameBuddy.Stardew.Core.Protocol;
 using GameBuddy.Stardew.Handlers;
 using Xunit;
 
@@ -32,7 +33,6 @@ public sealed class AcceptSpecialOrderActionTests
     private const string FixtureFile = "ModEntry.Fixtures.AcceptSpecialOrder.cs";
     private const string RunnerFile = "run-stardew-native-local-player-accept-special-order-smoke.mjs";
     private const string CatalogFile = "src/Core/Policy/FarmhandActionDefinitions.cs";
-    private const string ProtocolFile = "src/Core/Protocol/BridgeProtocol.cs";
     private const string RouterFile = "Handlers/WorldLifecycleActionHandler.cs";
 
     /// <summary>Every failure mode has its own terminal code, so a receipt never collapses "the board's pool
@@ -81,13 +81,15 @@ public sealed class AcceptSpecialOrderActionTests
 
     /// <summary>
     /// The other registration sites. A declared argument the wire allow-list does not carry is rejected as
-    /// <c>invalid_envelope</c> before any handler runs.
+    /// <c>invalid_envelope</c> before any handler runs - and the allow-list is the catalogue row's own list
+    /// (<see cref="BridgeProtocol.ExecutionArgumentProperties"/>), so the wire is asked through the product's own API
+    /// rather than read out of its source.
     /// </summary>
     [Fact]
     public void WireShape_RouterAndCatalog_AllNameTheOfferId()
     {
-        string protocol = ReadRepositoryFile(Path.Combine("integrations", "stardew", ProtocolFile));
-        protocol.Should().Contain("\"accept_special_order\" => new[] { \"expectedTargetId\" }");
+        BridgeProtocol.ExecutionArgumentProperties("accept_special_order")
+            .Should().Equal(new[] { "expectedTargetId" }, "the wire allow-list the parser reads before any handler runs must name the offer id alone");
 
         string router = ReadRepositoryFile(Path.Combine("integrations", "stardew", RouterFile));
         router.Should().Contain("\"accept_special_order\" => this.executions.RequestLocalAcceptSpecialOrder(");

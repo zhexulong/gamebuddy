@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using FluentAssertions;
+using GameBuddy.Stardew.Core.Protocol;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -199,8 +200,8 @@ public sealed class NameEntityActionTests
         // to protect. The registrations are in the tree now, so the pin asserts THEM.
         ReadRepositoryFile("integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs")
             .Should().Contain("E(\"name_entity\"", "the catalog must register the action");
-        ReadRepositoryFile("integrations/stardew/src/Core/Protocol/BridgeProtocol.cs")
-            .Should().Contain("\"name_entity\" => new[] { \"text\" }", "the wire must declare its one argument");
+        BridgeProtocol.ExecutionArgumentProperties("name_entity")
+            .Should().Equal(new[] { "text" }, "the wire must declare its one argument, and it is the catalogue row's own list");
         ReadRepositoryFile("integrations/stardew/Handlers/MachineAndAnimalActionHandler.cs")
             .Should().Contain("\"name_entity\" => this.executions.RequestLocalNameEntity(", "the router must reach the body");
         ReadRepositoryFile("integrations/stardew/ModConfig.cs")

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using FluentAssertions;
+using GameBuddy.Stardew.Core.Protocol;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -159,9 +160,10 @@ public sealed class RedeemPrizeTicketActionTests
         entry.Should().Contain("PrizeTicketMenu.getPrizeItem", "the descriptor's seam field must name the native face the choice comes from");
         entry.Should().Contain("Array.Empty<FarmhandActionArgument>()", "the subject is native state, so there is no client-supplied argument");
 
-        string protocol = ReadRepositoryFile(Path.Combine("integrations", "stardew", "src", "Core", "Protocol", "BridgeProtocol.cs"));
-        protocol.Should().Contain("\"redeem_prize_ticket\" => Array.Empty<string>()",
-            "the wire argument-name list is what the parser reads before any handler sees the request");
+        // The wire allow-list is the catalogue row's own list, and the row declares no argument at all - asked through
+        // the product's own API rather than read out of the protocol's source text.
+        BridgeProtocol.ExecutionArgumentProperties("redeem_prize_ticket")
+            .Should().BeEmpty("the prize track head and the ticket stack are the game's own state, so nothing is supplied");
 
         string router = ReadRepositoryFile(Path.Combine("integrations", "stardew", "Handlers", "WorldLifecycleActionHandler.cs"));
         router.Should().Contain("\"redeem_prize_ticket\" => this.executions.RequestLocalRedeemPrizeTicket(request.RequestId, request.DeadlineMs)");

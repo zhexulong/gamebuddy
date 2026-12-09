@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Policy;
+using GameBuddy.Stardew.Core.Protocol;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -142,9 +143,10 @@ public sealed class AcceptDailyQuestActionTests
         // the value the action has earned.
         entry.Should().Contain("FarmhandActionLifecycle.LiveVerified", "a promoted action must declare the lifecycle its live gate earned");
 
-        string protocol = ReadRepositoryFile(Path.Combine("integrations", "stardew", "src", "Core", "Protocol", "BridgeProtocol.cs"));
-        protocol.Should().Contain("\"accept_daily_quest\" => new[] { \"expectedTargetId\" }",
-            "the wire argument-name list is what the parser reads before any handler sees the request");
+        // The wire argument-name list is what the parser reads before any handler sees the request, and it is the
+        // catalogue row's own list - asked through the product's own API rather than read out of the protocol's source.
+        BridgeProtocol.ExecutionArgumentProperties("accept_daily_quest")
+            .Should().Equal("expectedTargetId");
 
         string router = ReadRepositoryFile(Path.Combine("integrations", "stardew", "Handlers", "WorldLifecycleActionHandler.cs"));
         router.Should().Contain("\"accept_daily_quest\" => this.executions.RequestLocalAcceptDailyQuest(");

@@ -238,14 +238,6 @@
       ]
     },
     {
-      "key": "choice|expectedLevel|expectedSkill",
-      "count": 3,
-      "files": [
-        "host/src/protocol.ts",
-        "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs"
-      ]
-    },
-    {
       "key": "chunk_removed|inventory_after|inventory_before|item|location|native_auto_collect|stack|target|tile",
       "count": 9,
       "files": [
@@ -400,35 +392,11 @@
       ]
     },
     {
-      "key": "expectedQualifiedItemId|expectedTargetId|quantity",
-      "count": 3,
-      "files": [
-        "host/src/protocol.ts",
-        "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs"
-      ]
-    },
-    {
-      "key": "expectedQualifiedItemId|expectedTargetId|slot",
-      "count": 3,
-      "files": [
-        "host/src/protocol.ts",
-        "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs"
-      ]
-    },
-    {
       "key": "expected_stamina_cost|hoedirt_present_after|hoedirt_present_before|location|qualified_item_id|result_target|slot|slot_before|source_present_after|source_present_before|source_removed|stamina_after|stamina_before|stamina_delta|target|tile|tool|tool_before|tool_restored|tool_selected",
       "count": 20,
       "files": [
         "host/src/stardew-completion-contracts.ts",
         "integrations/stardew/ToolActionEvidence.cs"
-      ]
-    },
-    {
-      "key": "expectedTargetId|leftSlot|rightSlot",
-      "count": 3,
-      "files": [
-        "host/src/protocol.ts",
-        "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs"
       ]
     },
     {

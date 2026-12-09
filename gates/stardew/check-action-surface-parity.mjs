@@ -47,9 +47,12 @@
  *                 an intent the tool accepts and silently discards, which is instance `charge`'s second half; and a mount
  *                 that forwards names is a claim about its action, so a forwarded set that differs from the action's own
  *                 declared arguments is `tool_args_disagrees_with_declaration:<action>`.
- *   mod           the Mod's reader: `BridgeProtocol.ExecutionArgumentProperties(action)`, the `switch` that
- *                 `TryDeserializeExecutionRequest` requires to match the frame's `args` exactly. Read from source, no
- *                 build; `Array.Empty<string>()` is its statement that an action carries no argument at all.
+ *   mod           the Mod's reader: `BridgeProtocol.ExecutionArgumentProperties(action)`, the function
+ *                 `TryDeserializeExecutionRequest` requires to match the frame's `args` exactly. It DERIVES its names from
+ *                 the action's catalogue row (2026-12-10), so this gate follows that derivation - the source must still
+ *                 build them from `FarmhandActionCatalog.Registrations` filtered by `FarmhandOperationKind.Execution`,
+ *                 projecting `.Descriptor.Arguments` - and reads the surface from the same catalogue the `catalog` surface
+ *                 is read from. A body this reader cannot see the derivation in BLOCKS; it never reads as agreement.
  *
  * THE PROPERTY, per (action, argument): if any surface that carries the action admits an argument, every surface that
  * carries it must admit it, or the one that does not is named -
@@ -498,27 +501,39 @@ function wireNameList(source, expression) {
 }
 
 /**
- * The Mod's reader: `ExecutionArgumentProperties`, the switch `TryDeserializeExecutionRequest` passes the action to.
+ * The Mod's reader: `ExecutionArgumentProperties(action)`, the function `TryDeserializeExecutionRequest` passes the
+ * action to.
  *
- * An action absent from the switch falls to `_ => null` and the Mod refuses the whole frame, so absence here is a
- * surface that refuses an action the Host validates - the `sweep_scythe` shape one layer further down. `Array.Empty` is
- * the Mod's own spelling of "this action carries no argument", which is a set and not a gap.
+ * IT DERIVES ITS NAMES FROM THE CATALOGUE, AND THIS READER FOLLOWS THE DERIVATION (2026-12-10). The per-action literal
+ * switch that used to stand here spelled every action's argument names a second time beside the row that declares them,
+ * and no compiler compared the two: the day they drifted, a request the Host validated and the schemas offered died at
+ * the Mod's parser with `invalid_envelope` - which carries no correlation id, so neither side could match the refusal to
+ * the call. So this gate reads the DEPENDENCY instead of a list it can no longer parse, exactly as it follows the plan
+ * grammar's `declaredArgumentsOf(registration)`: the source must still build each action's names out of
+ * `FarmhandActionCatalog.Registrations` / `FarmhandOperationKind.Execution` / `.Descriptor.Arguments`, and the surface is
+ * then the catalogue's own execution rows - the same authority the `catalog` surface is read from, which is the point:
+ * one spelling means one surface.
+ *
+ * WHAT A BLOCK MEANS HERE. A reader that cannot see the derivation (a body that is not one expression, a switch that
+ * came back, a projection that stopped reading `.Arguments`) must never read as agreement, so it blocks and names what it
+ * looked for. `Array.Empty<string>()` for an argument-free action is the ROW's statement now, so it is read where the row
+ * is.
  */
-export function readModSurface(source) {
+export function readModSurface(source, catalog) {
   const text = stripComments(source);
   const problems = [];
   const actions = new Map();
-  const at = text.indexOf("public static string[]? ExecutionArgumentProperties(string? action) => action switch");
+  const at = text.indexOf("public static string[]? ExecutionArgumentProperties(");
   if (at < 0) return { actions, problems: ["mod_argument_properties_not_found"] };
-  const end = text.indexOf("\n    };", at);
+  const end = text.indexOf(";", at);
   if (end < 0) return { actions, problems: ["mod_argument_properties_unterminated"] };
   const body = text.slice(at, end);
-  if (!/_\s*=>\s*null/u.test(body)) problems.push("mod_argument_properties_default_arm_unreadable");
-  const arms = /((?:"[a-z0-9_]+"(?:\s+or\s+)?)+)\s*=>\s*(?:new\[\]\s*\{([^}]*)\}|Array\.Empty<string>\(\))/gu;
-  for (const arm of body.matchAll(arms)) {
-    const names = [...(arm[2] ?? "").matchAll(/"([^"]+)"/gu)].map((match) => match[1]);
-    for (const id of [...arm[1].matchAll(/"([a-z0-9_]+)"/gu)].map((match) => match[1])) actions.set(id, new Set(names));
-  }
+  if (body.includes("{")) return { actions, problems: ["mod_argument_properties_multi_statement"] };
+  for (const required of ["FarmhandActionCatalog.Registrations", "FarmhandOperationKind.Execution", ".Arguments"])
+    if (!body.includes(required)) problems.push(`mod_argument_properties_not_catalog_derived:${required}`);
+  if (problems.length > 0) return { actions, problems };
+  for (const [actionId, entry] of catalog.actions)
+    if (entry.kind === "execution") actions.set(actionId, entry.arguments);
   if (actions.size === 0) problems.push("mod_argument_properties_empty");
   return { actions, problems };
 }
@@ -1340,7 +1355,7 @@ function readSurfaces({ catalog, wire, planGrammar, toolSchema, mod, argumentDec
   const blocks = [];
   const catalogSurface = readCatalogSurface(catalog);
   const wireSurface = readWireSurface(wire ?? "");
-  const modSurface = readModSurface(mod ?? "");
+  const modSurface = readModSurface(mod ?? "", catalogSurface);
   const grammarSurface = readPlanGrammarSurface(
     planGrammar ?? "",
     catalogSurface,

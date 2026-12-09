@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using FluentAssertions;
+using GameBuddy.Stardew.Core.Protocol;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -151,9 +152,10 @@ public sealed class ClearFishPondActionSourceShapeTests
         entry.Should().Contain("\"y\"");
         entry.Should().Contain("\"expectedTargetId\"");
 
-        string protocol = ReadRepositoryFile(Path.Combine("integrations", "stardew", "src", "Core", "Protocol", "BridgeProtocol.cs"));
-        protocol.Should().Contain("\"clear_fish_pond\" => new[] { \"x\", \"y\", \"expectedTargetId\" }",
-            "the wire argument-name list is what the parser reads before any handler sees the request");
+        // The wire argument-name list is what the parser reads before any handler sees the request, and it is the
+        // catalogue row's own list - asked through the product's own API rather than read out of the protocol's source.
+        BridgeProtocol.ExecutionArgumentProperties("clear_fish_pond")
+            .Should().Equal("x", "y", "expectedTargetId");
 
         string router = ReadRepositoryFile(Path.Combine("integrations", "stardew", "Handlers", "ResourceToolActionHandler.cs"));
         router.Should().Contain("\"clear_fish_pond\" => this.executions.RequestLocalClearFishPond(");

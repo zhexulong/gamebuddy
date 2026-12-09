@@ -6,6 +6,7 @@ using FluentAssertions;
 using GameBuddy.Stardew.Core.Abstractions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
+using GameBuddy.Stardew.Core.Protocol;
 using GameBuddy.Stardew.Handlers;
 using Xunit;
 
@@ -32,7 +33,6 @@ public sealed class ClaimMuseumRewardActionTests
     private const string FixtureFile = "ModEntry.Fixtures.ClaimMuseumReward.cs";
     private const string RunnerFile = "run-stardew-native-local-player-claim-museum-reward-smoke.mjs";
     private const string CatalogFile = "src/Core/Policy/FarmhandActionDefinitions.cs";
-    private const string ProtocolFile = "src/Core/Protocol/BridgeProtocol.cs";
     private const string RouterFile = "Handlers/WorldLifecycleActionHandler.cs";
 
     private static readonly string[] ReasonCodes =
@@ -81,8 +81,10 @@ public sealed class ClaimMuseumRewardActionTests
     [Fact]
     public void WireShape_RouterAndCatalog_AllNameTheRewardSetId()
     {
-        string protocol = ReadRepositoryFile(Path.Combine("integrations", "stardew", ProtocolFile));
-        protocol.Should().Contain("\"claim_museum_reward\" => new[] { \"expectedTargetId\" }");
+        // The wire allow-list is the catalogue row's own list (<see cref="BridgeProtocol.ExecutionArgumentProperties"/>),
+        // so the wire is asked through the product's own API rather than read out of its source text.
+        BridgeProtocol.ExecutionArgumentProperties("claim_museum_reward")
+            .Should().Equal(new[] { "expectedTargetId" }, "the allow-list the parser reads before any handler runs must name the reward set id alone");
 
         string router = ReadRepositoryFile(Path.Combine("integrations", "stardew", RouterFile));
         router.Should().Contain("\"claim_museum_reward\" => this.executions.RequestLocalClaimMuseumReward(");

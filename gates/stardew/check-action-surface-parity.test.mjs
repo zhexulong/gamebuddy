@@ -135,9 +135,9 @@ test("every authority of the real tree is read, and the catalog is the denominat
   assert.ok(report.pairs > 100, `pairs checked ${report.pairs} does not describe an argument matrix`);
 });
 
-test("an action the Mod spells `Array.Empty` carries NO argument and is not reported as omitted", () => {
+test("an action whose row declares no argument carries NO argument and is not reported as omitted", () => {
   const catalog = readCatalogSurface(realCatalog());
-  const mod = readModSurface(real(PATHS.mod));
+  const mod = readModSurface(real(PATHS.mod), catalog);
   assert.deepEqual(mod.problems, []);
   assert.deepEqual([...(mod.actions.get("sleep") ?? new Set(["unreadable"]))], []);
   assert.ok(catalog.actions.has("sleep"));
@@ -486,12 +486,40 @@ test("red proof (inject): a FIFTH exclusion spelled as a literal is unattributab
   assert.notEqual(report.status, "passed");
 });
 
-test("red proof (inject): an action deleted from the Mod's reader is a surface that omits it", () => {
-  const read = sources();
-  read.mod = read.mod.replace(/"sleep" => Array\.Empty<string>\(\),\s*\n/u, "");
-  const report = checkActionSurfaceParity(read);
-  assert.equal(report.status, "failed");
-  assertFinding(report, /^surface_silently_omits_action:sleep:mod$/u);
+test("red proof (inject): a Mod reader that stops deriving from the row BLOCKS, never reads as agreement", () => {
+  // The surface is the catalogue's execution rows. What can go wrong is therefore not "the switch forgot an action" but
+  // "the derivation stopped being a derivation": a projection that no longer names the catalogue, the execution filter,
+  // or the descriptor's own `.Arguments` is a vocabulary this reader cannot see, and it blocks by name.
+  const withBody = (body) => {
+    const source = sources().mod;
+    const at = source.indexOf("public static string[]? ExecutionArgumentProperties(");
+    const end = source.indexOf(";", at);
+    assert.ok(at > 0 && end > at, "the Mod reader must still be an expression-bodied member to be replaced here");
+    return source.slice(0, at) + `${body};` + source.slice(end + 1);
+  };
+
+  const copied = sources();
+  copied.mod = withBody("public static string[]? ExecutionArgumentProperties(string? action) => null");
+  assert.notEqual(copied.mod, sources().mod, "the injection must have rewritten the reader");
+  const copiedReport = checkActionSurfaceParity(copied);
+  assert.notEqual(copiedReport.status, "passed", copiedReport.status);
+  for (const required of ["FarmhandActionCatalog.Registrations", "FarmhandOperationKind.Execution", ".Arguments"])
+    assert.ok(
+      copiedReport.blocked.some((entry) => entry.includes(`mod_argument_properties_not_catalog_derived:${required}`)),
+      `expected the ${required} dependency to be named; blocked were:\n${copiedReport.blocked.join("\n")}`,
+    );
+
+  // A body this reader cannot reduce to one expression is the other way the reading stops being a reading.
+  const statements = sources();
+  statements.mod = withBody(
+    "public static string[]? ExecutionArgumentProperties(string? action) { return FarmhandActionCatalog.Registrations.Select(row => row.Descriptor?.Arguments).FirstOrDefault(); }",
+  );
+  const statementsReport = checkActionSurfaceParity(statements);
+  assert.notEqual(statementsReport.status, "passed", statementsReport.status);
+  assert.ok(
+    statementsReport.blocked.some((entry) => entry.includes("mod_argument_properties_multi_statement")),
+    statementsReport.blocked.join("\n"),
+  );
 });
 
 test("red proof (inject): a skip the grammar adds beside its two declared filters BLOCKS the vocabulary reading", () => {

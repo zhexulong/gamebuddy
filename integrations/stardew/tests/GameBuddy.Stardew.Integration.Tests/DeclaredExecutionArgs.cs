@@ -18,8 +18,12 @@ namespace GameBuddy.Stardew.Tests;
 /// </summary>
 internal static class DeclaredExecutionArgs
 {
-    /// <summary>The arguments <paramref name="actionId"/>'s descriptor declares, or none for a row this catalogue does not own.</summary>
-    internal static BridgeExecutionArgs For(string actionId)
+    /// <summary>
+    /// The arguments <paramref name="actionId"/>'s descriptor declares, or none for a row this catalogue does not own.
+    /// <paramref name="exactExpectedQualifiedItemId"/> is for the actions whose acceptance facts pin one item id: the
+    /// row states it, the caller passes it through, and no caller restates this builder to add it.
+    /// </summary>
+    internal static BridgeExecutionArgs For(string actionId, string? exactExpectedQualifiedItemId = null)
     {
         IReadOnlyList<FarmhandActionArgument> declared = FarmhandActionCatalog.DescriptorOf(actionId)?.Arguments
             ?? Array.Empty<FarmhandActionArgument>();
@@ -34,8 +38,9 @@ internal static class DeclaredExecutionArgs
             Y = declares("y") ? 0f : null,
             Slot = declares("slot") ? 0 : null,
             ChestId = declares("chestId") ? "probe_chest" : null,
-            ExpectedQualifiedItemId = declares("expectedQualifiedItemId") ? "probe_item" : null,
+            ExpectedQualifiedItemId = declares("expectedQualifiedItemId") ? exactExpectedQualifiedItemId ?? "probe_item" : null,
             ExpectedTargetId = declares("expectedTargetId") ? "probe_target" : null,
+            ExpectedPlayerId = declares("expectedPlayerId") ? "probe_player" : null,
             Destination = declares("destination") ? new BridgeNavigationDestinationSelector("label", "Farm", null) : null,
             Emote = declares("emote") ? firstEnum("emote") ?? FarmhandActionCatalog.EmoteEnum[0] : null,
             Direction = declares("direction") ? firstEnum("direction") ?? FarmhandActionCatalog.DirectionEnum[0] : null,

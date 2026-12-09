@@ -119,7 +119,7 @@ public static class FarmhandArgumentBounds
     {
         // The opacity grammar is a length AND a character set; the descriptor states the length half and
         // `BridgeProtocol.IsOpaqueId` stays the whole rule.
-        "chestId" or "expectedTargetId" => new(BridgeProtocol.OpaqueIdMinimumLength, BridgeProtocol.OpaqueIdMaximumLength),
+        "chestId" or "expectedTargetId" or "expectedPlayerId" => new(BridgeProtocol.OpaqueIdMinimumLength, BridgeProtocol.OpaqueIdMaximumLength),
         // An exact id is one value, not a range: there is no length to state, and the validator compares the id itself.
         "expectedQualifiedItemId" when facts.ExactExpectedQualifiedItemId is null
             => new(1, facts.MaximumQualifiedItemIdLength),
@@ -170,101 +170,118 @@ public static class FarmhandExecutionAcceptance
     }
 
     /// <summary>
+    /// THE ARGUMENT VOCABULARY, DECLARED ONCE: for every wire argument name, whether the request carries it and whether
+    /// its value is legal.
+    ///
+    /// <para>
+    /// WHY ONE TABLE. This layer used to enumerate names in four places - a presence switch, a 22-term conjunction of
+    /// `Presents(...)`, a validity switch whose default is `false`, and the published length bounds - and a name had to be
+    /// added to every one of them. `expectedPlayerId` was added to none: the gift row renamed its address, the wire
+    /// carried it, and every `offer_gift_to_player` request was refused `invalid_execution_request` before any handler ran,
+    /// silently, for as long as the rename stood. One row per name is what makes that state unrepresentable: a name this
+    /// table lacks is a name <see cref="TryValidate"/> refuses, and <see cref="FarmhandActionCatalog"/> refuses to
+    /// initialise over a row that declares one.
+    /// </para>
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, ArgumentRule> ArgumentRules =
+        new Dictionary<string, ArgumentRule>(StringComparer.Ordinal)
+        {
+            ["x"] = new(args => args.X.HasValue, (argument, facts, args, _) => IsIntegralInRange(args.X, Bound(argument, facts))),
+            ["y"] = new(args => args.Y.HasValue, (argument, facts, args, _) => IsIntegralInRange(args.Y, Bound(argument, facts))),
+            ["slot"] = new(args => args.Slot.HasValue, (argument, facts, args, _) => IsWholeInRange(args.Slot, Bound(argument, facts))),
+            ["leftSlot"] = new(args => args.LeftSlot.HasValue, (argument, facts, args, _) => IsWholeInRange(args.LeftSlot, Bound(argument, facts))),
+            ["rightSlot"] = new(args => args.RightSlot.HasValue, (argument, facts, args, _) => IsWholeInRange(args.RightSlot, Bound(argument, facts))),
+            // The ladder's own range; the per-act ceiling (the held tool's upgrade level) is decided on the game thread,
+            // where the tool exists, and refused by name there rather than clamped here.
+            ["charge"] = new(args => args.Charge.HasValue, (argument, facts, args, _) => IsWholeInRange(args.Charge, Bound(argument, facts))),
+            ["colorSelection"] = new(args => args.ColorSelection.HasValue, (argument, facts, args, _) => IsWholeInRange(args.ColorSelection, Bound(argument, facts))),
+            ["expectedSkill"] = new(args => args.ExpectedSkill.HasValue, (argument, facts, args, _) => IsWholeInRange(args.ExpectedSkill, Bound(argument, facts))),
+            ["expectedLevel"] = new(args => args.ExpectedLevel.HasValue, (argument, facts, args, _) => IsWholeInRange(args.ExpectedLevel, Bound(argument, facts))),
+            ["quantity"] = new(args => args.Quantity.HasValue, (argument, facts, args, _) => IsWholeInRange(args.Quantity, Bound(argument, facts))),
+            ["maxPathClears"] = new(args => args.MaxPathClears.HasValue, (argument, facts, args, _) => IsWholeInRange(args.MaxPathClears, Bound(argument, facts))),
+            // A boolean admits both of its values: what the caller decided is `true` or `false`, and neither is out of
+            // range. Presence - not value - is the fact this argument carries, which `Carries` states above.
+            ["clearPathWeeds"] = new(args => args.ClearPathWeeds.HasValue, (_, _, _, _) => true),
+            // A container id is the published opaque identity `BuildContainerTargetId` mints. It is checked
+            // with the same grammar as every other opaque id: a caller cannot address a container by naming a
+            // tile instead, and the live re-resolution is what decides whether that id still names one.
+            ["chestId"] = new(args => args.ChestId is not null, (_, _, args, _) => BridgeProtocol.IsOpaqueId(args.ChestId)),
+            ["expectedTargetId"] = new(args => args.ExpectedTargetId is not null, (_, _, args, _) => BridgeProtocol.IsOpaqueId(args.ExpectedTargetId)),
+            ["expectedPlayerId"] = new(args => args.ExpectedPlayerId is not null, (_, _, args, _) => BridgeProtocol.IsOpaqueId(args.ExpectedPlayerId)),
+            // The gift's address is a multiplayer player id - the only id `otherFarmers` publishes - and it is an opaque
+            // id on the same terms as every other published identity.
+            ["expectedQualifiedItemId"] = new(
+                args => args.ExpectedQualifiedItemId is not null,
+                (argument, facts, args, _) => facts.ExactExpectedQualifiedItemId is { } exact
+                    ? string.Equals(args.ExpectedQualifiedItemId, exact, StringComparison.Ordinal)
+                    : IsLengthInRange(args.ExpectedQualifiedItemId, Length(argument, facts))),
+            ["buildingType"] = new(
+                args => args.BuildingType is not null,
+                (_, _, args, _) => args.BuildingType is { Length: > 0 } buildingTypeId
+                    && buildingTypeId.Length <= 128), // mirrors the Host wire validator (>128 is rejected the same way)
+            // One chat line: non-blank, and no longer than the native ingress can carry. The bound is the Mod's own
+            // constant (the one the handler enforces), so the two cannot disagree about what a chat line is.
+            ["text"] = new(
+                args => args.Text is not null,
+                (_, _, args, _) => !string.IsNullOrWhiteSpace(args.Text)
+                    && args.Text.Length <= FarmhandActionCatalog.ChatMessageMaximumLength),
+            ["responseKey"] = new(
+                args => args.ResponseKey is not null,
+                (_, _, args, _) => !string.IsNullOrWhiteSpace(args.ResponseKey) && args.ResponseKey.Length <= 128),
+            ["destination"] = new(
+                args => args.Destination is not null,
+                (_, _, args, destinationValidator) => destinationValidator is { } validator && validator(args.Destination)),
+            ["emote"] = new(
+                args => args.Emote is not null,
+                (argument, _, args, _) => !string.IsNullOrWhiteSpace(args.Emote) && argument.Enum is { } emoteEnum
+                    && emoteEnum.Any(value => string.Equals(value, args.Emote, StringComparison.Ordinal))),
+            ["direction"] = new(
+                args => args.Direction is not null,
+                (argument, _, args, _) => !string.IsNullOrWhiteSpace(args.Direction) && argument.Enum is { } directionEnum
+                    && directionEnum.Any(value => string.Equals(value, args.Direction, StringComparison.Ordinal))),
+            ["tool"] = new(
+                args => args.Tool is not null,
+                (argument, _, args, _) => !string.IsNullOrWhiteSpace(args.Tool) && argument.Enum is { } toolEnum
+                    && toolEnum.Any(value => string.Equals(value, args.Tool, StringComparison.Ordinal))),
+            // The level-up response. `choice` is the game's own closed set (the descriptor carries it as an Enum, the
+            // same shape emote/direction/tool use); the pair is the BINDING whose range `FarmhandArgumentBounds` states.
+            ["choice"] = new(
+                args => args.Choice is not null,
+                (argument, _, args, _) => !string.IsNullOrWhiteSpace(args.Choice) && argument.Enum is { } choiceEnum
+                    && choiceEnum.Any(value => string.Equals(value, args.Choice, StringComparison.Ordinal))),
+        };
+
+    /// <summary>Whether this layer has a rule for <paramref name="name"/> at all - the question a declared argument the
+    /// wire carries must never answer `false`. <see cref="FarmhandActionCatalog"/> asks it at initialisation.</summary>
+    public static bool KnowsArgument(string name) => ArgumentRules.ContainsKey(name);
+
+    /// <summary>
     /// Whether the request carries this argument AT ALL - the question an omission is answered with.
     ///
     /// <para>
-    /// SEPARATE FROM <see cref="IsValidArgumentValue"/> ON PURPOSE. That switch answers "is this value legal", and a
+    /// SEPARATE FROM <see cref="IsValidArgumentValue"/> ON PURPOSE. That rule answers "is this value legal", and a
     /// missing slot is not an illegal slot: it is an absence, which only <see cref="FarmhandActionArgument.ResolvedAtExecution"/>
     /// may excuse. Reading presence here keeps the two questions apart so a declared omission cannot widen into "any
-    /// argument may be absent", and its own `false` arm is what refuses a name this map does not know.
+    /// argument may be absent", and a name absent from <see cref="ArgumentRules"/> answers `false` at both ends.
     /// </para>
     /// </summary>
-    private static bool CarriesArgument(string name, BridgeExecutionArgs args) => name switch
-    {
-        "x" => args.X.HasValue,
-        "y" => args.Y.HasValue,
-        "slot" => args.Slot.HasValue,
-        "chestId" => args.ChestId is not null,
-        "expectedQualifiedItemId" => args.ExpectedQualifiedItemId is not null,
-        "expectedTargetId" => args.ExpectedTargetId is not null,
-        "destination" => args.Destination is not null,
-        "emote" => args.Emote is not null,
-        "direction" => args.Direction is not null,
-        "tool" => args.Tool is not null,
-        "responseKey" => args.ResponseKey is not null,
-        "quantity" => args.Quantity.HasValue,
-        "text" => args.Text is not null,
-        "buildingType" => args.BuildingType is not null,
-        "leftSlot" => args.LeftSlot.HasValue,
-        "rightSlot" => args.RightSlot.HasValue,
-        "colorSelection" => args.ColorSelection.HasValue,
-        "choice" => args.Choice is not null,
-        "expectedSkill" => args.ExpectedSkill.HasValue,
-        "expectedLevel" => args.ExpectedLevel.HasValue,
-        "charge" => args.Charge.HasValue,
-        // The two path-clearing arguments: an absence is the whole of "not asked for", so presence is the question and
-        // the value is judged separately by `IsValidArgumentValue`.
-        "clearPathWeeds" => args.ClearPathWeeds.HasValue,
-        "maxPathClears" => args.MaxPathClears.HasValue,
-        _ => false,
-    };
+    private static bool CarriesArgument(string name, BridgeExecutionArgs args) =>
+        ArgumentRules.TryGetValue(name, out ArgumentRule? rule) && rule.Carries(args);
 
     /// <summary>
-    /// The request must carry exactly the arguments declared by the registered
-    /// descriptor and nothing else. A declared argument missing, or an undeclared
-    /// argument present, fails closed - except for a declared argument the row says
+    /// The request must carry exactly the arguments declared by the registered descriptor and nothing else. A declared
+    /// argument missing, or an undeclared argument present, fails closed - except for a declared argument the row says
     /// the BODY resolves (<see cref="FarmhandActionArgument.ResolvedAtExecution"/>): that one may be absent, and
     /// `<see langword="false"/> == <see cref="Presents"/>` would refuse exactly the omission the declaration grants.
+    ///
+    /// <para>
+    /// THE NAMES ARE THE TABLE'S, not a conjunction written here. The chain this replaced listed twenty-two arguments and
+    /// a name added to a row but not to the chain was simply not required - the same drift that left the gift's address
+    /// unjudged while every request for it was refused.
+    /// </para>
     /// </summary>
-    private static bool HasExactArgumentShape(FarmhandActionDescriptor descriptor, BridgeExecutionArgs args)
-    {
-        bool x = args.X.HasValue;
-    bool y = args.Y.HasValue;
-    bool slot = args.Slot.HasValue;
-    bool chestId = args.ChestId is not null;
-        bool qualifiedItem = args.ExpectedQualifiedItemId is not null;
-        bool target = args.ExpectedTargetId is not null;
-        bool destination = args.Destination is not null;
-        bool emote = args.Emote is not null;
-        bool direction = args.Direction is not null;
-        bool tool = args.Tool is not null;
-        bool responseKey = args.ResponseKey is not null;
-        bool quantity = args.Quantity.HasValue;
-        bool buildingType = args.BuildingType is not null;
-        bool leftSlot = args.LeftSlot is not null;
-        bool colorSelection = args.ColorSelection is not null;
-        bool rightSlot = args.RightSlot is not null;
-    bool text = args.Text is not null;
-    bool choice = args.Choice is not null;
-    bool expectedSkill = args.ExpectedSkill.HasValue;
-    bool expectedLevel = args.ExpectedLevel.HasValue;
-    bool charge = args.Charge.HasValue;
-    bool clearPathWeeds = args.ClearPathWeeds.HasValue;
-    bool maxPathClears = args.MaxPathClears.HasValue;
-        return Presents(descriptor, "x", x)
-            && Presents(descriptor, "y", y)
-            && Presents(descriptor, "slot", slot)
-            && Presents(descriptor, "chestId", chestId)
-            && Presents(descriptor, "expectedQualifiedItemId", qualifiedItem)
-            && Presents(descriptor, "expectedTargetId", target)
-            && Presents(descriptor, "destination", destination)
-            && Presents(descriptor, "emote", emote)
-            && Presents(descriptor, "direction", direction)
-            && Presents(descriptor, "tool", tool)
-            && Presents(descriptor, "responseKey", responseKey)
-            && Presents(descriptor, "quantity", quantity)
-            && Presents(descriptor, "text", text)
-            && Presents(descriptor, "buildingType", buildingType)
-            && Presents(descriptor, "leftSlot", leftSlot)
-            && Presents(descriptor, "rightSlot", rightSlot)
-            && Presents(descriptor, "colorSelection", colorSelection)
-        && Presents(descriptor, "choice", choice)
-        && Presents(descriptor, "expectedSkill", expectedSkill)
-        && Presents(descriptor, "expectedLevel", expectedLevel)
-        && Presents(descriptor, "charge", charge)
-            && Presents(descriptor, "clearPathWeeds", clearPathWeeds)
-            && Presents(descriptor, "maxPathClears", maxPathClears);
-    }
+    private static bool HasExactArgumentShape(FarmhandActionDescriptor descriptor, BridgeExecutionArgs args) =>
+        ArgumentRules.All(rule => Presents(descriptor, rule.Key, rule.Value.Carries(args)));
 
     /// <summary>
     /// Whether the request's presence of <paramref name="name"/> matches what the row asks of it: a declared argument is
@@ -283,51 +300,19 @@ public static class FarmhandExecutionAcceptance
         FarmhandActionArgument argument,
         FarmhandExecutionAcceptanceFacts facts,
         BridgeExecutionArgs args,
-        Func<BridgeNavigationDestinationSelector?, bool>? destinationValidator) => argument.Name switch
-    {
-        "x" => IsIntegralInRange(args.X, Bound(argument, facts)),
-        "y" => IsIntegralInRange(args.Y, Bound(argument, facts)),
-        "slot" => IsWholeInRange(args.Slot, Bound(argument, facts)),
-        "leftSlot" => IsWholeInRange(args.LeftSlot, Bound(argument, facts)),
-        "rightSlot" => IsWholeInRange(args.RightSlot, Bound(argument, facts)),
-        // The ladder's own range; the per-act ceiling (the held tool's upgrade level) is decided on the game thread,
-        // where the tool exists, and refused by name there rather than clamped here.
-        "charge" => IsWholeInRange(args.Charge, Bound(argument, facts)),
-        "colorSelection" => IsWholeInRange(args.ColorSelection, Bound(argument, facts)),
-        "expectedSkill" => IsWholeInRange(args.ExpectedSkill, Bound(argument, facts)),
-        "expectedLevel" => IsWholeInRange(args.ExpectedLevel, Bound(argument, facts)),
-        "quantity" => IsWholeInRange(args.Quantity, Bound(argument, facts)),
-        "maxPathClears" => IsWholeInRange(args.MaxPathClears, Bound(argument, facts)),
-        // A boolean admits both of its values: what the caller decided is `true` or `false`, and neither is out of range.
-        // Presence - not value - is the fact this argument carries, and `HasExactArgumentShape` is where it is read.
-        "clearPathWeeds" => true,
-        // A container id is the published opaque identity `BuildContainerTargetId` mints. It is checked
-        // with the same grammar as every other opaque id: a caller cannot address a container by naming a
-        // tile instead, and the live re-resolution is what decides whether that id still names one.
-        "chestId" => BridgeProtocol.IsOpaqueId(args.ChestId),
-        "expectedTargetId" => BridgeProtocol.IsOpaqueId(args.ExpectedTargetId),
-        "expectedQualifiedItemId" => facts.ExactExpectedQualifiedItemId is { } exact
-            ? string.Equals(args.ExpectedQualifiedItemId, exact, StringComparison.Ordinal)
-            : IsLengthInRange(args.ExpectedQualifiedItemId, Length(argument, facts)),
-        // One chat line: non-blank, and no longer than the native ingress can carry. The bound is the Mod's own
-        // constant (the one the handler enforces), so the two cannot disagree about what a chat line is.
-        "buildingType" => args.BuildingType is { Length: > 0 } buildingTypeId
-            && buildingTypeId.Length <= 128, // mirrors the Host wire validator (>128 is rejected the same way)
-        "text" => !string.IsNullOrWhiteSpace(args.Text) && args.Text.Length <= FarmhandActionCatalog.ChatMessageMaximumLength,
-        "destination" => destinationValidator is { } validator && validator(args.Destination),
-        "emote" => !string.IsNullOrWhiteSpace(args.Emote) && argument.Enum is { } emoteEnum
-            && emoteEnum.Any(value => string.Equals(value, args.Emote, StringComparison.Ordinal)),
-        "direction" => !string.IsNullOrWhiteSpace(args.Direction) && argument.Enum is { } directionEnum
-            && directionEnum.Any(value => string.Equals(value, args.Direction, StringComparison.Ordinal)),
-        "tool" => !string.IsNullOrWhiteSpace(args.Tool) && argument.Enum is { } toolEnum
-            && toolEnum.Any(value => string.Equals(value, args.Tool, StringComparison.Ordinal)),
-        "responseKey" => !string.IsNullOrWhiteSpace(args.ResponseKey) && args.ResponseKey.Length <= 128,
-        // The level-up response. `choice` is the game's own closed set (the descriptor carries it as an Enum, the
-        // same shape emote/direction/tool use); the pair is the BINDING whose range `FarmhandArgumentBounds` states.
-        "choice" => !string.IsNullOrWhiteSpace(args.Choice) && argument.Enum is { } choiceEnum
-            && choiceEnum.Any(value => string.Equals(value, args.Choice, StringComparison.Ordinal)),
-        _ => false,
-    };
+        Func<BridgeNavigationDestinationSelector?, bool>? destinationValidator) =>
+        ArgumentRules.TryGetValue(argument.Name, out ArgumentRule? rule)
+        && rule.Valid(argument, facts, args, destinationValidator);
+
+    /// <summary>Presence of one argument and the legality of its value, as one declaration.</summary>
+    private sealed record ArgumentRule(Func<BridgeExecutionArgs, bool> Carries, ArgumentValueRule Valid);
+
+    /// <summary>Whether one argument's value is legal, given the row's facts and the destination the caller resolves.</summary>
+    private delegate bool ArgumentValueRule(
+        FarmhandActionArgument argument,
+        FarmhandExecutionAcceptanceFacts facts,
+        BridgeExecutionArgs args,
+        Func<BridgeNavigationDestinationSelector?, bool>? destinationValidator);
 
     /// <summary>This argument's declared whole-number range. An arm above that reads it is one the declaration bounds.</summary>
     private static FarmhandIntegerArgumentBound Bound(

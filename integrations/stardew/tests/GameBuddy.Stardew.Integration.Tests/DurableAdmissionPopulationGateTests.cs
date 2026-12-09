@@ -183,48 +183,23 @@ public sealed class DurableAdmissionPopulationGateTests
     /// <c>FarmhandExecutionAcceptance.TryValidate</c> admits, built from the declaration rather than from a list here.
     /// The enum-valued arguments take the row's own first published member, so the request is one the row's acceptance
     /// facts accept.
+    ///
+    /// <para>
+    /// THE BUILDER IS <see cref="DeclaredExecutionArgs"/>, not a second copy of it. This method used to hand-build the
+    /// same object beside that fixture, and the copy is what reddened this gate when the gift row renamed its address
+    /// argument: the request it built omitted the new name, so the admission layer refused it as
+    /// `invalid_execution_request` and the failure surfaced as this gate's question rather than as the copy's omission.
+    /// Only the exact item id an action's own acceptance facts pin is passed through.
+    /// </para>
     /// </summary>
-    private static BridgeExecutionRequest ProbeRequest(FarmhandActionRegistration row)
-    {
-        IReadOnlyList<FarmhandActionArgument> declared = row.Descriptor?.Arguments ?? Array.Empty<FarmhandActionArgument>();
-        bool declares(string name) => declared.Any(argument => string.Equals(argument.Name, name, StringComparison.Ordinal));
-        string? firstEnum(string name) => declared
-            .FirstOrDefault(argument => string.Equals(argument.Name, name, StringComparison.Ordinal))?.Enum is { Count: > 0 } members
-                ? members[0]
-                : null;
-        return WireExecutionRequest.From(
+    private static BridgeExecutionRequest ProbeRequest(FarmhandActionRegistration row) =>
+        WireExecutionRequest.From(
             $"req_durable_population_{row.ActionId}",
             row.ActionId,
-            new BridgeExecutionArgs
-            {
-                X = declares("x") ? 0f : null,
-                Y = declares("y") ? 0f : null,
-                Slot = declares("slot") ? 0 : null,
-                ChestId = declares("chestId") ? "probe_chest" : null,
-                ExpectedQualifiedItemId = declares("expectedQualifiedItemId")
-                    ? row.Descriptor?.Acceptance?.ExactExpectedQualifiedItemId ?? "probe_item"
-                    : null,
-                ExpectedTargetId = declares("expectedTargetId") ? "probe_target" : null,
-                Destination = declares("destination") ? new BridgeNavigationDestinationSelector("label", "Farm", null) : null,
-                Emote = declares("emote") ? firstEnum("emote") ?? FarmhandActionCatalog.EmoteEnum[0] : null,
-                Direction = declares("direction") ? firstEnum("direction") ?? FarmhandActionCatalog.DirectionEnum[0] : null,
-                Tool = declares("tool") ? firstEnum("tool") ?? FarmhandActionCatalog.ToolEnum[0] : null,
-                ResponseKey = declares("responseKey") ? "probe_response" : null,
-                Quantity = declares("quantity") ? 1 : null,
-                Text = declares("text") ? "probe" : null,
-                BuildingType = declares("buildingType") ? "probe_building" : null,
-                LeftSlot = declares("leftSlot") ? 0 : null,
-                RightSlot = declares("rightSlot") ? 0 : null,
-                ColorSelection = declares("colorSelection") ? 0 : null,
-                Choice = declares("choice") ? FarmhandActionCatalog.LevelUpChoiceEnum[0] : null,
-                ExpectedSkill = declares("expectedSkill") ? 0 : null,
-                ExpectedLevel = declares("expectedLevel") ? 1 : null,
-                Charge = declares("charge") ? ToolCharge.Minimum : null,
-            },
+            DeclaredExecutionArgs.For(row.ActionId, row.Descriptor?.Acceptance?.ExactExpectedQualifiedItemId),
             $"idem_durable_population_{row.ActionId}",
             expectedRevision: 0,
             deadlineMs: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 3_000);
-    }
 
     /// <summary>
     /// One row through the real bridge entry: a real <see cref="ExecutionManager"/> over a real

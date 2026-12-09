@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using FluentAssertions;
+using GameBuddy.Stardew.Core.Protocol;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -192,9 +193,10 @@ public sealed class BuildFarmBuildingActionSourceShapeTests
         // durable id). The assertion still pins the ONE lifecycle the catalog declares.
         entry.Should().Contain("FarmhandActionLifecycle.LiveVerified", "a promoted action must declare the lifecycle its live gate earned");
 
-        string protocol = ReadRepositoryFile(Path.Combine("integrations", "stardew", "src", "Core", "Protocol", "BridgeProtocol.cs"));
-        protocol.Should().Contain("\"build_farm_building\" => new[] { \"buildingType\", \"x\", \"y\", \"expectedTargetId\" }",
-            "the wire argument-name list is what the parser reads before any handler sees the request");
+        // The wire argument-name list is what the parser reads before any handler sees the request, and it is the
+        // catalogue row's own list - asked through the product's own API rather than read out of the protocol's source.
+        BridgeProtocol.ExecutionArgumentProperties("build_farm_building")
+            .Should().Equal("buildingType", "x", "y", "expectedTargetId");
 
         string router = ReadRepositoryFile(Path.Combine("integrations", "stardew", "Handlers", "ResourceToolActionHandler.cs"));
         router.Should().Contain("\"build_farm_building\" => this.executions.RequestLocalBuildFarmBuilding(");

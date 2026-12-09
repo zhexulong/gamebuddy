@@ -401,19 +401,16 @@ public sealed class ActorStateActionTests
     [Fact]
     public void Registration_EveryDeclaredArgumentIsAlreadyCarriedByBothAcceptanceSites()
     {
-        // `slot`, `expectedQualifiedItemId` and `expectedTargetId` are argument names the registry
-        // acceptance projection ALREADY models: HasExactArgumentShape compares one boolean per
-        // name and IsValidArgumentValue is a switch whose default is `false`, so an argument
-        // declared but missing from either is rejected as ILLEGAL — which is how shop_purchase's
-        // `quantity` failed once. None of these three actions declares a new name, so neither site
-        // needs an edit; this pin fails the moment a descriptor grows one.
-        string acceptance = StripLineComments(ReadRepositoryFile(Path.Combine("integrations", "stardew", "src", "Core", "Policy", "FarmhandExecutionAcceptance.cs")));
+        // `slot`, `expectedQualifiedItemId` and `expectedTargetId` are argument names the acceptance projection ALREADY
+        // models, and it now says so in ONE table: a name it has no row for is refused `invalid_execution_request` at
+        // both ends - which is how shop_purchase's `quantity` failed once, and how the gift's `expectedPlayerId` failed
+        // every request for a whole lane's worth of runs. So the answer is the layer's own, not a string in its source,
+        // and `EveryDeclaredArgumentNameIsOneTheAcceptanceLayerKnows` holds the same property over the whole catalogue.
         foreach (string argument in new[] { "slot", "expectedQualifiedItemId", "expectedTargetId" })
-        {
-            acceptance.Should().Contain($"args.Slot", "the acceptance projection must keep validating `slot`");
-            acceptance.Should().Contain($"\"{argument}\"", $"{argument} must be modelled by the acceptance projection");
-        }
-        acceptance.Should().Contain("_ => false", "an unregistered argument must still fail closed");
+            FarmhandExecutionAcceptance.KnowsArgument(argument).Should().BeTrue(
+                $"{argument} must be modelled by the acceptance projection");
+        FarmhandExecutionAcceptance.KnowsArgument("not_an_argument_the_catalogue_declares").Should().BeFalse(
+            "an unregistered argument must still fail closed");
     }
 
     [Fact]

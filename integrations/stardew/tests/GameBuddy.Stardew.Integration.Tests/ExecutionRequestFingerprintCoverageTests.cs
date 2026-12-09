@@ -165,6 +165,7 @@ public sealed class ExecutionRequestFingerprintCoverageTests
         string? chestId = null;
         string? expectedQualifiedItemId = null;
         string? expectedTargetId = null;
+        string? expectedPlayerId = null;
         string? buildingType = null;
         string? tool = null;
         string? emote = null;
@@ -193,6 +194,7 @@ public sealed class ExecutionRequestFingerprintCoverageTests
                 case "chestId": chestId = "chest_0000000000000000"; break;
                 case "expectedQualifiedItemId": expectedQualifiedItemId = descriptor.Acceptance?.ExactExpectedQualifiedItemId ?? "(O)472"; break;
                 case "expectedTargetId": expectedTargetId = "target_0000000000000000"; break;
+                case "expectedPlayerId": expectedPlayerId = "player_0000000000000000"; break;
                 case "buildingType": buildingType = "Coop"; break;
                 case "tool": tool = First(argument, "axe"); break;
                 case "emote": emote = First(argument, "happy"); break;
@@ -226,6 +228,7 @@ public sealed class ExecutionRequestFingerprintCoverageTests
             ChestId = chestId,
             ExpectedQualifiedItemId = expectedQualifiedItemId,
             ExpectedTargetId = expectedTargetId,
+            ExpectedPlayerId = expectedPlayerId,
             BuildingType = buildingType,
             Tool = tool,
             Emote = emote,

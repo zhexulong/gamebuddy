@@ -7,6 +7,7 @@ using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Navigation;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace GameBuddy.Stardew.Integration.Tests;
 
@@ -39,6 +40,10 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </summary>
 public sealed class DeclaredArgumentAcceptanceTests
 {
+    private readonly ITestOutputHelper output;
+
+    public DeclaredArgumentAcceptanceTests(ITestOutputHelper output) => this.output = output;
+
     /// <summary>The product's bound on `build_farm_building`'s `buildingType`
     /// (farmhandexecutionacceptance.cs: `Length is > 0 and &lt;= 128`), mirrored here so the
     /// perturbation can go one past it.</summary>
@@ -69,6 +74,8 @@ public sealed class DeclaredArgumentAcceptanceTests
                 "expectedQualifiedItemId" => descriptor.Acceptance?.ExactExpectedQualifiedItemId ?? "(O)472",
                 // Opaque ids are [A-Za-z0-9_-]{1,128}; a 16-hex suffix matches production shape.
                 "expectedTargetId" => "test_0000000000000000",
+                // The gift's address: a multiplayer player id, the same opaque grammar as every other published id.
+                "expectedPlayerId" => "player_0000000000000000",
                 // A container id is one of those opaque ids too, in the same production shape
                 // (`chest_<16 hex>` for a placed chest, `fridge_<16 hex>` for the kitchen fridge).
                 "chestId" => "chest_0000000000000000",
@@ -130,6 +137,8 @@ public sealed class DeclaredArgumentAcceptanceTests
             {
                 // An opaque id forbids characters outside [A-Za-z0-9_-] and forbids emptiness.
                 "expectedTargetId" => new[] { "not a valid id!" },
+                // The gift's address is that same grammar, perturbed the same way.
+                "expectedPlayerId" => new[] { "not a valid id!" },
                 // Same rule, same perturbation: a container id and a target id are one grammar.
                 "chestId" => new[] { "not a valid id!" },
                 // The rule is `Length is > 0 && Length <= 128`, so BOTH halves are perturbed: a
@@ -168,6 +177,7 @@ public sealed class DeclaredArgumentAcceptanceTests
         int? rightSlot = null;
         string? expectedQualifiedItemId = null;
         string? expectedTargetId = null;
+        string? expectedPlayerId = null;
         string? chestId = null;
         string? tool = null;
         string? emote = null;
@@ -185,7 +195,9 @@ public sealed class DeclaredArgumentAcceptanceTests
 
         foreach ((string name, string value) in declared)
         {
-            string effective = overrideName is not null && name == overrideName ? overrideValue! : value;
+            // The override is keyed on the name alone: a null `overrideName` matches nothing, so the redundant null
+            // test that used to accompany it only added a branch to this method's recorded complexity.
+            string effective = name == overrideName ? overrideValue! : value;
             switch (name)
             {
                 case "x": x = int.Parse(effective); break;
@@ -197,6 +209,7 @@ public sealed class DeclaredArgumentAcceptanceTests
                 case "quantity": quantity = int.Parse(effective); break;
                 case "expectedQualifiedItemId": expectedQualifiedItemId = effective; break;
                 case "expectedTargetId": expectedTargetId = effective; break;
+                case "expectedPlayerId": expectedPlayerId = effective; break;
                 case "chestId": chestId = effective; break;
                 case "tool": tool = effective; break;
                 case "emote": emote = effective; break;
@@ -238,6 +251,7 @@ public sealed class DeclaredArgumentAcceptanceTests
             Quantity = quantity,
             ExpectedQualifiedItemId = expectedQualifiedItemId,
             ExpectedTargetId = expectedTargetId,
+            ExpectedPlayerId = expectedPlayerId,
             ChestId = chestId,
             Tool = tool,
             Emote = emote,
@@ -293,8 +307,47 @@ public sealed class DeclaredArgumentAcceptanceTests
 
         accepted.Should().BeTrue(
             $"{actionId} must accept a request carrying exactly its declared arguments; the acceptance layer answered '{reasonCode}'. "
-            + "A newly declared argument must be added to BOTH HasExactArgumentShape and IsValidArgumentValue — the switch defaults to "
-            + "false, so an unlisted name is rejected as illegal.");
+            + "FarmhandExecutionAcceptance's ArgumentRules table is the whole vocabulary: a name absent from it is refused at "
+            + "both ends, so an unlisted name is an action that cannot be executed at all.");
+    }
+
+    /// <summary>
+    /// EVERY ARGUMENT NAME THE CATALOG DECLARES IS ONE THE ACCEPTANCE LAYER KNOWS.
+    ///
+    /// <para>
+    /// THE POPULATION IS THE CATALOG'S, not a list here: every argument of every execution row. The property is asked of
+    /// the layer itself (<see cref="FarmhandExecutionAcceptance.KnowsArgument"/>), so it names the argument rather than
+    /// failing fifteen tests downstream.
+    /// </para>
+    /// <para>
+    /// WHY IT IS A GATE AND NOT A COMMENT. `offer_gift_to_player` renamed its address to `expectedPlayerId`; the catalog
+    /// row and the wire carried it and the acceptance layer did not, so every request for the action was refused
+    /// `invalid_execution_request` before any handler ran. Nothing said so: the tests that could notice were themselves
+    /// keyed on the old name, and they failed in language about fixtures rather than about an unexecutable action.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryDeclaredArgumentNameIsOneTheAcceptanceLayerKnows()
+    {
+        var names = new List<string>();
+        var unknown = new List<string>();
+        foreach (FarmhandActionRegistration registration in FarmhandActionCatalog.Registrations)
+        {
+            if (registration.Kind != FarmhandOperationKind.Execution) continue;
+            if (registration.Descriptor is not { } descriptor) continue;
+            foreach (FarmhandActionArgument argument in descriptor.Arguments)
+            {
+                names.Add(argument.Name);
+                if (!FarmhandExecutionAcceptance.KnowsArgument(argument.Name))
+                    unknown.Add($"{registration.ActionId}.{argument.Name}");
+            }
+        }
+
+        names.Should().NotBeEmpty("the population is every declared argument of every execution row");
+        this.output.WriteLine($"examined {names.Distinct(StringComparer.Ordinal).Count()} argument names · unknown {unknown.Count}");
+        unknown.Should().BeEmpty(
+            $"the acceptance layer has no rule for: {string.Join(", ", unknown)} - a declared argument it refuses with "
+            + "invalid_execution_request is an action that is registered, published, wire-legal and DEAD");
     }
 
     // ---------------------------------------------------------------------------------------

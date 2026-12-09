@@ -6,6 +6,7 @@ using FluentAssertions;
 using GameBuddy.Stardew.Core.Abstractions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
+using GameBuddy.Stardew.Core.Protocol;
 using GameBuddy.Stardew.Handlers;
 using Xunit;
 
@@ -45,8 +46,6 @@ public sealed class ItemTileActionTests
     private const string FixtureFile = "ModEntry.Fixtures.ItemTile.cs";
     private const string MovementFile = "farmhandexecutioncontroller.movementactions.cs";
     private const string CatalogFile = "src/Core/Policy/FarmhandActionDefinitions.cs";
-    private const string AcceptanceFile = "src/Core/Policy/FarmhandExecutionAcceptance.cs";
-    private const string ProtocolFile = "src/Core/Protocol/BridgeProtocol.cs";
     private const string ResourceToolHandlerFile = "Handlers/ResourceToolActionHandler.cs";
     private const string MachineAnimalHandlerFile = "Handlers/MachineAndAnimalActionHandler.cs";
 
@@ -310,25 +309,25 @@ public sealed class ItemTileActionTests
     }
 
     /// <summary>
-    /// The three other registration sites. A declared argument the wire allow-list does not
-    /// carry is rejected as `invalid_envelope` before any handler runs, and one the
-    /// acceptance switch does not name is rejected as `invalid_execution_request` (the
-    /// switch's `_ =&gt; false` arm) -- exactly how `shop_purchase`'s `quantity` failed once.
+    /// The three other registration sites. A declared argument the wire allow-list does not carry is rejected as
+    /// `invalid_envelope` before any handler runs, and one the acceptance layer has no rule for is rejected as
+    /// `invalid_execution_request` -- exactly how `shop_purchase`'s `quantity` failed once.
     /// </summary>
     [Fact]
     public void Registration_WireShapeAndArgumentAcceptance_CoverEveryDeclaredArgument()
     {
-        string protocol = ReadRepositoryFile(Path.Combine("integrations", "stardew", ProtocolFile));
-        protocol.Should().Contain("\"use_warp_item\" => new[] { \"slot\", \"expectedQualifiedItemId\" }");
-        protocol.Should().Contain("\"pan_ore\" => new[] { \"slot\", \"x\", \"y\" }");
-        protocol.Should().Contain("\"claim_mail_attachment\" => new[] { \"x\", \"y\", \"expectedTargetId\" }");
+        // The wire argument-name lists are the catalogue rows' own lists, asked through the product's own API rather
+        // than read out of the protocol's source text.
+        BridgeProtocol.ExecutionArgumentProperties("use_warp_item").Should().Equal("slot", "expectedQualifiedItemId");
+        BridgeProtocol.ExecutionArgumentProperties("pan_ore").Should().Equal("slot", "x", "y");
+        BridgeProtocol.ExecutionArgumentProperties("claim_mail_attachment").Should().Equal("x", "y", "expectedTargetId");
 
-        string acceptance = ReadRepositoryFile(Path.Combine("integrations", "stardew", AcceptanceFile));
+        // And the acceptance layer's vocabulary is asked the same way: one table, read through the product's own answer
+        // rather than by looking for a switch arm in its source.
         foreach (string argument in new[] { "slot", "x", "y", "expectedQualifiedItemId", "expectedTargetId" })
         {
-            acceptance.Should().Contain(
-                $"\"{argument}\" => ",
-                $"the acceptance switch must name {argument} or every request carrying it is refused as illegal");
+            FarmhandExecutionAcceptance.KnowsArgument(argument).Should().BeTrue(
+                $"the acceptance layer must have a rule for {argument}, or every request carrying it is refused as illegal");
         }
 
         string catalog = ReadRepositoryFile(Path.Combine("integrations", "stardew", CatalogFile));

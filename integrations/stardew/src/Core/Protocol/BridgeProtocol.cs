@@ -2506,13 +2506,14 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     /// execution (<see cref="FarmhandActionArgument.ResolvedAtExecution"/>), in which case it may be absent.
     ///
     /// <para>
-    /// WHY THE DECLARATION IS READ HERE RATHER THAN A SECOND LIST KEPT. The wire list
-    /// (<see cref="ExecutionArgumentProperties"/>) states which NAMES an action takes; the catalogue states which of them
-    /// the caller may leave out. Splitting the omission into a third list beside both would be a third spelling of a fact
-    /// the row has already stated, and `cut_weeds`'s old shape is the incident that shape produces: the row declared its
-    /// target resolvable at execution while this parser still demanded the key, so a clearing proxy that mints its own
-    /// target could not be dispatched without a snapshot row it does not need. A row that resolves nothing keeps the
-    /// exact set, and an action the catalogue does not know keeps it too.
+    /// WHY THE DECLARATION IS READ HERE RATHER THAN A SECOND LIST KEPT. One catalogue row states both halves - which
+    /// NAMES an action takes (<see cref="FarmhandActionDescriptor.Arguments"/>, the same row
+    /// <see cref="ExecutionArgumentProperties"/> projects) and which of them the caller may leave out. Splitting the
+    /// omission into a second list beside it would be a second spelling of a fact the row has already stated, and
+    /// `cut_weeds`'s old shape is the incident that shape produces: the row declared its target resolvable at execution
+    /// while this parser still demanded the key, so a clearing proxy that mints its own target could not be dispatched
+    /// without a snapshot row it does not need. A row that resolves nothing keeps the exact set, and an action the
+    /// catalogue does not know keeps it too.
     /// </para>
     /// </summary>
     private static bool HasExecutionArgumentShape(JsonElement args, string action, string[] declared)
@@ -2535,176 +2536,30 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
         return true;
     }
 
-    public static string[]? ExecutionArgumentProperties(string? action) => action switch
-    {
-            // `move_to_tile` names the tile and, when the caller wants it, the permission for the walk to cut the weeds
-            // the clearing search finds on its own route. Both clearing names are on the wire list because the parser
-            // reads only the names listed here; the catalogue's own `ResolvedAtExecution` rows are what make them
-            // optional, so a walk that says nothing carries exactly the two coordinates it always did.
-            "move_to_tile" => new[] { "x", "y", "clearPathWeeds", "maxPathClears" },
-            "enter_exit" => new[] { "x", "y" },
-            // till_soil names the tile AND the tool charge one native use covers. `charge` is required rather than
-            // optional: `BodyProgramVerifier.ArgumentsMatch` demands exact arity, so an optional argument is not
-            // expressible, and `0` is the spelling for "this tile only".
-            "till_soil" => new[] { "x", "y", "charge" },
-            // ride_minecart is its own action rather than a `travel` objective
-            // family: every declared argument is mandatory here, and its x,y is
-            // the station tile while expectedTargetId selects one advertised
-            // (station, destination) ride.
-            "ride_minecart" => new[] { "x", "y", "expectedTargetId" },
-            // select_mine_elevator_floor has no coordinate: the whole intent is WHICH already
-            // reached floor, and the native floor set is derived from live
-            // MineShaft.lowestLevelReached on the game thread.
-            "select_mine_elevator_floor" => new[] { "expectedTargetId" },
-            "use_raft" => new[] { "slot", "x", "y" },
-            // The teammate gift names the slot the item leaves from, the recipient's `otherFarmers[].playerId` as the
-            // address, and the item's wire identity. All three are re-read on the game thread before the proposal is sent.
-            "offer_gift_to_player" => new[] { "slot", "expectedPlayerId", "expectedQualifiedItemId" },
-            "mount_transport" or "enter_mine" or "use_mine_ladder" => new[] { "x", "y", "expectedTargetId" },
-            "equip_tool" => new[] { "tool" },
-        "pickup_item" or "harvest_crop" => new[] { "x", "y", "expectedQualifiedItemId", "expectedTargetId" },
-            "water_pet_bowl" or "water_slime_hutch_trough" or "machine_inspect" or "machine_collect_output" or "npc_relationship" or "pet_animal" or "harvest_bush" or "harvest_fruit_tree" or "shake_tree" or "take_pedestal_item" or "toggle_fence_gate" or "break_resource_clump" => new[] { "x", "y", "expectedTargetId" },
-            // water_crop carries the same required `charge` as till_soil, on top of the crop's opaque target id.
-            "water_crop" => new[] { "x", "y", "expectedTargetId", "charge" },
-        // talk_to_npc names the villager through the NPC family's opaque target id
-        // (the same one npc_relationship/interact_npc_with_item publish) plus the tile
-        // it was published at, which is only the approach leg's destination: the Mod
-        // re-resolves the person and measures reach against the live tile.
-        "talk_to_npc" => new[] { "x", "y", "expectedTargetId" },
-        "refill_watering_can" => new[] { "x", "y", "slot", "expectedTargetId" },
-        // fish_here names the water tile it casts at and the opaque `waterTargets` row that binds it. It carries no slot:
-        // the rod comes from the action's own `tool:fishing_rod` claim, exactly as every other declared-tool action takes
-        // its tool, and the slot the actor held before the cast is restored on every exit.
-        "fish_here" => new[] { "x", "y", "expectedTargetId" },
-        "plant_seed" or "fertilize_tile" or "place_wood_fence" or "place_crab_pot" or "bait_crab_pot" or "machine_load" or "plant_sapling" or "interact_npc_with_item" => new[] { "x", "y", "slot", "expectedQualifiedItemId", "expectedTargetId" },
-        "collect_animal_product" or "feed_animal" or "chop_tree" or "harvest_tree_moss" or "break_rock" or "clear_hoedirt" or "dig_artifact_spot" or "cut_weeds" or "cut_grass" => new[] { "x", "y", "slot", "expectedTargetId" },
-        // sweep_scythe names the tile to FACE and nothing else. No `slot`: the scythe comes from the action's own
-        // `tool:scythe` claim, exactly as till_soil takes its hoe. No `expectedTargetId`: the arc covers a SET of
-        // occupants, so one occupant's opaque id could not describe it - the same reason till_soil mints its own
-        // approach identity instead of taking one.
-        "sweep_scythe" => new[] { "x", "y" },
-        "clear_cask" or "dress_mannequin" or "set_sign_display" or "deposit_silo_hay" => new[] { "x", "y", "slot", "expectedTargetId" },
-            "withdraw_silo_hay" => new[] { "x", "y", "expectedTargetId" },
-                "toggle_animal_door" => new[] { "x", "y", "expectedTargetId" },
-        // use_warp_item's native ingress reads the HELD item, so the request names the slot
-        // that must hold the totem plus the totem's wire identity. pan_ore names the pan slot
-        // and the live ore-pan site its own predicate resolves. claim_mail_attachment names
-        // the mailbox tile and its opaque target.
-        "use_warp_item" => new[] { "slot", "expectedQualifiedItemId" },
-        "pan_ore" => new[] { "slot", "x", "y" },
-        "claim_mail_attachment" => new[] { "x", "y", "expectedTargetId" },
-        // The storage-container pair names a container and an item, never a tile and a slot: the container id
-        // already binds the location and tile (`BuildContainerTargetId`), so x/y beside it would be one address
-        // spelled twice, and which stack moves is the body's own decision (first carried / first stored stack of
-        // that item id). See farmhandexecutioncontroller.containeractions.cs.
-        "chest_store" or "chest_retrieve" => new[] { "chestId", "expectedQualifiedItemId" },
-        // The building-chest pair. A building chest is reached from a tile of the building
-        // EXTERIOR (Data/Buildings ActionTiles, or DefaultAction), so x,y is that tile and
-        // expectedTargetId names which building's which chest. load_building_chest also needs
-        // the held slot: the native Load branch reads who.ActiveObject, not the pack.
-        "load_building_chest" => new[] { "x", "y", "slot", "expectedTargetId" },
-        "collect_building_chest_output" => new[] { "x", "y", "expectedTargetId" },
-        "use_obelisk" => new[] { "x", "y", "expectedTargetId" },
-        "toggle_tool_light" => new[] { "slot", "x", "y" },
-        "clear_fish_pond" => new[] { "x", "y", "expectedTargetId" },
-        "build_farm_building" => new[] { "buildingType", "x", "y", "expectedTargetId" },
-
-        // accept_daily_quest names the day's posted help-wanted quest through the opaque target id
-        // the Mod publishes. There is no coordinate: the offer is native world state, not a tile.
-        "accept_daily_quest" => new[] { "expectedTargetId" },
-        // accept_special_order names one offered special order through the opaque target id the Mod
-        // publishes. There is no coordinate: the offer is the player team's own state, not a tile.
-        "accept_special_order" => new[] { "expectedTargetId" },
-        // claim_museum_reward names the museum's current reward set through the opaque target id the Mod
-        // publishes. There is no coordinate: the reward set is computed state, not a tile.
-        "claim_museum_reward" => new[] { "expectedTargetId" },
-        // redeem_prize_ticket carries NO client-supplied arguments at all: the prize track head is the
-        // game's own state (`ticketPrizesClaimed`) and the subject is the actor's own ticket stack, so
-        // there is no published target a caller could name - and none that could go stale.
-        "redeem_prize_ticket" => Array.Empty<string>(),
-        // The sewing-machine pair. Both actions are two-slot backpack transactions: the request names
-        // BOTH inventory slots and the opaque pair identity discovery published. There is no coordinate:
-        // the subject is the actor's own backpack, not a world tile.
-        "tailor_clothing" or "dye_clothing_with_item" => new[] { "leftSlot", "rightSlot", "expectedTargetId" },
-        // open_geode is a backpack transaction as well, but it names ONE slot: the geode carried to the
-        // blacksmith's counter. There is no coordinate - the counter is Clint's own dialogue case
-        // (GameLocation.cs:12345-12346) - and no opaque target id: the geode is named by the slot's own
-        // live item, which the Mod re-reads and refuses by name when it is not a geode.
-        "open_geode" => new[] { "slot", "expectedQualifiedItemId" },
-        // The chest repaint: a world tile locates the chest and the palette index is the colour itself.
-        // Only the 21 palette colours are writable, so no RGB value is accepted.
-        "color_placed_object" => new[] { "x", "y", "expectedTargetId", "colorSelection" },
-        // name_entity's subject is the actor's OWN horse and its one input is the name itself,
-        // so the wire carries exactly the protocol's free-text argument.
-        "name_entity" => new[] { "text" },
-        "use_item" => new[] { "slot", "expectedQualifiedItemId" },
-        "navigate_to_destination" => new[] { "destination" },
-        "express_emote" => new[] { "emote" },
-        // THE POSTURE PAIR. `sit_seat` names a seat the same way every furniture action does (`x`, `y` and the opaque id), so
-        // the wire has one spelling for "this piece on this tile"; `stand_up` names nothing, because the subject is the body.
-        "sit_seat" => new[] { "x", "y", "expectedTargetId" },
-        "stand_up" => Array.Empty<string>(),
-        "hold_up_item" => Array.Empty<string>(),
-        "accompany_player" => new[] { "x", "y" },
-        "send_multiplayer_chat" => new[] { "text" },
-        "face_direction" => new[] { "direction" },
-        // Loop-closure W0a registrations (FarmhandActionCatalog): the wire list
-        // must cover every registered action, otherwise the parser rejects the
-        // request with invalid_envelope before any handler sees it — a registered
-        // capability that can never be invoked.
-        "craft_item" or "cook_recipe" => new[] { "expectedTargetId" },
-        "collect_crab_pot_output" => new[] { "x", "y", "expectedTargetId" },
-        // ship_item names a bin and an item, never a slot: a walk to the bin takes tens of ticks and the pack
-        // moves meanwhile, so which stack ships is the body's own decision (the first carried stack of that id).
-        "ship_item" => new[] { "x", "y", "expectedQualifiedItemId", "expectedTargetId" },
-        // sleep targets the actor's own bed and its readiness is native
-        // state, so it carries no client-supplied arguments at all.
-            "sleep" => Array.Empty<string>(),
-    // respond_level_up answers the day-end `LevelUpMenu`: `choice` is the one value its own declared domain allows,
-    // and the `(skill, level)` pair the caller believes the menu is about is the binding - a persistent profession
-    // write must never be applicable to the wrong level-up.
-    "respond_level_up" => new[] { "choice", "expectedSkill", "expectedLevel" },
-    // WIA §4.2: dismiss_modal targets the currently open modal itself, so it
-    // carries no client-supplied arguments either.
-    "dismiss_modal" => Array.Empty<string>(),
-    // ride_bus targets the ticket machine of the current location, so it carries
-    // no client-supplied arguments either.
-    "ride_bus" => Array.Empty<string>(),
-    // shop_purchase carries an opaque shop target, the good's wire identity, and how
-    // many units to buy. There is deliberately no coordinate: it buys from a shop the
-    // actor already stands next to (walking is move_to_tile's job).
-    "shop_purchase" => new[] { "expectedTargetId", "expectedQualifiedItemId", "quantity" },
-
-        "place_owned_object" => new[] { "x", "y", "slot", "expectedQualifiedItemId", "expectedTargetId" },
-        "use_bomb" => new[] { "x", "y", "slot", "expectedQualifiedItemId" },
-        "remove_placed_item" or "break_container" => new[] { "x", "y", "slot", "expectedTargetId" },
-        // The furniture pickup names the tile and the piece's own opaque id, and NO slot: which backpack slot
-        // receives the piece is the game's own decision (`GameLocation.removeQueuedFurniture`,
-        // GameLocation.cs:8084-8093, takes the first free one), so a caller-supplied slot would be a value
-        // nothing reads.
-        "move_placed_furniture" => new[] { "x", "y", "expectedTargetId" },
-        // Turning a placed piece names the same tile and the same `placed_furniture` id, and nothing else: the
-        // rotation it ends up with is the action's own cycle, not a caller-supplied angle. A free-form angle would
-        // have to pretend to accept orientations the game does not have (`Furniture.rotate`, Furniture.cs:1153-1162,
-        // advances by 1 or 2 and wraps at 4, and refuses to run at all below `rotations >= 2`).
-        "rotate_furniture" => new[] { "x", "y", "expectedTargetId" },
-        // The fence removal names the tile, the tool slot the swing goes through, and the fence's own object target id -
-        // the same id `remove_placed_item` publishes for it, because it is the same physical thing.
-        "remove_fence" => new[] { "x", "y", "slot", "expectedTargetId" },
-        // The tank deposit names the tile, the pack slot holding the item, that item's own identity and the tank's
-        // `placed_furniture` id: the native method reads the HELD item, so the slot is what selects the stack and the id
-        // is what proves the stack is still the one the caller saw.
-        "put_item_in_fish_tank" or "place_item_on_pedestal" => new[] { "x", "y", "slot", "expectedQualifiedItemId", "expectedTargetId" },
-    "answer_dialogue" => new[] { "responseKey" },
-
-        // The actor's own attachment state. dismount_transport carries NO arguments: its subject
-        // is the actor's own mount and its readiness is native state, and the Host rejects an
-        // extra OR missing key, so a target id "for safety" would make every request invalid.
-        "equip_wearable" => new[] { "slot", "expectedQualifiedItemId", "expectedTargetId" },
-        "unequip_wearable" => new[] { "slot", "expectedTargetId" },
-        "dismount_transport" => Array.Empty<string>(),
-        // advance_day targets the actor's own bed and its readiness is native
-        // state, so it carries no client-supplied arguments at all.
-        _ => null,
-    };
+    /// <summary>
+    /// The argument NAMES one execution action accepts, in the order its catalogue row declares them, or <c>null</c> when
+    /// the catalogue registers no such execution action - which the inbound parser refuses as <c>invalid_envelope</c>
+    /// before any handler sees the request.
+    ///
+    /// <para>
+    /// ONE SPELLING, FROM THE ROW THAT OWNS IT. <see cref="FarmhandActionDescriptor.Arguments"/> is what says whether an
+    /// action takes a `slot`, an `expectedQualifiedItemId`, both or neither; it is also what the descriptor publication,
+    /// the acceptance layer and the Host-side table are built from. A per-action list here was a copy no compiler
+    /// compared against the row, and the day the two drifted a request the Host validated would die at this parser with
+    /// `invalid_envelope` and no correlation id to match the refusal to the call - `respond_level_up`, measured
+    /// 2026-10-18: registered, published, granted by the fixture, and unable to be invoked until a human read a 45 s
+    /// timeout. So the list is DERIVED from the catalogue, which is its only spelling.
+    /// </para>
+    /// <para>
+    /// EXECUTION ACTIONS ONLY, because this answer is what admits a frame as an execution request at all. The read-only
+    /// rows (`observe_scene`, `inspect_world_map`, `find_destination`) carry argument lists for their own read channels,
+    /// and answering with one of those here would admit them as executions - a possibility that does not exist today and
+    /// must not start.
+    /// </para>
+    /// </summary>
+    public static string[]? ExecutionArgumentProperties(string? action) =>
+        FarmhandActionCatalog.Registrations
+            .FirstOrDefault(registration => registration.Kind == FarmhandOperationKind.Execution
+                && string.Equals(registration.ActionId, action, StringComparison.Ordinal))
+            ?.Descriptor?.Arguments.Select((argument) => argument.Name).ToArray();
 }
