@@ -3,11 +3,12 @@
 //   tools/live-run/game/run-stardew-native-local-agent-ab-live.test.mjs:2715
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { STARDEW_ACTION_TOOL_NAMES } from "../../../host/dist-test/action-registry.js";
+import { fileURLToPath } from "node:url";
 import {
   actionBreadthClause,
   buildSnapshotCensus,
@@ -39,6 +40,25 @@ import { attributeTurnSpeech } from "./turn-speech.mjs";
 // The support the runner's own assertions read: the sources they compare against, the extractors that evaluate a
 // declaration on its own, and the fixtures a scenario needs. Declarations only - nothing here asserts anything, so the
 // two test files that import it keep their assertions where they read.
+
+/**
+ * THE ACTION-TOOL NAMES ARE A HOST ARTIFACT, so they are read where the timing vocabulary is keyed by them.
+ *
+ * `STARDEW_ACTION_TOOL_NAMES` is compiled from `host/src/action-registry.ts` into `host/dist-test/action-registry.js` by
+ * `pnpm --dir host build:test`, and this module is imported by three suites. As a static import, an artifact that was
+ * never built made every one of them unloadable - `ERR_MODULE_NOT_FOUND`, naming a FILE rather than the fact a timing
+ * reading cannot state - and an artifact older than the `host/src` it claims to be was followed in silence.
+ */
+const ACTION_REGISTRY_ARTIFACT = new URL("../../../host/dist-test/action-registry.js", import.meta.url);
+const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
+const requireFromHere = createRequire(import.meta.url);
+
+/** The published action tools, read by `loadToolTiming` and never at import time. */
+function hostActionRegistry() {
+  if (!existsSync(ACTION_REGISTRY_ARTIFACT))
+    throw new Error(`${HOST_ARTIFACT_ABSENT} (asked for the action tool names a timing reading is keyed by)`);
+  return requireFromHere(fileURLToPath(ACTION_REGISTRY_ARTIFACT));
+}
 
 export const RUNNER_SOURCE = await readFile(
   new URL("./run-stardew-native-local-agent-ab-live.mjs", import.meta.url),
@@ -326,7 +346,7 @@ export function loadToolTiming(source) {
     "STARDEW_ACTION_TOOL_NAMES",
     "TOOL_TIMING_CATEGORIES",
     `${constants}\n${extractRunnerFunction(source, "toolTimingCategory").source}\nreturn { TOOL_TIMING_CATEGORIES, toolTimingCategory, PLAN_TOOL_NAMES };`,
-  )(STARDEW_ACTION_TOOL_NAMES, SHARED_TOOL_TIMING_CATEGORIES);
+  )(hostActionRegistry().STARDEW_ACTION_TOOL_NAMES, SHARED_TOOL_TIMING_CATEGORIES);
   return {
     ...vocabulary,
     toolTimingInvariant,

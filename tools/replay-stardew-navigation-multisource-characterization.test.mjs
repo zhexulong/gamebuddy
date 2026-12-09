@@ -1,12 +1,39 @@
 import assert from "node:assert";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import test from "node:test";
 
-import { newEnvelope } from "../host/dist-test/protocol.js";
 import {
   COMPLETION_REASON,
   NAVIGATION_ACTION,
   replayNavigationOperation,
 } from "./replay-stardew-navigation-operation.mjs";
+
+/**
+ * THE BRIDGE ENVELOPE THIS GATE BUILDS ITS FRAMES WITH IS A HOST ARTIFACT, so this file's own load does not depend on it.
+ *
+ * `newEnvelope` is compiled into `host/dist-test/protocol.js` by `pnpm --dir host build:test`, and a checkout that never
+ * ran that build has no such module. Imported at module top level, its absence is `ERR_MODULE_NOT_FOUND` for the WHOLE
+ * file - every test here leaves the suite as though it had been deleted rather than failing - and a stale artifact is
+ * followed in silence. So the artifact is PROBED here and READ where a frame is built, and its absence is a skip WITH A
+ * NAME on every test: the multi-source half is unmeasured, not green.
+ */
+const BRIDGE_PROTOCOL = "../host/dist-test/protocol.js";
+const BRIDGE_PROTOCOL_ABSENT = existsSync(new URL(BRIDGE_PROTOCOL, import.meta.url))
+  ? false
+  : "host_dist_test_artifact_absent: run pnpm --dir host build:test (asked for the bridge envelope these multi-source frames are built with)";
+const requireFromHere = createRequire(import.meta.url);
+
+/** The compiled bridge protocol, read where a frame is built. */
+const bridge = () => requireFromHere(BRIDGE_PROTOCOL);
+
+/**
+ * A test of this replay, SKIPPED BY NAME when the compiled bridge protocol was never built.
+ *
+ * Every frame below is built by `newEnvelope`, so without the artifact there is nothing to replay - and a green suite
+ * that measured nothing is the reading this file must not publish.
+ */
+const replayTest = (name, body) => test(name, { skip: BRIDGE_PROTOCOL_ABSENT }, body);
 
 /**
  * Combined multi-hop replay + multi-source characterization integration tests.
@@ -33,7 +60,7 @@ const completionDetail = () =>
   `destination=dr1_${"A".repeat(20)};location=lc1_${"B".repeat(20)};arrived=true;postcondition=true`;
 
 function requestFrame({ now, requestId = "rq1_AAAAAAAAAAAAAAAAAAAAAAAAAA" } = {}) {
-  return newEnvelope(
+  return bridge().newEnvelope(
     "execution_request",
     scope,
     {
@@ -50,7 +77,7 @@ function requestFrame({ now, requestId = "rq1_AAAAAAAAAAAAAAAAAAAAAAAAAA" } = {}
 }
 
 function receiptFrame(entry) {
-  return newEnvelope(
+  return bridge().newEnvelope(
     "execution_receipt",
     scope,
     {
@@ -86,7 +113,7 @@ function multiHopFrames(overrides = {}) {
 
 // ====== Multi-hop replay acceptance ======
 
-test("multisource-replay: a valid multi-hop-shaped lineage passes multi-hop replay", () => {
+replayTest("multisource-replay: a valid multi-hop-shaped lineage passes multi-hop replay", () => {
   const frames = multiHopFrames();
   const report = replayNavigationOperation(frames, { scope, mode: "multi_hop_ordinary_warp" });
   assert.equal(report.ok, true);
@@ -97,7 +124,7 @@ test("multisource-replay: a valid multi-hop-shaped lineage passes multi-hop repl
   assert.equal(report.mode, "multi_hop_ordinary_warp");
 });
 
-test("multisource-replay: a multi-hop replay with valid characterization does not expose route/hop facts", () => {
+replayTest("multisource-replay: a multi-hop replay with valid characterization does not expose route/hop facts", () => {
   const frames = multiHopFrames();
   const report = replayNavigationOperation(frames, { scope, mode: "multi_hop_ordinary_warp" });
   const { mode: _mode, ...publicReport } = report;
@@ -112,7 +139,7 @@ test("multisource-replay: a multi-hop replay with valid characterization does no
 
 // ====== Multi-hop replay rejection ======
 
-test("multisource-replay: one-running receipt is rejected in multi-hop mode", () => {
+replayTest("multisource-replay: one-running receipt is rejected in multi-hop mode", () => {
   const now = Date.now();
   const frames = [
     requestFrame({ now }),
@@ -130,7 +157,7 @@ test("multisource-replay: one-running receipt is rejected in multi-hop mode", ()
   assert.equal(report.blocker.code, "multi_hop_running_count");
 });
 
-test("multisource-replay: duplicate accepted receipts are rejected in multi-hop mode", () => {
+replayTest("multisource-replay: duplicate accepted receipts are rejected in multi-hop mode", () => {
   const now = Date.now();
   const frames = [
     requestFrame({ now }),
@@ -150,7 +177,7 @@ test("multisource-replay: duplicate accepted receipts are rejected in multi-hop 
   assert.equal(report.blocker.code, "multi_hop_accepted_count");
 });
 
-test("multisource-replay: terminal before running receipts is rejected in multi-hop mode", () => {
+replayTest("multisource-replay: terminal before running receipts is rejected in multi-hop mode", () => {
   const now = Date.now();
   const frames = [
     requestFrame({ now }),
@@ -169,21 +196,24 @@ test("multisource-replay: terminal before running receipts is rejected in multi-
   assert.equal(report.blocker.code, "multi_hop_ordering");
 });
 
-test("multisource-replay: a non-final terminal (failed) among lifecycle receipts is rejected in multi-hop mode", () => {
-  const now = Date.now();
-  const frames = [
-    requestFrame({ now }),
-    receiptFrame({ state: "accepted", reasonCode: "navigation_accepted", now }),
-    receiptFrame({ state: "running", reasonCode: "navigation_started", now }),
-    receiptFrame({ state: "running", reasonCode: "navigation_started", now }),
-    receiptFrame({ state: "failed", reasonCode: "native_transition_uncertain", now }),
-  ];
-  const report = replayNavigationOperation(frames, { scope, mode: "multi_hop_ordinary_warp" });
-  assert.equal(report.ok, false);
-  assert.equal(report.blocker.code, "terminal_not_succeeded");
-});
+replayTest(
+  "multisource-replay: a non-final terminal (failed) among lifecycle receipts is rejected in multi-hop mode",
+  () => {
+    const now = Date.now();
+    const frames = [
+      requestFrame({ now }),
+      receiptFrame({ state: "accepted", reasonCode: "navigation_accepted", now }),
+      receiptFrame({ state: "running", reasonCode: "navigation_started", now }),
+      receiptFrame({ state: "running", reasonCode: "navigation_started", now }),
+      receiptFrame({ state: "failed", reasonCode: "native_transition_uncertain", now }),
+    ];
+    const report = replayNavigationOperation(frames, { scope, mode: "multi_hop_ordinary_warp" });
+    assert.equal(report.ok, false);
+    assert.equal(report.blocker.code, "terminal_not_succeeded");
+  },
+);
 
-test("multisource-replay: a forbidden primitive in a running receipt is rejected in multi-hop mode", () => {
+replayTest("multisource-replay: a forbidden primitive in a running receipt is rejected in multi-hop mode", () => {
   const now = Date.now();
   const frames = multiHopFrames({ now });
   frames[2] = receiptFrame({
@@ -197,7 +227,7 @@ test("multisource-replay: a forbidden primitive in a running receipt is rejected
   assert.equal(report.blocker.code, "forbidden_primitive_leak");
 });
 
-test("multisource-replay: a forbidden primitive in nested object evidence is rejected in multi-hop mode", () => {
+replayTest("multisource-replay: a forbidden primitive in nested object evidence is rejected in multi-hop mode", () => {
   const now = Date.now();
   const frames = multiHopFrames({ now });
   frames[1] = receiptFrame({
@@ -213,7 +243,7 @@ test("multisource-replay: a forbidden primitive in nested object evidence is rej
 
 // ====== Direct mode compatibility ======
 
-test("multisource-replay: direct replay mode with multi-hop-shaped frames still works", () => {
+replayTest("multisource-replay: direct replay mode with multi-hop-shaped frames still works", () => {
   const frames = multiHopFrames();
   const report = replayNavigationOperation(frames, { scope });
   assert.equal(report.ok, true);
@@ -221,7 +251,7 @@ test("multisource-replay: direct replay mode with multi-hop-shaped frames still 
   assert.equal(report.mode, "direct");
 });
 
-test("multisource-replay: direct replay mode does not require multi-hop receipt count", () => {
+replayTest("multisource-replay: direct replay mode does not require multi-hop receipt count", () => {
   const now = Date.now();
   const frames = [
     requestFrame({ now }),
@@ -241,7 +271,7 @@ test("multisource-replay: direct replay mode does not require multi-hop receipt 
 
 // ====== International action identity ======
 
-test("multisource-replay: a non-navigation action is rejected even with multi-hop frames", () => {
+replayTest("multisource-replay: a non-navigation action is rejected even with multi-hop frames", () => {
   const now = Date.now();
   const frames = multiHopFrames({ now });
   frames[3] = receiptFrame({
@@ -257,7 +287,7 @@ test("multisource-replay: a non-navigation action is rejected even with multi-ho
 
 // ====== Lifecycle ordering violations ======
 
-test("multisource-replay: running before accepted is rejected in multi-hop mode", () => {
+replayTest("multisource-replay: running before accepted is rejected in multi-hop mode", () => {
   const now = Date.now();
   const frames = [
     requestFrame({ now }),
@@ -276,7 +306,7 @@ test("multisource-replay: running before accepted is rejected in multi-hop mode"
   assert.equal(report.blocker.code, "multi_hop_ordering");
 });
 
-test("multisource-replay: meaningful_progress before accepted is rejected in multi-hop mode", () => {
+replayTest("multisource-replay: meaningful_progress before accepted is rejected in multi-hop mode", () => {
   const now = Date.now();
   const frames = multiHopFrames({ now });
   frames.splice(1, 0, receiptFrame({ state: "meaningful_progress", reasonCode: "navigation_progress", now }));
@@ -286,7 +316,7 @@ test("multisource-replay: meaningful_progress before accepted is rejected in mul
   assert.equal(report.blocker.detail, "accepted_not_first_receipt");
 });
 
-test("multisource-replay: correlation mismatch is rejected in multi-hop mode", () => {
+replayTest("multisource-replay: correlation mismatch is rejected in multi-hop mode", () => {
   const now = Date.now();
   const frames = multiHopFrames({ now });
   frames.push(

@@ -1,8 +1,27 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 
-import { newEnvelope, validateBridgeMessage } from "../host/dist-test/protocol.js";
-import { parseStrictBridgeJson } from "../host/dist-test/strict-bridge-json.js";
+/**
+ * THE TWO HOST MODULES THIS REPLAY READS ARE COMPILED AND DISPOSABLE, so neither of them is a static import.
+ *
+ * `protocol.js` and `strict-bridge-json.js` are `pnpm --dir host build:test` output, written into `host/dist-test`, and a
+ * checkout that never ran that build has neither. Imported at module top level their absence was
+ * `ERR_MODULE_NOT_FOUND` - a message that names a FILE and reads as a missing file rather than a missing fact - and an
+ * artifact older than the `host/src` it claims to be was followed in silence. So both are probed before the first frame
+ * is built and read where the replay reads them, and the refusal names what the replay cannot state without them.
+ */
+const BRIDGE_PROTOCOL = "../host/dist-test/protocol.js";
+const STRICT_BRIDGE_JSON = "../host/dist-test/strict-bridge-json.js";
+const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
+const REPLAY_FACT = "the bridge envelope, its validator and the strict frame parse this replay reads frames with";
+const requireFromHere = createRequire(import.meta.url);
+for (const artifact of [BRIDGE_PROTOCOL, STRICT_BRIDGE_JSON])
+  if (!existsSync(new URL(artifact, import.meta.url)))
+    throw new Error(`${HOST_ARTIFACT_ABSENT} (asked for ${REPLAY_FACT})`);
+const { newEnvelope, validateBridgeMessage } = requireFromHere(BRIDGE_PROTOCOL);
+const { parseStrictBridgeJson } = requireFromHere(STRICT_BRIDGE_JSON);
 
 const scope = {
   integrationId: "stardew",
@@ -120,8 +139,19 @@ assert.equal(
 );
 for (const payload of [
   { status: "index", reason: "destination_index_published", generation: "a".repeat(64), destinations: [] },
-  { status: "index", reason: "destination_index_published", generation: "a".repeat(64), destinations: [{ ...indexRow, ref: "dr1_short" }] },
-  { status: "index", reason: "destination_index_published", generation: "a".repeat(64), destinations: [indexRow], score: 1 },
+  {
+    status: "index",
+    reason: "destination_index_published",
+    generation: "a".repeat(64),
+    destinations: [{ ...indexRow, ref: "dr1_short" }],
+  },
+  {
+    status: "index",
+    reason: "destination_index_published",
+    generation: "a".repeat(64),
+    destinations: [indexRow],
+    score: 1,
+  },
   { status: "blocked", reason: "destination_index_too_large", generation: "a".repeat(64), destinations: null },
   { status: "index", reason: "destination_index_published", generation: "a".repeat(64) },
 ]) {

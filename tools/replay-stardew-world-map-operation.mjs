@@ -1,8 +1,29 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 
-import { newEnvelope, validateBridgeMessage } from "../host/dist-test/protocol.js";
-import { parseStrictBridgeJson } from "../host/dist-test/strict-bridge-json.js";
+/**
+ * THE TWO HOST MODULES THIS REPLAY READS ARE COMPILED AND DISPOSABLE, so neither of them is a static import.
+ *
+ * `protocol.js` and `strict-bridge-json.js` are `pnpm --dir host build:test` output, written into `host/dist-test`, and a
+ * checkout that never ran that build has neither. Imported at module top level their absence was
+ * `ERR_MODULE_NOT_FOUND` - a message that names a FILE and reads as a missing file rather than a missing fact - and an
+ * artifact older than the `host/src` it claims to be was followed in silence. So both are probed before the first frame
+ * is built and read where the replay reads them, and the refusal names what the world-map replay cannot state without
+ * them: the frames it publishes and the validator that decides they are well formed.
+ */
+const BRIDGE_PROTOCOL = "../host/dist-test/protocol.js";
+const STRICT_BRIDGE_JSON = "../host/dist-test/strict-bridge-json.js";
+const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
+const WORLD_MAP_FACT =
+  "the bridge envelope, its validator and the strict parse this world-map replay reads frames with";
+const requireFromHere = createRequire(import.meta.url);
+for (const artifact of [BRIDGE_PROTOCOL, STRICT_BRIDGE_JSON])
+  if (!existsSync(new URL(artifact, import.meta.url)))
+    throw new Error(`${HOST_ARTIFACT_ABSENT} (asked for ${WORLD_MAP_FACT})`);
+const { newEnvelope, validateBridgeMessage } = requireFromHere(BRIDGE_PROTOCOL);
+const { parseStrictBridgeJson } = requireFromHere(STRICT_BRIDGE_JSON);
 
 const scope = {
   integrationId: "stardew",

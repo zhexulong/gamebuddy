@@ -1,12 +1,39 @@
 import assert from "node:assert";
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import test from "node:test";
 
-import { newEnvelope } from "../host/dist-test/protocol.js";
 import {
   COMPLETION_REASON,
   NAVIGATION_ACTION,
   replayNavigationOperation,
 } from "./replay-stardew-navigation-operation.mjs";
+
+/**
+ * THE BRIDGE ENVELOPE THIS GATE BUILDS ITS FRAMES WITH IS A HOST ARTIFACT, so this file's own load does not depend on it.
+ *
+ * `newEnvelope` is compiled into `host/dist-test/protocol.js` by `pnpm --dir host build:test`, and a checkout that never
+ * ran that build has no such module. Imported at module top level, its absence is `ERR_MODULE_NOT_FOUND` for the WHOLE
+ * file - every test here leaves the suite as though it had been deleted rather than failing - and a stale artifact is
+ * followed in silence. So the artifact is PROBED here and READ where a frame is built, and its absence is a skip WITH A
+ * NAME on every test: the replay is unmeasured, not green.
+ */
+const BRIDGE_PROTOCOL = "../host/dist-test/protocol.js";
+const BRIDGE_PROTOCOL_ABSENT = existsSync(new URL(BRIDGE_PROTOCOL, import.meta.url))
+  ? false
+  : "host_dist_test_artifact_absent: run pnpm --dir host build:test (asked for the bridge envelope these replay frames are built with)";
+const requireFromHere = createRequire(import.meta.url);
+
+/** The compiled bridge protocol, read where a frame is built. */
+const bridge = () => requireFromHere(BRIDGE_PROTOCOL);
+
+/**
+ * A test of this replay, SKIPPED BY NAME when the compiled bridge protocol was never built.
+ *
+ * Every frame below is built by `newEnvelope`, so without the artifact there is nothing to replay - and a green suite
+ * that measured nothing is the reading this file must not publish.
+ */
+const replayTest = (name, body) => test(name, { skip: BRIDGE_PROTOCOL_ABSENT }, body);
 
 /**
  * Deterministic replay-style regression for the navigation receipt lineage.
@@ -28,7 +55,7 @@ const completionDetail = () =>
   `destination=dr1_${"A".repeat(20)};location=lc1_${"B".repeat(20)};arrived=true;postcondition=true`;
 
 function requestFrame({ now, requestId = "rq1_AAAAAAAAAAAAAAAAAAAAAAAAAA", selector } = {}) {
-  return newEnvelope(
+  return bridge().newEnvelope(
     "execution_request",
     scope,
     {
@@ -45,7 +72,7 @@ function requestFrame({ now, requestId = "rq1_AAAAAAAAAAAAAAAAAAAAAAAAAA", selec
 }
 
 function receiptFrame(entry) {
-  return newEnvelope(
+  return bridge().newEnvelope(
     "execution_receipt",
     scope,
     {
@@ -78,7 +105,7 @@ function completedFrames(overrides = {}) {
   ];
 }
 
-test("replay: a completed navigation lineage is valid, one terminal, and green", () => {
+replayTest("replay: a completed navigation lineage is valid, one terminal, and green", () => {
   const report = replayNavigationOperation(completedFrames(), { scope });
   assert.equal(report.ok, true);
   assert.equal(report.valid, true);
@@ -91,7 +118,7 @@ test("replay: a completed navigation lineage is valid, one terminal, and green",
   assert.equal(report.terminal.state, "succeeded");
 });
 
-test("replay: a label selector variant is admissible (both typed selector forms)", () => {
+replayTest("replay: a label selector variant is admissible (both typed selector forms)", () => {
   const frames = completedFrames();
   frames[0] = requestFrame({
     now: Date.now(),
@@ -102,14 +129,14 @@ test("replay: a label selector variant is admissible (both typed selector forms)
   assert.equal(report.ok, true);
 });
 
-test("replay: a receipt-only sequence cannot produce success", () => {
+replayTest("replay: a receipt-only sequence cannot produce success", () => {
   const frames = completedFrames().slice(1);
   const report = replayNavigationOperation(frames, { scope });
   assert.equal(report.ok, false);
   assert.equal(report.blocker.code, "single_request_violation");
 });
 
-test("replay: multiple request identities cannot produce success", () => {
+replayTest("replay: multiple request identities cannot produce success", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
   frames.splice(1, 0, requestFrame({ now, requestId: "rq2_BBBBBBBBBBBBBBBBBBBBBBBBBB" }));
@@ -118,7 +145,7 @@ test("replay: multiple request identities cannot produce success", () => {
   assert.equal(report.blocker.code, "single_request_violation");
 });
 
-test("replay: a lineage without a terminal is never a success", () => {
+replayTest("replay: a lineage without a terminal is never a success", () => {
   const now = Date.now();
   const frameResults = [
     requestFrame({ now }),
@@ -131,7 +158,7 @@ test("replay: a lineage without a terminal is never a success", () => {
   assert.equal(report.terminal, null);
 });
 
-test("replay: multiple terminals are rejected", () => {
+replayTest("replay: multiple terminals are rejected", () => {
   const frames = completedFrames();
   frames.push(
     receiptFrame({
@@ -147,7 +174,7 @@ test("replay: multiple terminals are rejected", () => {
   assert.equal(report.blocker.code, "single_terminal_violation");
 });
 
-test("replay: an uncorrelated/mismatched receipt is rejected", () => {
+replayTest("replay: an uncorrelated/mismatched receipt is rejected", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
   frames.push(
@@ -162,7 +189,7 @@ test("replay: an uncorrelated/mismatched receipt is rejected", () => {
   assert.equal(report.blocker.code, "correlation_mismatch");
 });
 
-test("replay: a non-terminal receipt from another action cannot join the navigation lineage", () => {
+replayTest("replay: a non-terminal receipt from another action cannot join the navigation lineage", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
   frames[1] = receiptFrame({
@@ -176,7 +203,7 @@ test("replay: a non-terminal receipt from another action cannot join the navigat
   assert.equal(report.blocker.code, "receipt_not_navigation_action");
 });
 
-test("replay: a running/accepted receipt leaking a route/tile/warp primitive is blocked", () => {
+replayTest("replay: a running/accepted receipt leaking a route/tile/warp primitive is blocked", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
   frames[1] = receiptFrame({
@@ -189,7 +216,7 @@ test("replay: a running/accepted receipt leaking a route/tile/warp primitive is 
   assert.equal(report.blocker.code, "forbidden_primitive_leak");
 });
 
-test("replay: success evidence that is not the strict bounded navigation evidence is rejected", () => {
+replayTest("replay: success evidence that is not the strict bounded navigation evidence is rejected", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
   // Extra non-completion evidence field breaks the exact-key predicate.
@@ -203,7 +230,7 @@ test("replay: success evidence that is not the strict bounded navigation evidenc
   assert.equal(report.blocker.code, "completion_evidence_rejected");
 });
 
-test("replay: a terminal that is not navigation_completed is a valid lineage but not a success", () => {
+replayTest("replay: a terminal that is not navigation_completed is a valid lineage but not a success", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
   frames[frames.length - 1] = receiptFrame({
@@ -216,7 +243,7 @@ test("replay: a terminal that is not navigation_completed is a valid lineage but
   assert.equal(report.blocker.code, "terminal_not_succeeded");
 });
 
-test("replay: a non-succeeded terminal with navigation_completed evidence is never success", () => {
+replayTest("replay: a non-succeeded terminal with navigation_completed evidence is never success", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
   frames[frames.length - 1] = receiptFrame({
@@ -231,7 +258,7 @@ test("replay: a non-succeeded terminal with navigation_completed evidence is nev
   assert.equal(report.blocker.code, "terminal_not_succeeded");
 });
 
-test("replay: a terminal from another action is never navigation success", () => {
+replayTest("replay: a terminal from another action is never navigation success", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
   frames[frames.length - 1] = receiptFrame({
@@ -247,10 +274,10 @@ test("replay: a terminal from another action is never navigation success", () =>
   assert.equal(report.blocker.code, "receipt_not_navigation_action");
 });
 
-test("replay: a non-navigation execution_request is rejected", () => {
+replayTest("replay: a non-navigation execution_request is rejected", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
-  frames[0] = newEnvelope(
+  frames[0] = bridge().newEnvelope(
     "execution_request",
     scope,
     {
@@ -268,7 +295,7 @@ test("replay: a non-navigation execution_request is rejected", () => {
   assert.equal(report.blocker.code, "request_not_navigation");
 });
 
-test("replay: an invalid receipt frame is rejected at the bridge boundary", () => {
+replayTest("replay: an invalid receipt frame is rejected at the bridge boundary", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
   frames[1] = receiptFrame({ state: "accepted", now, reasonCode: "navigation_accepted" });
@@ -297,7 +324,7 @@ function multiHopFrames(overrides = {}) {
   ];
 }
 
-test("multi-hop: a receipt-safe two-hop-shaped lineage passes multi-hop replay", () => {
+replayTest("multi-hop: a receipt-safe two-hop-shaped lineage passes multi-hop replay", () => {
   const frames = multiHopFrames();
   const report = replayNavigationOperation(frames, { scope, mode: "multi_hop_ordinary_warp" });
   assert.equal(report.ok, true);
@@ -315,7 +342,7 @@ test("multi-hop: a receipt-safe two-hop-shaped lineage passes multi-hop replay",
   assert.equal(JSON.stringify(publicReport).includes("hop"), false);
 });
 
-test("multi-hop: one running receipt is rejected", () => {
+replayTest("multi-hop: one running receipt is rejected", () => {
   const now = Date.now();
   const frames = [
     requestFrame({ now }),
@@ -333,7 +360,7 @@ test("multi-hop: one running receipt is rejected", () => {
   assert.equal(report.blocker.code, "multi_hop_running_count");
 });
 
-test("multi-hop: duplicate accepted receipts are rejected", () => {
+replayTest("multi-hop: duplicate accepted receipts are rejected", () => {
   const now = Date.now();
   const frames = [
     requestFrame({ now }),
@@ -353,7 +380,7 @@ test("multi-hop: duplicate accepted receipts are rejected", () => {
   assert.equal(report.blocker.code, "multi_hop_accepted_count");
 });
 
-test("multi-hop: terminal before running receipts is rejected", () => {
+replayTest("multi-hop: terminal before running receipts is rejected", () => {
   const now = Date.now();
   const frames = [
     requestFrame({ now }),
@@ -372,7 +399,7 @@ test("multi-hop: terminal before running receipts is rejected", () => {
   assert.equal(report.blocker.code, "multi_hop_ordering");
 });
 
-test("multi-hop: a non-final terminal (e.g. failed) among lifecycle receipts is rejected", () => {
+replayTest("multi-hop: a non-final terminal (e.g. failed) among lifecycle receipts is rejected", () => {
   const now = Date.now();
   const frames = [
     requestFrame({ now }),
@@ -387,7 +414,7 @@ test("multi-hop: a non-final terminal (e.g. failed) among lifecycle receipts is 
   assert.equal(report.blocker.code, "terminal_not_succeeded");
 });
 
-test("multi-hop: a forbidden primitive in a string evidence detail is rejected", () => {
+replayTest("multi-hop: a forbidden primitive in a string evidence detail is rejected", () => {
   const now = Date.now();
   const frames = multiHopFrames({ now });
   frames[1] = receiptFrame({
@@ -401,7 +428,7 @@ test("multi-hop: a forbidden primitive in a string evidence detail is rejected",
   assert.equal(report.blocker.code, "forbidden_primitive_leak");
 });
 
-test("multi-hop: a forbidden primitive in a nested object evidence is rejected", () => {
+replayTest("multi-hop: a forbidden primitive in a nested object evidence is rejected", () => {
   const now = Date.now();
   const frames = multiHopFrames({ now });
   frames[1] = receiptFrame({
@@ -415,7 +442,7 @@ test("multi-hop: a forbidden primitive in a nested object evidence is rejected",
   assert.equal(report.blocker.code, "forbidden_primitive_leak");
 });
 
-test("multi-hop: a foreign action identity in a receipt cannot pass multi-hop", () => {
+replayTest("multi-hop: a foreign action identity in a receipt cannot pass multi-hop", () => {
   const now = Date.now();
   const frames = multiHopFrames({ now });
   frames[3] = receiptFrame({
@@ -429,7 +456,7 @@ test("multi-hop: a foreign action identity in a receipt cannot pass multi-hop", 
   assert.equal(report.blocker.code, "receipt_not_navigation_action");
 });
 
-test("multi-hop: direct replay mode (no mode) with multi-hop-shaped frames still works", () => {
+replayTest("multi-hop: direct replay mode (no mode) with multi-hop-shaped frames still works", () => {
   const frames = multiHopFrames();
   const report = replayNavigationOperation(frames, { scope });
   // Direct mode has no multi-hop constraints, so 2 running receipts are fine.
@@ -437,7 +464,7 @@ test("multi-hop: direct replay mode (no mode) with multi-hop-shaped frames still
   assert.equal(report.state, "navigation_replay_completed");
 });
 
-test("multi-hop: running before accepted ordering is rejected", () => {
+replayTest("multi-hop: running before accepted ordering is rejected", () => {
   const now = Date.now();
   const frames = [
     requestFrame({ now }),
@@ -456,7 +483,7 @@ test("multi-hop: running before accepted ordering is rejected", () => {
   assert.equal(report.blocker.code, "multi_hop_ordering");
 });
 
-test("multi-hop: meaningful progress cannot precede the accepted receipt", () => {
+replayTest("multi-hop: meaningful progress cannot precede the accepted receipt", () => {
   const now = Date.now();
   const frames = multiHopFrames({ now });
   frames.splice(1, 0, receiptFrame({ state: "meaningful_progress", reasonCode: "navigation_progress", now }));
@@ -466,7 +493,7 @@ test("multi-hop: meaningful progress cannot precede the accepted receipt", () =>
   assert.equal(report.blocker.detail, "accepted_not_first_receipt");
 });
 
-test("replay: string evidence primitive is rejected independently of wire evidence shape", () => {
+replayTest("replay: string evidence primitive is rejected independently of wire evidence shape", () => {
   const now = Date.now();
   const frames = completedFrames({ now });
   frames[1].payload = { ...frames[1].payload, evidence: "route=private" };

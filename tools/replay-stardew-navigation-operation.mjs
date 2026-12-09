@@ -1,7 +1,37 @@
 #!/usr/bin/env node
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { validateBridgeMessage } from "../host/dist-test/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "../host/dist-test/stardew-game-integration-adapter.js";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+/**
+ * THE TWO HOST MODULES THIS REPLAY READS ARE COMPILED AND DISPOSABLE, so neither of them is a static import.
+ *
+ * <p>
+ * `protocol.js` and `stardew-game-integration-adapter.js` are `pnpm --dir host build:test` output in `host/dist-test`,
+ * and two suites import this file, so a top-level import of either made them unloadable on a checkout that never ran
+ * that build - `ERR_MODULE_NOT_FOUND`, naming a FILE rather than the fact the replay is missing - and followed an
+ * artifact older than the `host/src` it claims to be in silence. They are therefore read WHERE THE FACT IS ASKED FOR: a
+ * `replayNavigationOperation` call that injects neither `validate` nor `completionEvidence` is the call that needs them.
+ * </p>
+ */
+const BRIDGE_PROTOCOL = new URL("../host/dist-test/protocol.js", import.meta.url);
+const GAME_INTEGRATION_ADAPTER = new URL("../host/dist-test/stardew-game-integration-adapter.js", import.meta.url);
+const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
+const requireFromHere = createRequire(import.meta.url);
+
+/** One compiled Host module per process, however many frames the replay walks. */
+const hostArtifacts = new Map();
+
+function hostArtifact(url, fact) {
+  const artifact = fileURLToPath(url);
+  const loaded = hostArtifacts.get(artifact);
+  if (loaded !== undefined) return loaded;
+  if (!existsSync(artifact)) throw new Error(`${HOST_ARTIFACT_ABSENT} (asked for ${fact})`);
+  const module = requireFromHere(artifact);
+  hostArtifacts.set(artifact, module);
+  return module;
+}
 
 export const NAVIGATION_ACTION = "navigate_to_destination";
 export const COMPLETION_REASON = "navigation_completed";
@@ -14,8 +44,13 @@ function isRecord(v) {
 function isOpaqueId(v) {
   return typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v);
 }
-const defaultCompletionEvidence = (p) =>
-  STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence(NAVIGATION_ACTION, p);
+function defaultCompletionEvidence(payload) {
+  const { STARDEW_GAME_INTEGRATION_ADAPTER } = hostArtifact(
+    GAME_INTEGRATION_ADAPTER,
+    "the Mod's own completion rule for navigate_to_destination",
+  );
+  return STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence(NAVIGATION_ACTION, payload);
+}
 function forbiddenEvidencePrimitives(payload) {
   const evidence = payload?.evidence;
   // Privacy is a replay invariant independent of the current wire schema:
@@ -83,7 +118,9 @@ function checkMultiHop(receipts) {
 }
 
 export function replayNavigationOperation(frames, options = {}) {
-  const validate = options.validate ?? validateBridgeMessage;
+  const validate =
+    options.validate ??
+    hostArtifact(BRIDGE_PROTOCOL, "the validator every replayed frame passes through").validateBridgeMessage;
   const completionEvidence = options.completionEvidence ?? defaultCompletionEvidence;
   const expectedScope = options.scope;
   const mode = options.mode;

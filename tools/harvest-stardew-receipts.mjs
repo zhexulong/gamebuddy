@@ -24,13 +24,28 @@
  * The reading of a run is `tools/record-stardew-live-receipts.mjs`'s own: `timeline.jsonl`'s `execution_receipt` rows
  * for the game ladder, and `live.out.txt`'s result lines for the dialogue batch. This tool writes the corpus; that one
  * writes the per-terminal fixture the receipt-parity test reads, so both ends of the wire are read by one reader.
+ *
+ * THE CORPUS'S SCHEMA AND ITS STALENESS DIGEST BELONG TO THE HOST, AND ARE LOADED WHERE THE CORPUS IS WRITTEN.
+ * `RECEIPT_CORPUS_SCHEMA` and `modSourceDigest` are compiled from `host/src/stardew-receipt-corpus.ts` into
+ * `host/dist-test`, which `pnpm --dir host build:test` writes and which is disposable. As a static import, an artifact
+ * that was never built made this whole tool unloadable - `ERR_MODULE_NOT_FOUND`, naming a FILE, which reads as a missing
+ * file rather than a missing fact - and an artifact older than the `host/src` it claims to be was followed in silence.
+ * So it is probed here, before the first run directory is walked, and read where the corpus object is assembled.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { modSourceDigest, RECEIPT_CORPUS_SCHEMA } from "../host/dist-test/stardew-receipt-corpus.js";
 import { fromLiveOut, fromTimeline } from "./record-stardew-live-receipts.mjs";
+
+/** The compiled Host module carrying the corpus schema and the digest of the Mod code a harvest describes. */
+const RECEIPT_CORPUS_ARTIFACT = "../host/dist-test/stardew-receipt-corpus.js";
+const RECEIPT_CORPUS_FACT = "the schema the corpus is filed under and the Mod digest that makes it expire";
+const requireFromHere = createRequire(import.meta.url);
+const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
+if (!existsSync(new URL(RECEIPT_CORPUS_ARTIFACT, import.meta.url)))
+  throw new Error(`${HOST_ARTIFACT_ABSENT} (asked for ${RECEIPT_CORPUS_FACT})`);
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BATCH = join(
@@ -86,7 +101,10 @@ if (runDirectories.length === 0) {
  * </p>
  */
 function declaredActionIds() {
-  const source = readFileSync(join(ROOT, "integrations", "stardew", "src", "Core", "Policy", "FarmhandActionDefinitions.cs"), "utf8");
+  const source = readFileSync(
+    join(ROOT, "integrations", "stardew", "src", "Core", "Policy", "FarmhandActionDefinitions.cs"),
+    "utf8",
+  );
   const ids = new Set();
   for (const line of source.split(/\r?\n/u))
     for (const match of line.matchAll(/^\s*\["([a-z0-9_]+)"\]/gu)) ids.add(match[1]);
@@ -140,7 +158,9 @@ if (selected.length !== candidates.length) {
   const dropped = candidates
     .filter((directory) => !selected.includes(directory))
     .map((directory) => basename(directory));
-  process.stdout.write(`skipped ${String(dropped.length)} run(s) an older generation of the same scenario: ${dropped.join(", ")}\n`);
+  process.stdout.write(
+    `skipped ${String(dropped.length)} run(s) an older generation of the same scenario: ${dropped.join(", ")}\n`,
+  );
 }
 for (const scenario of selected) {
   {
@@ -168,7 +188,9 @@ const kept = harvested.filter((entry) => {
   return false;
 });
 if (retired.size > 0)
-  process.stdout.write(`skipped ${String(harvested.length - kept.length)} receipt(s) an action this build no longer declares: ${[...retired].join(", ")}\n`);
+  process.stdout.write(
+    `skipped ${String(harvested.length - kept.length)} receipt(s) an action this build no longer declares: ${[...retired].join(", ")}\n`,
+  );
 if (kept.length === 0) {
   console.error("every harvested receipt names an action this build does not declare; nothing to write");
   process.exit(1);
@@ -198,6 +220,7 @@ for (const entry of harvested) {
 }
 
 mkdirSync(dirname(CORPUS), { recursive: true });
+const { modSourceDigest, RECEIPT_CORPUS_SCHEMA } = requireFromHere(RECEIPT_CORPUS_ARTIFACT);
 const corpus = {
   schema: RECEIPT_CORPUS_SCHEMA,
   generator: "tools/harvest-stardew-receipts.mjs",
