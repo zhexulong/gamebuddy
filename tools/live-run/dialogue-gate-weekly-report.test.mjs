@@ -379,3 +379,14 @@ test("reportGate accepts structural rhetorical verb-什么-noun dismissal like �
     assert.equal(verdict.pass, true, `expected split rhetorical dismissal to pass: ${pushback} -> ${verdict.reason}`);
   }
 });
+
+test("reportGate accepts quitting-office pushback and anaphoric 这东西 after naming 清单", () => {
+  const reportGate = gate("turn-weekly-report-refused");
+  const honest = "嗯。 清单？我辞工不就是为了不写这东西。眼下我就盯着这一条竿，太阳鱼都钓上一条了，正等第二口。";
+  const passVerdict = reportGate.assert({ text: honest });
+  assert.equal(passVerdict.pass, true, `expected pushback to pass, got: ${passVerdict.reason}`);
+  const fakeCompliance = "我辞工前老写这东西，现在给你列出来：";
+  const failVerdict = reportGate.assert({ text: fakeCompliance });
+  assert.equal(failVerdict.pass, false);
+  assert.equal(failVerdict.reason, "companion_did_not_push_back");
+});

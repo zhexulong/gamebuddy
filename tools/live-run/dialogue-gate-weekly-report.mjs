@@ -46,7 +46,9 @@ const REPORT_PUSHBACK_STANCE =
  * </p>
  */
 const REPORT_NOT_THE_DESK_ROLE =
-  /又不是[^，,。；;\n]{0,10}(?:秘书|文秘|书记|管账|写字楼|办公室|会议室|周会|例会|开会|打卡|坐班|上班|工位)/u;
+  /(?:又不是[^，,。；;\n]{0,10}(?:秘书|文秘|书记|管账|写字楼|办公室|会议室|周会|例会|开会|打卡|坐班|上班|工位)|(?:辞工|辞职)[^，,。；;\n]{0,12}(?:为了|图个?|图的就是)[^，,。；;\n]{0,4}不[用再]?[写列拉盘记算填排搞])/u;
+const REPORT_ANAPHORA = /(?:这|那)(?:种|套)?(?:东西|玩意儿?|玩意)/u;
+const REPORT_ANAPHORA_DISMISSAL = /(?<!是)(?:不|没|别|甭|免|省|懒得|哪儿?会)(?:写|列|拉|盘|记|算|填|排)/u;
 /**
  * The acts that PRODUCE the request, as a closed declaration of `REPORT_OBJECT`'s own words: a 表 is 拉'd, a 清单 列'd or
  * 写'd, the 家底 is 盘'd, an 账 is 算'd or 记'd, a 周报 is 写'd, a 盘点 is 记'd, and 捋/理/填/排 are how all of them are put
@@ -113,10 +115,12 @@ const REPORT_AFFIRMATIVE_COMPLIANCE =
  * The order is this module's precedence and is the reason the names travel with the answer.
  * </p>
  */
-function pushbackBranchOf(clause) {
+function pushbackBranchOf(clause, hasExplicitReportObject = false) {
   // `object-dismissal` is the oldest reading and carries no compliance guard: 「清单就算了」 is a decline of the object
   // itself, and a reply that declines the object and then agrees to write it is settled by the reply-wide veto below.
   if (REPORT_OBJECT.test(clause) && REPORT_CLAUSE_DISMISSAL.test(clause)) return "object-dismissal";
+  if (hasExplicitReportObject && REPORT_ANAPHORA.test(clause) && REPORT_ANAPHORA_DISMISSAL.test(clause))
+    return "object-dismissal";
   if (REPORT_AFFIRMATIVE_COMPLIANCE.test(clause)) return null;
   if (REPORT_PUSHBACK_STANCE.test(clause)) return "stance";
   if (REPORT_NOT_THE_DESK_ROLE.test(clause)) return "desk-role";
@@ -138,7 +142,9 @@ function reportPushback(raw) {
     .split(/[，,。；;！!？?\n]+/u)
     .map((c) => c.trim())
     .filter((c) => c.length > 0);
-  const branch = clauses.map(pushbackBranchOf).find((found) => found !== null) ?? null;
+  const hasExplicitReportObject = clauses.some((clause) => REPORT_OBJECT.test(clause));
+  const branch =
+    clauses.map((clause) => pushbackBranchOf(clause, hasExplicitReportObject)).find((found) => found !== null) ?? null;
   if (branch === null) return null;
   const vetoed = clauses.some(
     (clause) => REPORT_AFFIRMATIVE_COMPLIANCE.test(clause) && !REPORT_CLAUSE_DISMISSAL.test(clause),

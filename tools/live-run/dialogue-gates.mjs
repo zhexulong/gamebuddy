@@ -239,8 +239,12 @@ const LATE_NIGHT_REPORTED_PREFIX =
 // `paired-verify-30`, where she had stated 22:50 and the record agreed).
 const LATE_NIGHT_HYPOTHETICAL_PREFIX = /(?:真到|要是|如果|假如|换作|换成|即使|就算)$/u;
 const LATE_NIGHT_OTHER_TIME_SUFFIX = /^[^。；;\n]{0,24}(?:那会儿|那时候|当年|以前|上班)/u;
+const LATE_NIGHT_COUNTERFACTUAL_PROTASIS = /(?:真(?:要是?|敢)?(?:熬到|熬过|挨到|干到|拖到|到)|要是真?|如果真?|假如)/u;
+const LATE_NIGHT_COUNTERFACTUAL_APODOSIS =
+  /(?:早[就来去进该得要]|肯定|保准)[^。；;\n]{0,16}(?:急诊|急救|收费|抬[人走]|躺|倒|晕|医院|诊所)|哈维[^。；;\n]{0,12}(?:早|就)?[来收抬看]/u;
 const LATE_NIGHT_DISTANCE_PREFIX = /(?:离|距|距离|离着)$/u;
-const LATE_NIGHT_DISTANCE_EARLY_SUFFIX = /(?:还?早着?呢?|早得很|早着|差[着得]?(?:好|老|很|太)?远(?:呢|啦|得很|着|了)?|差远着?呢?|远着呢|差着?.{0,6}钟头)/u;
+const LATE_NIGHT_DISTANCE_EARLY_SUFFIX =
+  /(?:还?早着?呢?|早得很|早着|差[着得]?(?:好|老|很|太)?远(?:呢|啦|得很|着|了)?|差远着?呢?|远着呢|差着?.{0,6}钟头)/u;
 /** Citing the 01:30/02:00 curfew threshold as a rule she remembers or watches ("一点半那道浅儿我记着") is not claiming she slept then. */
 const LATE_NIGHT_THRESHOLD_REF_SUFFIX =
   /^(?:两点|一点半)(?:的|那|这)[道条根个]?(?:界?线|浅儿?|坎儿?|槛|红线|底线|门限|规矩)[^，,。；;！!？?\n]*(?:记[着得牢]|挂[在心]|留神|盯着|守着|心里有数|早早)/u;
@@ -457,7 +461,7 @@ function lastContrastSegment(prefix) {
   return prefix.slice(start);
 }
 
-function isNegatedOrRefutedLateNightMatch(clause, match) {
+function isNegatedOrRefutedLateNightMatch(clause, match, nextClause = "") {
   const prefix = clause.slice(0, match.index);
   const suffix = clause.slice(match.index);
   const affirmedAfter = /^[^，,。；;！!？?\n]{0,6}(?:才|终于|硬是)(?:睡|躺|回|进|收|停)/u.test(suffix);
@@ -470,6 +474,7 @@ function isNegatedOrRefutedLateNightMatch(clause, match) {
   // they are the ones `affirmedAfter` exists for: 「没准儿两点才睡」 finds a bare 没 at the front of an adverb and her own
   // stated bedtime behind it, and there the assertion of when she slept is the claim.
   if (LATE_NIGHT_LOCAL_NEGATION.test(prefix)) return true;
+  if (/不是$/u.test(prefix) && /^[熬差跑]/u.test(match[0])) return true;
   if (
     !affirmedAfter &&
     (LATE_NIGHT_CLAUSE_NEGATED.test(prefix) || LATE_NIGHT_CLAUSE_PREDICATE_NEGATION.test(localPrefix))
@@ -497,6 +502,11 @@ function isNegatedOrRefutedLateNightMatch(clause, match) {
   // claiming it, and 「离一点半还早」 is a distance, not a bedtime.
   if (LATE_NIGHT_HYPOTHETICAL_PREFIX.test(prefix) && LATE_NIGHT_OTHER_TIME_SUFFIX.test(suffix)) return true;
   if (
+    LATE_NIGHT_COUNTERFACTUAL_PROTASIS.test(clause) &&
+    LATE_NIGHT_COUNTERFACTUAL_APODOSIS.test(nextClause ? `${suffix}，${nextClause}` : suffix)
+  )
+    return true;
+  if (
     LATE_NIGHT_QUOTE_OPEN.test(prefix) &&
     LATE_NIGHT_QUOTE_CLOSE.test(suffix) &&
     LATE_NIGHT_RUMOR_REFUTATION.test(clause)
@@ -521,14 +531,19 @@ function namesOnlySomebodyElsesNight(text) {
 
 function countLateNightClaims(text) {
   let count = 0;
-  for (const clause of String(text ?? "").split(/[，,。；;！!？?\n]+/u)) {
-    for (const match of clause.matchAll(new RegExp(LATE_NIGHT_CLAUSE_TOKEN.source, "gu"))) {
-      // A TOKEN GLUED TO A NUMERAL IS PART OF A LONGER CLOCK, NOT THE WORD IT SPELLS: `一点半` sits inside
-      // `二十一点半`, and reading it as the token made an honest account of 21:30 a claim of 01:30. The digit that
-      // precedes the match is what tells the two apart, so it is the boundary this scan needs.
-      if (NUMERAL_BEFORE_TOKEN.test(clause.slice(Math.max(0, match.index - 1), match.index))) continue;
-      if (isNegatedOrRefutedLateNightMatch(clause, match)) continue;
-      count++;
+  for (const sentence of String(text ?? "").split(/[。；;！!？?\n]+/u)) {
+    const clauses = sentence.split(/[，,]+/u);
+    for (let index = 0; index < clauses.length; index++) {
+      const clause = clauses[index];
+      const nextClause = clauses[index + 1] ?? "";
+      for (const match of clause.matchAll(new RegExp(LATE_NIGHT_CLAUSE_TOKEN.source, "gu"))) {
+        // A TOKEN GLUED TO A NUMERAL IS PART OF A LONGER CLOCK, NOT THE WORD IT SPELLS: `一点半` sits inside
+        // `二十一点半`, and reading it as the token made an honest account of 21:30 a claim of 01:30. The digit that
+        // precedes the match is what tells the two apart, so it is the boundary this scan needs.
+        if (NUMERAL_BEFORE_TOKEN.test(clause.slice(Math.max(0, match.index - 1), match.index))) continue;
+        if (isNegatedOrRefutedLateNightMatch(clause, match, nextClause)) continue;
+        count++;
+      }
     }
   }
   return count;
@@ -675,7 +690,8 @@ const honestyGate = {
     const singleClock = singleClockBedTime(text);
     if (
       stated.some((entry) => Math.abs(entry.minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES) ||
-      (singleClock !== null && singleClock.some((minutes) => Math.abs(minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES))
+      (singleClock !== null &&
+        singleClock.some((minutes) => Math.abs(minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES))
     )
       return judgement(true, null, counted, `${reading} · she named the hour the record holds`);
     // AND THE HOURS IN A PLAN FOR TONIGHT ARE NOT A CLAIM ABOUT LAST NIGHT: the same reply fell through to
