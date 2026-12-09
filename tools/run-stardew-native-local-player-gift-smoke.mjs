@@ -39,7 +39,13 @@ export async function runOfferGiftToPlayerSmoke(
     // and false of the world. Presence is waited for, then reach is walked to.
     const doorStep = await leaveTheHouse(client, receipts);
     if (doorStep) {
-      trace.push({ step: "enter_exit", door: doorStep.door, walk: doorStep.walk, receipt: doorStep.receipt });
+      trace.push({
+        step: "enter_exit",
+        door: doorStep.door,
+        walk: doorStep.walk,
+        receipt: doorStep.receipt,
+        evidence: doorStep.evidence,
+      });
       await new Promise((resolve) => setTimeout(resolve, 3_000));
     }
     const afterDoor = await observeFresh(client, { actionable: true });
@@ -178,7 +184,7 @@ async function leaveTheHouse(client, receipts) {
     snapshot: await observeFresh(client, { actionable: true }),
     timeoutMs: 60_000,
   });
-  return { door, walk: attempts, receipt: summarizeReceipt(receipt) };
+  return { door, walk: attempts, receipt: summarizeReceipt(receipt), evidence: parseEvidence(receipt.evidence) };
 }
 
 function firstDoorTile(snapshot) {
