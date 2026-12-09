@@ -27,12 +27,29 @@
  *      The same evidence also carries an ASSERTION shape, `expected` / `actual`, which every warp, ride and facing
  *      action uses; dropping it would report the strongest evidence in the tree as absent.
  *
+ *      THE HANDLER IS RESOLVED FROM THE WIRING, never from a name pattern. An arm is `"<id>" => this.executions.<entry>(`,
+ *      and `<entry>` has two shapes: a controller method (`RequestLocalCutWeeds`) or an owned authority reached through a
+ *      field (`this.executions.GiftProposals.Offer`). The second resolves through the DECLARATION - the field's declared
+ *      type names the authority, that authority's own file holds the dispatched method, and the settlement is whatever
+ *      method the Mod itself calls on the same field elsewhere (the frame loop's `this.GiftProposals.Pump(this, nowMs)`,
+ *      which mints the gift's terminal from the team's own proposal). No action id and no method name appears in this
+ *      gate. A reader that matched only `this.executions.<word>(` dropped the gift's arm outright, fell through to its
+ *      Host row, and reported a settlement that prints `proposal_id`, `recipient_player_id`, `qualified_item_id`,
+ *      `sent_at`, `answered_at` and `result` as `postcondition_delta_absent` - the shape's absence reported as the
+ *      action's defect. That is the class: one action, several readers, each assuming every handler enters through a
+ *      `RequestLocal*` method.
+ *
  * red-proof: inject the gate's own `--self-verification` mode removes the `_after` reading from the real recolour handler
  * (`RequestLocalColorPlacedObject`) at run time and demands this gate name it -> `postcondition_delta_half`, printed in
  * the run's `self_verification` block (tools/check-stardew-postcondition-delta.mjs --self-verification)
- * red-proof: fixture the tree as it stands carries four `postcondition_delta_absent` debts (`answer_dialogue`,
- * `respond_level_up`, `sleep`, `send_multiplayer_chat`) whose declared postcondition is an EVENT, not an engine member,
- * so the gate records them with reasons rather than passing them (tools/stardew-postcondition-delta-baseline.json)
+ * red-proof: inject  removing the field declaration `GiftProposalAuthority GiftProposals = new()` leaves
+ * `offer_gift_to_player`'s arm unresolvable (`handlerBodies` -> null) instead of resolved by a name in this gate, and
+ * the two settlements the rule credits are named in the run's `self_verification` block
+ * (tools/check-stardew-postcondition-delta.mjs --self-verification)
+ * red-proof: fixture the tree as it stands carries `postcondition_delta_absent` debts (`answer_dialogue`,
+ * `respond_level_up`, `sleep`, `send_multiplayer_chat`) whose declared postcondition is an EVENT with no settlement
+ * schema behind it, so the gate records them with reasons rather than passing them
+ * (tools/stardew-postcondition-delta-baseline.json)
  *
  *   2. THE HOST's completion-evidence contract (`host/src/stardew-completion-contracts.ts`): a per-action ROW of the
  *      declarative table that the receipt must satisfy before the Host will call the action complete, either through a
@@ -41,6 +58,18 @@
  *
  * An action satisfies the gate when at least one of the two names a complete reading. Neither is a declaration: both
  * are read out of the code that assembles or refuses the receipt.
+ *
+ * THE THIRD READING, for what neither shape can express: a postcondition that measures no member twice because it is an
+ * EVENT - a proposal, a modal answer, a toggle whose two sides are spelled `was_on`/`is_on`. Where neither delta shape
+ * finds anything, the Host's completion contract IS the receipt schema, and the action is credited only when that row
+ * declares a NON-EMPTY key set and the resolved Mod settlement prints EVERY member of it as a live reading. The rule is
+ * anchored to the contract, not to "prints a lot of keys": an empty key set credits nothing, a settlement printing a
+ * proper subset credits nothing, and one printing the whole set with a constant in it credits nothing. `toggle_tool_light`
+ * is the precedent for what "live" means here - `was_on={wasOn.ToLowerInvariant()}` and `is_on={isOn.ToLowerInvariant()}`
+ * are both read off `lantern.on`, one on each side of the native `DoFunction`. Such a reading proves the settlement NAMES
+ * what happened, not that a member changed: the gift's `proposal_id` is an identity
+ * (`Game1.player.UniqueMultiplayerID`, `GiftProposalAuthority.cs:106`), not a before/after pair, and it is credited and
+ * reported as an identity reading.
  *
  * THREE FINDINGS THIS GATE MAKES, and the reviewer's gap is the second:
  *   - `postcondition_delta_absent:<action>:declared=<name>:handler=<where>` - the action declares what changed and no
@@ -81,7 +110,6 @@ import {
   readModSources,
   withoutComments,
 } from "../../integrations/stardew/action-development/src/analysis/stardew-mod-csharp-source.mjs";
-import { handlerDispatch } from "../../integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
@@ -107,25 +135,15 @@ const SHORTEST_FACT_WORD = 4;
  * One handler body plus the `Execute*` bodies it delegates to - the unit the Mod's own observation-gap reader calls
  * "the body that touches the world" (`handlerFieldReads` reads the same two hops).
  *
- * The text keeps string literals, because the evidence IS a string: the shared reader's `codeOnly` blanks every key
- * this gate exists to read, and using it here is how a probe reported 0 of 100 delta pairs on a tree carrying 33.
+ * `request` is the entry path as the arm spells it: a controller method, or `<field>.<method>` for an arm that reaches an
+ * owned authority. The text keeps string literals, because the evidence IS a string: the shared reader's `codeOnly`
+ * blanks every key this gate exists to read, and using it here is how a probe reported 0 of 100 delta pairs on a tree
+ * carrying 33.
  */
 export function handlerBodies({ files, request }) {
   if (typeof request !== "string") return null;
-  const locate = (name) => {
-    const pattern = new RegExp(`\\b${name}\\s*(?:<[^<>]{0,80}>)?\\s*\\(`, "gu");
-    for (const file of files) {
-      for (const match of file.text.matchAll(pattern)) {
-        const open = file.text.indexOf("(", match.index + match[0].length - 1);
-        const close = matchingBracket(file.text, open);
-        if (close < 0) continue;
-        const body = bodyAfterParameters(file.text, close);
-        if (body !== null) return { body, path: file.path };
-      }
-    }
-    return null;
-  };
-  const entry = locate(request);
+  if (request.includes(".")) return authorityBodies({ files, entry: request });
+  const entry = locateMethod(files, request);
   if (entry === null) return null;
   const bodies = [{ ...entry, name: request, text: entry.body }];
   // TRANSITIVE delegation, not one hop: a two-step is ordinary. `ExecuteOpenGeode` opens the menu and hands the smash to
@@ -139,7 +157,7 @@ export function handlerBodies({ files, request }) {
       for (const name of new Set([...text.matchAll(/\b(Execute\w+)\s*\(/gu)].map((match) => match[1]))) {
         if (visited.has(name)) continue;
         visited.add(name);
-        const inner = locate(name);
+        const inner = locateMethod(files, name);
         if (inner === null) continue;
         bodies.push({ ...inner, name, text: inner.body });
         next.push(inner.body);
@@ -148,6 +166,100 @@ export function handlerBodies({ files, request }) {
     pending = next;
   }
   return bodies;
+}
+
+/**
+ * The arm spelling every handler family uses, with its FULL entry path: `"<id>" => this.executions.<entry>(`, where
+ * `<entry>` is a controller method (`RequestLocalCutWeeds`) or a field and a method (`GiftProposals.Offer`).
+ */
+const HANDLER_ENTRY_ARM = /"([a-z0-9_]+)"\s*=>\s*this\.executions\.((?:\w+\.)?\w+)\s*\(/gu;
+
+/** The Mod's handler directory - the dispatch table's own home. */
+const HANDLER_DIRECTORY = "integrations/stardew/Handlers/";
+
+/**
+ * The action -> entry path map, from the handlers' own dispatch arms.
+ *
+ * `handlerDispatch` (the inventory-reconciliation analysis) answers the same question one shape short: its pattern
+ * requires `(` straight after the field, so `this.executions.GiftProposals.Offer(` contributes no arm at all. This gate
+ * reads the arm's whole entry path; when that reader grows the second shape, delete this one.
+ */
+export function actionEntryPoints(sources) {
+  const entries = new Map();
+  for (const source of sources) {
+    if (!source.path.startsWith(HANDLER_DIRECTORY)) continue;
+    for (const match of withoutComments(source.source).matchAll(HANDLER_ENTRY_ARM)) entries.set(match[1], match[2]);
+  }
+  return entries;
+}
+
+/** The first body named `name` across the Mod sources, with the file that owns it, or null. */
+function locateMethod(files, name) {
+  for (const file of files) {
+    const body = bodyOf(file, name);
+    if (body !== null) return { body, path: file.path };
+  }
+  return null;
+}
+
+/** The first body named `name` in one file, by brace balance, or null. */
+function bodyOf(file, name) {
+  const pattern = new RegExp(`\\b${name}\\s*(?:<[^<>]{0,80}>)?\\s*\\(`, "gu");
+  for (const match of file.text.matchAll(pattern)) {
+    const open = file.text.indexOf("(", match.index + match[0].length - 1);
+    const close = matchingBracket(file.text, open);
+    if (close < 0) continue;
+    const body = bodyAfterParameters(file.text, close);
+    if (body !== null) return body;
+  }
+  return null;
+}
+
+/**
+ * The declared type of the controller field an arm dispatches through, read out of the declaration
+ * (`internal readonly GiftProposalAuthority GiftProposals = new();` -> `GiftProposalAuthority`), or null.
+ */
+function declaredFieldType(files, field) {
+  const pattern = new RegExp(`\\b([A-Z]\\w*)\\s+${field}\\s*=\\s*new\\b`, "u");
+  for (const file of files) {
+    const match = pattern.exec(file.text);
+    if (match !== null) return match[1];
+  }
+  return null;
+}
+
+/**
+ * The methods the Mod itself calls on that field apart from the dispatched one - the authority's settlement path. Read
+ * from the calls (`this.GiftProposals.Pump(this, nowMs)` in the frame loop), so the settlement is never named here.
+ */
+function settlementMethods(files, field, dispatched) {
+  const names = new Set();
+  const pattern = new RegExp(`\\bthis\\.${field}\\.(\\w+)\\s*\\(`, "gu");
+  for (const file of files)
+    for (const match of file.text.matchAll(pattern)) if (match[1] !== dispatched) names.add(match[1]);
+  return [...names].sort();
+}
+
+/**
+ * The bodies behind an arm that reaches an owned authority through a field: the dispatched method plus the settlement
+ * the Mod calls on that same field elsewhere. Both live in the authority's own file, so the method is looked up there
+ * and not across the tree - and the authority is identified by the field's DECLARED TYPE, which is the Mod's own
+ * statement about where the action's body is. No declaration means no resolution: this gate does not guess a file.
+ */
+function authorityBodies({ files, entry }) {
+  const separator = entry.indexOf(".");
+  const field = entry.slice(0, separator);
+  const dispatched = entry.slice(separator + 1);
+  const type = declaredFieldType(files, field);
+  if (type === null) return null;
+  const owner = files.find((file) => new RegExp(`\\bclass\\s+${type}\\b`, "u").test(file.text));
+  if (owner === undefined) return null;
+  const bodies = [];
+  for (const name of [dispatched, ...settlementMethods(files, field, dispatched)]) {
+    const body = bodyOf(owner, name);
+    if (body !== null) bodies.push({ name, path: owner.path, text: body });
+  }
+  return bodies.length === 0 ? null : bodies;
 }
 
 /**
@@ -307,6 +419,45 @@ function splitTopLevelGuard(value) {
     else if (depth === 0 && character === "?" && value[index + 1] !== ".") return value.slice(0, index).trim();
   }
   return null;
+}
+
+/**
+ * Every `KEY={expr}` slot a body prints, with whether ANY printing of that key is a live reading.
+ *
+ * The answer is "any" and not "every" because one action's terminals are printed on several paths: the gift's accepted
+ * settlement reads `recipient_player_id` off the authority's own record, while its `gift_item_not_held` refusal echoes the
+ * request argument. A key printed ONLY as a constant or an echo is not a reading anywhere, and that is the case the
+ * settlement rule refuses.
+ */
+export function printedSlots(text) {
+  const slots = new Map();
+  for (const match of text.matchAll(/([A-Za-z_][A-Za-z0-9_]*)=\{([^{}]*)\}/gu)) {
+    const key = match[1];
+    if (slots.get(key)?.live === true) continue;
+    const expression = match[2].trim();
+    slots.set(key, { key, expression, ...resolveAfterReading(expression, text) });
+  }
+  return slots;
+}
+
+/**
+ * The settlement reading of a postcondition that measures no member twice: the Host's completion contract declares the
+ * receipt schema, and the Mod's settlement prints EVERY key of it as a live reading.
+ *
+ * Null when the contract declares no key set (there is nothing to anchor on, so the action stays `absent`), when the
+ * settlement prints only part of the set, or when a member of it is printed as a constant. The rule therefore cannot be
+ * satisfied by printing many keys, because the keys are the contract's and not the receipt's.
+ */
+export function settlementReading({ contract, printed }) {
+  const keys = Array.isArray(contract?.keys) ? contract.keys : [];
+  if (keys.length === 0) return null;
+  const readings = [];
+  for (const key of keys) {
+    const slot = printed.get(key);
+    if (slot === undefined || slot.live !== true) return null;
+    readings.push({ key, expression: slot.expression, because: slot.because });
+  }
+  return { keys: [...keys], readings };
 }
 
 // ---------------------------------------------------------------------------
@@ -512,6 +663,7 @@ function emptyResult(findings) {
     declaredCount: 0,
     undeclared: 0,
     withDelta: [],
+    settled: [],
     unavailable: [],
     absent: [],
     debt: [],
@@ -543,6 +695,7 @@ export function findPostconditionDeltas({ surface, handlers, contracts, baseline
   const totalWrite = actions.filter((action) => action?.effect === "write").length;
   const recorded = new Set(baseline?.entries ?? []);
   const withDelta = [];
+  const settled = [];
   const unavailable = [];
   const undeclaredMember = [];
   const contextHalves = [];
@@ -603,6 +756,10 @@ export function findPostconditionDeltas({ surface, handlers, contracts, baseline
     const hostReadings = contractReadingsOf(contract);
     const live = modReadings.filter((reading) => reading.live);
     const dead = modReadings.filter((reading) => !reading.live);
+    const carriedDelta = live.length > 0 || hostReadings.pairs.length > 0 || hostReadings.assertions.length > 0;
+    // WHERE NO MEMBER IS MEASURED TWICE the postcondition is an EVENT, and the schema it has to be settled by is the
+    // Host's own key set. Credited only in that case, so an action carrying a real delta never leans on its key list.
+    const settlement = carriedDelta ? null : settlementReading({ contract, printed: printedSlots(text) });
     const disjoint = live.filter((reading) => !sharesAWord(reading.words, declaredName));
     if (live.length > 0 && disjoint.length === live.length)
       undeclaredMember.push(
@@ -630,7 +787,7 @@ export function findPostconditionDeltas({ surface, handlers, contracts, baseline
       if (sharesAWord(half, declaredName)) raise(finding);
       else contextHalves.push(finding);
     }
-    if (live.length > 0 || hostReadings.pairs.length > 0 || hostReadings.assertions.length > 0) {
+    if (carriedDelta) {
       withDelta.push({
         actionId: action.actionId,
         postcondition: declaredName,
@@ -642,6 +799,17 @@ export function findPostconditionDeltas({ surface, handlers, contracts, baseline
         evidence: live.map((reading) => ({ key: reading.key, after: reading.after, because: reading.because })),
         where,
       });
+    } else if (settlement !== null) {
+      // The reading is the settlement NAMING what happened - identity and answer - not a before/after pair, so it is
+      // reported as its own kind and kept out of the member-vs-declaration drift count, where it would read disjoint
+      // from a postcondition that has no member to be disjoint from.
+      settled.push({
+        actionId: action.actionId,
+        postcondition: declaredName,
+        keys: settlement.keys,
+        evidence: settlement.readings,
+        where,
+      });
     }
     // A slot that CLAIMS to be the after reading and is not one is named whatever the rest of the receipt does: the
     // defect is the claim, not the absence of other readings.
@@ -650,7 +818,7 @@ export function findPostconditionDeltas({ surface, handlers, contracts, baseline
         `postcondition_delta_not_measured:${action.actionId}:${reading.display}=${reading.after}:` +
           `${reading.because}:${where}`,
       );
-    if (live.length > 0 || hostReadings.pairs.length > 0 || hostReadings.assertions.length > 0) continue;
+    if (carriedDelta || settlement !== null) continue;
     if (dead.length > 0) continue;
     if (reasons.length > 0) {
       unavailable.push({ actionId: action.actionId, postcondition: declaredName, reasons, where });
@@ -677,6 +845,7 @@ export function findPostconditionDeltas({ surface, handlers, contracts, baseline
     declaredCount: declared.length,
     undeclared: totalWrite - declared.length,
     withDelta,
+    settled,
     unavailable,
     absent,
     debt,
@@ -703,9 +872,9 @@ export function readModFiles({ root = ROOT } = {}) {
 }
 
 /** The handler bodies behind every action, from one pass over the Mod source. */
-export function readActionHandlers({ files, dispatch }) {
+export function readActionHandlers({ files, entries }) {
   const handlers = new Map();
-  for (const [actionId, request] of dispatch) {
+  for (const [actionId, request] of entries) {
     const bodies = handlerBodies({ files, request });
     if (bodies === null) continue;
     handlers.set(actionId, { request, bodies });
@@ -716,13 +885,13 @@ export function readActionHandlers({ files, dispatch }) {
 /** The real tree, read once, so the CLI and the suite cannot read it two different ways. */
 export function auditPostconditionDeltas({ root = ROOT } = {}) {
   const raw = readModSources({ root, modRoot: "integrations/stardew" });
-  const dispatch = handlerDispatch(raw);
+  const entries = actionEntryPoints(raw);
   const hosts = readHostCompletionContracts(readFileSync(resolve(root, POSTCONDITION_DELTA.hostContract), "utf8"));
   const surface = JSON.parse(readFileSync(resolve(root, POSTCONDITION_DELTA.surface), "utf8"));
   const baseline = readPostconditionDeltaBaseline(readFileSync(resolve(root, POSTCONDITION_DELTA.baseline), "utf8"));
   const result = findPostconditionDeltas({
     surface,
-    handlers: readActionHandlers({ files: readModFiles({ root }), dispatch }),
+    handlers: readActionHandlers({ files: readModFiles({ root }), entries }),
     contracts: hosts.contracts,
     baseline,
   });
@@ -735,7 +904,7 @@ export function formatCounts(result) {
     ` (${result.declaredCount} declare a postcondition, ${result.undeclared} carry the generic name),` +
     ` with delta ${result.withDelta.length}, declared-but-unavailable ${result.unavailable.length},` +
     ` absent ${result.absent.length} (${result.debt.length} recorded as debt),` +
-    ` member-disjoint ${result.undeclaredMember.length}`
+    ` member-disjoint ${result.undeclaredMember.length}, settlement-witnessed ${result.settled.length}`
   );
 }
 
@@ -822,6 +991,33 @@ export function selfVerification({ files = readModFiles() } = {}) {
     host.contracts.get("recolor")?.keys.includes("color_after") === true,
     "exactEvidence(detail, [color_before, color_after])",
   );
+
+  // THE SECOND WIRING SHAPE, on the real tree: an arm that reaches an owned authority through a controller field. Its
+  // settlement is the method the Mod itself calls on that field from the frame loop, so the receipt that prints
+  // `answered_at` and `result` is reached without this gate naming an action, a field or a method.
+  const entries = actionEntryPoints(files.map((file) => ({ path: file.path, source: file.text })));
+  const giftEntry = entries.get("offer_gift_to_player") ?? null;
+  const giftBodies = giftEntry === null ? null : handlerBodies({ files, request: giftEntry });
+  const giftText = giftBodies === null ? "" : giftBodies.map((body) => body.text).join("\n");
+  record(
+    "an arm that reaches an owned authority resolves the settlement, not only the entry",
+    giftBodies !== null &&
+      giftBodies.length > 1 &&
+      /\banswered_at=\{[^}]*\}/u.test(giftText) &&
+      /\bresult=\{[^}]*\}/u.test(giftText),
+    giftEntry === null
+      ? "the gift's arm is not locatable"
+      : `${giftEntry} -> ${giftBodies.map((body) => body.name).join(",")}`,
+  );
+  const withoutDeclaration = files.map((file) => ({
+    path: file.path,
+    text: file.text.replace(/\b[A-Z]\w*\s+GiftProposals\s*=\s*new\b/u, "int GiftProposals = 0"),
+  }));
+  record(
+    "the authority is resolved from the field's declared type, not from a name in this gate",
+    giftEntry !== null && handlerBodies({ files: withoutDeclaration, request: giftEntry }) === null,
+    "removing the field declaration leaves the arm unresolvable instead of resolved by a guess",
+  );
   return checks;
 }
 
@@ -832,6 +1028,11 @@ function report(result, checks) {
       `postcondition delta: ${entry.actionId} ${entry.postcondition} <- ${entry.pairs.join("+")} (${entry.where})\n`,
     );
   for (const line of result.undeclaredMember) process.stdout.write(`postcondition delta member disjoint: ${line}\n`);
+  for (const entry of result.settled)
+    process.stdout.write(
+      `postcondition delta settlement-witnessed: ${entry.actionId} ${entry.postcondition} <- ` +
+        `${entry.keys.join("+")}@host-schema (${entry.where})\n`,
+    );
   for (const entry of result.unavailable)
     process.stdout.write(`postcondition delta unavailable: ${entry.actionId} ${entry.reasons.join("+")}\n`);
   for (const line of result.contextHalves) process.stdout.write(`postcondition delta context half: ${line}\n`);

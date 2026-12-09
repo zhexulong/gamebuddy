@@ -12,19 +12,23 @@
  * whose after side is a captured local is named, not passed", tools/check-stardew-postcondition-delta.test.mjs)
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
+  actionEntryPoints,
   auditPostconditionDeltas,
   evidenceDeltaSlots,
   findPostconditionDeltas,
   formatCounts,
   handlerBodies,
   hostContractReadings,
+  printedSlots,
   readHostCompletionContracts,
   readModFiles,
   readPostconditionDeltaBaseline,
   resolveAfterReading,
+  settlementReading,
 } from "./check-stardew-postcondition-delta.mjs";
 
 const SURFACE = {
@@ -469,4 +473,165 @@ test("driving the REAL recolour handler: a copy taken before the native call is 
     result.findings.some((finding) => finding.startsWith("postcondition_delta_not_measured:color_placed_object")),
     result.findings.join("\n"),
   );
+});
+
+/** An EVENT postcondition: no member measured twice, and the Host's contract names the receipt the settlement prints. */
+const GIFT_SURFACE = { actions: [writeAction("offer_gift", "gift_offered")] };
+const GIFT_KEYS = ["proposal_id", "recipient_player_id", "qualified_item_id", "sent_at", "answered_at", "result"];
+const GIFT_RECEIPT =
+  "string decision = verdict.Result;\n" +
+  'string evidence = $"proposal_id={gift.ProposalId};recipient_player_id={gift.RecipientPlayerId};' +
+  "qualified_item_id={gift.QualifiedItemId};sent_at={gift.SentAtMs};answered_at={nowMs.ToString(CultureInfo.InvariantCulture)};" +
+  'result={decision}";';
+
+function giftHandlers({ receipt = GIFT_RECEIPT } = {}) {
+  return new Map([
+    [
+      "offer_gift",
+      {
+        request: "GiftProposals.Offer",
+        bodies: [
+          {
+            name: "Offer",
+            path: "integrations/stardew/GiftProposalAuthority.cs",
+            text: 'string evidence = $"proposal_id={gift.ProposalId};sent_at={gift.SentAtMs}";',
+          },
+          { name: "Pump", path: "integrations/stardew/GiftProposalAuthority.cs", text: receipt },
+        ],
+      },
+    ],
+  ]);
+}
+
+function giftContract({ keys = GIFT_KEYS } = {}) {
+  return new Map([["offer_gift", { actionId: "offer_gift", predicate: null, keys }]]);
+}
+
+const realEntryPoints = () => actionEntryPoints(readModFiles().map((file) => ({ path: file.path, source: file.text })));
+
+test("a settlement that prints the Host's whole key set is a reading, not an absence", () => {
+  const result = findPostconditionDeltas({
+    surface: GIFT_SURFACE,
+    handlers: giftHandlers(),
+    contracts: giftContract(),
+  });
+  assert.deepEqual(result.findings, []);
+  assert.deepEqual(
+    result.settled.map((entry) => entry.actionId),
+    ["offer_gift"],
+  );
+  assert.deepEqual(result.settled[0].keys, GIFT_KEYS);
+  assert.deepEqual(result.absent, [], "an absence is what the rule exists to stop reporting here");
+  assert.deepEqual(result.undeclaredMember, [], "an identity settlement is not a member measurement to drift from");
+});
+
+test("a settlement that prints only part of the Host's key set is still absent", () => {
+  const result = findPostconditionDeltas({
+    surface: GIFT_SURFACE,
+    handlers: giftHandlers({
+      receipt: GIFT_RECEIPT.replace(";answered_at={nowMs.ToString(CultureInfo.InvariantCulture)}", ""),
+    }),
+    contracts: giftContract(),
+  });
+  assert.ok(
+    result.findings.some((finding) => finding.startsWith("postcondition_delta_absent:offer_gift")),
+    result.findings.join("\n"),
+  );
+  assert.deepEqual(result.settled, []);
+});
+
+test("a settlement that prints the whole key set with a constant in it is still absent", () => {
+  const result = findPostconditionDeltas({
+    surface: GIFT_SURFACE,
+    handlers: giftHandlers({ receipt: GIFT_RECEIPT.replace("result={decision}", 'result={"accepted"}') }),
+    contracts: giftContract(),
+  });
+  assert.ok(
+    result.findings.some((finding) => finding.startsWith("postcondition_delta_absent:offer_gift")),
+    result.findings.join("\n"),
+  );
+  assert.deepEqual(result.settled, []);
+});
+
+test("a Host contract that declares no key set anchors nothing, so the settlement rule does not apply", () => {
+  const result = findPostconditionDeltas({
+    surface: GIFT_SURFACE,
+    handlers: giftHandlers(),
+    contracts: giftContract({ keys: [] }),
+  });
+  assert.ok(
+    result.findings.some((finding) => finding.startsWith("postcondition_delta_absent:offer_gift")),
+    result.findings.join("\n"),
+  );
+  assert.deepEqual(result.settled, []);
+});
+
+test("a key echoed on a refusal and read on the settlement is a reading; a key only echoed or only literal is not", () => {
+  const printed = printedSlots(
+    "proposal_id={gift.ProposalId};recipient_player_id={expectedRecipientPlayerId};" +
+      'recipient_player_id={gift.RecipientPlayerId};result={"accepted"}',
+  );
+  assert.equal(printed.get("proposal_id").live, true);
+  assert.equal(printed.get("recipient_player_id").live, true, "one live printing is a reading of what was settled");
+  assert.equal(printed.get("result").live, false);
+  assert.equal(settlementReading({ contract: { keys: GIFT_KEYS }, printed }), null, "the whole set is required");
+});
+
+test("a credited settlement left in the baseline expires, so deleting its entry is load-bearing", () => {
+  const result = findPostconditionDeltas({
+    surface: GIFT_SURFACE,
+    handlers: giftHandlers(),
+    contracts: giftContract(),
+    baseline: { entries: ["offer_gift"], reason: "r".repeat(60) },
+  });
+  assert.deepEqual(result.findings, ["stale_postcondition_delta_debt:offer_gift"]);
+  assert.deepEqual(result.debt, []);
+});
+
+test("an arm that dispatches through an owned authority resolves the settlement from the declaration", () => {
+  assert.equal(realEntryPoints().get("offer_gift_to_player"), "GiftProposals.Offer");
+  const bodies = handlerBodies({ files: readModFiles(), request: "GiftProposals.Offer" });
+  assert.ok(bodies !== null, "the authority must be locatable, or these assertions prove nothing");
+  assert.deepEqual(
+    bodies.map((body) => body.name),
+    ["Offer", "Pump"],
+    "the settlement is the method the Mod calls on the same field, not a name this gate knows",
+  );
+  const joined = bodies.map((body) => body.text).join("\n");
+  assert.match(joined, /sent_at=\{gift\.SentAtMs/u);
+  assert.match(joined, /answered_at=\{nowMs\.ToString/u);
+  assert.match(joined, /result=\{decision\}/u);
+
+  const withoutDeclaration = readModFiles().map((file) => ({
+    path: file.path,
+    text: file.text.replace(/\b[A-Z]\w*\s+GiftProposals\s*=\s*new\b/u, "int GiftProposals = 0"),
+  }));
+  assert.equal(
+    handlerBodies({ files: withoutDeclaration, request: "GiftProposals.Offer" }),
+    null,
+    "with the field declaration gone there is nothing to resolve through, and the gate does not guess a file",
+  );
+});
+
+test("the real tree credits exactly the two settlements it can name, and no more", () => {
+  const result = auditPostconditionDeltas();
+  assert.deepEqual(result.settled.map((entry) => entry.actionId).sort(), ["offer_gift_to_player", "toggle_tool_light"]);
+  assert.ok(formatCounts(result).includes("settlement-witnessed 2"), formatCounts(result));
+  const gift = result.settled.find((entry) => entry.actionId === "offer_gift_to_player");
+  assert.deepEqual(gift.keys, [...GIFT_KEYS].sort());
+  assert.match(gift.where, /GiftProposalAuthority\.cs:Offer,u?/u);
+  assert.match(gift.where, /GiftProposalAuthority\.cs:Pump/u);
+  assert.ok(result.absent.every((entry) => entry.actionId !== "offer_gift_to_player"));
+  assert.ok(result.undeclaredMember.every((line) => !line.startsWith("offer_gift_to_player")));
+});
+
+test("the baseline lists neither credited settlement", () => {
+  const baseline = readPostconditionDeltaBaseline(
+    readFileSync(new URL("../../tools/stardew-postcondition-delta-baseline.json", import.meta.url), "utf8"),
+  );
+  assert.deepEqual(
+    baseline.entries.filter((actionId) => actionId === "offer_gift_to_player" || actionId === "toggle_tool_light"),
+    [],
+  );
+  assert.equal(baseline.problem, undefined);
 });
