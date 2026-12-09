@@ -259,6 +259,12 @@ internal sealed class HostPlayerScriptChannel
     {
         if (this.finished)
             return true;
+        // THE CHANNEL'S OWN STATE GOES TO A FILE, because every fact about it lives in a log the host buffers: two runs armed
+        // (`armed: true`) and wrote not one record and not one `adopted` line, which cannot tell "never updated" from "updated
+        // and waiting on `Context.IsWorldReady`" from "adopted and waiting on the body". Written on a slow cadence, not per frame,
+        // and never allowed to throw into the game loop.
+        if (this.stateFrames++ % StateIntervalFrames == 0)
+            this.PublishState();
         if (!Context.IsWorldReady || Game1.player is null)
             return false;
         try
@@ -369,6 +375,36 @@ internal sealed class HostPlayerScriptChannel
 
     private DateTime? unreadableSinceUtc;
     private int lastUnreadableSecond = -1;
+    private int stateFrames;
+
+    /// <summary>Slow enough to be free, fast enough that a four-minute run holds a reading.</summary>
+    private const int StateIntervalFrames = 60;
+
+    /// <summary>
+    /// What the channel currently knows, beside the document: the guards it stops at, how many steps it adopted, which one is
+    /// current, and whether it has finished. `worldReady` and `player` are SMAPI's own answers, so this file cannot disagree with
+    /// the branch it explains.
+    /// </summary>
+    private void PublishState()
+    {
+        try
+        {
+            string path = Path.Combine(
+                Path.GetDirectoryName(this.scriptPath) ?? string.Empty,
+                "host-player-script-state.json");
+            if (Path.GetDirectoryName(this.scriptPath) is null)
+                return;
+            File.WriteAllText(
+                path,
+                $"{{\n  \"schema\": \"gamebuddy-host-player-script-state/v1\",\n  \"frames\": {this.stateFrames},\n  \"worldReady\": {(Context.IsWorldReady ? "true" : "false")},\n  \"playerPresent\": {(Game1.player is null ? "false" : "true")},\n  \"stepsAdopted\": {this.steps.Count},\n  \"stepIndex\": {this.stepIndex},\n  \"sealed\": {(this.sealedDocument ? "true" : "false")},\n  \"finished\": {(this.finished ? "true" : "false")}\n}}\n");
+        }
+        catch (Exception error)
+        {
+            this.monitor.Log(
+                $"GameBuddy HostPlayerScript could not publish its state: {error.GetType().Name}.",
+                LogLevel.Trace);
+        }
+    }
 
     // THE DOCUMENT IS READ WHILE IT IS WRITTEN. Run 106 ended a whole paired run with `script_unreadable`: the fixture had created the file and was still appending when
     // this read it, and one partial read must not end the script. The grace is bounded and named, so a genuinely broken document still stops the channel with its
