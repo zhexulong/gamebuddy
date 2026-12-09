@@ -161,7 +161,14 @@ test("every published gate resolves to the native-local artifact for its route k
         continue;
       }
       const runnerSource = await readFile(resolve(ROOT, route.gate), "utf8");
-      if (!/from "\.\/lib\/stardew-native-smoke-harness-v1\.mjs"/u.test(runnerSource))
+      // SHARED HARNESS MEANS "DOES NOT ROLL ITS OWN", NOT "NAMES THIS FILE". A runner built on
+      // `defineSmokeScenario` imports the scaffold, and the scaffold is what imports
+      // `stardew-native-smoke-harness-v1` (`tools/lib/native-local-runner-scaffold.mjs:75-84`) - so the harness is still
+      // the one implementation, reached through the template the project is moving runners onto. Requiring the direct import
+      // made this predicate the ONLY reader of the older shape: it named ten scaffold runners as hand-written while
+      // `gates/stardew/check-native-local-runner-scaffold.mjs` (the gate that owns the question) called them conforming.
+      if (!/from "\.\/lib\/stardew-native-smoke-harness-v1\.mjs"/u.test(runnerSource)
+          && !/from "\.\/lib\/native-local-runner-scaffold\.mjs"/u.test(runnerSource))
         problems.push(`${route.action}: ${route.gate} must be a shared-harness runner`);
       if (/host-production-module/u.test(runnerSource))
         problems.push(`${route.action}: ${route.gate} must not use the legacy host route`);
