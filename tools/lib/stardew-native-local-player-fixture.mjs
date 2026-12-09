@@ -616,6 +616,7 @@ export function fixtureActions(action) {
   // five owned Coffee Beans, and both the read-only machine_inspect node and
   // the machine_load node are enabled in one profile so the program verify /
   // submit path can run the whole RFC 6901-bound dependency in one world.
+  // fixture-lane-unarmed: the A→B Program lane publishes inspect+load over `native_machine_coffee_load_v1`, the world the bound `machine_load` and `machine_collect_output` lanes already arm, so its world IS entered; the machine-ab runner's config is derived from `machine_inspect` (`CONFIG_DRIVER_ACTION`), so nothing passes this key and this KEY is the dead half.
   if (action === "machine_a_to_b") return ["move_to_tile", "machine_inspect", "machine_load"];
   // Ladder 1: walk → look → do. The player starts inside FarmHouse; the
   // fixture places one idle Keg adjacent to the native FarmHouse→Farm door
@@ -696,6 +697,7 @@ export function fixtureActions(action) {
   if (action === "ship_item_island") return ["ship_item"];
   // The stump lane drives the SAME action id: chop_stump retired into chop_tree, which answers for both phases of one
   // treeChopSourceTargets row. The lane keeps its own name because its world is a felled tree.
+  // fixture-lane-unarmed: `chop_stump` retired into `chop_tree`, and every bound chop-tree lane (`chop_tree`, `chop_tree_approach`) selects `native_chop_tree_source_v1`; `native_chop_stump_v1` is selected only from `action.includes("stump")`, i.e. only by this key, so the felled-tree Given is one no run enters.
   if (action === "chop_tree_stump") return ["equip_tool", "chop_tree"];
   // The sapling lane drives the SAME action id: clear_tree_sapling retired into chop_tree, which answers for every phase
   // of one treeChopSourceTargets row. The lane keeps its own name because its world is a growing sapling.
@@ -780,9 +782,15 @@ export function fixtureActions(action) {
   if (action === "collect_building_chest_output") return ["collect_building_chest_output"];
   // The multi-stack variant runs the SAME action over a world whose Collect chest holds two
   // stacks: the state the owner ruled must be refused by name rather than handed to a menu.
+  // fixture-lane-unarmed: `cfaaddfe4` armed the two-stack Collect chest as the state the owner ruled must be refused by name, and shipped no runner for it - that wave's runner drives `collect_building_chest_output` - so `native_building_chest_multistack_v1` is armed by this key alone and no run enters it.
   if (action === "collect_building_chest_multistack") return ["collect_building_chest_output"];
   if (action === "enter_exit_warp_action") return ["move_to_tile", "enter_exit"];
-  if (action === "enter_mine_ladder") return ["move_to_tile", "enter_mine"];
+  // enter_mine owns TWO Givens and each has ONE key. The bare key is the mine ENTRANCE world, which is the scenario its
+  // published gate row records; the in-shaft DESCENT is the same action's other branch, so it is named after the action
+  // plus the branch. It is not `enter_mine_ladder`: no action carries that id, so a lane named after it read as a
+  // spelling of a product action this surface does not have.
+  // fixture-lane-unarmed: the descent Given is armed and real (the shaft's own ladder tile 173 -> `Game1.enterMine(level + 1)`), but no runner drives this key: `d14b0aa3d` retired the only one, so the branch stays live-unproven (`fixtures/stardew/RUNBOOK.md` records the run that passed before the retirement). Not a dead lane - this is the world left to measure.
+  if (action === "enter_mine_descent") return ["move_to_tile", "enter_mine"];
   // The way OUT: the actor starts inside a shaft beside the level's own exit ladder, so the
   // published surface is movement plus the exit action and nothing else.
   if (action === "use_mine_ladder") return ["move_to_tile", "use_mine_ladder"];
@@ -854,6 +862,7 @@ export function fixtureActions(action) {
   // inside the FarmHouse.
   // The scythe lane is named for the RUN - the Scythe-method crop world it stages - and drives the merged id, which
   // answers for both halves of one crop row. The lane name is what selects that world (`fixtureScenario`), so it stays.
+  // fixture-lane-unarmed: `scythe_crop` retired into `harvest_crop` (`a26ba0ccc`) and the scythe runner now declares `ACTION = "harvest_crop"`; `native_scythe_crop_v1` is selected only from `action.includes("scythe")`, which only this key provides, so no run arms the scythe world.
   if (action === "scythe_crop") return ["equip_tool", "harvest_crop"];
   // `sweep_scythe` names the tile to FACE and nothing else, so the fixture supplies what the action's own `tool:scythe`
   // claim and its `self_walked` approach need: a plain scythe in the pack, the Farm, and the typed routes to reach a
@@ -1160,7 +1169,10 @@ export function fixtureScenario(actions, action) {
   if (actions.includes("accept_special_order")) return "native_accept_special_order_v1";
   if (actions.includes("claim_museum_reward")) return "native_claim_museum_reward_v1";
   if (action === "enter_exit_warp_action") return "native_enter_exit_warp_action_v1";
-  if (action === "enter_mine_ladder") return "native_mine_enter_ladder_v1";
+  // The descent Given: a generated shaft carrying the game's own ladder-down tile, adjacent to the arrival that level
+  // chooses - the world `RequestLocalEnterMine`'s in-shaft branch resolves. The ENTRANCE world keeps the bare
+  // `enter_mine` key below, so this one cannot take it: `fixtureScenario` answers one scenario per key.
+  if (action === "enter_mine_descent") return "native_mine_enter_ladder_v1";
   if (action === "use_mine_ladder") return "native_mine_use_ladder_exit_v1";
   if (action === "talk_to_npc") return "native_talk_to_npc_v1";
   if (action === "dialogue_stream") return "native_talk_to_npc_multi_page_v1";

@@ -409,6 +409,20 @@ jobs:
         timeout-minutes: 10
       - run: node gates/meta/check-ci-coverage.mjs --run
       - run: pnpm run test:stardew-defect-class-gates
+      # THE MECHANICAL SMOKE SUITES RUN SOMEWHERE NOW. `suite:stardew-native-local-smoke` names 70 `node --test`
+      # files over the native-local player runners (548 tests), and until this step it was named by `package.json`
+      # and invoked by nothing: a suite nothing runs cannot be red, which is why twelve of them sat red until a
+      # hand run found them. The files import the runner modules and their fixtures only - no game, no Host
+      # generation, no native pipe - so the checkout is the whole prerequisite, and the step is placed in this job
+      # rather than in `stardew-scaffold` for that reason: that job's suite steps carry a game-path condition and
+      # `!cancelled()`, and a step that can be skipped reads in the run summary exactly like one that passed.
+      - run: pnpm run suite:stardew-native-local-smoke
+      # THE FIXTURE LANE KEY THAT ARMED A WORLD NOBODY ENTERED. Its sibling gate joins the tools-side scenario ids to
+      # the Mod's declarations, and a lane KEY is neither - so `enter_mine_ladder` armed `native_mine_enter_ladder_v1`
+      # for four days after its runner was deleted, with the sibling green. This one derives both populations (the keys
+      # from `fixtureActions`'s own branches, the binders from the three tables that pass a key plus every committed
+      # source file that names one) and prints `lanes examined 147 · worlds 135 · runner-bound 127 · declared-unarmed 5`.
+      - run: pnpm audit:stardew-fixture-key-reachability
       # The totality audit's full finding list, kept per run so "is this getting better?" has an answer that is not a
       # memory. `--verbose` prints every site (the default report prints counts with a bounded sample), and the step runs
       # after the gate so a red gate still leaves its evidence behind.
@@ -502,6 +516,7 @@ jobs:
       # rather than a cascade of build errors from tests that inherit it.
       - name: Compile every tracked C# project
         id: csharp_compile
+        run: pnpm check:csharp-compile
         # 29 sequential builds: 55s warm, ~50s on a machine with the game. The bound is on the
         # hazard, not the work - a build that wedges should fail HERE by name rather than hold a
         # runner, which is the same reasoning the `host` job's step timeouts carry. This job has no
@@ -514,7 +529,6 @@ jobs:
           pnpm run test:stardew-action-surface-export
       - name: the tools/lib suites, whose runner nothing invoked
         run: pnpm run test:tools-lib
-        run: pnpm check:csharp-compile
       # THE SUITE STEPS BELOW CARRY `!cancelled()`, and that is not decoration. Every step in this
       # job can fail ahead of them - the install, the restore, the compile gate just above - and a
       # skipped step is indistinguishable from a passing one in the job's own verdict: the run says

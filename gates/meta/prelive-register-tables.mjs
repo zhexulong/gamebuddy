@@ -1031,6 +1031,14 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm audit:stardew-fixture-scenario-wiring",
   },
   {
+    path: "gates/stardew/check-stardew-fixture-key-reachability.mjs",
+    reason:
+      "elsewhere: static fixture-lane reachability gate, runs on every push in the CI gates job · it answers a question " +
+      "its sibling cannot see (a lane KEY is neither a scenario id nor a Mod declaration): the key `enter_mine_ladder` " +
+      "armed a world no run entered for four days while the wiring gate stayed green, measured at d14b0aa3d",
+    runsIn: "pnpm audit:stardew-fixture-key-reachability",
+  },
+  {
     path: "gates/stardew/check-stardew-gameplay-completeness.mjs",
     reason: "arguments: requires `--report <direct-inspector-report.json>`, a report a live lane produces",
     runsIn: "pnpm check:stardew-gameplay-completeness",

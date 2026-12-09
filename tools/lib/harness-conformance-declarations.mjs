@@ -1568,4 +1568,16 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "`native_catalog_registrations_missing` stays clean, and a missing surface or an unparseable AST blocks (exit 2) " +
       "instead of passing over nothing",
   },
+  {
+    gate: "check-stardew-fixture-key-reachability.mjs",
+    reason:
+      "prints `lanes examined N · worlds W · runner-bound B · named-by-tooling T · declared-unarmed D · files examined F` " +
+      "and one line per lane, rather than a `{gate, checks[]}` report, so a zero-finding run does not prove it can fail. Its " +
+      "falsifier is gates/stardew/check-stardew-fixture-key-reachability.test.mjs, whose history case replays the real " +
+      "`tools/` and `gates/` trees at `d14b0aa3d^` (the runner still there, no ladder lane named) and at `d14b0aa3d` (the " +
+      "runner, its descriptor row and its contract entry deleted) through `--root`, and asserts that the two readings " +
+      "differ by exactly `lane_key_no_runner_can_drive:enter_mine_ladder`; its fabricated cases prove both directions of " +
+      "the marker (`stale` when a declared-unarmed lane becomes reachable, a finding when a marker carries no reason or " +
+      "no key follows it) and a `not_measured:<code>` for each unreadable input rather than an empty pass",
+  },
 ]);
