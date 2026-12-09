@@ -63,6 +63,7 @@ import {
   type ExecutionRequest,
   executionRequestIntegerBounds,
   isValidObserveSceneResult,
+  SNAPSHOT_KEYS,
   type Snapshot,
   type TileAreaQuery,
   type TileAreaResult,
@@ -392,6 +393,34 @@ function readSelectionLimit(raw: unknown): Parsed<number> {
   return { ok: true, value: asked };
 }
 
+/**
+ * The refusal for one name the observation publishes no row for, in the words that say WHERE that name's fact lives.
+ *
+ * <p>
+ * MEASURED: a real model asked `stardew_observe` for `kinds: ["toolSlots"]` and the answer only said the name was
+ * wrong (`observation_selection_unknown_kind:toolSlots`) beside the first eight ROW families. `toolSlots` is not a row
+ * at all: it is a fact the observation publishes itself (`boundObservedSnapshot` copies `toolSlots`, `inventorySlots`,
+ * `currentToolSlot`, `stamina` through untouched), so the correction is the place that fact is read rather than another
+ * spelling of the selection vocabulary.
+ * </p>
+ * <p>
+ * TWO DECLARATIONS AND NO THIRD LIST. `LOOKUP_SUBJECTS` is what `stardew_look_up` advertises as a `subject`, and it is
+ * what tells this function whether the model can be handed a CALL at all: the tool's schema is that closed union, the
+ * runtime validates a call against it BEFORE `execute`, so naming `stardew_look_up({ subject: "toolSlots" })` would
+ * replace this refusal with a schema violation. The `SNAPSHOT_KEYS` the surface publishes no row under are the facts
+ * the observation carries itself. A name that is in neither population is simply unknown and keeps the one sentence
+ * this refusal has always given.
+ * </p>
+ */
+function unknownSelectionKindHint(kind: string): string {
+  const rowFamilies = Object.keys(TARGET_FAMILY_LABELS).slice(0, 8).join(" / ");
+  if ((LOOKUP_SUBJECTS as readonly string[]).includes(kind))
+    return `\`kinds\` 只认世界里发布的行族（例如 ${rowFamilies}）。\`${kind}\` 不是行族：它按 subject 回答，问它用 \`stardew_look_up({ subject: "${kind}" })\`。`;
+  if ((SNAPSHOT_KEYS as readonly string[]).includes(kind))
+    return `\`kinds\` 只认世界里发布的行族（例如 ${rowFamilies}）。\`${kind}\` 不是行族，也不用 select：观察正文里按 \`snapshot.${kind}\` 发布的就是它；按 subject 问事实的是 \`stardew_look_up\`（${LOOKUP_SUBJECTS.join(" / ")}），其中没有 \`${kind}\`。`;
+  return `\`kinds\` 里是该行所属的族名（观察里按 kind 发布），例如 ${rowFamilies}。`;
+}
+
 /** The families one condition names, each one a kind this observation publishes a row under. */
 function readSelectionKinds(raw: unknown): Parsed<readonly string[]> {
   if (!Array.isArray(raw) || raw.length === 0)
@@ -404,12 +433,7 @@ function readSelectionKinds(raw: unknown): Parsed<readonly string[]> {
   const kinds: string[] = [];
   for (const kind of raw) {
     if (typeof kind !== "string" || !Object.hasOwn(TARGET_FAMILY_LABELS, kind))
-      return refused(
-        `observation_selection_unknown_kind:${String(kind)}`,
-        `\`kinds\` 里是该行所属的族名（观察里按 kind 发布），例如 ${Object.keys(TARGET_FAMILY_LABELS)
-          .slice(0, 8)
-          .join(" / ")}。`,
-      );
+      return refused(`observation_selection_unknown_kind:${String(kind)}`, unknownSelectionKindHint(String(kind)));
     kinds.push(kind);
   }
   return { ok: true, value: Object.freeze(kinds) };
@@ -952,7 +976,7 @@ export function createStardewObservationTools(
       "Without arguments returns the bounded local snapshot. Pass `select` (`{x?:{from,to,step?},y?:{from,to,step?},kinds?:[family,...]}`) or `tiles` (`[[x,y],...]`) to filter/query a shape (unioned when both are set). " +
       "One `select` with `x` and `y` and no `kinds` reads a per-tile rectangle in one call (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, `surface`, `detail`, and `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`), grouping empty tiles by `surface` (`土地`/`泥地`/`草地`/`石地`/`木地`/`铺地`/`水面`) and state deviations (`不可锄`/`可过`/`不可过`/`已锄`/`已浇水`/`有作物`/`青苔`) and populating `snapshot.observed` for `stardew_plan_work` (oversized rectangles refuse with limit vs size). " +
       "`tiles` with no `kinds` is the same per-tile read for exactly the coordinates named: a tile far outside the published snapshot is still read, so name the coordinates rather than widening a rectangle around them. " +
-      "`kinds` filters already-published families (`weedTargets`, `soilTiles`, `debrisTargets`, ...); unknown names refuse. " +
+      "`kinds` names the published ROW families - the targets standing in the world (`weedTargets`, `soilTiles`, `debrisTargets`, ...); a name that is no row family refuses and says where that fact is read. " +
       "`limit` (1-" +
       String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
       ", default " +
@@ -960,9 +984,13 @@ export function createStardewObservationTools(
       ") caps rows per kind, counting `omitted`. Answers distinguish empty (`EMPTY`), missing tiles (`UNREADABLE`), and unmeasured kinds (`NOT MEASURED`). " +
       // THE FALSE FRIEND. `stardew_observe` takes no `subject`: a model that asks it for the inventory gets a schema refusal
       // and spends another turn guessing (`cf5a22e4` did exactly that on its fifth call). The reading lives in
-      // `stardew_look_up`, and naming it here is the whole correction - no argument, no alias, no second spelling.
+      // `stardew_look_up`, and naming it here is the whole correction - no argument, no alias, no second spelling. The
+      // SAME confusion one argument over: the blind eval asked for `kinds: ["toolSlots"]`, an ACTOR fact the observation
+      // payload carries, so the actor's own facts are named here as facts of the payload rather than of the world.
       "The inventory, a catalog entry, or a published action's own description is read by `stardew_look_up`, not here: this " +
-      "tool takes no `subject`.",
+      "tool takes no `subject`. The actor's own facts - the pack, its tool slots, the tool in hand, stamina - are no row " +
+      "families: the payload carries them under their own names (`snapshot.toolSlots`, `snapshot.inventoryItemFacts`, " +
+      "...).",
     parameters: Type.Object(
       {
         select: Type.Optional(

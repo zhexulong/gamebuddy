@@ -2483,6 +2483,86 @@ test("a selection the rows do not have is refused BY NAME, before the bridge is 
   assert.equal(refresh(), 0, "a refused selection costs no bridge round trip");
 });
 
+/**
+ * THE FACT LIVES ON THE OTHER SURFACE, AND THE REFUSAL SAYS WHERE.
+ *
+ * <p>
+ * A model asked `stardew_observe` for `kinds: ["toolSlots"]` and was told only that the name was wrong
+ * (`observation_selection_unknown_kind:toolSlots`, blind eval). `toolSlots` is not a world row: it is one of the
+ * ACTOR's own facts, and the observation payload publishes it as `snapshot.toolSlots` (`boundObservedSnapshot` copies
+ * it through untouched), so a refusal that only lists row families sends the model looking for a spelling it will never
+ * find.
+ * </p>
+ * <p>
+ * THE CALL THE REMEDY MAY NOT PRINT: `stardew_look_up`'s subject schema is exactly `LOOKUP_SUBJECTS`, and the runtime
+ * validates a call against it before `execute` runs, so `{ subject: "toolSlots" }` is refused as a schema violation.
+ * Naming it would replace one refusal with another.
+ * </p>
+ */
+test("an unknown kind that names one of the actor's own facts is refused with where that fact is read", async () => {
+  const { tools, refresh } = selectionIntegration();
+  const { text, details } = await selectionExecute(tools, { select: [{ kinds: ["toolSlots"] }] });
+  assert.ok(text.startsWith("observation_selection_unknown_kind:toolSlots"), text);
+  assert.equal(details.reasonCode, "observation_selection_unknown_kind:toolSlots");
+  assert.match(
+    text,
+    /snapshot\.toolSlots/u,
+    `the fact is already in the observation the model holds, and the refusal has to say so: ${text}`,
+  );
+  assert.match(text, /`stardew_look_up`/u, `and it names the surface that answers the actor's own facts: ${text}`);
+  assert.equal(
+    text.includes('subject: "toolSlots"'),
+    false,
+    `a subject the tool's own schema refuses is not a remedy: ${text}`,
+  );
+  assert.equal(refresh(), 0, "a refused selection costs no bridge round trip");
+});
+
+test("an unknown kind that IS an advertised lookup subject is refused with that exact call", async () => {
+  const { tools } = selectionIntegration();
+  const { text } = await selectionExecute(tools, { select: [{ kinds: ["inventory"] }] });
+  assert.ok(text.startsWith("observation_selection_unknown_kind:inventory"), text);
+  assert.match(
+    text,
+    /`stardew_look_up\(\{ subject: "inventory" \}\)`/u,
+    `the subject is advertised, so the refusal can name the call that works: ${text}`,
+  );
+});
+
+test("a kind neither surface answers keeps the generic refusal", async () => {
+  const { tools } = selectionIntegration();
+  const { text } = await selectionExecute(tools, { select: [{ kinds: ["weeds"] }] });
+  assert.ok(text.startsWith("observation_selection_unknown_kind:weeds"), text);
+  assert.equal(
+    text.includes("stardew_look_up"),
+    false,
+    `a name neither surface carries is not sent to the other one: ${text}`,
+  );
+  assert.equal(text.includes("snapshot."), false, `and no fact of the actor's own is claimed to carry it: ${text}`);
+});
+
+test("the description the model reads tells a world row family from a fact about the actor", async () => {
+  const { tools } = selectionIntegration();
+  const observe = tools.find((tool) => tool.name === "stardew_observe");
+  assert.ok(observe !== undefined);
+  const description = observe.description;
+  assert.match(
+    description,
+    /ROW families/u,
+    `\`kinds\` is described as the world's rows, which is what it selects: ${description}`,
+  );
+  assert.match(
+    description,
+    /`stardew_look_up`/u,
+    `the actor's own facts are described as the other surface's, not this tool's: ${description}`,
+  );
+  assert.match(
+    description,
+    /snapshot\.toolSlots/u,
+    `and the description says where those facts already arrive: ${description}`,
+  );
+});
+
 test("no selection is exactly today's observation", async () => {
   const { tools } = selectionIntegration();
   const { text, details } = await selectionExecute(tools, {});
