@@ -492,7 +492,7 @@ try {
     }
     if ($null -ne $setup -and -not [string]::IsNullOrWhiteSpace($Action)) {
         $extraCandidates = if ($setup.ContainsKey('extraCandidates')) { @($setup['extraCandidates']) } else { @() }
-        $experimentalActions = Get-ExperimentalActionsFromSurface (@($Action) + $extraCandidates)
+        $experimentalActions = @(Get-ExperimentalActionsFromSurface (@($Action) + $extraCandidates))
         if ($experimentalActions.Count -gt 0) {
             $aiConfig.ExperimentalActions = @($experimentalActions)
         }

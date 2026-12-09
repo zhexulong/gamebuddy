@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /**
  * Source pins for the shared-world driver's log handling.
@@ -45,4 +46,48 @@ test("Wait-LogMarker polls every candidate it is handed", () => {
   // A body still reading the old singular parameter would never match anything, and the driver would fail every run.
   const body = source.slice(source.indexOf("function Wait-LogMarker"), source.indexOf("function Read-Json"));
   assert.doesNotMatch(body, /\$Path\b/u);
+});
+
+test("Get-ExperimentalActionsFromSurface callsite survives 0 and 1 items under Set-StrictMode -Version Latest", () => {
+  const fnBlock = source.match(/function Get-ExperimentalActionsFromSurface\([\s\S]*?\r?\n\}\r?\n/u)?.[0];
+  const readJsonBlock = source.match(/function Read-Json\([\s\S]*?\r?\n\}\r?\n/u)?.[0];
+  const callBlock = source.match(
+    /\$extraCandidates = if \(\$setup\.ContainsKey\('extraCandidates'\)\)[\s\S]*?if \(\$experimentalActions\.Count -gt 0\) \{[\s\S]*?\r?\n\s*\}/u,
+  )?.[0];
+  assert.ok(fnBlock && readJsonBlock && callBlock, "driver blocks must exist");
+  const surfacePath = join(
+    import.meta.dirname,
+    "..",
+    "integrations",
+    "stardew",
+    "action-development",
+    "contracts",
+    "generated",
+    "action-surface.v1.json",
+  );
+  const surface = JSON.parse(readFileSync(surfacePath, "utf8"));
+  const oneExperimental = surface.actions.find((entry) => entry?.lifecycle === "experimental")?.actionId;
+  assert.ok(oneExperimental, "expected at least one experimental action in action-surface.v1.json");
+
+  const toolsDirLiteral = `'${dirname(DRIVER).replaceAll("'", "''")}'`;
+  const psScript = `
+    Set-StrictMode -Version Latest
+    $ErrorActionPreference = 'Stop'
+    ${readJsonBlock}
+    ${fnBlock.replaceAll("$PSScriptRoot", toolsDirLiteral)}
+    foreach ($candidate in @('paired_companion', '${oneExperimental}')) {
+      $Action = $candidate
+      $setup = @{}
+      $aiConfig = [pscustomobject]@{ ExperimentalActions = @() }
+      ${callBlock}
+      Write-Output ($candidate + ':' + $aiConfig.ExperimentalActions.Count)
+    }
+  `;
+  const run = spawnSync("powershell.exe", ["-NoProfile", "-Command", psScript], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  assert.match(run.stdout, /paired_companion:0/u);
+  assert.match(run.stdout, new RegExp(`${oneExperimental}:1`, "u"));
 });
