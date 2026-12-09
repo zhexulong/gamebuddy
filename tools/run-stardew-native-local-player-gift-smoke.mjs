@@ -395,18 +395,20 @@ function chooseGiftableItem(snapshot) {
   return giftable[0];
 }
 
+/** The one call this runner makes, so the session tail below is a session tail and nothing else. */
+async function offerGiftWithin(session, config) {
+  // THE TERMINAL IS MINTED BY THE TEAM'S OWN PROPOSAL, NOT BY THE OFFER FRAME, and it only lands once the request's deadline
+  // has passed with the recipient still silent (`GiftProposalAuthority.Pump`: `decision == "pending" && nowMs < gift.DeadlineMs`
+  // returns early). The request carries 30 s, so the wait must outlast it: measured `gift-gate-125306`, a 20 s wait answered
+  // `native_terminal_receipt_missing_or_stale` about a proposal still in flight.
+  return await runOfferGiftToPlayerSmoke(session.client, session.receipts, config, { terminalTimeoutMs: 90_000 });
+}
+
 if (import.meta.main) {
   const config = await readNativeClientConfig();
   const session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
   try {
-    // THE TERMINAL IS MINTED BY THE TEAM'S OWN PROPOSAL, NOT BY THE OFFER FRAME, and it only lands once the request's
-    // deadline has passed with the recipient still silent (`GiftProposalAuthority.Pump`: `decision == "pending" && nowMs <
-    // gift.DeadlineMs` returns early). The request carries 30 s, so the wait must outlast it: measured
-    // `gift-gate-125306`, a 20 s wait answered `native_terminal_receipt_missing_or_stale` about a proposal still in flight.
-    const result = await runOfferGiftToPlayerSmoke(session.client, session.receipts, config, {
-      terminalTimeoutMs: 90_000,
-    });
-    console.log(JSON.stringify(result));
+    const result = await offerGiftWithin(session, config);
     if (result.state !== "passed") process.exitCode = 2;
   } finally {
     session.close();
