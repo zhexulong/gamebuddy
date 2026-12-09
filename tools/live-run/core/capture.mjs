@@ -2,6 +2,7 @@ import { appendFile, copyFile, mkdir, readdir, stat, writeFile } from "node:fs/p
 import { join, relative, resolve, sep } from "node:path";
 
 import { diskSpace } from "../../lib/disk-space.mjs";
+import { summarizeHostToolFriction } from "../../lib/host-tool-friction.mjs";
 import { RUN_LAUNCH_FILE, readRunLaunch, writeLaunchReceipt } from "./run-closure.mjs";
 
 /**
@@ -88,6 +89,38 @@ function sessionRecordStartedAtMs(name) {
 
 function toPosix(value) {
   return value.split(sep).join("/");
+}
+
+/**
+ * The Host tool-layer friction this run's own session record holds, as a section of the run summary.
+ *
+ * WHY it belongs in the summary: `summarizeHostToolFriction` reads plan refusals, partial plans with dropped steps,
+ * discovery queries that matched nothing, refused tool calls and identical retries across turns off the session JSONL -
+ * the failures that stop inside the Host tool layer and never reach a Mod receipt. That reading existing was never the
+ * problem; a run ended without anybody reading it, because it took 92 turns of `.jsonl` to find by hand.
+ *
+ * THE PATH IT READS IS THE ONE THE BUNDLE KEPT (`session.records[0]`), not the runtime root's: the record travels with
+ * the run, so a summary read a month later answers from the copy beside it rather than from a root whose later runs have
+ * grown over it.
+ *
+ * A run with no session path is NOT a run with zero friction, and the reader already distinguishes those (`not_measured`
+ * with a reason, against a measured zero) - so the reason passed in is the session binding's own state, and the reason
+ * the reader adds is what a reader sees: `run_session_not_attempted` for a run that captured no root at all,
+ * `run_session_none:<why>` for one that opened no session it can prove, `session_file_missing:<the same>` when the
+ * bundle names a record it does not hold.
+ *
+ * `events` is held back. It is the rejection stream `toHostSystemFindingEvents` folds into the bundle's own
+ * `systemFindings`, it grows with the run, and the summary is the one record in this module the byte budget may never
+ * refuse - so it is the one record that must stay bounded.
+ */
+function hostToolFrictionSection({ dir, session }) {
+  const bound = session.state === "bound";
+  const kept = bound ? (session.records[0]?.path ?? null) : null;
+  let unboundReason = `run_session_${session.state}`;
+  if (bound) unboundReason = "session_record_not_in_the_bundle";
+  else if (typeof session.reason === "string") unboundReason = `run_session_${session.state}:${session.reason}`;
+  const { events, ...reading } = summarizeHostToolFriction(kept === null ? null : join(dir, kept), { unboundReason });
+  return Object.freeze(reading);
 }
 
 /** Names of the entries in one directory, sorted, or none when it cannot be read (a missing root is not a failure). */
@@ -506,7 +539,8 @@ export async function openLiveRunCapture({ kind, label, root, budget, dirName, d
 
   async function close() {
     const session = runSession ?? Object.freeze({ state: "not_attempted" });
-    if (!opened) return { dir, failures, skipped, bytesWritten, filesWritten, session };
+    const hostToolFriction = hostToolFrictionSection({ dir, session });
+    if (!opened) return { dir, failures, skipped, bytesWritten, filesWritten, hostToolFriction, session };
     // The numbers INSIDE the summary describe everything captured BEFORE the
     // summary line; the returned totals include it. Recording the pre-summary
     // counts keeps the summary honest about what it is summarising.
@@ -521,12 +555,16 @@ export async function openLiveRunCapture({ kind, label, root, budget, dirName, d
         // WHICH SESSION THIS BUNDLE KEPT, named: `state` `bound` with its records, `none` when this run opened no session
         // it can prove, `unbound` when the run's start instant is unreadable, `not_attempted` when no root was captured.
         session,
+        // WHAT THAT SESSION'S HOST TOOL LAYER DID, as one reading: plan refusals, partial plans with dropped steps,
+        // zero-match discovery, refused tool calls and repeated retries - or `not_measured` with the reason that stopped
+        // the reader, which is a different answer from a run that measured nothing wrong.
+        hostToolFriction,
         skipped,
         failures,
       },
       { exempt: true },
     );
-    return { dir, failures, skipped, bytesWritten, filesWritten, session };
+    return { dir, failures, skipped, bytesWritten, filesWritten, hostToolFriction, session };
   }
 
   return Object.freeze({

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { summarizeHostToolFriction } from "../../lib/host-tool-friction.mjs";
 import { DEFAULT_LIVE_RUN_ROOT, LIVE_RUN_ROOT_ENV, openLiveRunCapture, resolveLiveRunRoot } from "./capture.mjs";
 import { writeLaunchReceipt } from "./run-closure.mjs";
 
@@ -33,6 +34,107 @@ async function scratch(t) {
   const dir = await mkdtemp(join(tmpdir(), "live-run-capture-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   return dir;
+}
+
+/**
+ * A session record with the shape the Host's Pi session writes: an assistant `toolCall` part, and the `toolResult`
+ * message that answers it by `toolCallId`.
+ *
+ * The five calls are `host-tool-friction.test.mjs`'s own fixture, so the summary's section is compared to the READER's
+ * answer over the same record rather than to numbers restated here - a second fixture would let the two drift apart
+ * while both stayed green. Every friction family the summary carries is non-zero in it: two plan refusals (the second a
+ * repeat), one partial plan with two dropped steps, one zero-match discovery query, and one refused tool call.
+ */
+const HOST_TOOL_FRICTION_SESSION = [
+  {
+    role: "assistant",
+    content: [{ type: "toolCall", id: "c1", name: "stardew_plan_work", arguments: { script: "sweep" } }],
+  },
+  {
+    role: "toolResult",
+    toolCallId: "c1",
+    toolName: "stardew_plan_work",
+    content: [{ type: "text", text: "{}" }],
+    details: {
+      planStatus: "refused",
+      accepted: false,
+      reasonCode: "plan_script_empty_no_builder_call",
+      snapshotReads: { collections: ["debrisTargets[0]"], emptyReadings: ["debrisTargets"] },
+    },
+  },
+  {
+    role: "assistant",
+    content: [{ type: "toolCall", id: "c2", name: "stardew_plan_work", arguments: { script: "sweep" } }],
+  },
+  {
+    role: "toolResult",
+    toolCallId: "c2",
+    toolName: "stardew_plan_work",
+    content: [{ type: "text", text: "{}" }],
+    details: {
+      planStatus: "refused",
+      accepted: false,
+      reasonCode: "plan_script_empty_no_builder_call",
+      snapshotReads: { collections: ["debrisTargets[0]"], emptyReadings: ["debrisTargets"] },
+    },
+  },
+  {
+    role: "assistant",
+    content: [{ type: "toolCall", id: "c3", name: "stardew_search_interactions", arguments: { query: "twig" } }],
+  },
+  {
+    role: "toolResult",
+    toolCallId: "c3",
+    toolName: "stardew_search_interactions",
+    content: [{ type: "text", text: "{}" }],
+    details: { query: "twig", match: "all_words", count: 0, actions: [] },
+  },
+  {
+    role: "assistant",
+    content: [
+      { type: "toolCall", id: "c4", name: "stardew_observe", arguments: { select: [{ kinds: ["toolSlots"] }] } },
+    ],
+  },
+  {
+    role: "toolResult",
+    toolCallId: "c4",
+    toolName: "stardew_observe",
+    content: [{ type: "text", text: "{}" }],
+    details: { reasonCode: "observation_selection_unknown_kind:toolSlots", accepted: false },
+  },
+  {
+    role: "assistant",
+    content: [{ type: "toolCall", id: "c5", name: "stardew_plan_work", arguments: { script: "plant + water" } }],
+  },
+  {
+    role: "toolResult",
+    toolCallId: "c5",
+    toolName: "stardew_plan_work",
+    content: [{ type: "text", text: "{}" }],
+    details: {
+      planStatus: "partial",
+      accepted: true,
+      droppedCount: 2,
+      dropped: [
+        "n05:plan_script_tile_sown_twice:seedTargets:52,32:sown_by=n01",
+        "n11:plan_script_unknown_argument:water_crop.slot:allowed:x,y,expectedTargetId,charge",
+      ],
+    },
+  },
+]
+  .map((message) => JSON.stringify({ type: "message", message }))
+  .join("\n");
+
+/** The name the runtime gives this run's record: `<utc>_<sessionId>.jsonl`, opened after the run was armed. */
+const OWN_RECORD = "2026-11-21T17-48-50-387Z_01a1b2c3-0000-7000-8000-000000000001.jsonl";
+
+/** A runtime root holding one surface session, with `contents` as this run's own session record. */
+async function runtimeRootWithSession(root, contents) {
+  const source = join(root, "runtime-root");
+  const sessions = join(source, "contexts", "identity", "surface-sessions", "game-1795283329340", "sessions");
+  await mkdir(sessions, { recursive: true });
+  await writeFile(join(sessions, OWN_RECORD), contents, "utf8");
+  return source;
 }
 
 test("resolveLiveRunRoot honours the env override and defaults to a repo-local root", async (t) => {
@@ -351,6 +453,113 @@ test("the run's own record is kept even when it alone is over the byte cap", asy
     ),
     "what remains is still capped, and the refusal is named",
   );
+});
+
+test("the run summary carries this run's Host tool-layer friction as a section of its own", async (t) => {
+  // A run ends with its Host tool-layer friction read off its own session record, instead of someone reading 92 turns
+  // of `.jsonl` by hand. `capture-summary.json` is that run's summary, and the reader it consumes is
+  // `summarizeHostToolFriction` - the section is that reading, not a second derivation of it.
+  const root = await scratch(t);
+  const source = await runtimeRootWithSession(root, HOST_TOOL_FRICTION_SESSION);
+  const runDir = join(root, "run");
+  writeLaunchReceipt({ dir: runDir, kind: "game-ladder", startedAtMs: RUN_STARTED_AT_MS, pid: 4_242 });
+  const capture = await openLiveRunCapture({ kind: "game-ladder", dir: runDir });
+  await capture.captureRuntimeRoot(source);
+  const closed = await capture.close();
+
+  const recorded = JSON.parse(await readFile(join(capture.dir, "capture-summary.json"), "utf8"));
+  const section = recorded.hostToolFriction;
+  assert.equal(recorded.session.state, "bound", "the summary knows which record it kept, so it can read it");
+  // ONE reading, compared against the READER's own answer over the record the bundle kept.
+  const reader = summarizeHostToolFriction(join(capture.dir, recorded.session.records[0].path));
+  assert.equal(reader.state, "measured", "the fixture is a session the reader can measure");
+  assert.equal(section.state, "measured");
+
+  // Every friction family the operator named, with the number the fixture puts there: a section that reported `0` for a
+  // family it never read would pass a shape check and fail these.
+  assert.equal(section.planWork.refused, 2, "a plan refusal the Host made is in the summary");
+  assert.equal(section.planWork.partialWithDrops, 1);
+  assert.equal(section.planWork.droppedSteps, 2);
+  assert.equal(section.discovery.zeroMatchCount, 1);
+  assert.equal(section.repeatedCalls.count, 1);
+  assert.equal(section.toolRefusals.count, 1);
+
+  // And identical field for field with the reader, so the summary cannot publish a reading the reader disagrees with.
+  assert.equal(section.examinedTurns, reader.examinedTurns);
+  assert.equal(section.examinedToolCalls, reader.examinedToolCalls);
+  assert.equal(section.reason, reader.reason);
+  assert.deepEqual(section.planWork, reader.planWork);
+  assert.deepEqual(section.discovery, reader.discovery);
+  assert.deepEqual(section.toolRefusals, reader.toolRefusals);
+  assert.deepEqual(section.repeatedCalls, reader.repeatedCalls);
+  // The population of fields is the reader's OWN output, so a field the reader grows reaches the summary without anyone
+  // remembering to add it here. `events` is the one field held back: it is the input `toHostSystemFindingEvents` folds
+  // into the bundle's `systemFindings`, not a reading, and it grows with the run - a summary that grew with the run
+  // would be the one thing in this module the byte budget could never bound.
+  assert.deepEqual(
+    Object.keys(section).sort(),
+    Object.keys(reader)
+      .filter((key) => key !== "events")
+      .sort(),
+  );
+  // `close()` hands the same section to a caller, as it already does for `session`: one spelling, two readers.
+  assert.deepEqual(closed.hostToolFriction, section);
+});
+
+test("a run that measured no session says the friction was not measured, and names what stopped it", async (t) => {
+  // THE DEFECT THIS PREVENTS: a summary that says `0` when it measured nothing. A run that captured no runtime root has
+  // no session path at all, and one that opened no session of its own has none it can prove - neither is a run with zero
+  // friction, and the section says which of them it is.
+  const empty = await scratch(t);
+  const bare = await openLiveRunCapture({ kind: "game-ladder", root: join(empty, "a") });
+  const noRoot = await bare.close();
+  assert.equal(noRoot.hostToolFriction.state, "not_measured");
+  assert.equal(noRoot.hostToolFriction.reason, "run_session_not_attempted");
+
+  const root = await scratch(t);
+  const source = join(root, "runtime-root");
+  // Only another run's record: the capture refuses it as `not_this_run`, so this run has no session of its own.
+  await sessionRecord(
+    join(source, "contexts", "identity", "surface-sessions", "game-1795280000000", "sessions"),
+    "2026-11-21T13-38-33-000Z_01a1b2c3-0000-7000-8000-000000000000.jsonl",
+    4_096,
+  );
+  const runDir = join(root, "run");
+  writeLaunchReceipt({ dir: runDir, kind: "game-ladder", startedAtMs: RUN_STARTED_AT_MS, pid: 4_242 });
+  const capture = await openLiveRunCapture({ kind: "game-ladder", dir: runDir });
+  await capture.captureRuntimeRoot(source);
+  const summary = await capture.close();
+  assert.equal(summary.session.state, "none");
+  assert.equal(summary.hostToolFriction.state, "not_measured");
+  assert.equal(summary.hostToolFriction.reason, "run_session_none:no_session_record_at_or_after_the_run_start");
+});
+
+test("a bound session whose record is not on disk is not_measured, never a measured zero", async (t) => {
+  // The bundle can name a record it does not hold. The reader already answers that with `session_file_missing:<reason>`
+  // rather than an empty session's zeros, and the summary must pass that through instead of swallowing it.
+  const root = await scratch(t);
+  const source = await runtimeRootWithSession(root, HOST_TOOL_FRICTION_SESSION);
+  const runDir = join(root, "run");
+  writeLaunchReceipt({ dir: runDir, kind: "game-ladder", startedAtMs: RUN_STARTED_AT_MS, pid: 4_242 });
+  const capture = await openLiveRunCapture({ kind: "game-ladder", dir: runDir });
+  await capture.captureRuntimeRoot(source);
+  await rm(
+    join(
+      capture.dir,
+      "runtime-root",
+      "contexts",
+      "identity",
+      "surface-sessions",
+      "game-1795283329340",
+      "sessions",
+      OWN_RECORD,
+    ),
+  );
+  const summary = await capture.close();
+
+  assert.equal(summary.session.state, "bound");
+  assert.equal(summary.hostToolFriction.state, "not_measured");
+  assert.match(summary.hostToolFriction.reason, /^session_file_missing:/u);
 });
 
 test("a missing source is recorded as a failure and never throws", async (t) => {
