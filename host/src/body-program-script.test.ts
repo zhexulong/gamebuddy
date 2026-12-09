@@ -2753,7 +2753,17 @@ test("the measured item-id refusals point at the row field that actually carries
 test("an unknown argument names the allowed set, the actions that do declare it, and the edit that fixes the call", () => {
   const faults: string[] = [];
   for (const action of ACTIONS) {
-    const allowed = action.arguments.length === 0 ? "none" : action.arguments.map((entry) => entry.name).join(",");
+    // A CLOSED SHAPE IS PRINTED WITH ITS KEYS, mirrored here rather than imported: this is the text a caller reads, and a
+    // gate that asked the implementation what it should have said would agree with any spelling, including
+    // `allowed:destination` - the one that let a nested argument be written flat.
+    const allowed =
+      action.arguments.length === 0
+        ? "none"
+        : action.arguments
+            .map((entry) =>
+              entry.type === "destination_selector" ? `${entry.name}[one_of:kind+label,kind+ref]` : entry.name,
+            )
+            .join(",");
     const code = refusalOf(compile(callScript(action, { add: { notAnArgument: "1" } })));
     const expected = `plan_script_unknown_argument:${action.actionId}.notAnArgument:allowed:${allowed}:declared_by:none:resend_without:notAnArgument`;
     if (code !== expected) faults.push(`${action.actionId}: expected ${expected}, received ${code}`);
@@ -2773,6 +2783,146 @@ test("an unknown argument names the allowed set, the actions that do declare it,
       ACTIONS.find((action) => action.actionId === owner)?.arguments.some((argument) => argument.name === "slot"),
       `${owner} declares a slot`,
     );
+});
+
+/**
+ * THE NESTED ARGUMENT WRITTEN FLAT, replayed from the recorded call.
+ *
+ * <p>
+ * MEASURED, three times across the aggregated 47 runs: the model wrote
+ * `builder.navigate_to_destination({ kind: 'label', label: 'Mine' })` - the destination object's own keys at the top
+ * level - and read back `plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination`. Every word of
+ * that is true and none of it says that `destination` is ONE argument holding `kind` and `label`. The model then has a
+ * legal set of one name and no reason to think an object goes inside it.
+ * </p>
+ * <p>
+ * THE SPELLING IS THE ONE THE KIND REFUSAL ALREADY USES (`planArgumentExpectation`), because an author who reads both
+ * refusals in one session is reading about one shape. `destination_selector` is the surface's own type, so this case is
+ * derived from what `navigate_to_destination` declares rather than written from the ideal answer.
+ * </p>
+ */
+test("a closed-shape argument's allowed entry names the keys it is written with, so a flat call is answered with the shape", () => {
+  const navigate = ACTIONS.find((action) => action.actionId === "navigate_to_destination");
+  assert.ok(navigate, "navigate_to_destination is plannable");
+  const selector = navigate.arguments.filter((argument) => argument.type === "destination_selector");
+  assert.equal(selector.length, 1, "the action declares exactly one nested argument, so the answer is unambiguous");
+
+  const flat = refusalOf(compile("builder.navigate_to_destination({ kind: 'label', label: 'Mine' });"));
+  assert.equal(
+    flat,
+    "plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination[one_of:kind+label,kind+ref]:declared_by:none:resend_without:kind",
+    "the allowed set carries the keys, not only the argument's name",
+  );
+  // The keys in the answer are the keys of the arm the reader really admits, so the correction it teaches compiles.
+  for (const key of ["kind", "label"])
+    assert.ok(flat.includes(key), `the refusal names the key \`${key}\` the flat call dropped: ${flat}`);
+  const nested = nodesOf(
+    compile("builder.navigate_to_destination({ destination: { kind: 'label', label: 'Mine' } });"),
+  );
+  assert.deepEqual(nested[0]!.arguments.destination, {
+    type: "destination_selector",
+    destination: { kind: "label", label: "Mine" },
+  });
+});
+
+/**
+ * The facts the sentence owes, read out of the description the caller holds: the code, and the argument that replaces a
+ * running plan. The consequence ("nothing of it runs") is stated on the PARAMETER, where the choice is made - see
+ * "the plan tool and its stopActive parameter state one rule" below, which holds the two texts to the facts they share.
+ */
+function onePlanAtATimeFindings(description: string): readonly string[] {
+  return ["active_plan_in_flight", "stopActive: true"]
+    .filter((token) => !description.includes(token))
+    .map((token) => `one_plan_at_a_time_missing:${token}`);
+}
+
+test("the plan description says a second plan is refused, runs none of itself, and which argument replaces the running one", () => {
+  assert.deepEqual(
+    onePlanAtATimeFindings(planWorkDescription(CATALOG_ACTIONS)),
+    [],
+    "a caller learns the code only by colliding with it, and a refusal it reads as an error in its plan rather than as a missing argument is what 26 of 45 refusals cost",
+  );
+});
+
+/**
+ * The falsifier: the sentence is taken back out, and the gate must name every fact it lost.
+ *
+ * The removal reproduces the shipped pre-unit text ("not a progress bar. Keep composing;"), so this case replays the state
+ * the aggregated runs were measured in rather than a synthetic edit.
+ */
+test("the one-plan-at-a-time gate names the lost facts when the sentence comes out of the description", () => {
+  const shipped = planWorkDescription(CATALOG_ACTIONS);
+  const without = shipped.replace(/ ONE plan at a time:[\s\S]*?(?= Keep composing;)/u, "");
+  assert.notEqual(without, shipped, "the sentence is in the text, so removing it is a real removal");
+  assert.ok(
+    without.includes("not a progress bar. Keep composing;"),
+    "and what is left is the text that shipped before this unit",
+  );
+  assert.deepEqual(
+    onePlanAtATimeFindings(without),
+    ["one_plan_at_a_time_missing:active_plan_in_flight", "one_plan_at_a_time_missing:stopActive: true"],
+    "every fact the sentence owes is named when it goes missing, not only the first one",
+  );
+});
+
+/**
+ * The `stopActive` parameter's own description, read out of the schema that declares it.
+ *
+ * `planToolParameters` is module-private inside a materialized session's factory, so the declaration is the only door to
+ * the text a caller reads beside the argument. It is a DECLARATION read, not a behaviour read.
+ */
+function stopActiveParameterDescription(): string {
+  const source = readFileSync(
+    resolve(
+      hostRoot,
+      "src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    ),
+    "utf8",
+  );
+  const declared = /stopActive: Type\.Optional\(\s*Type\.Boolean\(\{\s*description:\s*"([^"]*)"/u.exec(source);
+  assert.ok(declared?.[1], "blocked: the plan tool declares no `stopActive` description, so there is no text to hold");
+  return declared[1];
+}
+
+/**
+ * ONE RULE, TWO DESCRIPTIONS, AND THEY HAVE TO AGREE.
+ *
+ * <p>
+ * One-plan-at-a-time is stated twice: in the tool's own description (`planWorkDescription`, where a plan is written) and
+ * on the `stopActive` parameter (where the argument is chosen). The parameter was the half that LIED - "instead of
+ * queueing beside them", while `activePlanInFlightRefusal` refuses the submission and nothing queues - and a reader that
+ * believes a queue waits for a plan that was never submitted. It is the same failure as a refusal that names the wrong
+ * remedy: the text is the only thing between a caller and the wrong next move.
+ * </p>
+ * <p>
+ * THE ASSERTIONS ARE THE FACTS, NOT THE PROSE: the refusal code in both, that nothing of the refused plan runs on the
+ * parameter (where the choice between replacing and waiting is made), and that the removed clause has not come back. A
+ * rewording that keeps those facts passes, which is what a description is allowed to do - and the behaviour half is
+ * already pinned where the decision lives (`active-plan-in-flight-refusal.test.ts`, `activePlanInFlightRefusal({}, …)`
+ * refused and `{ stopActive: true }` not), so nothing is asserted about it here.
+ * </p>
+ *
+ * `// source-invariant:` the `stopActive` description string, read here and nowhere else.
+ * `// source-expiry:` delete when the plan tool's parameters stop being declared in that file.
+ */
+test("the plan tool and its stopActive parameter state one rule: the refusal code, nothing runs, and no queue", () => {
+  const parameter = stopActiveParameterDescription();
+  const description = planWorkDescription(CATALOG_ACTIONS);
+  for (const [where, text] of [
+    ["the `stopActive` parameter", parameter],
+    ["`stardew_plan_work`'s description", description],
+  ] as const)
+    assert.ok(text.includes("active_plan_in_flight"), `${where} does not name the refusal it is about: ${text}`);
+  assert.match(
+    parameter,
+    /nothing of it runs/iu,
+    `the parameter states the consequence where the choice is made, and that is what stops a caller waiting for a plan that was never submitted: ${parameter}`,
+  );
+  assert.equal(
+    /instead of queueing beside/iu.test(parameter),
+    false,
+    "the clause that taught the model to expect a queue is back, and queueing is what it will do if it believes it",
+  );
 });
 
 /**

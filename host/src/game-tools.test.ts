@@ -3,11 +3,12 @@ import test from "node:test";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./game-tools.js";
-import { OBSERVATION_SELECTION_ROWS_LIMIT_MAX } from "./game-world-vocabulary.js";
+import { OBSERVATION_SELECTION_ROWS_LIMIT_MAX, TARGET_FAMILY_LABELS } from "./game-world-vocabulary.js";
 import {
   type ActionRegistration,
   newEnvelope,
   type Scope,
+  SNAPSHOT_KEYS,
   type TileAreaQuery,
   type TileAreaRequest,
   type TileAreaResult,
@@ -2539,6 +2540,51 @@ test("a kind neither surface answers keeps the generic refusal", async () => {
     `a name neither surface carries is not sent to the other one: ${text}`,
   );
   assert.equal(text.includes("snapshot."), false, `and no fact of the actor's own is claimed to carry it: ${text}`);
+});
+
+/**
+ * THE INVENTED WATER FAMILY, REPLAYED: the recording is
+ * `observation_selection_unknown_kind:fishableWaterTiles`.
+ *
+ * <p>
+ * IT IS NOT `toolSlots` ONE FAMILY OVER, and the difference decides what the answer owes. `toolSlots` is a fact the
+ * observation really carries, so that branch can point at `snapshot.toolSlots`. `fishableWaterTiles` is in NEITHER
+ * declaration: no payload key has that name and no row family does either - it is a name the model invented in the shape
+ * of the real ones, reaching for `waterTargets` (`可下竿的水面`). So there is no single key to name, and the answer that
+ * only said "eight families, for example" was right about `waterTargets` by DECLARATION ORDER: it happened to be third.
+ * </p>
+ * <p>
+ * SO THE PROPERTY IS THE WHOLE CLOSED SET, and it is read from the table rather than typed here. The red this case was
+ * written against is a family moving: with `waterTargets` behind eight others, the same refusal named no water family at
+ * all and the model is back to guessing an English compound.
+ * </p>
+ */
+test("a kind neither surface answers is refused with every row family name, so the right one is reachable by reading", async () => {
+  const { tools, refresh } = selectionIntegration();
+  const { text, details } = await selectionExecute(tools, { select: [{ kinds: ["fishableWaterTiles"] }] });
+  assert.ok(text.startsWith("observation_selection_unknown_kind:fishableWaterTiles"), text);
+  assert.equal(details.reasonCode, "observation_selection_unknown_kind:fishableWaterTiles");
+  const families = Object.keys(TARGET_FAMILY_LABELS);
+  assert.ok(
+    families.length > 8,
+    `blocked: examined ${String(families.length)} row families, so a sample of eight is not the set`,
+  );
+  const missing = families.filter((family) => !text.includes(family));
+  assert.deepEqual(
+    missing,
+    [],
+    `the answer names ${String(families.length - missing.length)} of ${String(families.length)} row families, and a name it does not print is one the caller can only guess: missing ${missing.join(", ")}`,
+  );
+  // The family the recording was reaching for is among them, and it is a payload key as well as a row family.
+  assert.ok(Object.hasOwn(TARGET_FAMILY_LABELS, "waterTargets") && SNAPSHOT_KEYS.includes("waterTargets"));
+  // NO PAYLOAD KEY IS CLAIMED for the invented name: the `toolSlots` branch would be a second lie here, because nothing in
+  // the observation carries a `fishableWaterTiles`.
+  assert.equal(
+    text.includes("snapshot.fishableWaterTiles"),
+    false,
+    `a name neither declaration publishes is not a fact of the payload: ${text}`,
+  );
+  assert.equal(refresh(), 0, "a refused selection costs no bridge round trip");
 });
 
 test("the description the model reads tells a world row family from a fact about the actor", async () => {

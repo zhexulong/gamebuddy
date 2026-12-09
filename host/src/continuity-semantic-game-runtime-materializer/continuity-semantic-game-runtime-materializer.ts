@@ -2078,7 +2078,7 @@ function planToolParameters() {
       stopActive: Type.Optional(
         Type.Boolean({
           description:
-            "When true, cancels currently active plans cleanly before submitting this replacement plan instead of queueing beside them.",
+            "ONE plan at a time: a submission written while a plan is still running is REFUSED `active_plan_in_flight` and nothing of it runs - no plan is discarded, and nothing is queued beside the running one. Pass `true` to cancel the running plan cleanly and submit this one in its place.",
         }),
       ),
       /**

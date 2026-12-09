@@ -408,17 +408,26 @@ function readSelectionLimit(raw: unknown): Parsed<number> {
  * what tells this function whether the model can be handed a CALL at all: the tool's schema is that closed union, the
  * runtime validates a call against it BEFORE `execute`, so naming `stardew_look_up({ subject: "toolSlots" })` would
  * replace this refusal with a schema violation. The `SNAPSHOT_KEYS` the surface publishes no row under are the facts
- * the observation carries itself. A name that is in neither population is simply unknown and keeps the one sentence
- * this refusal has always given.
+ * the observation carries itself.
+ * </p>
+ * <p>
+ * THE THIRD CASE NAMES NOTHING THE MODEL CAN CHECK, so it carries the WHOLE closed set. MEASURED: a real model asked for
+ * `kinds: ["fishableWaterTiles"]` - in neither declaration; the family it wanted was `waterTargets` (`可下竿的水面`)
+ * - and was answered with eight names in DECLARATION order. Eight-of-seventy is not a vocabulary, it is a coincidence: move
+ * `waterTargets` behind eight other families and the same refusal names no water family at all, which is what the replay
+ * in `game-tools.test.ts` measures by holding the answer to every family the table declares. The sample stays in the two
+ * branches that CAN answer (a lookup subject, a payload key) because those already say where the fact is; the branch with
+ * nothing else to say is the one that owes the list.
  * </p>
  */
 function unknownSelectionKindHint(kind: string): string {
-  const rowFamilies = Object.keys(TARGET_FAMILY_LABELS).slice(0, 8).join(" / ");
+  const families = Object.keys(TARGET_FAMILY_LABELS);
+  const sample = families.slice(0, 8).join(" / ");
   if ((LOOKUP_SUBJECTS as readonly string[]).includes(kind))
-    return `\`kinds\` 只认世界里发布的行族（例如 ${rowFamilies}）。\`${kind}\` 不是行族：它按 subject 回答，问它用 \`stardew_look_up({ subject: "${kind}" })\`。`;
+    return `\`kinds\` 只认世界里发布的行族（例如 ${sample}）。\`${kind}\` 不是行族：它按 subject 回答，问它用 \`stardew_look_up({ subject: "${kind}" })\`。`;
   if ((SNAPSHOT_KEYS as readonly string[]).includes(kind))
-    return `\`kinds\` 只认世界里发布的行族（例如 ${rowFamilies}）。\`${kind}\` 不是行族，也不用 select：观察正文里按 \`snapshot.${kind}\` 发布的就是它；按 subject 问事实的是 \`stardew_look_up\`（${LOOKUP_SUBJECTS.join(" / ")}），其中没有 \`${kind}\`。`;
-  return `\`kinds\` 里是该行所属的族名（观察里按 kind 发布），例如 ${rowFamilies}。`;
+    return `\`kinds\` 只认世界里发布的行族（例如 ${sample}）。\`${kind}\` 不是行族，也不用 select：观察正文里按 \`snapshot.${kind}\` 发布的就是它；按 subject 问事实的是 \`stardew_look_up\`（${LOOKUP_SUBJECTS.join(" / ")}），其中没有 \`${kind}\`。`;
+  return `\`kinds\` 只认这 ${String(families.length)} 个行族名，别的都不是行：${families.join(" / ")}。`;
 }
 
 /** The families one condition names, each one a kind this observation publishes a row under. */

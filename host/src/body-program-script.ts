@@ -1482,18 +1482,24 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  * the floor is the last thing she reads rather than the place she decides what to write - so a rule there stating the same
  * thing was the second spelling, the one that goes stale. `body-program-script.test.ts` holds the sentence here (and drives
  * its own red by taking it back out), and `game-surface-prompt-floor.test.ts` holds the floor to saying nothing about it.
+ *
+ * THE ONE THING A CALLER MUST KNOW BEFORE ITS FIRST PLAN IS THAT A SECOND ONE IS REFUSED, and it is stated here because
+ * the refusal is not where a caller reads before writing. MEASURED across the aggregated 47 runs: 26 of 45 `planWork`
+ * refusals were `active_plan_in_flight:<programId>:pass_stopActive_true_to_replace`, so the alternative was always named -
+ * and only ever learned by colliding with it. The sentence states the code, that nothing of the refused plan runs, and
+ * the argument that replaces it; the argument is NOT optional-by-default, because silently discarding a plan that is
+ * mid-execution is the defect `activePlanInFlightRefusal` exists to prevent.
  */
 export function planWorkDescription(actions: readonly PublishedPlanAction[]): string {
   return (
-    `Write a JS script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step). A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`) for \`snapshot.observed\`, one object per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. An EMPTY-GROUND tile carries \`occupantKind === "none"\`, so \`!t.occupantKind\` is false on every tile: test \`t.occupantKind !== "none"\`. Loop it: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\` means observe first:\n` +
+    `Write a JS script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step). A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. ONE plan at a time: a second is refused \`active_plan_in_flight\`; pass \`stopActive: true\` to replace the running one. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`) for \`snapshot.observed\`, one per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. An EMPTY-GROUND tile carries \`occupantKind === "none"\`, so \`!t.occupantKind\` is false on every tile: test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
     `${planActionVocabularyText(actions)}\n` +
-    "Plain JS (`for`, `if`, `.filter`, `.sort`; no timers, random, network, or eval).\n" +
+    "Plain JS (`for`, `if`, `.filter`, `.sort`; no timers, random, network, eval).\n" +
     "// In order:\n" +
     "const door = (snapshot.warps ?? [])[0];\n" +
     "if (door) builder.enter_exit({ x: door.sourceX, y: door.sourceY });\n" +
     "// A BATCH IS A LOOP: guard each step on tile state:\n" +
-    "// `soilTiles` publishes only ground the Hoe admits, so every published tile is work; a tile that already\n" +
-    "// carries dirt belongs to `hoeDirtTargets` and never appears here:\n" +
+    "// `soilTiles` publishes only work: ground the Hoe admits; already-tilled dirt is `hoeDirtTargets`, never here:\n" +
     "for (const soil of snapshot.soilTiles) {\n" +
     "  builder.till_soil({ x: soil.x, y: soil.y, " +
     planExampleCharge("till_soil") +
@@ -2860,7 +2866,7 @@ function planArgumentExpectation(declaration: PlanArgumentShape): string {
   // A closed shape names its ARMS, one key list per arm: `kind+label` is the arm she could not read out of
   // `one_of:label,ref`, and it is the half of every refusal that says what to write.
   const closed = PLAN_CLOSED_ARGUMENT_SHAPES[declaration.type];
-  if (closed !== undefined) return `${declaration.type}[one_of:${closed.arms.map((arm) => arm.join("+")).join(",")}]`;
+  if (closed !== undefined) return `${declaration.type}[${closedShapeSpelling(closed.arms)}]`;
   // A tile coordinate and a backpack index are both `integer` on the wire and both refuse a fractional value, which is
   // the fact `travel({ x: 12.5 })` needed and `argument_not_canonical` did not state. WHICH integers are legal belongs to
   // the action's own bounds, and those are checked where they are declared: the Mod's registry (`transitions declare the
@@ -2870,6 +2876,33 @@ function planArgumentExpectation(declaration: PlanArgumentShape): string {
   const kind = declaration.type === "integer" ? "integer[whole]" : declaration.type;
   if (declaration.enum !== undefined) return `${kind}[one_of:${declaration.enum.join(",")}]`;
   return kind;
+}
+
+/**
+ * One closed shape's arms in the one spelling every refusal prints: `one_of:kind+label,kind+ref`.
+ *
+ * TWO DOORS PRINT THIS FACT - an argument of the wrong KIND (`planArgumentExpectation`) and an argument this action does
+ * not declare at all (`planAllowedArgumentName`) - so the arm list is written once and both read it. The name in front
+ * differs because the two refusals are about different subjects: the closed shape's type word, and the argument the
+ * action really takes.
+ */
+function closedShapeSpelling(arms: readonly (readonly string[])[]): string {
+  return `one_of:${arms.map((arm) => arm.join("+")).join(",")}`;
+}
+
+/**
+ * One entry of the `allowed` list: the argument's name, and - for a closed shape - the keys it is written with.
+ *
+ * MEASURED, three times across the aggregated runs: a model wrote the nested destination object FLAT -
+ * `builder.navigate_to_destination({ kind: 'label', label: 'Mine' })` - and read back
+ * `plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination`. The name is honest and the allowed set
+ * is honest, and neither says that `destination` is an object AT ALL: `kind` is not a name this action refuses, it is a
+ * KEY of the one argument it takes. So the entry carries the shape's keys in the same spelling the kind refusal uses,
+ * and `body-program-script.test.ts` replays the recorded call.
+ */
+function planAllowedArgumentName(argument: PlanArgumentShape): string {
+  const closed = PLAN_CLOSED_ARGUMENT_SHAPES[argument.type];
+  return closed === undefined ? argument.name : `${argument.name}[${closedShapeSpelling(closed.arms)}]`;
 }
 
 /**
@@ -2896,7 +2929,7 @@ function refuseUnknownArguments(
   state: PlanScriptState,
   requirement: PlanArgumentRequirement,
 ): void {
-  const allowed = action.arguments.length === 0 ? "none" : action.arguments.map((argument) => argument.name).join(",");
+  const allowed = action.arguments.length === 0 ? "none" : action.arguments.map(planAllowedArgumentName).join(",");
   for (const name of Object.keys(supplied)) {
     if (action.arguments.some((argument) => argument.name === name)) continue;
     const owners = (state.argumentOwners.get(name) ?? []).slice(0, PLAN_ARGUMENT_OWNERS_LISTED);
