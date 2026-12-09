@@ -187,6 +187,20 @@ internal sealed class HostFarmhandProvisioner
     /// </summary>
     internal void OnSaving()
     {
+        // THE ADVERTISEMENT IS PUBLISHED ON A LATER TICK, NOT INSIDE THE ENGINE'S SAVE COMPLETION. Measured 2026-12-09: with the
+        // native save switched off both processes ran 11 400-12 000 ticks, and with it on the arming process stopped at 96-99 while
+        // the save's own log line was the last thing it ever wrote - so the freeze is inside this callback, and a menu guard placed on
+        // a later tick never got one. Publishing reads the LAN endpoint and writes the manifest, which has no business running inside
+        // the engine's save notification; the flag carries the count and the next tick does the work.
+        // `> 0` RATHER THAN `>= 0`, because a provisioner built through `GetUninitializedObject` never runs field initializers and would
+        // otherwise start asking for an advertisement of zero bindings on its first tick.
+        if (this.advertisementAfterSave > 0)
+        {
+            int written = this.advertisementAfterSave;
+            this.advertisementAfterSave = -1;
+            this.PublishAdvertisementAfterSave(written);
+            return;
+        }
         if (!Context.IsWorldReady || !Game1.IsMasterGame || this.bindingsOwedToTheNextSave is not { Count: > 0 })
             return;
         this.PersistBindingsOwedToTheNextSave();
@@ -215,7 +229,7 @@ internal sealed class HostFarmhandProvisioner
                 $"GameBuddy wrote {written.ToString(System.Globalization.CultureInfo.InvariantCulture)} Farmhand binding(s) into the engine's save cycle; the next launch finds them instead of provisioning the Cabin again.",
                 LogLevel.Info);
             owed.Clear();
-            this.PublishAdvertisementAfterSave(written);
+            this.advertisementAfterSave = written;
         }
         catch (Exception exception)
         {
@@ -254,6 +268,9 @@ internal sealed class HostFarmhandProvisioner
     /// the first binding ever written was exactly the one the advertisement had not seen yet.
     /// </para>
     /// </summary>
+    /// <summary>The binding count whose advertisement is owed to the next tick; 0 means nothing is owed (and is what an uninitialized instance holds).</summary>
+    private int advertisementAfterSave;
+
     private void PublishAdvertisementAfterSave(int written)
     {
         try
