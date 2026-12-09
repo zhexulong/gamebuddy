@@ -48,6 +48,14 @@ module.exports = {
       to: { path: ZONES.components, reachable: true },
     },
     {
+      name: "dialogue-web-must-not-reach-into-another-layer",
+      comment:
+        "The front end is the product shell and consumes the browser contract; it may not reach into host/, integrations/ or tools/. Without this rule the boundary was invisible: the only guards here were between the front end's own zones, so a component could import the Host's TypeScript sources and nothing said so.",
+      severity: "error",
+      from: { path: "^dialogue-web/src/" },
+      to: { path: "^(?:host|integrations|tools)/" },
+    },
+    {
       name: "no-circular",
       comment:
         "No module under dialogue-web/src may sit on a dependency cycle: a leaf that imports upward (a utility importing the contract that imports the utility) breaks every layer above it.",
