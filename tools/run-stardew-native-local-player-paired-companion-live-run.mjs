@@ -1563,11 +1563,36 @@ function splitPairedChatLine(text, maxLength = 240) {
  * therefore spent its whole window tilling: measured live 2026-12-06, 18 `till_soil` / 15 `plant_seed` receipts on a day
  * whose only scripted sentence was a habit said in passing. The wake exists to unstick a session, so it says only that.
  * </p>
+ * <p>
+ * AND IT MUST NOT FAVOUR TILLING EITHER, which the second version did: "地还没整完的话先赶紧回去弄" is an instruction to
+ * turn MORE ground, on a day whose purpose is ground turned AND sown. Measured 2026-12-09 (`multiplayer-loop-fbfeb709`):
+ * day 1 tilled 58 of 60 tiles and sowed 26, closing at 21:00 holding 34 seeds, with `tilled_not_sown:32` in the day's own
+ * limiting factors - and the same note above records that giving her MORE hours made it worse (`tilled_not_sown:24` at
+ * 24:10 in `paired-verify-72`). A nudge that pushes tilling is the harness arguing for the failure it then reports.
+ * </p>
+ * <p>
+ * SO IT NAMES THE MISSING FACT WHEN THE RUN KNOWS ONE. `limitingFactors` is the day's own purpose reading, already computed
+ * at the wake site; passing it turns "how is it going" into the one sentence the purpose check is short of, without
+ * naming a step the task may not have.
+ * </p>
  */
-export function morningStallNudgeLines(dayTaskSentence) {
-  return dayTaskSentence === null || dayTaskSentence === undefined
-    ? Object.freeze(["你那边进展怎么样了？"])
-    : Object.freeze(["你那边进展怎么样了？地还没整完的话先赶紧回去弄。"]);
+export function morningStallNudgeLines(dayTaskSentence, limitingFactors = []) {
+  if (dayTaskSentence === null || dayTaskSentence === undefined) return Object.freeze(["你那边进展怎么样了？"]);
+  const spoken = (Array.isArray(limitingFactors) ? limitingFactors : [])
+    .filter((factor) => typeof factor === "string" && factor.length > 0)
+    .map((factor) => {
+      const tilledNotSown = /^tilled_not_sown:(\d+)$/u.exec(factor);
+      if (tilledNotSown !== null) return `${tilledNotSown[1]} 格地已经翻好了但还空着`;
+      const seedLedger = /^seed_ledger:\(([^)]+)\):sown=(\d+);bought=(\d+);left=(\d+)$/u.exec(factor);
+      if (seedLedger !== null && Number(seedLedger[4]) > 0)
+        return `${seedLedger[1]} 的种子手里还有 ${seedLedger[4]} 颗没种下去`;
+      return null;
+    })
+    .filter((line) => line !== null);
+  if (spoken.length === 0) return Object.freeze(["你那边进展怎么样了？"]);
+  return Object.freeze([
+    `你那边进展怎么样了？这一天要的是「${dayTaskSentence}」，还差的：${spoken.slice(0, 3).join("；")}。`,
+  ]);
 }
 
 export function pairedMorningPromptLines({ dayOf = 1, dayTaskSentence, covenantLine = null }) {
@@ -2962,7 +2987,7 @@ export async function runPairedLiveRun({
             type: "day_stall_wake",
             payload: { dayOf, hhmm, wakeCount: stallWakeCount, idleMs: now() - lastProgressAtMs },
           });
-          await askCompanion(morningStallNudgeLines(taskSentence));
+          await askCompanion(morningStallNudgeLines(taskSentence, livePurpose?.limitingFactors ?? []));
         }
         if (shouldEndPairedDayWindow({ dayOf, hhmm, achieved: livePurpose?.state === "achieved", gatesDone })) {
           endedBy = "evening";
