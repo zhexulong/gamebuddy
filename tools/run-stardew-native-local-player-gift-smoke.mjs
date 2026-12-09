@@ -35,8 +35,12 @@ export async function runOfferGiftToPlayerSmoke(
   try {
     const before = await observeFresh(client, { actionable: true });
     assertRequiredCapabilities(before, REQUIRED_CAPABILITIES);
-    const recipient = chooseRecipientInReach(before);
-    const carried = chooseGiftableItem(before);
+    // THE OTHER FARMER ARRIVES; HE IS NOT THERE AT t=0. Measured 2026-12-09 (`gift-gate-110123`): 349 ms after the client
+    // launched `otherFarmers` was empty, and the runner answered `gift_recipient_none_in_reach_of_0` - true of the first frame
+    // and false of the world. Presence is waited for, then reach is walked to.
+    const recipient = await waitForOtherFarmer(client, 60_000);
+    await standBeside(client, recipient);
+    const carried = chooseGiftableItem(await observeFresh(client, { actionable: true }));
     const requestId = `native_local_offer_gift_${Date.now()}`;
     const accepted = await executeFresh(client, {
       requestId,
@@ -98,18 +102,33 @@ export async function runOfferGiftToPlayerSmoke(
   }
 }
 
-function chooseRecipientInReach(snapshot) {
-  const farmers = Array.isArray(snapshot.otherFarmers) ? snapshot.otherFarmers : [];
+async function waitForOtherFarmer(client, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const snapshot = await observeFresh(client, { actionable: true });
+    const farmers = Array.isArray(snapshot.otherFarmers) ? snapshot.otherFarmers : [];
+    const named = farmers.find((farmer) => farmer?.playerId !== undefined);
+    if (named) return named;
+    if (Date.now() >= deadline) throw new Error(`gift_recipient_absent_after_${timeoutMs}ms`);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
+async function standBeside(client, recipient) {
+  if (!Number.isInteger(recipient.x) || !Number.isInteger(recipient.y)) return;
+  const snapshot = await observeFresh(client, { actionable: true });
   const mine = snapshot.self ?? {};
-  const near = farmers.filter(
-    (farmer) =>
-      farmer?.playerId !== undefined &&
-      Number.isInteger(farmer.x) &&
-      Number.isInteger(farmer.y) &&
-      Math.max(Math.abs(farmer.x - mine.x), Math.abs(farmer.y - mine.y)) <= 1,
-  );
-  if (near.length === 0) throw new Error(`gift_recipient_none_in_reach_of_${farmers.length}`);
-  return near[0];
+  if (Math.max(Math.abs(recipient.x - mine.x), Math.abs(recipient.y - mine.y)) <= 1) return;
+  const requestId = `native_local_gift_walk_${Date.now()}`;
+  await executeFresh(client, {
+    requestId,
+    idempotencyKey: `${requestId}_idem`,
+    action: "move_to_tile",
+    args: { x: recipient.x, y: recipient.y + 1 },
+    snapshot,
+    timeoutMs: 30_000,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
 }
 
 function chooseGiftableItem(snapshot) {

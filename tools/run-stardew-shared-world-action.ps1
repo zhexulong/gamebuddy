@@ -156,6 +156,12 @@ $ACTION_SETUP = @{
     # live-verified, and naming one under ExperimentalActions makes the AI profile's whole policy invalid
     # (`ActionPolicyEngine.ValidateActionPolicy`), which the client logs as a rejection and then never acts.
     paired_companion = @{ scenario = "native_paired_companion_v1"; experimental = $false }
+# `offer_gift_to_player` needs the same two-body world (a teammate within the engine's own Chebyshev-1 reach) and the
+# policy opt-in, because it is still Experimental on the AI side: without its name under ExperimentalActions the policy
+# engine refuses the whole policy and the client never acts - the shape `accompany_player` was measured with above.
+# Nothing here grants the recipient's answer: the offer is the sender's half, and an unanswered one settles as
+# `gift_unanswered` rather than as a gift that arrived.
+offer_gift_to_player = @{ scenario = "native_paired_companion_v1"; experimental = $true }
 # `accompany_player` needs the SAME two-body world, and the opposite opt-in: it is still Experimental on the AI side,
 # so the profile must list it under ExperimentalActions or the policy engine refuses the whole policy and the client
 # never acts. The world is the paired one because the action's meaning is "walk to the other player's tile" - a
@@ -395,8 +401,7 @@ try {
             $setup = $ACTION_SETUP[$Action]
             $hostConfig.HostAutomation.FixtureScenario = $setup.scenario
         }
-    }
-    # A TWO-BODY RUN NAMES ITS WORLD WITHOUT NEEDING -Action. The Host player's script is the flag that this run has a
+    }    # A TWO-BODY RUN NAMES ITS WORLD WITHOUT NEEDING -Action. The Host player's script is the flag that this run has a
     # second body at all (`-HostPlayerScript` is refused alone, above), and the world those two bodies share is the paired
     # fixture - the same row the AI side is given below. Leaving the Host's `FixtureScenario` empty here made the Mod refuse
     # the whole configuration (`rejected the HostAutomation fixture configuration`) and the game sat at the title menu while
