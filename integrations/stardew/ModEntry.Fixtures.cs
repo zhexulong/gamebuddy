@@ -370,8 +370,6 @@ public sealed partial class ModEntry : Mod
             this.nativeLocalPlayerFixtureTerminal = true;
             string description = FixtureSetupFailureDescription.Describe(exception);
             this.Monitor.Log($"GameBuddy native-local-player fixture setup failed: scenario={fixture.FixtureScenario}; error={description}; exception_type={exception.GetType().Name}.", LogLevel.Error);
-            // AND TO A FILE, BECAUSE THE CONSOLE CANNOT BE READ FROM OUTSIDE: the reason already exists in this sentence,
-            // and writing it where a harness can read it is what makes the next refusal diagnosable (see the helper).
             FixtureRefusalFile.Record(this.Monitor, fixture.FixtureScenario, row.Stage.ToString(), exception, description);
         }
     }
@@ -1992,12 +1990,9 @@ private static (Vector2 TargetTile, Vector2 StandingTile)? FindNativeLocalChestF
         {
             if (automation.FixtureScenario.Length > 0
                 && !this.hostAutomationFixtureInitialized
-                // THE PAIRED WORLD IS THE ONE SCENARIO WHOSE FIXTURE NEEDS A JOINED FARMHAND, and a farmhand
-                // can only join a LAN server this branch starts. Waiting for the fixture here was a deadlock:
-                // no readiness marker -> the driver never started the client -> no farmhand -> no init.
+                // A farmhand can only join a LAN server this branch starts, so waiting for a joined fixture deadlocked
                 && automation.FixtureScenario != "native_paired_companion_v1"
-                // ONLY THE PROCESS THAT WILL ARM THE FIXTURE WAITS FOR IT: every scenario but the paired one runs in the
-                // AI client, so an armed host waited for a flag only the client can set (measured `sweep-gate-135714`).
+                // ONLY THE PROCESS THAT ARMS THE FIXTURE WAITS FOR IT: every other scenario runs in the AI client
                 && this.IsConfiguredNativeLocalPlayer(out _, out _))
                 return;
             if (!NativeChatPresentationPolicy.IsFixtureLiveLocaleAvailable(automation.RequireFixtureLiveLocale, NativeChatPresentationPolicy.CurrentBcp47Locale()))

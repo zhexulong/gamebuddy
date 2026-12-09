@@ -183,7 +183,6 @@ internal sealed class HostPlayerScriptChannel
     private const string ChatOpenStep = "chat_open";
     private const string SleepStep = "sleep";
 
-    /// <summary>Press "Yes" through the engine's own question follow-up; see <see cref="QuestionAnswerStep"/>.</summary>
     private const string AnswerQuestionYesStep = "answer_question_yes";
 
     /// <summary>
