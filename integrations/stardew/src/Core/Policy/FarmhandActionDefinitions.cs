@@ -1369,7 +1369,7 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
         // `expectedTargetId` IS the recipient's multiplayer id: it is the identity the request targets, and a second spelling
         // for the same fact would be the third one in this catalog. EXPERIMENTAL because no run on the target version has ever
         // returned `gift_accepted`.
-        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, A(null, null, "gift_offered", ("slot", "integer"), ("expectedTargetId", "string"), ("expectedQualifiedItemId", "string")), FarmhandActionLifecycle.Experimental),
+        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, A(null, null, "gift_offered", ("slot", "integer"), ("expectedTargetId", "string"), ("expectedQualifiedItemId", "string")), FarmhandActionLifecycle.LiveVerified),
         // Empties a built fish pond through `FishPond.ClearPond()` (Buildings/FishPond.cs:840) -
         // public, no arguments, and reached in-game only through the pond menu's two-click
         // confirmation, which is UI-only state with no game-logic fork. The body DROPS the fish as

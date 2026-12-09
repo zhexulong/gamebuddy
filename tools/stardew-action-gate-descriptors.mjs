@@ -627,6 +627,13 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "scythe_sweep_cut",
     "native_cut_weeds_v1",
   ),
+  gate(
+    "offer_gift_to_player",
+    1,
+    "run-stardew-native-local-player-gift-smoke.mjs",
+    "gift_accepted_by_recipient_record",
+    "native_paired_companion_v1",
+  ),
 ]);
 
 /**
@@ -677,7 +684,6 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // named, and an unanswered offer settles as `gift_unanswered` with `result=pending` rather than as a gift delivered.
   // ITS ACCEPTANCE TERMINAL IS DECLARED IN `STARDEW_RECIPIENT_AUTHORITY_TERMINALS` below, because the sender cannot spell
   // it: the engine deletes the proposal the moment the recipient decides, so the run reads the recipient's own record.
-  offer_gift_to_player: "run-stardew-native-local-player-gift-smoke.mjs",
 
   fridge_retrieve: "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
   // Same ship_item capability over IslandWest's island bin. The runner is

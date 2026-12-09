@@ -453,6 +453,13 @@ function resolveOne(actionId, { sources, fixtures, readRunner, receiptCorpus }) 
 /** The descriptor test's three anchors, or the problems that make it uneditable. */
 export function descriptorTestAnchors(source) {
   const problems = [];
+  // A TEST THAT DERIVES ITS LISTS FROM THE TABLE NEEDS NO EDIT, and the three anchors below are the shape of a test that
+  // hand-maintained them. `tools/stardew-action-gate-descriptors.test.mjs` derives every assertion from
+  // `STARDEW_PUBLISHED_ACTION_GATES` (`gates.map(...)`, `fixtureBacked.map(...)`), so none of the golden anchors exist
+  // there - and demanding them refused every promotion with `descriptor_test_golden_map_not_found` about a shape the tree
+  // stopped having. A deriving test is the stronger shape, not a missing one.
+  const derivesFromTable = source.includes("STARDEW_PUBLISHED_ACTION_GATES") && !source.includes("expectedRunners");
+  if (derivesFromTable) return { derivesFromTable: true };
   const goldenOpen = source.indexOf("const expectedRunners = Object.freeze({");
   const goldenClose = goldenOpen < 0 ? -1 : source.indexOf("\n  });", goldenOpen);
   if (goldenClose < 0) problems.push("descriptor_test_golden_map_not_found");
@@ -508,6 +515,9 @@ export function applyPromotionPlan({ sources, promotions }) {
   if (anchors.problems !== undefined) return { files: {}, problems: anchors.problems };
 
   const rows = promotions.map(renderGateRow).join("\n");
+  const descriptorTest = anchors.derivesFromTable
+    ? sources.descriptorTest
+    : splice(sources.descriptorTest, descriptorTestEdits(promotions, anchors));
   const removeEntry = [...promotions]
     .sort((a, b) => b.experimentalEntry.start - a.experimentalEntry.start)
     .map((promotion) => ({ start: promotion.experimentalEntry.start, end: promotion.experimentalEntry.end, text: "" }));
@@ -531,7 +541,6 @@ export function applyPromotionPlan({ sources, promotions }) {
       }),
   );
 
-  const descriptorTest = splice(sources.descriptorTest, descriptorTestEdits(promotions, anchors));
   return { files: { descriptorTest, gateDescriptors, modCatalog }, problems: [] };
 }
 
