@@ -789,7 +789,6 @@ export function fixtureActions(action) {
   // published gate row records; the in-shaft DESCENT is the same action's other branch, so it is named after the action
   // plus the branch. It is not `enter_mine_ladder`: no action carries that id, so a lane named after it read as a
   // spelling of a product action this surface does not have.
-  // fixture-lane-unarmed: the descent Given is armed and real (the shaft's own ladder tile 173 -> `Game1.enterMine(level + 1)`), but no runner drives this key: `d14b0aa3d` retired the only one, so the branch stays live-unproven (`fixtures/stardew/RUNBOOK.md` records the run that passed before the retirement). Not a dead lane - this is the world left to measure.
   if (action === "enter_mine_descent") return ["move_to_tile", "enter_mine"];
   // The way OUT: the actor starts inside a shaft beside the level's own exit ladder, so the
   // published surface is movement plus the exit action and nothing else.

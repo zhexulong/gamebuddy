@@ -63,6 +63,7 @@ const MOD_CONFIG_PATH = resolve(TOOLS, "..", "integrations", "stardew", "ModConf
  */
 const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-craft-partial-recovery-chain-smoke.mjs": "craft_item",
+  "run-stardew-native-local-player-enter-mine-descent-smoke.mjs": "enter_mine_descent",
   "run-stardew-native-local-player-place-owned-object-smoke.mjs": "place_owned_object",
   "run-stardew-native-local-player-remove-placed-item-smoke.mjs": "remove_placed_item",
   "run-stardew-native-local-player-break-container-source-smoke.mjs": "break_container",
