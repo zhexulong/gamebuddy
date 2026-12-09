@@ -205,10 +205,7 @@ internal sealed class HostPlayerScriptChannel
     private const int WalkNodeBudget = 10000;
     private const int MaxWalkStallFrames = 180;
 
-    /// <summary>How long a scripted Yes waits for the question it names: the sender's offer has a wire to cross first.</summary>
-    private const int MaxQuestionWaitFrames = 1800;
-
-    private int answerQuestionWaitedFrames;
+    private readonly QuestionAnswerStep questionAnswerStep;
 
     private readonly IMonitor monitor;
     private readonly string scriptPath;
@@ -263,6 +260,7 @@ internal sealed class HostPlayerScriptChannel
         this.scriptPath = config.ScriptPath;
         this.recordsPath = config.RecordsPath;
         this.stepBudget = TimeSpan.FromSeconds(Math.Clamp(config.TimeoutSeconds, 10, 3600));
+        this.questionAnswerStep = new QuestionAnswerStep(this.NoteWait, (step, reason) => this.Settle(step, reason));
     }
 
     /// <summary>Start when the config asks for it; an invalid one starts nothing (the Mod refuses the profile instead).</summary>
@@ -694,7 +692,7 @@ internal sealed class HostPlayerScriptChannel
             HostPlayerScriptStepKind.ChestPut or HostPlayerScriptStepKind.ClearTile =>
                 HostPlayerScriptCoopActions.TryPerformStep(step, this.WaitForADrivableBody, this.NoteWait, (settledStep, settledReason) => this.Settle(settledStep, settledReason)),
             HostPlayerScriptStepKind.Sleep => this.PerformSleep(step),
-            HostPlayerScriptStepKind.AnswerQuestionYes => this.PerformAnswerQuestionYes(step),
+            HostPlayerScriptStepKind.AnswerQuestionYes => this.questionAnswerStep.Answer(step),
             _ => "script_step_unavailable",
         };
         if (refusal is not null)
@@ -1056,36 +1054,7 @@ internal sealed class HostPlayerScriptChannel
     /// answer was given. Whether the night CROSSED is not stated here: the world states that, and the run reads it from the
     /// world's own facts rather than from this step.
     /// </para>
-    /// </summary>
-    /// <summary>Press "Yes" on the question whose text names the expected token, through the engine's own follow-up.</summary>
-    private string? PerformAnswerQuestionYes(HostPlayerScriptStep step)
-    {
-        GameLocation? location = Game1.currentLocation;
-        // THE QUESTION HAS TO BE THE ONE THE SCRIPT MEANT. Measured `gift-gate-130822`: answering any pending question answered
-        // the game's own startup prompt instead, and the script reported `answered_yes` about something nobody asked for. So
-        // the step names a token the question must contain (`text`), and a question that does not mention it is not answered.
-        string asked = Game1.activeClickableMenu is DialogueBox box ? box.getCurrentString() ?? string.Empty : string.Empty;
-        bool matches = step.Argument.Length > 0 && asked.Contains(step.Argument, StringComparison.OrdinalIgnoreCase);
-        if (location?.afterQuestion is not { } behavior || !matches)
-        {
-            // A GIFT QUESTION ARRIVES LATER THAN THE STEP THAT NAMES IT: the sender's offer has to cross the wire, the team
-            // has to put the question up, and only then is there something to answer. So the step waits - bounded, and it
-            // says what it is waiting for - rather than refusing a question that had not been asked yet.
-            if (this.answerQuestionWaitedFrames < MaxQuestionWaitFrames)
-            {
-                this.answerQuestionWaitedFrames += 1;
-                this.NoteWait("waiting_for_a_question");
-                return null;
-            }
-            string seen = asked.Length > 40 ? asked[..40] : asked;
-            return $"question_did_not_match:{seen}";
-        }
-        this.answerQuestionWaitedFrames = 0;
-        location.afterQuestion = null;
-        behavior(Game1.player, "Yes");
-        this.Settle(step, "answered_yes");
-        return null;
-    }
+    private string? PerformAnswerQuestionYes(HostPlayerScriptStep step) => this.questionAnswerStep.Answer(step);
 
     private string? PerformSleep(HostPlayerScriptStep step)
     {

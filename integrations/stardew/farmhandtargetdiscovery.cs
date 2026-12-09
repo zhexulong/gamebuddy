@@ -1394,28 +1394,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 continue;
             }
             visibleWitnessKeys.Add((other.UniqueMultiplayerID, location.NameOrUniqueName));
-            Item? held = DescribeOtherFarmerHeld(other);
-            (string hat, string shirt, string pants, string boots) = DescribeOtherFarmerOutfit(other);
-            result.Add(new BridgeOtherFarmerTarget(
-                other.UniqueMultiplayerID.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                location.NameOrUniqueName,
-                (int)other.Tile.X,
-                (int)other.Tile.Y,
-                other.Name,
-                DescribeOtherFarmerFacing(other),
-                held?.QualifiedItemId ?? OtherFarmerHeldNone,
-                // The held item's own display name through the seam every sibling family names an item with
-                // (`ItemRegistry.GetData(...).DisplayName`, falling back to the id). `Item.DisplayName` is not that seam:
-                // it resolves through the registry on every read and throws when the row is not loaded.
-                held is null ? OtherFarmerHeldNone : ExecutionManager.RequireDisplayName(held.QualifiedItemId),
-                DescribeOtherFarmerDoing(other),
-                DescribeOtherFarmerEmote(other),
-                hat,
-                shirt,
-                pants,
-                boots,
-                DescribeOtherFarmerStaminaBand(other),
-                DescribeOtherFarmerNpcEvents(other, location)));
+            result.Add(OtherFarmerRow.Describe(other, location));
         }
         // AFTER the loop, so the pairs this observation just baselined are in the set rather than purged by it.
         PruneOtherFarmerWitnessBaselines(visibleWitnessKeys);
