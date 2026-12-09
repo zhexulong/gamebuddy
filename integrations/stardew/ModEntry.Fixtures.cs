@@ -2211,7 +2211,15 @@ private static (Vector2 TargetTile, Vector2 StandingTile)? FindNativeLocalChestF
             this.hostAutomationObservedAiClient = false;
             this.hostAutomationObservedAiClientExit = false;
         }
-        Game1.activeClickableMenu = new SaveGameMenu();
+        SaveGameMenu menu = new SaveGameMenu();
+        // THE MENU WILL NOT SAVE UNTIL SOMEONE HAS DRAWN IT. `SaveGameMenu.update` only starts `SaveGame.Save()` when `hasDrawn` is set
+        // (`StardewValley.Menus/SaveGameMenu.cs:98`), and the only writer of that field is `draw` (`:228`) - but this instance is started
+        // with `WindowMode: background` and skips GPU rendering altogether, so the draw that would set it never happens. Measured
+        // 2026-12-09: the process that opens this menu raises `UpdateTicking` 96-99 times and then never again, while the same build runs
+        // 11 400+ ticks with `TriggerNativeSaveAfterBinding` off - a menu that stands forever because the frame it waits for is the one
+        // this instance is configured never to render.
+        menu.hasDrawn = true;
+        Game1.activeClickableMenu = menu;
         this.Monitor.Log("GameBuddy opened the native SaveGameMenu so the engine's own Saving/Saved cycle can make the staged Farmhand binding durable.", LogLevel.Info);
     }
 
