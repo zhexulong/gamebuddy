@@ -75,6 +75,7 @@
 import {
   assertRequiredCapabilities,
   executeFresh,
+  executeFreshAfterReobserve,
   observeFresh,
   readNativeClientConfig,
   summarizeReceipt,
@@ -153,14 +154,22 @@ export function mintRequestId(prefix, phase, trace) {
 async function submit(client, trace, prefix, phase, action, args, snapshot, timeoutMs = REQUEST_TIMEOUT_MS) {
   if (!snapshot.actionable || snapshot.activeExecution != null) throw new Error(`${phase}_player_not_actionable`);
   const requestId = mintRequestId(prefix, phase, trace);
-  const receipt = await executeFresh(client, {
-    requestId,
-    idempotencyKey: `${requestId}_idem`,
-    action,
-    args,
-    snapshot,
-    timeoutMs,
-  });
+  // THE WORLD ADVANCING BETWEEN AN OBSERVE AND ITS EXECUTE IS NORMAL, and the harness owns the bounded treatment of it:
+  // `executeFreshAfterReobserve` observes again and sends against the fresh revision. Sending the earlier snapshot is
+  // what a runner cannot fix itself - measured `sweep-gate-145039`, `enter_exit` refused `stale_native_snapshot` about a
+  // reading taken before a walk that had already settled.
+  const receipt = await executeFreshAfterReobserve(
+    client,
+    {
+      requestId,
+      idempotencyKey: `${requestId}_idem`,
+      action,
+      args,
+      actionable: true,
+      timeoutMs,
+    },
+    { attempts: 3 },
+  );
   trace.push({ phase, action, args, receipt: summarizeReceipt(receipt) });
   return receipt;
 }

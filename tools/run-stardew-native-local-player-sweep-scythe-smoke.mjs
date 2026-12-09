@@ -19,6 +19,8 @@ const FIXTURE_SCENARIO = "native_cut_weeds_v1";
 // reading says so, and `ensureOnFarm` fails with its own named code rather than this list guessing.
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", ACTION];
 const NAVIGATION_TIMEOUT_MS = 55_000;
+// Bounded: each attempt costs a walk, and a stance the engine cannot reach does not become reachable by waiting.
+const STANCE_ATTEMPTS = 4;
 
 /**
  * How far from the ACTOR the engine's arc can reach, in tiles, as a conservative envelope.
@@ -75,12 +77,31 @@ const scenario = defineSmokeScenario({
   /** Get onto the Farm, pick the stance, walk onto it, and re-read the plan against where the body actually is. */
   async prepare({ client, receipts, trace, snapshot, options, execute }) {
     const navigationTimeoutMs = options.navigationTimeoutMs ?? NAVIGATION_TIMEOUT_MS;
-    const reached = await ensureOnFarm(client, receipts, trace, snapshot, execute, navigationTimeoutMs);
-    const plan = chooseStance(reached);
-    const arrived = await approachStance(client, receipts, trace, reached, plan, execute, navigationTimeoutMs);
-    // The stance and the arc are re-read from the post-arrival snapshot: a walk takes ticks, and the observation that
-    // justified the plan is not the one the request may be sent against.
-    return { snapshot: arrived, plan: { candidate: plan, stance: revalidateStance(arrived, plan) } };
+    let reached = await ensureOnFarm(client, receipts, trace, snapshot, execute, navigationTimeoutMs);
+    // A STANCE WITH NO PATH IS A FACT ABOUT THIS WORLD, NOT A FAILED PLAN: the weed is published and real, but the body
+    // cannot reach the tile it would swing from (measured `sweep-gate-160336`, `move_to_sweep_stance_exact` answered
+    // `no_native_path` twice). The next ranked stance is tried against a fresh reading, bounded, and every refusal stays
+    // in the trace.
+    const unreachable = [];
+    let preferTile = null;
+    for (let attempt = 0; attempt < STANCE_ATTEMPTS; attempt++) {
+      const plan = chooseStance(reached, unreachable, preferTile);
+      try {
+        const arrived = await approachStance(client, receipts, trace, reached, plan, execute, navigationTimeoutMs);
+        return { snapshot: arrived, plan: { candidate: plan, stance: revalidateStance(arrived, plan) } };
+      } catch (error) {
+        const reason = String(error instanceof Error ? error.message : error);
+        if (!/no_native_path|stance_not_reached/u.test(reason)) throw error;
+        trace.push({ phase: "stance_unreachable", reason });
+        // THE BODY FACING THE WEED FROM A NEIGHBOUR IS THE PLAN MET, not a failed walk: re-plan around where she stands.
+        const standing = /stance_not_reached:(-?\d+),(-?\d+):/u.exec(reason);
+        const candidate = standing === null ? null : { x: Number(standing[1]), y: Number(standing[2]) };
+        preferTile = candidate !== null && stanceOffered(reached, candidate) ? candidate : null;
+        if (preferTile === null) unreachable.push(plan.stance);
+        reached = await observeFresh(client, { actionable: true });
+      }
+    }
+    throw new Error(`sweep_scythe_no_reachable_stance:${unreachable.length}`);
   },
 
   describePlan: ({ candidate, stance }) => describePlan(candidate, stance),
@@ -184,7 +205,16 @@ function farmDoor(snapshot) {
  *     the one whose evidence is unambiguous;
  *   * the distance to the actor breaks the rest, so the walk is the shortest of the equally good stances.
  */
-function chooseStance(snapshot) {
+/** Whether the tile she stands on is itself a stance the arc accepts - a diagonal arrival is not. */
+function stanceOffered(snapshot, tile) {
+  try {
+    return sameTile(chooseStance(snapshot, [], tile).stance, tile);
+  } catch {
+    return false;
+  }
+}
+
+function chooseStance(snapshot, unreachable = [], preferTile = null) {
   const weeds = weedTargets(snapshot);
   if (weeds.length === 0) throw new Error("sweep_scythe_no_weed_target_got_0");
   const actor = snapshot.tile;
@@ -205,8 +235,23 @@ function chooseStance(snapshot) {
       });
     }
   }
-  const cropFree = candidates.filter((candidate) => candidate.crops.length === 0);
-  if (cropFree.length === 0) throw new Error(`sweep_scythe_no_stance_clear_of_crops:${candidates.length}`);
+  const cropFree = candidates.filter(
+    (candidate) =>
+      candidate.crops.length === 0 && !unreachable.some((tile) => sameTile(tile, candidate.stance)),
+  );
+  if (cropFree.length === 0)
+    throw new Error(
+      unreachable.length === 0
+        ? `sweep_scythe_no_stance_clear_of_crops:${candidates.length}`
+        : `sweep_scythe_no_stance_clear_of_crops:${candidates.length}:tried=${unreachable.length}`,
+    );
+  // WHERE SHE ACTUALLY STANDS WINS when it already faces the named weed: the plan is "face that weed", and any cardinal
+  // neighbour is a legitimate place to face it from. Measured `sweep-gate-161004`: `move_to_tile` answered `target_reached`
+  // about the exact tile while the body stood on the neighbouring one, and the runner called the arrival a failure.
+  if (preferTile !== null) {
+    const standing = cropFree.find((candidate) => sameTile(candidate.stance, preferTile));
+    if (standing !== undefined) return standing;
+  }
   cropFree.sort(
     (left, right) =>
       left.destructiveInEnvelope.length - right.destructiveInEnvelope.length || left.distance - right.distance,
@@ -491,6 +536,10 @@ function namedTileMoved({ before, after, named }) {
 
 async function move(client, receipts, trace, snapshot, target, phase, execute, navigationTimeoutMs) {
   const accepted = await execute(phase, "move_to_tile", target, snapshot);
+  // `target_reached` IS NOT A REFUSAL: the engine answers it when the body is already on the tile (or arrives without an
+  // execution to follow). Measured `sweep-gate-160910`, a second walk to the stance the first one had already reached came
+  // back `target_reached` and the runner called it a failed walk.
+  if (accepted.reasonCode === "target_reached") return await observeFresh(client, { actionable: true });
   if (accepted.state !== "accepted") throw new Error(`${phase}_not_accepted:${accepted.reasonCode}`);
   const completion = await waitForNavigationTerminal(client, receipts, accepted, () => true, navigationTimeoutMs);
   return completion.snapshot;
