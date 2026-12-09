@@ -13,7 +13,11 @@ const SUCCESS_CODE = "scythe_sweep_cut";
  * ONE weed; the patch this runner sweeps is the world's own, read from `weedTargets` and never planted here.
  */
 const FIXTURE_SCENARIO = "native_cut_weeds_v1";
-const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", "travel", ACTION];
+// `travel` IS NOT REQUIRED UP FRONT: the fixture warps the actor onto the Farm, so the run usually needs no
+// cross-location move at all, and a capability list that demands it refused a world that was already where it needed to
+// be (measured `sweep-gate-144409`: `native_required_capability_missing:travel`). If she is NOT on the Farm the first
+// reading says so, and `ensureOnFarm` fails with its own named code rather than this list guessing.
+const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", "move_to_tile", ACTION];
 const NAVIGATION_TIMEOUT_MS = 55_000;
 
 /**
@@ -61,10 +65,11 @@ const scenario = defineSmokeScenario({
   action: ACTION,
   fixtureScenario: FIXTURE_SCENARIO,
   successCode: SUCCESS_CODE,
-  refusesConfig: true,
+  // `sweep_scythe` IS LIVE-VERIFIED, SO NOTHING HERE ASKS THE FIXTURE TO OPT IN. The template reads
+  // `experimentalActions` only when the definition refuses configs itself, and the check that matters - the live one -
+  // is `requiredCapabilities`, which still holds before anything is sent.
+  refusesConfig: false,
   requiredCapabilities: REQUIRED_CAPABILITIES,
-  requiredActions: ["move_to_tile", "travel", ACTION],
-  experimentalActions: [ACTION],
   projection: { collections: ["weedTargets", "grassTargets", "cropTargets"] },
 
   /** Get onto the Farm, pick the stance, walk onto it, and re-read the plan against where the body actually is. */
@@ -128,35 +133,41 @@ export const runSweepScytheSmoke = (client, receipts, config, options) =>
 
 if (import.meta.main) await runSmokeScenarioMain(scenario);
 
-/** Leave FarmHouse for the Farm through the one warp the observation publishes. */
+/** Leave FarmHouse for the Farm through its own door; the warp action is not published in this world. */
 async function ensureOnFarm(client, receipts, trace, snapshot, execute, navigationTimeoutMs) {
   if (snapshot.location === "Farm") return snapshot;
-  const warps = (snapshot.warps ?? []).filter(
-    (entry) => entry?.targetLocation === "Farm" && validTile(entry.sourceX) && validTile(entry.sourceY),
-  );
-  if (warps.length !== 1) throw new Error(warps.length ? "ambiguous_farm_warp" : "farm_warp_missing");
-  const warp = warps[0];
-  if (!sameTile(snapshot.tile, { x: warp.sourceX, y: warp.sourceY }))
-    snapshot = await move(
-      client,
-      receipts,
-      trace,
-      snapshot,
-      { x: warp.sourceX, y: warp.sourceY },
-      "move_to_farm_warp",
-      execute,
-      navigationTimeoutMs,
-    );
-  const accepted = await execute("travel", "travel", { x: warp.sourceX, y: warp.sourceY }, snapshot);
-  if (accepted.state !== "accepted") throw new Error(`travel_not_accepted:${accepted.reasonCode}`);
-  const completion = await waitForNavigationTerminal(
-    client,
-    receipts,
-    accepted,
-    (latest) => latest.location === "Farm",
-    navigationTimeoutMs,
-  );
+  // THE WAY OUT OF A CABIN IS ITS DOOR, NOT A WARP. `travel` is not published in this fixture world (measured
+  // `sweep-gate-144511`: `native_action_watchdog_unpublished:travel`), while the engine own door tile is what `enter_exit`
+  // addresses - and the door tile itself is not walkable, so the walk targets its orthogonal neighbours in turn.
+  const door = farmDoor(snapshot);
+  if (door === null) throw new Error("farm_door_missing");
+  for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+    const walk = await execute("move_to_farm_door", "move_to_tile", { x: door.x + dx, y: door.y + dy }, snapshot);
+    if (walk.state === "rejected") continue;
+    await waitForNavigationTerminal(client, receipts, walk, () => true, navigationTimeoutMs);
+    break;
+  }
+  // THE DOOR REQUEST MUST BE AUTHORISED BY THE READING THAT SAW HER AT IT: measured `sweep-gate-144916`, the walk
+  // settled and `enter_exit` then answered `stale_native_snapshot` about the pre-walk observation.
+  snapshot = await observeFresh(client, { actionable: true });
+  const accepted = await execute("enter_farm", "enter_exit", { x: door.x, y: door.y }, snapshot);
+  if (accepted.state !== "accepted") throw new Error(`enter_farm_not_accepted:${accepted.reasonCode}`);
+  const completion = await waitForNavigationTerminal(client, receipts, accepted, () => true, navigationTimeoutMs);
   return completion.snapshot;
+}
+
+/** The door on this map whose own word says it leads to the Farm (`BridgeDoor` publishes `sourceX`/`sourceY`). */
+function farmDoor(snapshot) {
+  const doors = [
+    ...(Array.isArray(snapshot.doorTargets) ? snapshot.doorTargets : []),
+    ...(Array.isArray(snapshot.buildings) ? snapshot.buildings.map((entry) => entry?.humanDoor).filter(Boolean) : []),
+  ];
+  for (const door of doors) {
+    const x = door?.sourceX ?? door?.x;
+    const y = door?.sourceY ?? door?.y;
+    if (door?.targetLocation === "Farm" && Number.isInteger(x) && Number.isInteger(y)) return { x, y };
+  }
+  return null;
 }
 
 /**
