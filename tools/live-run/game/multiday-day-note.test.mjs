@@ -49,11 +49,23 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
-import { composeFactBrief } from "../../../host/dist-test/fact-brief.js";
 import { crossDayConstraintLine, DAILY_TASK_PROMPT_ZH, sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
+
+/**
+ * THE COMPOSER IS AN ARTIFACT, so this file's own load does not depend on it.
+ *
+ * `composeFactBrief` lives in `host/dist-test/fact-brief.js`, which only `pnpm --dir host build:test` writes. Imported at
+ * module top level, an absent artifact is `ERR_MODULE_NOT_FOUND` for the WHOLE file: the gate leaves the suite as though
+ * it had been deleted rather than failing, and a stale artifact is followed in silence. So the artifact is PROBED here
+ * and LOADED by the test that needs it, and its absence is a skip with a name instead of a missing module.
+ */
+const FACT_BRIEF_ARTIFACT = new URL("../../../host/dist-test/fact-brief.js", import.meta.url);
+const FACT_BRIEF_ARTIFACT_ABSENT = existsSync(FACT_BRIEF_ARTIFACT)
+  ? false
+  : "host_dist_test_artifact_absent: run pnpm --dir host build:test";
 
 const RUNNER_SOURCE = readFileSync(new URL("./run-stardew-native-local-agent-ab-live.mjs", import.meta.url), "utf8");
 
@@ -166,8 +178,8 @@ function violationsOf({ task, note, text, taskText }) {
   return violations;
 }
 
-/** One delivered turn for one day's note, through the product's own composer. */
-function deliver(note, locale) {
+/** One delivered turn for one day's note, through the product's own composer (`composeFactBrief`). */
+function deliver(composeFactBrief, note, locale) {
   return composeFactBrief({
     inputs: [inputOf(note, locale)],
     snapshot: undefined,
@@ -176,30 +188,40 @@ function deliver(note, locale) {
   });
 }
 
-test("the day's note reaches her as the player's own words, verbatim and outside every block", () => {
-  const { DAILY_TASK_PROMPT_ZH, DAILY_TASK_PROMPT_EN, SCENARIO_PROMPTS } = loadPromptTables();
-  const violations = [];
-  let examined = 0;
-  for (const [locale, table] of [
-    ["zh", DAILY_TASK_PROMPT_ZH],
-    ["en", DAILY_TASK_PROMPT_EN],
-  ]) {
-    for (const task of Object.keys(table)) {
-      examined += 1;
-      const note = SCENARIO_PROMPTS.multiday_routine[locale](1, task);
-      violations.push(
-        ...violationsOf({ task, note, text: deliver(note, locale), taskText: String(table[task]).trim() }),
-      );
+test(
+  "the day's note reaches her as the player's own words, verbatim and outside every block",
+  { skip: FACT_BRIEF_ARTIFACT_ABSENT },
+  async () => {
+    const { composeFactBrief } = await import(FACT_BRIEF_ARTIFACT.href);
+    const { DAILY_TASK_PROMPT_ZH, DAILY_TASK_PROMPT_EN, SCENARIO_PROMPTS } = loadPromptTables();
+    const violations = [];
+    let examined = 0;
+    for (const [locale, table] of [
+      ["zh", DAILY_TASK_PROMPT_ZH],
+      ["en", DAILY_TASK_PROMPT_EN],
+    ]) {
+      for (const task of Object.keys(table)) {
+        examined += 1;
+        const note = SCENARIO_PROMPTS.multiday_routine[locale](1, task);
+        violations.push(
+          ...violationsOf({
+            task,
+            note,
+            text: deliver(composeFactBrief, note, locale),
+            taskText: String(table[task]).trim(),
+          }),
+        );
+      }
     }
-  }
-  // A population of zero agrees with itself: the tables are read by key, and a table that could not be read would
-  // report nothing at all.
-  assert.ok(examined > 0, "the task tables must state at least one task");
-  process.stderr.write(
-    `DAY_NOTE_GATE days scheduled 1 · messages examined ${String(examined)} over ${String(examined / 2)} task(s), both locales\n`,
-  );
-  assert.deepEqual(violations, [], `the day's note is not speech in the delivered turn:\n${violations.join("\n")}`);
-});
+    // A population of zero agrees with itself: the tables are read by key, and a table that could not be read would
+    // report nothing at all.
+    assert.ok(examined > 0, "the task tables must state at least one task");
+    process.stderr.write(
+      `DAY_NOTE_GATE days scheduled 1 · messages examined ${String(examined)} over ${String(examined / 2)} task(s), both locales\n`,
+    );
+    assert.deepEqual(violations, [], `the day's note is not speech in the delivered turn:\n${violations.join("\n")}`);
+  },
+);
 
 /**
  * The falsifier: the same checker over messages the product no longer composes, each with the code it must raise.

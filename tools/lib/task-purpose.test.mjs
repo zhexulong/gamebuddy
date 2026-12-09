@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,7 +11,6 @@ import {
 } from "../../gates/stardew/audit-stardew-clearing-vocabulary.mjs";
 import { readHostCompletionContracts } from "../../gates/stardew/check-stardew-postcondition-delta.mjs";
 import { modConstants } from "../../gates/stardew/check-stardew-snapshot-family-bounds.mjs";
-import { LOCATION_NAMES_ZH } from "../../host/dist-test/game-world-vocabulary.js";
 import { taskPurposeVerdict } from "../live-run/game/run-verdicts.mjs";
 import { MAXIMUM_BASELINE_DAYS, MINIMUM_BASELINE_DAYS } from "./multiday-baseline.mjs";
 import { DAILY_TASK_ACTION_HINTS, DAILY_TASK_ROTATION, dayTaskSchedule } from "./multiday-daily-tasks.mjs";
@@ -59,6 +58,20 @@ import {
  *            (`not_achieved`), because that day's harvest happened in a day of its own and no receipt set handed to a
  *            day's verdict can see it (tools/lib/task-purpose.test.mjs)
  */
+
+/**
+ * THE MAP TABLE THIS GATE'S POPULATION IS DERIVED FROM IS A HOST ARTIFACT, so this file's own load does not depend on it.
+ *
+ * `LOCATION_NAMES_ZH` is the table the `位置:` line renders from, compiled to `host/dist-test/game-world-vocabulary.js` by
+ * `pnpm --dir host build:test`. Imported at module top level, an absent artifact is `ERR_MODULE_NOT_FOUND` for the WHOLE
+ * file - every test here leaves the suite as though it had been deleted rather than failing - and a stale artifact is
+ * followed in silence. So the artifact is PROBED here and LOADED by the one test that reads it, whose absence is a skip
+ * with a name instead of a missing module.
+ */
+const GAME_WORLD_VOCABULARY_ARTIFACT = new URL("../../host/dist-test/game-world-vocabulary.js", import.meta.url);
+const GAME_WORLD_VOCABULARY_ARTIFACT_ABSENT = existsSync(GAME_WORLD_VOCABULARY_ARTIFACT)
+  ? false
+  : "host_dist_test_artifact_absent: run pnpm --dir host build:test";
 
 const ROTATION = [...DAILY_TASK_ROTATION];
 
@@ -1203,23 +1216,46 @@ test("mine_ladder_to_depth: the level's own exit ladder is a proven fact, so the
   const roundTripOnly = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, LEFT_BY_LADDER]);
   assert.equal(roundTripOnly.state, "not_achieved", "entering and leaving is a round trip, not a level worked");
 
-  const brokenNothing = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], [{ mineLevel: 1 }]);
+  const brokenNothing = judgeTaskPurpose(
+    "mine_ladder_to_depth",
+    [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER],
+    [{ mineLevel: 1 }],
+  );
   assert.equal(brokenNothing.state, "not_achieved", "the entrance floor is not deeper than the entrance");
-  assert.match(String(brokenNothing.detail), /deepest floor this day reached was 1/u, "the reading names the floor it saw");
+  assert.match(
+    String(brokenNothing.detail),
+    /deepest floor this day reached was 1/u,
+    "the reading names the floor it saw",
+  );
 
   // A MEASURABLE FLOOR OUTRANKS A REFUSAL. MEASURED `multiplayer-loop-3fb9de3b` day 3: the snapshot said the deepest floor
-// was 1, and one refused receipt of an action the criterion reads turned the whole verdict into `unproven` - the least
-// useful of the three answers for a day that plainly did not go deep enough.
-const refusedLadder = Object.freeze({ ...receipt("use_mine_ladder", { reasonCode: "mine_exit_refused", evidence: { detail: "ladder=6,7" } }), state: "rejected" });
-const floorOutranksRefusal = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, refusedLadder], [{ mineLevel: 1 }]);
-assert.equal(floorOutranksRefusal.state, "not_achieved", "a readable floor decides the day even when a step was refused");
-assert.match(String(floorOutranksRefusal.detail), /deepest floor this day reached was 1/u);
-// AND WITH NO FLOOR READING THE DAY IS JUDGED ON ITS STEPS, naming the step it never took - the `unproven` path needs a
-// refusal of an action the criterion reads, and that shape is pinned by the `round77 day 2` case above rather than faked here.
-const refusalWithoutAFloor = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, refusedLadder], []);
-assert.equal(refusalWithoutAFloor.state, "not_achieved", "with no floor the steps decide, and they were not all taken");
-assert.match(String(refusalWithoutAFloor.detail), /use_mine_ladder/u);
-const noFloorNamed = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], []);
+  // was 1, and one refused receipt of an action the criterion reads turned the whole verdict into `unproven` - the least
+  // useful of the three answers for a day that plainly did not go deep enough.
+  const refusedLadder = Object.freeze({
+    ...receipt("use_mine_ladder", { reasonCode: "mine_exit_refused", evidence: { detail: "ladder=6,7" } }),
+    state: "rejected",
+  });
+  const floorOutranksRefusal = judgeTaskPurpose(
+    "mine_ladder_to_depth",
+    [ENTERED_MINE, BROKE_ROCK, refusedLadder],
+    [{ mineLevel: 1 }],
+  );
+  assert.equal(
+    floorOutranksRefusal.state,
+    "not_achieved",
+    "a readable floor decides the day even when a step was refused",
+  );
+  assert.match(String(floorOutranksRefusal.detail), /deepest floor this day reached was 1/u);
+  // AND WITH NO FLOOR READING THE DAY IS JUDGED ON ITS STEPS, naming the step it never took - the `unproven` path needs a
+  // refusal of an action the criterion reads, and that shape is pinned by the `round77 day 2` case above rather than faked here.
+  const refusalWithoutAFloor = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, refusedLadder], []);
+  assert.equal(
+    refusalWithoutAFloor.state,
+    "not_achieved",
+    "with no floor the steps decide, and they were not all taken",
+  );
+  assert.match(String(refusalWithoutAFloor.detail), /use_mine_ladder/u);
+  const noFloorNamed = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], []);
   assert.equal(noFloorNamed.state, "unproven", "no snapshot named a floor, so this record cannot decide the day");
 });
 
@@ -3359,36 +3395,41 @@ test("a word outside the declared maps satisfies nothing, wherever it happens", 
  *                   `town_answer_without_its_reason:<map>`; answering nothing as town -> `town_answers_declare_no_town`
  *                   (tools/lib/task-purpose.test.mjs)
  */
-test("every_map_the_product_can_say_is_answered_as_town_or_not", (t) => {
-  const names = Object.keys(LOCATION_NAMES_ZH);
-  const answered = Object.entries(TOWN_MAP_ANSWERS);
-  const town = answered.filter(([, answer]) => answer.inTown).map(([map]) => map);
-  const outside = answered.filter(([, answer]) => !answer.inTown).map(([map]) => map);
-  const reading =
-    `maps the product can say ${String(names.length)} · town ${String(town.length)} (${town.join(",")}) · ` +
-    `outside ${String(outside.length)}`;
-  t.diagnostic(reading);
-  assert.ok(names.length > 0, `${reading} - the product names no map at all, so this gate examined nothing`);
-  assert.deepEqual(townMapFindings(TOWN_MAP_ANSWERS, names), [], reading);
+test(
+  "every_map_the_product_can_say_is_answered_as_town_or_not",
+  { skip: GAME_WORLD_VOCABULARY_ARTIFACT_ABSENT },
+  async (t) => {
+    const { LOCATION_NAMES_ZH } = await import(GAME_WORLD_VOCABULARY_ARTIFACT.href);
+    const names = Object.keys(LOCATION_NAMES_ZH);
+    const answered = Object.entries(TOWN_MAP_ANSWERS);
+    const town = answered.filter(([, answer]) => answer.inTown).map(([map]) => map);
+    const outside = answered.filter(([, answer]) => !answer.inTown).map(([map]) => map);
+    const reading =
+      `maps the product can say ${String(names.length)} · town ${String(town.length)} (${town.join(",")}) · ` +
+      `outside ${String(outside.length)}`;
+    t.diagnostic(reading);
+    assert.ok(names.length > 0, `${reading} - the product names no map at all, so this gate examined nothing`);
+    assert.deepEqual(townMapFindings(TOWN_MAP_ANSWERS, names), [], reading);
 
-  // ONE SPELLING OF THE SET: the declared town is derived from the answers, and the membership test reads the same set.
-  assert.deepEqual([...TOWN_MAPS], town, "TOWN_MAPS is the answers' own town half, in declaration order");
-  for (const map of town) assert.equal(inTownMap(map), true, `${map} is declared town and must read as town`);
-  for (const map of outside) assert.equal(inTownMap(map), false, `${map} is declared outside the town`);
+    // ONE SPELLING OF THE SET: the declared town is derived from the answers, and the membership test reads the same set.
+    assert.deepEqual([...TOWN_MAPS], town, "TOWN_MAPS is the answers' own town half, in declaration order");
+    for (const map of town) assert.equal(inTownMap(map), true, `${map} is declared town and must read as town`);
+    for (const map of outside) assert.equal(inTownMap(map), false, `${map} is declared outside the town`);
 
-  // THE FALSIFIERS, over a vocabulary this repository does not have: each finding names the map that caused it.
-  const withoutOne = { ...TOWN_MAP_ANSWERS };
-  delete withoutOne.Town;
-  assert.deepEqual(townMapFindings(withoutOne, names), ["map_with_no_town_answer:Town"]);
-  assert.deepEqual(townMapFindings({ ...TOWN_MAP_ANSWERS, SomewhereElse: TOWN_MAP_ANSWERS.Town }, names), [
-    "town_answer_for_a_map_the_product_does_not_name:SomewhereElse",
-  ]);
-  assert.deepEqual(townMapFindings({ ...TOWN_MAP_ANSWERS, Town: { inTown: true, because: " " } }, names), [
-    "town_answer_without_its_reason:Town",
-  ]);
-  const nowhere = Object.fromEntries(answered.map(([map]) => [map, { inTown: false, because: "not here" }]));
-  assert.deepEqual(townMapFindings(nowhere, names), ["town_answers_declare_no_town"]);
-});
+    // THE FALSIFIERS, over a vocabulary this repository does not have: each finding names the map that caused it.
+    const withoutOne = { ...TOWN_MAP_ANSWERS };
+    delete withoutOne.Town;
+    assert.deepEqual(townMapFindings(withoutOne, names), ["map_with_no_town_answer:Town"]);
+    assert.deepEqual(townMapFindings({ ...TOWN_MAP_ANSWERS, SomewhereElse: TOWN_MAP_ANSWERS.Town }, names), [
+      "town_answer_for_a_map_the_product_does_not_name:SomewhereElse",
+    ]);
+    assert.deepEqual(townMapFindings({ ...TOWN_MAP_ANSWERS, Town: { inTown: true, because: " " } }, names), [
+      "town_answer_without_its_reason:Town",
+    ]);
+    const nowhere = Object.fromEntries(answered.map(([map]) => [map, { inTown: false, because: "not here" }]));
+    assert.deepEqual(townMapFindings(nowhere, names), ["town_answers_declare_no_town"]);
+  },
+);
 
 test("a later read that says the ground is bare outranks a till receipt in the count it publishes", () => {
   // Measured `multiplayer-loop-cea1e9a5`: sixty accepted receipts with `after=HoeDirt`, and the save it left held HoeDirt on 48 of the
@@ -3531,14 +3572,15 @@ test("a_tile_the_map_refuses_to_let_her_dig_is_excluded_and_named", () => {
 // whole strip and plants a third of it is not the purpose, and the verdict must say so.
 test("a_strip_that_is_turned_but_only_partly_sown_is_not_achieved:clear_and_plant_long_patch", () => {
   const strip = rectangle(3, 20);
-  const receiptSet = [
-    ...strip.map(([x, y]) => TILLED(x, y)),
-    ...strip.slice(0, 18).map(([x, y]) => PLANTED(x, y)),
-  ];
+  const receiptSet = [...strip.map(([x, y]) => TILLED(x, y)), ...strip.slice(0, 18).map(([x, y]) => PLANTED(x, y))];
   const judged = judgeTaskPurpose("clear_and_plant_long_patch", receiptSet);
   assert.equal(judged.patchTilledTiles, 60, "the whole strip was turned, which is what made the window look full");
   assert.equal(judged.patchTiles, 18, "and eighteen tiles carry a sowing");
-  assert.notEqual(judged.state, "achieved", `eighteen of sixty sown is not the whole way: ${String(judged.countDetail)}`);
+  assert.notEqual(
+    judged.state,
+    "achieved",
+    `eighteen of sixty sown is not the whole way: ${String(judged.countDetail)}`,
+  );
   assert.match(String(judged.countDetail ?? ""), /18\/60/u, "the count still names both halves");
 });
 

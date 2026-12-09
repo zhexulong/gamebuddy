@@ -71,13 +71,54 @@
  * the sentence was the only place the fact and the missing producer were written down.
  */
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { clearedKinds, constantsIn, SOURCES } from "../../gates/stardew/audit-stardew-clearing-vocabulary.mjs";
-import { LOCATION_NAMES_ZH } from "../../host/dist-test/game-world-vocabulary.js";
-import { judgeStardewCompletionEvidence } from "../../host/dist-test/stardew-completion-contracts.js";
 
 import { DAILY_TASK_ACTION_HINTS, SWEEP_DAILY_TASKS } from "./multiday-daily-tasks.mjs";
 import { bestWindow, largestFilledRectangle, windowHoldsAll } from "./tile-patch.mjs";
+
+/** This file's own URL, which every compiled Host artifact below is resolved against. */
+const requireFromHere = createRequire(import.meta.url);
+
+/** The one answer this tree gives for an artifact `pnpm --dir host build:test` was never run for. */
+const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
+
+const COMPLETION_CONTRACT_ARTIFACT = "../../host/dist-test/stardew-completion-contracts.js";
+const GAME_WORLD_VOCABULARY_ARTIFACT = "../../host/dist-test/game-world-vocabulary.js";
+
+/** Every compiled Host module this process has already loaded, so one artifact is read once however many facts cite it. */
+const hostArtifacts = new Map();
+
+const hostArtifactUrl = (relative) => new URL(relative, import.meta.url);
+
+/** Whether the compiled artifact exists at all - the probe for a caller whose fact it can state without one. */
+const hostArtifactBuilt = (relative) => existsSync(hostArtifactUrl(relative));
+
+/**
+ * One compiled Host module, loaded from `host/dist-test` WHEN A FACT NEEDS IT, and never at import time.
+ *
+ * <p>
+ * WHY NOT A TOP-LEVEL IMPORT. This module is loaded by the live runners, by `seed-shortage.mjs` and by four suites. A
+ * static `import ... from "host/dist-test/..."` makes the WHOLE file unloadable when the artifact was never built
+ * (`ERR_MODULE_NOT_FOUND`, which reads as a missing file rather than a missing fact) and silently follows an artifact
+ * older than the `host/src` it claims to be. Loading it where the fact is asked for keeps the file loadable and puts the
+ * absence where the caller can act on it.
+ * </p>
+ * <p>
+ * `fact` IS PART OF THE FAILURE, because the caller is usually a run: `purposeReceipts` asks the Host whether a receipt
+ * is its own action's postcondition, and a run that cannot get that answer has to say WHICH action it could not judge
+ * rather than `judgeStardewCompletionEvidence is not a function`.
+ * </p>
+ */
+function hostArtifact(relative, fact) {
+  const loaded = hostArtifacts.get(relative);
+  if (loaded !== undefined) return loaded;
+  if (!hostArtifactBuilt(relative)) throw new Error(`${HOST_ARTIFACT_ABSENT} (asked for ${fact})`);
+  const module = requireFromHere(relative);
+  hostArtifacts.set(relative, module);
+  return module;
+}
 
 /** A step of a criterion: one admitted postcondition, or `count` distinct receipts of it. */
 const step = (actionId, { count = 1 } = {}) => Object.freeze(count === 1 ? { actionId } : { actionId, count });
@@ -96,7 +137,13 @@ const anyOf = (...actionIds) => Object.freeze({ anyOf: Object.freeze(actionIds) 
  * `because`: a row that declares both has not decided which it is.
  */
 const criterion = (purpose, steps, { ordered = true, because, snapshot } = {}) =>
-  Object.freeze({ purpose, steps: Object.freeze(steps), ordered, because, ...(snapshot === undefined ? {} : { snapshot }) });
+  Object.freeze({
+    purpose,
+    steps: Object.freeze(steps),
+    ordered,
+    because,
+    ...(snapshot === undefined ? {} : { snapshot }),
+  });
 
 /**
  * What a task's reason rests on, one fact at a time.
@@ -657,8 +704,16 @@ export function townMapFindings(answers, names) {
   return findings;
 }
 
-const TOWN_FINDINGS = townMapFindings(TOWN_MAP_ANSWERS, Object.keys(LOCATION_NAMES_ZH));
-if (TOWN_FINDINGS.length > 0) throw new Error(`stardew_town_map_declaration_invalid:${TOWN_FINDINGS.join("|")}`);
+// THE DECLARATION ABOVE IS CHECKED AGAINST THE MAP NAMES THE PRODUCT CAN SAY when that table is built: `位置:` renders
+// from it, so it is the population this table has to answer. Without the artifact the population cannot be read, and the
+// gate that owns this rule - `task-purpose.test.mjs#every_map_the_product_can_say_is_answered_as_town_or_not` - is the
+// reading that reports the absence by name (`host_dist_test_artifact_absent`) instead of agreeing with a table it never
+// checked.
+if (hostArtifactBuilt(GAME_WORLD_VOCABULARY_ARTIFACT)) {
+  const { LOCATION_NAMES_ZH } = hostArtifact(GAME_WORLD_VOCABULARY_ARTIFACT, "the map names the `位置:` line renders");
+  const TOWN_FINDINGS = townMapFindings(TOWN_MAP_ANSWERS, Object.keys(LOCATION_NAMES_ZH));
+  if (TOWN_FINDINGS.length > 0) throw new Error(`stardew_town_map_declaration_invalid:${TOWN_FINDINGS.join("|")}`);
+}
 
 /** The declared town, derived from the answers above: one spelling of the set, so a member cannot drift from its answer. */
 export const TOWN_MAPS = Object.freeze(
@@ -1065,6 +1120,10 @@ export function readScheduledJudgement(scheduled = []) {
  * The admitted entry keeps the receipt it admitted, so a criterion about tiles reads the SAME evidence the Host just
  * validated instead of re-deciding admission: one authority per fact, even when the fact is "this receipt proves a
  * tile".
+ *
+ * A receipt set is only readable against the Host's OWN contract (`host/dist-test/stardew-completion-contracts.js`). When
+ * that artifact was never built, this call refuses by name - `host_dist_test_artifact_absent: run pnpm --dir host
+ * build:test` - naming the action whose verdict it wanted, rather than admitting nothing and reporting an empty day.
  */
 export function purposeReceipts(receipts) {
   const admitted = [];
@@ -1077,6 +1136,10 @@ export function purposeReceipts(receipts) {
     // Only a success state is a candidate. A failure or an in-flight state is not evidence of anything, and it is
     // not "refused" either - there is nothing to refuse.
     if (receipt.state !== "succeeded") continue;
+    const { judgeStardewCompletionEvidence } = hostArtifact(
+      COMPLETION_CONTRACT_ARTIFACT,
+      `the completion verdict of \`${actionId}\`'s \`succeeded\` receipt`,
+    );
     const verdict = judgeStardewCompletionEvidence(actionId, {
       state: receipt.state,
       reasonCode: typeof receipt.reasonCode === "string" ? receipt.reasonCode : "",
