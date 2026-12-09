@@ -102,8 +102,7 @@ export function dispatchMarkers(trace, submissions) {
 export function lastDispatchedReceipt(trace, submissions) {
   const flat = Array.isArray(trace) && trace.length > 0 ? trace[trace.length - 1] : null;
   const program = Array.isArray(submissions) && submissions.length > 0 ? submissions[submissions.length - 1] : null;
-  const node =
-    Array.isArray(program?.nodes) && program.nodes.length > 0 ? program.nodes[program.nodes.length - 1] : null;
+  const node = Array.isArray(program?.nodes) && program.nodes.length > 0 ? program.nodes[program.nodes.length - 1] : null;
   if (node === null && flat === null) return null;
   const flatAt = Number.isFinite(flat?.settledAtMs) ? flat.settledAtMs : null;
   const programAt = Number.isFinite(program?.submittedAtMs) ? program.submittedAtMs : null;
