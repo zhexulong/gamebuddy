@@ -92,15 +92,32 @@
  *   test_suite_exemption_unreasoned:<script>   the reason is outside the closed set, or the detail is empty.
  *   test_suite_exemption_duplicated:<script>   the script is listed twice, so `exempted` counts a row that does not exist.
  *
- * THIRTY-TWO EXEMPTIONS IS A TENTH OF THE POPULATION, so this table is the part of the reading most likely to hide a
+ * THIRTY EXEMPTIONS IS A TENTH OF THE POPULATION, so this table is the part of the reading most likely to hide a
  * structural flaw, and it is printed rather than counted: every excused script is named on stdout with its reason, and
- * each `debt` row with the fact that would end it. Eighteen of the rows are `superseded`, and twelve of those are ONE
+ * each `debt` row with the fact that would end it. Sixteen of the rows are `superseded`, and eleven of those are ONE
  * SHAPE: a root `test:` script that re-runs a single file of `integrations/stardew/action-development/tests`, whose own
  * runner ci.yml already invokes (`action:ci` -> `src/portfolio.mjs --ci` -> `src/run-tests.mjs` over every
- * `tests/*.test.mjs`). They are twelve DEAD ALIASES, and deleting them is the fix - not wiring twelve more steps. The
- * shape is not derived here on purpose: the covering run is a three-hop chain no manifest states (workflow step ->
+ * `tests/*.test.mjs`). They re-run work that already runs, so deleting them is the fix - not wiring eleven more steps.
+ * The shape is not derived here on purpose: the covering run is a three-hop chain no manifest states (workflow step ->
  * package script -> driver -> a directory walk), and a rule that guessed it would be a second authority for the
  * package's own runner. It is named instead, once, per row.
+ *
+ * TWO OF THE EIGHTEEN `superseded` ROWS WERE DELETED, and sixteen were KEPT, because "superseded" answers only
+ * whether another entry runs the WORK. A script can be dead as a runner and alive as a NAME in a record, and deleting
+ * it then reds a gate that has nothing to do with tests. The two deleted are named by nothing but this table:
+ * `test:stardew-nogame-runner`, whose command is byte-identical to `test:stardew-nogame` (a ci.yml step), and
+ * `test:stardew-rejected-layer-verdicts`, whose file `action:ci` runs. Each of the sixteen kept is held by one of five
+ * record forms, each with an owning gate that refuses a script which has gone:
+ *   `gateRedProofs` in `package.json`          `gates/meta/audit-gate-red-proofs.mjs` reads the map by gate id
+ *   `tools/gate-red-proof-execution-baseline.json`  the same gate: `execution_baseline_entry_stale` after "no longer
+ *                                              declared"
+ *   `runsIn` in `gates/meta/prelive-register-tables.mjs`  `gates/meta/check-prelive-gate-registry.mjs`:
+ *                                              `exempt_runs_in_dangling`
+ *   `ENTRY_POINT_SCRIPTS` in `tools/run-tool-test-corpus.mjs`  no red, which is worse: `pkg.scripts[name]` reads
+ *                                              `undefined`, so corpus membership shifts with no finding at all
+ *   `tools/replay-gate-on-history.test.mjs`    that suite's own assertion fails
+ * Deleting those is still the right fix; it is an edit to those records first, and a `package.json` row deleted on its
+ * own leaves a gate red.
  *
  * Every member of the population lands in exactly ONE bucket, so the printed line adds up:
  *
@@ -119,11 +136,13 @@
  * (`.tmp/`), so the reader is pointed at a population it did not build.
  *
  * red-proof: history  `8def5a025^` (before the smoke suite was given a step) extracted under `.tmp/` and read with
- *            `--root`: `examined 323 script(s) · reachable 290 · exempted 32 ... · unreachable 1`, exit 1, naming
+ *            `--root`: `examined 323 script(s) · reachable 290 · exempted 30 ... · unreachable 3`, exit 1, naming
  *            `test_suite_unreachable:test:tools-lib` - that rev's ci.yml carries `run: pnpm run test:tools-lib` AND
- *            `run: pnpm check:csharp-compile` in one step, and YAML keeps the last. `8def5a025`: the same command,
- *            `examined 324 · reachable 292 · unreachable 0`, exit 0; this tree: `examined 326 · reachable 294 ·
- *            unreachable 0`, exit 0.
+ *            `run: pnpm check:csharp-compile` in one step, and YAML keeps the last - and, beside it, the two aliases
+ *            deleted from this tree, which that revision still declares. `8def5a025`: the same command, `examined 324 ·
+ *            reachable 292 · unreachable 2`, exit 1, naming only those two; this tree: `examined 325 · reachable 295 ·
+ *            unreachable 0`, exit 0. A replay number is a HISTORICAL reading taken with TODAY's table, and the table
+ *            states what today's tree declares, so a revision that still declares a since-deleted script reports it.
  * red-proof: history  the SAME two trees with the corpus rule suppressed (`reachableScripts({corpus: []})`):
  *            `8def5a025^` reads `reachable 29 · unreachable 262`, with `suite:stardew-native-local-smoke` and
  *            `test:wire-contract` named among them - which is what a steps-and-aggregates-only model sees, and the
@@ -261,13 +280,6 @@ export const EXEMPTIONS = Object.freeze([
       "ci.yml's `action:ci` step runs through `src/run-tests.mjs`",
   },
   {
-    script: "test:stardew-rejected-layer-verdicts",
-    reason: "superseded",
-    detail:
-      "its file is `tests/stardew-rejected-layer-verdicts.test.mjs` in the action-development package, which ci.yml's " +
-      "`action:ci` step runs through `src/run-tests.mjs`",
-  },
-  {
     script: "test:stardew-remaining-actions",
     reason: "superseded",
     detail:
@@ -294,13 +306,6 @@ export const EXEMPTIONS = Object.freeze([
     detail:
       "its file is `tests/stardew-uncovered-exit-table.test.mjs` in the action-development package, which ci.yml's " +
       "`action:ci` step runs through `src/run-tests.mjs`",
-  },
-  {
-    script: "test:stardew-nogame-runner",
-    reason: "superseded",
-    detail:
-      "`test:stardew-nogame` reaches ci.yml's stardew-scaffold job as a step of its own and runs the same file, " +
-      "`integrations/stardew/tests/GameBuddy.Stardew.NoGame.Tests/run-nogame-tests.test.mjs`",
   },
   {
     script: "test:stardew-completion-evidence",

@@ -11,11 +11,14 @@
  * FILES were being run and only a NAME was missing. The reading that fires on that rev is `test:tools-lib`: the step
  * carrying `run: pnpm run test:tools-lib` also carries `run: pnpm check:csharp-compile`, and YAML keeps the last.
  *
- * red-proof: history  `--root` over the two revs' extracted `package.json` + `.github/workflows`:
- *                     `8def5a025^` -> `examined 323 · reachable 290 · exempted 32 · unreachable 1`, exit 1, naming
- *                     `test_suite_unreachable:test:tools-lib`; `8def5a025` -> `examined 324 · reachable 292 ·
- *                     unreachable 0`, exit 0. The duplicate-key region is reproduced verbatim below and read back with
- *                     both values, so the case does not depend on a git checkout existing.
+ * red-proof: history  `--root` over the two revs' extracted `package.json` + `.github/workflows`, read with TODAY's
+ *                     table: `8def5a025^` -> `examined 323 · reachable 290 · exempted 30 · unreachable 3`, exit 1,
+ *                     naming `test_suite_unreachable:test:tools-lib` (the historical defect) and the two aliases today's
+ *                     table no longer excuses; `8def5a025` -> `examined 324 · reachable 292 · unreachable 2`, exit 1,
+ *                     naming only those two. Those are HISTORICAL readings, not live ones: the table states what today's
+ *                     tree declares, so a revision that still declares a since-deleted script reports it. The
+ *                     duplicate-key region is reproduced verbatim below and read back with both values, so the case
+ *                     does not depend on a git checkout existing.
  * red-proof: history  the same two trees with the corpus rule SUPPRESSED (`reachableScripts({corpus: []})`) read
  *                     `reachable 29 · unreachable 262`, naming `suite:stardew-native-local-smoke` and
  *                     `test:wire-contract` - the model difference this gate exists to state, pinned in both directions.
@@ -398,7 +401,15 @@ test("this tree reaches the smoke suite by name, and its exemption table describ
   // their own table rather than this one.
   const cli = runGate(REPOSITORY_ROOT);
   assert.equal(cli.status, 0, `this tree must read green for its own scripts:\n${cli.stdout}${cli.stderr}`);
-  assert.match(cli.stdout, /test_suite_wiring examined 3\d\d script\(s\) · reachable \d+ · exempted 32/u);
+  assert.match(
+    cli.stdout,
+    /test_suite_wiring examined 3\d\d script\(s\) · reachable \d+ · exempted \d+ \(superseded \d+ \/ environment \d+ \/ debt \d+\) · unreachable 0/u,
+  );
+  // The count is DERIVED from the table, never pinned: a literal here is the hand-maintained population this tree
+  // refuses everywhere else, and it makes deleting a row look like a test failure instead of a shrinking table.
+  const exempted = /exempted (\d+) \(superseded/u.exec(cli.stdout);
+  assert.ok(exempted !== null, `the verdict line must print its exemption count:\n${cli.stdout}`);
+  assert.equal(Number(exempted[1]), EXEMPTIONS.length, "the printed count is the table's own length");
 });
 
 test("a tree with no readable workflow blames the input, not the scripts", (t) => {
