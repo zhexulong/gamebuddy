@@ -2972,3 +2972,23 @@ no duplicate keys - belongs beside `check-ci-dead-conditions` and is owed.
    `duplication 113 -> 114`, `syntax-floor 453 -> 468 sites`), which a re-key cannot do by itself. Landing it means
    deleting `tools/duplicate-code-baseline.json` and rebuilding it from the tree plus rewriting 22 declaration hashes by
    hand - a whole commit of its own, once no other lane needs the hook, and only after the population delta is explained.
+
+### Errata: one claim in a commit message is refuted, and the refutation is the better fact
+
+`8def5a025`'s message says the smoke suite "until this commit nothing invoked it". That is false, and the measurement that
+refutes it is worth more than the claim was.
+
+At `8def5a025^`, `tools/run-tool-test-corpus.mjs`'s own derivation classified `suite:stardew-native-local-smoke` as a corpus
+member with 70 files, and `ci.yml:285` at that revision already ran `pnpm test:tool-corpus`; the corpus's quarantine file
+was `exclusions: []` at both revisions. So those 70 files were being re-run on every push, and what `8def5a025` added was a
+NAME - a `gates`-job step that says which suite failed - not a run.
+
+Which raises the question the claim was hiding: if the corpus ran them, why did twelve red files sit there? The corpus's own
+verdict at that revision was `tool_test_corpus suites=235 quarantined=0` and then `85 failing of 2506`, recorded in this log
+at the time. A CI job that is red on 85 tests and stays red is a job nobody reads, and the same `65833b48d` commit that
+dropped the C# compile step's `run:` had also given one of these steps a duplicate `run:` key, so part of that job was not
+executing what its name said. Naming the suite did not fix a missing run; it made the failure legible.
+
+The rule this log keeps applies to itself: a claim about what runs must be checked against what runs. The commit message
+stands as written (history is not rewritten); this is the correction, and `check-test-suite-wiring` is the gate that makes
+the distinction mechanical - reachable-by-derivation and reachable-by-name are different facts, and it reports both.
