@@ -2171,6 +2171,24 @@ private static (Vector2 TargetTile, Vector2 StandingTile)? FindNativeLocalChestF
     /// </summary>
     private void TryTriggerNativeSave()
     {
+        // WHOEVER OPENS THE MENU CLOSES IT. Measured 2026-12-09 on six paired runs: the process that armed the host player's script
+        // raised `UpdateTicking` about 96 times and then never again - alive, `paused: false`, `menu: null` at its last reading, and its
+        // last line was this save completing. A control run with the save switched off (`-SkipNativeSaveAfterBinding`) left BOTH
+        // processes at 11 400-12 000 ticks and no save line at all, so the native SaveGameMenu this file opens is what stops the host's
+        // game loop. The engine's own menu exits itself when its save finishes (`SaveGameMenu.cs:56-135`), so a menu still standing
+        // with nothing saving means that exit never came; it is closed here rather than left to block every tick after it.
+        // The engine's own flag is `Game1.game1.IsSaving` (cleared by `SaveGameMenu.complete()`, `:43`), and `readyToClose()` answers
+        // false for this menu by design (`:50-53`), so nothing but an explicit `exitActiveMenu` can close it once the Mod opened it
+        // outside the end-of-night flow.
+        if (this.nativeSaveMenuOpened && Game1.activeClickableMenu is SaveGameMenu && !Game1.game1.IsSaving)
+        {
+            this.nativeSaveMenuOpened = false;
+            Game1.exitActiveMenu();
+            this.Monitor.Log(
+                "GameBuddy closed the native SaveGameMenu it opened: the engine is no longer saving and the menu was still standing, which blocks every later tick.",
+                LogLevel.Warn);
+            return;
+        }
         if (!this.hostRoleConfigured || this.hostFarmhandProvisioner is null)
         {
             // A completed request clears the latch so a later attachment in the
