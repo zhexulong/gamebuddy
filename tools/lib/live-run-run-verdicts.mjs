@@ -11,7 +11,7 @@
  * `assessmentRungClauses` turns an assessment's own clause list into rung clauses, one for one, so a clause a gate
  * produces is a clause the verdict reads without anyone restating it in the runner.
  */
-import { executedActionIds } from "./execution-trace.mjs";
+import { executedActionIds } from "../../lib/live-run-execution-trace.mjs";
 
 // Actions that MOVE the actor, LOOK at the world, or change only the actor's own gear.
 // A play session that did nothing but these has not played: run H attempted 14 actions,

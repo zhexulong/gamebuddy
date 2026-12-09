@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { summarizeHostToolFriction } from "../../lib/host-tool-friction.mjs";
-import { DEFAULT_LIVE_RUN_ROOT, LIVE_RUN_ROOT_ENV, openLiveRunCapture, resolveLiveRunRoot } from "./capture.mjs";
-import { writeLaunchReceipt } from "./run-closure.mjs";
+import { DEFAULT_LIVE_RUN_ROOT, LIVE_RUN_ROOT_ENV, openLiveRunCapture, resolveLiveRunRoot } from "../../lib/live-run-capture.mjs";
+import { writeLaunchReceipt } from "../../lib/live-run-closure.mjs";
 
 /**
  * A run's start instant, as its launch receipt states it (`startedAtMs`). Written by the launcher that outlives the run,

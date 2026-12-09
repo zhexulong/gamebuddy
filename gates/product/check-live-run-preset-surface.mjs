@@ -57,7 +57,7 @@ import {
   LIVE_RUN_SURFACE,
   readPresetDeclarations,
   resolveLiveRunGenerationPreset,
-} from "../../tools/live-run/core/persona.mjs";
+} from "../../tools/lib/live-run-persona.mjs";
 
 export const gateDeclaration = {
   id: "check-live-run-preset-surface",

@@ -155,6 +155,20 @@
       "tokens": 52,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `throw new Error(`break_container_source_evidence_${key}:${evidence[key] ?? \"missing\"}:$...` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands. Declared at 14, measured 2026-11-25: the two sites beyond the 12 declared before them arrived with `ab22d2d0`, which ADDED `run-stardew-native-local-player-place-item-on-pedestal-smoke.mjs` and `-put-item-in-fish-tank-smoke.mjs` - so the count follows the number of runner files that still hand-write this loop and does not follow the number converted, because a converted runner imports `runSmokeScenarioMain` and its copy is deleted rather than counted"
+    },
+    {
+      "hash": "0640323002ca",
+      "sites": 3,
+      "tokens": 40,
+      "owner": "receipt-shape validation (host/src/games/stardew/tools/action-registry.ts, host/src/knowledge.ts, host/src/stardew-game-install/deployment.ts)",
+      "reason": "three independent validators close their object-shape guard with the same three lines. The copies arrived with this wave only because `action-registry.ts` moved into `host/src/games/stardew/tools/` and the group re-keyed on its new path - the code did not change. Unifying them means one `isRecord`-style predicate that all three import, and none of the three owns that module today: the game tree may not export a validator the kernel depends on, and the kernel may not grow one for a game. That extraction is its own unit, so the debt is declared rather than the copies quietly re-counted"
+    },
+    {
+      "hash": "7374bdaab7e8",
+      "sites": 4,
+      "tokens": 41,
+      "owner": "receipt-shape validation (host/src/continuity-semantic-game-runtime-materializer, host/src/game-integration-adapter.ts, host/src/games/stardew/tools/action-registry.ts, host/src/knowledge.ts)",
+      "reason": "the same `(value.latestReceipt === null || isRecord(value.latestReceipt))` guard in four validators. It re-keyed with this wave for the same reason as the 40-token sibling beside it, and it replaces the 41-token baseline entry whose fourth site was `stardew-attachment.ts` before the move. Declared for the same closing condition: one shared receipt-shape predicate, owned by whichever layer is allowed to export it"
     }
   ]
 }

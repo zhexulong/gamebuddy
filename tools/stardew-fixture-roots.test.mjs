@@ -128,7 +128,7 @@ test("the CLI prints the process environment's roots as JSON", async () => {
   delete env[STARDEW_FIXTURE_ROOT_ENV];
   const { stdout } = await execFile(
     process.execPath,
-    [join(TOOLS_DIR, "lib", "stardew-fixture-roots.mjs"), "--print-json"],
+    [join(TOOLS_DIR, "packages", "stardew-tooling", "src", "stardew-fixture-roots.mjs"), "--print-json"],
     {
       env,
       windowsHide: true,
@@ -179,7 +179,7 @@ test("the default-computing entries delegate to the shared resolver", async () =
   assert.doesNotMatch(navigation, /Join-Path \$env:LOCALAPPDATA "GameBuddy\\stardew-fixtures"/);
   assert.doesNotMatch(navigation, /Join-Path \$env:LOCALAPPDATA "GameBuddy\\stardew-profiles/);
 
-  const ladder = await readFile(join(TOOLS_DIR, "live-run", "game", "launch-ladder-live.mjs"), "utf8");
+  const ladder = await readFile(join(TOOLS_DIR, "live-run", "stardew", "launch-ladder-live.mjs"), "utf8");
   assert.match(ladder, /resolveStardewFixtureRoots\(\{ fixturesRoot: option\("root", null\) \}\)/);
   assert.doesNotMatch(ladder, /path\.join\(process\.env\.LOCALAPPDATA, "GameBuddy", "stardew-fixtures"\)/);
 });

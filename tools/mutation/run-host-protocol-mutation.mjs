@@ -46,7 +46,7 @@ if (stryker === undefined) {
   process.exit(2);
 }
 
-if (!existsSync(join(REPO, "host", "dist-test", "protocol-frame-diagnostics.js"))) {
+if (!existsSync(join(REPO, "host", "dist-test", "games", "stardew", "bridge", "protocol-frame-diagnostics.js"))) {
   process.stderr.write(
     "mutate:host-protocol: not measured - host/dist-test is absent. Build it first:\n" +
       "  pnpm --filter @gamebuddy/companion-host build:test\n",

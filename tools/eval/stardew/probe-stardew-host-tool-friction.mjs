@@ -19,8 +19,8 @@ import { fileURLToPath } from "node:url";
 import { auditToolRefusals, REASON_FAMILIES } from "../../../gates/data/check-live-run-tool-refusals.mjs";
 import { BLIND_EVAL_SCENARIOS, buildBlindEvalToolSurface, runBlindEvalLoop } from "./host-tool-blind-eval.mjs";
 import { rankReasonCodes, unionHostToolFriction } from "../../lib/host-tool-friction.mjs";
-import { resolveLiveRunRoot } from "../../live-run/core/capture.mjs";
-import { RUN_LAUNCH_FILE, RUN_CLOSURE_FILE } from "../../live-run/core/run-closure.mjs";
+import { resolveLiveRunRoot } from "../../lib/live-run-capture.mjs";
+import { RUN_LAUNCH_FILE, RUN_CLOSURE_FILE } from "../../lib/live-run-closure.mjs";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const MINE_TOP = 10;

@@ -15,7 +15,7 @@ import {
   judgeUncrossedNight,
   sleepVerdictCase,
   summarizeCrossings,
-} from "./night-verdict.mjs";
+} from "../../lib/live-run-night-verdict.mjs";
 
 /** The receipt a `sleep` dispatch is admitted with (`farmhandexecutioncontroller.lifecycleactions.cs:108-117`). */
 const acceptedReceipt = (requestId) =>

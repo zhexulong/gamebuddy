@@ -42,7 +42,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { provisionLiveRunPersona } from "../core/persona.mjs";
+import { provisionLiveRunPersona } from "../../lib/live-run-persona.mjs";
 import { startLocalStubProvider } from "../core/stub-provider.mjs";
 import {
   buildWireContractReading,
@@ -111,7 +111,7 @@ async function loadProduct() {
     loadTestModule("tavern/chat-thread-store.js"),
     loadTestModule("identity-profile.js"),
     loadTestModule("chat-surface-block.js"),
-    loadTestModule("action-registry.js"),
+    loadTestModule("games/stardew/tools/action-registry.js"),
     loadTestModule("path-lock.js"),
     loadTestModule("windows-stale-lock-reclaimer/index.js"),
     import(pathToFileURL(tavernEntry).href),

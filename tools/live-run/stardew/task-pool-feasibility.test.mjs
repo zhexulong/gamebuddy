@@ -18,7 +18,7 @@ import {
   estimateTaskPoolAtOpening,
   readRequirement,
   rereadDaySeedMarket,
-} from "./task-pool-feasibility.mjs";
+} from "../../lib/live-run-task-pool-feasibility.mjs";
 
 const SNAPSHOT_SAMPLE = new URL(
   "../../../integrations/stardew/action-development/contracts/generated/snapshot-sample.v1.json",

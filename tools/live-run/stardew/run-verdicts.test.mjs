@@ -21,7 +21,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { assessInteractionValue } from "../interaction-value-gate.mjs";
-import { assessmentRungClauses, deriveRungVerdict, lastDispatchedReceipt } from "./run-verdicts.mjs";
+import { assessmentRungClauses, deriveRungVerdict, lastDispatchedReceipt } from "../../lib/live-run-run-verdicts.mjs";
 
 const RUN_START = Date.parse("2026-11-04T10:00:00.000Z");
 const at = (minutes) => RUN_START + Math.round(minutes * 60_000);

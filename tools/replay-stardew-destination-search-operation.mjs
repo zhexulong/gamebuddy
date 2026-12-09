@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
  * artifact older than the `host/src` it claims to be was followed in silence. So both are probed before the first frame
  * is built and read where the replay reads them, and the refusal names what the replay cannot state without them.
  */
-const BRIDGE_PROTOCOL = "../host/dist-test/protocol.js";
+const BRIDGE_PROTOCOL = "../host/dist-test/games/stardew/bridge/protocol.js";
 const STRICT_BRIDGE_JSON = "../host/dist-test/strict-bridge-json.js";
 const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
 const REPLAY_FACT = "the bridge envelope, its validator and the strict frame parse this replay reads frames with";

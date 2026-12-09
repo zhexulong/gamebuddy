@@ -47,7 +47,7 @@ import {
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOST_STATUS_MODULE = join(repositoryRoot, "host", "dist-test", "program-status-wait.js");
-const HOST_SCRIPT_MODULE = join(repositoryRoot, "host", "dist-test", "body-program-script.js");
+const HOST_SCRIPT_MODULE = join(repositoryRoot, "host", "dist-test", "games", "stardew", "tools", "body-program-script.js");
 const SURFACE_PATH = join(
   repositoryRoot,
   "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",

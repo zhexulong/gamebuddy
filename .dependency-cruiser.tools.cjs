@@ -98,10 +98,10 @@ module.exports = {
     {
       name: "generic-tools-must-not-depend-on-game-tools",
       comment:
-        "Directional signal only: a game-neutral tool file that depends on a game-named tool file is a decoupling candidate. The split is name-derived, so this stays a warning.",
+        "Directional signal only: a game-neutral tool file that depends on a game-named tool file is a decoupling candidate. The split is name-derived, so this stays a warning. It is scoped to `tools/` on BOTH sides: since the shared Stardew helpers moved onto the neutral shelf (`packages/stardew-tooling/`), a game-neutral `tools/lib` module depending on one of them is the intended layering - a library may read the shelf - and counting it as a coupling candidate would ask the shelf to stop being named for the game it serves.",
       severity: "warn",
       from: { path: "^tools/", pathNot: GAME_TOOLS_NAME },
-      to: { path: GAME_TOOLS_NAME },
+      to: { path: `^tools/${GAME_TOOLS_NAME}` },
     },
     {
       name: "generic-tools-must-not-import-game-integration-sources",

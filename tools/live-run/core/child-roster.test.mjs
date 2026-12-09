@@ -22,7 +22,7 @@ import {
   openChildRoster,
   readChildRecord,
   writeChildRecord,
-} from "./child-roster.mjs";
+} from "../../lib/live-run-child-roster.mjs";
 
 /** Spawn a real child, and hand back its pid plus the one promise that resolves when its own handle reports the exit. */
 function startChild({ source }) {

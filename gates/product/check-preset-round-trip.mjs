@@ -44,8 +44,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
-const STORE_MODULE = "host/dist-test/tavern/preset-store.js";
-const DOCUMENT_MODULE = "host/dist-test/tavern/preset-document.js";
+const STORE_MODULE = "../../host/dist-test/tavern/preset-store.js";
+const DOCUMENT_MODULE = "../../host/dist-test/tavern/preset-document.js";
 
 /**
  * The fixture: SillyTavern's own `default/content/presets/openai/Default.json` (v1.18.0, 12 entries, 8 markers, 2

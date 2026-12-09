@@ -35,7 +35,7 @@ import {
 const HOST_TEST_ROOT = join(fileURLToPath(new URL("../../../host/", import.meta.url)), "dist-test");
 
 async function stardewToolNames() {
-  const module = await import(pathToFileURL(join(HOST_TEST_ROOT, "action-registry.js")).href);
+  const module = await import(pathToFileURL(join(HOST_TEST_ROOT, "games", "stardew", "tools", "action-registry.js")).href);
   const names = Object.values(module.STARDEW_ACTION_TOOL_NAMES);
   assert.ok(names.length > 0, "the registry declared no tool names, so the population assertion would be vacuous");
   return names;

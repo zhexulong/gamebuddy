@@ -52,16 +52,16 @@ import { copyFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const REPOSITORY_ROOT = path.resolve(fileURLToPath(new URL("../../..", import.meta.url)));
+const REPOSITORY_ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
 /** `<repo>/assets/tavern/presets` - the one directory the surface declarations live in. */
 export const LIVE_RUN_PRESETS_DIR = path.resolve(
-  fileURLToPath(new URL("../../../assets/tavern/presets", import.meta.url)),
+  fileURLToPath(new URL("../../assets/tavern/presets", import.meta.url)),
 );
 
 /** `<repo>/assets/tavern/presets/default-companion` — resolved from this module, never from a caller's cwd. */
 export const LIVE_RUN_PERSONA_DIR = path.resolve(
-  fileURLToPath(new URL("../../../assets/tavern/presets/default-companion", import.meta.url)),
+  fileURLToPath(new URL("../../assets/tavern/presets/default-companion", import.meta.url)),
 );
 
 /** The card and its world book travel together; naming them here keeps every loop identical. */

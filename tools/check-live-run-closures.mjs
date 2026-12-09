@@ -33,7 +33,7 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { auditRunClosures, renderClosureAudit } from "./live-run/core/run-closure.mjs";
+import { auditRunClosures, renderClosureAudit } from "./lib/live-run-closure.mjs";
 
 const REPOSITORY_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 

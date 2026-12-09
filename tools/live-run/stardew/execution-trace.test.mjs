@@ -20,7 +20,7 @@ import {
   programExecutionRows,
   readExecutionTrace,
   writeProgramExecutionTrace,
-} from "./execution-trace.mjs";
+} from "../../lib/live-run-execution-trace.mjs";
 
 /** A scratch root inside the repository's own `.tmp/`, never the shared OS temp tree. */
 async function withRunDir(run) {

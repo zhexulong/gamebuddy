@@ -1173,8 +1173,12 @@ function readProtocolDirectory(root, overrides) {
  */
 function discoverHostProtocolModules(root, hostProtocol, overrides) {
   const paths = new Set([HOST_FACTS_PATH]);
+  // RESOLVED FROM THE PROTOCOL MODULE'S OWN DIRECTORY, not from `host/src/`: the bridge modules moved to
+  // `host/src/games/stardew/bridge/`, and a hard-coded prefix silently found none of them - which read as "no validator names
+  // this field" for every frame, i.e. as 253 wire fields nobody accepts.
+  const protocolDirectory = HOST_PROTOCOL_PATH.split("/").slice(0, -1).join("/");
   for (const match of hostProtocol.matchAll(/from\s+"(\.\/protocol-[^"]+\.js)"/gu)) {
-    const candidate = `host/src/${match[1].slice(2, -3)}.ts`;
+    const candidate = `${protocolDirectory}/${match[1].slice(2, -3)}.ts`;
     if (overrides[candidate] !== undefined || existsSync(join(root, candidate))) paths.add(candidate);
   }
   return [...paths].sort();

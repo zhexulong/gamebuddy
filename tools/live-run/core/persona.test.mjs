@@ -24,7 +24,7 @@ import {
   readPresetDeclarations,
   resolveLiveRunGenerationPreset,
   resolveLiveRunHostBuildRoot,
-} from "./persona.mjs";
+} from "../../lib/live-run-persona.mjs";
 
 /**
  * A preset that declares no surface at all: as many surfaces as an empty list. The model-named card this unit was built

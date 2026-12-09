@@ -30,7 +30,7 @@ import { freemem as freeMemory } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dehydrateCompanionSpeech } from "../../../host/dist-test/companion-speech-dehydration.js";
-import { LocalStardewBridgeClient } from "../../../host/dist-test/local-stardew-bridge.js";
+import { LocalStardewBridgeClient } from "../../../host/dist-test/games/stardew/local-stardew-bridge.js";
 import { identityKey } from "../../../host/dist-test/runtime-identity.js";
 import { LocalVoiceGatewayClient } from "../../../host/dist-test/voice-gateway-client.js";
 import { summarizeActionCadence } from "../../lib/action-cadence.mjs";
@@ -112,7 +112,7 @@ import {
 } from "../../lib/voice-gateway-launch.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "../../stardew-action-gate-descriptors.mjs";
 import { isPass, judgeExpectation } from "../core/evidence-verdict.mjs";
-import { assertLiveRunPersonaMounted, provisionLiveRunPersona } from "../core/persona.mjs";
+import { assertLiveRunPersonaMounted, provisionLiveRunPersona } from "../../lib/live-run-persona.mjs";
 import {
   assessDialogueGates,
   assessPlayerInputSchedule,
@@ -122,9 +122,9 @@ import {
 import { assessInteractionValue } from "../interaction-value-gate.mjs";
 import { fileNightReceiptsOnTheirOwnNights } from "./night-receipt-filing.mjs";
 import { DIALOGUE_REPLY_WINDOW_MS } from "./dialogue-reply-window.mjs";
-import { judgeUncrossedNight, sleepReceiptOf, sleepVerdictCase, summarizeCrossings } from "./night-verdict.mjs";
+import { judgeUncrossedNight, sleepReceiptOf, sleepVerdictCase, summarizeCrossings } from "../../lib/live-run-night-verdict.mjs";
 import { createLedger, ledgerSpans, ledgerSummary } from "./run-ledger.mjs";
-import { rereadDaySeedMarket } from "./task-pool-feasibility.mjs";
+import { rereadDaySeedMarket } from "../../lib/live-run-task-pool-feasibility.mjs";
 
 // The registered terminal reason code per action is the only authority that can
 // tell a receipt that FINISHED an action from one that only progressed it. Read it
@@ -136,7 +136,7 @@ const TERMINAL_REASON_CODES = Object.freeze(
 // The mounted action tool names: the only tool calls that reach `client.execute`. Read from the Host's own table
 // rather than derived from a `stardew_` prefix, because `stardew_observe` and `stardew_execution_status` are reads
 // that never dispatch an action and must not be counted as one.
-import { STARDEW_ACTION_TOOL_NAMES } from "../../../host/dist-test/action-registry.js";
+import { STARDEW_ACTION_TOOL_NAMES } from "../../../host/dist-test/games/stardew/tools/action-registry.js";
 import {
   reserveGameRuntimeMaterialization,
   withConsumedBindingExecution,
@@ -146,11 +146,11 @@ import { createHostGameRuntimeMaterializer } from "../../../host/dist-test/conti
 import { loadHostDeploymentManifest } from "../../../host/dist-test/deployment-manifest.js";
 import { bindWindowsStaleLockReclaimer } from "../../../host/dist-test/path-lock.js";
 import { resolveRuntimePaths } from "../../../host/dist-test/runtime-identity.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "../../../host/dist-test/stardew-game-integration-adapter.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "../../../host/dist-test/games/stardew/stardew-game-integration-adapter.js";
 import {
   createStardewIntegrationLaunchHandleFromAuthenticatedBridge,
   STARDEW_INTEGRATION_LAUNCHER,
-} from "../../../host/dist-test/stardew-integration-launcher.js";
+} from "../../../host/dist-test/games/stardew/stardew-integration-launcher.js";
 import { createBuildWindowsStaleLockReclaimer } from "../../../host/dist-test/windows-stale-lock-reclaimer/index.js";
 import {
   actionBreadthClause,
@@ -193,10 +193,10 @@ import {
 import { buildPresenceProjection, readBodyClaims } from "../../lib/stardew-companion-presence-projection.mjs";
 import { PRESENCE_ACTION_VOCABULARY } from "../../lib/stardew-companion-presence-projection.mjs";
 import { explainAuthorityIdentityMismatch } from "../core/authority-identity.mjs";
-import { openLiveRunCapture, resolveLiveRunRoot } from "../core/capture.mjs";
+import { openLiveRunCapture, resolveLiveRunRoot } from "../../lib/live-run-capture.mjs";
 import { writeInputManifest } from "../core/input-manifest.mjs";
 import { createLaunchPhaseLog, readLaunchPhaseHandover } from "../core/launch-phase.mjs";
-import { submitPlayerPrompt } from "../core/player-input-admission.mjs";
+import { submitPlayerPrompt } from "../../lib/live-run-player-input-admission.mjs";
 import { openRunProgress } from "../core/run-progress.mjs";
 // memory_covenant: the covenant FACT is planted through the
 // real management surface under the product continuity, then the Game runtime on
@@ -233,7 +233,7 @@ import {
   PROGRAM_TRACE_FILE,
   programExecutionRows,
   writeProgramExecutionTrace,
-} from "./execution-trace.mjs";
+} from "../../lib/live-run-execution-trace.mjs";
 // Whether the WORLD moved while this run watched it: the clock every snapshot carries, read at least twice, so a paused
 // world cannot be reported as a companion that stopped. It prints every read and beats once per bound of silence, because
 // a reading that only exists at the END cannot describe the stalls these runs are stopped for (`round50b`, `round51`).
@@ -267,7 +267,7 @@ import {
   summarizeDispatchedActions,
   taskPurposeReading,
   taskPurposeVerdict,
-} from "./run-verdicts.mjs";
+} from "../../lib/live-run-run-verdicts.mjs";
 import { shouldAbandonTurnForTransport } from "./transport-loss.mjs";
 import { attributeTurnSpeech, bubbleFragment } from "./turn-speech.mjs";
 

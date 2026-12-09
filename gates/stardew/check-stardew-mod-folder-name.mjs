@@ -67,8 +67,8 @@ function parseRoot(argv) {
 
 const ROOT = parseRoot(process.argv.slice(2));
 const PROJECT = join(ROOT, "integrations", "stardew", "GameBuddy.Stardew.csproj");
-const PROFILE = join(ROOT, "tools", "lib", "stardew-fixture-profile.mjs");
-const LAUNCHER = join(ROOT, "tools", "live-run", "game", "launch-ladder-live.mjs");
+const PROFILE = join(ROOT, "packages", "stardew-tooling", "src", "stardew-fixture-profile.mjs");
+const LAUNCHER = join(ROOT, "tools", "live-run", "stardew", "launch-ladder-live.mjs");
 const POWERSHELL_HELPER = join(ROOT, "tools", "lib", "stardew-mod-config.ps1");
 
 const findings = [];

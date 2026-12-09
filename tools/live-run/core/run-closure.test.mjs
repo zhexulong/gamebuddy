@@ -26,7 +26,7 @@ import {
   RUN_CLOSURE_FILE,
   RUN_LAUNCH_FILE,
   writeLaunchReceipt,
-} from "./run-closure.mjs";
+} from "../../lib/live-run-closure.mjs";
 
 const NOW = Date.parse("2026-11-17T19:09:31.414Z");
 const RUN = "2026-11-17T19-09-31-413Z-multiday_routine";

@@ -40,7 +40,7 @@ import { fileURLToPath } from "node:url";
 import { fromLiveOut, fromTimeline } from "./record-stardew-live-receipts.mjs";
 
 /** The compiled Host module carrying the corpus schema and the digest of the Mod code a harvest describes. */
-const RECEIPT_CORPUS_ARTIFACT = "../host/dist-test/stardew-receipt-corpus.js";
+const RECEIPT_CORPUS_ARTIFACT = "../host/dist-test/games/stardew/stardew-receipt-corpus.js";
 const RECEIPT_CORPUS_FACT = "the schema the corpus is filed under and the Mod digest that makes it expire";
 const requireFromHere = createRequire(import.meta.url);
 const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";

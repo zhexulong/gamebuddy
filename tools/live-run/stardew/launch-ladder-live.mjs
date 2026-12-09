@@ -41,12 +41,12 @@ import {
   stampReclamation,
   writeKilledRunRecord,
 } from "../../lib/live-run-teardown.mjs";
-import { firstToLeaveLine, mergeChildren, openChildRoster, readChildRecord, writeChildRecord } from "../core/child-roster.mjs";
+import { firstToLeaveLine, mergeChildren, openChildRoster, readChildRecord, writeChildRecord } from "../../lib/live-run-child-roster.mjs";
 import { EVIDENCE_BUNDLE_FILES } from "../../lib/evidence-bundle.mjs";
 import { judgeResultFreshness, supersedePreviousResult } from "../core/result-freshness.mjs";
 import { waitForFixtureRootFree } from "../core/fixture-wait.mjs";
-import { resolveLiveRunRoot, runDirectoryName } from "../core/capture.mjs";
-import { openRunClosure } from "../core/run-closure.mjs";
+import { resolveLiveRunRoot, runDirectoryName } from "../../lib/live-run-capture.mjs";
+import { openRunClosure } from "../../lib/live-run-closure.mjs";
 import { assertPromptSurfaceFresh } from "../core/prompt-surface-freshness.mjs";
 import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "../../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { STARDEW_MOD_FOLDER } from "../../../packages/stardew-tooling/src/stardew-mod-folder.mjs";

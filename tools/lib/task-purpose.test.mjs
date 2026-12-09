@@ -11,7 +11,7 @@ import {
 } from "../../gates/stardew/audit-stardew-clearing-vocabulary.mjs";
 import { readHostCompletionContracts } from "../../gates/stardew/check-stardew-postcondition-delta.mjs";
 import { modConstants } from "../../gates/stardew/check-stardew-snapshot-family-bounds.mjs";
-import { taskPurposeVerdict } from "../live-run/stardew/run-verdicts.mjs";
+import { taskPurposeVerdict } from "./live-run-run-verdicts.mjs";
 import { MAXIMUM_BASELINE_DAYS, MINIMUM_BASELINE_DAYS } from "./multiday-baseline.mjs";
 import { DAILY_TASK_ACTION_HINTS, DAILY_TASK_ROTATION, dayTaskSchedule } from "./multiday-daily-tasks.mjs";
 import {

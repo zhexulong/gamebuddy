@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { submitPlayerPrompt } from "./player-input-admission.mjs";
+import { submitPlayerPrompt } from "../../lib/live-run-player-input-admission.mjs";
 
 /** Deterministic clock so the wait/attempt accounting is exact. */
 function fakeClock() {

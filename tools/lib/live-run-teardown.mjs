@@ -20,7 +20,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { childReading, childRow } from "../live-run/core/child-roster.mjs";
+import { childReading, childRow } from "./live-run-child-roster.mjs";
 
 /**
  * Each signal's own interrupt exit code, so a killed run is distinguishable from a failed one by exit status alone.

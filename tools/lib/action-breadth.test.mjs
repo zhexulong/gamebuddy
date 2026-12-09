@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { programExecutionRows } from "../live-run/stardew/execution-trace.mjs";
+import { programExecutionRows } from "./live-run-execution-trace.mjs";
 import {
   ACTION_BREADTH_CONCENTRATION_SHARE,
   actionBreadthClause,

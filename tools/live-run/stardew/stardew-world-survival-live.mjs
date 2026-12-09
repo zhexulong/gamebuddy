@@ -1046,7 +1046,7 @@ async function loadBridgeModule() {
     bridgeArtifactLabel = `published generation ${String(selected.generation ?? "")}`.trim();
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    bridgeModule = await import(fileUrlOf(join(REPO, "host", "dist-test", "local-stardew-bridge.js")));
+    bridgeModule = await import(fileUrlOf(join(REPO, "host", "dist-test", "games", "stardew", "local-stardew-bridge.js")));
     bridgeArtifactLabel = `host/dist-test, because the published generation could not serve the bridge entry (${reason})`;
   }
   return bridgeModule;

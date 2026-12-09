@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { assertResultLabel, planResultFile } from "../lib/live-run-bundle.mjs";
 import { cleanOutputLines } from "../lib/subprocess-output.mjs";
-import { resolveLiveRunRoot } from "./core/capture.mjs";
+import { resolveLiveRunRoot } from "../lib/live-run-capture.mjs";
 import { judgeResultFreshness, supersedePreviousResult } from "./core/result-freshness.mjs";
 import { judgeRunOutcome } from "./core/run-outcome-exit.mjs";
 import { readNewestRunProgress } from "./core/run-progress.mjs";

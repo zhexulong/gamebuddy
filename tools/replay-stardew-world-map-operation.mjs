@@ -13,7 +13,7 @@ import { createRequire } from "node:module";
  * is built and read where the replay reads them, and the refusal names what the world-map replay cannot state without
  * them: the frames it publishes and the validator that decides they are well formed.
  */
-const BRIDGE_PROTOCOL = "../host/dist-test/protocol.js";
+const BRIDGE_PROTOCOL = "../host/dist-test/games/stardew/bridge/protocol.js";
 const STRICT_BRIDGE_JSON = "../host/dist-test/strict-bridge-json.js";
 const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
 const WORLD_MAP_FACT =

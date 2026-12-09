@@ -32,7 +32,7 @@ import { describeRunCost, summarizeRunCost } from "../../lib/run-cost-account.mj
 import { readBodyClaims } from "../../lib/stardew-companion-presence-projection.mjs";
 import { publishCadence } from "./action-cadence-reading.mjs";
 import { sessionIdFromSessionRecord } from "./agent-session-record.mjs";
-import { executedActionIds, executionTraceInvariant, programExecutionRows } from "./execution-trace.mjs";
+import { executedActionIds, executionTraceInvariant, programExecutionRows } from "../../lib/live-run-execution-trace.mjs";
 import { createGameClock } from "./game-clock.mjs";
 import { shouldAbandonTurnForTransport } from "./transport-loss.mjs";
 import { attributeTurnSpeech } from "./turn-speech.mjs";
@@ -49,7 +49,7 @@ import { attributeTurnSpeech } from "./turn-speech.mjs";
  * never built made every one of them unloadable - `ERR_MODULE_NOT_FOUND`, naming a FILE rather than the fact a timing
  * reading cannot state - and an artifact older than the `host/src` it claims to be was followed in silence.
  */
-const ACTION_REGISTRY_ARTIFACT = new URL("../../../host/dist-test/action-registry.js", import.meta.url);
+const ACTION_REGISTRY_ARTIFACT = new URL("../../../host/dist-test/games/stardew/tools/action-registry.js", import.meta.url);
 const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
 const requireFromHere = createRequire(import.meta.url);
 

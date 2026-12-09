@@ -38,8 +38,8 @@ import {
 } from "../../tools/stardew-action-gate-descriptors.mjs";
 
 const REPO = repositoryRoot(import.meta.url);
-const FIXTURE = join(REPO, "tools", "lib", "stardew-native-local-player-fixture.mjs");
-const RUNNER = join(REPO, "tools", "live-run", "game", "run-stardew-native-local-agent-ab-live.mjs");
+const FIXTURE = join(REPO, "packages", "stardew-tooling", "src", "stardew-native-local-player-fixture.mjs");
+const RUNNER = join(REPO, "tools", "live-run", "stardew", "run-stardew-native-local-agent-ab-live.mjs");
 /** The scenario key the runner publishes for the multi-day lane. */
 const LANE_SCENARIO_KEY = "multiday_routine";
 const SURFACE = join(

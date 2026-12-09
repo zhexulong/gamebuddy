@@ -36,8 +36,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { assertLiveRunPersonaMounted, provisionLiveRunPersona } from "../live-run/core/persona.mjs";
-import { submitPlayerPrompt } from "../live-run/core/player-input-admission.mjs";
+import { assertLiveRunPersonaMounted, provisionLiveRunPersona } from "./live-run-persona.mjs";
+import { submitPlayerPrompt } from "./live-run-player-input-admission.mjs";
 import { OPERATOR_GATEWAY_PROVIDER_ID } from "./operator-gateway.mjs";
 import {
   DEFAULT_PAIRED_AIRP_GAME_ADDITION,

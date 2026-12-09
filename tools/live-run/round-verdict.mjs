@@ -33,7 +33,7 @@ import { census, format, formatCensus, reading } from "../lib/reading.mjs";
 import { createReadingLedger } from "../lib/reading-source.mjs";
 import { readSessionEntries, toolResultPayload } from "../lib/session-jsonl.mjs";
 import { standstillLines, summarizeStandstill } from "../lib/standstill-partition.mjs";
-import { armedRunDirectories, readRunClosure, readRunLaunch } from "./core/run-closure.mjs";
+import { armedRunDirectories, readRunClosure, readRunLaunch } from "../lib/live-run-closure.mjs";
 // A body that came back locked after an execution ended is a leak, and the verdict says so by name. The reading lives
 // beside this tool because its population is the Mod's own slot table and its own `ExecutionState` declaration.
 import { bodyHoldLeakLines, summarizeBodyHoldLeak } from "../lib/body-hold-leak.mjs";

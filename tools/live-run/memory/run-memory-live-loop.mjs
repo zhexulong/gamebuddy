@@ -62,7 +62,7 @@ import {
   probeTurnCommittedGate,
   probeVerdict,
 } from "../chat/run-chat-live-audit.mjs";
-import { openLiveRunCapture, resolveLiveRunRoot } from "../core/capture.mjs";
+import { openLiveRunCapture, resolveLiveRunRoot } from "../../lib/live-run-capture.mjs";
 import { buildMemoryRunVerdict, narrateRunVerdict } from "../core/run-verdict.mjs";
 import { stopChildGracefully } from "./child-shutdown.mjs";
 import { createIdentity, parseArguments, usage } from "./loop-arguments.mjs";

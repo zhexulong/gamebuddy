@@ -32,7 +32,7 @@ import {
   evaluateOpeningLegibility,
   evaluatePacing,
 } from "../core/companion-experience.mjs";
-import { liveRunPersonaPaths } from "../core/persona.mjs";
+import { liveRunPersonaPaths } from "../../lib/live-run-persona.mjs";
 
 const { cardPath } = liveRunPersonaPaths();
 const card = JSON.parse(readFileSync(cardPath, "utf8"));

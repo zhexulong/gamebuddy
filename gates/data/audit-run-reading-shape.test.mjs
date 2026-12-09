@@ -146,9 +146,9 @@ test("the real tree is clean, examined a non-zero population, and routes its num
 test("the population comes from the directory scan: a new token census under tools/live-run is caught", async () => {
   const root = mkdtempSync(join(tmpdir(), "reading-shape-"));
   try {
-    mkdirSync(join(root, "tools", "live-run", "game"), { recursive: true });
-    writeFileSync(join(root, "tools", "live-run", "game", "fresh-verdict.mjs"), ROUND43);
-    writeFileSync(join(root, "tools", "live-run", "game", "ignored.test.mjs"), ROUND43);
+    mkdirSync(join(root, "tools", "live-run", "stardew"), { recursive: true });
+    writeFileSync(join(root, "tools", "live-run", "stardew", "fresh-verdict.mjs"), ROUND43);
+    writeFileSync(join(root, "tools", "live-run", "stardew", "ignored.test.mjs"), ROUND43);
     writeFileSync(join(root, "tools", "audit-something.mjs"), ROUND43);
     const verdict = await gate(root);
     assert.deepEqual(

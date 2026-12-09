@@ -18,7 +18,7 @@ import {
  * followed in silence. So the artifact is PROBED here and READ where a frame is built, and its absence is a skip WITH A
  * NAME on every test: the multi-source half is unmeasured, not green.
  */
-const BRIDGE_PROTOCOL = "../host/dist-test/protocol.js";
+const BRIDGE_PROTOCOL = "../host/dist-test/games/stardew/bridge/protocol.js";
 const BRIDGE_PROTOCOL_ABSENT = existsSync(new URL(BRIDGE_PROTOCOL, import.meta.url))
   ? false
   : "host_dist_test_artifact_absent: run pnpm --dir host build:test (asked for the bridge envelope these multi-source frames are built with)";

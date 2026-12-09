@@ -2,8 +2,8 @@
  * Multi-day schedule and co-op night-crossing helpers for `run-stardew-native-local-player-paired-companion-live-run.mjs`.
  */
 
-import { judgeUncrossedNight, SLEEP_BARRIER_LOCKED_STALLED } from "../live-run/stardew/night-verdict.mjs";
-import { sleepWitnessesFromReceipts } from "../live-run/stardew/night-witness.mjs";
+import { judgeUncrossedNight, SLEEP_BARRIER_LOCKED_STALLED } from "./live-run-night-verdict.mjs";
+import { sleepWitnessesFromReceipts } from "./live-run-night-witness.mjs";
 import { dayTaskSchedule } from "./multiday-daily-tasks.mjs";
 
 export const PAIRED_DEFAULT_DAYS = 4;

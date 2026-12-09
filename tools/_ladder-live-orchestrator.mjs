@@ -4,7 +4,7 @@ import { bridgePipeNameFor } from "./lib/stardew-bridge-pipe.mjs";
 import { dirname, join, resolve } from "node:path";
 import { launchStardewLiveRun, normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
 import { listStardewProcessIds } from "./lib/windows-process-tree.mjs";
-import { firstToLeaveLine, openChildRoster, writeChildRecord } from "./live-run/core/child-roster.mjs";
+import { firstToLeaveLine, openChildRoster, writeChildRecord } from "./lib/live-run-child-roster.mjs";
 import { judgeRunnerExit } from "./live-run/stardew/ladder-runner-exit.mjs";
 
 // One-shot orchestrator for the ladder live run.

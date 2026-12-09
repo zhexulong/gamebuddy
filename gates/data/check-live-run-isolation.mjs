@@ -64,7 +64,7 @@ const PIPE_B = "gamebuddy-isolation-lane-b";
 
 /** The fixture's own lock directory name, read from the module that creates it rather than guessed. */
 const LOCK_DIRECTORY = (() => {
-  const source = readFileSync(join(REPO, "tools", "lib", "stardew-native-local-player-fixture.mjs"), "utf8");
+  const source = readFileSync(join(REPO, "packages", "stardew-tooling", "src", "stardew-native-local-player-fixture.mjs"), "utf8");
   const match = source.match(/const LOCK_DIRECTORY = "([^"]+)";/u);
   if (match === null) throw new Error("lock_directory_name_not_found");
   return match[1];

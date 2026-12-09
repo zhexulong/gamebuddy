@@ -2283,7 +2283,7 @@ test("prelive rung 3 reports a stale host artifact as itself, never as a blocker
     reason: "artifact_older_than_inputs",
     inputs: { path: "host/src/games/stardew/tools/game-tools.ts", mtimeMs: Date.parse("2026-11-04T17:02:53Z") },
     outputs: {
-      path: "host/dist-test/continuity-semantic-game-runtime-materializer.js",
+      path: "../host/dist-test/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
       mtimeMs: Date.parse("2026-11-04T11:11:11Z"),
     },
   };

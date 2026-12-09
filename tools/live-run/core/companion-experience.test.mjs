@@ -17,7 +17,7 @@ import {
   PACING_MEASUREMENTS,
   REGISTER_TERMS,
 } from "./companion-experience.mjs";
-import { liveRunPersonaPaths } from "./persona.mjs";
+import { liveRunPersonaPaths } from "../../lib/live-run-persona.mjs";
 
 const COMPANION = "琥珀";
 

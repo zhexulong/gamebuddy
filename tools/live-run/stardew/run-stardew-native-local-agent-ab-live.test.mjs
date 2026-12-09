@@ -29,14 +29,14 @@ import { executionsFromJournalEvents } from "../../lib/stardew-body-program-jour
 import { TERMINAL_STATES } from "../../lib/stardew-native-smoke-harness-v1.mjs";
 import { turnSettled } from "../../lib/turn-settled.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "../../stardew-action-gate-descriptors.mjs";
-import { resolveLiveRunRoot } from "../core/capture.mjs";
+import { resolveLiveRunRoot } from "../../lib/live-run-capture.mjs";
 import {
   createLaunchPhaseLog,
   LAUNCH_PHASE_PREFIX,
   readLaunchPhaseHandover,
   writeLaunchPhaseHandover,
 } from "../core/launch-phase.mjs";
-import { oneSubmissionPerProgram } from "./execution-trace.mjs";
+import { oneSubmissionPerProgram } from "../../lib/live-run-execution-trace.mjs";
 import {
   COMPANION_DID_NOT_SLEEP,
   COMPANION_SLEEP_REFUSED,
@@ -45,7 +45,7 @@ import {
   sleepReceiptOf,
   sleepVerdictCase,
   summarizeCrossings,
-} from "./night-verdict.mjs";
+} from "../../lib/live-run-night-verdict.mjs";
 import { programNodeOutcomes } from "./program-node-outcomes.mjs";
 import {
   ALL_CLAUSES_PASSED,

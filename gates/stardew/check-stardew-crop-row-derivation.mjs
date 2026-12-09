@@ -85,7 +85,7 @@ const VALIDATOR_PATH = "host/src/games/stardew/bridge/protocol-target-facts.ts";
  * `invalid_snapshot:cropTargets`. The same shape as round38's `artifact_content_mismatch` - a gate measuring the wrong
  * copy of the contract.
  */
-const DEPLOYED_VALIDATOR_PATH = "host/dist-test/protocol-target-facts.js";
+const DEPLOYED_VALIDATOR_PATH = "host/dist-test/games/stardew/bridge/protocol-target-facts.js";
 const SCHEMA_PATH = "protocol/bridge-v1.schema.json";
 
 /** The row record (`BridgeCropTarget`) and the data answer (`CropRow`) this gate joins. */

@@ -84,7 +84,7 @@ const requireFromHere = createRequire(import.meta.url);
 /** The one answer this tree gives for an artifact `pnpm --dir host build:test` was never run for. */
 const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
 
-const COMPLETION_CONTRACT_ARTIFACT = "../../host/dist-test/stardew-completion-contracts.js";
+const COMPLETION_CONTRACT_ARTIFACT = "../../host/dist-test/games/stardew/stardew-completion-contracts.js";
 const GAME_WORLD_VOCABULARY_ARTIFACT = "../../host/dist-test/game-world-vocabulary.js";
 
 /** Every compiled Host module this process has already loaded, so one artifact is read once however many facts cite it. */

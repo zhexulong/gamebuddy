@@ -182,12 +182,12 @@ import { describeEvidenceBundle } from "./live-run/stardew/evidence-bundle.mjs";
 // THE RECORD HAS TO BE COMPLETE, not only present: the single-player lane has published this identity since
 // execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
 // unread looked exactly like a run that did nothing.
-import { executionTraceInvariant, programExecutionRows } from "./live-run/stardew/execution-trace.mjs";
+import { executionTraceInvariant, programExecutionRows } from "./lib/live-run-execution-trace.mjs";
 import { smapiLogPaths } from "./live-run/stardew/game-locale-attribution.mjs";
 import { gateWeightsFrom } from "./live-run/stardew/gate-severity.mjs";
 import { readModLogSource } from "./live-run/stardew/mod-log-decoding.mjs";
-import { judgeUncrossedNight } from "./live-run/stardew/night-verdict.mjs";
-import { sleepWitnessesFromReceipts } from "./live-run/stardew/night-witness.mjs";
+import { judgeUncrossedNight } from "./lib/live-run-night-verdict.mjs";
+import { sleepWitnessesFromReceipts } from "./lib/live-run-night-witness.mjs";
 import { readObservationUsage } from "./live-run/stardew/observation-usage.mjs";
 import { judgeDeliveredDialogueReply } from "./live-run/stardew/paired-delivered-reply.mjs";
 // THE TWO JUDGEMENTS MOVED OUT OF THIS FILE: the tacit habit probe (its six gates, its world and its bounded day-two window)
@@ -220,7 +220,7 @@ import {
   TACIT_FIXTURE_ARMS,
   TACIT_SLICE,
 } from "./live-run/stardew/tacit-habit-action.mjs";
-import { estimateTaskPoolAtOpening } from "./live-run/stardew/task-pool-feasibility.mjs";
+import { estimateTaskPoolAtOpening } from "./lib/live-run-task-pool-feasibility.mjs";
 import { describeTurnSettled } from "./live-run/stardew/turn-settled.mjs";
 // WHAT REACHED THE PLAYER, and what the assembler refused to read as her speech. The single-player lane has published
 // this since `turn-speech.mjs`; without it a run cannot tell "she said one long paragraph" from "the bubble was never

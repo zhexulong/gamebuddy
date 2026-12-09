@@ -232,7 +232,7 @@ if (import.meta.main) {
   const config = await readNativeClientConfig();
   const session = await connectNativeLocalClient(config, { loadModule: loadDistTestClient });
   try {
-    const { bindLocalStardewBridgeBodyNodeAdmission } = await loadDistTestClient("local-stardew-bridge.js");
+    const { bindLocalStardewBridgeBodyNodeAdmission } = await loadDistTestClient("games/stardew/local-stardew-bridge.js");
     const responder = createLocalAdmissionResponder(session.client);
     bindLocalStardewBridgeBodyNodeAdmission(session.client, responder);
     const result = await runMachineABSmoke(session.client, session.receipts, config, {

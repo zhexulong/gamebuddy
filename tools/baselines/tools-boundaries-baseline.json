@@ -4,80 +4,8 @@
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
-      "from": "tools/_ladder-live-orchestrator.mjs",
-      "to": "tools/lib/stardew-bridge-pipe.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/_ladder-live-orchestrator.mjs",
-      "to": "tools/lib/stardew-live-run.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/assertions/clear_fish_pond.test.mjs",
-      "to": "tools/lib/stardew-action-smoke-contract.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/draft-smoke-contract.mjs",
-      "to": "tools/lib/stardew-action-smoke-contract.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/draft-smoke-contract.test.mjs",
-      "to": "tools/lib/stardew-action-smoke-contract.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/action-breadth.mjs",
-      "to": "gates/stardew/audit-stardew-discovery-channels.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/action-breadth.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/action-pace.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/body-hold-leak.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/evidence-bundle.mjs",
-      "to": "tools/lib/stardew-live-run.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
       "from": "tools/lib/evidence-bundle.test.mjs",
       "to": "tools/run-stardew-multiplayer-live-loop.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/harness-conformance.mjs",
-      "to": "tools/lib/stardew-mod-folder.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/harness-conformance.mjs",
-      "to": "tools/lib/stardew-native-local-player-fixture.mjs"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -94,128 +22,8 @@
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
-      "from": "tools/lib/live-run-preflight.mjs",
-      "to": "tools/lib/stardew-bridge-pipe.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/multiday-daily-tasks.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/multiday-task-families.test.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/native-local-runner-primitives-corpus.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/native-local-runner-primitives.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/native-local-runner-scaffold.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
       "from": "tools/lib/paired-companion-multiday.test.mjs",
       "to": "tools/run-stardew-native-local-player-paired-companion-live-run.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/task-purpose.mjs",
-      "to": "gates/stardew/audit-stardew-clearing-vocabulary.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/task-purpose.test.mjs",
-      "to": "gates/stardew/audit-stardew-clearing-vocabulary.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/task-purpose.test.mjs",
-      "to": "gates/stardew/check-stardew-postcondition-delta.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/task-purpose.test.mjs",
-      "to": "gates/stardew/check-stardew-snapshot-family-bounds.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/lib/task-purpose.test.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.mjs",
-      "to": "gates/stardew/audit-stardew-discovery-channels.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.mjs",
-      "to": "tools/lib/stardew-fixture-roots.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.mjs",
-      "to": "tools/lib/stardew-lane-scope.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.mjs",
-      "to": "tools/lib/stardew-live-action-paired.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.mjs",
-      "to": "tools/lib/stardew-live-run.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.mjs",
-      "to": "tools/lib/stardew-mod-folder.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.mjs",
-      "to": "tools/lib/stardew-native-local-player-fixture.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.mjs",
-      "to": "tools/lib/stardew-receipt-evidence.mjs"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -233,109 +41,7 @@
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
       "from": "tools/live-action.test.mjs",
-      "to": "tools/lib/stardew-native-local-player-fixture.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.test.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-action.test.mjs",
       "to": "tools/stardew-action-gate-descriptors.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-program.mjs",
-      "to": "tools/lib/stardew-fixture-roots.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-program.mjs",
-      "to": "tools/lib/stardew-lane-scope.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-program.mjs",
-      "to": "tools/lib/stardew-live-run.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-program.mjs",
-      "to": "tools/lib/stardew-mod-folder.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-program.mjs",
-      "to": "tools/lib/stardew-native-local-player-fixture.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-program.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-program.mjs",
-      "to": "tools/lib/stardew-receipt-evidence.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/analysis/action-breadth.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/frontend/capture/w-game-launch.cjs",
-      "to": "tools/live-run/frontend/capture/smapi-log-attribution.cjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/stardew/fixture-scenario-registry.test.mjs",
-      "to": "gates/stardew/check-stardew-live-runner-coverage.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/stardew/fixture-scenario-registry.test.mjs",
-      "to": "tools/lib/stardew-action-gate-route.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/stardew/fixture-scenario-registry.test.mjs",
-      "to": "tools/lib/stardew-native-local-player-fixture.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/stardew/launch-ladder-live.mjs",
-      "to": "tools/lib/stardew-fixture-roots.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/stardew/launch-ladder-live.mjs",
-      "to": "tools/lib/stardew-live-run.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/stardew/launch-ladder-live.mjs",
-      "to": "tools/lib/stardew-mod-folder.mjs"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -346,122 +52,8 @@
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
-      "from": "tools/live-run/stardew/program-outcome-journal-fallback.test.mjs",
-      "to": "tools/lib/stardew-body-program-journal.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/stardew/run-single-step.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/stardew/task-pool-feasibility.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/stardew/task-pool-unpublished-region.test.mjs",
-      "to": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.support.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/interaction-value-gate.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/round-verdict.test.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/double-navigate.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/harness.mjs",
-      "to": "tools/lib/stardew-fixture-roots.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/harness.mjs",
-      "to": "tools/lib/stardew-lane-scope.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/harness.mjs",
-      "to": "tools/lib/stardew-live-run.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/harness.mjs",
-      "to": "tools/lib/stardew-mod-folder.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/harness.mjs",
-      "to": "tools/lib/stardew-native-local-player-fixture.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/harness.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/outdoor-sleep.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/patch-3x20.mjs",
-      "to": "gates/stardew/audit-stardew-clearing-vocabulary.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/patch-3x20.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/live-run/slices/patch-3x20.mjs",
-      "to": "tools/lib/stardew-receipt-evidence.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/migrate-runner-to-template.mjs",
-      "to": "tools/lib/stardew-native-local-player-fixture.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
       "from": "tools/migrate-runner-to-template.mjs",
       "to": "tools/stardew-action-gate-descriptors.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/migrate-runner-to-template.test.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -485,31 +77,7 @@
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
       "from": "tools/prelive.mjs",
-      "to": "tools/lib/stardew-fixture-roots.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/prelive.mjs",
-      "to": "tools/lib/stardew-native-local-player-fixture.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/prelive.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/prelive.mjs",
       "to": "tools/stardew-action-gate-descriptors.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/prelive.test.mjs",
-      "to": "tools/lib/stardew-published-action-registry.mjs"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -522,72 +90,6 @@
       "severity": "warn",
       "from": "tools/prelive.test.mjs",
       "to": "tools/stardew-action-gate-descriptors.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/probe-single-query.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.mjs",
-      "to": "tools/lib/stardew-action-smoke-contract.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.mjs",
-      "to": "tools/lib/stardew-fixture-roots.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.mjs",
-      "to": "tools/lib/stardew-lane-scope.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.mjs",
-      "to": "tools/lib/stardew-live-run.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.mjs",
-      "to": "tools/lib/stardew-mod-folder.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.mjs",
-      "to": "tools/lib/stardew-native-local-player-fixture.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.mjs",
-      "to": "tools/lib/stardew-receipt-evidence.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.test.mjs",
-      "to": "tools/lib/stardew-action-smoke-contract.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.test.mjs",
-      "to": "tools/lib/stardew-native-smoke-harness-v1.mjs"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
@@ -647,12 +149,6 @@
       "rule": "tools-must-not-import-disposable-host-test-artifacts",
       "severity": "error",
       "from": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/action-registry.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
       "to": "host/dist-test/companion-speech-dehydration.js"
     },
     {
@@ -683,7 +179,25 @@
       "rule": "tools-must-not-import-disposable-host-test-artifacts",
       "severity": "error",
       "from": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/local-stardew-bridge.js"
+      "to": "host/dist-test/games/stardew/local-stardew-bridge.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/games/stardew/stardew-game-integration-adapter.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/games/stardew/stardew-integration-launcher.js"
+    },
+    {
+      "rule": "tools-must-not-import-disposable-host-test-artifacts",
+      "severity": "error",
+      "from": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
+      "to": "host/dist-test/games/stardew/tools/action-registry.js"
     },
     {
       "rule": "tools-must-not-import-disposable-host-test-artifacts",
@@ -696,18 +210,6 @@
       "severity": "error",
       "from": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
       "to": "host/dist-test/runtime-identity.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/stardew-game-integration-adapter.js"
-    },
-    {
-      "rule": "tools-must-not-import-disposable-host-test-artifacts",
-      "severity": "error",
-      "from": "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
-      "to": "host/dist-test/stardew-integration-launcher.js"
     },
     {
       "rule": "tools-must-not-import-disposable-host-test-artifacts",

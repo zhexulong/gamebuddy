@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { sleepWitnessesFromReceipts } from "./night-witness.mjs";
+import { sleepWitnessesFromReceipts } from "../../lib/live-run-night-witness.mjs";
 
 test("one request that was admitted and then ended is one witness carrying both receipts", () => {
   const witnesses = sleepWitnessesFromReceipts([

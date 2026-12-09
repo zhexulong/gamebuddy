@@ -45,7 +45,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStructuredGateCli } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
-import { readPresetDeclarations } from "../../tools/live-run/core/persona.mjs";
+import { readPresetDeclarations } from "../../tools/lib/live-run-persona.mjs";
 
 const REPO_ROOT = repositoryRoot(import.meta.url);
 

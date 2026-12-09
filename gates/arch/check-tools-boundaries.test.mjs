@@ -39,7 +39,7 @@ test("fails when a new generic-to-game warning or boundary error appears", () =>
         {
           rule: { name: "tools-must-not-import-disposable-host-test-artifacts", severity: "error" },
           from: "tools/new-helper.mjs",
-          to: "host/dist-test/protocol.js",
+          to: "../../host/dist-test/games/stardew/bridge/protocol.js",
         },
       ],
     },

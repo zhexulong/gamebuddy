@@ -15,8 +15,8 @@ import { fileURLToPath } from "node:url";
  * `replayNavigationOperation` call that injects neither `validate` nor `completionEvidence` is the call that needs them.
  * </p>
  */
-const BRIDGE_PROTOCOL = new URL("../host/dist-test/protocol.js", import.meta.url);
-const GAME_INTEGRATION_ADAPTER = new URL("../host/dist-test/stardew-game-integration-adapter.js", import.meta.url);
+const BRIDGE_PROTOCOL = new URL("../host/dist-test/games/stardew/bridge/protocol.js", import.meta.url);
+const GAME_INTEGRATION_ADAPTER = new URL("../host/dist-test/games/stardew/stardew-game-integration-adapter.js", import.meta.url);
 const HOST_ARTIFACT_ABSENT = "host_dist_test_artifact_absent: run pnpm --dir host build:test";
 const requireFromHere = createRequire(import.meta.url);
 

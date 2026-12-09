@@ -74,7 +74,7 @@ import {
   openBrowserEvidenceSession,
   reserveFreePort,
 } from "../core/browser-evidence.mjs";
-import { openLiveRunCapture } from "../core/capture.mjs";
+import { openLiveRunCapture } from "../../lib/live-run-capture.mjs";
 import { buildCompanionExperience, evaluateCompanionReply } from "../core/companion-experience.mjs";
 import { buildChatRunVerdict, narrateRunVerdict } from "../core/run-verdict.mjs";
 import { startLocalStubProvider } from "../core/stub-provider.mjs";
@@ -281,7 +281,7 @@ import {
  * contract is untouched. Macro residue and obvious secret shapes are redacted rather than dropped, so a
  * reader can still see that the reply contained one.
  */
-import { assertLiveRunPersonaMounted, provisionLiveRunPersona } from "../core/persona.mjs";
+import { assertLiveRunPersonaMounted, provisionLiveRunPersona } from "../../lib/live-run-persona.mjs";
 
 // The surface's own schema name; the POLICY (bounds, redaction, beside-not-inside) lives in core, so a
 // change to it lands in one place instead of once per surface.
