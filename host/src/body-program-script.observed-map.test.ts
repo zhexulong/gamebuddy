@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { type CompiledPlan, compilePlanScript, planActionsFromRegistrations } from "./body-program-script.js";
+import { type CompiledPlan, compilePlanScript, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
 import { retainTileRead, type StardewTileRead } from "./game-connection.js";
-import type { ActionRegistration, Snapshot, TileAreaResult, TileAreaRow } from "./protocol.js";
-import { validateTileAreaResult } from "./protocol-observe-navigation.js";
+import type { ActionRegistration, Snapshot, TileAreaResult, TileAreaRow } from "./games/stardew/bridge/protocol.js";
+import { validateTileAreaResult } from "./games/stardew/bridge/protocol-observe-navigation.js";
 
 /**
  * AN OBSERVATION BELONGS TO THE MAP IT WAS READ ON.

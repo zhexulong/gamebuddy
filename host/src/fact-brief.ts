@@ -75,8 +75,8 @@ import {
 } from "./game-world-vocabulary.js";
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
-import type { Snapshot } from "./protocol.js";
-import { describeRefusalRemedy } from "./stardew-action-remedy.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import { describeRefusalRemedy } from "./games/stardew/stardew-action-remedy.js";
 
 /**
  * The closed set of block names a delivery may use.
@@ -110,7 +110,7 @@ export type FactBriefBlock = (typeof FACT_BRIEF_BLOCKS)[number];
  *
  * <p>
  * WHY THIS PLACE IS REACHABLE WHEN SHE NEEDS TO PASS AN ID. `open_geode` refuses a request without
- * `slot` + `expectedQualifiedItemId` (`host/src/protocol.ts:3748`), `deposit_silo_hay` and `put_item_in_fish_tank` demand
+ * `slot` + `expectedQualifiedItemId` (`host/src/games/stardew/bridge/protocol.ts:3748`), `deposit_silo_hay` and `put_item_in_fish_tank` demand
  * `slot` alone - and every one of those numbers is on this field, in the same block, on the same turn, spelled exactly as
  * the wire spells it. Nothing has to be read out of a sentence and no observation call is owed to recover it.
  * </p>
@@ -129,7 +129,7 @@ export const ADDRESSABLE_ROWS_HEAD = "可指代的行：";
  *
  * <p>
  * WHY THE IDS MAY NOT SIMPLY LEAVE. `open_geode` refuses a request without `slot` + `expectedQualifiedItemId`
- * (`host/src/protocol.ts:3748`), and `rockSourceTargets` rows are addressed by the `target=` an id names. A report that
+ * (`host/src/games/stardew/bridge/protocol.ts:3748`), and `rockSourceTargets` rows are addressed by the `target=` an id names. A report that
  * dropped them would read better and leave her unable to take the step it just described.
  * </p>
  */
@@ -691,7 +691,7 @@ const MAX_CARRYING_ROWS = 8;
  * ground waiting for it) this list does not serve.
  *
  * THE SLOT AND THE ID ARE THE ADDRESS, AND THEY MOVE TO `ADDRESSABLE_ROWS_HEAD`. `slot` and
- * `expectedQualifiedItemId` are the pair `open_geode` demands (`host/src/protocol.ts:3748`), `slot` alone is what
+ * `expectedQualifiedItemId` are the pair `open_geode` demands (`host/src/games/stardew/bridge/protocol.ts:3748`), `slot` alone is what
  * `deposit_silo_hay` and `put_item_in_fish_tank` demand - and this line used to drop the slot it was handed, so the number
  * she is asked for was a number she was never shown. They are still printed, one line per row under the head that says they
  * are an address, in the same block and the same turn. WHAT DOES NOT COME BACK is their place inside the sentence: `5 份

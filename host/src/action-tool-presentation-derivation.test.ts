@@ -4,14 +4,14 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_ACTION_ADAPTERS, STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS } from "./action-registry.js";
+import { STARDEW_ACTION_ADAPTERS, STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
 import {
   createStardewActionTools,
   DECLARED_ACTION_TOOL_DESCRIPTIONS,
   type MoveCapableIntegration,
-} from "./game-tools.js";
-import type { ActionRegistration, ActionRegistrationDescriptor, Scope, Snapshot } from "./protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+} from "./games/stardew/tools/game-tools.js";
+import type { ActionRegistration, ActionRegistrationDescriptor, Scope, Snapshot } from "./games/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 /**

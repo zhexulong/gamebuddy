@@ -46,7 +46,7 @@
 
 // source-invariant: the channel classification lives in `host/src/player-state-policy.ts`, the answer in the Mod's
 //   `PlayerSocialQuery.cs`, the witness producer in the Mod's `farmhandtargetdiscovery.cs` and the mounting in
-//   `host/src/game-tools.ts` / `host/src/local-stardew-bridge.ts`. Every one of these is a DECLARATION or a frozen
+//   `host/src/games/stardew/tools/game-tools.ts` / `host/src/games/stardew/local-stardew-bridge.ts`. Every one of these is a DECLARATION or a frozen
 //   constant, and no compiler relates a policy table to a C# producer, so the comparison is read here.
 // source-expiry: when the bridge publishes per-family field declarations and their channel as data, the classification half
 //   becomes a manifest read; the read-only and same-map assertions stay source reads until the producers are generated.
@@ -71,22 +71,22 @@ import {
 import {
   PLAYER_SOCIAL_OVERVIEW_LIMIT,
   PLAYER_SOCIAL_QUERY_REFUSAL_STATUSES,
-} from "../../host/src/protocol-player-social.ts";
+} from "../../host/src/games/stardew/bridge/protocol-player-social.ts";
 import { WITNESSED_NPC_EVENT_LIMIT } from "../../host/src/player-state-policy.ts";
 
 const MODELS = "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs";
 const DISCOVERY = "integrations/stardew/farmhandtargetdiscovery.cs";
 const ROW = "integrations/stardew/OtherFarmerRow.cs";
 const ANSWER = "integrations/stardew/PlayerSocialQuery.cs";
-const HOST_TOOLS = "host/src/game-tools.ts";
+const HOST_TOOLS = "host/src/games/stardew/tools/game-tools.ts";
 const HOST_CONNECTION = "host/src/game-connection.ts";
-const HOST_BRIDGE = "host/src/local-stardew-bridge.ts";
+const HOST_BRIDGE = "host/src/games/stardew/local-stardew-bridge.ts";
 /**
  * THE FACADE THE AGENT ACTUALLY GETS. Every read-only route on `StardewBridgeConnection` is optional, so this wrapper can
  * drop one and still type-check while `game-tools.ts` refuses every call to it at runtime - measured twice, once for
  * `tileArea` and again for `playerSocial`.
  */
-const HOST_FACADE = "host/src/stardew-integration-launcher-body-program.internal.ts";
+const HOST_FACADE = "host/src/games/stardew/stardew-integration-launcher-body-program.internal.ts";
 const SCHEMA = "protocol/bridge-v1.schema.json";
 
 /** The Mod record the witness producer builds, and the two counter fields a witness event must not carry. */

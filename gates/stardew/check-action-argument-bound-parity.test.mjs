@@ -20,7 +20,7 @@
  *            `argument_bound_written_without_a_declaration:move_to_tile.x`: a second authority, which is the class that
  *            needs no disagreement to be wrong.
  *
- * red-proof: history `git show 8264f967^:host/src/game-tools.ts` (with that revision's own `protocol-target-facts.ts` and
+ * red-proof: history `git show 8264f967^:host/src/games/stardew/tools/game-tools.ts` (with that revision's own `protocol-target-facts.ts` and
  *            `action-surface.v1.json`) -> 139 `argument_bound_unreadable` findings naming
  *            `travel.x:TILE_COORDINATE_SCHEMA`, exit 1 (gates/stardew/check-action-argument-bound-parity.test.mjs)
  * red-proof: inject  `WARP_SOURCE_COORDINATE_SCHEMA` replaced by `TILE_COORDINATE_SCHEMA` on travel's and enter_exit's

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
+import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
 import {
   createStardewKnowledgeTool,
   decideCapability,
@@ -9,7 +9,7 @@ import {
   type KnowledgeBundle,
   parseKnowledgeBundle,
 } from "./knowledge.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 
 const snapshot = {
   revision: 4,

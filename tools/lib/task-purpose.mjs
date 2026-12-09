@@ -5,7 +5,7 @@
  *
  *   1. ACTION POSTCONDITION - did this one action do what it promised? Decided by the Mod's receipt and, on the
  *      Host side, by `judgeStardewCompletionEvidence`: the per-action evidence parser in
- *      `host/src/stardew-completion-contracts.ts`, gated one rule per action by
+ *      `host/src/games/stardew/stardew-completion-contracts.ts`, gated one rule per action by
  *      `host/src/stardew-completion-evidence-coverage.test.ts`. A receipt whose state is `succeeded` but whose
  *      detail does not parse as THAT action's own postcondition is evidence of nothing, and this module refuses it.
  *
@@ -578,7 +578,7 @@ const ACTION_HANDLER_GROUPS = new URL(
  * Declared rather than dropped quietly, for the reason every exemption in this tree is declared: an exclusion nobody
  * enumerates is a debt. `face_direction`'s `actor_facing_matches` evidence is `direction` and `moving`, and
  * `mount_transport`'s `horse_mounted` is `target`, `horse_id`, `mounted` and `mounting`
- * (`host/src/stardew-completion-contracts.ts`) - each proves an act of movement and no arrival, so neither can answer
+ * (`host/src/games/stardew/stardew-completion-contracts.ts`) - each proves an act of movement and no arrival, so neither can answer
  * "she went to the water".
  *
  * WHAT THE GATE CAN AND CANNOT READ: whether a receipt says where she ended is a sentence about one action's evidence,
@@ -1023,7 +1023,7 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
         fact: unpublishedFact("a fact naming the group of work rather than one action and one target"),
         claims: [
           proseReason(
-            "a published fact that names a GROUP of actions rather than one action and one target would refute this: every receipt names one action and one target (`host/src/stardew-completion-contracts.ts`), and the grouping is this repository's own declaration (`SWEEP_GROUPS` in `tools/lib/multiday-daily-tasks.mjs`)",
+            "a published fact that names a GROUP of actions rather than one action and one target would refute this: every receipt names one action and one target (`host/src/games/stardew/stardew-completion-contracts.ts`), and the grouping is this repository's own declaration (`SWEEP_GROUPS` in `tools/lib/multiday-daily-tasks.mjs`)",
           ),
         ],
       }),
@@ -1107,7 +1107,7 @@ export function readScheduledJudgement(scheduled = []) {
  * THREE ANSWERS, NOT TWO. A `succeeded` receipt is admitted, unfinished or refused, and the difference between the last
  * two is the difference between "the action did what one dispatch does and the postcondition is further on" and "this
  * receipt proves nothing at all". The Host is the one that decides which, and it says so in its own words
- * (`before_its_postcondition:<reasonCode>`, `host/src/stardew-completion-contracts.ts`); this module does not re-decide
+ * (`before_its_postcondition:<reasonCode>`, `host/src/games/stardew/stardew-completion-contracts.ts`); this module does not re-decide
  * it.
  *
  * WHY THE THIRD LIST EXISTS. Measured 2026-11-22 (`round90`, day 1 `mine_delve`): four `break_rock` receipts came back
@@ -2086,7 +2086,7 @@ function judgeClearedPieces(entry, admitted, refused) {
 /**
  * The map a door transition's `actual` names, or null.
  *
- * The grammar is the Mod's own and the Host's (`parseWarpDestination` in `host/src/stardew-completion-contracts.ts`):
+ * The grammar is the Mod's own and the Host's (`parseWarpDestination` in `host/src/games/stardew/stardew-completion-contracts.ts`):
  * `<NameOrUniqueName>:x,y`, the name greedy up to the final colon so a map whose own name carries one still round-trips,
  * and the tile bounded the way every coordinate in this file is.
  */

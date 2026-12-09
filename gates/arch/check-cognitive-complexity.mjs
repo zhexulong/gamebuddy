@@ -14,7 +14,7 @@
  * RED ON THE TREE THIS WAS WRITTEN AGAINST (the baseline records these; the gate does not fix them):
  *   cs function  `ModEntry.TryInitializeNativeLocalPlayerFixtureScenario(NativeLocalPlayerFixtureConfig)`
  *                @ integrations/stardew/ModEntry.Fixtures.cs:307 = 971, bound 30
- *   ts function  `isModDescriptorComplete` @ host/src/action-registry.ts:934 = >=255 (biome saturates at 255),
+ *   ts function  `isModDescriptorComplete` @ host/src/games/stardew/tools/action-registry.ts:934 = >=255 (biome saturates at 255),
  *                bound 30 - Biome's own number, at its ceiling; see the paragraph below
  *   class        `ExecutionManager`: 47 partial declarations over 46 files = 4,771 complexity, 28,097 lines,
  *                789 members - the same class a file-based measure would have called 46 healthy files.

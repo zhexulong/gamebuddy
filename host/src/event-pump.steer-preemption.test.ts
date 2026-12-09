@@ -18,7 +18,7 @@ import {
   type WorldFact,
 } from "./event-pump.js";
 import type { InFlightProgramme, InFlightProgrammeReading } from "./program-status-wait.js";
-import { BODY_PROGRAM_PROOF_NODE_STATES, EXECUTION_STATES } from "./protocol.js";
+import { BODY_PROGRAM_PROOF_NODE_STATES, EXECUTION_STATES } from "./games/stardew/bridge/protocol.js";
 
 /** One execution receipt, in the shape the Mod's own journal publishes. */
 function receipt(correlationId: string, payload: Readonly<Record<string, unknown>>): WorldFact {

@@ -24,7 +24,7 @@
  * </p>
  */
 
-import type { CompanionStatusState } from "./protocol.js";
+import type { CompanionStatusState } from "./games/stardew/bridge/protocol.js";
 
 /**
  * The closed set, in the order a turn usually visits it. One declaration: the point type, the publisher and the

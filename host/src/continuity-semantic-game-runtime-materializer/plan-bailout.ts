@@ -43,7 +43,7 @@
  */
 
 import { type PlanAnswerNode, planBatchAnswer } from "../program-status-wait.js";
-import { refusalBlockerClass, type RefusalBlockerClass } from "../stardew-action-remedy.js";
+import { refusalBlockerClass, type RefusalBlockerClass } from "../games/stardew/stardew-action-remedy.js";
 
 /** The prefix of the terminal reason a bail-out writes, so a reader can tell it from a stop the model asked for. */
 export const PLAN_BAILOUT_TERMINAL_PREFIX = "body_program_bailed_out";

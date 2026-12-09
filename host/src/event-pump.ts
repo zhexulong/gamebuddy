@@ -40,11 +40,11 @@ import {
   type ObservationLook,
   type ObserveAsker,
   type Snapshot,
-} from "./protocol.js";
+} from "./games/stardew/bridge/protocol.js";
 // The Mod's evidence detail is one format with one reader (`key=value;...`), and the body-owner refusal puts the owner
 // it names inside it. Reusing that reader is what keeps the pump and the Agent's refusal guidance from disagreeing
 // about who holds the body.
-import { evidenceDetailOf, evidenceField } from "./stardew-action-remedy.js";
+import { evidenceDetailOf, evidenceField } from "./games/stardew/stardew-action-remedy.js";
 import {
   CARRIED_BACKLOG_SEMANTIC_KIND,
   type DeliveryDisposition,

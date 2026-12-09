@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_COMPLETION_CONTRACTS, STARDEW_UNFINISHED_SUCCESSES } from "./stardew-completion-contracts.js";
+import { STARDEW_COMPLETION_CONTRACTS, STARDEW_UNFINISHED_SUCCESSES } from "./games/stardew/stardew-completion-contracts.js";
 
 /**
  * `every_succeeded_verdict_the_mod_can_mint_is_read_or_a_named_not_yet:<action>:<code>` - the two-arm success is

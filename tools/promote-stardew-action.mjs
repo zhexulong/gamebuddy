@@ -617,8 +617,7 @@ export async function promoteStardewActions({
   runGates = runPromotionGates,
 } = {}) {
   const context = await readPromotionSources({ root });
-  const resolvedFixtures =
-    fixtures ?? (await import("../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"));
+  const resolvedFixtures = fixtures ?? (await import("../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"));
   const plan = planPromotion({ actionIds, ...context, fixtures: resolvedFixtures });
   if (plan.problems.length > 0) return { state: "refused", notes: plan.notes, problems: plan.problems, promotions: [] };
   if (plan.promotions.length === 0)

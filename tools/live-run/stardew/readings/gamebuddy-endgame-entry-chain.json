@@ -22,17 +22,17 @@
     },
     {
       "step": "coordinator endgame",
-      "where": "host/src/stardew-production-lifecycle-coordinator.internal.ts:2164 (endgameGame), :2168 (consumeBrowserAdmission \"game_endgame\")",
+      "where": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:2164 (endgameGame), :2168 (consumeBrowserAdmission \"game_endgame\")",
       "reading": "guards in order: endgameSettled replay (:2177 -> projected gameended again), idempotency conflict (:2180-2187), isClosing (:2189), expectedAttachmentGeneration (:2190), exactOwner (:2192-2193 -> stardew_game_endgame_unavailable)"
     },
     {
       "step": "containment and settlement",
-      "where": "host/src/stardew-production-lifecycle-coordinator.internal.ts:2199-2224",
+      "where": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:2199-2224",
       "reading": "teardownAttachment -> containPlayerHost(owner) (:2209-2211) -> containAiClient(owner) when the AI role launched (:2213-2216) -> containedRuntimeTeardown.settle(owner) (:2221) -> endgameSettled = true (:2222) -> Object.freeze({ apiVersion: 1, status: \"gameended\" }) (:2224)"
     },
     {
       "step": "where the teardown object comes from",
-      "where": "host/src/stardew-production-lifecycle-coordinator.internal.ts:777 and :3563-3566 (containedRuntimeTeardownFromCollaborator(runtimeLaunchPlayerHost)), host/src/composition/stardew/stardew-guardian-platform.ts:401 (createStardewPlayerHostRuntimeLaunchCollaboratorFactory), :714 (createDesktopGuardianGameRuntimePlatform(session))",
+      "where": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:777 and :3563-3566 (containedRuntimeTeardownFromCollaborator(runtimeLaunchPlayerHost)), host/src/composition/stardew/stardew-guardian-platform.ts:401 (createStardewPlayerHostRuntimeLaunchCollaboratorFactory), :714 (createDesktopGuardianGameRuntimePlatform(session))",
       "reading": "the containment and the settle are answered by a ContainedGameRuntimePlatform built over one DesktopGuardianSession; without a collaborator the factory installs a playerHostLaunch that throws stardew_player_host_launch_runtime_unavailable (:3545-3563)"
     },
     {

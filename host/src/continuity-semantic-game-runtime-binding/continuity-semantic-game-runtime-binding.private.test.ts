@@ -11,8 +11,8 @@ import type { ConfigurableIntegrationLauncher } from "../integration-catalog.js"
 import { type IntegrationLaunchHandle, RECEIPT_BACKED_INTEGRATION_AUTHORITY } from "../integration-launcher.js";
 import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "../game-integration-adapter.js";
 import type { GameConnection } from "../game-connection.js";
-import type { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
-import type { ExactReceiptRecoveryPort } from "../stardew-execution-recovery-supervisor.js";
+import type { StardewLogicalActionRecoveryJournal } from "../games/stardew/stardew-logical-action-recovery-journal.js";
+import type { ExactReceiptRecoveryPort } from "../games/stardew/stardew-execution-recovery-supervisor.js";
 import {
   brandRuntimeOwnerIdentity,
   consumeBindingToken,

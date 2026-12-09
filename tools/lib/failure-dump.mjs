@@ -17,7 +17,7 @@ import { POSE_SOURCES, SEASON_NAMES } from "./evidence-bundle.mjs";
 
 export { SEASON_NAMES };
 /**
- * Facing as the wire numbers it (`host/src/protocol.ts:2998-3000`: 0..3), when a caller has the vocabulary to name it.
+ * Facing as the wire numbers it (`host/src/games/stardew/bridge/protocol.ts:2998-3000`: 0..3), when a caller has the vocabulary to name it.
  *
  * <p>
  * THIS MODULE IS GENERIC AND DOES NOT OWN A GAME VOCABULARY. It used to import the generated Stardew facing list, which
@@ -145,7 +145,7 @@ function reasonCodeFor(error, errorClass, errorMessage) {
  * The failure moment, in the shape the bundle validates.
  *
  * `snapshot` is the bridge's own reading, in EITHER of the two shapes the wire actually carries, because both are
- * real and they disagree about where the actor is (`host/src/protocol.ts:108-111`, `:896-904`):
+ * real and they disagree about where the actor is (`host/src/games/stardew/bridge/protocol.ts:108-111`, `:896-904`):
  *   - a `Snapshot` publishes `location` + `tile: { x, y }` and no facing;
  *   - a `LocalObservation` (which rides an execution receipt) publishes `location` + `tileX` / `tileY` + `facing`.
  * Reading only the second one turned a real failure dump into "no tile, no facing" and the contract refused it

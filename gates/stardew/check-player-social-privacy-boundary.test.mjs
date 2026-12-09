@@ -41,10 +41,10 @@ const READ_FILES = Object.freeze([
   "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs",
   "integrations/stardew/farmhandtargetdiscovery.cs",
   "integrations/stardew/PlayerSocialQuery.cs",
-  "host/src/game-tools.ts",
+  "host/src/games/stardew/tools/game-tools.ts",
   "host/src/game-connection.ts",
-  "host/src/local-stardew-bridge.ts",
-  "host/src/stardew-integration-launcher-body-program.internal.ts",
+  "host/src/games/stardew/local-stardew-bridge.ts",
+  "host/src/games/stardew/stardew-integration-launcher-body-program.internal.ts",
   "protocol/bridge-v1.schema.json",
 ]);
 
@@ -131,7 +131,7 @@ test("a facade that drops a read-only route is named, whatever the route is call
   // type-checks (the seam is optional) and every call to that tool answers `read_only_refusal:<channel>` at runtime.
   splice(
     root,
-    "host/src/stardew-integration-launcher-body-program.internal.ts",
+    "host/src/games/stardew/stardew-integration-launcher-body-program.internal.ts",
     /\n\s*playerSocial: \(request: PlayerSocialQueryRequest\) => bridge\.playerSocial\(request\),/u,
     "",
   );

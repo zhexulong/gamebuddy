@@ -131,10 +131,7 @@ import {
 export { describeHeldState, describeRecovery, refusalNote };
 import { evidenceDetail } from "./lib/level-up-evidence.mjs";
 import { installLiveRunInterrupt, restoreFixtureTransaction } from "./lib/live-run-teardown.mjs";
-import {
-  announceStardewFixtureRoots,
-  resolveStardewFixtureRoots,
-} from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
 import { launchStardewLiveRun, LIVE_RUN_WINDOW_MODES, normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
 import { STARDEW_MOD_FOLDER } from "../packages/stardew-tooling/src/stardew-mod-folder.mjs";

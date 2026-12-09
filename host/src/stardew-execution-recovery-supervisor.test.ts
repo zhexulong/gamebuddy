@@ -4,14 +4,14 @@ import {
   createActionExecutionCoordinator,
   type ActionExecutionCoordinatorOptions,
 } from "./action-execution-coordinator.internal.js";
-import { StardewLogicalActionRecoveryJournal } from "./stardew-logical-action-recovery-journal.js";
+import { StardewLogicalActionRecoveryJournal } from "./games/stardew/stardew-logical-action-recovery-journal.js";
 import type { GameConnection } from "./game-connection.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
-import type { ExecutionReceipt } from "./protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import type { ExecutionReceipt } from "./games/stardew/bridge/protocol.js";
 import {
   isExactReceiptRecoveryPort,
   StardewExecutionRecoverySupervisor,
-} from "./stardew-execution-recovery-supervisor.js";
+} from "./games/stardew/stardew-execution-recovery-supervisor.js";
 
 function receipt(state: ExecutionReceipt["state"]): ExecutionReceipt {
   return {

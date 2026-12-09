@@ -11,14 +11,14 @@ import type {
   StardewAiClientProcessSpawn,
   StardewAiClientProcessStatus,
   StopOwnedAiClientResult,
-} from "../../../stardew-ai-client-process-owner.js";
+} from "../stardew-ai-client-process-owner.js";
 import type {
   StardewPlayerHostBootstrapBroker,
   StardewPlayerHostBootstrapCapability,
   StardewPlayerHostBootstrapClaim,
   StardewPlayerHostBootstrapRequest,
   StardewPlayerHostBootstrapView,
-} from "../../../stardew-player-host-bootstrap.js";
+} from "../stardew-player-host-bootstrap.js";
 import type {
   LaunchPlayerHostInput,
   StardewPlayerHostLaunchReservation,
@@ -28,11 +28,11 @@ import type {
   StardewPlayerHostProcessSpawn,
   StardewPlayerHostProcessStatus,
   StopOwnedPlayerHostResult,
-} from "../../../stardew-player-host-process-owner.js";
+} from "../stardew-player-host-process-owner.js";
 import {
   consumeAdmittedStardewInstallation,
   type AdmittedStardewInstallation,
-} from "../../../stardew-installation-admission.core.js";
+} from "../stardew-installation-admission.core.js";
 import {
   atomicWriteFile,
   captureSafeFileIdentity,
@@ -47,7 +47,7 @@ import {
   readStardewInstallationRegistration,
   withStardewLifecycleInstallationRegistrationOwner,
   type StardewInstallationRegistrationOwnerTransactionMarker,
-} from "../../../stardew-installation-registration.internal.js";
+} from "../stardew-installation-registration.internal.js";
 import { readStrictJsonFile } from "../../../strict-json-reader.js";
 import {
   probeStardewGuardianObjects,
@@ -60,8 +60,8 @@ import {
   writeStardewModActionPolicyIntoConfig,
   type StardewModActionPolicyProjection,
 } from "../stardew-mod-action-policy-projection.js";
-import type { Scope } from "../../../protocol.js";
-import { createStardewRoleLifecycleFacade } from "../../../stardew-role-lifecycle-facade.js";
+import type { Scope } from "../bridge/protocol.js";
+import { createStardewRoleLifecycleFacade } from "../stardew-role-lifecycle-facade.js";
 import { ContainmentRoleAlreadyContainedError } from "../../../containment/runtime/contract/game-runtime.js";
 import type {
   TypedPrivateGameAuthorizationProducer,
@@ -74,7 +74,7 @@ import {
   type StardewCabinOccupancyReading,
   type StardewJoinManifest,
   type StardewVerifiedCabinChoice,
-} from "../../../stardew-attachment.js";
+} from "../stardew-attachment.js";
 export type PrivateModProfileStagingDependencies = Readonly<{
   readPackage(): Promise<Readonly<{ root: string; entries: readonly string[] }>>;
   createSecret(): string;

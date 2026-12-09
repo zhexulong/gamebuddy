@@ -3,14 +3,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { STARDEW_ACTION_ADAPTERS } from "./action-registry.js";
+import { STARDEW_ACTION_ADAPTERS } from "./games/stardew/tools/action-registry.js";
 import {
   judgeStardewCompletionEvidence,
   STARDEW_COMPLETION_CONTRACTS,
   STARDEW_UNFINISHED_SUCCESSES,
-} from "./stardew-completion-contracts.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
-import { modSourceDigest, parseReceiptCorpus } from "./stardew-receipt-corpus.js";
+} from "./games/stardew/stardew-completion-contracts.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import { modSourceDigest, parseReceiptCorpus } from "./games/stardew/stardew-receipt-corpus.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 

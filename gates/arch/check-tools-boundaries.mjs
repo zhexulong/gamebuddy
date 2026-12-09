@@ -8,7 +8,7 @@
  * enforces both `error` and `warn` edges against an expiring baseline, and blocks at zero
  * examined modules.
  *
- * red-proof: inject  planting a `tools/lib` module that imports `host/src/protocol.ts` -> exit 1, `examined 1319`
+ * red-proof: inject  planting a `tools/lib` module that imports `host/src/games/stardew/bridge/protocol.ts` -> exit 1, `examined 1319`
  *   `violations 138 (baseline 137 · new 1 · stale 0)` and `new_boundary_violation` naming the probe and the
  *   production source; adding a baseline row for an edge nothing has -> exit 1, `stale_baseline_entry` naming the
  *   row. Both injections removed afterwards; green run is `violations 137 (baseline 137 · new 0 · stale 0)`

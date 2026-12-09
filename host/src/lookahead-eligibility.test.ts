@@ -6,7 +6,7 @@ import {
   lookaheadIneligibility,
   MODAL_CLEARING_PLAN_ACTION_IDS,
   WORLD_LIFECYCLE_PLAN_ACTION_IDS,
-} from "./body-program-script.js";
+} from "./games/stardew/tools/body-program-script.js";
 import { ROOT } from "./wire-declaration.test-support.js";
 
 /**

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { STARDEW_ACTION_TOOL_NAMES } from "./action-registry.js";
+import { STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
 import { STARDEW_PLAN_WORK_TOOL_NAME } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewObservationTools } from "./game-tools.js";
+import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
 import { createStardewKnowledgeTools } from "./knowledge.js";
 import { GAMEBUDDY_PROTECTED_TOOLS, protectedToolsForRun } from "./magic-context-protected-tools.js";
 import { createCompanionStatusTool } from "./runtime-core.internal.js";

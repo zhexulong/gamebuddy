@@ -32,7 +32,7 @@ import test from "node:test";
 
 import { composeWorldState } from "./fact-brief.js";
 import { CHEST_COUNT_FIELD_ZH, observationChestTiles, TARGET_FAMILY_LABELS } from "./game-world-vocabulary.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /** The block's facts are joined with `；` and its lines with `\n`, so a "line" is one of either. */
 function factSegments(block: string): readonly string[] {

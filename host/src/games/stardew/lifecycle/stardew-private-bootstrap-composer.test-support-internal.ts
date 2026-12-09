@@ -15,7 +15,7 @@ import {
   settleOwnedPlayerHostContainedRuntimeAttempt,
   settleOwnedPlayerHostRegistrationAttempt,
 } from "./stardew-private-bootstrap-composer.core.internal.js";
-import type { AdmittedStardewInstallation } from "../../../stardew-installation-admission.js";
+import type { AdmittedStardewInstallation } from "../stardew-installation-admission.js";
 import type { StardewManifestHandoffCoordinator } from "./stardew-private-bootstrap-composer.core.internal.js";
 import type {
   StardewOwnedPlayerHostBootstrap,
@@ -48,7 +48,7 @@ export type StardewPrivateBootstrapTestingComposition = Readonly<{
   composition: PublicStardewPrivateBootstrapComposition;
   createOwnedPlayerHostAttachmentFlow(
     owner: StardewOwnedPlayerHostBootstrap,
-  ): import("../../../stardew-attachment.js").StardewAttachmentFlow;
+  ): import("../stardew-attachment.js").StardewAttachmentFlow;
   readAndCorrelateOwnedPlayerHostSession(owner: StardewOwnedPlayerHostBootstrap): Promise<boolean>;
   createOwnedPlayerHostManifestHandoffCoordinator(): StardewManifestHandoffCoordinator;
   consumeStagedOwnedPlayerHostProfile(owner: StardewOwnedPlayerHostBootstrap): void;
@@ -87,7 +87,7 @@ export type StardewPrivateBootstrapTestingComposition = Readonly<{
   ): Promise<void>;
   reserveOwnedPlayerHostBootstrapForActivation(
     runtimeRoot: string,
-    claim: import("../../../stardew-player-host-bootstrap.js").StardewPlayerHostBootstrapClaim,
+    claim: import("../stardew-player-host-bootstrap.js").StardewPlayerHostBootstrapClaim,
   ): Promise<StardewOwnedPlayerHostBootstrap>;
   stageOwnedPlayerHostProfile(owner: StardewOwnedPlayerHostBootstrap): Promise<void>;
   terminalizeOwnedPlayerHostOwner(owner: StardewOwnedPlayerHostBootstrap): void;

@@ -42,7 +42,7 @@ const GATE = fileURLToPath(new URL("./check-player-state-scope-policy.mjs", impo
 
 /** The files the gate reads. A fixture is a copy of exactly these, so an injected defect is the only difference. */
 const READ_FILES = Object.freeze([
-  "host/src/protocol.ts",
+  "host/src/games/stardew/bridge/protocol.ts",
   "host/src/game-world-vocabulary.ts",
   "host/src/fact-brief.ts",
   "protocol/bridge-v1.schema.json",
@@ -75,7 +75,7 @@ test("the real tree is fully classified, with the population derived from both w
   assert.ok(reading.examined.renderers === 2, "both passive renderers were scanned");
   assert.deepEqual(reading.notMeasured, [], "nothing the gate reads was missing from the real tree");
   // The two declarations are the population, and they agree on the nine members the family shipped with.
-  const host = hostRowFields(readFileSync(join(REPOSITORY_ROOT, "host/src/protocol.ts"), "utf8"));
+  const host = hostRowFields(readFileSync(join(REPOSITORY_ROOT, "host/src/games/stardew/bridge/protocol.ts"), "utf8"));
   const mod = modRowFields(
     readFileSync(join(REPOSITORY_ROOT, "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs"), "utf8"),
   );
@@ -88,7 +88,7 @@ test("a field added to either wire declaration and classified nowhere is named",
   const root = fixtureTree(t);
   splice(
     root,
-    "host/src/protocol.ts",
+    "host/src/games/stardew/bridge/protocol.ts",
     /("witnessedNpcEvents",\n\s*\]\))/u,
     '"witnessedNpcEvents",\n      "redProofProbe",\n    ])',
   );

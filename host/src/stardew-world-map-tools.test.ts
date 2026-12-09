@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ActionPolicy } from "./action-registry.js";
-import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./game-tools.js";
+import type { ActionPolicy } from "./games/stardew/tools/action-registry.js";
+import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import type { NavigationReadResult } from "./protocol.js";
+import type { NavigationReadResult } from "./games/stardew/bridge/protocol.js";
 
 const scope = {
   integrationId: "stardew",

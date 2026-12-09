@@ -51,10 +51,10 @@ import {
   readingIsOlderThan,
 } from "./event-pump.js";
 import { composeFactBrief } from "./fact-brief.js";
-import { createStardewObservationTools } from "./game-tools.js";
+import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import type { Scope, Snapshot } from "./protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import type { Scope, Snapshot } from "./games/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 
 const SOURCE_ROOT = fileURLToPath(new URL("../src/", import.meta.url));
 

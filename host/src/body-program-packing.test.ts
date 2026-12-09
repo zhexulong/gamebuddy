@@ -13,7 +13,7 @@ import {
   packAreaSteps,
   packingTimeMs,
   toolChargeCeilingForClaim,
-} from "./body-program-packing.js";
+} from "./games/stardew/tools/body-program-packing.js";
 import { repositoryRoot } from "./wire-declaration.test-support.js";
 
 /**

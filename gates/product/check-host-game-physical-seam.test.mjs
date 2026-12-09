@@ -104,7 +104,7 @@ test("allows Stardew installation registration mutation only from its lifecycle 
     {
       "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts":
         "import { withStardewLifecycleInstallationRegistrationOwner } from '../../../stardew-installation-registration.internal.js';\nexport const owner = withStardewLifecycleInstallationRegistrationOwner;\n",
-      "host/src/stardew-installation-registration.internal.ts":
+      "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
     (root) => {
@@ -116,9 +116,9 @@ test("allows Stardew installation registration mutation only from its lifecycle 
 test("allows read-only Stardew installation registration from the production lifecycle coordinator", async () => {
   await withFixture(
     {
-      "host/src/stardew-production-lifecycle-coordinator.internal.ts":
+      "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts":
         "import { readStardewInstallationRegistration } from './stardew-installation-registration.internal.js';\nexport const coordinator = readStardewInstallationRegistration;\n",
-      "host/src/stardew-installation-registration.internal.ts":
+      "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function readStardewInstallationRegistration() {}\nexport function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
     (root) => assert.equal(checkHostGamePhysicalSeam({ root }).verdict, "passed"),
@@ -130,7 +130,7 @@ test("rejects Stardew installation registration mutation outside its lifecycle c
     {
       "host/src/games/stardew/lifecycle/other.ts":
         "import { withStardewLifecycleInstallationRegistrationOwner } from '../../../stardew-installation-registration.internal.js';\n",
-      "host/src/stardew-installation-registration.internal.ts":
+      "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
     (root) => {
@@ -148,7 +148,7 @@ test("rejects detectable aliases and re-exports of the Stardew registration muta
         "import { withStardewLifecycleInstallationRegistrationOwner as mutation } from '../../../stardew-installation-registration.internal.js';\n",
       "host/src/games/stardew/lifecycle/reexport.ts":
         "export { withStardewLifecycleInstallationRegistrationOwner as mutation } from '../../../stardew-installation-registration.internal.js';\n",
-      "host/src/stardew-installation-registration.internal.ts":
+      "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
     (root) => {
@@ -444,7 +444,7 @@ test("inspects flat host/src producers and rejects a non-owner registration impo
     {
       "host/src/run-manifest.ts":
         "import { withStardewLifecycleInstallationRegistrationOwner } from './stardew-installation-registration.internal.js';\nexport const owner = withStardewLifecycleInstallationRegistrationOwner;\n",
-      "host/src/stardew-installation-registration.internal.ts":
+      "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
     (root) => {

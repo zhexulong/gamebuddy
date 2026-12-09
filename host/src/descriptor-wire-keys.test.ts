@@ -18,12 +18,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { KNOWN_ACTION_DESCRIPTOR_KEYS } from "./protocol-action-descriptor.js";
+import { KNOWN_ACTION_DESCRIPTOR_KEYS } from "./games/stardew/bridge/protocol-action-descriptor.js";
 import { ROOT, splitTopLevel } from "./wire-declaration.test-support.js";
 
 // Absolute, from the repository root the shared support module finds by walking up from its own location: the Host
 // suite runs every compiled file with `cwd` set to the Host package, so a repository-relative path here resolved to
-// `host/host/src/protocol.ts` and `host/integrations/...` and both reads threw ENOENT rather than asserting anything.
+// `host/host/src/games/stardew/bridge/protocol.ts` and `host/integrations/...` and both reads threw ENOENT rather than asserting anything.
 const WIRE_MODELS = join(ROOT, "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs");
 const SURFACE_PUBLICATION = join(ROOT, "integrations/stardew/src/Core/Policy/farmhandactionsurfacepublication.cs");
 

@@ -64,10 +64,7 @@ import {
   readProtocolControls,
   SMOKE_CONTRACT_SCHEMA,
 } from "./lib/stardew-action-smoke-contract.mjs";
-import {
-  announceStardewFixtureRoots,
-  resolveStardewFixtureRoots,
-} from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
 import { launchStardewLiveRun } from "./lib/stardew-live-run.mjs";
 import { STARDEW_MOD_FOLDER } from "../packages/stardew-tooling/src/stardew-mod-folder.mjs";

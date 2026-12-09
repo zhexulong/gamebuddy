@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 
 import { composeFactBrief, composeWorldState, provedPackCounts, type WorldStateReading } from "./fact-brief.js";
 import type { WorldFact } from "./event-pump.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /** The seed she planted twice in round75's run: a cauliflower seed, qualified. */
 const CAULIFLOWER_SEED = "(O)472";

@@ -30,10 +30,7 @@ import { fileURLToPath } from "node:url";
 
 import { loadHostTestModule } from "../../lib/host-test-module.mjs";
 import { installLiveRunInterrupt } from "../../lib/live-run-teardown.mjs";
-import {
-  announceStardewFixtureRoots,
-  resolveStardewFixtureRoots,
-} from "../../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "../../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { gameStardewSaveRoot } from "../../lib/stardew-lane-scope.mjs";
 import {
   launchStardewLiveRun,

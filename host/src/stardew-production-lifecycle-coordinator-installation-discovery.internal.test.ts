@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { readStardewInstallationRegistration } from "./stardew-installation-registration.internal.js";
+import { readStardewInstallationRegistration } from "./games/stardew/stardew-installation-registration.internal.js";
 import {
   createStardewInstallationDiscoveryProvider,
   type StardewGogInstallRootSource,

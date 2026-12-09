@@ -30,7 +30,7 @@ import {
 } from "./event-pump.js";
 import { worldStateStaleThreshold } from "./fact-brief.js";
 import type { GameConnection } from "./game-connection.js";
-import { OBSERVATION_LOOK, type ObservationLook, type Snapshot } from "./protocol.js";
+import { OBSERVATION_LOOK, type ObservationLook, type Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * The world as the Mod admitted it, at `revision`, with the clock following that number.

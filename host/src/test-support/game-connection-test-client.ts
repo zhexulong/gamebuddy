@@ -14,7 +14,7 @@ import {
   nextCancelIdentity,
   type Scope,
   type Snapshot,
-} from "../protocol.js";
+} from "../games/stardew/bridge/protocol.js";
 
 /**
  * Host-side, game-neutral bridge state. It only caches Mod-originated facts;

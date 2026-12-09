@@ -7,9 +7,9 @@ import {
   describeEmptyPlanHint,
   MAX_REPORTED_PLAN_SAMPLE_CHARS,
   planActionsFromRegistrations,
-} from "./body-program-script.js";
+} from "./games/stardew/tools/body-program-script.js";
 import { retainTileRead, type StardewTileRead } from "./game-connection.js";
-import type { ActionRegistration, Snapshot, TileAreaRow } from "./protocol.js";
+import type { ActionRegistration, Snapshot, TileAreaRow } from "./games/stardew/bridge/protocol.js";
 
 /**
  * A SCRIPT THAT READ THE WORLD AND COMPOSED NOTHING IS ANSWERED WITH WHAT IT READ.

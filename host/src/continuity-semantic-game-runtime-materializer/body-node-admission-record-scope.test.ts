@@ -10,7 +10,7 @@ import {
   compilePlanScript,
   planActionsFromRegistrations,
   planProgramId,
-} from "../body-program-script.js";
+} from "../games/stardew/tools/body-program-script.js";
 import type { GameConnection } from "../game-connection.js";
 import {
   createIntegrationActionCatalog,
@@ -18,8 +18,8 @@ import {
   type GameIntegrationAdapter,
   type IntegrationStateView,
 } from "../game-integration-adapter.js";
-import type { ActionRegistration, BodyNodeAdmissionChallenge, FarmhandPolicyIdentity, Snapshot } from "../protocol.js";
-import { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
+import type { ActionRegistration, BodyNodeAdmissionChallenge, FarmhandPolicyIdentity, Snapshot } from "../games/stardew/bridge/protocol.js";
+import { StardewLogicalActionRecoveryJournal } from "../games/stardew/stardew-logical-action-recovery-journal.js";
 import { createStardewBodyNodeAdmissionValidator } from "./continuity-semantic-game-runtime-materializer.js";
 
 /**

@@ -2,10 +2,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { projectGameSnapshotContext } from "./snapshot-projection.js";
-import { projectionReads } from "./snapshot-projection-coverage.js";
+import { projectGameSnapshotContext } from "./games/stardew/bridge/snapshot-projection.js";
+import { projectionReads } from "./games/stardew/bridge/snapshot-projection-coverage.js";
 import { hostSnapshotKeys } from "./wire-declaration.test-support.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * Every precondition a projection line states is the EXECUTOR's own condition, not the renderer's opinion of it.
@@ -36,7 +36,7 @@ import type { Snapshot } from "./protocol.js";
  */
 
 const FAILURE_CODE = "projection_states_a_precondition_the_executor_does_not_have";
-const PROJECTION = "host/src/snapshot-projection.ts";
+const PROJECTION = "host/src/games/stardew/bridge/snapshot-projection.ts";
 const CONTROLLER = "integrations/stardew/farmhandexecutioncontroller.cs";
 
 const repo = (() => {
@@ -265,7 +265,7 @@ function renderedLabels(): readonly string[] {
 }
 
 test("every projection line's precondition is the executor's own", async (t) => {
-  const protocol = read("host/src/protocol.ts");
+  const protocol = read("host/src/games/stardew/bridge/protocol.ts");
   const projectionSource = read(PROJECTION);
   const wire = JSON.parse(read("protocol/bridge-v1.schema.json")) as {
     $defs: { snapshot: { properties: Record<string, unknown> } };

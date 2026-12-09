@@ -10,7 +10,7 @@ import {
   validateBridgeMessage,
   type Scope,
   type SnapshotFamilyRule,
-} from "./protocol.js";
+} from "./games/stardew/bridge/protocol.js";
 
 type ReplayFixture = Readonly<{ messages: readonly unknown[] }>;
 
@@ -204,7 +204,7 @@ test("language-neutral schema and Host share closed shapes for every published s
   // green. The old snake_case tokens below (`missing_required_key`,
   // `unexpected_keys`) come from the generic key helper, not from a field, so the
   // negative lookahead keeps only the field tokens.
-  const protocolSource = await readFile(fileURLToPath(new URL("../../host/src/protocol.ts", import.meta.url)), "utf8");
+  const protocolSource = await readFile(fileURLToPath(new URL("./games/stardew/bridge/protocol.ts", import.meta.url)), "utf8");
   const schemaDocument = JSON.parse(
     await readFile(fileURLToPath(new URL("../../protocol/bridge-v1.schema.json", import.meta.url)), "utf8"),
   ) as { $defs: { snapshot: { properties: Record<string, unknown> } } };
@@ -1581,7 +1581,7 @@ test("language-neutral schema closes body-node admission challenge and grant fra
 /* ------------------------------------------------------------------------------------------------ *
  * The schema owns the per-family snapshot SHAPE; the Host projects it.
  *
- * `SNAPSHOT_FAMILY_RULES` in `host/src/protocol.ts` is that projection: one declaration per array
+ * `SNAPSHOT_FAMILY_RULES` in `host/src/games/stardew/bridge/protocol.ts` is that projection: one declaration per array
  * family, consulted by both `diagnoseSnapshot` and `validateSnapshot`. Every expectation below is
  * derived from `protocol/bridge-v1.schema.json` alone - never from a hand-typed family list - so a
  * family the schema declares and the Host forgets, a bound that changed on one side, and an instance

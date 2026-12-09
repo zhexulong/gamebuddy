@@ -25,7 +25,7 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
  * spelling the gate refuses.
  *
  * red-proof: history  the round99 defect replayed on the real commit before it was fixed: `citationReading` over
- *                     `f6ea803a^:host/src/body-program-script.ts` - where `cropTargets.publishedAsWork` cited the
+ *                     `f6ea803a^:host/src/games/stardew/tools/body-program-script.ts` - where `cropTargets.publishedAsWork` cited the
  *                     `DiscoverCropTargets` anchor by a line range - reports `citation_is_a_line_range` at the site that
  *                     writes it, and the same claim citing the symbol is clean
  * red-proof: inject   a line range nothing records -> `citation_is_a_line_range:<site>` (exit 1)
@@ -179,7 +179,7 @@ test("a cited file neither index holds is recorded, because no symbol could be c
 });
 
 test("THE ROUND99 DEFECT, REPLAYED ON REAL HISTORY: the reason before the fix cites the anchor by a range", (t) => {
-  const historical = spawnSync("git", ["show", "f6ea803a^:host/src/body-program-script.ts"], {
+  const historical = spawnSync("git", ["show", "f6ea803a^:host/src/games/stardew/tools/body-program-script.ts"], {
     cwd: REPO,
     encoding: "utf8",
     windowsHide: true,
@@ -191,7 +191,7 @@ test("THE ROUND99 DEFECT, REPLAYED ON REAL HISTORY: the reason before the fix ci
   const ownNames = sourceNames(["integrations/stardew/farmhandtargetdiscovery.cs"]);
   const named = range("farmhandtargetdiscovery", 2217, 2238);
   const reading = citationReading({
-    sources: [{ path: "host/src/body-program-script.ts", text: historical.stdout }],
+    sources: [{ path: "host/src/games/stardew/tools/body-program-script.ts", text: historical.stdout }],
     ownNames,
     engineNames: new Set(),
     readSource: () => null,

@@ -5,8 +5,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-import { STARDEW_ACTION_TOOL_NAMES } from "./action-registry.js";
-import { planActionsFromRegistrations } from "./body-program-script.js";
+import { STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
+import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
 import { ADVERTISED, MOUNTED_GAME_SURFACE_TOOL_NAMES } from "./game-surface-prompt-floor.test-support.js";
 import {
   MACHINE_ONLY_REFUSAL_CODES,
@@ -15,7 +15,7 @@ import {
   evidenceField,
   refusalBlockerClass,
   remedyForRefusal,
-} from "./stardew-action-remedy.js";
+} from "./games/stardew/stardew-action-remedy.js";
 
 test("every named hold gets a countermeasure, and none of them is the same text", () => {
   const codes = ["actor_held_by_modal", "transient_busy", "cutscene_active", "actor_passed_out"];
@@ -1031,7 +1031,7 @@ test("a tile that moved under the plan names the tile, and what stands there now
 });
 
 test("a swing asked for without the reserve names the reserve and stops the plan", async () => {
-  const { refusalBlockerClass, describeRefusalRemedy } = await import("./stardew-action-remedy.js");
+  const { refusalBlockerClass, describeRefusalRemedy } = await import("./games/stardew/stardew-action-remedy.js");
   // `multiplayer-loop-40154cce` spent eleven `cut_weeds` refusals on this code with no success between them: the Host had
   // no entry for it at all, so it was neither a plan-stopping blocker nor a sentence the model could act on.
   assert.equal(refusalBlockerClass("insufficient_stamina"), "resource", "a spent reserve is a resource blocker");
@@ -1098,7 +1098,7 @@ test("a craft refused for missing ingredients says which line is short", async (
   // Every answer named the recipe and how many lines it has, none named the short one - so there was no step to take
   // between two identical refusals. The Host had no entry for the code at all (grep of HEAD's table: 0 mentions), which is
   // the same shape `insufficient_stamina` had before it was given a class and a sentence.
-  const { refusalBlockerClass, describeRefusalRemedy } = await import("./stardew-action-remedy.js");
+  const { refusalBlockerClass, describeRefusalRemedy } = await import("./games/stardew/stardew-action-remedy.js");
   assert.equal(
     refusalBlockerClass("craft_ingredients_missing"),
     "resource",

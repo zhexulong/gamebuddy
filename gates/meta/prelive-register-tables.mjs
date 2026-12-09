@@ -656,7 +656,7 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "tools/check-hand-written-schema-constants.mjs",
     reason:
-      "elsewhere: static scan of the Game Action tool schemas written inline in `host/src/game-tools.ts` for a bound a " +
+      "elsewhere: static scan of the Game Action tool schemas written inline in `host/src/games/stardew/tools/game-tools.ts` for a bound a " +
       "shared constant already owns - two source files that exist before any install or build - so it runs on every push " +
       "in the CI gates job through `pnpm check:hand-written-schema-constants`",
     runsIn: "pnpm check:hand-written-schema-constants",

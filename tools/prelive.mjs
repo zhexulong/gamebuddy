@@ -110,10 +110,7 @@ import { ARTEFACT_PRODUCERS, inputsMovedSince } from "../gates/data/check-genera
 import { readDeclarations } from "../gates/registry.mjs";
 import { containedChildEnvironment } from "./lib/crash-report-containment.mjs";
 import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
-import {
-  fixtureActions,
-  fixtureScenario,
-} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { fixtureActions, fixtureScenario } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { L0_GATES, L0B_GATES, PRELUDE_RUNGS } from "./prelive-rungs.mjs";
@@ -255,7 +252,7 @@ export const NOT_MEASURED_MARKER = /^[a-z][a-z0-9_]*_skipped:/mu;
 
 const SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 const MOD_CONFIG = "integrations/stardew/ModConfig.cs";
-const ACTION_REGISTRY = "host/src/action-registry.ts";
+const ACTION_REGISTRY = "host/src/games/stardew/tools/action-registry.ts";
 /** The body of `npm run build:test` in `host/package.json`; run from `host/`, which is that script's cwd. */
 const HOST_TEST_ARTIFACT_BUILD = "scripts/build-test-artifact.mjs";
 const HOST_TYPESCRIPT_ENTRY = "host/node_modules/typescript/lib/tsc.js";

@@ -59,7 +59,7 @@ test("MUTATION: moving or deleting a Host export breaks static ESM callers by na
 test("MUTATION: dynamic Promise.all, loader wrapper, and member-access callers detect moved exports", async () => {
   const root = makeFixtureTree({
     "host/src/identity-profile.ts": "export function readIdentityProfile() {}\n",
-    "host/src/action-registry.ts": "export const STARDEW_ACTION_TOOL_NAMES = {};\n",
+    "host/src/games/stardew/tools/action-registry.ts": "export const STARDEW_ACTION_TOOL_NAMES = {};\n",
     "tools/wire-capture.mjs": [
       'const HOST_ROOT = join(dir, "host");',
       "export async function load() {",
@@ -141,8 +141,8 @@ test("an empty population exits blocked rather than passing silently", async () 
 
 test("MUTATION: every probe-loader spelling is read, and a member it names that the Host does not export is rejected", async () => {
   const root = makeFixtureTree({
-    "host/src/protocol.ts": "export const validateBridgeMessage = () => true;\n",
-    "host/src/stardew-receipt-corpus.ts": "export const RECEIPT_CORPUS_SCHEMA = {};\n",
+    "host/src/games/stardew/bridge/protocol.ts": "export const validateBridgeMessage = () => true;\n",
+    "host/src/games/stardew/stardew-receipt-corpus.ts": "export const RECEIPT_CORPUS_SCHEMA = {};\n",
     "tools/probe-url.mjs": [
       'const BRIDGE_PROTOCOL = new URL("../host/dist-test/protocol.js", import.meta.url);',
       "function hostArtifact(url, fact) {",
@@ -174,7 +174,7 @@ test("MUTATION: every probe-loader spelling is read, and a member it names that 
 
 test("MUTATION: a Host load the derivation cannot read is named, instead of shrinking the population quietly", async () => {
   const root = makeFixtureTree({
-    "host/src/protocol.ts": "export const validateBridgeMessage = () => true;\n",
+    "host/src/games/stardew/bridge/protocol.ts": "export const validateBridgeMessage = () => true;\n",
     "tools/unread-destructure.mjs": [
       'const BRIDGE_PROTOCOL = new URL("../host/dist-test/protocol.js", import.meta.url);',
       "const { validateBridgeMessage } = await pickAnArtifact(BRIDGE_PROTOCOL);",

@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { type BridgeMessage, type Scope, serializeBounded, validateBridgeMessage } from "../protocol.js";
+import { type BridgeMessage, type Scope, serializeBounded, validateBridgeMessage } from "../games/stardew/bridge/protocol.js";
 
 export type BridgeFault = "disconnected" | "invalid_message" | "message_too_large" | "rate_limited";
 

@@ -4,9 +4,9 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { compilePlanScript, planActionsFromRegistrations, planWorkDescription } from "./body-program-script.js";
+import { compilePlanScript, planActionsFromRegistrations, planWorkDescription } from "./games/stardew/tools/body-program-script.js";
 import { retainTileRead, type StardewTileRead } from "./game-connection.js";
-import type { ActionRegistration, Snapshot, TileAreaRow } from "./protocol.js";
+import type { ActionRegistration, Snapshot, TileAreaRow } from "./games/stardew/bridge/protocol.js";
 
 type SurfaceArg = Readonly<{
   type: string;

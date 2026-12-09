@@ -2,11 +2,11 @@ import { spawn, spawnSync } from "node:child_process";
 import type {
   StardewAiClientProcessProbeResult,
   StardewAiClientProcessSpawnResult,
-} from "../../../stardew-ai-client-process-owner.js";
+} from "../stardew-ai-client-process-owner.js";
 import type {
   StardewPlayerHostProcessProbeResult,
   StardewPlayerHostProcessSpawnResult,
-} from "../../../stardew-player-host-process-owner.js";
+} from "../stardew-player-host-process-owner.js";
 
 export function productionSpawn(
   executable: string,

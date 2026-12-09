@@ -11,7 +11,7 @@ import {
 } from "./integration-catalog.js";
 import { GameBrowserFixtureV1, composeGameProfile } from "./game-browser-contract/index.js";
 import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "./game-integration-adapter.js";
-import { parseStardewOperatorConfig, STARDEW_INTEGRATION_LAUNCHER } from "./stardew-integration-launcher.js";
+import { parseStardewOperatorConfig, STARDEW_INTEGRATION_LAUNCHER } from "./games/stardew/stardew-integration-launcher.js";
 
 function launcher(id = "arcade"): ConfigurableIntegrationLauncher {
   const action = defineTool({

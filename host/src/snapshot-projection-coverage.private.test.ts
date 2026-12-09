@@ -7,7 +7,7 @@ import {
   projectionReads,
   REQUIRED_PROJECTED_KEYS,
   WITHHELD_SNAPSHOT_KEYS,
-} from "./snapshot-projection-coverage.js";
+} from "./games/stardew/bridge/snapshot-projection-coverage.js";
 
 /**
  * Every native field the model depends on is either projected, or recorded as withheld.
@@ -97,7 +97,7 @@ test("snapshot projection coverage", async (t) => {
   await t.test("the disposition detail is projected, because it is the field that names a blocking modal", () => {
     // Named separately from the loop above: this is the field whose absence cost a run, and a future refactor that
     // drops it should fail by saying so rather than as one line of a list.
-    const source = read("host/src/snapshot-projection.ts");
+    const source = read("host/src/games/stardew/bridge/snapshot-projection.ts");
     assert.equal(projectionReads(source, "actorDispositionDetail"), true);
     assert.equal(projectionReads(source, "actorDispositionKind"), true);
   });

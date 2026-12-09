@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { diagnoseBridgeMessage, validateBridgeMessage, type Scope } from "./protocol.js";
+import { diagnoseBridgeMessage, validateBridgeMessage, type Scope } from "./games/stardew/bridge/protocol.js";
 import { parseStrictBridgeJson } from "./strict-bridge-json.js";
 
 /**

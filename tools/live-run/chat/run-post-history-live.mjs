@@ -74,7 +74,7 @@ const AUTHORED_BLOCK_MARKER = '<gamebuddy-authored-context version="v2"';
 /**
  * Magic Context's `§N§` prefix. It addresses Magic Context's own `ctx_reduce` tool, which no
  * surface of this product mounts: on a Chat turn it is notation the model reads, copies into its
- * own reply, and the player then reads back (`host/src/farmhand-companion-presentation.ts`).
+ * own reply, and the player then reads back (`host/src/games/stardew/farmhand-companion-presentation.ts`).
  */
 const MAGIC_CONTEXT_TAG = /§\d+§/;
 // The product's own escape-hatch provider: a local OpenAI-compatible endpoint with a chosen
@@ -226,7 +226,7 @@ export function verifyReadings(run) {
   // Magic Context's `§N§` prefixes address its own `ctx_reduce` tool. No surface of this product
   // mounts that tool, so a prefix on the wire is notation the model reads, imitates into its own
   // reply, and the player then reads back. This is the wire-side half of that claim;
-  // `host/src/farmhand-companion-presentation.ts` states the player-visible half.
+  // `host/src/games/stardew/farmhand-companion-presentation.ts` states the player-visible half.
   record(
     "tagFree",
     "no message the provider received carries a Magic Context §N§ tag",

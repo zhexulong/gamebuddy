@@ -8,7 +8,7 @@
       "engineMember": "Tool.tilesAffected",
       "engineSite": "StardewValley.Tools/Tool.cs:913-1074 — the charge ladder: `charge++` at :915, cases 1..6 with the last one `power >= 6` at :1062",
       "ourSite": {
-        "path": "host/src/body-program-packing.ts",
+        "path": "host/src/games/stardew/tools/body-program-packing.ts",
         "anchor": "Object.freeze({ tiles: 25, forward: 5, across: 5, back: 2 })"
       },
       "parityTest": {

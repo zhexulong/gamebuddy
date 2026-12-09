@@ -24,7 +24,7 @@
  *   - No invented count. `heldCount` is absent when the published stack rows did not cover the holding slots, and the
  *     fact then says it was never counted rather than "0". A zero derived from an absence would tell her she has none
  *     of a seed nobody counted.
- *   - No invented affordability. `snapshot.money` carries her purse (`host/src/protocol.ts`), so a shortage is priced
+ *   - No invented affordability. `snapshot.money` carries her purse (`host/src/games/stardew/bridge/protocol.ts`), so a shortage is priced
  *     against the money she actually has: what is missing costs this much, the purse holds that much, and the sentence
  *     says which side is short. Only a snapshot that published no readable balance says, in words, that the cost cannot
  *     be worked out - a balance is a WIRE decision (the Mod publishes one, or nobody does), so it is never a zero and

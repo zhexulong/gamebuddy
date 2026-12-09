@@ -482,7 +482,7 @@ for (const wrapper of unnamedWrappers)
       wrapper.site,
       `${wrapper.site} closes on \`${wrapper.publishes}\` - the fact that was being delivered and the error's own token are ` +
         "discarded at the throw site, so every occurrence of this fault reads as the same unattributable close. Compose the " +
-        "reason with `factListenerFailureReasonCode(fact, error)` (host/src/local-stardew-bridge.ts) and publish THAT.",
+        "reason with `factListenerFailureReasonCode(fact, error)` (host/src/games/stardew/local-stardew-bridge.ts) and publish THAT.",
     ),
   );
 

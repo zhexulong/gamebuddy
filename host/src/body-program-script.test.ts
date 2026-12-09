@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EXPRESSION_ONLY_ACTION_IDS } from "./action-registry.js";
+import { EXPRESSION_ONLY_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
 import {
   BODY_YIELDING_PLAN_ACTION_IDS,
   type CompiledPlan,
@@ -31,7 +31,7 @@ import {
   planShape,
   planWorkDescription,
   TRANSITION_SOURCE_PLAN_ACTION_IDS,
-} from "./body-program-script.js";
+} from "./games/stardew/tools/body-program-script.js";
 import type { StardewTileRead } from "./game-connection.js";
 import { retainTileRead } from "./game-connection.js";
 import { GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
@@ -43,10 +43,10 @@ import {
   type TileAreaResult,
   type TileAreaRow,
   validateBodyProgramCandidateRequest,
-} from "./protocol.js";
-import { validateTileAreaResult } from "./protocol-observe-navigation.js";
-import { isFixedInteractionPointFact } from "./protocol-target-facts.js";
-import { SLEEP_DAY_END_TEXT } from "./snapshot-projection.js";
+} from "./games/stardew/bridge/protocol.js";
+import { validateTileAreaResult } from "./games/stardew/bridge/protocol-observe-navigation.js";
+import { isFixedInteractionPointFact } from "./games/stardew/bridge/protocol-target-facts.js";
+import { SLEEP_DAY_END_TEXT } from "./games/stardew/bridge/snapshot-projection.js";
 
 /**
  * The published surface is the authority for the builder's vocabulary, so this suite feeds the generator from

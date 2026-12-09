@@ -77,10 +77,7 @@ import {
   fixtureCopyParameterisations,
   fixtureCopyRunner,
 } from "./lib/native-local-runner-primitives-corpus.mjs";
-import {
-  fixtureActions,
-  fixtureScenario,
-} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { fixtureActions, fixtureScenario } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import {
   STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
   STARDEW_PUBLISHED_ACTION_GATES,

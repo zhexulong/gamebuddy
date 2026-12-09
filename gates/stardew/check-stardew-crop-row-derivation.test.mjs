@@ -30,8 +30,8 @@ const CONTENT_DATA_PATH = "integrations/stardew/ContentDataQuery.cs";
 const EXECUTION_CONTROLLER_PATH = "integrations/stardew/farmhandexecutioncontroller.cs";
 const TARGET_DISCOVERY_PARTIAL_PATH = "integrations/stardew/farmhandexecutioncontroller.targetdiscovery.cs";
 const DISCOVERY_PATH = "integrations/stardew/farmhandtargetdiscovery.cs";
-const PROTOCOL_PATH = "host/src/protocol.ts";
-const VALIDATOR_PATH = "host/src/protocol-target-facts.ts";
+const PROTOCOL_PATH = "host/src/games/stardew/bridge/protocol.ts";
+const VALIDATOR_PATH = "host/src/games/stardew/bridge/protocol-target-facts.ts";
 const DEPLOYED_VALIDATOR_PATH = "host/dist-test/protocol-target-facts.js";
 const SCHEMA_PATH = "protocol/bridge-v1.schema.json";
 

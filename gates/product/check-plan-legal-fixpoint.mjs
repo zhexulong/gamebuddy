@@ -65,7 +65,7 @@
  *     never a list repeated here;
  *   - X from the generated action surface the Mod publishes, admitted through `planActionsFromRegistrations` - the same
  *     two steps the Host takes when it mounts `stardew_plan_work`;
- *   - the modal-targeted side from `host/src/action-registry.ts`'s `STARDEW_ACTION_ADAPTERS`, the adapter table the
+ *   - the modal-targeted side from `host/src/games/stardew/tools/action-registry.ts`'s `STARDEW_ACTION_ADAPTERS`, the adapter table the
  *     per-action tools are built from.
  * The pair world is the whole world a pair needs: no game, no bridge, no snapshot beyond the minimum the compiler
  * requires (`PAIR_SNAPSHOT`), because a pair is a question about ORDER and not about which tile is which. Every X is
@@ -131,8 +131,8 @@ export const GATE = "plan_legal_fixpoint/v1";
 /** Every file this gate reads. The surface is the Mod's emitted declaration; the two `.ts` files are the Host's. */
 export const SOURCES = Object.freeze({
   surface: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
-  compiler: "host/src/body-program-script.ts",
-  registry: "host/src/action-registry.ts",
+  compiler: "host/src/games/stardew/tools/body-program-script.ts",
+  registry: "host/src/games/stardew/tools/action-registry.ts",
 });
 
 /**

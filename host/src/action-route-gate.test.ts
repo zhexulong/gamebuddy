@@ -6,14 +6,14 @@ import { dirname, join } from "node:path";
 import test, { before } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EXPRESSION_ONLY_ACTION_IDS, visibleActionsFromModCatalog } from "./action-registry.js";
-import { PLAN_ACTION_LIFECYCLES, planActionsFromRegistrations, STEP_UNDONE_ACTION_IDS } from "./body-program-script.js";
+import { EXPRESSION_ONLY_ACTION_IDS, visibleActionsFromModCatalog } from "./games/stardew/tools/action-registry.js";
+import { PLAN_ACTION_LIFECYCLES, planActionsFromRegistrations, STEP_UNDONE_ACTION_IDS } from "./games/stardew/tools/body-program-script.js";
 import type { GameConnection } from "./game-connection.js";
-import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./game-tools.js";
+import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
 import { createMaterializedGameCompanionRuntime } from "./game-runtime-fixed-tools.internal.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
-import type { ActionRegistration, ActionRegistrationDescriptor, Scope, Snapshot } from "./protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import type { ActionRegistration, ActionRegistrationDescriptor, Scope, Snapshot } from "./games/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
 
 /**

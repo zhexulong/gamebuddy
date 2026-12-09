@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "./body-program-script.js";
+import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "./games/stardew/tools/body-program-script.js";
 import { waitForTerminalProgramStatus } from "./program-status-wait.js";
 
 /**

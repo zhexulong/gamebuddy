@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { newEnvelope, validateBridgeMessage } from "./protocol.js";
+import { newEnvelope, validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
 
 /**
  * THE WIRE ACCEPTS A FARMHAND WHO HAS NEVER BEEN DOWN THE MINE.

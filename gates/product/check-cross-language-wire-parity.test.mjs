@@ -44,8 +44,8 @@ const GATE = join(REPOSITORY_ROOT, "gates/product/check-cross-language-wire-pari
 const MODELS_FILE = `${MODELS_DIRECTORY}/BridgeProtocolModels.cs`;
 const PROTOCOL_FILE = `${MOD_PROTOCOL_DIRECTORY}/BridgeProtocol.cs`;
 const SESSION_FILE = MOD_SESSION_PATH;
-const HOST_BODY_PROGRAM_PATH = "host/src/protocol-body-program.ts";
-const HOST_OBSERVE_NAV_PATH = "host/src/protocol-observe-navigation.ts";
+const HOST_BODY_PROGRAM_PATH = "host/src/games/stardew/bridge/protocol-body-program.ts";
+const HOST_OBSERVE_NAV_PATH = "host/src/games/stardew/bridge/protocol-observe-navigation.ts";
 
 const real = (relativePath) => readFileSync(join(REPOSITORY_ROOT, relativePath), "utf8");
 const realHostProtocol = () => real(HOST_PROTOCOL_PATH);

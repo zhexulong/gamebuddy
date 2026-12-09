@@ -29,7 +29,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { WorldFact } from "./event-pump.js";
 import { composeFactBrief, composeWorldState, provedGoneTargets, type WorldStateReading } from "./fact-brief.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import { planBatchAnswer } from "./program-status-wait.js";
 import { settledProgramAnswer } from "./program-settlement-digest.js";
 

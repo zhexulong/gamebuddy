@@ -10,7 +10,7 @@ import {
   STARDEW_COMPLETION_CONTRACTS,
   STARDEW_PLACED_PIECE_IDENTITY_FIELDS,
   STARDEW_SETTLEMENT_ENVELOPE_FIELDS,
-} from "./stardew-completion-contracts.js";
+} from "./games/stardew/stardew-completion-contracts.js";
 
 /**
  * The Host must recognise the receipt its OWN producer emitted.

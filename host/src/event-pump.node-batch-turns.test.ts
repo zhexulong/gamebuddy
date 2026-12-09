@@ -10,7 +10,7 @@ import {
 } from "./event-pump.js";
 import { programSettledDigest } from "./program-settlement-digest.js";
 import type { PlanAnswerNode } from "./program-status-wait.js";
-import { MAX_BODY_PROGRAM_NODES } from "./protocol.js";
+import { MAX_BODY_PROGRAM_NODES } from "./games/stardew/bridge/protocol.js";
 
 /**
  * `a_batch_of_nodes_is_not_a_batch_of_turns:<nodes>` - what a plan costs in turns, held against how many nodes it has.

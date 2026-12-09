@@ -4,7 +4,7 @@ import { dirname, join, relative, sep } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { TOOL_CATEGORY_VALUES } from "./protocol-target-facts.js";
+import { TOOL_CATEGORY_VALUES } from "./games/stardew/bridge/protocol-target-facts.js";
 
 /**
  * `a_tool_category_is_one_vocabulary`: the words a tool can be called by are declared once, by the Mod, and every
@@ -17,7 +17,7 @@ import { TOOL_CATEGORY_VALUES } from "./protocol-target-facts.js";
  * carrier is only read on a code path a test of a DIFFERENT carrier never reaches:
  * </p>
  * <ul>
- *   <li>`host/src/protocol-target-facts.ts` (`TOOL_CATEGORY_VALUES`) - the value `isToolSelector` refuses
+ *   <li>`host/src/games/stardew/bridge/protocol-target-facts.ts` (`TOOL_CATEGORY_VALUES`) - the value `isToolSelector` refuses
  *       `equip_tool` with, and the value `isToolSlotFact` refuses a whole snapshot with. A pack holding a Lantern or a
  *       Raft publishes `category: "lantern"` / `"raft"` (the Mod's one mapping,
  *       `farmhandexecutioncontroller.resourcetoolactions.cs` `ToolCategory`), so the Host answered

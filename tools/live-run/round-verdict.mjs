@@ -483,7 +483,7 @@ const HOUSEKEEPING_TOOLS = new Set([
 // to every run's objective count whatever the companion was asked to do.
 const NAVIGATION_ACTION_IDS = new Set(["move_to_tile"]);
 // The declared ceiling on one plan, read from the authority that enforces it rather than copied here.
-const PLAN_CAP_SOURCE = "host/src/body-program-script.ts";
+const PLAN_CAP_SOURCE = "host/src/games/stardew/tools/body-program-script.ts";
 
 /**
  * One PROMPT TURN per delivered user message, with every assistant message that answered it.

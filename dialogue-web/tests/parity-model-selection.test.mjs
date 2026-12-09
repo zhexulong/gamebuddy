@@ -34,7 +34,7 @@ import { withConsumedChatRuntimeBinding } from "../../host/src/continuity-semant
 import { createTestChatRuntimeBinding } from "../../host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.test-support.ts";
 import { prepareExactChatRuntimeConstruction } from "../../host/src/continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts";
 import { createGameRuntimeAttachment } from "../../host/src/continuity-semantic-game-runtime-materializer/game-runtime-attachment.ts";
-import { resolveFarmhandPreviewModelConfig } from "../../host/src/farmhand-companion-preview.ts";
+import { resolveFarmhandPreviewModelConfig } from "../../host/src/games/stardew/farmhand-companion-preview.ts";
 import { DEFAULT_IDENTITY_PROFILE, identityProfileMetadata, writeIdentityProfile } from "../../host/src/identity-profile.ts";
 import { bindWindowsStaleLockReclaimer } from "../../host/src/path-lock.ts";
 import { identityKey, resolveRuntimePaths } from "../../host/src/runtime-identity.ts";

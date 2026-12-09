@@ -178,14 +178,14 @@ const WITHHELD_SCALAR_KEYS: Readonly<Record<string, string>> = Object.freeze({
 
 export const PROJECTION_SOURCES = Object.freeze([
   "host/src/fact-brief.ts",
-  "host/src/snapshot-projection.ts",
+  "host/src/games/stardew/bridge/snapshot-projection.ts",
 ]);
 `,
   tools: "Copy the expectedTargetId from the worldObjectTargets entries of the MOST RECENT observe result.",
   perTurnFields: new Set(),
   projectionSources: new Map([
     ["host/src/fact-brief.ts", ""],
-    ["host/src/snapshot-projection.ts", ""],
+    ["host/src/games/stardew/bridge/snapshot-projection.ts", ""],
   ]),
 });
 
@@ -801,7 +801,7 @@ test("the real tree is measured, and every red it reports is named", () => {
     report.findings.filter((finding) => finding.kind === "consumption" || finding.kind === "quadrant"),
     [],
   );
-  // Printed and counted, never red. Re-measured 2026-12-04: `PendingLevelUpChoices` left this list - `host/src/game-tools.ts`
+  // Printed and counted, never red. Re-measured 2026-12-04: `PendingLevelUpChoices` left this list - `host/src/games/stardew/tools/game-tools.ts`
   // reads it now - so the list itself is the reading.
   assert.deepEqual(report.consumption.withoutConsumer, [
     "ArtifactSpotFarmSourceCount", "PresentationLocale", "CurrentToolSlotItem", "FixedInteractionPointsOmitted",

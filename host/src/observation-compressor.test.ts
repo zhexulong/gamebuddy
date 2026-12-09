@@ -9,7 +9,7 @@ import {
   simplifyWaypointsSquish,
 } from "./observation-compressor.js";
 import { readInFlightProgrammes } from "./program-status-wait.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 function farmerSnapshot(
   revision: number,

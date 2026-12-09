@@ -6,12 +6,12 @@ import test from "node:test";
 import { TERMINAL_EXECUTION_STATES } from "./execution-correlation-ledger.js";
 import { MODEL_STOP_REASON_CODE } from "./event-pump.js";
 import type { ExecutionWake } from "./integration-launcher.js";
-import type { BridgeMessage, ExecutionOrigin, ExecutionState, Scope } from "./protocol.js";
+import type { BridgeMessage, ExecutionOrigin, ExecutionState, Scope } from "./games/stardew/bridge/protocol.js";
 import {
   getAuthenticatedStardewPresentationPortForPreview,
   parseStardewLauncherConfig,
   STARDEW_INTEGRATION_LAUNCHER,
-} from "./stardew-integration-launcher.js";
+} from "./games/stardew/stardew-integration-launcher.js";
 
 const base = { pipeName: "gamebuddy_fixture", bridgeToken: "a".repeat(32) };
 const scope: Scope = {

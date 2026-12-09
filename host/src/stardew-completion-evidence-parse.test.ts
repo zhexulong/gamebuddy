@@ -9,7 +9,7 @@ import {
   MAX_ACTION_RECEIPT_EVIDENCE_LENGTH,
   parseStardewEvidenceDetail,
   STARDEW_COMPLETION_CONTRACTS,
-} from "./stardew-completion-contracts.js";
+} from "./games/stardew/stardew-completion-contracts.js";
 
 /**
  * `a_receipt_that_parsed_to_nothing_says_why:<action>` - the reader every contract shares either reads a receipt's

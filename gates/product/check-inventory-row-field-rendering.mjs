@@ -29,7 +29,7 @@
  *   the renderer      the row renderer's own placement contract, `ROW_TILE_FIELD_PAIRS`, read out of the source so the
  *                     gate crosses the fields the renderer actually reads rather than the ones a gate author assumed;
  *                     plus `ROW_STATE_FIELDS`, the value it prints beside a tile.
- *   demanded names    `host/src/protocol.ts`'s `EXECUTION_REQUEST_ARGUMENT_RULES`, through the reader
+ *   demanded names    `host/src/games/stardew/bridge/protocol.ts`'s `EXECUTION_REQUEST_ARGUMENT_RULES`, through the reader
  *                     `tools/check-action-surface-parity.mjs` already owns, for the action-addressed family.
  *
  * THE PROPERTIES:
@@ -104,7 +104,7 @@ const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 export const WIRE_SCHEMA = "protocol/bridge-v1.schema.json";
 
 /** The Host validator: the one authority on which argument names an action demands. */
-export const ARGUMENT_SOURCE = "host/src/protocol.ts";
+export const ARGUMENT_SOURCE = "host/src/games/stardew/bridge/protocol.ts";
 
 /** The family whose rows an action addresses one row at a time. */
 export const FAMILY = "inventoryItemFacts";
@@ -139,7 +139,7 @@ export const ROW_FAMILY_RENDERER = Object.freeze({
  */
 export const READER_DISPOSITIONS = Object.freeze({
   "host/src/fact-brief.ts": { kind: "renderer", fn: "formatCarrying", composes: "the `<world-state>` pack sentence" },
-  "host/src/snapshot-projection.ts": {
+  "host/src/games/stardew/bridge/snapshot-projection.ts": {
     kind: "renderer",
     fn: "carryingText",
     composes: "the per-turn fact block's `- Carrying:` line",

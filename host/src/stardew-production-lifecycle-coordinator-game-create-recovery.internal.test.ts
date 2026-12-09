@@ -15,7 +15,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { GameBrowserValidatorsV1 } from "./game-browser-contract/index.js";
-import { STARDEW_GAME_WORLD_CREATION_SLOT_MISSING } from "./stardew-owned-farmhand-game-world-creation-seam.internal.js";
+import { STARDEW_GAME_WORLD_CREATION_SLOT_MISSING } from "./games/stardew/stardew-owned-farmhand-game-world-creation-seam.internal.js";
 
 installLifecycleTestHooks();
 

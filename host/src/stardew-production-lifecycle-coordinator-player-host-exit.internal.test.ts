@@ -18,7 +18,7 @@ import {
   createStardewPlayerHostRuntimeLaunchCollaboratorFactory,
 } from "./composition/stardew/stardew-guardian-platform.js";
 import type { DesktopGuardianSession, GuardianRoleExit } from "./containment/auth/desktop-guardian-session.internal.js";
-import { readStardewInstallationRegistration } from "./stardew-installation-registration.internal.js";
+import { readStardewInstallationRegistration } from "./games/stardew/stardew-installation-registration.internal.js";
 import {
   containedSessionAck,
   createFixture,

@@ -85,7 +85,7 @@ const ROOT = repositoryRoot(import.meta.url);
 export const SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 export const LOOKUP_SOURCE = "host/src/game-lookup.ts";
 export const MOD_ENTRY = "integrations/stardew/ModEntry.cs";
-export const PROTOCOL_SOURCE = "host/src/protocol.ts";
+export const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";
 export const BASELINE = "tools/stardew-observation-consumers-baseline.json";
 
 /** The shortest reason this gate will treat as a reason. A baseline entry that cannot name its case is a finding. */

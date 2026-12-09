@@ -4,9 +4,9 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { type BodyProgramNodeCatalogue, bodyProgramPreflightRefusal, NODE_REFUSAL_DELTAS } from "./body-program-preflight.js";
-import { planActionsFromRegistrations } from "./body-program-script.js";
-import type { ActionRegistration } from "./protocol.js";
+import { type BodyProgramNodeCatalogue, bodyProgramPreflightRefusal, NODE_REFUSAL_DELTAS } from "./games/stardew/tools/body-program-preflight.js";
+import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
 
 /**
  * The first gate every plan passes, driven by the published surface.

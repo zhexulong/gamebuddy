@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isMineEntranceTargetFact, isToolSlotFact, isWorldObjectTargetFact } from "./protocol-target-facts.js";
+import { isMineEntranceTargetFact, isToolSlotFact, isWorldObjectTargetFact } from "./games/stardew/bridge/protocol-target-facts.js";
 
 /** One world-object row, spelled the way the Mod's `BridgeWorldObjectTarget` writes it. */
 function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {

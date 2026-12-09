@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { WorldFact } from "./event-pump.js";
 import { ADDRESSABLE_FACTS_HEAD, composeFactBrief } from "./fact-brief.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * THE ADDRESS LINE'S POPULATION, NOT ITS ENTRIES.

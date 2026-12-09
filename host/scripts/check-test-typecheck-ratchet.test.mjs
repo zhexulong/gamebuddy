@@ -161,7 +161,7 @@ test("population.1: the population is the files tsc compiled, not a guess at the
     "/repo/host/src/game-tools.test.ts",
     "/repo/host/src/tavern/preset-binding.test.ts",
     "/repo/host/src/game-tools.test.ts",
-    "/repo/host/src/game-tools.ts(100,3): error TS2353: Object literal may only specify known properties.",
+    "/repo/host/src/games/stardew/tools/game-tools.ts(100,3): error TS2353: Object literal may only specify known properties.",
   ].join("\n");
   const files = listedFiles({ output, host: "/repo/host" });
   assert.deepEqual(

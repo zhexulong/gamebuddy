@@ -22,16 +22,16 @@ import { readSourceShape } from "./test-support/source-shape.test-support.js";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { readStardewInstallationRegistration } from "./stardew-installation-registration.internal.js";
+import { readStardewInstallationRegistration } from "./games/stardew/stardew-installation-registration.internal.js";
 import { GameBrowserValidatorsV1 } from "./game-browser-contract/index.js";
 import { createGameBrowserStateProvider } from "./game-browser/game-browser-state-provider.js";
-import { createStardewProductionLifecycleCoordinatorForTesting } from "./stardew-production-lifecycle-coordinator.test-support-internal.js";
+import { createStardewProductionLifecycleCoordinatorForTesting } from "./games/stardew/stardew-production-lifecycle-coordinator.test-support-internal.js";
 import {
   containedAiClientLaunchDecision,
   containedPlayerHostLaunchDecision,
   containedRuntimeTeardownFromCollaborator,
   formatStardewBootstrapRegistrationReconcile,
-} from "./stardew-production-lifecycle-coordinator.internal.js";
+} from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import type { StardewOwnedPlayerHostBootstrap } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.js";
 import type {
   StardewContainedAiClientLaunchSeam,
@@ -46,7 +46,7 @@ import {
 } from "./composition/stardew/stardew-guardian-platform.js";
 import type { StardewOwnerRecoveryRequest } from "./games/stardew/lifecycle/stardew-lifecycle-platform-ports.js";
 import { STARDEW_NATIVE_ROLE_ENVIRONMENT_KEYS } from "./composition/stardew/stardew-native-role-launch-plan.private.js";
-import { STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS } from "./stardew-production-lifecycle-coordinator.internal.js";
+import { STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS } from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 
 installLifecycleTestHooks();
 

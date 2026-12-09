@@ -32,7 +32,7 @@ const withEntry = (id, change) => registry().map((entry) => (entry.id === id ? {
 const codes = (report) => report.findings.map((finding) => `${finding.code}:${finding.detail}`);
 
 const FOOTPRINT = "tool-footprint-ladder";
-const FOOTPRINT_SITE = "host/src/body-program-packing.ts";
+const FOOTPRINT_SITE = "host/src/games/stardew/tools/body-program-packing.ts";
 const FOOTPRINT_PARITY =
   "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ToolFootprintTableParityTests.cs";
 const READER = "integrations/stardew/FishingCatchableQuery.cs";

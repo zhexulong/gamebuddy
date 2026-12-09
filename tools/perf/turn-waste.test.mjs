@@ -544,7 +544,7 @@ test(
     assert.equal(codes.filter((code) => code === "destination_access_indeterminate").length, 2);
     for (const code of codes) assert.equal(text.includes(code), true, `${code} is counted but not printed`);
     // The refusal family the printout now makes visible: the compiler's, the body hold's and the navigation
-    // terminal's. These are the codes the remedy table (`host/src/stardew-action-remedy.ts`) answers by name.
+    // terminal's. These are the codes the remedy table (`host/src/games/stardew/stardew-action-remedy.ts`) answers by name.
     assert.match(text, /^ {4}refused 14: turn 9 stardew_plan_work plan_script_uses_forbidden:Math · /mu);
     assert.match(text, /turn 30 stardew_express_emote\(express_emote\) cutscene_active · /u);
     assert.match(text, /turn 88 stardew_express_emote\(express_emote\) cutscene_active · /u);

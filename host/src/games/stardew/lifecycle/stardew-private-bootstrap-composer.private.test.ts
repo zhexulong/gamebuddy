@@ -10,15 +10,15 @@ import type {
   StardewAiClientLaunchReservation,
   StardewAiClientProcessProbe,
   StardewAiClientProcessSpawn,
-} from "../../../stardew-ai-client-process-owner.js";
-import { StardewAttachmentFlow } from "../../../stardew-attachment.js";
-import { type AdmittedStardewInstallation, admitStardewInstallation } from "../../../stardew-installation-admission.js";
+} from "../stardew-ai-client-process-owner.js";
+import { StardewAttachmentFlow } from "../stardew-attachment.js";
+import { type AdmittedStardewInstallation, admitStardewInstallation } from "../stardew-installation-admission.js";
 import {
   publishStardewInstallationRegistration,
   readStardewInstallationRegistration,
-} from "../../../stardew-installation-registration.internal.js";
-import type { StardewPlayerHostBootstrapClaim } from "../../../stardew-player-host-bootstrap.js";
-import type { StardewPlayerHostLaunchReservation } from "../../../stardew-player-host-process-owner.js";
+} from "../stardew-installation-registration.internal.js";
+import type { StardewPlayerHostBootstrapClaim } from "../stardew-player-host-bootstrap.js";
+import type { StardewPlayerHostLaunchReservation } from "../stardew-player-host-process-owner.js";
 import { readSourceShape } from "../../../test-support/source-shape.test-support.js";
 import { createTestWindowsStaleLockReclaimer } from "../../../windows-stale-lock-reclaimer/index.test-support.js";
 import { projectStardewModActionPolicy } from "../stardew-mod-action-policy-projection.js";

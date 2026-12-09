@@ -26,7 +26,7 @@
  */
 
 import { ROW_TILE_FIELD_PAIRS } from "../game-world-vocabulary.js";
-import type { Snapshot } from "../protocol.js";
+import type { Snapshot } from "../games/stardew/bridge/protocol.js";
 
 /** One tile as both readings spell it. */
 type DiffTile = Readonly<{ x: number; y: number }>;

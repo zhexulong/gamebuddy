@@ -11,9 +11,9 @@ import {
   searchActionsFromModCatalog,
   searchActionsWithMatch,
   visibleActionsFromModCatalog,
-} from "./action-registry.js";
-import type { ActionRegistration } from "./protocol.js";
-import { publishedDescriptor, TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
+} from "./games/stardew/tools/action-registry.js";
+import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
+import { publishedDescriptor, TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
 
 test("action visibility requires the authenticated Mod catalog", () => {
   const capabilities = ["move_to_tile", "equip_tool", "enter_exit"];

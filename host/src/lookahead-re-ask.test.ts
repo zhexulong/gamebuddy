@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { composeWorldState, type WorldStateReading } from "./fact-brief.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import { ROOT } from "./wire-declaration.test-support.js";
 
 /**

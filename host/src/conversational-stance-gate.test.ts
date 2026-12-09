@@ -90,8 +90,8 @@ const FLOOR_SOURCE = "host/src/game-surface-prompt-floor.ts";
  * is the owner of when she speaks, not a place this gate polices.
  */
 const TOOL_DESCRIPTION_SOURCES = Object.freeze([
-  Object.freeze({ file: "host/src/body-program-script.ts", layer: "tool descriptions" }),
-  Object.freeze({ file: "host/src/game-tools.ts", layer: "tool descriptions" }),
+  Object.freeze({ file: "host/src/games/stardew/tools/body-program-script.ts", layer: "tool descriptions" }),
+  Object.freeze({ file: "host/src/games/stardew/tools/game-tools.ts", layer: "tool descriptions" }),
 ]);
 
 /** The preset directory: one file per surface's generation preset. */

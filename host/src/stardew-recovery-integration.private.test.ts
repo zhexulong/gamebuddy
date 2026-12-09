@@ -76,7 +76,7 @@ import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import {
   publishStardewInstallationRegistration,
   readStardewInstallationRegistration,
-} from "./stardew-installation-registration.internal.js";
+} from "./games/stardew/stardew-installation-registration.internal.js";
 import {
   createComposedReferenceGameBrowserRequestHandler,
   issueComposedReferenceGameBrowserLifecycleActivationAdmission,
@@ -87,7 +87,7 @@ import { composeGameProfile, GameBrowserFixtureV1, GameBrowserValidatorsV1 } fro
 import { composeReferenceGameBrowserProfile } from "./composed-browser-contract/index.js";
 import type { HostDeploymentManifest } from "./deployment-manifest.js";
 import { composeTavernProfile, TavernBrowserFixtureV1 } from "./tavern/browser-contract/index.js";
-import { createStardewProductionLifecycleCoordinatorForTesting } from "./stardew-production-lifecycle-coordinator.test-support-internal.js";
+import { createStardewProductionLifecycleCoordinatorForTesting } from "./games/stardew/stardew-production-lifecycle-coordinator.test-support-internal.js";
 import {
   containedRuntimeTeardownFromCollaborator,
   driveStardewOwnedPlayerHostRecovery,
@@ -95,7 +95,7 @@ import {
   STARDEW_GAME_CREATE_WORLD_HELD_BY_PLAYER_RESUME_REQUIRED,
   type StardewGameSessionCreationAuthority,
   type StardewProductionLifecycleCoordinator,
-} from "./stardew-production-lifecycle-coordinator.internal.js";
+} from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import {
   mintGameSessionWorldBindingSlotLeaseVerdict,
   openProductionContinuityStore,

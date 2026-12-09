@@ -8,7 +8,7 @@
     "integrations/stardew",
     "host/src/composed-reference-game-browser.ts",
     "host/src/game-browser",
-    "host/src/stardew-production-lifecycle-coordinator.internal.ts"
+    "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts"
   ],
   "source": {
     "file": "tools/live-run/stardew/readings/gamebuddy-world-survival-readings-full.json",

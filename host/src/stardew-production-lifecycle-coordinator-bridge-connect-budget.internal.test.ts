@@ -5,7 +5,7 @@ import {
   STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS,
   stardewFarmhandBridgeConnectDeadlineMs,
   stardewFarmhandJoinBudgetMs,
-} from "./stardew-production-lifecycle-coordinator.internal.js";
+} from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import {
   confirmFirstCabin,
   connectedSemanticGameLeaseFixture,

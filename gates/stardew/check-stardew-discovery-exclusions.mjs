@@ -6,7 +6,7 @@
  * with one empty list: "there is a tree on this tile but you cannot chop it" and "there is no tree here". The
  * companion then plans against an empty world - measured as a gate whose farm held only weeds scoring 100%. The wire
  * carries `discoveryExclusions: [{family, reason, count}]` beside the families it explains, with a closed vocabulary
- * of reasons (`DiscoveryExclusionReasons.cs`, mirrored by `host/src/protocol.ts`).
+ * of reasons (`DiscoveryExclusionReasons.cs`, mirrored by `host/src/games/stardew/bridge/protocol.ts`).
  *
  * POPULATION, and why it is derived this way. A text scan cannot decide whether a predicate is a subject-state
  * exclusion or a kind test - the same member (`Tree.stump`) is a STATE in `chop_tree` and the SUBJECT in `chop_tree`.
@@ -73,7 +73,7 @@ const ROOT = repositoryRoot(import.meta.url);
 const STARDEW = "integrations/stardew";
 const VOCABULARY = "integrations/stardew/src/Core/Policy/DiscoveryExclusionReasons.cs";
 const CONTROLLER = "integrations/stardew/farmhandexecutioncontroller.cs";
-const HOST_PROTOCOL = "host/src/protocol.ts";
+const HOST_PROTOCOL = "host/src/games/stardew/bridge/protocol.ts";
 const SCHEMA = "protocol/bridge-v1.schema.json";
 const BACKLOG = "tools/stardew-discovery-exclusions-backlog.json";
 const SKIP_DIRS = new Set(["tests", "obj", "bin", "action-development", "navigation", "Sensory"]);

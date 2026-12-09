@@ -29,7 +29,7 @@
  *
  * SOURCE-INVARIANT for the three gates below: this table classifies FIELD NAMES and the closed VALUE vocabularies of two
  * of them. The field names are declared on the wire in `integrations/stardew/src/Core/Models/BridgeProtocolModels.cs`
- * (`BridgeOtherFarmerTarget`) and in `host/src/protocol.ts` (`isOtherFarmerFact`), and a field the Mod publishes is
+ * (`BridgeOtherFarmerTarget`) and in `host/src/games/stardew/bridge/protocol.ts` (`isOtherFarmerFact`), and a field the Mod publishes is
  * exactly the kind of declaration a source read may compare. The values (`staminaBand`, `witnessedNpcEvents[].kind`) are
  * closed sets on both sides of the bridge - `BridgeOtherFarmerTarget`'s own switch arms and the schema's `enum`s - which
  * is the same kind of declaration.

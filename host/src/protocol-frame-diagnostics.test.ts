@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { diagnoseBridgeMessage, newEnvelope, type Scope, validateBridgeMessage } from "./protocol.js";
+import { diagnoseBridgeMessage, newEnvelope, type Scope, validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
 
 const SCOPE: Scope = Object.freeze({
   integrationId: "stardew",

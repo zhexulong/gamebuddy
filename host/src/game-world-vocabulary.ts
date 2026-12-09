@@ -17,7 +17,7 @@
  */
 
 import type { InFlightProgramme, InFlightProgrammeReading } from "./program-status-wait.js";
-import type { FarmerDoing, FarmerFacing, NpcMarker, Snapshot, TileAreaResult, TileAreaRow } from "./protocol.js";
+import type { FarmerDoing, FarmerFacing, NpcMarker, Snapshot, TileAreaResult, TileAreaRow } from "./games/stardew/bridge/protocol.js";
 
 const SEASON_NAMES_ZH = ["春季", "夏季", "秋季", "冬季"] as const;
 const SEASON_NAMES_EN = ["Spring", "Summer", "Fall", "Winter"] as const;

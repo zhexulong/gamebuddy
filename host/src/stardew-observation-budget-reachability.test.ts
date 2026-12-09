@@ -92,9 +92,9 @@ register(
 );
 
 const BUDGET_MODULE_URL = new URL(
-  existsSync(new URL("./stardew-observation-budget.ts", import.meta.url))
-    ? "./stardew-observation-budget.ts"
-    : "./stardew-observation-budget.js",
+  existsSync(new URL("./games/stardew/stardew-observation-budget.ts", import.meta.url))
+    ? "./games/stardew/stardew-observation-budget.ts"
+    : "./games/stardew/stardew-observation-budget.js",
   import.meta.url,
 ).href;
 const budgetModule: any = await import(BUDGET_MODULE_URL);

@@ -21,7 +21,7 @@
  *   | admission  | a resolution + an admitted installation root    | `stardew-game-install/discovery.ts` + `stardew-installation-admission.ts` |
  *   | deployment | the Mod deployment decision kind                | `stardew-game-install/deployment.ts` |
  *   | launch     | the launched pid and a listening named pipe     | `tools/lib/stardew-live-run.mjs` (`launchStardewLiveRun`) |
- *   | attach     | an authenticated hello + the admitted snapshot  | `host/src/local-stardew-bridge.ts` (`LocalStardewBridgeClient.connect`) |
+ *   | attach     | an authenticated hello + the admitted snapshot  | `host/src/games/stardew/local-stardew-bridge.ts` (`LocalStardewBridgeClient.connect`) |
  *   | action     | an accepted request + a correlated terminal     | `tools/lib/stardew-native-smoke-harness-v1.mjs` (`executeFreshAfterReobserve`, `waitForTerminal`) |
  *   | stop       | the cancel receipt + the same terminal lineage  | `LocalStardewBridgeClient.cancel` + `waitForTerminal` |
  *   | survives   | the pid this run launched is still in the list  | `tools/lib/windows-process-tree.mjs` (`listStardewProcessIds`) |

@@ -20,7 +20,7 @@ import test from "node:test";
 
 import { FACT_PRODUCER, CompanionEventPump, type PendingBatch, type WorldFact } from "./event-pump.js";
 import { composeWorldState, WORLD_STATE_STALE_TURNS, worldStateStaleCode } from "./fact-brief.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /** The reading the frozen window re-stated 50 times (`revision 352`, day 6, 06:00, standing in the farmhouse). */
 const STUCK_READING = {

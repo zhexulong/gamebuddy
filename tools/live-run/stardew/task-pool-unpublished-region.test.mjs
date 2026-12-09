@@ -72,14 +72,12 @@ const REGION_WORDS = Object.freeze([
   Object.freeze({
     phrase: "a corner",
     pattern: /角落|拐角|\bcorner\b/iu,
-    retiredBy:
-      "a published anchor that is a corner of something (a building's footprint edge) rather than a corner of a map",
+    retiredBy: "a published anchor that is a corner of something (a building's footprint edge) rather than a corner of a map",
   }),
   Object.freeze({
     phrase: "a fence",
     pattern: /篱笆|栅栏|\bfence\b/iu,
-    retiredBy:
-      "the fence itself as a published row (`place_wood_fence` publishes where one went), which no clearing family publishes",
+    retiredBy: "the fence itself as a published row (`place_wood_fence` publishes where one went), which no clearing family publishes",
   }),
   Object.freeze({
     phrase: "the map's edge",
@@ -89,7 +87,7 @@ const REGION_WORDS = Object.freeze([
   Object.freeze({
     phrase: "the far side",
     pattern: /尽头|另一头|(?:那|这)头|(?:那|这)边|\bfar (?:side|end)\b/iu,
-    retiredBy: 'the same boundary fact: "the far end" is a comparison against an origin nothing publishes',
+    retiredBy: "the same boundary fact: \"the far end\" is a comparison against an origin nothing publishes",
   }),
 ]);
 

@@ -100,8 +100,7 @@ try {
     env: { ...process.env, GAMEBUDDY_STARDEW_LANE_LOG_PATH: laneLogPath },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  if (Number.isInteger(runner.pid))
-    childRoster.started({ role: "host", pid: runner.pid, startedAtMs: hostStartedAtMs });
+  if (Number.isInteger(runner.pid)) childRoster.started({ role: "host", pid: runner.pid, startedAtMs: hostStartedAtMs });
   let runnerStdout = "";
   runner.stdout.setEncoding("utf8");
   runner.stderr.setEncoding("utf8");

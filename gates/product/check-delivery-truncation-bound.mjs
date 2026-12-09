@@ -142,7 +142,7 @@ export const BUBBLE_CLAMP = Object.freeze({
 
 /** The two consumers of the Host's copy: the envelope validator and the delivery's own budget. */
 export const TRANSPORT_READERS = Object.freeze([
-  Object.freeze({ consumer: "protocol_validator", path: "host/src/protocol.ts" }),
+  Object.freeze({ consumer: "protocol_validator", path: "host/src/games/stardew/bridge/protocol.ts" }),
   Object.freeze({ consumer: "game_delivery_budget", path: "host/src/companion-delivery-pacing.ts" }),
 ]);
 

@@ -19,7 +19,7 @@ import {
   BODY_PROGRAM_NODE_STATE_VERDICTS,
   BODY_PROGRAM_NODE_STATES,
   BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES,
-} from "./protocol.js";
+} from "./games/stardew/bridge/protocol.js";
 
 /**
  * The predicate that decides whether a wait is over, pinned against every state the Mod can publish

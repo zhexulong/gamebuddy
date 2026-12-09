@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { StardewAiClientProcessSpawn } from "./stardew-ai-client-process-owner.js";
-import type { StardewPlayerHostBootstrapClaim } from "./stardew-player-host-bootstrap.js";
+import type { StardewAiClientProcessSpawn } from "./games/stardew/stardew-ai-client-process-owner.js";
+import type { StardewPlayerHostBootstrapClaim } from "./games/stardew/stardew-player-host-bootstrap.js";
 import { createStardewPrivateBootstrapComposerTestSupport } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.test-support.js";
 
 type AssertFalse<T extends false> = T;

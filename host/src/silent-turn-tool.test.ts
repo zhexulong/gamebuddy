@@ -29,7 +29,7 @@ import { companionArrivalFact } from "./companion-arrival-fact.js";
 import { CompanionLoop } from "./companion-loop.js";
 import { FACT_PRODUCER, TURN_OPENING, type TurnOpening } from "./event-pump.js";
 import { createExpressionTurnGate, EXPRESSION_ONLY_TOOL_NAMES, expressionResultEndsTurn } from "./expression-turn-gate.js";
-import { SILENT_TURN_CLOSED, SILENT_TURN_OWES_THE_PLAYER, createStardewObservationTools } from "./game-tools.js";
+import { SILENT_TURN_CLOSED, SILENT_TURN_OWES_THE_PLAYER, createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
 
 const TOOL_NAME = "stardew_yield_turn";
 

@@ -1,10 +1,10 @@
-import type { ExecutionReceipt, ExecutionRequest, ExecutionState } from "./protocol.js";
+import type { ExecutionReceipt, ExecutionRequest, ExecutionState } from "./games/stardew/bridge/protocol.js";
 import { RUN_SPAN_NAMES, type RunTrace } from "./run-trace.js";
 import { TERMINAL_EXECUTION_STATES as GENERATED_TERMINAL_EXECUTION_STATES } from "./terminal-execution-states.generated.js";
 import type {
   StardewLogicalActionRecoveryJournal,
   StardewLogicalActionRecoveryRecord,
-} from "./stardew-logical-action-recovery-journal.js";
+} from "./games/stardew/stardew-logical-action-recovery-journal.js";
 
 export type ExecutionCorrelationOwner = Readonly<{
   ownerId: string;

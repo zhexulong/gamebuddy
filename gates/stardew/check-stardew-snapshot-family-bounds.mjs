@@ -18,7 +18,7 @@
 //               positionally against the single `new BridgeSnapshot(...)` construction site so
 //               each family resolves to the expression that produces it. A family declared but
 //               never constructed, or constructed but never declared, is a finding.
-//   Host side   `SNAPSHOT_FAMILY_RULES` in `host/src/protocol.ts`.
+//   Host side   `SNAPSHOT_FAMILY_RULES` in `host/src/games/stardew/bridge/protocol.ts`.
 //   wire schema `$defs.snapshot` in `protocol/bridge-v1.schema.json`.
 //
 // The producer's ceiling is read from a CLOSED set of syntactic forms (PRODUCER_BOUND_FORMS). A
@@ -62,7 +62,7 @@ export const GATE = "stardew_snapshot_family_bound_parity/v1";
 
 export const MODELS_PATH = "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs";
 export const CONSTRUCTION_PATH = "integrations/stardew/farmhandexecutioncontroller.cs";
-export const PROTOCOL_PATH = "host/src/protocol.ts";
+export const PROTOCOL_PATH = "host/src/games/stardew/bridge/protocol.ts";
 export const SCHEMA_PATH = "protocol/bridge-v1.schema.json";
 const MOD_SOURCE_ROOT = "integrations/stardew";
 /** Directories under the Mod that never publish a snapshot family. */
@@ -669,7 +669,7 @@ function helperListCeiling(text, source, constants, arrays, sources) {
 export function hostFamilyCaps(protocolSource) {
   const source = withoutComments(protocolSource);
   const start = source.indexOf("export const SNAPSHOT_FAMILY_RULES");
-  if (start < 0) throw new Error("`SNAPSHOT_FAMILY_RULES` is gone from host/src/protocol.ts");
+  if (start < 0) throw new Error("`SNAPSHOT_FAMILY_RULES` is gone from host/src/games/stardew/bridge/protocol.ts");
   const end = source.indexOf("]);", start);
   if (end < 0) throw new Error("`SNAPSHOT_FAMILY_RULES` does not close with `]);`");
   const caps = new Map();

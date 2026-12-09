@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import type { SemanticGameProductionAuthority } from "./continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "./deployment-manifest.js";
-import { createStardewOwnedFarmhandGameSessionMaterializer } from "./stardew-owned-farmhand-game-session-materializer.internal.js";
+import { createStardewOwnedFarmhandGameSessionMaterializer } from "./games/stardew/stardew-owned-farmhand-game-session-materializer.internal.js";
 
 const manifest: HostDeploymentManifest = Object.freeze({
   schemaVersion: 2,
@@ -21,7 +21,7 @@ const manifest: HostDeploymentManifest = Object.freeze({
 });
 
 test("owned Farmhand materializer exposes only one unmounted construction operation", async () => {
-  const materializerModule = await import("./stardew-owned-farmhand-game-session-materializer.internal.js");
+  const materializerModule = await import("./games/stardew/stardew-owned-farmhand-game-session-materializer.internal.js");
   assert.deepEqual(Object.keys(materializerModule), ["createStardewOwnedFarmhandGameSessionMaterializer"]);
   const materializer = createStardewOwnedFarmhandGameSessionMaterializer(
     manifest,
@@ -138,7 +138,7 @@ test("only the lifecycle coordinator imports the private Stardew materializer", 
 
   assert.deepEqual(
     importers,
-    ["host/src/stardew-production-lifecycle-coordinator.internal.ts"],
+    ["host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts"],
     "exactly the lifecycle coordinator may import the private materializer",
   );
 
@@ -148,7 +148,7 @@ test("only the lifecycle coordinator imports the private Stardew materializer", 
     "host/src/main.ts",
     "host/src/semantic-main-config.ts",
     "host/src/integration-catalog-product.ts",
-    "host/src/farmhand-companion-preview.ts",
+    "host/src/games/stardew/farmhand-companion-preview.ts",
   ]) {
     const source = await readFile(join(repositoryRoot, relative), "utf8");
     assert.doesNotMatch(source, /createKnownSemanticGameFacadeFromOperatorConfig/);

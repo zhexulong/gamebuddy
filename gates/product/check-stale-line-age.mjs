@@ -41,7 +41,7 @@
  *     line (`lines.push(...composeNearbyTargets(world))`), that function asks one reader for the families
  *     (`nearbyTargetFamilies`), and the reader assigns each family's sentence from one renderer
  *     (`rendered: renderTargetFamily(...)`). A step this gate cannot follow is `world_state_line_unread`, never skipped.</li>
- *   <li>THE PACK comes from the wire: `inventory*` and `seed*` among `SNAPSHOT_KEYS` (`host/src/protocol.ts`), read by
+ *   <li>THE PACK comes from the wire: `inventory*` and `seed*` among `SNAPSHOT_KEYS` (`host/src/games/stardew/bridge/protocol.ts`), read by
  *     name. A line is a PACK LINE when the renderer it names reads one of those fields. So "which lines print a pack
  *     count" is answered by the field list the Mod publishes, not by a list somebody remembered.</li>
  *   <li>THE FAMILIES come from `TARGET_FAMILY_LABELS` (`host/src/game-world-vocabulary.ts`) crossed with those same wire
@@ -104,7 +104,7 @@ const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 export const COMPOSER_SOURCE = "host/src/fact-brief.ts";
 
 /** Where the wire declares what a Mod snapshot may carry. */
-export const PROTOCOL_SOURCE = "host/src/protocol.ts";
+export const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";
 
 /** The vocabularies the composer calls, for a line whose renderer lives beside the Chat surface's own. */
 export const VOCABULARY_SOURCE = "host/src/game-world-vocabulary.ts";

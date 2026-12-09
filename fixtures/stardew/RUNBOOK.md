@@ -2450,7 +2450,7 @@ receipt the runner asserted; nothing here is a mechanism-level claim.
 ### Two shared-wiring defects, and one harness defect
 
 * Four of the five new snapshot target arrays were never registered on the Host. A new array needs six
-  points in `host/src/protocol.ts` (the interface member, BOTH `SNAPSHOT_KEYS` lists, a `validateSnapshot`
+  points in `host/src/games/stardew/bridge/protocol.ts` (the interface member, BOTH `SNAPSHOT_KEYS` lists, a `validateSnapshot`
   branch, the coarse conjunction, and an `is<X>Fact` predicate), and the predicate's key list must be
   copied from the record in `BridgeProtocolModels.cs` - guessing it makes `hasExactKeys` reject the Mod's
   own payload and the bridge closes with `invalid_snapshot:<field>`, which reads like a transport fault.
@@ -2720,7 +2720,7 @@ several agent lanes. The run script now PRE-WARMS that query. No product bound w
 
 The Host decides whether a receipt proves an action finished via
 `STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence`, built in
-`host/src/stardew-game-integration-adapter.ts` from one switch. Measured before the fix: the switch covered **36** of
+`host/src/games/stardew/stardew-game-integration-adapter.ts` from one switch. Measured before the fix: the switch covered **36** of
 the **83** registered actions, so the other **47** fell to `default: return false` - a REAL success was recorded as
 zero typed transitions, and nothing failed because no test asserted the coverage. (`host/src/gameplay-task-subagent.ts`
 `hasActionPostconditionEvidence` is the consumer that carries that verdict into the task loop.)
@@ -2907,7 +2907,7 @@ that says whether the action really happened (for `send_multiplayer_chat`: `succ
    (`ModEntry.Fixtures.cs:4160`) while the readiness marker requires it to have armed (`:4070-4071`) — and the engine
    starts its own server as soon as the world is live, because the Mod enables the native LAN host option. A scenario that
    mutates nothing is now exempt from that one clause.
-3. `StardewAttachmentFlow`'s constructor refused an EMPTY `expectedFarmhandId` (`host/src/stardew-attachment.ts:125`)
+3. `StardewAttachmentFlow`'s constructor refused an EMPTY `expectedFarmhandId` (`host/src/games/stardew/stardew-attachment.ts:125`)
    while the same class's request path treats `""` as meaningful (`:207`) — which is how a request addresses an ownerless
    cabin (the advertisement writes `""` for it, `HostFarmhandProvisioner.cs:405`). The one mode that creates a binding
    could not be expressed at all.

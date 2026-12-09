@@ -1,5 +1,5 @@
 /**
- * `pnpm mutate:host-protocol` - the mutation experiment over `host/src/protocol-frame-diagnostics.ts`.
+ * `pnpm mutate:host-protocol` - the mutation experiment over `host/src/games/stardew/bridge/protocol-frame-diagnostics.ts`.
  *
  * WHAT IT MUTATES, AND WHY THE COMPILED FILE. The Host's tests run against `host/dist-test/*.js` (the emitted graph), so
  * that is what the experiment mutates: a mutant in `dist-test` is a mutant the suite actually executes. `pnpm --filter

@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { createCompanionLiveEvidenceArtifact } from "./companion-live-evidence-artifact.js";
 import { createLiveSourceAttester } from "./companion-live-source-attestation.js";
 import type { CompanionLoop } from "./companion-loop.js";
-import type { FarmhandPresentationBridge } from "./farmhand-companion-presentation.js";
-import { createFarmhandCompanionStatusPresenter, createFarmhandSystemNoticePresenter } from "./farmhand-companion-presentation.js";
+import type { FarmhandPresentationBridge } from "./games/stardew/farmhand-companion-presentation.js";
+import { createFarmhandCompanionStatusPresenter, createFarmhandSystemNoticePresenter } from "./games/stardew/farmhand-companion-presentation.js";
 import type { CompanionHostService } from "./host-service.js";
 import { GameTurnLineageTracker } from "./host-service.js";
 import {
@@ -12,12 +12,12 @@ import {
   type IntegrationLaunchHandle,
 } from "./integration-launcher.js";
 import type { GameCompanionIdentity, RuntimeSession } from "./runtime.js";
-import { isExactReceiptRecoveryPort } from "./stardew-execution-recovery-supervisor.js";
+import { isExactReceiptRecoveryPort } from "./games/stardew/stardew-execution-recovery-supervisor.js";
 import {
   type FarmhandCompanionPreview,
   type FarmhandCompanionPreviewConfig,
   parseFarmhandCompanionPreviewConfig,
-} from "./farmhand-companion-preview.js";
+} from "./games/stardew/farmhand-companion-preview.js";
 
 const previewState = new WeakMap<FarmhandCompanionPreview, { closed: boolean }>();
 const relaunchInFlight = new WeakSet<FarmhandCompanionPreview>();

@@ -10,13 +10,13 @@ import {
   isExpressionOnlyAction,
   STARDEW_ACTION_TOOL_NAMES,
   type StardewActionId,
-} from "./action-registry.js";
+} from "./games/stardew/tools/action-registry.js";
 import { createExpressionTurnGate, EXPRESSION_ONLY_TOOL_NAMES } from "./expression-turn-gate.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewActionTools, type MoveCapableIntegration } from "./game-tools.js";
+import { createStardewActionTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
-import type { ActionRegistration, ActionRegistrationDescriptor, Scope } from "./protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import type { ActionRegistration, ActionRegistrationDescriptor, Scope } from "./games/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 
 /**
  * THE HINT THAT ENDS A TURN RIDES THE EXPRESSION RESULT, and nothing else.

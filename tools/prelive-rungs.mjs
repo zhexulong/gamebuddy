@@ -291,7 +291,7 @@ export const L0_GATES = Object.freeze([
   // PROBING its own predicate, answered `0..1000`, and refused `-1` - the only tile an edge exit names
   // (`FarmhandWarpCoordinateRange.MinimumSourceCoordinate`, `Town`'s own `-1 53 BusStop`). Measured here 2026-11-24:
   // `arguments examined 197 · declared-only 56 · hand-written-only 0 · disagreeing 0 · agreed 141 · unreadable 0`, 0.2 s
-  // (one TypeScript parse of `host/src/game-tools.ts`), and red on both injected shapes - the walk-target constant on a
+  // (one TypeScript parse of `host/src/games/stardew/tools/game-tools.ts`), and red on both injected shapes - the walk-target constant on a
   // warp source, and a bound the declaration does not state.
   "gates/stardew/check-action-argument-bound-parity.mjs",
   // The artifact is not the wire, and nothing ran the reader the package already owns: measured 2026-11-25, the Mod

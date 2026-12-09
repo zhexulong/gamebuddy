@@ -120,7 +120,7 @@ test("a declared reason with nothing written in it is a declaration without a de
     root: REPOSITORY_ROOT,
     declarations: {
       ...UNPUBLISHED_PROJECTION_FIELDS,
-      role: { reason: "   ", owedBy: "host/src/stardew-role-lifecycle-facade.ts" },
+      role: { reason: "   ", owedBy: "host/src/games/stardew/stardew-role-lifecycle-facade.ts" },
     },
   });
   assert.equal(reading.status, "failed");

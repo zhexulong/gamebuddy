@@ -1,4 +1,4 @@
-import { EXPRESSION_ONLY_ACTION_IDS, isExpressionOnlyAction, STARDEW_ACTION_TOOL_NAMES } from "./action-registry.js";
+import { EXPRESSION_ONLY_ACTION_IDS, isExpressionOnlyAction, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
 
 /**
  * The one Host-owned answer to "may an expression result end THIS turn", written by the turn boundary and read by the

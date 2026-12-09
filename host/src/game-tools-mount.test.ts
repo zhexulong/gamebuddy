@@ -4,8 +4,8 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS } from "./action-registry.js";
-import { buildCandidateToolSchema, createStardewActionTools } from "./game-tools.js";
+import { STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
+import { buildCandidateToolSchema, createStardewActionTools } from "./games/stardew/tools/game-tools.js";
 
 /**
  * EVERY action the Host mounts must produce a tool-parameter schema.

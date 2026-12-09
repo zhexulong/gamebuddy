@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { chargeFootprintSentence, TOOL_FOOTPRINT_TILES_BY_CHARGE } from "./body-program-packing.js";
-import { TILL_SOIL_DESCRIPTION, WATER_CROP_DESCRIPTION } from "./game-tools.js";
+import { chargeFootprintSentence, TOOL_FOOTPRINT_TILES_BY_CHARGE } from "./games/stardew/tools/body-program-packing.js";
+import { TILL_SOIL_DESCRIPTION, WATER_CROP_DESCRIPTION } from "./games/stardew/tools/game-tools.js";
 
 /**
  * THE CHARGE LADDER REACHES THE MODEL, DERIVED FROM THE ONE TABLE THAT HOLDS IT.

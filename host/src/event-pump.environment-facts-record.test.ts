@@ -27,7 +27,7 @@ import { createEnvironmentFactsRecord, type EnvironmentFactsRenderRecord } from 
 import { CompanionEventPump, FACT_PRODUCER, type PendingBatch, type WorldFact } from "./event-pump.js";
 import { formatGameEnvironmentFacts } from "./game-world-vocabulary.js";
 import type { GameConnection } from "./game-connection.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import { createGameCompanionLoop } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 
 /**

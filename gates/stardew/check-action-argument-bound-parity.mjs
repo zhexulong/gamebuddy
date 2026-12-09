@@ -16,14 +16,14 @@
  *   DECLARED   `integrations/stardew/action-development/contracts/generated/action-surface.v1.json`: every action's
  *              `argumentSchema`, each `<action>.<argument>` that publishes a `minimum` or a `maximum`. This is the
  *              Mod's own acceptance range, carried across the language boundary.
- *   WRITTEN    `host/src/game-tools.ts` read as a syntax tree: every member of a schema the model can be shown -
+ *   WRITTEN    `host/src/games/stardew/tools/game-tools.ts` read as a syntax tree: every member of a schema the model can be shown -
  *              a `makeGameActionTool({ parameters: Type.Object({...}) })` mount (a `for (const action of [...] as const)`
  *              block expanded to one schema per action, because the model receives one schema per ACTION) and a
  *              `return Type.Object({...})` arm of `buildCandidateToolSchema` whose `actionId === "..."` condition names
  *              the actions it answers. A member contributes when its schema resolves to a whole-number range: an inline
  *              `Type.Integer({...})`, or a shared constant such as `TILE_COORDINATE_SCHEMA`, `TOOL_SLOT_SCHEMA` or
  *              `WARP_SOURCE_COORDINATE_SCHEMA`, whose numbers are the exported constants in
- *              `host/src/protocol-target-facts.ts` - the `TILE_COORDINATE_SCHEMA`-like table.
+ *              `host/src/games/stardew/bridge/protocol-target-facts.ts` - the `TILE_COORDINATE_SCHEMA`-like table.
  *
  * THE RULE, member by member. A range is two facts, so each END is judged on its own:
  *
@@ -57,7 +57,7 @@
  * union of the two populations, and `A + D + H + X + U = N` - a population that stopped being read shows up as a number
  * that no longer adds up rather than as a smaller set that agrees with itself.
  *
- * WHY `host/src/protocol.ts` IS NOT A THIRD POPULATION: it declares no tool schema at all (`Type.Integer` does not
+ * WHY `host/src/games/stardew/bridge/protocol.ts` IS NOT A THIRD POPULATION: it declares no tool schema at all (`Type.Integer` does not
  * appear in it), and its per-argument ranges live in `integerRow(...)` calls inside `EXECUTION_REQUEST_ARGUMENT_RULES` -
  * the validator's own table, which the model never sees. A tool schema that wants one of those ranges READS it
  * (`declaredIntegerArgument`, counted above), so comparing that table here would compare the declaration with itself on
@@ -78,7 +78,7 @@
  *   node gates/stardew/check-action-argument-bound-parity.mjs --json     # the reading, machine-readable
  *   node gates/stardew/check-action-argument-bound-parity.mjs --root DIR # read another tree (the falsifiers' fixture)
  *
- * red-proof: history `git show 8264f967^:host/src/game-tools.ts` with that commit's own
+ * red-proof: history `git show 8264f967^:host/src/games/stardew/tools/game-tools.ts` with that commit's own
  *            `protocol-target-facts.ts` - the tree the fix replaced, where the shared constants were derived by probing
  *            `isTileCoordinate`/`isToolSlot` at run time - prints `argument_bound_unreadable:travel.x:TILE_COORDINATE_SCHEMA`
  *            and exit 1, so the floor that refused the edge exit is NAMED rather than passed
@@ -118,8 +118,8 @@ import { fileURLToPath } from "node:url";
 export const GATE = "stardew_action_argument_bound_parity/v1";
 
 export const SURFACE_PATH = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
-export const GAME_TOOLS_PATH = "host/src/game-tools.ts";
-export const TARGET_FACTS_PATH = "host/src/protocol-target-facts.ts";
+export const GAME_TOOLS_PATH = "host/src/games/stardew/tools/game-tools.ts";
+export const TARGET_FACTS_PATH = "host/src/games/stardew/bridge/protocol-target-facts.ts";
 
 /** The one hand-written member shape that RESTSATES the declaration rather than adding to it. */
 const DECLARATION_READER = "declaredIntegerArgument";
@@ -303,7 +303,7 @@ export function armActions(condition) {
  * The actions one `Type.Object` schema describes, and which shape selected them, or `null` for a schema that is neither.
  *
  * A `Type.Object` nested inside a member's own expression is that member's content, not a schema of its own, and both
- * shapes are how `host/src/game-tools.ts` mounts tools: a `makeGameActionTool` call's `parameters`, and a
+ * shapes are how `host/src/games/stardew/tools/game-tools.ts` mounts tools: a `makeGameActionTool` call's `parameters`, and a
  * `return Type.Object(...)` arm of `buildCandidateToolSchema` selected by an action condition.
  */
 function siteOf(node, file, typescript, builder) {

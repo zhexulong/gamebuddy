@@ -45,7 +45,7 @@ import { fileURLToPath } from "node:url";
 
 import { FACT_PRODUCER, CompanionEventPump, type PendingBatch, type WorldFact } from "./event-pump.js";
 import { WORLD_STATE_STALE_TURNS, worldStateStaleThreshold } from "./fact-brief.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 const hostRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 

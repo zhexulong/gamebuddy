@@ -797,7 +797,7 @@ export type CabinViewState =
 /**
  * What a probe of the game's own document says about this companion's cabin in the save it has loaded.
  *
- * The three answers are the Host's (`StardewCabinOccupancy` in `host/src/stardew-attachment.ts`), and this
+ * The three answers are the Host's (`StardewCabinOccupancy` in `host/src/games/stardew/stardew-attachment.ts`), and this
  * surface repeats them because it is the side that has to state one: `not_bound` is the save not holding
  * her (the publication did not take effect), `already_bound` is it holding her, and `unknown` is every way
  * the document could not be trusted - stale, unreadable, forged, another world, or a host that was not

@@ -664,11 +664,7 @@ async function main(argv) {
     const config = await readNativeClientConfig(["--client-config", configArg]);
     const session = await withBudget(connectNativeLocalClient(config), budgetMs, "task_pool_connect_over_budget");
     try {
-      snapshot = await withBudget(
-        session.client.observe("full", "launcher"),
-        budgetMs,
-        "task_pool_snapshot_over_budget",
-      );
+      snapshot = await withBudget(session.client.observe("full", "launcher"), budgetMs, "task_pool_snapshot_over_budget");
     } finally {
       await session.close();
     }

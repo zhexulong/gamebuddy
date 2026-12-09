@@ -113,7 +113,7 @@ const LEFT_BY_LADDER = receipt("use_mine_ladder", {
  * `tools/check-stardew-task-gap-reasons.mjs` already reuses: it resolves a predicate's inline array AND a module
  * constant such as `TILL_SOIL_EVIDENCE_KEYS`, so the keys are read from the declaration the adapter folds over.
  */
-const HOST_COMPLETION_CONTRACT = new URL("../../host/src/stardew-completion-contracts.ts", import.meta.url);
+const HOST_COMPLETION_CONTRACT = new URL("../../host/src/games/stardew/stardew-completion-contracts.ts", import.meta.url);
 
 function declaredEvidenceKeys(actionId) {
   const keys = readableEvidenceKeys(actionId);

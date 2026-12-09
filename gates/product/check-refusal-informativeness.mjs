@@ -79,8 +79,8 @@ export const SOURCES = Object.freeze({
   programAuthority: "integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs",
   programModels: "integrations/stardew/src/Core/BodyPrograms/BodyProgramModels.cs",
   bridgeSession: "integrations/stardew/BridgeSession.cs",
-  planScript: "host/src/body-program-script.ts",
-  remedy: "host/src/stardew-action-remedy.ts",
+  planScript: "host/src/games/stardew/tools/body-program-script.ts",
+  remedy: "host/src/games/stardew/stardew-action-remedy.ts",
 });
 
 /** Directories under the Mod root that are not shipped refusal sites. */

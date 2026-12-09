@@ -20,7 +20,7 @@ import {
   STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS,
   STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS,
   stardewFarmhandJoinBudgetMs,
-} from "./stardew-production-lifecycle-coordinator.internal.js";
+} from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import assert from "node:assert/strict";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";

@@ -37,7 +37,7 @@ import {
   type WorldFact,
 } from "./event-pump.js";
 import { WORLD_STATE_STALE_TURNS, worldStateStaleCode } from "./fact-brief.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /** The world as the Mod admitted it, at `timeOfDay`: one reading, whose clock can be moved to make content differ. */
 function reading(timeOfDay: number, revision = 352): Snapshot {

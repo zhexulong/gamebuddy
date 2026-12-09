@@ -27,8 +27,8 @@ import { join, resolve } from "node:path";
 import { MOD_BUNDLE_FILE_NAMES } from "./stardew-mod-bundle.test-support.js";
 import test from "node:test";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
-import type { FarmhandActionPolicyRequest, FarmhandBehaviourHooksRequest } from "./protocol.js";
-import { publishStardewInstallationRegistration } from "./stardew-installation-registration.internal.js";
+import type { FarmhandActionPolicyRequest, FarmhandBehaviourHooksRequest } from "./games/stardew/bridge/protocol.js";
+import { publishStardewInstallationRegistration } from "./games/stardew/stardew-installation-registration.internal.js";
 import {
   createComposedReferenceGameBrowserRequestHandler,
   issueComposedReferenceGameBrowserLifecycleActivationAdmission,
@@ -43,12 +43,12 @@ import { composeTavernProfile, TavernBrowserFixtureV1 } from "./tavern/browser-c
 import {
   createStardewProductionLifecycleCoordinatorForTesting,
   type StardewLifecycleCoordinatorTestingOverrides,
-} from "./stardew-production-lifecycle-coordinator.test-support-internal.js";
+} from "./games/stardew/stardew-production-lifecycle-coordinator.test-support-internal.js";
 import type {
   StardewContainedRuntimeTeardown,
   StardewGameSessionCreationAuthority,
   StardewProductionLifecycleCoordinator,
-} from "./stardew-production-lifecycle-coordinator.internal.js";
+} from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import {
   productionGameSessionWorldBindingSlotRelease,
   type ProductionGameSessionMetadata,

@@ -77,13 +77,13 @@ const PATHS = Object.freeze({
 /** The production modules that author a game's config. A fixture probe named by one of these is a production leak. */
 const PRODUCTION_BOOTSTRAP = Object.freeze([
   "host/src/games/stardew/lifecycle",
-  "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+  "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
 ]);
 
 /** The modules that author a config for a role: the bootstrap composer and the launchers. */
 const INJECTORS = Object.freeze([
   "host/src/games/stardew/lifecycle",
-  "host/src/stardew-integration-launcher.ts",
+  "host/src/games/stardew/stardew-integration-launcher.ts",
   "tools/start-farmhand-launcher.ps1",
 ]);
 

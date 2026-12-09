@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { MAX_ARGUMENT_DESCRIPTION_LENGTH } from "./protocol.js";
+import { MAX_ARGUMENT_DESCRIPTION_LENGTH } from "./games/stardew/bridge/protocol.js";
 
 /**
  * `one_argument_description_bound` — every surface that bounds an argument's description bounds it at the wire's number.
@@ -20,7 +20,7 @@ import { MAX_ARGUMENT_DESCRIPTION_LENGTH } from "./protocol.js";
  *
  * <p>
  * WHY A COMPARISON AND NOT AN IMPORT. `MAX_ARGUMENT_DESCRIPTION_LENGTH` is the authority and it is this file's import;
- * the other sites cannot import it. The Host is consumed compiled (`host/src/protocol.ts` names sibling `.js` outputs a
+ * the other sites cannot import it. The Host is consumed compiled (`host/src/games/stardew/bridge/protocol.ts` names sibling `.js` outputs a
  * clean checkout does not carry, so a producer script importing it fails to resolve), and the Mod is C#. Each site
  * therefore states the number and this gate holds every statement to the wire's.
  * </p>

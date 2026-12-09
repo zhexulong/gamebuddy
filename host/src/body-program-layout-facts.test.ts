@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compilePlanScript, planActionsFromRegistrations } from "./body-program-script.js";
-import type { ActionRegistration, Snapshot } from "./protocol.js";
+import { compilePlanScript, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * A MISTAKE VISIBLE BEFORE IT IS MADE.

@@ -52,12 +52,12 @@ import {
 import { composeCoordinatorRoleLifecycleView } from "./games/stardew/lifecycle/stardew-role-lifecycle-projection.internal.js";
 import { createGameBrowserStateProvider } from "./game-browser/game-browser-state-provider.js";
 import { composeGameProfile } from "./game-browser-contract/index.js";
-import type { StardewRoleLifecycleView } from "./stardew-role-lifecycle-facade.js";
+import type { StardewRoleLifecycleView } from "./games/stardew/stardew-role-lifecycle-facade.js";
 
 const REPOSITORY_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** The commit whose tree the coordinator's lifecycle was four readings rather than one. */
 const PRE_UNIFICATION_COMMIT = "0dce992a";
-const COORDINATOR_SOURCE = "host/src/stardew-production-lifecycle-coordinator.internal.ts";
+const COORDINATOR_SOURCE = "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts";
 
 type LifecycleGraph = Readonly<Record<string, readonly string[]>>;
 

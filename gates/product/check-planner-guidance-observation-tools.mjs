@@ -15,8 +15,8 @@
  * someone decides the two texts are one subject.
  *
  * POPULATION - derived from the declaration on every run, never listed here:
- *   the tools `createStardewObservationTools` returns (`host/src/game-tools.ts`). That function is the observation
- *   class itself: `host/src/stardew-game-integration-adapter.ts` hands its result to the tool set as `observation`, and
+ *   the tools `createStardewObservationTools` returns (`host/src/games/stardew/tools/game-tools.ts`). That function is the observation
+ *   class itself: `host/src/games/stardew/stardew-game-integration-adapter.ts` hands its result to the tool set as `observation`, and
  *   `host/src/runtime-core.internal.ts` mounts `integrationToolSet.observation` in the Game surface's `game_action`
  *   group. Both links are asserted as ANCHORS below, so a rename or a rewiring is `observation_chain_unanchored`
  *   rather than a population that quietly shrank to nothing and a gate that agreed with itself.
@@ -50,7 +50,7 @@
  * could come from - and nothing tied it to the constant it described.
  *
  * So the population is every description text the plan surface publishes, re-read from the two files that compose it: the
- * planner's guidance (`planWorkDescription` in `host/src/body-program-script.ts`) and every `description:` in the module
+ * planner's guidance (`planWorkDescription` in `host/src/games/stardew/tools/body-program-script.ts`) and every `description:` in the module
  * that defines `stardew_plan_work` and `stardew_submit_action_program`. The REAL limit is written down nowhere here
  * either: it is the constant the `isFull()` guard compares `state.nodes.length` against, read from the guard itself, so a
  * limit that moves without the text moving is `plan_node_limit_disagrees:<published>:<real>`.
@@ -126,14 +126,14 @@ const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 const gate = "planner_guidance_observation_tools/v1";
 
 /** The three links of the chain that makes these tools the Game surface's observation class. */
-const ADAPTER_PATH = "host/src/stardew-game-integration-adapter.ts";
+const ADAPTER_PATH = "host/src/games/stardew/stardew-game-integration-adapter.ts";
 const RUNTIME_CORE_PATH = "host/src/runtime-core.internal.ts";
 const ADAPTER_ANCHOR = /observation:\s*createStardewObservationTools\(/u;
 const RUNTIME_ANCHOR = /\.\.\.integrationToolSet\.observation/u;
 
 /** The declaration itself, and the planner guidance the companion reads. */
-const PRODUCER_PATH = "host/src/game-tools.ts";
-const GUIDANCE_PATH = "host/src/body-program-script.ts";
+const PRODUCER_PATH = "host/src/games/stardew/tools/game-tools.ts";
+const GUIDANCE_PATH = "host/src/games/stardew/tools/body-program-script.ts";
 const PRODUCER_FUNCTION = "createStardewObservationTools";
 const GUIDANCE_FUNCTION = "planWorkDescription";
 

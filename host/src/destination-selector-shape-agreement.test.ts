@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { compilePlanScript, type PublishedPlanAction, planActionsFromRegistrations } from "./body-program-script.js";
+import { compilePlanScript, type PublishedPlanAction, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
 import {
   type ActionRegistration,
   EXECUTION_REQUEST_ARGUMENT_RULES,
@@ -14,7 +14,7 @@ import {
   validateBodyProgramCandidateRequest,
   validateBridgeMessage,
   validateExecutionRequest,
-} from "./protocol.js";
+} from "./games/stardew/bridge/protocol.js";
 
 /**
  * ONE DESTINATION SELECTOR, ONE SHAPE, ONE READER - the Host half of the Mod's `DestinationSelectorShapeAgreementTests`

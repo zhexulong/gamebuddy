@@ -20,8 +20,8 @@ import {
   type ActionExecutionCoordinator,
   createActionExecutionCoordinator,
 } from "./action-execution-coordinator.internal.js";
-import { keepsOwnToolOnPlanSurface } from "./action-registry.js";
-import { planActionsFromRegistrations } from "./body-program-script.js";
+import { keepsOwnToolOnPlanSurface } from "./games/stardew/tools/action-registry.js";
+import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
 import { projectArchiveToolDescription } from "./companion-archive-tool-descriptions.js";
 import type { CompanionInterruption } from "./companion-interruption.js";
 import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
@@ -56,7 +56,7 @@ import { protectedToolsForRun } from "./magic-context-protected-tools.js";
 import { anchorPiSessionGreeting } from "./pi-session-greeting-anchor.internal.js";
 import { alignSessionToTranscriptRows } from "./pi-session-variant-branch.internal.js";
 import type { PresentationRuntime } from "./presentation.js";
-import type { ActionRegistration, ExecutionReceipt } from "./protocol.js";
+import type { ActionRegistration, ExecutionReceipt } from "./games/stardew/bridge/protocol.js";
 import {
   createProviderTurnHeaderScope,
   PROVIDER_TURN_HEADER_EXTENSION_NAME,
@@ -83,7 +83,7 @@ import {
   type ExactReceiptRecoveryPort,
   type ReceiptRecoveryOutcome,
   StardewExecutionRecoverySupervisor,
-} from "./stardew-execution-recovery-supervisor.js";
+} from "./games/stardew/stardew-execution-recovery-supervisor.js";
 import type { TavernAuthoredContextCatalog } from "./tavern/catalog-service.js";
 import { mergeModelProviderEntry, modelProviderEntry } from "./tavern/pi-provider-store.js";
 import { createPresetBindingStore } from "./tavern/preset-binding.js";
@@ -790,7 +790,7 @@ export async function createChatRuntimeConstructionInternal(
 
 export type GameCompanionRuntimeAttachment = Readonly<{
   /** Production-only durable Stardew recovery composition, supplied by the materializer. */
-  recoveryJournal?: import("./stardew-logical-action-recovery-journal.js").StardewLogicalActionRecoveryJournal;
+  recoveryJournal?: import("./games/stardew/stardew-logical-action-recovery-journal.js").StardewLogicalActionRecoveryJournal;
   recoveryBinding?: Readonly<{
     scope: Readonly<Record<string, unknown>>;
     bindingIdentity: Readonly<Record<string, unknown>>;
@@ -1609,7 +1609,7 @@ export async function createRuntimeWithFixedToolsCore(
         })
       : undefined;
   // A surface that carries the plan builder does not also carry the flat per-action tools: the builder exposes a
-  // method for every action the plan form admits (host/src/body-program-script.ts, generated from the registration
+  // method for every action the plan form admits (host/src/games/stardew/tools/body-program-script.ts, generated from the registration
   // vocabulary, never hand-written per action), so a one-step tool mounted beside it only invites one-step runs. A
   // tool the adapter does not publish as an action stays mounted - `stardew_stop_action` is deliberately not an
   // action. The decision is the composition's to declare, not a Stardew tool name's to imply here.

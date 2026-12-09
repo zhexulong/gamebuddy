@@ -29,8 +29,8 @@ import type {
   HostPresentationAdmissionProvider,
 } from "./presentation.js";
 import { IDLE_WAIT_REASON, type IdleWaitReason, idleWaitReading } from "./program-status-wait.js";
-import type { ExecutionReceipt } from "./protocol.js";
-import type { CompanionStatusReason, CompanionStatusRequest, CompanionStatusState } from "./protocol.js";
+import type { ExecutionReceipt } from "./games/stardew/bridge/protocol.js";
+import type { CompanionStatusReason, CompanionStatusRequest, CompanionStatusState } from "./games/stardew/bridge/protocol.js";
 import {
   boundProviderFailureLine,
   classifyProviderFailure,

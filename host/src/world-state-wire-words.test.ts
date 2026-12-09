@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SNAPSHOT_KEYS } from "./protocol.js";
+import { SNAPSHOT_KEYS } from "./games/stardew/bridge/protocol.js";
 import { formatBodyState, formatGameEnvironmentFacts } from "./game-world-vocabulary.js";
 import type { GameEnvironmentFactsSource } from "./game-world-vocabulary.js";
 

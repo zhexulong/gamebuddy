@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { WorldFact } from "./event-pump.js";
 import { composeFactBrief } from "./fact-brief.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * A SETTLEMENT'S PROOFS, BOUNDED BY POPULATION RATHER THAN BY ENTRY - the same defect the address line had

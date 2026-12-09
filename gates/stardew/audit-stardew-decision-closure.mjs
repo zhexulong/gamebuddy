@@ -24,7 +24,7 @@
 //       DECLARES must be registered on the surface the Agent can re-read.
 //
 // Observation surface (ObservationKeys), enumerated mechanically from
-// host/src/protocol.ts:
+// host/src/games/stardew/bridge/protocol.ts:
 //   - SNAPSHOT_KEYS            validateSnapshot's whitelist: the Agent's snapshot view
 //   - ExecutionReceipt fields  the receipt projection
 //   - ActiveExecution fields   the live occupant projection
@@ -66,7 +66,7 @@ export const ASSERTION_PRECONDITION = "action-precondition-observable";
 export const ASSERTION_POSTCONDITION = "action-contract-produces-postcondition";
 export const ASSERTION_FACT_SURFACE = "runtime-fact-on-observation-surface";
 
-export const PROTOCOL_PATH = "host/src/protocol.ts";
+export const PROTOCOL_PATH = "host/src/games/stardew/bridge/protocol.ts";
 export const MOD_DEFINITIONS_PATH = "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs";
 export const ACTION_SURFACE_PATH = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 

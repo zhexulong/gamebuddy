@@ -22,7 +22,7 @@
  *  2. The list the panel shows is READ from a launched, loaded world, and only while that
  *     Player Host is awaiting attestation: `readCabinChoices` throws
  *     `stardew_cabin_handoff_unavailable` unless `activationState ===
- *     "awaiting_player_host_attestation"` (`host/src/stardew-production-lifecycle-coordinator.internal.ts`).
+ *     "awaiting_player_host_attestation"` (`host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts`).
  *  3. Confirming a choice is what moves her in: `confirmCabinChoice` calls
  *     `handoffCoordinator.confirmAndAdmit(handle.choice.selection, { confirmed: true })`,
  *     then `aiClientLaunch(...)`, then consumes the Farmhand bridge connection - the

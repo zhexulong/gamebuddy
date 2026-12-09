@@ -2,7 +2,7 @@
 /**
  * The gate for "a hand-written Game Action tool schema wrote out a bound a shared constant already owns".
  *
- * WHY (measured 2026-11-16). The Game Action tool schemas are written inline in `host/src/game-tools.ts` - six mount
+ * WHY (measured 2026-11-16). The Game Action tool schemas are written inline in `host/src/games/stardew/tools/game-tools.ts` - six mount
  * blocks plus the per-action arms of `buildCandidateToolSchema`. Their fifty-six blocks and the arms carried only 16
  * distinct (name, expression) pairs, and most members were one of six bounds spelled again: `x`/`y` 0..1000, the
  * caller-identity pair, `expectedTargetId`, `slot` and the item id. A statement copied forty-eight times is not a
@@ -21,7 +21,7 @@
  * a constant here would be a second authority for it. This gate reads the HAND-WRITTEN members - the mount blocks and the
  * explicit arms - where no descriptor is consulted and a shared constant is the only correct spelling.
  *
- * THE POPULATION is derived by parsing `host/src/game-tools.ts`, never from a list: every property of the object
+ * THE POPULATION is derived by parsing `host/src/games/stardew/tools/game-tools.ts`, never from a list: every property of the object
  * literal that is a mounted tool's `parameters` schema (`makeGameActionTool({ ..., parameters: Type.Object({...}) })`),
  * and every `return Type.Object({...})` arm of `buildCandidateToolSchema`. A `Type.Object` nested inside a member's
  * expression is part of that member, not a schema of its own - the member is the unit - and the observation tools
@@ -54,7 +54,7 @@
  *   node tools/check-hand-written-schema-constants.mjs --root <dir>  # the gate's own fixture
  *
  * red-proof: history replay and injection. `tools/check-hand-written-schema-constants.test.mjs` reads the commit this
- *            gate was written against (`git show 9adf97b5:host/src/game-tools.ts`): the gate then printed `members
+ *            gate was written against (`git show 9adf97b5:host/src/games/stardew/tools/game-tools.ts`): the gate then printed `members
  *            examined 327 · from a constant 0 · action-local 13 · restated 314` and named `move_to_tile:x` and
  *            `shared_constant_missing:TILE_COORDINATE_SCHEMA`. Injecting one pasted `x` into the file as it stands, which
  *            is otherwise green, prints `hand_written_schema_restates_a_constant:move_to_tile:x`.
@@ -67,7 +67,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCE = "host/src/game-tools.ts";
+const SOURCE = "host/src/games/stardew/tools/game-tools.ts";
 const MOUNT_FACTORY = "makeGameActionTool";
 const DERIVED_BUILDER = "buildCandidateToolSchema";
 

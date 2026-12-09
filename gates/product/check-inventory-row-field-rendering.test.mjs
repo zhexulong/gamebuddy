@@ -55,7 +55,7 @@ const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
  */
 const FIXTURE_FILES = Object.freeze([
   "protocol/bridge-v1.schema.json",
-  "host/src/protocol.ts",
+  "host/src/games/stardew/bridge/protocol.ts",
   ROW_FAMILY_RENDERER.path,
   ...Object.keys(READER_DISPOSITIONS),
 ]);
@@ -195,7 +195,7 @@ test("one composer dropping the pack slot is red, even while the sibling still p
 test("both composers dropping it names both, and the field as undelivered", (t) => {
   const root = fixtureTree(t);
   rewrite(root, "host/src/fact-brief.ts", (source) => source.replace(" 槽 ${String(row.slot)} ", ""));
-  rewrite(root, "host/src/snapshot-projection.ts", (source) => source.replace(" [slot ${String(row.slot)}]", ""));
+  rewrite(root, "host/src/games/stardew/bridge/snapshot-projection.ts", (source) => source.replace(" [slot ${String(row.slot)}]", ""));
   const reading = auditInventoryRowFields({ root });
   assert.deepEqual(codes(reading).sort(), [
     "inventory_row_field_dropped:slot:inventoryItemFacts:carryingText",

@@ -231,7 +231,7 @@ test("the real tree passes, and the population is the repository's own gate list
 });
 
 test("a split source module reddens the gate that still names the old path", () => {
-  // The shape this reading exists to catch: `host/src/protocol.ts` is split into `protocol-action-descriptor.ts`, and a
+  // The shape this reading exists to catch: `host/src/games/stardew/bridge/protocol.ts` is split into `protocol-action-descriptor.ts`, and a
   // gate that still declares the old constant keeps compiling and keeps finding nothing. `exists` answers for the tree
   // this suite is about, so the mechanism is the gate's own.
   const gate = "gates/arch/check-planted-split.mjs";
@@ -240,16 +240,16 @@ test("a split source module reddens the gate that still names the old path", () 
     registry: [{ gate }],
     read: () =>
       [
-        'export const DESCRIPTOR_SOURCE = "host/src/protocol-action-descriptor.ts";',
-        'export const PROTOCOL_SOURCE = "host/src/protocol.ts";',
+        'export const DESCRIPTOR_SOURCE = "host/src/games/stardew/bridge/protocol-action-descriptor.ts";',
+        'export const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";',
         "",
       ].join("\n"),
-    exists: (path) => path !== "host/src/protocol.ts",
+    exists: (path) => path !== "host/src/games/stardew/bridge/protocol.ts",
   });
   assert.equal(result.status, "failed");
   assert.deepEqual(
     result.findings.map((finding) => finding.code),
-    [`gate_premise_missing:${gate}:host/src/protocol.ts`],
+    [`gate_premise_missing:${gate}:host/src/games/stardew/bridge/protocol.ts`],
     "the module that still exists is not reported, and the split one is named by path",
   );
 });
@@ -258,27 +258,27 @@ test("a recorded exemption whose premise comes back is stale rather than silentl
   const gate = "gates/arch/check-planted-recorded.mjs";
   const baseline = new Map([
     [
-      `${gate}::host/src/protocol.ts`,
-      { gate, path: "host/src/protocol.ts", reason: "recorded while the module was split" },
+      `${gate}::host/src/games/stardew/bridge/protocol.ts`,
+      { gate, path: "host/src/games/stardew/bridge/protocol.ts", reason: "recorded while the module was split" },
     ],
   ]);
   const result = checkPremises({
     root: ROOT,
     registry: [{ gate }],
-    read: () => 'export const PROTOCOL_SOURCE = "host/src/protocol.ts";',
+    read: () => 'export const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";',
     exists: () => true,
     baseline,
   });
   assert.deepEqual(
     result.findings.map((finding) => finding.code),
-    [`gate_premise_baseline_stale:${gate}::host/src/protocol.ts`],
+    [`gate_premise_baseline_stale:${gate}::host/src/games/stardew/bridge/protocol.ts`],
     "an exemption expires on its own: the record must be deleted, not kept for company",
   );
 
   const missing = checkPremises({
     root: ROOT,
     registry: [{ gate }],
-    read: () => 'export const PROTOCOL_SOURCE = "host/src/protocol.ts";',
+    read: () => 'export const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";',
     exists: () => false,
     baseline,
   });

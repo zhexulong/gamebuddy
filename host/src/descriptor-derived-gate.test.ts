@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isDescriptorDerivedActionId, isModDescriptorComplete } from "./action-registry.js";
-import type { ActionRegistrationDescriptor } from "./protocol.js";
+import { isDescriptorDerivedActionId, isModDescriptorComplete } from "./games/stardew/tools/action-registry.js";
+import type { ActionRegistrationDescriptor } from "./games/stardew/bridge/protocol.js";
 /**
  * The gate these tests pin decides VISIBILITY, TOOL MOUNTING and COMPLETION JUDGING at once
  * (action-registry.ts:740-765). Its failure mode is silence: a descriptor-derived action with no arm

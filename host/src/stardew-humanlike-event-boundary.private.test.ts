@@ -10,9 +10,9 @@ import {
   validateBridgeMessage,
   isWorldFactMessage,
   isWorldFactPayload,
-} from "./protocol.js";
-import { toWorldFact } from "./stardew-integration-launcher-body-program.internal.js";
-import type { LocalStardewBridgeFact } from "./local-stardew-bridge.js";
+} from "./games/stardew/bridge/protocol.js";
+import { toWorldFact } from "./games/stardew/stardew-integration-launcher-body-program.internal.js";
+import type { LocalStardewBridgeFact } from "./games/stardew/local-stardew-bridge.js";
 
 const scope: Scope = Object.freeze({
   integrationId: "stardew",

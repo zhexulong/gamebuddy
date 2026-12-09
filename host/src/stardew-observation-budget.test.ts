@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TARGETS_NAMED_PER_PLAN } from "./body-program-script.js";
+import { TARGETS_NAMED_PER_PLAN } from "./games/stardew/tools/body-program-script.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewObservationTools } from "./game-tools.js";
-import type { Snapshot } from "./protocol.js";
-import { boundObservedSnapshot } from "./stardew-observation-budget.js";
+import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import { boundObservedSnapshot } from "./games/stardew/stardew-observation-budget.js";
 
 /**
  * W5: the observation payload is the largest per-turn cost the Host hands the model. Measured on the

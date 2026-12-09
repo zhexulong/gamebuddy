@@ -920,9 +920,7 @@ test("native-local fridge fixture provisions a kitchen container without touchin
 });
 
 test("the fridge reuses the chest container runner and its second fixture scenario", async () => {
-  const { fixtureActions, fixtureScenario } = await import(
-    "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"
-  );
+  const { fixtureActions, fixtureScenario } = await import("../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs");
   assert.deepEqual(fixtureActions("fridge_store"), ["chest_store"]);
   assert.deepEqual(fixtureActions("fridge_retrieve"), ["chest_retrieve"]);
   assert.equal(fixtureScenario(fixtureActions("fridge_store"), "fridge_store"), "native_fridge_store_v1");
@@ -938,9 +936,7 @@ test("the fridge reuses the chest container runner and its second fixture scenar
 });
 
 test("the move-stall probe reuses the move_to_tile action and its own blocker scenarios", async () => {
-  const { fixtureActions, fixtureScenario } = await import(
-    "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"
-  );
+  const { fixtureActions, fixtureScenario } = await import("../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs");
   // The pet scenario advertises pet_animal ONLY so the Pet projection publishes
   // the blocker position; the runner never invokes it. The scenario selection
   // must therefore override the plain action->scenario mapping, or the pet
@@ -973,9 +969,7 @@ test("the move-stall probe reuses the move_to_tile action and its own blocker sc
 });
 
 test("the island shipping bin reuses the ship_item runner and its own fixture scenario", async () => {
-  const { fixtureActions, fixtureScenario } = await import(
-    "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"
-  );
+  const { fixtureActions, fixtureScenario } = await import("../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs");
   assert.deepEqual(fixtureActions("ship_item_island"), ["ship_item"]);
   assert.equal(fixtureScenario(fixtureActions("ship_item_island"), "ship_item_island"), "native_ship_item_island_v1");
   // The Farm bin harness action keeps its original scenario and action set.
@@ -1028,9 +1022,7 @@ test("native-local strawberry-covenant fixture supplies a mature crop and an emp
 });
 
 test("the strawberry-covenant fixture mapping is stable and isolated", async () => {
-  const { fixtureActions, fixtureScenario } = await import(
-    "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"
-  );
+  const { fixtureActions, fixtureScenario } = await import("../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs");
   const strawberry = fixtureActions("strawberry_covenant");
   assert.deepEqual(strawberry, ["move_to_tile", "enter_exit", "harvest_crop", "ship_item", "observe_scene"]);
   assert.equal(fixtureScenario(strawberry, "strawberry_covenant"), "native_strawberry_covenant_v1");
@@ -2280,7 +2272,7 @@ test("prelive rung 3 names why a snapshot was not actionable, from the Mod's own
 
 // A rung code must name the cause that actually happened.
 //
-// Measured on the first real prelive run (2026-11-05): `host/src/game-tools.ts` had been edited after
+// Measured on the first real prelive run (2026-11-05): `host/src/games/stardew/tools/game-tools.ts` had been edited after
 // `host/dist-test` was built, the loader refused the stale artifact before any connection existed, and the
 // launcher reported `prelive_snapshot_not_actionable` - claiming a blocker it never observed. That is the
 // defect class this ladder exists to prevent, so a stale artifact now has its own code, its own message
@@ -2289,7 +2281,7 @@ test("prelive rung 3 reports a stale host artifact as itself, never as a blocker
   const stale = {
     stale: true,
     reason: "artifact_older_than_inputs",
-    inputs: { path: "host/src/game-tools.ts", mtimeMs: Date.parse("2026-11-04T17:02:53Z") },
+    inputs: { path: "host/src/games/stardew/tools/game-tools.ts", mtimeMs: Date.parse("2026-11-04T17:02:53Z") },
     outputs: {
       path: "host/dist-test/continuity-semantic-game-runtime-materializer.js",
       mtimeMs: Date.parse("2026-11-04T11:11:11Z"),
@@ -2318,7 +2310,7 @@ test("prelive rung 3 reports a stale host artifact as itself, never as a blocker
   // A current artifact is not a rung failure at all.
   const current = evaluatePreliveHarnessRung({
     stale: false,
-    inputs: { path: "host/src/game-tools.ts", mtimeMs: 1 },
+    inputs: { path: "host/src/games/stardew/tools/game-tools.ts", mtimeMs: 1 },
     outputs: { path: "host/dist-test/a.js", mtimeMs: 2 },
   });
   assert.equal(current.passed, true);

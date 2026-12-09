@@ -22,7 +22,7 @@
 //      prompt's own gate excludes (Horse.cs:622), so an action that reported a second success there
 //      would be renaming an entity the game would not have offered.
 //
-// The projection field is `horseTargets` — `{ targetId, x, y, name }` (host/src/protocol.ts:586).
+// The projection field is `horseTargets` — `{ targetId, x, y, name }` (host/src/games/stardew/bridge/protocol.ts:586).
 // When the surface does not carry it at all, the read-back is reported as `not_checked`, which the
 // contract treats as a FAILURE: "I could not look" must never read as "the name is there".
 //

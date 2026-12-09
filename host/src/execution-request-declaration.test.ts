@@ -11,7 +11,7 @@ import {
   firstExecutionRequestRefusal,
   type Snapshot,
   validateExecutionRequest,
-} from "./protocol.js";
+} from "./games/stardew/bridge/protocol.js";
 
 /**
  * THE DECLARATION IS WALKED, NOT TRUSTED.

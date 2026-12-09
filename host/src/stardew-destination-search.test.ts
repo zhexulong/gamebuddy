@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { DestinationIndexRow } from "./protocol.js";
-import { findDestination } from "./stardew-destination-search.js";
+import type { DestinationIndexRow } from "./games/stardew/bridge/protocol.js";
+import { findDestination } from "./games/stardew/stardew-destination-search.js";
 
 /**
  * `find_destination`, answered in the Host from the Mod's published names.

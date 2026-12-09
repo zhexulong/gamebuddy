@@ -23,7 +23,7 @@ import { bindWindowsStaleLockReclaimer } from "../../../path-lock.js";
 import {
   publishStardewInstallationRegistration,
   withStardewLifecycleInstallationRegistrationOwner,
-} from "../../../stardew-installation-registration.internal.js";
+} from "../stardew-installation-registration.internal.js";
 import { createTestWindowsStaleLockReclaimer } from "../../../windows-stale-lock-reclaimer/index.test-support.js";
 import { stardewCabinQuarantineRefusalOf } from "./stardew-private-bootstrap-composer.core.internal.js";
 import {

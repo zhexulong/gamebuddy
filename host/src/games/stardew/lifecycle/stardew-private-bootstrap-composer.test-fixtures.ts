@@ -22,7 +22,7 @@ import { PassThrough } from "node:stream";
 import type {
   StardewAiClientProcessProbe,
   StardewAiClientProcessSpawn,
-} from "../../../stardew-ai-client-process-owner.js";
+} from "../stardew-ai-client-process-owner.js";
 import type {
   StardewOwnedPlayerHostBootstrap,
   StardewPrivateBootstrapComposition,
@@ -38,7 +38,7 @@ import {
   createStardewPrivateBootstrapCompositionForTesting,
   type StardewPrivateModProfileStagingTestSupportInput,
 } from "./stardew-private-bootstrap-composer.test-support-internal.js";
-import { admitStardewInstallation, type AdmittedStardewInstallation } from "../../../stardew-installation-admission.js";
+import { admitStardewInstallation, type AdmittedStardewInstallation } from "../stardew-installation-admission.js";
 import { createTestWindowsReparseInspector } from "../../../windows-reparse-inspector/index.test-support.js";
 import type { WindowsPathObjectIdentity } from "../../../windows-reparse-inspector/index.js";
 

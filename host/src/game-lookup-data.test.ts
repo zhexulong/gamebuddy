@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { MAX_DATA_INDEX_BYTES, LOOKUP_SUBJECTS, dataTable } from "./game-lookup.js";
-import { createStardewObservationTools } from "./game-tools.js";
+import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import type { DataQueryRequest, DataQueryResult, Snapshot } from "./protocol.js";
-import { newEnvelope, validateBridgeMessage } from "./protocol.js";
+import type { DataQueryRequest, DataQueryResult, Snapshot } from "./games/stardew/bridge/protocol.js";
+import { newEnvelope, validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
 
 /**
  * `stardew_look_up({ subject: "data" })`: the game's OWN content tables.

@@ -381,7 +381,7 @@ twenty markers and this document.
 
 | gate closed | marker lives in | the line that fired |
 | --- | --- | --- |
-| `check:host-production-import-boundary` | `tools/check-host-production-import-boundary.mjs` | `"verdict": "blocked"` with `{"kind":"production_reaches_test_only_module","importer":"host/src/action-registry.ts","specifier":"./companion-control-server.test.js","line":1396}`, exit 2 |
+| `check:host-production-import-boundary` | `tools/check-host-production-import-boundary.mjs` | `"verdict": "blocked"` with `{"kind":"production_reaches_test_only_module","importer":"host/src/games/stardew/tools/action-registry.ts","specifier":"./companion-control-server.test.js","line":1396}`, exit 2 |
 | `check:stardew-companion-production-admission` | `tools/check-stardew-companion-production-admission.mjs` | the declared flag set plus a dev-only `--fixture-adapter` → `{"state":"blocked","evidenceClass":"production_admission_preflight","reasonCode":"admission_cli_forbidden_override"}`, exit 2 |
 | `check:stardew-native-mechanism-review-register` | `tools/check-stardew-native-mechanism-review-register.mjs` | `mechanism_review_register_unreviewed: Every discovered mechanism must receive exactly one explicit review disposition.`, exit 1 (fixture: an exact report whose one mechanism has no review row; its reviewed twin prints `{"status":"valid","mechanismCount":1,...}` and exits 0) |
 | `test:csharp-compile` | `tools/check-csharp-compile.test.mjs` | `csharp_compile_compile_error:Probe.csproj:… error CS0103` + `csharp_compile_failed: 1 of 1 tracked C# projects do not build`, exit 1; the control tree reports `projects=1 compiled=1 excluded=0 failed=0`, exit 0 |
@@ -745,7 +745,7 @@ to copy into:
 | `causes` | `WorldModel.HoldReasonCode` — `:308` |
 | `environmentReads` | `WorldModel.ReadFacts` — `:251` (the facts the disposition is a pure function of) |
 | `actions[].admissibleIn` | `FarmhandActionCatalog.ModalResolvingActionIds` / `EventActingActionIds` / `ModalFamilyActionsWithoutAnEventPath` — `integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs:895`, `:921`, `:936` — joined to the profile rule in `integrations/stardew/ExecutionAdmission.cs:353` |
-| `remedies` | `host/src/stardew-action-remedy.ts:49` |
+| `remedies` | `host/src/games/stardew/stardew-action-remedy.ts:49` |
 | `adjudication.decisionSites` | measured at 5 sites in 4 files; the verdicts are the design decision, not a scan result |
 | `orphanHoldResidual` | **nothing** — see below |
 
@@ -2148,7 +2148,7 @@ written, and a refactor that removed a second spelling turned fourteen correct m
 
 **The reading is now the declaration, not the syntax.** `toArgs` resolves in three shapes, each to the declaration it names:
 its own literal keys; the frozen table named in `forwardDeclaredArguments(<TABLE>, params)`, read from
-`host/src/action-registry.ts` as every `const <NAME> … = Object.freeze([...])` it declares (a map, not a list of the one
+`host/src/games/stardew/tools/action-registry.ts` as every `const <NAME> … = Object.freeze([...])` it declares (a map, not a list of the one
 table name - which table a mount names is a fact about that mount); or the action's own descriptor for
 `declaredArguments(descriptor, params)`, whose arguments the catalog already projects. The action id is resolved per ID
 rather than per mount block, so a loop mount is read for each action its header names.
@@ -2678,7 +2678,7 @@ this gate's first marker - it reported two such pointers before this unit (`host
 source-file pointer the audit applies to every gate.
 
 **How the host suites were read.** The shared checkout could not compile during this unit: another lane's uncommitted
-`host/src/body-program-script.ts` imports `toolChargeCeilingForClaim`, which the same lane's `host/src/body-program-packing.ts`
+`host/src/games/stardew/tools/body-program-script.ts` imports `toolChargeCeilingForClaim`, which the same lane's `host/src/games/stardew/tools/body-program-packing.ts`
 does not export yet, so `pnpm --dir host build:test` fails at `tsc` for a reason this unit does not touch. The readings
 below were taken in a private worktree at `322e05f8` carrying only this unit's four files:
 `npx tsc -p host/tsconfig.test.json --noEmit` exit 0, `bun test host/src/fact-brief.private.test.ts` 21/21,
@@ -2701,7 +2701,7 @@ refusal was measured against was not reachable: the content registry carries no 
 is empty) and the `Objects` index returns ids only, so every species she could have supplied was a guess.
 
 What she wants is different and better served elsewhere: "what can be caught here, and now" is a read-only data query -
-`stardew_look_up({ subject: "data" })` against a `LocationFish` table entry (`host/src/game-tools.ts:379`) - not an
+`stardew_look_up({ subject: "data" })` against a `LocationFish` table entry (`host/src/games/stardew/tools/game-tools.ts:379`) - not an
 argument on the cast. An argument that can only be satisfied by a guess is not a capability, and its refusal is not a
 refusal: it is the task reading as unfinished.
 
@@ -2712,7 +2712,7 @@ Two facts from those commits are independent of the feature and stay:
   which fish was landed, is field 4 inside an 86-byte prefix (`location=Farm` 13, `target=water_0123456789abcdef` 29,
   `tile=41,12` 10, `caught_qualified_item_id=(O)136` 31, plus three separators). So a fact only an appended field could
   carry is a fact she does not read: anything after `credit` is the first thing a cut drops. It is stated in `fish_here`'s
-  completion-contract docblock (`host/src/stardew-completion-contracts.ts:4494`), where a reader of that rule meets it.
+  completion-contract docblock (`host/src/games/stardew/stardew-completion-contracts.ts:4494`), where a reader of that rule meets it.
 - **A runner that bypasses one gate has not bypassed every gate.** `client.execute` in a native-local runner
   (`tools/run-stardew-native-local-player-fish-here-smoke.mjs`) skips the Host's `validateExecutionRequest` and NOT the
   Mod's frame parse, which runs on the wire frame whoever wrote it. A runner can therefore be green about a frame the Mod
@@ -2797,7 +2797,7 @@ for the three runners it drives. A suite is measured by the command that runs it
 
 ### What the batch measured and deliberately did not fix
 
-- **`snapshot.chestStoreTargets` is retired from the wire and three runners still read it.** `host/src/protocol.ts:1250`
+- **`snapshot.chestStoreTargets` is retired from the wire and three runners still read it.** `host/src/games/stardew/bridge/protocol.ts:1250`
   replaced the family with `chests`, and `host/src/protocol.test.ts:3736` refuses an arriving `chestStoreTargets` by name,
   while `chest_store`'s own argument descriptions still say "copied from `targetId` of the chestStoreTargets … row"
   (`FarmhandActionDefinitions.cs:2104,2115`, and therefore the generated surface) and `chest-store`,

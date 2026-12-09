@@ -14,8 +14,8 @@ import {
   PLAN_SNAPSHOT_READINGS,
   type PublishedPlanAction,
   planActionsFromRegistrations,
-} from "./body-program-script.js";
-import type { ActionRegistration, Snapshot } from "./protocol.js";
+} from "./games/stardew/tools/body-program-script.js";
+import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * A DEFENCE THE SUBMITTER CANNOT KNOW IS NOT THE SUBMITTER'S: the arguments that are READINGS of the submit-moment

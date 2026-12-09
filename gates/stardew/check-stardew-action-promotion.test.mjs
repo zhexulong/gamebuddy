@@ -23,9 +23,9 @@ const sources = await Object.fromEntries(
       ["bridgeSession", "integrations/stardew/BridgeSession.cs"],
       ["executionManager", "integrations/stardew/farmhandexecutioncontroller.cs"],
       ["farmhandActionRouter", "integrations/stardew/src/Core/Routing/FarmhandActionRouter.cs"],
-      ["registry", "host/src/action-registry.ts"],
-      ["gameTools", "host/src/game-tools.ts"],
-      ["protocol", "host/src/protocol.ts"],
+      ["registry", "host/src/games/stardew/tools/action-registry.ts"],
+      ["gameTools", "host/src/games/stardew/tools/game-tools.ts"],
+      ["protocol", "host/src/games/stardew/bridge/protocol.ts"],
       ["schema", "protocol/bridge-v1.schema.json"],
       // The Host's own lifecycle admission set, which runs BEFORE every other clause: a lifecycle it drops makes a
       // registration malformed, so no downstream predicate can rescue it. Without this source the whole suite was

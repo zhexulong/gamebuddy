@@ -68,7 +68,7 @@ const PATHS = Object.freeze({
   gameContract: "host/src/game-browser-contract/index.ts",
   playerSettingsStore: "host/src/games/stardew/stardew-player-settings.ts",
   actionPolicyProjection: "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
-  coordinator: "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+  coordinator: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
   composer: "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
   browserApi: "dialogue-web/src/composed-reference-game-browser-api.ts",
   browserSettingsPanel: "dialogue-web/src/components/GamePlayerSettings.tsx",

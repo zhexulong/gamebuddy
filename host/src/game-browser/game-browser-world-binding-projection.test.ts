@@ -10,8 +10,8 @@ import {
 import {
   createStardewWorldBindingResolver,
   type StardewWorldBindingResolver,
-} from "../stardew-owned-farmhand-game-world-binding-resolver.internal.js";
-import { createStardewGameSurfaceWorldBindingReader } from "../stardew-production-lifecycle-coordinator.internal.js";
+} from "../games/stardew/stardew-owned-farmhand-game-world-binding-resolver.internal.js";
+import { createStardewGameSurfaceWorldBindingReader } from "../games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import { canonicalTestRootSync } from "../test-support/canonical-test-root.test-support.js";
 import { createGameBrowserStateProvider } from "./game-browser-state-provider.js";
 

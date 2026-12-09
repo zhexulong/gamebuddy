@@ -109,7 +109,7 @@
     "check:head-self-contained": "node gates/arch/check-head-self-contained.mjs",
     "check:host-diagnostic-output": "node gates/product/check-host-diagnostic-output.mjs",
     "check:host-game-physical-seam": "node gates/product/check-host-game-physical-seam.mjs",
-    "check:host-module-graph": "depcruise --config .dependency-cruiser.host-production.cjs host/src/main.ts host/src/stardew-attachment.ts host/src/farmhand-companion-preview.ts host/src/composition/desktop-host-composition.ts",
+    "check:host-module-graph": "depcruise --config .dependency-cruiser.host-production.cjs host/src/main.ts host/src/games/stardew/stardew-attachment.ts host/src/games/stardew/farmhand-companion-preview.ts host/src/composition/desktop-host-composition.ts",
     "check:host-production-import-boundary": "node gates/product/check-host-production-import-boundary.mjs",
     "check:host-source-directories": "node gates/arch/check-host-source-directories.mjs",
     "check:host-test-substance": "node gates/data/check-host-test-substance.mjs",
@@ -657,7 +657,7 @@
   },
   "gateRedProofs": {
     "check:dialogue-web-boundaries": "external depcruise --config .dependency-cruiser.dialogue-web.cjs dialogue-web/src — a residual module importing a surface is `error no-module-to-surface` naming that module and the surface it reaches, exit 1",
-    "check:host-module-graph": "external depcruise --config .dependency-cruiser.host-production.cjs host/src/main.ts host/src/stardew-attachment.ts host/src/farmhand-companion-preview.ts host/src/composition/desktop-host-composition.ts — a production module importing test-support is `error no-test-fixtures-in-production` naming both files, exit 1",
+    "check:host-module-graph": "external depcruise --config .dependency-cruiser.host-production.cjs host/src/main.ts host/src/games/stardew/stardew-attachment.ts host/src/games/stardew/farmhand-companion-preview.ts host/src/composition/desktop-host-composition.ts — a production module importing test-support is `error no-test-fixtures-in-production` naming both files, exit 1",
     "check:knip": "external pnpm knip && pnpm knip:production — an unused export in a workspace file makes knip name it under `Unused exports` and exit 1",
     "check:tools-boundaries": "external depcruise --config .dependency-cruiser.tools.cjs tools — a new tools/lib/*.mjs importing host/src/main.ts is `error tools-must-not-import-host-production-sources` naming that file, exit 39",
     "lint:ast-grep": "external ast-grep scan --config sgconfig.yml dialogue-web/src host/src — a JSX opening element the rule forbids is `error[bare-details]: a <details> with no className renders the browser's own disclosure triangle` naming the file and line, then `Error: 1 error(s) found in code.`, exit 1",

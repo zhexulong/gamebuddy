@@ -29,7 +29,7 @@ const TRACKED = [
   "integrations/stardew/navigation/scenecontracts.cs",
   "integrations/stardew/navigation/sceneobservationprojection.cs",
   "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs",
-  "host/src/protocol.ts",
+  "host/src/games/stardew/bridge/protocol.ts",
   "protocol/bridge-v1.schema.json",
 ];
 
@@ -138,10 +138,10 @@ test("a duplicate ref prefix is reported", () => {
 
 test("a ground kind missing from the Host union is reported", () => {
   const box = sandbox();
-  const original = box.original("host/src/protocol.ts");
+  const original = box.original("host/src/games/stardew/bridge/protocol.ts");
   const mutated = original.replace('| "other";', ";");
   assert.notEqual(mutated, original, "mutation must actually change the source");
-  box.write("host/src/protocol.ts", mutated);
+  box.write("host/src/games/stardew/bridge/protocol.ts", mutated);
 
   const named = box.audit().findings.filter((f) => f.hop === "host protocol ground union" && f.kind === "other");
   assert.equal(named.length, 1, "audit must name the missing ground kind");
@@ -153,13 +153,13 @@ test("a ground kind missing from the Host union is reported", () => {
 // above, which is why it carries its own hop name.
 test("a ground object that inlines its own value set instead of the alias is reported", () => {
   const box = sandbox();
-  const original = box.original("host/src/protocol.ts");
+  const original = box.original("host/src/games/stardew/bridge/protocol.ts");
   const mutated = original.replace(
     "dominantKind: SceneGroundKind;",
     'dominantKind: "grass" | "dirt" | "stone" | "wood" | "other";',
   );
   assert.notEqual(mutated, original, "mutation must actually change the source");
-  box.write("host/src/protocol.ts", mutated);
+  box.write("host/src/games/stardew/bridge/protocol.ts", mutated);
 
   const named = box.audit().findings.filter((f) => f.hop === "host protocol ground declaration");
   assert.equal(named.length, 1, "audit must report the duplicated value set");
@@ -211,10 +211,10 @@ test("a truncation reason missing from the schema's conditional branch is report
 
 test("a ground kind admitted by a layer but absent from the Mod enum is reported", () => {
   const box = sandbox();
-  const original = box.original("host/src/protocol.ts");
+  const original = box.original("host/src/games/stardew/bridge/protocol.ts");
   const mutated = original.replace('| "other";', '| "other" | "lava";');
   assert.notEqual(mutated, original, "mutation must actually change the source");
-  box.write("host/src/protocol.ts", mutated);
+  box.write("host/src/games/stardew/bridge/protocol.ts", mutated);
 
   const named = box.audit().findings.filter((f) => f.kind === "lava");
   assert.ok(named.length > 0, "a layer-only ground kind must be rejected");

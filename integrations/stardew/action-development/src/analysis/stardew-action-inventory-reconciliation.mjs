@@ -2144,7 +2144,7 @@ export function publicationGateCoverage({ gates, targetField = TARGET_FIELD }) {
  * 1. ON-DEMAND DELIVERY IS NOT A GAP. The Host attaches `snapshot-projection.ts` to every turn
  *    under a 4 KB cap, so a 64-row family cannot live there (measured 2026-11-02: `cropTargets`
  *    alone is ~5.7 KB, over the whole cap). Every family is delivered verbatim by a solicited
- *    `stardew_observe`, and `host/src/snapshot-projection-coverage.ts` is the authority for that
+ *    `stardew_observe`, and `host/src/games/stardew/bridge/snapshot-projection-coverage.ts` is the authority for that
  *    delivery policy: a wire field must be read by one of its five projections or be recorded in
  *    `WITHHELD_SNAPSHOT_KEYS` with a reason. This report does not re-litigate that policy and a
  *    family delivered only on demand is CORRECT.
@@ -2166,18 +2166,18 @@ export function publicationGateCoverage({ gates, targetField = TARGET_FIELD }) {
  *
  * CONSUMER KINDS come from the Host, not from a taxonomy invented here. `PROJECTION_SOURCES`,
  * `UNPROJECTED_OBSERVED_FAMILIES`, `REQUIRED_PROJECTED_KEYS` and `WITHHELD_SCALAR_KEYS` are read out
- * of `host/src/snapshot-projection-coverage.ts` as text, because this tool is `.mjs` and cannot
+ * of `host/src/games/stardew/bridge/snapshot-projection-coverage.ts` as text, because this tool is `.mjs` and cannot
  * import a `.ts` module; the projection files those tables name are then read directly. The per-turn
  * text is the Host's own declaration rather than a second list here: `perTurnFamilies` in
  * `tools/check-snapshot-field-rendering.mjs` derives the names `<world-state>` carries from the renderer
  * modules and the row table their composer iterates, and a tool-description mention
- * is read from `host/src/game-tools.ts`. Nothing here restates the inventory: a rename in that
+ * is read from `host/src/games/stardew/tools/game-tools.ts`. Nothing here restates the inventory: a rename in that
  * module makes the tables unreadable, which is reported as `consumption_inventory_unreadable`
  * instead of silently classifying nothing.
  */
 
-export const CONSUMPTION_INVENTORY_PATH = "host/src/snapshot-projection-coverage.ts";
-export const GAME_TOOLS_PATH = "host/src/game-tools.ts";
+export const CONSUMPTION_INVENTORY_PATH = "host/src/games/stardew/bridge/snapshot-projection-coverage.ts";
+export const GAME_TOOLS_PATH = "host/src/games/stardew/tools/game-tools.ts";
 
 /** The quoted strings of one `NAME = Object.freeze([...])` table, or null when the table is gone. */
 function inventoryList(inventory, name) {

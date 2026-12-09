@@ -28,8 +28,8 @@
 //      `lookup_only` (the fact answers a question about the crop, not about this tile). The table is checked in both
 //      directions: an exemption for a field that has since become reachable is red, and so is one for a field the
 //      engine no longer publishes.
-//   2. wire parity, both directions: the row key set the Mod publishes, the Host's row type (`host/src/protocol.ts`),
-//      the Host's row validator (`isCropTargetFact` in `host/src/protocol-target-facts.ts`) and the language-neutral
+//   2. wire parity, both directions: the row key set the Mod publishes, the Host's row type (`host/src/games/stardew/bridge/protocol.ts`),
+//      the Host's row validator (`isCropTargetFact` in `host/src/games/stardew/bridge/protocol-target-facts.ts`) and the language-neutral
 //      schema (`protocol/bridge-v1.schema.json` `$defs.cropTarget`) are four copies of one contract. A Mod frame the
 //      Host refuses is the failure shape four live runs died at hello with, so a field on one side and not another is
 //      a finding here rather than a refused snapshot there.
@@ -75,8 +75,8 @@ const gate = "stardew_crop_row_derivation/v1";
 const BRIDGE_MODELS_PATH = "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs";
 const ACTION_DEFINITIONS_PATH = "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs";
 const CONTENT_DATA_PATH = "integrations/stardew/ContentDataQuery.cs";
-const PROTOCOL_PATH = "host/src/protocol.ts";
-const VALIDATOR_PATH = "host/src/protocol-target-facts.ts";
+const PROTOCOL_PATH = "host/src/games/stardew/bridge/protocol.ts";
+const VALIDATOR_PATH = "host/src/games/stardew/bridge/protocol-target-facts.ts";
 /**
  * The Host build a live run actually loads.
  *
@@ -454,7 +454,7 @@ export function passabilityAnswer(discoveryBody, resolve) {
 // Source reading: the three Host sides
 // ---------------------------------------------------------------------------
 
-/** The declared keys of the `cropTargets` row type in `host/src/protocol.ts`. */
+/** The declared keys of the `cropTargets` row type in `host/src/games/stardew/bridge/protocol.ts`. */
 export function extractProtocolRowFields(source) {
   // Comments are blanked first: the row's doc comments quote key names and token values (`cropFactsUnknown:
   // "crop_data_missing"`), and a reader that matched inside them reported two invented fields.

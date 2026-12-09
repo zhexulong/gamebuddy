@@ -12,7 +12,7 @@ import {
   publishStardewInstallationRegistration,
   readStardewInstallationRegistration,
   withStardewLifecycleInstallationRegistrationOwner,
-} from "../../../stardew-installation-registration.internal.js";
+} from "../stardew-installation-registration.internal.js";
 import { bindWindowsStaleLockReclaimer, reclaimStaleLock } from "../../../path-lock.js";
 import { createTestWindowsStaleLockReclaimer } from "../../../windows-stale-lock-reclaimer/index.test-support.js";
 import { createHarness } from "./stardew-private-bootstrap-composer.test-fixtures.js";

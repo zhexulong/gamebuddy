@@ -38,7 +38,7 @@ const readReal = (path) => readFileSync(join(REPOSITORY_ROOT, ...path.split("/")
 const GATE_FILES = Object.freeze([
   "host/src/companion-presentation-transport.ts",
   "host/src/companion-delivery-pacing.ts",
-  "host/src/protocol.ts",
+  "host/src/games/stardew/bridge/protocol.ts",
   ...TRANSPORT_DECLARATIONS.map((declaration) => declaration.path),
   BUBBLE_CLAMP.path,
 ]);
@@ -157,9 +157,9 @@ test("a wire whose declarations disagree blocks, because no bound can be judged 
 });
 
 test("a Host declaration nothing reads is a finding, or the copy is prose", () => {
-  const injected = REAL["host/src/protocol.ts"].replaceAll(TRANSPORT_CONSTANT, "4_000");
-  assert.notEqual(injected, REAL["host/src/protocol.ts"], "the fixture must really restate the number beside it");
-  withFixtureRoot({ "host/src/protocol.ts": injected }, (root) => {
+  const injected = REAL["host/src/games/stardew/bridge/protocol.ts"].replaceAll(TRANSPORT_CONSTANT, "4_000");
+  assert.notEqual(injected, REAL["host/src/games/stardew/bridge/protocol.ts"], "the fixture must really restate the number beside it");
+  withFixtureRoot({ "host/src/games/stardew/bridge/protocol.ts": injected }, (root) => {
     const reading = readDeliveryBounds(root);
     assert.ok(
       codes(reading).includes(BOUND_RULES.unread.code),

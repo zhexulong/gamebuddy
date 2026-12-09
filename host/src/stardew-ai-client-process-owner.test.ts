@@ -12,7 +12,7 @@ import type {
   StardewAiClientLaunchReservation,
   StardewAiClientProcessProbe,
   StardewAiClientProcessSpawn,
-} from "./stardew-ai-client-process-owner.js";
+} from "./games/stardew/stardew-ai-client-process-owner.js";
 import { createStardewPrivateBootstrapComposerTestSupport } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.test-support.js";
 import { createTestWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.test-support.js";
 

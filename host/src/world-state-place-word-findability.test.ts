@@ -58,7 +58,7 @@ import {
   TARGET_FAMILY_LABELS,
   TARGET_FAMILY_PLACES,
 } from "./game-world-vocabulary.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 
 /** The tile the fixture's one row stands on, spelled as the block spells it so the word beside it can be found. */

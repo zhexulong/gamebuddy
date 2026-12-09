@@ -4,7 +4,7 @@
  * Every case here turns the gate RED on purpose, and the first one turns it red on the tree as it actually shipped:
  * six assertions, no hand-written id list, and the population read from `git show` rather than from a copied excerpt.
  *
- * red-proof: history replay of `9adf97b5:host/src/game-tools.ts` -> `members examined 327 · from a constant 0 ·
+ * red-proof: history replay of `9adf97b5:host/src/games/stardew/tools/game-tools.ts` -> `members examined 327 · from a constant 0 ·
  *            action-local 13 · restated 314` with `hand_written_schema_restates_a_constant:move_to_tile:x` and
  *            `shared_constant_missing:TILE_COORDINATE_SCHEMA`; on the committed tree the same reading is
  *            `from a constant 77 · restated 0`. Injecting one pasted `x` into the committed source ->
@@ -24,10 +24,10 @@ import { fileURLToPath } from "node:url";
 import { auditHandWrittenSchemaConstants, statusOf } from "./check-hand-written-schema-constants.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCE = "host/src/game-tools.ts";
+const SOURCE = "host/src/games/stardew/tools/game-tools.ts";
 const HEAD_SOURCE = readFileSync(join(REPOSITORY_ROOT, SOURCE), "utf8");
 
-/** A throwaway root carrying one `host/src/game-tools.ts`, so a fixture can be a file and never a live edit. */
+/** A throwaway root carrying one `host/src/games/stardew/tools/game-tools.ts`, so a fixture can be a file and never a live edit. */
 function fixtureRoot(source) {
   const root = mkdtempSync(join(tmpdir(), "schema-constants-"));
   mkdirSync(join(root, "host", "src"), { recursive: true });
@@ -56,7 +56,7 @@ function expectedReading() {
 test("the tree before the fix is red, and the finding names the action and the member", (t) => {
   let before;
   try {
-    before = execFileSync("git", ["show", "9adf97b5:host/src/game-tools.ts"], {
+    before = execFileSync("git", ["show", "9adf97b5:host/src/games/stardew/tools/game-tools.ts"], {
       cwd: REPOSITORY_ROOT,
       encoding: "utf8",
       maxBuffer: 32 * 1024 * 1024,

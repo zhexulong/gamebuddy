@@ -266,7 +266,7 @@ const checkStagedLineCeilings = (stagedTexts) => {
  * The complexity and duplication ratchets measure the tree, so the commit that moves the tree has to move the record.
  *
  * Measured 2026-11-19: `l0` reached `48 gates, 0 red` and went red again three times, each time after a CORRECT commit
- * - `sizes cs:ModEntry` 17274 -> 17387 lines / 371 -> 374 members, `ts:host/src/protocol.ts#isValidActionDescriptor`
+ * - `sizes cs:ModEntry` 17274 -> 17387 lines / 371 -> 374 members, `ts:host/src/games/stardew/bridge/protocol.ts#isValidActionDescriptor`
  * 224 -> 221. Re-recording is a separate manual `--update`, so the number was corrected by whichever lane committed
  * next: the ratchet's number was edited by someone who did not cause the change, and the tree was red in between. The
  * hook is the only place that sees the change and the record side by side, so it reads them together.

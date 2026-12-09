@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./game-tools.js";
+import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
 import { OBSERVATION_SELECTION_ROWS_LIMIT_MAX, TARGET_FAMILY_LABELS } from "./game-world-vocabulary.js";
 import {
   type ActionRegistration,
@@ -13,9 +13,9 @@ import {
   type TileAreaRequest,
   type TileAreaResult,
   validateExecutionRequest,
-} from "./protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
-import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
+} from "./games/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
 import { createDeterministicBridgePair } from "./test-support/deterministic-bridge.js";
 import { GameConnectionTestClient } from "./test-support/game-connection-test-client.js";
 

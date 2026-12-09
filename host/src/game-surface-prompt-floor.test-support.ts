@@ -21,9 +21,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_ACTION_TOOL_NAMES } from "./action-registry.js";
-import { planActionsFromRegistrations } from "./body-program-script.js";
-import type { ActionRegistration } from "./protocol.js";
+import { STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
+import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
 
 type PromptFloorRow = Readonly<{
   name: string;

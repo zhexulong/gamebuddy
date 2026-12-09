@@ -13,10 +13,7 @@ import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
 import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
 import { readToolTiming, TOOL_TIMING_CATEGORIES } from "./lib/tool-timing.mjs";
 import { collectPairedSharedReadings } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
-import {
-  fixtureActions,
-  fixtureScenario,
-} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { fixtureActions, fixtureScenario } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import {
   COVENANT_LINE,
   COVENANT_PROMISE_TOKENS,

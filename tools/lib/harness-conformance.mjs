@@ -69,10 +69,7 @@ import { gateFileNames, gateMemberNames, isGateFile } from "./gate-population.mj
 import { indexedGatePopulation } from "./indexed-sources.mjs";
 import { importsWithoutStarting, preflightLiveRun } from "./live-run-preflight.mjs";
 import { STARDEW_MOD_FOLDER } from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
-import {
-  fixtureActions,
-  fixtureScenario,
-} from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { fixtureActions, fixtureScenario } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 
 const finding = (code, detail) => ({ code, detail });
 

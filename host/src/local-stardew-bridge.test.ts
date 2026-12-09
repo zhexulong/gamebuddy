@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { createServer, type Server, type Socket } from "node:net";
 import test from "node:test";
 
-import { LocalStardewBridgeClient, normalizeDisconnectReasonCode } from "./local-stardew-bridge.js";
-import type { BridgeMessage, Scope } from "./protocol.js";
-import { OBSERVATION_LOOK } from "./protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import { LocalStardewBridgeClient, normalizeDisconnectReasonCode } from "./games/stardew/local-stardew-bridge.js";
+import type { BridgeMessage, Scope } from "./games/stardew/bridge/protocol.js";
+import { OBSERVATION_LOOK } from "./games/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 
 const testAdapter = STARDEW_GAME_INTEGRATION_ADAPTER;
 

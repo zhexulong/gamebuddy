@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { diagnoseBridgeMessage, validateBridgeMessage, type Scope } from "./protocol.js";
+import { diagnoseBridgeMessage, validateBridgeMessage, type Scope } from "./games/stardew/bridge/protocol.js";
 
 const scope: Scope = {
   integrationId: "integration",

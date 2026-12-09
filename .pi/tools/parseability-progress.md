@@ -11,7 +11,7 @@ no other lane's file reverted or staged; goal scripts in `scratch/` (gitignored)
 ## Verdict in one line
 
 The tree parses now. The 159 syntactic errors the ratchet reported were **one live lane's file in
-flight** (`host/src/stardew-game-integration-adapter.ts`) and its own lane repaired it mid-task; the
+flight** (`host/src/games/stardew/stardew-game-integration-adapter.ts`) and its own lane repaired it mid-task; the
 only genuine parse failure in the shared tree was **committed code**: one deleted `for` line in
 `tools/run-stardew-navigation-multisource-characterization.test.mjs`, dead since 2026-09-18, restored
 here (1 insertion, byte-identical to that file's pre-breakage revision, 16/16 tests green).
@@ -88,13 +88,13 @@ untracked in-flight file.
 
 | file | status | last commit touching it | lane / owner | class |
 | --- | --- | --- | --- | --- |
-| `host/src/stardew-game-integration-adapter.ts` | M | `d749fe73` dye completion rule | native Stardew adapter lane (COORDINATION list) | **(a)** — the file behind the 159; its own lane repaired and committed it (`a826b20d` moved it from `MM` to `M`) |
+| `host/src/games/stardew/stardew-game-integration-adapter.ts` | M | `d749fe73` dye completion rule | native Stardew adapter lane (COORDINATION list) | **(a)** — the file behind the 159; its own lane repaired and committed it (`a826b20d` moved it from `MM` to `M`) |
 | `host/src/tavern/chat-pipeline-service.ts` | M | `74c5c20d` regeneration on the tail reply | chat regeneration lane | (a) |
 | `host/src/tavern/p4-provider-start-execution.ts` | M | `8d577ab4` Chat row drops scaffolding | p4 provider lane (COORDINATION list) | (a) |
 | `host/src/tavern/chat-thread-store.ts` | M at start, committed by 21:39 | `ca0dbbc6` | chat-thread-store lane | (a) |
 | `host/src/st-card-import.ts`, `tavern/st-card-import-service.ts` | M | `f03efc33` / `ffd4fac5` | card-import lane (COORDINATION list) | (a) |
 | `host/src/identity-profile.ts`, `tavern/default-companion-preset.ts` | M | `ffd4fac5` | card-import lane | (a) |
-| `host/src/protocol.ts` | M | `8c000163` five new actions | stardew action lane | (a) |
+| `host/src/games/stardew/bridge/protocol.ts` | M | `8c000163` five new actions | stardew action lane | (a) |
 | `host/src/tavern/compatibility-manifest.v1.ts` (+`.test.ts`) | M | `a4ddcd89` | card-import lane | (a) |
 | `host/src/stardew-live-receipt-parity.test.ts` + `test-fixtures/stardew-live-receipts.json` | ?? | untracked | stardew live-receipt lane | (a) — the only file still contributing an unratcheted error |
 | `host/tsconfig.focus-historian-promise.json`, `tsconfig.focus-turn-switch.json`, `tsconfig.dist-test-tmp.json` | ?? | untracked | focus-project configs of the live lanes | (a) — not compiled by either project |

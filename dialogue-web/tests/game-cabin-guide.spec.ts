@@ -154,7 +154,7 @@ test("a farm with no cabin offers the refresh in place and never asks for a relo
 test("the live no-cabin refusal offers the same refresh instead of a reload", async ({ page }) => {
   // What the Host really answers for a loaded world that advertises no usable cabin:
   // `readCabinChoices` refuses the empty list with `stardew_player_host_cabin_unavailable`
-  // (host/src/stardew-production-lifecycle-coordinator.internal.ts:1826), and the read
+  // (host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:1826), and the read
   // route maps it to `stardew_player_host_cabin_missing`
   // (host/src/composed-reference-game-browser.ts:641-646).
   let cabinReads = 0;

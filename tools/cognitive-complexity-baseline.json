@@ -507,27 +507,27 @@
       "reason": "recorded at 604844a6: 38 -> 39. This is the test-side args builder whose arms mirror the catalogue; the +1 is the argument the catalogue gained. 39 is the ceiling now."
     },
     {
-      "id": "ts:host/src/body-program-packing.ts#tileAtCharge",
+      "id": "ts:host/src/games/stardew/tools/body-program-packing.ts#tileAtCharge",
       "language": "ts",
-      "name": "host/src/body-program-packing.ts#tileAtCharge",
-      "file": "host/src/body-program-packing.ts",
+      "name": "host/src/games/stardew/tools/body-program-packing.ts#tileAtCharge",
+      "file": "host/src/games/stardew/tools/body-program-packing.ts",
       "line": 317,
       "value": 34,
-      "reason": "recorded at 604844a6: 34, first record, and it is a real over-bound reading in the shipped population - `host/src/body-program-packing.ts` is tracked at this commit (`git ls-files --error-unmatch` resolves it), so this is not another lane's untracked file. It is `5a068fa9`'s area packing resolver: the per-axis charge split and its remainder handling. RECORDED AS DEBT, not accepted as right: extraction into per-axis resolvers is the change that would take it under 30, and until then 34 is the ceiling."
+      "reason": "recorded at 604844a6: 34, first record, and it is a real over-bound reading in the shipped population - `host/src/games/stardew/tools/body-program-packing.ts` is tracked at this commit (`git ls-files --error-unmatch` resolves it), so this is not another lane's untracked file. It is `5a068fa9`'s area packing resolver: the per-axis charge split and its remainder handling. RECORDED AS DEBT, not accepted as right: extraction into per-axis resolvers is the change that would take it under 30, and until then 34 is the ceiling."
     },
     {
-      "id": "ts:host/src/body-program-script.ts#bindSnapshotReadings",
+      "id": "ts:host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
       "language": "ts",
-      "name": "host/src/body-program-script.ts#bindSnapshotReadings",
-      "file": "host/src/body-program-script.ts",
+      "name": "host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
+      "file": "host/src/games/stardew/tools/body-program-script.ts",
       "line": 2984,
       "value": 35
     },
     {
-      "id": "ts:host/src/body-program-script.ts#emitPlanStep",
+      "id": "ts:host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
       "language": "ts",
-      "name": "host/src/body-program-script.ts#emitPlanStep",
-      "file": "host/src/body-program-script.ts",
+      "name": "host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
+      "file": "host/src/games/stardew/tools/body-program-script.ts",
       "line": 4066,
       "value": 31
     },
@@ -784,10 +784,10 @@
       "value": 45
     },
     {
-      "id": "ts:host/src/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
+      "id": "ts:host/src/games/stardew/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
       "language": "ts",
-      "name": "host/src/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
-      "file": "host/src/local-stardew-bridge.ts",
+      "name": "host/src/games/stardew/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
+      "file": "host/src/games/stardew/local-stardew-bridge.ts",
       "line": 1152,
       "value": 103,
       "reason": "recorded 96 at 11e7cc9b and 96 at `53d605b8^`; 106 at `53d605b8` and at HEAD. `53d605b8` (`bridge(attachment): a reply to a request we stopped waiting for is late news, not a teardown`) added 48 lines to this file and deleted none: the late-reply arm is a new branch chain inside `receive`, and no other commit has touched the file since this record. RECORDED AS DEBT, not accepted: the ten points are the new arm's branches, and the cheaper shape - lifting the late-reply arm into its own method - is a change to the bridge's receive path that this lane does not make."
@@ -801,27 +801,27 @@
       "value": 129
     },
     {
-      "id": "ts:host/src/protocol.ts#diagnoseSnapshot",
+      "id": "ts:host/src/games/stardew/bridge/protocol.ts#diagnoseSnapshot",
       "language": "ts",
-      "name": "host/src/protocol.ts#diagnoseSnapshot",
-      "file": "host/src/protocol.ts",
+      "name": "host/src/games/stardew/bridge/protocol.ts#diagnoseSnapshot",
+      "file": "host/src/games/stardew/bridge/protocol.ts",
       "line": 5093,
       "value": 82,
       "reason": "63 -> 65 in `251b0da0`: the one added arm is the optional `sleepAdmitsHere` guard (`!== undefined && !== null && typeof !== \\\"boolean\\\"`), which refuses a non-boolean night verdict by name (`invalid_snapshot:sleepAdmitsHere`). Not extracted: folding that test into a shared `isBooleanOrAbsent` helper is a change to protocol.ts's guard set, outside this unit's bounds, and doing it for this one field while the neighbouring optional-field guards stay inline would be a second spelling of one rule rather than one. 65 -> 67 here: the wallet's arm is the same three-part optional scalar test (`value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money)`), inline for the same reason - a balance the diagnostic cannot name is a refusal that prints the bare `invalid_snapshot` the rest of this function exists to replace. Two points for one field, measured by the gate's own biome reading."
     },
     {
-      "id": "ts:host/src/protocol.ts#receiptRefusalClause",
+      "id": "ts:host/src/games/stardew/bridge/protocol.ts#receiptRefusalClause",
       "language": "ts",
-      "name": "host/src/protocol.ts#receiptRefusalClause",
-      "file": "host/src/protocol.ts",
+      "name": "host/src/games/stardew/bridge/protocol.ts#receiptRefusalClause",
+      "file": "host/src/games/stardew/bridge/protocol.ts",
       "line": 5389,
       "value": 32
     },
     {
-      "id": "ts:host/src/protocol.ts#validateBridgeMessage",
+      "id": "ts:host/src/games/stardew/bridge/protocol.ts#validateBridgeMessage",
       "language": "ts",
-      "name": "host/src/protocol.ts#validateBridgeMessage",
-      "file": "host/src/protocol.ts",
+      "name": "host/src/games/stardew/bridge/protocol.ts#validateBridgeMessage",
+      "file": "host/src/games/stardew/bridge/protocol.ts",
       "line": 2928,
       "value": 70,
       "reason": "recorded at 11e7cc9b: 66 -> 69, in `51ccae18` (a policy change reaches a running world as a message, not a poll). Measured 66 at 83ae46f0, 69 at that commit and at every commit after it."
@@ -868,51 +868,51 @@
       "value": 39
     },
     {
-      "id": "ts:host/src/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
+      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
       "language": "ts",
-      "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
-      "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
+      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
       "line": 4239,
       "value": 59
     },
     {
-      "id": "ts:host/src/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
+      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
       "language": "ts",
-      "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
-      "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
+      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
       "line": 3397,
       "value": 49
     },
     {
-      "id": "ts:host/src/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
+      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
       "language": "ts",
-      "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
-      "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
+      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
       "line": 3529,
       "value": 64
     },
     {
-      "id": "ts:host/src/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
+      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
       "language": "ts",
-      "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
-      "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
+      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
       "line": 3714,
       "value": 47
     },
     {
-      "id": "ts:host/src/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
+      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
       "language": "ts",
-      "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
-      "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
+      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
       "line": 4415,
       "value": 60,
       "reason": "The 54 this entry carried was recorded at 72582adf (line 3279) and never re-recorded until this merge, and the growth is not the merge's: closeAttempt's body at HEAD and in the merged tree carries the same 25 `if (`, one `||` and eight `&&`, and the only difference between the two is the `activationState` -> `lifecycleState` rename the Game lifecycle state unification brought - no branch was added or removed. The 54 -> 60 is the 13 commits that touched this file in 72582adf..1e1462c4 (dbe8d84e, dab87336, 1045be81, de97a6f2, 12490460, 53db64d8, b5cbc3d1, 64b47000, 247d267d, 10596b5c, b7fb63aa, e074ae98, 38af38f2) accumulating over a file that grew from 3279 to 4031 lines, so 60 measures today's body and is not a rewrite. 60 is the ceiling now."
     },
     {
-      "id": "ts:host/src/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
+      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
       "language": "ts",
-      "name": "host/src/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
-      "file": "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
+      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
       "line": 2704,
       "value": 44
     },

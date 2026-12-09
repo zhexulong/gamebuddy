@@ -5,7 +5,7 @@
  * brief formatter, and field-budget table form a strict DAG without circular imports.
  */
 
-import type { FactKind } from "./protocol.js";
+import type { FactKind } from "./games/stardew/bridge/protocol.js";
 
 export type WorldFact = Readonly<{
   /** Adapter-owned source label, or Host's explicitly non-world transport label. */

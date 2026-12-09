@@ -33,7 +33,7 @@ import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const catalogPath = path.join(root, "design", "gameplay-capability-catalog.json");
 /** The Mod-owned generated action surface is the cross-language authority for
- * which actions exist and at what lifecycle. `host/src/action-registry.ts`
+ * which actions exist and at what lifecycle. `host/src/games/stardew/tools/action-registry.ts`
  * is only a restrictive Host adapter projection: it states in its own header
  * that it is "deliberately not an action registry" and carries "no Mod-owned
  * membership, family, identity-version, or lifecycle facts". Reading adapters
@@ -51,7 +51,7 @@ const actionSurfaceArtifactPath = path.join(
 const basisSourcePath = path.join(root, "design", "legacy", "12_STARDEW_PRIMITIVE_ACTION_BASIS.md");
 /** The Host's retired-label table is the only declaration that says which current or planned
  * capabilities replace a label the product no longer publishes. It is read from its own source
- * so this gate never restates the table: `host/src/action-registry.ts` owns it, and a second
+ * so this gate never restates the table: `host/src/games/stardew/tools/action-registry.ts` owns it, and a second
  * hand-written copy here would be a disagreement scheduled for later. */
 const hostRegistryPath = path.join(root, "host", "src", "action-registry.ts");
 
@@ -171,12 +171,12 @@ export function retiredMigrationFamiliesFromSource(registrySource) {
   const marker = "export const RETIRED_ACTION_POLICY_MIGRATIONS = Object.freeze({";
   const start = registrySource.indexOf(marker);
   if (start < 0) {
-    throw new Error("host/src/action-registry.ts no longer declares RETIRED_ACTION_POLICY_MIGRATIONS.");
+    throw new Error("host/src/games/stardew/tools/action-registry.ts no longer declares RETIRED_ACTION_POLICY_MIGRATIONS.");
   }
   const bodyStart = start + marker.length;
   const bodyEnd = registrySource.indexOf("\n});", bodyStart);
   if (bodyEnd < 0) {
-    throw new Error("RETIRED_ACTION_POLICY_MIGRATIONS has no closing brace in host/src/action-registry.ts.");
+    throw new Error("RETIRED_ACTION_POLICY_MIGRATIONS has no closing brace in host/src/games/stardew/tools/action-registry.ts.");
   }
   const families = new Map();
   for (const match of registrySource

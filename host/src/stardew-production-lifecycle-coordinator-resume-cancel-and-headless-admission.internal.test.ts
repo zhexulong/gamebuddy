@@ -13,7 +13,7 @@ import {
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GameBrowserValidatorsV1 } from "./game-browser-contract/index.js";
-import type { StardewLifecycleCoordinatorTestingOverrides } from "./stardew-production-lifecycle-coordinator.test-support-internal.js";
+import type { StardewLifecycleCoordinatorTestingOverrides } from "./games/stardew/stardew-production-lifecycle-coordinator.test-support-internal.js";
 
 installLifecycleTestHooks();
 

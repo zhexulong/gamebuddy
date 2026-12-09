@@ -289,7 +289,7 @@ function stateWaiter(page) {
  * WHAT SETTLES IT: the attachment's phase reports the stopped shape (`attachmentActionsStopped` - the
  * panel's own `attached_stopped`, its publishers named there) AND the Host's `game/stop` answer has
  * arrived, which is the wire's receipt for the same fact because that route returns the STOP's settled
- * promise (`host/src/stardew-production-lifecycle-coordinator.internal.ts:2598-2662`).
+ * promise (`host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:2598-2662`).
  *
  * WHAT DOES NOT SETTLE IT, AND USED TO BE THE WHOLE PREDICATE: `instance=stopped|none` with the
  * attachment gone. That is the ENDGAME/death shape - a stop leaves the world running by design (project

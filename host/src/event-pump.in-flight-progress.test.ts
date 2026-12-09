@@ -17,7 +17,7 @@ import {
 } from "./event-pump.js";
 import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND, programSettledDigest } from "./program-settlement-digest.js";
 import type { PlanAnswerNode } from "./program-status-wait.js";
-import { EXECUTION_STATES } from "./protocol.js";
+import { EXECUTION_STATES } from "./games/stardew/bridge/protocol.js";
 
 /**
  * One node of the plan finishing: the receipt that opened `#69`, `#71` and `#73` of the transcript.

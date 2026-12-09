@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 
 import { parseStrictBridgeJson } from "./strict-bridge-json.js";
-import { validateBridgeMessage, type BridgeMessage, type Scope } from "./protocol.js";
+import { validateBridgeMessage, type BridgeMessage, type Scope } from "./games/stardew/bridge/protocol.js";
 
 const scope: Scope = {
   integrationId: "stardew",

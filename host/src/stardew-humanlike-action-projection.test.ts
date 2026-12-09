@@ -7,13 +7,13 @@ import {
   isModDescriptorComplete,
   STARDEW_ACTION_TOOL_NAMES,
   visibleActionsFromModCatalog,
-} from "./action-registry.js";
+} from "./games/stardew/tools/action-registry.js";
 import {
   buildCandidateToolSchema,
   createStardewActionTools,
   createStardewObservationTools,
   type MoveCapableIntegration,
-} from "./game-tools.js";
+} from "./games/stardew/tools/game-tools.js";
 import {
   type ActionRegistration,
   type ActionRegistrationDescriptor,
@@ -22,9 +22,9 @@ import {
   isValidActionDescriptor,
   type Scope,
   validateExecutionRequest,
-} from "./protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
-import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
+} from "./games/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
 
 const scope: Scope = {
   integrationId: "stardew",

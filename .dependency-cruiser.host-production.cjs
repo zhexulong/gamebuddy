@@ -30,6 +30,33 @@ module.exports = {
       },
     },
     {
+      name: "generic-non-composition-must-not-import-games",
+      comment:
+        "ADR-0007 names composition/ as the ONE place allowed to bind a selected game adapter. The rule above guards bootstrap and containment only, which left every other generic directory - continuity, tavern, the companion loop, the event pump, the fact brief - free to import games/*. This rule is the general form: anything under host/src that is neither games/ nor composition/ may not reach a game implementation. It is stated as pathNot on both sides rather than as a directory list, so a new generic directory is covered the day it is created instead of the day someone remembers it.",
+      severity: "error",
+      from: {
+        path: "^host/src/",
+        pathNot:
+          "^host/src/(?:games|composition)/|(?:^|/)(?:test-fixtures|test-support)(?:/|$)|\\.test\\.(?:ts|tsx)$",
+      },
+      to: {
+        path: "^host/src/games/",
+      },
+    },
+    {
+      name: "games-must-not-import-other-games",
+      comment:
+        "One game's implementation may not import another's. A second game is the whole point of the games/<gameId>/ split, and the first thing that would make it impossible is a helper shared by copy: the neutral shelf is packages/, not a sibling game.",
+      severity: "error",
+      from: {
+        path: "^host/src/games/([^/]+)/",
+        pathNot: "(?:^|/)(?:test-fixtures|test-support)(?:/|$)|\\.test\\.(?:ts|tsx)$",
+      },
+      to: {
+        path: "^host/src/games/(?!$1/)",
+      },
+    },
+    {
       name: "games-must-not-import-unapproved-generic-layers",
       comment: "Concrete games must only consume approved boundary contracts from generic layers.",
       severity: "error",
@@ -102,8 +129,8 @@ module.exports = {
     //
     // Enabling it IS the eventual fix, and not a free switch. Measured 2026-11-25 with
     //   pnpm exec depcruise --config .dependency-cruiser.host-production.cjs \
-    //     host/src/main.ts host/src/stardew-attachment.ts \
-    //     host/src/farmhand-companion-preview.ts \
+    //     host/src/main.ts host/src/games/stardew/stardew-attachment.ts \
+    //     host/src/games/stardew/farmhand-companion-preview.ts \
     //     host/src/composition/desktop-host-composition.ts --output-type json
     // and with the same command against a copy of this file whose only change is this
     // option flipped, on the same worktree minutes apart - so the delta is the durable

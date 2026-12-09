@@ -11,7 +11,7 @@ import {
   selectTileAreaRows,
   TILE_PRESENCE_WORDS,
 } from "./game-world-vocabulary.js";
-import type { Snapshot, TileAreaResult } from "./protocol.js";
+import type { Snapshot, TileAreaResult } from "./games/stardew/bridge/protocol.js";
 
 /**
  * Gate for the unified Observation Formatting Standard across `<world-state>`,

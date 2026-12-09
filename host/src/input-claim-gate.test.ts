@@ -227,7 +227,7 @@ function population(): readonly Unit[] {
     "host/src/native-notice-fact.ts",
     "host/src/host-service.ts",
     "host/src/tavern/preset-tail-block.ts",
-    "host/src/stardew-integration-launcher-body-program.internal.ts",
+    "host/src/games/stardew/stardew-integration-launcher-body-program.internal.ts",
     "host/src/companion-archive-tool-descriptions.ts",
   ])
     units.push(...literalsOf(file));

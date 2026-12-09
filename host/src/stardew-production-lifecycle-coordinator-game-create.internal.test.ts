@@ -17,7 +17,7 @@ import {
 } from "./stardew-production-lifecycle-coordinator.test-support.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { stardewFarmhandJoinBudgetMs } from "./stardew-production-lifecycle-coordinator.internal.js";
+import { stardewFarmhandJoinBudgetMs } from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import { GameBrowserValidatorsV1 } from "./game-browser-contract/index.js";
 
 installLifecycleTestHooks();

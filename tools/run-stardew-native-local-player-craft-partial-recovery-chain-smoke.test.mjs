@@ -529,7 +529,7 @@ test("craft partial chain reads the retained stack from the Mod's own storable t
   // `inventoryItemFacts` is deliberately NOT used: it is published only for the animal-product/inventory-offer
   // capabilities, so it is absent here and would silently read zero.
   //
-  // The runner still reads `chestStoreTargets`, the row-per-pair family this replaced: `host/src/protocol.ts` refuses
+  // The runner still reads `chestStoreTargets`, the row-per-pair family this replaced: `host/src/games/stardew/bridge/protocol.ts` refuses
   // that key on a snapshot (`invalid_snapshot:unexpected_keys:chestStoreTargets`), and no published family carries the
   // ACTOR's own stack of the product under these capabilities. Both facts are reported with this change; neither is
   // asserted as correct here.

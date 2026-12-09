@@ -31,7 +31,7 @@ import {
 } from "./audit-stardew-decision-closure.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const PROTOCOL_DESCRIPTOR_PATH = "host/src/protocol-action-descriptor.ts";
+const PROTOCOL_DESCRIPTOR_PATH = "host/src/games/stardew/bridge/protocol-action-descriptor.ts";
 const sourceOf = (relativePath) => readFileSync(path.join(ROOT, relativePath), "utf8");
 
 const artifactWith = (mutate) => {

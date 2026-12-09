@@ -40,7 +40,7 @@ export const RUNTIME_WRITER_FILES = Object.freeze([
   "host/src/game-world-vocabulary.ts",
   "host/src/companion-arrival-fact.ts",
   "host/src/native-notice-fact.ts",
-  "host/src/snapshot-projection.ts",
+  "host/src/games/stardew/bridge/snapshot-projection.ts",
   "host/src/host-service.ts",
   "host/src/tavern/preset-tail-block.ts",
   "host/src/continuity-semantic-game-runtime-materializer/game-runtime-context-assembly.ts",

@@ -13,7 +13,7 @@
  * </p>
  */
 import { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, listBehaviourHabits, validateBehaviourHooks } from "../behaviour-hooks.js";
-import { STARDEW_ACTION_ADAPTERS } from "../action-registry.js";
+import { STARDEW_ACTION_ADAPTERS } from "../games/stardew/tools/action-registry.js";
 import type { IdentityProfile } from "../identity-profile.js";
 import { type CompanionProfileBindingRefresh, writeMountedIdentityProfile } from "./mounted-identity-profile-write.js";
 

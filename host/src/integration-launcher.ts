@@ -1,5 +1,5 @@
 import type { WorldFact } from "./event-pump.js";
-import type { ExactReceiptRecoveryPort } from "./stardew-execution-recovery-supervisor.js";
+import type { ExactReceiptRecoveryPort } from "./games/stardew/stardew-execution-recovery-supervisor.js";
 import { assertIntegrationAdapter, type GameIntegrationAdapter } from "./game-integration-adapter.js";
 import type { GameConnection } from "./game-connection.js";
 import type { CompanionIdentity } from "./runtime.js";

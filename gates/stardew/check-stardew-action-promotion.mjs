@@ -593,7 +593,7 @@ function hasSnapshotCapabilitySurfaceProvenance(source) {
  * The Host's per-action request validator, read from the declaration it now is.
  *
  * THIS READER USED TO HARVEST A LADDER. `validateExecutionRequest` was a chain of ~102 `value.action !== "…"` comparisons
- * between two function anchors, and this gate collected the ids out of that text. `host/src/protocol.ts` declares
+ * between two function anchors, and this gate collected the ids out of that text. `host/src/games/stardew/bridge/protocol.ts` declares
  * `EXECUTION_REQUEST_ARGUMENT_RULES` instead - one key per action id, one row list per key, held to
  * `ExecutionRequest["action"]` by `satisfies` - so the ladder no longer exists to read and the shape of the reading had
  * to change with it. Left as it was, this gate would have reported a missing wire row for every action: a
@@ -874,12 +874,12 @@ async function main() {
     movementHandler: resolve(ROOT, "integrations/stardew/Handlers/MovementActionHandler.cs"),
     machineHandler: resolve(ROOT, "integrations/stardew/Handlers/MachineAndAnimalActionHandler.cs"),
     resourceHandler: resolve(ROOT, "integrations/stardew/Handlers/ResourceToolActionHandler.cs"),
-    registry: resolve(ROOT, "host/src/action-registry.ts"),
+    registry: resolve(ROOT, "host/src/games/stardew/tools/action-registry.ts"),
     // The Host's ADMISSION vocabulary lives here, and it is a third copy of the same set. It was not read, so a
     // lifecycle missing from it discarded 66 actions before any admission clause ran (2026-10-26).
     integrationAdapter: resolve(ROOT, "host/src/game-integration-adapter.ts"),
-    gameTools: resolve(ROOT, "host/src/game-tools.ts"),
-    protocol: resolve(ROOT, "host/src/protocol.ts"),
+    gameTools: resolve(ROOT, "host/src/games/stardew/tools/game-tools.ts"),
+    protocol: resolve(ROOT, "host/src/games/stardew/bridge/protocol.ts"),
     schema: resolve(ROOT, "protocol/bridge-v1.schema.json"),
   };
   const source = Object.fromEntries(

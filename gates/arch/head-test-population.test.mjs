@@ -93,14 +93,14 @@ test("a changed test file runs itself, and a changed module runs the suites name
 
 test("a changed module runs the suites that import it, and only those", () => {
   const files = {
-    "host/src/protocol.ts": "export const frame = 1;\n",
+    "host/src/games/stardew/bridge/protocol.ts": "export const frame = 1;\n",
     "host/src/protocol.test.ts": "import { frame } from './protocol.js';\n",
     "host/src/hello-ack-refusal-naming.test.ts": "import { frame } from './protocol.js';\n",
     "host/src/nested/deep.test.ts": "import { frame } from '../protocol.js';\n",
     "host/src/unrelated.test.ts": "import { other } from './other.js';\n",
     "host/src/other.ts": "export const other = 2;\n",
   };
-  const derived = derive({ changedPaths: ["host/src/protocol.ts"], files });
+  const derived = derive({ changedPaths: ["host/src/games/stardew/bridge/protocol.ts"], files });
   assert.deepEqual(
     derived.tests.map((entry) => entry.path),
     ["host/src/hello-ack-refusal-naming.test.ts", "host/src/nested/deep.test.ts", "host/src/protocol.test.ts"],

@@ -15,7 +15,7 @@ import {
   firstExecutionRequestRefusal,
   type Snapshot,
   validateExecutionRequest,
-} from "./protocol.js";
+} from "./games/stardew/bridge/protocol.js";
 
 /**
  * THE CEILING IS THE WINDOW THE MOD DECLARES, AND AN ACTION NOBODY DECLARED IS REFUSED.

@@ -13,7 +13,7 @@ import {
   confirmFirstCabin,
   installLifecycleTestHooks,
 } from "./stardew-production-lifecycle-coordinator.test-support.js";
-import { STARDEW_CABIN_PRESS_WINDOW_MS } from "./stardew-production-lifecycle-coordinator.internal.js";
+import { STARDEW_CABIN_PRESS_WINDOW_MS } from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";

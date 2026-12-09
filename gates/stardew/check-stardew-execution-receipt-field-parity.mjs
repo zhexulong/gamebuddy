@@ -53,10 +53,10 @@ const gate = "stardew_execution_receipt_field_parity/v1";
 
 const BRIDGE_MODELS_PATH = "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs";
 const BRIDGE_SESSION_PATH = "integrations/stardew/BridgeSession.cs";
-const PROTOCOL_PATH = "host/src/protocol.ts";
+const PROTOCOL_PATH = "host/src/games/stardew/bridge/protocol.ts";
 const SCHEMA_PATH = "protocol/bridge-v1.schema.json";
 const GAME_ADAPTER_PATH = "host/src/game-integration-adapter.ts";
-const STARDEW_ADAPTER_PATH = "host/src/stardew-game-integration-adapter.ts";
+const STARDEW_ADAPTER_PATH = "host/src/games/stardew/stardew-game-integration-adapter.ts";
 
 /** Fields the Host adapter deliberately drops when projecting the wire receipt. */
 export const DOCUMENTED_PROJECTION_DROPS = Object.freeze(["observation", "piggybackedScene"]);

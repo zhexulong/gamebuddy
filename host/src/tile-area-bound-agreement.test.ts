@@ -16,8 +16,8 @@ import {
   TILE_AREA_REFUSAL_STATUSES,
   type TileAreaResult,
   validateTileAreaResult,
-} from "./protocol-observe-navigation.js";
-import { TILE_AREA_ROW_LIMIT } from "./protocol-target-facts.js";
+} from "./games/stardew/bridge/protocol-observe-navigation.js";
+import { TILE_AREA_ROW_LIMIT } from "./games/stardew/bridge/protocol-target-facts.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const MOD_QUERY = resolve(hostRoot, "../integrations/stardew/TileAreaQuery.cs");

@@ -11,7 +11,7 @@ import {
   createStardewWorldBindingResolver,
   createStardewWorldBindingResolverFromGameAuthority,
   type WorldBindingReader,
-} from "./stardew-owned-farmhand-game-world-binding-resolver.internal.js";
+} from "./games/stardew/stardew-owned-farmhand-game-world-binding-resolver.internal.js";
 
 const principal = {
   continuityId: "continuity-resolver",
@@ -64,7 +64,7 @@ async function withControl(
 }
 
 test("resolver exposes only the frozen resolveWorldBinding operation", async () => {
-  const resolverModule = await import("./stardew-owned-farmhand-game-world-binding-resolver.internal.js");
+  const resolverModule = await import("./games/stardew/stardew-owned-farmhand-game-world-binding-resolver.internal.js");
   // `STARDEW_GAME_INTEGRATION_ID` is the one published integration identity of
   // this Stardew lifecycle surface, exported by fe069536 for the production
   // lifecycle coordinator to import; the resolver object itself still exposes

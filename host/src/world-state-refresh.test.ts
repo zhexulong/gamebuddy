@@ -38,7 +38,7 @@ import {
 } from "./event-pump.js";
 import { WORLD_STATE_STALE_TURNS } from "./fact-brief.js";
 import { CompanionHostService } from "./host-service.js";
-import { OBSERVATION_LOOK, type ObservationLook, type Snapshot } from "./protocol.js";
+import { OBSERVATION_LOOK, type ObservationLook, type Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /** The world as the Mod admitted it at `revision 352`, which is the reading the frozen window re-stated 50 times. */
 const STUCK_READING = {

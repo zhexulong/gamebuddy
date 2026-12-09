@@ -10,7 +10,7 @@
  * `harvest_crop {x, y, expectedQualifiedItemId, expectedTargetId}` and
  * `chest_retrieve {chestId, expectedQualifiedItemId}` (`BridgeProtocol.ExecutionArgumentProperties`,
  * `integrations/stardew/src/Core/Protocol/BridgeProtocol.cs:2487`), and the Host pins the same sets
- * (`EXECUTION_REQUEST_ARGUMENT_RULES`, `host/src/protocol.ts:4679`). The probe's own suite stayed green because its
+ * (`EXECUTION_REQUEST_ARGUMENT_RULES`, `host/src/games/stardew/bridge/protocol.ts:4679`). The probe's own suite stayed green because its
  * dispatch stub echoed whatever it was handed, so the first real harvest would have been refused at the bridge with the
  * unit tests still passing. A test that never asks the question its subject is judged by is the same defect as a gate
  * that never reads the file it judges.
@@ -47,7 +47,7 @@
  * run needs, and it is admitted by `validateBridgeMessage` before any step is judged: a fixture the Host would refuse
  * would prove nothing about the steps read out of it.
  *
- * RUN IT WITH BUN - `bun test tools/lib` - because `host/src/protocol.ts` imports its siblings as `.js` specifiers and
+ * RUN IT WITH BUN - `bun test tools/lib` - because `host/src/games/stardew/bridge/protocol.ts` imports its siblings as `.js` specifiers and
  * Bun maps those onto the `.ts` sources (the same reason `.github/workflows/ci.yml:237` gives for
  * `test:stardew-wire-agreement`). `node --test` cannot resolve them, and the compiled `host/dist-test/protocol.js` is a
  * build artifact whose revision is not this source's.
@@ -64,7 +64,7 @@ import {
   newEnvelope,
   validateBridgeMessage,
   validateExecutionRequest,
-} from "../../host/src/protocol.ts";
+} from "../../host/src/games/stardew/bridge/protocol.ts";
 import {
   PROBE_EMOTE,
   PROBE_LINE,
@@ -252,7 +252,7 @@ test("every step the probe can plan is a dispatch the Host's own validator admit
       `${step.action} over ${world} was refused ${String(verdict)}: the probe sends ${JSON.stringify(step.args)} ` +
         `and the protocol takes exactly [${required.join(", ")}]` +
         (optional.length === 0 ? " and nothing else" : `, plus [${optional.join(", ")}] which the body may mint`) +
-        " (EXECUTION_REQUEST_ARGUMENT_RULES, host/src/protocol.ts)",
+        " (EXECUTION_REQUEST_ARGUMENT_RULES, host/src/games/stardew/bridge/protocol.ts)",
     );
     const envelopeVerdict = validateBridgeMessage(probeFrame(request, slice, step), scope, nowMs);
     assert.equal(envelopeVerdict, null, `the ${step.action} frame was refused ${String(envelopeVerdict)}`);

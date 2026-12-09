@@ -1,5 +1,5 @@
-import type { DataQueryResult, Snapshot } from "./protocol.js";
-import { SNAPSHOT_KEYS } from "./protocol.js";
+import type { DataQueryResult, Snapshot } from "./games/stardew/bridge/protocol.js";
+import { SNAPSHOT_KEYS } from "./games/stardew/bridge/protocol.js";
 
 /**
  * Answers to questions the companion can already ask of the state it holds.

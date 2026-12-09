@@ -24,7 +24,7 @@ const FIXTURE_FILES = [
   "host/src/game-browser-contract/index.ts",
   "host/src/games/stardew/stardew-player-settings.ts",
   "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
-  "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+  "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
   "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
   "dialogue-web/src/composed-reference-game-browser-api.ts",
   "dialogue-web/src/components/GamePlayerSettings.tsx",
@@ -90,7 +90,7 @@ test("red proof: dropping windowMode persistence in writeMergingForeignKeys fail
 test("red proof: dropping windowMode forwarding in coordinator updatePlayerSettings fails by name", () => {
   const findings = findingsAfter(
     "coord-drop",
-    "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+    "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
     "...(command.windowMode === undefined ? {} : { windowMode: command.windowMode }),",
     "",
   );

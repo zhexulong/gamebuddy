@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_COMPLETION_CONTRACTS } from "./stardew-completion-contracts.js";
+import { STARDEW_COMPLETION_CONTRACTS } from "./games/stardew/stardew-completion-contracts.js";
 
 /**
  * `every_settled_reason_the_mod_mints_is_read_by_the_host_contract:<code>` - every settled terminal the Mod can answer is

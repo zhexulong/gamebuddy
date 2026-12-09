@@ -10,7 +10,7 @@ import {
   VERIFIED_GAME_BUILD_NUMBER,
   VERIFIED_GAME_VERSION,
   VERIFIED_SMAPI_VERSION,
-} from "./stardew-compatibility.js";
+} from "./games/stardew/stardew-compatibility.js";
 
 /** This is the exact verified environment: game 1.6.15, build 24356, SMAPI 4.5.2. */
 function exactFacts(overrides: Partial<StardewCompatibilityFacts> = {}): StardewCompatibilityFacts {

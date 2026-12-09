@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import type { WorldFact } from "./event-pump.js";
 import { composeFactBrief, MACHINE_FIELD_HEADS, type WorldStateReading } from "./fact-brief.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * A LINE THE MODEL READS IS NOT A MACHINE TOKEN.

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { type BridgeMessage, validateBridgeMessage } from "./protocol.js";
+import { type BridgeMessage, validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
 import { ReceiptReplayLedger } from "./receipt-replay.js";
 
 test("Phase 2 terminal replay covers blocked/cancelled, failed, and evidence-backed success", async () => {

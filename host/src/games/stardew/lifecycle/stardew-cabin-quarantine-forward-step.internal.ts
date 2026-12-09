@@ -1,4 +1,4 @@
-import type { StardewCabinOccupancy, StardewCabinOccupancyUnknownReason } from "../../../stardew-attachment.js";
+import type { StardewCabinOccupancy, StardewCabinOccupancyUnknownReason } from "../stardew-attachment.js";
 
 /**
  * What a player-asked cabin-occupancy probe licenses the Host to do with the attempt a cabin press

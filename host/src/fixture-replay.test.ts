@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { type BridgeMessage, validateBridgeMessage } from "./protocol.js";
+import { type BridgeMessage, validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
 import { ReceiptReplayLedger } from "./receipt-replay.js";
 
 test("language-neutral bridge-v1 golden sequence validates deterministically", async () => {

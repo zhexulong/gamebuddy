@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { planActionsFromRegistrations, planShape } from "./body-program-script.js";
+import { planActionsFromRegistrations, planShape } from "./games/stardew/tools/body-program-script.js";
 
 /**
  * A precondition the Mod enforces and never declares can only be learned by being refused.

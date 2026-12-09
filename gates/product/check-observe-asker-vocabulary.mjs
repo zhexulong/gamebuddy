@@ -3,17 +3,17 @@
 // that gate compares frames and fields, not the members of a closed vocabulary. A Host-only word would travel to the Mod,
 // be normalised to `undeclared`, and the bill would silently lose its payer.
 //
-// source-invariant: the schema's `asker` enum, `OBSERVE_ASKERS` in `host/src/protocol.ts`, and `DeclaredAskers` in
+// source-invariant: the schema's `asker` enum, `OBSERVE_ASKERS` in `host/src/games/stardew/bridge/protocol.ts`, and `DeclaredAskers` in
 // `integrations/stardew/BridgeSession.cs` hold the same words, because a word only one end knows is a label that can never
 // be read.
 // source-expiry: delete this gate when the Host's list and the Mod's set are GENERATED from the schema, so there is no
 // second and third spelling left to compare.
-// red-proof: inject a word into `host/src/protocol.ts`'s `OBSERVE_ASKERS` and this gate fails naming it while
+// red-proof: inject a word into `host/src/games/stardew/bridge/protocol.ts`'s `OBSERVE_ASKERS` and this gate fails naming it while
 // `cross_language_wire_parity` still passes - measured 2026-12-08 with `probe_sampler`.
 import { readFileSync } from "node:fs";
 
 export const SCHEMA = "protocol/bridge-v1.schema.json";
-export const HOST_LIST = "host/src/protocol.ts";
+export const HOST_LIST = "host/src/games/stardew/bridge/protocol.ts";
 export const MOD_SET = "integrations/stardew/BridgeSession.cs";
 
 const words = (text) => [...text.matchAll(/"([a-z][a-z_]*[a-z])"/gu)].map((match) => match[1]);

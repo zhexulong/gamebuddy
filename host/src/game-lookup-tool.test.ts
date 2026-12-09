@@ -4,11 +4,11 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_ACTION_ADAPTERS } from "./action-registry.js";
+import { STARDEW_ACTION_ADAPTERS } from "./games/stardew/tools/action-registry.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import { LOOKUP_SUBJECTS, MAX_AFFORDANCE_GROUPS } from "./game-lookup.js";
-import { createStardewObservationTools } from "./game-tools.js";
-import type { ActionRegistration, Snapshot } from "./protocol.js";
+import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
 
 const scope = {
   integrationId: "stardew",

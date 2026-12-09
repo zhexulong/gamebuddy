@@ -305,7 +305,7 @@ test("the runner's address derivation reproduces the address the Mod published",
  * the projection under test - which keys count as loaded, which rows are measured - is not.
  */
 /**
- * The census' wire, as the protocol declares it (`host/src/protocol.ts:1375`): a request is `{ table, key }` - `key`
+ * The census' wire, as the protocol declares it (`host/src/games/stardew/bridge/protocol.ts:1375`): a request is `{ table, key }` - `key`
  * PRESENT and `null` for the table's index. Omitting it is refused by the Mod with
  * `bridge_rejected:invalid_data_query_request`, which is what the first live census run got (measured 2026-11-14), so
  * this fake refuses it the same way instead of answering a request the wire never accepts.

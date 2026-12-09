@@ -4,9 +4,9 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { compilePlanScript, planActionsFromRegistrations } from "../body-program-script.js";
+import { compilePlanScript, planActionsFromRegistrations } from "../games/stardew/tools/body-program-script.js";
 import { planBatchAnswer } from "../program-status-wait.js";
-import type { Snapshot } from "../protocol.js";
+import type { Snapshot } from "../games/stardew/bridge/protocol.js";
 import { planWorkAnswer } from "./continuity-semantic-game-runtime-materializer.js";
 import type { PlanBailout } from "./plan-bailout.js";
 import { planAddressedTiles, planStateDiff } from "./plan-state-diff.js";

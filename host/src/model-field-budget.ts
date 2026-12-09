@@ -29,7 +29,7 @@
  */
 
 import { MAX_BATCH_BYTES } from "./event-pump-contracts.js";
-import { MAX_BODY_PROGRAM_REFUSAL_DETAIL_LENGTH } from "./protocol.js";
+import { MAX_BODY_PROGRAM_REFUSAL_DETAIL_LENGTH } from "./games/stardew/bridge/protocol.js";
 
 /**
  * The most fact lines `<world-facts>` names before it counts the rest.

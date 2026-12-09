@@ -8,11 +8,11 @@
  *   protocol/bridge-v1.schema.json `tileAreaRow.occupantKind`
  *     "What stands on this tile in the words a `for_each` `where: [{ occupant: ... }]` filter and an action's `Clears`
  *      declaration use - ..."
- *   host/src/game-tools.ts `stardew_observe`
+ *   host/src/games/stardew/tools/game-tools.ts `stardew_observe`
  *     "occupantKind (what stands there in the very words a for_each `where: [{ occupant: ... }]` filter takes, so a row
  *      can be filtered with the same word a loop is written in)"
  *
- * `for_each` is not a builder method (`host/src/body-program-script.ts` `PLAN_FORM_ACTION_IDS` is empty - "there is no
+ * `for_each` is not a builder method (`host/src/games/stardew/tools/body-program-script.ts` `PLAN_FORM_ACTION_IDS` is empty - "there is no
  * second vocabulary in this compiler at all"), the preflight refuses a node carrying the form's document by name
  * (`plan_form_not_declared`), and the words those two sentences named are refused as a script's vocabulary
  * (`plan_script_uses_forbidden`, `plan_script_argument_not_canonical`). A description that spells a form out in the
@@ -46,7 +46,7 @@
  *                                       those). This is the retired `FOR_EACH_PLAN_ACTION_ID`, read from where it is still
  *                                       written down.
  *   plan_form_not_declared              the form's document: its one argument (`LOOP_ARGUMENT`,
- *                                       `host/src/body-program-preflight.ts`) and the keys the Mod's one reader parses it
+ *                                       `host/src/games/stardew/tools/body-program-preflight.ts`) and the keys the Mod's one reader parses it
  *                                       with (`FarmhandForEachArguments.LoopKeys`, "the one source of the words it refuses
  *                                       with"). Written as an action's argument today, one of these words is answered
  *                                       `plan_script_argument_not_canonical:<action>:<path>`.
@@ -87,7 +87,7 @@
  *   and `...:occupantKind/description:where`, failed, exit 1; asserted by
  *   tools/check-description-plan-vocabulary.test.mjs "the schema sentence that shipped is refused, by site and by word"
  * red-proof: inject  the shipped `stardew_observe` clause - "the very words a for_each `where: [{ occupant: ... }]` filter
- *   takes" - into the tool's description -> the same two words refused at `host/src/game-tools.ts:<line>`, so the finding
+ *   takes" - into the tool's description -> the same two words refused at `host/src/games/stardew/tools/game-tools.ts:<line>`, so the finding
  *   is the sentence's and not the schema's
  * red-proof: inject  `for_each` alone into the planner's guidance (`planWorkDescription`) -> refused there too, which is
  *   the same reading `two_ways_to_write_a_loop` holds over one text, now held over every description
@@ -122,8 +122,8 @@ import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const gate = "description_plan_vocabulary/v1";
 
-const COMPILER_PATH = "host/src/body-program-script.ts";
-const PREFLIGHT_PATH = "host/src/body-program-preflight.ts";
+const COMPILER_PATH = "host/src/games/stardew/tools/body-program-script.ts";
+const PREFLIGHT_PATH = "host/src/games/stardew/tools/body-program-preflight.ts";
 const FORM_CATALOG_PATH = "integrations/stardew/src/Core/Policy/FarmhandPlanFormCatalog.cs";
 const FORM_ARGUMENTS_PATH = "integrations/stardew/src/Core/Policy/FarmhandForEachArguments.cs";
 const ACTION_SURFACE_PATH = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
@@ -141,7 +141,7 @@ const REFUSAL_CODES = Object.freeze([
 /**
  * The two sentences this gate exists for, as the places that must be inside its population.
  *
- * The site is not a line: `host/src/game-tools.ts` is the file that declares the observation tools, and the pointer is the
+ * The site is not a line: `host/src/games/stardew/tools/game-tools.ts` is the file that declares the observation tools, and the pointer is the
  * schema member whose description taught the form. A fix that moves either member keeps this anchor true; removing the
  * member from the population is what it refuses.
  */

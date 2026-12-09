@@ -7,7 +7,7 @@ import {
   isComposedGameProfile,
 } from "../game-browser-contract/index.js";
 import type { GameEventStream } from "./game-event-stream.js";
-import type { StardewCompatibilityStatus } from "../stardew-compatibility.js";
+import type { StardewCompatibilityStatus } from "../games/stardew/stardew-compatibility.js";
 import type {
   StardewGameSurfaceActionAuthorityReader,
   StardewGameSurfaceActionAuthorityView,
@@ -21,8 +21,8 @@ import type {
   StardewGameSurfaceLaunchReadinessView,
   StardewGameSurfaceWorldBindingReader,
   StardewGameSurfaceWorldBindingView,
-} from "../stardew-production-lifecycle-coordinator.internal.js";
-import type { StardewRoleLifecycleReader, StardewRoleLifecycleView } from "../stardew-role-lifecycle-facade.js";
+} from "../games/stardew/stardew-production-lifecycle-coordinator.internal.js";
+import type { StardewRoleLifecycleReader, StardewRoleLifecycleView } from "../games/stardew/stardew-role-lifecycle-facade.js";
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 

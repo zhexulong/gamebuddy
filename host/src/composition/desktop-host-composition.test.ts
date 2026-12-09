@@ -741,7 +741,7 @@ function runSecondGameAttemptScenario(manifestPath: string): Promise<Record<stri
       new URL("../tavern/provider-attempt-claim.js", import.meta.url).href,
       new URL("./stardew/stardew-guardian-platform.js", import.meta.url).href,
       new URL("../stardew-production-lifecycle-coordinator.test-support.js", import.meta.url).href,
-      new URL("../stardew-installation-registration.internal.js", import.meta.url).href,
+      new URL("../games/stardew/stardew-installation-registration.internal.js", import.meta.url).href,
       manifestPath,
     ],
     { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },

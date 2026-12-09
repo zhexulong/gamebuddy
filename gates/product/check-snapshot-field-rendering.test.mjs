@@ -31,7 +31,7 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const GATE = join(REPOSITORY_ROOT, "tools", "check-snapshot-field-rendering.mjs");
 const SOURCES = {
-  protocol: "host/src/protocol.ts",
+  protocol: "host/src/games/stardew/bridge/protocol.ts",
   factBrief: "host/src/fact-brief.ts",
   vocabulary: "host/src/game-world-vocabulary.ts",
   hud: "host/src/snapshot-hud.ts",

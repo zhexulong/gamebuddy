@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { composeWorldState } from "./fact-brief.js";
 import { createProgramProgressObserver, summarizeProgramTrunk } from "./program-status-wait.js";
-import { type Snapshot, validateBodyProgramCandidateRequest } from "./protocol.js";
+import { type Snapshot, validateBodyProgramCandidateRequest } from "./games/stardew/bridge/protocol.js";
 
 const BASE_SNAPSHOT = {
   revision: 42,

@@ -23,7 +23,7 @@ import test from "node:test";
 
 import { composeWorldState } from "./fact-brief.js";
 import { formatGameStamina } from "./game-world-vocabulary.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * The finest precision any number on this line is meant to reach the prompt at: one tenth.

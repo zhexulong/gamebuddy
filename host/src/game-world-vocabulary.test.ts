@@ -20,7 +20,7 @@ import {
   TARGET_FAMILY_LABELS,
   withoutRowFamilies,
 } from "./game-world-vocabulary.js";
-import type { Snapshot, TileAreaResult } from "./protocol.js";
+import type { Snapshot, TileAreaResult } from "./games/stardew/bridge/protocol.js";
 
 /**
  * `body_state_names_a_way_out`: a held body says who holds it and what to do next, never only that it cannot act.

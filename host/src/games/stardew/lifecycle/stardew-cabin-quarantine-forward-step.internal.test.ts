@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { StardewAttachmentFlow } from "../../../stardew-attachment.js";
+import { StardewAttachmentFlow } from "../stardew-attachment.js";
 import { decideStardewCabinQuarantineStep } from "./stardew-cabin-quarantine-forward-step.internal.js";
 
 const token = "test-session-token-012345";

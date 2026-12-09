@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fc from "fast-check";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import {
   MAX_GAME_SNAPSHOT_PROJECTION_BYTES,
   projectFarmingContext,
   projectGameSnapshotContext,
   projectInventoryContext,
   projectMovementContext,
-} from "./snapshot-projection.js";
+} from "./games/stardew/bridge/snapshot-projection.js";
 
 function deepFreeze<T>(value: T): Readonly<T> {
   if (value === null || typeof value !== "object") return value;

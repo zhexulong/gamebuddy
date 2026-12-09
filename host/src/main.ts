@@ -14,7 +14,7 @@ import {
   createStardewProductionLifecycleCoordinator,
   formatStardewBootstrapRegistrationReconcile,
   type HeadlessOperationalGameLease,
-} from "./stardew-production-lifecycle-coordinator.internal.js";
+} from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import { createPublishedWindowsStardewFolderPicker } from "./windows-stardew-folder-picker/index.js";
 
 const command = parseSemanticMainCommand(process.argv.slice(2));

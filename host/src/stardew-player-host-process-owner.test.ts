@@ -7,13 +7,13 @@ import { join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 
-import type { StardewAiClientProcessProbe, StardewAiClientProcessSpawn } from "./stardew-ai-client-process-owner.js";
+import type { StardewAiClientProcessProbe, StardewAiClientProcessSpawn } from "./games/stardew/stardew-ai-client-process-owner.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import type {
   StardewPlayerHostLaunchReservation,
   StardewPlayerHostProcessProbe,
   StardewPlayerHostProcessSpawn,
-} from "./stardew-player-host-process-owner.js";
+} from "./games/stardew/stardew-player-host-process-owner.js";
 import {
   bindStardewPrivateBootstrapOwnerTestSupport,
   createStardewPrivateBootstrapComposerTestSupport,

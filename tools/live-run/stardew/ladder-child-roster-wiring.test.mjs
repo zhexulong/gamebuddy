@@ -28,11 +28,7 @@ test("the launcher records its own child, and stamps the merged record before th
   assert.ok(accountAt > stampAt, "the account must read the merged record, not the orchestrator's half of it");
   // A record with no orchestrator rows is named, never published as a short roster that reads complete.
   assert.match(LAUNCHER, /partial:orchestrator_record_absent/u);
-  assert.match(
-    LAUNCHER,
-    /firstToLeave: record\?\.firstToLeave \?\? null,/u,
-    "the ordering reaches the bundle's account",
-  );
+  assert.match(LAUNCHER, /firstToLeave: record\?\.firstToLeave \?\? null,/u, "the ordering reaches the bundle's account");
 });
 
 test("the orchestrator gives the game and the host a row each, with the exit their own handles reported", () => {

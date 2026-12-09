@@ -350,7 +350,7 @@ test("defect 1: a filled accent control and the current badge clear WCAG AA", as
 /**
  * Defect 2. The Host serves cabin choices only while a Player Host instance it
  * launched is awaiting attestation; with no instance the read fails with
- * `stardew_cabin_handoff_unavailable` (host/src/stardew-production-lifecycle-coordinator.internal.ts).
+ * `stardew_cabin_handoff_unavailable` (host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts).
  * The shell folds that into `unavailable`, and the panel renders it as a fault
  * with "reload the page" advice.
  *

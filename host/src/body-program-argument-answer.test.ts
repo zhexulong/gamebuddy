@@ -9,8 +9,8 @@ import {
   type PublishedPlanAction,
   planActionsFromRegistrations,
   planShape,
-} from "./body-program-script.js";
-import { type ActionRegistration, readDestinationSelector, type Snapshot } from "./protocol.js";
+} from "./games/stardew/tools/body-program-script.js";
+import { type ActionRegistration, readDestinationSelector, type Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * TWO ANSWERS THIS COMPILER OWED AND DID NOT GIVE - measured in one live session (`round75`), from her own words.

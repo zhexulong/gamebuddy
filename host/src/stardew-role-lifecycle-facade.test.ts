@@ -5,16 +5,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import type { StardewAiClientProcessOwner } from "./stardew-ai-client-process-owner.js";
+import type { StardewAiClientProcessOwner } from "./games/stardew/stardew-ai-client-process-owner.js";
 import type {
   StardewPlayerHostProcessOwner,
   StardewPlayerHostProcessStatus,
-} from "./stardew-player-host-process-owner.js";
-import { StardewAttachmentFlow } from "./stardew-attachment.js";
+} from "./games/stardew/stardew-player-host-process-owner.js";
+import { StardewAttachmentFlow } from "./games/stardew/stardew-attachment.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import type { StardewExternalPlayerHostPhaseAOwner } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.js";
 import { createStardewPrivateBootstrapComposerTestSupport } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.test-support.js";
-import { createStardewRoleLifecycleFacade, type StardewRoleLifecycleView } from "./stardew-role-lifecycle-facade.js";
+import { createStardewRoleLifecycleFacade, type StardewRoleLifecycleView } from "./games/stardew/stardew-role-lifecycle-facade.js";
 import { createTestWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.test-support.js";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";

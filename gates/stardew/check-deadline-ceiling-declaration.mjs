@@ -19,7 +19,7 @@
  *
  * WHAT IT READS, and what that is worth.
  *
- *   the declaration  `EXECUTION_REQUEST_DEADLINE_WINDOWS` in `host/src/protocol.ts`: an object literal keyed by action id
+ *   the declaration  `EXECUTION_REQUEST_DEADLINE_WINDOWS` in `host/src/games/stardew/bridge/protocol.ts`: an object literal keyed by action id
  *                    whose values are the windows. Read through the syntax tree, so a comment mentioning the name is not
  *                    a declaration and a rename is a BLOCKED reading rather than a silent zero.
  *   the shape        every production Host source (`tools/lib/host-production-sources.mjs`, the mirror of
@@ -62,7 +62,7 @@
  *
  * red-proof: inject  the ceiling row back to `action === "navigate_to_destination" || action === "sleep" ? 600_000 :
  *                    60_000` -> `ceiling sites examined 1 · from a declaration 0 · from a name list 1` and
- *                    `deadline_ceiling_is_a_name_list:host/src/protocol.ts:<row>`, exit 1 (measured on this tree
+ *                    `deadline_ceiling_is_a_name_list:host/src/games/stardew/bridge/protocol.ts:<row>`, exit 1 (measured on this tree
  *                    2026-11-16; tools/check-deadline-ceiling-declaration.test.mjs drives the same reading over an
  *                    in-memory source so the falsifier does not need a second checkout).
  */
@@ -87,7 +87,7 @@ const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const CONTRACTS = "integrations/stardew/action-development/contracts/generated";
 const WINDOWS_ARTIFACT = `${CONTRACTS}/action-deadline-windows.v1.json`;
 const SURFACE_ARTIFACT = `${CONTRACTS}/action-surface.v1.json`;
-const HOST_DECLARATION = "host/src/protocol.ts";
+const HOST_DECLARATION = "host/src/games/stardew/bridge/protocol.ts";
 
 /**
  * The declaration this gate requires the Host's ceiling to come from.

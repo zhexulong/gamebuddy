@@ -58,7 +58,7 @@
  *            this gate reddens on that text with `gate_premise_missing` - replayed from git, not from a fixture
  *            (gates/meta/check-gate-premises.test.mjs, "the deletion commit's own gate text").
  * red-proof: inject  a gate that declares `protocol.ts` while the file is split into `protocol-action-descriptor.ts`
- *            reddens `gate_premise_missing:<gate>:host/src/protocol.ts` - the module-split shape this reading exists to
+ *            reddens `gate_premise_missing:<gate>:host/src/games/stardew/bridge/protocol.ts` - the module-split shape this reading exists to
  *            catch (the same suite, "a split source module reddens the gate that still names the old path").
  * red-proof: inject  a copied tree in which one gate declares a path that is not on disk reddens
  *            `gate_premise_missing:<gate>:<path>`; a recorded exemption whose path returns reddens

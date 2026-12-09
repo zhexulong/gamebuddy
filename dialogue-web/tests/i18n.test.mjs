@@ -228,7 +228,7 @@ test("the connection section asks for what the form can do, in both catalogues",
  *
  * That read never reaches `missing` with a session but no farm: the Host throws
  * `stardew_cabin_handoff_unavailable` unless the Player Host is awaiting attestation
- * (`host/src/stardew-production-lifecycle-coordinator.internal.ts:1816-1817`), and the panel
+ * (`host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:1816-1817`), and the panel
  * renders THAT as `stardewCabinsAwaitingSession`. So this state is always "the automatic
  * placement ran and did not succeed" - which is why the sentence reports a failed
  * placement rather than an empty world.

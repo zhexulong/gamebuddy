@@ -193,7 +193,7 @@ function goodTree() {
     "host/src/event-pump.ts": goodEventPump(),
     "host/src/companion-loop.ts": goodCompanionLoop(),
     "host/src/program-settlement-digest.ts": goodSettlement(),
-    "host/src/local-stardew-bridge.ts": goodListenerWrapper(),
+    "host/src/games/stardew/local-stardew-bridge.ts": goodListenerWrapper(),
   };
 }
 
@@ -457,7 +457,7 @@ test("FALSIFIER a wrapper whose catch publishes a bare code is named with its li
     "    const reasonCode = factListenerFailureReasonCode(message, error);\n    this.transport.close(reasonCode);",
     '    this.transport.close("fact_listener_failed");',
   );
-  const { status, report } = read(withDefect("host/src/local-stardew-bridge.ts", bare));
+  const { status, report } = read(withDefect("host/src/games/stardew/local-stardew-bridge.ts", bare));
   assert.equal(status, 1, codes(report).join(", "));
   const finding = report.findings.find((entry) => entry.code === "a_listener_failure_does_not_name_its_fact");
   assert.ok(finding, codes(report).join(", "));
@@ -471,7 +471,7 @@ test("FALSIFIER a wrapper whose catch publishes a bare code is named with its li
 
 test("FALSIFIER a tree with no fact-listener wrapper at all is blocked, never green", () => {
   const tree = goodTree();
-  delete tree["host/src/local-stardew-bridge.ts"];
+  delete tree["host/src/games/stardew/local-stardew-bridge.ts"];
   const { status, stdout } = read(tree);
   assert.equal(status, 2, stdout);
   assert.match(stdout, /fact_authority_no_population/u);

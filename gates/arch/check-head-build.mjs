@@ -96,7 +96,7 @@
  *
  * THE THIRD READING'S COST is the commit's, not a constant: nothing is compiled or run when the commit touched no file a test
  * names (measured at `ebbd09fa`, whose one `knife.json`-shaped change derived `population=0`: 0 s), while a commit that
- * touches `host/src/protocol.ts` derives that file's 105 importing suites - one 13.8-19.1 s emit of the Host test project
+ * touches `host/src/games/stardew/bridge/protocol.ts` derives that file's 105 importing suites - one 13.8-19.1 s emit of the Host test project
  * plus one child per file, 177 s measured for the 105. That is why the reading is FOLDED INTO this rung: the worktree, the
  * cleanliness proof and the host compile are already paid for here, and a second rung would compile the same commit twice.
  * A file that hits its five-minute deadline is `head_tests_file_timeout:` and counts as red, so a slow tree cannot read as

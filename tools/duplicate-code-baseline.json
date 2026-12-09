@@ -54,7 +54,7 @@
       "tokens": 41,
       "sites": [
         "host/src/action-execution-coordinator.internal.ts:366",
-        "host/src/stardew-integration-launcher.ts:159",
+        "host/src/games/stardew/stardew-integration-launcher.ts:159",
         "host/src/tavern/preset-binding.ts:100"
       ]
     },
@@ -204,10 +204,10 @@
       "hash": "53ca45dcc678",
       "tokens": 41,
       "sites": [
-        "host/src/action-registry.ts:970",
+        "host/src/games/stardew/tools/action-registry.ts:970",
         "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:3291",
         "host/src/game-integration-adapter.ts:434",
-        "host/src/stardew-attachment.ts:685"
+        "host/src/games/stardew/stardew-attachment.ts:685"
       ]
     },
     {
@@ -794,7 +794,7 @@
       "tokens": 40,
       "sites": [
         "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts:487",
-        "host/src/farmhand-companion-preview.ts:508",
+        "host/src/games/stardew/farmhand-companion-preview.ts:508",
         "host/src/identity-profile.ts:480"
       ]
     },
@@ -831,7 +831,7 @@
       "sites": [
         "host/src/games/stardew/lifecycle/stardew-process-implementations.ts:11",
         "host/src/games/stardew/lifecycle/stardew-process-implementations.ts:34",
-        "host/src/stardew-ai-client-process-owner.ts:71"
+        "host/src/games/stardew/stardew-ai-client-process-owner.ts:71"
       ]
     },
     {

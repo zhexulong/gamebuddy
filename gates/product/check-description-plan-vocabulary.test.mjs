@@ -54,9 +54,9 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (relative) => readFileSync(path.join(ROOT, relative), "utf8");
 
-const COMPILER = "host/src/body-program-script.ts";
-const PREFLIGHT = "host/src/body-program-preflight.ts";
-const GAME_TOOLS = "host/src/game-tools.ts";
+const COMPILER = "host/src/games/stardew/tools/body-program-script.ts";
+const PREFLIGHT = "host/src/games/stardew/tools/body-program-preflight.ts";
+const GAME_TOOLS = "host/src/games/stardew/tools/game-tools.ts";
 const MATERIALIZER =
   "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
 const SCHEMA = "protocol/bridge-v1.schema.json";
@@ -112,7 +112,7 @@ test("the real tree: no description teaches a form or a vocabulary the compiler 
 test("the population covers the two sentences this gate was built for", () => {
   const result = check();
   const host = hostDescriptionPlaces(
-    ["host/src/game-tools.ts", "host/src/body-program-script.ts"].map((file) => [file, read(file)]),
+    ["host/src/games/stardew/tools/game-tools.ts", "host/src/games/stardew/tools/body-program-script.ts"].map((file) => [file, read(file)]),
   );
   assert.ok(
     host.places.some((place) => place.tool === "stardew_observe"),
@@ -145,8 +145,8 @@ test("the observe clause that shipped is refused at the tool, not at the file", 
   );
   const result = check({ [GAME_TOOLS]: injected });
   assert.deepEqual(sites(result), [
-    "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/game-tools.ts:<line>:for_each",
-    "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/game-tools.ts:<line>:where",
+    "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/games/stardew/tools/game-tools.ts:<line>:for_each",
+    "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/games/stardew/tools/game-tools.ts:<line>:where",
   ]);
   const detail = result.findings[0].detail;
   assert.match(detail, /`stardew_observe`'s description/u, "the finding names the text the model reads");
@@ -179,7 +179,7 @@ test("a document key alone is refused with no form id beside it", () => {
   );
   const result = check({ [GAME_TOOLS]: injected });
   assert.deepEqual(sites(result), [
-    "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/game-tools.ts:<line>:where",
+    "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/games/stardew/tools/game-tools.ts:<line>:where",
   ]);
 });
 
@@ -195,7 +195,7 @@ test("a word in prose is not a call: the position rule is what keeps English out
     "There is no `arguments` here. A rectangle has a SIZE limit",
   );
   assert.deepEqual(sites(check({ [GAME_TOOLS]: call })), [
-    "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/game-tools.ts:<line>:arguments",
+    "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/games/stardew/tools/game-tools.ts:<line>:arguments",
   ]);
   assert.equal(wordPosition("for_each"), "anywhere", "a word no sentence spells is matched wherever it stands");
   assert.equal(wordPosition("where"), "code", "an ordinary word is matched only where the description marks it as code");

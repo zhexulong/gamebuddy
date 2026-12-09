@@ -50,7 +50,7 @@ test("scope.4: a non-TypeScript path is not compiled, so it is not checked", () 
 test("scope.5: every Host source type the project includes is checked, not only the ones named `.test.ts`", (t) => {
   // The population is the PROJECT's include, not a filename convention: a production source under `host/src` is
   // compiled by `tsconfig.test.json` too, so a commit that breaks one of those must be blocked by the same gate.
-  const files = hostProjectFiles(["host/src/game-tools.ts", "host/src/declaration-agreement.test.ts"]);
+  const files = hostProjectFiles(["host/src/games/stardew/tools/game-tools.ts", "host/src/declaration-agreement.test.ts"]);
   assert.deepEqual(
     files,
     ["src/game-tools.ts", "src/declaration-agreement.test.ts"],

@@ -3,8 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { validateBridgeMessage } from "./protocol.js";
-import * as targetFacts from "./protocol-target-facts.js";
+import { validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
+import * as targetFacts from "./games/stardew/bridge/protocol-target-facts.js";
 
 /**
  * ONE GRAMMAR FOR A QUALIFIED ITEM ID, AND IT IS THE ENGINE'S.

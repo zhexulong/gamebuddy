@@ -93,7 +93,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { planActionsFromRegistrations } from "../../host/src/body-program-script.ts";
+import { planActionsFromRegistrations } from "../../host/src/games/stardew/tools/body-program-script.ts";
 import { buildGameCompanionSystemPrompt } from "../../host/src/game-surface-prompt-floor.ts";
 import {
   ADVERTISED,

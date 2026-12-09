@@ -5,9 +5,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewObservationTools } from "./game-tools.js";
+import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
 import { TILE_OCCUPANT_NONE } from "./game-world-vocabulary.js";
-import type { Scope, Snapshot, TileAreaQuery, TileAreaRequest, TileAreaResult, TileAreaRow } from "./protocol.js";
+import type { Scope, Snapshot, TileAreaQuery, TileAreaRequest, TileAreaResult, TileAreaRow } from "./games/stardew/bridge/protocol.js";
 
 /**
  * `tool_capability_lost_in_a_merge:<capability>`: one tool absorbed another, so every promise has to be re-earned.

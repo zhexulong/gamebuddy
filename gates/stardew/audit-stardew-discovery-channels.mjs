@@ -15,11 +15,11 @@
 //
 //   1. Mod wire        - integrations/stardew/src/Core/Models/BridgeProtocolModels.cs
 //                        declares IReadOnlyList<BridgeXTarget>? XTargets
-//   2. Host projection - host/src/protocol.ts validates and types the field
+//   2. Host projection - host/src/games/stardew/bridge/protocol.ts validates and types the field
 //   3. Envelope schema - protocol/bridge-v1.schema.json admits the field under
 //                        $defs/snapshot (additionalProperties:false, so a
 //                        missing entry makes the field unshippable)
-//   4. Agent contract  - host/src/game-tools.ts names the field in the tool
+//   4. Agent contract  - host/src/games/stardew/tools/game-tools.ts names the field in the tool
 //                        description so the Agent knows where to read it
 //
 // Two more hops were added when the missing channels stopped being about targets:
@@ -56,14 +56,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 
 const SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 const MODELS = "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs";
-const PROTOCOL = "host/src/protocol.ts";
+const PROTOCOL = "host/src/games/stardew/bridge/protocol.ts";
 const SCHEMA = "protocol/bridge-v1.schema.json";
-const TOOLS = "host/src/game-tools.ts";
-const ACTION_REGISTRY = "host/src/action-registry.ts";
+const TOOLS = "host/src/games/stardew/tools/game-tools.ts";
+const ACTION_REGISTRY = "host/src/games/stardew/tools/action-registry.ts";
 const MOD_SOURCE_ROOT = "integrations/stardew";
 const CONTENT_QUERY_FILE = "ContentDataQuery.cs";
 const TILE_AREA_QUERY_FILE = "TileAreaQuery.cs";
-const PLAN_SCRIPT = "host/src/body-program-script.ts";
+const PLAN_SCRIPT = "host/src/games/stardew/tools/body-program-script.ts";
 
 /**
  * The snapshot field each action's opaque target is published under.

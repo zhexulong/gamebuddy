@@ -10,12 +10,12 @@
   },
   "bounds": [
     {
-      "key": "host/src/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=7517",
+      "key": "host/src/games/stardew/tools/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=7517",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/body-program-script.ts::PLAN_SELF_WAIT_BUDGET_MS=6000",
+      "key": "host/src/games/stardew/tools/body-program-script.ts::PLAN_SELF_WAIT_BUDGET_MS=6000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
@@ -110,12 +110,12 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/game-tools.ts::DEFAULT_DISPATCH_DEADLINE_MS=30000",
+      "key": "host/src/games/stardew/tools/game-tools.ts::DEFAULT_DISPATCH_DEADLINE_MS=30000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/game-tools.ts::MAX_DISPATCH_DEADLINE_MS=600000",
+      "key": "host/src/games/stardew/tools/game-tools.ts::MAX_DISPATCH_DEADLINE_MS=600000",
       "bucket": "domain_chain",
       "evidence": "the ceiling a Mod-published watchdog is clamped to; FarmhandActionDefinitions.cs declares LifecycleWatchdogMs = 600_000 as the slowest action's own budget, so the chain reads host ceiling >= mod watchdog"
     },
@@ -160,12 +160,12 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/protocol-target-facts.ts::TILE_AREA_BYTES_PER_TILE_BUDGET=300",
+      "key": "host/src/games/stardew/bridge/protocol-target-facts.ts::TILE_AREA_BYTES_PER_TILE_BUDGET=300",
       "bucket": "heuristic_retry",
       "evidence": "the granularity that turns a frame byte budget into a tile cap: a chosen trade-off, not computable and not a platform fact"
     },
     {
-      "key": "host/src/protocol.ts::COMPANION_STATUS_MAX_TTL_MS=120000",
+      "key": "host/src/games/stardew/bridge/protocol.ts::COMPANION_STATUS_MAX_TTL_MS=120000",
       "bucket": "domain_chain",
       "evidence": "CompanionStatus.cs declares MaximumTtlMs = 120_000 and refuses a ttl above it, so the Host copy must not be shorter than the Mod's acceptance bound"
     },
@@ -180,22 +180,22 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/stardew-owned-farmhand-game-world-creation-seam.internal.ts::DEFAULT_POLL_INTERVAL_MS=25",
+      "key": "host/src/games/stardew/stardew-owned-farmhand-game-world-creation-seam.internal.ts::DEFAULT_POLL_INTERVAL_MS=25",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS=45000",
+      "key": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS=45000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS=150000",
+      "key": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS=150000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS=60000",
+      "key": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS=60000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
@@ -287,7 +287,7 @@
     {
       "key": "integrations/stardew/farmhandtargetdiscovery.cs::RadiusWindowRowBudget=16",
       "bucket": "safeguard_cap",
-      "evidence": "per-category row cap inside the discovery budget, bounded by host/src/protocol.ts's family row limit"
+      "evidence": "per-category row cap inside the discovery budget, bounded by host/src/games/stardew/bridge/protocol.ts's family row limit"
     },
     {
       "key": "integrations/stardew/HostPlayerScript.cs::TimeoutSeconds=180",
@@ -372,8 +372,8 @@
   ],
   "ratchet": {
     "heuristic_retry": [
-      "host/src/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=7517",
-      "host/src/body-program-script.ts::PLAN_SELF_WAIT_BUDGET_MS=6000",
+      "host/src/games/stardew/tools/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=7517",
+      "host/src/games/stardew/tools/body-program-script.ts::PLAN_SELF_WAIT_BUDGET_MS=6000",
       "host/src/companion-bootstrap-evidence.ts::DETERMINISTIC_BOOTSTRAP_DELIVERY_DEADLINE_MS=1500",
       "host/src/companion-control-server.ts::REQUEST_TIMEOUT_MS=10000",
       "host/src/composition/chat-lane-fence.ts::DEFAULT_DRAIN_TIMEOUT_MS=30000",
@@ -390,7 +390,7 @@
       "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts::maxRetries=5",
       "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts::retryDelay=50",
       "host/src/continuity-semantic-store/continuity-semantic-production-store.ts::PRODUCTION_CONTINUITY_BUSY_TIMEOUT_MS=5000",
-      "host/src/game-tools.ts::DEFAULT_DISPATCH_DEADLINE_MS=30000",
+      "host/src/games/stardew/tools/game-tools.ts::DEFAULT_DISPATCH_DEADLINE_MS=30000",
       "host/src/gameplay-task-subagent.ts::GAMEPLAY_TASK_DELEGATE_BUDGET_MS=45000",
       "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts::STARDEW_CHILD_ENVIRONMENT_MAX_BYTES=1024",
       "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts::TimeoutSeconds=45",
@@ -399,13 +399,13 @@
       "host/src/observation-compressor.ts::EDGE_TTL_MS=180000",
       "host/src/path-lock.ts::LOCK_TIMEOUT_MS=10000",
       "host/src/program-status-wait.ts::PROGRAM_STATUS_POLL_INTERVAL_MS=250",
-      "host/src/protocol-target-facts.ts::TILE_AREA_BYTES_PER_TILE_BUDGET=300",
+      "host/src/games/stardew/bridge/protocol-target-facts.ts::TILE_AREA_BYTES_PER_TILE_BUDGET=300",
       "host/src/relationship-tone.ts::RELATIONSHIP_TONE_MAX_CHARS=400",
       "host/src/stardew-game-install/gog-source.ts::timeout=10000",
-      "host/src/stardew-owned-farmhand-game-world-creation-seam.internal.ts::DEFAULT_POLL_INTERVAL_MS=25",
-      "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS=45000",
-      "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS=150000",
-      "host/src/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS=60000",
+      "host/src/games/stardew/stardew-owned-farmhand-game-world-creation-seam.internal.ts::DEFAULT_POLL_INTERVAL_MS=25",
+      "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS=45000",
+      "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS=150000",
+      "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts::STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS=60000",
       "host/src/stardew-production-lifecycle-coordinator.test-support.ts::maxRetries=10",
       "host/src/stardew-production-lifecycle-coordinator.test-support.ts::retryDelay=100",
       "host/src/strict-json-reader.ts::STRICT_JSON_READER_DEFAULT_BUDGET_BYTES=65536",

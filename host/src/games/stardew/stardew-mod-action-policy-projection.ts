@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { StardewPlayerWindowMode } from "../../stardew-player-window-modes.generated.js";
 import { atomicWriteFile, withPathLock } from "../../path-lock.js";
-import type { FarmhandActionPolicyRequest } from "../../protocol.js";
+import type { FarmhandActionPolicyRequest } from "./bridge/protocol.js";
 import { readStoredCompanionLocale } from "../../settings/player-preference-store.js";
 import { readStrictJsonFile } from "../../strict-json-reader.js";
 import type { StardewPlayerSettings } from "./stardew-player-settings.js";

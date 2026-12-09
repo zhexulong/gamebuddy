@@ -1,4 +1,4 @@
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * Procedural, zero-LLM spatiotemporal observation compressor (`ADR-0014` Host boundary).

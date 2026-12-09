@@ -25,7 +25,7 @@
  *
  * NO SECOND CONNECTION. Two writers on one pipe is the shape that produced `journal_key_owned_by_another_process`, so
  * every step here is sent through the client object the companion's runtime already owns: the client keeps one
- * `#pending` map keyed by `correlationId` (`host/src/local-stardew-bridge.ts:998-1023`, registration at `:1014`)
+ * `#pending` map keyed by `correlationId` (`host/src/games/stardew/local-stardew-bridge.ts:998-1023`, registration at `:1014`)
  * and hands each frame to the same transport at `:1016`, so concurrent requests are correlated rather than
  * interleaved into each other's answers.
  *
@@ -136,7 +136,7 @@ export function chestWithItem(snapshot) {
  * EVERY STEP'S `args` IS THE ACTION'S OWN WIRE ARGUMENT SET, not a projection of the snapshot field it was read from.
  * The two declarations of that set are `BridgeProtocol.ExecutionArgumentProperties`
  * (`integrations/stardew/src/Core/Protocol/BridgeProtocol.cs:2487`) on the Mod and `EXECUTION_REQUEST_ARGUMENT_RULES`
- * (`host/src/protocol.ts:4679`) on the Host. A SNAPSHOT FIELD NAME IS NOT AN ARGUMENT NAME: the crop's published
+ * (`host/src/games/stardew/bridge/protocol.ts:4679`) on the Host. A SNAPSHOT FIELD NAME IS NOT AN ARGUMENT NAME: the crop's published
  * `cropTargets[].targetId` travels as `expectedTargetId` (the same `BuildCropTargetId` string), a chest's
  * `chests[].chestId` travels as `chestId`, and the item's `qualifiedItemId`/`qualifiedHarvestItemId` travels as
  * `expectedQualifiedItemId`. `targetRef` was none of those, so the first harvest or chest step this planned was refused

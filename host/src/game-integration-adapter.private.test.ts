@@ -11,7 +11,7 @@ import {
   type IntegrationToolContext,
 } from "./game-integration-adapter.js";
 import type { GameConnection } from "./game-connection.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 
 const scope = { integrationId: "test-arcade" } as const;
 

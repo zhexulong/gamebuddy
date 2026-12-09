@@ -72,7 +72,8 @@ test("three legs of one turn are measured apart and add up to the received-to-pr
   assert.equal(turn.segments.queuedBeforePi.ms, 3_000, "received -> entered Pi: the line waited this long to be hers");
   assert.equal(turn.segments.insidePi.ms, 56_000, "entered Pi -> her line reached the world: the 56 s leg of run 50");
   assert.equal(turn.segments.presentation.ms, 17_000, "the world had it this long before this process read it");
-  const summed = turn.segments.queuedBeforePi.ms + turn.segments.insidePi.ms + turn.segments.presentation.ms;
+  const summed =
+    turn.segments.queuedBeforePi.ms + turn.segments.insidePi.ms + turn.segments.presentation.ms;
   assert.equal(summed, turn.receivedToPresentedMs, "the three legs are the whole received-to-presented window");
   assert.equal(turn.receivedToPresentedMs, 76_000);
   assert.equal(turn.latencyMs, 75_900, "the dispatch-to-presented latency keeps the meaning it already had");

@@ -51,7 +51,7 @@
  * schema behind it, so the gate records them with reasons rather than passing them
  * (tools/stardew-postcondition-delta-baseline.json)
  *
- *   2. THE HOST's completion-evidence contract (`host/src/stardew-completion-contracts.ts`): a per-action ROW of the
+ *   2. THE HOST's completion-evidence contract (`host/src/games/stardew/stardew-completion-contracts.ts`): a per-action ROW of the
  *      declarative table that the receipt must satisfy before the Host will call the action complete, either through a
  *      named predicate or an inline key list. That contract names the exact keys, so it is the receipt SCHEMA for those
  *      actions - and it is production code, not a test.
@@ -116,7 +116,7 @@ const ROOT = repositoryRoot(import.meta.url);
 
 export const POSTCONDITION_DELTA = Object.freeze({
   surface: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
-  hostContract: "host/src/stardew-completion-contracts.ts",
+  hostContract: "host/src/games/stardew/stardew-completion-contracts.ts",
   baseline: "tools/stardew-postcondition-delta-baseline.json",
   baselineSchema: "gamebuddy-stardew-postcondition-delta-baseline/v1",
   genericName: "native_action_postcondition",

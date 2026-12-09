@@ -94,7 +94,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the installation is registered",
     driver: "w-game-launch",
     fact: 'prerequisites === "met"',
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts registerInstallationLocator",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts registerInstallationLocator",
   }),
   step({
     id: "oobe-lifecycle-activated",
@@ -102,7 +102,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the lifecycle is activated and staged",
     driver: "w-game-launch",
     fact: "lifecycle/activate",
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts activate",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts activate",
   }),
   step({
     id: "oobe-launch-admitted",
@@ -110,7 +110,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the launch is admitted",
     driver: "w-game-launch",
     fact: "launch admitted",
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts launchPlayerHost",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts launchPlayerHost",
   }),
   step({
     id: "oobe-guardian-armed",
@@ -127,7 +127,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the game process exists",
     driver: "w-game-launch",
     fact: "process started",
-    owner: "host/src/stardew-player-host-process-owner.ts",
+    owner: "host/src/games/stardew/stardew-player-host-process-owner.ts",
   }),
   step({
     id: "oobe-world-created",
@@ -173,7 +173,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the confirmation is pressed and accepted by the route",
     driver: "w-game-launch",
     fact: "cabin confirm",
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts confirmCabinChoice",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts confirmCabinChoice",
   }),
   step({
     id: "oobe-manifest-issued",
@@ -203,7 +203,7 @@ export const CHAIN_STEPS = Object.freeze([
     // player, and the cabin bound to this run's companion carries the farmhand id.
     driver: "w-game-launch",
     fact: "stardew-session.json saveId/worldId/nonce",
-    owner: "host/src/stardew-attachment.ts confirmAndRequest",
+    owner: "host/src/games/stardew/stardew-attachment.ts confirmAndRequest",
   }),
   step({
     id: "oobe-run-enter",
@@ -222,7 +222,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the attachment is published",
     driver: "w-game-launch",
     fact: "attachment=attached",
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts (attachment projection)",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts (attachment projection)",
   }),
   step({
     id: "oobe-client-in-world",
@@ -234,7 +234,7 @@ export const CHAIN_STEPS = Object.freeze([
     // window, and the pid this run recorded travels with the reading as corroboration.
     driver: "w-game-launch",
     fact: "her client's own gamebuddy-trace, hello and companion_presentation_request",
-    owner: "host/src/stardew-ai-client-process-owner.ts",
+    owner: "host/src/games/stardew/stardew-ai-client-process-owner.ts",
   }),
 
   // ---------------------------------------------------------------- daily use: a world that exists
@@ -244,7 +244,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the launch is admitted",
     driver: "w-game-launch",
     fact: "launch admitted",
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts launchPlayerHost",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts launchPlayerHost",
   }),
   step({
     id: "daily-guardian-armed",
@@ -260,7 +260,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the game process exists",
     driver: "w-game-launch",
     fact: "process started",
-    owner: "host/src/stardew-player-host-process-owner.ts",
+    owner: "host/src/games/stardew/stardew-player-host-process-owner.ts",
   }),
   step({
     id: "daily-cabin-seat",
@@ -284,7 +284,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the confirmation is pressed and accepted by the route",
     driver: "w-game-launch",
     fact: "cabin confirm",
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts confirmCabinChoice",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts confirmCabinChoice",
   }),
   step({
     id: "daily-manifest-issued",
@@ -300,7 +300,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the attachment is published and her client runs",
     driver: "w-game-launch",
     fact: "attachment=attached",
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts (attachment projection)",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts (attachment projection)",
   }),
   step({
     id: "daily-agent-awake",
@@ -367,7 +367,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the player ends the game explicitly",
     driver: "y-game-endgame",
     fact: "game/endgame",
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts endgameGame",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts endgameGame",
   }),
   Object.freeze({
     id: "daily-disconnect",
@@ -376,7 +376,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the surface disconnects and the world keeps running",
     driver: "z-game-disconnect",
     fact: "game/disconnect",
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts disconnectGame",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts disconnectGame",
   }),
   Object.freeze({
     id: "daily-game-dies",
@@ -385,7 +385,7 @@ export const CHAIN_STEPS = Object.freeze([
     title: "the game dies under the session",
     driver: "x-game-death",
     fact: "stardew_player_host_exited",
-    owner: "host/src/stardew-production-lifecycle-coordinator.internal.ts recordPlayerHostExit",
+    owner: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts recordPlayerHostExit",
   }),
 ]);
 

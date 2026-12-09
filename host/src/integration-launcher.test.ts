@@ -13,7 +13,7 @@ import {
 } from "./integration-launcher.js";
 import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "./game-integration-adapter.js";
 import type { GameConnection } from "./game-connection.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 
 const identity = { playerId: "player_01", companionId: "companion_01", saveId: "save_01", worldId: "world_01" };
 const snapshot: WorldFact = {
@@ -261,7 +261,7 @@ test("Stardew launch validates catalog/live capability/policy without materializ
       worldId: stardewIdentity.worldId,
       playerId: stardewIdentity.playerId,
       companionId: stardewIdentity.companionId,
-    } as import("./protocol.js").Scope,
+    } as import("./games/stardew/bridge/protocol.js").Scope,
     module,
     executionGate: { executable: true },
     state: {

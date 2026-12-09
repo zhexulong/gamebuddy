@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { planActionsFromRegistrations, planWorkDescription } from "./body-program-script.js";
+import { planActionsFromRegistrations, planWorkDescription } from "./games/stardew/tools/body-program-script.js";
 
 /**
  * THE PLAN BUILDER'S VOCABULARY IS CAPABILITY, NOT PROSE.

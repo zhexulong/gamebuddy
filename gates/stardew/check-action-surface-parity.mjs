@@ -23,7 +23,7 @@
  *
  *   catalog       the descriptor requirements: `actions[].argumentSchema` and `actions[].kind`/`lifecycle`.
  *   wire          the Host's request validator: the key-set row of each key in `EXECUTION_REQUEST_ARGUMENT_RULES`
- *                 (`host/src/protocol.ts`) - `exactArgs([...], code)`, or `exactArgsExceptResolved([...], <list>, code)`
+ *                 (`host/src/games/stardew/bridge/protocol.ts`) - `exactArgs([...], code)`, or `exactArgsExceptResolved([...], <list>, code)`
  *                 whose second argument names the arguments a caller may OMIT - followed through a shared frozen row list
  *                 (`REMOVES_PLACED_OBJECT`) and through `textOnlyRow`, because three actions reference a list by name and
  *                 two delegate to a helper. The whole-number ranges the same rows pin are `executionRequestIntegerBounds`,
@@ -42,7 +42,7 @@
  *   tool-args     the same mounts, one layer further: the arguments `toArgs` forwards to the wire, read from the
  *                 DECLARATION it derives from rather than from the syntax it is written in - its own object literal, the
  *                 frozen table it names (`forwardDeclaredArguments(TILE_TARGET_ARGUMENTS, params)`, declared in
- *                 `host/src/action-registry.ts`), or the action's descriptor (`declaredArguments(descriptor, params)`),
+ *                 `host/src/games/stardew/tools/action-registry.ts`), or the action's descriptor (`declaredArguments(descriptor, params)`),
  *                 whose arguments the catalog already projects. A schema that declares an argument the projector drops is
  *                 an intent the tool accepts and silently discards, which is instance `charge`'s second half; and a mount
  *                 that forwards names is a claim about its action, so a forwarded set that differs from the action's own
@@ -107,7 +107,7 @@
  *
  * A DECLARATION IS ONLY AN EXCUSE WHILE THE ACTION HAS A ROUTE (2026-11-14). Until this pass the rule above was
  * unconditional: `plan-grammar-lifecycle 4` and `expression-only 2` were printed as explained while nothing asked whether
- * those actions could be reached at all. They can - `keepsOwnToolOnPlanSurface` (`host/src/action-registry.ts`) keeps a
+ * those actions could be reached at all. They can - `keepsOwnToolOnPlanSurface` (`host/src/games/stardew/tools/action-registry.ts`) keeps a
  * mounted tool for exactly the actions the plan cannot carry - but that was taken on faith, and a declaration that names
  * no destination is how `sweep_scythe` disappeared: three surfaces, no tool, nothing said. So an omission keeps its
  * declaration only while a route for the action is read out of the tool source; without one the surface is
@@ -195,15 +195,15 @@ const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 
 export const PATHS = Object.freeze({
   catalog: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
-  wire: "host/src/protocol.ts",
-  planGrammar: "host/src/body-program-script.ts",
-  toolSchema: "host/src/game-tools.ts",
+  wire: "host/src/games/stardew/bridge/protocol.ts",
+  planGrammar: "host/src/games/stardew/tools/body-program-script.ts",
+  toolSchema: "host/src/games/stardew/tools/game-tools.ts",
   mod: "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs",
   // Not an ARGUMENT surface: the declarations a mounted tool FORWARDS by name, the two files that decide which of the
   // built tools the live Game surface really DELIVERS, and the Host's own action tables. Read because `tool-args` must
   // follow the declaration a mount names, because a tool that is built and never mounted is not a face the model can be
   // handed, and because the ids the Host PUBLISHES are compared with the catalog below rather than trusted.
-  actionRegistry: "host/src/action-registry.ts",
+  actionRegistry: "host/src/games/stardew/tools/action-registry.ts",
   planSurfaceComposition:
     "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
   planSurfaceFilter: "host/src/runtime-core.internal.ts",
@@ -1043,7 +1043,7 @@ function forwardedArguments(declaration, actionId, catalog, tables) {
  * from the plan must have is read HERE, from the composition, not from the built set: measured on the pre-58ca1f73 tree,
  * the filter kept no action tool at all, so seven committed actions were built, advertised, and reachable by nothing.
  *
- * NOT IMPORTED, BECAUSE IT CANNOT BE. `import`ing `host/src/action-registry.ts` from this Node script fails on its
+ * NOT IMPORTED, BECAUSE IT CANNOT BE. `import`ing `host/src/games/stardew/tools/action-registry.ts` from this Node script fails on its
  * `./protocol.js` specifier (the Host compiles to that specifier; this reader has no compiler). So the predicate is read
  * as the TWO DECLARATIONS it composes - `EXPRESSION_ONLY_ACTION_IDS` and the plan vocabulary - and its own body is
  * checked to still be that composition. A filter or a predicate of any other shape is `not_measured` with the reason
@@ -1229,7 +1229,7 @@ function verdictOf({ findings, problems, blocks }) {
  * The matrix, over the sources it is given.
  *
  * `sources` is the files' text plus the parsed catalog, so the falsifier injects a violation into a real declaration
- * instead of rewriting the reader. `argumentDeclarations` is `host/src/action-registry.ts`, read for the frozen argument
+ * instead of rewriting the reader. `argumentDeclarations` is `host/src/games/stardew/tools/action-registry.ts`, read for the frozen argument
  * tables a mount forwards by name, for the expression declaration the plan vocabulary excludes, AND for the Host's own
  * action tables - the last of which DOES add a population: those ids were once believed to carry no actions of their own
  * (see `readHostActionSurfaces`), which is the premise that let a name nothing declares sit in the adapter table.

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createStardewObservationTools } from "./game-tools.js";
+import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
 
 /** The tool names the observation factory publishes, read from the factory rather than written down. */
 function observationToolNames(): Map<string, string> {

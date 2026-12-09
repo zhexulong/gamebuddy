@@ -75,10 +75,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { parseJavaScript } from "./javascript-ast.mjs";
-import {
-  fixtureActions,
-  fixtureScenario,
-} from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { fixtureActions, fixtureScenario } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 

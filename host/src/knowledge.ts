@@ -2,9 +2,9 @@ import { readFile } from "node:fs/promises";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { assertNever } from "./assert-never.js";
-import { type ActionPolicy, visibleActionsFromModCatalog } from "./action-registry.js";
+import { type ActionPolicy, visibleActionsFromModCatalog } from "./games/stardew/tools/action-registry.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import type { ActionRegistration, ExecutionReceipt, Snapshot } from "./protocol.js";
+import type { ActionRegistration, ExecutionReceipt, Snapshot } from "./games/stardew/bridge/protocol.js";
 
 type KnowledgeRule = Readonly<{
   id: string;

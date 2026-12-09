@@ -3,7 +3,7 @@
  * Every field the Mod puts on the wire must be a field the Host's validator accepts for that frame.
  *
  * WHY. Measured 2026-11-11: the Mod's `BridgeReceipt` could carry a `refusalDetail` on a `partially_succeeded` node and
- * `host/src/protocol.ts` refused the frame, and `host/src/local-stardew-bridge.ts` closes the whole transport on one
+ * `host/src/games/stardew/bridge/protocol.ts` refused the frame, and `host/src/games/stardew/local-stardew-bridge.ts` closes the whole transport on one
  * refused body-program frame - so a live run lost its 7th turn four minutes in and the verdict said one word:
  * `unsettled`. That instance was a value set (the sibling `tools/check-refusal-detail-state-parity.mjs` owns it). The
  * family it belongs to is wider and older: `tool_insufficient` was an exclusion reason the Mod emitted and the Host did
@@ -32,8 +32,8 @@
  *    this gate reads and PRINTS with its file and line, because assuming `camelCase` would make every drift line it prints
  *    unfalsifiable. Records the payload publishes are walked too, so a field one object deep is examined as well.
  *  - ACCEPTANCE comes from the Host's own validators: the `switch (message.type)` arms in `validateBridgeMessage`
- *    (`host/src/protocol.ts`), followed through every function they call and every key list or family table those
- *    functions name (`host/src/protocol-target-facts.ts` included). The accepted set for a frame is what those bodies
+ *    (`host/src/games/stardew/bridge/protocol.ts`), followed through every function they call and every key list or family table those
+ *    functions name (`host/src/games/stardew/bridge/protocol-target-facts.ts` included). The accepted set for a frame is what those bodies
  *    NAME, never a second list written here.
  *
  * THREE RULES, each able to fail on its own:
@@ -147,8 +147,8 @@ export const MOD_DISPATCH_PATH = "integrations/stardew/ModEntry.cs";
 export const MOD_SOURCE_ROOT = "integrations/stardew/src";
 /** The program frames' payloads, named here because the falsifier drives their absence; the tree scan reads the file. */
 export const MOD_PROGRAM_MODELS_PATH = "integrations/stardew/src/Core/BodyPrograms/BodyProgramModels.cs";
-export const HOST_PROTOCOL_PATH = "host/src/protocol.ts";
-export const HOST_FACTS_PATH = "host/src/protocol-target-facts.ts";
+export const HOST_PROTOCOL_PATH = "host/src/games/stardew/bridge/protocol.ts";
+export const HOST_FACTS_PATH = "host/src/games/stardew/bridge/protocol-target-facts.ts";
 
 export const EXIT = Object.freeze({ agree: 0, drift: 1, blocked: 2 });
 const EXIT_FOR_STATUS = Object.freeze({ passed: EXIT.agree, failed: EXIT.drift, blocked: EXIT.blocked });

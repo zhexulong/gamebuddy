@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import test from "node:test";
 
-import { SNAPSHOT_KEYS } from "./protocol.js";
-import { TILE_COORDINATE_MAXIMUM } from "./protocol-target-facts.js";
+import { SNAPSHOT_KEYS } from "./games/stardew/bridge/protocol.js";
+import { TILE_COORDINATE_MAXIMUM } from "./games/stardew/bridge/protocol-target-facts.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CONTROLLER = resolve(hostRoot, "../integrations/stardew/farmhandexecutioncontroller.cs");

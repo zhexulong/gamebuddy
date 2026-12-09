@@ -15,7 +15,7 @@ import {
   createStardewProductionLifecycleCoordinator,
   formatStardewBootstrapRegistrationReconcile,
   type StardewProductionLifecycleCoordinator,
-} from "../../stardew-production-lifecycle-coordinator.internal.js";
+} from "./stardew-production-lifecycle-coordinator.internal.js";
 import type { StardewPlayerHostRuntimeLaunchCollaborator } from "./lifecycle/stardew-private-bootstrap-composer.core.internal.js";
 
 /**

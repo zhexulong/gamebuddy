@@ -338,26 +338,12 @@ test("the last thing she did is the newest dispatch record, from whichever chann
     atMs: 2000,
   });
   // BOTH HAVE ROWS AND THE CLOCKS DECIDE, in both directions on the same pair of records.
-  assert.equal(
-    lastDispatchedReceipt([flat("enter_exit", 3000)], [program("chest_store", 2000)]).actionId,
-    "enter_exit",
-  );
-  assert.equal(
-    lastDispatchedReceipt([flat("enter_exit", 1000)], [program("chest_store", 2000)]).actionId,
-    "chest_store",
-  );
+  assert.equal(lastDispatchedReceipt([flat("enter_exit", 3000)], [program("chest_store", 2000)]).actionId, "enter_exit");
+  assert.equal(lastDispatchedReceipt([flat("enter_exit", 1000)], [program("chest_store", 2000)]).actionId, "chest_store");
   // AN UNCLOCKED FLAT ROW CANNOT OUTRANK A CLOCKED PROGRAM: an absent clock is not an old one, and reading it as `-Infinity`
   // silently would make the program win on a comparison nobody made.
-  assert.equal(
-    lastDispatchedReceipt([{ via: "flat", action: "harvest_crop" }], [program("cut_weeds", 2000)]).via,
-    "program",
-  );
+  assert.equal(lastDispatchedReceipt([{ via: "flat", action: "harvest_crop" }], [program("cut_weeds", 2000)]).via, "program");
   // A program the Mod never accepted is still what she dispatched: the record names what she did, not what worked.
-  const rejected = {
-    programId: "plan_rejected",
-    accepted: false,
-    submittedAtMs: 4000,
-    nodes: [{ nodeId: "n01", actionId: "sleep" }],
-  };
+  const rejected = { programId: "plan_rejected", accepted: false, submittedAtMs: 4000, nodes: [{ nodeId: "n01", actionId: "sleep" }] };
   assert.equal(lastDispatchedReceipt([flat("enter_exit", 3000)], [rejected]).actionId, "sleep");
 });

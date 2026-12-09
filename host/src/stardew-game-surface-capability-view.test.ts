@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { projectCapabilityView } from "./stardew-production-lifecycle-coordinator.internal.js";
+import { projectCapabilityView } from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import { GameBrowserValidatorsV1, type GameBrowserStateV1 } from "./game-browser-contract/index.js";
 
 /**

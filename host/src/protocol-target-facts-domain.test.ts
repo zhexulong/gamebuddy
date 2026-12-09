@@ -10,7 +10,7 @@ import {
   modRecords,
   validatorFor,
 } from "./wire-declaration.test-support.js";
-import { isTailoringTargetFact, isToolSlot } from "./protocol-target-facts.js";
+import { isTailoringTargetFact, isToolSlot } from "./games/stardew/bridge/protocol-target-facts.js";
 
 /**
  * EVERY NUMERIC FIELD THE MOD PUBLISHES MUST BE A VALUE THE HOST ACCEPTS.

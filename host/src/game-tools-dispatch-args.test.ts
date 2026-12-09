@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS, isDescriptorDerivedActionId } from "./action-registry.js";
+import { STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS, isDescriptorDerivedActionId } from "./games/stardew/tools/action-registry.js";
 
 /**
  * The two ways a mounted action can be MOUNTED BUT UNUSABLE - neither of which a native-local runner can see, because

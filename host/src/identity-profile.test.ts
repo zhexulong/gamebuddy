@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./action-registry.js";
+import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
 import { presentationSentence } from "./action-tool-sentence.test-support.js";
 import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import { buildGameCompanionSystemPrompt, gameSurfaceInputHeader } from "./game-surface-prompt-floor.js";

@@ -60,8 +60,8 @@ function modModelsSource(): string {
 }
 
 export const MODELS = modModelsSource();
-export const FACTS = readFileSync(join(ROOT, "host/src/protocol-target-facts.ts"), "utf8");
-export const PROTOCOL = readFileSync(join(ROOT, "host/src/protocol.ts"), "utf8");
+export const FACTS = readFileSync(join(ROOT, "host/src/games/stardew/bridge/protocol-target-facts.ts"), "utf8");
+export const PROTOCOL = readFileSync(join(ROOT, "host/src/games/stardew/bridge/protocol.ts"), "utf8");
 const ALL_TS = `${FACTS}\n${PROTOCOL}`;
 
 /** One C# record parameter: its declared type and its name. */

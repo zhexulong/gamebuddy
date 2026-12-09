@@ -24,7 +24,7 @@
  */
 
 import type { WorldFact } from "./event-pump.js";
-import type { ExecutionReceipt } from "./protocol.js";
+import type { ExecutionReceipt } from "./games/stardew/bridge/protocol.js";
 
 /** The semantic kind the notice facts carry; `CompanionLoop` treats it as salient. */
 export const NATIVE_NOTICE_SEMANTIC_KIND = "native_notice";

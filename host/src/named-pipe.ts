@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { createConnection, type Socket } from "node:net";
 
-import { MAX_MESSAGE_BYTES, serializeBounded } from "./protocol.js";
+import { MAX_MESSAGE_BYTES, serializeBounded } from "./games/stardew/bridge/protocol.js";
 
 export type NamedPipeFrameStage =
   | "pipe_bytes_received"

@@ -17,7 +17,7 @@ import {
 } from "./stardew-production-lifecycle-coordinator.test-support.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { StardewGameSessionCreationAuthority } from "./stardew-production-lifecycle-coordinator.internal.js";
+import type { StardewGameSessionCreationAuthority } from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import {
   createDesktopGuardianGameRuntimePlatform,
   createStardewPlayerHostRuntimeLaunchCollaboratorFactory,
@@ -25,7 +25,7 @@ import {
 import {
   createStardewWorldCreationBindingSeam,
   STARDEW_WORLD_CREATION_MANIFEST_ABSENT,
-} from "./stardew-owned-farmhand-game-world-creation-seam.internal.js";
+} from "./games/stardew/stardew-owned-farmhand-game-world-creation-seam.internal.js";
 
 installLifecycleTestHooks();
 

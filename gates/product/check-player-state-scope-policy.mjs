@@ -19,7 +19,7 @@
  *
  * THE POPULATION, derived on every run:
  *   wire fields   the union of the two declarations that put a field on `otherFarmers` - the key list
- *                 `host/src/protocol.ts`'s `isOtherFarmerFact` accepts and the positional parameters of
+ *                 `host/src/games/stardew/bridge/protocol.ts`'s `isOtherFarmerFact` accepts and the positional parameters of
  *                 `integrations/stardew/src/Core/Models/BridgeProtocolModels.cs`'s `BridgeOtherFarmerTarget`. The two
  *                 sides' AGREEMENT is owned by `host/src/declaration-agreement.test.ts` and is not restated here; the
  *                 union is what makes "a field added on either side is unclassified" a real question.
@@ -63,7 +63,7 @@
  */
 
 // source-invariant: the classification lives in `host/src/player-state-policy.ts` and the fields it classifies are
-//   declared twice, in `host/src/protocol.ts`'s `isOtherFarmerFact` key list and in the Mod's `BridgeOtherFarmerTarget`
+//   declared twice, in `host/src/games/stardew/bridge/protocol.ts`'s `isOtherFarmerFact` key list and in the Mod's `BridgeOtherFarmerTarget`
 //   record. No compiler relates a policy table to either declaration, so the comparison is read here from the two
 //   declarations themselves.
 // source-expiry: when the wire publishes per-family field declarations as data (a manifest both languages generate from),
@@ -89,7 +89,7 @@ import {
   restrictedNamesOf,
 } from "../../host/src/player-state-policy.ts";
 
-const PROTOCOL_SOURCE = "host/src/protocol.ts";
+const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";
 const SCHEMA_SOURCE = "protocol/bridge-v1.schema.json";
 const MODELS_SOURCE = "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs";
 const VOCABULARY_SOURCE = "host/src/game-world-vocabulary.ts";

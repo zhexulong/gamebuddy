@@ -7,7 +7,7 @@ import {
   FARMHAND_COMPANION_PREVIEW_READY_MARKER,
   parseFarmhandCompanionPreviewConfig,
   resolveFarmhandPreviewModelConfig,
-} from "./farmhand-companion-preview.js";
+} from "./games/stardew/farmhand-companion-preview.js";
 import {
   type FarmhandCompanionPreviewDependencies,
   relaunchFarmhandCompanionPreviewForTest,
@@ -23,10 +23,10 @@ import type { GameConnection } from "./game-connection.js";
 import {
   type ExactReceiptRecoveryPort,
   StardewExecutionRecoverySupervisor,
-} from "./stardew-execution-recovery-supervisor.js";
+} from "./games/stardew/stardew-execution-recovery-supervisor.js";
 import type { GameIntegrationAdapter } from "./game-integration-adapter.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
-import { StardewLogicalActionRecoveryJournal } from "./stardew-logical-action-recovery-journal.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import { StardewLogicalActionRecoveryJournal } from "./games/stardew/stardew-logical-action-recovery-journal.js";
 
 const config = {
   schemaVersion: 1,

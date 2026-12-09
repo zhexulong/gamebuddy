@@ -14,13 +14,13 @@ import {
   isModDescriptorComplete,
   unprovenVisibilityActionIds,
   visibleActionsFromModCatalog,
-} from "./action-registry.js";
+} from "./games/stardew/tools/action-registry.js";
 import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
 import { MOUNTED_GAME_SURFACE_TOOL_NAMES } from "./game-surface-prompt-floor.test-support.js";
-import { createStardewActionTools, type MoveCapableIntegration } from "./game-tools.js";
+import { createStardewActionTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
 import { DEFAULT_IDENTITY_PROFILE } from "./identity-profile.js";
-import type { ActionRegistration, ActionRegistrationDescriptor, Scope } from "./protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import type { ActionRegistration, ActionRegistrationDescriptor, Scope } from "./games/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 
 /**
  * The generated Mod action-surface artifact (stardew-action-development) is

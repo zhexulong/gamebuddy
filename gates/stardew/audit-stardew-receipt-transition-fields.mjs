@@ -10,7 +10,7 @@
 //                  only when a chunk of this identity is still somewhere in the location (measured 2026-10-25:
 //                  `inventory_before=8;inventory_after=9` with the debris still on the ground). The Host validator
 //                  demanded the lie, so the Mod could not report what it observed
-//                  (host/src/stardew-game-integration-adapter.ts `hasPickupItemCompletionEvidence`).
+//                  (host/src/games/stardew/stardew-game-integration-adapter.ts `hasPickupItemCompletionEvidence`).
 //
 // THE POPULATION is derived from the receipt builders, not listed: every `farmhandexecutioncontroller*.cs` partial
 // under `integrations/stardew` (the files that construct `LocalExecutionReceipt`s), and inside each one every

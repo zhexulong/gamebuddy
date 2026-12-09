@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import test from "node:test";
 
-import { MAX_PLAN_NODES } from "./body-program-script.js";
+import { MAX_PLAN_NODES } from "./games/stardew/tools/body-program-script.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const MODELS = resolve(hostRoot, "../integrations/stardew/src/Core/BodyPrograms/BodyProgramModels.cs");

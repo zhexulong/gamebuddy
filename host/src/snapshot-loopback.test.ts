@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { diagnoseBridgeMessage, type Scope, validateBridgeMessage } from "./protocol.js";
+import { diagnoseBridgeMessage, type Scope, validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
 import { captured, hostValidators, ROOT } from "./wire-declaration.test-support.js";
 
 /**

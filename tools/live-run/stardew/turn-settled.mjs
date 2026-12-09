@@ -63,7 +63,7 @@ const ABSENT_LEG = Object.freeze({ ms: null, named: null });
  */
 function measureLeg({ name, measured, fromMs, toMs, named }) {
   if (!measured || fromMs === null || toMs === null) return ABSENT_LEG;
-  if (fromMs >= EPOCH_FLOOR_MS !== toMs >= EPOCH_FLOOR_MS) {
+  if ((fromMs >= EPOCH_FLOOR_MS) !== (toMs >= EPOCH_FLOOR_MS)) {
     named.push(`clock_domain_not_comparable:${name}`);
     return Object.freeze({ ms: null, named: "clock_domain_not_comparable" });
   }
@@ -102,21 +102,9 @@ export function describeTurnSettled({
   const dispatched = momentOf(dispatchedAtMs);
   const named = [];
   const segments = Object.freeze({
-    queuedBeforePi: measureLeg({
-      name: "queuedBeforePi",
-      measured: answered,
-      fromMs: received,
-      toMs: enteredPi,
-      named,
-    }),
+    queuedBeforePi: measureLeg({ name: "queuedBeforePi", measured: answered, fromMs: received, toMs: enteredPi, named }),
     insidePi: measureLeg({ name: "insidePi", measured: answered, fromMs: enteredPi, toMs: reachedWorld, named }),
-    presentation: measureLeg({
-      name: "presentation",
-      measured: answered,
-      fromMs: reachedWorld,
-      toMs: presented,
-      named,
-    }),
+    presentation: measureLeg({ name: "presentation", measured: answered, fromMs: reachedWorld, toMs: presented, named }),
     // A MOMENT NOBODY STAMPED IS NAMED HERE, in clock order, so "0 ms" can never stand in for "not measured".
     unnamed: Object.freeze(
       [
@@ -148,7 +136,7 @@ export function describeTurnSettled({
       answered &&
       received !== null &&
       presented !== null &&
-      received >= EPOCH_FLOOR_MS === presented >= EPOCH_FLOOR_MS &&
+      (received >= EPOCH_FLOOR_MS) === (presented >= EPOCH_FLOOR_MS) &&
       presented >= received
         ? presented - received
         : null,

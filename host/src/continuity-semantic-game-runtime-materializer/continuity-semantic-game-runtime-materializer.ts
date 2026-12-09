@@ -13,7 +13,7 @@ import {
   bodyProgramNodeAdmissionRefusal,
   bodyProgramPreflightRefusal,
   bodyProgramRefusalText,
-} from "../body-program-preflight.js";
+} from "../games/stardew/tools/body-program-preflight.js";
 import {
   type CompiledPlan,
   compilePlanScript,
@@ -31,7 +31,7 @@ import {
   planSettlementNote,
   planShape,
   planWorkDescription,
-} from "../body-program-script.js";
+} from "../games/stardew/tools/body-program-script.js";
 import type { CompanionInterruption } from "../companion-interruption.js";
 import type { LiveSourceAttester } from "../companion-live-source-attestation.js";
 import { CompanionLoop, type CompanionTurnVolatileContext } from "../companion-loop.js";
@@ -53,7 +53,7 @@ import {
   createFarmhandPresentationEpochAdmission,
   createFarmhandSystemNoticePresenter,
   type FarmhandPresentationBridge,
-} from "../farmhand-companion-presentation.js";
+} from "../games/stardew/farmhand-companion-presentation.js";
 import type { GameConnection, StardewBridgeConnection, StardewTileRead } from "../game-connection.js";
 import type {
   GameIntegrationAdapter,
@@ -113,7 +113,7 @@ import {
   validateBodyProgramStatusResult,
   validateBodyProgramStopResult,
   validateBodyProgramSubmitResult,
-} from "../protocol.js";
+} from "../games/stardew/bridge/protocol.js";
 import {
   createRunTrace,
   describeTraceFailure,
@@ -126,9 +126,9 @@ import {
 import type { RuntimeSession } from "../runtime.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import { type CompanionLocale, resolveCompanionLocale } from "../settings/player-preference-store.js";
-import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
-import { describeRefusalRemedy, refusalBlockerClass, type RefusalBlockerClass } from "../stardew-action-remedy.js";
-import { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
+import { materializeAuthenticatedStardewLaunchPorts } from "../games/stardew/stardew-integration-launcher-body-program.internal.js";
+import { describeRefusalRemedy, refusalBlockerClass, type RefusalBlockerClass } from "../games/stardew/stardew-action-remedy.js";
+import { StardewLogicalActionRecoveryJournal } from "../games/stardew/stardew-logical-action-recovery-journal.js";
 import { buildGameSurfaceAuthoredCatalog } from "../tavern/catalog-service.js";
 import type { ChatVoiceSpeechPublisher } from "../voice.js";
 import {
@@ -1718,7 +1718,7 @@ function layoutFactsNote(compiled: CompiledPlan): Readonly<Record<string, unknow
 }
 
 /**
- * Every target family the Mod's snapshot declares, in the order `Snapshot` declares them (host/src/protocol.ts:212):
+ * Every target family the Mod's snapshot declares, in the order `Snapshot` declares them (host/src/games/stardew/bridge/protocol.ts:212):
  * a script that cannot see which arrays exist cannot write a loop over one. The plan test reads the type and fails
  * when the two drift, so this list cannot quietly become a half-truth.
  */
@@ -3419,7 +3419,7 @@ async function createMaterializedGameRuntime(
     Object.freeze({
       fixedTools,
       // The live Game surface's action vocabulary is the plan builder's, so its runtime never mounts the adapter's
-      // per-action tools: they are the same 92 executable actions (host/src/body-program-script.ts), and a one-step
+      // per-action tools: they are the same 92 executable actions (host/src/games/stardew/tools/body-program-script.ts), and a one-step
       // tool beside the plan tool only invites one-step runs. It is not a flat surface's fallback either - when the Mod
       // reports no Body Program surface this runtime has none, and the materializer's own `BODY_PROGRAM_MOUNT` marker
       // names that state instead of re-mounting ninety-five single-step tools.

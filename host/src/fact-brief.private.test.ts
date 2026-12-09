@@ -19,7 +19,7 @@ import {
   worldStateStaleCode,
 } from "./fact-brief.js";
 import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
-import { createStardewObservationTools } from "./game-tools.js";
+import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
 import {
   MAX_TARGET_FAMILIES_SHOWN,
   NON_ROW_FAMILIES,
@@ -34,7 +34,7 @@ import {
   MODEL_FIELD_CEILINGS,
   type ModelVisibleField,
 } from "./model-field-budget.js";
-import { EXECUTION_REQUEST_ARGUMENT_RULES, SNAPSHOT_KEYS, type Snapshot } from "./protocol.js";
+import { EXECUTION_REQUEST_ARGUMENT_RULES, SNAPSHOT_KEYS, type Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * THE FOUR BLOCKS, AS GATES RATHER THAN AS SHAPES SOMEONE REMEMBERED.

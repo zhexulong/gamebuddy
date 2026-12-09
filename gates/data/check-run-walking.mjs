@@ -5,7 +5,7 @@
  *
  * WHY (measured 2026-11-17, `round66`). The run's own account prints `turns opened 40 · bubbles delivered 30 · lost 12`
  * and `receipts with provenance`, and nothing about distance, so the packer that exists to cut walking had to argue from
- * a docblock ("Walking is 93.6% of a node's time", `host/src/body-program-packing.ts`). The hand count this tool
+ * a docblock ("Walking is 93.6% of a node's time", `host/src/games/stardew/tools/body-program-packing.ts`). The hand count this tool
  * replaces read `37 positioned events · 647 tiles walked (Manhattan) · 1230 s · 17 world-changing actions = 38
  * tiles/action`, and three crops visited `(60,10) → (58,14) → (60,9)` cost 13 tiles where 8 would do.
  *

@@ -9,7 +9,7 @@
 //   launch the game            -> POST /game/launch        (arms and launches through the Guardian session)
 //   choose the cabin           -> `cabin_read` then `cabin_confirm` from the guide's own third step,
 //                                 which is the only path to the AI-client profile and the attachment
-//                                 (`host/src/stardew-production-lifecycle-coordinator.internal.ts:2082-2152`)
+//                                 (`host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:2082-2152`)
 //   say one line               -> the Game surface's own composer
 //   read the reply             -> its own transcript, while the attachment is `attached`
 //   her agent awake            -> the Host's own `GAME_TURN_ACCOUNT` line, read out of the entry's stderr
@@ -977,7 +977,7 @@ async function hostAnswers(port) {
    * cabin read, then the confirmed choice. The confirmation is what materialises the AI-client profile,
    * launches that role and takes its bridge, and it is the only caller of
    * `materializeAiClientProfileAfterManifestAdmission`
-   * (`host/src/stardew-production-lifecycle-coordinator.internal.ts:2082-2152`; the staging it performs is
+   * (`host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:2082-2152`; the staging it performs is
    * `host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts:2397-2457`).
    *
    * The panel read the handoff once, when the surface mounted, and re-read only the composed root after

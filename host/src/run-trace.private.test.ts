@@ -4,14 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
-import { createFarmhandCompanionPresentationPort } from "./farmhand-companion-presentation.js";
+import { createFarmhandCompanionPresentationPort } from "./games/stardew/farmhand-companion-presentation.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewActionTools, type MoveCapableIntegration } from "./game-tools.js";
-import type { Scope } from "./protocol.js";
+import { createStardewActionTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
+import type { Scope } from "./games/stardew/bridge/protocol.js";
 import { createRunTrace, RUN_SPAN_NAMES, type RunTraceSpan, startRunTraceFile, toChromeTrace } from "./run-trace.js";
 import { summarizeActionCadenceFromSpans } from "./run-trace-cadence.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
-import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
 
 // One fake clock for the whole run: a span's numbers mean nothing if two stages read two clocks.
 function fixedClock(startMs = 1_000): { readonly now: () => number; advance(ms: number): void } {

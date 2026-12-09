@@ -15,7 +15,7 @@ import {
   executionRequestReading,
   type Snapshot,
   validateExecutionRequest,
-} from "./protocol.js";
+} from "./games/stardew/bridge/protocol.js";
 
 /**
  * THE PREFLIGHT MAY BOUND THE ENVELOPE. IT MAY NOT DECIDE WHAT IS IN THE WORLD.

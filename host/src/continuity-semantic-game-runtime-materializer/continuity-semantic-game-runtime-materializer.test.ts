@@ -11,7 +11,7 @@ import {
   type ActionExecutionCoordinator,
   createActionExecutionCoordinator,
 } from "../action-execution-coordinator.internal.js";
-import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../body-program-script.js";
+import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../games/stardew/tools/body-program-script.js";
 import {
   brandRuntimeOwnerIdentity,
   drainBindingMaterializations,
@@ -33,8 +33,8 @@ import type { ConfigurableIntegrationLauncher } from "../integration-catalog.js"
 import { type IntegrationLaunchHandle, RECEIPT_BACKED_INTEGRATION_AUTHORITY } from "../integration-launcher.js";
 import { bindWindowsStaleLockReclaimer } from "../path-lock.js";
 import { MAX_PROGRAM_STATUS_WAIT_MS } from "../program-status-wait.js";
-import { StardewExecutionRecoverySupervisor } from "../stardew-execution-recovery-supervisor.js";
-import { StardewLogicalActionRecoveryJournal } from "../stardew-logical-action-recovery-journal.js";
+import { StardewExecutionRecoverySupervisor } from "../games/stardew/stardew-execution-recovery-supervisor.js";
+import { StardewLogicalActionRecoveryJournal } from "../games/stardew/stardew-logical-action-recovery-journal.js";
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import { readSourceShape } from "../test-support/source-shape.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "../windows-stale-lock-reclaimer/index.js";

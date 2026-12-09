@@ -12,7 +12,7 @@ import {
   sceneCuesOf,
   type WorldStateReading,
 } from "./fact-brief.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * THE SCENE'S NOUNS, AS A MACHINE LINE, AND AS THE ONE THING THE RECALL LANE OUTSIDE THIS PROCESS READS.

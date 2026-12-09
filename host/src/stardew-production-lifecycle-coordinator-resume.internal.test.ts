@@ -13,7 +13,7 @@ import {
 } from "./stardew-production-lifecycle-coordinator.test-support.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readStardewInstallationRegistration } from "./stardew-installation-registration.internal.js";
+import { readStardewInstallationRegistration } from "./games/stardew/stardew-installation-registration.internal.js";
 import { GameBrowserValidatorsV1, type GameBrowserStateV1 } from "./game-browser-contract/index.js";
 
 installLifecycleTestHooks();

@@ -9,7 +9,7 @@ import {
   type WorldFact,
 } from "./event-pump.js";
 import type { InFlightProgramme, InFlightProgrammeReading } from "./program-status-wait.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * `a_plan_with_nodes_left_holds_the_fact:<case>` and `a_queued_lookahead_holds_nothing:<case>`.

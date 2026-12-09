@@ -28,9 +28,9 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type { ActionRegistration } from "./protocol.js";
-import { DECLARED_ACTION_TOOL_DESCRIPTIONS } from "./game-tools.js";
-import { planActionsFromRegistrations, planWorkDescription } from "./body-program-script.js";
+import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
+import { DECLARED_ACTION_TOOL_DESCRIPTIONS } from "./games/stardew/tools/game-tools.js";
+import { planActionsFromRegistrations, planWorkDescription } from "./games/stardew/tools/body-program-script.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SURFACE_PATH = resolve(

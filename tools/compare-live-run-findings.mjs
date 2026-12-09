@@ -338,22 +338,14 @@ if (base.kind === "paired" || after.kind === "paired") {
 if (base.hostFriction?.state === "measured" && after.hostFriction?.state === "measured") {
   const frictionRows = [
     ["hostFriction.planWork.refused", base.hostFriction.planWork?.refused, after.hostFriction.planWork?.refused],
-    [
-      "hostFriction.planWork.droppedSteps",
-      base.hostFriction.planWork?.droppedSteps,
-      after.hostFriction.planWork?.droppedSteps,
-    ],
+    ["hostFriction.planWork.droppedSteps", base.hostFriction.planWork?.droppedSteps, after.hostFriction.planWork?.droppedSteps],
     [
       "hostFriction.discovery.zeroMatchCount",
       base.hostFriction.discovery?.zeroMatchCount,
       after.hostFriction.discovery?.zeroMatchCount,
     ],
     ["hostFriction.toolRefusals.count", base.hostFriction.toolRefusals?.count, after.hostFriction.toolRefusals?.count],
-    [
-      "hostFriction.repeatedCalls.count",
-      base.hostFriction.repeatedCalls?.count,
-      after.hostFriction.repeatedCalls?.count,
-    ],
+    ["hostFriction.repeatedCalls.count", base.hostFriction.repeatedCalls?.count, after.hostFriction.repeatedCalls?.count],
   ];
   for (const [name, before, afterValue] of frictionRows) {
     const b = Number(before ?? 0);

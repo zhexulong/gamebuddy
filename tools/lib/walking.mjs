@@ -4,7 +4,7 @@
  * WHY (measured 2026-11-17, `round66`). The run's own account carries `turns opened`, `bubbles delivered`, `traces` and
  * `receipts with provenance`, and nothing about distance. So a run can halve its world-changing actions and no reading
  * moves, which is why the packer had to argue its case from a docblock: "Walking is 93.6% of a node's time (76,473 ms of
- * 81,700 ms over 18 nodes); a native use is 0.05% (44 ms)" (`host/src/body-program-packing.ts`). The hand count of
+ * 81,700 ms over 18 nodes); a native use is 0.05% (44 ms)" (`host/src/games/stardew/tools/body-program-packing.ts`). The hand count of
  * `round66` that this module automates reads `37 positioned events · 647 tiles walked (Manhattan) · 1230 s · 17
  * world-changing actions = 38 tiles/action`, and its three crops `(60,10) → (58,14) → (60,9)` cost 13 tiles where 8
  * would do.

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { diagnoseBridgeMessage, newEnvelope, type Scope, type Snapshot } from "./protocol.js";
-import { boundObservedSnapshot } from "./stardew-observation-budget.js";
+import { diagnoseBridgeMessage, newEnvelope, type Scope, type Snapshot } from "./games/stardew/bridge/protocol.js";
+import { boundObservedSnapshot } from "./games/stardew/stardew-observation-budget.js";
 
 /**
  * WHAT THE COMPANION CAN DECIDE WITHOUT ASKING A SECOND QUESTION.

@@ -190,11 +190,7 @@ test("every sweep task states a purpose, and that purpose is either decidable or
     assert.equal(entry.purpose, task.purpose, `${task.id}: the task and the criterion must say one thing, not two`);
     if (judgesAPublishedFact(task.id)) {
       judged.push(task.id);
-      assert.equal(
-        task.missingFact,
-        undefined,
-        `${task.id} is judged from published facts and must not also name a gap`,
-      );
+      assert.equal(task.missingFact, undefined, `${task.id} is judged from published facts and must not also name a gap`);
       continue;
     }
     gaps.push(task.id);

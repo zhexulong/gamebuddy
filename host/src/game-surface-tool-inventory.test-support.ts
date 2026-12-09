@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 import type { GameConnection } from "./game-connection.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 import { createWorldBookTools, validateWorldBook, worldBookMetadata } from "./worldbook.js";
 
 /**

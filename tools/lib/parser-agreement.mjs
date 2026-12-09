@@ -12,7 +12,7 @@
  *      fix introduced ONE shared grammar (`BRACED_MACRO`/`ANGLE_MACRO`) feeding both readers - which is
  *      what this entry now protects from drifting apart again.
  *   2. `packages/game-action-program/src/descriptors.mjs` vs the descriptor key sets in
- *      `host/src/protocol.ts`: four spellings, drifted twice (`693c19a8`, `eff7646f`).
+ *      `host/src/games/stardew/bridge/protocol.ts`: four spellings, drifted twice (`693c19a8`, `eff7646f`).
  *   3. `integrations/stardew/action-development/src/action-surface.mjs` vs `descriptors.mjs`:
  *      `approach`/`sceneTarget` landed on the producer side and sat a day before the consumer caught
  *      up (`450c8f90` -> `6e5fcd9c`).

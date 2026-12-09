@@ -40,9 +40,9 @@ import {
 } from "./check-planner-guidance-observation-tools.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const GUIDANCE_PATH = "host/src/body-program-script.ts";
-const PRODUCER_PATH = "host/src/game-tools.ts";
-const ADAPTER_PATH = "host/src/stardew-game-integration-adapter.ts";
+const GUIDANCE_PATH = "host/src/games/stardew/tools/body-program-script.ts";
+const PRODUCER_PATH = "host/src/games/stardew/tools/game-tools.ts";
+const ADAPTER_PATH = "host/src/games/stardew/stardew-game-integration-adapter.ts";
 
 const read = (relative) => readFileSync(path.join(ROOT, relative), "utf8");
 const GUIDANCE = read(GUIDANCE_PATH);

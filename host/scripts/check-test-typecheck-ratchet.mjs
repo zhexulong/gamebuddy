@@ -6,7 +6,7 @@
  * 167 errors, all of them in committed test files (unused locals, `exactOptionalPropertyTypes`
  * violations, `noUncheckedIndexedAccess` holes). A red project reports a number nobody reads,
  * so the 181st error - the one a lane actually introduced - is invisible. That is not
- * hypothetical: a real `TS2304` in `host/src/stardew-game-integration-adapter.ts` sat unnoticed
+ * hypothetical: a real `TS2304` in `host/src/games/stardew/stardew-game-integration-adapter.ts` sat unnoticed
  * through five commits, each of which reported its own scoped `tsc` as clean, until a *build*
  * failed on it.
  *

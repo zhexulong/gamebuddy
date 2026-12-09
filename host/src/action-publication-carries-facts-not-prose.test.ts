@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { isValidActionDescriptor, MAX_ARGUMENT_DESCRIPTION_LENGTH } from "./protocol.js";
+import { isValidActionDescriptor, MAX_ARGUMENT_DESCRIPTION_LENGTH } from "./games/stardew/bridge/protocol.js";
 
 /**
  * `a_publication_carries_facts_not_prose` — the Mod publishes what an action IS, and the Host owns every sentence a

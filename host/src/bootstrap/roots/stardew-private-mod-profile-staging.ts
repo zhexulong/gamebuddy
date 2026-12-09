@@ -5,7 +5,7 @@ import { createPublishedWindowsReparseInspector } from "../../windows-reparse-in
 import {
   readPublishedStardewModPackageContract,
   verifyPublishedStardewModPackage,
-} from "../../stardew-mod-package-contract.js";
+} from "../../games/stardew/stardew-mod-package-contract.js";
 
 export type PrivateModProfileStagingDependencies = Readonly<{
   readPackage(): Promise<Readonly<{ root: string; entries: readonly string[] }>>;

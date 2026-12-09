@@ -9,7 +9,7 @@ import {
   MAX_LOOKUP_ROWS,
   noSnapshot,
 } from "./game-lookup.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 const base: Snapshot = {
   revision: 3,

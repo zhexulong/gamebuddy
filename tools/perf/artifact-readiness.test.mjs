@@ -33,7 +33,7 @@ const TREE = Object.freeze({
   "host/src/test-fixtures/windows-named-mutex-abandon-child.ps1": "Write-Output 'child'\n",
   "host/src/test-fixtures/windows-named-mutex-broker-test-sidecar.ps1": "Write-Output 'sidecar'\n",
   "host/src/test-fixtures/windows-named-mutex-retained-abandon.ps1": "Write-Output 'retained'\n",
-  "host/src/protocol.ts": "export const protocol = 'the bytes the artifact was built from';\n",
+  "host/src/games/stardew/bridge/protocol.ts": "export const protocol = 'the bytes the artifact was built from';\n",
   "host/src/run-trace.ts": "export const trace = 'a second measured input';\n",
 });
 
@@ -90,11 +90,11 @@ test("a stale artifact names the input, its mtime, the build stamp and that the 
     // The population it never measured, beside the reason and the file the reason is about.
     assert.equal(
       readiness.lines[0],
-      "perf_budget_not_measured:artifact_stale:artifact_content_mismatch:host/src/protocol.ts compared=0 benchFiles=6",
+      "perf_budget_not_measured:artifact_stale:artifact_content_mismatch:host/src/games/stardew/bridge/protocol.ts compared=0 benchFiles=6",
     );
     assert.match(
       lineWith(readiness.lines, /^ {2}input /u),
-      new RegExp(`^ {2}input host/src/protocol.ts mtime=${new Date(mtimeMs).toISOString()} worktree=modified: `, "u"),
+      new RegExp(`^ {2}input host/src/games/stardew/bridge/protocol.ts mtime=${new Date(mtimeMs).toISOString()} worktree=modified: `, "u"),
     );
     assert.match(
       lineWith(readiness.lines, /^ {2}artifact /u),

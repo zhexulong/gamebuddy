@@ -9,7 +9,7 @@ import {
   TARGET_FAMILY_LABELS,
   WORLD_STATE_EMPTY_SUMMARY_FAMILIES,
 } from "./game-world-vocabulary.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 const BASE_SNAPSHOT = {
   schema: "gamebuddy-bridge/v1",

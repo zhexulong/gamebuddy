@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { WorldFact } from "./event-pump.js";
 import { composeFactBrief } from "./fact-brief.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * `a_settlement_states_what_it_proved_where_it_cannot_measure:<program>` - the remainder answer's third value, with the

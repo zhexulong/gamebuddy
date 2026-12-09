@@ -500,7 +500,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
     reason:
       "prints its reading as one line (`observe_asker_vocabulary: passed · examined 6 word(s) · host 6 · mod 6`) rather than" +
       " a `checks[]` report, so the falsifier is named: inject a seventh word into `OBSERVE_ASKERS` in" +
-      " `host/src/protocol.ts` and this gate fails naming `host_has_a_word_the_schema_does_not:probe_sampler` while" +
+      " `host/src/games/stardew/bridge/protocol.ts` and this gate fails naming `host_has_a_word_the_schema_does_not:probe_sampler` while" +
       " `check-cross-language-wire-parity` - which compares frames and fields, not the members of a closed vocabulary -" +
       " still passes beside it. Measured 2026-12-08. The gate also refuses to grade when a declaration cannot be read.",
   },
@@ -510,7 +510,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "prints its reading as lines (`observe_entry_seams: passed · examined N file(s) · K ask(s) without a look`) rather" +
       " than a `checks[]` report, so the falsifier is the real pre-fix tree: `git show 830a18dcf^:host/src/`" +
       " `stardew-integration-launcher-body-program.internal.ts` reports 2 asks with no look (first at line 237) and" +
-      " `git show 55b97f1c9^:host/src/local-stardew-bridge.ts` reports 2 (first at line 526), while today's tree reports 0" +
+      " `git show 55b97f1c9^:host/src/games/stardew/local-stardew-bridge.ts` reports 2 (first at line 526), while today's tree reports 0" +
       " over 1075 files. The lane's other two fixed commits are declared NOT THIS CLASS (`62b045078^` named its look and" +
       " its defect was cadence) and NOT MEASURED (`94fdbea01^`'s sampler is outside this rule's population at that" +
       " revision) in the gate's own `gateDeclaration.redProof`, so the proof cannot silently count them as red.",
@@ -1282,7 +1282,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "prints the population line, one line per finding and the verdict, rather than the `{gate, checks[]}` report this " +
       "suite parses, so its falsifier is tools/check-rederivation-parity.test.mjs (run by test:rederivation-parity, in " +
       "the derived corpus): the footprint entry's `parityTest` deleted names " +
-      "`rederivation_without_parity:Tool.tilesAffected:host/src/body-program-packing.ts`, a parity test whose CALL is " +
+      "`rederivation_without_parity:Tool.tilesAffected:host/src/games/stardew/tools/body-program-packing.ts`, a parity test whose CALL is " +
       "renamed while the prose keeps the member name is still red, a product file cannot be its own parity test, and the " +
       "pre-fix reader replayed from e882b765 is named at `integrations/stardew/FishingCatchableQuery.cs:190` while the " +
       "same file with a per-row argument is clean. The gate is red at HEAD on three declared entries with no parity " +
@@ -1485,7 +1485,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "prints `members examined 327 · from a constant 314 · action-local 13 · restated 0 · sites 59 …`, so its reading " +
       "is lines and not a `{gate, checks[]}` report; its falsifier suite is " +
       "tools/check-hand-written-schema-constants.test.mjs, run by `test:hand-written-schema-constants`, whose `history` " +
-      "replay of `9adf97b5:host/src/game-tools.ts` asserts `hand_written_schema_restates_a_constant:move_to_tile:x` and " +
+      "replay of `9adf97b5:host/src/games/stardew/tools/game-tools.ts` asserts `hand_written_schema_restates_a_constant:move_to_tile:x` and " +
       "`shared_constant_missing:TILE_COORDINATE_SCHEMA`, and whose injections paste a bound back and delete an " +
       "action-local override",
   },

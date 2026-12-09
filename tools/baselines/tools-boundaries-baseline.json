@@ -725,7 +725,7 @@
       "rule": "tools-must-not-import-host-production-sources",
       "severity": "error",
       "from": "tools/lib/stardew-player-probe-driver.test.mjs",
-      "to": "host/src/protocol.ts"
+      "to": "host/src/games/stardew/bridge/protocol.ts"
     }
   ]
 }

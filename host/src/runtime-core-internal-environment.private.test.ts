@@ -24,8 +24,8 @@ import {
 } from "./game-world-vocabulary.js";
 import { reloadMagicContextInRuntimeRoot, resolveRuntimePaths } from "./runtime-core.internal.js";
 import { reflectCompanionSessionOnce } from "./composition/companion-session-reflection.js";
-import type { Snapshot } from "./protocol.js";
-import { boundObservedSnapshot } from "./stardew-observation-budget.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import { boundObservedSnapshot } from "./games/stardew/stardew-observation-budget.js";
 import { composeWorldState } from "./fact-brief.js";
 import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fc from "fast-check";
-import { visibleActionsFromModCatalog, type ActionPolicy } from "./action-registry.js";
-import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
+import { visibleActionsFromModCatalog, type ActionPolicy } from "./games/stardew/tools/action-registry.js";
+import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
 
 test("Mod catalog pullback preserves restrictive intersection laws", () => {
   const candidateActions = TEST_MOD_REGISTRATIONS.map((entry) => entry.actionId);

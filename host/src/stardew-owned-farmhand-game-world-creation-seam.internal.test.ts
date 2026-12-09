@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { StardewAttachmentFlow } from "./stardew-attachment.js";
+import { StardewAttachmentFlow } from "./games/stardew/stardew-attachment.js";
 import {
   createStardewIssuedJoinManifestSource,
   createStardewWorldCreationBindingSeam,
@@ -15,7 +15,7 @@ import {
   STARDEW_GAME_WORLD_CREATION_SLOT_MISSING,
   STARDEW_WORLD_CREATION_MANIFEST_ABSENT,
   type StardewIssuedJoinManifestSource,
-} from "./stardew-owned-farmhand-game-world-creation-seam.internal.js";
+} from "./games/stardew/stardew-owned-farmhand-game-world-creation-seam.internal.js";
 
 /** The epoch of an attempt nobody cancelled: the ordinary create every other case here is. */
 const neverCancelled = (): boolean => false;

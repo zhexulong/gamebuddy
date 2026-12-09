@@ -25,7 +25,7 @@ import test from "node:test";
 
 import { composeWorldState } from "./fact-brief.js";
 import { FARMER_DOING_WORDS, FARMER_FACING_WORDS, TARGET_FAMILY_LABELS } from "./game-world-vocabulary.js";
-import type { Snapshot } from "./protocol.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 const WIRE_SCHEMA: Readonly<{
   $defs: Readonly<Record<string, Readonly<{ properties?: Readonly<Record<string, unknown>> }>>>;

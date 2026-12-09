@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { ExecutionCorrelationOwner, ExecutionDispatchObserver } from "./execution-correlation-ledger.js";
-import type { FarmhandPolicyIdentity } from "./protocol.js";
+import type { FarmhandPolicyIdentity } from "./games/stardew/bridge/protocol.js";
 import type { GameConnection } from "./game-connection.js";
-import { PLAN_ACTION_LIFECYCLES } from "./body-program-script.js";
+import { PLAN_ACTION_LIFECYCLES } from "./games/stardew/tools/body-program-script.js";
 
 /** Host-owned companion and world facts bound to one authenticated integration connection. */
 export type IntegrationIdentityBinding = Readonly<{

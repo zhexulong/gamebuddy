@@ -3,7 +3,7 @@ import test from "node:test";
 import type {
   StardewInstallationSelectionResult,
   StardewProductionLifecycleCoordinator,
-} from "../../stardew-production-lifecycle-coordinator.internal.js";
+} from "./stardew-production-lifecycle-coordinator.internal.js";
 import { createStardewGamePresentationProjection } from "./provider.js";
 
 const csrfToken = "A".repeat(43);

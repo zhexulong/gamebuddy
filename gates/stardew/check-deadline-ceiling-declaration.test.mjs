@@ -122,13 +122,13 @@ test("the shape that shipped is a numeric selector over action ids, and the gate
 
   const verdict = verdictOf({
     declaration: await declaredOf(),
-    selectors: selectors.map((selector) => ({ ...selector, site: "host/src/protocol.ts" })),
+    selectors: selectors.map((selector) => ({ ...selector, site: "host/src/games/stardew/bridge/protocol.ts" })),
   });
   assert.equal(verdict.status, "failed");
   assert.deepEqual(
     verdict.findings.filter((finding) => finding.startsWith("deadline_ceiling_is_a_name_list:")),
     [
-      `deadline_ceiling_is_a_name_list:host/src/protocol.ts:${selectors[0]?.row}:action === "navigate_to_destination" || action === "sleep" ? 600_000 : 60_000`,
+      `deadline_ceiling_is_a_name_list:host/src/games/stardew/bridge/protocol.ts:${selectors[0]?.row}:action === "navigate_to_destination" || action === "sleep" ? 600_000 : 60_000`,
     ],
   );
   assert.equal(verdict.sites.fromNameList, 1);
@@ -255,7 +255,7 @@ test("the site counts add up, so no part of the population escapes a bucket", as
   const declaration = await declaredOf();
   const selectors = (await selectorsOf(NAME_LIST_SOURCE)).map((selector) => ({
     ...selector,
-    site: "host/src/protocol.ts",
+    site: "host/src/games/stardew/bridge/protocol.ts",
   }));
   const verdict = verdictOf({ declaration, selectors });
   assert.equal(verdict.sites.examined, verdict.sites.fromDeclaration + verdict.sites.fromNameList);

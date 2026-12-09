@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { visibleActionsFromModCatalog } from "./action-registry.js";
+import { visibleActionsFromModCatalog } from "./games/stardew/tools/action-registry.js";
 import type { GameConnection } from "./game-connection.js";
 import type { IntegrationActionRegistration } from "./game-integration-adapter.js";
-import type { ActionRegistration, ExecutionReceipt } from "./protocol.js";
-import { isQualifiedItemId } from "./protocol-target-facts.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
-import { TEST_MOD_REGISTRATIONS } from "./stardew-test-fixtures.js";
+import type { ActionRegistration, ExecutionReceipt } from "./games/stardew/bridge/protocol.js";
+import { isQualifiedItemId } from "./games/stardew/bridge/protocol-target-facts.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
 
 test("pickup_item completion requires targetIdentity evidence", () => {
   // THE PRODUCER'S OWN SHAPE, from `.live-runs/game-ladder/2026-11-22T13-10-47-678Z-multiday_routine`: the daffodil at

@@ -30,7 +30,7 @@ import {
  * `STARDEW_ACTION_TOOL_NAMES` is the ONLY population assertion 2 may check: the registry is a closed
  * projection, so a hand-written list here would pass the day an action is added and never be looked at.
  * Read from the built registry (`host/dist-test`), which is the same artifact the harness family runs
- * against - importing `host/src/action-registry.ts` from a bare `.mjs` test would need a TS loader.
+ * against - importing `host/src/games/stardew/tools/action-registry.ts` from a bare `.mjs` test would need a TS loader.
  */
 const HOST_TEST_ROOT = join(fileURLToPath(new URL("../../../host/", import.meta.url)), "dist-test");
 

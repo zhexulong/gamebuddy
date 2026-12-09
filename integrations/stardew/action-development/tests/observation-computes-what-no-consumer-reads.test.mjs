@@ -25,7 +25,7 @@ import { methodBody, readModSources } from "../src/analysis/stardew-mod-csharp-s
  *   - scans: every `Discover*` name the snapshot builder invokes, cross-checked against the `Discover*` methods the
  *     Mod's C# actually declares, so a call site that names a method nothing declares is reported rather than counted.
  *
- * THE CONSUMERS ARE THE HOST'S OWN DECLARATION, read from `host/src/snapshot-projection-coverage.ts` through the same
+ * THE CONSUMERS ARE THE HOST'S OWN DECLARATION, read from `host/src/games/stardew/bridge/snapshot-projection-coverage.ts` through the same
  * `consumptionCoverage` the reconciliation's F section uses: a projection that reads the key, the per-turn text that
  * prints it, a tool description that names it, or an entry in the Host's withheld lists (each carrying its reason).
  * `computed-and-dropped` is therefore exactly the set of keys with NO consumer and NO declared reason - the only
@@ -47,7 +47,7 @@ import { methodBody, readModSources } from "../src/analysis/stardew-mod-csharp-s
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const MODELS_PATH = "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs";
-const INVENTORY_PATH = "host/src/snapshot-projection-coverage.ts";
+const INVENTORY_PATH = "host/src/games/stardew/bridge/snapshot-projection-coverage.ts";
 const CONTROLLER_PATH = "integrations/stardew/farmhandexecutioncontroller.cs";
 
 function read(relative) {

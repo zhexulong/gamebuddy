@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { HostNodeAdmissionResult } from "../action-execution-coordinator.internal.js";
-import type { BodyNodeAdmissionChallenge, BodyNodeAdmissionGrant } from "../protocol.js";
+import type { BodyNodeAdmissionChallenge, BodyNodeAdmissionGrant } from "../games/stardew/bridge/protocol.js";
 import { createRunTrace, RUN_SPAN_NAMES } from "../run-trace.js";
 import { createTracedBodyNodeAdmission } from "./continuity-semantic-game-runtime-materializer.js";
 
