@@ -36,6 +36,13 @@
  * does not run the suites, so it cannot see a splice whose arguments are built at runtime; the companion harness
  * `tools/lib/splice-witness.mjs` measures those by watching the writes of a real run.
  */
+// red-proof: fixture - a needle present only in `\r\n` form, through a helper that does not fold, is
+// `splice_needle_fragile`; a needle that is in neither form is `splice_needle_absent`. Real history - the three cases named
+// above were red on their own fixture at `11dbe0983`, and unfolding the shared helper reds four needles across three suites.
+// source-invariant: a falsifier's needle is a fact about another file's bytes, and no compiler can tie the two together - the
+// string is opaque to the type system, so only counting it in the target file says whether the injection can land.
+// source-expiry: when the suites stop copying real files into a fixture tree (a fixture that states its own inputs), this
+// reader measures nothing and the rung deletes it.
 export const gateDeclaration = {
   id: "check-fixture-splices-are-live",
   domain: "meta",
@@ -901,6 +908,39 @@ async function main(argv) {
   const root = rootIndex < 0 ? REPOSITORY_ROOT : resolve(argv[rootIndex + 1] ?? "");
   const reading = await auditFixtureSplices({ root });
   const status = report(reading);
+  // A SELF-VERIFICATION REPORT IS THE GATE'S OWN FALSIFIER SIGNATURE, and without one `check-harness-conformance` cannot tell
+  // this gate's default run from a script that prints a line and exits zero: `falsifier_signature_missing`. Each check names a
+  // property this reader holds, so a reader that stops holding it fails here rather than printing a smaller number.
+  process.stdout.write(
+    `${JSON.stringify({
+      gate: "check-fixture-splices-are-live",
+      status,
+      examined: reading.examined,
+      checks: [
+        {
+          id: "every site this reader could not measure names its reason",
+          status: reading.notMeasured.every(
+            (entry) =>
+              typeof entry.reason === "string" && entry.reason.trim().length > 0 && Number.isInteger(entry.line),
+          )
+            ? "passed"
+            : "failed",
+          detail: `${String(reading.sites)} site(s) walked, ${String(reading.notMeasured.length)} printed as not_measured rather than dropped`,
+        },
+        {
+          id: "every finding names the file, the line and the needle",
+          status: reading.findings.every(
+            (finding) =>
+              typeof finding.file === "string" && Number.isInteger(finding.line) && finding.needle !== undefined,
+          )
+            ? "passed"
+            : "failed",
+          detail: `${String(reading.findings.length)} finding(s), ${String(reading.folded)} needle(s) landing only after \\r\\n folding, ${String(reading.ambiguous)} matching more than once`,
+        },
+      ],
+      findings: reading.findings.map((finding) => finding.code),
+    })}\n`,
+  );
   if (status === "passed" && argv.includes("--json")) process.stdout.write(`${JSON.stringify(reading, null, 2)}\n`);
   return EXIT_STATUS[status];
 }

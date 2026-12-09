@@ -60,6 +60,11 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
   // Prints its own sealed population and a findings list, and fails by naming the seam; its falsifier is
   // gates/arch/check-closed-vocabulary-seams.test.mjs.
   "check-closed-vocabulary-seams.mjs",
+  // Prints `suites · helpers · sites · needles examined · landed only after folding · ambiguous · not measured · findings`
+  // and fails by naming the needle that cannot land; its falsifier is gates/meta/check-fixture-splices-are-live.test.mjs,
+  // which builds one dead splice per case - a needle the file no longer has, a `\r\n`-only needle through a helper that
+  // does not fold, and a needle this reader cannot compute.
+  "check-fixture-splices-are-live.mjs",
   // Prints the forwarding populations it walked and names the field a seam dropped; its falsifier is
   // gates/arch/check-manual-field-forwarding.test.mjs.
   "check-manual-field-forwarding.mjs",

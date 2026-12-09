@@ -8,6 +8,10 @@
  * value this reader cannot compute - and asserts the code and the member it names. The last case measures the defect
  * the gate exists for in the other direction: a guardless helper whose needle misses WRITES THE FILE IT ALREADY HAD, and
  * `tools/lib/splice-witness.mjs` sees that write for what it is.
+ *
+ * red-proof: every case builds a tree in which the injection is dead, so each assertion is red on a gate that counts the
+ * needle without folding: the `\r\n`-only case flips from `splice_needle_fragile` to no finding, and the absent case
+ * flips to a pass.
  */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
