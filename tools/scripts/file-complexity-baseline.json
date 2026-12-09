@@ -50,7 +50,7 @@
     "tools/live-run/game/run-stardew-native-local-agent-ab-live.test.mjs": 4656,
     "tools/live-run/round-verdict.mjs": 1969,
     "tools/migrate-runner-to-template.mjs": 1945,
-    "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 4103,
+    "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 4108,
     "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 2981,
     "tools/stardew-native-local-player-fixture.test.mjs": 2510
   },

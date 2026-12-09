@@ -2982,12 +2982,17 @@ export async function runPairedLiveRun({
         ) {
           lastStallWakeAtMs = now();
           stallWakeCount += 1;
+          const wakeLines = morningStallNudgeLines(taskSentence, livePurpose?.limitingFactors ?? []);
           timeline({
             atMs: now() - startedAtMs,
             type: "day_stall_wake",
-            payload: { dayOf, hhmm, wakeCount: stallWakeCount, idleMs: now() - lastProgressAtMs },
+            // WHAT IT SAID, not only that it fired. The line this wake speaks decides whether she is pushed toward more
+            // tilling or toward the fact the day is short of, so a run that changed the sentence has to be able to show
+            // which one reached her - measured 2026-12-09: the first run under the new text was read out of the session
+            // transcript because the timeline carried only `{dayOf, hhmm, wakeCount, idleMs}`.
+            payload: { dayOf, hhmm, wakeCount: stallWakeCount, idleMs: now() - lastProgressAtMs, lines: wakeLines },
           });
-          await askCompanion(morningStallNudgeLines(taskSentence, livePurpose?.limitingFactors ?? []));
+          await askCompanion(wakeLines);
         }
         if (shouldEndPairedDayWindow({ dayOf, hhmm, achieved: livePurpose?.state === "achieved", gatesDone })) {
           endedBy = "evening";
