@@ -113,6 +113,45 @@ test("variable-target DeclaredMethod lookups and multiline catalogue descriptors
   }
 });
 
+test("a Mod-own prefix method resolved inside a Patch call is wiring, not an engine target", () => {
+  const root = fixture({
+    "HarmonyEngineTargetCatalog.cs": `internal static class HarmonyEngineTargetCatalog { void Populate() { _ = new[] { ${CATALOGUE_ENTRY} }; } }\n`,
+    "PrefixProbe.cs": [
+      "internal sealed class PrefixProbe {",
+      '  void Install(Harmony harmony, System.Reflection.MethodInfo target) { _ = harmony.Patch(target, prefix: new HarmonyMethod(typeof(PrefixProbe).GetMethod("Before", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!)); }',
+      "  private static bool Before() => true;",
+      "}",
+    ].join("\n"),
+  });
+  try {
+    // The receiver of `GetMethod` here is `typeof(PrefixProbe)` - the gate's own prefix/postfix exemption. Read as the
+    // enclosing `harmony.Patch(...)` call instead, the site becomes a finding whose "target expression" is the call text.
+    const { findings } = check(root);
+    assert.deepEqual(findings, []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("an engine type nested inside a Patch call is named by the type it resolves, not by the call around it", () => {
+  const root = fixture({
+    "HarmonyEngineTargetCatalog.cs": `internal static class HarmonyEngineTargetCatalog { void Populate() { _ = new[] { ${CATALOGUE_ENTRY} }; } }\n`,
+    "NestedProbe.cs": [
+      "internal sealed class NestedProbe {",
+      '  void Install(Harmony harmony) { _ = harmony.Patch(typeof(Farmer).GetMethod("performPlayerEmote")); }',
+      "}",
+    ].join("\n"),
+  });
+  try {
+    const { findings } = check(root);
+    const expected = ["resolves Farmer directly; every engine target belongs in HarmonyEngineTargetCatalog.cs"];
+    assert.equal(findings.length, expected.length, `one nested engine lookup: ${JSON.stringify(findings)}`);
+    assert.ok(findings[0].includes(expected[0]), findings[0]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("direct Type.GetMethod/GetField/GetProperty lookups fail RED while JsonElement.GetProperty stays clean", () => {
   const root = fixture({
     "HarmonyEngineTargetCatalog.cs": `internal static class HarmonyEngineTargetCatalog { void Populate() { _ = new[] { ${CATALOGUE_ENTRY} }; } }\n`,

@@ -50,9 +50,7 @@ internal static class ManagedToolSwingProbe
     /// </summary>
     internal static string? TryInstall(Harmony harmony, Action<string> log)
     {
-        System.Reflection.MethodInfo? target = typeof(Character).GetMethod(
-            nameof(Character.GetToolLocation),
-            new[] { typeof(Vector2), typeof(bool) });
+        System.Reflection.MethodInfo? target = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.CharacterGetToolLocation);
         if (target is null) return "Character.GetToolLocation(Vector2, bool) was not found";
         if (target.ReturnType != typeof(Vector2)) return $"GetToolLocation returns {target.ReturnType.Name}, not Vector2";
         try

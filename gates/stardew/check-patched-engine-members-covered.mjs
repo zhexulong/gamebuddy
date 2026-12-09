@@ -32,6 +32,11 @@
  * fails with `resolves File directly; every engine target belongs in HarmonyEngineTargetCatalog.cs`.
  * </p>
  * red-proof: inject  a production file that resolves an engine type outside the catalogue -> `resolves File directly; every engine target belongs in HarmonyEngineTargetCatalog.cs`, exit 1 (gates/stardew/check-patched-engine-members-covered.test.mjs)
+ * red-proof: inject  `harmony.Patch(target, prefix: new HarmonyMethod(typeof(Probe).GetMethod("Before")))` outside the
+ *   catalogue -> `resolves engine target via harmony.Patch(target, prefix: new HarmonyMethod(typeof(Probe) directly` on the
+ *   reader whose call-form receiver crossed a nested type expression, and no finding once the receiver is the expression the
+ *   lookup is performed on; `harmony.Patch(typeof(Farmer).GetMethod("performPlayerEmote"))` -> `resolves Farmer directly`
+ *   (gates/stardew/check-patched-engine-members-covered.test.mjs)
  */
 // source-invariant: A Harmony target is resolved by reflection at runtime, so a member this Mod patches and no test names is invisible to the compiler: it fails inside a `try` and the feature is quietly absent. This reader found three such members the day it was written.
 // source-expiry: when the Mod resolves Harmony targets through a declared table every entry of which a test names by construction
@@ -53,9 +58,17 @@ const MEASURED_ROOT =
     ? join(process.cwd(), process.argv[rootArgument + 1])
     : REPOSITORY_ROOT;
 
-/** Any `AccessTools` or .NET reflection lookup across the Mod. */
+/**
+ * Any `AccessTools` or .NET reflection lookup across the Mod.
+ *
+ * A receiver is a type expression (`typeof(X)`), a name or dotted path (`candidate`, `target`), or a call that ends in
+ * `)` (`Helper(x)`, `target.GetType()`). The call form stops at a nested parenthesis ON PURPOSE: allowed to cross one, it
+ * read `harmony.Patch(target, prefix: new HarmonyMethod(typeof(Probe).GetMethod(...)))` as a lookup performed on
+ * `harmony.Patch(..., typeof(Probe)` - the enclosing call - so the Mod's own prefix hook became an engine target, and a
+ * nested engine type was named by the call around it instead of by itself.
+ */
 const LOOKUP =
-  /(?:AccessTools\.(?:Declared)?(?:Method|Field|Property|PropertyGetter|PropertySetter|Constructor)\(\s*(typeof\(\s*[^)]+\s*\)|[^,)]+)|(\btypeof\(\s*[A-Za-z0-9_.]+\s*\)|[A-Za-z_][\w.?!]*(?:\([^)]*\))?)\s*(?:\?\.)?\s*\.(?:GetMethod|GetField)\(\s*[^)\s]|(\btypeof\(\s*[A-Za-z0-9_.]+\s*\)|[A-Za-z_][\w.?!]*\.FieldType|[A-Za-z_][\w.?!]*\.GetType\(\))\s*(?:\?\.)?\s*\.GetProperty\(\s*[^)\s])/gu;
+  /(?:AccessTools\.(?:Declared)?(?:Method|Field|Property|PropertyGetter|PropertySetter|Constructor)\(\s*(typeof\(\s*[^)]+\s*\)|[^,)]+)|(\btypeof\(\s*[A-Za-z0-9_.]+\s*\)|[A-Za-z_][\w.?!]*(?:\([^()]*\))?)\s*(?:\?\.)?\s*\.(?:GetMethod|GetField)\(\s*[^)\s]|(\btypeof\(\s*[A-Za-z0-9_.]+\s*\)|[A-Za-z_][\w.?!]*\.FieldType|[A-Za-z_][\w.?!]*\.GetType\(\))\s*(?:\?\.)?\s*\.GetProperty\(\s*[^)\s])/gu;
 /** A type the Mod itself declares, so self-lookups are ignored without prefix guessing. */
 const OWN_TYPE =
   /\b(?:internal|public|private|sealed|static|partial|\s)*\b(?:class|record|struct|enum)\s+([A-Za-z0-9_]+)/gu;

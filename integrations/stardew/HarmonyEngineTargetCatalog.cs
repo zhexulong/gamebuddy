@@ -152,6 +152,19 @@ internal static class HarmonyEngineTargetCatalog
     internal static readonly HarmonyEngineTarget ToolTilesAffected =
         new("tool.tiles_affected", typeof(Tool), "tilesAffected", new[] { typeof(Vector2), typeof(int), typeof(Farmer) }, "APrecheckedFootprintIsTheOneTheHandlerWalks");
 
+    /// <summary>
+    /// The ONE point both of the engine's aim paths share: `Tool.beginUsing`, the milk pail and shears, and `Farmer.useTool`
+    /// all ask it, and it answers the cursor's tile while the mouse was visible that frame and the facing tile otherwise.
+    /// A managed swing aims here rather than steering `lastClick`, which only works on one of those two paths.
+    /// </summary>
+    internal static readonly HarmonyEngineTarget CharacterGetToolLocation =
+        new(
+            "character.get_tool_location",
+            typeof(Character),
+            "GetToolLocation",
+            new[] { typeof(Vector2), typeof(bool) },
+            "TheAimedSwingWorksTheRequestedTileOnBothEnginePathsAndOnADiagonal");
+
     internal static readonly HarmonyEngineTarget ShippingMenuOkClicked =
         new("shipping_menu.ok_clicked", typeof(ShippingMenu), "okClicked", NoParameters, "TheNightThatCrossedBehindTheEngineSummaryIsNotReadAsAnUnsettledOne");
 
@@ -230,6 +243,7 @@ internal static class HarmonyEngineTargetCatalog
         ChatMessageMakePlaintext,
         ChatMessageSnippetsField,
         ToolTilesAffected,
+        CharacterGetToolLocation,
         ShippingMenuOkClicked,
         LevelUpMenuCurrentSkill,
         LevelUpMenuCurrentLevel,
