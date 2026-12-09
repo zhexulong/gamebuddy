@@ -706,11 +706,31 @@ type GameProblemView = Readonly<{
  * fault that can no longer happen. The values are catalogue keys' text, so the clause is translated
  * like every other sentence (`i18n.1`/`i18n.2`), and none of them names a mechanism.
  */
+/**
+ * The clauses themselves, one arrow per catalogue key.
+ *
+ * Written out rather than indexed by name: `i18n.7` holds every declared key to a source that reads it, and a table that
+ * reached the catalogue through `labels[key]` read none of them - ten keys became "declared and no source reads it". The
+ * MAPPING (which coordinator cause reads which clause) is the game's and lives in the package; the wording is here.
+ */
+const STARDEW_CAUSE_SENTENCES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze({
+  gameCauseContainedPlayerHostLaunchFailed: (labels) => labels.gameCauseContainedPlayerHostLaunchFailed,
+  gameCauseContainedAiClientLaunchFailed: (labels) => labels.gameCauseContainedAiClientLaunchFailed,
+  gameCausePlayerHostLaunchFailed: (labels) => labels.gameCausePlayerHostLaunchFailed,
+  gameCauseLaunchRuntimeUnavailable: (labels) => labels.gameCauseLaunchRuntimeUnavailable,
+  gameCauseLaunchExecutableInvalid: (labels) => labels.gameCauseLaunchExecutableInvalid,
+  gameCauseCabinHandoffUnavailable: (labels) => labels.gameCauseCabinHandoffUnavailable,
+  gameCauseCabinUnavailable: (labels) => labels.gameCauseCabinUnavailable,
+  gameCauseCabinPublicationUncertain: (labels) => labels.gameCauseCabinPublicationUncertain,
+  gameCauseWorldHeldByPlayer: (labels) => labels.gameCauseWorldHeldByPlayer,
+  gameCauseSlotHolderNotGone: (labels) => labels.gameCauseSlotHolderNotGone,
+});
+
 export const GAME_CAUSE_CLAUSES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze(
   Object.fromEntries(
     Object.entries(STARDEW_GAME_CAUSE_LABEL_KEYS).map(([cause, labelKey]) => [
       cause,
-      (labels: Messages) => String(labels[labelKey as keyof Messages]),
+      STARDEW_CAUSE_SENTENCES[labelKey],
     ]),
   ),
 );
