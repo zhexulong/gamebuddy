@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 <#
 .SYNOPSIS
   Thin parameterized shared-world (multiplayer) action driver.
@@ -138,50 +138,36 @@ $sharedAiLog = Join-Path $env:APPDATA 'StardewValley\ErrorLogs\SMAPI-latest.play
 # profile to opt into them under the version-1 default-consent policy; published
 # actions (machine_inspect) must not be listed there.
 $ACTION_SETUP = @{
-    machine_inspect = @{ scenario = "native_machine_inspect_v1"; experimental = $false }
-    ship_item       = @{ scenario = "native_ship_item_v1"; experimental = $true }
-    chest_retrieve  = @{ scenario = "native_chest_retrieve_v1"; experimental = $true }
-    pet_animal      = @{ scenario = "native_pet_animal_v1"; experimental = $true }
-    # The paired run's attention slice puts a ripe crop on the farm for the Host
-    # player to stand beside, which is `native_harvest_crop_v1`'s world. It is a
-    # Host fixture arm and an experimental action on the AI side (the companion is
-    # asked to go over and may harvest), so it belongs in this table exactly like
-    # the rest.
-    harvest_crop    = @{ scenario = "native_harvest_crop_v1"; experimental = $true }
-  # The scythe sweeps what is on the map, so it needs the world that places sweepable grass - the same fixture the
-  # cut-weeds gate uses. The action is LiveVerified, so it needs no Experimental opt-in, only a scenario to arm.
-  sweep_scythe    = @{ scenario = "native_cut_weeds_v1"; experimental = $false }
-    # The paired companion run (`tools/run-stardew-native-local-player-paired-companion-live-run.mjs`): ONE world
-    # carrying both farm facts S1 and S2 need, plus the Host player's script lane as the second body. The lane is
-    # armed by -HostPlayerScript/-HostPlayerScriptRecords, which this table cannot express and does not try to.
-    #
-    # NOT experimental: every action that run dispatches (harvest_crop, chest_retrieve, sleep) is published or
-    # live-verified, and naming one under ExperimentalActions makes the AI profile's whole policy invalid
-    # (`ActionPolicyEngine.ValidateActionPolicy`), which the client logs as a rejection and then never acts.
-    paired_companion = @{ scenario = "native_paired_companion_v1"; experimental = $false }
-# `offer_gift_to_player` needs the same two-body world (a teammate within the engine's own Chebyshev-1 reach) and the
-# policy opt-in, because it is still Experimental on the AI side: without its name under ExperimentalActions the policy
-# engine refuses the whole policy and the client never acts - the shape `accompany_player` was measured with above.
-# Nothing here grants the recipient's answer: the offer is the sender's half, and an unanswered one settles as
-# `gift_unanswered` rather than as a gift that arrived.
-offer_gift_to_player = @{ scenario = "native_paired_companion_v1"; experimental = $true }
-# `accompany_player` needs the SAME two-body world, and the opposite opt-in: it is still Experimental on the AI side,
-# so the profile must list it under ExperimentalActions or the policy engine refuses the whole policy and the client
-# never acts. The world is the paired one because the action's meaning is "walk to the other player's tile" - a
-# one-player fixture has nobody to walk to, and the Mod answers the named refusal there.
-accompany_player = @{ scenario = "native_paired_companion_v1"; experimental = $false }
-    # The cross-day lifecycle has two drivers, and the mapping differs because the
-    # precondition differs:
-    #
-    #  - `sleep_lifecycle` is the Mod-internal evidence-file lane: it owns its own
-    #    route and answer, so it needs no Host fixture precondition and is NOT a
-    #    policy action (the AI client must not list it under ExperimentalActions).
-    #  - `sleep` is the wire action: the shared world dispatches it through
-    #    the bridge like the actions above, so it needs the policy opt-in. It still
-    #    needs no Host fixture precondition beyond the Farmhand's own cabin and
-    #    bed, so its scenario is the move-only empty one.
-    sleep_lifecycle = @{ scenario = ""; experimental = $false }
-    sleep           = @{ scenario = ""; experimental = $true }
+    machine_inspect = @{ scenario = "native_machine_inspect_v1" }
+    ship_item       = @{ scenario = "native_ship_item_v1" }
+    chest_retrieve  = @{ scenario = "native_chest_retrieve_v1" }
+    pet_animal      = @{ scenario = "native_pet_animal_v1" }
+    harvest_crop    = @{ scenario = "native_harvest_crop_v1" }
+    sweep_scythe    = @{ scenario = "native_cut_weeds_v1" }
+    paired_companion = @{ scenario = "native_paired_companion_v1" }
+    offer_gift_to_player = @{ scenario = "native_paired_companion_v1"; extraCandidates = @("chest_retrieve") }
+    accompany_player = @{ scenario = "native_paired_companion_v1" }
+    sleep_lifecycle = @{ scenario = "" }
+    sleep           = @{ scenario = "" }
+}
+
+function Get-ExperimentalActionsFromSurface([string[]]$CandidateIds) {
+    $surfacePath = Join-Path $PSScriptRoot "..\integrations\stardew\action-development\contracts\generated\action-surface.v1.json"
+    if (-not (Test-Path -LiteralPath $surfacePath -PathType Leaf)) { return @() }
+    $surface = Read-Json $surfacePath
+    $experimentalSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($entry in @($surface.actions)) {
+        if ($entry.lifecycle -eq "experimental" -and -not [string]::IsNullOrWhiteSpace($entry.actionId)) {
+            [void]$experimentalSet.Add([string]$entry.actionId)
+        }
+    }
+    $resolved = @()
+    foreach ($candidate in @($CandidateIds)) {
+        if (-not [string]::IsNullOrWhiteSpace($candidate) -and $experimentalSet.Contains($candidate) -and ($resolved -notcontains $candidate)) {
+            $resolved += $candidate
+        }
+    }
+    return $resolved
 }
 
 function Assert-PathExists([string]$Path, [string]$Label, [string]$Kind = "Leaf") {
@@ -504,12 +490,12 @@ try {
             TimeoutSeconds = [Math]::Min(3600, [Math]::Max(60, $TimeoutSeconds))
         } -Force
     }
-    if ($null -ne $setup -and $setup.experimental) {
-        # A RUN MAY NEED A SECOND ACTION TO REACH THE FIRST ONE'S PRECONDITION. `offer_gift_to_player` needs a non-tool
-        # object in her hands and the paired fixture keeps the only one in a chest; `chest_retrieve` is Experimental too,
-        # so the profile must name both or the policy engine refuses the whole policy and the client never acts.
-        $alsoExperimental = if ($setup.ContainsKey('alsoExperimental')) { @($setup['alsoExperimental']) } else { @() }
-        $aiConfig.ExperimentalActions = @(@($Action) + $alsoExperimental)
+    if ($null -ne $setup -and -not [string]::IsNullOrWhiteSpace($Action)) {
+        $extraCandidates = if ($setup.ContainsKey('extraCandidates')) { @($setup['extraCandidates']) } else { @() }
+        $experimentalActions = Get-ExperimentalActionsFromSurface (@($Action) + $extraCandidates)
+        if ($experimentalActions.Count -gt 0) {
+            $aiConfig.ExperimentalActions = @($experimentalActions)
+        }
     }
     # A dispatched sleep must not quietly become a solo night: if the other
     # player is still connecting the world looks single-player and the native path

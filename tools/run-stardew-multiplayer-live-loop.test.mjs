@@ -182,21 +182,21 @@ test("the paired run names a driver-table row that exists, and that row opts not
   const start = script.indexOf("$ACTION_SETUP = @{");
   assert.ok(start >= 0, "the driver declares its action table");
   const table = script.slice(start, script.indexOf("\n}", start));
+  assert.doesNotMatch(
+    table,
+    /\bexperimental\s*=\s*\$(?:true|false)/iu,
+    "driver action setup must derive experimental lifecycle from action-surface.v1.json instead of hardcoding booleans",
+  );
   const rows = new Map(
-    [
-      ...table.matchAll(
-        /^\s{4}(\w+)\s*=\s*@\{\s*scenario\s*=\s*"([^"]*)";\s*experimental\s*=\s*(\$(?:true|false))\s*\}/gmu,
-      ),
-    ].map((match) => [match[1], { scenario: match[2], experimental: match[3] }]),
+    [...table.matchAll(/^\s*(\w+)\s*=\s*@\{\s*scenario\s*=\s*"([^"]*)"/gmu)].map((match) => [
+      match[1],
+      { scenario: match[2] },
+    ]),
   );
   const paired = rows.get("paired_companion");
   assert.ok(paired !== undefined, `the driver table has no paired_companion row: ${JSON.stringify([...rows.keys()])}`);
   assert.equal(paired.scenario, "native_paired_companion_v1");
-  assert.equal(
-    paired.experimental,
-    "$false",
-    "a published/live-verified action listed as experimental invalidates the policy",
-  );
+  assert.match(script, /action-surface\.v1\.json/u, "driver resolves experimental actions from action-surface.v1.json");
 });
 
 /**

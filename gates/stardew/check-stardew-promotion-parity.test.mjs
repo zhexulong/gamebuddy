@@ -228,3 +228,15 @@ test("an empty population is blocked by name instead of passing", () => {
   const report = check({ catalog: "public static class Empty { }", gates: "", surface: null });
   assert.ok(report.findings.includes("promotion_parity_population_empty"), JSON.stringify(report.findings));
 });
+
+test("sharedWorldDriverFindings catches hardcoded experimental flags in run-stardew-shared-world-action.ps1", async () => {
+  const { SHARED_WORLD_DRIVER_PATH, sharedWorldDriverFindings } = await import("./check-stardew-promotion-parity.mjs");
+  const liveDriver = await readFile(resolve(root, SHARED_WORLD_DRIVER_PATH), "utf8");
+  assert.deepEqual(sharedWorldDriverFindings(liveDriver), []);
+  const mutated = replaceOnce(
+    liveDriver,
+    'ship_item       = @{ scenario = "native_ship_item_v1" }',
+    'ship_item       = @{ scenario = "native_ship_item_v1"; experimental = $true }',
+  );
+  assert.deepEqual(sharedWorldDriverFindings(mutated), ["shared_world_driver_hardcodes_experimental:ship_item"]);
+});

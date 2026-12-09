@@ -78,6 +78,26 @@ export const KNOWN_SCENARIOS_PATH = "integrations/stardew/ModConfig.cs";
 /** The derived action-surface artifact exported from `FarmhandActionDefinitions.cs`, checked so stale exports cannot pass local parity. */
 export const ACTION_SURFACE_PATH = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 
+/** Shared-world PowerShell driver that must read lifecycle from `ACTION_SURFACE_PATH` rather than hardcoding flags. */
+export const SHARED_WORLD_DRIVER_PATH = "tools/run-stardew-shared-world-action.ps1";
+
+/** Extracts `$ACTION_SETUP` violations where hardcoded `experimental` booleans drift from `action-surface.v1.json`. */
+export function sharedWorldDriverFindings(driverSource) {
+  if (typeof driverSource !== "string" || driverSource.length === 0) return [];
+  const findings = [];
+  const start = driverSource.indexOf("$ACTION_SETUP = @{");
+  if (start < 0) return ["shared_world_driver_action_setup_missing"];
+  const end = driverSource.indexOf("\n}", start);
+  const table = driverSource.slice(start, end >= 0 ? end : driverSource.length);
+  for (const match of table.matchAll(/^\s*(\w+)\s*=\s*@\{[^\n]*\bexperimental\s*=\s*\$(?:true|false)/gmu)) {
+    findings.push(`shared_world_driver_hardcodes_experimental:${match[1]}`);
+  }
+  if (!driverSource.includes("action-surface.v1.json")) {
+    findings.push("shared_world_driver_missing_surface_lookup");
+  }
+  return findings;
+}
+
 /** A scan that found less than this measured nothing, and must not read as green. */
 export const MINIMUM_CATALOG_ACTIONS = 90;
 
@@ -161,6 +181,7 @@ export function checkPromotionPlaces({
   gateDescriptorSource,
   knownScenarios,
   actionSurface = null,
+  driverSource = null,
   fixtureScenarioFor: resolveFixtureScenario = fixtureScenarioFor,
   gateExemptions = GATE_EXEMPT_PUBLISHED_ACTIONS,
   minimumActions = MINIMUM_CATALOG_ACTIONS,
@@ -251,6 +272,9 @@ export function checkPromotionPlaces({
   if (total === 0) findings.push("promotion_parity_population_empty");
   else if (checked !== total) findings.push(`promotion_parity_population_incomplete:${checked}/${total}`);
   else if (total < minimumActions) findings.push(`promotion_parity_population_too_small:${total}<${minimumActions}`);
+  if (driverSource !== null) {
+    for (const finding of sharedWorldDriverFindings(driverSource)) findings.push(finding);
+  }
 
   return Object.freeze({
     schema: "gamebuddy-stardew-promotion-parity/v1",
@@ -270,7 +294,8 @@ export async function auditPromotionPlaces({ root = ROOT } = {}) {
   const gateDescriptorSource = withoutComments(await readFile(resolve(root, PROMOTION_PATHS.gateDescriptors), "utf8"));
   const knownScenarios = parseKnownFixtureScenarios(await readFile(resolve(root, KNOWN_SCENARIOS_PATH), "utf8"));
   const actionSurface = JSON.parse(await readFile(resolve(root, ACTION_SURFACE_PATH), "utf8"));
-  return checkPromotionPlaces({ catalogSource, gateDescriptorSource, knownScenarios, actionSurface });
+  const driverSource = await readFile(resolve(root, SHARED_WORLD_DRIVER_PATH), "utf8");
+  return checkPromotionPlaces({ catalogSource, gateDescriptorSource, knownScenarios, actionSurface, driverSource });
 }
 
 function main() {
