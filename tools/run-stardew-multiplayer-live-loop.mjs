@@ -30,13 +30,13 @@ import { auditGameThreadCost } from "../gates/data/check-live-run-game-thread-co
 import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
 import { diskSpace, MIN_FREE_BYTES } from "./lib/disk-space.mjs";
-import { commitVerdictFrom, readCommitCharge, MIN_FREE_COMMIT_BYTES } from "./lib/memory-headroom.mjs";
-import { readRunLiveness } from "./lib/run-liveness.mjs";
-import { collectModTraces } from "./lib/mod-trace-collection.mjs";
 import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
+import { commitVerdictFrom, MIN_FREE_COMMIT_BYTES, readCommitCharge } from "./lib/memory-headroom.mjs";
+import { collectModTraces } from "./lib/mod-trace-collection.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
-import { preparePairedHostPlayerChannel } from "./lib/stardew-host-player-script.mjs";
+import { readRunLiveness } from "./lib/run-liveness.mjs";
 import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
+import { preparePairedHostPlayerChannel } from "./lib/stardew-host-player-script.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { armGateProfiles, parseDriverResult } from "./run-stardew-multiplayer-gate.mjs";
 
@@ -160,6 +160,9 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     throw new Error("invalid_multiplayer_loop_timeout_seconds");
   const days = values.has("--days") ? parsePairedDaysOption(values.get("--days")) : null;
   const scenario = values.get("--scenario") ?? LOOP_SCENARIO;
+  if (isPairedRunner(runner) && values.has("--duration-seconds"))
+    throw new Error("multiplayer_loop_paired_uses_days_not_duration_seconds");
+  if (!isPairedRunner(runner) && values.has("--days")) throw new Error("multiplayer_loop_days_requires_paired_runner");
   // THE PAIRED RUN NAMES ITS WORLD IN THE DRIVER'S TABLE. Accepting `--scenario` here as well would be a second
   // spelling of one fact, and the driver overrides the profile's value from the table anyway - so a flag that looked
   // honoured and was not is refused by name instead.

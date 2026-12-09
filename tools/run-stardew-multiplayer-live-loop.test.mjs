@@ -47,15 +47,16 @@ test("the required arguments are enforced, and every refusal is a stable code", 
 });
 
 test("a duration outside the bound is refused rather than clamped", () => {
+  const smokeRunner = ["--runner", "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs"];
   assert.throws(
-    () => parseLoopArgs([...BASE, "--duration-seconds", "-1"]),
+    () => parseLoopArgs([...BASE, ...smokeRunner, "--duration-seconds", "-1"]),
     /invalid_multiplayer_loop_duration_seconds/u,
   );
   assert.throws(
-    () => parseLoopArgs([...BASE, "--duration-seconds", "99999"]),
+    () => parseLoopArgs([...BASE, ...smokeRunner, "--duration-seconds", "99999"]),
     /invalid_multiplayer_loop_duration_seconds/u,
   );
-  assert.equal(parseLoopArgs([...BASE, "--duration-seconds", "900"]).durationSeconds, 900);
+  assert.equal(parseLoopArgs([...BASE, ...smokeRunner, "--duration-seconds", "900"]).durationSeconds, 900);
 });
 
 test("defaults launch the authoritative paired companion runner, while smoke flags select the smoke runner", () => {
@@ -65,12 +66,17 @@ test("defaults launch the authoritative paired companion runner, while smoke fla
   const tacitSlices = parseLoopArgs([...BASE, "--slices", "tacit_habit_action"]);
   assert.equal(tacitSlices.scenario, "");
   assert.equal(tacitSlices.runner, "run-stardew-native-local-player-paired-companion-live-run.mjs");
-  // A WALL-CLOCK BUDGET IS NOT A RUNNER. This assertion used to pin the opposite, and the pin was the defect: `--duration-seconds`
-  // alone selected the smoke runner, so "run for twenty minutes" silently changed WHAT ran. MEASURED round 95e6d4a2: the run only
-  // stayed on the paired companion runner because `--runner` was also passed. How long to run and what to run are two facts.
-  const budgetOnly = parseLoopArgs([...BASE, "--duration-seconds", "1200"]);
-  assert.equal(budgetOnly.runner, "run-stardew-native-local-player-paired-companion-live-run.mjs");
-  assert.equal(budgetOnly.durationSeconds, 1200);
+  // Paired runs control their horizon with `--days` (and hang cap `--timeout-seconds`), never `--duration-seconds`;
+  // passing `--duration-seconds 720` with `--days` (or default 4 days) starved `s4_memory` (`run_budget_exhausted`).
+  assert.throws(
+    () => parseLoopArgs([...BASE, "--duration-seconds", "1200"]),
+    /multiplayer_loop_paired_uses_days_not_duration_seconds/u,
+  );
+  assert.throws(
+    () => parseLoopArgs([...BASE, "--days", "2", "--duration-seconds", "1200"]),
+    /multiplayer_loop_paired_uses_days_not_duration_seconds/u,
+  );
+  assert.equal(parseLoopArgs([...BASE, "--days", "2"]).days, 2);
   assert.equal(
     parseLoopArgs([...BASE]).durationSeconds,
     0,
@@ -81,6 +87,17 @@ test("defaults launch the authoritative paired companion runner, while smoke fla
     "--runner",
     "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs",
   ]);
+  assert.throws(
+    () =>
+      parseLoopArgs([
+        ...BASE,
+        "--runner",
+        "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs",
+        "--days",
+        "2",
+      ]),
+    /multiplayer_loop_days_requires_paired_runner/u,
+  );
   assert.equal(explicitSmoke.scenario, "");
   assert.equal(explicitSmoke.runner, "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs");
   assert.equal(

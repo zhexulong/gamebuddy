@@ -45,14 +45,13 @@ node tools/run-stardew-multiplayer-live-loop.mjs `
   --game-path "D:/Steam/steamapps/common/Stardew Valley" `
   --save-name GameBuddyFixtureNavigation `
   --runner run-stardew-native-local-player-paired-companion-live-run.mjs `
-  --duration-seconds 720 `
+  --days 2 `
   --release-dir "E:/projects/ai-game-companion/integrations/stardew/bin/Release/net6.0"
 ```
 
 - `--save-name GameBuddyFixtureNavigation` is the fixture world both roles load; it must already be provisioned.
 - `--runner` is the paired runner: one player Host, one AI farmhand, the probe, and the paired slices.
-- `--duration-seconds` is the harness budget. Measured behaviour: the runner has outlived it on several runs, so treat
-  it as an intent and watch the run's own liveness reading instead of assuming it will stop.
+- `--days` controls how many in-game days the paired runner runs (defaults to `4`; `--duration-seconds` is refused on paired runs so a wall-clock cap never starves late slices such as `s4_memory`; use `--timeout-seconds` as the hang guard, default `3600`).
 - `--release-dir` must be the directory the four copies came from, because the identity check reads it.
 
 Redirect the output to a file; never pipe a long child's output into `Select-Object -First N`, which closes the pipe
