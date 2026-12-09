@@ -25,6 +25,38 @@ internal sealed class HostPlayerScriptPump
     // record, with the host log silent from the save menu onward, so the arm decision was the only fact nobody published.
     private bool reportedWhyNotArmed;
     private bool reportedSuspend;
+    private int pumpCalls;
+
+    /// <summary>Slow enough to be free, fast enough that a four-minute run holds a reading.</summary>
+    private const int StateIntervalFrames = 60;
+
+    /// <summary>
+    /// Whether the PUMP is running at all, beside the document: its own call count and the three facts its guard reads. The
+    /// channel has its own file; when both exist, a frozen pair names the pump as the owner and a live pump beside a frozen channel
+    /// names the guard.
+    /// </summary>
+    internal static void PublishPumpState(
+        HostPlayerScriptConfig? config,
+        int calls,
+        bool armed,
+        bool channelPresent,
+        bool lifecyclePresent,
+        IMonitor monitor)
+    {
+        string path = ArmDecisionPath(config);
+        if (path.Length == 0)
+            return;
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, "host-player-script-pump.json"),
+                $"{{\n  \"schema\": \"gamebuddy-host-player-script-pump/v1\",\n  \"calls\": {calls},\n  \"armed\": {(armed ? "true" : "false")},\n  \"channelPresent\": {(channelPresent ? "true" : "false")},\n  \"lifecyclePresent\": {(lifecyclePresent ? "true" : "false")}\n}}\n");
+        }
+        catch (Exception error)
+        {
+            monitor.Log($"GameBuddy HostPlayerScript could not publish its pump state: {error.GetType().Name}.", LogLevel.Trace);
+        }
+    }
     private int settlementMenuStandingFrames;
     private ShippingMenu? committedSettlementMenu;
 
@@ -35,6 +67,11 @@ internal sealed class HostPlayerScriptPump
         bool hostAutomationServerStarted,
         SleepAndAdvanceDayLifecycle? crossDayLifecycle)
     {
+        // THE PUMP'S OWN CALL COUNT GOES TO A FILE, because the channel's state froze at `frames: 61` in `multiplayer-loop-5dd9c1ee`
+        // WITH the starvation fix deployed: either the pump stopped being called or the channel stopped advancing, and those are
+        // different owners. One counter separates them without another guessed reading.
+        if (this.pumpCalls++ % StateIntervalFrames == 0)
+            PublishPumpState(config, this.pumpCalls, this.armed, this.channel is not null, crossDayLifecycle is not null, monitor);
         // THE LAN MASTER'S BODY ONLY. `hostAutomationServerStarted` is false in every other process today, so this
         // guard changes nothing about how the channel arms - but the same config field is now also written into the
         // companion's profile (the paired world's placement handshake travels its record stream), and a fixture field
