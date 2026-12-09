@@ -73,6 +73,10 @@ function load(p) {
     s3Night: sliceState("s3_night"),
     s4Memory: sliceState("s4_memory"),
     dialogueDisagreements: Array.isArray(parsed.dialogue?.disagreements) ? parsed.dialogue.disagreements.length : null,
+    // THE TOOL-FACE FRICTION THIS RUN PAID, read from the same place the report publishes it. It is `null` rather than
+    // zeroes when the run did not measure it, because a counter that was never read and a counter that read zero are two
+    // different facts, and a comparison that treats them alike reports an improvement nobody made.
+    hostFriction: parsed.toolTiming?.hostFriction ?? parsed.readings?.toolTiming?.hostFriction ?? null,
     narrative,
     receipts: {
       walk: parsed.walkReceipt?.reasonCode ?? null,
@@ -321,6 +325,48 @@ if (base.kind === "paired" || after.kind === "paired") {
       "down",
       "spoken bubbles exceeding 120 chars",
     );
+  }
+}
+
+// THE TOOL FACE IS A SYSTEM SIGNAL OF ITS OWN, and it moves independently of the action trace: a run can cut the same weeds,
+// succeed at every step, and pay for it in refusals and dropped steps. `tools/lib/host-tool-friction.mjs` already counts
+// those five facts for every surface, so the comparison reads them from the report rather than re-deriving them.
+//
+// A COUNTER THAT WENT UP IS A REGRESSION even when the action trace is identical - that is the reading this tool was
+// missing: measured on `multiplayer-loop-fbfeb709` (2026-12-09), five `active_plan_in_flight` refusals and 11 dropped steps
+// beside a day whose receipts looked ordinary.
+if (base.hostFriction?.state === "measured" && after.hostFriction?.state === "measured") {
+  const frictionRows = [
+    ["hostFriction.planWork.refused", base.hostFriction.planWork?.refused, after.hostFriction.planWork?.refused],
+    [
+      "hostFriction.planWork.droppedSteps",
+      base.hostFriction.planWork?.droppedSteps,
+      after.hostFriction.planWork?.droppedSteps,
+    ],
+    [
+      "hostFriction.discovery.zeroMatchCount",
+      base.hostFriction.discovery?.zeroMatchCount,
+      after.hostFriction.discovery?.zeroMatchCount,
+    ],
+    ["hostFriction.toolRefusals.count", base.hostFriction.toolRefusals?.count, after.hostFriction.toolRefusals?.count],
+    [
+      "hostFriction.repeatedCalls.count",
+      base.hostFriction.repeatedCalls?.count,
+      after.hostFriction.repeatedCalls?.count,
+    ],
+  ];
+  for (const [name, before, afterValue] of frictionRows) {
+    const b = Number(before ?? 0);
+    const a = Number(afterValue ?? 0);
+    if (b === a) continue;
+    rows.push({
+      kind: "host-friction",
+      name,
+      before: b,
+      after: a,
+      verdict: a < b ? "improvement" : "regression",
+      detail: "tool-face friction: a turn the model spent without a decisive next step",
+    });
   }
 }
 
