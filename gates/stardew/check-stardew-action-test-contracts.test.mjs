@@ -1,3 +1,4 @@
+// red-proof: inject  missing `charge` on `till_soil` (`runner_wire_args_missing`), undeclared `travelToFarm()` (`action_file_undeclared_identifier`), unwired `*-smoke.test.mjs` (`smoke_test_unwired_in_package_scripts`), and mock client missing `catalogRegistrations` (`smoke_test_mock_missing_catalog_registrations`) -> each turns `evaluateActionTestContracts` red naming the exact defect class and file.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
