@@ -324,7 +324,16 @@ internal sealed class HostPlayerScriptChannel
         if (this.sealedDocument)
             return true;
         if (!File.Exists(this.scriptPath))
-            return true;
+        {
+            // A MISSING DOCUMENT USED TO BE SILENT, and this is the same defect the whole day was made of: `return true`
+            // says "wait for more steps" and leaves no reading behind. Measured `gift-gate-114309`: armed, 4801 frames,
+            // `stepsAdopted: 0`, no stop reason, and no way to tell a missing file from a mismatched path. It now goes
+            // through the same bounded grace as an unreadable one and ends with its own reason code.
+            if (this.RetryUnreadableDocument("absent"))
+                return true;
+            this.Stop("script_absent", $"path={this.scriptPath}");
+            return false;
+        }
         string text;
         try
         {
@@ -396,7 +405,7 @@ internal sealed class HostPlayerScriptChannel
                 return;
             File.WriteAllText(
                 path,
-                $"{{\n  \"schema\": \"gamebuddy-host-player-script-state/v1\",\n  \"frames\": {this.stateFrames},\n  \"worldReady\": {(Context.IsWorldReady ? "true" : "false")},\n  \"playerPresent\": {(Game1.player is null ? "false" : "true")},\n  \"stepsAdopted\": {this.steps.Count},\n  \"stepIndex\": {this.stepIndex},\n  \"sealed\": {(this.sealedDocument ? "true" : "false")},\n  \"finished\": {(this.finished ? "true" : "false")}\n}}\n");
+                $"{{\n  \"schema\": \"gamebuddy-host-player-script-state/v1\",\n  \"frames\": {this.stateFrames},\n  \"worldReady\": {(Context.IsWorldReady ? "true" : "false")},\n  \"playerPresent\": {(Game1.player is null ? "false" : "true")},\n  \"stepsAdopted\": {this.steps.Count},\n  \"stepIndex\": {this.stepIndex},\n  \"sealed\": {(this.sealedDocument ? "true" : "false")},\n  \"finished\": {(this.finished ? "true" : "false")},\n  \"scriptPath\": {System.Text.Json.JsonSerializer.Serialize(this.scriptPath)},\n  \"scriptExists\": {(File.Exists(this.scriptPath) ? "true" : "false")},\n  \"stopReason\": {(this.stopReason is null ? "null" : System.Text.Json.JsonSerializer.Serialize(this.stopReason))}\n}}\n");
         }
         catch (Exception error)
         {

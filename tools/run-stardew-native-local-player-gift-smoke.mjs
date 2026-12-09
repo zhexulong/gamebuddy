@@ -215,7 +215,7 @@ async function waitForOtherFarmer(client, timeoutMs) {
   for (;;) {
     const snapshot = await observeFresh(client, { actionable: true });
     const farmers = Array.isArray(snapshot.otherFarmers) ? snapshot.otherFarmers : [];
-    const named = farmers.find((farmer) => farmer?.playerId !== undefined);
+    const named = farmers.find((farmer) => farmer?.playerId !== undefined && String(farmer.playerId).length > 0);
     if (named) return named;
     if (Date.now() >= deadline) throw new Error(`gift_recipient_absent_after_${timeoutMs}ms`);
     await new Promise((resolve) => setTimeout(resolve, 500));

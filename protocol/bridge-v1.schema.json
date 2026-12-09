@@ -2556,6 +2556,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "playerId",
         "location",
         "x",
         "y",
@@ -2573,6 +2574,10 @@
         "witnessedNpcEvents"
       ],
       "properties": {
+        "playerId": {
+          "type": "string",
+          "pattern": "^[0-9]{1,20}$"
+        },
         "location": {
           "type": "string",
           "minLength": 1,

@@ -845,6 +845,7 @@ public sealed record BridgeVillagerWhereabouts(string TargetId, string NpcName, 
 /// </para>
 /// </summary>
 public sealed record BridgeOtherFarmerTarget(
+    string PlayerId,
     string Location,
     int X,
     int Y,

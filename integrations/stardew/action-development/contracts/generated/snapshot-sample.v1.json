@@ -370,6 +370,7 @@
         "location": "ProbeFarm",
         "name": "Sam",
         "pantsDisplayName": "not_measured",
+        "playerId": "2002",
         "shirtDisplayName": "not_measured",
         "staminaBand": "normal",
         "witnessedNpcEvents": [],
