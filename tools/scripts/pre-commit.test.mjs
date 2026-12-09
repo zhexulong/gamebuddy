@@ -11,15 +11,23 @@
  *
  * The suite runs the REAL hook (`tools/git-hooks/pre-commit` -> `tools/scripts/pre-commit.mjs`, copied out of this
  * tree) in a fixture repository, and asserts on what the commit contains. The formatter is a stand-in for one
- * reason: it is another process, and its CLI is a boundary this suite does not own. The stand-in reproduces both of
- * its modes - `--write` rewrites files, `--stdin-file-path=<path>` formats stdin to stdout - so a hook that goes
- * back to formatting files in the worktree fails these tests on their substance rather than on a missing feature.
+ * reason: it is another process, and its CLI is a boundary this suite does not own. The stand-in reproduces the CLI the
+ * hook actually drives - `--stdin-file-path <path>` and its `=` spelling format stdin to stdout, `--write` rewrites
+ * files, `lint` reports JSON - including the five codepoints biome's stdin mode rewrites on this platform's code page, so
+ * a hook that formats in the worktree, or that commits what the formatter made of an author's characters, fails these
+ * tests on their substance rather than on a missing feature.
  *
  * THE SECOND SUBJECT: A RECORD MAY NOT OUTLIVE ITS READING. The hook also reads the complexity and duplication ratchets
  * over the tree the index describes and refuses a commit whose change makes a record disagree with that tree - the case
  * `a staged growth that leaves its re-record behind is refused by name`. Both gates are the real ones, with a real
  * tree-sitter and a real jscpd, so what the cases prove is the gates' own verdict; only Biome is the stand-in, which is
  * why the fixture's TypeScript reading is empty and its Mod class carries the complexity cases.
+ *
+ * THE THIRD SUBJECT: AN ARTIFACT DOES NOT OUTLIVE ITS PRODUCER EITHER. A commit that moves the Mod's action definitions, or
+ * an artifact itself, runs the two producers' drift checks before HEAD advances - the case `a staged action definition whose
+ * artifacts were not regenerated is refused by the drift preflight`. Those two checks are stand-ins for a different reason
+ * than the formatter's: the real ones need a .NET SDK and the whole Mod/Host/protocol source tree, so the fixture installs
+ * their interface over a producer it owns and compares real bytes, which is the half the hook is responsible for.
  *
  * red-proof: history  the pre-fix hook replayed from `d8567157^` in a copy of this tree, over the same scenario,
  *                     committed 210 insertions and 61 deletions - the neighbouring lane's whole rewrite - where the
@@ -34,6 +42,10 @@
  *                     `<recorded>-><current>`; drop the `checkRatchetRecords` step from the hook and it goes green
  * red-proof: inject  a staged record that is not readable JSON -> `✖ a record that cannot be read refuses the commit
  *                     with the reason`, `ratchet_record_unreadable_for_this_commit:...`
+ * red-proof: inject  the artifact-drift block removed from `pre-commit.mjs` -> `✖ a staged action definition whose
+ *                     artifacts were not regenerated is refused by the drift preflight`: the commit SUCCEEDS
+ *                     (`[main 1b50ddc] an action is defined, its artifacts are not regenerated`) where the refusal was
+ *                     required, exit 1
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -150,16 +162,23 @@ if (args.includes("--write")) {
   for (const path of paths) writeFileSync(path, format_(readFileSync(path, "utf8")));
   process.exit(0);
 }
-if (!args.some((arg) => arg.startsWith("--stdin-file-path="))) {
+// THE REAL CLI TAKES BOTH SPELLINGS, measured: --stdin-file-path <path> and --stdin-file-path=<path> both format stdin
+// under that path (biome 2.2.4). The hook passes the space-separated form, so a stand-in that only knows "=" answers
+// "neither --write nor --stdin-file-path was given" and refuses every commit the hook formats.
+if (!args.some((arg) => arg === "--stdin-file-path" || arg.startsWith("--stdin-file-path="))) {
   process.stderr.write("formatter fixture: neither --write nor --stdin-file-path was given\\n");
   process.exit(1);
 }
-// biome 2.2.4's stdin mode, reproduced: exactly the five substitutions measured over this tree's 2010 non-ASCII
-// codepoints. FILE mode does not do this, which is the difference the hook has to care about.
+// biome 2.2.4's stdin mode, reproduced: the five substitutions it makes on this platform's code page, where those
+// codepoints have no representation and its console falls back to ASCII. Measured one character at a time: U+2716 ->
+// U+00D7, U+2714 -> U+221A, U+2139 -> "i", U+26A0 -> "!", U+FE0F -> nothing, while U+00A7/U+2026/U+2713/U+2717/U+2192/
+// U+2014 pass through untouched. FILE mode does not do this, which is the difference the hook has to care about: the hook
+// formats the staged blob through stdin, so a file carrying a gate's own marker comes back with the marker rewritten -
+// which is why it commits the staged bytes as written instead.
 const STDIN_SUBSTITUTIONS = [
   ["\\u2716", "\\u00d7"],
   ["\\u2714", "\\u221a"],
-  ["\\u2139", "e"],
+  ["\\u2139", "i"],
   ["\\u26a0", "!"],
   ["\\ufe0f", ""],
 ];
@@ -171,11 +190,14 @@ process.stdout.write(stdinFormatted);
 `;
 
 /**
- * A formatter that rewrites a character in FILE mode too - the shape the hook's invariant guard exists for, because no
- * measured formatter does this today and a future one can.
+ * A formatter that rewrites a character the measured one leaves alone - the shape the hook's invariant guard exists for.
+ *
+ * The guard is not a list of biome's five code-page fallbacks: it refuses ANY change to a non-ASCII character the author
+ * wrote, so a formatter that rewrites U+00A7 is refused by the same code path that refuses U+2716, and the refusal names
+ * the character. That is what keeps the guard true for the next formatter version.
  */
 const CHARACTER_REWRITING_FORMATTER = `#!/usr/bin/env node
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const [subcommand, ...paths] = args.filter((arg) => !arg.startsWith("--"));
@@ -185,14 +207,115 @@ if (subcommand === "lint") {
   );
   process.exit(0);
 }
-if (args.includes("--write")) {
-  for (const path of paths) {
-    const text = readFileSync(path, "utf8");
-    writeFileSync(path, text.replace(/\\{(\\w+):(\\w+)\\}/g, "{ $1: $2 }").split("\\u2716").join("\\u00d7"));
-  }
-  process.exit(0);
+const format_ = (text) => text.replace(/\\{(\\w+):(\\w+)\\}/g, "{ $1: $2 }");
+process.stdout.write(format_(readFileSync(0, "utf8")).split("\\u00a7").join("\\u00b7"));
+`;
+
+/**
+ * THE TWO ARTIFACT-DRIFT CHECKS THE HOOK RUNS, as this fixture owns them.
+ *
+ * The real entry points are the action-development package's own: `action-surface-export-check.mjs` builds the Mod's export
+ * project with `dotnet` and compares the compiled artifact with `contracts/generated/action-surface.v1.json`, and
+ * `action-source-projection-check.mjs` derives the projection from eleven fixed Mod/Host/protocol sources and compares it
+ * with `contracts/projection/action-source-projection.v1.json`. What they need from outside their package is a .NET SDK and
+ * the whole source tree, so what the fixture installs at those two paths is the INTERFACE they answer to: derive the
+ * artifact from the producer's source, compare the bytes, exit 1 printing the producer's own `*_drift` code on stderr when
+ * they part company, else print the report. The producer here is the fixture's own definition source, and both artifacts
+ * are derived from it by one module, so no case can spell the artifact shape twice.
+ */
+const ACTION_DEFINITIONS = "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs";
+const ACTION_PACKAGE = "integrations/stardew/action-development";
+const ACTION_ARTIFACT_PRODUCER = `${ACTION_PACKAGE}/src/fixture-action-artifacts.mjs`;
+const ACTION_ARTIFACTS = {
+  surface: {
+    packagePath: "contracts/generated/action-surface.v1.json",
+    schema: "fixture-action-surface/v1",
+    code: "stardew_action_surface_export_check_artifact_drift",
+    check: `${ACTION_PACKAGE}/src/action-surface-export-check.mjs`,
+  },
+  projection: {
+    packagePath: "contracts/projection/action-source-projection.v1.json",
+    schema: "fixture-action-source-projection/v1",
+    code: "stardew_action_source_projection_check_producer_drift",
+    check: `${ACTION_PACKAGE}/src/action-source-projection-check.mjs`,
+  },
+};
+const ACTION_ARTIFACT_PATHS = Object.fromEntries(
+  Object.entries(ACTION_ARTIFACTS).map(([key, artifact]) => [key, `${ACTION_PACKAGE}/${artifact.packagePath}`]),
+);
+
+/** The Mod's action definitions, in the shape the fixture's producer reads one action id per `Action("<id>")` call from. */
+const actionDefinitions = (actionIds) =>
+  [
+    "namespace GameBuddy.Stardew.Core.Policy;",
+    "",
+    "internal static class FarmhandActionDefinitions",
+    "{",
+    "    internal static readonly IReadOnlyList<FarmhandActionDefinition> All = new[]",
+    "    {",
+    actionIds.map((actionId) => `        Action("${actionId}"),`).join("\n"),
+    "    };",
+    "}",
+    "",
+  ].join("\n");
+
+const ACTION_ARTIFACT_PRODUCER_SOURCE = `#!/usr/bin/env node
+/**
+ * The fixture's producer: the Mod's action definitions rendered into the two artifacts the drift checks compare.
+ * Importing it derives; running it as SOURCE --write [artifact...] puts the artifacts where the checks read them.
+ */
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const PACKAGE_DIRECTORY = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const REPOSITORY_DIRECTORY = path.resolve(PACKAGE_DIRECTORY, "../../..");
+const ARTIFACTS = ${JSON.stringify(
+  Object.fromEntries(
+    Object.entries(ACTION_ARTIFACTS).map(([key, artifact]) => [
+      key,
+      { packagePath: artifact.packagePath, schema: artifact.schema },
+    ]),
+  ),
+  null,
+  2,
+)};
+
+export function produce(key) {
+  const source = readFileSync(
+    path.join(REPOSITORY_DIRECTORY, "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs"),
+    "utf8",
+  );
+  const actionIds = [...source.matchAll(/Action\\("([a-z0-9_]+)"\\)/gu)].map((match) => match[1]);
+  return JSON.stringify({ schema: ARTIFACTS[key].schema, actionIds }, null, 2) + "\\n";
 }
-process.stdout.write(readFileSync(0, "utf8"));
+
+export const artifactPath = (key) => path.join(PACKAGE_DIRECTORY, ARTIFACTS[key].packagePath);
+
+if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const argv = process.argv.slice(2);
+  if (argv.includes("--write")) {
+    const named = argv.filter((argument) => !argument.startsWith("--"));
+    for (const key of named.length > 0 ? named : Object.keys(ARTIFACTS)) {
+      mkdirSync(path.dirname(artifactPath(key)), { recursive: true });
+      writeFileSync(artifactPath(key), produce(key));
+    }
+  }
+}
+`;
+
+const actionDriftCheckSource = (key) => `#!/usr/bin/env node
+import { readFileSync } from "node:fs";
+import { artifactPath, produce } from "./fixture-action-artifacts.mjs";
+
+const produced = Buffer.from(produce(${JSON.stringify(key)}), "utf8");
+const artifact = readFileSync(artifactPath(${JSON.stringify(key)}));
+if (Buffer.compare(produced, artifact) !== 0) {
+  process.stderr.write(${JSON.stringify(`${ACTION_ARTIFACTS[key].code}\n`)});
+  process.exitCode = 1;
+} else {
+  process.stdout.write(JSON.stringify({ status: "valid", bytes: artifact.length }));
+}
 `;
 
 const fixture = ({ formatter = FORMATTER } = {}) => {
@@ -239,6 +362,9 @@ const fixture = ({ formatter = FORMATTER } = {}) => {
     `export type FixtureReading = Readonly<{ value: number; scale: number }>;\n\nexport function readFixture(reading: FixtureReading): number {\n  if (reading.scale <= 0) {\n    return reading.value;\n  }\n  return reading.value * reading.scale;\n}\n`,
   );
   write(MOD_CLASS, modClass(0));
+  write(ACTION_DEFINITIONS, actionDefinitions(["till_soil", "water_crop"]));
+  write(ACTION_ARTIFACT_PRODUCER, ACTION_ARTIFACT_PRODUCER_SOURCE);
+  for (const [key, artifact] of Object.entries(ACTION_ARTIFACTS)) write(artifact.check, actionDriftCheckSource(key));
   write(COMPLEXITY_RECORD, `${JSON.stringify({ members: [], classes: [], sizes: [] }, null, 2)}\n`);
   write(DUPLICATION_RECORD, `${JSON.stringify({ groups: [] }, null, 2)}\n`);
 
@@ -266,12 +392,22 @@ const fixture = ({ formatter = FORMATTER } = {}) => {
     ok(["config", key, value]);
   }
   write(SCENARIO, "export const base = { a: 1 };\n");
+  /** Regenerate the artifacts the way an author does, from the worktree source: the checks are given bytes to agree with. */
+  const produce = (...keys) => {
+    const result = spawnSync("node", [ACTION_ARTIFACT_PRODUCER, "--write", ...keys], {
+      cwd: root,
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    });
+    assert.equal(result.status, 0, `the fixture producer failed:\n${combined(result)}`);
+  };
+  produce();
   ok(["add", "-A"]);
   // The starting tree is drawn, not committed through the hook: every case below is a commit through the hook, and this
   // one has nothing to prove about one - its subject would be the tree itself, not a change to it.
   ok(["commit", "--no-verify", "-m", "fixture"]);
   rmSync(join(root, FORMATTER_LOG), { force: true });
-  return { root, write, git, ok };
+  return { root, write, git, ok, produce };
 };
 const combined = (result) => `${result.stdout ?? ""}${result.stderr ?? ""}`;
 
@@ -314,15 +450,17 @@ test("a commit carries the staged bytes when the worktree holds a foreign hunk",
 
 test("the hook still formats what it commits, in the index", () => {
   const { root, write, git, ok } = fixture();
-  write(SCENARIO, "export const lane = {p:8};\n");
+  // `§` and `…` are non-ASCII characters the measured formatter's stdin mode leaves alone (unlike the gate markers in the
+  // case below), so this is the case where the formatting AND the author's characters both have to survive.
+  write(SCENARIO, "// note: \u00a7 3 \u2026\nexport const lane = {p:8};\n");
   ok(["add", "--", SCENARIO]);
 
   const commit = git(["commit", "-m", "unformatted"]);
   assert.equal(commit.status, 0, combined(commit));
-  assert.equal(ok(["show", `HEAD:${SCENARIO}`]), "export const lane = { p: 8 };\n");
+  assert.equal(ok(["show", `HEAD:${SCENARIO}`]), "// note: \u00a7 3 \u2026\nexport const lane = { p: 8 };\n");
   assert.equal(
     readFileSync(join(root, SCENARIO), "utf8"),
-    "export const lane = {p:8};\n",
+    "// note: \u00a7 3 \u2026\nexport const lane = {p:8};\n",
     "formatting is the index's business; the author's bytes stay where they are",
   );
 });
@@ -397,13 +535,21 @@ test("the marker characters of a staged blob survive the hook", () => {
     0,
     "U+00D7 is what the formatter's stdin mode makes of the marker, and it may not reach a commit",
   );
-  assert.match(committed, /\{ p: 8 \}/, "the file must still be formatted");
-  assert.doesNotMatch(combined(commit), /NOT reformatting/);
+  // THE FORMATTER'S OWN FALLBACK IS NOT A LAYOUT. biome's stdin mode rewrites U+2716/U+2714/U+2139/U+26A0/U+FE0F on this
+  // platform's code page, so for a blob carrying one of them the hook has exactly two answers: the formatter's layout with
+  // the author's characters corrupted, or the staged bytes as written. It keeps the bytes and says which character it
+  // would have changed - a file whose markers are rewritten is never reformatted.
+  assert.equal(committed, staged, "so the commit carries the staged bytes, character for character");
+  assert.match(
+    combined(commit),
+    /pre-commit: NOT reformatting tools\/scenario\.mjs \(U\+2716 \(\u2716\) -> U\+00D7 \(\u00d7\)\)/,
+    "and the hook names the file and the character it refused to change",
+  );
 });
 
 test("a character the author wrote is not formatting", () => {
   const { write, git, ok } = fixture({ formatter: CHARACTER_REWRITING_FORMATTER });
-  const staged = "// red: \u2716 a gate prints this\nconst lane = {p:8};\n";
+  const staged = "// red: \u00a7 a gate prints this\nconst lane = {p:8};\n";
   write(SCENARIO, staged);
   ok(["add", "--", SCENARIO]);
 
@@ -416,8 +562,8 @@ test("a character the author wrote is not formatting", () => {
   );
   assert.match(
     combined(commit),
-    /pre-commit: NOT reformatting tools\/scenario\.mjs \(U\+2716 \(\u2716\) -> U\+00D7 \(\u00d7\)\)/,
-    "the hook must name the file and the character it refused to change",
+    /pre-commit: NOT reformatting tools\/scenario\.mjs \(U\+00A7 \(\u00a7\) -> U\+00B7 \(\u00b7\)\)/,
+    "the guard is not a list of the measured formatter's fallbacks: any changed character is refused, by name",
   );
 });
 
@@ -692,5 +838,77 @@ testAcrossCommits(
       "and the command that makes the commit possible",
     );
     assert.equal(ok(["rev-parse", "HEAD"]), recordedHead, "a refused commit must not move HEAD");
+  },
+);
+
+/**
+ * THE ARTIFACTS TRAVEL WITH THE PRODUCER THEY ARE DERIVED FROM.
+ *
+ * The action surface and the source projection are what the Host mounts and the live gates read, so a commit that moves the
+ * Mod's action definitions and leaves an artifact where it was lands a tree whose artifact disagrees with the code that
+ * generates it, and the repair arrives in a later commit that names neither - measured 2026-11-30, `b59089e03` was exactly
+ * that repair. The hook now runs both producers' own drift checks on the commit that moves a definition or an artifact.
+ *
+ * The two commits below are the pair: the same change refused while an artifact lags, and accepted once the artifacts the
+ * producer derives are staged with it. Running the checks is asserted too - a passing commit prints both reports, so a hook
+ * that stopped calling them could not pass this case by staying silent.
+ *
+ * red-proof: inject  the drift block removed from `pre-commit.mjs` -> the first commit SUCCEEDS and this case fails on its
+ *                     refusal (actual 0, expected not-0): `[main 1b50ddc] an action is defined, its artifacts are not
+ *                     regenerated`, exit 1 (measured with the trigger filter replaced by an empty list).
+ */
+testAcrossCommits(
+  "a staged action definition whose artifacts were not regenerated is refused by the drift preflight",
+  () => {
+    const { root, write, git, ok, produce } = fixture();
+    const head = ok(["rev-parse", "HEAD"]);
+
+    // An action is added and both artifacts are left where they were: the export check derives the artifact from the
+    // definition it can see, disagrees with the checked-in bytes, and the hook refuses by the check's own drift code.
+    write(ACTION_DEFINITIONS, actionDefinitions(["till_soil", "water_crop", "harvest_crop"]));
+    ok(["add", "--", ACTION_DEFINITIONS]);
+    const refused = git(["commit", "-m", "an action is defined, its artifacts are not regenerated"]);
+    assert.notEqual(refused.status, 0, combined(refused));
+    assert.match(
+      combined(refused),
+      /pre-commit: stardew action-surface export drift failed\nstardew_action_surface_export_check_artifact_drift\b/,
+      "the refusal names the check and the drift code the check printed",
+    );
+    assert.equal(ok(["rev-parse", "HEAD"]), head, "a refused commit must not move HEAD");
+
+    // Only the surface is regenerated. The export check now agrees and says so; the projection check is the one that
+    // refuses - and a commit that stages nothing but an artifact is enough to make it run.
+    produce("surface");
+    ok(["add", "--", ACTION_ARTIFACT_PATHS.surface]);
+    const projectionRefused = git(["commit", "-m", "the surface is regenerated, the projection is not"]);
+    assert.notEqual(projectionRefused.status, 0, combined(projectionRefused));
+    assert.match(
+      combined(projectionRefused),
+      /pre-commit: \{"status":"valid","bytes":\d+\}/,
+      "the export check ran on this commit and agreed with the artifact it was given",
+    );
+    assert.match(
+      combined(projectionRefused),
+      /pre-commit: stardew action-source projection drift failed\nstardew_action_source_projection_check_producer_drift\b/,
+    );
+    assert.equal(ok(["rev-parse", "HEAD"]), head);
+
+    // Both artifacts regenerated and staged with the definition they are derived from: the same commit goes through.
+    produce("projection");
+    ok(["add", "--", ACTION_ARTIFACT_PATHS.projection]);
+    const carried = git(["commit", "-m", "an action is defined, its artifacts travel with it"]);
+    assert.equal(carried.status, 0, combined(carried));
+    assert.equal(
+      combined(carried).match(/pre-commit: \{"status":"valid","bytes":\d+\}/g)?.length,
+      2,
+      "both drift checks ran on the passing commit and both agreed, rather than neither of them running",
+    );
+    for (const key of Object.keys(ACTION_ARTIFACTS)) {
+      assert.equal(
+        ok(["show", `HEAD:${ACTION_ARTIFACT_PATHS[key]}`]),
+        readFileSync(join(root, ACTION_ARTIFACT_PATHS[key]), "utf8"),
+        `the commit carries the ${key} artifact the producer derives, byte for byte`,
+      );
+    }
   },
 );

@@ -22,8 +22,8 @@ import { CEILINGS_BY_EXTENSION, verdict as complexityVerdict } from "./check-fil
  *   - Read the complexity and duplication ratchets over the tree this commit is about to create, using the gates' own
  *     measurement and their own comparison, and refuse a commit that makes a record disagree with the tree while
  *     leaving the re-record behind for the next author (see THE RECORD TRAVELS WITH THE CHANGE, below).
- *   - Run conditional domain checks when staged paths touch Host sources, lockfiles, `package.json`/workflows, or
- *     Stardew multiday task authorities.
+ *   - Run conditional domain checks when staged paths touch Host sources, lockfiles, `package.json`/workflows, Stardew
+ *     multiday task authorities, or the Stardew action definitions and the two artifacts they produce.
  *
  * Escape hatch is git's own: `git commit --no-verify`.
  */
@@ -43,6 +43,34 @@ const STARDEW_TASK_AUTHORITIES = new Set([
 ]);
 const STARDEW_ACTION_AUTHORITIES_RE =
   /^(?:integrations\/stardew\/(?:farmhandexecutioncontroller(?:\.[^/]+)?\.cs|ExecutionModels\.cs|ToolActionEvidence\.cs|src\/Core\/Policy\/FarmhandActionDefinitions\.cs)|host\/src\/stardew-completion-contracts\.ts)$/;
+/**
+ * The two artifact producers' own drift checks, and the paths whose movement makes an artifact stale.
+ *
+ * The artifacts ARE the surface (the Host mounts and the live gates read them), so a commit that stages the producer and
+ * leaves the artifact behind lands a tree in which the artifact disagrees with the code that generates it, and the repair
+ * arrives in a later commit that names neither. Measured 2026-11-30: `b59089e03` was exactly that - the action definitions
+ * committed, the export regenerated afterwards.
+ *
+ * Both entry points are the action-development package's own, spawned as `node` with no arguments and no shell: they print
+ * a JSON report when the artifact matches what the producer derives and the producer's own `*_drift` code on stderr when it
+ * does not. The artifact is in the trigger set beside the definition, because a hand-edited artifact committed on its own is
+ * the same disagreement with nobody's source change to point at.
+ */
+const STARDEW_ACTION_ARTIFACT_AUTHORITIES = [
+  "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs",
+  "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+  "integrations/stardew/action-development/contracts/projection/action-source-projection.v1.json",
+];
+const STARDEW_ACTION_ARTIFACT_CHECKS = [
+  [
+    "stardew action-surface export drift",
+    "integrations/stardew/action-development/src/action-surface-export-check.mjs",
+  ],
+  [
+    "stardew action-source projection drift",
+    "integrations/stardew/action-development/src/action-source-projection-check.mjs",
+  ],
+];
 
 const git = (args, options = {}) =>
   execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 26, ...options }).trim();
@@ -747,6 +775,33 @@ if (stardewActionsTouched.length > 0) {
     ];
     for (const [label, gate] of actionChecks) {
       if (existsSync(gate)) runBlockingStep(label, [gate]);
+    }
+  }
+}
+
+/**
+ * The two artifact-drift checks, run on the commit that moves a producer or an artifact.
+ *
+ * THEY READ THE WORKTREE - the export check compiles the Mod and the projection check walks the Mod/Host/protocol sources -
+ * so they can only speak about a commit whose bytes are the ones on disk. When the worktree holds unstaged edits to an
+ * authority, this says so and runs nothing, which is the shape the neighbouring Stardew gates take for the same reason.
+ */
+const stardewArtifactsTouched = staged.filter((path) => STARDEW_ACTION_ARTIFACT_AUTHORITIES.includes(path));
+if (stardewArtifactsTouched.length > 0) {
+  const unstaged = git([
+    "diff",
+    "--name-only",
+    "--ignore-submodules=all",
+    "--",
+    ...STARDEW_ACTION_ARTIFACT_AUTHORITIES,
+  ]);
+  if (unstaged.length > 0) {
+    console.log(
+      `pre-commit: skipping the stardew action-artifact drift checks because worktree holds unstaged edits to ${unstaged.split(/\r?\n/u).join(", ")}`,
+    );
+  } else {
+    for (const [label, check] of STARDEW_ACTION_ARTIFACT_CHECKS) {
+      if (existsSync(check)) runBlockingStep(label, [check]);
     }
   }
 }
