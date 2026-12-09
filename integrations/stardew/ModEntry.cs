@@ -1757,7 +1757,8 @@ public sealed partial class ModEntry : Mod
             this.Monitor,
             this.config.HostAutomation?.HostPlayerScript,
             this.hostAutomationServerStarted,
-            this.sleepLifecycle);
+            this.sleepLifecycle,
+            this.tickCounter);
     }
 
     private void OnUpdateTicked(object? sender, UpdateTickedEventArgs e)

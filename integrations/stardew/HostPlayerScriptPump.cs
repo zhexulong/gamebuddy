@@ -38,6 +38,7 @@ internal sealed class HostPlayerScriptPump
     internal static void PublishPumpState(
         HostPlayerScriptConfig? config,
         int calls,
+        long tick,
         bool armed,
         bool channelPresent,
         bool lifecyclePresent,
@@ -50,7 +51,7 @@ internal sealed class HostPlayerScriptPump
         {
             File.WriteAllText(
                 Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, "host-player-script-pump." + Environment.ProcessId + ".json"),
-                $"{{\n  \"schema\": \"gamebuddy-host-player-script-pump/v1\",\n  \"calls\": {calls},\n  \"armed\": {(armed ? "true" : "false")},\n  \"channelPresent\": {(channelPresent ? "true" : "false")},\n  \"lifecyclePresent\": {(lifecyclePresent ? "true" : "false")}\n}}\n");
+                $"{{\n  \"schema\": \"gamebuddy-host-player-script-pump/v1\",\n  \"calls\": {calls},\n  \"tick\": {tick},\n  \"armed\": {(armed ? "true" : "false")},\n  \"channelPresent\": {(channelPresent ? "true" : "false")},\n  \"lifecyclePresent\": {(lifecyclePresent ? "true" : "false")}\n}}\n");
         }
         catch (Exception error)
         {
@@ -65,13 +66,14 @@ internal sealed class HostPlayerScriptPump
         IMonitor monitor,
         HostPlayerScriptConfig? config,
         bool hostAutomationServerStarted,
-        SleepAndAdvanceDayLifecycle? crossDayLifecycle)
+        SleepAndAdvanceDayLifecycle? crossDayLifecycle,
+        long tick)
     {
         // THE PUMP'S OWN CALL COUNT GOES TO A FILE, because the channel's state froze at `frames: 61` in `multiplayer-loop-5dd9c1ee`
         // WITH the starvation fix deployed: either the pump stopped being called or the channel stopped advancing, and those are
         // different owners. One counter separates them without another guessed reading.
         if (this.pumpCalls++ % StateIntervalFrames == 0)
-            PublishPumpState(config, this.pumpCalls, this.armed, this.channel is not null, crossDayLifecycle is not null, monitor);
+            PublishPumpState(config, this.pumpCalls, tick, this.armed, this.channel is not null, crossDayLifecycle is not null, monitor);
         // THE LAN MASTER'S BODY ONLY. `hostAutomationServerStarted` is false in every other process today, so this
         // guard changes nothing about how the channel arms - but the same config field is now also written into the
         // companion's profile (the paired world's placement handshake travels its record stream), and a fixture field
