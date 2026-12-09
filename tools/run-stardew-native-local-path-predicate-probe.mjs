@@ -21,22 +21,24 @@
  * `..._PROBE_EVIDENCE`), mirroring the xUnit seam probes, so it adds nothing to
  * the profile and has no `ModConfig` surface to restore.
  */
-import { createHash } from "node:crypto";
+
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  prepareNativeLocalPlayerFixture,
-  restoreNativeLocalPlayerFixture,
-} from "./lib/stardew-native-local-player-fixture.mjs";
 import { laneSmapiLogPath } from "./lib/stardew-lane-scope.mjs";
 import {
+  isLiveRunWindowMode,
   normalizeLiveRunWindowMode,
   openLaneLog,
   pipeConsoleInto,
   windowModeEnvironment,
 } from "./lib/stardew-live-run.mjs";
+import {
+  prepareNativeLocalPlayerFixture,
+  restoreNativeLocalPlayerFixture,
+} from "./lib/stardew-native-local-player-fixture.mjs";
 
 const SCHEMA = "gamebuddy-path-predicate-probe/v1";
 const FIXTURE_PROFILE_FOLDER = "GameBuddy.Stardew";
@@ -51,6 +53,7 @@ export async function runPathPredicateProbe(options) {
   await assertNoStardewProcesses("input");
   const stage = { prepared: false, workingSaveRestored: false, child: null };
   let primaryError = null;
+  let smapiLogTail = "";
   let result = null;
   try {
     await prepareNativeLocalPlayerFixture({
@@ -96,8 +99,8 @@ export async function runPathPredicateProbe(options) {
   } finally {
     // A Mod-side rejection writes no evidence file, so the only place its
     // reason code appears is the SMAPI log. Capture it before teardown, while
-    // it still describes this run.
-    await readSmapiLogTail(input);
+    // it still describes this run, and keep it for the failure this run reports.
+    smapiLogTail = await readSmapiLogTail(input);
     if (stage.child !== null) {
       try {
         await stage.child.close();

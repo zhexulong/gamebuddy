@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
-import test from "node:test";
 import { readFileSync } from "node:fs";
-import { runHarvestInventoryFullRecoveryChainSmoke } from "./run-stardew-native-local-player-harvest-inventory-full-recovery-chain-smoke.mjs";
+import test from "node:test";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
+import { runHarvestInventoryFullRecoveryChainSmoke } from "./run-stardew-native-local-player-harvest-inventory-full-recovery-chain-smoke.mjs";
 
 const SCENARIO = "native_harvest_crop_inventory_full_recovery_v1";
+// `readyForHarvest`/`harvestMethod` are the Mod's own row members
+// (`FarmhandTargetDiscovery.DiscoverCropTargets`: `ReadyForHarvest: !dead && readyForHarvest`,
+// `HarvestMethod: HarvestMethodName(...)`), and they are what says a pick can happen NOW.
 const CROP = {
   targetId: "crop_0000000000000001",
   x: 62,
   y: 18,
   qualifiedHarvestItemId: "(O)24",
   regrowsAfterHarvest: false,
+  readyForHarvest: true,
+  harvestMethod: "grab",
 };
 const CHEST = {
   targetId: "chest_0000000000000001",
@@ -112,12 +117,11 @@ test("container-full chain: reject inventory_full -> chest_store -> same-target 
         };
       }
       if (request.action === "chest_store") {
+        // The declared wire args are `chestId` + `expectedQualifiedItemId` and nothing else
+        // (BridgeProtocol.cs `"chest_store" or "chest_retrieve" => new[] { "chestId", "expectedQualifiedItemId" }`).
         assert.deepEqual(request.args, {
-          slot: CHEST.slot,
-          x: CHEST.x,
-          y: CHEST.y,
+          chestId: CHEST.targetId,
           expectedQualifiedItemId: CHEST.qualifiedItemId,
-          expectedTargetId: CHEST.targetId,
         });
         // One carried item moves into the chest, freeing a slot.
         const revision = mock.advance({ chestStorePresent: false }).revision;

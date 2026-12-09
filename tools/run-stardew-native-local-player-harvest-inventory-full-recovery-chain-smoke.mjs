@@ -1,3 +1,5 @@
+import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runner-primitives.mjs";
 import {
   assertRequiredCapabilities,
   connectNativeLocalClient,
@@ -5,13 +7,11 @@ import {
   observeFresh,
   readNativeClientConfig,
   summarizeReceipt,
-  validateNativeLocalFixturePolicy,
   summarizeSnapshot,
+  validateNativeLocalFixturePolicy,
   waitForFreshSnapshot,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { sameTile, validFixtureSlotRelationship } from "./lib/native-local-runner-primitives.mjs";
 
 /**
  * Native-local recovery-chain contract for Lane G「容器满」(container full).
@@ -130,12 +130,12 @@ export async function runHarvestInventoryFullRecoveryChainSmoke(
     const recoveryAccepted = await execute(
       "recover_store",
       "chest_store",
+      // The container action names the container and the item, never a tile or a slot
+      // (BridgeProtocol.cs: `"chest_store" or "chest_retrieve" => new[] { "chestId", "expectedQualifiedItemId" }`;
+      // `ContainerItemTarget` declares exactly those two).
       {
-        slot: storeTarget.slot,
-        x: storeTarget.x,
-        y: storeTarget.y,
+        chestId: storeTarget.targetId,
         expectedQualifiedItemId: storeTarget.qualifiedItemId,
-        expectedTargetId: storeTarget.targetId,
       },
       snapshot,
       trace,
@@ -353,7 +353,7 @@ async function travelToFarm(client, receipts, snapshot, trace, stabilizeTimeoutM
       entry.targetX === warp.targetX &&
       entry.targetY === warp.targetY,
   );
-  if (!freshWarp || !adjacent(fresh.tile, { x: freshWarp.sourceX, y: freshWarp.sourceY }))
+  if (!(freshWarp && adjacent(fresh.tile, { x: freshWarp.sourceX, y: freshWarp.sourceY })))
     throw new Error("fresh_farm_warp_unavailable");
   const accepted = await execute(
     "travel_to_farm",
@@ -445,7 +445,7 @@ async function waitForReachableHarvestTarget(client, snapshot, trace, receipts, 
       current = moved;
     } catch (error) {
       const reason = String(error instanceof Error ? error.message : error);
-      if (!reason.endsWith("_not_accepted:no_native_path") && !reason.startsWith("navigation_failed:no_native_path"))
+      if (!(reason.endsWith("_not_accepted:no_native_path") || reason.startsWith("navigation_failed:no_native_path")))
         throw error;
       current = await observeFresh(client);
       if (chooseReachableHarvestTargetOrNull(current)) return current;
@@ -609,7 +609,7 @@ function adjacent(tile, target) {
 }
 
 function cardinalAdjacent(tile, target) {
-  if (!Number.isInteger(tile?.x) || !Number.isInteger(tile?.y)) return false;
+  if (!(Number.isInteger(tile?.x) && Number.isInteger(tile?.y))) return false;
   return Math.abs(tile.x - target.x) + Math.abs(tile.y - target.y) === 1;
 }
 

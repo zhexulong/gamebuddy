@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { runStaminaRecoveryChainSmoke } from "./run-stardew-native-local-player-stamina-recovery-chain-smoke.mjs";
 
 const SCENARIO = "native_stamina_recovery_v1";
@@ -22,18 +23,18 @@ function terminalFromSource(file, anchor, re) {
   return m[1];
 }
 
-const TILL_SOURCE = fileURLToPath(
-  new URL("../integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs", import.meta.url),
-);
-const ITEM_SOURCE = fileURLToPath(new URL("../integrations/stardew/farmhandexecutioncontroller.cs", import.meta.url));
+const MOD = new URL("../integrations/stardew/", import.meta.url);
+/** Where the two terminals are DECLARED today: the swing settlement and the use-item frameloop settle. */
+const TILL_SOURCE = fileURLToPath(new URL("farmhandexecutioncontroller.managedtoolswing.cs", MOD));
+const ITEM_SOURCE = fileURLToPath(new URL("farmhandexecutioncontroller.frameloop.cs", MOD));
 
-/** The Mod's till_soil success terminal (unique in source). */
+/** The Mod's till_soil success terminal, read from the settlement that decides it. */
 const SOURCE_TILL_REASON = terminalFromSource(
   TILL_SOURCE,
-  'tilled ? "',
-  /tilled \? "([a-z_]+)" : "soil_postcondition_unavailable"/,
+  'ExecutionManager.PostconditionVerdict(dirt is not null, "soil_tilled", "soil_postcondition_unavailable")',
+  /ExecutionManager\.PostconditionVerdict\(dirt is not null, "([a-z_]+)", "soil_postcondition_unavailable"\)/,
 );
-/** The Mod's use_item success terminal (unique in source). */
+/** The Mod's use_item success terminal, read from the frame that settles it. */
 const SOURCE_ITEM_REASON = terminalFromSource(
   ITEM_SOURCE,
   'ExecutionState.Succeeded, "item_used"',
@@ -118,7 +119,9 @@ function createMock({ revision, stamina, breakpointSoil, resumeSoil }) {
 
 function createClient(mock, overrides = {}) {
   const client = {
-    state: { snapshot: mock.snapshot() },
+    // A fake stands in for a real session, so it publishes what a real one publishes on `hello_ack`;
+    // `executeFresh` refuses an action whose window this session did not advertise.
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot: mock.snapshot() },
     observe: async () => mock.snapshot(),
     execute: async (request) => {
       if (overrides.execute) return overrides.execute(request, mock, client);
@@ -311,25 +314,38 @@ test("stamina chain refuses a scenario it is not authorized for", async () => {
 // validation and the actor circled the map for 152 waypoints. These pins read the Mod
 // source itself.
 test("stamina chain's evidence keys and reason codes exist in the Mod source", () => {
-  const tillSoil = readFileSync(
-    new URL("../integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs", import.meta.url),
-    "utf8",
+  // Each fact is read where the Mod DECLARES it: the settlement that decides the till terminal, the key set that
+  // states the till receipt's fields, and the frame that settles the eat.
+  const tillSettlement = readFileSync(TILL_SOURCE, "utf8");
+  const itemUse = readFileSync(ITEM_SOURCE, "utf8");
+  const evidenceKeys = readFileSync(new URL("ToolActionEvidence.cs", MOD), "utf8");
+  const tillKeys = evidenceKeys.slice(
+    evidenceKeys.indexOf("IReadOnlyList<string> TillSoil"),
+    evidenceKeys.indexOf("IReadOnlyList<string> DigArtifactSpot"),
   );
-  const itemUse = readFileSync(
-    new URL("../integrations/stardew/farmhandexecutioncontroller.cs", import.meta.url),
-    "utf8",
-  );
+  assert.ok(tillKeys.length > 0, "the Mod must still declare the till_soil receipt key set");
   const runner = readFileSync(
     new URL("./run-stardew-native-local-player-stamina-recovery-chain-smoke.mjs", import.meta.url),
     "utf8",
   );
 
-  // The breakpoint and resume terminals.
-  assert.match(tillSoil, /"soil_tilled"/);
-  assert.match(tillSoil, /stamina_before=\{staminaBefore/);
-  assert.match(tillSoil, /stamina_after=\{staminaAfter/);
-  assert.match(tillSoil, /expected_stamina_cost=/);
-  assert.match(tillSoil, /before=\{before\};after=\{/);
+  // The breakpoint and resume terminals, and the failure word beside the success word.
+  assert.match(tillSettlement, /"soil_tilled"/);
+  assert.match(tillSettlement, /"soil_postcondition_unavailable"/);
+  // The evidence keys the runner parses out of a till receipt.
+  for (const key of [
+    "location",
+    "target",
+    "before",
+    "after",
+    "stamina_before",
+    "stamina_after",
+    "stamina_delta",
+    "expected_stamina_cost",
+  ])
+    assert.match(tillKeys, new RegExp(`"${key}"`), `the till_soil receipt key set no longer declares ${key}`);
+  assert.match(evidenceKeys, /\["before"\] = swing\.Before/);
+  assert.match(evidenceKeys, /\["after"\] = hasDirt \? "HoeDirt" : "none"/);
 
   // The recovery terminal and the evidence the runner parses.
   assert.match(itemUse, /"item_used"/);
@@ -364,7 +380,7 @@ test("stamina chain reads edibles from the Mod's real food target field", () => 
   // no food and fail closed for the wrong reason.
   assert.match(
     controller,
-    /advertisedCapabilities\.Contains\("use_item", StringComparer\.Ordinal\) \? DiscoverFoodTargets\(player\)/,
+    /advertisedCapabilities\.Contains\("use_item", StringComparer\.Ordinal\) \? FarmhandTargetDiscovery\.DiscoverFoodTargets\(player\)/,
   );
   assert.match(
     models,

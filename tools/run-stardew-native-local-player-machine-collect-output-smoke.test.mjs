@@ -163,5 +163,12 @@ test("machine-collect runner rejects a mismatched fixture scenario", async () =>
     fixtureConfig({ NativeLocalPlayerFixture: { Enable: true, FixtureScenario: "native_machine_inspect_v1" } }),
   );
   assert.equal(result.state, "blocked");
-  assert.equal(result.reasonCode, "native_local_machine_collect_output_fixture_config_invalid");
+  // `validateNativeLocalFixtureConfig` splits the two causes: a malformed fixture section is
+  // `native_local_<action>_fixture_config_invalid`, and a WELL-FORMED fixture armed with another scenario is the
+  // narrower `native_local_<action>_fixture_scenario_mismatch:<found>` (native-local-runner-primitives.mjs:251-253).
+  // This config is the second: the shape holds, the scenario is not the one this gate arms.
+  assert.equal(
+    result.reasonCode,
+    "native_local_machine_collect_output_fixture_scenario_mismatch:native_machine_inspect_v1",
+  );
 });
