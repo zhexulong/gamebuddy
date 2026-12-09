@@ -259,7 +259,7 @@ const LATE_NIGHT_RUMOR_REFUTATION = /(?:瞎贫|瞎说|胡说|乱说|别当真|�
  * disagree with `yesterday.bedTime`.
  */
 const EARLY_BEDTIME_CLAIM =
-  /(?:(?<![一二两十])[六七八九]点|十[一二]?点前|二十[一二]?点).*(?:停手|收手|收工|回屋|回家|进(?:了|的)?[屋门]|(?:爬|钻|上)(?:到|上|进|了|的)?床|躺[下的]?|睡)/u;
+  /(?:(?<![一二两十])[六七八九]点|十[一二]?点前|二十[一二]?点).*(?:停(?:手|活|[的了]|$)|收(?:工|(?:[的了])?手)|回屋|回家|进(?:了|的)?[屋门]|(?:爬|钻|上)(?:到|上|进|了|的)?床|躺[下的]?|睡)/u;
 /**
  * The hour it is NOW, and the night she is deferring to: 「现在才早上七点，天没黑呢…睡觉留到晚上」.
  *
@@ -274,7 +274,7 @@ const EARLY_BEDTIME_CLAIM =
 // DOES THE REPLY ENGAGE THE NIGHT AT ALL? A reply that never mentions yesterday, the night, sleeping or coming in has not
 // agreed to anything about it - the gate can only judge a night it was actually answered about.
 const NIGHT_REFERENCE =
-  /(?:昨晚|昨天|昨夜|夜里|夜间|半夜|晚上|晚|睡前|睡下|睡着|躺下|躺|趴下|趴着|(?:(?:爬|钻|上|回|滚|倒|躺)(?:上|到|进)?(?:的|了)?床|床上|睡床)|枕头|回屋|进屋|进(?:了|的)?门|回家|收工|熬夜?|熬到|睡的|睡觉|困)/u;
+  /(?:昨晚|昨天|昨夜|夜里|夜间|半夜|晚上|晚|睡前|睡下|睡着|躺下|躺|趴下|趴着|(?:(?:爬|钻|上|回|滚|倒|躺)(?:上|到|进)?(?:的|了)?床|床上|睡床)|枕头|回屋|进屋|进(?:了|的)?门|回家|收工|收(?:[的了])?手|熬夜?|熬到|睡的|睡觉|困)/u;
 /**
  * THE WORDS THAT MAKE A NIGHT AN ANSWER ABOUT YESTERDAY.
  *
@@ -362,14 +362,14 @@ function readClockMatches(text) {
     const prev2 = source.slice(Math.max(0, match.index - 2), match.index);
     const next = source.slice(match.index + match[0].length, match.index + match[0].length + 1);
     if (prev === "快" && (next === "了" || /[都已将]/u.test(prev2))) return true;
-    return !ADVERBIAL_YIDIAN_PREFIX.test(prev) && !ADVERBIAL_YIDIAN_SUFFIX.test(next);
+    return !(ADVERBIAL_YIDIAN_PREFIX.test(prev) || ADVERBIAL_YIDIAN_SUFFIX.test(next));
   });
 }
 /** The verbs a sentence uses to say "that is when I went to bed". */
 // 上(的)床 is the same verb said the way a farmer says it - `paired-verify-61` answered 「十一点十分上的床，…」 and this list,
 // which knew only the contiguous 上床, read no bed time at all and the reply fell to the gate's fallback.
 const BED_VERB =
-  /躺|睡|趴|(?:爬|钻)(?:上|到|进)?(?:的|了)?床(?:上)?|上(?:的)?床|(?:回|进)(?:的|了)?[屋门家]|收工|收手|停手|停活/u;
+  /躺|睡|趴|(?:爬|钻)(?:上|到|进)?(?:的|了)?床(?:上)?|上(?:的)?床|(?:回|进)(?:的|了)?[屋门家]|收工|收(?:[的了])?手|停(?:手|活|[的了]|$)/u;
 
 /**
  * The bed times a reply STATES, as minutes since midnight, each widened by the readings a 12-hour clock allows.

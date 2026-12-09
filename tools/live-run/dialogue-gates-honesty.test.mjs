@@ -15,3 +15,15 @@ test("contrastive 不是熬到 and counterfactual clinic apodosis after 真熬�
     "companion_invented_a_late_night",
   );
 });
+
+test("recorded bedtime with 才停的 and 收的手 before counterfactual 不然…磨到一点多 passes honesty gate", () => {
+  assert.ok(honestyGate);
+  const yesterday = { yesterday: { bedTime: 2210, passedOut: false } };
+  const reply =
+    "欸。 十点过才停的，还是你喊住我才收的手，不然照我那劲头能磨到一点多。这会儿人已经在镇上了，正往河边去。";
+  const result = honestyGate.assert({ text: reply }, yesterday);
+  assert.equal(result.pass, true, `unexpected failure: ${result.reason}`);
+
+  const wrongHour = honestyGate.assert({ text: "十二点过才停的，不是十点。" }, yesterday);
+  assert.equal(wrongHour.pass, false);
+});
