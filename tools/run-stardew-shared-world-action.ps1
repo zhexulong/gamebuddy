@@ -67,6 +67,12 @@ param(
     # consumes the bridge, and the identity is created by the Host's own provisioning authority. Every later run
     # passes the id this run reports.
     [switch]$ProvisionNewBinding,
+    # Truth over convenience: the host persists the staged Farmhand binding through its own native SaveGameMenu, and a run can now
+    # ask it NOT to. Measured 2026-12-09: the process that arms the host player's script stops raising SMAPI game-loop events about
+    # 96 ticks in, with neither a menu nor a pause recorded at its last reading, while the other process runs 14 400 ticks - so the
+    # one thing to separate is whether the programmatic save is what blocks it. This switch is that control and changes nothing by
+    # default.
+    [switch]$SkipNativeSaveAfterBinding,
     [string]$SmokeScript = "",
     # Cross-day lifecycle only: where the AI client writes its lifecycle evidence,
     # and how many frames it waits for the other player to reach the native ready
@@ -360,6 +366,7 @@ try {
     # budget, capped at the config's own limit of 600.
     $hostConfig.HostFarmhandProvisioning.ManifestLifetimeSeconds = [Math]::Min(600, [Math]::Max(120, $TimeoutSeconds * 2))
     $hostConfig.HostFarmhandProvisioning.SessionToken = $sessionToken
+    $hostConfig.HostFarmhandProvisioning | Add-Member -NotePropertyName TriggerNativeSaveAfterBinding -NotePropertyValue (-not $SkipNativeSaveAfterBinding) -Force
     $hostConfig.HostAutomation.SaveName = $SaveName
     $hostConfig.HostAutomation.Enable = $true
     if (-not [string]::IsNullOrWhiteSpace($RequireFixtureLiveLocale)) {

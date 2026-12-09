@@ -111,6 +111,7 @@ const OPTIONAL_ARGUMENTS = Object.freeze([
   // passes the id that minting reported. Left out of this list it became an unknown argument and the loop refused the exact value it had
   // just been asked to produce (measured 2026-11-27).
   "--expected-farmhand-id",
+  "--skip-native-save-after-binding",
 ]);
 
 /** Parse the CLI into the exact request shape; every refusal is a stable code. */
@@ -179,6 +180,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     timeoutSeconds,
     slices: values.get("--slices") ?? null,
     days,
+    skipNativeSaveAfterBinding: values.has("--skip-native-save-after-binding"),
   });
 }
 
@@ -664,6 +666,10 @@ export async function main(argv) {
     ...(request.expectedFarmhandId === undefined
       ? ["-ProvisionNewBinding"]
       : ["-ExpectedFarmhandId", request.expectedFarmhandId]),
+    // CONTROL FOR THE HOST'S OWN SAVE: the process that arms the host player's script stops raising game-loop events about 96 ticks
+    // in, and the last thing it logs is that save completing. This switch lets a run ask the host NOT to save, which is the only way
+    // to tell the save from its surroundings without guessing.
+    ...((request.skipNativeSaveAfterBinding ?? false) ? ["-SkipNativeSaveAfterBinding"] : []),
     // `-SmokeScript` WITHOUT `-Action`: the armed Host scenario is the precondition,
     // and `-Action` would look the action up in the driver's own three-entry table.
     "-SmokeScript",
