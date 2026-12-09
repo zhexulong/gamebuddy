@@ -553,6 +553,13 @@ public sealed class HostAutomationConfig
         "native_ride_minecart_v1",
         "native_farmhand_talk_to_npc_v1",
         "native_paired_companion_v1",
+        // THE DISPATCHER BUILDS THEM, SO THE DECLARATION MUST NAME THEM. native_cut_grass_v1 and native_cut_weeds_v1
+        // have rows in ModEntry.Fixtures.ScenarioInitializers (:211-212) and the scythe gate descriptor declares
+        // native_cut_weeds_v1, yet this list carried neither - so the Host refused the fixture configuration (measured
+        // sweep-gate-134014), which is the failure this list exists to prevent.
+        "native_cut_grass_v1",
+        "native_cut_weeds_v1",
+        "native_scythe_crop_v1",
     };
 
     internal bool IsValid => Enable

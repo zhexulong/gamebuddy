@@ -148,6 +148,9 @@ $ACTION_SETUP = @{
     # asked to go over and may harvest), so it belongs in this table exactly like
     # the rest.
     harvest_crop    = @{ scenario = "native_harvest_crop_v1"; experimental = $true }
+  # The scythe sweeps what is on the map, so it needs the world that places sweepable grass - the same fixture the
+  # cut-weeds gate uses. The action is LiveVerified, so it needs no Experimental opt-in, only a scenario to arm.
+  sweep_scythe    = @{ scenario = "native_cut_weeds_v1"; experimental = $false }
     # The paired companion run (`tools/run-stardew-native-local-player-paired-companion-live-run.mjs`): ONE world
     # carrying both farm facts S1 and S2 need, plus the Host player's script lane as the second body. The lane is
     # armed by -HostPlayerScript/-HostPlayerScriptRecords, which this table cannot express and does not try to.
