@@ -360,24 +360,45 @@ const TABLE = {
     "mp-observational",
     `Grass.performToolAction mirrors the same broadcast sprites as Object.performToolAction (both Swipe herb animation and cut sprites go through Game1.multiplayer.broadcastSprites, which needs no master credit for local effects); the hay/rare-drop outcome rides on GameLocation.StoreHayInAnySilo (hay into whichever silo, mode-neutral) and the debris scatter, so nothing here reads per-player shared state`,
   ],
+  // ONE id, TWO NATIVE SEAMS, and both are the ones this action reaches. THE INGRESS IS THE SCYTHE'S
+  // SWING: `ExecuteCutWeeds` lights the equipped scythe through `StartManagedToolSwing`, and a scythe is
+  // a MeleeWeapon, which `Tool.beginUsing` sends to `MeleeWeapon.setFarmerAnimating` (`Tool.cs:720-723`) -
+  // that method and each of the six swing frames then call `DoDamage` with `Game1.player`
+  // (`MeleeWeapon.cs:1264-1269`, `Farmer.cs:6599-6611`), while `Game1.toolAnimationDone` never calls
+  // `DoFunction` for one (`Game1.cs:11105-11108`). THE TERMINAL IS THE WEED'S OWN BRANCH: `DoDamage`
+  // walks the arc's tiles and calls the occupant's `performToolAction` (`MeleeWeapon.cs:1390-1404`), and
+  // that branch deals one damage per swing against a common weed's two - which is what the handler's
+  // bounded re-arm answers. The precedent is `chop_tree`/`break_rock`, which cite their tool's ingress;
+  // here the ingress is a MeleeWeapon and the terminal is named beside it.
   cut_weeds: [
-    "StardewValley/Object.cs",
-    "public virtual bool performToolAction",
-    "mp-observational",
-    `Game1.multiplayer.broadcastSprites at ${cite("StardewValley/Object.cs", "performToolAction")} mirrors the twig sprite; Game1.netWorldState.Value.TreasureTotemsUsed belongs to the artifact-spot branch of the same method and only seeds Utility.CreateDaySaveRandom, which is populated in single-player too`,
+    [
+      "StardewValley.Tools/MeleeWeapon.cs",
+      "public virtual void DoDamage(GameLocation location, int x, int y, int facingDirection, int power, Farmer who)",
+      "mp-observational",
+      `DoDamage opens with \`if (!who.IsLocalPlayer) { return; }\` and every swing this action lights passes \`Game1.player\` (\`StartManagedToolSwing\`, the only swing call \`ExecuteCutWeeds\` makes), so the guard is false on every dispatch it makes and no branch can differ - the read observes which client is swinging, it does not select an outcome (${cite("StardewValley.Tools/MeleeWeapon.cs", "DoDamage")}).`,
+    ],
+    [
+      "StardewValley/Object.cs",
+      "public virtual bool performToolAction",
+      "mp-observational",
+      `Game1.multiplayer.broadcastSprites at ${cite("StardewValley/Object.cs", "performToolAction")} mirrors the twig sprite; Game1.netWorldState.Value.TreasureTotemsUsed belongs to the artifact-spot branch of the same method and only seeds Utility.CreateDaySaveRandom, which is populated in single-player too`,
+    ],
   ],
-  // The scythe sweep is `MeleeWeapon.DoDamage`, called once per sampled sweep index by the
-  // Mod's own `UseNativeMeleeSweep` (`farmhandexecutioncontroller.cs:4721-4732`). One entry
-  // covers the whole arc, because DoDamage is the one native method that reaches all three
-  // tile occupants the arc can cut - `Object.performToolAction` (weeds),
-  // `TerrainFeature.performToolAction` (grass, scythe crops) and
-  // `GameLocation.performToolAction` - so a per-occupant seam would be three partial
-  // answers instead of one true one.
+  // The scythe sweep is `MeleeWeapon.DoDamage`, reached by the ENGINE's own swing: `ExecuteSweepScythe`
+  // lights it with `StartManagedToolSwing` (`Game1.player.BeginUsingTool`), `Tool.beginUsing` routes a
+  // MeleeWeapon to `MeleeWeapon.setFarmerAnimating`, and that method and each of the six swing frames
+  // then call DoDamage with `Game1.player`. The controller still declares a `UseNativeMeleeSweep` that
+  // drives DoDamage once per sampled index, but nothing in the Mod calls it - the route above is the one
+  // that runs, so the seam is derived from the swing rather than from that helper. One entry covers the
+  // whole arc, because DoDamage is the one native method that reaches all three tile occupants the arc
+  // can cut - `Object.performToolAction` (weeds), `TerrainFeature.performToolAction` (grass, scythe
+  // crops) and `GameLocation.performToolAction` - so a per-occupant seam would be three partial answers
+  // instead of one true one.
   sweep_scythe: [
     "StardewValley.Tools/MeleeWeapon.cs",
     "public virtual void DoDamage(GameLocation location, int x, int y, int facingDirection, int power, Farmer who)",
     "mp-observational",
-    "DoDamage opens with `if (!who.IsLocalPlayer) { return; }`, and this seam's only caller in the product passes `Game1.player` (the Mod's `UseNativeMeleeSweep`, farmhandexecutioncontroller.cs:4721-4732, called from `ExecuteSweepScythe` with `Game1.player`). `Game1.player` IS the local player on any client, so the guard is false on every dispatch this action makes and no branch can differ - the read observes which client is swinging, it does not select an outcome. The cut itself (damageMonster, the three performToolAction calls and the terrain/object removals they answer) is mode-independent.",
+    `DoDamage opens with \`if (!who.IsLocalPlayer) { return; }\`, and the swing this action lights is the engine's own: \`StartManagedToolSwing\` calls \`Game1.player.BeginUsingTool()\`, whose \`Tool.beginUsing\` sends a MeleeWeapon to \`MeleeWeapon.setFarmerAnimating\` (\`Tool.cs:720-723\`) - and that method, like each of the six swing frames after it, passes \`Game1.player\` (${cite("StardewValley.Tools/MeleeWeapon.cs", "DoDamage")}). \`Game1.player\` IS the local player on any client, so the guard is false on every dispatch this action makes and no branch can differ - the read observes which client is swinging, it does not select an outcome. The cut itself (damageMonster, the three performToolAction calls and the terrain/object removals they answer) is mode-independent.`,
   ],
   use_item: [
     "StardewValley/Farmer.cs",
@@ -501,6 +522,22 @@ const TABLE = {
     `the conversation branch is gated on who.IsLocalPlayer, so only the local farmer can trigger it, and the same method sets movementPause = Game1.IsMultiplayer ? 1000 : 10, so the actor stays paused 100x longer after the call in a shared world. Neither changes which dialogue is chosen nor whether conversation friendship is granted; they change who may trigger the branch and how long the pause lasts afterward.`,
   ],
   npc_relationship: ["mod_owned", "Farmer.friendshipData"],
+  // THE GIFT IS THE RECIPIENT'S DECISION, NOT THIS CLIENT'S. `GiftProposals.Offer` validates the named
+  // slot, the recipient's presence and the engine's own Chebyshev-1 reach, then calls
+  // `Farmer.team.SendProposal`; that body files the whole offer as one entry in
+  // `FarmerTeam.proposals[sender]` and moves no item, so nothing has left the sender's pack when the
+  // receipt settles. The transfer is the RECIPIENT answering the `PendingProposalDialog` question on
+  // their own client - `handleIncomingProposal`'s Yes branch calls
+  // `Game1.player.addItemToInventory(proposal.gift)` there (`FarmerTeam.cs:1405-1421`) - and a second
+  // `SendProposal` overwrites an unanswered one. With no teammate in the world the Mod refuses
+  // `multiplayer_unavailable` before this seam is reached at all, which is why a single-player receipt
+  // can never stand in for a shared-world one here.
+  offer_gift_to_player: [
+    "StardewValley/FarmerTeam.cs",
+    "public void SendProposal(Farmer receiver, ProposalType proposalType, Item gift = null)",
+    "mp-semantic",
+    `SendProposal's whole body files the offer as one entry in FarmerTeam.proposals keyed by the sender's own UniqueMultiplayerID (${cite("StardewValley/FarmerTeam.cs", "SendProposal")}) and hands over no item: the transfer is the recipient's answer on PendingProposalDialog, whose Yes branch moves proposal.gift into the answering client's own inventory (${cite("StardewValley/FarmerTeam.cs", "handleIncomingProposal")}). A teammate therefore decides both the transfer and the receipt, a second SendProposal overwrites an unanswered one, and with no teammate present the Mod refuses multiplayer_unavailable before this seam is reached - so the outcome cannot be derived from a single-player run.`,
+  ],
   // ---- the three queue actions (2026-10-13) ----
   // The Mod calls the STRING overload (`GameLocation.cs:16926`), which only resolves the
   // Data/Buildings entry and forwards to the DATA overload (`:16800`) - that overload is the
@@ -936,18 +973,24 @@ const MP_REJECT_PATTERN =
   /Context\.IsMultiplayer|!Game1\.IsMasterGame|getAllFarmers\(\)\.Count\(\)\s*!=\s*1|Game1\.server\s+is not null/;
 
 // ---- derive admission from the Mod ----
+// An action's admission is the guard on the entry point its handler wires it to. Two shapes exist: a
+// controller method (`"cut_weeds" => …RequestLocalCutWeeds(`) and an owned authority's method
+// (`"offer_gift_to_player" => …GiftProposals.Offer(`), whose body lives in `GiftProposalAuthority.cs`
+// rather than on a controller partial. Both are read from the code that runs; the checker derives the
+// same reading independently and reports an action whose entry point it cannot find, so a missing entry
+// here is caught there instead of being believed on this file's word alone.
 const actionToMethod = new Map();
 for (const f of fs.readdirSync("integrations/stardew/Handlers")) {
   if (!f.endsWith(".cs")) continue;
   const t = fs.readFileSync(path.join("integrations/stardew/Handlers", f), "utf8");
-  for (const m of t.matchAll(/"([a-z_]+)"\s*=>\s*this\.executions\.(RequestLocal\w+)\(/g))
+  for (const m of t.matchAll(/"([a-z_]+)"\s*=>\s*this\.executions\.(?:GiftProposals\.)?(\w+)\(/g))
     actionToMethod.set(m[1], m[2]);
 }
 const methodBody = new Map();
 for (const f of fs.readdirSync("integrations/stardew")) {
-  if (!/^farmhandexecutioncontroller\..*\.cs$/.test(f)) continue;
+  if (!/^(?:farmhandexecutioncontroller\..*\.cs|GiftProposalAuthority\.cs)$/.test(f)) continue;
   const t = fs.readFileSync(path.join("integrations/stardew", f), "utf8");
-  const starts = [...t.matchAll(/public LocalExecutionReceipt (RequestLocal\w+)\(/g)];
+  const starts = [...t.matchAll(/(?:public|internal) LocalExecutionReceipt (\w+)\(/g)];
   for (let i = 0; i < starts.length; i++) {
     const s = starts[i].index;
     const e = i + 1 < starts.length ? starts[i + 1].index : t.length;

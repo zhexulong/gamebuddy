@@ -4,14 +4,15 @@
  * exact source, not asserted from memory.
  *
  * Axis 1 — native seam sensitivity, derived from the exact decompiled game source.
- * Axis 2 — Mod admission, derived from the Mod's own `RequestLocal*` entry points.
+ * Axis 2 — Mod admission, derived from the Mod's own entry points, whether a
+ * `RequestLocal*` controller method or an owned authority's method (`GiftProposals.Offer`).
  *
  * The two axes are cross-checked to find actions whose declared scope does not
  * match what the code actually does, and to force every mp-semantic action to be
  * validated on a real shared-world multiplayer live run.
  *
  * Usage:
- *   node tools/check-stardew-native-multiplayer-sensitivity.mjs \
+ *   node gates/stardew/check-stardew-native-multiplayer-sensitivity.mjs \
  *     --register <register.json> --source-root <exact-decompile-root> [--report]
  *
  * Without --report mismatches fail (exit 1). With --report they are listed and
@@ -20,6 +21,10 @@
  * red-proof: history  the `use_mine_ladder` register row that shipped claiming its native MineShaft seam
  *   mp-insensitive -> `mp_sensitivity_classification_drift: use_mine_ladder declares StardewValley.Locations/MineShaft.cs
  *   mp-insensitive but the exact source reads the decisive token(s) IsLocalPlayer.`, exit 2
+ * red-proof: inject  a NON-melee swing action (`till_soil`) re-registered against `MeleeWeapon.DoDamage` ->
+ *   `seam-call-mismatch: till_soil: register cites StardewValley.Tools/MeleeWeapon.cs::DoDamage but
+ *   RequestLocalTillSoil never calls it (called: DoFunction)`, exit 1 — the melee hop is admitted only where
+ *   the handler itself proves `is not MeleeWeapon`, so a hoe does not inherit it (measured 2026-12-09)
  */
 
 export const gateDeclaration = {
@@ -110,6 +115,11 @@ const SEAM_DELEGATION_TARGETS = Object.freeze([
   // The unequip handler delegates through its OWN helper (actorstateactions.cs:346), which calls the
   // same seam with a null item - Farmer.Equip's documented removal form.
   ["UnequipFromWearableBodySlot", "Equip"],
+  // A melee swing reaches the occupant's own `performToolAction`: `DoDamage` walks the arc's tiles and
+  // calls it on what stands there (`MeleeWeapon.cs:1390-1404`). The source side is seeded by
+  // `MELEE_SWING_TO_DODAMAGE`, because a handler reaches `DoDamage` through the engine's swing rather
+  // than through a call it writes - which is also why this hop cannot be a `MOD_WRAPPER_TO_SEAM` entry.
+  ["DoDamage", "performToolAction"],
 ]);
 
 /**
@@ -159,11 +169,10 @@ const MOD_WRAPPER_TO_SEAM = Object.freeze([
   // `DoFunction` as the native seam (gameplay-capability-expansion §6.3), so the
   // wrapper reaches it on every tool-family handler's behalf.
   ["UseNativeToolOnTile", "DoFunction"],
-  // The melee sweep: `RequestLocalSweepScythe` hands the arc to `UseNativeMeleeSweep`,
-  // which is the caller of `MeleeWeapon.DoDamage` (farmhandexecutioncontroller.cs:4729-4732,
-  // once per sampled sweep index). That entry lives in a different file from the handler,
-  // so no same-file dispatch unit can see it.
-  ["UseNativeMeleeSweep", "DoDamage"],
+  // The melee sweep is NOT a wrapper hop and must not be written as one: the controller
+  // declares a `UseNativeMeleeSweep` that drives `MeleeWeapon.DoDamage`, but nothing in the
+  // Mod calls it - `RequestLocalSweepScythe` lights the engine's own swing through
+  // `StartManagedToolSwing`, and `MELEE_SWING_TO_DODAMAGE` is where that seam is derived.
   // Any location question is answered through `TryAnswerLocationQuestion`
   // (modalactions.cs:627, `Game1.currentLocation?.answerDialogue(answer)`), which is what
   // `use_mine_ladder` uses to settle the game's own ExitMine question - the answer, not the
@@ -180,6 +189,24 @@ const MOD_WRAPPER_TO_SEAM = Object.freeze([
  * `gameplay-capability-expansion` §6.3 — the Mod does not call `DoFunction` itself.
  */
 const TOOL_LIFECYCLE_TO_DOFUNCTION = /\bGame1\.player\.(?:BeginUsingTool|FireTool)\s*\(/;
+
+/**
+ * The Mod's own proof that the tool it swung was a MeleeWeapon, and therefore that its swing reaches
+ * `DoDamage` rather than `DoFunction`.
+ *
+ * `Tool.beginUsing` decides the rest from the tool's own type: an ordinary tool animates and
+ * `Game1.toolAnimationDone` finally calls its `DoFunction` (`Game1.cs:11115`), while a MeleeWeapon is
+ * handed to `MeleeWeapon.setFarmerAnimating` (`Tool.cs:720-723`), which calls `DoDamage` itself before
+ * each of the six swing frames runs `Farmer.showSwordSwipe` -> `DoDamage` again
+ * (`MeleeWeapon.cs:1264-1269`, `Farmer.cs:6599-6611`). `toolAnimationDone` never calls `DoFunction` for a
+ * MeleeWeapon (`Game1.cs:11105-11108`), so a scythe's seam is `DoDamage` and nothing else.
+ *
+ * The hop is admitted only where the handler itself proved what it swung - `ExecuteCutWeeds` and
+ * `ExecuteSweepScythe` both refuse `selection.Tool is not MeleeWeapon` before lighting the swing.
+ * Reading the member off the swing alone would hand `DoDamage` to every tool family, whose swings reach
+ * `DoFunction` and never this one.
+ */
+const MELEE_SWING_TO_DODAMAGE = /\bis not MeleeWeapon\b/;
 
 /**
  * Resolve the actions whose descriptor declares them **read-only**.
@@ -204,6 +231,24 @@ function deriveReadOnlyActions(definitionsText) {
 }
 
 /**
+ * How a handler wires an action to its execution entry point:
+ *
+ *   `"cut_weeds" => this.executions.RequestLocalCutWeeds(...)`        a controller method
+ *   `"offer_gift_to_player" => this.executions.GiftProposals.Offer(...)`  an owned authority's method
+ *
+ * Both are read from the wiring itself, so the entry point an action really dispatches to is the one
+ * its admission and its seam calls are derived from. An action whose entry point this scan cannot find
+ * keeps failing on the admission axis instead of being skipped.
+ */
+const ACTION_ENTRY_WIRING = /"([a-z_]+)"\s*=>\s*this\.executions\.(?:GiftProposals\.)?(\w+)\(/g;
+
+/**
+ * Where those entry points are declared: the controller's partials, plus the one owned authority a
+ * handler dispatches through rather than through a `RequestLocal*` method.
+ */
+const DISPATCH_ENTRY_SOURCE = /^(?:farmhandexecutioncontroller\..*\.cs|GiftProposalAuthority\.cs)$/;
+
+/**
  * Every Mod action's dispatch entry point, as the two readings the axes need:
  *
  *   `body`  the handler's OWN method body, bounded at its closing brace. Admission is
@@ -225,13 +270,12 @@ async function readDispatchUnits(repoRoot) {
   for (const file of await readdir(handlerDir)) {
     if (!file.endsWith(".cs")) continue;
     const text = await readFile(path.join(handlerDir, file), "utf8");
-    for (const match of text.matchAll(/"([a-z_]+)"\s*=>\s*this\.executions\.(RequestLocal\w+)\(/g))
-      actionToMethod.set(match[1], match[2]);
+    for (const match of text.matchAll(ACTION_ENTRY_WIRING)) actionToMethod.set(match[1], match[2]);
   }
 
   const methodBodies = new Map();
   for (const file of await readdir(controllerDir)) {
-    if (!/^farmhandexecutioncontroller\..*\.cs$/.test(file)) continue;
+    if (!DISPATCH_ENTRY_SOURCE.test(file)) continue;
     const bodies = indexMethodBodies(
       await readFile(path.join(controllerDir, file), "utf8"),
       "public|private|internal|protected",
@@ -265,6 +309,12 @@ function deriveNativeSeamCalls(units, declaredSeamMembers, readOnlyActions) {
     /** Follow one recorded delegation hop: `eatHeldObject()` → `eatObject(..)` */
     const reached = new Set(called);
     if (NATIVE_DELEGATING_CALL.test(body)) reached.add("eatHeldObject");
+    /**
+     * A MeleeWeapon's swing lands on `DoDamage`, never on `DoFunction` (see
+     * `MELEE_SWING_TO_DODAMAGE`). Recorded BEFORE the hop loop below, because the engine hop out of
+     * `DoDamage` starts from this name.
+     */
+    if (TOOL_LIFECYCLE_TO_DOFUNCTION.test(body) && MELEE_SWING_TO_DODAMAGE.test(body)) reached.add("DoDamage");
     // A hop whose source is a MOD-LOCAL method appears in the body as a bare call (no receiver), which
     // the native detector above cannot see. Seed those from the table itself, one enumerated name each.
     for (const [from] of SEAM_DELEGATION_TARGETS) {
