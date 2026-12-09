@@ -13,6 +13,7 @@ import {
   LOOP_MIN_FREE_BYTES,
   parseLoopArgs,
   parseLoopResult,
+  preparePairedHostPlayerChannel,
   readBridgeDiagnostics,
   readRunnerReport,
   readRuntimeAuthority,
@@ -582,11 +583,7 @@ test("a volume with too little room refuses the round by name, before the game s
   // MEASURED 2026-12-08: `E:` reached 0 bytes free mid-round and the runner died writing its own log; the round was lost and
   // `git commit` failed at the same moment. The staging trees have no drain, so the disk is the only bound - the failure has to
   // arrive before the game does, and it has to say how much room there was.
-  assert.equal(
-    freeSpaceVerdict(".", 8 * 1024 ** 3),
-    null,
-    "a volume with room answers nothing, so the round proceeds",
-  );
+  assert.equal(freeSpaceVerdict(".", 8 * 1024 ** 3), null, "a volume with room answers nothing, so the round proceeds");
   // A path that does not exist yet ANSWERS THROUGH ITS ANCESTOR: the volume is the question, and a run asks before it creates its
   // own directory. Only a volume nobody can read at all is `unmeasured`, and that is a different answer from "there is room".
   assert.equal(freeSpaceVerdict(join(tmpdir(), "gamebuddy-no-such-dir-6f1c2b", "nested")), null);
@@ -600,4 +597,24 @@ test("the free-space floor is reported in gigabytes to one decimal", async () =>
   const freeBytes = Number(stats.bavail) * Number(stats.bsize);
   const verdict = freeSpaceVerdict(".", freeBytes + 1);
   assert.equal(verdict, `multiplayer_loop_disk_below_threshold:${(freeBytes / 1024 ** 3).toFixed(1)}`);
+});
+
+test("preparePairedHostPlayerChannel seeds an empty valid script document before game launch so A-host never dies script_absent", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gb-paired-channel-"));
+  const hostPlayerScript = join(dir, "host-player-script.json");
+  const hostPlayerScriptRecords = join(dir, "host-player-script-records.jsonl");
+  try {
+    writeFileSync(hostPlayerScript, '{"stale":true}', "utf8");
+    writeFileSync(hostPlayerScriptRecords, '{"stale":true}\n', "utf8");
+    await preparePairedHostPlayerChannel({ hostPlayerScript, hostPlayerScriptRecords });
+    const parsed = JSON.parse(readFileSync(hostPlayerScript, "utf8"));
+    assert.deepEqual(parsed, {
+      schema: "gamebuddy-host-player-script/v2",
+      sealed: false,
+      steps: [],
+    });
+    assert.equal(readFileSync(hostPlayerScriptRecords, "utf8"), "");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

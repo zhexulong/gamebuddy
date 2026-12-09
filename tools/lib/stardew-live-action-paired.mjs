@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { STARDEW_SHARED_WORLD_ACTION_SCENARIOS } from "../stardew-action-gate-descriptors.mjs";
 import { resolveStardewFixtureRoots } from "./stardew-fixture-roots.mjs";
+import { preparePairedHostPlayerChannel } from "./stardew-host-player-script.mjs";
 import { armGateProfiles } from "../run-stardew-multiplayer-gate.mjs";
 import { restoreCleanPairedFixtureSave } from "../run-stardew-multiplayer-live-loop.mjs";
 
@@ -112,12 +113,7 @@ export async function runPairedLiveAction(plan, { spawnDriver = spawnDriverProce
 
   const hostPlayerScript = join(runRoot, "host-player-script.json");
   const hostPlayerScriptRecords = join(runRoot, "host-player-script-records.jsonl");
-  await writeFile(
-    hostPlayerScript,
-    JSON.stringify({ schema: "gamebuddy-host-player-script/v2", sealed: false, steps: [] }),
-    "utf8",
-  );
-  await writeFile(hostPlayerScriptRecords, "", "utf8");
+  preparePairedHostPlayerChannel({ hostPlayerScript, hostPlayerScriptRecords });
 
   // A run that mints a binding must start from the clean template; a run that names one must not touch the save, because
   // the binding and the save are one fact and restoring half of it is how a join fails with `session_advertisement_mismatch`.
@@ -161,18 +157,13 @@ export async function runPairedLiveAction(plan, { spawnDriver = spawnDriverProce
   const run = await spawnDriver({ args, timeoutMs: (plan.timeoutSeconds + 120) * 1_000 });
   const driverResult = parseDriverResult(run.stdout);
   const ran = driverResult?.state === "action_passed";
-  const reasonCode = ran
-    ? (plan.smokeReasonCode ?? "action_passed")
-    : (driverResult?.state ?? "driver_result_missing");
+  const reasonCode = ran ? (plan.smokeReasonCode ?? "action_passed") : (driverResult?.state ?? "driver_result_missing");
 
   return block({
     state: ran ? "passed" : "failed",
     reasonCode,
     action: plan.action,
-    note:
-      driverResult === null
-        ? "the driver printed no result record; its stderr tail is carried below"
-        : undefined,
+    note: driverResult === null ? "the driver printed no result record; its stderr tail is carried below" : undefined,
     startedAt,
     now,
     paired: {
@@ -209,11 +200,9 @@ export function parseDriverResult(stdout) {
 
 function spawnDriverProcess({ args, timeoutMs }) {
   return new Promise((done) => {
-    const child = spawn(
-      resolvePowerShell(),
-      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DRIVER, ...args],
-      { windowsHide: true },
-    );
+    const child = spawn(resolvePowerShell(), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DRIVER, ...args], {
+      windowsHide: true,
+    });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => (stdout += String(chunk)));

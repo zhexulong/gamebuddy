@@ -22,7 +22,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,9 +33,9 @@ import { diskSpace, MIN_FREE_BYTES } from "./lib/disk-space.mjs";
 import { commitVerdictFrom, readCommitCharge, MIN_FREE_COMMIT_BYTES } from "./lib/memory-headroom.mjs";
 import { readRunLiveness } from "./lib/run-liveness.mjs";
 import { collectModTraces } from "./lib/mod-trace-collection.mjs";
-import { readCompanionDisconnect } from "./lib/companion-disconnect.mjs";
 import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
+import { preparePairedHostPlayerChannel } from "./lib/stardew-host-player-script.mjs";
 import { resolveStardewFixtureRoots } from "./lib/stardew-fixture-roots.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { armGateProfiles, parseDriverResult } from "./run-stardew-multiplayer-gate.mjs";
@@ -143,7 +143,8 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
   if (plan !== null && !existsSync(plan)) throw new Error("multiplayer_loop_plan_missing");
   const durationSeconds = Number(values.get("--duration-seconds") ?? 0);
   if (!Number.isSafeInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 7_200)
-    throw new Error("invalid_multiplayer_loop_duration_seconds");  const releaseDir = values.get("--release-dir") ?? DEFAULT_RELEASE_DIR;
+    throw new Error("invalid_multiplayer_loop_duration_seconds");
+  const releaseDir = values.get("--release-dir") ?? DEFAULT_RELEASE_DIR;
   if (!isAbsolute(releaseDir)) throw new Error("invalid_multiplayer_loop_release_dir");
   // A WALL-CLOCK BUDGET DOES NOT SELECT A RUNNER. MEASURED round 95e6d4a2: `--duration-seconds 1200` was passed beside an
   // explicit `--runner`, and only the explicit flag kept the run on the paired companion runner - the time budget alone was
@@ -601,13 +602,7 @@ export async function main(argv) {
   // fixture publishes the tile she must stand on from the game process, and truncating the file in the runner (which starts
   // only after her client is up) deleted exactly that record and left S1 waiting for a publication it had already made.
   if (paired) {
-    for (const channelPath of [hostPlayerScript, hostPlayerScriptRecords]) {
-      try {
-        unlinkSync(channelPath);
-      } catch {
-        // Absent is the desired state.
-      }
-    }
+    preparePairedHostPlayerChannel({ hostPlayerScript, hostPlayerScriptRecords });
     if (request.expectedFarmhandId === undefined) restoreCleanPairedFixtureSave({ saveName: request.saveName });
   }
   // The Mod reads only these two variables; the game instances are started by the
@@ -1065,6 +1060,8 @@ export function parsePairedResult(stdout) {
   }
   return null;
 }
+
+export { preparePairedHostPlayerChannel };
 
 if (import.meta.main) {
   try {

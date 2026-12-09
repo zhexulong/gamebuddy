@@ -1,7 +1,4 @@
-import {
-  appendHostPlayerScript,
-  awaitHostPlayerRecords,
-} from "../run-stardew-native-local-player-paired-companion-live-run.mjs";
+import { appendHostPlayerScript, awaitHostPlayerRecords } from "./stardew-host-player-script.mjs";
 import { executeFresh, observeFresh } from "./stardew-native-smoke-harness-v1.mjs";
 
 const MORNING_READY_BUDGET_MS = 12000;

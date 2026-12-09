@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { gameClockMs } from "./stardew-player-probe-driver.mjs";
 import { renameWithWindowsRetry } from "./paired-companion-coop-interaction.mjs";
 
@@ -21,6 +21,73 @@ import { renameWithWindowsRetry } from "./paired-companion-coop-interaction.mjs"
  */
 
 export const HOST_PLAYER_SCRIPT_SCHEMA = "gamebuddy-host-player-script/v2";
+
+/**
+ * Reset and seed an empty valid host-player script + records pair before launching Stardew.
+ * Both `stardew-live-action-paired` and `run-stardew-multiplayer-live-loop` call this so A-host never expires its
+ * 15s DocumentReadGrace (`script_absent`) while A-ai-client and Pi are still booting.
+ */
+export function preparePairedHostPlayerChannel({ hostPlayerScript, hostPlayerScriptRecords }) {
+  for (const channelPath of [hostPlayerScript, hostPlayerScriptRecords]) {
+    if (typeof channelPath !== "string" || channelPath.length === 0) continue;
+    try {
+      unlinkSync(channelPath);
+    } catch {
+      // Absent is already clean.
+    }
+  }
+  if (typeof hostPlayerScript === "string" && hostPlayerScript.length > 0) {
+    writeFileSync(
+      hostPlayerScript,
+      `${JSON.stringify({ schema: HOST_PLAYER_SCRIPT_SCHEMA, sealed: false, steps: [] })}\n`,
+      "utf8",
+    );
+  }
+  if (typeof hostPlayerScriptRecords === "string" && hostPlayerScriptRecords.length > 0) {
+    writeFileSync(hostPlayerScriptRecords, "", "utf8");
+  }
+}
+
+/** Return the first channel-stop rejection recorded by HostPlayerScriptChannel, or null when alive. */
+export function readHostPlayerScriptRefusal(recordsPath) {
+  return (
+    readHostPlayerRecords(recordsPath).find((record) => record.action === "script" && record.state === "rejected") ??
+    null
+  );
+}
+
+/** Appends steps only when the host player script channel is alive; returns a stopped-channel result otherwise. */
+export function appendHostPlayerScriptIfAlive(path, recordsPath, steps, options = {}) {
+  const channelRefusal = readHostPlayerScriptRefusal(recordsPath);
+  if (channelRefusal !== null) {
+    return Object.freeze({
+      ok: false,
+      reason: `host_player_script_stopped:${channelRefusal.reasonCode ?? "rejected"}`,
+      seqs: Object.freeze([]),
+    });
+  }
+  return appendHostPlayerScript(path, steps, options);
+}
+
+/** Attributes an aborted HostPlayerScriptChannel to the channel refusal rather than companion silence. */
+export function hostPlayerScriptStoppedReply({ speak = null, recordsPath = null } = {}) {
+  if (
+    speak?.ok === false &&
+    typeof speak.reason === "string" &&
+    speak.reason.startsWith("host_player_script_stopped:")
+  ) {
+    return Object.freeze({ arrived: false, text: null, reasonCode: speak.reason });
+  }
+  const refusal = readHostPlayerScriptRefusal(recordsPath);
+  if (refusal !== null) {
+    return Object.freeze({
+      arrived: false,
+      text: null,
+      reasonCode: `host_player_script_stopped:${refusal.reasonCode ?? "rejected"}`,
+    });
+  }
+  return null;
+}
 
 const arrayOf = (value) => (Array.isArray(value) ? value : []);
 

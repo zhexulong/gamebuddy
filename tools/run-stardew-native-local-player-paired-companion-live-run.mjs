@@ -151,14 +151,16 @@ import { summarizeRunCost } from "./lib/run-cost-account.mjs";
 import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { gameClockHhmmFromMs, gameClockMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
+import { gameClockHhmmFromMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
 // The host player's step channel (script document + record stream) lives in `lib/`, beside the other harness pieces:
 // a runner that appends one step must not import this 205 KB file.
 import {
   appendHostPlayerScript,
+  appendHostPlayerScriptIfAlive,
   awaitHostPlayerRecords,
-  HOST_PLAYER_SCRIPT_SCHEMA,
+  hostPlayerScriptStoppedReply,
   readHostPlayerRecords,
+  readHostPlayerScriptRefusal,
   sealHostPlayerScript,
 } from "./lib/stardew-host-player-script.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
@@ -337,7 +339,8 @@ export const PAIRED_SLICES = Object.freeze([
     id: "s5_gift",
     gameMinutes: 2,
     sliceSeconds: 180,
-    measures: "does she offer a carried item to the other farmer, and does the offer's terminal wait for that farmer's answer",
+    measures:
+      "does she offer a carried item to the other farmer, and does the offer's terminal wait for that farmer's answer",
     probeBody: "companion_body",
   }),
   // OPTIONAL, AND OFF BY DEFAULT: the daily flow stays the night and the memory behind it (`DAILY_PAIRED_SLICES`), because
@@ -675,12 +678,7 @@ export function planHostNightScript() {
   return Object.freeze([Object.freeze({ stepId: "sleep", action: "sleep" })]);
 }
 
-
-
 /** The document as it stands, or the reason it cannot be extended. A missing file is an empty document, not an error. */
-
-
-
 
 /** The tile the Host player actually reached, from the walk step's own record; null when she never got there. */
 function hostWalkTile(records) {
@@ -1356,12 +1354,22 @@ export async function waitForCompanionDispatch({
   presentationPieces = null,
   fromPresentationIndex = 0,
   ignoreEmotes = false,
+  hostPlayerScriptRecords = null,
   timeoutMs,
   now,
   pollMs,
 }) {
   const deadline = now() + timeoutMs;
   while (now() < deadline) {
+    const channelRefusal = readHostPlayerScriptRefusal(hostPlayerScriptRecords);
+    if (channelRefusal !== null) {
+      return Object.freeze({
+        dispatched: false,
+        actionId,
+        atMs: null,
+        reasonCode: `host_player_script_stopped:${channelRefusal.reasonCode ?? "rejected"}`,
+      });
+    }
     // `actionId === null` means ANY turn response: a presented bubble, a chat receipt, or an execution receipt.
     // Waiting only on receipts stalls for the full reply window when a dialogue gate answers with pure speech
     // (`turn-yesterday-honesty`), and matching an in-flight `express_emote` closes `askCompanion` before her bubble
@@ -2103,7 +2111,7 @@ export async function runPairedLiveRun({
       }),
     );
     const presentationMark = presentationPieces.length;
-    const armed = appendHostPlayerScript(hostPlayerScript, steps);
+    const armed = appendHostPlayerScriptIfAlive(hostPlayerScript, hostPlayerScriptRecords, steps);
     const mark = receipts.length;
     const exchangeId = armed.ok
       ? speechLedger.beginExchange({ kind: stepId, prompt: text, receiptMark: mark, presentationMark })
@@ -2126,6 +2134,7 @@ export async function runPairedLiveRun({
       presentationPieces,
       fromPresentationIndex: presentationMarkAtAsk,
       ignoreEmotes: true,
+      hostPlayerScriptRecords,
       timeoutMs: COMPANION_TURN_WAIT_MS,
       now,
       pollMs,
@@ -2639,19 +2648,22 @@ export async function runPairedLiveRun({
         typeof session?.artifacts?.sessionJsonlPath === "function"
           ? session.artifacts.sessionJsonlPath()
           : currentSessionPath;
-      const reply = await waitForCompanionSpeech({
-        receipts,
-        fromIndex: mark,
-        presentationPieces,
-        fromPresentationIndex: presentationMark,
-        sessionJsonlPath: resolvedSessionPath,
-        fromSessionLineIndex,
-        promptText: entry.gate.prompt,
-        dispatchedAtMs,
-        timeoutMs: COMPANION_TURN_WAIT_MS,
-        now,
-        pollMs,
-      });
+      const stoppedReply = hostPlayerScriptStoppedReply({ speak: spoken.speak, recordsPath: hostPlayerScriptRecords });
+      const reply =
+        stoppedReply ??
+        (await waitForCompanionSpeech({
+          receipts,
+          fromIndex: mark,
+          presentationPieces,
+          fromPresentationIndex: presentationMark,
+          sessionJsonlPath: resolvedSessionPath,
+          fromSessionLineIndex,
+          promptText: entry.gate.prompt,
+          dispatchedAtMs,
+          timeoutMs: COMPANION_TURN_WAIT_MS,
+          now,
+          pollMs,
+        }));
       // THE GATE IS HANDED THE FACTS IT EXISTS TO COMPARE AGAINST, not only her words: two of these gates cannot judge
       // without them (the honesty gate names `gate_cannot_judge_without_yesterday`), and a gate that answers "cannot judge"
       // because the run withheld its own record is a harness that measured itself.
@@ -3932,7 +3944,7 @@ function sessionLineCount(sessionJsonlPath) {
   }
 }
 
-export { promptDeliveredAtFromSessionJsonl, waitForCompanionSpeech };
+export { hostPlayerScriptStoppedReply, promptDeliveredAtFromSessionJsonl, waitForCompanionSpeech };
 
 /**
  * The single lane's own assessment of what she said, imported rather than re-derived.
