@@ -610,6 +610,16 @@ const EQUIP_TOOL_ACTION_ID = "equip_tool";
 /** The actions a plan deliberately does not carry: the step after them undoes them. */
 export const STEP_UNDONE_ACTION_IDS: readonly string[] = Object.freeze([EQUIP_TOOL_ACTION_ID]);
 
+/**
+ * The argument name that receives the pack index `builder.equipFor` answers.
+ *
+ * The answered number has to go somewhere in the action's OWN call, and `slot` is that place: the whole tool family spells
+ * it so (`cut_weeds`, `break_rock`, `refill_watering_can`), and `PLAN_TOOL_SLOT_MEANING` says what a `slot` holds. An
+ * action that declares no argument of this name has nowhere for the answer to go, which is why `equipFor` refuses such an
+ * action by name rather than answering a number its call cannot carry (`equipForAction`, `water_crop`).
+ */
+const SLOT_ARGUMENT_NAME = "slot";
+
 /** The published action whose one job is putting the body on (or beside) a tile; a transition's approach step uses it. */
 const MOVE_TO_TILE_ACTION_ID = "move_to_tile";
 
@@ -2691,7 +2701,8 @@ function createPlanBuilder(
 }
 
 /**
- * Answers the slot the action's own declared tool occupies in the pack, so the action can name it, and writes NO step.
+ * Answers the slot the action's own declared tool occupies in the pack, so the action can name it, and writes NO step - or
+ * refuses BY NAME when the action declares no `slot` for that answer to go into.
  *
  * WHY NO STEP: the action equips that tool itself when it runs and puts the previous hand back afterwards, so a step
  * written here would be undone by the step it precedes (`EQUIP_TOOL_ACTION_ID`). What is left is the other half - the
@@ -2718,6 +2729,17 @@ function createPlanBuilder(
     rejectPlanCall("plan_script_equip_for_selector_invalid", state);
   const action = actions.find((candidate) => candidate.actionId === actionId);
   if (action === undefined) rejectPlanCall(`plan_script_unknown_action:${actionId}`, state);
+  // NOTHING TO ANSWER, when the action names no `slot` to answer INTO: the number would be one its own call cannot carry.
+  // `water_crop(x, y, expectedTargetId, charge)` is the measured case - it declares `tool:watering_can` and equips that can
+  // itself when it runs (`EQUIP_TOOL_ACTION_ID`), so there is no step to write and no slot to pass on. Answering the can's
+  // slot anyway taught a habit that cost a real session: MEASURED (`.tmp/mp-loop-verify-rerun`, 2026-12-09, 92 turns, 84
+  // tool calls), the plan looped over `snapshot.cropTargets`, threaded
+  // `(builder.equipFor('water_crop', c) || {}).slot` into the call as `slot: s`, and all 16 calls were refused
+  // `plan_script_unknown_argument:water_crop.slot` - 11 of the run's 32 dropped steps. The refusal names the action and
+  // carries the arguments and claims the surface DOES declare for it, so the correction is one edit: the call goes, and
+  // the action still takes its own tool, because a tool handler selects its declared tool itself.
+  if (!action.arguments.some((argument) => argument.name === SLOT_ARGUMENT_NAME))
+    rejectPlanCall(`plan_script_equip_for_action_takes_no_slot:${action.actionId}`, state, requirementOf(action));
   const fromTarget = declaredToolOf(target);
   const requirement = action.toolRequirement;
   const category = requirement.declared ? requirement.category : fromTarget?.toolKind;
@@ -2857,6 +2879,16 @@ function planArgumentExpectation(declaration: PlanArgumentShape): string {
  * carried over from another action - the actions that really declare it, up to a bound. Measured 2026-10-31
  * (`round18`): one plan called `water_crop` with a `slot` because twelve other actions take one, and the refusal said only
  * that the argument was unknown.
+ *
+ * AND THE EDIT, because the diagnosis alone left the author to work one out. MEASURED in one real paired session
+ * (`.tmp/mp-loop-verify-rerun`, 2026-12-09, 42 `planWork` calls, 32 authored steps dropped): eleven of those steps were
+ * this code, from a loop threading the slot `builder.equipFor` had just answered into `water_crop` - a habit the surface
+ * teaches, because the sibling tool actions DO declare `slot`. The answer already named the legal set and the actions
+ * that declare the name, so what the author was missing was not a fact but the sentence that the argument is DROPPED and
+ * the call has to be written again without it: `resend_without:<name>`, once per undeclared name.
+ *
+ * The argument is never accepted or silently dropped on the way through - the step is refused either way, and naming the
+ * edit is what makes the resubmission one change instead of a guess.
  */
 function refuseUnknownArguments(
   action: PublishedPlanAction,
@@ -2870,7 +2902,7 @@ function refuseUnknownArguments(
     const owners = (state.argumentOwners.get(name) ?? []).slice(0, PLAN_ARGUMENT_OWNERS_LISTED);
     const declaredBy = owners.length === 0 ? "none" : owners.join(",");
     rejectPlanCall(
-      `plan_script_unknown_argument:${action.actionId}.${name}:allowed:${allowed}:declared_by:${declaredBy}`,
+      `plan_script_unknown_argument:${action.actionId}.${name}:allowed:${allowed}:declared_by:${declaredBy}:resend_without:${name}`,
       state,
       requirement,
     );
@@ -3272,6 +3304,31 @@ function planRowFields(rows: readonly Readonly<Record<string, unknown>>[]): read
   const fields = new Set<string>();
   for (const row of rows) for (const field of Object.keys(row)) fields.add(field);
   return Object.freeze([...fields]);
+}
+
+/**
+ * How many rows the submit-moment snapshot publishes for ONE tile of a family, or `null` when it publishes no such family.
+ *
+ * A family is not one row per target: `seedTargets` walks the held seed stacks on the outside and the tiles inside, so a
+ * tile sowable by two held seed kinds is TWO rows (`body-program-planting.ts` owns why). The count is read from the rows
+ * the family really published - the wire's own `x`/`y`, the same coordinates `tileKeyOf` spells - so a refusal can say
+ * which of the two it met: a tile the family published twice, or a tile the author wrote twice.
+ *
+ * `null` is the snapshot never having been asked (no such family in it), never a zero: a family this snapshot does not
+ * publish says nothing about the tile, and a refusal that printed `0` there would be reporting a measurement nobody made.
+ */
+function planPublishedRowsForTile(snapshot: Snapshot, family: string | null, tile: string): number | null {
+  if (family === null) return null;
+  const published = planSnapshotRows(snapshot, family);
+  if (!published.measured) return null;
+  return published.rows.filter((row) => planRowTile(row) === tile).length;
+}
+
+/** The tile one published row addresses, in `tileKeyOf`'s spelling, or `null` when the row carries no numeric pair. */
+function planRowTile(row: Readonly<Record<string, unknown>>): string | null {
+  const x = planRowValue(row.x);
+  const y = planRowValue(row.y);
+  return x === undefined || y === undefined ? null : `${x},${y}`;
 }
 
 /** A row field, or an argument name, as one case-free key: `expectedQualifiedItemId` and `qualifiedItemId` agree. */
@@ -4119,7 +4176,9 @@ function emitPlanStep(
   const rowRefusal = planTargetRowRefusal(action, canonical, snapshot, state);
   if (rowRefusal !== null) rejectPlanCall(rowRefusal, state, requirement);
   // AND WHETHER THIS PROGRAM ALREADY TOOK THE TILE, which no row of any family can answer: the snapshot was read before
-  // the plan ran, so a tile this program sows is still published as empty soil in it (`body-program-planting.ts`).
+  // the plan ran, so a tile this program sows is still published as empty soil in it (`body-program-planting.ts`). The
+  // family's own row count travels with the refusal, because a tile the FAMILY published twice and a tile the AUTHOR wrote
+  // twice are one code and two different edits.
   const sowTile = tileKeyOf(canonical);
   const secondSow = planSecondSowRefusal(
     {
@@ -4129,6 +4188,7 @@ function emitPlanStep(
     },
     sowTile === null ? undefined : planProducerNodeOnTile(state, sowTile),
     actions,
+    sowTile === null ? null : planPublishedRowsForTile(snapshot, action.targetFamily, sowTile),
   );
   if (secondSow !== null) rejectPlanCall(secondSow, state, requirement);
   // AND WHETHER THE TILE A TRANSITION NAMES IS A WAY OUT OF THE MAP SHE IS ON - the question every other layer left

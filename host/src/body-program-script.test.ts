@@ -2450,7 +2450,7 @@ test("a builder method generated from the published surface rejects a wrong, mis
   // value is published - see the argument-surface gates below.
   assert.equal(
     refusalOf(compile("builder.move_to_tile({ x: 10, y: 10, expectedTargetId: 'nope' });")),
-    "plan_script_unknown_argument:move_to_tile.expectedTargetId:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:ride_minecart,select_mine_elevator_floor,mount_transport",
+    "plan_script_unknown_argument:move_to_tile.expectedTargetId:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:ride_minecart,select_mine_elevator_floor,mount_transport:resend_without:expectedTargetId",
   );
   assert.equal(
     refusalOf(compile("builder.move_to_tile({ x: 10 });")),
@@ -2736,16 +2736,26 @@ test("the measured item-id refusals point at the row field that actually carries
 });
 
 /**
- * The `water_crop` + `slot` refusal, which is CORRECT and used to be unhelpful: an argument this action does not take must
- * answer with the set it does take, and - because an invented argument is nearly always a name carried over from another
- * action - with the actions that really declare it.
+ * The `water_crop` + `slot` refusal: an argument this action does not take must answer with the set it does take,
+ * with the actions that really declare it - because an invented argument is nearly always a name carried over from
+ * another action - AND with the edit that fixes this call.
+ *
+ * <p>
+ * MEASURED in one real paired session (`.tmp/mp-loop-verify-rerun`, 2026-12-09, 92 turns / 84 tool calls): `planWork` was
+ * called 42 times and 32 authored steps were dropped, 11 of them on this one code. The script was a loop
+ * (`for (const c of snapshot.cropTargets)`, `builder.equipFor('water_crop', c)` then
+ * `water_crop({ x, y, slot: s, expectedTargetId, charge: 0 })`) over a vocabulary where the sibling tool actions
+ * (`cut_weeds`, `break_rock`, `chop_tree`) DO declare `slot`, so threading the slot `equipFor` had just answered was the
+ * habit the surface taught. The answer named the legal set and the actions that declare `slot`; what it never said was
+ * that the call is corrected by deleting the name, which is the one edit that loop needed.
+ * </p>
  */
-test("an unknown argument names the allowed set and the actions that do declare it", () => {
+test("an unknown argument names the allowed set, the actions that do declare it, and the edit that fixes the call", () => {
   const faults: string[] = [];
   for (const action of ACTIONS) {
     const allowed = action.arguments.length === 0 ? "none" : action.arguments.map((entry) => entry.name).join(",");
     const code = refusalOf(compile(callScript(action, { add: { notAnArgument: "1" } })));
-    const expected = `plan_script_unknown_argument:${action.actionId}.notAnArgument:allowed:${allowed}:declared_by:none`;
+    const expected = `plan_script_unknown_argument:${action.actionId}.notAnArgument:allowed:${allowed}:declared_by:none:resend_without:notAnArgument`;
     if (code !== expected) faults.push(`${action.actionId}: expected ${expected}, received ${code}`);
   }
   assert.deepEqual(faults, [], faults.join("\n"));
@@ -2755,14 +2765,47 @@ test("an unknown argument names the allowed set and the actions that do declare 
   const slot = refusalOf(compile(callScript(waterCrop, { add: { slot: "0" } })));
   assert.equal(
     slot,
-    "plan_script_unknown_argument:water_crop.slot:allowed:x,y,expectedTargetId,charge:declared_by:use_raft,plant_seed,fertilize_tile",
+    "plan_script_unknown_argument:water_crop.slot:allowed:x,y,expectedTargetId,charge:declared_by:use_raft,plant_seed,fertilize_tile:resend_without:slot",
   );
   // Every action the answer names really declares a `slot`, so the correction is a fact the caller can check.
-  for (const owner of slot.split(":declared_by:")[1]!.split(","))
+  for (const owner of slot.split(":declared_by:")[1]!.split(":")[0]!.split(","))
     assert.ok(
       ACTIONS.find((action) => action.actionId === owner)?.arguments.some((argument) => argument.name === "slot"),
       `${owner} declares a slot`,
     );
+});
+
+/**
+ * THE EDIT REACHES THE LIST THE AUTHOR READS, and the rest of her plan still runs.
+ *
+ * The measured shape of the loss (`.tmp/mp-loop-verify-rerun`, 2026-12-09: 11 dropped steps on
+ * `plan_script_unknown_argument:water_crop.slot`, inside a plan whose other steps ran) is reproduced here: a good step,
+ * the refused one, and a good step after it. Deleting the name is the whole correction, so the answer has to say so on
+ * the entry the tool result publishes - `dropped`, which is where the author reads what became of each call.
+ */
+test("the unknown-argument refusal carries the edit into the dropped list, and one refused step still leaves the rest running", () => {
+  const code =
+    "plan_script_unknown_argument:water_crop.slot:allowed:x,y,expectedTargetId,charge:declared_by:use_raft,plant_seed,fertilize_tile:resend_without:slot";
+  const result = compile(`
+builder.move_to_tile({ x: 10, y: 10 });
+builder.water_crop({ x: 12, y: 10, charge: 0, slot: 0 });
+builder.move_to_tile({ x: 11, y: 10 });
+`);
+  assert.equal(
+    result.status === "compiled" ? "compiled" : result.reasonCode,
+    code,
+    "the first refused call's code is the one the answer leads with",
+  );
+  assert.deepEqual(
+    result.status === "compiled" ? [] : result.dropped,
+    [`n02:${code}`],
+    "the same sentence, naming the edit, on the call it corrects",
+  );
+  assert.deepEqual(
+    result.status === "compiled" ? [] : result.acceptedSteps,
+    ["n01", "n03"],
+    "and the two calls she got right are the steps that run",
+  );
 });
 
 /**
@@ -2921,11 +2964,12 @@ builder.move_to_tile({ x: 11, y: 10 });
     {
       call: 1,
       actionId: "move_to_tile",
-      reasonCode: "plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none",
+      reasonCode:
+        "plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none:resend_without:unexpected",
     },
   ]);
   assert.deepEqual(accountOf(swallowed).dropped, [
-    "n01:plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none",
+    "n01:plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none:resend_without:unexpected",
   ]);
   assert.deepEqual(accountOf(swallowed).acceptedSteps, ["n02"], "the walk she wrote second did compile");
   assert.equal(refusalOf(compile("throw new TypeError('nope');")), "plan_script_threw:TypeError");
@@ -3431,6 +3475,146 @@ for (const chest of (snapshot.chests ?? []).slice(0, 1)) {
   );
 });
 
+/**
+ * AN ACTION THAT DECLARES NO `slot` HAS NOTHING FOR `equipFor` TO ANSWER, AND IS TOLD SO BY NAME.
+ *
+ * <p>
+ * MEASURED in one real paired session (`.tmp/mp-loop-verify-rerun`, 2026-12-09, 92 turns, 84 tool calls): the plan looped
+ * over `snapshot.cropTargets` and wrote
+ * `const s = (builder.equipFor('water_crop', c) || {}).slot; water_crop({ x: c.x, y: c.y, slot: s, ... });`. `water_crop`
+ * declares `x, y, expectedTargetId, charge` - no `slot` - so all 16 calls in that loop were refused
+ * `plan_script_unknown_argument:water_crop.slot`, 11 of the run's 32 dropped steps. The habit was this helper's own: it
+ * ANSWERED the can's slot for an action whose call cannot carry one, and the answer travelled into the call.
+ * </p>
+ *
+ * <p>
+ * THE POPULATION IS THE VOCABULARY, not a list of actions: every plannable action is judged by its OWN declarations, and a
+ * zero on either side FAILS - a check that examined only one side agrees with itself.
+ * </p>
+ */
+test("equipFor refuses an action that declares no slot, by name, over the whole vocabulary", () => {
+  const faults: string[] = [];
+  const withoutSlot: string[] = [];
+  let withSlot = 0;
+  for (const action of ACTIONS) {
+    const carriesSlot = action.arguments.some((argument) => argument.name === "slot");
+    const result = compile(`builder.equipFor('${action.actionId}');`);
+    const code = result.status === "compiled" ? "compiled" : result.reasonCode;
+    const naming = `plan_script_equip_for_action_takes_no_slot:${action.actionId}`;
+    if (carriesSlot) {
+      withSlot += 1;
+      if (code === naming) faults.push(`${action.actionId} declares a slot and was refused as if it did not`);
+      continue;
+    }
+    withoutSlot.push(action.actionId);
+    if (code !== naming) faults.push(`${action.actionId} declares no slot, answered ${code} instead of ${naming}`);
+  }
+  assert.ok(
+    withSlot > 0 && withoutSlot.length > 0,
+    `blocked: the vocabulary must carry both kinds (${String(withSlot)} with a slot, ${String(withoutSlot.length)} without): examined ${String(ACTIONS.length)}`,
+  );
+  assert.deepEqual(
+    faults,
+    [],
+    `${faults.join("\n")}\nexamined ${String(ACTIONS.length)} actions, ${String(withoutSlot.length)} of them without a slot`,
+  );
+  // The measured member, by name, so a vocabulary that gained a `slot` on `water_crop` would be a fact this test reports
+  // rather than a silent loss of the case it exists for.
+  assert.ok(withoutSlot.includes("water_crop"), `water_crop is one of them: ${withoutSlot.join(", ")}`);
+});
+
+/**
+ * THE SESSION'S OWN LOOP, AND THE ONE EDIT THAT FIXES IT.
+ *
+ * `equipFor` writes no step for ANY action - a tool handler selects its own declared tool when it runs - so the call is
+ * not a step the author would lose: it is a number. For an action that declares no `slot` there is no number to answer, so
+ * the call is refused by name and the action's own call is told to be written again without the key. What the author
+ * reads back is both halves, in the order she wrote them.
+ */
+test("the loop that threaded equipFor's answer is named twice, and the loop written without the key waters", () => {
+  const can = {
+    toolSlots: WATERING_CAN_PACK,
+    wateringCanFacts: [WATERING_CAN],
+    cropTargets: [crop("crop_01", 11, 10), crop("crop_02", 12, 11)],
+  };
+  const threaded = compile(
+    `for (const c of snapshot.cropTargets ?? []) {
+  const s = (builder.equipFor('water_crop', c) || {}).slot;
+  builder.water_crop({ x: c.x, y: c.y, slot: s, expectedTargetId: c.targetId, charge: 0 });
+}`,
+    can,
+  );
+  assert.deepEqual(
+    rejectionsOf(threaded).map(({ call, actionId, reasonCode }) => [call, actionId, reasonCode]),
+    [
+      [1, "water_crop", "plan_script_equip_for_action_takes_no_slot:water_crop"],
+      [
+        2,
+        "water_crop",
+        "plan_script_unknown_argument:water_crop.slot:allowed:x,y,expectedTargetId,charge:declared_by:use_raft,plant_seed,fertilize_tile:resend_without:slot",
+      ],
+      [3, "water_crop", "plan_script_equip_for_action_takes_no_slot:water_crop"],
+      [
+        4,
+        "water_crop",
+        "plan_script_unknown_argument:water_crop.slot:allowed:x,y,expectedTargetId,charge:declared_by:use_raft,plant_seed,fertilize_tile:resend_without:slot",
+      ],
+    ],
+    "the equip call has nothing to answer and the step beside it names a key the action does not take",
+  );
+  assert.deepEqual(
+    accountOf(threaded).acceptedSteps,
+    [],
+    "no step of that loop was a step: the refusal is the whole of it",
+  );
+  // THE EDIT IS DELETING BOTH: the equip call, which had nothing to answer, and the key, which the action does not take.
+  const corrected = compile(WATERING_STEPS, can);
+  assert.equal(corrected.status, "compiled", "the same loop written without the equip call is a program");
+  const nodes = nodesOf(corrected);
+  assert.deepEqual(
+    nodes.map((node) => node.actionId),
+    ["water_crop", "water_crop"],
+    "two waterings and no equip step: dropping the call lost nothing, because it wrote nothing",
+  );
+  // THE CAN IS STILL THE ONE SHE SWINGS: no argument of the node carries a slot, and the surface's own claim is what puts
+  // the can in her hand - the handler selects its declared tool itself, which is why the removed call owed no step.
+  assert.deepEqual(Object.keys(nodes[0]!.arguments).sort(), ["charge", "expectedTargetId", "x", "y"]);
+  assert.ok(
+    surfaceClaims("water_crop").some((claim) => claim.key === "tool:watering_can"),
+    "the surface declares the can for water_crop, so the action itself is where the tool is selected",
+  );
+  assert.equal(
+    validateBodyProgramCandidateRequest({ programId: planProgramId("session_a", 11, nodes), nodes }),
+    null,
+    "the Mod accepts the program without any equip step in it",
+  );
+});
+
+/**
+ * THE REFUSAL CARRIES WHAT THE ACTION DOES DECLARE, so the answer is a correction and not only a prohibition.
+ *
+ * It is raised before the tool requirement is read, because the reason is the missing `slot` - not the surface's silence
+ * about a tool, which is a different defect with a different remedy and would invite a guessed slot.
+ */
+test("the no-slot refusal names the arguments and claims the action really declares", () => {
+  const result = compile("builder.equipFor('water_crop');", { toolSlots: WATERING_CAN_PACK });
+  assert.equal(refusalOf(result), "plan_script_equip_for_action_takes_no_slot:water_crop");
+  assert.deepEqual(
+    requirementOf(result)?.requiredArguments.map((argument) => argument.name),
+    ["x", "y", "expectedTargetId", "charge"],
+    "the arguments the action really takes, so the call is rewritten in one edit",
+  );
+  assert.ok(
+    requirementOf(result)?.resourceClaims.some((claim) => claim.key === "tool:watering_can"),
+    "the refusal says the surface claims the can for this action, which is where the equipping happens",
+  );
+  assert.equal(requirementOf(result)?.targetFamily, "cropTargets");
+  // NO TOOL CLAIM AND NO `slot` EITHER: the reason is the missing slot, and it is said the same way for a plain walk.
+  assert.equal(
+    refusalOf(compile("builder.equipFor('move_to_tile');")),
+    "plan_script_equip_for_action_takes_no_slot:move_to_tile",
+  );
+});
 test("equipFor answers the slot the target declares and writes no step before the action", () => {
   const result = compile(
     `const slot = builder.equipFor('break_rock');

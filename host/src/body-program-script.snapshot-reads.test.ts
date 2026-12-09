@@ -39,6 +39,10 @@ const REGISTRATIONS: readonly ActionRegistration[] = Object.freeze([
       arguments: Object.freeze([
         Object.freeze({ name: "x", type: "integer" }),
         Object.freeze({ name: "y", type: "integer" }),
+        // THE SLOT IS PART OF THE REAL DECLARATION (`cut_weeds(x,y,slot,expectedTargetId)` in the surface artifact),
+        // and this registration is a copy of it: a tool action WITHOUT the argument its call must name is the false
+        // affordance `equipFor` used to answer for. See `equipFor`'s `plan_script_equip_for_action_takes_no_slot`.
+        Object.freeze({ name: "slot", type: "integer" }),
       ]),
       outputFacts: Object.freeze({}),
       resourceTemplate: Object.freeze({
@@ -176,7 +180,7 @@ test("a loop whose guard matched no tile is answered with the collection it read
   // THE MEASURED SCRIPT: `!t.occupantKind` is false on every tile of the strip, because empty ground answers the word
   // `none` rather than an absence - so the loop composes nothing and the whole plan is refused.
   const trap = compile(
-    "const strip = snapshot.observed;\nfor (const t of strip) { if (!t.occupantKind) builder.cut_weeds({ x: t.x, y: t.y }); }",
+    "const strip = snapshot.observed;\nfor (const t of strip) { if (!t.occupantKind) builder.cut_weeds({ x: t.x, y: t.y, slot: 0 }); }",
   );
   assert.equal(refusalOf(trap), "plan_script_empty_no_builder_call", "the guard matched no tile, so no call was made");
   const reads = readsOf(trap);
@@ -273,7 +277,9 @@ test("a_script_that_guarded_on_an_empty_list_is_told_the_list_was_empty", () => 
     "and that the reading was empty, which is why the guard failed",
   );
   // A script whose reads were NOT empty must not carry the field: it would say "your guard was empty" about a guard that ran.
-  const notEmpty = compile("const strip = snapshot.observed;\nbuilder.cut_weeds({ x: strip[0].x, y: strip[0].y });");
+  const notEmpty = compile(
+    "const strip = snapshot.observed;\nbuilder.cut_weeds({ x: strip[0].x, y: strip[0].y, slot: 0 });",
+  );
   const readsOfNotEmpty = readsOf(notEmpty);
   assert.equal(readsOfNotEmpty?.emptyReadings, undefined, "no empty reading, no claim about one");
 });

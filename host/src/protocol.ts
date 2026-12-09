@@ -753,7 +753,10 @@ export type Snapshot = Readonly<{
     stack: number;
   }>[];
   fenceGateTargets?: readonly Readonly<{ targetId: string; location: string; x: number; y: number; isOpen: boolean }>[];
-  /** Nearby empty HoeDirt targets paired with a live inventory seed slot. */
+  /**
+   * Nearby empty HoeDirt targets paired with a live inventory seed slot: ONE ROW PER HELD SEED STACK, so a tile two
+   * held seed kinds could sow is two rows (the Mod budgets a window per stack so neither kind is invisible).
+   */
   seedTargets?: readonly Readonly<{
     targetId: string;
     slot: number;

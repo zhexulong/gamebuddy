@@ -118,7 +118,14 @@ function compile(script: string, overrides: Partial<Snapshot> = {}, tileRead?: S
 }
 
 /** One `seedTargets` row per tile of a rectangle, in the shape the Mod publishes: empty HoeDirt and a live seed slot. */
-function seedRows(rectangle: Readonly<{ x: number; y: number; w: number; h: number }>, slot = 19) {
+function seedRows(
+  rectangle: Readonly<{ x: number; y: number; w: number; h: number }>,
+  stack: Readonly<{ slot: number; qualifiedItemId: string; displayName: string }> = {
+    slot: 19,
+    qualifiedItemId: "(O)472",
+    displayName: "Parsnip Seeds",
+  },
+) {
   const rows: {
     targetId: string;
     slot: number;
@@ -132,12 +139,14 @@ function seedRows(rectangle: Readonly<{ x: number; y: number; w: number; h: numb
   for (let offsetY = 0; offsetY < rectangle.h; offsetY += 1)
     for (let offsetX = 0; offsetX < rectangle.w; offsetX += 1)
       rows.push({
-        targetId: `seed_${String(rectangle.x + offsetX)}_${String(rectangle.y + offsetY)}`,
-        slot,
+        // The id carries the seed and the slot, which is the Mod's own key: `BuildSeedTargetId` is
+        // `(location, x, y, qualifiedItemId)`, so two held stacks publishing one tile are two rows and two ids.
+        targetId: `seed_${String(rectangle.x + offsetX)}_${String(rectangle.y + offsetY)}_${String(stack.slot)}`,
+        slot: stack.slot,
         x: rectangle.x + offsetX,
         y: rectangle.y + offsetY,
-        qualifiedItemId: "(O)472",
-        displayName: "Parsnip Seeds",
+        qualifiedItemId: stack.qualifiedItemId,
+        displayName: stack.displayName,
         canPlantThisSeedHere: true,
         crop: false,
       });
@@ -219,7 +228,10 @@ type CompiledPlanRejections = Extract<CompiledPlan, { status: "partial" }>["reje
 /** The tiles the guard refused, read out of the refusals themselves rather than counted. */
 function refusedTilesOf(result: CompiledPlan): readonly string[] {
   return rejectionsOf(result).map((rejection) => {
-    const named = /^plan_script_tile_sown_twice:seedTargets:(\d+,\d+):sown_by=n\d+$/u.exec(rejection.reasonCode);
+    const named =
+      /^plan_script_tile_sown_twice:seedTargets:(\d+,\d+):sown_by=n\d+(?::rows_for_tile=(?:\d+|not_published))?$/u.exec(
+        rejection.reasonCode,
+      );
     assert.ok(named, `a refusal that does not carry the tile and the node that took it: ${rejection.reasonCode}`);
     return named[1] as string;
   });
@@ -267,12 +279,101 @@ test("round97_composition: a plan that sows a tile twice writes that sow once, a
   const tiles = nodes.map(tileOfNode);
   assert.equal(new Set(tiles).size, tiles.length, `a tile is sown twice: ${tiles.join(" ")}`);
   // AND THE REFUSAL IS NOT SILENT: the author is told which of her own steps took the tile, because that is the step to
-  // move or delete.
+  // move or delete - and how many rows the family published for that tile, which is the half that says whose duplicate
+  // this is. Here the family published ONE row and her second loop wrote the same tile again.
   const refusals = rejectionsOf(result);
   assert.match(
     refusals[0]!.reasonCode,
-    /^plan_script_tile_sown_twice:seedTargets:30,4:sown_by=n\d+$/u,
-    "the refusal names the family, the tile and the node of her own program that already sowed it",
+    /^plan_script_tile_sown_twice:seedTargets:30,4:sown_by=n\d+:rows_for_tile=1$/u,
+    "the refusal names the family, the tile, the node of her own program that already sowed it, and the family's row count",
+  );
+});
+
+/**
+ * THE SAME TILE REACHES A LOOP TWICE BECAUSE THE FAMILY PUBLISHES ONE ROW PER HELD SEED STACK.
+ *
+ * <p>
+ * MEASURED in one real paired session (`.tmp/mp-loop-verify-rerun`, 2026-12-09, 42 `planWork` calls): `droppedReasonCounts`
+ * held `plan_script_tile_sown_twice:seedTargets` 14 times, from a plan whose whole script was
+ * `for (const s of snapshot.seedTargets) plant_seed({ x: s.x, y: s.y, … })`. The loop is written against ROWS and the
+ * author read them as TILES.
+ * </p>
+ * <p>
+ * THE ROWS ARE THE PRODUCER'S OWN SHAPE, not a duplicate: `DiscoverSeedTargets` walks the held seed stacks on the OUTSIDE
+ * and the tiles inside (`farmhandtargetdiscovery.cs:2324-2354`), with `TargetRowBudget` budgeting a window PER HELD STACK -
+ * so a companion carrying parsnips in one slot and cauliflowers in another can see the cauliflower tiles at all. Deduping
+ * the rows by tile would delete that capability, and the row that survived would be the one whose stack happened to come
+ * first. So the guard is right to refuse the second sow (a `HoeDirt` holds ONE crop) and the refusal has to say what the
+ * loop could not: the family published two rows for this tile.
+ * </p>
+ */
+test("a loop over seedTargets repeats a tile only because the family publishes one row per held seed stack", () => {
+  const RECTANGLE = Object.freeze({ x: 30, y: 4, w: 2, h: 1 });
+  const PARSNIPS = Object.freeze({ slot: 7, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds" });
+  const CAULIFLOWERS = Object.freeze({ slot: 8, qualifiedItemId: "(O)474", displayName: "Cauliflower Seeds" });
+  // THE MEASURED SCRIPT, verbatim in shape: one sow per ROW, with the seed she meant to plant named on every call.
+  const script =
+    "for (const s of (snapshot.seedTargets || [])) builder.plant_seed({ x: s.x, y: s.y, slot: 7, expectedQualifiedItemId: '(O)472', expectedTargetId: s.targetId });";
+  const result = compile(script, {
+    seedTargets: [...seedRows(RECTANGLE, PARSNIPS), ...seedRows(RECTANGLE, CAULIFLOWERS)],
+  });
+  assert.equal(
+    result.status,
+    "partial",
+    JSON.stringify(result.status === "refused" ? result.reasonCode : result.dropped),
+  );
+  // TWO ROWS PER TILE, SO TWO OF THE FOUR CALLS ARE THE SAME TILE'S SECOND ROW.
+  assert.deepEqual([...refusedTilesOf(result)].sort(), ["30,4", "31,4"]);
+  assert.equal(result.status === "partial" ? result.droppedCount : -1, 2);
+  // AND THE REFUSAL SAYS WHERE THE DUPLICATE CAME FROM: two rows for this tile, in a plan whose author wrote it once.
+  assert.equal(
+    rejectionsOf(result)[0]!.reasonCode,
+    "plan_script_tile_sown_twice:seedTargets:30,4:sown_by=n01:rows_for_tile=2",
+  );
+  // THE PROGRAM IS ONE SOW PER TILE, which is all the engine can honour, and the guard does not touch the rest.
+  const tiles = nodesOf(result).map(tileOfNode);
+  assert.deepEqual([...tiles].sort(), ["30,4", "31,4"]);
+});
+
+/**
+ * The row count is the whole difference between "the family published this tile twice" and "you wrote it twice", so it
+ * has to be worn on the refusal - and, where the snapshot published no such family at all, it has to say that instead of
+ * a zero nobody measured.
+ */
+test("the duplicate-sow refusal says whether the family published the tile twice or the author wrote it twice", () => {
+  // (a) THE AUTHOR'S OWN DUPLICATE: one row for the tile, and a second call she wrote by hand.
+  const repeated = compile(
+    [
+      "for (const seed of (snapshot.seedTargets ?? [])) builder.plant_seed({ x: seed.x, y: seed.y, slot: seed.slot, expectedQualifiedItemId: seed.qualifiedItemId });",
+      "builder.plant_seed({ x: 30, y: 4, slot: 19, expectedQualifiedItemId: '(O)472' });",
+    ].join("\n"),
+    { seedTargets: seedRows({ x: 30, y: 4, w: 1, h: 1 }) },
+  );
+  assert.equal(
+    rejectionsOf(repeated)[0]!.reasonCode,
+    "plan_script_tile_sown_twice:seedTargets:30,4:sown_by=n01:rows_for_tile=1",
+  );
+  // (b) THE FAMILY'S OWN CROSS PRODUCT: the same tile, two held stacks.
+  const crossed = compile(
+    "for (const seed of (snapshot.seedTargets ?? [])) builder.plant_seed({ x: seed.x, y: seed.y, slot: seed.slot, expectedQualifiedItemId: seed.qualifiedItemId });",
+    {
+      seedTargets: [
+        ...seedRows({ x: 30, y: 4, w: 1, h: 1 }, { slot: 7, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds" }),
+        ...seedRows({ x: 30, y: 4, w: 1, h: 1 }, { slot: 8, qualifiedItemId: "(O)474", displayName: "Cauliflower" }),
+      ],
+    },
+  );
+  assert.equal(
+    rejectionsOf(crossed)[0]!.reasonCode,
+    "plan_script_tile_sown_twice:seedTargets:30,4:sown_by=n01:rows_for_tile=2",
+  );
+  // (c) NO SUCH FAMILY IN THE SNAPSHOT: the count was never measured, and the refusal says so rather than reading `0`.
+  const unmeasured = compile(
+    "builder.plant_seed({ x: 30, y: 4, slot: 19, expectedQualifiedItemId: '(O)472' });\nbuilder.plant_seed({ x: 30, y: 4, slot: 19, expectedQualifiedItemId: '(O)472' });",
+  );
+  assert.equal(
+    rejectionsOf(unmeasured)[0]!.reasonCode,
+    "plan_script_tile_sown_twice:seedTargets:30,4:sown_by=n01:rows_for_tile=not_published",
   );
 });
 

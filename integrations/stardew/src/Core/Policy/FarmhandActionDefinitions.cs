@@ -1369,7 +1369,7 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
         // `expectedTargetId` IS the recipient's multiplayer id: it is the identity the request targets, and a second spelling
         // for the same fact would be the third one in this catalog. EXPERIMENTAL because no run on the target version has ever
         // returned `gift_accepted`.
-        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, A(null, null, "gift_offered", ("slot", "integer"), ("expectedTargetId", "string"), ("expectedQualifiedItemId", "string")), FarmhandActionLifecycle.LiveVerified),
+        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, Described(new[] { new FarmhandActionArgument("slot", "integer", null, OfferedGiftSlotMeaning), new FarmhandActionArgument("expectedTargetId", "string"), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, "gift_offered"), FarmhandActionLifecycle.LiveVerified),
         // Empties a built fish pond through `FishPond.ClearPond()` (Buildings/FishPond.cs:840) -
         // public, no arguments, and reached in-game only through the pond menu's two-click
         // confirmation, which is UI-only state with no game-logic fork. The body DROPS the fish as
@@ -1973,10 +1973,23 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
     /// run; that list shrinking is the measure of this gap closing, and it is what stops the sentence from spreading.
     /// </para>
     /// </summary>
-    private const string ToolSlotMeaning = "The TOOL's backpack slot, which must also be `snapshot.currentToolSlot`: the tool family validates `CurrentToolIndex == slot` and the tool's own type. `equipFor` writes the equip step and answers this slot for you.";
+    private const string ToolSlotMeaning = "The TOOL's backpack slot, which must also be `snapshot.currentToolSlot`: the tool family validates `CurrentToolIndex == slot` and the tool's own type. `equipFor` answers this slot for you and writes no step - the handler selects the tool its own claim names.";
 
     /// <summary>What `slot` means on an action that consumes an inventory item: any backpack index, no tool rule.</summary>
     private const string ItemSlotMeaning = "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.";
+
+    /// <summary>
+    /// What `slot` means on the one action that offers an item to a TEAMMATE, where the item id is the address and the
+    /// slot is only where it sat when the plan was written.
+    ///
+    /// <para>
+    /// Both halves are the handler's own words (<see cref="GiftProposalAuthority"/>): a slot that does not hold the named
+    /// item is refused `gift_item_not_held`, and the live slot is re-resolved from the item id afterwards, because the pack
+    /// shifts between the request and the frame. So the number a caller copies is a claim about the item and never a claim
+    /// that must still be true when the frame runs - which is the half `ItemSlotMeaning` says nothing about.
+    /// </para>
+    /// </summary>
+    private const string OfferedGiftSlotMeaning = "The item's backpack slot, and the ITEM is the address: `expectedQualifiedItemId` names what she offers, a slot that does not hold that item is refused `gift_item_not_held`, and the body re-resolves the live slot from the item id afterwards, so a pack that shifted since the plan was written cannot send the wrong stack. The recipient answers the proposal, so nothing leaves her pack here.";
 
     /// <summary>
     /// What `slot` means on an action that takes a carried TOOL and does not require it to be the held one.
