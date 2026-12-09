@@ -117,6 +117,11 @@ const WORLD_STATE_PRECONDITION_MEMBERS: readonly PlayerStatePolicyMember[] = Obj
   { id: "x", slot: "world_state_precondition" },
   { id: "y", slot: "world_state_precondition" },
   { id: "name", slot: "world_state_precondition" },
+  // THE ADDRESS OF A GIFT. `otherFarmers[].playerId` is the only id that family publishes, and `offer_gift_to_player`'s
+  // `expectedPlayerId` copies it - so a companion cannot address a teammate without it, which is the definition of the
+  // `world_state_precondition` slot. It is an opaque handle, not another player's private business, so it is not
+  // `forbidden_passive`.
+  { id: "playerId", slot: "world_state_precondition" },
   { id: "facing", slot: "world_state_precondition" },
   { id: "heldQualifiedItemId", slot: "world_state_precondition" },
   { id: "heldDisplayName", slot: "world_state_precondition" },
