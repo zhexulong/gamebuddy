@@ -1370,7 +1370,7 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
         // `otherFarmers[].playerId`, so the argument is spelled after the property the model copies instead of being
         // re-named into a second identity for one teammate. `targetFamily` states that row list, which is why the family's
         // description may no longer call itself a perception fact with no address.
-        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, Described(new[] { new FarmhandActionArgument("slot", "integer", null, OfferedGiftSlotMeaning), new FarmhandActionArgument("expectedPlayerId", "string"), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, "gift_offered"), FarmhandActionLifecycle.LiveVerified, "otherFarmers"),
+        E("offer_gift_to_player", "npc_social", FarmhandActionHandlerGroup.Expression, Described(new[] { new FarmhandActionArgument("slot", "integer", null, OfferedGiftSlotMeaning), new FarmhandActionArgument("expectedPlayerId", "string", null, ExpectedPlayerIdMeaning), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, "gift_offered"), FarmhandActionLifecycle.LiveVerified, "otherFarmers"),
         // Empties a built fish pond through `FishPond.ClearPond()` (Buildings/FishPond.cs:840) -
         // public, no arguments, and reached in-game only through the pond menu's two-click
         // confirmation, which is UI-only state with no game-logic fork. The body DROPS the fish as
@@ -1991,6 +1991,7 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
     /// </para>
     /// </summary>
     private const string OfferedGiftSlotMeaning = "The item's backpack slot, and the ITEM is the address: `expectedQualifiedItemId` names what she offers, a slot that does not hold that item is refused `gift_item_not_held`, and the body re-resolves the live slot from the item id afterwards, so a pack that shifted since the plan was written cannot send the wrong stack. The recipient answers the proposal, so nothing leaves her pack here.";
+    private const string ExpectedPlayerIdMeaning = "The TEAMMATE this offer is for, copied from `otherFarmers[].playerId` in the most recent observe result - a multiplayer player id, which is the only id that family publishes. A stale copy is refused rather than applied: the body re-resolves the live farmer from it before the proposal is filed.";
 
     /// <summary>
     /// What `slot` means on an action that takes a carried TOOL and does not require it to be the held one.

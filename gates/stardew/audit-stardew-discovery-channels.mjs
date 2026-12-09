@@ -807,18 +807,20 @@ function constantText(source, name) {
   return source.match(new RegExp(`const ${name} =\\s*\\n?([\\s\\S]*?);\\n`))?.[1] ?? "";
 }
 
-function namedTargetFields(text) {
-  return [
-    ...new Set(
-      [
-        ...text.matchAll(/\b([a-zA-Z]+Targets)\b/g),
-        ...text.matchAll(/\b([a-zA-Z]+Slots)\b/g),
-        ...text.matchAll(/\b([a-zA-Z]+Sites)\b/g),
-        ...text.matchAll(/\b([a-zA-Z]+Facts)\b/g),
-        ...text.matchAll(/\b(chests)\b/g),
-      ].map((match) => match[1]),
-    ),
-  ];
+function namedTargetFields(text, families = []) {
+  const named = new Set(
+    [
+      ...text.matchAll(/\b([a-zA-Z]+Targets)\b/g),
+      ...text.matchAll(/\b([a-zA-Z]+Slots)\b/g),
+      ...text.matchAll(/\b([a-zA-Z]+Sites)\b/g),
+      ...text.matchAll(/\b([a-zA-Z]+Facts)\b/g),
+      ...text.matchAll(/\b(chests)\b/g),
+    ].map((match) => match[1]),
+  );
+  // A family whose name carries no suffix (`otherFarmers`) is still a family the sentence can name, and the schema is the
+  // authority for which names those are.
+  for (const family of families) if (new RegExp(`\\b${family}\\b`, "iu").test(text)) named.add(family);
+  return [...named];
 }
 
 /**
@@ -905,6 +907,12 @@ export function auditDiscoveryChannels({
     [...models.matchAll(/IReadOnlyList<Bridge\w+>\??\s+(\w+)\b/g)].map((m) => m[1].toLowerCase()),
   );
   const schemaProps = new Set(Object.keys(schema.$defs?.snapshot?.properties ?? {}).map((k) => k.toLowerCase()));
+  // THE WIRE'S OWN FAMILY NAMES, because a suffix is not a rule. `namedTargetFields` recognised a family by ending in
+  // `Targets`/`Slots`/`Sites`/`Facts`, so `otherFarmers` - the only family that publishes a teammate's player id, and the
+  // one `offer_gift_to_player` addresses - could never be found in a description, and the audit reported that sentence as
+  // naming `toolSlots` instead. The population is the schema's own property list, so a family added there is recognised
+  // without editing this reader.
+  const schemaFamilyNames = Object.freeze(Object.keys(schema.$defs?.snapshot?.properties ?? {}));
 
   // Agent-facing tools: earlier the Host gated each tool with an `isVisible("<action>")`
   // marker, which this audit sliced on. Since 36608fa every Game Action tool is a
@@ -966,12 +974,12 @@ export function auditDiscoveryChannels({
     // mount tells the Agent.
     const namedDescription = desc === null ? chunk.match(/description:\s*\n?\s*([A-Z][A-Z0-9_]*),/) : null;
     const text = desc ? desc[1] : namedDescription === null ? "" : constantText(gameTools, namedDescription[1]);
-    describedFields.set(visible[1], namedTargetFields(text));
+    describedFields.set(visible[1], namedTargetFields(text, schemaFamilyNames));
   }
   // The descriptor-derived projection mounts its blocks from the one presentation table, so the sentence for each of
   // those actions is read from its own row there rather than from a shared `description: presentation.description` line.
   for (const [id, sentence] of declaredToolPresentation(gameTools))
-    describedFields.set(id, namedTargetFields(sentence));
+    describedFields.set(id, namedTargetFields(sentence, schemaFamilyNames));
   // Loop-mounted families mount several tools from one for-of header; the
   // description names the snapshot field through a per-action literal table
   // (labels / targetKey) rather than a literal in the description string. The

@@ -31,7 +31,7 @@
     "integrations/stardew/ModEntry.Fixtures.cs": 2332,
     "integrations/stardew/SleepAndAdvanceDayLifecycle.cs": 2329,
     "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs": 2465,
-    "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs": 2534,
+    "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs": 2535,
     "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs": 2711,
     "integrations/stardew/StardewBodyController.cs": 3077,
     "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs": 2260,
