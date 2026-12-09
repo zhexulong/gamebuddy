@@ -10,7 +10,7 @@
  */
 
 import { seconds, shareToATenth } from "../../lib/action-cadence.mjs";
-import { readRunProgressFile } from "../core/run-progress.mjs";
+import { readRunProgressFile } from "../../lib/live-run-progress.mjs";
 import { readThinkGap } from "../game/action-cadence-reading.mjs";
 
 /**

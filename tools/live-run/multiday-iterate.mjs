@@ -21,7 +21,7 @@ import { cleanOutputLines } from "../lib/subprocess-output.mjs";
 import { resolveLiveRunRoot } from "../lib/live-run-capture.mjs";
 import { judgeResultFreshness, supersedePreviousResult } from "./core/result-freshness.mjs";
 import { judgeRunOutcome } from "./core/run-outcome-exit.mjs";
-import { readNewestRunProgress } from "./core/run-progress.mjs";
+import { readNewestRunProgress } from "../lib/live-run-progress.mjs";
 
 const repo = path.resolve(import.meta.dirname, "..", "..");
 const args = process.argv.slice(2);

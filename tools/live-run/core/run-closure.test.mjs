@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
 
-import { RUN_PROGRESS_FILE, openRunProgress } from "./run-progress.mjs";
+import { RUN_PROGRESS_FILE, openRunProgress } from "../../lib/live-run-progress.mjs";
 import {
   armedRunDirectories,
   auditRunClosures,
@@ -30,7 +30,7 @@ import {
 
 const NOW = Date.parse("2026-11-17T19:09:31.414Z");
 const RUN = "2026-11-17T19-09-31-413Z-multiday_routine";
-const PROGRESS_URL = new URL("./run-progress.mjs", import.meta.url).href;
+const PROGRESS_URL = new URL("../../lib/live-run-progress.mjs", import.meta.url).href;
 
 function tempDir() {
   const dir = mkdtempSync(join(tmpdir(), "run-closure-"));

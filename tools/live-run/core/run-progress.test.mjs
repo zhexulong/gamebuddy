@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { openRunProgress, RUN_PROGRESS_FILE, readNewestRunProgress, readRunProgressFile } from "./run-progress.mjs";
+import { openRunProgress, RUN_PROGRESS_FILE, readNewestRunProgress, readRunProgressFile } from "../../lib/live-run-progress.mjs";
 
 function tempDir() {
   const dir = mkdtempSync(join(tmpdir(), "run-progress-"));
@@ -51,7 +51,7 @@ test("a process killed mid-run leaves the last entry it reached", (t) => {
     [
       "-e",
       `
-      const { openRunProgress } = await import(${JSON.stringify(new URL("./run-progress.mjs", import.meta.url).href)});
+      const { openRunProgress } = await import(${JSON.stringify(new URL("../../lib/live-run-progress.mjs", import.meta.url).href)});
       const progress = openRunProgress({ dir: ${JSON.stringify(dir)} });
       progress.record({ event: "turn_started", turn: 1 });
       progress.record({ event: "presented", index: 0 });

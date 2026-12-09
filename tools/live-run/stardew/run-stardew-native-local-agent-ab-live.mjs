@@ -197,7 +197,7 @@ import { openLiveRunCapture, resolveLiveRunRoot } from "../../lib/live-run-captu
 import { writeInputManifest } from "../core/input-manifest.mjs";
 import { createLaunchPhaseLog, readLaunchPhaseHandover } from "../core/launch-phase.mjs";
 import { submitPlayerPrompt } from "../../lib/live-run-player-input-admission.mjs";
-import { openRunProgress } from "../core/run-progress.mjs";
+import { openRunProgress } from "../../lib/live-run-progress.mjs";
 // memory_covenant: the covenant FACT is planted through the
 // real management surface under the product continuity, then the Game runtime on
 // the SAME root/continuity must render it into m[0] — the Agent reads the rule
