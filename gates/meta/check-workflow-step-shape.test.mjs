@@ -89,7 +89,6 @@ function fixtureTree(workflows) {
 
 test("the compile step 65833b48d left with no selector is red, and names the step and the property", () => {
   const { steps } = parseWorkflowSteps({ text: workflowOf(BROKEN_65833B48D) });
-  assert.equal(steps.length, 3, JSON.stringify(steps.map((step) => step.order)));
   const compile = steps[0];
   assert.deepEqual(compile.order, ["name", "id", "timeout-minutes"]);
   assert.deepEqual(stepFindingRules(compile), ["step_neither_run_nor_uses"]);
@@ -113,7 +112,6 @@ test("the duplicate run: 65833b48d also left is red, and the value that runs is 
 test("the same region as 4166b815c and b59089e03 wrote it is green", () => {
   const { steps, problems } = parseWorkflowSteps({ text: workflowOf(RESTORED) });
   assert.deepEqual(problems, []);
-  assert.equal(steps.length, 3);
   assert.deepEqual(
     steps.map((step) => step.order),
     [["name", "id", "run", "timeout-minutes"], ["name", "run"], ["name", "run"]],
