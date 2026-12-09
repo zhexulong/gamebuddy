@@ -1782,6 +1782,12 @@ public sealed partial class ModEntry : Mod
         // so a companion session must present those two facts before that check
         // runs. Idempotent and bounded; a session that never hosted writes nothing.
         this.companionSessionHosting?.Observe();
+        // THE HOST BODY IS PUMPED ON EVERY LANE OF THIS TICK, so it is pumped here, before any of the gates below can return. It used
+        // to be pumped after them: the LAN master takes the "not the configured native-local player" branch, which returns before the
+        // native-local lane's own pump, and the result was measured - `multiplayer-loop-68434961` left `pump.46728 {calls: 61, armed:
+        // true}` beside `pump.25592 {calls: 16801, armed: false}`, i.e. the host pumped for one second and the client for the whole run,
+        // so the host player never walked, spoke or slept.
+        this.PumpHostBodyDrivers();
         // The capsule is presentation on this client only, and THIS is where it lives: the debounce, the staleness bound and
         // the periodic binding re-read all elapse on the world's tick, not on the draw. Read before this tick's
         // configuration gates return, so a companion whose session is half-configured still turns red instead of freezing
@@ -1962,11 +1968,6 @@ public sealed partial class ModEntry : Mod
         this.npcDialoguePager?.Observe(nativeLocalState.BridgeSession);
         this.LogStageOnce("stop_observation");
             this.PublishPendingStopObservation(nativeLocalState);
-            // THE HOST BODY'S TWO DRIVERS RUN HERE TOO. This lane returns on the next line, and the pump used to sit on the far
-            // side of that return - while the native-local lane is exactly the configuration that arms the host player's
-            // script. Measured `multiplayer-loop-56b0e9a9` and `-103db91c`: 13 steps written, zero records, and the host log
-            // silent after the provisioning save, while the same two calls ran normally in the formal lane.
-            this.PumpHostBodyDrivers();
             this.MarkTickPhase("idle_between_ticks");
             return;
         }
@@ -1978,7 +1979,6 @@ public sealed partial class ModEntry : Mod
         this.TryTriggerNativeSave();
         this.VerifySharedWorldTalkToNpcJoin();
         this.TryInitializeNativeFixtureScenario();
-        this.PumpHostBodyDrivers();
         if (this.farmhandProvisioner is not null && this.farmhandProvisioner.Update())
         {
             if (!this.farmhandProvisioner.IsReady)
