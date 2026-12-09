@@ -391,7 +391,7 @@ internal sealed class HostPlayerScriptChannel
         {
             string path = Path.Combine(
                 Path.GetDirectoryName(this.scriptPath) ?? string.Empty,
-                "host-player-script-state.json");
+                "host-player-script-state." + Environment.ProcessId + ".json");
             if (Path.GetDirectoryName(this.scriptPath) is null)
                 return;
             File.WriteAllText(

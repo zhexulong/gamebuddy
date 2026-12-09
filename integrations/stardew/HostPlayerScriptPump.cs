@@ -49,7 +49,7 @@ internal sealed class HostPlayerScriptPump
         try
         {
             File.WriteAllText(
-                Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, "host-player-script-pump.json"),
+                Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, "host-player-script-pump." + Environment.ProcessId + ".json"),
                 $"{{\n  \"schema\": \"gamebuddy-host-player-script-pump/v1\",\n  \"calls\": {calls},\n  \"armed\": {(armed ? "true" : "false")},\n  \"channelPresent\": {(channelPresent ? "true" : "false")},\n  \"lifecyclePresent\": {(lifecyclePresent ? "true" : "false")}\n}}\n");
         }
         catch (Exception error)
