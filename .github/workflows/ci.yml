@@ -394,6 +394,11 @@ jobs:
       # visible in review and both are fatal at runtime, so the workflow file itself is now checked.
       - run: node gates/meta/check-workflow-expressions.mjs
       - run: pnpm run test:workflow-expressions
+      # The sibling above reads the workflow LINE BY LINE. `65833b48d` inserted two lines between a step's `name:` and its
+      # `run:`, which left the only step that compiles the Mod's source with neither `run` nor `uses` and put a duplicate
+      # `run:` key in the next step - and all four line-reading workflow gates stayed green. This one builds step objects.
+      - run: node gates/meta/check-workflow-step-shape.mjs
+      - run: pnpm run test:workflow-step-shape
       - run: node gates/meta/check-ci-coverage.mjs
       # `check-ci-coverage` asks whether a gate script runs in a workflow. This asks the neighbouring
       # question about the LADDER a developer runs (`pnpm prelive`): the ladder's members are read from

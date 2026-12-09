@@ -208,6 +208,15 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:vendor-build-artifacts",
   },
   {
+    path: "gates/meta/check-workflow-step-shape.mjs",
+    reason:
+      "elsewhere: reads `.github/workflows/*.yml` as STEP OBJECTS (exactly one of `run`/`uses`, no duplicate key inside a " +
+      "step), the shape `65833b48d` broke while all four line-reading workflow gates stayed green; it runs in the CI `gates` " +
+      "job beside `check-workflow-expressions`, and a prelive rung would examine the same files twice on a machine that has " +
+      "no workflows of its own",
+    runsIn: "pnpm check:workflow-step-shape",
+  },
+  {
     path: "gates/meta/check-workflow-expressions.mjs",
     reason:
       "elsewhere: reads `.github/workflows/*.yml`; runs in the CI `gates` job, and a prelive rung that examined them " +
