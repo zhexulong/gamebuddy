@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-
+import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { runFertilizeTileSmoke } from "./run-stardew-native-local-player-fertilize-tile-smoke.mjs";
 import { runHarvestCropSmoke } from "./run-stardew-native-local-player-harvest-crop-smoke.mjs";
 import { runPlantSeedSmoke } from "./run-stardew-native-local-player-plant-seed-smoke.mjs";
-import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 
 function actionClient(initialSnapshot, transition) {
   const receipts = [];
@@ -60,7 +59,7 @@ function nativeFixtureConfig(scenario, enabledActions = undefined) {
 }
 
 test("fertilize runner uses the shared receipt and fresh-reread mechanics", async () => {
-  const capabilities = ["cancel_active_execution", "fertilize_tile", "inspect_self", "move_to_tile", "travel"];
+  const capabilities = ["cancel_active_execution", "fertilize_tile", "inspect_self", "move_to_tile", "enter_exit"];
   const target = { slot: 1, x: 2, y: 1, targetId: "fertilizer-target", qualifiedItemId: "(O)369" };
   const { client, receipts } = actionClient(
     {
@@ -109,7 +108,7 @@ test("fertilize runner uses the shared receipt and fresh-reread mechanics", asyn
 });
 
 test("plant runner retains typed target and evidence validation with shared mechanics", async () => {
-  const capabilities = ["cancel_active_execution", "inspect_self", "move_to_tile", "plant_seed", "travel"];
+  const capabilities = ["cancel_active_execution", "inspect_self", "move_to_tile", "plant_seed", "enter_exit"];
   const target = { slot: 2, x: 2, y: 1, targetId: "seed-target", qualifiedItemId: "(O)472" };
   const { client, receipts } = actionClient(
     {
@@ -149,14 +148,14 @@ test("plant runner retains typed target and evidence validation with shared mech
   const result = await runPlantSeedSmoke(
     client,
     receipts,
-    nativeFixtureConfig("native_plant_seed_v1", ["move_to_tile", "travel", "plant_seed"]),
+    nativeFixtureConfig("native_plant_seed_v1", ["move_to_tile", "enter_exit", "plant_seed"]),
   );
   assert.equal(result.state, "passed");
   assert.equal(result.reasonCode, "seed_planted");
 });
 
 test("harvest runner retains target-specific postcondition with shared mechanics", async () => {
-  const capabilities = ["cancel_active_execution", "harvest_crop", "inspect_self", "move_to_tile", "travel"];
+  const capabilities = ["cancel_active_execution", "harvest_crop", "inspect_self", "move_to_tile", "enter_exit"];
   const target = {
     x: 2,
     y: 1,
@@ -164,6 +163,8 @@ test("harvest runner retains target-specific postcondition with shared mechanics
     qualifiedHarvestItemId: "(O)24",
     cropId: "24",
     regrowsAfterHarvest: false,
+    readyForHarvest: true,
+    harvestMethod: "grab",
   };
   const { client, receipts } = actionClient(
     {
