@@ -3025,6 +3025,13 @@ export async function runPairedLiveRun({
     // afterwards is a field nobody wrote (measured by review 2026-11-27: `endedBy` stayed `"budget"` while the local said otherwise).
     const endedByTheClock = endedBy === "budget" && armed.size === 0 && finalGameTime === openedGameTime;
     if (endedByTheClock) endedBy = "clock_did_not_advance";
+    // WHY THE DAY MAY HAVE HAD NOTHING TO JUDGE, read before the report is frozen because it decides the acceptance below.
+    // `actions=[]` with `observations=1` reads as "she did nothing", and on run `337333d7` it was a bridge disconnect instead:
+    // `ai_player_control_pipe_reader_ended` in the AI client's log, the Host's `peer_disconnected`, and a pump left on
+    // `active=…;node=none`. A day that lost its bridge was never observed, so it cannot be a day she failed.
+    // A `not_measured` reading means the logs were absent, not that the bridge died, so only a named disconnect counts.
+    const bridgeReading = readCompanionDisconnect(runtimeRoot);
+    const bridge = typeof bridgeReading?.verdict === "string" && bridgeReading.verdict !== "not_measured" ? bridgeReading.verdict : null;
     const report = Object.freeze({
       dayOf,
       taskId,
@@ -3041,8 +3048,9 @@ export async function runPairedLiveRun({
       receiptMark: startMark,
       expectedActions: DAILY_TASK_ACTION_HINTS[taskId] ?? [],
       // A DAY THAT WAS NEVER GIVEN A TASK HAS NO ACCEPTANCE: `null` says "not judged", where `false` would say she failed a
-      // task nobody spoke. Rotation runs are unchanged; a probe-only run (speakTheDaysTask false) lands here.
-      accepted: speakTheDaysTask ? purpose.state === "achieved" : null,
+      // task nobody spoke. Rotation runs are unchanged; a probe-only run (speakTheDaysTask false) lands here. A day whose bridge
+      // disconnected lands here too, for the same reason: nothing was observed, so there is nothing to have failed.
+      accepted: speakTheDaysTask && bridge === null ? purpose.state === "achieved" : null,
       purpose,
       actions: [...new Set(dayReceipts.map((receipt) => String(receipt?.actionId ?? "none")))].sort(),
       timelineSteps: [...armed],
@@ -3056,12 +3064,7 @@ export async function runPairedLiveRun({
       // (`dayOfMonth`, already 4 on this fixture), so a reader that saw only one of them could not tell which day was measured.
       saveDayOfMonth: openingDay + dayOf - 1,
       observations: observations.length,
-      // WHY THE DAY MAY HAVE HAD NOTHING TO JUDGE. `actions=[]` with `observations=1` reads as "she did nothing", and on run
-      // `337333d7` it was a bridge disconnect instead: `ai_player_control_pipe_reader_ended` in the AI client's log, the Host's
-      // `peer_disconnected`, and a pump left on `active=…;node=none`. The detector for that exists
-      // (`tools/lib/companion-disconnect.mjs`) and nothing called it, so the run emitted two day verdicts as if behaviour had been
-      // observed. Null means no disconnect was found in this run's own logs.
-      bridge: readCompanionDisconnect(runtimeRoot)?.verdict ?? null,
+      bridge,
     });
     // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING: the world pauses while a client sits in a sleep summary, so a window can
     // end with no threshold armed and the clock at the hour it opened on (measured 2026-11-27: day two read 06:00 with `steps=[]`).
