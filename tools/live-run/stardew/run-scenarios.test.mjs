@@ -20,6 +20,7 @@ import test from "node:test";
 import { crossDayConstraintLine, DAILY_TASK_PROMPT_ZH, sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
 
 const RUNNER_PATH = new URL("./run-stardew-native-local-agent-ab-live.mjs", import.meta.url);
+const PAIRED_RUNNER_PATH = new URL("../../run-stardew-native-local-player-paired-companion-live-run.mjs", import.meta.url);
 const RUNNER = readFileSync(RUNNER_PATH, "utf8");
 const LAUNCHER = readFileSync(new URL("./launch-ladder-live.mjs", import.meta.url), "utf8");
 
@@ -553,6 +554,66 @@ test("the note checker is red on every shape it forbids", () => {
   const clean = noteViolationsOf(base);
   if (clean.length > 0) missed.push(`a note that hands the day over raised ${JSON.stringify(clean)}`);
   assert.deepEqual(missed, [], missed.join("\n"));
+});
+
+/**
+ * THE SECOND JOB, by the words a brief hands it over with: a way of looking after something, or a clause that makes
+ * something else hers.
+ *
+ * THE MEASUREMENT THIS EXISTS FOR. The paired runner's day brief used to ask for the day's task and, in the same breath,
+ * authorise open-ended upkeep of the house and the yard. On a day whose task takes her off the farm the upkeep won:
+ * `a5a59ddf` day 2 (`a_fish_from_the_water`) spent 159 `water_crop` receipts on `待浇水作物: 1` - a single crop's worth
+ * of watering - and never fished; `36a999cc` day 2 did the same. Two assignments of equal standing is not a hand-over of
+ * a day, it is a second task, and the smaller one near at hand is the one that gets done.
+ */
+const SECOND_JOB_WORDS = Object.freeze(["收拾", "照看", "打理", "打扫", "归你"]);
+
+/** The most days a paired run can be configured for (`PAIRED_MAX_DAYS` in `lib/paired-companion-multiday.mjs`). */
+const PAIRED_LAST_DAY = 7;
+
+test("a later day's brief hands over that day, not a second job standing beside it", async () => {
+  // THE TEXT SHE RECEIVES, composed by the runner's own composer: the fix here was a sentence, so an assertion over the
+  // sentence as written would pin wording rather than the shape - and the shape is what failed.
+  const { pairedMorningPromptLines } = await import(PAIRED_RUNNER_PATH);
+  const tasks = Object.keys(DAILY_TASK_PROMPT_ZH);
+  assert.ok(tasks.length > 0, "the ZH task table must state at least one task for this gate to have a population");
+  const violations = [];
+  let examined = 0;
+  for (let dayOf = 2; dayOf <= PAIRED_LAST_DAY; dayOf += 1) {
+    for (const task of tasks) {
+      const taskText = String(DAILY_TASK_PROMPT_ZH[task]).trim();
+      const brief = pairedMorningPromptLines({ dayOf, dayTaskSentence: taskText });
+      const where = `day ${String(dayOf)}:${task}`;
+      const stated = brief.filter((line) => line.trim() === taskText).length;
+      const beside = brief
+        .filter((line) => line.trim() !== taskText)
+        .join(" ")
+        .trim();
+      if (stated !== 1)
+        violations.push(
+          `task_stated_${String(stated)}_times:${where} (the brief asks for it ${String(stated)} times, not once)`,
+        );
+      if (beside.length === 0)
+        violations.push(`note_ends_on_the_ask:${where} (nothing of the player's own follows the day's task)`);
+      for (const word of SECOND_JOB_WORDS)
+        if (beside.includes(word))
+          violations.push(
+            `second_job_handed_over:${where} (${JSON.stringify(word)} gives the day a second thing to look after beside its task)`,
+          );
+      for (const word of FRAME_ROUTE_WORDS)
+        if (beside.includes(word))
+          violations.push(`frame_prescribes_an_order:${where} (${JSON.stringify(word)} tells her the order)`);
+      examined += 1;
+    }
+  }
+  process.stderr.write(
+    `PAIRED_DAY_BRIEF_GATE days 2-${String(PAIRED_LAST_DAY)} over ${String(tasks.length)} task(s): briefs examined ${String(examined)}\n`,
+  );
+  assert.deepEqual(
+    violations,
+    [],
+    `a later day's brief is not the player handing that day over:\n${violations.join("\n")}`,
+  );
 });
 
 test("the harness does not nudge a companion that ended its day without sleeping", () => {

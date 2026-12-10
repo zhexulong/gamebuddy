@@ -1596,12 +1596,30 @@ export function morningStallNudgeLines(dayTaskSentence, limitingFactors = []) {
   ]);
 }
 
+/**
+ * THE TEAMMATE'S OWN LINE, and why a later day no longer hands over the farm's upkeep.
+ *
+ * <p>
+ * DAY ONE SAYS ONE THING THE LATER DAYS DO NOT: `缺种子或要去哪儿都由你跑一趟` is the errand arrangement of a first day -
+ * the seed run and the town trip are hers while the player stays on the farm - and it has never been a later day's line.
+ * </p>
+ * <p>
+ * WHAT EVERY LINE USED TO CARRY, AND WHY IT IS GONE FROM LATER DAYS: 「这一天剩下的工夫，屋里和院子里该收拾的也归你
+ * 照看」 authorises open-ended upkeep BESIDE the day's task, in the same breath and with the same standing - and on a day
+ * whose task takes her off the farm the upkeep won. Measured `a5a59ddf` day 2 (`a_fish_from_the_water`): 159
+ * `water_crop` receipts with `待浇水作物: 1`, a single crop's worth of watering, and no fishing at all; `36a999cc` day 2
+ * did the same. The day is handed over by handing over its ARRANGEMENT (`怎么安排你自己定`) and its EVENING
+ * (`天黑累了就回屋睡`), which is what the later line still says. A second job in the same breath is not a hand-over, it
+ * is a second task, and the smaller one near at hand is the one that gets done.
+ * </p>
+ */
+const DAY_ONE_TEAMMATE_LINE =
+  "我今天不进镇，就在农舍这边忙别的，缺种子或要去哪儿都由你跑一趟；这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。";
+const LATER_DAY_TEAMMATE_LINE = "我今天不进镇，就在农舍这边忙别的；怎么安排你自己定，天黑累了就回屋睡，不用等我。";
+
 export function pairedMorningPromptLines({ dayOf = 1, dayTaskSentence, covenantLine = null }) {
   if (typeof dayTaskSentence !== "string" || dayTaskSentence.trim().length === 0) return [];
-  const teammateLine =
-    dayOf === 1
-      ? "我今天不进镇，就在农舍这边忙别的，缺种子或要去哪儿都由你跑一趟；这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。"
-      : "我今天不进镇，就在农舍这边忙别的；这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。";
+  const teammateLine = dayOf === 1 ? DAY_ONE_TEAMMATE_LINE : LATER_DAY_TEAMMATE_LINE;
   const lines = [...splitPairedChatLine(dayTaskSentence), teammateLine];
   const crossDay = crossDayConstraintLine("zh", dayOf);
   if (typeof crossDay === "string" && crossDay.trim().length > 0) lines.push(...splitPairedChatLine(crossDay));
@@ -2225,7 +2243,9 @@ export async function runPairedLiveRun({
     }
     morningDelivery = Object.freeze({
       armed: prepared.armed,
-      produced: worldFacts.slice(factMark).filter((fact) => fact?.kind === "multiplayer_chat" || fact?.semanticKind === "multiplayer_chat").length,
+      produced: worldFacts
+        .slice(factMark)
+        .filter((fact) => fact?.kind === "multiplayer_chat" || fact?.semanticKind === "multiplayer_chat").length,
       timedOut: !worldFacts
         .slice(factMark)
         .some((fact) => fact?.kind === "multiplayer_chat" || fact?.semanticKind === "multiplayer_chat"),
@@ -2276,7 +2296,13 @@ export async function runPairedLiveRun({
   // for `tGameMs` and `dayOfMonth`. MEASURED 2026-12-07 (multiplayer-loop-3e2dc159): 602 observe_request dispatches in eight
   // minutes, 601 of them full censuses, 35.9 s of game main thread - this loop is the buyer, and the plan's ceiling is
   // rebuilds per look. A body sync carries the clock.
-  const readClock = async () => observeFresh(session.client, { look: "light" });
+  // ONE OBSERVATION ROUTE, NOT TWO. `readClock` used to call `observeFresh(session.client)` directly while every other reader went
+  // through the injectable `observe`, so a caller that replaced the world reading still had its day's clock read from the live client -
+  // and a session without one answered `invalid_native_client`, which the caller's `.catch(() => null)` turned into "no clock":
+  // no scheduled gate due, no purpose judged, the day ended on its budget. Production passes no `observe`, so its route is unchanged;
+  // the light look stays the default for the client path, which is the cost this seam was asked to keep low.
+  const readClock = async () =>
+    observe === undefined ? observeFresh(session.client, { look: "light" }) : rawObserve();
   const clockOf = (snapshot) => snapshotClock(snapshot);
   const dayStartsAtStart = worldDayStartsFromFacts(worldFacts).length;
   const results = [];
@@ -3044,7 +3070,10 @@ export async function runPairedLiveRun({
     // `active=…;node=none`. A day that lost its bridge was never observed, so it cannot be a day she failed.
     // A `not_measured` reading means the logs were absent, not that the bridge died, so only a named disconnect counts.
     const bridgeReading = readCompanionDisconnect(runtimeRoot);
-    const bridge = typeof bridgeReading?.verdict === "string" && bridgeReading.verdict !== "not_measured" ? bridgeReading.verdict : null;
+    const bridge =
+      typeof bridgeReading?.verdict === "string" && bridgeReading.verdict !== "not_measured"
+        ? bridgeReading.verdict
+        : null;
     const report = Object.freeze({
       dayOf,
       taskId,
@@ -3064,7 +3093,10 @@ export async function runPairedLiveRun({
       // task nobody spoke. Rotation runs are unchanged; a probe-only run (speakTheDaysTask false) lands here. A day whose bridge
       // disconnected lands here too, and so does a day whose sentence timed out on its way to her (`337333d7`'s day 2:
       // `timedOut: true, produced: 0` and a verdict of "attempted nothing") - nothing was observed, so there is nothing to have failed.
-      accepted: speakTheDaysTask && bridge === null && taskSpoken?.delivery?.timedOut !== true ? purpose.state === "achieved" : null,
+      accepted:
+        speakTheDaysTask && bridge === null && taskSpoken?.delivery?.timedOut !== true
+          ? purpose.state === "achieved"
+          : null,
       purpose,
       actions: [...new Set(dayReceipts.map((receipt) => String(receipt?.actionId ?? "none")))].sort(),
       timelineSteps: [...armed],

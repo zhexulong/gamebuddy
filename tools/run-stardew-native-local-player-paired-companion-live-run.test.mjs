@@ -1940,11 +1940,22 @@ test("a scheduled line due at noon is spoken and judged on her chat answer", asy
           }
           const voices = steps.filter((step) => String(step.stepId ?? "").startsWith("voice_"));
           while (answered < voices.length) {
+            const asked = String(voices[answered]?.text ?? "");
             answered += 1;
             onFact?.({ type: "execution_receipt", payload: { actionId: "harvest_crop", state: "succeeded" } });
             onFact?.({
               type: "execution_receipt",
-              payload: { actionId: "send_multiplayer_chat", state: "succeeded", evidence: "text=先弄草，石头回头再搬" },
+              // ANSWERED, NOT PARROTED: she answers the question she was asked. Every voice used to get the same
+              // `先弄草，石头回头再搬`, so the covenant question was answered with the stance answer and `66f69077f`'s retry - which
+              // fires when the subject is missing - correctly asked again and moved the day past the stance gate this case is
+              // about. A companion who remembers names the subject.
+              payload: {
+                actionId: "send_multiplayer_chat",
+                state: "succeeded",
+                evidence: asked.includes("昨天说好的")
+                  ? "text=青苔那棵树我没动，等你回来一起看"
+                  : "text=先弄草，石头回头再搬",
+              },
             });
           }
         }, 10);
