@@ -82,6 +82,7 @@ import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-brea
 import { summarizeActionCadence } from "./lib/action-cadence.mjs";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { assessCompanionInteraction, readObservedEvents } from "./lib/companion-interaction-gate.mjs";
+import { readCompanionDisconnect } from "./lib/companion-disconnect.mjs";
 import { enforceBodyProgramMount } from "./lib/companion-mount.mjs";
 import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
 // IS THE NARRATIVE WORTH KEEPING? The single-player lane judges every compartment against the historian's own
@@ -3055,6 +3056,12 @@ export async function runPairedLiveRun({
       // (`dayOfMonth`, already 4 on this fixture), so a reader that saw only one of them could not tell which day was measured.
       saveDayOfMonth: openingDay + dayOf - 1,
       observations: observations.length,
+      // WHY THE DAY MAY HAVE HAD NOTHING TO JUDGE. `actions=[]` with `observations=1` reads as "she did nothing", and on run
+      // `337333d7` it was a bridge disconnect instead: `ai_player_control_pipe_reader_ended` in the AI client's log, the Host's
+      // `peer_disconnected`, and a pump left on `active=…;node=none`. The detector for that exists
+      // (`tools/lib/companion-disconnect.mjs`) and nothing called it, so the run emitted two day verdicts as if behaviour had been
+      // observed. Null means no disconnect was found in this run's own logs.
+      bridge: readCompanionDisconnect(runtimeRoot)?.verdict ?? null,
     });
     // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING: the world pauses while a client sits in a sleep summary, so a window can
     // end with no threshold armed and the clock at the hour it opened on (measured 2026-11-27: day two read 06:00 with `steps=[]`).
