@@ -3,7 +3,9 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { ExecutionCorrelationOwner, ExecutionDispatchObserver } from "./execution-correlation-ledger.js";
 import type { FarmhandPolicyIdentity } from "./games/stardew/bridge/protocol.js";
 import type { GameConnection } from "./game-connection.js";
-import { PLAN_ACTION_LIFECYCLES } from "./games/stardew/tools/body-program-script.js";
+import { PLAN_ACTION_LIFECYCLES } from "./plan-lifecycles/plan-action-lifecycles.js";
+import type { ActionExecutionCoordinator } from "./action-execution-coordinator.internal.js";
+import type { ReceiptRecoverySupervisor } from "./receipt-recovery/exact-receipt-recovery.js";
 
 /** Host-owned companion and world facts bound to one authenticated integration connection. */
 export type IntegrationIdentityBinding = Readonly<{
@@ -217,6 +219,22 @@ export type GameIntegrationAdapter = Readonly<{
   actionIdForToolName(toolName: string): string | null;
   /** Identify the adapter-owned exact-execution cancellation tool. */
   isCancellationTool(toolName: string): boolean;
+  /**
+   * The action ids this game's plan form carries for these registrations, or absent when it publishes no plan form.
+   *
+   * The kernel asks because it mounts the plan builder INSTEAD of the flat per-action tools for exactly the actions the
+   * plan can carry (`runtime-core.internal.ts`), and which actions those are is the game's own compiler's answer. It is
+   * asked with the authenticated registrations rather than read off an id list here: an answer computed in the kernel
+   * would be a second spelling of the plan vocabulary, and the two are already measured to disagree.
+   */
+  planActionIds?(registrations: readonly IntegrationActionRegistration[]): readonly string[];
+  /**
+   * The one-shot receipt-recovery supervisor for one runtime's own coordinator, or absent when this game has none.
+   *
+   * The supervisor is the game's because the binding identity and the receipt frame it replays are the game's; what it
+   * drives is the Host's coordinator, handed in and never exported back out.
+   */
+  receiptRecoverySupervisor?(coordinator: ActionExecutionCoordinator): ReceiptRecoverySupervisor;
 }>;
 
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;

@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { StardewPlayerSettingsRevisionConflict } from "./games/stardew/stardew-player-settings.js";
+import { SettingsRevisionConflict } from "./settings/settings-revision-conflict.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import {
@@ -802,7 +802,7 @@ function gameEndgameProblemCode(error: unknown): string {
  * be mistaken for it.
  */
 function stardewSettingsProblemCode(error: unknown): string {
-  if (error instanceof StardewPlayerSettingsRevisionConflict) return "stardew_settings_revision_conflict";
+  if (error instanceof SettingsRevisionConflict) return "stardew_settings_revision_conflict";
   return "state_unavailable";
 }
 

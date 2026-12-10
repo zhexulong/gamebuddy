@@ -54,7 +54,7 @@
       "tokens": 41,
       "sites": [
         "host/src/action-execution-coordinator.internal.ts:366",
-        "host/src/games/stardew/stardew-integration-launcher.ts:159",
+        "host/src/composition/stardew/stardew-integration-launcher.ts:159",
         "host/src/tavern/preset-binding.ts:100"
       ]
     },
@@ -784,7 +784,7 @@
       "tokens": 40,
       "sites": [
         "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts:487",
-        "host/src/games/stardew/farmhand-companion-preview.ts:508",
+        "host/src/composition/stardew/farmhand-companion-preview.ts:508",
         "host/src/identity-profile.ts:480"
       ]
     },

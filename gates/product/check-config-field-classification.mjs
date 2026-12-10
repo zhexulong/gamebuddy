@@ -83,7 +83,7 @@ const PRODUCTION_BOOTSTRAP = Object.freeze([
 /** The modules that author a config for a role: the bootstrap composer and the launchers. */
 const INJECTORS = Object.freeze([
   "host/src/games/stardew/lifecycle",
-  "host/src/games/stardew/stardew-integration-launcher.ts",
+  "host/src/composition/stardew/stardew-integration-launcher.ts",
   "tools/start-farmhand-launcher.ps1",
 ]);
 

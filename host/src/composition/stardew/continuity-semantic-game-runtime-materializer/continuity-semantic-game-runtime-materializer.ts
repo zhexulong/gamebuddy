@@ -1,19 +1,19 @@
 import { dirname, join } from "node:path";
-import { assertNever } from "../assert-never.js";
+import { assertNever } from "../../../assert-never.js";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import {
   type HostNodeAdmissionResult,
   HostNodeAdmissionService,
   type HostNodeAdmissionValidator,
-} from "../action-execution-coordinator.internal.js";
+} from "../../../action-execution-coordinator.internal.js";
 import {
   type BodyProgramNodeCatalogue,
   type BodyProgramRefusal,
   bodyProgramNodeAdmissionRefusal,
   bodyProgramPreflightRefusal,
   bodyProgramRefusalText,
-} from "../games/stardew/tools/body-program-preflight.js";
+} from "../../../games/stardew/tools/body-program-preflight.js";
 import {
   type CompiledPlan,
   compilePlanScript,
@@ -31,10 +31,10 @@ import {
   planSettlementNote,
   planShape,
   planWorkDescription,
-} from "../games/stardew/tools/body-program-script.js";
-import type { CompanionInterruption } from "../companion-interruption.js";
-import type { LiveSourceAttester } from "../companion-live-source-attestation.js";
-import { CompanionLoop, type CompanionTurnVolatileContext } from "../companion-loop.js";
+} from "../../../games/stardew/tools/body-program-script.js";
+import type { CompanionInterruption } from "../../../companion-interruption.js";
+import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
+import { CompanionLoop, type CompanionTurnVolatileContext } from "../../../companion-loop.js";
 import {
   createStableGameRuntimeBindingIdentity,
   createStardewRecoveryBindingContext,
@@ -44,42 +44,42 @@ import {
   createEnvironmentFactsRecord,
   type EnvironmentFactsRecordPort,
   environmentFactsRecordPath,
-} from "../environment-facts-record.js";
-import { FACT_PRODUCER, type FactProducer, type WorldFact } from "../event-pump.js";
-import type { ExpressionTurnGate } from "../expression-turn-gate.js";
+} from "../../../environment-facts-record.js";
+import { FACT_PRODUCER, type FactProducer, type WorldFact } from "../../../event-pump.js";
+import type { ExpressionTurnGate } from "../../../expression-turn-gate.js";
 import {
   createFarmhandCompanionPresentationPort,
   createFarmhandCompanionStatusPresenter,
   createFarmhandPresentationEpochAdmission,
   createFarmhandSystemNoticePresenter,
   type FarmhandPresentationBridge,
-} from "../games/stardew/farmhand-companion-presentation.js";
-import type { GameConnection, StardewBridgeConnection, StardewTileRead } from "../game-connection.js";
+} from "../../../games/stardew/farmhand-companion-presentation.js";
+import type { GameConnection, StardewBridgeConnection, StardewTileRead } from "../../../game-connection.js";
 import type {
   GameIntegrationAdapter,
   IntegrationActionPolicy,
   IntegrationActionRegistration,
   IntegrationStateView,
-} from "../game-integration-adapter.js";
-import { MY_WORK_NODE_BUCKETS } from "../game-lookup.js";
-import { createGameOperationalGateEvidenceProjection } from "../game-operational-gate-evidence.js";
-import { createMaterializedGameCompanionRuntime } from "../game-runtime-fixed-tools.internal.js";
-import type { HostGameLifecycleSnapshot } from "../game-status/game-status.js";
-import { formatGameEnvironmentFacts } from "../game-world-vocabulary.js";
+} from "../../../game-integration-adapter.js";
+import { MY_WORK_NODE_BUCKETS } from "../../../game-lookup.js";
+import { createGameOperationalGateEvidenceProjection } from "../../../game-operational-gate-evidence.js";
+import { createMaterializedGameCompanionRuntime } from "../../../game-runtime-fixed-tools.internal.js";
+import type { HostGameLifecycleSnapshot } from "../../../game-status/game-status.js";
+import { formatGameEnvironmentFacts } from "../../../game-world-vocabulary.js";
 import {
   CompanionHostService,
   createGamePresentationAdmissionProvider,
   GameTurnLineageTracker,
-} from "../host-service.js";
-import { identityProfileMetadata } from "../identity-profile.js";
-import { createProgramEventDeliveryLedger, type ProgramSnapshotStaleness } from "../program-event-delivery.js";
+} from "../../../host-service.js";
+import { identityProfileMetadata } from "../../../identity-profile.js";
+import { createProgramEventDeliveryLedger, type ProgramSnapshotStaleness } from "../../../program-event-delivery.js";
 import {
   CAP_SETTLED_FAILURE_CODE_ROOM,
   createProgramSettlementReporter,
   MAX_SETTLED_FAILURE_CHARS,
   type SettledProgramAnswer,
   watchProgramSettlement,
-} from "../program-settlement-digest.js";
+} from "../../../program-settlement-digest.js";
 import {
   type InFlightProgrammeReading,
   isTerminalProgramStatus,
@@ -94,7 +94,7 @@ import {
   readInFlightProgrammes,
   waitForTerminalProgramStatus,
   withProgramStatusWaitSignal,
-} from "../program-status-wait.js";
+} from "../../../program-status-wait.js";
 import {
   type ActionRegistration,
   bodyProgramNodeStateVerdict,
@@ -113,7 +113,7 @@ import {
   validateBodyProgramStatusResult,
   validateBodyProgramStopResult,
   validateBodyProgramSubmitResult,
-} from "../games/stardew/bridge/protocol.js";
+} from "../../../games/stardew/bridge/protocol.js";
 import {
   createRunTrace,
   describeTraceFailure,
@@ -122,19 +122,19 @@ import {
   type RunTrace,
   startRunTraceFile,
   tracedStep,
-} from "../run-trace.js";
-import type { RuntimeSession } from "../runtime.js";
-import { resolveRuntimePaths } from "../runtime-identity.js";
-import { type CompanionLocale, resolveCompanionLocale } from "../settings/player-preference-store.js";
-import { materializeAuthenticatedStardewLaunchPorts } from "../games/stardew/stardew-integration-launcher-body-program.internal.js";
-import { describeRefusalRemedy, refusalBlockerClass, type RefusalBlockerClass } from "../games/stardew/stardew-action-remedy.js";
-import { StardewLogicalActionRecoveryJournal } from "../games/stardew/stardew-logical-action-recovery-journal.js";
-import { buildGameSurfaceAuthoredCatalog } from "../tavern/catalog-service.js";
-import type { ChatVoiceSpeechPublisher } from "../voice.js";
+} from "../../../run-trace.js";
+import type { RuntimeSession } from "../../../runtime.js";
+import { resolveRuntimePaths } from "../../../runtime-identity.js";
+import { type CompanionLocale, resolveCompanionLocale } from "../../../settings/player-preference-store.js";
+import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
+import { describeRefusalRemedy, refusalBlockerClass, STARDEW_REFUSAL_VOCABULARY, type RefusalBlockerClass } from "../../../games/stardew/stardew-action-remedy.js";
+import { StardewLogicalActionRecoveryJournal } from "../../../games/stardew/stardew-logical-action-recovery-journal.js";
+import { buildGameSurfaceAuthoredCatalog } from "../../../tavern/catalog-service.js";
+import type { ChatVoiceSpeechPublisher } from "../../../voice.js";
 import {
   consumeGameVoicePresentationAttachment,
   type GameVoicePresentationAttachment,
-} from "../voice-gateway-client.js";
+} from "../../../voice-gateway-client.js";
 import {
   type GameRuntimeMaterializer,
   type MaterializedGameRuntime,
@@ -2779,12 +2779,12 @@ export type HostGameRuntimeMaterializerOptions = Readonly<{
    * consumes. Absent keeps the default companion profile; the system never
    * fabricates a persona for a Game call.
    */
-  identityProfile?: import("../identity-profile.js").IdentityProfile;
+  identityProfile?: import("../../../identity-profile.js").IdentityProfile;
   /**
    * Host-owned reviewed WorldBook binding. Absent keeps Game without a world
    * book; the system never invents world lore for the Game surface.
    */
-  worldBook?: import("../worldbook.js").WorldBookBinding;
+  worldBook?: import("../../../worldbook.js").WorldBookBinding;
 }>;
 
 /**
@@ -2857,6 +2857,10 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   // account one decision instead of two.
   if (input.expressionTurnGate !== undefined) loop.attachExpressionTurnGate(input.expressionTurnGate);
   loop.pump.attachEnvironmentFactsRecord(input.environmentFactsRecord);
+  // THE ONE REFUSAL VOCABULARY every delivery's prose is composed with. The pump renders a refusal's sentence but does
+  // not own it: the codes and the sentences are this Mod's (`stardew-action-remedy.ts`), and attaching them here is what
+  // keeps the block's instruction identical to the one a refused tool result carries - one table, two surfaces.
+  loop.pump.attachRefusalVocabulary(STARDEW_REFUSAL_VOCABULARY);
   loop.pump.attachWorldStateRefresh(
     Object.freeze({
       observe: (look) => {
@@ -3329,12 +3333,12 @@ async function createMaterializedGameRuntime(
   onCompanionTextPresented: ((text: string, locale: string) => void) | undefined,
   fixedTools: readonly ToolDefinition[],
   recoveryAttachment?: Pick<
-    import("../runtime.js").GameCompanionRuntimeAttachment,
+    import("../../../runtime.js").GameCompanionRuntimeAttachment,
     "recoveryJournal" | "recoveryBinding" | "recoveryPort"
   > &
     Readonly<{ resolvedPolicy: IntegrationActionPolicy }>,
-  identityProfile?: import("./../identity-profile.js").IdentityProfile,
-  worldBook?: import("./../worldbook.js").WorldBookBinding,
+  identityProfile?: import("../../../identity-profile.js").IdentityProfile,
+  worldBook?: import("../../../worldbook.js").WorldBookBinding,
   runTrace?: RunTrace,
 ): Promise<
   Readonly<{

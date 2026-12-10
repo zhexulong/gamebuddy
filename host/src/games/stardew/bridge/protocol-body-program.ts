@@ -5,7 +5,7 @@
  */
 
 import { readDestinationSelector } from "./protocol-observe-navigation.js";
-import type { BodyProgramPriority } from "../../../bridge-protocol/body-program-vocabulary.js";
+import type { BodyProgramPriority } from "../../../bridge-protocol/program-node-vocabulary.js";
 
 export type { BodyProgramPriority };
 import {

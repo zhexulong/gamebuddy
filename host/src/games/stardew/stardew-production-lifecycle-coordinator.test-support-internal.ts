@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import type { StardewFarmhandGameSessionFacade } from "./stardew-owned-farmhand-game-session-materializer.internal.js";
+import type { StardewFarmhandGameSessionFacade } from "../../composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import {
   createStardewProductionLifecycleCoordinatorFromTestingComposition,
@@ -14,7 +14,7 @@ import {
   type StardewProductionLifecycleCoordinator,
   type StardewContainedRuntimeTeardown,
   type StardewWorldCreationSeamFactory,
-} from "./stardew-production-lifecycle-coordinator.internal.js";
+} from "../../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import { createStardewPrivateBootstrapCompositionForTesting } from "./lifecycle/stardew-private-bootstrap-composer.test-support-internal.js";
 import type { StardewPrivateBootstrapCoreDependencies } from "./lifecycle/stardew-private-bootstrap-composer.test-support-internal.js";
 import type { StopOwnedAiClientResult } from "./stardew-ai-client-process-owner.js";

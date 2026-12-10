@@ -1,3 +1,11 @@
+import {
+  evidenceDetailOf,
+  evidenceField,
+  type RefusalBlockerClass,
+  type RefusalRemedy,
+  type RefusalVocabulary,
+} from "../../refusal-vocabulary/index.js";
+
 /**
  * The countermeasure an Agent is told about when a Stardew action is refused.
  *
@@ -40,12 +48,7 @@
  * at a tool that was not in the request at all - the same defect the Game conduct carried for body language.
  */
 
-export type StardewActionRemedy = Readonly<{
-  /** The tool to call next, or null when nothing can be called and the Agent must wait or stop. */
-  action: string | null;
-  /** One sentence the Agent can act on, including the tool name when there is one. */
-  guidance: string;
-}>;
+export type StardewActionRemedy = RefusalRemedy;
 
 /**
  * The code a `for_each` row answers with when every published clearer of the occupant on its tile would destroy what the
@@ -95,8 +98,7 @@ export const MACHINE_ONLY_REFUSAL_CODES: ReadonlyMap<string, string> = Object.fr
  */
 /**
  * WHICH KIND OF BLOCKER one refusal is, for the layer that has to decide what the REST of a plan can still do.
- *
- * <p>
+ * * <p>
  * A refusal's sentence answers "what can she do about this code"; this answers "does the same thing stop the next step too".
  * They are declared on the SAME entry because they are the same family's two facts, and a code that gains a sentence without
  * gaining a class fails `a_refusal_she_reads_is_a_blocker` by name.
@@ -113,7 +115,7 @@ export const MACHINE_ONLY_REFUSAL_CODES: ReadonlyMap<string, string> = Object.fr
  *     about any other tile, so it must never be read as a verdict on the rest of the plan.</li>
  * </ul>
  */
-export type RefusalBlockerClass = "local" | "path" | "precondition" | "resource";
+export type { RefusalBlockerClass } from "../../refusal-vocabulary/index.js";
 
 type RefusalAnswer = Readonly<{
   /** The codes this answer is for. Several where the answer is the same, one where it is not. */
@@ -698,24 +700,7 @@ function answeredRefusal(reasonCode: string, detail: string | null): StardewActi
 }
 
 /** The Mod's evidence travels as `{ detail: "key=value;..." }`. */
-export function evidenceDetailOf(evidence: unknown): string | null {
-  if (typeof evidence === "string") return evidence;
-  if (evidence !== null && typeof evidence === "object" && "detail" in evidence) {
-    const detail = (evidence as { detail?: unknown }).detail;
-    return typeof detail === "string" ? detail : null;
-  }
-  return null;
-}
-
-/** One `key=value` pair out of the Mod's `;`-separated evidence detail. */
-export function evidenceField(detail: string | null, key: string): string | null {
-  if (detail === null) return null;
-  for (const part of detail.split(";")) {
-    const at = part.indexOf("=");
-    if (at > 0 && part.slice(0, at) === key) return part.slice(at + 1);
-  }
-  return null;
-}
+export { evidenceDetailOf, evidenceField } from "../../refusal-vocabulary/index.js";
 
 /**
  * The one clause a refusal that has just come back IDENTICAL adds, from the count the Mod publishes
@@ -1307,3 +1292,18 @@ export function describeRefusalRemedy(reasonCode: string | null, evidence: unkno
  * `tools/**` pins the name and the tool layer's own import is not this unit's to change.
  */
 export const describeBodyHoldRefusal = describeRefusalRemedy;
+
+/**
+ * The Stardew refusal vocabulary, as the value the Host kernel consumes.
+ *
+ * <p>
+ * The two questions here are the ones `event-pump.ts` and `fact-brief.ts` ask, and the sentences they get back are this
+ * module's - the same table a refused tool result reads (`game-tools.ts`). Binding the two spellings in one frozen value
+ * is what makes the port a port rather than a copy: a code added to the table below reaches every surface that renders a
+ * refusal, and nothing else can answer in its place.
+ * </p>
+ */
+export const STARDEW_REFUSAL_VOCABULARY: RefusalVocabulary = Object.freeze({
+  describeRemedy: describeRefusalRemedy,
+  blockerClass: refusalBlockerClass,
+});

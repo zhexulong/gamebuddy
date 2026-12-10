@@ -17,7 +17,7 @@ import type {
   StardewGameSurfaceCapabilityView,
   StardewGameSurfaceLaunchReadinessReader,
   StardewGameSurfaceLaunchReadinessView,
-} from "../games/stardew/stardew-production-lifecycle-coordinator.internal.js";
+} from "../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import type { StardewRoleLifecycleReader, StardewRoleLifecycleView } from "../games/stardew/stardew-role-lifecycle-facade.js";
 
 const context = {

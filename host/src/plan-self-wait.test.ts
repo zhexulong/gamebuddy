@@ -11,7 +11,7 @@ import {
   resolvePlanSubmissionPriority,
   shouldAutoDemotePlanToBackground,
   shouldTerminateAsyncPlanTurn,
-} from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+} from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import type { WorldFact } from "./event-pump.js";
 import { CompanionHostService } from "./host-service.js";
 import {

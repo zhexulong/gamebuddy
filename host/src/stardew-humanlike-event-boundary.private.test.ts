@@ -11,7 +11,7 @@ import {
   isWorldFactMessage,
   isWorldFactPayload,
 } from "./games/stardew/bridge/protocol.js";
-import { toWorldFact } from "./games/stardew/stardew-integration-launcher-body-program.internal.js";
+import { toWorldFact } from "./composition/stardew/stardew-integration-launcher-body-program.internal.js";
 import type { LocalStardewBridgeFact } from "./games/stardew/local-stardew-bridge.js";
 
 const scope: Scope = Object.freeze({

@@ -3,16 +3,16 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
+import { canonicalTestRoot } from "../../../test-support/canonical-test-root.test-support.js";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { type HostDeploymentManifest, loadHostDeploymentManifest } from "../deployment-manifest.js";
-import type { ConfigurableIntegrationLauncher } from "../integration-catalog.js";
-import { type IntegrationLaunchHandle, RECEIPT_BACKED_INTEGRATION_AUTHORITY } from "../integration-launcher.js";
-import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "../game-integration-adapter.js";
-import type { GameConnection } from "../game-connection.js";
-import type { StardewLogicalActionRecoveryJournal } from "../games/stardew/stardew-logical-action-recovery-journal.js";
-import type { ExactReceiptRecoveryPort } from "../games/stardew/stardew-execution-recovery-supervisor.js";
+import { type HostDeploymentManifest, loadHostDeploymentManifest } from "../../../deployment-manifest.js";
+import type { ConfigurableIntegrationLauncher } from "../../../integration-catalog.js";
+import { type IntegrationLaunchHandle, RECEIPT_BACKED_INTEGRATION_AUTHORITY } from "../../../integration-launcher.js";
+import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "../../../game-integration-adapter.js";
+import type { GameConnection } from "../../../game-connection.js";
+import type { StardewLogicalActionRecoveryJournal } from "../../../games/stardew/stardew-logical-action-recovery-journal.js";
+import type { ExactReceiptRecoveryPort } from "../../../games/stardew/stardew-execution-recovery-supervisor.js";
 import {
   brandRuntimeOwnerIdentity,
   consumeBindingToken,
@@ -612,7 +612,7 @@ test("concrete creation-identity provider is platform-strict and opaque", async 
 });
 
 test("production binding source does not import forbidden legacy, store, facade, composition, or entrypoint seams", async () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/continuity-semantic-game-runtime-binding");
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../continuity-semantic-game-runtime-binding");
   const sources = await Promise.all([
     readFile(join(root, "continuity-semantic-game-runtime-binding.ts"), "utf8"),
     readFile(join(root, "continuity-semantic-game-runtime-binding.internal.ts"), "utf8"),

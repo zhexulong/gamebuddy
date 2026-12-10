@@ -1,11 +1,9 @@
 import {
   CLEAR_TREE_SAPLING_EVIDENCE_KEYS,
   type CompletionContract,
+  finiteEvidenceValue,
   GONE_SOURCE_SETTLEMENT_KEYS,
   HARVEST_TREE_MOSS_EVIDENCE_KEYS,
-} from "./stardew-completion-contracts.js";
-import {
-  finiteEvidenceValue,
   hasBoundedNonemptyEvidenceValue,
   hasOpaqueEvidenceValue,
   hasOpaqueIdEvidenceValue,

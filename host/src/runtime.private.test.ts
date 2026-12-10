@@ -45,7 +45,7 @@ import {
   resolveRuntimePaths,
 } from "./runtime.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
-import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./games/stardew/stardew-integration-launcher.js";
+import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./composition/stardew/stardew-integration-launcher.js";
 import {
   AUTHORED_CONTEXT_REGISTRY_SLOT_KEY,
   authoredContextCatalogFixture,

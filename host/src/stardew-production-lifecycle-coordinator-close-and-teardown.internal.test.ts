@@ -7,7 +7,7 @@ import {
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { HostDeploymentManifest } from "./deployment-manifest.js";
-import { createStardewProductionLifecycleCoordinator } from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
+import { createStardewProductionLifecycleCoordinator } from "./composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import type { SemanticGameProductionAuthority } from "./continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 
 installLifecycleTestHooks();

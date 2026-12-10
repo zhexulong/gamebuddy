@@ -1,5 +1,5 @@
 import { createIntegrationCatalog } from "./integration-catalog.js";
-import { createStardewGameIntegrationProvider } from "./games/stardew/provider.js";
+import { createStardewGameIntegrationProvider } from "./composition/stardew/stardew-game-integration-provider.js";
 
 /**
  * Current product registry. Add only independently audited, receipt-backed adapters.

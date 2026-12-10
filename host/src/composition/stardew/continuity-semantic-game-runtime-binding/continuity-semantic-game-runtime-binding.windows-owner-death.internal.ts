@@ -1,4 +1,4 @@
-import type { ProductionGameOwner } from "../continuity-semantic-store/continuity-semantic-production-store.js";
+import type { ProductionGameOwner } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
 
 export type WindowsOwnerDeathVerification = Readonly<{
   readonly __windowsOwnerDeathVerification: unique symbol;

@@ -10,7 +10,7 @@ import {
   createFarmhandPresentationEpochAdmission,
   createFarmhandSystemNoticePresenter,
   type FarmhandPresentationBridge,
-} from "./farmhand-companion-presentation.js";
+} from "../../games/stardew/farmhand-companion-presentation.js";
 import {
   CompanionHostService,
   createGamePresentationAdmissionProvider,
@@ -29,7 +29,8 @@ import {
 } from "../../runtime.js";
 import { resolveRuntimePaths } from "../../runtime-identity.js";
 import { requireSelectedModelConfig, resolveSurfaceModelSelection } from "../../settings/model-selection.js";
-import { isExactReceiptRecoveryPort } from "./stardew-execution-recovery-supervisor.js";
+import { isExactReceiptRecoveryPort } from "../../games/stardew/stardew-execution-recovery-supervisor.js";
+import { STARDEW_REFUSAL_VOCABULARY } from "../../games/stardew/stardew-action-remedy.js";
 import {
   getAuthenticatedStardewPresentationPortForPreview,
   parseStardewLauncherConfig,
@@ -478,7 +479,14 @@ function productionDependencies(): FarmhandCompanionPreviewDependencies {
         }),
       );
     },
-    createLoop: (runtime, evidence) => new CompanionLoop(runtime.session, undefined, evidence),
+    createLoop: (runtime, evidence) => {
+      const loop = new CompanionLoop(runtime.session, undefined, evidence);
+      // The preview composes its own loop rather than the materializer's, so it attaches the refusal vocabulary itself:
+      // a delivery whose refusal reads as a bare code is the defect this table exists to end, and the preview is the
+      // surface a live run is measured on.
+      loop.pump.attachRefusalVocabulary(STARDEW_REFUSAL_VOCABULARY);
+      return loop;
+    },
     createHost: (loop, launch, runtime, turnTracker, evidence) =>
       new CompanionHostService(
         loop,

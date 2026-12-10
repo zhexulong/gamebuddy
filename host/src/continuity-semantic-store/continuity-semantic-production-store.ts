@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   readWindowsOwnerDeathVerification,
   type WindowsOwnerDeathVerification,
-} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js";
+} from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js";
 import {
   isProductionChatRuntimeDeadlineCancellation,
   type ProductionChatRuntimeDeadlineCancellationInput,

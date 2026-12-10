@@ -1,7 +1,7 @@
 import type { GameRuntimeBindingExecution } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
-import type { ProductionGamePermit } from "../continuity-semantic-store/continuity-semantic-production-store.js";
-import type { CompanionHostService } from "../host-service.js";
-import type { RuntimeSession } from "../runtime.js";
+import type { ProductionGamePermit } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
+import type { CompanionHostService } from "../../../host-service.js";
+import type { RuntimeSession } from "../../../runtime.js";
 import {
   type GameRuntimeMaterializer,
   type MaterializedGameRuntime,

@@ -31,7 +31,7 @@ import {
   containedPlayerHostLaunchDecision,
   containedRuntimeTeardownFromCollaborator,
   formatStardewBootstrapRegistrationReconcile,
-} from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
+} from "./composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import type { StardewOwnedPlayerHostBootstrap } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.js";
 import type {
   StardewContainedAiClientLaunchSeam,
@@ -46,7 +46,7 @@ import {
 } from "./composition/stardew/stardew-guardian-platform.js";
 import type { StardewOwnerRecoveryRequest } from "./games/stardew/lifecycle/stardew-lifecycle-platform-ports.js";
 import { STARDEW_NATIVE_ROLE_ENVIRONMENT_KEYS } from "./composition/stardew/stardew-native-role-launch-plan.private.js";
-import { STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS } from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
+import { STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS } from "./composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 
 installLifecycleTestHooks();
 

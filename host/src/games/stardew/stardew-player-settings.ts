@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode } from "../../stardew-player-window-modes.generated.js";
+import { SettingsRevisionConflict } from "../../settings/settings-revision-conflict.js";
 import { atomicWriteFile, withPathLock } from "../../path-lock.js";
 import { readStrictJsonFile } from "../../strict-json-reader.js";
 
@@ -95,12 +96,6 @@ export type StardewPlayerSettingsUpdate = Readonly<{
   deniedActions?: readonly string[];
 }>;
 
-export class StardewPlayerSettingsRevisionConflict extends Error {
-  constructor() {
-    super("stardew_player_settings_revision_conflict");
-  }
-}
-
 /**
  * The co-op night floor's legal range. The upper bound is the engine's own
  * co-op ceiling (four farmers share one farm), so a stored value can never name
@@ -131,7 +126,7 @@ export class StardewPlayerSettingsStore {
 
   /**
    * Compare-and-swap over one record. `expectedRevision` is the revision the
-   * caller read; a stale value throws `StardewPlayerSettingsRevisionConflict`
+   * caller read; a stale value throws `SettingsRevisionConflict`
    * rather than overwriting a newer answer.
    *
    * The write is a merge over whatever the file currently holds, not a
@@ -147,7 +142,7 @@ export class StardewPlayerSettingsStore {
     const path = this.path;
     return await withPathLock(path, async () => {
       const current = await this.load();
-      if (current.revision !== expectedRevision) throw new StardewPlayerSettingsRevisionConflict();
+      if (current.revision !== expectedRevision) throw new SettingsRevisionConflict();
       const next: StoredStardewPlayerSettings = Object.freeze({
         schemaVersion: STARDEW_PLAYER_SETTINGS_SCHEMA_VERSION,
         revision: current.revision + 1,

@@ -13,11 +13,11 @@ import {
   admitStardewInstallation,
   STARDEW_REPARSE_POINT_REFUSED,
   type AdmittedStardewInstallation,
-} from "./stardew-installation-admission.js";
+} from "../../games/stardew/stardew-installation-admission.js";
 import {
   publishStardewReadyInstallationRegistration,
   readStardewInstallationRegistration,
-} from "./stardew-installation-registration.internal.js";
+} from "../../games/stardew/stardew-installation-registration.internal.js";
 import {
   STARDEW_MOD_LOADER_MISSING,
   STARDEW_NOT_A_STARDEW_INSTALL,
@@ -41,29 +41,29 @@ import {
   STARDEW_CANDIDATE_INVALID,
 } from "../../windows-stardew-installation-discovery/index.js";
 import { readIdentityProfile } from "../../identity-profile.js";
-import { STARDEW_ACTION_ADAPTERS } from "./tools/action-registry.js";
+import { STARDEW_ACTION_ADAPTERS } from "../../games/stardew/tools/action-registry.js";
 import { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, validateBehaviourHooks } from "../../behaviour-hooks.js";
 import { resolveRuntimePaths } from "../../runtime-identity.js";
-import { createStardewPrivateBootstrapComposition } from "./lifecycle/stardew-private-bootstrap-composer.internal.js";
+import { createStardewPrivateBootstrapComposition } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.internal.js";
 import type {
   StardewBootstrapRegistrationReconcileReport,
   StardewPrivateBootstrapInternalComposition,
   StardewCabinOccupancyEvidence,
   StardewCabinQuarantineReleaseRefusal,
   StardewManifestHandoffCoordinator,
-} from "./lifecycle/stardew-private-bootstrap-composer.core.internal.js";
-import type { StardewOwnedPlayerHostBootstrap } from "./lifecycle/stardew-private-bootstrap-composer.js";
+} from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
+import type { StardewOwnedPlayerHostBootstrap } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.js";
 import {
   StardewPlayerSettingsStore,
   type StardewPlayerSettings,
   type StardewPlayerSettingsUpdate,
-} from "./stardew-player-settings.js";
+} from "../../games/stardew/stardew-player-settings.js";
 import {
   projectStardewModActionPolicy,
   projectStardewModActionPolicyFrame,
   type StardewModActionPolicyProjection,
-} from "./stardew-mod-action-policy-projection.js";
-import { STARDEW_ACTION_FAMILIES } from "./stardew-action-families.js";
+} from "../../games/stardew/stardew-mod-action-policy-projection.js";
+import { STARDEW_ACTION_FAMILIES } from "../../games/stardew/stardew-action-families.js";
 import {
   createStardewOwnedFarmhandGameSessionMaterializer,
   type StardewFarmhandGameSessionFacade,
@@ -79,8 +79,8 @@ import {
   stardewCabinQuarantineRefusalOf,
   type StardewManifestHandoffChoice,
   type StardewRecoverableBootstrapOwner,
-} from "./lifecycle/stardew-private-bootstrap-composer.core.internal.js";
-import { decideStardewCabinQuarantineStep } from "./lifecycle/stardew-cabin-quarantine-forward-step.internal.js";
+} from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
+import { decideStardewCabinQuarantineStep } from "../../games/stardew/lifecycle/stardew-cabin-quarantine-forward-step.internal.js";
 import type {
   GameCreateCommandV1,
   GameCreateResultV1,
@@ -104,18 +104,18 @@ import type {
   StardewPlayerSettingsCommandV1,
   StardewPlayerSettingsV1,
 } from "../../game-browser-contract/index.js";
-import type { StopOwnedAiClientResult } from "./stardew-ai-client-process-owner.js";
+import type { StopOwnedAiClientResult } from "../../games/stardew/stardew-ai-client-process-owner.js";
 import {
   createStardewWorldBindingResolverFromGameAuthority,
   type CreateWorldBindingSeam,
   STARDEW_GAME_INTEGRATION_ID,
   type StardewWorldBindingResolver,
-} from "./stardew-owned-farmhand-game-world-binding-resolver.internal.js";
+} from "../../games/stardew/stardew-owned-farmhand-game-world-binding-resolver.internal.js";
 import {
   createStardewIssuedJoinManifestSource,
   createStardewWorldCreationBindingSeam,
   STARDEW_GAME_CREATE_CANCELLED,
-} from "./stardew-owned-farmhand-game-world-creation-seam.internal.js";
+} from "../../games/stardew/stardew-owned-farmhand-game-world-creation-seam.internal.js";
 import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type {
   ProductionGameSessionBindingInput,
@@ -128,24 +128,24 @@ import type {
   ProductionGameSessionWorldBindingTerminalInput,
 } from "../../continuity-semantic-store/continuity-semantic-production-store.js";
 import type { RedactedRecoveryOutcome, RoleLaunchOperation } from "../../containment/runtime/contract/game-runtime.js";
-import { FarmhandBridgeConnectionNotAvailableError } from "./lifecycle/stardew-private-bootstrap-composer.core.internal.js";
-import { createStardewRoleLifecycleFacade, type StardewRoleLifecycleReader } from "./stardew-role-lifecycle-facade.js";
+import { FarmhandBridgeConnectionNotAvailableError } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
+import { createStardewRoleLifecycleFacade, type StardewRoleLifecycleReader } from "../../games/stardew/stardew-role-lifecycle-facade.js";
 import type { HostGameLifecycleSnapshot } from "../../game-status/game-status.js";
-import { composeCoordinatorRoleLifecycleView } from "./lifecycle/stardew-role-lifecycle-projection.internal.js";
+import { composeCoordinatorRoleLifecycleView } from "../../games/stardew/lifecycle/stardew-role-lifecycle-projection.internal.js";
 import {
   STARDEW_GAME_LIFECYCLE_INITIAL_STATE,
   hasGameLifecycleTransition,
   isGameLifecycleClosing,
   isGameLifecyclePlayerHostUp,
   type StardewGameLifecycleState,
-} from "./lifecycle/stardew-game-lifecycle-state.internal.js";
+} from "../../games/stardew/lifecycle/stardew-game-lifecycle-state.internal.js";
 import type {
   StardewOwnedPlayerHostStageCResult,
   StardewOwnedAiClientStageDResult,
   StardewContainedPlayerHostLaunchSeam,
   StardewContainedAiClientLaunchSeam,
   StardewPlayerHostRuntimeLaunchCollaborator,
-} from "./lifecycle/stardew-private-bootstrap-composer.core.internal.js";
+} from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
 import { readStardewOwnerRecoveryDriver } from "../../composition/stardew/stardew-guardian-platform.js";
 import type {
   StardewCompanionModOutcome,
@@ -153,7 +153,7 @@ import type {
   StardewInstallationDiscoveryView,
   StardewLifecyclePlatform,
   StardewOwnerRecoveryRequest,
-} from "./lifecycle/stardew-lifecycle-platform-ports.js";
+} from "../../games/stardew/lifecycle/stardew-lifecycle-platform-ports.js";
 
 export type StardewPrivateActivationSnapshot = Readonly<{
   schemaVersion: 1;

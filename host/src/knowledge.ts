@@ -2,7 +2,13 @@ import { readFile } from "node:fs/promises";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { assertNever } from "./assert-never.js";
-import { type ActionPolicy, visibleActionsFromModCatalog } from "./games/stardew/tools/action-registry.js";
+import {
+  type ActionPolicy,
+  type ActionPolicyCatalogue,
+  actionPolicyCatalogue,
+  DEFAULT_ACTION_POLICY,
+} from "./action-policy/action-policy.js";
+import { visibleActionsFromCatalogue } from "./action-policy/visible-actions.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import type { ActionRegistration, ExecutionReceipt, Snapshot } from "./games/stardew/bridge/protocol.js";
 
@@ -207,8 +213,9 @@ export function decideCapability(
   capability: string,
   gameVersion: string,
   registrations: readonly ActionRegistration[] = [],
+  catalogue: ActionPolicyCatalogue = actionPolicyCatalogue(),
 ): KnowledgeDecision {
-  return decideKnowledge(bundle, snapshot, { capability }, gameVersion, undefined, registrations);
+  return decideKnowledge(bundle, snapshot, { capability }, gameVersion, undefined, registrations, catalogue);
 }
 
 export function decideKnowledge(
@@ -216,12 +223,13 @@ export function decideKnowledge(
   snapshot: Snapshot,
   query: KnowledgeQuery,
   gameVersion: string,
-  policy: ActionPolicy = { policyVersion: 1, deniedActions: [], deniedFamilies: [] },
+  policy: ActionPolicy = DEFAULT_ACTION_POLICY,
   registrations: readonly ActionRegistration[] = [],
+  catalogue: ActionPolicyCatalogue = actionPolicyCatalogue(),
 ): KnowledgeDecision {
   if (bundle.bundleVersion !== 1 || bundle.integrationId !== "stardew" || bundle.gameVersion !== gameVersion)
     return { kind: "unknown", reasonCode: "knowledge_bundle_not_applicable", rules: [] };
-  const visibleActions = visibleActionsFromModCatalog(registrations, snapshot.capabilities, policy);
+  const visibleActions = visibleActionsFromCatalogue(registrations, snapshot.capabilities, catalogue, policy);
   const visibleActionIds = new Set(visibleActions.map((entry) => entry.actionId));
   if (query.capability !== undefined && !snapshot.capabilities.includes(query.capability))
     return { kind: "unavailable", reasonCode: "capability_not_declared", rules: [] };
@@ -261,14 +269,15 @@ function knowledgeCatalog(
   bundle: KnowledgeBundle | undefined,
   gameVersion: string | undefined,
   snapshot: Snapshot | null,
-  policy: ActionPolicy = { policyVersion: 1, deniedActions: [], deniedFamilies: [] },
+  policy: ActionPolicy = DEFAULT_ACTION_POLICY,
   registrations: readonly ActionRegistration[] = [],
+  catalogue: ActionPolicyCatalogue = actionPolicyCatalogue(),
 ): KnowledgeCatalogDetails {
   if (bundle === undefined || gameVersion === undefined || snapshot === null || bundle.gameVersion !== gameVersion)
     return { gameVersion: gameVersion ?? null, topics: [] };
   const topics = new Map<string, { actionIds: Set<string>; targetKinds: Set<string>; locations: Set<string> }>();
   const visibleActionIds = new Set(
-    visibleActionsFromModCatalog(registrations, snapshot.capabilities, policy).map((entry) => entry.actionId),
+    visibleActionsFromCatalogue(registrations, snapshot.capabilities, catalogue, policy).map((entry) => entry.actionId),
   );
   for (const rule of bundle.rules) {
     if (rule.topicId === undefined || !visibleActionIds.has(rule.actionId ?? rule.capability)) continue;
@@ -306,7 +315,8 @@ const knowledgeCatalogParameters = Type.Object({});
  */
 export function createStardewKnowledgeTools(
   integration: StardewBridgeConnection,
-  policy: ActionPolicy = { policyVersion: 1, deniedActions: [], deniedFamilies: [] },
+  policy: ActionPolicy = DEFAULT_ACTION_POLICY,
+  catalogue: ActionPolicyCatalogue = actionPolicyCatalogue(),
 ) {
   const result = (details: KnowledgeToolDetails) => ({
     content: [{ type: "text" as const, text: JSON.stringify(details) }],
@@ -349,6 +359,7 @@ export function createStardewKnowledgeTools(
         gameVersion,
         policy,
         integration.state.catalogRegistrations ?? [],
+        catalogue,
       );
       return result({
         ...decision,
@@ -371,6 +382,7 @@ export function createStardewKnowledgeTools(
         integration.state.snapshot,
         policy,
         integration.state.catalogRegistrations ?? [],
+        catalogue,
       );
       return { content: [{ type: "text" as const, text: JSON.stringify(details) }], details };
     },
@@ -378,8 +390,12 @@ export function createStardewKnowledgeTools(
   return [catalog, knowledge] as const;
 }
 
-export function createStardewKnowledgeTool(integration: StardewBridgeConnection, policy?: ActionPolicy) {
-  return createStardewKnowledgeTools(integration, policy)[1];
+export function createStardewKnowledgeTool(
+  integration: StardewBridgeConnection,
+  policy?: ActionPolicy,
+  catalogue?: ActionPolicyCatalogue,
+) {
+  return createStardewKnowledgeTools(integration, policy, catalogue)[1];
 }
 
 /** A presentation state never upgrades accepted/running or a text claim to success. */

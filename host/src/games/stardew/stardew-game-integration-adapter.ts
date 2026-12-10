@@ -22,13 +22,34 @@ import {
 } from "../../game-integration-adapter.js";
 import { createStardewActionTools, createStardewObservationTools } from "./tools/game-tools.js";
 import { createStardewKnowledgeTools, type KnowledgeBundle } from "../../knowledge.js";
+import type { GameConnection, StardewBridgeConnection } from "../../game-connection.js";
 import type { ActionRegistration, ExecutionReceipt } from "./bridge/protocol.js";
-import { requireLiveConnection } from "./stardew-integration-launcher-body-program.internal.js";
 import { hasStardewCompletionEvidence } from "./stardew-completion-contracts.js";
+import { planActionsFromRegistrations } from "./tools/body-program-script.js";
+import { StardewExecutionRecoverySupervisor } from "./stardew-execution-recovery-supervisor.js";
 
 const STARDew_ACTION_ENTRIES = STARDEW_ACTION_ADAPTERS.map(({ actionId }) => ({
   actionId,
 }));
+
+/**
+ * The one liveness fact the Stardew adapter checks: this launcher-owned connection may still be used.
+ *
+ * <p>
+ * IT IS THE GAME'S CHECK, NOT THE LAUNCHER'S. The fact is read from the connection's own `executionGate`, which
+ * `disconnect()` clears before the bridge is closed, so there is no second source to disagree with; the launcher that
+ * builds the connection imports this guard rather than keeping one of its own, because two spellings of "may I still use
+ * this" is how a revoked connection stayed usable for one more call.
+ * </p>
+ * <p>
+ * WHY IT NARROWS. `StardewBridgeConnection` is the connection a live bridge really is, and the adapter reads `scope`,
+ * `state` and `cancel` off it - facts a bare `GameConnection` does not declare because a connection that is not this
+ * game's has none of them.
+ * </p>
+ */
+export function requireLiveConnection(connection: GameConnection): asserts connection is StardewBridgeConnection {
+  if (connection.executionGate?.executable !== true) throw new Error("stardew_connection_not_live");
+}
 
 /**
  * The Stardew action surface has exactly ONE visibility definition: `visibleActionsFromModCatalog`.
@@ -219,6 +240,9 @@ function createStardewGameIntegrationAdapter(): GameIntegrationAdapter {
       return actionCatalog.hasAdapter(actionId) ? actionId : null;
     },
     isCancellationTool: () => false,
+    planActionIds: (registrations) =>
+      planActionsFromRegistrations(asStardewRegistrations(registrations)).map(({ actionId }) => actionId),
+    receiptRecoverySupervisor: (coordinator) => new StardewExecutionRecoverySupervisor(coordinator),
   });
 }
 

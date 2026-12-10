@@ -26,7 +26,7 @@ import type { ExecutionWake, IntegrationLaunchHandle } from "./integration-launc
 import type { StardewBridgeConnection } from "./game-connection.js";
 import { LocalStardewBridgeClient } from "./games/stardew/local-stardew-bridge.js";
 import type { ActionRegistration, Scope } from "./games/stardew/bridge/protocol.js";
-import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./games/stardew/stardew-integration-launcher.js";
+import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./composition/stardew/stardew-integration-launcher.js";
 import type { RuntimePaths } from "./runtime.js";
 
 const paths: RuntimePaths = {

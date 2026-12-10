@@ -3,9 +3,9 @@ import type { ConfigurableIntegrationLauncher, PreparedIntegrationLaunch } from 
 import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./stardew-integration-launcher-body-program.internal.js";
 import type { IntegrationLaunchHandle } from "../../integration-launcher.js";
 import { type KnowledgeBundle, loadKnowledgeBundle, parseKnowledgeBundle } from "../../knowledge.js";
-import { LocalStardewBridgeClient } from "./local-stardew-bridge.js";
-import type { Scope } from "./bridge/protocol.js";
-import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./stardew-game-integration-adapter.js";
+import { LocalStardewBridgeClient } from "../../games/stardew/local-stardew-bridge.js";
+import type { Scope } from "../../games/stardew/bridge/protocol.js";
+import { STARDEW_GAME_INTEGRATION_ADAPTER } from "../../games/stardew/stardew-game-integration-adapter.js";
 
 export {
   createStardewIntegrationLaunchHandleFromAuthenticatedBridge,

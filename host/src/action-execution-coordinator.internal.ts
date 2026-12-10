@@ -11,12 +11,9 @@ import type { IntegrationDispatchAdmission } from "./game-integration-adapter.js
 import type { GameConnection } from "./game-connection.js";
 import type { BodyNodeAdmissionChallenge, BodyNodeAdmissionGrant, ExecutionReceipt } from "./games/stardew/bridge/protocol.js";
 import { ReceiptReplayLedger } from "./receipt-replay.js";
+import { AdmissionRecordConflict } from "./receipt-recovery/admission-record-conflict.js";
 import { RUN_SPAN_NAMES, type RunTrace, type RunTraceSpanHandle } from "./run-trace.js";
-import {
-  type HostNodeAdmissionRecord,
-  StardewAdmissionRecordConflict,
-  type StardewLogicalActionRecoveryJournal,
-} from "./games/stardew/stardew-logical-action-recovery-journal.js";
+import type { HostNodeAdmissionRecord, StardewLogicalActionRecoveryJournal } from "./games/stardew/stardew-logical-action-recovery-journal.js";
 
 /**
  * Private, single-internal-owner action execution coordinator. It merges the
@@ -81,7 +78,7 @@ export class HostNodeAdmissionService {
       // was `policy_identity_mismatch`: a claim about the LIVE policy identity, which had not moved at all. The model read
       // it as transient and re-submitted identical work under a new program id, which is the only escape a terminal
       // veto this wrong leaves.
-      if (error instanceof StardewAdmissionRecordConflict)
+      if (error instanceof AdmissionRecordConflict)
         return Object.freeze({ result: "rejected", code: `admission_record_conflict:${error.differs.join(":")}` });
       if (error instanceof Error && error.message === "node_admission_challenge_mismatch")
         return Object.freeze({ result: "rejected", code: "admission_record_conflict:challenge_shape" });

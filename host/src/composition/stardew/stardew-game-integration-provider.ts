@@ -15,8 +15,8 @@ import {
   createStardewProductionLifecycleCoordinator,
   formatStardewBootstrapRegistrationReconcile,
   type StardewProductionLifecycleCoordinator,
-} from "./stardew-production-lifecycle-coordinator.internal.js";
-import type { StardewPlayerHostRuntimeLaunchCollaborator } from "./lifecycle/stardew-private-bootstrap-composer.core.internal.js";
+} from "../../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
+import type { StardewPlayerHostRuntimeLaunchCollaborator } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
 
 /**
  * Opaque composition-injected picker capability.

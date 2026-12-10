@@ -95,7 +95,7 @@ import {
   STARDEW_GAME_CREATE_WORLD_HELD_BY_PLAYER_RESUME_REQUIRED,
   type StardewGameSessionCreationAuthority,
   type StardewProductionLifecycleCoordinator,
-} from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
+} from "./composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import {
   mintGameSessionWorldBindingSlotLeaseVerdict,
   openProductionContinuityStore,

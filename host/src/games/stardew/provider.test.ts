@@ -7,9 +7,9 @@ import type {
   StardewGameSurfaceInstallationReader,
   StardewGameSurfaceLaunchReadinessReader,
   StardewProductionLifecycleCoordinator,
-} from "./stardew-production-lifecycle-coordinator.internal.js";
+} from "../../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import type { StardewRoleLifecycleReader } from "./stardew-role-lifecycle-facade.js";
-import { createStardewGamePresentationProjection } from "./provider.js";
+import { createStardewGamePresentationProjection } from "../../composition/stardew/stardew-game-integration-provider.js";
 
 const csrfToken = "A".repeat(43);
 

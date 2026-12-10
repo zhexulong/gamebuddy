@@ -1,15 +1,15 @@
 import { join } from "node:path";
-import { readIdentityProfile, type IdentityProfile } from "../identity-profile.js";
-import { identityKey, resolveRuntimePaths, type RuntimePaths } from "../runtime-identity.js";
-import type { GameCompanionIdentity } from "../runtime-core.internal.js";
-import { TavernArtifactStore } from "../tavern/artifact-store.js";
-import type { GameSurfaceScenarioSource, TavernManagedWorldInfoSource } from "../tavern/catalog-service.js";
-import { resolveCompanionOwnScenario } from "../tavern/library-service.js";
-import { resolveTavernPaths } from "../tavern/tavern-paths.js";
-import { type GameSessionPreset, readGameSessionPreset } from "../tavern/preset-game-session.js";
-import { createManagedWorldInfoBindingResolver } from "../tavern/world-info-binding/managed-world-info-binding.js";
-import { createWorldInfoManagementRepository } from "../tavern/world-info-management/world-info-management.js";
-import { readWorldBook, worldBookMetadata, type WorldBookBinding } from "../worldbook.js";
+import { readIdentityProfile, type IdentityProfile } from "../../../identity-profile.js";
+import { identityKey, resolveRuntimePaths, type RuntimePaths } from "../../../runtime-identity.js";
+import type { GameCompanionIdentity } from "../../../runtime-core.internal.js";
+import { TavernArtifactStore } from "../../../tavern/artifact-store.js";
+import type { GameSurfaceScenarioSource, TavernManagedWorldInfoSource } from "../../../tavern/catalog-service.js";
+import { resolveCompanionOwnScenario } from "../../../tavern/library-service.js";
+import { resolveTavernPaths } from "../../../tavern/tavern-paths.js";
+import { type GameSessionPreset, readGameSessionPreset } from "../../../tavern/preset-game-session.js";
+import { createManagedWorldInfoBindingResolver } from "../../../tavern/world-info-binding/managed-world-info-binding.js";
+import { createWorldInfoManagementRepository } from "../../../tavern/world-info-management/world-info-management.js";
+import { readWorldBook, worldBookMetadata, type WorldBookBinding } from "../../../worldbook.js";
 
 /**
  * Host-owned Game-surface context assembly.

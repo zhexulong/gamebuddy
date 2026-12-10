@@ -59,3 +59,72 @@ export function hasModalOwnerEvidenceValue(value: string | undefined): boolean {
 export function hasOpaqueIdEvidenceValue(value: string | undefined): value is string {
   return hasOpaqueEvidenceValue(value) && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 }
+
+/**
+ * What one completion row is handed: the terminal the receipt claims, and the evidence it claims it from.
+ *
+ * <p>
+ * IT LIVES HERE, WITH THE PRIMITIVES, because two tables read it and neither may import the other: the wire union's
+ * table (`stardew-completion-contracts.ts`) types every row with it, and the tree rows
+ * (`stardew-completion-tree-contracts.ts`) are written against the same claim. Declaring it in either table made the
+ * pair a cycle, which is one fact with two owners - the shape of a claim is the leaf's, and both tables are leaves'
+ * readers.
+ * </p>
+ */
+export type CompletionClaim = Readonly<{
+  /** The `reasonCode` the Mod minted with this receipt. */
+  reasonCode: string;
+  /** The receipt's evidence string, already narrowed to a non-empty bounded string by the fold's guard. */
+  detail: string;
+}>;
+
+/** One action's completion contract: the couple `(terminal, evidence shape)` its own handler mints. */
+export type CompletionContract = (claim: CompletionClaim) => boolean;
+
+/** The receipt-detail keys a growing or wild sapling's clear publishes, shared by the tree table and the wire union's. */
+export const CLEAR_TREE_SAPLING_EVIDENCE_KEYS = Object.freeze([
+  "target",
+  "type",
+  "tree",
+  "growth_stage",
+  "tool",
+  "tool_level",
+  "tool_selected",
+  "slot",
+  "tool_before",
+  "slot_before",
+  "health_before",
+  "health_after",
+  "swings",
+  "sapling_removed",
+  "stamina_before",
+  "stamina_after",
+  "stamina_delta",
+  "expected_stamina_cost",
+  "tool_restored",
+] as const);
+
+/** The receipt-detail keys `harvest_tree_moss` publishes: the moss left a mature tree and the tree still stands. */
+export const HARVEST_TREE_MOSS_EVIDENCE_KEYS = Object.freeze([
+  "target",
+  "type",
+  "tree",
+  "growth_stage_before",
+  "growth_stage_after",
+  "moss_before",
+  "moss_after",
+  "moss_harvested",
+  "tool",
+  "tool_selected",
+  "slot",
+  "tool_before",
+  "slot_before",
+  "stamina_before",
+  "stamina_after",
+  "stamina_delta",
+  "expected_stamina_cost",
+  "tool_restored",
+] as const);
+
+/** The four clauses of a settlement that names an identity the world no longer holds (`tile=none`, and who settled it). */
+export const GONE_SOURCE_SETTLEMENT_KEYS = Object.freeze(["target", "named_tile", "tile", "settled_by"] as const);

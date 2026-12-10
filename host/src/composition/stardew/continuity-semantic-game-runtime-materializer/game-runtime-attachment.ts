@@ -1,6 +1,6 @@
-import type { GameCompanionRuntimeAttachment, GameHostBindingFactory } from "../runtime-core.internal.js";
-import type { CompanionModelConfig } from "../runtime-identity.js";
-import { requireSelectedModelConfig, resolveSurfaceModelSelection } from "../settings/model-selection.js";
+import type { GameCompanionRuntimeAttachment, GameHostBindingFactory } from "../../../runtime-core.internal.js";
+import type { CompanionModelConfig } from "../../../runtime-identity.js";
+import { requireSelectedModelConfig, resolveSurfaceModelSelection } from "../../../settings/model-selection.js";
 
 /** The durable recovery fields this construction zone already owns. */
 export type GameRuntimeRecoveryAttachment = Pick<

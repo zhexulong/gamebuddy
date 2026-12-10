@@ -3,12 +3,12 @@ import {
   releaseReservedGameRuntimeMaterialization,
   reserveGameRuntimeMaterialization,
   withConsumedBindingExecution,
-} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
-import type { GameRuntimeBinding } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
+} from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
+import type { GameRuntimeBinding } from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
 import type {
   GameRuntimeMaterializer,
   MaterializedGameRuntime,
-} from "../continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
+} from "../composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
 import type {
   LiveSemanticGame,
   SemanticGameProductionAuthority,

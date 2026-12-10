@@ -20,8 +20,7 @@ import {
   type ActionExecutionCoordinator,
   createActionExecutionCoordinator,
 } from "./action-execution-coordinator.internal.js";
-import { keepsOwnToolOnPlanSurface } from "./games/stardew/tools/action-registry.js";
-import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import { keepsOwnToolOnPlanSurface } from "./action-policy/plan-surface.js";
 import { projectArchiveToolDescription } from "./companion-archive-tool-descriptions.js";
 import type { CompanionInterruption } from "./companion-interruption.js";
 import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
@@ -79,11 +78,8 @@ import {
   resolveSamplingTemperature,
 } from "./settings/player-preference-store.js";
 import { readSessionRelationshipTone } from "./relationship-tone-source.js";
-import {
-  type ExactReceiptRecoveryPort,
-  type ReceiptRecoveryOutcome,
-  StardewExecutionRecoverySupervisor,
-} from "./games/stardew/stardew-execution-recovery-supervisor.js";
+import type { ReceiptRecoverySupervisor } from "./receipt-recovery/exact-receipt-recovery.js";
+import type { ReceiptRecoveryOutcome, ReceiptRecoveryPort } from "./receipt-recovery/exact-receipt-recovery.js";
 import type { TavernAuthoredContextCatalog } from "./tavern/catalog-service.js";
 import { mergeModelProviderEntry, modelProviderEntry } from "./tavern/pi-provider-store.js";
 import { createPresetBindingStore } from "./tavern/preset-binding.js";
@@ -528,7 +524,7 @@ export type RuntimeSession = Readonly<{
    * port and admits receipts into the private coordinator. This is never
    * invoked by a disconnect and never reissues an action request.
    */
-  recoverStardewExecutionReceipts?: (port: ExactReceiptRecoveryPort) => Promise<readonly ReceiptRecoveryOutcome[]>;
+  recoverStardewExecutionReceipts?: (port: ReceiptRecoveryPort<ExecutionReceipt>) => Promise<readonly ReceiptRecoveryOutcome[]>;
   /** Removes the one-shot Tavern provider marker binding before Pi disposal. */
   clearTavernNarrativeGateMarker?: () => void;
   /**
@@ -795,7 +791,7 @@ export type GameCompanionRuntimeAttachment = Readonly<{
     scope: Readonly<Record<string, unknown>>;
     bindingIdentity: Readonly<Record<string, unknown>>;
   }>;
-  recoveryPort?: ExactReceiptRecoveryPort;
+  recoveryPort?: ReceiptRecoveryPort<ExecutionReceipt>;
   modelConfig?: CompanionModelConfig;
   gameplaySubagentEnabled: boolean;
   hostBindingFactory: GameHostBindingFactory;
@@ -1581,8 +1577,10 @@ export async function createRuntimeWithFixedToolsCore(
   // One private supervisor per game runtime. It is retained by closure so an
   // explicit relaunch can run exactly one bounded pass over the same
   // coordinator without ever exporting the coordinator itself.
-  const receiptRecoverySupervisor =
-    dispatchController === undefined ? undefined : new StardewExecutionRecoverySupervisor(dispatchController);
+  // THE CONNECTION MAKES ITS OWN SUPERVISOR. `receiptRecoverySupervisor` is an `GameIntegrationAdapter` member, so a second
+  // game answers it its own way and the kernel never names one game's class.
+  const receiptRecoverySupervisor: ReceiptRecoverySupervisor | undefined =
+    dispatchController === undefined ? undefined : integrationModule?.receiptRecoverySupervisor?.(dispatchController);
   if (actionExecutionOptions.recoveryJournal !== undefined && actionExecutionOptions.recoveryBinding === undefined)
     throw new Error("stardew_recovery_composition_unavailable");
   if (gameHostBindingFactory !== undefined && (runtimeSurface !== "game" || dispatchController === undefined))
@@ -1614,19 +1612,19 @@ export async function createRuntimeWithFixedToolsCore(
   // tool the adapter does not publish as an action stays mounted - `stardew_stop_action` is deliberately not an
   // action. The decision is the composition's to declare, not a Stardew tool name's to imply here.
   //
-  // WHICH TOOLS SURVIVE IS `keepsOwnToolOnPlanSurface`'S ANSWER, not a predicate of this file's. The plan replaces the
-  // flat tools for exactly the actions its vocabulary CARRIES, so an action it cannot carry keeps its own tool - and the
-  // plan vocabulary for this connection is read through the same function the plan tools themselves read
-  // (`continuity-semantic-game-runtime-materializer.ts` `readPlanActions`). Measured 2026-11-14: this filter kept only
-  // the expression exception while the plan vocabulary excluded the Mod's `experimental` lifecycle, so the seven
-  // experimental actions the Host admits were dropped here and absent there - no route at all, and nothing in the
-  // companion's context said they existed.
+  // WHICH TOOLS SURVIVE IS `keepsOwnToolOnPlanSurface`'S ANSWER (host/src/action-policy/plan-surface.ts), not a
+  // predicate of this file's. The plan replaces the flat tools for exactly the actions its vocabulary CARRIES, so an
+  // action it cannot carry keeps its own tool - and the plan vocabulary for this connection is read through the same
+  // function the plan tools themselves read (`continuity-semantic-game-runtime-materializer.ts` `readPlanActions`).
+  // Measured 2026-11-14: this filter kept only the expression exception while the plan vocabulary excluded the Mod's
+  // `experimental` lifecycle, so the seven experimental actions the Host admits were dropped here and absent there - no
+  // route at all, and nothing in the companion's context said they existed.
   const catalogRegistrations = (
     integration as { state?: { catalogRegistrations?: readonly ActionRegistration[] } } | undefined
   )?.state?.catalogRegistrations;
-  const planActionIds = new Set(
-    planActionsFromRegistrations(catalogRegistrations ?? []).map((action) => action.actionId),
-  );
+  // The plan's action vocabulary is the connection's too: `planActionIds` reads the registrations the same way the plan
+  // compiler does, so this file stops importing one game's compiler to answer a question about the plan surface.
+  const planActionIds = new Set(integrationModule?.planActionIds?.(catalogRegistrations ?? []) ?? []);
   const actionToolsToMount =
     integrationToolSet === undefined
       ? []

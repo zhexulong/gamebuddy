@@ -30,6 +30,8 @@ import {
   inFlightTargets,
   readInFlightProgrammes,
 } from "./program-status-wait.js";
+// THE KERNEL SPEAKS THE WIRE, NOT ONE GAME'S SCHEMA. These nine names are generic - execution states, the look vocabulary,
+// the snapshot's shape - and they live in `bridge-protocol/` so the pump does not depend on `games/stardew/bridge/protocol.ts`.
 import {
   BODY_PROGRAM_PROOF_NODE_STATES,
   EXECUTION_STATES,
@@ -40,11 +42,11 @@ import {
   type ObservationLook,
   type ObserveAsker,
   type Snapshot,
-} from "./games/stardew/bridge/protocol.js";
+} from "./bridge-protocol/index.js";
 // The Mod's evidence detail is one format with one reader (`key=value;...`), and the body-owner refusal puts the owner
 // it names inside it. Reusing that reader is what keeps the pump and the Agent's refusal guidance from disagreeing
 // about who holds the body.
-import { evidenceDetailOf, evidenceField } from "./games/stardew/stardew-action-remedy.js";
+import { evidenceDetailOf, evidenceField, NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
 import {
   CARRIED_BACKLOG_SEMANTIC_KIND,
   type DeliveryDisposition,
@@ -2362,6 +2364,7 @@ export class CompanionEventPump {
    * it is wiring, not one session's measurement - the record belongs to the run, not to the session's counters.
    */
   #environmentFactsRecord: EnvironmentFactsRecordPort | undefined;
+  #refusalVocabulary: RefusalVocabulary | undefined;
   /**
    * The crossed READING whose probes have been spent, whether its refusal has already been said, and how far the world had
    * said it moved when the last ask was made.
@@ -4587,6 +4590,7 @@ export class CompanionEventPump {
       // so the obstruction arrives as the Mod's words rather than as a Host paraphrase of them.
       events: steerable.filter((fact) => this.#owesTurn(fact)),
       locale: DEFAULT_BRIEF_LOCALE,
+      refusalVocabulary: this.#refusalVocabulary ?? NO_REFUSAL_VOCABULARY,
     });
     if (reading !== undefined) {
       this.#worldStateWithheldOlder += 1;
@@ -4766,6 +4770,7 @@ export class CompanionEventPump {
         snapshot: worldState,
         events: promptFacts,
         locale,
+        refusalVocabulary: this.#refusalVocabulary ?? NO_REFUSAL_VOCABULARY,
         // THE WORK ALREADY QUEUED IS NOT OFFERED AGAIN. The snapshot in this batch may predate the programme still in
         // flight (`WAKE_RULE` is the population of the wakes that can open a turn while it runs), so the rows its un-settled nodes address
         // leave the state block for this delivery: a plan composed from a line that still offers them is a second plan
@@ -5118,6 +5123,19 @@ export class CompanionEventPump {
   public attachEnvironmentFactsRecord(record: EnvironmentFactsRecordPort): void {
     if (this.#environmentFactsRecord !== undefined) throw new Error("environment_facts_record_already_attached");
     this.#environmentFactsRecord = record;
+  }
+
+  /**
+   * Install the refusal vocabulary every delivery's prose is composed with.
+   *
+   * One per pump, like the two ports above, and attached by the composition that owns the integration rather than
+   * imported by this file: the codes and the countermeasure sentences are the selected game's, and the block that prints
+   * them is the Host's. Until it is attached every refusal states its code and its evidence with no instruction beside
+   * them.
+   */
+  public attachRefusalVocabulary(vocabulary: RefusalVocabulary): void {
+    if (this.#refusalVocabulary !== undefined) throw new Error("refusal_vocabulary_already_attached");
+    this.#refusalVocabulary = vocabulary;
   }
 
   /** Whether anything records this run's rendered environment line (`environment-facts-record.ts`). */

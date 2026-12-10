@@ -17,7 +17,7 @@ import {
   type FarmhandCompanionPreview,
   type FarmhandCompanionPreviewConfig,
   parseFarmhandCompanionPreviewConfig,
-} from "./games/stardew/farmhand-companion-preview.js";
+} from "./composition/stardew/farmhand-companion-preview.js";
 
 const previewState = new WeakMap<FarmhandCompanionPreview, { closed: boolean }>();
 const relaunchInFlight = new WeakSet<FarmhandCompanionPreview>();

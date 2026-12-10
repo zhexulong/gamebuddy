@@ -1,4 +1,4 @@
-import { EXPRESSION_ONLY_ACTION_IDS, isExpressionOnlyAction, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
+import { installedExpressionOnlyToolNames, isExpressionOnlyAction } from "./action-policy/action-policy.js";
 
 /**
  * The one Host-owned answer to "may an expression result end THIS turn", written by the turn boundary and read by the
@@ -146,14 +146,12 @@ export function silentEndingEndsTurn(gate: ExpressionTurnGate | undefined): bool
 }
 
 /**
- * The tool names the hint may ride on, derived from the declaration rather than listed.
+ * The tool names the hint may ride on, read from the composed game's own declaration.
  *
  * <p>
- * The turn boundary sees Pi's `tool_execution_end` (a tool NAME) and the action registry speaks action ids, so the two
- * spellings meet here - derived from `EXPRESSION_ONLY_ACTION_IDS` crossed with the registry's own tool names, so a third
- * expression action arrives without anyone returning to this file.
+ * The turn boundary sees Pi's `tool_execution_end` (a tool NAME) and the game's declaration speaks action ids, so the
+ * two spellings meet here. It is a live view of the installed catalogue rather than a copy built here, because the
+ * names belong to whichever game the composition installed - see `host/src/action-policy/action-policy.ts`.
  * </p>
  */
-export const EXPRESSION_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set<string>(
-  EXPRESSION_ONLY_ACTION_IDS.map((actionId) => STARDEW_ACTION_TOOL_NAMES[actionId]),
-);
+export const EXPRESSION_ONLY_TOOL_NAMES: ReadonlySet<string> = installedExpressionOnlyToolNames();

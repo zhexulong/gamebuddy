@@ -12,8 +12,8 @@
  * directive and her examples are: two panels open on the same companion would otherwise silently overwrite each other.
  * </p>
  */
+import { type ActionPolicyCatalogue, actionPolicyCatalogue } from "../action-policy/action-policy.js";
 import { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, listBehaviourHabits, validateBehaviourHooks } from "../behaviour-hooks.js";
-import { STARDEW_ACTION_ADAPTERS } from "../games/stardew/tools/action-registry.js";
 import type { IdentityProfile } from "../identity-profile.js";
 import { type CompanionProfileBindingRefresh, writeMountedIdentityProfile } from "./mounted-identity-profile-write.js";
 
@@ -25,12 +25,18 @@ export type CompanionHabitsProjection = Readonly<{
 }>;
 
 /**
- * The habit list, projected the way the PUSH judges it: the Host's own adapters decide what a hook may name, so a card whose
- * hooks are invalid produces NO list rather than a list of things that will never happen.
+ * The habit list, projected the way the PUSH judges it: the composed game's own adapters decide what a hook may name, so
+ * a card whose hooks are invalid produces NO list rather than a list of things that will never happen.
+ *
+ * The adapters arrive through the installed action-policy catalogue: they are the game's declarations, and this file is
+ * the kernel.
  */
-export function projectCompanionHabits(profile: IdentityProfile | null): CompanionHabitsProjection {
+export function projectCompanionHabits(
+  profile: IdentityProfile | null,
+  catalogue: ActionPolicyCatalogue = actionPolicyCatalogue(),
+): CompanionHabitsProjection {
   const verdict = validateBehaviourHooks(profile?.behaviourHooks, {
-    cancelSafeActionIds: cancelSafeHookActionIdsFromAdapters(STARDEW_ACTION_ADAPTERS),
+    cancelSafeActionIds: cancelSafeHookActionIdsFromAdapters(catalogue.adapters),
   });
   if (!verdict.ok) return Object.freeze({ present: false, items: Object.freeze([]), staleDisabledIds: Object.freeze([]) });
   const disabled = profile?.disabledBehaviourHooks ?? [];

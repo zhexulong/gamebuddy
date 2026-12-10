@@ -306,7 +306,7 @@ test("Case 4 [RED - Wave 2]: tools, action-development, and packages enforce dep
 const HOST_PRODUCTION_ROOTS = Object.freeze([
   "host/src/main.ts",
   "host/src/games/stardew/stardew-attachment.ts",
-  "host/src/games/stardew/farmhand-companion-preview.ts",
+  "host/src/composition/stardew/farmhand-companion-preview.ts",
   "host/src/composition/desktop-host-composition.ts",
 ]);
 

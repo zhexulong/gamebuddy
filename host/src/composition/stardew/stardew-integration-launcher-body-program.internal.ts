@@ -1,15 +1,16 @@
 import { assertNever } from "../../assert-never.js";
-import type { GameRuntimeBindingExecution } from "../../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
-import { createStableGameRuntimeBindingIdentity } from "../../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
+import type { GameRuntimeBindingExecution } from "../../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
+import { createStableGameRuntimeBindingIdentity } from "../../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
 import {
   assertActiveS4cMaterializationAdmission,
   type OpaqueS4cMaterializationAdmission,
-} from "../../continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
+} from "../../composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.js";
 import type { WorldFact } from "../../event-pump.js";
 import { MODEL_STOP_REASON_CODE } from "../../event-pump.js";
 import { isTerminalExecutionState } from "../../execution-correlation-ledger.js";
-import type { FarmhandPresentationBridge } from "./farmhand-companion-presentation.js";
-import type { GameConnection, StardewBridgeConnection } from "../../game-connection.js";
+import type { FarmhandPresentationBridge } from "../../games/stardew/farmhand-companion-presentation.js";
+import type { StardewBridgeConnection } from "../../game-connection.js";
+import { requireLiveConnection } from "../../games/stardew/stardew-game-integration-adapter.js";
 import type { GameIntegrationAdapter } from "../../game-integration-adapter.js";
 import {
   type ExecutionWake,
@@ -23,7 +24,7 @@ import {
   factListenerFailureReasonCode,
   LocalStardewBridgeClient,
   type LocalStardewBridgeFact,
-} from "./local-stardew-bridge.js";
+} from "../../games/stardew/local-stardew-bridge.js";
 import type {
   BodyNodeAdmissionChallenge,
   BodyNodeAdmissionResult,
@@ -43,10 +44,10 @@ import type {
   ObserveSceneRequest,
   PlayerSocialQueryRequest,
   TileAreaQuery,
-} from "./bridge/protocol.js";
-import { OBSERVATION_LOOK } from "./bridge/protocol.js";
-import { projectGameSnapshotContext } from "./bridge/snapshot-projection.js";
-import type { ExactReceiptRecoveryPort } from "./stardew-execution-recovery-supervisor.js";
+} from "../../games/stardew/bridge/protocol.js";
+import { OBSERVATION_LOOK } from "../../games/stardew/bridge/protocol.js";
+import { projectGameSnapshotContext } from "../../games/stardew/bridge/snapshot-projection.js";
+import type { ExactReceiptRecoveryPort } from "../../games/stardew/stardew-execution-recovery-supervisor.js";
 
 /**
  * The one liveness fact the Stardew adapter checks: this launcher-owned connection may still be used.
@@ -58,10 +59,12 @@ import type { ExactReceiptRecoveryPort } from "./stardew-execution-recovery-supe
  *
  * The fact is read from the connection's own `executionGate`, which `disconnect()` clears before the bridge is
  * closed, so there is no second source to disagree with.
+ *
+ * THE GUARD ITSELF IS THE ADAPTER'S (`games/stardew/stardew-game-integration-adapter.ts`) and is re-exported here: the
+ * adapter is the layer that reads `scope`, `state` and `cancel` off the narrowed connection, so it is the layer that
+ * owns the narrowing, and a second copy here would be the second spelling of "may I still use this".
  */
-export function requireLiveConnection(connection: GameConnection): asserts connection is StardewBridgeConnection {
-  if (connection.executionGate?.executable !== true) throw new Error("stardew_connection_not_live");
-}
+export { requireLiveConnection };
 
 /** Private authenticated Farmhand Body Program transport, never carried by a launch handle. */
 export type StardewAuthenticatedBodyProgramPort = Readonly<{

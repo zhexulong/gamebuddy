@@ -8,7 +8,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import {
   inspectWindowsPathIdentityChain,
   type WindowsReparseInspectorCapability,
-} from "../../windows-reparse-inspector/index.js";
+} from "./windows-reparse-inspector/index.js";
 
 export type StardewModPackageContract = Readonly<{
   schema: "gamebuddy-stardew-mod-package-contract/v1";

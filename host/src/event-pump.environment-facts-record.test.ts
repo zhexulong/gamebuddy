@@ -28,7 +28,7 @@ import { CompanionEventPump, FACT_PRODUCER, type PendingBatch, type WorldFact } 
 import { formatGameEnvironmentFacts } from "./game-world-vocabulary.js";
 import type { GameConnection } from "./game-connection.js";
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
-import { createGameCompanionLoop } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { createGameCompanionLoop } from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 
 /**
  * A world with the two facts rows 2 and 5 are about: 24 unwatered crops on her map, and a villager she could walk to.

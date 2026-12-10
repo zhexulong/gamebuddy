@@ -7,7 +7,7 @@ import {
   FARMHAND_COMPANION_PREVIEW_READY_MARKER,
   parseFarmhandCompanionPreviewConfig,
   resolveFarmhandPreviewModelConfig,
-} from "./games/stardew/farmhand-companion-preview.js";
+} from "./composition/stardew/farmhand-companion-preview.js";
 import {
   type FarmhandCompanionPreviewDependencies,
   relaunchFarmhandCompanionPreviewForTest,

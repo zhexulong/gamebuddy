@@ -11,7 +11,7 @@ import {
   getAuthenticatedStardewPresentationPortForPreview,
   parseStardewLauncherConfig,
   STARDEW_INTEGRATION_LAUNCHER,
-} from "./games/stardew/stardew-integration-launcher.js";
+} from "./composition/stardew/stardew-integration-launcher.js";
 
 const base = { pipeName: "gamebuddy_fixture", bridgeToken: "a".repeat(32) };
 const scope: Scope = {

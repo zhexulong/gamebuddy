@@ -8,11 +8,11 @@ import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
 import { createBuildWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.js";
 import {
   DEFAULT_STARDEW_PLAYER_SETTINGS,
-  StardewPlayerSettingsRevisionConflict,
   StardewPlayerSettingsStore,
   readStardewPlayerSettings,
   stardewPlayerSettingsPath,
 } from "./stardew-player-settings.js";
+import { SettingsRevisionConflict } from "../../settings/settings-revision-conflict.js";
 
 // The record's durable path lock releases through the Windows stale-lock
 // reclaimer; bind the same capability the production runtime binds.
@@ -66,7 +66,7 @@ test("a stale revision is refused and changes nothing", async () => {
   await store.update(0, { deniedActionFamilies: ["farming_crops"], advanceDayMinimumOnlineFarmers: 1 });
   await assert.rejects(
     () => store.update(0, { deniedActionFamilies: [], advanceDayMinimumOnlineFarmers: 1 }),
-    StardewPlayerSettingsRevisionConflict,
+    SettingsRevisionConflict,
   );
   assert.deepEqual(await store.read(), {
     revision: 1,

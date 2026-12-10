@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { HostNodeAdmissionService } from "../action-execution-coordinator.internal.js";
+import { HostNodeAdmissionService } from "../../../action-execution-coordinator.internal.js";
 import {
   type BodyProgramRefusal,
   bodyProgramRefusalText,
   UNKNOWN_REFUSAL_FIELD,
-} from "../games/stardew/tools/body-program-preflight.js";
-import type { GameConnection } from "../game-connection.js";
+} from "../../../games/stardew/tools/body-program-preflight.js";
+import type { GameConnection } from "../../../game-connection.js";
 import {
   createIntegrationActionCatalog,
   DEFAULT_INTEGRATION_ACTION_POLICY,
   type GameIntegrationAdapter,
   type IntegrationStateView,
-} from "../game-integration-adapter.js";
-import type { BodyNodeAdmissionChallenge, FarmhandPolicyIdentity } from "../games/stardew/bridge/protocol.js";
-import { StardewLogicalActionRecoveryJournal } from "../games/stardew/stardew-logical-action-recovery-journal.js";
+} from "../../../game-integration-adapter.js";
+import type { BodyNodeAdmissionChallenge, FarmhandPolicyIdentity } from "../../../games/stardew/bridge/protocol.js";
+import { StardewLogicalActionRecoveryJournal } from "../../../games/stardew/stardew-logical-action-recovery-journal.js";
 import {
   bodyProgramSubmissionRefusal,
   createStardewBodyNodeAdmissionValidator,

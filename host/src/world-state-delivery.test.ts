@@ -4,7 +4,7 @@ import test from "node:test";
 import { CompanionEventPump, FACT_PRODUCER, type PendingBatch, type WorldFact } from "./event-pump.js";
 import type { LocalStardewBridgeFact } from "./games/stardew/local-stardew-bridge.js";
 import type { Scope, Snapshot } from "./games/stardew/bridge/protocol.js";
-import { toWorldFact } from "./games/stardew/stardew-integration-launcher-body-program.internal.js";
+import { toWorldFact } from "./composition/stardew/stardew-integration-launcher-body-program.internal.js";
 
 /**
  * The world block has to reach the model on EVERY turn, including a turn whose only news is a receipt.

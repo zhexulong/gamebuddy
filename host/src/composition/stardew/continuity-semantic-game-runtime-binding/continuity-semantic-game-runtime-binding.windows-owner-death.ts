@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { resolveWindowsPowerShell } from "../windows-powershell-executable.js";
-import type { ProductionGameOwner } from "../continuity-semantic-store/continuity-semantic-production-store.js";
+import { resolveWindowsPowerShell } from "../../../windows-powershell-executable.js";
+import type { ProductionGameOwner } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
 import {
   mintWindowsOwnerDeathVerification,
   type WindowsOwnerDeathOutcome,

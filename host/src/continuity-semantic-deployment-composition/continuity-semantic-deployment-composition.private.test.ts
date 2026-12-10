@@ -14,9 +14,9 @@ import {
   type OpaqueGameRuntimeBindingToken,
   revokeBindingToken,
   stopAcceptingBindingMaterialization,
-} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
-import type { GameRuntimeBinding } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
-import { createTestGameRuntimeMaterializer } from "../continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.test-support.js";
+} from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
+import type { GameRuntimeBinding } from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
+import { createTestGameRuntimeMaterializer } from "../composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.test-support.js";
 import { createKnownSemanticGameProductionAuthorityFromDeploymentManifest } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import { loadHostDeploymentManifest } from "../deployment-manifest.js";
 import type { GameConnection } from "../game-connection.js";

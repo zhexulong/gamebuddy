@@ -3,16 +3,16 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { PLAN_SELF_WAIT_BUDGET_MS } from "../games/stardew/tools/body-program-script.js";
+import { PLAN_SELF_WAIT_BUDGET_MS } from "../../../games/stardew/tools/body-program-script.js";
 import {
   createProgramSettlementReporter,
   PROGRAM_SETTLEMENT_WATCH_INTERVAL_MS,
   PROGRAM_SETTLEMENT_WATCH_MAX_MS,
   type SettledProgramAnswer,
   watchProgramSettlement,
-} from "../program-settlement-digest.js";
-import { isTerminalProgramStatus, type PlanAnswerNode, waitForTerminalProgramStatus } from "../program-status-wait.js";
-import { ROOT } from "../wire-declaration.test-support.js";
+} from "../../../program-settlement-digest.js";
+import { isTerminalProgramStatus, type PlanAnswerNode, waitForTerminalProgramStatus } from "../../../program-status-wait.js";
+import { ROOT } from "../../../wire-declaration.test-support.js";
 import { planSelfWaitDecision } from "./continuity-semantic-game-runtime-materializer.js";
 
 /**

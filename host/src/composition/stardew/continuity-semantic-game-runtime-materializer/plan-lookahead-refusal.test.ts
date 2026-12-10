@@ -4,11 +4,11 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { compilePlanScript, lookaheadIneligibility, planActionsFromRegistrations } from "../games/stardew/tools/body-program-script.js";
-import type { ActionRegistration, Snapshot } from "../games/stardew/bridge/protocol.js";
-import { validateBodyProgramSubmitResult } from "../games/stardew/bridge/protocol.js";
-import { programStatusProgress, readInFlightProgrammes } from "../program-status-wait.js";
-import { readSourceShape } from "../test-support/source-shape.test-support.js";
+import { compilePlanScript, lookaheadIneligibility, planActionsFromRegistrations } from "../../../games/stardew/tools/body-program-script.js";
+import type { ActionRegistration, Snapshot } from "../../../games/stardew/bridge/protocol.js";
+import { validateBodyProgramSubmitResult } from "../../../games/stardew/bridge/protocol.js";
+import { programStatusProgress, readInFlightProgrammes } from "../../../program-status-wait.js";
+import { readSourceShape } from "../../../test-support/source-shape.test-support.js";
 import {
   planLookaheadRefusalForSubmission,
   planRefusalAnswer,

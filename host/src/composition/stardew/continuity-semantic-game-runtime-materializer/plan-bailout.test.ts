@@ -3,8 +3,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { readSourceShape } from "../test-support/source-shape.test-support.js";
-import { planBatchAnswer, type PlanAnswerNode } from "../program-status-wait.js";
+import { readSourceShape } from "../../../test-support/source-shape.test-support.js";
+import { planBatchAnswer, type PlanAnswerNode } from "../../../program-status-wait.js";
 import {
   PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT,
   PLAN_BAILOUT_TERMINAL_PREFIX,

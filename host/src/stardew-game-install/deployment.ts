@@ -5,7 +5,7 @@ import { resolve, sep, win32 } from "node:path";
 import {
   readPublishedStardewModPackageContract,
   verifyPublishedStardewModPackage,
-} from "../games/stardew/stardew-mod-package-contract.js";
+} from "../stardew-mod-package-contract.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import { createPublishedWindowsReparseInspector } from "../windows-reparse-inspector/index.js";
 import { probeStardewGameRoot } from "./discovery.js";

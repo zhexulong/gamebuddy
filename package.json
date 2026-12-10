@@ -109,7 +109,7 @@
     "check:head-self-contained": "node gates/arch/check-head-self-contained.mjs",
     "check:host-diagnostic-output": "node gates/product/check-host-diagnostic-output.mjs",
     "check:host-game-physical-seam": "node gates/product/check-host-game-physical-seam.mjs",
-    "check:host-module-graph": "depcruise --config .dependency-cruiser.host-production.cjs host/src/main.ts host/src/games/stardew/stardew-attachment.ts host/src/games/stardew/farmhand-companion-preview.ts host/src/composition/desktop-host-composition.ts",
+    "check:host-module-graph": "depcruise --config .dependency-cruiser.host-production.cjs host/src/main.ts host/src/games/stardew/stardew-attachment.ts host/src/composition/stardew/farmhand-companion-preview.ts host/src/composition/desktop-host-composition.ts",
     "check:host-production-import-boundary": "node gates/product/check-host-production-import-boundary.mjs",
     "check:host-source-directories": "node gates/arch/check-host-source-directories.mjs",
     "check:host-test-substance": "node gates/data/check-host-test-substance.mjs",
@@ -660,7 +660,7 @@
   },
   "gateRedProofs": {
     "check:dialogue-web-boundaries": "external depcruise --config .dependency-cruiser.dialogue-web.cjs dialogue-web/src — a residual module importing a surface is `error no-module-to-surface` naming that module and the surface it reaches, exit 1",
-    "check:host-module-graph": "external depcruise --config .dependency-cruiser.host-production.cjs host/src/main.ts host/src/games/stardew/stardew-attachment.ts host/src/games/stardew/farmhand-companion-preview.ts host/src/composition/desktop-host-composition.ts — a production module importing test-support is `error no-test-fixtures-in-production` naming both files, exit 1",
+    "check:host-module-graph": "external depcruise --config .dependency-cruiser.host-production.cjs host/src/main.ts host/src/games/stardew/stardew-attachment.ts host/src/composition/stardew/farmhand-companion-preview.ts host/src/composition/desktop-host-composition.ts — a production module importing test-support is `error no-test-fixtures-in-production` naming both files, exit 1",
     "check:knip": "external pnpm knip && pnpm knip:production — an unused export in a workspace file makes knip name it under `Unused exports` and exit 1",
     "check:packages-boundaries": "external depcruise --config .dependency-cruiser.packages.cjs packages — a module on the shelf importing the tooling tree is `error packages-must-not-import-the-tooling-tree` naming that module and its target, `x 1 dependency violations (1 errors, 0 warnings)`, exit 1",
     "check:tools-boundaries": "external depcruise --config .dependency-cruiser.tools.cjs tools — a new tools/lib/*.mjs importing host/src/main.ts is `error tools-must-not-import-host-production-sources` naming that file, exit 39",

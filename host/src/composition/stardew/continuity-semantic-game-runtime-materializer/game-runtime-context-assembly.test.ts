@@ -2,18 +2,18 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
-import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
-import { DEFAULT_IDENTITY_PROFILE, identityProfileHash, writeIdentityProfile } from "../identity-profile.js";
-import { bindWindowsStaleLockReclaimer } from "../path-lock.js";
-import { resolveRuntimePaths } from "../runtime-identity.js";
-import { TavernArtifactStore } from "../tavern/artifact-store.js";
+import { canonicalTestRoot } from "../../../test-support/canonical-test-root.test-support.js";
+import { DEFAULT_IDENTITY_PROFILE, identityProfileHash, writeIdentityProfile } from "../../../identity-profile.js";
+import { bindWindowsStaleLockReclaimer } from "../../../path-lock.js";
+import { resolveRuntimePaths } from "../../../runtime-identity.js";
+import { TavernArtifactStore } from "../../../tavern/artifact-store.js";
 import {
   companionScenarioId,
   createScenarioManagementService,
-} from "../tavern/scenario-management/scenario-management.js";
-import { resolveTavernPaths } from "../tavern/tavern-paths.js";
-import { createBuildWindowsStaleLockReclaimer } from "../windows-stale-lock-reclaimer/index.js";
-import { writeWorldBook } from "../worldbook.js";
+} from "../../../tavern/scenario-management/scenario-management.js";
+import { resolveTavernPaths } from "../../../tavern/tavern-paths.js";
+import { createBuildWindowsStaleLockReclaimer } from "../../../windows-stale-lock-reclaimer/index.js";
+import { writeWorldBook } from "../../../worldbook.js";
 import { assembleGameRuntimeContext } from "./game-runtime-context-assembly.js";
 
 // The identity-profile writer takes the Host-owned durable path lock, which

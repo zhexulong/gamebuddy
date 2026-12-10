@@ -265,12 +265,11 @@ function renderedLabels(): readonly string[] {
 }
 
 test("every projection line's precondition is the executor's own", async (t) => {
-  const protocol = read("host/src/games/stardew/bridge/protocol.ts");
   const projectionSource = read(PROJECTION);
   const wire = JSON.parse(read("protocol/bridge-v1.schema.json")) as {
     $defs: { snapshot: { properties: Record<string, unknown> } };
   };
-  const admitted = hostSnapshotKeys(protocol);
+  const admitted = hostSnapshotKeys();
 
   const findings: string[] = [];
   let agree = 0;

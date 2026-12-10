@@ -1,17 +1,17 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { HostDeploymentManifest } from "../deployment-manifest.js";
+import type { HostDeploymentManifest } from "../../../deployment-manifest.js";
 import {
   bindIntegrationIdentity,
   type ConfigurableIntegrationLauncher,
   type PreparedIntegrationLaunch,
-} from "../integration-catalog.js";
-import { assertReceiptBackedLaunch, type IntegrationLaunchHandle } from "../integration-launcher.js";
-import type { IntegrationWorldScope } from "../game-integration-adapter.js";
-import type { CompanionIdentity } from "../runtime.js";
-import type { ExecutionReceipt, ExecutionReceiptQuery } from "../games/stardew/bridge/protocol.js";
-import { isExactReceiptRecoveryPort } from "../games/stardew/stardew-execution-recovery-supervisor.js";
-import type { StardewLogicalActionRecoveryJournal } from "../games/stardew/stardew-logical-action-recovery-journal.js";
+} from "../../../integration-catalog.js";
+import { assertReceiptBackedLaunch, type IntegrationLaunchHandle } from "../../../integration-launcher.js";
+import type { IntegrationWorldScope } from "../../../game-integration-adapter.js";
+import type { CompanionIdentity } from "../../../runtime.js";
+import type { ExecutionReceipt, ExecutionReceiptQuery } from "../../../games/stardew/bridge/protocol.js";
+import { isExactReceiptRecoveryPort } from "../../../games/stardew/stardew-execution-recovery-supervisor.js";
+import type { StardewLogicalActionRecoveryJournal } from "../../../games/stardew/stardew-logical-action-recovery-journal.js";
 import {
   assertRuntimeOwnerIdentity,
   drainBindingMaterializations,

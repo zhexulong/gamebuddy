@@ -2,6 +2,8 @@ import type { IntegrationReceiptEvidence } from "../../game-integration-adapter.
 import type { ExecutionRequest } from "./bridge/protocol.js";
 import { isQualifiedItemId } from "./bridge/protocol-target-facts.js";
 import {
+  type CompletionClaim,
+  type CompletionContract,
   finiteEvidenceValue,
   hasBoundedNonemptyEvidenceValue,
   hasFootprintEvidenceValue,
@@ -16,6 +18,7 @@ import {
   signedIntegerEvidenceValue,
 } from "./stardew-completion-evidence-primitives.js";
 import { hasDayAdvancedCompletionEvidence as hasDayAdvancedSleepEvidence } from "./stardew-completion-sleep-contract.js";
+import { GONE_SOURCE_SETTLEMENT_KEYS } from "./stardew-completion-evidence-primitives.js";
 import { isHarvestTreeMossClaim, isTreeSaplingSettledClaim } from "./stardew-completion-tree-contracts.js";
 
 /**
@@ -47,16 +50,8 @@ import { isHarvestTreeMossClaim, isTreeSaplingSettledClaim } from "./stardew-com
  * `succeeded` and carries a bounded non-empty `detail` - and hands the rest to the row.
  */
 
-/** What one row is handed: the terminal the receipt claims, and the evidence it claims it from. */
-type CompletionClaim = Readonly<{
-  /** The `reasonCode` the Mod minted with this receipt. */
-  reasonCode: string;
-  /** The receipt's evidence string, already narrowed to a non-empty bounded string by the fold's guard. */
-  detail: string;
-}>;
-
-/** One action's completion contract: the couple `(terminal, evidence shape)` its own handler mints. */
-export type CompletionContract = (claim: CompletionClaim) => boolean;
+/** One row's answer, and the claim shape it reads - both declared with the evidence primitives. */
+export type { CompletionClaim, CompletionContract } from "./stardew-completion-evidence-primitives.js";
 
 /**
  * The four lowercase boolean spellings the Mod writes with `bool.ToString().ToLowerInvariant()`.
@@ -1102,49 +1097,6 @@ const SWEEP_SCYTHE_EVIDENCE_KEYS = Object.freeze([
   "expected_stamina_cost",
 ]);
 
-export const CLEAR_TREE_SAPLING_EVIDENCE_KEYS = Object.freeze([
-  "target",
-  "type",
-  "tree",
-  "growth_stage",
-  "tool",
-  "tool_level",
-  "tool_selected",
-  "slot",
-  "tool_before",
-  "slot_before",
-  "health_before",
-  "health_after",
-  "swings",
-  "sapling_removed",
-  "stamina_before",
-  "stamina_after",
-  "stamina_delta",
-  "expected_stamina_cost",
-  "tool_restored",
-] as const);
-
-export const HARVEST_TREE_MOSS_EVIDENCE_KEYS = Object.freeze([
-  "target",
-  "type",
-  "tree",
-  "growth_stage_before",
-  "growth_stage_after",
-  "moss_before",
-  "moss_after",
-  "moss_harvested",
-  "tool",
-  "tool_selected",
-  "slot",
-  "tool_before",
-  "slot_before",
-  "stamina_before",
-  "stamina_after",
-  "stamina_delta",
-  "expected_stamina_cost",
-  "tool_restored",
-] as const);
-
 /** The tool-charge facts both generated-tool rows publish, read as one shape. */
 function hasToolChargeEvidence(evidence: Readonly<Record<string, string>>): boolean {
   const requested = integerEvidenceValue(evidence.charge_requested);
@@ -1599,17 +1551,10 @@ function hasBreakRockSourceDamageEvidence(detail: string): boolean {
  * argument rather than a second predicate. `target` is the OPAQUE ID the request carried and not a tile: these families
  * are addressed by identity, so the settlement has to name the identity it found gone, and `named_tile` is the tile that
  * identity stood on.
- */
-/**
- * The four clauses of a settlement that names an identity the world no longer holds:
- * `target;named_tile;tile=none;settled_by`.
  *
- * EXPORTED BECAUSE TWO CONTRACTS OWE IT: the shared settlement predicate below and the tree contracts' own gone-limb both
- * read exactly this list (`check-closed-vocabulary-seams` named the second copy). `target` is the OPAQUE ID the request
- * carried, `named_tile` is the tile it stood on, `tile` must be `none`, and `settled_by` names the family.
+ * THE KEY LIST IS THE PRIMITIVES' (`GONE_SOURCE_SETTLEMENT_KEYS`), because the tree rows' gone limb reads exactly the same
+ * four clauses - one declaration, two families, no second copy for a seam gate to find.
  */
-export const GONE_SOURCE_SETTLEMENT_KEYS = Object.freeze(["target", "named_tile", "tile", "settled_by"] as const);
-
 function hasGoneSourceSettlementCompletionEvidence(detail: string, settledBy: string): boolean {
   return declaredCompletionEvidence(
     detail,

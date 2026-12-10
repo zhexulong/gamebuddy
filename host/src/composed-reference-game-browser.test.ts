@@ -13,7 +13,7 @@ import {
 import { composeGameProfile, GameBrowserFixtureV1 } from "./game-browser-contract/index.js";
 import { createGameEventStream } from "./game-browser/game-event-stream.js";
 import { composeTavernProfile, TavernBrowserFixtureV1 } from "./tavern/browser-contract/index.js";
-import { StardewPlayerSettingsRevisionConflict } from "./games/stardew/stardew-player-settings.js";
+import { SettingsRevisionConflict } from "./settings/settings-revision-conflict.js";
 
 const bootstrapToken = "QWxhZGRpbjpvcGVuIHNlc2FtZQ";
 const tavernProfile = composeTavernProfile({
@@ -4158,7 +4158,7 @@ test("the settings route reads and writes only the player-owned fields, and refu
             updates.push(command);
             // The store's own CAS rule, reproduced at the seam: a save that read an
             // older revision is refused and nothing is written.
-            if (command.expectedRevision !== current.revision) throw new StardewPlayerSettingsRevisionConflict();
+            if (command.expectedRevision !== current.revision) throw new SettingsRevisionConflict();
             current = {
               ...settingsProjection(command.deniedActionFamilies, command.advanceDayMinimumOnlineFarmers),
               revision: current.revision + 1,

@@ -76,7 +76,7 @@ import {
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
-import { describeRefusalRemedy } from "./games/stardew/stardew-action-remedy.js";
+import { NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
 
 /**
  * The closed set of block names a delivery may use.
@@ -359,6 +359,14 @@ export type FactBriefInput = Readonly<{
   partnerObservationDigest?: string;
   /** The language the player wrote in. The brief is Chinese; this is what a caller checks it against. */
   locale: string;
+  /**
+   * The vocabulary that answers "what can she do about this code", supplied by the selected game.
+   *
+   * It arrives as a value rather than as an import because the sentences are the game's and this block is the Host's:
+   * absent, a refusal states its code and its evidence with no instruction beside them, which is a build that composed
+   * no game rather than an invented sentence.
+   */
+  refusalVocabulary?: RefusalVocabulary;
 }>;
 
 /**
@@ -368,6 +376,7 @@ export type FactBriefInput = Readonly<{
  * cached history, so two batches with the same content must render the same bytes.
  */
 export function composeFactBrief(input: FactBriefInput): string {
+  const vocabulary = input.refusalVocabulary ?? NO_REFUSAL_VOCABULARY;
   const blocks: string[] = [];
   const speech = playerSpeech(input.inputs);
   if (speech !== "") blocks.push(speech);
@@ -383,9 +392,9 @@ export function composeFactBrief(input: FactBriefInput): string {
   if (state !== "") blocks.push(state);
   const settlements = input.events.filter((fact) => fact.semanticKind === PROGRAM_SETTLED);
   const facts = input.events.filter((fact) => fact.semanticKind !== PROGRAM_SETTLED);
-  const factBlock = composeWorldFacts(facts, worldBeside(input.snapshot, facts));
+  const factBlock = composeWorldFacts(facts, worldBeside(input.snapshot, facts), vocabulary);
   if (factBlock !== "") blocks.push(factBlock);
-  const resultBlock = composeExecutionResult(settlements, input.snapshot);
+  const resultBlock = composeExecutionResult(settlements, input.snapshot, vocabulary);
   if (resultBlock !== "") blocks.push(resultBlock);
   return blocks.join("\n");
 }
@@ -1255,9 +1264,13 @@ export const HELD_WORLD_ZH: Readonly<Record<HeldWorldDeclaration, string>> = Obj
  * which is why the defect this renders for is one no producer can state its way out of.
  * </p>
  */
-function composeWorldFacts(events: readonly WorldFact[], world: number | undefined): string {
+function composeWorldFacts(
+  events: readonly WorldFact[],
+  world: number | undefined,
+  vocabulary: RefusalVocabulary,
+): string {
   const rendered = events.flatMap((fact) => {
-    const rendering = factLine(fact);
+    const rendering = factLine(fact, vocabulary);
     return rendering === null ? [] : [{ fact, rendering }];
   });
   if (rendered.length === 0) return "";
@@ -1365,14 +1378,14 @@ function worldMark(revision: number, world: number | undefined): string {
   return ` ·at_revision=${String(revision)};stale_because=revision ${String(world)}`;
 }
 
-function factLine(fact: WorldFact): FactRendering | null {
+function factLine(fact: WorldFact, vocabulary: RefusalVocabulary): FactRendering | null {
   const at = clockOf(fact);
   switch (fact.kind) {
     case "snapshot":
       // The snapshot is the state block, not news; printing it twice is the duplication this whole change removes.
       return null;
     case "execution_receipt":
-      return receiptLine(fact, at);
+      return receiptLine(fact, at, vocabulary);
     case "semantic_event": {
       const kind = typeof fact.payload.kind === "string" ? fact.payload.kind : "semantic_event";
       // THE ONE SEMANTIC EVENT THAT IS A STATEMENT OF ITS OWN, because it says what is UNREAD rather than what happened:
@@ -1466,13 +1479,13 @@ function addressOf(label: string, reasonCode: string | null, detail: string): st
  * tool result, from the same function - one authority, and a Chinese copy here would be the second spelling of every
  * countermeasure in the product. The model reads both languages on this surface already.
  */
-function receiptLine(fact: WorldFact, at: string): FactRendering {
+function receiptLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary): FactRendering {
   const action = typeof fact.payload.actionId === "string" ? fact.payload.actionId : "动作";
   const state = typeof fact.payload.state === "string" ? fact.payload.state : "";
   const words = RECEIPT_STATE_ZH[state] ?? state;
   const reasonCode = typeof fact.payload.reasonCode === "string" ? fact.payload.reasonCode : null;
   const detail = evidenceDetail(fact.payload);
-  const remedy = describeRefusalRemedy(reasonCode, fact.payload.evidence);
+  const remedy = vocabulary.describeRemedy(reasonCode, fact.payload.evidence);
   const said = words === "" ? "" : ` ${words}`;
   return {
     narration: `- ${at}${action}${said}${remedy === null ? "" : `。${remedy.guidance}`}`,
@@ -1806,11 +1819,15 @@ function genericWorldFactLine(fact: WorldFact, at: string, kind: string): string
 }
 
 /** `<execution-result>`: what a submitted programme did, in sentences, one per settlement, and one line of addresses. */
-function composeExecutionResult(settlements: readonly WorldFact[], reading: WorldStateReading | undefined): string {
+function composeExecutionResult(
+  settlements: readonly WorldFact[],
+  reading: WorldStateReading | undefined,
+  vocabulary: RefusalVocabulary,
+): string {
   const lines: string[] = [];
   const addresses: string[] = [];
   for (const settlement of settlements) {
-    const rendered = settlementLine(settlement, reading);
+    const rendered = settlementLine(settlement, reading, vocabulary);
     if (rendered === null) continue;
     lines.push(rendered.narration);
     addresses.push(...rendered.addresses);
@@ -1832,7 +1849,11 @@ type SettlementRendering = Readonly<{ narration: string; addresses: readonly str
  * `reasonDetail` - `owner=Pierre;owner_tile=4,17` - are what a later argument copies, so they print verbatim on the
  * block's address line instead of inside the sentence.
  */
-function settlementLine(fact: WorldFact, reading: WorldStateReading | undefined): SettlementRendering | null {
+function settlementLine(
+  fact: WorldFact,
+  reading: WorldStateReading | undefined,
+  vocabulary: RefusalVocabulary,
+): SettlementRendering | null {
   const total = Number(fact.payload.total);
   const counts = fact.payload.counts;
   const done =
@@ -1849,7 +1870,9 @@ function settlementLine(fact: WorldFact, reading: WorldStateReading | undefined)
   // attempts that never happened - and the coordinates the next plan needs would be buried in them.
   const cancelled = notDone.filter((node) => node.state === "cancelled" && typeof node.reasonCode !== "string");
   const failed = notDone.filter((node) => !cancelled.includes(node));
-  const failures = failed.map((node) => failureWords(node)).filter((words): words is string => words !== "");
+  const failures = failed
+    .map((node) => failureWords(node, vocabulary))
+    .filter((words): words is string => words !== "");
   const addresses = failed.map((node) => nodeAddress(node)).filter((address): address is string => address !== null);
   const said = [...proofs, ...failures, ...(cancelled.length === 0 ? [] : [notAttemptedWords(cancelled)])];
   const omitted = Number(fact.payload.omitted);
@@ -2305,9 +2328,9 @@ function proofLine(node: SettledNode): string {
  * than an invented one. `a_refusal_she_reads_is_a_sentence` is what keeps that set empty for the codes the Mod declares.
  * </p>
  */
-function failureWords(node: SettledNode): string {
+function failureWords(node: SettledNode, vocabulary: RefusalVocabulary): string {
   const action = typeof node.actionId === "string" ? node.actionId : "一步";
-  const remedy = describeRefusalRemedy(typeof node.reasonCode === "string" ? node.reasonCode : null, null);
+  const remedy = vocabulary.describeRemedy(typeof node.reasonCode === "string" ? node.reasonCode : null, null);
   // The Mod's hint first, then the proof half a `partially_succeeded` node keeps - the rows that DID happen and the
   // reason for the ones that did not are one answer about one node.
   const words = [boundedField("hint", node.hint), proofTail(node)]

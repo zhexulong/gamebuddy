@@ -8,7 +8,7 @@ import {
 } from "../../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js";
 import { createTestChatRuntimeBinding } from "../../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.test-support.js";
 import { prepareExactChatRuntimeConstruction } from "../../continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.js";
-import { assembleGameRuntimeContext } from "../../continuity-semantic-game-runtime-materializer/game-runtime-context-assembly.js";
+import { assembleGameRuntimeContext } from "../../composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-context-assembly.js";
 import type { ProductionChatRuntimePermit } from "../../continuity-semantic-store/continuity-semantic-production-store.js";
 import { DEFAULT_IDENTITY_PROFILE, identityProfileMetadata, writeIdentityProfile } from "../../identity-profile.js";
 import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";

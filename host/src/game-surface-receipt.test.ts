@@ -15,7 +15,7 @@ import {
   planExecutionPhase,
   planStateNote,
   planWorkAnswer,
-} from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+} from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import { MAX_GAME_SNAPSHOT_PROJECTION_BYTES } from "./games/stardew/bridge/snapshot-projection.js";
 import { MY_WORK_NODE_BUCKETS } from "./game-lookup.js";
 import { settledProgramAnswer, MAX_SETTLED_FAILURE_CHARS } from "./program-settlement-digest.js";

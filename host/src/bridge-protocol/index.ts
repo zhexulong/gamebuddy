@@ -9,8 +9,9 @@
  * </p>
  */
 
-export * from "./body-program-vocabulary.js";
+export * from "./program-node-vocabulary.js";
 export * from "./content-table.js";
 export * from "./execution-vocabulary.js";
 export * from "./frame.js";
+export * from "./observation-look.js";
 export * from "./observation-snapshot.js";

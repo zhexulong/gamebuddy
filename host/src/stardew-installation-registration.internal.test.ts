@@ -584,7 +584,7 @@ test("source exposes no browser, action-development, recovery, or independent fe
 test("product registration and lifecycle composition do not accept legacy action-development profile authority", async () => {
   const sources = await Promise.all([
     readFile(new URL("./games/stardew/stardew-installation-registration.internal.js", import.meta.url), "utf8"),
-    readFile(new URL("./games/stardew/stardew-production-lifecycle-coordinator.internal.js", import.meta.url), "utf8"),
+    readFile(new URL("./composition/stardew/stardew-production-lifecycle-coordinator.internal.js", import.meta.url), "utf8"),
   ]);
   const legacyProfileAuthority =
     /gamebuddy-action-target-profile\/v1|action-development(?:[\\/]|\b)|profileFile|gameInstallPath|modsPath|releaseDir|fixtureTransactionRoot|nativeFixtureRoot|runtimeLeaseRoot|runtimeLeaseIdentity|nativeClientConfigFile|--profile/;

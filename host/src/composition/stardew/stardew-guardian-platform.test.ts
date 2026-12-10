@@ -19,7 +19,7 @@ import type { TypedPrivateGameFacts } from "../../containment/runtime/contract/g
 import {
   containedRuntimeTeardownFromCollaborator,
   driveStardewOwnedPlayerHostRecovery,
-} from "../../games/stardew/stardew-production-lifecycle-coordinator.internal.js";
+} from "./stardew-production-lifecycle-coordinator.internal.js";
 import {
   consumeStardewBootstrapGuardianOwnerBinding,
   createStardewBootstrapGuardianOwnerBinding,

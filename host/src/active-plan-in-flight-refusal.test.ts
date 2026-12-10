@@ -33,7 +33,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { activePlanInFlightRefusal } from "./continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { activePlanInFlightRefusal } from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import { programStatusProgress } from "./program-status-wait.js";
 
 /** One `body_program_status` frame, in the shape `readPlanProgressSource` reads. */

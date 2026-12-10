@@ -18,6 +18,7 @@ import {
 import { planSecondSowRefusal } from "./body-program-planting.js";
 import { buildPlanSnapshotReads, describeEmptyPlanHint, type PlanSnapshotReads } from "./body-program-script-reads.js";
 import type { StardewTileRead } from "../../../game-connection.js";
+import { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
 import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
 import {
   type ActionEffectClass,
@@ -980,14 +981,13 @@ const PLAN_CLOSED_ARGUMENT_SHAPES: Readonly<Record<string, PlanClosedArgumentSha
 const PLAN_ARGUMENT_OWNERS_LISTED = 3;
 
 /**
- * The lifecycles a node may name: the same two the Mod's own Body Program catalog projects
- * (`integrations/stardew/src/Core/BodyPrograms/FarmhandBodyProgramCatalogProjection.cs:96-102`: `live_verified`
- * "is an admission, not a draft" - the action really ran on the target game version and produced a native
- * receipt). The Host also admits both when it projects the visible surface
- * (`visibleActionsFromModCatalog`, host/src/games/stardew/tools/action-registry.ts), so a builder narrower than either would refuse
- * plans the Mod accepts.
+ * The lifecycles a node may name, declared once for both layers that ask (`plan-lifecycles/plan-action-lifecycles.ts`).
+ *
+ * The Mod's own Body Program catalog projects the same two (`FarmhandBodyProgramCatalogProjection.cs:96-102`: `live_verified`
+ * "is an admission, not a draft"), and the generic integration catalog admits them when it projects the visible surface,
+ * so a builder narrower than either would refuse plans the Mod accepts.
  */
-export const PLAN_ACTION_LIFECYCLES: readonly string[] = Object.freeze(["published", "live_verified"]);
+export { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
 
 /**
  * What a plan script may not name, refused before it runs.

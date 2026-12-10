@@ -25,11 +25,11 @@ import { createHostChatRuntimeMaterializer } from "../continuity-semantic-chat-r
 import {
   readWindowsOwnerDeathVerification,
   type WindowsOwnerDeathOutcome,
-} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js";
+} from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js";
 import {
   createWindowsOwnerDeathVerifier,
   type WindowsOwnerDeathVerifier,
-} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.js";
+} from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.js";
 import {
   createCanonicalProductionAuthorityAdmission,
   decideProductionAuthorityMountMode,
@@ -4806,7 +4806,7 @@ export async function orchestrateExplicitGameRecovery(
   readTarget: (operationId: string) => Promise<ProductionGameRecoveryTarget | null>,
   forward: (
     target: ProductionGameRecoveryTarget,
-    proof: import("../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js").WindowsOwnerDeathVerification,
+    proof: import("../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js").WindowsOwnerDeathVerification,
   ) => Promise<ProductionGameReadback>,
   ownerDeathVerifier: WindowsOwnerDeathVerifier,
 ): Promise<ProductionGameReadback> {

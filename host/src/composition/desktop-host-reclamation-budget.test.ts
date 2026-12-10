@@ -18,7 +18,7 @@ import {
   STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS,
   STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS,
   stardewFarmhandJoinBudgetMs,
-} from "../games/stardew/stardew-production-lifecycle-coordinator.internal.js";
+} from "./stardew/stardew-production-lifecycle-coordinator.internal.js";
 
 /**
  * The gate over the exit reclamation's arithmetic.

@@ -48,7 +48,7 @@ import type {
   StardewContainedRuntimeTeardown,
   StardewGameSessionCreationAuthority,
   StardewProductionLifecycleCoordinator,
-} from "./games/stardew/stardew-production-lifecycle-coordinator.internal.js";
+} from "./composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import {
   productionGameSessionWorldBindingSlotRelease,
   type ProductionGameSessionMetadata,

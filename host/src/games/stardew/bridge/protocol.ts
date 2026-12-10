@@ -916,43 +916,7 @@ export type FarmhandBehaviourHooksRequest = Readonly<{ hooks: readonly FarmhandB
  */
 export type ObserveRequest = Readonly<{ light?: boolean }>;
 
-/**
- * WHICH observation is being asked for, in one word both ends read.
- *
- * <p>
- * `full` is the census: every `Discover*` family re-read from the live map. `light` is the body sync: the same snapshot
- * frame, its body and clock read live, its row families reused while the last full reading is still valid for this world.
- * The pump's ambient look asks `light` because it is asking "did her situation move"; the model's own `stardew_observe`
- * asks `full` because it is asking "what is in the world". The word is spelled once here so the port, the connection and
- * the wire flag cannot drift apart.
- * </p>
- */
-export const OBSERVATION_LOOK = Object.freeze({ full: "full", light: "light" } as const);
-
-/**
- * WHO ASKED, as a closed vocabulary with exactly one authority: this list.
- *
- * <p>
- * MEASURED 2026-12-07 (multiplayer-loop-6fac3d76): one run bought 1,049 observations from a process with six possible
- * callers - the aged pump, the opening pump, the catalog chase, the stale re-take, the model and the launcher - and
- * nothing in the frame could say which. Every attribution after that was a guess, and two of mine were wrong before the
- * day window turned out to be the buyer. The schema carries the same six words and the Mod normalises anything else to
- * `undeclared` rather than refusing the frame, so a billing label can never cost a run its bridge.
- * </p>
- */
-export const OBSERVE_ASKERS = Object.freeze([
-  "pump_aged",
-  "pump_opening",
-  "catalog_chase",
-  "stale_retake",
-  "model",
-  "launcher",
-] as const);
-
-/** The name one caller uses when it asks. */
-export type ObserveAsker = (typeof OBSERVE_ASKERS)[number];
-
-export type ObservationLook = (typeof OBSERVATION_LOOK)[keyof typeof OBSERVATION_LOOK];
+export { OBSERVATION_LOOK, OBSERVE_ASKERS, type ObservationLook, type ObserveAsker } from "../../../bridge-protocol/observation-look.js";
 
 export type BridgeMessage =
   | Envelope<"hello", Readonly<{ token: string }>>

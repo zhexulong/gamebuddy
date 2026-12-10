@@ -4,25 +4,17 @@ import {
   type ActionRegistrationDescriptor,
   isValidActionDescriptor,
 } from "../bridge/protocol.js";
+import {
+  type ActionPolicy,
+  type ActionPolicyCatalogue,
+  DEFAULT_ACTION_POLICY,
+  type ExperimentalVisibilityDeclaration,
+} from "../../../action-policy/action-policy.js";
+import { visibleActionsFromCatalogue } from "../../../action-policy/visible-actions.js";
+
+export { type ActionPolicy, DEFAULT_ACTION_POLICY };
 
 export type ActionLifecycle = ActionRegistration["lifecycle"];
-
-/**
- * Why this action may be OFFERED to the Agent while its own lifecycle carries no proof, and what retires the offer.
- *
- * <p>
- * It is a field on the action's own declaration rather than a row in a Host-wide table, so a reader of the declaration
- * reads the reason there, and no list decides which actions are visible. `visibleActionsFromModCatalog` admits an
- * action with no proof of its own ONLY when its adapter carries this, and `action-registry-consistency.test.ts` holds
- * every visible-but-unproved action to carrying it - a name in a file cannot admit anything.
- * </p>
- */
-export type ExperimentalVisibilityDeclaration = Readonly<{
-  /** What the descriptor promises and what the live record does not, in the action's own terms. */
-  reason: string;
-  /** The fact that makes this declaration dead. It is a real expiry: `live_verified` is re-derived from recorded runs. */
-  deleteWhen: string;
-}>;
 
 /** A local concrete adapter can restrict, but never publish, a Mod action. */
 export type StardewActionAdapter = Readonly<{
@@ -39,6 +31,14 @@ export type StardewActionAdapter = Readonly<{
    */
   declaredExperimental?: ExperimentalVisibilityDeclaration;
 }>;
+
+/**
+ * The lifecycle values whose own proof admits an action: a live run, or the full publication process behind it.
+ *
+ * ONE declaration, read by both questions that ask it - `unprovenVisibilityActionIds` here, and the kernel's
+ * visibility decision through `STARDEW_ACTION_POLICY_CATALOGUE.admittingLifecycles`.
+ */
+const ADMITTING_LIFECYCLES: ReadonlySet<string> = new Set<string>(["live_verified", "published"]);
 
 /**
  * Concrete TypeBox adapters available in this Host build. This is deliberately
@@ -927,18 +927,6 @@ export const RETIRED_ACTION_POLICY_MIGRATIONS = Object.freeze({
   npc_event: Object.freeze(["select_event_choice"]),
 });
 
-export type ActionPolicy = Readonly<{
-  policyVersion: 1;
-  deniedActions: readonly string[];
-  deniedFamilies: readonly string[];
-}>;
-
-export const DEFAULT_ACTION_POLICY: ActionPolicy = Object.freeze({
-  policyVersion: 1,
-  deniedActions: Object.freeze([]),
-  deniedFamilies: Object.freeze([]),
-});
-
 export function parseActionPolicy(value: unknown): ActionPolicy {
   if (
     !isRecord(value) ||
@@ -1620,7 +1608,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
  * that the action is not offered, and which fact was missing is the row's own refusal rather than a sentence made
  * here.
  */
-export function isModDescriptorComplete(actionId: string, descriptor: ActionRegistration["descriptor"]): boolean {
+export function isModDescriptorComplete(actionId: string, descriptor: unknown): boolean {
   if (!(descriptor && isValidActionDescriptor(descriptor))) return false;
   if (!isDescriptorDerivedActionId(actionId)) return false;
   return MOD_DESCRIPTOR_REQUIREMENTS[actionId].every((required) => required.isMet(descriptor));
@@ -1628,7 +1616,7 @@ export function isModDescriptorComplete(actionId: string, descriptor: ActionRegi
 
 /** Whether the Mod's lifecycle admits the action on its own: a live run, or the full publication process behind it. */
 function carriesItsOwnProof(lifecycle: ActionLifecycle): boolean {
-  return lifecycle === "live_verified" || lifecycle === "published";
+  return ADMITTING_LIFECYCLES.has(lifecycle);
 }
 
 /**
@@ -1648,6 +1636,24 @@ export function unprovenVisibilityActionIds(registrations: readonly ActionRegist
 }
 
 /**
+ * The kernel's action-policy answers, as this game states them.
+ *
+ * Every member is a declaration this file already owns - the adapters, the expression ids, the tool names, the
+ * lifecycles that carry their own proof - plus the one derived predicate the visibility decision needs
+ * (`describesItsMount`). The kernel reads this value through `host/src/action-policy/`, and the composition root
+ * installs it, so no kernel file imports this one.
+ */
+export const STARDEW_ACTION_POLICY_CATALOGUE: ActionPolicyCatalogue<StardewActionAdapter> = Object.freeze({
+  adapters: STARDEW_ACTION_ADAPTERS,
+  admittingLifecycles: Object.freeze([...ADMITTING_LIFECYCLES]),
+  expressionOnlyActionIds: EXPRESSION_ONLY_ACTION_IDS,
+  toolNames: STARDEW_ACTION_TOOL_NAMES,
+  describesItsMount: (registration) =>
+    !isDescriptorDerivedActionId(registration.actionId) ||
+    isModDescriptorComplete(registration.actionId, registration.descriptor),
+});
+
+/**
  * Intersect local typed-adapter availability with the authenticated Mod
  * registration catalog, fresh capabilities, and a restrictive policy. The
  * Mod owns registration identity, family, version, and lifecycle; the Host
@@ -1658,65 +1664,7 @@ export function visibleActionsFromModCatalog(
   liveCapabilities: readonly string[],
   policy: ActionPolicy = DEFAULT_ACTION_POLICY,
 ): readonly VisibleStardewAction[] {
-  if (registrations.length === 0 || liveCapabilities.length === 0) return Object.freeze([]);
-
-  const adapters = new Map<string, StardewActionAdapter>(
-    STARDEW_ACTION_ADAPTERS.map((entry) => [entry.actionId, entry]),
-  );
-  const live = new Set(liveCapabilities);
-  const deniedActions = new Set(policy.deniedActions);
-  const deniedFamilies = new Set(policy.deniedFamilies);
-  const visible: VisibleStardewAction[] = [];
-
-  for (const registration of registrations) {
-    const adapter = adapters.get(registration.actionId);
-    // Two doors, and both are declared on the action itself.
-    //
-    // The ordinary one is lifecycle: `published` or `live_verified` means the action already proved itself, either
-    // with a live run (live_verified) or with the full publication process behind it.
-    //
-    // The other is `adapter.declaredExperimental`: the action's OWN declaration says why it may be offered while its
-    // lifecycle carries no proof, and states what retires that offer. It read a Host-wide table of ids until
-    // 2026-11-24; the table knew two names and nothing about either action, so it was the same hand-list the repo
-    // retired for the unproven set one commit earlier - a name in a file rather than a fact on the declaration.
-    //
-    // No predicate opens this door. A complete descriptor does NOT admit an action, which is why the completeness test
-    // below only ever CLOSES it: measured 2026-11-20, a descriptor predicate beside the door admitted exactly the two
-    // actions that carry a declaration anyway, a second answer to a question that already had one.
-    const hasAnAdmissionPath =
-      carriesItsOwnProof(registration.lifecycle) || adapter?.declaredExperimental !== undefined;
-    if (
-      adapter === undefined ||
-      !adapter.supportedIdentityVersions.includes(registration.identityVersion) ||
-      !hasAnAdmissionPath ||
-      registration.kind !== "execution" ||
-      !live.has(adapter.requiredCapability) ||
-      deniedActions.has(registration.actionId) ||
-      deniedFamilies.has(registration.familyId)
-    ) {
-      continue;
-    }
-    // A descriptor-derived action is always subject to the completeness gate,
-    // whichever path admitted it: live_verified records that a run succeeded, it
-    // does not guarantee the Mod still sends a usable argument shape.
-    if (
-      isDescriptorDerivedActionId(registration.actionId) &&
-      !isModDescriptorComplete(registration.actionId, registration.descriptor)
-    ) {
-      continue;
-    }
-    visible.push(
-      Object.freeze({
-        ...adapter,
-        familyId: registration.familyId,
-        identityVersion: registration.identityVersion,
-        lifecycle: registration.lifecycle,
-        kind: registration.kind,
-        ...(registration.descriptor !== undefined ? { descriptor: registration.descriptor } : {}),
-      }),
-    );
-  }
-  return Object.freeze(visible);
+  return visibleActionsFromCatalogue(registrations, liveCapabilities, STARDEW_ACTION_POLICY_CATALOGUE, policy);
 }
 
 export function searchActionsFromModCatalog(

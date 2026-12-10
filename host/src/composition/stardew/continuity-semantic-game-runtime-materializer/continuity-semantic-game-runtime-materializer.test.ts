@@ -10,8 +10,8 @@ import { Type } from "typebox";
 import {
   type ActionExecutionCoordinator,
   createActionExecutionCoordinator,
-} from "../action-execution-coordinator.internal.js";
-import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../games/stardew/tools/body-program-script.js";
+} from "../../../action-execution-coordinator.internal.js";
+import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../../../games/stardew/tools/body-program-script.js";
 import {
   brandRuntimeOwnerIdentity,
   drainBindingMaterializations,
@@ -26,18 +26,18 @@ import {
   withConsumedBindingExecution,
 } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
 import type { GameRuntimeBinding } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
-import type { ProductionGamePermit } from "../continuity-semantic-store/continuity-semantic-production-store.js";
-import type { GameConnection } from "../game-connection.js";
-import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "../game-integration-adapter.js";
-import type { ConfigurableIntegrationLauncher } from "../integration-catalog.js";
-import { type IntegrationLaunchHandle, RECEIPT_BACKED_INTEGRATION_AUTHORITY } from "../integration-launcher.js";
-import { bindWindowsStaleLockReclaimer } from "../path-lock.js";
-import { MAX_PROGRAM_STATUS_WAIT_MS } from "../program-status-wait.js";
-import { StardewExecutionRecoverySupervisor } from "../games/stardew/stardew-execution-recovery-supervisor.js";
-import { StardewLogicalActionRecoveryJournal } from "../games/stardew/stardew-logical-action-recovery-journal.js";
-import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
-import { readSourceShape } from "../test-support/source-shape.test-support.js";
-import { createBuildWindowsStaleLockReclaimer } from "../windows-stale-lock-reclaimer/index.js";
+import type { ProductionGamePermit } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
+import type { GameConnection } from "../../../game-connection.js";
+import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "../../../game-integration-adapter.js";
+import type { ConfigurableIntegrationLauncher } from "../../../integration-catalog.js";
+import { type IntegrationLaunchHandle, RECEIPT_BACKED_INTEGRATION_AUTHORITY } from "../../../integration-launcher.js";
+import { bindWindowsStaleLockReclaimer } from "../../../path-lock.js";
+import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
+import { StardewExecutionRecoverySupervisor } from "../../../games/stardew/stardew-execution-recovery-supervisor.js";
+import { StardewLogicalActionRecoveryJournal } from "../../../games/stardew/stardew-logical-action-recovery-journal.js";
+import { canonicalTestRoot } from "../../../test-support/canonical-test-root.test-support.js";
+import { readSourceShape } from "../../../test-support/source-shape.test-support.js";
+import { createBuildWindowsStaleLockReclaimer } from "../../../windows-stale-lock-reclaimer/index.js";
 import {
   gameTurnWorldStateText,
   MAX_PLAN_VERIFICATION_DIAGNOSTICS,
@@ -51,7 +51,7 @@ const principal = Object.freeze({ continuityId: "continuity_01", companionId: "c
 
 /** The language-neutral wire contract: the authority for every snapshot family's row shape. */
 const WIRE_SCHEMA: any = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../../protocol/bridge-v1.schema.json", import.meta.url)), "utf8"),
+  readFileSync(fileURLToPath(new URL("../../../../../protocol/bridge-v1.schema.json", import.meta.url)), "utf8"),
 );
 
 async function canonicalTemporaryRoot(prefix: string): Promise<string> {
@@ -707,7 +707,7 @@ test("rejects nested permit extension fields and reconstructs closed receipt rec
 test("production materializer source rejects legacy lifecycle, facade, store command, and entrypoint ingress", async () => {
   const root = resolve(
     dirname(fileURLToPath(import.meta.url)),
-    "../../src/continuity-semantic-game-runtime-materializer",
+    "../../../continuity-semantic-game-runtime-materializer",
   );
   const sources = await Promise.all([
     readFile(join(root, "continuity-semantic-game-runtime-materializer.ts"), "utf8"),
@@ -782,7 +782,7 @@ test("production materializer source rejects legacy lifecycle, facade, store com
 });
 
 test("public runtime facade, attachment, GameConnection, and adapter surfaces do not name a program port or tool API", async () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../src");
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   const publicSources = await Promise.all(
     [
       "game-connection.ts",
@@ -813,7 +813,7 @@ test("public runtime facade, attachment, GameConnection, and adapter surfaces do
 test("production Game presentation composition supplies session and opaque admission only inside materialization", async () => {
   const { raw: rawSource, shape: source } = readSourceShape(
     join(
-      resolve(dirname(fileURLToPath(import.meta.url)), "../../src/continuity-semantic-game-runtime-materializer"),
+      resolve(dirname(fileURLToPath(import.meta.url)), "../../../continuity-semantic-game-runtime-materializer"),
       "continuity-semantic-game-runtime-materializer.ts",
     ),
   );
@@ -851,7 +851,7 @@ test("production Game presentation composition supplies session and opaque admis
 test("Game materializer assembles canonical Game context through the tested assembly seam", async () => {
   const materializerDirectory = resolve(
     dirname(fileURLToPath(import.meta.url)),
-    "../../src/continuity-semantic-game-runtime-materializer",
+    "../../../continuity-semantic-game-runtime-materializer",
   );
   const { shape: materializerSource } = readSourceShape(
     join(materializerDirectory, "continuity-semantic-game-runtime-materializer.ts"),
@@ -904,7 +904,7 @@ test("Game materializer assembles canonical Game context through the tested asse
 test("Game materializer source mints origin-free receipts and exposes only close teardown", async () => {
   const { shape: source } = readSourceShape(
     join(
-      resolve(dirname(fileURLToPath(import.meta.url)), "../../src/continuity-semantic-game-runtime-materializer"),
+      resolve(dirname(fileURLToPath(import.meta.url)), "../../../continuity-semantic-game-runtime-materializer"),
       "continuity-semantic-game-runtime-materializer.internal.ts",
     ),
   );
@@ -1150,7 +1150,7 @@ test("every plan is held, on the plan's own silence - there is no node count it 
   );
   // THE NODE COUNT IS NOT AN INPUT. The plan tool decides with the caller's bound alone, so a plan's size cannot be
   // consulted here without changing the call this line reads.
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../src");
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   const { shape: source } = readSourceShape(
     join(root, "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts"),
   );
@@ -1205,7 +1205,7 @@ test("every plan is held, on the plan's own silence - there is no node count it 
 });
 
 test("the plan tool hands its compiled program to the one submission path a model-authored program takes", async () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../src");
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   const { shape: source } = readSourceShape(
     join(root, "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts"),
   );
@@ -1591,7 +1591,7 @@ test("a refused plan carries the rejected node and the Mod's own reason, and nam
     );
 
   // AND THE PLAN TOOL SPENDS IT. Without this the projector could exist and the model would still read one word.
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../src");
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   // Read as the committed bytes, not as the normalised shape: this window is split into lines and every `//` line is
   // dropped, because a comment that quotes the call is not the call. Line splitting is the reading here, and the shape
   // has no lines.
