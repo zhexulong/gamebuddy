@@ -84,14 +84,39 @@ function resolveHostModule(root, callerRel, specifier) {
 }
 
 function hostSubpathCandidates(root, repoRel) {
-  const match = /^(?:host\/(?:dist-test|src)\/)(.+)$/u.exec(repoRel);
+  const match = /^(?:host\/(?:dist-test|src)\/(.+))$/u.exec(repoRel);
   if (match === null) return null;
   const sub = match[1].replace(/\.(?:[cm]?js|[cm]?ts)$/u, "");
   const candidates = [`host/src/${sub}.ts`, `host/src/${sub}/index.ts`, `host/src/${sub}.mts`, `host/src/${sub}.cts`];
   for (const candidate of candidates) {
     if (existsSync(path.join(root, candidate))) return { exists: true, target: candidate };
   }
+  // A GAME'S MODULES LIVE UNDER `host/src/games/<gameId>/`. The loader that resolves these names searches the emitted tree,
+  // so a name it answers - `stardew-attachment.js` - is answered here too. The game directory is derived from the tree, not
+  // named: a second game's modules resolve the same way.
+  const nested = findNestedHostSource(root, sub);
+  if (nested !== null) return { exists: true, target: nested };
   return { exists: false, target: candidates[0] };
+}
+
+/** One file named `<sub>.ts` anywhere under `host/src/games/`, or `null` when there is none or more than one. */
+function findNestedHostSource(root, sub) {
+  const gamesRoot = path.join(root, "host", "src", "games");
+  if (!existsSync(gamesRoot)) return null;
+  const wanted = `${sub}.ts`;
+  const matches = [];
+  const walk = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (entry.name === wanted) matches.push(path.relative(root, full).split(path.sep).join("/"));
+    }
+  };
+  walk(gamesRoot);
+  return matches.length === 1 ? matches[0] : null;
 }
 
 function collectPatternNames(node, outSet) {
@@ -573,6 +598,37 @@ async function inspectCallerFile(root, callerRel) {
   if (!source.includes("host") && !source.includes("dist-test")) return { refs: [], unreadReferences: [] };
   const tree = await parseJavaScript(source, callerRel);
   const { ctx, unreadReferences } = deriveLoadContext(tree.rootNode);
+  // AN IMPORTED LOADER IS STILL A LOADER. `deriveLoadContext` reads the loaders a file DECLARES, and
+  // `tools/lib/host-test-module.mjs` is the one seam every runner is meant to go through: its body resolves the emitted root
+  // and calls `import`, so a caller that imports it loads Host modules. Resolve each relative import ONE level deep, derive
+  // that file's loader, and register it under the local name - otherwise the bindings a caller makes through the seam are
+  // invisible here, and the population floor reports them as checks that stopped happening.
+  for (const node of tree.rootNode.namedChildren) {
+    if (node.type !== "import_statement") continue;
+    const spec = unquote(node.childForFieldName("source"));
+    if (!spec || !spec.startsWith(".")) continue;
+    const clause = node.namedChildren.find((child) => child.type === "import_clause");
+    const named = clause?.namedChildren.find((child) => child.type === "named_imports");
+    if (!named) continue;
+    const targetRel = path.posix.normalize(path.posix.join(path.posix.dirname(callerRel), spec));
+    let imported;
+    try {
+      imported = readFileSync(path.join(root, targetRel), "utf8");
+    } catch {
+      continue;
+    }
+    const importedTree = await parseJavaScript(imported, targetRel);
+    const importedLoaders = deriveLoadContext(importedTree.rootNode).ctx.loaders;
+    if (importedLoaders.size === 0) continue;
+    for (const specifierNode of named.namedChildren) {
+      if (specifierNode.type !== "import_specifier") continue;
+      const importedName = specifierNode.childForFieldName("name")?.text;
+      const localName = specifierNode.childForFieldName("alias")?.text ?? importedName;
+      if (!importedName || !localName) continue;
+      const loader = importedLoaders.get(importedName);
+      if (loader) ctx.loaders.set(localName, loader);
+    }
+  }
   const refs = [];
   const seen = new Set();
   const pushRef = (specifier, line, symbols) => {

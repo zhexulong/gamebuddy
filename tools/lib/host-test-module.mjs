@@ -20,7 +20,7 @@ const testOutputRoot = resolve(hostRoot, "dist-test");
  * import. It is a loader only: it grants no capability and changes no lifecycle.
  */
 export async function loadHostTestModule(module) {
-  const resolvedPath = hostTestModulePath(module);
+  const resolvedPath = hostTestModulePath(module, testOutputRoot);
   // Refuse to run a live gate against an artifact older than the sources it was compiled from. This is the one
   // place every native-local runner passes through, and a stale artifact is otherwise invisible: the run tests
   // the wrong code and the failure looks like a product bug (observed as an unsupported committed action, a fix
@@ -56,10 +56,10 @@ function findEmittedModule(module) {
  * Same resolution as the loader and no freshness check: asking where a module is does not run it. A runner that spawns a child
  * with this path still goes through `assertLiveRunArtifactFresh` on its own side.
  */
-export function hostTestModulePath(module) {
+export function hostTestModulePath(module, root = testOutputRoot) {
   if (typeof module !== "string" || !/^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.js$/.test(module))
     throw new Error("host_test_module_not_configured");
-  const modulePath = resolve(testOutputRoot, module);
-  if (modulePath !== resolve(testOutputRoot, module)) throw new Error("host_test_module_escapes_test_root");
+  const modulePath = resolve(root, module);
+  if (!modulePath.startsWith(root)) throw new Error("host_test_module_escapes_test_root");
   return existsSync(modulePath) ? modulePath : findEmittedModule(module);
 }

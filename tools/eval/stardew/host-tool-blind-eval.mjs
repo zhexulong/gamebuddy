@@ -547,8 +547,8 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
   });
 
   const [gameTools, bodyProgramScript, gameConnection, programStatus, materializer] = await Promise.all([
-    loadHostTestModule("game-tools.js"),
-    loadHostTestModule("body-program-script.js"),
+    loadHostTestModule("games/stardew/tools/game-tools.js"),
+    loadHostTestModule("games/stardew/tools/body-program-script.js"),
     loadHostTestModule("game-connection.js"),
     loadHostTestModule("program-status-wait.js"),
     loadHostTestModule(
