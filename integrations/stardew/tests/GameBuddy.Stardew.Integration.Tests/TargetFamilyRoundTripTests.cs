@@ -167,6 +167,7 @@ public sealed class TargetFamilyRoundTripTests
     {
         ["waterTargets"] = "newer than the recorded measurement: no live run has published it yet, so its share of the observation payload is not measured",
         ["crabPotPlacementTargets"] = "the crab-pot placement family was renamed from `crabPotTargets` when the pot OBJECT took that name back; the recorded measurement still carries the old row, so no share of the payload exists under this name yet",
+        ["otherFarmers"] = "newer than the recorded measurement: the run predates the family (`5e23e87b` made the other players a published list), so no observation it holds carries an `otherFarmers` key and its share of the payload is not measured",
     };
 
     internal static readonly IReadOnlyDictionary<string, string> Undriven = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -200,6 +201,12 @@ public sealed class TargetFamilyRoundTripTests
         ["minecartTargets"] = "a minecart station network, which GameLocation declares per map rather than in code",
         ["museumRewardTargets"] = "a LibraryMuseum location with donated items, i.e. a loaded save",
         ["obeliskTargets"] = "Data/Buildings rows for the obelisk types plus a standing Building; the asset is not loaded here",
+        // RE-MEASURED 2026-12-10, because the ROW is not what blocks this family: `TargetFamilyWorld.PlaceOtherFarmer`
+        // already publishes a real second `Farmer` headlessly (`OtherFarmerObservationTests` drives fifteen cases through
+        // it), so this is not a family the world cannot build. What blocks the pair is the offer behind the recipient
+        // checks - the item copy is registry-backed - and the row's own subject: the `slot` and `expectedQualifiedItemId`
+        // the action declares are the GIVER's pack, and the row carries the recipient's `playerId` and held item.
+        ["otherFarmers"] = "`offer_gift_to_player` is this family's only action, and past its recipient checks the offer ends in the engine's item COPY (the `getOne` the native proposal send is handed), which is registry-backed: with no item type-definition (Data/Objects) the copy throws and the handler answers the named refusal `gift_proposal_failed` instead of the accepted path - measured by `OfferGiftBoundaryTests.AnOfferTheEngineCannotCopyIsRefusedByNameRatherThanThrown`, whose accepted path is left to a live run; the `slot` and `expectedQualifiedItemId` the request declares are the GIVER's pack while the row publishes the recipient's playerId and held item, so a driver is owed on both halves rather than a world that cannot exist",
         ["panSites"] = "Game1.player.orePanPoint / the location's pan point, which the engine writes from map data",
         ["pedestalTargets"] = "an ItemPedestal object holding an item; its slot rules come from Data/Objects",
         ["petTargets"] = "a Pet; the world already builds one headlessly (TargetFamilyWorld.PlacePet) with the `Dog` row Game1.petData carries, so this is not a save-only family - re-measured 2026-11-08, the round trip then throws ArgumentOutOfRangeException from Netcode.NetList.get_Item, an empty list the petting path indexes, and that harness fact is still to be narrowed",
@@ -364,7 +371,8 @@ public sealed class TargetFamilyRoundTripTests
             "the undriven count may not rise without a new named blocker: the eleven families this file used to call "
             + "driven moved here when the probe stopped counting refusals as passes, and each one names the native "
             + "surface its handler reaches after the target check - `waterTargets` is the family added since the "
-            + "baseline, blocked on a map tile property this harness cannot declare");
+            + "baseline, blocked on a map tile property this harness cannot declare, and `otherFarmers` is the family "
+            + "whose one action reaches the registry-backed item copy behind its target check");
 
         // Printed so the gap is a NUMBER on every run rather than an absence a reader has to reconstruct. The two
         // counts are of DIFFERENT things and are labelled as such: a pair is an (action, family) row this file drives,
@@ -377,7 +385,7 @@ public sealed class TargetFamilyRoundTripTests
             + $"known-drift {knownDrift}, undriven {undriven} families, undriven pairs {UndrivenPairs.Count}";
         report.Should().Be(
             $"driven 7 pairs over {drivenFamilies} of {declaredFamilies.Count} families, known-drift 0, "
-            + "undriven 57 families, undriven pairs 2",
+            + "undriven 58 families, undriven pairs 2",
             "the counts are the ratchet; a change here is a change to what this gate covers");
     }
 
