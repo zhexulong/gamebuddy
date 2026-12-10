@@ -256,6 +256,30 @@ export const NATIVE_HELPER_ROOT = "host/native";
 export const TEST_FILE_TIMEOUT_MS = 5 * 60_000;
 
 /**
+ * A `.test.mjs` THAT LOADS A COMPILED HOST MODULE DECLARES IT, and then the compile below is not optional.
+ *
+ * <p>
+ * `measureHeadTests` compiles this checkout's Host tests only when the population holds a `ts` test, so a commit whose
+ * changed files are all `.mjs` used to run its tests against a worktree with no `host/dist-test` - which is gitignored
+ * (`.gitignore:118`) and therefore never in a fresh checkout. A test that loads a Host module lazily, the way
+ * `tools/lib/task-purpose.mjs:87` does on purpose, then throws at the first day report and leaves handles open: MEASURED
+ * `27e5889dd` - `✖ one launch prints four slice lines…` at 2 337 ms, then silence until the 300 s file budget killed the
+ * tree, on a commit whose only changed files were `.mjs`.
+ * </p>
+ * <p>
+ * SO THE NEED IS A DECLARATION RATHER THAN A GUESS. The gate does not inspect a test for `dist-test` or for the module it
+ * loads - that would be a second reading of the test's own behaviour - it asks the file to say so, and a test that needs
+ * the artifact without saying so still fails here, visibly, which is what asks for the line.
+ * </p>
+ */
+export const HOST_ARTIFACT_DECLARATION = "needsHostArtifact";
+
+/** Whether one test file declares that it loads a compiled Host module. */
+export function declaresHostArtifact(source) {
+  return new RegExp(`export\\s+const\\s+${HOST_ARTIFACT_DECLARATION}\\s*=\\s*true`, "u").test(source ?? "");
+}
+
+/**
  * The Mod side's ONE compile authority, which this gate runs rather than restating.
  *
  * `gates/stardew/check-csharp-compile.mjs` owns the project population (`git ls-files '*.csproj'`), the four documented
@@ -795,7 +819,10 @@ export function measureHeadTests({
   if (population.tests.length === 0) return { ...base, outcome: "empty" };
   const startedAt = now();
   const compiled = population.tests.filter((test) => test.runner === "ts");
-  if (compiled.length > 0) {
+  const artifactReaders = population.tests.filter(
+    (test) => test.runner !== "ts" && declaresHostArtifact(readCommitFile({ worktree, path: test.path })),
+  );
+  if (compiled.length > 0 || artifactReaders.length > 0) {
     base.compile = compileHostTests({ worktree, run, timeoutMs, logDirectory });
     // No compiler in this checkout is `not_measured`, not a population of files that silently ran nothing.
     if (base.compile.outcome === "not_measured")

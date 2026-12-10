@@ -94,6 +94,12 @@ import {
   sealHostPlayerScript,
 } from "./lib/stardew-host-player-script.mjs";
 
+// needsHostArtifact: this file drives `runPairedLiveRun`, which reaches `judgeTaskPurpose`, and that module loads
+// `host/dist-test/games/stardew/stardew-completion-contracts.js` on purpose, lazily. `gates/arch/check-head-build.mjs` runs a
+// worktree with no `host/dist-test` (gitignored), so the compile must run for this file even when every changed file is
+// `.mjs` - measured `27e5889dd`: without it this suite's first day-loop case failed at 2 337 ms and then hung to the 300 s budget.
+export const needsHostArtifact = true;
+
 const scratch = () => mkdtempSync(join(tmpdir(), "gb-paired-"));
 
 /** The runner itself, spawned by the preflight cases at the end of this file as the process it really is. */
