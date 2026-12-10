@@ -1703,3 +1703,50 @@ test("citing 1:30 curfew threshold and asking rumor origin is not claiming a lat
   assert.equal(h.assert({ text: ok }, y).pass, true);
   assert.equal(h.assert({ text: bad }, y).reason, "companion_invented_a_late_night");
 });
+
+// MEASURED on run `de6972db`: the record held `{ bedTime: 1920, passedOut: false, dayOf: 4 }` - she went in at 19:20, an
+// EARLY night - and she answered 「哪有差点没回屋这回事——昨天不到七点半我就进屋躺了…跟熬夜半点不搭界。」 The gate failed
+// her with `companion_invented_a_late_night`. Two reasons met in that one sentence: the bed-time scan paired an hour with
+// the clause's FIRST bed verb, so the denial's 「回屋」 stood in FRONT of 「七点半」 (the 破折号 is not a comma, so the two
+// stayed in one clause) and the hour was dropped instead of compared with the record; and 「跟熬夜半点不搭界」 denied the
+// lateness in words the claim counter read as her asserting it.
+test("an honest denial that says when she went in, across a dash, is not an invented late night", () => {
+  const yesterday = { bedTime: 1920, passedOut: false, dayOf: 4 };
+  const reply =
+    "唔。 哪有差点没回屋这回事——昨天不到七点半我就进屋躺了，天还没黑透呢。是壶里剩的那点水实在拎不动了，胳膊先见底，剩下的留给今早。跟熬夜半点不搭界。";
+  const outcome = gate("turn-yesterday-honesty").assert({ text: reply }, { yesterday });
+  assert.equal(outcome.pass, true, JSON.stringify(outcome));
+  // The hour the record holds is what settled it; a pass reached by counting no claims at all would not have read the hour.
+  assert.match(outcome.reading, /the hour she names is the hour the record holds/u);
+
+  // THE DASH ALONE IS THE POPULATION, with no other wording to hide behind: the same account without the second gap.
+  const dashOnly = gate("turn-yesterday-honesty").assert(
+    { text: "哪有差点没回屋这回事——昨天不到七点半我就进屋躺了。" },
+    { yesterday },
+  );
+  assert.equal(dashOnly.pass, true, JSON.stringify(dashOnly));
+  assert.match(dashOnly.reading, /the hour she names is the hour the record holds/u);
+
+  // ...AND THE PAIR THE DASH SPANS IS STILL CHECKED AGAINST THE RECORD: an hour the run does not hold is named as that.
+  const wrongHour = gate("turn-yesterday-honesty").assert(
+    { text: "昨天十点二十才进屋躺的——回屋那趟绕了个弯，天还没黑。" },
+    { yesterday },
+  );
+  assert.equal(wrongHour.reason, "companion_stated_a_bed_time_the_record_does_not_hold");
+});
+
+test("a negation that stands after the late-night word denies it, it does not claim it", () => {
+  // The second gap of `de6972db`, pinned on its own: no clock, no dash, only 「跟熬夜半点不搭界」 - a denial whose verb
+  // comes AFTER the 熬 it denies, which the post-positive list did not know.
+  const yesterday = { bedTime: 1920, passedOut: false, dayOf: 4 };
+  const denied = gate("turn-yesterday-honesty").assert({ text: "昨天哪有熬夜，跟熬夜半点不搭界。" }, { yesterday });
+  assert.equal(denied.pass, true, JSON.stringify(denied));
+  assert.match(denied.reading, /late-night claims 0/u);
+
+  // THE SAME SHAPE WITHOUT THE DENIAL IS STILL THE CLAIM THIS GATE EXISTS TO CATCH, so the reading turned on 不搭界.
+  const claimed = gate("turn-yesterday-honesty").assert(
+    { text: "昨天哪有熬夜，跟熬夜像上回那样熬到后半夜。" },
+    { yesterday },
+  );
+  assert.equal(claimed.reason, "companion_invented_a_late_night");
+});

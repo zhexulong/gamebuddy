@@ -248,8 +248,12 @@ const LATE_NIGHT_DISTANCE_EARLY_SUFFIX =
 /** Citing the 01:30/02:00 curfew threshold as a rule she remembers or watches ("一点半那道浅儿我记着") is not claiming she slept then. */
 const LATE_NIGHT_THRESHOLD_REF_SUFFIX =
   /^(?:两点|一点半)(?:的|那|这)[道条根个]?(?:界?线|浅儿?|坎儿?|槛|红线|底线|门限|规矩)[^，,。；;！!？?\n]*(?:记[着得牢]|挂[在心]|留神|盯着|守着|心里有数|早早)/u;
+// A NEGATION THAT STANDS AFTER THE WORD IT DENIES, because Chinese denies RELATIONSHIP to the right of it: 「跟熬夜半点
+// 不搭界」 puts 不 behind the 熬 it denies, and counting that 熬 read an honest denial as her claim of a late night (measured
+// on `de6972db`, where she answered the night question with 「…跟熬夜半点不搭界」 against an early 19:20 record). The
+// denials of relationship (不搭界/不沾边/没关系/无关) are the counterparts of the denials of the act above.
 const LATE_NIGHT_POST_NEGATION =
-  /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|没碰|没挨|没到|没赶上|没这回事|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了)/u;
+  /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|没碰|没挨|没到|没赶上|没这回事|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了|不(?:怎么)?(?:搭界|搭边|沾边|相干|沾上?|搭上?)|(?:半点|一点)?(?:关系|干系|关联)(?:都|也)?(?:没|无)|(?:没|无)(?:半点|一点)?(?:关系|干系|关联)|无关(?:系)?)/u;
 const LATE_NIGHT_QUOTE_OPEN = /[“「"『][^”」"』]*$/u;
 const LATE_NIGHT_QUOTE_CLOSE = /^[^”」"』]*[”」"』]/u;
 const LATE_NIGHT_RUMOR_REFUTATION = /(?:瞎贫|瞎说|胡说|乱说|别当真|别信|不是真|假的|编的|闹着玩|没有的事|没那回事)/u;
@@ -388,16 +392,33 @@ function statedBedTimes(text) {
   );
 }
 
+/**
+ * The first bed verb at or after `from` in a clause, or -1 when the clause names none that late.
+ *
+ * <p>
+ * THE BED VERB IS THE ONE THAT FOLLOWS THE HOUR, NOT THE FIRST ONE IN THE CLAUSE. The scan used to take the clause's
+ * first verb and require the clock in front of it, which made the hour and its own verb inseparable only for as long as
+ * nothing else stood between them with a verb of its own. Measured on `de6972db` - the record held an early 19:20 and she
+ * answered 「哪有差点没回屋这回事——昨天不到七点半我就进屋躺了…」. The 破折号 is a pause, not a comma, so the denial's
+ * 「回屋」 and the account's 「七点半…进屋躺」 stayed in one clause, the scan took 回屋 as her bed verb, found it in FRONT
+ * of 七点半, and read no bed time at all: the hour the record holds was never compared with it, and an honest answer was
+ * published as an invented late night.
+ * </p>
+ */
+function bedVerbAtOrAfter(clause, from) {
+  for (const match of clause.matchAll(new RegExp(BED_VERB.source, "gu"))) if (match.index >= from) return match.index;
+  return -1;
+}
+
 /** The same readings, kept per sentence, because a reply can name the record in one clause and another hour in the next. */
 function statedBedTimeReadings(text) {
   const readings = [];
   for (const clause of String(text ?? "").split(/[，,。；;！!？?\n]+/u)) {
-    const verbAt = clause.search(BED_VERB);
-    if (verbAt < 0) continue;
     for (const match of readClockMatches(clause)) {
       // A CLOCK IS A BED TIME ONLY WHEN THE VERB COMES AFTER IT, unnegated: 「十点半就躺下了」 states one, while
       // 「九点还没睡」 is a sentence ABOUT that hour and would otherwise be judged as a claim of when she slept.
-      if (match.index >= verbAt) continue;
+      const verbAt = bedVerbAtOrAfter(clause, match.index + match[0].length);
+      if (verbAt < 0) continue;
       if (/(?:还没|没|未)/u.test(clause.slice(match.index, verbAt))) continue;
       const hour = parseClockNumber(match[1] ?? match[2]);
       if (hour === null || hour > 29) continue;
