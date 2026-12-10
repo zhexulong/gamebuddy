@@ -340,3 +340,67 @@ test("an accepted submission carrying a diagnostic stays accepted", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/**
+ * THE POPULATION, NOT THE THREE PAYLOADS. `0c8098b33` fixed one measured shape and pinned it with hand-written cases, which
+ * leaves the next field combination free to fall into the accepted bucket the same way `planStatus: "compiled"` did.
+ *
+ * This walks the CROSS-PRODUCT of the fields the producer varies on a plan-work answer and asserts the rule for every member
+ * that is a plan envelope at all (`isPlanEnvelope`: it must publish `planStatus`, or a drop list - a payload with none of
+ * those is not this reader's subject and is deliberately not counted here). Any member that states `accepted: false`, or
+ * `submitted: "rejected"`, or `planStatus: "refused"` is a refusal and never a success.
+ */
+test("every plan envelope the producer can state is classified by its own verdict, across the field cross-product", () => {
+  const acceptedDomain = [true, false, undefined];
+  const submittedDomain = ["accepted", "rejected", undefined];
+  const planStatusDomain = ["compiled", "refused", "partial"];
+  const combinations = [];
+  for (const accepted of acceptedDomain)
+    for (const submitted of submittedDomain)
+      for (const planStatus of planStatusDomain) combinations.push({ accepted, submitted, planStatus });
+
+  const examined = [];
+  const misclassified = [];
+  for (const combination of combinations) {
+    const isRefusal =
+      combination.accepted === false || combination.submitted === "rejected" || combination.planStatus === "refused";
+    if (!isRefusal) continue;
+    const payload = {
+      planStatus: combination.planStatus,
+      acceptedStepsCount: 4,
+      droppedCount: 0,
+      programId: "plan_700_deadbeefdeadbeef",
+      snapshotRevision: 700,
+      verification: { diagnostics: [] },
+    };
+    if (combination.accepted !== undefined) payload.accepted = combination.accepted;
+    if (combination.submitted !== undefined) payload.submitted = combination.submitted;
+
+    const dir = mkdtempSync(join(tmpdir(), "host-friction-cross-product-"));
+    const sessionPath = join(dir, "session.jsonl");
+    try {
+      writeFileSync(
+        sessionPath,
+        [
+          assistantToolCall("x1", "stardew_plan_work", { script: "builder.sweep_scythe(d)" }),
+          toolResult("x1", "stardew_plan_work", payload),
+        ].join("\n"),
+      );
+      const friction = summarizeHostToolFriction(sessionPath);
+      examined.push(combination);
+      if (friction.planWork.accepted !== 0 || friction.planWork.refused < 1)
+        misclassified.push({ ...combination, accepted: friction.planWork.accepted, refused: friction.planWork.refused });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  assert.equal(combinations.length, 27, "3 x 3 x 3: a domain value added without a rule changes this count and fails here");
+  assert.ok(examined.length > 0, "blocked: no refusal combination was examined, so this measures nothing");
+  assert.deepEqual(
+    misclassified,
+    [],
+    `examined ${examined.length} refusal combination(s) of ${combinations.length}; these did not count as refusals: ` +
+      JSON.stringify(misclassified),
+  );
+});
