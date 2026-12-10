@@ -15,16 +15,14 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import test from "node:test";
-
+import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 import {
-  STATED_GAME_MODULE_PLACEMENT,
   checkGameModulePlacement,
   checkHostSourceDirectories,
   gameModules,
   hostSourceDirectories,
   selfCheck,
 } from "./check-host-source-directories.mjs";
-import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const repositoryRoot = findRepositoryRoot(import.meta.url);
 const gate = resolve(repositoryRoot, "gates", "arch", "check-host-source-directories.mjs");
@@ -219,7 +217,10 @@ test("a game module left flat is named, and the same module in the game tree is 
 const STATED_ROW_PATH = "host/src/stardew-production-lifecycle-coordinator.internal.ts";
 const STATED_ROW = Object.freeze({
   reason: "a composition root, not game logic",
-  blockedBy: Object.freeze(["./stardew-game-install/desktop-entry-mod-deployment.js", "./windows-reparse-inspector/index.js"]),
+  blockedBy: Object.freeze([
+    "./stardew-game-install/desktop-entry-mod-deployment.js",
+    "./windows-reparse-inspector/index.js",
+  ]),
 });
 const STATED_ROWS = new Map([[STATED_ROW_PATH, STATED_ROW]]);
 

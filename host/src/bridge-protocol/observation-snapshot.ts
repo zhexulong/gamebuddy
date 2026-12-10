@@ -9,7 +9,7 @@
  * </p>
  */
 
-import { PLAYER_STAMINA_BANDS, WITNESSED_NPC_EVENT_KINDS } from "../player-state-policy.js";
+import type { PLAYER_STAMINA_BANDS, WITNESSED_NPC_EVENT_KINDS } from "../player-state-policy.js";
 import type { StardewFacingDirection } from "../stardew-facing-directions.generated.js";
 import type { ExecutionState } from "./execution-vocabulary.js";
 
