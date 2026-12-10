@@ -179,7 +179,13 @@ export function buildRichCoopTimeline(
             y: ty,
             optional: true,
           },
-          ...(i >= 6 && i % 3 === 0 ? [{ stepId: `day_emote_coop_${atHhmm}`, action: "emote", emote: "heart" }] : []),
+          // OPTIONAL, LIKE ITS SIBLINGS: a refused emote must not stop the Host's script. Measured run `337333d7`: the required 16:30
+          // `day_emote_coop_1630` was refused, the Mod stopped the whole script (`script_stopped_by:day_emote_coop_1630`), and every
+          // later day then had no mouth to speak its task through - day two's sentence timed out and the day was judged "attempted
+          // nothing". `clear_tile` and `walk_to` in this same slot are already optional; a decoration is not worth a run.
+          ...(i >= 6 && i % 3 === 0
+            ? [{ stepId: `day_emote_coop_${atHhmm}`, action: "emote", emote: "heart", optional: true }]
+            : []),
         ],
       }),
     );
