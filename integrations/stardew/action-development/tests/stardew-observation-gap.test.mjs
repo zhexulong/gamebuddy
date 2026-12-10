@@ -369,6 +369,7 @@ test("an action that names a target and publishes no family is reported", () => 
     actions: [
       { actionId: "place_owned_object", kind: "execution", argumentSchema: { expectedTargetId: { type: "string" } } },
       { actionId: "rotate_furniture", kind: "execution", argumentSchema: { x: { type: "integer" }, y: { type: "integer" } } },
+      { actionId: "deposit_silo_hay", kind: "execution", argumentSchema: { expectedTargetId: { type: "string" } } },
       { actionId: "observe_scene", kind: "read_only", argumentSchema: { expectedTargetId: { type: "string" } } },
     ],
   };
@@ -381,16 +382,19 @@ test("an action that names a target and publishes no family is reported", () => 
     published,
   });
 
+  // `rotate_furniture` carries its target as `x`/`y` and owes no family: the coordinates ARE the address. The action
+  // that owes one is the one copying an opaque id, and only that one is red.
   assert.deepEqual(
     coverage.rows.map((row) => [row.actionId, row.family]),
     [
       ["place_owned_object", "WorldObjectTargets"],
       ["rotate_furniture", null],
+      ["deposit_silo_hay", null],
     ],
   );
   assert.deepEqual(
     coverage.findings.map((finding) => finding.code),
-    ["action_without_addressable_family:rotate_furniture"],
+    ["action_without_addressable_family:deposit_silo_hay"],
   );
 
   // The surface's own `targetFamily` is the second authority; when it names a family the action has one.
@@ -692,7 +696,14 @@ test("reconcile() appends the observation sections and leaves the three-way enve
     remainingReport: {
       artifactKind: "stardew_remaining_actions_report",
       inputs: { candidates: "candidates.json", catalog: "catalog.json" },
-      tiers: { A_catalog_intent_exists: [], B_no_catalog_intent: [], C_non_gameplay_writes: [] },
+      // The four tiers the report itself declares (`8f3d5ff2f` carved `B2_multiplayer_observable_embodiment` out of `C`
+      // and renamed `B_no_catalog_intent` to `B1`), all empty: this case measures the observation merge, not the layering.
+      tiers: {
+        A_catalog_intent_exists: [],
+        B1_no_catalog_intent: [],
+        B2_multiplayer_observable_embodiment: [],
+        C_non_gameplay_writes: [],
+      },
       counts: { unmatchedCandidateUnits: 0 },
     },
     register: { actions: [{ actionId: "place_owned_object" }] },
@@ -812,7 +823,8 @@ test("the real tree is measured, and every red it reports is named", () => {
 
   // G - quadrants, measured on the real tree. Every family is classified from its own discovery, or - for the three
   // `record BridgeSnapshot(...)` assembles by hand - from the declaration in `UNDISCOVERED_FAMILY_QUADRANTS`, so the
-  // population is 81 (not a list here): 45 actor-bounded, 19 map-fixed, 17 the actor's own state, 0 with no answer.
+  // population is the RECORD's own parameter list (not a list here): 43 actor-bounded, 19 map-fixed, 17 the actor's own
+  // state, 0 with no answer.
   //
   // Re-measured 2026-11-07. The two quadrant exemptions that used to excuse `MineElevatorFloorTargets` and
   // `ShopTargets` are gone, and correctly so: both are named by the per-turn text now (`row.perTurn`, asserted below),
@@ -823,11 +835,32 @@ test("the real tree is measured, and every red it reports is named", () => {
   // while the code plainly builds it from the current location's whole warp table; it is `map_fixed` now. The two
   // `actor_owned` arrivals are `PendingLevelUpChoices` (the actor's own unspent milestones) and `DiscoveryExclusions`
   // (the last radar pass withheld counts, rows with no tile and no target id). Re-measured 2026-12-04: the crop merge made the
+  //
+  // Re-measured 2026-12-10, and the two families that left the population are named rather than absorbed: `ForageTargets`
+  // and `FarmAnimalPetTargets` are GONE FROM THE RECORD, retired by their own units (`2a3450562`: `pickup_forage` folds
+  // into `pickup_item` and the row's kind picks the half; `d91651416`: `pet_farm_animal` folds into `pet_animal`). The
+  // population fell by two because the snapshot publishes two fewer families, not because a published family stopped
+  // being classified: the four buckets are every row the `record` declares, which is asserted below.
   assert.deepEqual(report.quadrant.counts, {
-    local: 45, mapFixed: 19, actorOwned: 17, undeclared: 0, mapFixedUntargeted: 9,
+    local: 43, mapFixed: 19, actorOwned: 17, undeclared: 0, mapFixedUntargeted: 8,
     red: 0, baselined: 0, ungranted: 0,
   });
-  assert.equal(report.quadrant.population, 81);
+  assert.equal(report.quadrant.population, 79);
+  // THE POPULATION IS THE DECLARATION, and every declared family is in exactly one bucket: a family that reached the
+  // record and no bucket would leave the population while `undeclared` stayed 0 - the one shape this section could
+  // report as a smaller number and no finding.
+  assert.equal(report.quadrant.rows.length, report.quadrant.population);
+  assert.ok(
+    report.quadrant.rows.every((row) => ["local", "map_fixed", "actor_owned", "undeclared"].includes(row.quadrant)),
+    "every row carries one of the four bucket names; any other spelling is a row no count would include",
+  );
+  const bucketed = new Set([
+    ...report.quadrant.rows.filter((row) => row.quadrant === "local").map((row) => row.family),
+    ...report.quadrant.mapFixed,
+    ...report.quadrant.actorOwned,
+    ...report.quadrant.undeclared,
+  ]);
+  assert.equal(bucketed.size, report.quadrant.population, "the four buckets cover the population exactly once");
   assert.deepEqual(report.quadrant.undeclared, []);
   assert.deepEqual(report.quadrant.mapFixed, [
     "Warps", "DoorTargets", "SoilTiles", "RefillWateringCanTargets", "FertilizerTargets", "WoodFenceTargets",
@@ -1158,7 +1191,7 @@ test("a published scalar no consumer reads is red, exactly as a family would be"
     "the fixture's inventory names neither projection nor withholding for it, so it is a decision nobody made",
   );
   const unclassified = report.findings.find((finding) => finding.kind === "consumption");
-  assert.match(unclassified.detail, /host\/src\/snapshot-projection-coverage\.ts/);
+  assert.match(unclassified.detail, /host\/src\/games\/stardew\/bridge\/snapshot-projection-coverage\.ts/u);
   assert.equal(unclassified.id, null, "an unclassified field cannot be baselined away");
 
   // The same field, declared withheld, is classified and stops reding - so the check is about the decision, not
@@ -1432,6 +1465,56 @@ test("a quadrant baseline entry that names no published family is neither stale 
   assert.ok(!report.findings.some((finding) => finding.code.startsWith("stale_baseline_entry:quadrant:")));
 });
 
+test("a declared family whose quadrant is not one of the four is placed and named, not silently dropped", () => {
+  const families = [
+    { name: "DiscoveredTargets", row: "BridgeCropTarget" },
+    { name: "HandBuiltTargets", row: "BridgeHandBuiltTarget" },
+  ];
+  const discoveries = parseDiscoveries(fixture([QUADRANT_SOURCES]));
+  const bodies = modMethodBodies(fixture([QUADRANT_SOURCES]));
+
+  // The population is the DECLARATION, and the declaration here spells the quadrant `mapFixed`. Counting the four
+  // buckets would still add up - one family would simply be in none of them - so the section has to name the spelling and
+  // put the family where `undeclared` sends a reader to look.
+  const misspelled = observationQuadrants({
+    families,
+    discoveries,
+    bodies,
+    declarations: { HandBuiltTargets: { quadrant: "mapFixed", evidence: "declared by a hand that spelled it `mapFixed`" } },
+  });
+  assert.deepEqual(
+    misspelled.findings.map((finding) => finding.code),
+    ["quadrant_declaration_unreadable:HandBuiltTargets"],
+  );
+  assert.deepEqual(misspelled.rows.map((row) => [row.family, row.quadrant]), [
+    ["DiscoveredTargets", "local"],
+    ["HandBuiltTargets", "undeclared"],
+  ]);
+  assert.deepEqual(misspelled.counts, {
+    local: 1,
+    mapFixed: 0,
+    actorOwned: 0,
+    undeclared: 1,
+    mapFixedUntargeted: 0,
+    red: 0,
+  });
+  assert.equal(
+    misspelled.rows.length,
+    misspelled.counts.local + misspelled.counts.mapFixed + misspelled.counts.actorOwned + misspelled.counts.undeclared,
+    "the four buckets are every row the declaration produced",
+  );
+
+  // The same family, spelled the way the vocabulary spells it, is classified and silent.
+  const spelled = observationQuadrants({
+    families,
+    discoveries,
+    bodies,
+    declarations: { HandBuiltTargets: { quadrant: "map_fixed", evidence: "declared with the vocabulary's own spelling" } },
+  });
+  assert.deepEqual(spelled.findings, []);
+  assert.equal(spelled.counts.mapFixed, 1);
+});
+
 /* ------------------------------------------------------------------------------------------------ *
  * H - field-level coverage.
  *
@@ -1570,6 +1653,115 @@ test("the same member is carried once the row publishes it, which is the water-c
   assert.deepEqual(report.findings.filter((finding) => finding.kind === "field"), []);
 });
 
+/**
+ * THE SHIPPED SHAPE: the request names the settlement, a `Describe*` helper asks it, and a third method reads the engine.
+ *
+ * This is `farmhandexecutioncontroller.farmingconstructionactions.cs` after the settlement got its own helper:
+ * `SettledWateringEngineFlag(HoeDirt dirt)` reads `isWatered()` / `needsWatering()` and returns the engine flag as a
+ * string, and the request body branches on that string being non-null.
+ */
+const SETTLEMENT_CONTROLLER = `internal sealed partial class FarmhandExecutionController
+{
+    public LocalExecutionReceipt RequestLocalWaterCrop(string requestId, int targetX, int targetY)
+    {
+        if (DescribeWaterCropRefusal(location, targetX, targetY, out _, out string? settledBy) is { } refusal)
+            return refusal;
+        if (settledBy is not null)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "crop_already_watered", settledBy);
+        return this.ExecuteWaterCrop(requestId, targetX, targetY);
+    }
+
+    private static TileTargetRefusal? DescribeWaterCropRefusal(
+        StardewValley.GameLocation location, int targetX, int targetY, out StardewValley.TerrainFeatures.HoeDirt? dirt, out string? settledBy)
+    {
+        dirt = null;
+        settledBy = null;
+        if (!location.terrainFeatures.TryGetValue(new Vector2(targetX, targetY), out StardewValley.TerrainFeatures.TerrainFeature? feature)
+            || feature is not StardewValley.TerrainFeatures.HoeDirt soil)
+            return null;
+        dirt = soil;
+        settledBy = SettledWateringEngineFlag(dirt);
+        return null;
+    }
+
+    private static string? SettledWateringEngineFlag(StardewValley.TerrainFeatures.HoeDirt dirt)
+    {
+        if (dirt.isWatered()) return "engine_flag:hoedirt=iswatered";
+        if (!dirt.needsWatering()) return "engine_flag:hoedirt.needsWatering=false";
+        return null;
+    }
+}
+`;
+
+/**
+ * THE SHAPE THE RULE MUST NOT FOLLOW: the handler resolves its target, then asks the Mod's own PREDICATE about it.
+ *
+ * `IsArtifactSpot(probeSpot)` answers a boolean inside the branch, so the object's `Fragility` is a precondition the Mod
+ * resolves from the value it already picked, not a fact the row has to carry. Following a callee by the ARGUMENT it is
+ * handed put six `Fragility`/`IsTwig`/`Type` reads on the `worldObjectTargets` ledger.
+ */
+const ARTIFACT_PREDICATE = `internal static class NativeItemPredicates
+{
+    internal static bool IsArtifactSpot(StardewValley.Object? spot) =>
+        spot is not null && spot.Fragility == 2 && spot.IsTwig == false && spot.Type == "ArtifactSpot";
+}
+`;
+
+const PREDICATE_CONTROLLER = `internal sealed partial class FarmhandExecutionController
+{
+    public LocalExecutionReceipt RequestLocalDigArtifactSpot(string requestId, int targetX, int targetY, string expectedTargetId)
+    {
+        StardewValley.GameLocation location = Game1.player.currentLocation;
+        if (!location.objects.TryGetValue(new Vector2(targetX, targetY), out StardewValley.Object? probeSpot)
+            || !NativeItemPredicates.IsArtifactSpot(probeSpot)
+            || !string.Equals(probeSpot.QualifiedItemId, expectedTargetId, StringComparison.Ordinal))
+            return null;
+        return this.ExecuteDigArtifactSpot(requestId, targetX, targetY);
+    }
+}
+`;
+
+test("a helper that answers the branch is part of the decision, and a predicate on the resolved value is not", () => {
+  const sources = fieldSources(SETTLEMENT_CONTROLLER);
+  const scan = fieldLevelCoverage({
+    sources,
+    surface: SURFACE,
+    models: CROP_MODELS,
+    schema: cropSchema(CROP_ROW_FIELDS),
+    targetField: FIELD_TARGET_FIELD,
+  });
+
+  // `needsWatering` is decided from and the crop row does not carry it. Section H follows the VALUE the handler branches
+  // on, so the read is measured where it now lives instead of against a request body the handler no longer decides in.
+  assert.deepEqual(
+    scan.rows.map((row) => row.members.map((member) => [member.member, member.carried])),
+    [[["isWatered", false], ["needsWatering", false]]],
+    "both engine flags the settlement reads are measured, not only the one still named in the request body",
+  );
+  assert.deepEqual(
+    observe({
+      sources,
+      models: CROP_MODELS,
+      schema: cropSchema(CROP_ROW_FIELDS),
+      targetField: FIELD_TARGET_FIELD,
+    })
+      .findings.filter((finding) => finding.kind === "field")
+      .map((finding) => finding.code),
+    ["field_unobservable:water_crop:isWatered:cropTargets", "field_unobservable:water_crop:needsWatering:cropTargets"],
+  );
+
+  // The negative half: a boolean predicate written into the branch does not make its argument's members row facts.
+  const predicateSources = [
+    ...fieldSources(PREDICATE_CONTROLLER),
+    ...fixture([ARTIFACT_PREDICATE], "integrations/stardew/NativeItemPredicates.cs"),
+  ];
+  assert.deepEqual(
+    handlerFieldReads(predicateSources, "RequestLocalDigArtifactSpot").members,
+    ["QualifiedItemId"],
+    "the id the row is addressed by is read; the predicate's own preconditions on the resolved object are not",
+  );
+});
+
 test("a field baseline entry whose member the row now carries fails as stale", () => {
   const sources = fieldSources();
   const baseline = {
@@ -1665,20 +1857,21 @@ test("a handler whose reads cannot be extracted is counted unparsed, printed, an
 test("the field-level section on the real tree: every decision read is a row field, and the six left are baselined", () => {
   const report = observeActionGaps({});
 
-  // Printed separately from the verdicts because member extraction is heuristic: 22 reads across 11 handlers, 91
-  // handlers whose target decision is delegated to a helper or a type outside the engine vocabulary. Re-measured after
-  // the reader learned to follow the methods a handler CALLS and to bind their signature parameters (`b75c7849` moved
-  // six tile predicates into shared helpers, which the `Execute*`-prefixed hop could not see): 21 -> 22 members,
-  // 10 -> 11 handlers, 90 -> 91 unparsed, then 92 when 	ill_soil left the measured set. `till_soil` left the measured set in the same pass - its tile answer is now
-  // `GetHoeDirtAtTile(...) is { } dirt` inside an expression-bodied helper, a non-null pattern this reader does not
-  // model - and `break_container`/`remove_placed_item` joined it, because the presence test they decide on is now read.
-  // A READ OF THE ROW'S OWN SUBJECT IS CARRIED BY THE ROW'S EXISTENCE, so three of the six the baseline used to excuse are
-  // carried now: `crop` on a crop row is the row's subject, and the object rows' `probe`/`target` are theirs. What remains
-  // baselined is `water_crop`'s `needsWatering`, whose answer `watered` already publishes under another spelling.
-  assert.deepEqual(report.fieldLevel.counts, { readMembers: 22, carried: 19, absent: 3, red: 0, baselined: 3 });
+  // Printed separately from the verdicts because member extraction is heuristic: 16 reads across 9 handlers, 93
+  // handlers whose target decision is delegated to a helper or a type outside the engine vocabulary. Re-measured
+  // 2026-12-10 against the tree. The reader follows the methods a handler CALLS and binds their signature parameters
+  // (`b75c7849` moved six tile predicates into shared helpers, which the `Execute*`-prefixed hop could not see), and a
+  // helper whose RESULT the handler branches on is part of the decision whatever it is named: `water_crop`'s
+  // `SettledWateringEngineFlag(dirt)` is where `needsWatering` and `isWatered` moved, and following the value rather than
+  // the name is what put them back on the ledger. `pickup_forage` left the measured set with its action (`2a3450562`
+  // folded it into `pickup_item`, whose decision this reader does not model), which is why 11 handlers became 9.
+  // A READ OF THE ROW'S OWN SUBJECT IS CARRIED BY THE ROW'S EXISTENCE, so `crop` on a crop row is the row's subject, and
+  // the object rows' `probe`/`target` are theirs. What remains baselined is three reads: those two, and `water_crop`'s
+  // `needsWatering`, whose answer `watered` already publishes under another spelling.
+  assert.deepEqual(report.fieldLevel.counts, { readMembers: 16, carried: 13, absent: 3, red: 0, baselined: 3 });
   assert.equal(report.fieldLevel.handlers, report.postconditionMutations.handlers);
-  assert.equal(report.fieldLevel.handlersWithReads, 11);
-  assert.equal(report.fieldLevel.unparsed.length, 92);
+  assert.equal(report.fieldLevel.handlersWithReads, 9);
+  assert.equal(report.fieldLevel.unparsed.length, 93);
   assert.ok(report.fieldLevel.unparsed.every((entry) => entry.reason.length > 0));
   assert.ok(
     !report.fieldLevel.unparsed.some((entry) => report.fieldLevel.rows.some((row) => row.actionId === entry.actionId)),
@@ -1693,7 +1886,7 @@ test("the field-level section on the real tree: every decision read is a row fie
     { member: "needsWatering", field: null, carried: false, id: "water_crop:needsWatering:cropTargets" },
   ]);
 
-  // The fourteen rows this section called too thin, each now carrying the engine's own answer:
+  // The nine rows this section called too thin, each now carrying the engine's own answer:
   const readings = Object.fromEntries(
     report.fieldLevel.rows.map((row) => [row.actionId, row.members.map(({ member, field }) => [member, field])]),
   );
@@ -1702,12 +1895,7 @@ test("the field-level section on the real tree: every decision read is a row fie
     clear_hoedirt: [["crop", "crop"]],
     cut_weeds: [["IsWeeds", "isWeeds"]],
     fertilize_tile: [["CanApplyFertilizer", "canApplyFertilizer"]],
-
     machine_inspect: [["GetMachineData", "machineData"]],
-    pickup_forage: [
-      ["QualifiedItemId", "qualifiedItemId"],
-      ["isForage", "isForage"],
-    ],
     plant_seed: [
       ["canPlantThisSeedHere", "canPlantThisSeedHere"],
       ["crop", "crop"],

@@ -1732,7 +1732,7 @@ export function publishedSnapshotSurface(models) {
   return { families, vocabulary, fields };
 }
 
-/** The target arguments an action surface entry can carry. */
+/** The target arguments an action surface entry can carry: an opaque id, or a slot that holds one. */
 const TARGET_ARGUMENTS = Object.freeze(["expectedTargetId", "slot"]);
 
 /**
@@ -1741,6 +1741,12 @@ const TARGET_ARGUMENTS = Object.freeze(["expectedTargetId", "slot"]);
  * Two authorities name the family: the discovery audit's `TARGET_FIELD` (the snapshot field the
  * action's opaque target is published under) and the surface's own `targetFamily`. They are one fact
  * with two spellings, so a disagreement is reported instead of one silently winning.
+ *
+ * THE ARGUMENT THAT OWES A FAMILY IS `expectedTargetId`, NOT A TILE. `move_to_tile`, `sweep_scythe`,
+ * `use_bomb` and `accompany_player` take `x`/`y` and no opaque id: the coordinates ARE the address, so the
+ * caller supplies the target in full and no row has to carry it. Asking them for a family reported four
+ * actions whose address is complete, which is the fastest way to teach a reader that this section's
+ * findings are noise.
  */
 export function addressabilityCoverage({ surface, targetField = TARGET_FIELD, published }) {
   const rows = [];
@@ -1748,6 +1754,7 @@ export function addressabilityCoverage({ surface, targetField = TARGET_FIELD, pu
   for (const action of surface.actions) {
     if (action.kind !== "execution") continue;
     const args = Object.keys(action.argumentSchema ?? {});
+    const coordinates = args.includes("x") && args.includes("y") && !args.includes("expectedTargetId");
     const namesTarget = TARGET_ARGUMENTS.some((argument) => args.includes(argument)) || (args.includes("x") && args.includes("y"));
     if (!namesTarget) continue;
     const tableFamily = targetField[action.actionId] ?? null;
@@ -1755,6 +1762,7 @@ export function addressabilityCoverage({ surface, targetField = TARGET_FIELD, pu
     const family = tableFamily ?? surfaceFamily;
     const row = { actionId: action.actionId, tableFamily, surfaceFamily, family, published: family === null ? null : published.has(family.toLowerCase()) };
     rows.push(row);
+    if (family === null && coordinates) continue;
     if (family === null)
       findings.push({
         code: `action_without_addressable_family:${action.actionId}`,
@@ -1948,14 +1956,22 @@ function splitTopLevel(text) {
   return parts;
 }
 
-/** Where the expression ending at `question` starts, never before `floor`. */
+/**
+ * Where the expression ending at `question` starts, never before `floor`.
+ *
+ * AN UNCLOSED `(` TO THE LEFT IS NOT A FAILED PARSE, it is the ternary's own grouping bracket: the shape the Mod
+ * publishes everywhere is `spatialFamilies?.X ?? (advertisedCapabilities.Contains("a", ...) ? Discover(...) : null)`, and
+ * walking back from the `?` meets that `(` at depth 0. Returning `-1` there handed the caller `-1` and section E measured
+ * `0 advertisement gates over 0 families` - a section that examined nothing while printing its own findings as if it had.
+ * The expression starts immediately after the bracket; the caller clamps to the argument's own start.
+ */
 function conditionStart(code, question, floor) {
   let depth = 0;
   for (let index = question - 1; index >= floor; index--) {
     const character = code[index];
     if (character === ")") depth++;
     else if (character === "(") {
-      if (depth === 0) return -1;
+      if (depth === 0) return index + 1;
       depth--;
     } else if (
       depth === 0 &&
@@ -2515,17 +2531,29 @@ function discoveryQuadrantEvidence(body, bodies) {
   return { radius, mapFixed, location };
 }
 
+/**
+ * The quadrants a row can BE. The bucket lists in the report are these four and nothing else, so a row whose quadrant is
+ * spelled any other way is counted in none of them - and `undeclared` still reads 0 because that count is also a filter.
+ * The spelling is therefore checked, not trusted: a declaration in `UNDISCOVERED_FAMILY_QUADRANTS` written `mapFixed`
+ * instead of `map_fixed` would shrink the population by one and report nothing.
+ */
+const QUADRANT_NAMES = Object.freeze(["local", "map_fixed", "actor_owned", "undeclared"]);
+
 /** One published family's quadrant, its evidence, and whether the per-turn text and an action reach it. */
-export function quadrantRow({ family, row, discoveries, bodies, perTurnFields, targetField = TARGET_FIELD }) {
+export function quadrantRow({ family, row, discoveries, bodies, perTurnFields, targetField = TARGET_FIELD, declarations = UNDISCOVERED_FAMILY_QUADRANTS }) {
   const owned = discoveries.filter((discovery) => discovery.row === row);
   const evidence = owned.map((discovery) => ({
     discovery: discovery.name,
     ...discoveryQuadrantEvidence(discovery.body, bodies),
   }));
   const key = family[0].toLowerCase() + family.slice(1);
-  const declared = evidence.length === 0 ? UNDISCOVERED_FAMILY_QUADRANTS[family] : undefined;
+  const declared = evidence.length === 0 ? declarations[family] : undefined;
+  // A DECLARED QUADRANT THAT IS NOT ONE OF THE FOUR LEAVES THE FAMILY IN NO BUCKET. `undeclared` is the one bucket that
+  // means "this section has no answer", so that is where an unreadable spelling belongs: the family stays in the
+  // population and the summary prints its name, and the section reports the spelling instead of counting a smaller tree.
+  const readable = declared === undefined || QUADRANT_NAMES.includes(declared.quadrant);
   const quadrant =
-    declared !== undefined
+    declared !== undefined && readable
       ? declared.quadrant
       : evidence.length === 0
         ? "undeclared"
@@ -2554,6 +2582,7 @@ export function quadrantRow({ family, row, discoveries, bodies, perTurnFields, t
     key,
     quadrant,
     declared: declared !== undefined,
+    declaredQuadrant: declared?.quadrant ?? null,
     targeted: Object.values(targetField).includes(family),
     perTurn: perTurnFields.has(key),
     discoveries: owned.map((discovery) => discovery.name),
@@ -2562,12 +2591,13 @@ export function quadrantRow({ family, row, discoveries, bodies, perTurnFields, t
 }
 
 /**
- * Every published family's quadrant, plus the one red this section can raise.
+ * Every published family's quadrant, plus the two reds this section can raise.
  *
  * `families` are the snapshot's own parameters (name and row type), `discoveries` the parsed `Discover*`
  * bodies, `bodies` the Mod's method table for the call closure, and the per-turn names come from the
  * renderer declaration - so "is it read every turn" has one authority and a rename upstream empties
- * nothing silently.
+ * nothing silently. `declarations` is the hand-written quadrant table for the families no discovery
+ * produces; it is a parameter so the falsifier suite can hand it a spelling the population cannot count.
  */
 export function observationQuadrants({
   families = [],
@@ -2575,12 +2605,23 @@ export function observationQuadrants({
   bodies = new Map(),
   perTurnFields = new Set(),
   targetField = TARGET_FIELD,
+  declarations = UNDISCOVERED_FAMILY_QUADRANTS,
 }) {
   const rows = families.map((family) =>
-    quadrantRow({ family: family.name, row: family.row, discoveries, bodies, perTurnFields, targetField }),
+    quadrantRow({ family: family.name, row: family.row, discoveries, bodies, perTurnFields, targetField, declarations }),
   );
   const findings = [];
+  const declarationFindings = [];
   for (const row of rows) {
+    // A family this section cannot place is red BEFORE the quadrant rule is asked: the rule's own red is about a quadrant
+    // it can name, and a row in no bucket is the one shape that would otherwise show up only as a smaller population.
+    if (row.declaredQuadrant !== null && !QUADRANT_NAMES.includes(row.declaredQuadrant))
+      declarationFindings.push({
+        code: `quadrant_declaration_unreadable:${row.family}`,
+        kind: "quadrant",
+        id: row.family,
+        detail: `${row.family} has no Discover* and its declaration says \`${row.declaredQuadrant}\`, which is not one of ${QUADRANT_NAMES.join(", ")}: the family sits in no bucket while every count still adds up`,
+      });
     if (row.quadrant !== "map_fixed" || !row.targeted || row.perTurn) continue;
     findings.push({
       code: `map_fixed_family_not_per_turn:${row.family}`,
@@ -2597,7 +2638,7 @@ export function observationQuadrants({
     mapFixedUntargeted: rows.filter((row) => row.quadrant === "map_fixed" && !row.targeted).length,
     red: findings.length,
   };
-  return { rows, findings, counts };
+  return { rows, findings: [...declarationFindings, ...findings], counts };
 }
 
 // ---------------------------------------------------------------------------
@@ -2749,6 +2790,43 @@ function assignedFromLocation(body, name, bindings) {
 const BOUND_PRESENCE_TEST = /\b([A-Za-z_]\w*)\s+(?:is\s+(?:not\s+)?null|[!=]=\s*null)\b/gu;
 
 /**
+ * The engine-typed parameters of `called`, bound as the call site supplies them: `SettledWateringEngineFlag(dirt)` binds
+ * the callee's `HoeDirt dirt` because its caller's `dirt` is a `HoeDirt` taken from the location.
+ *
+ * Positional, because that is how C# passes them; a parameter whose argument is not a plain name (`out _`, an
+ * expression) stays unbound and the callee's reads through it are not the row's subject.
+ */
+function inheritedParameterBindings(called, argumentText, callerBound) {
+  const inherited = new Map();
+  const declared = splitTopLevel(called.parameters);
+  const supplied = splitTopLevel(argumentText);
+  for (const [index, parameter] of declared.entries()) {
+    const match = ENGINE_PARAMETER.exec(parameter.trim());
+    if (match === null) continue;
+    const argument = /^([A-Za-z_]\w*)$/u.exec((supplied[index] ?? "").trim())?.[1];
+    if (argument !== undefined && callerBound.has(argument)) inherited.set(match[2], callerBound.get(argument));
+  }
+  return inherited;
+}
+
+/**
+ * A call whose RESULT the caller names, `settledBy = SettledWateringEngineFlag(dirt)`: the assigned name and the callee.
+ *
+ * Only the assignment form. A boolean predicate written into a branch (`!IsArtifactSpot(probeSpot)`) is the Mod's own
+ * question about a value it has already resolved, not a value the handler then branches on, and following it reported a
+ * resolved `StardewValley.Object`'s `Fragility`/`IsTwig`/`Type` against a row whose target was already named.
+ */
+const NAMED_RESULT_CALL = /\b([A-Za-z_]\w*)\s*=\s*(?:this\s*\.\s*)?([A-Za-z_]\w*)\s*(?:<[^<>]{0,80}>)?\s*\(/gu;
+
+/** The names one declaration's decisions test for presence (`if (settledBy is not null)`). */
+function presenceTestedNames(body) {
+  const names = new Set();
+  for (const expression of decisionExpressions(body))
+    for (const match of expression.matchAll(BOUND_PRESENCE_TEST)) names.add(match[1]);
+  return names;
+}
+
+/**
  * The engine members one handler reads to decide, or `parsed: false` when its request body is missing.
  *
  * Bindings are collected from the whole body (a cast can sit above the selector that uses it) and the reads only
@@ -2762,21 +2840,33 @@ const BOUND_PRESENCE_TEST = /\b([A-Za-z_]\w*)\s+(?:is\s+(?:not\s+)?null|[!=]=\s*
  * on that one prefix went blind on all six while every read stayed where it was - a green section over a stopped
  * measurement is the defect this whole report exists to refuse.
  *
- * Bindings are SCOPED TO THE DECLARATION that made them. Two helpers that each call their local `live` something
- * different (`out Object? live` in one, a `TileTargetGate live` in another) are two facts, and a flat table read
- * `live.Refusal` as a member of the weed.
+ * A HELPER THAT ANSWERS THE BRANCH IS PART OF THE DECISION, whatever it is named. `water_crop` decides "this tile
+ * already holds the outcome" from `settledBy`, which the request body tests for presence and
+ * `DescribeWaterCropRefusal` fills from `SettledWateringEngineFlag(dirt)` - so `needsWatering` and `isWatered` were
+ * decided from and measured by nobody, and the baseline entry that excused `needsWatering` turned into a stale entry
+ * claiming a read the handler no longer made. The rule is the VALUE the handler branches on, not the helper's name:
+ * a callee whose result lands in a name some followed body presence-tests is followed, and the caller's bindings cross
+ * the call by POSITION, because `SettledWateringEngineFlag(HoeDirt dirt)` decides about the `dirt` its caller bound.
+ *
+ * Bindings are SCOPED TO THE DECLARATION that made them - or to the call that passed them. Two helpers that each call
+ * their local `live` something different (`out Object? live` in one, a `TileTargetGate live` in another) are two facts,
+ * and a flat table read `live.Refusal` as a member of the weed.
  */
 export function handlerFieldReads(sources, request) {
   const declaration = methodDeclaration(sources, request);
   if (declaration === null) return { parsed: false, bindings: new Map(), members: [] };
-  const declarations = [declaration];
+  const decisions = [declaration];
   for (const name of calledDecisionMethods(declaration.body)) {
     const followed = methodDeclaration(sources, name);
-    if (followed !== null) declarations.push(followed);
+    if (followed !== null) decisions.push(followed);
   }
+  const decided = new Set(decisions.flatMap((followed) => [...presenceTestedNames(followed.body)]));
   const bindings = new Map();
   const members = new Set();
-  for (const followed of declarations) {
+  const followedNames = new Set(calledDecisionMethods(declaration.body));
+  const queue = decisions.map((followed) => ({ followed, inherited: new Map() }));
+  while (queue.length > 0) {
+    const { followed, inherited } = queue.shift();
     const bound = locationBoundBindings(followed.body);
     // A parameter is bound the way an in-body declaration is: from what the method assigns it FROM. `dirt = soil;` and
     // `crop = soil.crop;` are reads of the location, so the callee decides on the row's subject; `seed = heldSeed;` is a
@@ -2784,6 +2874,8 @@ export function handlerFieldReads(sources, request) {
     for (const parameter of engineParameters(followed.parameters))
       if (!bound.has(parameter.name) && assignedFromLocation(followed.body, parameter.name, bound))
         bound.set(parameter.name, parameter.type);
+    // The call the handler branches on: its argument's binding is the callee's parameter binding.
+    for (const [name, type] of inherited) if (!bound.has(name)) bound.set(name, type);
     for (const [name, type] of bound) if (!bindings.has(name)) bindings.set(name, type);
     for (const raw of decisionExpressions(followed.body)) {
       // Identity arguments name the row the caller must echo; they are not a decision about its state.
@@ -2795,6 +2887,20 @@ export function handlerFieldReads(sources, request) {
       }
       for (const presence of expression.matchAll(BOUND_PRESENCE_TEST))
         if (bound.has(presence[1])) members.add(presence[1]);
+    }
+    for (const call of followed.body.matchAll(NAMED_RESULT_CALL)) {
+      const callee = call[2];
+      if (!decided.has(call[1]) || followedNames.has(callee)) continue;
+      const calleeDeclaration = methodDeclaration(sources, callee);
+      if (calleeDeclaration === null) continue;
+      const open = call.index + call[0].length - 1;
+      const close = matchingBracket(followed.body, open);
+      if (close < 0) continue;
+      followedNames.add(callee);
+      queue.push({
+        followed: calleeDeclaration,
+        inherited: inheritedParameterBindings(calleeDeclaration, followed.body.slice(open + 1, close), bound),
+      });
     }
   }
   return { parsed: true, bindings, members: [...members].sort() };

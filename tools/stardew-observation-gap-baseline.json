@@ -74,11 +74,6 @@
     },
     {
       "kind": "mutation",
-      "id": "collect_animal_product:lastClick",
-      "reason": "`player.lastClick` is the synthetic mouse position the native call reads; it is input state, not world state"
-    },
-    {
-      "kind": "mutation",
       "id": "color_placed_object:playerChoiceColor",
       "reason": "the repaint writes `chest.playerChoiceColor`; `colorTargets` rows carry the same fact as `color`"
     },
@@ -91,11 +86,6 @@
       "kind": "mutation",
       "id": "cook_recipe:Quality",
       "reason": "`BridgeFoodTarget` carries slot, item id, name, stack, edibility and drink-ness and no quality; the cooked stack's quality is not published"
-    },
-    {
-      "kind": "mutation",
-      "id": "cut_weeds:shakeTimer",
-      "reason": "`weed.shakeTimer` is the animation timer that makes the cut visible; it carries no world fact"
     },
     {
       "kind": "mutation",
