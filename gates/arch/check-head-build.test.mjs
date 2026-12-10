@@ -386,8 +386,15 @@ function testChildren({
 }
 
 /** One `measureHeadTests` reading over a fixture repository and its stubbed children. */
-function headTests(root, { run: runner = testChildren(), rev = "HEAD", git = gitRunnerFor(root) } = {}) {
-  return measureHeadTests({ worktree: root, root, rev, git, run: runner });
+function headTests(root, { run: runner = testChildren(), rev = "HEAD", git = gitRunnerFor(root), read } = {}) {
+  return measureHeadTests({
+    worktree: root,
+    root,
+    rev,
+    git,
+    run: runner,
+    ...(read === undefined ? {} : { read }),
+  });
 }
 
 test("a commit whose own test is red is a red reading, and it names the file", () => {
@@ -623,4 +630,116 @@ test("the head-tests baseline separates absent, read and unreadable", () => {
     stale.findings.map((finding) => finding.code),
     ["head_tests_baseline_stale"],
   );
+});
+
+//
+// The artifact half: a commit whose only changed files are `.mjs`, and whose suite loads a compiled Host module
+//
+
+/**
+ * A repository whose ONLY changed file is one `.mjs` test - the shape of `27e5889dd`, where every changed file was `.mjs`
+ * and the population therefore derived no `ts` test for the compile step to run for.
+ *
+ * `tools/lib/task-purpose.mjs` sits in the FIRST commit, which is also the measured shape: a loader is in the tree long
+ * before the suite that reaches it, so the commit that has to know is the one that added the suite. The loader holds a
+ * `host/dist-test` path in a constant exactly as `tools/lib/task-purpose.mjs:87` does, and a bare `import "./…"` names it
+ * from the suite.
+ */
+function mjsOnlyCommit({ suite, relative = "tools/paired-companion-live-run.test.mjs" }) {
+  const root = headTestRepository({
+    files: {
+      "host/src/hello.test.ts": "import test from 'node:test';\n",
+      "tools/lib/task-purpose.mjs":
+        'const COMPLETION_CONTRACT_ARTIFACT = "../../host/dist-test/games/stardew/stardew-completion-contracts.js";\n',
+    },
+  });
+  writeFileSync(join(root, relative), suite, "utf8");
+  git(root, ["add", "--", relative]);
+  git(root, [
+    "-c",
+    "user.name=head-build-gate",
+    "-c",
+    "user.email=head-build@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-q",
+    "--no-verify",
+    "-m",
+    "the suite that reaches the artifact",
+  ]);
+  return { root, relative };
+}
+
+const REACHING_SUITE = 'import { judge } from "./lib/task-purpose.mjs";\n\ntest("runs", () => {});\n';
+
+test("a commit whose only changed file is a .mjs test that reaches the artifact compiles for it, unasked", () => {
+  const { root, relative } = mjsOnlyCommit({ suite: REACHING_SUITE });
+  const reading = headTests(root);
+  assert.deepEqual(
+    reading.rows.map((row) => row.path),
+    [relative],
+    "the population is the one changed .mjs file: no `ts` test is derived for the compile step",
+  );
+  assert.equal(reading.compile?.outcome, "passed", "the artifact the suite reaches is what makes the compile run");
+  const lines = headTestsLines(reading);
+  assert.equal(
+    lines[1],
+    "head_tests_artifact_need: examined 1 test(s) · artifact reached by 1 · declared 0 · stale declaration 0",
+  );
+  assert.match(
+    lines.join("\n"),
+    /head_tests_artifact_reached:tools\/paired-companion-live-run\.test\.mjs via tools\/lib\/task-purpose\.mjs/u,
+  );
+  assert.equal(reading.outcome, "passed");
+});
+
+test("the same commit without the reach compiles nothing, so it is the graph and not the file name that asks", () => {
+  const { root, relative } = mjsOnlyCommit({ suite: 'test("runs", () => {});\n' });
+  const reading = headTests(root);
+  assert.equal(reading.compile, null, "no `ts` test and no artifact reach: the compile is not paid for");
+  assert.equal(
+    headTestsLines(reading)[1],
+    "head_tests_artifact_need: examined 1 test(s) · artifact reached by 0 · declared 0 · stale declaration 0",
+  );
+  assert.deepEqual(
+    reading.rows.map((row) => row.path),
+    [relative],
+  );
+});
+
+test("a declaration the graph does not confirm is a red, and the escape hatch still compiles", () => {
+  const { root, relative } = mjsOnlyCommit({
+    suite: 'export const needsHostArtifact = true;\n\ntest("runs", () => {});\n',
+  });
+  const reading = headTests(root);
+  assert.equal(reading.compile?.outcome, "passed", "the escape hatch still asks for the compile");
+  assert.equal(reading.outcome, "failed");
+  const lines = headTestsLines(reading);
+  assert.equal(
+    lines[1],
+    "head_tests_artifact_need: examined 1 test(s) · artifact reached by 0 · declared 1 · stale declaration 1",
+  );
+  assert.ok(
+    lines.some((line) => line.startsWith(`head_tests_artifact_declaration_stale:${relative} `)),
+    "the stale declaration is named, with the file that carries it",
+  );
+  const children = testChildren({ child: { exit: 0, output: "ℹ tests 1\nℹ pass 1\nℹ fail 0\n" } });
+  const { report, rendered } = run({
+    root,
+    layers: [GREEN("host"), GREEN("mod")],
+    run: (command, args, options) =>
+      args[0] === "-e" ? spawnSync(command, args, options) : children(command, args, options),
+  });
+  assert.equal(report.status, "failed");
+  assert.equal(rendered.exitCode, 1, "a stale declaration is a red commit, not a note");
+});
+
+test("an artifact reading that read no module of the graph is blocked, never answered reached by zero", () => {
+  const { root } = mjsOnlyCommit({ suite: REACHING_SUITE });
+  const reading = headTests(root, { read: () => null });
+  assert.equal(reading.outcome, "blocked");
+  assert.equal(reading.code, "head_tests_artifact_need_not_measured");
+  assert.equal(reading.artifactNeed.modules, 0);
+  assert.match(headTestsLines(reading)[0], /^head_tests_blocked: head_tests_artifact_need_not_measured - /u);
 });

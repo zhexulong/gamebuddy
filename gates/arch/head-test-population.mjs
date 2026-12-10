@@ -22,11 +22,42 @@
  *                           layer exists for.
  *   a changed `.cs` file     is named `head_tests_skipped:` with the reason there is no mapping: see `CSHARP_LIMIT`.
  *
+ * AND A `node` TEST CAN NEED A BUILD OUTPUT NO COMPILER IN THIS RUNG SEES. `gates/arch/check-head-build.mjs` compiles the
+ * commit's tests only when the population holds a `ts` test, and a bare worktree carries no `host/dist-test` - it is
+ * gitignored (`.gitignore:43,118`), so it is in no commit. A `.test.mjs` that reaches a module loading `host/dist*` then
+ * runs against a tree that has none. MEASURED `27e5889dd`: the only changed files were `.mjs`, the population was derived
+ * without a compile, `tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs` reached
+ * `tools/lib/task-purpose.mjs` - which loads `host/dist-test/games/stardew/stardew-completion-contracts.js` on purpose,
+ * lazily, from a path it holds in a constant - and the first day-loop case failed at 2 337 ms and then held the file
+ * budget to 300 s. The reading that would have said so was never taken: a name for the suite says nothing about what the
+ * suite loads.
+ *
+ *   `deriveArtifactNeed` walks the same relative specifiers from each `node` test and answers with the module that NAMES the
+ *   artifact, so the need is derived rather than declared. `artifactReference` is the one spelling of "names it": a CODE
+ *   line holding `host/dist` or `host/dist-test`, never a prose line - the headers of this very tree quote those paths, and
+ *   a comment is not a load. `declaresHostArtifact` stays as the explicit escape hatch for a reach the walk cannot see
+ *   (a path assembled at run time, a specifier this scan does not read), and a declaration the walk does NOT confirm is
+ *   reported as stale: the line that outlives its reason is the other half of the same family.
+ *
+ * THE READING DOES NOT TELL A LOAD FROM A FRESHNESS PROBE, and that is the cost it accepts. `tools/lib/live-run-artifact-
+ * freshness.mjs` stats `host/dist-test` and `gates/meta/check-ci-coverage.mjs` checks that CI runs it; neither loads a
+ * compiled module, and both are derived as needing the artifact anyway. Telling those apart is the module's behaviour
+ * rather than its text, and the two errors are not symmetric: guessing "needs it" wrongly costs one compile, guessing
+ * "does not" wrongly is the 300 s hang above. MEASURED 2026-12-10 on this tree: 181 of the 815 `node` suites, in 280 ms,
+ * and 119 of them through that one freshness module - so a `.mjs`-only commit over a suite that imports it pays a compile.
+ *
+ * THE WALK IS BOUNDED AND ITS BOUND IS A READING, not a silent truncation: `ARTIFACT_GRAPH_BUDGET` modules per derivation,
+ * measured 2 613 for this tree's 1 381 tests on 2026-12-10, and a derivation that reaches the bound is blocked by the
+ * caller instead of answered `reached by 0` - an unread graph is not an artifact-free one.
+ *
  * THE LIMITS ARE STATED HERE RATHER THAN DISCOVERED LATER, and each is a boundary of what a FILE LIST can say:
  *
  *   * imports only. A suite that READS a changed file (`readFileSync("fixtures/x.json")`) instead of importing it is not
  *     derived. Following file reads would mean following arbitrary string arguments, which no static reading can do
- *     without running the test it is trying to select.
+ *     without running the test it is trying to select. The artifact walk below has the same limit and the same escape
+ *     hatch: it follows `from "./x.js"`, `import("./x.js")` and a bare `import "./x.js"`, and a module that builds a
+ *     `host/dist*` path without ever writing one down is reached only through a `needsHostArtifact` declaration. A bare
+ *     `import "./x.js"` is read for both rules because it is the same fact as the other two: the suite loads that file.
  *   * declaration specifiers only, resolved relative (`./x.js` -> `x.ts`). A package specifier or an absolute path is not
  *     this tree's own file, so it names nothing to run.
  *   * the C# side has no mapping at all, and this is measured rather than assumed: `cc3469a8` changed
@@ -46,6 +77,10 @@
  *   and it is the only artefact from which a commit's affected suites can be derived without running them.
  * source-expiry: when the TypeScript compiler's own program is the seam this gate reads (a `--listFiles`-style
  *   dependency reading per changed file), the specifier scan here is retired in favour of that authority.
+ * source-invariant: a `host/dist*` path on a line of code is how a module declares the build output it loads, and it is
+ *   the only artefact from which a suite's need for a compile can be derived without running the suite.
+ * source-expiry: when this tree's build writes a machine-readable manifest of the artifacts a module loads (the runtime
+ *   import graph `check-tools-host-import-exports` already reads instead of a text scan), the line scan here is retired.
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -58,8 +93,8 @@ const NODE_TEST = /\.test\.(?:mjs|js)$/u;
 /** Directories a walk must not enter: dependencies, build output, and the gitignored mounts this tree keeps. */
 const UNWALKED = new Set(["node_modules", "vendor", "obj", "bin", "dist", "dist-test", "ref", ".git"]);
 
-/** `from "./x.js"` and `import("./x.js")`: the two spellings by which a suite names a file of this tree. */
-const RELATIVE_SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*)["'](\.[^"']*)["']/gu;
+/** `from "./x.js"`, `import("./x.js")` and `import "./x.js"`: the three spellings by which a suite names a file of this tree. */
+const RELATIVE_SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["'](\.[^"']*)["']/gu;
 
 /**
  * Why a changed `.cs` file runs no test here, in the words the reading prints. One constant, so the report line and this
@@ -155,6 +190,173 @@ export function importingTests({ changedPath, suites }) {
       suite.specifiers.some((specifier) => specifierCandidates({ from: suite.path, specifier }).includes(changedPath)),
     )
     .map((suite) => suite.path);
+}
+
+//
+// The artifact half: which `node` tests need a build output no compiler in this rung decides to make
+//
+
+/**
+ * A `host/dist*` path in a line of CODE: `host/dist`, `host/dist-test`, and whatever else a build writes under `host/dist`.
+ *
+ * Both names are gitignored (`.gitignore:39,118`), so neither is in a commit and a fresh worktree has neither. The leading
+ * class keeps `myhost/dist` and `x.host/dist` out: this is a repository path, not a substring.
+ */
+export const HOST_ARTIFACT_REFERENCE = /(?:^|[^\w.$-])host\/dist(?:-test)?\//u;
+
+/**
+ * How many modules one derivation may read. Measured 2026-12-10: 2 613 modules for this tree's 1 381 tests, 385 ms. A walk
+ * that reaches the bound is `exhausted`, and the caller BLOCKS on it: an unread graph is not an artifact-free one.
+ */
+export const ARTIFACT_GRAPH_BUDGET = 20_000;
+
+/** The declaration a test may write when it needs the artifact and this walk cannot see why. */
+export const HOST_ARTIFACT_DECLARATION = "needsHostArtifact";
+
+/**
+ * The lines of `source` that are CODE rather than prose.
+ *
+ * A PROSE LINE IS NOT A LOAD, and this filter is the whole difference: the headers of this tree quote `host/dist-test` in
+ * the sentence explaining why a fixture needs it, so a source-text scan that read them would report every module that
+ * merely discusses the artifact - including a declaration's own comment, which would then confirm itself. Every line of
+ * this repository's block comments starts with `*` and every line comment with `//`, so the three prefixes here are one
+ * rule rather than a lexer. What it accepts as the cost: a trailing comment on a code line reads as a mention, which can
+ * only ever ask for a compile that was not needed - never the other way.
+ */
+export function codeLines(source) {
+  return (source ?? "").split("\n").filter((line) => {
+    const trimmed = line.trimStart();
+    return !(trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*"));
+  });
+}
+
+/** Whether one test file declares that it loads a compiled Host module. A commented-out line is not a declaration. */
+export function declaresHostArtifact(source) {
+  const declaration = new RegExp(`^export\\s+const\\s+${HOST_ARTIFACT_DECLARATION}\\s*=\\s*true`, "u");
+  return codeLines(source).some((line) => declaration.test(line.trimStart()));
+}
+
+/** The line of `source` that names a `host/dist*` path, or `null` when no code line does. */
+export function artifactReference(source) {
+  return codeLines(source).find((line) => HOST_ARTIFACT_REFERENCE.test(line)) ?? null;
+}
+
+/**
+ * One tree's module graph, expanded once and answered from a worklist.
+ *
+ * `witness(path)` is the module that NAMES the artifact on `path`'s own import graph (itself included), or `null`.
+ *
+ * A CYCLIC GRAPH IS THE NORMAL CASE HERE AND A DEPTH-FIRST MEMO IS NOT SOUND ON IT. A module that answers `null` because
+ * one of its imports was still being read says nothing about its own reach - the artifact may sit behind the branch that
+ * was not read yet - and caching that answer is the under-report this reading exists to prevent. Refusing to cache it
+ * instead re-walks every ring once per suite, which MEASURED 20 000 modules and 7 599 cycle hits for this tree and
+ * exhausted the budget. So the walk keeps the reverse edges of everything it has expanded and answers from a worklist: a
+ * node's own line decides first, a witness found below it lifts to whoever imports it, and a ring settles because the last
+ * member to learn a witness passes it round. Every module is expanded once per derivation and every edge is walked once.
+ */
+export function artifactGraph({ read, budget = ARTIFACT_GRAPH_BUDGET }) {
+  const sources = new Map();
+  const witnesses = new Map();
+  const parents = new Map();
+  const pending = [];
+  const readings = { modules: 0, exhausted: false };
+
+  const sourceOf = (path) => {
+    if (!sources.has(path)) sources.set(path, read(path));
+    return sources.get(path);
+  };
+
+  /** Hand every witness found below a module up to the modules that import it, until nothing is left to hand up. */
+  const propagate = () => {
+    while (pending.length > 0) {
+      const child = pending.pop();
+      const witness = witnesses.get(child);
+      if (witness === null || witness === undefined) continue;
+      for (const parent of parents.get(child) ?? []) {
+        if (witnesses.get(parent) !== null) continue;
+        witnesses.set(parent, witness);
+        pending.push(parent);
+      }
+    }
+  };
+
+  const expand = (start) => {
+    const stack = [start];
+    while (stack.length > 0) {
+      const path = stack.pop();
+      if (witnesses.has(path)) continue;
+      const source = sourceOf(path);
+      if (source === null || source === undefined) {
+        witnesses.set(path, null);
+        continue;
+      }
+      // A module the budget did not reach is left UNEXPANDED rather than answered `null`: the caller blocks on `exhausted`,
+      // and an absent answer is the only one that cannot be mistaken for "this suite needs nothing".
+      if (readings.modules >= budget) {
+        readings.exhausted = true;
+        continue;
+      }
+      readings.modules += 1;
+      const own = artifactReference(source) === null ? null : path;
+      witnesses.set(path, own);
+      if (own !== null) pending.push(path);
+      for (const specifier of specifiersOf(source)) {
+        for (const candidate of specifierCandidates({ from: path, specifier })) {
+          let importers = parents.get(candidate);
+          if (importers === undefined) {
+            importers = new Set();
+            parents.set(candidate, importers);
+          }
+          importers.add(path);
+          // A module that was expanded BEFORE this one already knows its answer and will never re-announce it, so the edge
+          // that has just been recorded is what puts it back on the worklist. Without this, a witness found early only
+          // ever lifts into the modules expanded before it, and every later importer of it stays `null`.
+          const known = witnesses.get(candidate);
+          if (known !== null && known !== undefined) pending.push(candidate);
+          if (!witnesses.has(candidate)) stack.push(candidate);
+        }
+      }
+    }
+    propagate();
+  };
+
+  return {
+    witness: (path) => {
+      expand(path);
+      return witnesses.get(path) ?? null;
+    },
+    source: sourceOf,
+    readings,
+  };
+}
+
+/**
+ * Which of these `node` tests need the artifact, which declare it, and which declare a need the graph does not confirm.
+ *
+ * `ts` tests are not asked: `check-head-build` compiles them by construction, so the question only has an answer to give
+ * for a `.test.mjs`. Every test is asked once, and the graph is shared across them.
+ */
+export function deriveArtifactNeed({ tests, read, budget = ARTIFACT_GRAPH_BUDGET }) {
+  const graph = artifactGraph({ read, budget });
+  const reached = [];
+  const declared = [];
+  const stale = [];
+  for (const test of tests) {
+    const path = typeof test === "string" ? test : test.path;
+    const witnessPath = graph.witness(path);
+    if (witnessPath !== null) reached.push({ path, witness: witnessPath });
+    if (!declaresHostArtifact(graph.source(path))) continue;
+    declared.push(path);
+    if (witnessPath === null) stale.push(path);
+  }
+  return {
+    examined: tests.length,
+    reached,
+    declared,
+    stale,
+    modules: graph.readings.modules,
+    exhausted: graph.readings.exhausted,
+  };
 }
 
 /**

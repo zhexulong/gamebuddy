@@ -227,7 +227,9 @@ import {
   readHeadTestsBaseline,
 } from "./head-tests-baseline.mjs";
 import {
+  ARTIFACT_GRAPH_BUDGET,
   commitChangedPaths,
+  deriveArtifactNeed,
   deriveHeadTestPopulation,
   listTestFiles,
   readCommitFile,
@@ -256,28 +258,26 @@ export const NATIVE_HELPER_ROOT = "host/native";
 export const TEST_FILE_TIMEOUT_MS = 5 * 60_000;
 
 /**
- * A `.test.mjs` THAT LOADS A COMPILED HOST MODULE DECLARES IT, and then the compile below is not optional.
+ * A `.test.mjs` THAT NEEDS A COMPILED HOST MODULE NEEDS THE COMPILE, and the need is DERIVED rather than declared.
  *
  * <p>
  * `measureHeadTests` compiles this checkout's Host tests only when the population holds a `ts` test, so a commit whose
  * changed files are all `.mjs` used to run its tests against a worktree with no `host/dist-test` - which is gitignored
- * (`.gitignore:118`) and therefore never in a fresh checkout. A test that loads a Host module lazily, the way
+ * (`.gitignore:43,118`) and therefore never in a fresh checkout. A test that loads a Host module lazily, the way
  * `tools/lib/task-purpose.mjs:87` does on purpose, then throws at the first day report and leaves handles open: MEASURED
  * `27e5889dd` - `✖ one launch prints four slice lines…` at 2 337 ms, then silence until the 300 s file budget killed the
  * tree, on a commit whose only changed files were `.mjs`.
  * </p>
  * <p>
- * SO THE NEED IS A DECLARATION RATHER THAN A GUESS. The gate does not inspect a test for `dist-test` or for the module it
- * loads - that would be a second reading of the test's own behaviour - it asks the file to say so, and a test that needs
- * the artifact without saying so still fails here, visibly, which is what asks for the line.
+ * THE FIRST REPAIR ASKED THE FILE TO SAY SO (`export const needsHostArtifact = true`), which worked and waited for a human:
+ * a suite that needs the artifact without the line still hung, and the line was written only after somebody was bitten. So
+ * the default is now the derivation - `deriveArtifactNeed` walks each `node` test's own import graph for a module that
+ * names a `host/dist*` path - and the declaration survives as the escape hatch for a reach a specifier walk cannot see.
+ * The two failures are then different: a suite that reaches the artifact is compiled whether or not anyone wrote the line,
+ * and a line whose graph reaches NOTHING is reported (`head_tests_artifact_declaration_stale`, a red) because a
+ * declaration that has outlived its reason is how the next reader is told to compile something nobody needs.
  * </p>
  */
-export const HOST_ARTIFACT_DECLARATION = "needsHostArtifact";
-
-/** Whether one test file declares that it loads a compiled Host module. */
-export function declaresHostArtifact(source) {
-  return new RegExp(`export\\s+const\\s+${HOST_ARTIFACT_DECLARATION}\\s*=\\s*true`, "u").test(source ?? "");
-}
 
 /**
  * The Mod side's ONE compile authority, which this gate runs rather than restating.
@@ -781,6 +781,7 @@ export function measureHeadTests({
   logDirectory = tmpdir(),
   ignoreCompileFailure = false,
   now = Date.now,
+  read = (path) => readCommitFile({ worktree, path }),
 } = {}) {
   const changed = commitChangedPaths({ git, rev });
   if (changed.blocked !== undefined)
@@ -793,6 +794,7 @@ export function measureHeadTests({
       skipped: [],
       unmapped: [],
       rows: [],
+      artifactNeed: null,
       compile: null,
       native: null,
       ms: 0,
@@ -800,7 +802,13 @@ export function measureHeadTests({
   const population = deriveHeadTestPopulation({
     changedPaths: changed.paths,
     listTests: () => listTestFiles({ root: worktree }),
-    read: (path) => readCommitFile({ worktree, path }),
+    read,
+  });
+  // The artifact half is asked of the `node` tests only: a `ts` test is compiled by this rung by construction, so the graph
+  // has nothing to add for it and counting it would inflate the population with the files the compile already covers.
+  const artifactNeed = deriveArtifactNeed({
+    tests: population.tests.filter((test) => test.runner !== "ts"),
+    read,
   });
   const base = {
     examined: population.examined,
@@ -812,17 +820,37 @@ export function measureHeadTests({
     rows: [],
     baselined: [],
     findings: [],
+    artifactNeed,
     compile: null,
     native: null,
     ms: 0,
   };
   if (population.tests.length === 0) return { ...base, outcome: "empty" };
+  // AN ARTIFACT READING THAT EXAMINED A TEST AND READ NO MODULE IS NOT `artifact reached by 0`: the graph walk could not be
+  // taken, and the answer it would give is the silent zero that leaves a suite running against a tree with no artifact.
+  if (artifactNeed.examined > 0 && artifactNeed.modules === 0)
+    return {
+      ...base,
+      outcome: "blocked",
+      code: "head_tests_artifact_need_not_measured",
+      detail:
+        `${artifactNeed.examined} derived \`.test.mjs\` file(s) and not one module of their import graph could be read, ` +
+        "so no reading about which of them needs `host/dist-test` was taken",
+    };
+  if (artifactNeed.exhausted)
+    return {
+      ...base,
+      outcome: "blocked",
+      code: "head_tests_artifact_need_budget_exhausted",
+      detail:
+        `the artifact walk read its whole ${ARTIFACT_GRAPH_BUDGET}-module budget without deciding, and an unread graph is ` +
+        "not an artifact-free one",
+    };
   const startedAt = now();
   const compiled = population.tests.filter((test) => test.runner === "ts");
-  const artifactReaders = population.tests.filter(
-    (test) => test.runner !== "ts" && declaresHostArtifact(readCommitFile({ worktree, path: test.path })),
-  );
-  if (compiled.length > 0 || artifactReaders.length > 0) {
+  const artifactReaders = [...artifactNeed.reached.map((row) => row.path), ...artifactNeed.stale];
+  const compileNeeded = compiled.length > 0 || artifactReaders.length > 0;
+  if (compileNeeded) {
     base.compile = compileHostTests({ worktree, run, timeoutMs, logDirectory });
     // No compiler in this checkout is `not_measured`, not a population of files that silently ran nothing.
     if (base.compile.outcome === "not_measured")
@@ -905,7 +933,9 @@ export function measureHeadTests({
   base.findings = judged.findings;
   // `failed` is the UNRECORDED reds, because a recorded one is `baselined=` - the split the report has to keep apart.
   base.failed = judged.findings.filter((finding) => finding.code === "head_tests_failed_file").length;
-  const outcome = deadline !== null || judged.findings.length > 0 ? "failed" : "passed";
+  // A DECLARATION THE GRAPH DOES NOT CONFIRM IS A RED OF ITS OWN KIND, kept out of `failed=` because that count is about
+  // files that ran: the line asks for a compile that nothing it covers needs, and the next person to trust it pays for one.
+  const outcome = deadline !== null || judged.findings.length > 0 || artifactNeed.stale.length > 0 ? "failed" : "passed";
   return { ...base, outcome, ...(deadline === null ? {} : { reason: deadline }) };
 }
 
@@ -1149,6 +1179,33 @@ export function renderReport(report) {
 }
 
 /**
+ * The artifact share of the population, on one line and in its own rows.
+ *
+ * THE FOUR NUMBERS ARE TOLD APART because they answer different questions and a reader acts differently on each:
+ * `examined` is how many `node` tests were asked, `reached` is how many reach a module that names `host/dist*` (the ones
+ * whose compile nobody has to remember), `declared` is how many carry the escape hatch, and `stale` is how many carry it
+ * for a graph that reaches nothing. A population with no `node` test at all prints nothing: the compile ran for its `ts`
+ * tests, and `reached by 0` would be a zero about a question nobody asked.
+ */
+export function artifactNeedLines(artifactNeed) {
+  if (artifactNeed === undefined || artifactNeed === null || artifactNeed.examined === 0) return [];
+  const lines = [
+    `head_tests_artifact_need: examined ${artifactNeed.examined} test(s) ` +
+      `· artifact reached by ${artifactNeed.reached.length} ` +
+      `· declared ${artifactNeed.declared.length} ` +
+      `· stale declaration ${artifactNeed.stale.length}`,
+  ];
+  for (const row of artifactNeed.reached) lines.push(`head_tests_artifact_reached:${row.path} via ${row.witness}`);
+  for (const path of artifactNeed.declared) lines.push(`head_tests_artifact_declared:${path}`);
+  for (const path of artifactNeed.stale)
+    lines.push(
+      `head_tests_artifact_declaration_stale:${path} - its import graph reaches no \`host/dist*\` path, so the ` +
+        "`needsHostArtifact` line asks for a compile nothing it covers needs; drop the line or name what it loads",
+    );
+  return lines;
+}
+
+/**
  * The third reading's own lines: the counts first, then every file's own exit code, then what could not be run.
  *
  * `files=` counts the files that RAN, so a skip can never be read as one of them, and the reds are split: `failed=` is the
@@ -1162,7 +1219,8 @@ export function headTestsLines(tests) {
   if (tests.outcome === "empty")
     return [`head_tests population=0 reason=<derived: the commit touched no test file> examined=${tests.examined}`];
   const skipped = [...tests.skipped, ...tests.unmapped].map((row) => `head_tests_skipped: ${row.path} ${row.reason}`);
-  if (tests.outcome === "blocked") return [`head_tests_blocked: ${tests.code} - ${tests.detail}`, ...skipped];
+  if (tests.outcome === "blocked")
+    return [`head_tests_blocked: ${tests.code} - ${tests.detail}`, ...artifactNeedLines(tests.artifactNeed), ...skipped];
   const recorded = new Set(tests.baselined ?? []);
   const unrecorded = tests.rows
     .filter((row) => row.outcome === "failed" && !recorded.has(row.path))
@@ -1171,6 +1229,7 @@ export function headTestsLines(tests) {
     `head_tests files=${tests.files} passed=${tests.passed} failed=${unrecorded.length} ` +
       `baselined=${recorded.size} skipped=${tests.skipped.length}` +
       (unrecorded.length === 0 ? "" : ` [file: ${unrecorded.join(", ")}]`),
+    ...artifactNeedLines(tests.artifactNeed),
   ];
   if (tests.compile !== null)
     lines.push(
