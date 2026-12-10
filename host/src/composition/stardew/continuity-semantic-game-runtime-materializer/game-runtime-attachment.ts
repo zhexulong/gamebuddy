@@ -28,7 +28,7 @@ const GAME_MODEL_CONFIGURATION_UNAVAILABLE = "game_runtime_model_configuration_u
  * at a provider turn) and again before every companion turn (where the same absence refuses, because
  * a turn that ran without a model would be answered on the endpoint the player just left).
  */
-async function readGameModelConfig(
+export async function readGameModelConfig(
   input: Readonly<{ runtimeRoot: string; agentDir: string }>,
 ): Promise<CompanionModelConfig | undefined> {
   const selection = await resolveSurfaceModelSelection({
