@@ -43,7 +43,7 @@
  * freshness.mjs` stats `host/dist-test` and `gates/meta/check-ci-coverage.mjs` checks that CI runs it; neither loads a
  * compiled module, and both are derived as needing the artifact anyway. Telling those apart is the module's behaviour
  * rather than its text, and the two errors are not symmetric: guessing "needs it" wrongly costs one compile, guessing
- * "does not" wrongly is the 300 s hang above. MEASURED 2026-12-10 on this tree: 181 of the 815 `node` suites, in 280 ms,
+ * "does not" wrongly is the 300 s hang above. MEASURED 2026-12-10 on this tree: 181 of its 815 `node` suites, in 278 ms,
  * and 119 of them through that one freshness module - so a `.mjs`-only commit over a suite that imports it pays a compile.
  *
  * THE WALK IS BOUNDED AND ITS BOUND IS A READING, not a silent truncation: `ARTIFACT_GRAPH_BUDGET` modules per derivation,
@@ -205,8 +205,9 @@ export function importingTests({ changedPath, suites }) {
 export const HOST_ARTIFACT_REFERENCE = /(?:^|[^\w.$-])host\/dist(?:-test)?\//u;
 
 /**
- * How many modules one derivation may read. Measured 2026-12-10: 2 613 modules for this tree's 1 381 tests, 385 ms. A walk
- * that reaches the bound is `exhausted`, and the caller BLOCKS on it: an unread graph is not an artifact-free one.
+ * How many modules one derivation may read. MEASURED 2026-12-10: 2 049 modules expanded for this tree's 815 `node` suites,
+ * in 278 ms. A walk that reaches the bound is `exhausted`, and the caller BLOCKS on it: an unread graph is not an
+ * artifact-free one, so the bound is ten times the tree rather than the tree's own size.
  */
 export const ARTIFACT_GRAPH_BUDGET = 20_000;
 

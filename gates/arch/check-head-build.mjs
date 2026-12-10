@@ -848,8 +848,9 @@ export function measureHeadTests({
     };
   const startedAt = now();
   const compiled = population.tests.filter((test) => test.runner === "ts");
-  const artifactReaders = [...artifactNeed.reached.map((row) => row.path), ...artifactNeed.stale];
-  const compileNeeded = compiled.length > 0 || artifactReaders.length > 0;
+  // `declared` counts in both halves - a line the graph confirms and a line it does not are both a request for the
+  // compile, and the second one is answered and then reported red rather than argued with.
+  const compileNeeded = compiled.length > 0 || artifactNeed.reached.length > 0 || artifactNeed.declared.length > 0;
   if (compileNeeded) {
     base.compile = compileHostTests({ worktree, run, timeoutMs, logDirectory });
     // No compiler in this checkout is `not_measured`, not a population of files that silently ran nothing.
