@@ -300,12 +300,21 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
         // (`modal_not_answerable`, the same code a `DialogueBox` with `question=false` already answers, because the fact
         // is the same one - no response surface - and the modal's own type is what tells the two shapes apart).
         if (mounted is not DialogueBox dialogue)
+        {
+            // A REFUSAL THAT NAMES ITS OWNER IS A STEP, and one that does not is a dead end. Measured
+            // `multiplayer-loop-337333d7`: the companion stood in `modal_type=ReadyCheckDialog` from 00:20 to the 02:00 pass-out
+            // with this evidence and no remedy, while `sleep` was the action that could join that barrier all along. Every other
+            // non-dialogue menu has no owning action here, and the hint says that rather than naming a remedy that may not exist.
+            string hint = NativeSleepPrompt.IsReadyBarrier(mounted)
+                ? "owning_action=sleep"
+                : "owning_action=none_this_action_can_name";
             return this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Rejected,
                 "modal_not_answerable",
-                $"modal_type={mounted.GetType().Name};dialogue=false;question=false");
+                $"modal_type={mounted.GetType().Name};dialogue=false;question=false;hint={hint}");
+        }
 
         if (!dialogue.isQuestion)
             return this.RememberTerminal(
@@ -313,7 +322,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                 executionId,
                 ExecutionState.Rejected,
                 "modal_not_answerable",
-                "modal_type=DialogueBox;question=false");
+                "modal_type=DialogueBox;question=false;hint=owning_action=dismiss_modal");
 
         string? requestedKey = request.Args.ResponseKey;
         if (string.IsNullOrWhiteSpace(requestedKey) || requestedKey.Length > 128)
