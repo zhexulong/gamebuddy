@@ -32,7 +32,7 @@ import type {
 import {
   consumeAdmittedStardewInstallation,
   type AdmittedStardewInstallation,
-} from "../../../stardew-installation-admission.core.js";
+} from "../stardew-installation-admission.core.js";
 import {
   atomicWriteFile,
   captureSafeFileIdentity,

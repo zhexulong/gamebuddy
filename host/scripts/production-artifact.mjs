@@ -459,7 +459,7 @@ async function ensureStardewModPackage({ stagingRoot, descriptor }) {
     await safeAncestors(stagingRoot, destination, "stardew_mod_package_destination");
     await regular(destination, "stardew_mod_package_destination");
   }
-  const contractModule = await import(pathToFileURL(resolve(stagingRoot, "stardew-mod-package-contract.js")).href);
+  const contractModule = await import(pathToFileURL(resolve(stagingRoot, "mod-package-contract.js")).href);
   const contract = await contractModule.readPublishedStardewModPackageContract(stagingRoot);
   if (process.platform === "win32") {
     const inspector = await (await import(pathToFileURL(resolve(stagingRoot, "windows-reparse-inspector", "index.js")).href)).createPublishedWindowsReparseInspector(stagingRoot);

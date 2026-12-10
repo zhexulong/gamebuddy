@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { bindWindowsStaleLockReclaimer } from "../dist-test/path-lock.js";
 import { createBuildWindowsStaleLockReclaimer } from "../dist-test/windows-stale-lock-reclaimer/index.js";
+import { installStardewActionPolicyCatalogueForTest } from "../dist-test/action-policy/action-policy.test-support.js";
 
 /**
  * The one prerequisite this bootstrap cannot run without, spelled once so the refusal here and the phase that reports
@@ -80,5 +81,13 @@ export async function bindVerifiedReclaimerHelperPair() {
     throw blocker;
   }
 }
+
+// THE KERNEL'S ACTION-POLICY SLOT IS FILLED ONCE FOR EVERY COMPILED TEST CHILD. A test imports the module it measures
+// rather than a composition root, so a test that asks a kernel question - the expression turn gate, the knowledge tools,
+// the companion habits projection - would otherwise throw `action_policy_catalogue_not_installed`. The install is the
+// composition root's own statement, reused through `action-policy.test-support.ts`: stated here so two hundred test
+// files do not each spell it, and applied by the preload `run-tests.mjs` passes to every child rather than by an import
+// order a test file happens to create.
+installStardewActionPolicyCatalogueForTest();
 
 await bindVerifiedReclaimerHelperPair();

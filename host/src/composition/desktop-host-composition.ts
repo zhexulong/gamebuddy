@@ -26,8 +26,7 @@ import {
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
 import type { GameLifecycleProviderCapability } from "../integration-catalog.js";
 import { PRODUCT_INTEGRATION_CATALOG } from "../integration-catalog-product.js";
-import { installActionPolicyCatalogue } from "../action-policy/action-policy.js";
-import { STARDEW_ACTION_POLICY_CATALOGUE } from "../games/stardew/tools/action-registry.js";
+import { installStardewActionPolicyCatalogue } from "./stardew/stardew-action-policy-install.js";
 import { createChatEventStream } from "../tavern/chat-event-stream.js";
 import type { VoiceSurfaceReader } from "../tavern/reference-pipeline-state.js";
 import {
@@ -137,13 +136,13 @@ const COMPANION_MOD_STAGE = "companion-mod";
 // THE KERNEL'S ACTION-POLICY SLOT IS FILLED HERE, once, before any surface is assembled. The QUESTIONS - which actions
 // this build can mount, which of them are expression rather than work, whether a plan-builder surface keeps a flat tool
 // for one - belong to the kernel (`host/src/action-policy/`), and the ANSWERS belong to the game this generation
-// selects. ADR-0007 allows exactly this layer to know both sides, which is why the slot is filled by a statement here
-// rather than by an import inside the kernel or a registration inside the game: a kernel that imported the game would
-// compile only while one game existed, and a game that registered itself would make the answer depend on load order.
+// selects. The install itself lives in `composition/stardew/stardew-action-policy-install.ts`, the one layer allowed to
+// bind both sides; this file states it because every surface it assembles reaches the kernel's questions and none of
+// them resolves the slot itself.
 //
 // It is stated at module scope because every surface this file assembles - Chat-only and management included - reaches
-// the kernel's questions through the mounted Chat lane or the Game adapter, and none of them resolves the slot itself.
-installActionPolicyCatalogue(STARDEW_ACTION_POLICY_CATALOGUE);
+// the kernel's questions through the mounted Chat lane or the Game adapter.
+installStardewActionPolicyCatalogue();
 
 /**
  * What a launch of this generation performs before the Host composition is built: the

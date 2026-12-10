@@ -37,6 +37,16 @@ import {
   STARDEW_INTEGRATION_LAUNCHER,
 } from "./stardew-integration-launcher.js";
 import { readStrictJsonFile } from "../../strict-json-reader.js";
+import { installStardewActionPolicyCatalogue } from "./stardew-action-policy-install.js";
+
+// THE KERNEL'S ACTION-POLICY SLOT IS FILLED HERE, before this entry composes anything that asks it. Preview is a
+// composition root for the Game surface and it does not load `composition/desktop-host-composition.ts`, which is the
+// other place the slot is filled (`host/src/action-policy/`).
+//
+// It is stated at module scope rather than in `createLoop` because the runtime is built FIRST: `createGameCompanionRuntime`
+// mounts the adapter's tool set (`runtime-core.internal.ts` `createToolSet`), and that is where the knowledge tools ask the
+// kernel which actions this build can mount. An install in `createLoop` would run after the question.
+installStardewActionPolicyCatalogue();
 
 export const FARMHAND_COMPANION_PREVIEW_SCHEMA_VERSION = 1;
 

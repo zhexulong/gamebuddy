@@ -8,7 +8,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import {
   inspectWindowsPathIdentityChain,
   type WindowsReparseInspectorCapability,
-} from "./windows-reparse-inspector/index.js";
+} from "./path-identity/index.js";
 
 export type StardewModPackageContract = Readonly<{
   schema: "gamebuddy-stardew-mod-package-contract/v1";
@@ -23,6 +23,8 @@ export type StardewModPackageContract = Readonly<{
   dependencyAuthority: Readonly<Record<string, unknown>>;
 }>;
 
+// The data file keeps the game's name because it is part of the published generation's fixed layout:
+// `host/production-artifact.config.json` copies it under that name and the release publisher reads it there.
 const contractFileName = "stardew-mod-package-contract.json";
 const contractSchema = "gamebuddy-stardew-mod-package-contract/v1";
 

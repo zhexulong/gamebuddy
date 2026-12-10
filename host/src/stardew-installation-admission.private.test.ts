@@ -13,7 +13,7 @@ import {
   STARDEW_REPARSE_POINT_REFUSED,
   type AdmittedStardewInstallation,
 } from "./games/stardew/stardew-installation-admission.js";
-import { consumeAdmittedStardewInstallation } from "./stardew-installation-admission.core.js";
+import { consumeAdmittedStardewInstallation } from "./games/stardew/stardew-installation-admission.core.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 import { createTestWindowsReparseInspector } from "./windows-reparse-inspector/index.test-support.js";
 import type { WindowsPathObjectIdentity } from "./windows-reparse-inspector/index.js";
@@ -304,7 +304,9 @@ test("production source exposes no owner launch helper or raw launch input callb
   assert.doesNotMatch(source, /export function launchOwnedPlayerHost/);
   assert.doesNotMatch(source, /consumeAdmittedStardewInstallation/);
   assert.match(source, /stardew-installation-admission\.core\.js/);
-  const { shape: coreSource } = readSourceShape(new URL("./stardew-installation-admission.core.js", import.meta.url));
+  const { shape: coreSource } = readSourceShape(
+    new URL("./games/stardew/stardew-installation-admission.core.js", import.meta.url),
+  );
   assert.match(coreSource, /export (?:async )?function consumeAdmittedStardewInstallation/);
   assert.match(coreSource, /later launch authority must inspect the path identity chain again/);
 });
@@ -332,8 +334,8 @@ test("neutral admission core is imported only by the public facade, the private 
     coreImporters.sort(),
     [
       "games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
+      "games/stardew/stardew-installation-admission.ts",
       thisTestLeaf,
-      "stardew-installation-admission.ts",
     ].sort(),
   );
   // The callback/raw-root/executable controlled use is declared only in the
@@ -343,7 +345,7 @@ test("neutral admission core is imported only by the public facade, the private 
     controlledUseInFiles.sort(),
     [
       "games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-      "stardew-installation-admission.core.ts",
+      "games/stardew/stardew-installation-admission.core.ts",
       thisTestLeaf,
     ].sort(),
   );

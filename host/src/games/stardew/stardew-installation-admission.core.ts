@@ -4,7 +4,7 @@ import {
   inspectWindowsPathIdentityChain,
   type WindowsPathObjectIdentity,
   type WindowsReparseInspectorCapability,
-} from "./windows-reparse-inspector/index.js";
+} from "../../path-identity/index.js";
 
 const executableFileName = "StardewModdingAPI.exe";
 const driveRoot = /^[A-Za-z]:\\$/;

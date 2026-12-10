@@ -51,7 +51,7 @@ function canonicalDeps(contract) {
 
 test("canonical package baseline accepts and wrong runtime version rejects", async () => {
   await emitContractModule();
-  const module = await import(pathToFileURL(resolve(emittedRoot, "stardew-mod-package-contract.js")).href);
+  const module = await import(pathToFileURL(resolve(emittedRoot, "mod-package-contract.js")).href);
   const root = await mkdtemp(process.platform === "win32" ? "C:\\gb-package-contract-" : resolve(tmpdir(), "gamebuddy-stardew-package-contract-"));
   try {
     await copyFile(contractSource, resolve(root, "stardew-mod-package-contract.json"));

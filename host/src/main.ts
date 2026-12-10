@@ -16,6 +16,14 @@ import {
   type HeadlessOperationalGameLease,
 } from "./composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import { createPublishedWindowsStardewFolderPicker } from "./windows-stardew-folder-picker/index.js";
+import { installStardewActionPolicyCatalogue } from "./composition/stardew/stardew-action-policy-install.js";
+
+// THE KERNEL'S ACTION-POLICY SLOT IS FILLED HERE, before the headless gate reaches any of its questions. This entry
+// assembles the same production Game composition the desktop shell does - the coordinator below mounts the runtime,
+// its tool set and the knowledge tools - and it reaches the kernel without loading
+// `composition/desktop-host-composition.ts`, which is the other place the slot is filled. The install itself lives in
+// `composition/stardew/stardew-action-policy-install.ts`, the one layer allowed to bind both sides.
+installStardewActionPolicyCatalogue();
 
 const command = parseSemanticMainCommand(process.argv.slice(2));
 if (command.kind === "recover_dead_owner") {
