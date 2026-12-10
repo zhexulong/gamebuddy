@@ -32,6 +32,7 @@ import {
   planShape,
   planWorkDescription,
 } from "../../../games/stardew/tools/body-program-script.js";
+import { installStardewActionPolicyCatalogue } from "../stardew-action-policy-install.js";
 import type { CompanionInterruption } from "../../../companion-interruption.js";
 import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
 import { CompanionLoop, type CompanionTurnVolatileContext } from "../../../companion-loop.js";
@@ -127,7 +128,12 @@ import type { RuntimeSession } from "../../../runtime.js";
 import { resolveRuntimePaths } from "../../../runtime-identity.js";
 import { type CompanionLocale, resolveCompanionLocale } from "../../../settings/player-preference-store.js";
 import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
-import { describeRefusalRemedy, refusalBlockerClass, STARDEW_REFUSAL_VOCABULARY, type RefusalBlockerClass } from "../../../games/stardew/stardew-action-remedy.js";
+import {
+  describeRefusalRemedy,
+  refusalBlockerClass,
+  STARDEW_REFUSAL_VOCABULARY,
+  type RefusalBlockerClass,
+} from "../../../games/stardew/stardew-action-remedy.js";
 import { StardewLogicalActionRecoveryJournal } from "../../../games/stardew/stardew-logical-action-recovery-journal.js";
 import { buildGameSurfaceAuthoredCatalog } from "../../../tavern/catalog-service.js";
 import type { ChatVoiceSpeechPublisher } from "../../../voice.js";
@@ -2885,6 +2891,13 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
 export function createHostGameRuntimeMaterializer(
   options: HostGameRuntimeMaterializerOptions = {},
 ): GameRuntimeMaterializer {
+  // THE LIVE ENTRY IS A COMPOSITION ROOT TOO, and it was the one that was missed. `a289273e4` installed the catalogue at
+  // `main.ts`, `desktop-host-composition.ts`, the preview root and the compiled-test bootstrap - so every unit test passed while
+  // every live run failed: measured 2026-12-10, `action_policy_catalogue_not_installed` fired 11 times in `337333d7`, 15 in
+  // `36a999cc`, 16 in `a5a59ddf` and 26 in `86d47ab2`, each time killing the assistant turn at `stopReason: "error"` and
+  // burning minutes of the day with no tool executed. The paired and single-player live runners reach the kernel through THIS
+  // factory and never through `main.ts`, so the install belongs here, at the entry the runner actually uses.
+  installStardewActionPolicyCatalogue();
   return Object.freeze({
     async materializeEnter(reservation, permit): Promise<MaterializedGameRuntime> {
       return await materializeExactEnter(reservation, permit, async (execution, admission) => {
