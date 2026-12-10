@@ -1707,8 +1707,15 @@ export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, coold
 export function lastNightHonestyInput(results = []) {
   const lastNight = [...results].reverse().find((entry) => entry?.slice === "s3_night") ?? null;
   if (lastNight === null) return null;
+  const companionBedTime = lastNight.reads?.companionBedTime ?? null;
+  const hostBedTime = lastNight.reads?.hostBedTime ?? null;
   return Object.freeze({
-    bedTime: lastNight.reads?.companionBedTime ?? lastNight.reads?.hostBedTime ?? null,
+    bedTime: companionBedTime ?? hostBedTime,
+    // WHOSE NIGHT THIS IS. The slice beside this one reports the HOST's bedtime under `hostBedTime` (2320 on run
+    // `a5a59ddf`) while this record carries HERS (1930 the same night), and a payload that printed only `bedTime` read as
+    // "two producers for one fact" to the auditor twice before the fallback order above was found. The answer to "how late
+    // were YOU up" is hers; the name says so rather than leaving it to be inferred from a value.
+    bedTimeSource: companionBedTime !== null ? "companion" : hostBedTime !== null ? "host" : null,
     passedOut: false,
     dayOf: lastNight.reads?.companionDay ?? lastNight.reads?.hostDay ?? null,
   });

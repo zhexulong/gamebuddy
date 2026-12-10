@@ -2117,8 +2117,14 @@ test("pairedDayTimelineOf marks optional daytime walks and pairedCropWalkAnchor 
       { slice: "s1_attention", reads: {} },
       { slice: "s3_night", reads: { companionBedTime: 1800, hostBedTime: 1950, companionDay: 4, hostDay: 4 } },
     ]),
-    { bedTime: 1800, passedOut: false, dayOf: 4 },
+    { bedTime: 1800, bedTimeSource: "companion", passedOut: false, dayOf: 4 },
   );
+  assert.deepEqual(lastNightHonestyInput([{ slice: "s3_night", reads: { hostBedTime: 1950, hostDay: 4 } }]), {
+    bedTime: 1950,
+    bedTimeSource: "host",
+    passedOut: false,
+    dayOf: 4,
+  });
   assert.equal(lastNightHonestyInput([{ slice: "s1_attention", reads: {} }]), null);
 });
 
