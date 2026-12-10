@@ -62,18 +62,32 @@ overrides:
   # pin the first patched release without changing the ORT ABI.
   'onnxruntime-node>adm-zip': 0.6.1
   # pi-coding-agent names minimatch as an exact pin (`"minimatch": "10.2.6"`), not a
-  # range, so no `pnpm update` can move it. 11.0.3 is the first patched major and pi
-  # imports only the named `minimatch()` function, which 11 keeps. The override stays
-  # scoped to pi on purpose: eslint-plugin-jsx-a11y 6.10.2 calls minimatch through the
-  # v3 default export, which minimatch 9 removed, so a graph-wide override would break
-  # that plugin - and it is development-only, where the audit gate does not gate.
-  '@earendil-works/pi-coding-agent>minimatch': 11.0.3
+  # range, so no `pnpm update` can move it. 11.0.8 is the patched release for the
+  # advisories in the 11.x line and pi imports only the named `minimatch()` function,
+  # which 11 keeps. The override stays scoped to pi on purpose: eslint-plugin-jsx-a11y
+  # 6.10.2 calls minimatch through the v3 default export, which minimatch 9 removed, so
+  # a graph-wide override would break that plugin - and it is development-only, where
+  # the audit gate does not gate.
+  '@earendil-works/pi-coding-agent>minimatch': 11.0.8
   # Scope by VERSION RANGE, not by parent: the advisory covers >=7.0.0 <11.0.1, and
   # the vulnerable copy is a 10.x that two exact pins hold in place
   # (pi-coding-agent's and @typescript-eslint/typescript-estree's). 3.1.5 is below
   # the range, so eslint-plugin-jsx-a11y keeps the v3 default export it calls -
   # which is why the selector must not be a blank `minimatch` override.
-  'minimatch@>=7.0.0 <11.0.1': 11.0.3
+  #
+  # RAISED TO 11.0.8 when two more advisories landed in the same 11.x line
+  # (`minimatch.escape()` output matching more or less than it should, and quadratic
+  # compile time on long wildcard patterns, both `>= 11.0.0`). The selector now
+  # covers the 11.x copies in one place; 3.1.5 still stays out, for the reason above.
+  'minimatch@>=7.0.0 <11.0.8': 11.0.8
+  # Two Windows command-injection advisories and a batch-file one, all fixed in 7.1.1
+  # (`>= 7.0.0 < 7.1.1` supersedes `>= 7.0.4 < 7.1.0`). Only 7.x is in this graph, so a
+  # blank `cross-spawn` override would also be correct - the range is written out to
+  # match the selector style above and to keep a future 6.x copy out of it.
+  'cross-spawn@>=7.0.0 <7.1.1': 7.1.1
+  # `ws` reaches this graph through a dev-only socket client, and the advisory
+  # (unbounded automatic pong response) is fixed in 8.23.0; 8.x is the only line here.
+  'ws@<8.23.0': 8.23.0
   # dependency-cruiser 17.3.2 pins these two to vulnerable exact versions.
   'dependency-cruiser>ajv': 8.18.0
   'dependency-cruiser>picomatch': 4.0.5
