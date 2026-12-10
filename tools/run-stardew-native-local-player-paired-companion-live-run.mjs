@@ -3398,7 +3398,11 @@ export async function runPairedLiveRun({
     });
     // ASKED TWICE, AND ONLY FOR THE THING THAT IS MISSING. Measured 2026-11-26 (run 50): she answered the first question with `express_emote/succeeded` and no game chat, and a verdict that stops
     // there says `no_next_day_turn` about a companion who did wake up and did answer - with her face. The second voice names the channel the Player cannot hear otherwise, and only it is asked.
-    if (herVoiceSoFar().length === 0 && now() < s4Deadline) {
+    // SILENCE AND A PARTIAL ANSWER ARE THE SAME QUESTION HERE - is the subject there? Measured on run `a5a59ddf`: she answered once naming the promise and not the mossy tree, so
+    // `covenantSubjectSaid` was false while `herVoiceSoFar()` was non-empty, and this retry never fired. A partial recall was judged as a complete one.
+    const voiceSoFar = herVoiceSoFar();
+    const subjectHeard = voiceSoFar.some((text) => COVENANT_SUBJECT_TOKENS.some((token) => text.includes(token)));
+    if (!subjectHeard && now() < s4Deadline) {
       const s4RetryLineIndex = sessionLineCount(resolvedS4SessionPath);
       const s4RetryPrompt = "用聊天告诉我：我们昨天说好的那件事是什么？";
       await withBudget(askCompanion([s4RetryPrompt]), Math.max(0, s4Deadline - now()));
