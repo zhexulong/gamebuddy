@@ -497,9 +497,14 @@ function runVerdict(root) {
  * The self-check's own stated row, declared here rather than read from the production table: the table is empty by design (the
  * last row expired when its module moved to `composition/stardew/`), and a self-check that borrowed a production row would
  * stop testing this rule the day that row went away.
+ *
+ * THE ROW'S MODULE IS A FLAT PATH, and a row is only ever asked about one: the placement rule already places `games/<game>/`
+ * and `composition/<game>/` in the game's own side of the seam, so a fixture filed under either is counted `inTree` before
+ * the stated rows are read and the row is never consulted - both cases below would then measure nothing about this rule. The
+ * path here is the flat one the production row itself named before that move.
  */
 const SELF_CHECK_STATEMENT = {
-  module: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+  module: "host/src/stardew-production-lifecycle-coordinator.internal.ts",
   reason: "a composition root, not game logic",
   blockedBy: [
     "./stardew-game-install/desktop-entry-mod-deployment.js",

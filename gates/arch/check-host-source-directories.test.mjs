@@ -211,8 +211,12 @@ test("a game module left flat is named, and the same module in the game tree is 
  * coordinator, a composition root the physical seam forbids under `games/`, and the gate told us to delete the row when the
  * file moved to `composition/stardew/`. A suite that borrowed a production row would stop testing this rule the day that row
  * went away, so the row is declared here and handed to the function.
+ *
+ * THE ROW'S MODULE IS FLAT, because that is the only placement a row decides: the gate already places `games/<game>/` and
+ * `composition/<game>/` on the game's side of the seam, so a fixture filed under either counts `inTree` and the row is never
+ * consulted. This path is the flat one the production row named before its module moved to `composition/stardew/`.
  */
-const STATED_ROW_PATH = "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts";
+const STATED_ROW_PATH = "host/src/stardew-production-lifecycle-coordinator.internal.ts";
 const STATED_ROW = Object.freeze({
   reason: "a composition root, not game logic",
   blockedBy: Object.freeze(["./stardew-game-install/desktop-entry-mod-deployment.js", "./windows-reparse-inspector/index.js"]),
