@@ -734,7 +734,7 @@ public sealed class TargetFamilyRoundTripTests
     private static IReadOnlySet<string> HostSnapshotFamilyRules()
     {
         string protocol = File.ReadAllText(
-            Path.Combine(RepositoryRoot(), "host", "src", "protocol.ts"));
+            Path.Combine(RepositoryRoot(), "host", "src", "games", "stardew", "bridge", "protocol.ts"));
         int start = protocol.IndexOf("export const SNAPSHOT_FAMILY_RULES", StringComparison.Ordinal);
         start.Should().BeGreaterThanOrEqualTo(0, "SNAPSHOT_FAMILY_RULES must be findable in host/src/games/stardew/bridge/protocol.ts");
         int end = protocol.IndexOf("]);", start, StringComparison.Ordinal);

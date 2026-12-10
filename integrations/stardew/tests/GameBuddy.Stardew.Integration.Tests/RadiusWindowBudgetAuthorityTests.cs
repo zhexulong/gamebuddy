@@ -100,7 +100,7 @@ public sealed class RadiusWindowBudgetAuthorityTests
     /// </summary>
     private static IReadOnlyDictionary<string, int> HostSnapshotFamilyMaxItems()
     {
-        string protocol = File.ReadAllText(Path.Combine(TargetFamilyRoundTripTests.RepositoryRoot(), "host", "src", "protocol.ts"));
+        string protocol = File.ReadAllText(Path.Combine(TargetFamilyRoundTripTests.RepositoryRoot(), "host", "src", "games", "stardew", "bridge", "protocol.ts"));
         int start = protocol.IndexOf("export const SNAPSHOT_FAMILY_RULES", StringComparison.Ordinal);
         start.Should().BeGreaterThanOrEqualTo(0, "SNAPSHOT_FAMILY_RULES must be findable in host/src/games/stardew/bridge/protocol.ts");
         int end = protocol.IndexOf("]);", start, StringComparison.Ordinal);
