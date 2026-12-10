@@ -62,6 +62,7 @@ function modModelsSource(): string {
 export const MODELS = modModelsSource();
 export const FACTS = readFileSync(join(ROOT, "host/src/games/stardew/bridge/protocol-target-facts.ts"), "utf8");
 export const PROTOCOL = readFileSync(join(ROOT, "host/src/games/stardew/bridge/protocol.ts"), "utf8");
+export const SNAPSHOT_VOCABULARY = readFileSync(join(ROOT, "host/src/bridge-protocol/observation-snapshot.ts"), "utf8");
 const ALL_TS = `${FACTS}\n${PROTOCOL}`;
 
 /** One C# record parameter: its declared type and its name. */
@@ -433,9 +434,10 @@ export function hostNamedMembers(source: string = ALL_TS): Set<string> {
 }
 
 /** Every key the Host's snapshot validator admits at all, from `SNAPSHOT_KEYS`. */
-export function hostSnapshotKeys(source: string = PROTOCOL): Set<string> {
+export function hostSnapshotKeys(source: string = SNAPSHOT_VOCABULARY): Set<string> {
   const declaration = source.indexOf("const SNAPSHOT_KEYS");
-  if (declaration < 0) throw new Error("SNAPSHOT_KEYS is not declared in protocol.ts: this gate reads it by name");
+  if (declaration < 0)
+    throw new Error("SNAPSHOT_KEYS is not declared in bridge-protocol/observation-snapshot.ts: this gate reads it by name");
   const open = source.indexOf("[", declaration);
   if (open < 0) throw new Error("SNAPSHOT_KEYS has no array: the declaration is not the shape this reads");
   const keys = new Set<string>(quotedLiterals(bracketed(source, open, "SNAPSHOT_KEYS")));

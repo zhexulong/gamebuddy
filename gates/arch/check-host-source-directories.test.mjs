@@ -204,21 +204,35 @@ test("a game module left flat is named, and the same module in the game tree is 
   assert.deepEqual(gameModules({ trackedFiles: [game, "host/src/elsewhere-hero-lifecycle.internal.ts"] }), []);
 });
 
+/**
+ * A stated row of this suite's own.
+ *
+ * The production table is EMPTY and that is the healthy state: its one row named the Stardew production lifecycle
+ * coordinator, a composition root the physical seam forbids under `games/`, and the gate told us to delete the row when the
+ * file moved to `composition/stardew/`. A suite that borrowed a production row would stop testing this rule the day that row
+ * went away, so the row is declared here and handed to the function.
+ */
+const STATED_ROW_PATH = "host/src/stardew-production-lifecycle-coordinator.internal.ts";
+const STATED_ROW = Object.freeze({
+  reason: "a composition root, not game logic",
+  blockedBy: Object.freeze(["./stardew-game-install/desktop-entry-mod-deployment.js", "./windows-reparse-inspector/index.js"]),
+});
+const STATED_ROWS = new Map([[STATED_ROW_PATH, STATED_ROW]]);
+
 test("the stated row is a claim about the file's imports, and it expires when they go", () => {
-  const [statedPath] = [...STATED_GAME_MODULE_PLACEMENT.keys()];
   const identities = ["host/src/games/stardew/README.md"];
-  const source = readFileSync(resolve(repositoryRoot, statedPath), "utf8");
-  // Every import the row claims is read back out of the module as it stands: the reason cannot drift into a standing
-  // exception while the imports underneath it are inverted.
-  for (const specifier of STATED_GAME_MODULE_PLACEMENT.get(statedPath).blockedBy) {
-    assert.ok(source.includes(`"${specifier}"`), `${statedPath} no longer imports ${specifier}`);
-  }
-  const stated = checkGameModulePlacement({ trackedFiles: [...identities, statedPath], read: () => source });
+  const intact = STATED_ROW.blockedBy.map((specifier) => `import "${specifier}";`).join("\n");
+  const stated = checkGameModulePlacement({
+    trackedFiles: [...identities, STATED_ROW_PATH],
+    read: () => intact,
+    statedPlacements: STATED_ROWS,
+  });
   assert.equal(stated.stated, 1);
   assert.deepEqual(stated.findings, []);
   const expired = checkGameModulePlacement({
-    trackedFiles: [...identities, statedPath],
+    trackedFiles: [...identities, STATED_ROW_PATH],
     read: () => 'import "./only-one.js";\n',
+    statedPlacements: STATED_ROWS,
   });
   assert.deepEqual(
     expired.findings.map((finding) => finding.kind),
@@ -226,15 +240,15 @@ test("the stated row is a claim about the file's imports, and it expires when th
   );
   // An exemption about a module that has moved must be deleted rather than left as a permission nobody re-reads.
   const movedAway = checkGameModulePlacement({
-    trackedFiles: [...identities, statedPath.replace("host/src/", "host/src/games/stardew/lifecycle/")],
+    trackedFiles: [...identities, STATED_ROW_PATH.replace("host/src/", "host/src/games/stardew/lifecycle/")],
     read: () => null,
+    statedPlacements: STATED_ROWS,
   });
   assert.deepEqual(
     movedAway.findings.map((finding) => finding.kind),
     ["stated_placement_reason_expired"],
   );
 });
-
 test("the shipped tree has game modules in the tree, and not every member is stated", () => {
   const tracked = spawnSync("git", ["ls-files", "-z"], {
     cwd: repositoryRoot,
@@ -253,8 +267,11 @@ test("the shipped tree has game modules in the tree, and not every member is sta
   const green = spawnSync(process.execPath, [gate], { cwd: repositoryRoot, encoding: "utf8", windowsHide: true });
   assert.equal(green.status, 0, green.stderr);
   assert.match(green.stdout, /modules examined \d+ · in-tree \d+ · stated \d+ · findings 0/);
-  // The stated row prints the imports that justify it, so a reader sees why rather than "known exception".
-  assert.match(green.stdout, /stated-blocked-by\thost\/src\/stardew-production-lifecycle-coordinator\.internal\.ts\t/);
+  // THE STATED-ROW RULE IS STILL EXERCISED, by the gate's own self-check with a row it declares itself: the production table
+  // is empty because its last row expired, and an empty table with no proof that the rule still works would be a rule nobody
+  // could trust.
+  assert.match(green.stdout, /a_stated_row_whose_imports_are_present_is_accepted_and_printed/);
+  assert.match(green.stdout, /a_stated_row_whose_imports_are_gone_expires/);
 });
 
 test("the gate's source names the finding it produces", () => {

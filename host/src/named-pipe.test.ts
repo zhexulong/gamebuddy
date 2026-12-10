@@ -3,6 +3,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import test from "node:test";
 
 import { NamedPipeTransport } from "./named-pipe.js";
+import { serializeBounded } from "./games/stardew/bridge/protocol.js";
 
 async function close(server: Server): Promise<void> {
   await new Promise<void>((resolvePromise, reject) =>
@@ -34,7 +35,7 @@ test("named-pipe transport uses bounded length-prefixed JSON frames", async () =
     server.listen(pipePath, () => resolvePromise()).once("error", reject),
   );
   try {
-    const transport = await NamedPipeTransport.connect(pipeName);
+    const transport = await NamedPipeTransport.connect(pipeName, serializeBounded);
     const messages: string[] = [];
     const stages: string[] = [];
     transport.onMessage((message) => messages.push(message));
@@ -62,7 +63,7 @@ test("named-pipe transport releases socket and event subscriptions on close", as
     server.listen(pipePath, () => resolvePromise()).once("error", reject),
   );
   try {
-    const transport = await NamedPipeTransport.connect(pipeName);
+    const transport = await NamedPipeTransport.connect(pipeName, serializeBounded);
     let closeEvents = 0;
     const cancelMessage = transport.onMessage(() => {});
     const cancelClose = transport.onClose(() => {
@@ -114,7 +115,7 @@ test("named-pipe transport reports only fixed framing stages across fragmented i
     server.listen(pipePath, () => resolvePromise()).once("error", reject),
   );
   try {
-    const transport = await NamedPipeTransport.connect(pipeName);
+    const transport = await NamedPipeTransport.connect(pipeName, serializeBounded);
     const stages: string[] = [];
     const messages: string[] = [];
     transport.onFrameStage((stage) => stages.push(stage));

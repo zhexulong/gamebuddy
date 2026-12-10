@@ -103,8 +103,8 @@ const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 /** Where the block she reads is composed. */
 export const COMPOSER_SOURCE = "host/src/fact-brief.ts";
 
-/** Where the wire declares what a Mod snapshot may carry. */
-export const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";
+/** Where the wire declares what a Mod snapshot may carry: `SNAPSHOT_KEYS`, in the vocabulary module both sides import. */
+export const PROTOCOL_SOURCE = "host/src/bridge-protocol/observation-snapshot.ts";
 
 /** The vocabularies the composer calls, for a line whose renderer lives beside the Chat surface's own. */
 export const VOCABULARY_SOURCE = "host/src/game-world-vocabulary.ts";

@@ -15,6 +15,13 @@ import {
   isRecord,
   TILE_AREA_ROW_LIMIT,
 } from "./protocol-target-facts.js";
+import type {
+  DataQueryFieldValue,
+  DataQueryResult,
+  DataQueryRow,
+} from "../../../bridge-protocol/content-table.js";
+
+export type { DataQueryFieldValue, DataQueryResult, DataQueryRow };
 
 export type ObserveSceneVocabularyRules = Readonly<{
   kinds: ReadonlySet<string>;
@@ -39,48 +46,6 @@ export type NavigationSelector = Readonly<{
  */
 export type DataQueryRequest = Readonly<{ table: string; key: string | null }>;
 
-/**
- * A projected field value. Scalars, string arrays and null only: a row is never a nested document.
- *
- * `null` is a real answer - `FarmAnimalData.HarvestTool` is null for a hen - and it is distinct from an ABSENT key,
- * which means the projection does not carry that field at all. Two different facts must not share one spelling.
- */
-export type DataQueryFieldValue = string | number | boolean | null | readonly (string | number | boolean)[];
-
-/** One content-table row, projected by the Mod to the fields that decide an action. */
-export type DataQueryRow = Readonly<{ id: string; fields: Readonly<Record<string, DataQueryFieldValue>> }>;
-
-/**
- * The answer to one content-table query.
- *
- * `population` is how many rows the table has, and it is -1 exactly when no table was found to count. That is what
- * keeps "the table is empty", "the table has no such row" and "there is no such table" three different answers.
- */
-export type DataQueryResult =
-  | Readonly<{
-      status: "index";
-      table: string;
-      population: number;
-      ids: readonly string[];
-      row: null;
-      detail: null;
-    }>
-  | Readonly<{
-      status: "row";
-      table: string;
-      population: number;
-      ids: null;
-      row: DataQueryRow;
-      detail: null;
-    }>
-  | Readonly<{
-      status: "absent_row" | "unknown_table" | "not_projectable";
-      table: string;
-      population: number;
-      ids: null;
-      row: null;
-      detail: string;
-    }>;
 
 /**
  * One rectangle question: the tiles `x..x+w-1` by `y..y+h-1` of the actor's current location.

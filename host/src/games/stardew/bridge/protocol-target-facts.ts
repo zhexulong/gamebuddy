@@ -7,25 +7,7 @@
  */
 
 import { STARDEW_TOOL_CATEGORIES } from "../../../stardew-tool-categories.generated.js";
-
-/**
- * The frame bound, mirroring `BridgeProtocol.MaximumMessageBytes` (C#).
- *
- * <p>
- * DECLARED HERE, in the leaf every wire module may import, because the bound has more than one consumer: `protocol.ts`
- * refuses a frame above it, and the tile-area answer's row cap is this number divided by the Mod's own per-tile budget.
- * A bound and its quotient read from one declaration; `protocol.ts` publishes it as `MAX_MESSAGE_BYTES` and
- * `protocol-observe-navigation.ts` derives `TILE_AREA_ROW_LIMIT` from it.
- * </p>
- *
- * <p>
- * RAISED 2026-10-07 from 32 KiB, which the published catalog had outgrown: it crossed the old bound at 70 registered
- * actions and every live gate began failing with `message_too_large`, because every runner's first call is hello. Both
- * sides of the pipe MUST move together, or one end will reject what the other accepts. Not a security boundary - the
- * frame travels over a local, authenticated, owner-scoped named pipe - its job is to bound one allocation per frame.
- * </p>
- */
-export const BRIDGE_MAXIMUM_MESSAGE_BYTES = 128 * 1024;
+import { MAX_MESSAGE_BYTES } from "../../../bridge-protocol/frame.js";
 
 /**
  * The per-tile byte budget the Mod's `TileAreaQuery.AreaLimit` divides the frame bound by (`BridgeProtocol.MaximumMessageBytes
@@ -37,10 +19,7 @@ export const TILE_AREA_BYTES_PER_TILE_BUDGET = 300; // policy-anchor: integratio
  * The largest rectangle one tile-area answer carries, in tiles: the frame bound divided by the per-tile budget, exactly
  * the arithmetic `TileAreaQuery.AreaLimit` performs, so neither side can admit a rectangle the other refuses.
  */
-export const TILE_AREA_ROW_LIMIT = Math.max(
-  1,
-  Math.floor(BRIDGE_MAXIMUM_MESSAGE_BYTES / TILE_AREA_BYTES_PER_TILE_BUDGET),
-);
+export const TILE_AREA_ROW_LIMIT = Math.max(1, Math.floor(MAX_MESSAGE_BYTES / TILE_AREA_BYTES_PER_TILE_BUDGET));
 
 export const EXECUTION_ENVELOPE_REQUEST_KEYS = [
   "requestId",

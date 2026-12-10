@@ -67,6 +67,9 @@ export const ASSERTION_POSTCONDITION = "action-contract-produces-postcondition";
 export const ASSERTION_FACT_SURFACE = "runtime-fact-on-observation-surface";
 
 export const PROTOCOL_PATH = "host/src/games/stardew/bridge/protocol.ts";
+
+/** Where the wire's observation vocabulary now declares `Snapshot`, `ActiveExecution` and `SNAPSHOT_KEYS`. */
+export const SNAPSHOT_VOCABULARY_PATH = "host/src/bridge-protocol/observation-snapshot.ts";
 export const MOD_DEFINITIONS_PATH = "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs";
 export const ACTION_SURFACE_PATH = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 
@@ -216,13 +219,13 @@ function finding(assertion, identity, code, detail) {
 const byIdentity = (left, right) => left.identity.localeCompare(right.identity);
 
 /** ObservationKeys: every key the Host protocol projects into the Agent's view. */
-function observationKeySet(protocolSource) {
+function observationKeySet(protocolSource, vocabularySource) {
   return new Set([
-    ...arrayLiteralBody(protocolSource, "const SNAPSHOT_KEYS = [")
+    ...arrayLiteralBody(vocabularySource, "const SNAPSHOT_KEYS = [")
       .matchAll(/"([^"]+)"/g)
       .map((match) => match[1]),
     ...projectionFields(protocolSource, "ExecutionReceipt"),
-    ...projectionFields(protocolSource, "ActiveExecution"),
+    ...projectionFields(vocabularySource, "ActiveExecution"),
   ]);
 }
 
@@ -405,13 +408,14 @@ function describeRefusedMembers(artifact) {
  */
 export function auditStardewDecisionClosure({ root = REPOSITORY_ROOT, overrides = {} } = {}) {
   const protocolSource = readSource(PROTOCOL_PATH, root, overrides);
+  const vocabularySource = readSource(SNAPSHOT_VOCABULARY_PATH, root, overrides);
   const moduleSource = readSource(MOD_DEFINITIONS_PATH, root, overrides);
   const artifactSource = readSource(ACTION_SURFACE_PATH, root, overrides);
   const artifact = JSON.parse(artifactSource);
   const actions = Array.isArray(artifact.actions) ? artifact.actions : [];
 
-  const observationKeys = observationKeySet(protocolSource);
-  const publishedValueKinds = observationValueKinds(protocolSource);
+  const observationKeys = observationKeySet(protocolSource, vocabularySource);
+  const publishedValueKinds = observationValueKinds(vocabularySource);
   const { facts: surfaceFacts, conflicts } = registeredFacts(actions);
   const declaredFacts = moduleDeclaredFacts(moduleSource);
 

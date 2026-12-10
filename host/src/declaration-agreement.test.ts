@@ -145,7 +145,7 @@ function readDeclarations(sources: DeclarationSources): DeclarationReport {
   const members = modSnapshotMembers(sources.models);
   const records = modRecords(sources.models);
   const rules = hostFamilyRules(sources.protocol);
-  const keys = hostSnapshotKeys(sources.protocol);
+  const keys = hostSnapshotKeys();
   const validators = hostValidators(protocolSources);
   const named = hostNamedMembers(protocolSources);
 

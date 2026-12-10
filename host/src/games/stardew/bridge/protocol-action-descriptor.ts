@@ -1,4 +1,5 @@
-import { type ActionRegistrationDescriptor, MAX_ARGUMENT_DESCRIPTION_LENGTH } from "./protocol.js";
+import type { ActionRegistrationDescriptor } from "./protocol.js";
+import { MAX_ARGUMENT_DESCRIPTION_LENGTH } from "../../../bridge-protocol/frame.js";
 import { hasExactKeysOrOptional, hasOnlyKeys, isRecord } from "./protocol-target-facts.js";
 
 export const KNOWN_ACTION_DESCRIPTOR_KEYS = [

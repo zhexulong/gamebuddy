@@ -92,28 +92,15 @@ const PRIVATE_MODULE_SUFFIX = ".internal.ts";
 const GAME_OWNED_NAME = /(?:^|[-.])(?:lifecycle|coordinator)(?:[-.]|$)/u;
 
 /**
- * The one stated reason, as data rather than prose: the gate reads the imports back out of the file on every run, so
- * the reason cannot drift into "known exception" while the code underneath it changes.
+ * The stated rows: a game module that must stay OUT of `host/src/games/`, with the imports that prove it. The gate re-reads
+ * those imports on every run, so a row cannot drift into "known exception" while the code underneath it changes.
+ *
+ * EMPTY, and that is the healthy state: the one row this gate ever held named
+ * `host/src/stardew-production-lifecycle-coordinator.internal.ts`, a composition root the physical seam forbade under
+ * `host/src/games/`. It now lives at `host/src/composition/stardew/`, where the seam allows it and no row is needed - the
+ * gate said so itself (`stated_placement_reason_expired: ... so the row must be deleted`), and this is that deletion.
  */
-export const STATED_GAME_MODULE_PLACEMENT = new Map([
-  [
-    `${SOURCE_ROOT}/stardew-production-lifecycle-coordinator.internal.ts`,
-    {
-      reason:
-        "a composition root, not game logic: it assembles the Stardew guardian platform and the desktop/native seams, " +
-        "and `gates/product/check-host-game-physical-seam.mjs` blocks those imports under `host/src/games/`",
-      blockedBy: [
-        "./stardew-game-install/desktop-entry-mod-deployment.js",
-        "./windows-reparse-inspector/index.js",
-        "./composition/stardew/stardew-guardian-object-presence.js",
-        "./windows-stardew-folder-picker/index.js",
-        "./windows-stardew-installation-discovery/index.js",
-        "./composition/stardew/stardew-guardian-platform.js",
-      ],
-    },
-  ],
-]);
-
+export const STATED_GAME_MODULE_PLACEMENT = new Map([]);
 const isSource = (path) =>
   SOURCE_EXTENSIONS.some((extension) => path.endsWith(extension)) ||
   (path.includes("/test-fixtures/") && path.endsWith(".json"));
@@ -156,7 +143,7 @@ const importsOf = (text) => [...text.matchAll(/(?:from|import)\s*"([^"]+)"/gu)].
  *
  * `read` is injected so the falsifier drives the same rule over a scratch tree instead of a second copy of it.
  */
-export function checkGameModulePlacement({ trackedFiles, read = () => null }) {
+export function checkGameModulePlacement({ trackedFiles, read = () => null, statedPlacements = STATED_GAME_MODULE_PLACEMENT }) {
   const modules = gameModules({ trackedFiles });
   const identities = gameIdentities({ trackedFiles });
   const findings = [];
@@ -166,11 +153,20 @@ export function checkGameModulePlacement({ trackedFiles, read = () => null }) {
   for (const path of modules) {
     const game = identities.find((identity) => basenameOf(path).startsWith(`${identity}-`));
     const directory = directoryOf(path);
-    if (directory === `${GAMES_ROOT}/${game}` || directory.startsWith(`${GAMES_ROOT}/${game}/`)) {
+    // A GAME'S COMPOSITION ROOTS LIVE ON THE OTHER SIDE OF THE SEAM. `check-host-game-physical-seam` forbids a game tree
+    // from importing composition, the desktop guardian or the windows-* native modules, so a coordinator that assembles them
+    // belongs under `composition/<game>/` - and this gate must not then call it a flat game module.
+    const compositionRoot = `${SOURCE_ROOT}/composition/${game}`;
+    if (
+      directory === `${GAMES_ROOT}/${game}` ||
+      directory.startsWith(`${GAMES_ROOT}/${game}/`) ||
+      directory === compositionRoot ||
+      directory.startsWith(`${compositionRoot}/`)
+    ) {
       inTree += 1;
       continue;
     }
-    const statement = STATED_GAME_MODULE_PLACEMENT.get(path);
+    const statement = statedPlacements.get(path);
     if (statement === undefined) {
       findings.push({ kind: "a_game_module_lives_in_the_game_tree", module: path, game });
       continue;
@@ -202,7 +198,7 @@ export function checkGameModulePlacement({ trackedFiles, read = () => null }) {
   // An exemption must expire: a row that names a module this tree carries but no longer flat - moved into the tree,
   // or no longer a member - is a claim about nothing, and the next reader would read it as a standing permission.
   // A row about a file the tree does not carry at all is measured by the tree that carries it, not by this one.
-  for (const path of STATED_GAME_MODULE_PLACEMENT.keys()) {
+  for (const path of statedPlacements.keys()) {
     if (modules.includes(path)) continue;
     const name = basenameOf(path);
     const movedTo = trackedFiles.find((file) => file !== path && basenameOf(file) === name);
@@ -497,10 +493,27 @@ function runVerdict(root) {
   return { exitCode, stdout: printed.join(""), stderr: errors.join("") };
 }
 
-/** A file body that makes every import the one stated row claims, built from the row rather than copied beside it. */
-const INTACT_STATEMENT = [...STATED_GAME_MODULE_PLACEMENT.values()][0].blockedBy
+/**
+ * The self-check's own stated row, declared here rather than read from the production table: the table is empty by design (the
+ * last row expired when its module moved to `composition/stardew/`), and a self-check that borrowed a production row would
+ * stop testing this rule the day that row went away.
+ */
+const SELF_CHECK_STATEMENT = {
+  module: "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+  reason: "a composition root, not game logic",
+  blockedBy: [
+    "./stardew-game-install/desktop-entry-mod-deployment.js",
+    "./windows-reparse-inspector/index.js",
+    "./composition/stardew/stardew-guardian-object-presence.js",
+  ],
+};
+
+/** A file body that makes every import the self-check's row claims, built from the row rather than copied beside it. */
+const INTACT_STATEMENT = SELF_CHECK_STATEMENT.blockedBy
   .map((specifier) => `import "${specifier}";`)
   .join("\n");
+
+const SELF_CHECK = new Map([[SELF_CHECK_STATEMENT.module, SELF_CHECK_STATEMENT]]);
 
 export function selfCheck() {
   const checks = [];
@@ -554,8 +567,8 @@ export function selfCheck() {
       movedSilent ? "examined 1 \u00b7 in-tree 1 \u00b7 stated 0, no finding" : JSON.stringify(moved),
     );
     // The stated row is a claim about the file's imports, so it expires where those imports stop being made.
-    const statedPath = [...STATED_GAME_MODULE_PLACEMENT.keys()][0];
-    const intact = checkGameModulePlacement({ trackedFiles: [...gameTree, statedPath], read: () => INTACT_STATEMENT });
+    const statedPath = SELF_CHECK_STATEMENT.module;
+    const intact = checkGameModulePlacement({ trackedFiles: [...gameTree, statedPath], read: () => INTACT_STATEMENT, statedPlacements: SELF_CHECK });
     const intactStated = intact.findings.length === 0 && intact.stated === 1 && intact.statements.length === 1;
     record(
       "a_stated_row_whose_imports_are_present_is_accepted_and_printed",
@@ -567,7 +580,8 @@ export function selfCheck() {
     const expired = checkGameModulePlacement({
       trackedFiles: [...gameTree, statedPath],
       read: () => 'import "x.js";\n',
-    });
+  statedPlacements: SELF_CHECK,
+});
     const expiredNamed =
       expired.findings.length === 1 && expired.findings[0].kind === "stated_placement_reason_expired";
     record(

@@ -1,6 +1,6 @@
 // red-proof: history  the shipped tree of `15a3c57c`, whose Mod `MayCarryRefusalDetail` permits `PartiallySucceeded`
 //   while the Host's `BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES` does not -> `refusal_detail_state_set_drift:partially_succeeded:host`,
-//   exit 1 (tools/check-refusal-detail-state-parity.test.mjs)
+//   exit 1 (gates/product/check-refusal-detail-state-parity.test.mjs)
 // Tests for the refusal-detail state parity gate.
 //
 // Every case mutates the REAL sources in memory (or in a throwaway root), so a passing suite proves the gate is
@@ -148,7 +148,7 @@ function throwawayRoot({ host = HOST_SOURCE, mod = MOD_SOURCE } = {}) {
 function runGate(arguments_) {
   const result = spawnSync(
     process.execPath,
-    [path.join(root, "tools", "check-refusal-detail-state-parity.mjs"), ...arguments_],
+    [path.join(root, "gates", "product", "check-refusal-detail-state-parity.mjs"), ...arguments_],
     {
       encoding: "utf8",
     },

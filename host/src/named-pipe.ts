@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { createConnection, type Socket } from "node:net";
 
-import { MAX_MESSAGE_BYTES, serializeBounded } from "./games/stardew/bridge/protocol.js";
+import { MAX_MESSAGE_BYTES } from "./bridge-protocol/frame.js";
 
 export type NamedPipeFrameStage =
   | "pipe_bytes_received"
@@ -11,20 +11,37 @@ export type NamedPipeFrameStage =
   | "pipe_write_completed"
   | "pipe_write_failed";
 
+/**
+ * Turn one outbound frame into its JSON text, or refuse it.
+ *
+ * INJECTED, not imported. A frame's encoding carries the protocol's own refusals - a frame above the size bound, and the
+ * payload contracts a particular message type owes - and those belong to the protocol that declares the messages, not to
+ * the transport that writes bytes. The one caller supplies it (`local-stardew-bridge.ts` passes `serializeBounded`), so the
+ * transport never reaches into a game's schema and the wire keeps one serializer.
+ */
+export type NamedPipeFrameEncoder = (value: unknown) => string;
+
 /** Windows local named-pipe framing shared with LocalPipeBridge.cs. */
 export class NamedPipeTransport {
   readonly #events = new EventEmitter();
+  readonly #encode: NamedPipeFrameEncoder;
   #socket: Socket | undefined;
   #buffer = Buffer.alloc(0);
   #closed = false;
 
-  private constructor() {}
+  private constructor(encode: NamedPipeFrameEncoder) {
+    this.#encode = encode;
+  }
 
-  public static async connect(pipeName: string, deadlineMs?: number): Promise<NamedPipeTransport> {
+  public static async connect(
+    pipeName: string,
+    encode: NamedPipeFrameEncoder,
+    deadlineMs?: number,
+  ): Promise<NamedPipeTransport> {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(pipeName)) throw new Error("invalid_pipe_name");
     if (deadlineMs !== undefined && (!Number.isSafeInteger(deadlineMs) || deadlineMs <= Date.now()))
       throw new Error("bridge_connect_deadline_exceeded");
-    const transport = new NamedPipeTransport();
+    const transport = new NamedPipeTransport(encode);
     const path = `\\\\.\\pipe\\${pipeName}`;
     const socket = createConnection(path);
     transport.#socket = socket;
@@ -95,7 +112,7 @@ export class NamedPipeTransport {
 
   public send(value: unknown): void {
     if (!this.connected || this.#socket === undefined) throw new Error("pipe_disconnected");
-    const json = serializeBounded(value);
+    const json = this.#encode(value);
     const payload = Buffer.from(json, "utf8");
     if (payload.byteLength > MAX_MESSAGE_BYTES) throw new Error("message_too_large");
     const header = Buffer.allocUnsafe(4);

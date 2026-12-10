@@ -27,6 +27,7 @@ import {
   auditStardewDecisionClosure,
   MOD_DEFINITIONS_PATH,
   PROTOCOL_PATH,
+  SNAPSHOT_VOCABULARY_PATH,
   projectionFields,
 } from "./audit-stardew-decision-closure.mjs";
 
@@ -1102,7 +1103,7 @@ function targetFamilyFixtures() {
 
 function hostSnapshotKeys() {
   return new Set(
-    [...arrayLiteralBody(sourceOf(PROTOCOL_PATH), "const SNAPSHOT_KEYS = [").matchAll(/"([^"]+)"/gu)].map(
+    [...arrayLiteralBody(sourceOf(SNAPSHOT_VOCABULARY_PATH), "const SNAPSHOT_KEYS = [").matchAll(/"([^"]+)"/gu)].map(
       (match) => match[1],
     ),
   );

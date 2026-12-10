@@ -47,6 +47,7 @@ import {
   type PlayerSocialQueryRequest,
   type PlayerSocialQueryResult,
   type Scope,
+  serializeBounded,
   type Snapshot,
   type SystemNoticeRequest,
   type TileAreaQuery,
@@ -452,7 +453,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     if (knowledge !== undefined && gameVersion === undefined) throw new Error("knowledge_version_required");
     const client = new LocalStardewBridgeClient(
       scope,
-      await NamedPipeTransport.connect(pipeName, deadlineMs),
+      await NamedPipeTransport.connect(pipeName, serializeBounded, deadlineMs),
       token,
       expectedRuntimeAttestation,
       module,

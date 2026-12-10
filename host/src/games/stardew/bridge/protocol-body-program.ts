@@ -5,6 +5,9 @@
  */
 
 import { readDestinationSelector } from "./protocol-observe-navigation.js";
+import type { BodyProgramPriority } from "../../../bridge-protocol/body-program-vocabulary.js";
+
+export type { BodyProgramPriority };
 import {
   hasExactKeys,
   hasExactKeysOrOptional,
@@ -30,7 +33,6 @@ export type BodyProgramNode = Readonly<{
   orderedAfter?: readonly string[];
   bindings: Readonly<Record<string, BodyProgramFactReference>>;
 }>;
-export type BodyProgramPriority = "background" | "normal" | "foreground";
 export type BodyProgramCandidateRequest = Readonly<{
   programId: string;
   nodes: readonly BodyProgramNode[];

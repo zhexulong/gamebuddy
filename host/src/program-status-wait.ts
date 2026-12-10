@@ -62,7 +62,7 @@ import {
   BODY_PROGRAM_NODE_STATES,
   type BodyProgramPriority,
   bodyProgramNodeStateVerdict,
-} from "./games/stardew/bridge/protocol.js";
+} from "./bridge-protocol/index.js";
 
 const waitSignalStorage = new AsyncLocalStorage<AbortSignal>();
 

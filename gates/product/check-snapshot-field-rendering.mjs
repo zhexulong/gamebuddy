@@ -85,8 +85,8 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 
-/** Where the wire declares what a Mod snapshot may carry. */
-const PROTOCOL_SOURCE = "host/src/games/stardew/bridge/protocol.ts";
+/** Where the wire declares what a Mod snapshot may carry: `SNAPSHOT_KEYS`, in the vocabulary module both sides import. */
+const PROTOCOL_SOURCE = "host/src/bridge-protocol/observation-snapshot.ts";
 
 /** The audience whose text is the per-turn message the model receives: `batch.text`, from `composeFactBrief`. */
 const COMPANION = "companion";
