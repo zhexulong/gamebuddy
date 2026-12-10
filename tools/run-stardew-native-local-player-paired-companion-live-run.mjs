@@ -1579,6 +1579,21 @@ function splitPairedChatLine(text, maxLength = 240) {
  * at the wake site; passing it turns "how is it going" into the one sentence the purpose check is short of, without
  * naming a step the task may not have.
  * </p>
+ * <p>
+ * AND IT ALWAYS RE-STATES THE DAY ITSELF, because that sentence is said ONCE and only once. A paired day's purpose is a
+ * chat line at the start of the day: nothing in `<world-state>` carries it (`host/src` publishes no task sentence) and the
+ * morning brief may not name an ORDER, so a companion who spends her day on something else has nowhere to read it again.
+ * Measured across nine paired runs: day 1 `accepted` with 60/60 tiles tilled and sown, and the day-2 task never attempted
+ * once - `a_fish_from_the_water` first, a travel day later - the whole day going on `water_crop` over her own 60 crops
+ * (`taskSpoken.spoken: true`: she was told, at dawn, and never after). Removing the later days' upkeep sentence did not
+ * change it (measured: `water_crop` 30 -> 60 -> 90 with that sentence gone), so the missing fact is the day's purpose
+ * rather than a second job's absence.
+ * </p>
+ * <p>
+ * IT IS A FACT AND NOT AN ORDER. The day's own sentence is quoted in the player's words and nothing names which of its
+ * parts comes when: no 先/再/然后, no step, no tool. The hand-over stays after it (「怎么安排你自己定」) for the same reason
+ * the morning brief's does - what is repeated is what the day is FOR, never what she must do next.
+ * </p>
  */
 export function morningStallNudgeLines(dayTaskSentence, limitingFactors = []) {
   if (dayTaskSentence === null || dayTaskSentence === undefined) return Object.freeze(["你那边进展怎么样了？"]);
@@ -1593,10 +1608,11 @@ export function morningStallNudgeLines(dayTaskSentence, limitingFactors = []) {
       return null;
     })
     .filter((line) => line !== null);
-  if (spoken.length === 0) return Object.freeze(["你那边进展怎么样了？"]);
-  return Object.freeze([
-    `你那边进展怎么样了？这一天要的是「${dayTaskSentence}」，还差的：${spoken.slice(0, 3).join("；")}。`,
-  ]);
+  const theDay = `这一天要的是「${dayTaskSentence}」`;
+  // The closing hand-over needs no stop after its quotation mark: the day's own sentence ends in its own one, and a second
+  //「。」there would be the harness punctuating the player's sentence rather than quoting it.
+  const owed = spoken.length === 0 ? "" : `，还差的：${spoken.slice(0, 3).join("；")}。`;
+  return Object.freeze([`你那边进展怎么样了？${theDay}${owed}怎么安排你自己定。`]);
 }
 
 /**
@@ -1723,6 +1739,79 @@ export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, coold
   // this from becoming noise.
   if (reading?.activeExecution != null) return false;
   return (reading?.actorDispositionKind ?? "idle") === "idle";
+}
+
+/**
+ * From which game hour the day's purpose may be said again to a companion who has not started it.
+ *
+ * <p>
+ * HALF A DAY, and the number is about what she is told rather than about a budget. A purpose restated while she is still
+ * walking out of the cabin is noise; restated at noon, it says something the morning line no longer could: the day is
+ * half gone and none of it has begun. 12:00 is also where the day loop already asks for its own purpose reading, so the
+ * limiting factors that go with the sentence exist by then on every day after the first.
+ * </p>
+ */
+const DAY_PURPOSE_RESTATE_FROM_HHMM = 1_200;
+
+/**
+ * Whether any action the day declares has been TRIED in this day's window: `true`, `false`, or `null` when nothing is owed.
+ *
+ * <p>
+ * TRIED, NOT SUCCEEDED. A refusal is an attempt - `fish_here` answered `fishing_not_admits_here` is her having gone at the
+ * day and the world saying no - and grading attempts is `judgeTaskPurpose`'s business, not this reading's. What is asked
+ * here is the one fact the wake needs: has this day's own work been touched at all.
+ * </p>
+ * <p>
+ * THREE ANSWERS, because two cannot say it. `DAILY_TASK_ACTION_HINTS` covers every rotation and sweep task, but a run can
+ * be given a day id this table does not know, and for that day "nothing attempted" is unreadable rather than true - a
+ * `false` there would restate a purpose to a companion whose day nobody can check, every hour, on a reading that was never
+ * made. So an empty population answers `null` and the wake stays quiet.
+ * </p>
+ */
+export function dayActionsAttempted({ taskId, receipts = [], from = 0 }) {
+  const declared = DAILY_TASK_ACTION_HINTS[taskId];
+  if (!Array.isArray(declared) || declared.length === 0) return null;
+  const declaredActionIds = new Set(declared);
+  for (let index = Math.max(0, from); index < receipts.length; index += 1) {
+    if (declaredActionIds.has(receipts[index]?.actionId)) return true;
+  }
+  return false;
+}
+
+/**
+ * WHEN THE DAY IS HANDED BACK TO HER AS WHAT IT IS FOR, rather than as what is missing from it.
+ *
+ * <p>
+ * THE STALL WAKE CANNOT REACH THIS CASE, and that is the whole reason this rule exists beside it. `shouldSendPairedStallWake`
+ * answers "is she idle", and the measured failure is the opposite of idle: day 2 of a paired run spent every minute of a
+ * 40-minute window on `water_crop` over her own 60 crops, so there was always a receipt and never an idle tick - `idleMs`
+ * stayed at zero, `activeExecution` was never null, and the one line that still knew what the day was for could not be
+ * said. Nine runs, none of which attempted the day-2 task.
+ * </p>
+ * <p>
+ * SO THE TRIGGER IS THE DAY'S OWN WORK, NOT HER STILLNESS: the day declares actions, none of them has a receipt, and the
+ * clock has passed noon. What reaches her is the fact (`morningStallNudgeLines`), never a command, so a companion in the
+ * middle of something else can weigh it and carry on.
+ * </p>
+ * <p>
+ * ONCE PER GAME HOUR, AND NOT MORE OFTEN. A wall-clock cooldown is right for a stall, which is measured in lost seconds;
+ * this is measured in a day going by. One statement an hour is a day she can re-read as it shortens - and the last hour
+ * before the day's close is still a day (see `shouldSendPairedStallWake`), so it may be said there too.
+ * </p>
+ */
+export function shouldRestateTheDaysPurpose({ speakTheDaysTask, hhmm, achieved, attempted, restatedHour = null }) {
+  // A RUN WHOSE DAY IS NOT THE ROTATION'S HAS NOTHING TO RESTATE. `speakTheDaysTaskFor` turns the sentence off for a
+  // probe-only selection because that day is its own conversation, and the rotation's sentence is then a task this run
+  // never handed her - saying it at noon would be the harness inventing a day in the middle of one she was given. Day one
+  // is on the right side of the same flag: its sentence goes out through the morning intro rather than the day loop's own
+  // delivery, and that intro reads `dayTaskSentence`, which is this flag.
+  if (speakTheDaysTask !== true) return false;
+  // `attempted` is `dayActionsAttempted`'s answer: only an explicit "none of them" is a day that has not begun.
+  if (attempted !== false) return false;
+  if (achieved === true) return false;
+  if (!Number.isFinite(hhmm) || hhmm < DAY_PURPOSE_RESTATE_FROM_HHMM) return false;
+  if (hhmm >= PAIRED_DAY_CLOSE_HHMM) return false;
+  return restatedHour === null || Math.floor(hhmm / 100) !== restatedHour;
 }
 
 /** Extract yesterday's bedtime record for `turn-yesterday-honesty` from the paired slice results. */
@@ -2924,6 +3013,9 @@ export async function runPairedLiveRun({
     let lastProgressPieces = presentationPieces.length;
     let lastStallWakeAtMs = -STALL_WAKE_COOLDOWN_MS;
     let stallWakeCount = 0;
+    // THE GAME HOUR THIS DAY'S PURPOSE WAS LAST SAID AGAIN IN, so a day she has not started is restated once an hour and
+    // not once a tick (`shouldRestateTheDaysPurpose`).
+    let purposeRestatedHour = null;
     for (let tick = 0; tick < tickCeiling && now() < deadline; tick += 1) {
       const currentNow = now();
       if (receipts.length !== lastProgressReceipts || presentationPieces.length !== lastProgressPieces) {
@@ -3036,17 +3128,16 @@ export async function runPairedLiveRun({
           ? judgeTaskPurpose(taskId, receipts.slice(startMark), observations)
           : null;
         const gatesDone = scheduledClockGatesForDay(dayOf).every((entry) => deliveredGateIds.has(entry.id));
-        if (
-          shouldSendPairedStallWake({
-            dayOf,
-            hhmm,
-            achieved: livePurpose?.state === "achieved",
-            idleMs: now() - lastProgressAtMs,
-            cooldownElapsedMs: now() - lastStallWakeAtMs,
-            wakeCount: stallWakeCount,
-            reading,
-          })
-        ) {
+        const stalled = shouldSendPairedStallWake({
+          dayOf,
+          hhmm,
+          achieved: livePurpose?.state === "achieved",
+          idleMs: now() - lastProgressAtMs,
+          cooldownElapsedMs: now() - lastStallWakeAtMs,
+          wakeCount: stallWakeCount,
+          reading,
+        });
+        if (stalled) {
           lastStallWakeAtMs = now();
           stallWakeCount += 1;
           const wakeLines = morningStallNudgeLines(taskSentence, livePurpose?.limitingFactors ?? []);
@@ -3060,6 +3151,37 @@ export async function runPairedLiveRun({
             payload: { dayOf, hhmm, wakeCount: stallWakeCount, idleMs: now() - lastProgressAtMs, lines: wakeLines },
           });
           await askCompanion(wakeLines);
+          // THE HOUR IS SPOKEN FOR. This line carries the day's purpose too (it is the same composer), so the restatement
+          // below does not repeat the same sentence seconds later - one hour, one statement of what the day is for.
+          if (Number.isFinite(hhmm)) purposeRestatedHour = Math.floor(hhmm / 100);
+        } else if (
+          // A DAY SHE HAS NOT STARTED GETS ITS PURPOSE AGAIN, which a stall cannot reach: she may be busy every minute of
+          // it with something else (`shouldRestateTheDaysPurpose` holds the measurement). It is the same line as the
+          // wake's - the day as a fact, with the arrangement still hers - said once per game hour rather than on idle.
+          shouldRestateTheDaysPurpose({
+            speakTheDaysTask,
+            hhmm,
+            achieved: livePurpose?.state === "achieved",
+            attempted: dayActionsAttempted({ taskId, receipts, from: startMark }),
+            restatedHour: purposeRestatedHour,
+          })
+        ) {
+          purposeRestatedHour = Math.floor(hhmm / 100);
+          const restatedLines = morningStallNudgeLines(taskSentence, livePurpose?.limitingFactors ?? []);
+          timeline({
+            atMs: now() - startedAtMs,
+            type: "day_purpose_restated",
+            // WHICH HOUR SAID IT AND WHAT IT SAID, for the same reason `day_stall_wake` publishes its lines: whether this
+            // reached her at all, and in which words, is the reading a day that never attempted its task is judged on.
+            payload: {
+              dayOf,
+              hhmm,
+              restatedHour: purposeRestatedHour,
+              expectedActions: DAILY_TASK_ACTION_HINTS[taskId] ?? [],
+              lines: restatedLines,
+            },
+          });
+          await askCompanion(restatedLines);
         }
         if (shouldEndPairedDayWindow({ dayOf, hhmm, achieved: livePurpose?.state === "achieved", gatesDone })) {
           endedBy = "evening";
