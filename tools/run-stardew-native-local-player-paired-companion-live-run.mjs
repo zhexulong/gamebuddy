@@ -2197,6 +2197,11 @@ export async function runPairedLiveRun({
   const dayTaskSentence = dayTaskId === null ? null : (DAILY_TASK_PROMPT_ZH[dayTaskId] ?? null);
   let openingReading = null;
   let morningStaged = null;
+  // WHAT THE MORNING INTRO'S OWN DELIVERY CAME BACK WITH. Day one's sentence goes out through `armCompanionSpeech` here, and the day
+  // report could only say `reason: spoken_by_the_morning_intro` - it never said whether the line arrived. Measured on run `337333d7`: all
+  // three runs record `armed=undefined, produced=0` on day one, including the one whose day one was `accepted`, so a reader could not tell
+  // "she got it and cleared" from "she never got it".
+  let morningDelivery = null;
   const buildMorningLines = () => pairedMorningPromptLines({ dayOf: 1, dayTaskSentence, covenantLine: COVENANT_LINE });
   const onLaunchCreated = async ({ snapshot } = {}) => {
     openingReading ??= snapshot ?? null;
@@ -2207,6 +2212,7 @@ export async function runPairedLiveRun({
     const factMark = worldFacts.length;
     const prepared = armCompanionSpeech(morningLines);
     morningStaged = prepared;
+    morningDelivery = Object.freeze({ armed: prepared.armed, produced: 0, timedOut: true });
     if (!prepared.armed.ok) return;
     const deliveryBudgetMs = Math.min(MORNING_LAUNCH_DELIVERY_WAIT_MS, dayWindowMs);
     const deliveryDeadline = now() + deliveryBudgetMs;
@@ -2217,6 +2223,13 @@ export async function runPairedLiveRun({
       if (chatArrived) break;
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
     }
+    morningDelivery = Object.freeze({
+      armed: prepared.armed,
+      produced: worldFacts.slice(factMark).filter((fact) => fact?.kind === "multiplayer_chat" || fact?.semanticKind === "multiplayer_chat").length,
+      timedOut: !worldFacts
+        .slice(factMark)
+        .some((fact) => fact?.kind === "multiplayer_chat" || fact?.semanticKind === "multiplayer_chat"),
+    });
   };
 
   const openSession = () =>
@@ -3066,6 +3079,10 @@ export async function runPairedLiveRun({
       saveDayOfMonth: openingDay + dayOf - 1,
       observations: observations.length,
       bridge,
+      // WHAT THE MORNING INTRO'S OWN DELIVERY CAME BACK WITH, for day one only: that sentence goes out through `armCompanionSpeech`, so the
+      // `taskSpoken` above can only name it (`reason: spoken_by_the_morning_intro`). Reported beside it rather than inside it, because it is a
+      // different channel's answer and nothing should key acceptance on it yet.
+      morningDelivery,
     });
     // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING: the world pauses while a client sits in a sleep summary, so a window can
     // end with no threshold armed and the clock at the hour it opened on (measured 2026-11-27: day two read 06:00 with `steps=[]`).
