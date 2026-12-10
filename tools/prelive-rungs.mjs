@@ -313,6 +313,14 @@ export const L0_GATES = Object.freeze([
   // of a 150 s launch that names nothing.
   "gates/stardew/check-stardew-bundle-manifest.mjs",
   "gates/arch/check-tools-boundaries.mjs",
+  // The other ruleset, and the same lesson one directory over. `.dependency-cruiser.packages.cjs` states that a package
+  // may use Node builtins and other packages and nothing else - no `tools/`, no `host/`, no `integrations/` - and nothing
+  // ran it: no script, no workflow step and no rung named the config, so the shelf's whole layering was a comment. Measured
+  // 2026-12-13 before this rung: `pnpm check:packages-boundaries` did not exist, the config was named nowhere outside its
+  // own file, and the run this gate now reads answers `packages_boundaries examined 28 module(s) · violations 0` in 0.6 s.
+  // Its target is the shelf alone; the same config's `action-development/` rules answer three real edges today and belong
+  // to the lane that owns that tree, so this rung refuses the shelf's drift without being red for an unowned one.
+  "gates/arch/check-packages-boundaries.mjs",
   "gates/product/check-stardew-player-settings-and-window-mode.mjs",
   // Every closed vocabulary in the tree declares its own seam, so a value added to one copy is refused where the copies
   // disagree instead of drifting silently.

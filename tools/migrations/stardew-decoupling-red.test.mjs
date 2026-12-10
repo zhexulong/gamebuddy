@@ -16,6 +16,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 import test from "node:test";
 
 import { summarizeHostToolFrictionFromEntries } from "../lib/host-tool-friction.mjs";
@@ -301,6 +302,80 @@ test("Case 4 [RED - Wave 2]: tools, action-development, and packages enforce dep
 // Case 5 [RED on HEAD - Wave 3]: host/ Generic Kernel vs host/src/games/<game>/ isolation
 // ---------------------------------------------------------------------------
 
+/** The four production roots the physical seam is judged from: the Host, both Stardew entries and the composition root. */
+const HOST_PRODUCTION_ROOTS = Object.freeze([
+  "host/src/main.ts",
+  "host/src/games/stardew/stardew-attachment.ts",
+  "host/src/games/stardew/farmhand-companion-preview.ts",
+  "host/src/composition/desktop-host-composition.ts",
+]);
+
+/** The two gates that judge the same seam from source text, because the graph above cannot see type-only edges. */
+const SEAM_GATES = Object.freeze([
+  "gates/product/check-host-game-physical-seam.mjs",
+  "gates/arch/check-host-source-directories.mjs",
+]);
+
+const DEPCRUISE_BIN = "node_modules/dependency-cruiser/bin/dependency-cruise.mjs";
+const HOST_PRODUCTION_CONFIG = ".dependency-cruiser.host-production.cjs";
+
+/**
+ * What `depcruise` answers for the four production roots, read from its JSON report rather than from its exit code.
+ *
+ * The exit code is the violation COUNT (20 errors exit 20), so a run that could not start and a run that found twenty
+ * edges are one reading apart; the report is the reading. A run that parsed nothing, cruised no module or carried no
+ * violations list is `blocked` - a zero that agrees with itself is the shape this case kept passing on.
+ */
+function runHostProductionCruise() {
+  const run = spawnSync(
+    process.execPath,
+    [DEPCRUISE_BIN, "--config", HOST_PRODUCTION_CONFIG, "--output-type", "json", ...HOST_PRODUCTION_ROOTS],
+    { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (run.error) return { ok: false, reason: `spawn_error:${run.error.message}` };
+  const stdout = String(run.stdout ?? "").trim();
+  if (stdout === "") return { ok: false, reason: `depcruise_empty_output:exit_${run.status ?? "null"}` };
+  let report;
+  try {
+    report = JSON.parse(stdout);
+  } catch (error) {
+    return { ok: false, reason: `depcruise_invalid_json:${error.message}` };
+  }
+  const modules = Array.isArray(report?.modules) ? report.modules.length : 0;
+  if (modules === 0) return { ok: false, reason: "zero_modules_examined" };
+  const rawViolations = Array.isArray(report?.summary?.violations) ? report.summary.violations : null;
+  if (rawViolations === null) return { ok: false, reason: "missing_summary_violations" };
+  const slash = (value) => String(value ?? "").replace(/\\/gu, "/");
+  const violations = rawViolations
+    .map((violation) => `${violation?.rule?.name ?? "unknown"}: ${slash(violation?.from)} -> ${slash(violation?.to)}`)
+    .sort();
+  return { ok: true, reason: null, modules, violations };
+}
+
+/**
+ * The findings a seam gate's own report names, so a red seam names what drifted instead of dumping its report.
+ *
+ * Both gates print one JSON report after their reading, and the two say "the rules it broke" under different keys - the
+ * seam gate's `violations` carry a `kind`, the directory gate's `findings` carry a `code` - so one reader names either.
+ * A report this cannot read is passed through as the gate printed it rather than summarised into "failed".
+ */
+function namedFindings(stdout) {
+  const text = String(stdout ?? "");
+  const start = text.indexOf("{");
+  if (start >= 0) {
+    try {
+      const report = JSON.parse(text.slice(start));
+      const findings = [report?.findings, report?.violations].find((list) => Array.isArray(list) && list.length > 0);
+      if (findings !== undefined)
+        return findings.map((finding) => finding?.kind ?? finding?.code ?? "unnamed_finding").join(", ");
+      return `verdict ${report?.verdict ?? report?.status ?? "unknown"} with no finding named`;
+    } catch {
+      // Not a parseable report: the collapsed text below is the reading then.
+    }
+  }
+  return text.replace(/\s+/gu, " ").trim().slice(0, 300) || "printed nothing";
+}
+
 test("Case 5 [RED - Wave 3]: host generic kernel is isolated from Stardew modules, stardew_* literals, and cross-game edges", () => {
   const issues = [];
   const hostCruiser = readRepoFile(".dependency-cruiser.host-production.cjs");
@@ -310,6 +385,33 @@ test("Case 5 [RED - Wave 3]: host generic kernel is isolated from Stardew module
   if (!/generic-non-composition-must-not-import-games|pathNot:.*(?:games|composition)/iu.test(hostCruiser)) {
     issues.push(
       "missing_rule:.dependency-cruiser.host-production.cjs only guards bootstrap|containment, leaving other host/src generic dirs able to import games/*",
+    );
+  }
+
+  // A RULESET THAT IS ONLY READ IS A RULESET NOBODY RUNS. Everything above judges the config as PROSE, and the tree it
+  // describes was already broken when this case passed: measured 2026-12-13, the four production roots answered 20
+  // dependency errors (16 `generic-non-composition-must-not-import-games`, 2 `games-must-not-import-unapproved-generic-
+  // layers`, 2 `no-host-production-circular-dependencies`) with this text unchanged and green. So the same ruleset is RUN
+  // over those roots here, and every edge it reports is named.
+  const cruise = runHostProductionCruise();
+  if (cruise.ok) {
+    for (const violation of cruise.violations) issues.push(`host_production_cruise_violation:${violation}`);
+  } else {
+    issues.push(`host_production_cruise_blocked:${cruise.reason}`);
+  }
+
+  // The graph above is blind to type-only edges by construction (`.dependency-cruiser.host-production.cjs` states it),
+  // so the two source-reading gates that own that half are RUN rather than assumed: a seam gate that is red is the
+  // reading this case needs, and its own verdict is one `spawnSync` away.
+  for (const gate of SEAM_GATES) {
+    const run = spawnSync(process.execPath, [join(REPO, gate)], {
+      cwd: REPO,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    if (run.status === 0) continue;
+    issues.push(
+      `seam_gate_failed:${gate}:exit_${run.status ?? "null"}:${namedFindings(`${run.stdout ?? ""}\n${run.stderr ?? ""}`)}`,
     );
   }
 
@@ -361,7 +463,7 @@ test("Case 5 [RED - Wave 3]: host generic kernel is isolated from Stardew module
   assert.deepEqual(
     issues,
     [],
-    `examined ${trackedHostSrc.length} host/src production files; found ${issues.length} coupling violations:\n${issues.join("\n")}`,
+    `examined ${trackedHostSrc.length} host/src production files · cruised ${cruise.ok ? cruise.modules : "0"} module(s) from ${HOST_PRODUCTION_ROOTS.length} production roots · ran ${SEAM_GATES.length} seam gates; found ${issues.length} coupling violations:\n${issues.join("\n")}`,
   );
 });
 

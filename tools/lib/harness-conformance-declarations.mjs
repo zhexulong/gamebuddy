@@ -1506,6 +1506,16 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "with no closure, named and red)",
   },
   {
+    gate: "check-packages-boundaries.mjs",
+    reason:
+      "prints `packages_boundaries examined N module(s) · violations V` and one `boundary_violation:` line per forbidden " +
+      "edge, so its reading is lines and not a `{gate, checks[]}` report. Its falsifier suite is " +
+      "gates/arch/check-packages-boundaries.test.mjs, run by `test:packages-boundaries`, which drives the gate's own judge " +
+      "over a report carrying the shelf-to-tooling edge (`boundary_violation` naming " +
+      "`packages-must-not-import-the-tooling-tree`, both ends printed) and over a report with no modules " +
+      "(`zero_modules_examined`), beside a real cruise of the shelf as its last case",
+  },
+  {
     gate: "check-policy-change-is-learned-by-polling.mjs",
     reason:
       "prints `[policy-reads] files examined 257 · config reads examined 1 · at startup 1 · periodic 0`, so its reading " +
