@@ -300,7 +300,7 @@ test("round97_composition: a plan that sows a tile twice writes that sow once, a
  * </p>
  * <p>
  * THE ROWS ARE THE PRODUCER'S OWN SHAPE, not a duplicate: `DiscoverSeedTargets` walks the held seed stacks on the OUTSIDE
- * and the tiles inside (`farmhandtargetdiscovery.cs:2324-2354`), with `TargetRowBudget` budgeting a window PER HELD STACK -
+ * and the tiles inside (`farmhandtargetdiscovery.cs:DiscoverSeedTargets`), with `TargetRowBudget` budgeting a window PER HELD STACK -
  * so a companion carrying parsnips in one slot and cauliflowers in another can see the cauliflower tiles at all. Deduping
  * the rows by tile would delete that capability, and the row that survived would be the one whose stack happened to come
  * first. So the guard is right to refuse the second sow (a `HoeDirt` holds ONE crop) and the refusal has to say what the

@@ -4,7 +4,7 @@
 // barrier, `ReadyCheckDialog("sleep")` shows 1/2, and the host player keeps playing; the day crosses when the host
 // also goes to bed or when the engine passes the actors out at 26:00 (`Game1.cs:6452-6460`). The lifecycle never
 // calls `NewDay` on its own and reports the wait as `requires_other_player`
-// (`SleepAndAdvanceDayLifecycle.cs:1056-1101`, `design/.../loop-m2-cross-day-seam-decision.md` §12.3/§14).
+// (`SleepAndAdvanceDayLifecycle.cs:WaitForReadyBarrier`, `design/.../loop-m2-cross-day-seam-decision.md` §12.3/§14).
 //
 // ONE reason code for every uncrossed night could not tell her failure from the host player's absence, and the
 // difference is the whole question: `companion_did_not_sleep` reads as a judgement about her, while a night she
@@ -36,7 +36,7 @@ export const COMPANION_SLEEP_UNRESOLVED = "companion_sleep_unresolved";
 
 /**
  * The Mod's own name for the barrier nobody on this machine can complete
- * (`SleepAndAdvanceDayLifecycle.cs:1091-1099`).
+ * (`SleepAndAdvanceDayLifecycle.cs:WaitForReadyBarrier`).
  */
 const OTHER_PLAYER_OWNS_THE_BARRIER = "requires_other_player";
 
@@ -67,7 +67,7 @@ export const SLEEP_BARRIER_LOCKED_STALLED = "sleep_barrier_locked_stalled";
 const BARRIER_NOT_CANCELABLE = "not_cancelable";
 
 /**
- * The receipt states that mean the action was DECLINED (`farmhandexecutioncontroller.lifecycleactions.cs:135-154`,
+ * The receipt states that mean the action was DECLINED (`farmhandexecutioncontroller.lifecycleactions.cs:UpdateActiveDayAdvance`,
  * `ExecutionState`). `uncertain` is deliberately absent: doubt about an effect is not a refusal of one, and calling
  * it a refusal is exactly the false certainty this file exists to remove.
  */
@@ -80,7 +80,7 @@ const isCrossing = (terminal) => terminal.state === "succeeded" && terminal.reas
  *
  * The ACCEPTED receipt is read before the terminal because that is where the Mod publishes it: a `sleep`
  * dispatch is admitted with `target=own_bed;never_direct_new_day=true`
- * (`farmhandexecutioncontroller.lifecycleactions.cs:108-117`) and its terminal publishes what came of it, not where
+ * (`farmhandexecutioncontroller.lifecycleactions.cs:UpdateActiveDayAdvance`) and its terminal publishes what came of it, not where
  * it was going. Quoting a refusal code without its target names a failure with no subject.
  */
 function targetOf(witness) {

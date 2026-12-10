@@ -8,7 +8,7 @@ const CHERRY_BOMB = "(O)286";
 const PARSNIP = "(O)24";
 const HERE = { x: 20, y: 21 };
 
-/** `BombBlastPolicy.Settle`'s own key list, in its own order (`integrations/stardew/src/Core/BombBlastPolicy.cs:255-282`). */
+/** `BombBlastPolicy.Settle`'s own key list, in its own order (`integrations/stardew/src/Core/BombBlastPolicy.cs:Settle`). */
 const SETTLE_KEYS = [
   "location",
   "tile",

@@ -1,6 +1,6 @@
 /**
  * The lifecycles a plan node may name: the same two the Mod's own Body Program catalog projects
- * (`integrations/stardew/src/Core/BodyPrograms/FarmhandBodyProgramCatalogProjection.cs:96-102`: `live_verified`
+ * (`integrations/stardew/src/Core/BodyPrograms/FarmhandBodyProgramCatalogProjection.cs:TryProject`: `live_verified`
  * "is an admission, not a draft" - the action really ran on the target game version and produced a native receipt).
  *
  * <p>

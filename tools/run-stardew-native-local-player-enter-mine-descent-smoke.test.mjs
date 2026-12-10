@@ -29,7 +29,7 @@ const config = {
 /**
  * The refusal the floor guard mints for a descent from floor 1: `MineFloorCapability.DescribeRefusal(2)` followed by
  * the attempt and the live floor's own hostile count
- * (farmhandexecutioncontroller.transportactions.cs:257-262,265-276).
+ * (farmhandexecutioncontroller.transportactions.cs:RefuseDescentIntoMonsters and farmhandexecutioncontroller.transportactions.cs:DescribeHostilesOnCurrentFloor).
  */
 const REFUSAL_EVIDENCE =
   "mine_floor_requires_unpublished_capability:combat;capability=combat;floor=2;" +

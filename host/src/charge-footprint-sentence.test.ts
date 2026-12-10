@@ -7,7 +7,7 @@ import { TILL_SOIL_DESCRIPTION, WATER_CROP_DESCRIPTION } from "./games/stardew/t
 /**
  * THE CHARGE LADDER REACHES THE MODEL, DERIVED FROM THE ONE TABLE THAT HOLDS IT.
  *
- * `till_soil` and `water_crop` both take a `charge` integer whose footprint is a static engine table (`Tools.cs:913-1074`).
+ * `till_soil` and `water_crop` both take a `charge` integer whose footprint is a static engine table (`Tool.cs:tilesAffected`).
  * Before this the model's only route to "what does charge 3 cover" was a refusal, which costs a turn per guess. The sentence
  * is generated from `TOOL_FOOTPRINT_TILES_BY_CHARGE`, so a change to the ladder cannot leave the mounted descriptions stating
  * the old one.

@@ -13,7 +13,7 @@
  * never one of its rows and the family says nothing at all about a tile that already carries dirt. The tilled tile itself
  * is `hoeDirtTargets`' row - `crop` there says whether a plant stands on it - and the family that answers "may I sow
  * here" is `seedTargets`: `DiscoverSeedTargets` publishes a row only where
- * `dirt.crop is null` and `canPlantThisSeedHere` holds (`farmhandtargetdiscovery.cs:2342-2344`), and a
+ * `dirt.crop is null` and `canPlantThisSeedHere` holds (`farmhandtargetdiscovery.cs:DiscoverSeedTargets`), and a
  * `HoeDirt` holds ONE crop.
  * </p>
  *

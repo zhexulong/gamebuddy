@@ -3,7 +3,7 @@
  * EVERY ACTION HAS A HAND THAT ANSWERS IT, and the answer is not the default.
  *
  * WHY. The Mod's dispatch is per-family `request.Action switch` expressions, each ending in
- * `_ => ... "unsupported_action" ... "Blocked"` (`Handlers/ExpressionActionHandler.cs:29-35`). Registering an action and
+ * `_ => ... "unsupported_action" ... "Blocked"` (`Handlers/ExpressionActionHandler.cs:Execute`). Registering an action and
  * never adding its arm is therefore SILENT: the catalog publishes it, the surface artifact publishes its descriptor, the
  * Host mounts its tool, the model is told it exists - and every call comes back `unsupported_action`. That is the exact
  * shape Gate B of `design/tasks/active/companion-proactive-life-and-posture-plan.md` names: "冻结的四原语须在 descriptor、

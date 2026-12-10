@@ -3,7 +3,7 @@
  *
  * The tree under `ref/external/StardewValleyDecompiled` is gitignored (`.gitignore`: `/ref/`),
  * so a fresh checkout, a cleaned workspace or a re-imaged machine does not have it. Every gate
- * and deriver that resolves a `File.cs:line` citation into game source walks that tree; a walk
+ * and deriver that resolves a `File.cs:<line>` citation into game source walks that tree; a walk
  * over a missing tree returns an empty list, and an empty list prints as "0 findings" —
  * indistinguishable from "clean", which is the one answer that must never be wrong.
  *

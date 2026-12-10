@@ -59,7 +59,7 @@ export const TOOL_FOOTPRINT_TILES_BY_CHARGE: readonly ToolFootprintShape[] = Obj
  * The charge ladder as one sentence, for the descriptions of the tools that take a `charge`.
  *
  * <p>
- * MEASURED: the capture is a static engine table (`Tools.cs:913-1074`) and the model's only route to it was trial and error -
+ * MEASURED: the capture is a static engine table (`Tool.cs:tilesAffected`) and the model's only route to it was trial and error -
  * `till_soil`/`water_crop` take a `charge` integer whose meaning lives in Host code the model cannot read, so "which charge
  * covers nine tiles" was a guess with a refusal as its teacher. The table is the single authority; this sentence is derived
  * from it and from nothing else, so a change to the ladder changes what the model reads.

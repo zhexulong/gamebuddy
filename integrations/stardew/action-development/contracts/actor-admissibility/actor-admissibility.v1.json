@@ -1522,6 +1522,13 @@
         "what": "a movement lock is refused as `player_not_actionable` (line 1127) from `!localPlayer.CanMove`, a second spelling of a hold `WorldModel.DescribeNavigationHold` already publishes as `unknown_holder:CanMove`",
         "owner": "stardew-integration",
         "closesWhen": "the body loop reports the navigation hold through `WorldModel.DescribeNavigationHold` instead of minting the collapsed word itself"
+      },
+      {
+        "file": "host/src/games/stardew/stardew-action-remedy.ts",
+        "verdict": "second_spelling_owed",
+        "what": "the remedy table carries a case for the collapsed hold word (line 1045, `case \"player_not_actionable\":`): the Host mints nothing here, it names the countermeasure for a word the Mod still produces, so the second spelling is the one the Mod's own producers mint",
+        "owner": "host-game-surface",
+        "closesWhen": "the last producer of `player_not_actionable` in the Mod is retired - the cookout-kit refusal in `farmhandexecutioncontroller.cookingactions.cs` and the `move_to_tile` path - and this case is deleted with it"
       }
     ],
     "derivedInputs": [

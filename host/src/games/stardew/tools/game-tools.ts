@@ -2171,7 +2171,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
  * The two descriptions that take a `charge`, exported so the ladder they state can be checked without mounting a connection.
  *
  * <p>
- * `charge` is a static engine table (`Tools.cs:913-1074`) and the model's only route to it used to be a refusal. The ladder
+ * `charge` is a static engine table (`Tool.cs:tilesAffected`) and the model's only route to it used to be a refusal. The ladder
  * sentence is generated from `TOOL_FOOTPRINT_TILES_BY_CHARGE`, so the description and the table cannot drift, and a test reads
  * what the tool will actually say rather than a copy of it.
  * </p>

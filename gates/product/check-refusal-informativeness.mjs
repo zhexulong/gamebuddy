@@ -1700,19 +1700,19 @@ const TARGET_KIND_MATCHERS = Object.freeze([
       /(?:would_destroy)/u,
       // A SPOT THE ROOM FURNISHES RATHER THAN THE MAP - the blacksmith's counter tile `open_geode` needs, and the artifact
       // spot `dig_artifact_spot` needs. `geode_spot_not_reached` refuses when that counter tile is absent, Clint is not in
-      // the room, or the actor does not stand below it (farmhandexecutioncontroller.geodeactions.cs:94-97,:170), so the
+      // the room, or the actor does not stand below it (farmhandexecutioncontroller.geodeactions.cs:ExecuteOpenGeode), so the
       // subject is a position, not an entity the request bound.
       /(?:spot)/u,
       // THE STEP OUT OF THE TILE THE ACTOR OCCUPIES: `hollow_ring_no_step_out` refuses when the target is the tile she stands
       // on and no neighbour admits her, and `hollow_ring_step_out_failed` when the walk out of it did not move her
-      // (farmhandexecutioncontroller.resourcetoolactions.cs:1862-1873,:2005). Both name the target tile and its ring.
+      // (farmhandexecutioncontroller.resourcetoolactions.cs:TryBeginToolApproach and farmhandexecutioncontroller.resourcetoolactions.cs:CompleteToolApproach). Both name the target tile and its ring.
       /(?:step_out)/u,
       // A BODY OF WATER IS GROUND THE CAST NAMES BY TILE: `water_not_fishable` carries `location=;tile=x,y` for the water it
       // will not fish (farmhandexecutioncontroller.fishingactions.cs:85,:233-239), so fishing from it is a place refusal.
       // `watering_can_not_refillable` keeps the entity kind it already had, because a creature word is asked first.
       /(?:water)/u,
       // A BUILDING'S TARGET IS ITS FOOTPRINT AND THE TILES BESIDE IT: `building_unreachable` refuses when the contact tiles
-      // are empty - "there is nothing to stand beside" (farmhandexecutioncontroller.facilityactions.cs:247-250,322-327) -
+      // are empty - "there is nothing to stand beside" (farmhandexecutioncontroller.facilityactions.cs:TryBeginBuildingApproach and farmhandexecutioncontroller.facilityactions.cs:BuildingApproachTargets) -
       // which is the tile kind's own question, the same one `silo_*` and `crab_pot_*` answer.
       /(?:building)/u,
     ],

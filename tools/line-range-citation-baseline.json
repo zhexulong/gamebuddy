@@ -111,10 +111,6 @@
       "cited": "File.cs:line"
     },
     {
-      "path": "gates/stardew/check-stardew-native-multiplayer-sensitivity.mjs",
-      "cited": "farmhandexecutioncontroller.cs:4729-4732"
-    },
-    {
       "path": "gates/stardew/check-stardew-tick-handler-allocation.test.mjs",
       "cited": "LocalTicked.cs:OnTick"
     },
@@ -145,10 +141,6 @@
     {
       "path": "host/src/games/stardew/tools/body-program-packing.ts",
       "cited": "farmhandexecutioncontroller.resourcetoolactions.cs:857-887"
-    },
-    {
-      "path": "host/src/games/stardew/tools/body-program-planting.ts",
-      "cited": "farmhandexecutioncontroller.targetdiscovery.cs:1417-1419"
     },
     {
       "path": "host/src/body-program-script.test.ts",
@@ -316,10 +308,6 @@
     },
     {
       "path": "host/src/games/stardew/stardew-completion-contracts.ts",
-      "cited": "farmhandexecutioncontroller.farmingconstructionactions.cs:847-856"
-    },
-    {
-      "path": "host/src/games/stardew/stardew-completion-contracts.ts",
       "cited": "farmhandexecutioncontroller.itemtileactions.cs:531-554"
     },
     {
@@ -365,14 +353,6 @@
     {
       "path": "host/src/games/stardew/stardew-completion-contracts.ts",
       "cited": "farmhandexecutioncontroller.resourcetoolactions.cs:308-324"
-    },
-    {
-      "path": "host/src/games/stardew/stardew-completion-contracts.ts",
-      "cited": "farmhandexecutioncontroller.resourcetoolactions.cs:575-584"
-    },
-    {
-      "path": "host/src/games/stardew/stardew-completion-contracts.ts",
-      "cited": "farmhandexecutioncontroller.resourcetoolactions.cs:60-99"
     },
     {
       "path": "host/src/games/stardew/stardew-completion-contracts.ts",
@@ -501,10 +481,6 @@
     {
       "path": "integrations/stardew/action-development/contracts/actor-admissibility/actor-admissibility.v1.json",
       "cited": "WorldModel.cs:514-525"
-    },
-    {
-      "path": "integrations/stardew/action-development/contracts/generated/native-multiplayer-sensitivity.v1.json",
-      "cited": "farmhandexecutioncontroller.cs:4721-4732"
     },
     {
       "path": "integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs",
@@ -719,14 +695,6 @@
       "cited": "farmhandexecutioncontroller.cs:2528-2532"
     },
     {
-      "path": "tools/derive-stardew-native-multiplayer-sensitivity-register.mjs",
-      "cited": "farmhandexecutioncontroller.cs:4721-4732"
-    },
-    {
-      "path": "tools/derive-stardew-native-multiplayer-sensitivity-register.mjs",
-      "cited": "farmhandexecutioncontroller.cs:4721-4732"
-    },
-    {
       "path": "tools/gate-falsifier-decisions.md",
       "cited": "ExecutionAdmission.cs:368-499"
     },
@@ -803,14 +771,6 @@
       "cited": "StardewBodyController.cs:1120-1126"
     },
     {
-      "path": "tools/lib/stardew-decompile-root.mjs",
-      "cited": "File.cs:line"
-    },
-    {
-      "path": "tools/lib/stardew-published-action-registry.mjs",
-      "cited": "farmhandexecutioncontroller.resourcetoolactions.cs:684-728"
-    },
-    {
       "path": "tools/live-run/frontend/capture/game-launch-verdict.mjs",
       "cited": "HostFarmhandProvisioner.cs:152-156"
     },
@@ -837,22 +797,6 @@
     {
       "path": "tools/live-run/stardew/launch-ladder-live.mjs",
       "cited": "ModConfig.cs:66-68"
-    },
-    {
-      "path": "tools/live-run/stardew/night-verdict.mjs",
-      "cited": "farmhandexecutioncontroller.lifecycleactions.cs:108-117"
-    },
-    {
-      "path": "tools/live-run/stardew/night-verdict.mjs",
-      "cited": "farmhandexecutioncontroller.lifecycleactions.cs:135-154"
-    },
-    {
-      "path": "tools/live-run/stardew/night-verdict.mjs",
-      "cited": "SleepAndAdvanceDayLifecycle.cs:1056-1101"
-    },
-    {
-      "path": "tools/live-run/stardew/night-verdict.mjs",
-      "cited": "SleepAndAdvanceDayLifecycle.cs:1091-1099"
     },
     {
       "path": "tools/live-run/stardew/night-verdict.test.mjs",
@@ -949,10 +893,6 @@
     {
       "path": "tools/run-stardew-native-local-player-use-warp-item-smoke.test.mjs",
       "cited": "farmhandexecutioncontroller.itemtileactions.cs:373-378"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-water-crop-resource-recovery-chain-smoke.mjs",
-      "cited": "StardewBodyController.cs:129-135"
     },
     {
       "path": "tools/run-stardew-native-local-player-water-slime-hutch-trough-smoke.mjs",

@@ -6,7 +6,7 @@
 // froze its boundary - but the row stays `experimental` because a `published` row needs a recorded live run, and no
 // run has detonated one. This is that run: it lights a real fuse through `Object.placementAction` on the game's own
 // thread and waits for the engine's sprite to run out, which is the only evidence that counts as
-// `bomb_detonated` (BombBlastPolicy.cs:244-282).
+// `bomb_detonated` (BombBlastPolicy.cs:Settle).
 
 import {
   assertRequiredCapabilities,
@@ -35,7 +35,7 @@ const BOMB_ITEM_IDS = ["(O)286", "(O)287", "(O)288"];
 const BLAST_RADIUS_TILES = Object.freeze({ "(O)286": 3, "(O)287": 5, "(O)288": 7 });
 
 /**
- * The nine keys `BombBlastPolicy.Settle` builds for every outcome, success included (`BombBlastPolicy.cs:255-282`).
+ * The nine keys `BombBlastPolicy.Settle` builds for every outcome, success included (`BombBlastPolicy.cs:Settle`).
  * Exported because it is the receipt contract this runner asserts, and a reader should be able to compare it with the
  * producer without running a game.
  */
@@ -207,7 +207,7 @@ function bombsCarried(snapshot) {
  * Utility.cs:5720, which the Mod's approach leg walks into), because a tile further away is one the engine will not
  * place on at all. The bomber's own tile is NOT one of the occupants checked: the engine admits only tiles she stands
  * beside while a Cherry Bomb reaches three tiles, so counting her would refuse every bomb the pack ever held
- * (`BombBlastPolicy.cs:144-151` is the same rule, stated for the Mod's own refusal).
+ * (`BombBlastPolicy.cs:CheckTarget` is the same rule, stated for the Mod's own refusal).
  */
 function chooseLightableTile(snapshot, radius) {
   const here = snapshot.tile;

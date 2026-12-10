@@ -257,7 +257,7 @@ export function readStardewActionWatchdogs({ definitionsPath = REGISTRATIONS_PAT
  * from the same registration table every other reader here parses.
  *
  * WHY FROM THE DECLARATION. The Mod resolves an action's tool from its OWN row rather than from a table in the handler
- * (`farmhandexecutioncontroller.resourcetoolactions.cs:684-728`: `DeclaredToolClaim` → `SatisfiesToolRequirement`), so
+ * (`farmhandexecutioncontroller.resourcetoolactions.cs:DeclaredToolClaim` → `farmhandexecutioncontroller.resourcetoolactions.cs:SatisfiesToolRequirement`), so
  * "which tool does `fish_here` need" is a published fact. Re-spelling it in the measurement layer would be the kind of
  * second copy that agrees today and disagrees the first time a row changes its claim.
  *

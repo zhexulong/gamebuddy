@@ -340,7 +340,7 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
   }),
   /**
    * A TILE THE WORLD HAS MOVED PAST, in the two words the Mod's own tile-target mint answers with
-   * (`integrations/stardew/farmhandexecutioncontroller.tiletargetrequest.cs:188-204`).
+   * (`integrations/stardew/farmhandexecutioncontroller.tiletargetrequest.cs:DescribeTileTargetMintRefusal`).
    *
    * <p>
    * UNCLASSIFIED UNTIL NOW, and that cost the bail-out its whole population. MEASURED
