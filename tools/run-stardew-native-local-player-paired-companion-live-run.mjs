@@ -162,6 +162,7 @@ import {
   sealHostPlayerScript,
 } from "./lib/stardew-host-player-script.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
+import { pollTurn } from "./lib/poll-turn.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { gameClockHhmmFromMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
@@ -1341,7 +1342,7 @@ export async function waitForCompanionBedtime({
         semanticKind: readiness.semanticKind ?? readiness.kind ?? null,
         atMs: readiness.atMs ?? null,
       });
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+    await pollTurn(pollMs);
   }
   return Object.freeze({ ready: false, seenBy: null, reasonCode: `companion_night_never_began:${timeoutMs}` });
 }
@@ -1392,7 +1393,7 @@ export async function waitForCompanionDispatch({
         actionId === null ? !ignoreEmotes || receipt.actionId !== "express_emote" : receipt.actionId === actionId,
       );
     if (found !== undefined) return Object.freeze({ dispatched: true, actionId, atMs: found.atMs ?? null });
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+    await pollTurn(pollMs);
   }
   return Object.freeze({
     dispatched: false,
@@ -1418,7 +1419,7 @@ async function openSessionWhenThePipeExists(open, { now, pollMs }) {
       lastError = error;
       const message = error instanceof Error ? error.message : String(error);
       if (!/ENOENT|ECONNREFUSED|EPIPE/.test(message)) throw error;
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+      await pollTurn(pollMs);
     }
   }
   throw new Error(
@@ -2331,7 +2332,7 @@ export async function runPairedLiveRun({
         .slice(factMark)
         .some((fact) => fact?.kind === "multiplayer_chat" || fact?.semanticKind === "multiplayer_chat");
       if (chatArrived) break;
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+      await pollTurn(pollMs);
     }
     morningDelivery = Object.freeze({
       armed: prepared.armed,

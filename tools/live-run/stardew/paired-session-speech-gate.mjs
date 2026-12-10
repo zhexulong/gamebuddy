@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { pollTurn } from "../../lib/poll-turn.mjs";
 import { presentedReplyOf } from "./turn-settled.mjs";
 
 function readSessionLines(sessionJsonlPath) {
@@ -196,7 +197,7 @@ export async function waitForCompanionSpeech({
         answerPresentedAtMs: now(),
       });
     }
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+    await pollTurn(pollMs);
   }
   const sessionContext = inspectSessionPromptDelivery({
     sessionJsonlPath,

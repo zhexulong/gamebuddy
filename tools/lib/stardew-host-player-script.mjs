@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "
 import { dirname } from "node:path";
 import { gameClockMs } from "./stardew-player-probe-driver.mjs";
 import { renameWithWindowsRetry } from "./paired-companion-coop-interaction.mjs";
+import { pollTurn } from "./poll-turn.mjs";
 
 /**
  * THE HOST PLAYER'S STEP CHANNEL: one script document the fixture performs and one record stream it writes back.
@@ -212,6 +213,6 @@ export async function awaitHostPlayerRecords({ path, seqs = [], timeoutMs, now =
     if (refusal !== null) return { records: [...own, refusal], timedOut: false };
     if (wanted.every((seq) => own.some((record) => record.seq === seq))) return { records: own, timedOut: false };
     if (now() >= deadline) return { records: own, timedOut: true };
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
+    await pollTurn(pollMs);
   }
 }
