@@ -63,6 +63,10 @@ public sealed class WaterTargetApproachTests
     /// <summary>The open-shore pond: water the body can stand beside and walk to.</summary>
     private static readonly (int X, int Y)[] OpenPond = { (6, 4), (7, 4), (6, 5), (7, 5) };
 
+    /// <summary>Ground the fixture never makes water: the falsifier for the census's `isWaterTile` half.</summary>
+    private const int NotWaterX = 3;
+    private const int NotWaterY = 3;
+
     /// <summary>
     /// `round63`'s shape in one tile: (12,12) is water, its whole ring is WALL except the island (13,12), and the
     /// island's only other neighbours are wall - so the ring holds exactly one standable tile and the flood reaches
@@ -143,6 +147,14 @@ public sealed class WaterTargetApproachTests
         blockedViolations.Should().Contain(
             $"fish_target_is_an_unstandable_tile:{BlockedWaterX},{BlockedWaterY}:no_standable_ring",
             "a shore ring of debris is geometry discovery must not publish past");
+
+        // THE THIRD SHAPE, and the only one that was not covered until run `c13aca8b` measured it: a row whose own tile the
+        // cast gate refuses as `not_water`. Its tile is one the engine says holds no water, so the census must name it
+        // before anything is walked to and the cast is refused 30 s later.
+        Census(world, published.Append(Row(world, NotWaterX, NotWaterY)).ToArray(), out _, out IReadOnlyList<string> dryViolations);
+        dryViolations.Should().Contain(
+            $"fish_target_is_not_water:{NotWaterX},{NotWaterY}",
+            "a published row must be a tile `isWaterTile` admits; discovery asking only `isTileFishable` is what Town published 275 times");
     }
 
     /// <summary>
@@ -263,6 +275,17 @@ public sealed class WaterTargetApproachTests
         var named = new List<string>();
         foreach (BridgeWaterTarget row in published)
         {
+            // THE FIRST QUESTION THE CAST GATE ASKS, and the one this census was missing. MEASURED on run
+            // `multiplayer-loop-c13aca8b`: Town published 275 snapshots of water targets - two of them at 25,25 and 27,25 -
+            // and both casts came back `water_not_fishable:not_water`, because discovery filtered on `isTileFishable`
+            // alone while the gate asks `isWaterTile` FIRST (`farmhandexecutioncontroller.fishingactions.cs:235-237`).
+            // A row this census passes is a row the brief may promise and the engine will refuse.
+            if (!location.isWaterTile(row.X, row.Y))
+            {
+                without++;
+                found.Add($"fish_target_is_not_water:{row.X},{row.Y}");
+                continue;
+            }
             if (ExecutionManager.SelectToolApproachTile((row.X, row.Y), actorTile, isStandable, isReachable) is not null)
             {
                 with++;
