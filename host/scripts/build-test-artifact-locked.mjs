@@ -50,7 +50,8 @@ async function assertArtifactLockHeldByThisProcess() {
  * production binding/capability.
  */
 async function applyGameRuntimeMaterializerTestOverlay(stagingRoot) {
-  const relativeModule = "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+  const relativeModule =
+  "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
   const target = resolve(stagingRoot, relativeModule);
   const source = await readFile(target, "utf8");
   const importMarker = 'import { materializeExactEnter, } from "./continuity-semantic-game-runtime-materializer.internal.js";';
