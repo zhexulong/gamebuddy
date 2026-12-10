@@ -1724,6 +1724,15 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
                                           (activeReceipt?.State ?? ExecutionState.Accepted).ToWireValue(), activeReceipt?.ReasonCode ?? "accepted",
                                           new Dictionary<string, string> { ["target"] = this.activeFishing.TargetId, ["tile"] = $"{this.activeFishing.TargetX},{this.activeFishing.TargetY}", ["phase"] = this.activeFishing.Phase.ToString() }, activeOwner.Phase, activeOwner.CancelSafe)
                                   : ContainerLockOperations.DescribeActive(this.slots.ContainerLock, this.receiptsByRequestId);
+       // AN ACTIVE EXECUTION THAT CANNOT NAME ITS REQUEST IS NOT PUBLISHED. A slot restored from a journal entry written before
+       // this run can carry a blank `requestId`, and the snapshot that published it failed the Host's shape check for EVERY
+       // observation afterwards - measured 2026-12-10 (`multiplayer-loop-425bb9a2`): `invalid_snapshot:activeExecution:requestId`
+       // on every reading, the day reported `clock_did_not_advance` with `gameTime: null`, and three live runs were spent before
+       // the reason was found in a tool-result string. A record no request can be correlated with is not a reading the model can
+       // act on either, so omitting it keeps the world observable; the stale slot is the recovery path's business, not the
+       // snapshot's.
+       if (string.IsNullOrWhiteSpace(activeExecution?.RequestId) || string.IsNullOrWhiteSpace(activeExecution?.ExecutionId))
+           activeExecution = null;
         if (activeExecution is not null)
         {
             BodyOwner owner = this.DescribeBodyOwner();
