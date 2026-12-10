@@ -481,7 +481,7 @@ test("S1 passes on the tile the person stands beside, and refuses to judge when 
   const noStub = judgeJointAttention({ hostRecords: [], otherFarmers: seen, companion: [] });
   assert.equal(noStub.state, "not_measured");
   assert.equal(noStub.reasonCode, "host_player_stub_unavailable:no_records");
-  assert.equal(noStub.reads.launchesWith.indexOf("-HostPlayerScript") >= 0, true);
+  assert.equal(noStub.reads.requiresLaunchArguments.indexOf("-HostPlayerScript") >= 0, true);
 
   // She was never shown the person: `otherFarmers` is the same map plus a six-tile window.
   const unseen = judgeJointAttention({ hostRecords: stub(), otherFarmers: [], companion: [] });
@@ -741,7 +741,7 @@ test("S3: two readable nights pass; ONE night is a failure, and an unreadable ho
   const single = judgeCoopNight({ hostNight: null, companionNight });
   assert.equal(single.state, "not_measured");
   assert.equal(single.reasonCode, "two_bodies_unavailable:host_sleep_step_never_settled");
-  assert.equal(single.reads.launchesWith.indexOf("-HostPlayerScript") >= 0, true);
+  assert.equal(single.reads.requiresLaunchArguments.indexOf("-HostPlayerScript") >= 0, true);
   assert.equal(single.reads.fixtureArm, "host_sleep_step");
 });
 

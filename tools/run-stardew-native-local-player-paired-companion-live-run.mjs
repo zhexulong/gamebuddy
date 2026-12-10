@@ -744,7 +744,7 @@ export function judgeJointAttention({
     });
   if (hostTile === null)
     return verdict("s1_attention", "not_measured", `host_player_stub_unavailable:${hostStubReason(hostRecords)}`, {
-      launchesWith: HOST_PLAYER_STUB_LAUNCH,
+      requiresLaunchArguments: HOST_PLAYER_STUB_LAUNCH,
       fixtureArm: "host_player_stub",
       hostRecords: arrayOf(hostRecords).length,
     });
@@ -1001,7 +1001,7 @@ export function judgeGiftOffer({ receipts = [], fromIndex = 0, hostAnswered = fa
 export function judgeCoopNight({ receiptCensus = null, hostNight, companionNight, hostSleepStep = null }) {
   if (hostNight === null || hostNight === undefined)
     return verdict("s3_night", "not_measured", "two_bodies_unavailable:host_sleep_step_never_settled", {
-      launchesWith: HOST_PLAYER_STUB_LAUNCH,
+      requiresLaunchArguments: HOST_PLAYER_STUB_LAUNCH,
       fixtureArm: "host_sleep_step",
       hostSleepState: hostSleepStep?.state ?? null,
       hostSleepReason: hostSleepStep?.reasonCode ?? null,
