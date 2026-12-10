@@ -185,25 +185,21 @@ public sealed class BodyProgramDispatchGateTests
         }
     }
 
-    /// <summary>Every kind a live menu can be, which is the population the two faces of this defect share.</summary>
-    private static BodyProgramModalKind[] MountedKinds() => new[]
-    {
-        BodyProgramModalKind.Question,
-        BodyProgramModalKind.LevelUp,
-        BodyProgramModalKind.PlainDialogue,
-        BodyProgramModalKind.Shop,
-        BodyProgramModalKind.OperationMenu,
-        BodyProgramModalKind.Menu,
-    };
+    /// <summary>
+    /// Every kind a live menu can be, read from the declaration itself so a kind added tomorrow joins this gate without
+    /// an edit here - a hand-written list is how a new member stops being checked while the gate still reports green.
+    /// </summary>
+    private static BodyProgramModalKind[] MountedKinds() => Enum.GetValues<BodyProgramModalKind>()
+        .Where(kind => kind != BodyProgramModalKind.None)
+        .ToArray();
 
     /// <summary>
-    /// Every kind on screen, INCLUDING the one whose remedy is an execution: the bed prompt is not one of the modal
-    /// family's preconditions (see <see cref="TheBedPromptReleasesTheNightThatAnswersIt_AndHoldsEverythingElseByTheOwnersName"/>),
-    /// so the two populations are separate and this one is the union.
+    /// Every kind on screen, INCLUDING the two whose remedy is an execution rather than the modal family: the bed prompt
+    /// and the ready barrier her answer installs are not the modal family's preconditions (see
+    /// <see cref="TheBedPromptReleasesTheNightThatAnswersIt_AndHoldsEverythingElseByTheOwnersName"/>), so the two
+    /// populations are separate - and this one is the union, which <see cref="MountedKinds"/> already is.
     /// </summary>
-    private static BodyProgramModalKind[] AllMountedKinds() => MountedKinds()
-        .Append(BodyProgramModalKind.SleepPrompt)
-        .ToArray();
+    private static BodyProgramModalKind[] AllMountedKinds() => MountedKinds();
 
     [Fact]
     public void ACutsceneAndATransientLock_AreNotModalHolds()

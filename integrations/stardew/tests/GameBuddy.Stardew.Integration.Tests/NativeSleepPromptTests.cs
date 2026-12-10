@@ -63,6 +63,48 @@ public sealed class NativeSleepPromptTests
     }
 
     /// <summary>
+    /// THE READY BARRIER HER OWN ANSWER INSTALLS IS A PHASE OF THE NIGHT, NOT A MODAL HOLDING HER OUT OF IT.
+    ///
+    /// Measured `multiplayer-loop-337333d7` (00:20, FarmHouse, shared world): the companion answered the bed prompt, the
+    /// engine installed `ReadyCheckDialog("sleep")` with fewer ready than required, and from then on every action was
+    /// refused - `answer_dialogue` because a `ReadyCheckDialog` is not a `DialogueBox`, `dismiss_modal` because it closes
+    /// no barrier, and `sleep` itself because the admission exempted only the bed PROMPT. Nothing in the product could
+    /// publish her readiness, so the night sat there until the engine passed her out at 02:00.
+    /// </summary>
+    [Fact]
+    public void TheNightsOwnReadyBarrierIsReadFromTheOneIdentity()
+    {
+        // The check name IS the bed prompt's key (`GameLocation.startSleep` publishes readiness under it), so it is the
+        // same identity and not a second spelling. Every other check - a festival's own ready check is the live one - is
+        // another action's business.
+        NativeSleepPrompt.IsReadyBarrier(ReadyBarrier(NativeSleepPrompt.QuestionKey))
+            .Should().BeTrue("this is the barrier the bed answer installs, so it is the night's next phase");
+        NativeSleepPrompt.IsReadyBarrier(ReadyBarrier("festivalStart"))
+            .Should().BeFalse("another ready check is not this night's phase");
+        NativeSleepPrompt.IsReadyBarrier(ReadyBarrier("sleep"))
+            .Should().BeFalse("the comparison is ordinal: the engine's own key is capitalised");
+        NativeSleepPrompt.IsReadyBarrier((IClickableMenu?)null).Should().BeFalse();
+        NativeSleepPrompt.IsReadyBarrier((IClickableMenu?)FormatterServices.GetUninitializedObject(typeof(DialogueBox)))
+            .Should().BeFalse("only the engine's ready dialog is a ready barrier");
+    }
+
+    /// <summary>
+    /// The engine's own barrier, built the way this suite builds every native menu a headless runner cannot construct: an
+    /// uninitialised instance with the one fact the identity reads seeded.
+    ///
+    /// `ReadyCheckDialog`'s constructor loads a localized string from `Game1.content`, so no live instance exists here. Its
+    /// cancel flag is deliberately NOT seeded: that flag is `Game1.netReady.IsReadyCheckCancelable(checkName)` on the live
+    /// dialog, a reading of the SYNCHRONIZER that answers false once the check locks - which is why the identity does not
+    /// depend on it (see <see cref="NativeSleepPrompt.IsReadyBarrier"/>) and why a fixture must not either.
+    /// </summary>
+    private static ReadyCheckDialog ReadyBarrier(string checkName)
+    {
+        var barrier = (ReadyCheckDialog)FormatterServices.GetUninitializedObject(typeof(ReadyCheckDialog));
+        barrier.checkName = checkName;
+        return barrier;
+    }
+
+    /// <summary>
     /// EVERY SEAM THAT COULD HAND THE BED PROMPT TO THE AGENT, AND THE ONE IDENTITY EACH ONE ASKS.
     ///
     /// This is the gate for the defect family rather than for the round41 instance: a fifth seam that could answer, close,
@@ -96,11 +138,23 @@ public sealed class NativeSleepPromptTests
 
         string eligibility = MethodBody(code, "private bool TryEnterEligibility(out string reason)");
         eligibility.Should().Contain("bool ownSleepPrompt = NativeSleepPrompt.IsStanding(Game1.activeClickableMenu as DialogueBox);");
-        eligibility.Should().Contain("if (Game1.activeClickableMenu is not null && !ownSleepPrompt) { reason = \"menu_open\"; return false; }");
-        eligibility.Should().Contain("if (Game1.dialogueUp && !ownSleepPrompt) { reason = \"dialogue_up\"; return false; }");
+        // THE SAME NIGHT, ONE PHASE LATER: her answer installs the engine's ready barrier, and refusing `menu_open` for
+        // it keeps the only publisher of her readiness out of the night it already started.
+        eligibility.Should().Contain(
+            "bool ownNightPhase = ownSleepPrompt || NativeSleepPrompt.IsReadyBarrier(Game1.activeClickableMenu);",
+            "the night's own ready barrier is its own precondition, read from the one identity that owns it");
+        eligibility.Should().Contain("if (Game1.activeClickableMenu is not null && !ownNightPhase) { reason = \"menu_open\"; return false; }");
+        eligibility.Should().Contain("if (Game1.dialogueUp && !ownNightPhase) { reason = \"dialogue_up\"; return false; }");
 
-        MethodBody(code, "private bool Step()")
-            .Should().Contain("NativeSleepPrompt.IsStanding(Game1.activeClickableMenu as DialogueBox) || this.WalkToBed()");
+        string step = MethodBody(code, "private bool Step()");
+        step.Should().Contain("NativeSleepPrompt.IsStanding(Game1.activeClickableMenu as DialogueBox) || this.WalkToBed()");
+        // A NIGHT THAT IS ALREADY AT ITS BARRIER MAY NOT WALK: the barrier holds the actor, and the phase that declares
+        // her ready is the night's last step rather than the one it starts with.
+        step.Should().Contain(
+            "if (NativeSleepPrompt.IsReadyBarrier(Game1.activeClickableMenu))",
+            "the eligibility branch must enter the barrier phase directly, or the life cycle drives the body the barrier holds");
+        step.Should().Contain("this.phase = Phase.AwaitingReadyBarrier;");
+        step.Should().Contain("this.CaptureDayBaseline();");
     }
 
     [Fact]

@@ -517,11 +517,23 @@ internal sealed class ExecutionAdmission
             && disposition is LocalDispositionKind.Modal
             && WorldModel.HasDialogueBox(admissionFacts)
             && NativeSleepPrompt.IsStanding(Game1.activeClickableMenu as DialogueBox);
+        // AND THE NIGHT'S OWN NEXT PHASE IS THE SAME EXEMPTION, one step later. Answering the prompt runs `startSleep`,
+        // which publishes her readiness and installs the engine's `ReadyCheckDialog`; the night then has nothing left to
+        // walk to and no prompt to answer - its whole remaining work is to declare ready at that barrier. Without this the
+        // ONE action that can do it is refused `actor_held_by_modal` by its own barrier, and the modal family's two
+        // members both refuse it as well (`answer_dialogue`: a `ReadyCheckDialog` is not a `DialogueBox`;
+        // `dismiss_modal`: it closes no barrier). Measured `multiplayer-loop-337333d7`: the barrier stood at 00:20 with
+        // fewer ready than required and no action in the product could join it, so the night ended on the 2:00 AM
+        // pass-out. ONE identity (`NativeSleepPrompt`), which also excludes the engine's non-cancelable pass-out copy.
+        bool ownReadyBarrier = profile is AdmissionProfile.Overnight
+            && disposition is LocalDispositionKind.Modal
+            && NativeSleepPrompt.IsReadyBarrier(Game1.activeClickableMenu);
+        bool ownNightPhase = ownBedPrompt || ownReadyBarrier;
         // THE RULING IS THE MODAL FAMILY'S (<see cref="ModalFamily.StandingOf"/>), because a mounted menu means the
         // opposite thing to two profiles: the modal family's working PRECONDITION, and every other profile's hold. The
         // facts stay here - the profile, the projected disposition, whether an event is running, whether THIS request's
-        // action acts on one, and whether the engine's own bed prompt is the box standing.
-        if (ModalFamily.StandingOf(profile, disposition, eventRunning, actsOnRunningEvent, ownBedPrompt) is ModalFamily.Standing.Obstructed)
+        // action acts on one, and whether the night this request owns is the thing standing.
+        if (ModalFamily.StandingOf(profile, disposition, eventRunning, actsOnRunningEvent, ownNightPhase) is ModalFamily.Standing.Obstructed)
         {
             // WIA 4.?? : the refusal NAMES the hold and carries the facts a countermeasure needs. A single
             // `player_not_actionable` for a menu, a cutscene, a faint, an eating animation and a tool swing

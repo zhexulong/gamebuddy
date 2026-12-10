@@ -291,6 +291,18 @@ internal sealed class ModalFamily
                 OfferedResponseHint(offeredResponses, questionText));
         }
 
+        // THE NIGHT'S OWN READY BARRIER IS NOT THIS CHANNEL'S TO CLOSE either, and the difference from every other
+        // refused menu is that the caller has somewhere to go: the barrier is joined by the night's own action, never
+        // dismissed. Withdrawing it (`ReadyCheckDialog.closeDialog`) would take back her readiness and cancel the night
+        // for every other farmer who had already said yes, so the remedy travels in the hint instead.
+        if (NativeSleepPrompt.IsReadyBarrier(modal))
+        {
+            return new Dismissal.Unavailable(
+                "modal_not_dismissible",
+                $"modal_type={modalType};ready_barrier=true;owning_action={FarmhandActionCatalog.DayCrossingActionId}",
+                hint: $"ready_barrier:dispatch {FarmhandActionCatalog.DayCrossingActionId} to declare ready for the night");
+        }
+
         if (!IsDismissibleOperationMenu(modalType))
         {
             // Anything unaudited stays refused rather than guessed at - and the refusal NAMES the menu's own
@@ -511,14 +523,14 @@ internal sealed class ModalFamily
 
     /// <summary>
     /// The actionability ruling the shared admission makes, in the single order it makes it: the non-modal profiles
-    /// require the body to be Idle (or, for the cross-day lifecycle, their own bed prompt to be the thing standing),
+    /// require the body to be Idle (or, for the cross-day lifecycle, a phase of its own night to be the thing standing),
     /// while the modal profile requires only that no cutscene has absorbed the actor - a mounted modal is its
     /// PRECONDITION, not an obstacle, and refusing it there deadlocks the modal-interrupted flow (WIA §4.2).
     ///
     /// <para>
     /// Every input is a fact the caller already established: the profile the action declared, the projected
     /// disposition, whether an event is running, whether THIS request's action is one that acts on a running event, and
-    /// whether the engine's own bed prompt is the box standing. Nothing here reads the world, so the whole decision
+    /// whether a phase of the night this request owns is what stands. Nothing here reads the world, so the whole decision
     /// table is testable without a game instance.
     /// </para>
     /// <para>
@@ -536,7 +548,7 @@ internal sealed class ModalFamily
         LocalDisposition disposition,
         bool eventRunning,
         bool requestActsOnRunningEvent,
-        bool ownBedPrompt)
+        bool ownNightPhase)
     {
         // The modal profile decides whether the action may be ATTEMPTED; whether a modal is actually present is the
         // handler's business, because it names that far better (`no_modal_present`, `modal_not_answerable`,
@@ -544,7 +556,7 @@ internal sealed class ModalFamily
         // them with the generic `player_not_actionable` - a diagnosis regression the modal tests caught.
         bool notActionable = profile is AdmissionProfile.Modal
             ? eventRunning && !requestActsOnRunningEvent
-            : disposition is not LocalDisposition.Idle && !ownBedPrompt;
+            : disposition is not LocalDisposition.Idle && !ownNightPhase;
         return notActionable ? Standing.Obstructed.Instance : Standing.Actionable.Instance;
     }
 }

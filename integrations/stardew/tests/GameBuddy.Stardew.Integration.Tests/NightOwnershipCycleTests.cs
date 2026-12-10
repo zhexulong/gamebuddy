@@ -48,7 +48,7 @@ public sealed class NightOwnershipCycleTests
     [Fact]
     public void APausedClockIsNotTheObstacleWhenTheNightOwnPromptStands()
     {
-        SleepAndAdvanceDayLifecycle.RefusesForPausedClock(timePasses: false, ownSleepPrompt: true)
+        SleepAndAdvanceDayLifecycle.RefusesForPausedClock(timePasses: false, ownNightPhase: true)
             .Should().BeFalse(
                 "the prompt is what stopped the clock; refusing on it made the night ineligible for standing at its own bed");
     }
@@ -60,11 +60,11 @@ public sealed class NightOwnershipCycleTests
     [Fact]
     public void APausedClockStillRefusesForEveryOtherModal()
     {
-        SleepAndAdvanceDayLifecycle.RefusesForPausedClock(timePasses: false, ownSleepPrompt: false)
+        SleepAndAdvanceDayLifecycle.RefusesForPausedClock(timePasses: false, ownNightPhase: false)
             .Should().BeTrue("a shipping summary or any other menu is not this action's precondition");
-        SleepAndAdvanceDayLifecycle.RefusesForPausedClock(timePasses: true, ownSleepPrompt: false)
+        SleepAndAdvanceDayLifecycle.RefusesForPausedClock(timePasses: true, ownNightPhase: false)
             .Should().BeFalse();
-        SleepAndAdvanceDayLifecycle.RefusesForPausedClock(timePasses: true, ownSleepPrompt: true)
+        SleepAndAdvanceDayLifecycle.RefusesForPausedClock(timePasses: true, ownNightPhase: true)
             .Should().BeFalse();
     }
 
@@ -79,10 +79,13 @@ public sealed class NightOwnershipCycleTests
             "private bool TryEnterEligibility(out string reason)");
 
         eligibility.Should().Contain(
-            "if (RefusesForPausedClock(Game1.shouldTimePass(), ownSleepPrompt)) { reason = \"time_paused\"; return false; }",
-            "the standing-prompt exemption has to be read where the live clock is read");
+            "if (RefusesForPausedClock(Game1.shouldTimePass(), ownNightPhase)) { reason = \"time_paused\"; return false; }",
+            "the standing-prompt exemption has to be read where the live clock is read; the ready barrier her answer installs pauses the clock the same way");
         eligibility.Should().Contain(
             "bool ownSleepPrompt = NativeSleepPrompt.IsStanding(Game1.activeClickableMenu as DialogueBox);");
+        eligibility.Should().Contain(
+            "bool ownNightPhase = ownSleepPrompt || NativeSleepPrompt.IsReadyBarrier(Game1.activeClickableMenu);",
+            "the night's own ready barrier is the same exemption one phase later");
     }
 
     /// <summary>
@@ -375,8 +378,77 @@ public sealed class NightOwnershipCycleTests
             "an ordinary question is not the night's precondition, so the night stays held behind the answer seam");
     }
 
-    // ---- helpers -------------------------------------------------------------
+    /// <summary>
+    /// THE SAME FIXPOINT ONE PHASE LATER, and the state a shared-world night cannot leave without her.
+    ///
+    /// <para>
+    /// Measured `multiplayer-loop-337333d7` (00:20, FarmHouse, shared world): her answer ran `startSleep`, which published
+    /// her readiness and installed the engine's `ReadyCheckDialog`; from that frame on the companion read
+    /// `modal/ReadyCheckDialog` with `actionable=false` and no action anywhere in the product could join the barrier - the
+    /// run sat there until the engine passed her out at 02:00. The three states are asserted together because they are
+    /// the same fact to a caller: the barrier is its own kind, the close channel refuses it BY NAME and names the action
+    /// that can, and that action is admissible in that very state.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheReadyBarrierRefusalNamesAnActionThatIsAdmissibleInTheSameState()
+    {
+        ReadyCheckDialog barrier = ReadyBarrier();
+        BodyProgramModalFact fact = BodyProgramModalFact.None;
+        BodyProgramHold? nightUnderBarrier = null;
+        BodyProgramHold? otherUnderBarrier = null;
+        ModalFamily.Dismissal dismissal = null!;
+        LocalExecutionReceipt? remedy = null;
+        RunWithGameState(
+            () =>
+            {
+                fact = WorldModel.MountedModal(barrier, dialogueUp: false);
+                nightUnderBarrier = BodyProgramDispatchGate.HoldOf(
+                    FarmhandActionCatalog.DayCrossingActionId, cutsceneUp: false, modal: fact, actorCanMove: false);
+                otherUnderBarrier = BodyProgramDispatchGate.HoldOf(
+                    "harvest_crop", cutsceneUp: false, modal: fact, actorCanMove: false);
+                dismissal = ModalFamily.DecideDismissal(barrier, CreateActor(1001), actionOwned: false, ownerExecutionId: null);
+                remedy = Admit(CreateManager(), ExecutionManager.AdmissionActionabilityProfile.Overnight);
+            },
+            barrier,
+            new BedPromptLocation());
 
+        fact.Kind.Should().Be(
+            BodyProgramModalKind.SleepReadyBarrier,
+            "a barrier her own answer installs is its own kind: the unaudited kind would name `next_step=observe_again`");
+        nightUnderBarrier.Should().BeNull(
+            "a hold whose owner is the thing it holds is a deadlock, not a guard - this barrier is the night's own next phase");
+        otherUnderBarrier.Should().NotBeNull("no other action joins the barrier; they wait for the night to cross");
+        otherUnderBarrier!.Value.Evidence.Should().Be(
+            "held_by=ReadyCheckDialog;" + BodyProgramDispatchGate.SleepPromptRemedy,
+            "the hold must name the action that can join the barrier");
+
+        dismissal.Should().BeOfType<ModalFamily.Dismissal.Unavailable>("the barrier is never `dismiss_modal`'s to close");
+        var refused = (ModalFamily.Dismissal.Unavailable)dismissal;
+        refused.ReasonCode.Should().Be("modal_not_dismissible");
+        refused.Evidence.Should().Contain($"owning_action={FarmhandActionCatalog.DayCrossingActionId}");
+        refused.Hint.Should().Contain(
+            FarmhandActionCatalog.DayCrossingActionId,
+            "the hint is the only field a failed node carries, so the remedy has to ride it (ADR-006)");
+
+        remedy.Should().BeNull(
+            "the action the refusal names must be admissible in that very state; refusing it by its own barrier is the night that ended on the pass-out");
+    }
+
+    /// <summary>
+    /// The engine's own ready barrier, built the way this file builds the bed prompt: an uninitialised native menu with
+    /// the one fact the identity reads seeded, because `ReadyCheckDialog`'s constructor loads a localized string. Its
+    /// cancel flag is not seeded: the product's identity is the check name, because the flag is the live synchronizer's
+    /// answer and turns false once the check locks.
+    /// </summary>
+    private static ReadyCheckDialog ReadyBarrier()
+    {
+        var barrier = (ReadyCheckDialog)FormatterServices.GetUninitializedObject(typeof(ReadyCheckDialog));
+        barrier.checkName = NativeSleepPrompt.QuestionKey;
+        return barrier;
+    }
+
+    // ---- helpers -------------------------------------------------------------
     /// <summary>A REAL lifecycle, started the way the controller starts one.</summary>
     private static SleepAndAdvanceDayLifecycle Lifecycle() =>
         SleepAndAdvanceDayLifecycle.TryStart(new DummyMonitor(), new SleepAndAdvanceDayLifecycleConfig
@@ -493,7 +565,7 @@ public sealed class NightOwnershipCycleTests
     private static void RunWithGameState(Action action) => RunWithGameState(action, null, new BedPromptLocation());
 
     /// <summary>The 22:10 evening the cycle was measured on, with the modal that held it.</summary>
-    private static void RunWithGameState(Action action, DialogueBox? dialogue, GameLocation location)
+    private static void RunWithGameState(Action action, IClickableMenu? menu, GameLocation location)
     {
         FieldInfo menuField = typeof(Game1).GetField("_activeClickableMenu", BindingFlags.NonPublic | BindingFlags.Static)!;
         object? menuBefore = menuField.GetValue(null);
@@ -509,8 +581,8 @@ public sealed class NightOwnershipCycleTests
             game.instanceGameLocation = location;
             Game1.eventUp = false;
             Game1.timeOfDay = 2210;
-            menuField.SetValue(null, dialogue);
-            Game1.dialogueUp = dialogue is not null;
+            menuField.SetValue(null, menu);
+            Game1.dialogueUp = menu is DialogueBox;
             action();
         }
         finally

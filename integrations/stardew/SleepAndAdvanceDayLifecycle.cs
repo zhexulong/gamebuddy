@@ -584,6 +584,22 @@ internal sealed class SleepAndAdvanceDayLifecycle
                 // lifecycle owns a live, eligible actor.
                 this.deadline = this.clock().AddSeconds(this.timeoutSeconds);
                 this.monitor.Log($"GameBuddy sleep lifecycle eligible: {eligibilityReason}; topology={this.Topology()}.", LogLevel.Info);
+                // A NIGHT THAT IS ALREADY AT ITS BARRIER HAS NOTHING LEFT TO WALK TO. Her answer ran `startSleep`, which
+                // published readiness and installed the engine's `ReadyCheckDialog`, so the bed is behind her and the
+                // prompt is gone: the only remaining step is `WaitForReadyBarrier`, which declares her ready through the
+                // engine's own call. Walking to the bed (or waiting for a prompt that cannot appear again) would drive the
+                // actor the barrier is holding.
+                //
+                // THE BASELINE IS TAKEN HERE, because every "did this night cross" reading is relative to it: the phase
+                // that normally takes it is `AwaitingModal`, which this entry skips.
+                if (NativeSleepPrompt.IsReadyBarrier(Game1.activeClickableMenu))
+                {
+                    this.enteredVia = "native_ready_barrier";
+                    this.CaptureDayBaseline();
+                    this.trace.Add($"entered_at_own_ready_barrier;ready={this.ReadyCount()}/{this.RequiredCount()}");
+                    this.phase = Phase.AwaitingReadyBarrier;
+                    return false;
+                }
                 this.phase = Phase.WalkingToBed;
                 return false;
 
@@ -672,7 +688,7 @@ internal sealed class SleepAndAdvanceDayLifecycle
     }
 
     /// <summary>
-    /// Whether a paused clock is this lifecycle's obstacle, given whether the engine's own bed prompt is standing.
+    /// Whether a paused clock is this lifecycle's obstacle, given whether a phase of the night it owns is standing.
     ///
     /// <para>
     /// THE BED PROMPT IS THE REASON THE CLOCK STOPPED. <c>Game1.shouldTimePass()</c> answers false while a modal is up
@@ -684,12 +700,12 @@ internal sealed class SleepAndAdvanceDayLifecycle
     /// in the run could cross it.
     /// </para>
     /// <para>
-    /// The exemption is the same ONE identity the menu and dialogue gates below already admit
-    /// (<see cref="NativeSleepPrompt"/>), never "a modal is up": a shipping summary, a level-up card or any other
-    /// menu still pauses this lifecycle exactly as before.
+    /// The ready barrier her answer installs pauses the clock the same way, so it is the same phase of the same night and
+    /// reads the same exemption. What is admitted is still ONE identity (<see cref="NativeSleepPrompt"/>), never "a modal
+    /// is up": a shipping summary, a level-up card or any other menu still pauses this lifecycle exactly as before.
     /// </para>
     /// </summary>
-    internal static bool RefusesForPausedClock(bool timePasses, bool ownSleepPrompt) => !timePasses && !ownSleepPrompt;
+    internal static bool RefusesForPausedClock(bool timePasses, bool ownNightPhase) => !timePasses && !ownNightPhase;
 
     /// <summary>
     /// What one frame of the eligibility wait decides: the night is in, the night ends on a reason no wait can clear, one
@@ -765,18 +781,24 @@ internal sealed class SleepAndAdvanceDayLifecycle
         // both paths need a live, unpaused, mobile, non-passed-out actor with no
         // open modal.
         //
-        // THE ENGINE'S OWN BED PROMPT IS THIS ACTION'S WORKING PRECONDITION, NOT AN OBSTACLE.
+        // THE ENGINE'S OWN PROMPT *AND* THE BARRIER IT INSTALLS ARE THIS ACTION'S WORKING PRECONDITIONS, NOT OBSTACLES.
         //
         // The companion can arrive at the bed on an earlier attempt and leave the `Sleep` prompt standing - the pager
         // no longer offers it to the Agent, so nobody else answers it. `AwaitingModal` exists to answer exactly this
         // box, so refusing `menu_open` / `dialogue_up` / a paused clock for it kept the ONE action that can answer it
         // permanently ineligible, and the only route left was the answer that crosses a day with no receipt behind it.
+        //
+        // AND ONE PHASE LATER THE SAME NIGHT OWNS A MENU. Her answer runs `startSleep`, which publishes her readiness
+        // and installs the engine's `ReadyCheckDialog`; refusing `menu_open` for THAT kept the only publisher of her
+        // readiness out of the night it had already started (measured `multiplayer-loop-337333d7`: the barrier stood
+        // from 00:20 to the 02:00 pass-out with no action able to join it).
         bool ownSleepPrompt = NativeSleepPrompt.IsStanding(Game1.activeClickableMenu as DialogueBox);
+        bool ownNightPhase = ownSleepPrompt || NativeSleepPrompt.IsReadyBarrier(Game1.activeClickableMenu);
         if (Game1.newDay) { reason = "already_new_day"; return false; }
-        if (RefusesForPausedClock(Game1.shouldTimePass(), ownSleepPrompt)) { reason = "time_paused"; return false; }
+        if (RefusesForPausedClock(Game1.shouldTimePass(), ownNightPhase)) { reason = "time_paused"; return false; }
         if (Game1.player.passedOut) { reason = "passed_out"; return false; }
-        if (Game1.activeClickableMenu is not null && !ownSleepPrompt) { reason = "menu_open"; return false; }
-        if (Game1.dialogueUp && !ownSleepPrompt) { reason = "dialogue_up"; return false; }
+        if (Game1.activeClickableMenu is not null && !ownNightPhase) { reason = "menu_open"; return false; }
+        if (Game1.dialogueUp && !ownNightPhase) { reason = "dialogue_up"; return false; }
         if (Game1.eventUp) { reason = "event_up"; return false; }
         // Cabin derives from FarmHouse, so this admits the AI Farmhand's own
         // cabin as well as the host's farmhouse.

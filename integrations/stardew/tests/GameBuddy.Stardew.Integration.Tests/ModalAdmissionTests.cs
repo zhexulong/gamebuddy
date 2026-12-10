@@ -92,6 +92,46 @@ public sealed class ModalAdmissionTests
             location: QuestionKeyLocation(NativeSleepPrompt.QuestionKey));
     }
 
+    /// <summary>
+    /// MEASURED `multiplayer-loop-337333d7` (00:20, FarmHouse, shared world): her answer ran `startSleep`, which published
+    /// her readiness and installed the engine's `ReadyCheckDialog` - and from that frame on the ONE action that publishes
+    /// readiness at that barrier was refused `actor_held_by_modal` by the barrier itself. `answer_dialogue` refuses it (a
+    /// `ReadyCheckDialog` is not a `DialogueBox`) and so does `dismiss_modal` (it closes no barrier), so the product
+    /// published `actionable=false` and the night ended on the engine's 2:00 AM pass-out.
+    /// </summary>
+    [Fact]
+    public void Overnight_IsAdmitted_WhileItsOwnReadyBarrierStands()
+    {
+        RunWithGameState(
+            modal: ReadyBarrier(NativeSleepPrompt.QuestionKey),
+            action: () =>
+            {
+                ExecutionManager manager = CreateManager(1001);
+
+                Admit(manager, ExecutionManager.AdmissionActionabilityProfile.Overnight)
+                    .Should().BeNull("the barrier her own answer installs is the night's next phase, not an obstacle to it");
+            });
+    }
+
+    /// <summary>
+    /// THE FALSIFIER for the exemption above: the identity is the CHECK NAME, never "a ready check is up". Another
+    /// player's festival check is another action's business, and admittance there would start a night into a barrier the
+    /// engine raised for the town.
+    /// </summary>
+    [Fact]
+    public void Overnight_IsStillRejected_WhileAnotherReadyCheckStands()
+    {
+        RunWithGameState(
+            modal: ReadyBarrier("festivalStart"),
+            action: () =>
+            {
+                ExecutionManager manager = CreateManager(1001);
+
+                Admit(manager, ExecutionManager.AdmissionActionabilityProfile.Overnight)!
+                    .ReasonCode.Should().Be("actor_held_by_modal", "only the night's own barrier is its precondition");
+            });
+    }
+
     [Fact]
     public void Overnight_IsStillRejected_WhileAnotherQuestionStands()
     {
@@ -525,7 +565,7 @@ public sealed class ModalAdmissionTests
     /// timeOfDay); save and restore them around each probe, matching the
     /// ScopeBoundActorAdmissionTests convention.
     /// </summary>
-    private static void RunWithGameState(bool menuOpen = false, bool eventUp = false, int timeOfDay = 600, Action action = null!, DialogueBox? dialogueBox = null, GameLocation? location = null)
+    private static void RunWithGameState(bool menuOpen = false, bool eventUp = false, int timeOfDay = 600, Action action = null!, DialogueBox? dialogueBox = null, GameLocation? location = null, IClickableMenu? modal = null)
     {
         // The public Game1.activeClickableMenu setter runs real game logic
         // (player.Halt / textEntry) that a headless test process cannot run,
@@ -548,7 +588,7 @@ public sealed class ModalAdmissionTests
                 Game1.game1 = gameStub!;
                 gameStub!.instanceGameLocation = location;
             }
-            menuField.SetValue(null, (object?)dialogueBox ?? (menuOpen ? new MenuStub() : null));
+            menuField.SetValue(null, (object?)modal ?? (object?)dialogueBox ?? (menuOpen ? new MenuStub() : null));
             Game1.eventUp = eventUp;
             Game1.timeOfDay = timeOfDay;
             action();
@@ -585,6 +625,21 @@ public sealed class ModalAdmissionTests
     /// <summary>A location whose last question was raised under <paramref name="questionKey"/> - `lastQuestionKey` is what `answerDialogue` dispatches from.</summary>
     private static GameLocation QuestionKeyLocation(string questionKey) =>
         new() { lastQuestionKey = questionKey };
+
+    /// <summary>
+    /// The engine's own ready barrier, built the way this suite builds every native menu a headless runner cannot
+    /// construct: an uninitialised instance with the one fact the identity reads seeded.
+    ///
+    /// `ReadyCheckDialog`'s constructor loads a localized string from `Game1.content`, so no live instance exists here. Its
+    /// cancel flag is deliberately not seeded: that flag is the live synchronizer's answer and answers false once the
+    /// check locks, which is why the product's identity does not depend on it.
+    /// </summary>
+    private static ReadyCheckDialog ReadyBarrier(string checkName)
+    {
+        var barrier = (ReadyCheckDialog)FormatterServices.GetUninitializedObject(typeof(ReadyCheckDialog));
+        barrier.checkName = checkName;
+        return barrier;
+    }
 
     /// <summary>An event's own box, without the native constructor a headless process cannot run.</summary>
     private static DialogueBox CutsceneBox()

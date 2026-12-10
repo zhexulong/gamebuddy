@@ -533,6 +533,15 @@ internal static class WorldModel
         // A counter belongs to `shop_purchase`, which opens it and closes it itself (see the refusal in
         // `RequestLocalDismissModal`) - so it is a kind of its own, not an operation menu this channel may close.
         ShopMenu => new BodyProgramModalFact(BodyProgramModalKind.Shop, menu.GetType().Name),
+        // THE NIGHT'S OWN READY BARRIER IS ITS OWN KIND, for the same reason the bed prompt is: its remedy is the night's
+        // own action, and the unaudited kind names `next_step=observe_again` - which, for the state a shared-world night
+        // cannot leave without her, is a row of nothing. Measured `multiplayer-loop-337333d7` (00:20, FarmHouse): the
+        // barrier carried `ready < required`, the whole product published `actionable=false` with the modal named, and the
+        // night sat there until the engine's 2:00 AM pass-out ended it. ONE identity (`NativeSleepPrompt`), which is also
+        // what tells the engine's pass-out barrier apart (a non-cancelable copy of the same check).
+        ReadyCheckDialog barrier when NativeSleepPrompt.IsReadyBarrier(barrier) => new BodyProgramModalFact(
+            BodyProgramModalKind.SleepReadyBarrier,
+            barrier.GetType().Name),
         not null => new BodyProgramModalFact(KindForMenuType(menu.GetType().Name), menu.GetType().Name),
         null when dialogueUp => new BodyProgramModalFact(BodyProgramModalKind.Menu, null),
         _ => BodyProgramModalFact.None,
@@ -545,9 +554,11 @@ internal static class WorldModel
     /// <para>
     /// A DIALOGUE BOX IS NOT ANSWERED BY THIS. Which kind a box is depends on <c>isQuestion</c> and on whether it is
     /// the engine's bed prompt (<see cref="NativeSleepPrompt"/>) - two facts the type name cannot carry, and
-    /// <see cref="MountedModal"/> reads them from the live object. This half is the menu half: the audited close-path
-    /// set decides the operation menus, the level-up menu is its own kind because its close takes a decision, and
-    /// everything else is a menu nobody the product can dispatch owns.
+    /// <see cref="MountedModal"/> reads them from the live object. The same is true of the night's own ready barrier: the
+    /// engine raises the same `ReadyCheckDialog` type for the ready check her answer installs and for its own pass-out
+    /// pipeline, and only the live dialog's check name and cancel flag tell them apart. This half is the menu half: the
+    /// audited close-path set decides the operation menus, the level-up menu is its own kind because its close takes a
+    /// decision, and everything else is a menu nobody the product can dispatch owns.
     /// </para>
     /// </summary>
     internal static BodyProgramModalKind KindForMenuType(string menuTypeName) =>

@@ -9,8 +9,9 @@ namespace GameBuddy.Stardew.Core.BodyPrograms;
 /// The kinds are separate because the remedy differs by kind, and a hold that cannot name the remedy leaves the caller
 /// only one option: try the same request again. `dismiss_modal` closes a plain box and an audited operation menu;
 /// answering a question is `answer_dialogue`'s seam; the engine's bed prompt is answered by the day-crossing action
-/// itself (<see cref="BodyProgramModalKind.SleepPrompt"/>); a shop counter belongs to `shop_purchase`, which opens it
-/// and closes it itself; and an unaudited menu belongs to nobody the product can dispatch.
+/// itself (<see cref="BodyProgramModalKind.SleepPrompt"/>), and the ready barrier that prompt installs in a shared world is
+/// joined by that same action (<see cref="BodyProgramModalKind.SleepReadyBarrier"/>); a shop counter belongs to
+/// `shop_purchase`, which opens it and closes it itself; and an unaudited menu belongs to nobody the product can dispatch.
 /// </para>
 /// </summary>
 public enum BodyProgramModalKind
@@ -25,6 +26,19 @@ public enum BodyProgramModalKind
     /// points at a route the same box refuses.
     /// </summary>
     SleepPrompt,
+
+    /// <summary>
+    /// THE READY BARRIER THE BED ANSWER INSTALLS: the engine's `ReadyCheckDialog` for the `sleep` check, which stands
+    /// between her answer and the crossing until every required farmer declares ready.
+    ///
+    /// <para>
+    /// It is its own kind for the bed prompt's own reason: the action that clears it is the night's own action, and the
+    /// unaudited kind names `next_step=observe_again` - a wait for something that will not happen. Measured
+    /// `multiplayer-loop-337333d7` (00:20, FarmHouse, shared world): the barrier stood with fewer ready than required,
+    /// every action was held, and the night ended only because the engine passed her out at 02:00.
+    /// </para>
+    /// </summary>
+    SleepReadyBarrier,
 
     /// <summary>
     /// THE ENGINE'S LEVEL-UP MENU: a menu whose close takes a DECISION (a perk, and at a milestone a profession), so
@@ -148,7 +162,7 @@ public static class BodyProgramDispatchGate
             return modal.IsMounted && FarmhandActionCatalog.IsEventActing(actionId)
                 ? null
                 : new BodyProgramHold(BodyProgramModalKind.None, "held_by=cutscene_active;next_step=wait_for_event_to_end", BodyHoldWait.RequestDeadline);
-        if (modal.Kind == BodyProgramModalKind.SleepPrompt)
+        if (modal.Kind is BodyProgramModalKind.SleepPrompt or BodyProgramModalKind.SleepReadyBarrier)
             return string.Equals(actionId, FarmhandActionCatalog.DayCrossingActionId, StringComparison.Ordinal)
                 || FarmhandActionCatalog.IsModalResolving(actionId)
                 ? null
@@ -171,6 +185,10 @@ public static class BodyProgramDispatchGate
         // The one kind whose remedy is an EXECUTION rather than a dismissal or an answer: the prompt is the night's own
         // precondition, so the action that crosses the night is the action that clears it.
         BodyProgramModalKind.SleepPrompt => "held_by=dialogue_box;" + SleepPromptRemedy,
+        // The night's own next phase, and the same remedy: `sleep` is the action that joins the barrier, because joining it
+        // is the one call (`Game1.netReady.SetLocalReady(checkName, ready: true)`) the crossing is made of. The `held_by=`
+        // half is what differs from the prompt - that is the fact about the screen.
+        BodyProgramModalKind.SleepReadyBarrier => "held_by=ReadyCheckDialog;" + SleepPromptRemedy,
         // The owner of the level it is showing, derived from the catalog: `respond_level_up` is the only action that
         // settles the entry `Farmer.newLevels` holds, and it is the only one this menu releases.
         BodyProgramModalKind.LevelUp => "held_by=LevelUpMenu;" + LevelUpRemedy,

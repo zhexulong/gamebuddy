@@ -54,6 +54,31 @@ internal static class NativeSleepPrompt
         box is { isQuestion: true } && IsQuestionKeySleep(CurrentQuestionKey());
 
     /// <summary>
+    /// Whether the menu standing on screen is the ready barrier of THIS night, i.e. the phase the bed answer leads into
+    /// rather than a modal that holds her out of the night.
+    ///
+    /// <para>
+    /// `GameLocation.startSleep` publishes her readiness under the bed prompt's own question key and then puts the
+    /// engine's `ReadyCheckDialog` in the menu slot; that dialog's own ok button is what publishes the readiness
+    /// (`Game1.netReady.SetLocalReady(checkName, ready: true)`, `ReadyCheckDialog.cs:51`), and the day crosses once every
+    /// required farmer has said it. The check name IS the bed prompt's key, so this compares the one identity rather
+    /// than a second spelling of it.
+    /// </para>
+    ///
+    /// <para>
+    /// THE CHECK NAME IS THE WHOLE IDENTITY, and the engine's own cancel flag is deliberately NOT part of it. That flag
+    /// is `Game1.netReady.IsReadyCheckCancelable(checkName) && allowCancel` on the live dialog - a reading of the
+    /// SYNCHRONIZER, which answers false as soon as the check locks. Folding it in would make the night lose its own
+    /// barrier exactly while the barrier was underway, which is the deadlock this member exists to end. The pass-out
+    /// path installs the same check name (`ReadyCheckDialog("sleep", allowCancel: false)`, `Game1.cs:10357-10360`) and
+    /// that case is already owned by the layer that yields to it (`SleepAndAdvanceDayLifecycle.IsPassOutHazard`), not by
+    /// a second reading of the same dialog here.
+    /// </para>
+    /// </summary>
+    internal static bool IsReadyBarrier(IClickableMenu? menu) =>
+        menu is ReadyCheckDialog barrier && IsQuestionKeySleep(barrier.checkName);
+
+    /// <summary>
     /// Answer the standing prompt with the engine's own <c>Yes</c>: the exact two public steps the native input paths take,
     /// in order - <c>GameLocation.answerDialogue(Response)</c> dispatches <c>Sleep_Yes</c> (<c>GameLocation.cs:12692</c>) and
     /// <c>DialogueBox.beginOutro()</c> runs the box's own close on the answer.
