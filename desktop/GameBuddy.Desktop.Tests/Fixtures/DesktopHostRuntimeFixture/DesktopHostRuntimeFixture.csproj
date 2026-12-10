@@ -11,10 +11,17 @@
     <AssemblyName>DesktopHostRuntimeFixture</AssemblyName>
     <RootNamespace>GameBuddy.Desktop.Tests.Fixtures.DesktopHostRuntimeFixture</RootNamespace>
   </PropertyGroup>
+  <PropertyGroup>
+    <!-- The same fixed candidate `resolveWindowsAdmissionPublisherBoundary` uses, and for its reason: `Exec` hands the
+         command to cmd, whose lookup of a bare `powershell` runs through PATH and PATHEXT, so a build started with a
+         PATH that omitted that directory failed with MSB3073 / exit code 9009 over nothing but how the child was
+         named. -->
+    <GameBuddyWindowsPowerShell>$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe</GameBuddyWindowsPowerShell>
+  </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.fixture" />
   </ItemGroup>
   <Target Name="VerifyFixtureSourceBoundary" BeforeTargets="CoreCompile">
-    <Exec Command="powershell -NoProfile -NonInteractive -Command &quot;$forbidden = ('Gua' + 'rdian'),('Star' + 'dew'),('bri' + 'dge'),('brow' + 'ser'),('pro' + 'vider'),('Process' + '.Start'),('child' + '_process'); $matches = Select-String -Path '$(MSBuildProjectFullPath)','$(MSBuildProjectDirectory)\Program.fixture' -Pattern $forbidden -SimpleMatch; if ($matches) { $matches | ForEach-Object { Write-Error $_ }; exit 1 }&quot;" />
+    <Exec Command="&quot;$(GameBuddyWindowsPowerShell)&quot; -NoProfile -NonInteractive -Command &quot;$forbidden = ('Gua' + 'rdian'),('Star' + 'dew'),('bri' + 'dge'),('brow' + 'ser'),('pro' + 'vider'),('Process' + '.Start'),('child' + '_process'); $matches = Select-String -Path '$(MSBuildProjectFullPath)','$(MSBuildProjectDirectory)\Program.fixture' -Pattern $forbidden -SimpleMatch; if ($matches) { $matches | ForEach-Object { Write-Error $_ }; exit 1 }&quot;" />
   </Target>
 </Project>
