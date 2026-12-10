@@ -2931,7 +2931,7 @@ test("readToolTiming and collectPairedSharedReadings attach hostFriction and pro
 
     const shared = collectPairedSharedReadings({
       hostLog: null,
-      sessionJsonlPath: sessionPath,
+      sessionJsonlPaths: [sessionPath],
       receipts: [{ actionId: "cut_weeds", state: "succeeded", reasonCode: "weeds_cut", atMs: 1_000 }],
       facts: [],
     });
@@ -2940,6 +2940,153 @@ test("readToolTiming and collectPairedSharedReadings attach hostFriction and pro
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/**
+ * THE RUN'S COUNTERS ARE THE SUM OF ITS SESSION SEGMENTS, NOT THE LAST ONE'S.
+ *
+ * A paired run writes one Pi record per session segment: the first covers the days before the dreamer boundary, and
+ * crossing it reassigns the session handle, so a report bound to one path describes the segment after the crossing only.
+ * MEASURED 2026-12-11 on `multiplayer-loop-10e5f634`: 124 turns and 127 tool calls in the record written before the
+ * crossing, 2 turns and 0 tool calls in the one written after it, and `trace/paired-report.json` published the second.
+ */
+test("a report over two session segments sums both, not the last one's 1 turn and 0 tool calls", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shared-friction-segments-"));
+  const beforeTheCrossing = join(dir, "2026-12-10T17-16-13-866Z_01a260f4.jsonl");
+  const afterTheCrossing = join(dir, "2026-12-10T17-36-52-040Z_01a26107.jsonl");
+  const message = (timestamp, body) => JSON.stringify({ type: "message", timestamp, message: body });
+  const planCall = (id, script) =>
+    message("2026-12-10T10:00:00.000Z", {
+      role: "assistant",
+      content: [{ type: "toolCall", id, name: "stardew_plan_work", arguments: { script } }],
+    });
+  const planResult = (id, seconds, details) =>
+    message(`2026-12-10T10:00:${String(seconds).padStart(2, "0")}.000Z`, {
+      role: "toolResult",
+      toolCallId: id,
+      toolName: "stardew_plan_work",
+      content: [{ type: "text", text: "{}" }],
+      details,
+    });
+  try {
+    // Three turns: two plans the compiler refused, one it compiled. 3 tool calls, 16,000 ms of plan time.
+    writeFileSync(
+      beforeTheCrossing,
+      [
+        planCall("p1", "a"),
+        planResult("p1", 2, { planStatus: "refused", accepted: false, reasonCode: "plan_script_empty_no_builder_call" }),
+        planCall("p2", "b"),
+        planResult("p2", 5, { planStatus: "refused", accepted: false, reasonCode: "plan_script_empty_no_builder_call" }),
+        planCall("p3", "c"),
+        planResult("p3", 9, { planStatus: "compiled", acceptedStepsCount: 1, droppedCount: 0 }),
+      ].join("\n"),
+    );
+    // One turn, no tool call: the whisper after the boundary, which is all the report used to read.
+    writeFileSync(
+      afterTheCrossing,
+      message("2026-12-10T11:00:00.000Z", { role: "assistant", content: [{ type: "text", text: "早。" }] }),
+    );
+
+    // WHAT THE ONE-PATH READING SAID, restated as the number it published: the segment after the crossing only.
+    const lastSegmentOnly = readToolTiming(afterTheCrossing, {
+      executionTraceFlat: null,
+      categories: TOOL_TIMING_CATEGORIES,
+      categoryOf: () => "plan_work",
+      planToolNames: ["stardew_plan_work"],
+    });
+    assert.equal(lastSegmentOnly.hostFriction.examinedTurns, 1, "the last segment alone is one assistant turn");
+    assert.equal(lastSegmentOnly.hostFriction.examinedToolCalls, 0, "and no tool call at all");
+
+    const shared = collectPairedSharedReadings({
+      hostLog: null,
+      sessionJsonlPaths: [beforeTheCrossing, afterTheCrossing],
+      receipts: [],
+      facts: [],
+    });
+    assert.equal(shared.toolTiming?.hostFriction?.examinedTurns, 4, "3 turns + 1, not the last segment's 1 turn");
+    assert.equal(shared.toolTiming?.hostFriction?.examinedToolCalls, 3, "3 tool calls + 0, not the last segment's 0");
+    assert.deepEqual(
+      shared.toolTiming.records,
+      ["2026-12-10T17-16-13-866Z_01a260f4.jsonl", "2026-12-10T17-36-52-040Z_01a26107.jsonl"],
+      "both records are named, in the order the run wrote them",
+    );
+    assert.deepEqual(shared.toolTiming.unreadableRecords, [], "both records were read");
+    assert.equal(shared.toolTiming.hostFriction.planWork.calls, 3);
+    assert.equal(shared.toolTiming.hostFriction.planWork.refused, 2);
+    assert.equal(shared.toolTiming.hostFriction.planWork.accepted, 1);
+    assert.equal(
+      shared.toolTiming.hostFriction.planWork.refusalReasonCounts.plan_script_empty_no_builder_call,
+      2,
+      "both refusals are in the union, and the code each one named is kept",
+    );
+    assert.equal(shared.toolTiming.modelTurns, 4, "3 + 1 model turns: the cost account's denominator");
+    assert.equal(shared.toolTiming.planCalls.stardew_plan_work, 3);
+    assert.equal(shared.toolTiming.byCategory.plan_work.calls, 3);
+    assert.equal(shared.toolTiming.byCategory.plan_work.sumMs, 16_000, "2,000 + 5,000 + 9,000 ms across the segment");
+    assert.equal(shared.toolTiming.byCategory.plan_work.maxMs, 9_000);
+    assert.equal(
+      shared.toolTiming.byCategory.plan_work.medianMs,
+      null,
+      "a median does not pool, so the union names it unmeasured rather than publishing a median of medians",
+    );
+    assert.equal(shared.toolTiming.byCategory.flat_dispatch.calls, 0, "a category nobody called is a measured zero");
+    assert.equal(shared.runCost.programmes, 3, "the cost account divides the union's plan calls");
+    assert.equal(shared.runCost.model_turns, 4);
+    // THE REJECTION STREAM IS NOT THE UNION'S (its `events` is empty by contract): the refusals of the record the report
+    // no longer reads still reach the findings, which is the half of this defect a count alone would not have covered.
+    assert.equal(
+      shared.systemFindings.reasonSummaries.plan_script_empty_no_builder_call,
+      2,
+      "the day-one refusals are still folded into the run's findings",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * THE LEDGER THE REPORT READS ITS RECORDS FROM, tested where the defect was written: the run's own bind seams.
+ *
+ * `collectPairedSharedReadings` can sum any list it is handed; the bug was that the run handed it one path, resolved
+ * from the handle the dreamer crossing had replaced. This pins the other half: what the ledger collects, in order, once
+ * per record, and without inventing a record for a session that names none.
+ */
+test("the session ledger names every record the run bound, in order, and each one only once", async () => {
+  const { createSessionSegmentLedger } = await import(
+    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const piSessions = { note: (candidate) => candidate?.artifacts?.piSessionId ?? null };
+  const ledger = createSessionSegmentLedger(piSessions);
+  const handle = (piSessionId, path) => ({
+    artifacts: { piSessionId, sessionJsonlPath: () => path },
+  });
+  const dayOne = handle("01a260f4", "/runtime/sessions/2026-12-10T17-16-13-866Z_01a260f4.jsonl");
+  const afterTheCrossing = handle("01a26107", "/runtime/sessions/2026-12-10T17-36-52-040Z_01a26107.jsonl");
+
+  assert.equal(ledger.note(dayOne), "01a260f4", "the Pi id still comes back, for the store read it scopes");
+  ledger.note(afterTheCrossing);
+  // The crossing notes the session twice (the boundary helper and the probes' own `noteSessionId`), which is why the
+  // ledger dedupes by what it was handed rather than trusting its callers to call it once.
+  ledger.note(afterTheCrossing);
+  assert.deepEqual(
+    ledger.paths(),
+    [
+      "/runtime/sessions/2026-12-10T17-16-13-866Z_01a260f4.jsonl",
+      "/runtime/sessions/2026-12-10T17-36-52-040Z_01a26107.jsonl",
+    ],
+    "both segments, in the order they were bound, and the re-noted one only once",
+  );
+
+  // THE FALLBACK IS WHY PATHS ARE RESOLVED LATE: two handles can resolve to the same file, and a record counted twice
+  // would report twice its own turns.
+  const sameFile = handle("01a26107", "/runtime/sessions/2026-12-10T17-36-52-040Z_01a26107.jsonl");
+  ledger.note(sameFile);
+  assert.equal(ledger.paths().length, 2, "a second handle onto the same record is not a third record");
+
+  // A session that publishes no artifacts is a session this report cannot name, not a record with no turns.
+  ledger.note({ client: {}, runTurn: async () => {} });
+  assert.equal(ledger.paths().length, 2, "a handle that names no record adds none");
+  assert.deepEqual(createSessionSegmentLedger(piSessions).paths(), [], "a run that bound nothing names nothing");
 });
 
 /**

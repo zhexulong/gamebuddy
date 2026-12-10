@@ -90,6 +90,9 @@ import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
 // compartments and never read them, so a chapter that named the player by role read exactly like a good one.
 import { checkHistorianRubric } from "./lib/historian-rubric.mjs";
 import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
+// A RUN'S FRICTION IS THE UNION OF ITS SESSION RECORDS, and this lane writes one record per session segment (see
+// `unionToolTiming`): the union is the shared module's, not a second aggregation grown here.
+import { unionHostToolFriction } from "./lib/host-tool-friction.mjs";
 // IS THE RUNTIME THE TREE? The paired lane executes `host/dist-test`, and this session has already read three builds
 // that were not the source it believed it was testing (a stale installed copy, a bundle missing the very field just
 // added). The single-player lane has asked this question since `live-run-artifact-freshness.mjs`; the answer travels
@@ -169,8 +172,10 @@ import { summarizeSystemFindings } from "./lib/system-findings.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import {
   TOOL_TIMING_CATEGORIES as PAIRED_TOOL_TIMING_CATEGORIES,
+  TOOL_TIMING_LONGEST_LIMIT,
   planPollCount,
   readToolTiming,
+  toolTimingInvariant,
 } from "./lib/tool-timing.mjs";
 // THE SCHEDULED LINES ARE THE SINGLE-PLAYER ONES. `planGateDeliveries` owns WHEN the teammate may say them and
 // `gate.assert` owns whether her answer was the one the gate exists for; a co-op session has no reason to ask different
@@ -1906,12 +1911,49 @@ function findContextDatabase(contextsRoot) {
   return null;
 }
 
+/**
+ * THE SESSION RECORDS A RUN WROTE, IN THE ORDER IT BOUND THEM.
+ *
+ * A paired run writes one Pi record per session segment: crossing the dreamer boundary opens a new session and reassigns
+ * the run's handle, so a report that resolves `session.artifacts.sessionJsonlPath()` once at the end reads the LAST
+ * segment only. MEASURED 2026-12-11 on `multiplayer-loop-10e5f634`: 124 turns and 127 tool calls in the record written
+ * before the crossing, 2 turns and 0 tool calls after it, and `trace/paired-report.json` published the second.
+ *
+ * <p>
+ * The ARTIFACTS are kept rather than their paths, because `findAgentSessionJsonl` falls back to the newest record when
+ * a Pi session's own file is not on disk yet - a path resolved at bind time can bind the PREVIOUS segment. Two segments
+ * can also resolve to the same file through that fallback, so the paths are deduped: a record is counted once.
+ * </p>
+ *
+ * <p>
+ * `note` also records the Pi session id (a store read is scoped by it) and returns it, so one call keeps both ledgers -
+ * the ids and the records - saying the same thing.
+ * </p>
+ */
+export function createSessionSegmentLedger(piSessions) {
+  const artifactsOf = [];
+  return Object.freeze({
+    note(candidate) {
+      const piSessionId = piSessions.note(candidate);
+      const artifacts = candidate?.artifacts ?? null;
+      if (artifacts !== null && !artifactsOf.includes(artifacts)) artifactsOf.push(artifacts);
+      return piSessionId;
+    },
+    paths() {
+      const paths = artifactsOf
+        .map((artifacts) => (typeof artifacts.sessionJsonlPath === "function" ? artifacts.sessionJsonlPath() : null))
+        .filter((path) => typeof path === "string" && path.length > 0);
+      return Object.freeze([...new Set(paths)]);
+    },
+  });
+}
+
 export function collectPairedSharedReadings({
   hostLog,
   presentationPieces = [],
   window = null,
   turnStartedAtMs = null,
-  sessionJsonlPath,
+  sessionJsonlPaths = [],
   receipts,
   facts,
   programExecutions = [],
@@ -1927,15 +1969,19 @@ export function collectPairedSharedReadings({
           window,
           turnStartedAtMs,
         });
-  const toolTiming =
-    typeof sessionJsonlPath === "string" && sessionJsonlPath.length > 0
-      ? readToolTiming(sessionJsonlPath, {
-          executionTraceFlat: null,
-          categories: PAIRED_TOOL_TIMING_CATEGORIES,
-          categoryOf: pairedToolTimingCategory,
-          planToolNames: PAIRED_PLAN_TOOL_NAMES,
-        })
-      : notMeasured("session_record_not_readable");
+  // EVERY SEGMENT THIS RUN SPOKE IN, read by the one reader of a record and then unioned: the boundary crossing below
+  // reassigns the session handle, so a reading of one path describes the last segment only (see `unionToolTiming`).
+  const sessionReadings = (Array.isArray(sessionJsonlPaths) ? sessionJsonlPaths : [])
+    .filter((path) => typeof path === "string" && path.length > 0)
+    .map((path) =>
+      readToolTiming(path, {
+        executionTraceFlat: null,
+        categories: PAIRED_TOOL_TIMING_CATEGORIES,
+        categoryOf: pairedToolTimingCategory,
+        planToolNames: PAIRED_PLAN_TOOL_NAMES,
+      }),
+    );
+  const toolTiming = unionToolTiming(sessionReadings);
   const actionTrace = receipts.map((receipt) =>
     Object.freeze({
       action: receipt?.actionId ?? null,
@@ -1962,7 +2008,97 @@ export function collectPairedSharedReadings({
     actionCadence: cadence,
     runCost,
     morningLiveness: assessMorningLiveness({ facts, endedAtMs }),
-    systemFindings: summarizeSystemFindings(actionTrace, {}, toolTiming?.hostFriction),
+    // THE REJECTION STREAM IS FOLDED FROM EVERY RECORD. `unionHostToolFriction` carries the counts and, by its own
+    // contract, no `events` (the stream grows with the run), while `summarizeSystemFindings` folds events - so the
+    // per-record streams it folds are handed to it beside the counts rather than left in a reading nothing reads.
+    systemFindings: summarizeSystemFindings(
+      [...actionTrace, ...sessionReadings.flatMap((reading) => reading?.hostFriction?.events ?? [])],
+      {},
+      toolTiming?.hostFriction,
+    ),
+  });
+}
+
+/**
+ * EVERY SESSION RECORD THIS RUN WROTE, AS ONE TIMING ACCOUNT.
+ *
+ * `readToolTiming` reads ONE record; a run writes one per session segment, because crossing the dreamer boundary opens
+ * a new Pi session and the handle is reassigned. So a report bound to a single path described the last segment only:
+ * MEASURED 2026-12-11 on `multiplayer-loop-10e5f634`, whose two game records held 124 turns / 127 tool calls (day one
+ * and day two before the crossing) and 2 turns / 0 tool calls (after it) - and `trace/paired-report.json` published
+ * `2 turns, 0 tool calls` under `toolTiming.record` = the day-two record's file name.
+ *
+ * <p>
+ * What pools exactly: `calls`, `sumMs` and `maxMs` per category, `modelTurns`, `planCalls`, the batch counters, and the
+ * merged head of every record's `longest` list (each record's list is already the top of its own record, so the merged
+ * head is the top of the union). What does not pool is `medianMs`: the median of two records' medians is not the median
+ * of their union, so it is published only when a single record carried the category and reads `null` otherwise - this
+ * vocabulary's own spelling for a field that was not measured.
+ * </p>
+ *
+ * <p>
+ * `records` names every record the counts cover, in the order the run opened them; a record that could not be read is
+ * kept in `unreadableRecords` with its own reason, so a short count can never be mistaken for a quiet run.
+ * </p>
+ */
+function unionToolTiming(readings) {
+  const observed = readings.filter((reading) => reading?.observed === true);
+  const unreadable = readings.filter((reading) => reading?.observed !== true);
+  if (observed.length === 0)
+    return Object.freeze({
+      state: "not_measured",
+      reason:
+        readings.length === 0
+          ? "session_record_not_readable"
+          : readings
+              .map((reading) => `${String(reading?.record ?? "record")}:${String(reading?.reason ?? "no_reason")}`)
+              .join(" · "),
+    });
+  const byCategory = {};
+  for (const category of PAIRED_TOOL_TIMING_CATEGORIES) {
+    const carried = observed.map((reading) => reading.byCategory?.[category]).filter((entry) => entry != null);
+    byCategory[category] = Object.freeze({
+      calls: carried.reduce((total, entry) => total + entry.calls, 0),
+      sumMs: carried.reduce((total, entry) => total + entry.sumMs, 0),
+      medianMs: carried.length === 1 ? carried[0].medianMs : null,
+      maxMs: carried.reduce((maximum, entry) => Math.max(maximum, entry.maxMs ?? 0), 0),
+    });
+  }
+  const batches = observed.map((reading) => reading.toolBatches ?? {});
+  const planCalls = {};
+  for (const reading of observed)
+    for (const [tool, count] of Object.entries(reading.planCalls ?? {})) planCalls[tool] = (planCalls[tool] ?? 0) + count;
+  const turnsWithToolCalls = batches.reduce((total, entry) => total + (entry.turnsWithToolCalls ?? 0), 0);
+  const totalToolCalls = batches.reduce((total, entry) => total + (entry.totalToolCalls ?? 0), 0);
+  return Object.freeze({
+    observed: true,
+    reason: null,
+    records: Object.freeze(observed.map((reading) => reading.record).filter((name) => typeof name === "string")),
+    unreadableRecords: Object.freeze(
+      unreadable.map((reading) =>
+        Object.freeze({ record: reading?.record ?? null, reason: String(reading?.reason ?? "no_reason") }),
+      ),
+    ),
+    byCategory: Object.freeze(byCategory),
+    longest: Object.freeze(
+      observed
+        .flatMap((reading) => reading.longest ?? [])
+        .sort((left, right) => right.ms - left.ms)
+        .slice(0, TOOL_TIMING_LONGEST_LIMIT),
+    ),
+    modelTurns: observed.reduce((total, reading) => total + (reading.modelTurns ?? 0), 0),
+    planCalls: Object.freeze(planCalls),
+    toolBatches: Object.freeze({
+      turnsWithToolCalls,
+      totalToolCalls,
+      multiToolTurns: batches.reduce((total, entry) => total + (entry.multiToolTurns ?? 0), 0),
+      maxBatch: batches.reduce((maximum, entry) => Math.max(maximum, entry.maxBatch ?? 0), 0),
+      meanBatch: turnsWithToolCalls > 0 ? Number((totalToolCalls / turnsWithToolCalls).toFixed(2)) : null,
+    }),
+    hostFriction: unionHostToolFriction(observed.map((reading) => reading.hostFriction)),
+    // The frames are the bridge's, and the paired bridge is not read here: the invariant stays unchecked, as it was for
+    // one record, rather than comparing the union against a number this reader does not have.
+    invariant: toolTimingInvariant({ calls: byCategory.flat_dispatch?.calls ?? null, frames: null }),
   });
 }
 
@@ -2229,10 +2365,14 @@ export async function runPairedLiveRun({
   const sentLines = [];
   // THE PI SESSION IDS THIS RUN OPENED, so a store read can be scoped to it (a root holds every session it ever used).
   const piSessions = createPiSessionLedger();
+  // THE SESSION RECORDS THIS RUN WROTE, in the order it bound them (see `createSessionSegmentLedger`).
+  const sessionSegments = createSessionSegmentLedger(piSessions);
+  const noteSessionSegment = (candidate) => sessionSegments.note(candidate);
+  const sessionJsonlPaths = () => sessionSegments.paths();
   // THE ONE WAY THIS RUN CROSSES A SESSION BOUNDARY, so the ids it opened are recorded whichever slice asked for the crossing.
   const crossTheSessionBoundary = async (context) => {
     const crossed = await crossPairedS4SessionBoundary(context);
-    piSessions.note(crossed.session);
+    noteSessionSegment(crossed.session);
     return crossed;
   };
   // THE WORLD DAY THE LAST OBSERVATION READ, so a line can be attributed to the day it was said on rather than to the run day.
@@ -2360,7 +2500,7 @@ export async function runPairedLiveRun({
   // `ENOENT \\.\pipe\<name>` - which reads like a wrong name but is a wrong moment. Waiting for the name this run
   // already published (`config.PipeName`, the same string the Mod reads) is the only wait, and it is bounded.
   let session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
-  piSessions.note(session);
+  noteSessionSegment(session);
   const rawObserve = observe ?? (() => observeFresh(session.client));
   // EVERY OBSERVATION BECOMES A SAMPLE, from one wrapper rather than at the seven call sites: the census is a fact
   // about the run, and a call site that forgot to record would silently shrink its population.
@@ -3716,10 +3856,11 @@ export async function runPairedLiveRun({
     canRebuild: () => typeof session?.closeRuntime === "function" && typeof sessionFactory === "function",
     rebindSession: (crossed) => {
       session = crossed.session;
+      noteSessionSegment(crossed.session);
       sessionGeneration += crossed.generationDelta;
       dreamerReflection ??= crossed.dreamerReflection;
     },
-    noteSessionId: (candidate) => piSessions.note(candidate),
+    noteSessionId: (candidate) => noteSessionSegment(candidate),
     contextDbPath: () => findContextDatabase(join(runtimeRoot, "contexts")),
     sessionIds: () => piSessions.list(),
     collectRecallSpans: () => collectMemoryRecallSpansFromRunTraces(runtimeRoot),
@@ -3838,8 +3979,11 @@ export async function runPairedLiveRun({
   // `historian_runs`, `notes`, `primers`, `dream_runs`) is the WP-C/WP-D evidence a Chat or Game session cannot supply.
   // The project scope is resolved from the store's own `session_projects` rows by this run's own continuity suffix;
   // a store that cannot name it reports `not_measured` and reads nothing globally.
-  const sessionJsonlPath =
-    typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
+  // THE RECORDS THIS RUN WROTE, IN ORDER. The last one is the handle the run still holds, which is what the memory
+  // ledger, the program receipts and the observation-usage reading below are about: those are readings of ONE record's
+  // own surface, not of the run's session history. The tool/friction counters are the run's, so they read every record.
+  const sessionJsonlPathsOfTheRun = sessionJsonlPaths();
+  const sessionJsonlPath = sessionJsonlPathsOfTheRun.at(-1) ?? null;
   const hostStderrText =
     typeof session?.artifacts?.hostStderrText === "function" ? session.artifacts.hostStderrText() : "";
   const combinedHostLog = [hostStderrText, resolveHostLog(traceDir) ?? ""]
@@ -3863,7 +4007,7 @@ export async function runPairedLiveRun({
     presentationPieces,
     window: { startedAtMs, endedAtMs: now() },
     turnStartedAtMs: lastTurnStartedAtMs,
-    sessionJsonlPath,
+    sessionJsonlPaths: sessionJsonlPathsOfTheRun,
     receipts,
     facts: worldFacts,
     programExecutions,
