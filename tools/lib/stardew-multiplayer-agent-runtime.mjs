@@ -33,8 +33,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { loadHostTestModule } from "./host-test-module.mjs";
 
 import { assertLiveRunPersonaMounted, provisionLiveRunPersona } from "./live-run-persona.mjs";
 import { submitPlayerPrompt } from "./live-run-player-input-admission.mjs";
@@ -44,13 +44,15 @@ import {
   provisionPairedAirpCustomizations,
 } from "./paired-companion-chat-cross-surface.mjs";
 
-const REPOSITORY_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-
-/** The build whose modules the live loops use; the ladder's own choice, proven by a real Agent turn. */
-const HOST_BUILD = join(REPOSITORY_ROOT, "host", "dist-test");
-
+/**
+ * THE EMITTED MODULES, THROUGH THE ONE SEAM.
+ *
+ * This block used to build `file://` URLs off `host/dist-test` and import them by name, which pinned it to the flat layout:
+ * the moment the game's modules moved under `host/src/games/stardew/`, the first import threw `ERR_MODULE_NOT_FOUND` inside
+ * the AI client's child process and the whole paired run died with `action_failed` and no report at all. `loadHostTestModule`
+ * resolves a name from the tree that exists, refuses a missing or ambiguous one, and refuses a stale artifact.
+ */
 async function loadHostBuild() {
-  const base = new URL(`file://${HOST_BUILD.replace(/\\/gu, "/")}/`);
   const [
     { LocalStardewBridgeClient },
     { STARDEW_GAME_INTEGRATION_ADAPTER },
@@ -63,20 +65,18 @@ async function loadHostBuild() {
     { bindWindowsStaleLockReclaimer },
     { createBuildWindowsStaleLockReclaimer },
   ] = await Promise.all([
-    import(new URL("local-stardew-bridge.js", base)),
-    import(new URL("stardew-game-integration-adapter.js", base)),
-    import(new URL("stardew-integration-launcher.js", base)),
-    import(new URL("continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js", base)),
-    import(
-      new URL("continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js", base)
+    loadHostTestModule("games/stardew/local-stardew-bridge.js"),
+    loadHostTestModule("games/stardew/stardew-game-integration-adapter.js"),
+    loadHostTestModule("games/stardew/stardew-integration-launcher.js"),
+    loadHostTestModule("continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js"),
+    loadHostTestModule("continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js"),
+    loadHostTestModule(
+      "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
     ),
-    import(
-      new URL("continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js", base)
-    ),
-    import(new URL("deployment-manifest.js", base)),
-    import(new URL("runtime-identity.js", base)),
-    import(new URL("path-lock.js", base)),
-    import(new URL("windows-stale-lock-reclaimer/index.js", base)),
+    loadHostTestModule("deployment-manifest.js"),
+    loadHostTestModule("runtime-identity.js"),
+    loadHostTestModule("path-lock.js"),
+    loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
   ]);
   return Object.freeze({
     LocalStardewBridgeClient,

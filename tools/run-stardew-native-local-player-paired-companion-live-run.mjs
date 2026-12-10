@@ -4081,7 +4081,7 @@ if (import.meta.main) {
     process.exitCode = 2;
   } else {
     // THE ARTIFACT IS ASKED FOR BEFORE ANYTHING IS OPENED, because the fact it carries is asked for at the END of a run:
-    // `judgeTaskPurpose` loads `host/dist-test/stardew-completion-contracts.js` when it meets the day's first `succeeded`
+    // `judgeTaskPurpose` loads `host/dist-test/games/stardew/stardew-completion-contracts.js` when it meets the day's first `succeeded`
     // receipt (`tools/lib/task-purpose.mjs`, `purposeReceipts`), so an artifact that was never built reports
     // `host_dist_test_artifact_absent` from inside the day - after this process launched, opened its session and spent it.
     // An absent artifact is `stale: true, reason: "artifact_missing"`, and the reason code says which fact was wrong.

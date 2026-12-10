@@ -49,7 +49,7 @@
  *
  * RUN IT WITH BUN - `bun test tools/lib` - because `host/src/games/stardew/bridge/protocol.ts` imports its siblings as `.js` specifiers and
  * Bun maps those onto the `.ts` sources (the same reason `.github/workflows/ci.yml:237` gives for
- * `test:stardew-wire-agreement`). `node --test` cannot resolve them, and the compiled `host/dist-test/protocol.js` is a
+ * `test:stardew-wire-agreement`). `node --test` cannot resolve them, and the compiled `host/dist-test/games/stardew/bridge/protocol.js` is a
  * build artifact whose revision is not this source's.
  */
 

@@ -4,7 +4,7 @@ import { evidenceDetail } from "./level-up-evidence.mjs";
 const MAX_EVIDENCE_CHARS = 1_024;
 
 /**
- * Loads Host's compiled `judgeStardewCompletionEvidence` (`host/dist-test/stardew-completion-contracts.js`) through
+ * Loads Host's compiled `judgeStardewCompletionEvidence` (`host/dist-test/games/stardew/stardew-completion-contracts.js`) through
  * `loadHostTestModule` (which enforces artifact freshness against `host/src`).
  */
 export async function loadCompletionContractJudge({ loadModule = loadHostTestModule } = {}) {

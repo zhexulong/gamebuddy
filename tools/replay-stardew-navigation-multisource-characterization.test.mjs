@@ -12,7 +12,7 @@ import {
 /**
  * THE BRIDGE ENVELOPE THIS GATE BUILDS ITS FRAMES WITH IS A HOST ARTIFACT, so this file's own load does not depend on it.
  *
- * `newEnvelope` is compiled into `host/dist-test/protocol.js` by `pnpm --dir host build:test`, and a checkout that never
+ * `newEnvelope` is compiled into `host/dist-test/games/stardew/bridge/protocol.js` by `pnpm --dir host build:test`, and a checkout that never
  * ran that build has no such module. Imported at module top level, its absence is `ERR_MODULE_NOT_FOUND` for the WHOLE
  * file - every test here leaves the suite as though it had been deleted rather than failing - and a stale artifact is
  * followed in silence. So the artifact is PROBED here and READ where a frame is built, and its absence is a skip WITH A

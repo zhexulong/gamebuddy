@@ -1121,7 +1121,7 @@ export function readScheduledJudgement(scheduled = []) {
  * validated instead of re-deciding admission: one authority per fact, even when the fact is "this receipt proves a
  * tile".
  *
- * A receipt set is only readable against the Host's OWN contract (`host/dist-test/stardew-completion-contracts.js`). When
+ * A receipt set is only readable against the Host's OWN contract (`host/dist-test/games/stardew/stardew-completion-contracts.js`). When
  * that artifact was never built, this call refuses by name - `host_dist_test_artifact_absent: run pnpm --dir host
  * build:test` - naming the action whose verdict it wanted, rather than admitting nothing and reporting an empty day.
  */

@@ -13,7 +13,10 @@ import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
 import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
 import { readToolTiming, TOOL_TIMING_CATEGORIES } from "./lib/tool-timing.mjs";
 import { collectPairedSharedReadings } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
-import { fixtureActions, fixtureScenario } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import {
+  fixtureActions,
+  fixtureScenario,
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import {
   COVENANT_LINE,
   COVENANT_PROMISE_TOKENS,
@@ -2925,7 +2928,7 @@ test("readToolTiming and collectPairedSharedReadings attach hostFriction and pro
 /**
  * THE ARTIFACT IS ASKED FOR BEFORE THE SESSION IS OPENED, and this spawns the real entry to see where the answer lands.
  *
- * `judgeTaskPurpose` loads `host/dist-test/stardew-completion-contracts.js` the moment it meets the day's first
+ * `judgeTaskPurpose` loads `host/dist-test/games/stardew/stardew-completion-contracts.js` the moment it meets the day's first
  * `succeeded` receipt, so a tree whose artifact was never built discovered that fact inside the day's report - after the
  * process had launched, opened its session and spent the day (measured: an unchanged runner in `.tmp/lane-g-mirror`, whose
  * only artifact-less symptom at the entry was `invalid_native_client_config` from the line after this one).
