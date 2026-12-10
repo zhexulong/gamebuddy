@@ -394,6 +394,9 @@ export const HOST_PLAYER_STUB_LAUNCH = "-HostPlayerScript <absolute path> -HostP
 
 const TERMINAL_SUCCESS = new Set(["succeeded", "partially_succeeded"]);
 
+/** How much of a refused observation's message a day report carries - enough to name the code and the field. */
+const MAX_CLOCK_REFUSAL_CHARS = 180;
+
 /** The one sentence each slice hands the companion. S4's question must not restate the promise it asks about. */
 export function sliceAllocation(slice, { item = null, displayName = null, tile = null } = {}) {
   if (slice === "s1_attention") return ["有人朝你挥手叫你过去，过去看看是谁。"];
@@ -2903,6 +2906,10 @@ export async function runPairedLiveRun({
     let worldDayOfThisDay = null;
     // HOW THE DAY ENDED is part of the reading, not an implementation detail: evening, a crossing, or the harness's budget.
     let endedBy = "budget";
+    // THE REFUSAL THE OBSERVATION ITSELF GAVE, kept beside the hour it could not read. A day reports `gameTime: null` when every
+    // snapshot it asked for was refused, and without this field the report cannot say whether the world had no clock or the Host
+    // declined the shape - the difference between a product defect and a stale journal entry that reads `invalid_snapshot:<field>`.
+    let observationRefusal = null;
     // A RUN DAY THAT OPENED ON A WORLD DAY AN EARLIER RUN DAY ALREADY LIVED IS NOT A NEW DAY, so its gates are not due: the world
     // never crossed, and asking day two's 09:00 question on day one's clock is the harness measuring its own schedule (measured
     // 2026-11-27 in the fixtures, where the clock is pinned to one day).
@@ -2924,14 +2931,27 @@ export async function runPairedLiveRun({
         lastProgressPieces = presentationPieces.length;
         lastProgressAtMs = currentNow;
       }
-      const reading = await readClock().catch(() => null);
+      // THE READING'S OWN REFUSAL IS KEPT. `.catch(() => null)` turned a bridge that refused every snapshot into "no clock", and
+      // a day ended by that budget reported `clock_did_not_advance` with `gameTime: null` - which reads as "the game's clock
+      // stopped" rather than "the Host is refusing the snapshot shape". Measured 2026-12-10 (run `425bb9a2`): every observation
+      // failed `invalid_snapshot:activeExecution:requestId` from a leftover journal entry, three runs were spent before the
+      // reason was found in a tool result string, and this loop had it in hand and dropped it on the floor.
+      let clockRefusal = null;
+      const reading = await readClock().catch((error) => {
+        clockRefusal = String(error?.message ?? error).slice(0, MAX_CLOCK_REFUSAL_CHARS);
+        return null;
+      });
       if (dayOf === 1 && reading !== null) {
         // The opening check reads the declared field (soil tiles), which a body sync does not carry: it pays for one census,
         // once, and only when this is the day that check is about.
-        const full = reading.soilTiles === undefined ? await observeFn().catch(() => null) : reading;
+        const full = reading.soilTiles === undefined ? await observeFn().catch((error) => {
+          clockRefusal = String(error?.message ?? error).slice(0, MAX_CLOCK_REFUSAL_CHARS);
+          return null;
+        }) : reading;
         if (full !== null) checkOpeningFarmOnce(full);
       }
       const clock = reading === null ? null : clockOf(reading);
+      if (reading === null && clockRefusal !== null && observationRefusal === null) observationRefusal = clockRefusal;
       const hhmm = Number.isFinite(clock?.tGameMs) ? Number(gameClockHhmmFromMs(clock.tGameMs)) : null;
       if (hhmm !== null) {
         finalGameTime = hhmm;
@@ -3106,6 +3126,7 @@ export async function runPairedLiveRun({
       taskSpoken,
       finalGameTime,
       endedBy,
+      observationRefusal,
       // BOTH NUMBERS, BECAUSE THEY ARE DIFFERENT FACTS: the schedule counts days of a RUN (1, 2, 3) and the save counts its own
       // (`dayOfMonth`, already 4 on this fixture), so a reader that saw only one of them could not tell which day was measured.
       saveDayOfMonth: openingDay + dayOf - 1,
