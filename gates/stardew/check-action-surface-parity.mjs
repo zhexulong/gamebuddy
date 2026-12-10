@@ -197,6 +197,9 @@ export const PATHS = Object.freeze({
   catalog: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
   wire: "host/src/games/stardew/bridge/protocol.ts",
   planGrammar: "host/src/games/stardew/tools/body-program-script.ts",
+  // The lifecycle set the grammar admits moved to the kernel: `PLAN_ACTION_LIFECYCLES` is one declaration both layers ask,
+  // so the gate reads it where it now lives rather than reporting the population as empty.
+  planLifecycles: "host/src/plan-lifecycles/plan-action-lifecycles.ts",
   toolSchema: "host/src/games/stardew/tools/game-tools.ts",
   mod: "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs",
   // Not an ARGUMENT surface: the declarations a mounted tool FORWARDS by name, the two files that decide which of the
@@ -205,7 +208,7 @@ export const PATHS = Object.freeze({
   // handed, and because the ids the Host PUBLISHES are compared with the catalog below rather than trusted.
   actionRegistry: "host/src/games/stardew/tools/action-registry.ts",
   planSurfaceComposition:
-    "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
   planSurfaceFilter: "host/src/runtime-core.internal.ts",
 });
 
@@ -556,10 +559,16 @@ export function readModSurface(source, catalog) {
  * was as declared as the first three; the count is the defect, and `expressionOnly` is still null rather than empty when
  * the registry cannot be read.
  */
-export function readPlanGrammarSurface(source, catalog, expressionOnly) {
+/**
+ * `lifecycleSource` is the file that DECLARES `PLAN_ACTION_LIFECYCLES`. It is the kernel's
+ * (`host/src/plan-lifecycles/plan-action-lifecycles.ts`) because both layers ask the same question, and the grammar imports it
+ * rather than restating it - so a reader that looked only at the grammar would report the population as empty. Defaults to
+ * `source`, which is what a caller with one file means.
+ */
+export function readPlanGrammarSurface(source, catalog, expressionOnly, lifecycleSource = source) {
   const text = stripComments(source);
   const problems = [];
-  const lifecycles = frozenStringArray(text, "PLAN_ACTION_LIFECYCLES");
+  const lifecycles = frozenStringArray(stripComments(lifecycleSource), "PLAN_ACTION_LIFECYCLES");
   const argumentTypes = frozenStringArray(text, "PLAN_ARGUMENT_TYPES");
   if (lifecycles === null || lifecycles.length === 0) problems.push("plan_grammar_lifecycles_unreadable");
   if (argumentTypes === null || argumentTypes.length === 0) problems.push("plan_grammar_argument_types_unreadable");
@@ -1350,7 +1359,7 @@ export function checkActionSurfaceParity(sources) {
 }
 
 /** Every surface read once, its population, and the blocks a population of zero is. */
-function readSurfaces({ catalog, wire, planGrammar, toolSchema, mod, argumentDeclarations }) {
+function readSurfaces({ catalog, wire, planGrammar, planLifecycles, toolSchema, mod, argumentDeclarations }) {
   const problems = [];
   const blocks = [];
   const catalogSurface = readCatalogSurface(catalog);
@@ -1360,6 +1369,7 @@ function readSurfaces({ catalog, wire, planGrammar, toolSchema, mod, argumentDec
     planGrammar ?? "",
     catalogSurface,
     readExpressionOnlyIds(argumentDeclarations ?? ""),
+    planLifecycles ?? planGrammar ?? "",
   );
   const toolSurface = readToolSurface(toolSchema ?? "", catalogSurface, argumentDeclarations ?? "");
   for (const [id, surface] of [
@@ -1432,6 +1442,7 @@ export function readActionSurfaceParity({ root = REPOSITORY_ROOT } = {}) {
   for (const [key, path] of [
     ["wire", PATHS.wire],
     ["planGrammar", PATHS.planGrammar],
+    ["planLifecycles", PATHS.planLifecycles],
     ["toolSchema", PATHS.toolSchema],
     ["mod", PATHS.mod],
     ["argumentDeclarations", PATHS.actionRegistry],

@@ -283,7 +283,7 @@
       "count": 3,
       "files": [
         "host/src/continuity-semantic-chat-runtime-materializer/continuity-semantic-chat-runtime-materializer.internal.ts",
-        "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts"
+        "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts"
       ]
     },
     {
@@ -306,7 +306,7 @@
       "key": "continuityId|integrationId|product|saveId|worldId",
       "count": 5,
       "files": [
-        "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts",
+        "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts",
         "host/src/games/stardew/stardew-execution-recovery-supervisor.ts"
       ]
     },
@@ -330,7 +330,7 @@
       "key": "cursor|pageSize|programId",
       "count": 3,
       "files": [
-        "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+        "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
         "host/src/games/stardew/bridge/protocol.ts"
       ]
     },
@@ -419,7 +419,7 @@
       "key": "fenceEpoch|gameRevision|leaseRevision|partitionRevision",
       "count": 4,
       "files": [
-        "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
+        "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
         "host/src/continuity-semantic-store/continuity-semantic-production-store.ts"
       ]
     },
@@ -484,8 +484,8 @@
       "key": "integrationId|saveId|worldId",
       "count": 3,
       "files": [
-        "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts",
-        "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
+        "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts",
+        "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
         "host/src/continuity-semantic-store/continuity-semantic-production-store.ts",
         "host/src/tavern/types.ts"
       ]
@@ -531,7 +531,7 @@
       "count": 4,
       "files": [
         "host/src/continuity-semantic-chat-runtime-materializer/continuity-semantic-chat-runtime-materializer.internal.ts",
-        "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
+        "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
         "host/src/continuity-semantic-store/continuity-semantic-production-store.ts",
         "host/src/tavern/chat-thread-store.ts"
       ]
@@ -540,8 +540,8 @@
       "key": "recoveryBinding|recoveryJournal|recoveryPort",
       "count": 3,
       "files": [
-        "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-        "host/src/continuity-semantic-game-runtime-materializer/game-runtime-attachment.ts"
+        "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+        "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-attachment.ts"
       ]
     },
     {

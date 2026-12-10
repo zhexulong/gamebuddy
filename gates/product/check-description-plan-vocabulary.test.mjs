@@ -58,7 +58,7 @@ const COMPILER = "host/src/games/stardew/tools/body-program-script.ts";
 const PREFLIGHT = "host/src/games/stardew/tools/body-program-preflight.ts";
 const GAME_TOOLS = "host/src/games/stardew/tools/game-tools.ts";
 const MATERIALIZER =
-  "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
+  "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
 const SCHEMA = "protocol/bridge-v1.schema.json";
 const ACTION_SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 const FORM_CATALOG = "integrations/stardew/src/Core/Policy/FarmhandPlanFormCatalog.cs";
@@ -160,7 +160,7 @@ test("the planner's guidance is read through the call that builds it", () => {
   const result = check({ [COMPILER]: injected });
   const members = sites(result).filter((code) => code.includes("for_each"));
   assert.deepEqual(members, [
-    "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:<line>:for_each",
+    "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:<line>:for_each",
   ]);
   assert.match(result.findings[0].detail, /`stardew_plan_work`'s description/u);
   // The word appears in a COMMENT above the guidance too, and a comment is not a description.

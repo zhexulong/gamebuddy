@@ -9,7 +9,7 @@
  * description, which is the text a planning turn holds.
  *
  * WHAT IS NOT COVERED. `stardew_plan_shape` carries guidance of its own, and it lives in
- * `host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts`. This gate
+ * `host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts`. This gate
  * reads one guidance text: `planWorkDescription`. A second reader for the other tool would be a second spelling of
  * "the planner's guidance"; the place to add it is that file's own description, and the place to gate it is here, once
  * someone decides the two texts are one subject.
@@ -145,7 +145,7 @@ const GUIDANCE_FUNCTION = "planWorkDescription";
  * `GUIDANCE_PATH` beside the compiler it describes.
  */
 const PLAN_TOOLS_PATH =
-  "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
+  "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
 
 /**
  * The guard that IS the plan's node ceiling: `isFull()` is `state.nodes.length >= <constant>`, so the constant it names

@@ -116,7 +116,7 @@ test("allows Stardew installation registration mutation only from its lifecycle 
 test("allows read-only Stardew installation registration from the production lifecycle coordinator", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts":
+      "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts":
         "import { readStardewInstallationRegistration } from './stardew-installation-registration.internal.js';\nexport const coordinator = readStardewInstallationRegistration;\n",
       "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function readStardewInstallationRegistration() {}\nexport function withStardewLifecycleInstallationRegistrationOwner() {}\n",
@@ -195,7 +195,7 @@ test("rejects the approved provenance exception outside the Stardew lifecycle", 
 test("rejects Stardew process implementations under generic Windows containment", async () => {
   await withFixture(
     {
-      "host/src/containment/windows/stardew-process-implementations.ts": "export const forbidden = true;\n",
+      "host/src/games/stardew/lifecycle/stardew-process-implementations.ts": "export const forbidden = true;\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });

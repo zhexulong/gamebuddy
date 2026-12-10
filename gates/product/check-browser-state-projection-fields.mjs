@@ -110,7 +110,7 @@ export const UNPUBLISHED_PROJECTION_FIELDS = Object.freeze({
       "The save id inside the selected world. The world-binding reader publishes the opaque `worldRef` that " +
       "`selectedWorld` carries and no save identity beside it, so this field waits on a save-selection surface rather " +
       "than on a renderer.",
-    owedBy: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+    owedBy: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
   },
 });
 

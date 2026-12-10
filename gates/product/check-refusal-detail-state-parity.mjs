@@ -58,7 +58,7 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 
 export const MOD_PATH = "integrations/stardew/src/Core/BodyPrograms/BodyProgramModels.cs";
-export const HOST_PATH = "host/src/bridge-protocol/body-program-vocabulary.ts";
+export const HOST_PATH = "host/src/bridge-protocol/program-node-vocabulary.ts";
 
 /** The Mod's own declaration: the one owner of "which states may carry a refusal detail". */
 const MOD_DECLARATION = "MayCarryRefusalDetail";

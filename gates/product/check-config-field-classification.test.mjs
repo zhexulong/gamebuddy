@@ -26,7 +26,7 @@ const FIXTURE_FILES = [
   "host/src/game-browser-contract/index.ts",
   "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
   "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-  "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+  "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
   "host/src/composition/stardew/stardew-integration-launcher.ts",
   "dialogue-web/src/components/GamePlayerSettings.tsx",
   "tools/start-farmhand-launcher.ps1",

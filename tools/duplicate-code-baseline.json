@@ -120,7 +120,7 @@
       "hash": "367e937edffc",
       "tokens": 40,
       "sites": [
-        "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:3292",
+        "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:3292",
         "host/src/games/stardew/stardew-mod-action-policy-projection.ts:189",
         "host/src/tavern/preset-binding.ts:101"
       ]
@@ -783,7 +783,7 @@
       "hash": "e6c7b078f5ab",
       "tokens": 40,
       "sites": [
-        "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts:487",
+        "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts:487",
         "host/src/composition/stardew/farmhand-companion-preview.ts:508",
         "host/src/identity-profile.ts:480"
       ]

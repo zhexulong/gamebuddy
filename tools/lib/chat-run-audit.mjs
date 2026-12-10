@@ -1227,7 +1227,7 @@ function detectMemoryConflictStorm(context) {
       "the Memory mutation path retried against an un-settled or concurrently advanced revision instead of serializing on a monotonic state token",
     recommendation:
       "audit the Memory projection-resolution + vendor state-token CAS seam so a mutation resolves the current revision once and commits or reports conflict once",
-    seam: "host/src/tavern/memory-management.ts (projection resolve -> vendor CAS)",
+    seam: "host/src/tavern/memory-management/memory-management.ts (projection resolve -> vendor CAS)",
     blindSpot: "Memory tests are single-writer, so a real concurrent revision race is never exercised",
     gate: "deterministic gate: resolve the current projection revision once and commit against that exact token; report conflict once with the violated constraint instead of retrying blind",
     metricTarget: `memory.conflict events per run: baseline ${count} -> <= 1`,

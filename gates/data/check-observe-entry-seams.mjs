@@ -26,7 +26,7 @@ export const gateDeclaration = {
     // MEASURED, not assumed: the same rule applied to the pre-fix tree goes red on two of the four commits this lane fixed,
     // and the other two are a DIFFERENT class this rule does not claim to catch. Saying so is the point - a red proof that
     // silently counts four would be a claim the gate cannot back.
-    "830a18dcf^ - tools/lib/stardew-native-local-harness-v1.mjs ... see the two below: the launcher facade forwarded the caller's look as `observe: () => bridge.observe()` - RED at host/src/games/stardew/stardew-integration-launcher-body-program.internal.ts:237 (2 asks, no look)",
+    "830a18dcf^ - tools/lib/stardew-native-local-harness-v1.mjs ... see the two below: the launcher facade forwarded the caller's look as `observe: () => bridge.observe()` - RED at host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts:237 (2 asks, no look)",
     "55b97f1c9^ - chaseCatalogRefresh re-read the world in an unbounded loop - RED at host/src/games/stardew/local-stardew-bridge.ts:526 (2 asks, no look)",
     "62b045078^ - NOT THIS CLASS: the day-window clock loop NAMED its look (`observeFn()` was handed in already bound), so the defect there is cadence, not a missing argument. Green here, on purpose.",
     "94fdbea01^ - NOT MEASURED HERE: the S1 sampler lives in a file this rule's population does not cover at that revision, so the proof reports it as unmeasured rather than green.",

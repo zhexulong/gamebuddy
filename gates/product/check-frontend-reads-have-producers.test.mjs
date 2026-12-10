@@ -195,7 +195,7 @@ test("a `path:` field that names no route is not a registration", () => {
   const result = reading({
     "dialogue-web/src/api.ts": webRead(PRESET_ROUTE),
     "host/src/contract.ts": hostTable(PRESET_ROUTE),
-    "host/src/types.ts": [
+    "host/src/tavern/types.ts": [
       "interface OwnedFile {",
       "  path: string;",
       "  owner: string;",

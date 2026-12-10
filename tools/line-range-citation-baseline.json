@@ -479,7 +479,7 @@
       "cited": "movementactions.cs:56-61"
     },
     {
-      "path": "host/src/games/stardew/stardew-integration-launcher-body-program.internal.ts",
+      "path": "host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts",
       "cited": "RouteReenteringBodyProgramExecutor.cs:301-305"
     },
     {

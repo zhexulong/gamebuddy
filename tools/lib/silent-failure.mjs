@@ -607,7 +607,7 @@ const DECLARED = Object.freeze([
   // not skip the other.
   Object.freeze({
     kind: "silent-catch",
-    path: "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts",
+    path: "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.ts",
     symbol: "closeRejectedReceiptBackedLaunch",
     reason: "cleanup of an already-rejected launch; the validation failure being raised is the fact the caller needs",
     witness: "/* preserve validation failure */",

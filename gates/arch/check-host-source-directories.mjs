@@ -96,7 +96,7 @@ const GAME_OWNED_NAME = /(?:^|[-.])(?:lifecycle|coordinator)(?:[-.]|$)/u;
  * those imports on every run, so a row cannot drift into "known exception" while the code underneath it changes.
  *
  * EMPTY, and that is the healthy state: the one row this gate ever held named
- * `host/src/stardew-production-lifecycle-coordinator.internal.ts`, a composition root the physical seam forbade under
+ * `host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts`, a composition root the physical seam forbade under
  * `host/src/games/`. It now lives at `host/src/composition/stardew/`, where the seam allows it and no row is needed - the
  * gate said so itself (`stated_placement_reason_expired: ... so the row must be deleted`), and this is that deletion.
  */
@@ -499,7 +499,7 @@ function runVerdict(root) {
  * stop testing this rule the day that row went away.
  */
 const SELF_CHECK_STATEMENT = {
-  module: "host/src/stardew-production-lifecycle-coordinator.internal.ts",
+  module: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
   reason: "a composition root, not game logic",
   blockedBy: [
     "./stardew-game-install/desktop-entry-mod-deployment.js",

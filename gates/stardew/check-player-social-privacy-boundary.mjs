@@ -86,7 +86,7 @@ const HOST_BRIDGE = "host/src/games/stardew/local-stardew-bridge.ts";
  * drop one and still type-check while `game-tools.ts` refuses every call to it at runtime - measured twice, once for
  * `tileArea` and again for `playerSocial`.
  */
-const HOST_FACADE = "host/src/games/stardew/stardew-integration-launcher-body-program.internal.ts";
+const HOST_FACADE = "host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts";
 const SCHEMA = "protocol/bridge-v1.schema.json";
 
 /** The Mod record the witness producer builds, and the two counter fields a witness event must not carry. */

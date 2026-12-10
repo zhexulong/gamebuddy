@@ -91,7 +91,7 @@
       "sites": 3,
       "tokens": 62,
       "owner": "Host continuity lane (host/src/continuity-semantic-game-runtime-materializer)",
-      "reason": "the window at `};` closes the same three-store write in host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:1340; the Host lane owns those stores"
+      "reason": "the window at `};` closes the same three-store write in host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:1340; the Host lane owns those stores"
     },
     {
       "hash": "9225868bdd01",

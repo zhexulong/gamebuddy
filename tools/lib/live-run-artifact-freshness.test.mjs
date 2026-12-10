@@ -17,10 +17,10 @@ const read = (entries) => entries.map(([path, sha256]) => ({ path, sha256 }));
 test("an input edited after the build is the drift the live run must refuse", () => {
   // The measured shape: a lane edits one Host source and copies another tree's `host/dist-test` in beside it.
   const drift = findTestArtifactInputDrift({
-    manifest: recorded({ "host/src/provider-catalog.ts": "aa11" }),
-    inputs: read([["host/src/provider-catalog.ts", "bb22"]]),
+    manifest: recorded({ "host/src/tavern/provider-catalog.ts": "aa11" }),
+    inputs: read([["host/src/tavern/provider-catalog.ts", "bb22"]]),
   });
-  assert.deepEqual(drift, [{ code: "artifact_content_mismatch", path: "host/src/provider-catalog.ts" }]);
+  assert.deepEqual(drift, [{ code: "artifact_content_mismatch", path: "host/src/tavern/provider-catalog.ts" }]);
 });
 
 test("a recorded input the tree no longer has is its own cause, not the same message", () => {

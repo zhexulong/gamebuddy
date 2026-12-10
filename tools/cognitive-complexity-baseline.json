@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 85 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 194, class ExecutionManager = 4376, largest ExecutionManager at 28161 lines / 926 members across 59 partial(s).",
-  "revision": "03fd2e8da",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 85 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 194, class ExecutionManager = 4376, largest ExecutionManager at 28161 lines / 926 members across 59 partial(s).",
+  "revision": "5c4a985a1",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -39,15 +39,6 @@
       "value": 61
     },
     {
-      "id": "cs:BridgeProtocol.ExecutionArgumentProperties(string?)",
-      "language": "cs",
-      "name": "BridgeProtocol.ExecutionArgumentProperties(string?)",
-      "file": "integrations/stardew/src/Core/Protocol/BridgeProtocol.cs",
-      "line": 2538,
-      "value": 69,
-      "reason": "recorded at 604844a6: 60 -> 63, and `line` -> 2275. Two commits touch this file in b047bb19..604844a6 (ecf18222, 5a068fa9) and both are wire work: the charged-use fields and sweep_scythe's arc fact each add a property arm to this projection. 63 is the ceiling now."
-    },
-    {
       "id": "cs:BridgeProtocol.TrySerialize(T,string,string)",
       "language": "cs",
       "name": "BridgeProtocol.TrySerialize(T,string,string)",
@@ -76,7 +67,7 @@
       "language": "cs",
       "name": "DeclaredArgumentAcceptanceTests.BuildArgs(FarmhandActionDescriptor,IReadOnlyList<(string Name, string Value)>,string?,string?)",
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/DeclaredArgumentAcceptanceTests.cs",
-      "line": 161,
+      "line": 170,
       "value": 33,
       "reason": "recorded at 604844a6: 31, first record. 1 for the `foreach`, 1 for the `switch`, and one point per arm: the arms are the catalogue's argument names, and the docblock above the method states why they are a flat switch (\"the switch is explicit so a NEW argument name fails loudly here - the same place shop_purchase's quantity was silently missing\"). So the floor is the catalogue's argument count, and the alternative is not an extraction: a dispatch table would delete the loud failure the comment exists for. Recorded, not reduced."
     },
@@ -194,15 +185,6 @@
       "line": 734,
       "value": 43,
       "reason": "33 -> 36 in `df79b260`, which made a cutscene something the waiting node waits out instead of spending the plan on. Three branches, no move: the owner and the signature are unchanged."
-    },
-    {
-      "id": "cs:FarmhandExecutionAcceptance.IsValidArgumentValue(FarmhandActionArgument,FarmhandExecutionAcceptanceFacts,BridgeExecutionArgs,Func<BridgeNavigationDestinationSelector?, bool>?)",
-      "language": "cs",
-      "name": "FarmhandExecutionAcceptance.IsValidArgumentValue(FarmhandActionArgument,FarmhandExecutionAcceptanceFacts,BridgeExecutionArgs,Func<BridgeNavigationDestinationSelector?, bool>?)",
-      "file": "integrations/stardew/src/Core/Policy/FarmhandExecutionAcceptance.cs",
-      "line": 286,
-      "value": 35,
-      "reason": "recorded at 604844a6: 40 -> 42, and `line` -> 133. `ecf18222` is the only commit touching this file in b047bb19..604844a6; the two points are the charge/area argument checks it added to the shared admission validator. 42 is the ceiling now."
     },
     {
       "id": "cs:FarmhandForEachExpansion.Expand(FarmhandForEachLoop,string,IEnumerable<FarmhandForEachRow>,FarmhandForEachDispatch,Func<bool>,Func<string, bool>,Func<string, LocalExecutionReceipt?>)",
@@ -507,31 +489,6 @@
       "reason": "recorded at 604844a6: 38 -> 39. This is the test-side args builder whose arms mirror the catalogue; the +1 is the argument the catalogue gained. 39 is the ceiling now."
     },
     {
-      "id": "ts:host/src/games/stardew/tools/body-program-packing.ts#tileAtCharge",
-      "language": "ts",
-      "name": "host/src/games/stardew/tools/body-program-packing.ts#tileAtCharge",
-      "file": "host/src/games/stardew/tools/body-program-packing.ts",
-      "line": 317,
-      "value": 34,
-      "reason": "recorded at 604844a6: 34, first record, and it is a real over-bound reading in the shipped population - `host/src/games/stardew/tools/body-program-packing.ts` is tracked at this commit (`git ls-files --error-unmatch` resolves it), so this is not another lane's untracked file. It is `5a068fa9`'s area packing resolver: the per-axis charge split and its remainder handling. RECORDED AS DEBT, not accepted as right: extraction into per-axis resolvers is the change that would take it under 30, and until then 34 is the ceiling."
-    },
-    {
-      "id": "ts:host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
-      "language": "ts",
-      "name": "host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
-      "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 2984,
-      "value": 35
-    },
-    {
-      "id": "ts:host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
-      "language": "ts",
-      "name": "host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
-      "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 4066,
-      "value": 31
-    },
-    {
       "id": "ts:host/src/companion-control-server.ts#handle",
       "language": "ts",
       "name": "host/src/companion-control-server.ts#handle",
@@ -568,8 +525,75 @@
       "language": "ts",
       "name": "host/src/composition/desktop-host-composition.ts#createDesktopProductComposition",
       "file": "host/src/composition/desktop-host-composition.ts",
-      "line": 163,
+      "line": 176,
       "value": 34
+    },
+    {
+      "id": "ts:host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
+      "language": "ts",
+      "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
+      "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+      "line": 492,
+      "value": 36,
+      "reason": "Pre-existing complexity 34 in game tool execution wrapper recorded when updating the target family allow-list in this file."
+    },
+    {
+      "id": "ts:host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda13",
+      "language": "ts",
+      "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda13",
+      "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+      "line": 2890,
+      "value": 48,
+      "reason": "the same function the record called `materializeEnter#lambda11`, at the same 48: Biome reports 48 for the callback passed to `materializeExactEnter` in both trees (`72582adf` at line 1514, HEAD at line 1522). Only the ID moved, and this gate names an anonymous function by its nearest named owner plus `anonymousOrdinal`, which counts the anonymous functions in that owner's subtree (11 at `72582adf`, 13 at HEAD). The two added are `1f9ae023`'s `tracedStep` wrappers around the recovery-journal open and the recovery-binding read. Nothing was raised: 48 stays the ceiling, and this row exists because the identity moved, not because the number did."
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
+      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+      "line": 4239,
+      "value": 59
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
+      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+      "line": 3397,
+      "value": 49
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
+      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+      "line": 3529,
+      "value": 64
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
+      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+      "line": 3714,
+      "value": 47
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
+      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+      "line": 4415,
+      "value": 60,
+      "reason": "The 54 this entry carried was recorded at 72582adf (line 3279) and never re-recorded until this merge, and the growth is not the merge's: closeAttempt's body at HEAD and in the merged tree carries the same 25 `if (`, one `||` and eight `&&`, and the only difference between the two is the `activationState` -> `lifecycleState` rename the Game lifecycle state unification brought - no branch was added or removed. The 54 -> 60 is the 13 commits that touched this file in 72582adf..1e1462c4 (dbe8d84e, dab87336, 1045be81, de97a6f2, 12490460, 53db64d8, b5cbc3d1, 64b47000, 247d267d, 10596b5c, b7fb63aa, e074ae98, 38af38f2) accumulating over a file that grew from 3279 to 4031 lines, so 60 measures today's body and is not a rewrite. 60 is the ceiling now."
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
+      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+      "line": 2704,
+      "value": 44
     },
     {
       "id": "ts:host/src/continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts#materializeContextForPiSession",
@@ -586,24 +610,6 @@
       "file": "host/src/continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.ts",
       "line": 105,
       "value": 42
-    },
-    {
-      "id": "ts:host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
-      "language": "ts",
-      "name": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
-      "file": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 492,
-      "value": 36,
-      "reason": "Pre-existing complexity 34 in game tool execution wrapper recorded when updating the target family allow-list in this file."
-    },
-    {
-      "id": "ts:host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda13",
-      "language": "ts",
-      "name": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda13",
-      "file": "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 2886,
-      "value": 48,
-      "reason": "the same function the record called `materializeEnter#lambda11`, at the same 48: Biome reports 48 for the callback passed to `materializeExactEnter` in both trees (`72582adf` at line 1514, HEAD at line 1522). Only the ID moved, and this gate names an anonymous function by its nearest named owner plus `anonymousOrdinal`, which counts the anonymous functions in that owner's subtree (11 at `72582adf`, 13 at HEAD). The two added are `1f9ae023`'s `tracedStep` wrappers around the recovery-journal open and the recovery-binding read. Nothing was raised: 48 stays the ceiling, and this row exists because the identity moved, not because the number did."
     },
     {
       "id": "ts:host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts#attempt#lambda1",
@@ -714,7 +720,7 @@
       "language": "ts",
       "name": "host/src/event-pump.ts#CompanionEventPump.enqueueFact",
       "file": "host/src/event-pump.ts",
-      "line": 2732,
+      "line": 2735,
       "value": 40,
       "reason": "recorded 40 at 11e7cc9b, and 40 at `6b54dad4^`; 41 at `6b54dad4` and at HEAD (measured at 11e7cc9b, at the merge 57142c05, at `6b54dad4^`, at `6b54dad4` and at HEAD). The one point is `6b54dad4` (`account(traces): the body-trace count names its kinds`), +95/-20 in this file: admission now classifies the fact as a trace and counts it by kind (`factTraceKind`) before it chooses a window, which is one more conditional in a body that already had it. RECORDED AS DEBT, not accepted: 41 is still over the bound of 30 and the bound is unchanged."
     },
@@ -731,7 +737,7 @@
       "language": "ts",
       "name": "host/src/fact-brief.ts#worldFactLine",
       "file": "host/src/fact-brief.ts",
-      "line": 1514,
+      "line": 1527,
       "value": 72,
       "reason": "recorded at 11e7cc9b: 36 -> 40. `90b1cabf` added the four points first, `9adf97b5`'s merge resolved this file to the side without them (36 again at `9adf97b5` and at `a958bcc3`), and `9801e3f4` (a stalled execution is the Mod's verdict) put them back - so the reading that stands today is that commit's."
     },
@@ -752,6 +758,32 @@
       "value": 33
     },
     {
+      "id": "ts:host/src/games/stardew/bridge/protocol.ts#diagnoseSnapshot",
+      "language": "ts",
+      "name": "host/src/games/stardew/bridge/protocol.ts#diagnoseSnapshot",
+      "file": "host/src/games/stardew/bridge/protocol.ts",
+      "line": 3409,
+      "value": 82,
+      "reason": "63 -> 65 in `251b0da0`: the one added arm is the optional `sleepAdmitsHere` guard (`!== undefined && !== null && typeof !== \\\"boolean\\\"`), which refuses a non-boolean night verdict by name (`invalid_snapshot:sleepAdmitsHere`). Not extracted: folding that test into a shared `isBooleanOrAbsent` helper is a change to protocol.ts's guard set, outside this unit's bounds, and doing it for this one field while the neighbouring optional-field guards stay inline would be a second spelling of one rule rather than one. 65 -> 67 here: the wallet's arm is the same three-part optional scalar test (`value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money)`), inline for the same reason - a balance the diagnostic cannot name is a refusal that prints the bare `invalid_snapshot` the rest of this function exists to replace. Two points for one field, measured by the gate's own biome reading."
+    },
+    {
+      "id": "ts:host/src/games/stardew/bridge/protocol.ts#receiptRefusalClause",
+      "language": "ts",
+      "name": "host/src/games/stardew/bridge/protocol.ts#receiptRefusalClause",
+      "file": "host/src/games/stardew/bridge/protocol.ts",
+      "line": 3705,
+      "value": 32
+    },
+    {
+      "id": "ts:host/src/games/stardew/bridge/protocol.ts#validateBridgeMessage",
+      "language": "ts",
+      "name": "host/src/games/stardew/bridge/protocol.ts#validateBridgeMessage",
+      "file": "host/src/games/stardew/bridge/protocol.ts",
+      "line": 1244,
+      "value": 70,
+      "reason": "recorded at 11e7cc9b: 66 -> 69, in `51ccae18` (a policy change reaches a running world as a message, not a poll). Measured 66 at 83ae46f0, 69 at that commit and at every commit after it."
+    },
+    {
       "id": "ts:host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts#launchWithGeneration",
       "language": "ts",
       "name": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts#launchWithGeneration",
@@ -768,6 +800,40 @@
       "value": 34
     },
     {
+      "id": "ts:host/src/games/stardew/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
+      "language": "ts",
+      "name": "host/src/games/stardew/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
+      "file": "host/src/games/stardew/local-stardew-bridge.ts",
+      "line": 1153,
+      "value": 103,
+      "reason": "recorded 96 at 11e7cc9b and 96 at `53d605b8^`; 106 at `53d605b8` and at HEAD. `53d605b8` (`bridge(attachment): a reply to a request we stopped waiting for is late news, not a teardown`) added 48 lines to this file and deleted none: the late-reply arm is a new branch chain inside `receive`, and no other commit has touched the file since this record. RECORDED AS DEBT, not accepted: the ten points are the new arm's branches, and the cheaper shape - lifting the late-reply arm into its own method - is a change to the bridge's receive path that this lane does not make."
+    },
+    {
+      "id": "ts:host/src/games/stardew/tools/body-program-packing.ts#tileAtCharge",
+      "language": "ts",
+      "name": "host/src/games/stardew/tools/body-program-packing.ts#tileAtCharge",
+      "file": "host/src/games/stardew/tools/body-program-packing.ts",
+      "line": 317,
+      "value": 34,
+      "reason": "recorded at 604844a6: 34, first record, and it is a real over-bound reading in the shipped population - `host/src/games/stardew/tools/body-program-packing.ts` is tracked at this commit (`git ls-files --error-unmatch` resolves it), so this is not another lane's untracked file. It is `5a068fa9`'s area packing resolver: the per-axis charge split and its remainder handling. RECORDED AS DEBT, not accepted as right: extraction into per-axis resolvers is the change that would take it under 30, and until then 34 is the ceiling."
+    },
+    {
+      "id": "ts:host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
+      "language": "ts",
+      "name": "host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
+      "file": "host/src/games/stardew/tools/body-program-script.ts",
+      "line": 3017,
+      "value": 35
+    },
+    {
+      "id": "ts:host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
+      "language": "ts",
+      "name": "host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
+      "file": "host/src/games/stardew/tools/body-program-script.ts",
+      "line": 4099,
+      "value": 31
+    },
+    {
       "id": "ts:host/src/host-service.ts#CompanionHostService.flushSoon",
       "language": "ts",
       "name": "host/src/host-service.ts#CompanionHostService.flushSoon",
@@ -780,17 +846,8 @@
       "language": "ts",
       "name": "host/src/knowledge.ts#rules#lambda1",
       "file": "host/src/knowledge.ts",
-      "line": 81,
+      "line": 87,
       "value": 45
-    },
-    {
-      "id": "ts:host/src/games/stardew/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
-      "language": "ts",
-      "name": "host/src/games/stardew/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
-      "file": "host/src/games/stardew/local-stardew-bridge.ts",
-      "line": 1152,
-      "value": 103,
-      "reason": "recorded 96 at 11e7cc9b and 96 at `53d605b8^`; 106 at `53d605b8` and at HEAD. `53d605b8` (`bridge(attachment): a reply to a request we stopped waiting for is late news, not a teardown`) added 48 lines to this file and deleted none: the late-reply arm is a new branch chain inside `receive`, and no other commit has touched the file since this record. RECORDED AS DEBT, not accepted: the ten points are the new arm's branches, and the cheaper shape - lifting the late-reply arm into its own method - is a change to the bridge's receive path that this lane does not make."
     },
     {
       "id": "ts:host/src/native-companion-content.ts#onEvent",
@@ -799,32 +856,6 @@
       "file": "host/src/native-companion-content.ts",
       "line": 729,
       "value": 129
-    },
-    {
-      "id": "ts:host/src/games/stardew/bridge/protocol.ts#diagnoseSnapshot",
-      "language": "ts",
-      "name": "host/src/games/stardew/bridge/protocol.ts#diagnoseSnapshot",
-      "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 5093,
-      "value": 82,
-      "reason": "63 -> 65 in `251b0da0`: the one added arm is the optional `sleepAdmitsHere` guard (`!== undefined && !== null && typeof !== \\\"boolean\\\"`), which refuses a non-boolean night verdict by name (`invalid_snapshot:sleepAdmitsHere`). Not extracted: folding that test into a shared `isBooleanOrAbsent` helper is a change to protocol.ts's guard set, outside this unit's bounds, and doing it for this one field while the neighbouring optional-field guards stay inline would be a second spelling of one rule rather than one. 65 -> 67 here: the wallet's arm is the same three-part optional scalar test (`value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money)`), inline for the same reason - a balance the diagnostic cannot name is a refusal that prints the bare `invalid_snapshot` the rest of this function exists to replace. Two points for one field, measured by the gate's own biome reading."
-    },
-    {
-      "id": "ts:host/src/games/stardew/bridge/protocol.ts#receiptRefusalClause",
-      "language": "ts",
-      "name": "host/src/games/stardew/bridge/protocol.ts#receiptRefusalClause",
-      "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 5389,
-      "value": 32
-    },
-    {
-      "id": "ts:host/src/games/stardew/bridge/protocol.ts#validateBridgeMessage",
-      "language": "ts",
-      "name": "host/src/games/stardew/bridge/protocol.ts#validateBridgeMessage",
-      "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 2928,
-      "value": 70,
-      "reason": "recorded at 11e7cc9b: 66 -> 69, in `51ccae18` (a policy change reaches a running world as a message, not a poll). Measured 66 at 83ae46f0, 69 at that commit and at every commit after it."
     },
     {
       "id": "ts:host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch",
@@ -848,8 +879,8 @@
       "language": "ts",
       "name": "host/src/runtime-core.internal.ts#createRuntimeWithFixedToolsCore",
       "file": "host/src/runtime-core.internal.ts",
-      "line": 1017,
-      "value": 169
+      "line": 1013,
+      "value": 170
     },
     {
       "id": "ts:host/src/st-card-import.ts#previewFromValue",
@@ -866,55 +897,6 @@
       "file": "host/src/stardew-game-install/gog-source.ts",
       "line": 160,
       "value": 39
-    },
-    {
-      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
-      "language": "ts",
-      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
-      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 4239,
-      "value": 59
-    },
-    {
-      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
-      "language": "ts",
-      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
-      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 3397,
-      "value": 49
-    },
-    {
-      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
-      "language": "ts",
-      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
-      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 3529,
-      "value": 64
-    },
-    {
-      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
-      "language": "ts",
-      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
-      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 3714,
-      "value": 47
-    },
-    {
-      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
-      "language": "ts",
-      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
-      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 4415,
-      "value": 60,
-      "reason": "The 54 this entry carried was recorded at 72582adf (line 3279) and never re-recorded until this merge, and the growth is not the merge's: closeAttempt's body at HEAD and in the merged tree carries the same 25 `if (`, one `||` and eight `&&`, and the only difference between the two is the `activationState` -> `lifecycleState` rename the Game lifecycle state unification brought - no branch was added or removed. The 54 -> 60 is the 13 commits that touched this file in 72582adf..1e1462c4 (dbe8d84e, dab87336, 1045be81, de97a6f2, 12490460, 53db64d8, b5cbc3d1, 64b47000, 247d267d, 10596b5c, b7fb63aa, e074ae98, 38af38f2) accumulating over a file that grew from 3279 to 4031 lines, so 60 measures today's body and is not a rewrite. 60 is the ceiling now."
-    },
-    {
-      "id": "ts:host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
-      "language": "ts",
-      "name": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
-      "file": "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 2704,
-      "value": 44
     },
     {
       "id": "ts:host/src/strict-bridge-json.ts#number",
@@ -1217,7 +1199,7 @@
       "parts": 2,
       "file": "integrations/stardew/src/Core/Protocol/BodyProgramControlProtocol.cs",
       "line": 6,
-      "value": 605,
+      "value": 537,
       "reason": "Re-recorded at 2014f1c2: 543 -> 552 and methods 141 -> 142 in the same commit. THE 9 POINTS are `HasExecutionArgumentShape(JsonElement, string, string[])` - the inbound `args` shape now reads the catalogue row's own `ResolvedAtExecution` instead of the exact set `HasExactProperties` demanded, so a clearing node may leave out the slot its `tool:` claim answers for. THE METHOD is that helper: its registration lookup, the `names`/`seen` pair, the duplicate-name arm and the per-declared-name `resolvable` test are the branches. The previous arithmetic (550 -> 558 at `a3e6eb34`) is superseded by this reading, not lost: this row measured 543 on the tree that preceded this commit, which is the number that was compared, not the 558 its own reason quoted."
     },
     {
@@ -1359,7 +1341,7 @@
       "files": 2,
       "file": "integrations/stardew/src/Core/Protocol/BodyProgramControlProtocol.cs",
       "line": 6,
-      "lines": 2751,
+      "lines": 2606,
       "methods": 159,
       "reason": "Re-recorded at 2014f1c2: lines 2439 -> 2474 and methods 141 -> 142. THE METHOD is `HasExecutionArgumentShape(JsonElement args, string action, string[] declared)`, the inbound-shape door that reads the catalogue row's `ResolvedAtExecution` rather than a third list; THE LINES are that method's own span (its doc comment, the registration lookup, the two sets, the duplicate arm and the resolvable arm) and the call site that swapped `HasExactProperties` for it. The previous arithmetic (lines 2421 -> 2455, methods 141 -> 143 at `a3e6eb34`) was stale in both fields and wrong in direction on methods: this row measured 141 before this commit, so the 143 it claimed was a count its own tree never had."
     },

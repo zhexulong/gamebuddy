@@ -311,7 +311,7 @@ test("every reason in the table uses a declared class and says the concrete thin
  * ------------------------------------------------------------------------------------------------------------------ */
 
 const PLAN_TOOLS_PATH =
-  "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
+  "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
 const PLAN_TOOLS = read(PLAN_TOOLS_PATH);
 
 /** The sentence as the tree writes it, matched rather than quoted, so an edit above it fails here instead of drifting. */

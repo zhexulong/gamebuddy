@@ -60,7 +60,7 @@ export const BLOCKED_BY_PRODUCT_PREFIX = "BLOCKED-BY-PRODUCT:";
  *     can answer inside: the Mod republishes the advertisement every second with a 3 s expiry
  *     (`integrations/stardew/HostFarmhandProvisioner.cs:152-156,318-358`), and the Host hands the browser
  *     `Math.min(choice.expiresAtMs, joinDeadlineMs(sessionExpiry))` on every read while holding the handle
- *     to that same deadline (`host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:2065,2099`), so
+ *     to that same deadline (`host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts:2065,2099`), so
  *     the page gets a window that has to cover a render, a player's look and click, and the round trip. A
  *     run proves this gap only by making the press the panel would make and reading BOTH sides: the
  *     confirmation went out, the game refused it `stardew_cabin_choice_stale`, and every cabin read in that
@@ -459,7 +459,7 @@ export function describeGameState({ instanceStatus, attachmentStatus }) {
  *     (`host/src/game-browser-contract/index.ts:367`), projected from the coordinator's attachment reader
  *     (`host/src/game-browser/game-browser-state-provider.ts:198`), which writes `"stopping"` when it
  *     seals the epoch and `"stopped"` once the Host's STOP has settled
- *     (`host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:2623,2641`).
+ *     (`host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts:2623,2641`).
  *   - `attachment.status`/`generation` are the same reader's other two facts: a stop leaves the
  *     attachment held, which is what tells a stopped companion apart from one that was never there.
  *
@@ -484,7 +484,7 @@ export function attachmentActionsStopped({ attachmentStatus, attachmentGeneratio
  *
  * `answer` is the `game/stop` response this run saw (`{status, atMs}`), or `null` while the Host has not
  * answered - the route returns the STOP's settled promise
- * (`host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:2598-2662`), so an answer IS the Host
+ * (`host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts:2598-2662`), so an answer IS the Host
  * saying it finished.
  */
 export function describeStopReading({ settled, state, answer, elapsedMs } = {}) {
@@ -743,7 +743,7 @@ function staleOfferReading(cabinConfirm) {
         `expiresAtMs=${String(entry.expiresAtMs)} read at ${new Date(entry.readAtMs).toISOString()} (${String(entry.expiresAtMs - entry.readAtMs)}ms left)`,
     );
   const refused = refusals.at(-1);
-  return `the confirmation was sent ${String(requested)} time(s) and the game refused it HTTP ${String(refused.status)} ${String(refused.code)}; two consecutive cabin reads: ${quoted.join(" then ")}. The Mod republishes the advertisement every second with a 3 s expiry (integrations/stardew/HostFarmhandProvisioner.cs:152-156,318-358) and the Host hands the page min(that expiry, the join deadline) on every read while holding the choice handle to the same deadline (host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:2065,2099), so the window a page must render, be clicked in, and answer inside is the Mod's own beat`;
+  return `the confirmation was sent ${String(requested)} time(s) and the game refused it HTTP ${String(refused.status)} ${String(refused.code)}; two consecutive cabin reads: ${quoted.join(" then ")}. The Mod republishes the advertisement every second with a 3 s expiry (integrations/stardew/HostFarmhandProvisioner.cs:152-156,318-358) and the Host hands the page min(that expiry, the join deadline) on every read while holding the choice handle to the same deadline (host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts:2065,2099), so the window a page must render, be clicked in, and answer inside is the Mod's own beat`;
 }
 
 /**

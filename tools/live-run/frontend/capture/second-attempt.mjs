@@ -31,7 +31,7 @@ const refused = (code, detail, extra = {}) =>
  *
  * STEP 1 BEFORE STEP 2. `activate` is the press that hands the ended attempt back and stages the next
  * instance (`settleEndedAttempt` then the reservation that takes the durable registration's next number,
- * `host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:1905-1939`); step 2's launch is what that
+ * `host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts:1905-1939`); step 2's launch is what that
  * staging makes possible. Both are drawn for a game the Host watched end whenever the ended instance still
  * publishes a generation (`deriveGameLifecycleControlAvailability`), so the order is the reading order of the
  * guide the player is working through - step 1 first - and not a preference.
@@ -94,7 +94,7 @@ export function secondAttemptPress({ facts }) {
  *   the instance number     `registration.instanceGeneration` is the number the durable registration issued
  *                           the attempt, read from the same record the coordinator reads it from
  *                           (`readBoundInstanceGeneration`,
- *                           `host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts:1811`). The ENDED
+ *                           `host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts:1811`). The ENDED
  *                           attempt still holds that record - which is why the retry can be refused with
  *                           `stardew_bootstrap_registration_held` - so reading it before the press and after
  *                           it answers the one question a constant cannot: did this surface start the

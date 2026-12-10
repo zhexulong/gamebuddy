@@ -38,16 +38,16 @@ export const CHAINS = Object.freeze([
   {
     id: "farmhand_join_envelope",
     parent: {
-      file: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+      file: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
       name: "STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS",
     },
     children: [
       {
-        file: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+        file: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
         name: "STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS",
       },
       {
-        file: "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+        file: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
         name: "STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS",
       },
     ],

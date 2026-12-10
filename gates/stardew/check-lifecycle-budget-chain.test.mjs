@@ -14,7 +14,7 @@ import { CHAINS, declaredMs, deriveChainVerdict } from "./check-lifecycle-budget
 
 const sources = (values) => (file) => values[file] ?? "";
 
-const PATH = "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts";
+const PATH = "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts";
 
 test("a declared relation that holds is checked, not merely read", () => {
   const verdict = deriveChainVerdict({

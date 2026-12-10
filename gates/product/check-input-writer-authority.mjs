@@ -43,7 +43,7 @@ export const RUNTIME_WRITER_FILES = Object.freeze([
   "host/src/games/stardew/bridge/snapshot-projection.ts",
   "host/src/host-service.ts",
   "host/src/tavern/preset-tail-block.ts",
-  "host/src/continuity-semantic-game-runtime-materializer/game-runtime-context-assembly.ts",
+  "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-context-assembly.ts",
 ]);
 
 /** Behavioral command shapes and unauthored disclaimers forbidden inside layers 4, 5, 7 and loop/pump files per `design/input-authority.md`. */
