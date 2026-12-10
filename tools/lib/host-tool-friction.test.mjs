@@ -200,3 +200,143 @@ test("a turn that stopped with an error is counted, named, and reaches the syste
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/**
+ * A REJECTED SUBMISSION IS A REFUSAL, AND `planStatus: "compiled"` DOES NOT SAY OTHERWISE.
+ *
+ * <p>
+ * MEASURED on run `2a38ff31`: five `stardew_plan_work` answers were `{accepted: false, submitted: "rejected",
+ * planStatus: "compiled", verification: {diagnostics: [{code: "plan_action_not_composable_ahead:<action>:modal"}]}}` -
+ * the plan compiled and the Mod refused it at submit - and the reader counted every one of them as accepted because
+ * `planStatus` said `compiled`. The run reported 9 refusals where it had 14, and `plan_action_not_composable_ahead`
+ * appeared in no report at all.
+ * </p>
+ *
+ * <p>
+ * The two payloads beside it are the other halves of the same rule: the ACCEPTED submission carries the same
+ * `planStatus: "compiled"` (so `compiled` cannot be the discriminator), and the refused-at-compile answer carries
+ * `accepted: false` with no `submitted` (so the verdict field decides, not the shape of the reason).
+ * </p>
+ */
+test("a submission the Mod rejected is refused and named even though a plan was compiled", () => {
+  const dir = mkdtempSync(join(tmpdir(), "host-friction-rejected-"));
+  const sessionPath = join(dir, "session.jsonl");
+  try {
+    writeFileSync(
+      sessionPath,
+      [
+        assistantToolCall("r1", "stardew_plan_work", { script: "builder.dismiss_modal(); builder.pass()" }),
+        toolResult("r1", "stardew_plan_work", {
+          accepted: false,
+          submitted: "rejected",
+          planStatus: "compiled",
+          programId: "plan_121_2e00890dc3c3e41d",
+          snapshotRevision: 121,
+          verification: {
+            catalogRevision: 1,
+            rejectedNodeIds: ["n01"],
+            rejectedNodeIdsCount: 1,
+            rejectedNodeIdsOmitted: 0,
+            diagnostics: [
+              {
+                severity: "error",
+                code: "plan_action_not_composable_ahead:dismiss_modal:modal",
+                nodeId: "n01",
+                path: "",
+                message:
+                  "another programme still has nodes to run, so an action that acts on an open menu would run a node later than the menu that was read",
+              },
+            ],
+            diagnosticsCount: 1,
+            diagnosticsOmitted: 0,
+          },
+        }),
+        assistantToolCall("r2", "stardew_plan_work", { script: "builder.sweep_scythe(d)" }),
+        toolResult("r2", "stardew_plan_work", {
+          accepted: true,
+          submitted: "accepted",
+          planStatus: "compiled",
+          programId: "plan_543_1c58595d22e6d1f6",
+          snapshotRevision: 543,
+        }),
+        assistantToolCall("r3", "stardew_plan_work", { script: "builder.plant(seed)" }),
+        toolResult("r3", "stardew_plan_work", {
+          planStatus: "refused",
+          accepted: false,
+          reasonCode: "active_plan_in_flight:plan_111_491b23ea480c50b6:pass_stopActive_true_to_replace",
+          acceptedStepsCount: 8,
+          droppedCount: 0,
+          dropped: [],
+        }),
+      ].join("\n"),
+    );
+
+    const friction = summarizeHostToolFriction(sessionPath);
+    assert.equal(friction.planWork.calls, 3);
+    assert.equal(friction.planWork.refused, 2, "a rejected submission and a refused compile are both refusals");
+    assert.equal(friction.planWork.accepted, 1, "one of the three submissions really was accepted");
+    assert.deepEqual(friction.planWork.refusalReasonCounts, {
+      "plan_action_not_composable_ahead:dismiss_modal:modal": 1,
+      "active_plan_in_flight:plan_111_491b23ea480c50b6:pass_stopActive_true_to_replace": 1,
+    });
+
+    const findings = summarizeSystemFindings(toHostSystemFindingEvents(friction));
+    assert.equal(findings.reasonSummaries["plan_action_not_composable_ahead:dismiss_modal:modal"], 1);
+    assert.ok(
+      findings.findings.some((finding) => finding.id === "rejection_observed"),
+      "the refusal reaches systemFindings instead of vanishing into the accepted count",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * THE CONSTRAINT ON THE RULE ABOVE: a diagnostic does not make a submission a refusal.
+ *
+ * <p>
+ * An ACCEPTED submission can carry diagnostics too, and reading their presence as a refusal would invent a refusal
+ * population the Mod never stated. The verdict fields decide, and nothing else.
+ * </p>
+ */
+test("an accepted submission carrying a diagnostic stays accepted", () => {
+  const dir = mkdtempSync(join(tmpdir(), "host-friction-accepted-diagnostic-"));
+  const sessionPath = join(dir, "session.jsonl");
+  try {
+    writeFileSync(
+      sessionPath,
+      [
+        assistantToolCall("a1", "stardew_plan_work", { script: "builder.sweep_scythe(d)" }),
+        toolResult("a1", "stardew_plan_work", {
+          accepted: true,
+          submitted: "accepted",
+          planStatus: "compiled",
+          programId: "plan_543_1c58595d22e6d1f6",
+          snapshotRevision: 543,
+          verification: {
+            diagnostics: [
+              {
+                severity: "warning",
+                code: "plan_action_not_composable_ahead:dismiss_modal:modal",
+                nodeId: "n01",
+                path: "",
+                message: "a warning beside a plan the Mod ran",
+              },
+            ],
+            diagnosticsCount: 1,
+            diagnosticsOmitted: 0,
+          },
+        }),
+      ].join("\n"),
+    );
+
+    const friction = summarizeHostToolFriction(sessionPath);
+    assert.equal(friction.planWork.calls, 1);
+    assert.equal(friction.planWork.accepted, 1);
+    assert.equal(friction.planWork.refused, 0);
+    assert.deepEqual(friction.planWork.refusalReasonCounts, {});
+    assert.equal(summarizeSystemFindings(toHostSystemFindingEvents(friction)).rejectedCount, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -2,7 +2,8 @@
  * Shared Host/tool-layer friction telemetry over a Pi session JSONL record.
  *
  * Mod `receipts` alone miss every failure that stops inside the Host tool layer:
- * compiler refusals (`planStatus: "refused"`), partial plan drops (`settled_partial_with_dropped_steps`),
+ * compiler refusals (`planStatus: "refused"`), submissions the Mod itself rejected (`accepted: false`, which
+ * `planStatus` never contradicts), partial plan drops (`settled_partial_with_dropped_steps`),
  * discovery tools returning `count: 0`, tool refusals (`observation_selection_*`), and identical retries across turns.
  * Both single-player A/B and multiplayer paired live runs read the same Pi session JSONL format, so this module gives
  * both topologies one shared accounting and feeds `toHostSystemFindingEvents()` into `summarizeSystemFindings`.
@@ -161,18 +162,45 @@ function isSuccessfulStateChange(payload) {
   return payload.state === "succeeded" || payload.status === "succeeded";
 }
 
+/**
+ * The codes one refused plan submission names: the compiler's `reasonCode`, or the Mod's own submission diagnostics.
+ *
+ * MEASURED over the 678 session records in this checkout (7,511 plan answers): the two refusals a plan can meet are told
+ * apart by WHERE the reason sits. A compile refusal carries `reasonCode` (`plan_script_empty_no_builder_call`); a SUBMIT
+ * refusal carries `verification.diagnostics[]` instead - one row per rule the plan broke, each with the Mod's own `code`
+ * (`plan_action_not_composable_ahead:sleep:world_lifecycle`) - and no `reasonCode` at all. Reading only the second field
+ * named every submit refusal `plan_refused_unspecified` and told a reader nothing about which rule it broke.
+ *
+ * The rows are the producer's own (`planRefusalAnswer`): it already drops rows that carry no code and cuts the list at a
+ * bound with the population beside it. Deduped per submission, because the number beside a code counts REFUSED
+ * SUBMISSIONS - the same population `refused` counts - and one submission can name the same rule twice.
+ */
+function planRefusalCodes(payload) {
+  if (typeof payload.reasonCode === "string" && payload.reasonCode.length > 0) return [payload.reasonCode];
+  const diagnostics = Array.isArray(payload.verification?.diagnostics) ? payload.verification.diagnostics : [];
+  const codes = diagnostics
+    .map((row) => (row !== null && typeof row === "object" ? row.code : null))
+    .filter((code) => typeof code === "string" && code.length > 0);
+  if (codes.length > 0) return [...new Set(codes)];
+  // `verificationAbsent` is the answer the Mod's reason never reached this side, and it says so with the code it did send.
+  if (typeof payload.verificationAbsent === "string" && payload.verificationAbsent.length > 0)
+    return [payload.verificationAbsent];
+  return ["plan_refused_unspecified"];
+}
+
 function recordPlanRefusal(acc, part, payload) {
   acc.planRefused += 1;
-  const code = typeof payload.reasonCode === "string" ? payload.reasonCode : "plan_refused_unspecified";
-  acc.refusalReasonCounts[code] = (acc.refusalReasonCounts[code] ?? 0) + 1;
+  const codes = planRefusalCodes(payload);
+  for (const code of codes) acc.refusalReasonCounts[code] = (acc.refusalReasonCounts[code] ?? 0) + 1;
   for (const collection of payload.snapshotReads?.emptyReadings ?? []) {
     if (typeof collection === "string")
       acc.emptyReadCollections[collection] = (acc.emptyReadCollections[collection] ?? 0) + 1;
   }
   const cols = payload.snapshotReads?.collections;
   const evidence = Array.isArray(cols) && cols.length > 0 ? `snapshotReads=${cols.join(",")}` : undefined;
-  acc.events.push({ action: part.name, args: part.arguments ?? null, state: "rejected", reasonCode: code, evidence });
-  return code;
+  for (const code of codes)
+    acc.events.push({ action: part.name, args: part.arguments ?? null, state: "rejected", reasonCode: code, evidence });
+  return codes[0];
 }
 
 function recordPlanPartial(acc, part, droppedList, droppedTotal) {
@@ -197,11 +225,25 @@ function recordPlanPartial(acc, part, droppedList, droppedTotal) {
 
 function recordPlanOutcome(acc, part, payload) {
   acc.planCalls += 1;
-  if (payload.planStatus === "refused") return recordPlanRefusal(acc, part, payload);
+  // THE VERDICT DECIDES FIRST, because `planStatus` answers a DIFFERENT question and the producer says so itself (`THE
+  // STATE OF THE COMPILE, beside the Mod's code for the submission`): it says whether every call she wrote became a step,
+  // never whether the Mod took the program. MEASURED on run `2a38ff31`: five answers were
+  // `{accepted: false, submitted: "rejected", planStatus: "compiled"}` - compiled, then refused at submit - and every one
+  // was counted ACCEPTED, so the run reported 9 refusals where it had 14 and `plan_action_not_composable_ahead` appeared in
+  // the same two spellings skew the whole checkout: over its 678 session records, 97 answers are that
+  // shape, and 118 more (`accepted: false` with no `planStatus`) were counted as neither accepted nor refused - the one
+  // zero a refusal reading must never print.
+  if (payload.accepted === false || payload.submitted === "rejected" || payload.planStatus === "refused")
+    return recordPlanRefusal(acc, part, payload);
   const droppedList = Array.isArray(payload.dropped) ? payload.dropped : [];
   const droppedTotal = typeof payload.droppedCount === "number" ? payload.droppedCount : droppedList.length;
   if (droppedTotal > 0 || payload.planStatus === "partial")
     return recordPlanPartial(acc, part, droppedList, droppedTotal);
+  // `accepted === true`, or - for a payload that publishes no verdict at all - a plan that was BUILT. The fallback is a
+  // last resort, never a verdict: everything above has already taken every plan the payload called rejected, so a
+  // `compiled` reaching this line carries no `accepted` field to disagree with it. Measured over the 678 session records
+  // above, every one of the 7,511 plan answers publishes `accepted`; keeping the fallback is what stops a payload without
+  // one from landing in NONE of the three counts, which is the silence this reader exists to end.
   if (payload.accepted === true || payload.planStatus === "compiled") {
     acc.planAccepted += 1;
     acc.events.push({ action: part.name, args: part.arguments ?? null, state: "accepted", reasonCode: null });
