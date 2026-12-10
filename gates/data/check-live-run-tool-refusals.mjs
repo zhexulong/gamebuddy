@@ -196,6 +196,17 @@ export const FRICTION_FINDINGS = Object.freeze([
     countOf: (reading) => reading.discovery.zeroMatchCount,
     population: (reading) => reading.discovery.calls,
   }),
+  Object.freeze({
+    id: "turn_errors",
+    limit: 0,
+    why:
+      'an assistant turn ended with `stopReason: "error"`, so it executed no tool at all and the run spent its clock on nothing: the ' +
+      "runtime wrote the reason down and every friction reading said zero, because only `toolCall` parts were counted. MEASURED " +
+      "2026-12-10: `action_policy_catalogue_not_installed` ended 11 turns in `337333d7`, 15 in `36a999cc`, 16 in `a5a59ddf` and 26 " +
+      "in `86d47ab2` - minutes of the game day per run, invisible in the report. Zero, because a turn that dies is not a turn that " +
+      "decided anything.",
+    countOf: (reading) => reading.turnErrors?.count ?? 0,
+  }),
   ...REASON_FAMILIES.map((family) =>
     Object.freeze({
       id: family.id,
@@ -212,6 +223,7 @@ const TOP_MAPS = Object.freeze([
   Object.freeze({ id: "refusalReasons", of: (reading) => reading.planWork.refusalReasonCounts }),
   Object.freeze({ id: "droppedReasons", of: (reading) => reading.planWork.droppedReasonCounts }),
   Object.freeze({ id: "toolRefusalReasons", of: (reading) => reading.toolRefusals.reasonCounts }),
+  Object.freeze({ id: "turnErrorReasons", of: (reading) => reading.turnErrors?.reasonCounts ?? {} }),
 ]);
 
 const TOP_LIMIT = 3;
@@ -221,6 +233,7 @@ const EMPTY_TOP = Object.freeze({
   refusalReasons: Object.freeze([]),
   droppedReasons: Object.freeze([]),
   toolRefusalReasons: Object.freeze([]),
+  turnErrorReasons: Object.freeze([]),
   zeroMatchQueries: Object.freeze([]),
 });
 
@@ -537,6 +550,28 @@ if (process.argv[1]?.endsWith("live-run-tool-refusals.mjs")) {
           ]);
           const finding = reading.findings.find((entry) => entry.id === "zero_match_discovery");
           return finding.observed === 1 && reading.top.zeroMatchQueries[0]?.code === "stardew_search_interactions:move";
+        })(),
+      ],
+      [
+        "a turn that ended with an error and ran no tool is red, and the reason it wrote down is ranked",
+        (() => {
+          const reading = auditOfEntries([
+            {
+              type: "message",
+              message: {
+                role: "assistant",
+                stopReason: "error",
+                errorMessage: "action_policy_catalogue_not_installed",
+                content: [],
+              },
+            },
+          ]);
+          const finding = reading.findings.find((entry) => entry.id === "turn_errors");
+          return (
+            finding.observed === 1 &&
+            finding.verdict === "failed" &&
+            reading.top.turnErrorReasons[0]?.code === "action_policy_catalogue_not_installed"
+          );
         })(),
       ],
       [

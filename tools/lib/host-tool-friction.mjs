@@ -13,6 +13,7 @@ import { sessionEntries, toolResultPayload } from "./session-jsonl.mjs";
 import { leadingJson } from "./turn-waste.mjs";
 
 const MAX_LISTED_ITEMS = 50;
+const MAX_ERROR_MESSAGE_CHARS = 200;
 
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -94,6 +95,11 @@ function emptyTelemetry({ state, reason, examinedTurns = 0, examinedToolCalls = 
     }),
     repeatedCalls: Object.freeze({
       count: 0,
+      items: Object.freeze([]),
+    }),
+    turnErrors: Object.freeze({
+      count: 0,
+      reasonCounts: Object.freeze({}),
       items: Object.freeze([]),
     }),
     events: Object.freeze([]),
@@ -264,11 +270,13 @@ function createAccumulator() {
     zeroMatchQueries: [],
     toolRefusalCount: 0,
     toolRefusalReasonCounts: {},
+    turnErrorCount: 0,
+    turnErrorReasonCounts: {},
+    turnErrorItems: [],
     repeatedItems: [],
     events: [],
   };
 }
-
 function readFrictionFromEntries(entries) {
   const messages = entries.filter((entry) => entry?.type === "message").map((entry) => entry.message);
   const assistantMessages = messages.filter((message) => message?.role === "assistant");
@@ -286,6 +294,21 @@ function readFrictionFromEntries(entries) {
   const acc = createAccumulator();
   let examinedToolCalls = 0;
   const failedSignatures = new Map();
+
+  // A TURN THAT DIED IS FRICTION, AND IT WAS INVISIBLE HERE. Measured 2026-12-10: `action_policy_catalogue_not_installed` ended the
+  // assistant turn 11 times in `337333d7`, 15 in `36a999cc`, 16 in `a5a59ddf` and 26 in `86d47ab2` - no tool call, no tool result, no
+  // refusal, minutes of the game day spent - and this reading reported zero because it only looked at `toolCall` parts. An error the
+  // runtime writes down is a reading about the run, so it is counted beside the refusals and reaches `systemFindings` the same way.
+  for (const message of assistantMessages) {
+    if (message?.stopReason !== "error") continue;
+    acc.turnErrorCount += 1;
+    const raw = typeof message.errorMessage === "string" ? message.errorMessage.trim() : "";
+    const code = /^[a-z][a-z0-9_]*$/u.test(raw) ? raw : "unclassified";
+    acc.turnErrorReasonCounts[code] = (acc.turnErrorReasonCounts[code] ?? 0) + 1;
+    if (acc.turnErrorItems.length < MAX_LISTED_ITEMS)
+      acc.turnErrorItems.push({ code, message: raw.slice(0, MAX_ERROR_MESSAGE_CHARS) });
+    acc.events.push({ action: null, args: null, state: "rejected", reasonCode: `host_turn_error:${code}` });
+  }
 
   for (const message of assistantMessages) {
     for (const part of Array.isArray(message.content) ? message.content : []) {
@@ -323,6 +346,11 @@ function readFrictionFromEntries(entries) {
     repeatedCalls: Object.freeze({
       count: acc.repeatedItems.length,
       items: Object.freeze(acc.repeatedItems.slice(0, MAX_LISTED_ITEMS)),
+    }),
+    turnErrors: Object.freeze({
+      count: acc.turnErrorCount,
+      reasonCounts: Object.freeze(acc.turnErrorReasonCounts),
+      items: Object.freeze(acc.turnErrorItems),
     }),
     events: Object.freeze(acc.events),
   });
@@ -395,6 +423,7 @@ export function unionHostToolFriction(readings) {
     discoveryCalls: 0,
     toolRefusalCount: 0,
     repeatedCount: 0,
+    turnErrorCount: 0,
   };
   const refusalReasonCounts = {};
   const droppedReasonCounts = {};
@@ -402,6 +431,8 @@ export function unionHostToolFriction(readings) {
   const toolRefusalReasonCounts = {};
   const zeroMatchQueries = [];
   const repeatedItems = [];
+  const turnErrorReasonCounts = {};
+  const turnErrorItems = [];
   for (const reading of measured) {
     totals.examinedTurns += reading.examinedTurns;
     totals.examinedToolCalls += reading.examinedToolCalls;
@@ -413,6 +444,7 @@ export function unionHostToolFriction(readings) {
     totals.discoveryCalls += reading.discovery.calls;
     totals.toolRefusalCount += reading.toolRefusals.count;
     totals.repeatedCount += reading.repeatedCalls.count;
+    totals.turnErrorCount += reading.turnErrors?.count ?? 0;
     for (const [code, count] of Object.entries(reading.planWork.refusalReasonCounts))
       refusalReasonCounts[code] = (refusalReasonCounts[code] ?? 0) + count;
     for (const [code, count] of Object.entries(reading.planWork.droppedReasonCounts))
@@ -423,6 +455,9 @@ export function unionHostToolFriction(readings) {
       toolRefusalReasonCounts[code] = (toolRefusalReasonCounts[code] ?? 0) + count;
     zeroMatchQueries.push(...reading.discovery.zeroMatchQueries);
     repeatedItems.push(...reading.repeatedCalls.items);
+    for (const [code, count] of Object.entries(reading.turnErrors?.reasonCounts ?? {}))
+      turnErrorReasonCounts[code] = (turnErrorReasonCounts[code] ?? 0) + count;
+    turnErrorItems.push(...(reading.turnErrors?.items ?? []));
   }
   return Object.freeze({
     state: "measured",
@@ -451,6 +486,11 @@ export function unionHostToolFriction(readings) {
     repeatedCalls: Object.freeze({
       count: totals.repeatedCount,
       items: Object.freeze(repeatedItems.slice(0, MAX_LISTED_ITEMS)),
+    }),
+    turnErrors: Object.freeze({
+      count: totals.turnErrorCount,
+      reasonCounts: Object.freeze(turnErrorReasonCounts),
+      items: Object.freeze(turnErrorItems.slice(0, MAX_LISTED_ITEMS)),
     }),
     events: Object.freeze([]),
   });

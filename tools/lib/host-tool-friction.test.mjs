@@ -149,3 +149,54 @@ test("genuine zero friction reports measured cleanly with zero findings", () => 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/**
+ * A TURN THAT DIED IS FRICTION. Measured 2026-12-10: `action_policy_catalogue_not_installed` ended the assistant turn 11 times in
+ * `337333d7`, 15 in `36a999cc`, 16 in `a5a59ddf` and 26 in `86d47ab2`, executing no tool at all - and every friction reading was
+ * zero, because the reader only looked at `toolCall` parts. This test fails on that reader: it feeds one error turn and one
+ * healthy turn and demands the error be counted, named and reachable as a system finding.
+ */
+test("a turn that stopped with an error is counted, named, and reaches the system findings", () => {
+  const dir = mkdtempSync(join(tmpdir(), "host-tool-friction-"));
+  try {
+    const sessionPath = join(dir, "session.jsonl");
+    writeFileSync(
+      sessionPath,
+      [
+        JSON.stringify({
+          type: "message",
+          message: {
+            role: "assistant",
+            stopReason: "error",
+            errorMessage: "action_policy_catalogue_not_installed",
+            content: [],
+          },
+        }),
+        assistantToolCall("call-1", "stardew_observe", {}),
+        toolResult("call-1", "stardew_observe", { accepted: true }),
+        JSON.stringify({ type: "message", message: { role: "assistant", stopReason: "stop", content: [] } }),
+      ].join("\n"),
+      "utf8",
+    );
+
+    const friction = summarizeHostToolFriction(sessionPath);
+    assert.equal(friction.turnErrors.count, 1, "one assistant turn stopped with stopReason=error");
+    assert.equal(friction.turnErrors.reasonCounts.action_policy_catalogue_not_installed, 1);
+    assert.deepEqual(friction.turnErrors.items[0], {
+      code: "action_policy_catalogue_not_installed",
+      message: "action_policy_catalogue_not_installed",
+    });
+
+    const findings = summarizeSystemFindings(toHostSystemFindingEvents(friction));
+    assert.ok(
+      findings.rejectedCount >= 1,
+      "an error turn that executed no tool is the shape a run report cannot otherwise see",
+    );
+    assert.ok(
+      JSON.stringify(findings).includes("host_turn_error:action_policy_catalogue_not_installed"),
+      "the finding names the error the runtime wrote down",
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
