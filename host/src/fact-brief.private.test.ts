@@ -1696,10 +1696,14 @@ test("truncated_enumeration_is_silent: each field prints whole to its producer's
       String(bounded.size),
   );
 
-  const protocol = hostSource("protocol.ts");
+  const protocol = hostSource("games/stardew/bridge/protocol.ts");
   const wireBounds: Readonly<Record<string, number>> = Object.freeze({
     hint: Number(/value\.hint\.length <= (\d+)/u.exec(protocol)?.[1]),
-    reasonDetail: Number(/MAX_BODY_PROGRAM_REFUSAL_DETAIL_LENGTH = (\d+)/u.exec(protocol)?.[1]),
+    reasonDetail: Number(
+      /MAX_BODY_PROGRAM_REFUSAL_DETAIL_LENGTH = (\d+)/u.exec(
+        hostSource("bridge-protocol/program-node-vocabulary.ts"),
+      )?.[1],
+    ),
   });
 
   for (const field of declared as readonly ModelVisibleField[]) {
@@ -2056,7 +2060,7 @@ test("evidence_cut_keeps_the_decision_fields: the fields a reader acts on surviv
     "days_played=13;friendship_best=4";
 
   const declared = [
-    ...hostSource("stardew-completion-contracts.ts").matchAll(
+    ...hostSource("games/stardew/stardew-completion-contracts.ts").matchAll(
       /declaredCompletionEvidence\(\s*[A-Za-z_.]+,\s*\[(?<list>[^\]]*)\]/gu,
     ),
   ].map((match) => [...(match.groups?.list ?? "").matchAll(/"([a-zA-Z0-9_.]+)"/gu)].map((name) => name[1] ?? ""));
@@ -2671,4 +2675,19 @@ test("fishingAdmitsHere=false explains map-wide non-fishability instead of listi
   });
   assert.doesNotMatch(allowedButFar, /当前地图不允许钓鱼/u);
   assert.match(allowedButFar, /这一带没有：[^\n]*可下竿的水面/u);
+
+  const withheld = composeWorldState({
+    revision: 12,
+    ageTurns: 0,
+    ageMs: 0,
+    contentAgeMs: 0,
+    snapshot: {
+      ...seedWorld({ waterTargets: [] }),
+      location: "Farm",
+      fishingAdmitsHere: true,
+      waterTargetsOmitted: 881,
+    },
+  });
+  assert.match(withheld, /钓鱼:\s*这张图有 881 个可下竿水面/u);
+  assert.doesNotMatch(withheld, /这一带没有：[^\n]*可下竿的水面/u);
 });

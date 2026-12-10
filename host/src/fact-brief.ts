@@ -1156,10 +1156,19 @@ function composeNearbyTargets(world: Snapshot, freshness: TargetFreshness = NO_T
   const fishingDisallowed = world.fishingAdmitsHere === false;
   if (fishingDisallowed)
     lines.push("钓鱼: 当前地图不允许钓鱼（这里的水域不能下竿，fish_here 在这张图上不会有可下竿的水面）");
+  // The map admits a rod and still shows no castable tile: the withheld count is the only thing that separates "no water
+  // here" from "water everywhere and no shore you can stand on", and the second one is a walk, not an impossible task.
+  const waterWithheld = world.waterTargetsOmitted ?? 0;
+  const waterUnreachable = !fishingDisallowed && waterWithheld > 0 && (world.waterTargets?.length ?? 0) === 0;
+  if (waterUnreachable)
+    lines.push(
+      `钓鱼: 这张图有 ${waterWithheld} 个可下竿水面，但没有一个旁边有你能站住并走过去的格子——先走到岸边再下竿，别把这当成没水`,
+    );
   const empty = families
     .filter((family) => family.total === 0 && family.rendered === undefined)
     .filter((family) => WORLD_STATE_EMPTY_SUMMARY_FAMILIES.has(family.family))
     .filter((family) => !(fishingDisallowed && family.family === "waterTargets"))
+    .filter((family) => !(waterUnreachable && family.family === "waterTargets"))
     .map((family) => family.label);
   if (empty.length > 0) {
     const named = empty.slice(0, MAX_COUNTED_FAMILIES_NAMED);
