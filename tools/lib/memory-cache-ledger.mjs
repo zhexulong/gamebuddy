@@ -65,6 +65,15 @@ export const MICRO_FOLD_SHARE_CEILING = 0.05;
 export const MICRO_FOLD_EMPTY_CEILING = 100;
 /** §WP-E: the prefix cache this product already holds, which no reclaim may spend. */
 export const CACHE_READ_SHARE_FLOOR = 0.8;
+/**
+ * The fewest usage rows a share can be taken over.
+ *
+ * THE FIRST ROW OF A RECORD HAS NO PREFIX TO READ: it is the request that CREATES the cacheable prefix, so a share over
+ * one row can only report a cold start, and a one-turn smoke run would publish `cache_read_share_below_threshold` - a
+ * finding about a run that never had the chance the threshold describes. Two rows is the smallest population in which the
+ * cache can have been read at all, so below it the row answers `not_measured:<rows><min>` and no verdict is drawn.
+ */
+export const CACHE_READ_SHARE_MIN_USAGE_ROWS = 2;
 /** §WP-E: 5~8 hand `ctx_reduce` calls per run is the tax; the target is half of it. */
 export const MANUAL_CTX_REDUCE_BUDGET = 2;
 
@@ -404,6 +413,13 @@ export function cacheReadShare(usages) {
   const cacheRead = sumOf(usages, "cacheRead");
   const billable = input + cacheRead;
   if (billable <= 0) return Object.freeze({ share: null, notMeasured: "no_billable_tokens", input, cacheRead });
+  if (usages.length < CACHE_READ_SHARE_MIN_USAGE_ROWS)
+    return Object.freeze({
+      share: null,
+      notMeasured: `cache_read_share_population_below_minimum:${String(usages.length)}<${String(CACHE_READ_SHARE_MIN_USAGE_ROWS)}`,
+      input,
+      cacheRead,
+    });
   return Object.freeze({ share: cacheRead / billable, notMeasured: null, input, cacheRead });
 }
 
@@ -674,12 +690,20 @@ function judge(row, value) {
  * `contextDbPath` may be omitted and will be found under `runDir`/`contextsRoot`; a store that is not found leaves the
  * funnel `not_measured:context_db_not_found` and still produces the session half, because a run whose store was not
  * written can still have spent its cache.
+ *
+ * <p>
+ * THE SESSION HALF IS READ OVER `sessionPaths` - EVERY RECORD THE RUN WROTE - because one record is the last segment of a
+ * run that crossed a session boundary, not the run. MEASURED 2026-12-11 on `multiplayer-loop-2a38ff31`: the day-one
+ * record held 117 usage rows at a 0.9334 share and the cold-start S4 record 2 at 0.5258, and a reader handed only the
+ * second published `cache_read_share_below_threshold` about the run. A caller that can see only one record passes a
+ * one-element array, which says so at its own call site.
+ * </p>
  */
 export function collectMemoryCacheLedger({
   runDir = null,
   contextsRoot = null,
   contextDbPath = null,
-  sessionPath = null,
+  sessionPaths = [],
   sessionId = null,
   projectPath = null,
   continuityId = null,
@@ -710,10 +734,11 @@ export function collectMemoryCacheLedger({
       memoryRows: baseValues.memoryRows,
     };
 
-    const session =
-      typeof sessionPath === "string" && sessionPath.length > 0
-        ? readSession(sessionPath)
-        : { ok: false, reason: "no_session_record" };
+    const session = (Array.isArray(sessionPaths) ? sessionPaths : []).some(
+      (path) => typeof path === "string" && path.length > 0,
+    )
+      ? readSessions(sessionPaths)
+      : { ok: false, reason: "no_session_record", sessionFiles: 0, usageRows: 0 };
 
     const values = { ...funnel.values, ...sessionValues(session) };
 
@@ -754,7 +779,10 @@ export function collectMemoryCacheLedger({
       dbPath,
       dbReason,
       scope,
-      sessionPath,
+      // THE POPULATION THE SESSION HALF WAS READ OVER, named rather than implied: `examined 2 session file(s) /
+      // 119 usage row(s)` is the sentence a reader needs to tell the run's reading from one segment's.
+      sessionPaths: Object.freeze(Array.isArray(sessionPaths) ? sessionPaths : []),
+      population: Object.freeze({ sessionFiles: session.sessionFiles, usageRows: session.usageRows }),
       rows: Object.freeze(rows),
       redLines: Object.freeze(redLines),
       findings: Object.freeze(findings),
@@ -919,35 +947,53 @@ function redLineReading(id, { db, scope, values, funnel, priorScope, covenantTer
   };
 }
 
-/** The session record, read once: usages through the module that owns them, entries through the one that skips. */
-function readSession(sessionPath) {
-  let usages;
-  let entries;
-  try {
-    usages = readUsages(sessionPath).usages;
-    entries = readSessionEntries(sessionPath);
-  } catch {
-    return { ok: false, reason: "session_record_unreadable" };
+/**
+ * The session records, read once: usages through the module that owns them, entries through the one that skips.
+ *
+ * EVERY RECORD, IN THE ORDER THE RUN WROTE THEM. A paired run crosses a session boundary and keeps its own record per
+ * segment, so the population is the caller's list of records and never one file: `cache_read_share` over the last
+ * record alone scores the cold start that follows the crossing, and `manual_ctx_reduce_calls` / `reader_calls` over it
+ * count the two turns after the boundary rather than the run.
+ *
+ * A record that cannot be read leaves the whole session half `not_measured:session_record_unreadable`: a sum over the
+ * records that happened to parse is a total that reads as the run's.
+ */
+function readSessions(sessionPaths) {
+  const paths = (Array.isArray(sessionPaths) ? sessionPaths : []).filter(
+    (path) => typeof path === "string" && path.length > 0,
+  );
+  const usages = [];
+  const entries = [];
+  for (const path of paths) {
+    try {
+      usages.push(...readUsages(path).usages);
+      entries.push(...readSessionEntries(path));
+    } catch {
+      return { ok: false, reason: "session_record_unreadable", sessionFiles: paths.length, usageRows: usages.length };
+    }
   }
-  return { ok: true, usages, entries };
+  return { ok: true, usages, entries, sessionFiles: paths.length, usageRows: usages.length };
 }
 
 /** One line a reader can grep, plus the population and what was not measurable. */
 export function describeMemoryCacheLedger(ledger) {
   const scope = ledger.scope.projectPath ?? `${NOT_MEASURED}:${ledger.scope.reason}`;
+  // THE POPULATION FIRST, ALWAYS, and printed rather than implied: `examined 0 session file(s) / 0 usage row(s)` says the
+  // session half had nothing to read, which is the one state in which its rows are allowed to be `not_measured`.
+  const population = `examined ${String(ledger.population.sessionFiles)} session file(s) / ${String(ledger.population.usageRows)} usage row(s)`;
   const parts = ledger.rows.map((row) => {
     if (row.status === NOT_MEASURED) return `${row.id}=${NOT_MEASURED}:${row.notMeasured}`;
     return `${row.id}=${formatValue(row.value)}${row.status === "finding" ? "(!)" : ""}`;
   });
   for (const line of ledger.redLines) {
-    const population = Number.isInteger(line.examined) ? ` (examined ${String(line.examined)})` : "";
+    const examined = Number.isInteger(line.examined) ? ` (examined ${String(line.examined)})` : "";
     parts.push(
       line.status === NOT_MEASURED
         ? `redline_${line.id}=${NOT_MEASURED}:${line.notMeasured}`
-        : `redline_${line.id}=${line.status}${population}`,
+        : `redline_${line.id}=${line.status}${examined}`,
     );
   }
-  return `scope ${scope} · ${parts.join(" · ")}`;
+  return `${population} · scope ${scope} · ${parts.join(" · ")}`;
 }
 
 function formatValue(value) {

@@ -33,7 +33,14 @@ if (!(baselinePath && afterPath && existsSync(baselinePath) && existsSync(afterP
 }
 
 function readOptionalSession(runDir, report) {
-  const rel = report?.memoryLedger?.sessionPath;
+  // EVERY RECORD THE RUN WROTE, IN ORDER: a paired run keeps one per session segment, so reading the last one recounts
+  // the two turns after the dreamer crossing as the run's conversation (see `collectMemoryCacheLedger`'s `sessionPaths`).
+  const recordedPaths = Array.isArray(report?.memoryLedger?.sessionPaths) ? report.memoryLedger.sessionPaths : [];
+  const texts = recordedPaths.map((recordedPath) => readRecordedSession(runDir, recordedPath)).filter(Boolean);
+  return texts.length === 0 ? null : texts.join("\n");
+}
+
+function readRecordedSession(runDir, rel) {
   if (typeof rel !== "string" || rel.length === 0) return null;
   const candidate = runDir ? join(runDir, rel) : rel;
   if (existsSync(candidate) && statSync(candidate).isFile()) return readFileSync(candidate, "utf8");

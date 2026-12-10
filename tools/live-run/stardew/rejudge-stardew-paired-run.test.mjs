@@ -262,7 +262,7 @@ test("rejudge reports narrative, thinking-language, memory-activity, and open-ho
         counts: { receipts: 20 },
         multiplayer: { concurrentOnTheGameClock: { overlapShare: 0.25 } },
         memoryLedger: {
-          sessionPath: "sessions/s1.jsonl",
+          sessionPaths: ["sessions/s1.jsonl"],
           rows: [
             { id: "memories_promoted", status: "measured", value: 1 },
             { id: "reader_calls", status: "measured", value: 2 },

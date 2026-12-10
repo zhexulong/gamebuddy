@@ -9,6 +9,9 @@ import test from "node:test";
 //   `not_measured:<metric>:<why>` instead of `0`, and the test that asserts a `0` fails; write a plan-id ledger line into
 //   `memories.text` -> `assessMemoryPollution` names the row; and read the ledger under a second `continuityId` -> the
 //   first continuity's covenant is not visible, which the isolation case asserts by value rather than by absence.
+// red-proof: history  the two-segment cache case was red on the single-record module: `cache_read_share` read `null`
+//   (the `sessionPaths` population was ignored) where the union's 6,724,864 / 7,220,768 = 0.93132 is asserted, and a
+//   one-row population scored a share instead of naming `cache_read_share_population_below_minimum`.
 
 import {
   assessMemoryPollution,
@@ -185,7 +188,7 @@ test("a constructed run yields every row with the value its own artifact carries
     fold(6_048, "magic-context"),
   ]);
 
-  const ledger = collectMemoryCacheLedger({ runDir, sessionPath, sessionId: SESSION_ID });
+  const ledger = collectMemoryCacheLedger({ runDir, sessionPaths: [sessionPath], sessionId: SESSION_ID });
 
   assert.equal(ledger.dbReason, null);
   assert.equal(ledger.scope.kind, "store_session_projects");
@@ -439,10 +442,13 @@ test("a run with no prior scope reports the isolation red line not_measured with
 
 test("a cacheRead share below 80 % is a finding printed with both of its numbers", () => {
   const runDir = tempDir();
+  // TWO USAGE ROWS, the smallest population a share can be taken over (see `CACHE_READ_SHARE_MIN_USAGE_ROWS`):
+  // cacheRead 200 of input+cacheRead 1,000.
   const sessionPath = writeSession(join(runDir, "session.jsonl"), [
-    { type: "message", message: { role: "assistant", content: [], usage: { input: 800, cacheRead: 200 } } },
+    { type: "message", message: { role: "assistant", content: [], usage: { input: 400, cacheRead: 100 } } },
+    { type: "message", message: { role: "assistant", content: [], usage: { input: 400, cacheRead: 100 } } },
   ]);
-  const ledger = collectMemoryCacheLedger({ runDir, sessionPath, sessionId: SESSION_ID });
+  const ledger = collectMemoryCacheLedger({ runDir, sessionPaths: [sessionPath], sessionId: SESSION_ID });
   const cache = ledger.redLines.find((line) => line.id === "cache_read");
   assert.equal(cache.status, "finding");
   assert.equal(cache.cacheRead, 200);
@@ -459,6 +465,87 @@ test("a cacheRead share below 80 % is a finding printed with both of its numbers
   assert.equal(healthy.share, 0.9);
   assert.equal(cacheReadShare([]).notMeasured, "no_provider_usage_records");
   assert.equal(cacheReadShare([{ input: 0, cacheRead: 0 }]).notMeasured, "no_billable_tokens");
+});
+
+/**
+ * THE SESSION HALF IS READ OVER EVERY RECORD THE RUN WROTE.
+ *
+ * MEASURED 2026-12-11 on `multiplayer-loop-2a38ff31`: two game-surface records, `…01a26144…` before the dreamer crossing
+ * (117 usage rows, `cacheRead` 6,705,408 of 7,183,768 = 0.9334) and the cold-start S4 record `…01a26157…` after it (2 rows,
+ * 19,456 of 37,000 = 0.5258). A ledger handed the second alone published `cache_read_share_below_threshold` - a finding
+ * about the run, drawn from the two turns after the crossing.
+ */
+test("a run's cache share is read over every session record it wrote, never the last one's two turns", () => {
+  const runDir = tempDir();
+  const usageRow = (input, cacheRead) => ({
+    type: "message",
+    message: { role: "assistant", content: [{ type: "text", text: "好。" }], usage: { input, cacheRead } },
+  });
+  const toolCall = (name) => ({
+    type: "message",
+    message: { role: "assistant", content: [{ type: "toolCall", name }] },
+  });
+  const dayOneAndTwo = writeSession(join(runDir, "2026-12-10T18-43-15-481Z_01a26144.jsonl"), [
+    usageRow(159_000, 2_235_136),
+    toolCall("ctx_search"),
+    usageRow(159_000, 2_235_136),
+    toolCall("ctx_reduce"),
+    usageRow(160_360, 2_235_136),
+  ]);
+  const coldStart = writeSession(join(runDir, "2026-12-10T19-03-50-322Z_01a26157.jsonl"), [
+    usageRow(8_772, 9_728),
+    toolCall("ctx_reduce"),
+    usageRow(8_772, 9_728),
+  ]);
+
+  const union = collectMemoryCacheLedger({ runDir, sessionPaths: [dayOneAndTwo, coldStart], sessionId: SESSION_ID });
+  const share = union.rows.find((row) => row.id === "cache_read_share");
+  assert.equal(
+    share.value,
+    6_724_864 / 7_220_768,
+    "cacheRead 6,724,864 of input+cacheRead 7,220,768, the run's own rows",
+  );
+  assert.equal(share.status, "measured");
+  assert.deepEqual(union.population, { sessionFiles: 2, usageRows: 5 }, "the population is the two records, not one");
+  assert.equal(
+    union.findings.some((finding) => finding.code === "cache_read_share_below_threshold"),
+    false,
+    "the run's share is above the floor, so no finding is raised from the cold start",
+  );
+  assert.equal(union.redLines.find((line) => line.id === "cache_read").status, "measured");
+  assert.match(describeMemoryCacheLedger(union), /examined 2 session file\(s\) \/ 5 usage row\(s\)/u);
+  // THE TOOL-CALL COUNTERS ARE THE SAME POPULATION: one `ctx_reduce` in each segment, one reader call in the first.
+  assert.equal(union.rows.find((row) => row.id === "manual_ctx_reduce_calls").value, 2);
+  assert.equal(union.rows.find((row) => row.id === "reader_calls").value, 1);
+
+  // THE COLD START ALONE IS THE FALSE ALARM the one-record reading published.
+  const coldStartOnly = collectMemoryCacheLedger({ runDir, sessionPaths: [coldStart], sessionId: SESSION_ID });
+  const cold = coldStartOnly.rows.find((row) => row.id === "cache_read_share");
+  assert.equal(cold.value, 19_456 / 37_000);
+  assert.equal(cold.violation.code, "cache_read_share_below_threshold");
+  assert.deepEqual(coldStartOnly.population, { sessionFiles: 1, usageRows: 2 });
+
+  // AND A POPULATION THAT CANNOT CARRY A SHARE SAYS SO rather than scoring a cold start: the first row of a record is
+  // the request that creates the prefix, so a one-turn run has no share to report.
+  assert.equal(
+    cacheReadShare([{ input: 100, cacheRead: 900 }]).notMeasured,
+    "cache_read_share_population_below_minimum:1<2",
+  );
+  const oneTurn = collectMemoryCacheLedger({
+    runDir,
+    sessionPaths: [writeSession(join(runDir, "one-turn.jsonl"), [usageRow(100, 900)])],
+    sessionId: SESSION_ID,
+  });
+  const notAShare = oneTurn.rows.find((row) => row.id === "cache_read_share");
+  assert.equal(notAShare.status, NOT_MEASURED);
+  assert.equal(notAShare.value, null, "never the 0.9 a single cold request cannot have earned");
+  assert.equal(oneTurn.redLines.find((line) => line.id === "cache_read").status, NOT_MEASURED);
+
+  // A RUN THAT WROTE NO RECORD BLOCKS AT ZERO: the population is printed and no row is scored.
+  const none = collectMemoryCacheLedger({ runDir, sessionPaths: [] });
+  assert.deepEqual(none.population, { sessionFiles: 0, usageRows: 0 });
+  assert.equal(none.rows.find((row) => row.id === "cache_read_share").notMeasured, "no_session_record");
+  assert.match(describeMemoryCacheLedger(none), /examined 0 session file\(s\) \/ 0 usage row\(s\)/u);
 });
 
 test("a session that never folded reports no micro-fold share rather than a zero share", () => {
@@ -487,7 +574,7 @@ test("a session with no compaction entries reports reader_calls as not_measured 
   ]);
   const uncompactedLedger = collectMemoryCacheLedger({
     runDir,
-    sessionPath: uncompactedSession,
+    sessionPaths: [uncompactedSession],
     sessionId: SESSION_ID,
   });
   const uncompactedReader = uncompactedLedger.rows.find((row) => row.id === "reader_calls");
@@ -503,7 +590,11 @@ test("a session with no compaction entries reports reader_calls as not_measured 
     assistantToolCall("ctx_reduce"),
     fold(600, "magic-context"),
   ]);
-  const compactedLedger = collectMemoryCacheLedger({ runDir, sessionPath: compactedSession, sessionId: SESSION_ID });
+  const compactedLedger = collectMemoryCacheLedger({
+    runDir,
+    sessionPaths: [compactedSession],
+    sessionId: SESSION_ID,
+  });
   const compactedReader = compactedLedger.rows.find((row) => row.id === "reader_calls");
   assert.equal(compactedReader.status, "finding");
   assert.equal(compactedReader.value, 0);

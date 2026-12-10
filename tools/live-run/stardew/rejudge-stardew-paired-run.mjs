@@ -98,11 +98,24 @@ function rejudgeDialogue(row, context) {
 }
 
 function readSessionCapture(root, report) {
-  const recordedPath = report.memoryLedger?.sessionPath;
-  if (typeof recordedPath !== "string" || recordedPath.length === 0) return notMeasured("session_record_unbound");
-  const sessionPath = resolve(root, recordedPath);
-  if (!inside(root, sessionPath)) return notMeasured("session_record_outside_run_root");
-  return readCapture(root, sessionPath, "session_record");
+  // EVERY RECORD THE RUN WROTE, JOINED IN THE ORDER IT BOUND THEM: the paired run keeps one record per session segment,
+  // so a rejudge reading only the last one answers about the two turns after the dreamer crossing (see
+  // `collectMemoryCacheLedger`'s `sessionPaths`).
+  const recordedPaths = report.memoryLedger?.sessionPaths;
+  if (!Array.isArray(recordedPaths) || recordedPaths.length === 0) return notMeasured("session_record_unbound");
+  const captures = [];
+  for (const recordedPath of recordedPaths) {
+    if (typeof recordedPath !== "string" || recordedPath.length === 0) return notMeasured("session_record_unbound");
+    const sessionPath = resolve(root, recordedPath);
+    if (!inside(root, sessionPath)) return notMeasured("session_record_outside_run_root");
+    const captured = readCapture(root, sessionPath, "session_record");
+    if (captured.state === "not_measured") return captured;
+    captures.push(captured);
+  }
+  return {
+    source: captures.map((captured) => captured.source).join(","),
+    raw: captures.map((captured) => captured.raw).join("\n"),
+  };
 }
 
 function readObservation(root, report) {

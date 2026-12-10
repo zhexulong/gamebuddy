@@ -1,4 +1,7 @@
-// red-proof: history  both s1_attention cases were red here before the named prerequisite (56/54/2, measured 2026-12-06).
+// red-proof: history  both s1_attention cases were red here before the named prerequisite (56/54/2, measured 2026-12-06);
+//   the two-segment readings case below was red on the pre-fix single-segment population: `examined 2` not 8,
+//   `observeCalls 0` not 3, delivery `turns 2 / accounted 2 / unaccounted 3 / delivery_account_unaccounted_pieces` not
+//   `5 / 5 / 0 / null`, and `cache_read_share 0.5258` with `cache_read_share_below_threshold` not `0.93132` measured.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,7 +15,14 @@ import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
 // THE PRECONDITION THIS MACHINE CANNOT GIVE, as a reason code rather than a date: the reader lives beside the suite it serves.
 import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
 import { readToolTiming, TOOL_TIMING_CATEGORIES } from "./lib/tool-timing.mjs";
-import { collectPairedSharedReadings } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
+import { collectMemoryCacheLedger } from "./lib/memory-cache-ledger.mjs";
+import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
+import { TURN_DELIVERY_PREFIX } from "./lib/presentation-delivery-account.mjs";
+import { readObservationUsage } from "./live-run/stardew/observation-usage.mjs";
+import {
+  collectPairedSharedReadings,
+  collectPairedWholeRunReadings,
+} from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
 import {
   fixtureActions,
   fixtureScenario,
@@ -3093,6 +3103,138 @@ test("the session ledger names every record the run bound, in order, and each on
   ledger.note({ client: {}, runTurn: async () => {} });
   assert.equal(ledger.paths().length, 2, "a handle that names no record adds none");
   assert.deepEqual(createSessionSegmentLedger(piSessions).paths(), [], "a run that bound nothing names nothing");
+});
+
+/**
+ * THE THREE READINGS BESIDE THE FRICTION COUNTERS ARE THE RUN'S TOO, and each was left reading one segment.
+ *
+ * MEASURED 2026-12-11 on `multiplayer-loop-2a38ff31`, whose two game-surface records are `…01a26144…` (day one and day
+ * two, before the dreamer crossing: 117 usage rows, 30 observation calls, a 0.9334 cache-read share) and `…01a26157…`
+ * (the cold-start S4 segment after it: 2 rows, no observation call, 0.5258).
+ * `trace/paired-report.json` published the second: `observationUsage examined 2 / observeCalls 0 / selectCalls 0`, a
+ * `cache_read_share_below_threshold` finding about the run, and 14 delivered bubbles reconciled against the 2 delivery
+ * records that subprocess had printed (`blocked: delivery_account_unaccounted_pieces`).
+ */
+test("a report over two session segments takes its observations, its speech and its cache over both, not the last one", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shared-whole-run-readings-"));
+  const dayOneAndTwo = join(dir, "2026-12-10T18-43-15-481Z_01a26144.jsonl");
+  const coldStart = join(dir, "2026-12-10T19-03-50-322Z_01a26157.jsonl");
+  const message = (timestamp, body) => JSON.stringify({ type: "message", timestamp, message: body });
+  const usageRow = (input, cacheRead) =>
+    message("2026-12-10T10:00:00.000Z", {
+      role: "assistant",
+      content: [{ type: "text", text: "好。" }],
+      usage: { input, cacheRead },
+    });
+  const observeCall = (id, seconds, select) =>
+    message(`2026-12-10T10:01:${String(seconds).padStart(2, "0")}.000Z`, {
+      role: "assistant",
+      content: [{ type: "toolCall", id, name: "stardew_observe", arguments: select === null ? {} : { select } }],
+    });
+  const observeAnswer = (id, seconds) =>
+    message(`2026-12-10T10:02:${String(seconds).padStart(2, "0")}.000Z`, {
+      role: "toolResult",
+      toolCallId: id,
+      toolName: "stardew_observe",
+      content: [{ type: "text", text: "{}" }],
+      details: { selection: { rowType: "tile", rows: 1 } },
+    });
+  const deliveryRecord = (bubbleId) =>
+    `${TURN_DELIVERY_PREFIX}${JSON.stringify({ textParts: 1, presented: 1, suppressed: {}, bubbles: 1, messages: { count: 1, ids: [bubbleId] } })}\n`;
+  try {
+    // THE DAY-ONE RECORD, in the real session's own numbers: cacheRead 6,705,408 of input+cacheRead 7,183,768.
+    writeFileSync(
+      dayOneAndTwo,
+      [
+        usageRow(159_000, 2_235_136),
+        observeCall("o1", 1, [{ x: { from: 1, to: 3 }, y: { from: 1, to: 20 } }]),
+        observeAnswer("o1", 2),
+        usageRow(159_000, 2_235_136),
+        observeCall("o2", 3, [{ x: { from: 0, to: 9 }, y: { from: 0, to: 1 } }]),
+        observeAnswer("o2", 4),
+        observeCall("o3", 5, null),
+        usageRow(160_360, 2_235_136),
+      ].join("\n"),
+    );
+    // THE COLD START AFTER THE CROSSING: 2 usage rows, no observation call, 0.5258 of the cache.
+    writeFileSync(coldStart, [usageRow(8_772, 9_728), usageRow(8_772, 9_728)].join("\n"));
+    const segmentTexts = [
+      [deliveryRecord("m1"), deliveryRecord("m2"), deliveryRecord("m3")].join(""),
+      [deliveryRecord("m4"), deliveryRecord("m5")].join(""),
+    ];
+    const pieces = [0, 1, 2, 3, 4].map((index) => ({
+      index,
+      atMs: 1_000 + index * 60_000,
+      sinceTurnStartMs: 500,
+      text: `第${String(index + 1)}句`,
+    }));
+    const accountsArgs = {
+      bubblesProduced: pieces.length,
+      pieces,
+      window: { startedAtMs: 1_000, endedAtMs: 241_000 },
+      turnStartedAtMs: 1_000,
+    };
+
+    const wholeRun = collectPairedWholeRunReadings({
+      sessionJsonlPaths: [dayOneAndTwo, coldStart],
+      segmentHostStderrTexts: segmentTexts,
+      runDir: dir,
+    });
+
+    // 1. WHAT SHE ASKED THE WORLD: 6 assistant turns of day one plus its 3 observe calls, then the 2 after the crossing.
+    assert.equal(wholeRun.observationUsage.state, "measured");
+    assert.equal(wholeRun.observationUsage.examined, 8, "6 assistant messages of day one + the 2 after the crossing");
+    assert.equal(wholeRun.observationUsage.observeCalls, 3, "the day-one calls, not the cold start's none");
+    assert.equal(wholeRun.observationUsage.selectCalls, 2);
+    assert.equal(wholeRun.observationUsage.selectTiles, 80, "3x20 + 10x2 tiles asked for tile by tile");
+    assert.equal(wholeRun.observationUsage.rectangleCalls, 2);
+    assert.equal(wholeRun.observationUsage.rectangleResults.tileAnswer, 2);
+    // AND WHAT THE SINGLE-SEGMENT READING SAID, restated as the numbers it published.
+    const coldStartOnlyObservation = readObservationUsage(readFileSync(coldStart, "utf8"));
+    assert.equal(coldStartOnlyObservation.examined, 2);
+    assert.equal(coldStartOnlyObservation.observeCalls, 0);
+    assert.equal(coldStartOnlyObservation.selectCalls, 0);
+
+    // 2. WHAT SHE SAID: 5 pieces against the 5 delivery records the run's two subprocesses printed.
+    const delivery = summarizeHostLogAccounts(wholeRun.hostLog, accountsArgs).deliveryAccount;
+    assert.equal(delivery.turns, 5, "3 records before the crossing + 2 after it");
+    assert.equal(delivery.bubbles.produced, 5);
+    assert.equal(delivery.bubbles.accounted, 5);
+    assert.equal(delivery.bubbles.unaccounted, 0);
+    assert.equal(delivery.blocked, null, "every delivered bubble is accounted for by a record the run printed");
+    // AND WHAT THE ONE-SUBPROCESS READING SAID.
+    const coldStartOnlyDelivery = summarizeHostLogAccounts(segmentTexts[1], accountsArgs).deliveryAccount;
+    assert.equal(coldStartOnlyDelivery.turns, 2);
+    assert.equal(coldStartOnlyDelivery.bubbles.unaccounted, 3);
+    assert.equal(coldStartOnlyDelivery.blocked, "delivery_account_unaccounted_pieces");
+
+    // 3. WHAT SHE SPENT ON THE CACHE: the run's own rows, so the cold start cannot be the verdict.
+    const cache = wholeRun.memoryLedger.rows.find((row) => row.id === "cache_read_share");
+    assert.equal(cache.value, 6_724_864 / 7_220_768, "cacheRead 6,724,864 of input+cacheRead 7,220,768");
+    assert.equal(cache.status, "measured");
+    assert.deepEqual(wholeRun.memoryLedger.population, { sessionFiles: 2, usageRows: 5 });
+    assert.equal(
+      wholeRun.memoryLedger.findings.some((finding) => finding.code === "cache_read_share_below_threshold"),
+      false,
+      "no cache finding is raised from the two turns after the crossing",
+    );
+    // AND THE FINDING THE ONE-RECORD READING RAISED, restated.
+    const coldStartOnlyLedger = collectMemoryCacheLedger({ runDir: dir, sessionPaths: [coldStart] });
+    assert.equal(
+      coldStartOnlyLedger.rows.find((row) => row.id === "cache_read_share").violation.code,
+      "cache_read_share_below_threshold",
+    );
+
+    // A SEGMENT THAT CANNOT BE READ IS NOT A PARTIAL SUM: it names itself and draws no verdict.
+    const unreadable = collectPairedWholeRunReadings({
+      sessionJsonlPaths: [dayOneAndTwo, join(dir, "gone.jsonl")],
+      segmentHostStderrTexts: segmentTexts,
+    });
+    assert.equal(unreadable.observationUsage.state, "not_measured");
+    assert.match(unreadable.observationUsage.reason, /^session_unreadable:gone\.jsonl:/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 /**

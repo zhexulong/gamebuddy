@@ -6336,7 +6336,9 @@ async function buildRunResult({
     // directory by `closeCapture`, which runs after this.
     runDir: runtimeRoot,
     contextsRoot: join(runtimeRoot, "contexts"),
-    sessionPath: runSessionRecord.path ?? null,
+    // ONE RECORD, SAID AS ONE ELEMENT: this lane opens a single session and never crosses a boundary, so a one-element
+    // array is the whole population rather than a limit somebody forgot (see `collectMemoryCacheLedger`).
+    sessionPaths: runSessionRecord.path === null ? [] : [runSessionRecord.path],
     sessionId: sessionIdFromSessionRecord(runSessionRecord.path) ?? null,
     // The project scope is resolved from the store's own `session_projects` mapping for that session, never by
     // re-deriving the vendor's path format; a store that cannot name it reports `not_measured`, never a global read.

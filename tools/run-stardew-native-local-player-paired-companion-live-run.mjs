@@ -72,7 +72,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 // WHICH ACTIONS THE DAY WAS MADE OF, not only how many: the single-player lane has measured this since
 // `lib/action-breadth.mjs` existed, and the paired lane never called it - so a companion who spent her day on one action
@@ -1929,6 +1929,14 @@ function findContextDatabase(contextsRoot) {
  * `note` also records the Pi session id (a store read is scoped by it) and returns it, so one call keeps both ledgers -
  * the ids and the records - saying the same thing.
  * </p>
+ *
+ * <p>
+ * `hostStderrTexts` is the same population asked a different question: the Host writes its per-turn delivery account to
+ * the stderr of the subprocess THAT TURN RAN IN, so a report reading the handle the run still holds reconciles every
+ * bubble the run presented against the last segment's own few turns. MEASURED 2026-12-11 on `multiplayer-loop-2a38ff31`:
+ * 14 pieces delivered, 2 delivery records readable, `blocked: delivery_account_unaccounted_pieces`. One entry per bound
+ * session and not per record: the stderr belongs to the process, so two handles onto one record still wrote two streams.
+ * </p>
  */
 export function createSessionSegmentLedger(piSessions) {
   const artifactsOf = [];
@@ -1944,6 +1952,12 @@ export function createSessionSegmentLedger(piSessions) {
         .map((artifacts) => (typeof artifacts.sessionJsonlPath === "function" ? artifacts.sessionJsonlPath() : null))
         .filter((path) => typeof path === "string" && path.length > 0);
       return Object.freeze([...new Set(paths)]);
+    },
+    hostStderrTexts() {
+      const texts = artifactsOf.map((artifacts) =>
+        typeof artifacts.hostStderrText === "function" ? artifacts.hostStderrText() : "",
+      );
+      return Object.freeze(texts.filter((text) => typeof text === "string" && text.length > 0));
     },
   });
 }
@@ -2016,6 +2030,68 @@ export function collectPairedSharedReadings({
       {},
       toolTiming?.hostFriction,
     ),
+  });
+}
+
+/**
+ * THE READINGS THAT ARE ABOUT THE WHOLE RUN, EACH TAKEN OVER EVERY SESSION SEGMENT THE RUN BOUND.
+ *
+ * The tool and friction counters pool their records in `collectPairedSharedReadings`, from the population
+ * `createSessionSegmentLedger` collects. Three readings beside them kept reading the handle the run still held, which
+ * after the dreamer crossing is the segment written LAST. MEASURED 2026-12-11 on `multiplayer-loop-2a38ff31`, whose
+ * day-one record carries 117 usage rows with 30 observation calls and whose cold-start S4 record carries 2 with none:
+ *
+ *   observationUsage    `examined 2, observeCalls 0, selectCalls 0` for a run that made 30 observation calls
+ *   cache_read_share    0.5258 - `cache_read_share_below_threshold` - where the run's own 119 rows are 0.9313
+ *   hostLog             2 Host delivery records, reconciled against the 14 bubbles the run presented, so the report read
+ *                       `blocked: delivery_account_unaccounted_pieces` about bubbles it had delivered
+ *
+ * <p>
+ * Each reading keeps the module that already owns it, so no number is derived twice: `readObservationUsage` is handed the
+ * segments' TEXT in the order they were written (it counts assistant messages and observe calls off one string, and the
+ * concatenation is exactly that population), the delivery/activity account is handed every segment's Host stderr beside
+ * the launcher's own log, and the cache ledger reads every record through its own `sessionPaths`. A segment that cannot
+ * be read leaves the reading `not_measured` rather than a partial sum, because a partial total is the one shape that
+ * reads as healthy.
+ * </p>
+ */
+export function collectPairedWholeRunReadings({
+  sessionJsonlPaths = [],
+  segmentHostStderrTexts = [],
+  hostLogText = null,
+  runDir = null,
+  contextsRoot = null,
+  sessionId = null,
+  continuityId = null,
+} = {}) {
+  const paths = (Array.isArray(sessionJsonlPaths) ? sessionJsonlPaths : []).filter(
+    (path) => typeof path === "string" && path.length > 0,
+  );
+  const sessionTexts = [];
+  let unreadable = null;
+  for (const path of paths) {
+    try {
+      // A record whose last line is half-written is not the caller's problem: `sessionEntries` skips it (see
+      // `lib/session-jsonl.mjs`), so the newline only keeps two records from gluing their boundary lines together.
+      const text = readFileSync(path, "utf8");
+      sessionTexts.push(text.endsWith("\n") ? text : `${text}\n`);
+    } catch (error) {
+      unreadable ??= `session_unreadable:${basename(path)}:${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
+  const observationUsage =
+    paths.length === 0
+      ? Object.freeze({ state: "not_measured", reason: "session_file_absent" })
+      : unreadable !== null
+        ? Object.freeze({ state: "not_measured", reason: unreadable })
+        : readObservationUsage(sessionTexts.join(""));
+  const hostLog = [...(Array.isArray(segmentHostStderrTexts) ? segmentHostStderrTexts : []), hostLogText ?? ""]
+    .filter((entry) => typeof entry === "string" && entry.length > 0)
+    .join("\n");
+  return Object.freeze({
+    observationUsage,
+    hostLog,
+    memoryLedger: collectMemoryCacheLedger({ runDir, contextsRoot, sessionPaths: paths, sessionId, continuityId }),
   });
 }
 
@@ -3979,31 +4055,32 @@ export async function runPairedLiveRun({
   // `historian_runs`, `notes`, `primers`, `dream_runs`) is the WP-C/WP-D evidence a Chat or Game session cannot supply.
   // The project scope is resolved from the store's own `session_projects` rows by this run's own continuity suffix;
   // a store that cannot name it reports `not_measured` and reads nothing globally.
-  // THE RECORDS THIS RUN WROTE, IN ORDER. The last one is the handle the run still holds, which is what the memory
-  // ledger, the program receipts and the observation-usage reading below are about: those are readings of ONE record's
-  // own surface, not of the run's session history. The tool/friction counters are the run's, so they read every record.
+  // THE RECORDS THIS RUN WROTE, IN ORDER. The last one is the handle the run still holds, which is what the program
+  // receipts below are about. Every reading AROUND it is the run's own: the tool and friction counters, the delivery
+  // account and the observation usage all describe every segment (see `collectPairedWholeRunReadings`), because a
+  // cold-start segment read alone answers "she never observed anything" about a run that observed all day.
   const sessionJsonlPathsOfTheRun = sessionJsonlPaths();
   const sessionJsonlPath = sessionJsonlPathsOfTheRun.at(-1) ?? null;
-  const hostStderrText =
-    typeof session?.artifacts?.hostStderrText === "function" ? session.artifacts.hostStderrText() : "";
-  const combinedHostLog = [hostStderrText, resolveHostLog(traceDir) ?? ""]
-    .filter((entry) => entry.length > 0)
-    .join("\n");
-  const programOutcomes = await collectPairedProgramOutcomes(session?.client, sessionJsonlPath);
-  const programExecutions = programExecutionRows(programOutcomes);
-  const memoryLedger = collectMemoryCacheLedger({
+  const wholeRunReadings = collectPairedWholeRunReadings({
+    sessionJsonlPaths: sessionJsonlPathsOfTheRun,
+    // THE HOST SPEAKS THROUGH THE SUBPROCESS ITS TURN RAN IN: one entry per segment, so the delivery account
+    // reconciles the run's bubbles against the run's records rather than the last two turns of them.
+    segmentHostStderrTexts: sessionSegments.hostStderrTexts(),
+    hostLogText: resolveHostLog(traceDir),
     runDir: runtimeRoot,
     contextsRoot: join(runtimeRoot, "contexts"),
-    sessionPath: sessionJsonlPath,
     sessionId: sessionIdFromSessionRecord(sessionJsonlPath) ?? null,
     continuityId: identity,
   });
+  const programOutcomes = await collectPairedProgramOutcomes(session?.client, sessionJsonlPath);
+  const programExecutions = programExecutionRows(programOutcomes);
+  const memoryLedger = wholeRunReadings.memoryLedger;
   console.error("PAIRED_MEMORY_LEDGER", describeMemoryCacheLedger(memoryLedger), JSON.stringify(memoryLedger));
   // THE SHARED MONITORS, READ FROM THIS RUN`S OWN ARTIFACTS. The single-player run publishes the Host log`s five accounts,
   // the tool cadence and the cost of its model turns; the paired run published none of them, so the two topologies could not
   // be compared on the numbers a reader quotes. Each reading names its own absence rather than publishing a zero.
   const sharedReadings = collectPairedSharedReadings({
-    hostLog: combinedHostLog.length > 0 ? combinedHostLog : null,
+    hostLog: wholeRunReadings.hostLog.length > 0 ? wholeRunReadings.hostLog : null,
     presentationPieces,
     window: { startedAtMs, endedAtMs: now() },
     turnStartedAtMs: lastTurnStartedAtMs,
@@ -4107,22 +4184,10 @@ export async function runPairedLiveRun({
   // can answer any rectangle tile by tile, so this reading is the difference between planning the strip and
   // tilling whatever the neighbourhood list offered. Measured 2026-11-30: the run that asked once got a false
   // zero, and the next run never asked again and tilled a 15x9 blob.
-  const observationUsage = (() => {
-    const sessionPath =
-      typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
-    if (typeof sessionPath !== "string" || sessionPath.length === 0)
-      return Object.freeze({ state: "not_measured", reason: "session_file_absent" });
-    try {
-      return readObservationUsage(readFileSync(sessionPath, "utf8"));
-    } catch (error) {
-      return Object.freeze({
-        state: "not_measured",
-        reason: `session_unreadable:${error instanceof Error ? error.message : String(error)}`,
-      });
-    }
-  })();
   const readingsWithBreadth = Object.freeze({
-    observationUsage,
+    // EVERY SEGMENT'S RECORD, not the handle the run still holds: read alone, the cold-start segment said
+    // `observeCalls 0` about a run that made 30 of them (see `collectPairedWholeRunReadings`).
+    observationUsage: wholeRunReadings.observationUsage,
     ...sharedReadings,
     actionBreadth,
     executionTrace,
