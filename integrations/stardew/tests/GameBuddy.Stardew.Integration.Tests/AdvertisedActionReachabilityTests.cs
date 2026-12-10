@@ -50,7 +50,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 public sealed class AdvertisedActionReachabilityTests
 {
     private const string Gate = "an_advertised_action_is_one_a_frame_can_reach";
-    private const string HostCompilerPath = "host/src/body-program-script.ts";
+    private const string HostCompilerPath = "host/src/games/stardew/tools/body-program-script.ts";
     private const string Token = "advertisement_token_0123456789abcdef";
 
     /// <summary>How many registrations the action catalog holds when it is read at all.</summary>

@@ -50,7 +50,7 @@ public sealed class CharacterBlockedWalkTests
     /// </summary>
     private static void AssertHostAccepts(string code)
     {
-        string hostDirectory = Path.GetDirectoryName(RepositorySourcePath(Path.Combine("host", "src", "protocol.ts")))!;
+        string hostDirectory = Path.GetDirectoryName(RepositorySourcePath(Path.Combine("host", "src", "games", "stardew", "bridge", "protocol.ts")))!;
         foreach (string path in Directory.GetFiles(hostDirectory, "protocol*.ts"))
         {
             string host = File.ReadAllText(path);

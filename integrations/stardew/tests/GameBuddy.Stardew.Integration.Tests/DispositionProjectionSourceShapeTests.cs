@@ -78,7 +78,7 @@ public class DispositionProjectionSourceShapeTests
         }
 
         // The set the Host accepts, read from the validator rather than restated here.
-        string protocol = ReadSource("host", "src", "protocol.ts");
+        string protocol = ReadSource("host", "src", "games", "stardew", "bridge", "protocol.ts");
         int acceptAt = protocol.IndexOf("includes(value.actorDispositionKind)", StringComparison.Ordinal);
         acceptAt.Should().BeGreaterThanOrEqualTo(0, "the Host must validate the kind against a set");
         int acceptStart = protocol.LastIndexOf('[', acceptAt);

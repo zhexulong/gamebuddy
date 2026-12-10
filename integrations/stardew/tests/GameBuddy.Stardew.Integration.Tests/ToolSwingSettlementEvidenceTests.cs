@@ -24,7 +24,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 [Collection(HeadlessGameWorld.Collection)]
 public sealed class ToolSwingSettlementEvidenceTests
 {
-    private const string HostCompletionContracts = "host/src/stardew-completion-contracts.ts";
+    private const string HostCompletionContracts = "host/src/games/stardew/stardew-completion-contracts.ts";
     private const string ModRoot = "integrations/stardew";
     private const int TargetX = 10;
     private const int TargetY = 8;

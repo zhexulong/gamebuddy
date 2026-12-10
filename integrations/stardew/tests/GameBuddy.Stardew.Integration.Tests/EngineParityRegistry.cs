@@ -59,7 +59,7 @@ internal static class EngineParityRegistry
     internal const string QualityMember = "StardewValley.Crop.harvest quality roll (Crop.cs:566-578)";
 
     /// <summary>The Host table that restates the charge ladder, and the constant it is keyed by.</summary>
-    private const string HostPacking = "host/src/body-program-packing.ts";
+    private const string HostPacking = "host/src/games/stardew/tools/body-program-packing.ts";
 
     /// <summary>
     /// The table the gate runs. `readerPath` is a parameter rather than a constant so the injection test can point the
@@ -351,7 +351,7 @@ internal static class EngineParityRegistry
     /// </summary>
     private static ParityEntry FootprintForEveryFacing() => new(
         FootprintMember,
-        "host/src/body-program-packing.ts TOOL_FOOTPRINT_TILES_BY_CHARGE",
+        "host/src/games/stardew/tools/body-program-packing.ts TOOL_FOOTPRINT_TILES_BY_CHARGE",
         "charge 0..5 (Tool.cs:915, :1062) x facing 0..3 (Utility.cs:80 order), named tile fixed; enumerated, not sampled",
         "exact: tile count and the (forward, across, back) shape of the swept rectangle",
         CompareFootprints);

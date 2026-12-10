@@ -343,7 +343,7 @@ public sealed class InventoryAddressabilityTests
     /// <summary>The members of <c>Snapshot</c> in the Host's protocol module, read from its own declaration.</summary>
     private static HashSet<string> SnapshotInterfaceFieldNames()
     {
-        string protocol = File.ReadAllText(RepositoryPath(Path.Combine("host", "src", "protocol.ts")));
+        string protocol = File.ReadAllText(RepositoryPath(Path.Combine("host", "src", "bridge-protocol", "observation-snapshot.ts")));
         const string Declaration = "export type Snapshot = Readonly<{";
         int start = protocol.IndexOf(Declaration, StringComparison.Ordinal);
         start.Should().BeGreaterThanOrEqualTo(0, "the Host must declare the Snapshot type");

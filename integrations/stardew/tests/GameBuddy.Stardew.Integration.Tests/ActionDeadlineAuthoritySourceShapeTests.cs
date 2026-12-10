@@ -62,7 +62,7 @@ public sealed class ActionDeadlineAuthoritySourceShapeTests
         string definitions = ReadSource(Path.Combine("integrations", "stardew", "src", "Core", "Policy", "FarmhandActionDefinitions.cs"));
         definitions.Should().Contain("public const long LifecycleWatchdogMs = 600_000;");
         definitions.Should().Contain("public const long OrdinaryActionCeilingMs = 60_000;");
-        string hostTools = ReadSource(Path.Combine("host", "src", "game-tools.ts"));
+        string hostTools = ReadSource(Path.Combine("host", "src", "games", "stardew", "tools", "game-tools.ts"));
         hostTools.Should().Contain("const MAX_DISPATCH_DEADLINE_MS = 600_000;");
         hostTools.Should().Contain("const DEFAULT_DISPATCH_DEADLINE_MS = 30_000;");
         // The Host's fallback for an action that publishes no watchdog stays INSIDE the window the Mod admits for

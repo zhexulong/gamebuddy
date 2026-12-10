@@ -357,7 +357,9 @@ public sealed class UseMineLadderGateRegistrationTests
         // Given was not established.
         runner.Should().Contain("use_mine_ladder_target_ambiguous");
         runner.Should().Contain("mineEntranceTargets");
-        runner.Should().Contain("loadHostTestModule");
+        // The session harness, not a private connection: the runner opens the fixture through `withNativeLocalSession`,
+        // which is the one place `loadHostTestModule` is reached from (`native-local-runner-primitives.mjs`).
+        runner.Should().Contain("withNativeLocalSession");
         runner.Should().NotContain("host-production-module");
     }
 
@@ -375,7 +377,7 @@ public sealed class UseMineLadderGateRegistrationTests
             .Should().Contain($"\"{Scenario}\"", "the config validator refuses an unknown fixture scenario");
         ReadRepositoryFile("integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ModEntryFixtureBoundaryTests.cs")
             .Should().Contain($"\"{FixtureMethod}\"", "every fixture method must be whitelisted by the boundary gate");
-        ReadRepositoryFile("tools/lib/stardew-native-local-player-fixture.mjs")
+        ReadRepositoryFile("packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs")
             .Should().Contain("if (action === \"use_mine_ladder\") return [\"move_to_tile\", \"use_mine_ladder\"];")
             .And.Contain($"if (action === \"use_mine_ladder\") return \"{Scenario}\";",
                 "the harness action must select this scenario, not the enter_mine one");

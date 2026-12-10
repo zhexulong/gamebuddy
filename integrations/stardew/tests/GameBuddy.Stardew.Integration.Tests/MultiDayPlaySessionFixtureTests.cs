@@ -72,7 +72,7 @@ public sealed class MultiDayPlaySessionFixtureTests
         File.ReadAllText(RepositorySourcePath(Path.Combine("integrations", "stardew", "ModEntry.Fixtures.MultiDay.cs")));
 
     private static string ReadRunnerFixtureSource() =>
-        File.ReadAllText(RepositorySourcePath(Path.Combine("tools", "lib", "stardew-native-local-player-fixture.mjs")));
+        File.ReadAllText(RepositorySourcePath(Path.Combine("packages", "stardew-tooling", "src", "stardew-native-local-player-fixture.mjs")));
 
     [Fact]
     public void ScenarioIsRegisteredEverywhereItMustBe()

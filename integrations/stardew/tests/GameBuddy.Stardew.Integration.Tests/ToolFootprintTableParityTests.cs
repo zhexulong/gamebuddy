@@ -29,7 +29,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </summary>
 public sealed class ToolFootprintTableParityTests
 {
-    private const string HostPacking = "host/src/body-program-packing.ts";
+    private const string HostPacking = "host/src/games/stardew/tools/body-program-packing.ts";
 
     /// <summary>The engine's facing that sweeps along +x, so `forward` is the x span and `across` the y span.</summary>
     private const int FacingRight = 1;

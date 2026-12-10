@@ -363,9 +363,12 @@ public sealed class DeclaredToolSelectionTests
             DeclaredEvidenceKeys(adapter, "const SWEEP_SCYTHE_EVIDENCE_KEYS = Object.freeze([")
                 .Concat(DeclaredEvidenceKeys(adapter, "const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze([")),
             "the Mod may say every key it declares, and the Host requires all but the restore fact");
+        // The tree key sets are declared in the evidence primitives the contract imports by name, so the two markers are
+        // read from the file that holds the declaration rather than from the file that re-exports it.
+        string treeEvidence = Read(HostTreeEvidenceKeys);
         string treeActions = Read("integrations/stardew/farmhandexecutioncontroller.treesaplingmossactions.cs");
-        DeclaredEvidenceKeys(adapter, "const CLEAR_TREE_SAPLING_EVIDENCE_KEYS = Object.freeze([")
-            .Concat(DeclaredEvidenceKeys(adapter, "const HARVEST_TREE_MOSS_EVIDENCE_KEYS = Object.freeze(["))
+        DeclaredEvidenceKeys(treeEvidence, "const CLEAR_TREE_SAPLING_EVIDENCE_KEYS = Object.freeze([")
+            .Concat(DeclaredEvidenceKeys(treeEvidence, "const HARVEST_TREE_MOSS_EVIDENCE_KEYS = Object.freeze(["))
             .Distinct()
             .Where(k => k is not ("tool_selected" or "slot" or "tool_before" or "slot_before" or "tool_restored"))
             .Should()
@@ -479,7 +482,8 @@ public sealed class DeclaredToolSelectionTests
 
     private const string ResourceToolActions = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";
     private const string FarmingConstructionActions = "integrations/stardew/farmhandexecutioncontroller.farmingconstructionactions.cs";
-    private const string HostCompletionContracts = "host/src/stardew-completion-contracts.ts";
+    private const string HostCompletionContracts = "host/src/games/stardew/stardew-completion-contracts.ts";
+    private const string HostTreeEvidenceKeys = "host/src/games/stardew/stardew-completion-evidence-primitives.ts";
 
     /// <summary>
     /// An actor whose tool is at Clint's, installed as <c>Game1.player</c> for the duration. The resolver reads the

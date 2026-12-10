@@ -118,7 +118,10 @@ public sealed class ModalFamilyReceiptEquivalenceTests
         ["dismiss/shipping_commit_in_progress"] = new Published("Succeeded", "settlement_commit_in_progress", "modal_type=ShippingMenu;dismissed=false;closed_modal_type=ShippingMenu;owned_by=none;clearing=true;close_effect=engine_shipping_commit;commit_already_driven=true", "<null>", "<null>", 2, false),
         ["dismiss/no_bound_actor"] = new Published("Rejected", "world_not_ready", "<null>", "<null>", "<null>", 1, false),
         ["answer/no_modal"] = new Published("Rejected", "no_modal_present", "menu=none", "<null>", "<null>", 1, false),
-        ["answer/not_a_question"] = new Published("Rejected", "modal_not_answerable", "modal_type=DialogueBox;question=false", "<null>", "<null>", 1, false),
+        // THE ONE ROW THAT IS NOT THE PRE-EXTRACTION READING. `answer_dialogue` now names the remedy in the refusal
+        // (`hint=owning_action=dismiss_modal`), because a refusal that names no owner is a dead end - so this value is
+        // the post-change evidence and the other rows are still the capture above.
+        ["answer/not_a_question"] = new Published("Rejected", "modal_not_answerable", "modal_type=DialogueBox;question=false;hint=owning_action=dismiss_modal", "<null>", "<null>", 1, false),
         ["answer/blank_key"] = new Published("Rejected", "invalid_response_key", "key_length=0;blank=true;max_length=128", "<null>", "<null>", 1, false),
         ["answer/key_not_offered"] = new Published("Rejected", "response_key_not_offered", "modal_type=DialogueBox;question=true;response_key=是;offered_keys=Yes,No", "offered_keys=Yes,No", "<null>", 1, false),
         ["answer/sleep_prompt"] = new Published("Rejected", "native_sleep_prompt_owned_by_sleep", "modal_type=DialogueBox;question=true;response_key=Yes;question_key=Sleep;owning_action=sleep", "Answering Yes here ends the day. Dispatch `sleep` instead - it answers this prompt and crosses the night with a receipt.", "<null>", 1, false),

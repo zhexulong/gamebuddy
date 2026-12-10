@@ -30,7 +30,7 @@ public sealed class FishingCatchableReaderTests
     private const string ReaderPath = "integrations/stardew/FishingCatchableQuery.cs";
     private const string ContentDataPath = "integrations/stardew/ContentDataQuery.cs";
     private const string ModulePath = "integrations/stardew/src/Core/FishingCatchable.cs";
-    private const string ProtocolPath = "host/src/protocol-observe-navigation.ts";
+    private const string ProtocolPath = "host/src/games/stardew/bridge/protocol-observe-navigation.ts";
 
     /// <summary>
     /// The conditions live in TWO tables, joined on the resolved item's unqualified id, and a reader that consults one of
