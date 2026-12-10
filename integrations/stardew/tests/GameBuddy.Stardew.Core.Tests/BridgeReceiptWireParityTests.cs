@@ -87,7 +87,7 @@ public sealed class BridgeReceiptWireParityTests
         payload.GetProperty("revision").GetInt64().Should().Be(1);
         payload.GetProperty("evidence").GetProperty("detail").GetString().Should().Be("machine=target;slot=none");
         // THE PROVENANCE CROSSES THE LANGUAGE BOUNDARY, which is the whole reason it is on this fixture: the Host's own
-        // validator refuses a receipt that does not carry it (`host/src/protocol.ts#validateReceipt`), so a Mod that
+        // validator refuses a receipt that does not carry it (`host/src/games/stardew/bridge/protocol.ts#validateReceipt`), so a Mod that
         // stopped stating it would fail the Host parity test rather than quietly go back to being guessed at.
         payload.GetProperty("origin").GetProperty("kind").GetString().Should().Be("programme");
         payload.GetProperty("origin").GetProperty("programId").GetString().Should().Be("plan_0001");

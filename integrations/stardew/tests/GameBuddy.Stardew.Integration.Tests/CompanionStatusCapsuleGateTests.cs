@@ -37,7 +37,7 @@ public sealed class CompanionStatusCapsuleGateTests
         // THE PROPERTY, NOT THE NUMBER: the wire ceiling must admit the largest lifetime the sender can publish, or the
         // Mod refuses the frame and the player sees a companion who says nothing. Measured 2026-12-06: the ceiling went
         // back to 60 s in a merge while the sender kept 120 s, which this relationship catches and a literal would not.
-        string protocol = StripComments(ReadRepositoryFile("host/src/protocol.ts"));
+        string protocol = StripComments(ReadRepositoryFile("host/src/games/stardew/bridge/protocol.ts"));
         int wireCeiling = IntConstant(protocol, "COMPANION_STATUS_MAX_TTL_MS");
         int published = IntConstant(service, "inProgress: ");
         wireCeiling.Should().BeGreaterThanOrEqualTo(published,

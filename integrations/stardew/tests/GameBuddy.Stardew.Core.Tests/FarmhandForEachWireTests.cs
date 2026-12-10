@@ -13,7 +13,7 @@ namespace GameBuddy.Stardew.Core.Tests;
 ///
 /// <para>
 /// On the wire the loop is a runtime value TAGGED by `type: "loop"`, which is what stops it being mistaken for a string
-/// that happens to hold the same JSON (<c>host/src/protocol.ts</c> `isBodyProgramRuntimeValue`). A canonical argument,
+/// that happens to hold the same JSON (<c>host/src/games/stardew/bridge/protocol.ts</c> `isBodyProgramRuntimeValue`). A canonical argument,
 /// however, is a scalar or a destination selector on this frozen contract - <c>isBodyCanonicalValue</c> admits no third
 /// shape - so the tag is dropped at the ONE boundary that knows it and the document becomes the canonical string its
 /// argument declares. The Mod's own reader (<see cref="FarmhandForEachArguments"/>) is the only thing that reads it back.

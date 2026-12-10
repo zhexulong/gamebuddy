@@ -88,7 +88,7 @@ public sealed class InventoryAddressabilityTests
     ///
     /// <para>
     /// The Mod's record is the producer; <c>protocol/bridge-v1.schema.json</c> is what any non-TypeScript consumer
-    /// validates against, and <c>Snapshot</c> in <c>host/src/protocol.ts</c> is what every TypeScript reader sees. A
+    /// validates against, and <c>Snapshot</c> in <c>host/src/games/stardew/bridge/protocol.ts</c> is what every TypeScript reader sees. A
     /// field present in the record and absent from either is published by the Mod and then silently dropped - the
     /// failure shape that is invisible precisely because nothing errors.
     /// </para>
@@ -135,7 +135,7 @@ public sealed class InventoryAddressabilityTests
             .Where(field => !interfaceFields.Contains(CamelCase(field)))
             .Should()
             .BeEmpty(
-                "every field BridgeSnapshot declares must be a member of the Snapshot type in host/src/protocol.ts, "
+                "every field BridgeSnapshot declares must be a member of the Snapshot type in host/src/games/stardew/bridge/protocol.ts, "
                     + "or the Mod publishes it and every TypeScript reader drops it. Missing: "
                     + camelCased);
     }

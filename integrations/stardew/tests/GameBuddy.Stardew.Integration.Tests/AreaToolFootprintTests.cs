@@ -32,7 +32,7 @@ public sealed class AreaToolFootprintTests
 {
     private const string ModRoot = "integrations/stardew";
     private const string ExecutionManagerSource = "integrations/stardew/farmhandexecutioncontroller.cs";
-    private const string HostProtocol = "host/src/protocol.ts";
+    private const string HostProtocol = "host/src/games/stardew/bridge/protocol.ts";
 
     [Fact]
     public void TheScanBoxContainsEveryFootprintTheEngineProduces()

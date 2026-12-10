@@ -102,7 +102,7 @@ public sealed class RadiusWindowBudgetAuthorityTests
     {
         string protocol = File.ReadAllText(Path.Combine(TargetFamilyRoundTripTests.RepositoryRoot(), "host", "src", "protocol.ts"));
         int start = protocol.IndexOf("export const SNAPSHOT_FAMILY_RULES", StringComparison.Ordinal);
-        start.Should().BeGreaterThanOrEqualTo(0, "SNAPSHOT_FAMILY_RULES must be findable in host/src/protocol.ts");
+        start.Should().BeGreaterThanOrEqualTo(0, "SNAPSHOT_FAMILY_RULES must be findable in host/src/games/stardew/bridge/protocol.ts");
         int end = protocol.IndexOf("]);", start, StringComparison.Ordinal);
         end.Should().BeGreaterThan(start, "SNAPSHOT_FAMILY_RULES must close with `]);`");
 

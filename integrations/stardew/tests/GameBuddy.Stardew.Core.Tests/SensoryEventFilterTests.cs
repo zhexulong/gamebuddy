@@ -316,7 +316,7 @@ public class SensoryEventFilterTests
 
     /// <summary>
     /// THE IDENTITY IS THE WIRE'S OPAQUE ID, whatever the map is called. `deduplicationKey` is validated by
-    /// `isOpaqueId` (`host/src/protocol.ts`), so a modded map named `Custom Farm.2` would otherwise have the whole frame
+    /// `isOpaqueId` (`host/src/games/stardew/bridge/protocol.ts`), so a modded map named `Custom Farm.2` would otherwise have the whole frame
     /// refused. The key states those parts in the one spelling the wire carries rather than dropping the fact.
     /// </summary>
     [Fact]
