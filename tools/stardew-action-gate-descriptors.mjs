@@ -838,6 +838,26 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // charged for (`Tool.cs:875-895`, `ShopMenu.cs:1369-1378`). One runner, two worlds, because no single world stands in
   // two shops; the published gate above keeps its own terminal and its own scenario.
   shop_purchase_tool_upgrade: "run-stardew-native-local-player-shop-purchase-smoke.mjs",
+
+  // FIVE LANES THAT HAD A RUNNER AND NO ROW, each keeping its own WORLD.
+  //
+  // A published table row is one per ACTION, so an action that grew a second native branch - `chop_tree`'s felled stump
+  // (`396ae7ad9`) and its growing sapling (`56efa7f38`), `harvest_crop`'s scythe path (`a26ba0ccc`), `enter_mine`'s
+  // in-shaft ladder (`3952c0bc4`) - or a second engine seam (`pet_animal`'s `kind`, `d91651416`) cannot name a second
+  // runner there. Each of those lanes already had its runner; what none of them had was anything a path from an action
+  // could be resolved THROUGH, and the ladder's first L3 run (2026-12-10, `ca54b6931`) reported these five by name as
+  // `b:unreachable_runner`. The KEYS below are the lane keys the fixture library itself declares (`fixtureActions` /
+  // `fixtureScenario` select `native_chop_stump_v1`, `native_clear_tree_sapling_v1`, `native_scythe_crop_v1`,
+  // `native_pet_farm_animal_v1` and `native_mine_enter_ladder_v1` for exactly these names), which is why they belong here
+  // rather than in the published table: a key neither map carries arms a world no run can enter - the runner exists, the
+  // Mod builds the Given, and nothing binds the two. `scythe_crop`'s lane is named for the RUN (the Scythe-method crop
+  // world it stages) and drives the merged `harvest_crop` id, exactly as `ship_item_island` drives `ship_item`; no entry
+  // below is a catalog registration and none grants a capability.
+  chop_tree_stump: "run-stardew-native-local-player-chop-stump-smoke.mjs",
+  chop_tree_sapling: "run-stardew-native-local-player-clear-tree-sapling-smoke.mjs",
+  scythe_crop: "run-stardew-native-local-player-scythe-crop-smoke.mjs",
+  pet_farm_animal: "run-stardew-native-local-player-pet-farm-animal-smoke.mjs",
+  enter_mine_descent: "run-stardew-native-local-player-enter-mine-descent-smoke.mjs",
 });
 
 /**

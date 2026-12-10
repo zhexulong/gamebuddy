@@ -1,4 +1,4 @@
-import { observeFresh } from "./lib/stardew-native-smoke-harness-v1.mjs";
+import { observeFresh, waitForActionable } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { defineSmokeScenario, runSmokeScenarioMain } from "./lib/native-local-runner-scaffold.mjs";
 import { waitForNavigationTerminal } from "./lib/native-local-runner-primitives.mjs";
 
@@ -109,7 +109,7 @@ const scenario = defineSmokeScenario({
             unreachable.push(...cardinalNeighbours(plan.named));
           else unreachable.push(plan.stance);
         }
-        reached = await observeFresh(client, { actionable: true });
+        reached = await waitForActionable(client, await observeFresh(client), navigationTimeoutMs);
       }
     }
     throw new Error(`sweep_scythe_no_reachable_stance:${unreachable.length}`);
@@ -299,7 +299,7 @@ async function approachStance(client, receipts, trace, snapshot, plan, execute, 
       !reason.startsWith("navigation_failed:")
     )
       throw error;
-    latest = await observeFresh(client, { actionable: true });
+    latest = await waitForActionable(client, await observeFresh(client), navigationTimeoutMs);
   }
   if (sameTile(latest.tile, plan.stance)) return latest;
   // The body stopped somewhere else (a substituted approach, or a route the planner took differently). Move once more to
@@ -550,7 +550,13 @@ async function move(client, receipts, trace, snapshot, target, phase, execute, n
   // `target_reached` IS NOT A REFUSAL: the engine answers it when the body is already on the tile (or arrives without an
   // execution to follow). Measured `sweep-gate-160910`, a second walk to the stance the first one had already reached came
   // back `target_reached` and the runner called it a failed walk.
-  if (accepted.reasonCode === "target_reached") return await observeFresh(client, { actionable: true });
+  //
+  // THE ARRIVAL IS THE READING THE NEXT PHASE SWINGS FROM, and it is asserted against the plan further down, so it is taken
+  // through `waitForActionable` rather than one-shot: `target_reached` says the body is where it was asked to be, not that
+  // the world has finished settling around it, and a one-shot `actionable: true` observe turns "not settled yet" into
+  // `native_snapshot_not_actionable` - a refusal this runner would report as a failed walk.
+  if (accepted.reasonCode === "target_reached")
+    return await waitForActionable(client, await observeFresh(client), navigationTimeoutMs);
   if (accepted.state !== "accepted") throw new Error(`${phase}_not_accepted:${accepted.reasonCode}`);
   const completion = await waitForNavigationTerminal(client, receipts, accepted, () => true, navigationTimeoutMs);
   return completion.snapshot;

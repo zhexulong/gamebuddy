@@ -395,7 +395,9 @@ test("every native-local runner accepts the policy block the fixture writes", as
   // The chat deed runs on the FARMHAND lane, not a native-local fixture, so `fixtureActions`
   // cannot describe it - and it must be a DECLARED, named exemption rather than a silently
   // skipped runner, so any OTHER runner that becomes undescribable still fails this test.
-  const FIXTURE_UNOWNED_RUNNERS = new Set(["send-multiplayer-chat"]);
+  // `accompany-player` is the same shape for the same reason: its stance is `BesidePlayerA()`, an act
+  // defined by standing next to the OTHER player, so a one-player fixture has nothing to own.
+  const FIXTURE_UNOWNED_RUNNERS = new Set(["send-multiplayer-chat", "accompany-player"]);
   assert.deepEqual(
     skipped.filter((entry) => !FIXTURE_UNOWNED_RUNNERS.has(entry.split(":")[0].trim())),
     [],

@@ -696,8 +696,8 @@ export function fixtureActions(action) {
   // places the actor beside the bin.
   if (action === "ship_item_island") return ["ship_item"];
   // The stump lane drives the SAME action id: chop_stump retired into chop_tree, which answers for both phases of one
-  // treeChopSourceTargets row. The lane keeps its own name because its world is a felled tree.
-  // fixture-lane-unarmed: `chop_stump` retired into `chop_tree`, and every bound chop-tree lane (`chop_tree`, `chop_tree_approach`) selects `native_chop_tree_source_v1`; `native_chop_stump_v1` is selected only from `action.includes("stump")`, i.e. only by this key, so the felled-tree Given is one no run enters.
+  // treeChopSourceTargets row. The lane keeps its own name because its world is a felled tree, and
+  // `STARDEW_EXPERIMENTAL_ACTION_RUNNERS.chop_tree_stump` is what binds a runner to it.
   if (action === "chop_tree_stump") return ["equip_tool", "chop_tree"];
   // The sapling lane drives the SAME action id: clear_tree_sapling retired into chop_tree, which answers for every phase
   // of one treeChopSourceTargets row. The lane keeps its own name because its world is a growing sapling.
@@ -859,9 +859,9 @@ export function fixtureActions(action) {
   // §4.3): the SAME published move_to_tile action runs over fixtures that stage
   // a pass-out or a modal mid-move; travel is needed only if the actor starts
   // inside the FarmHouse.
-  // The scythe lane is named for the RUN - the Scythe-method crop world it stages - and drives the merged id, which
-  // answers for both halves of one crop row. The lane name is what selects that world (`fixtureScenario`), so it stays.
-  // fixture-lane-unarmed: `scythe_crop` retired into `harvest_crop` (`a26ba0ccc`) and the scythe runner now declares `ACTION = "harvest_crop"`; `native_scythe_crop_v1` is selected only from `action.includes("scythe")`, which only this key provides, so no run arms the scythe world.
+  // The scythe lane is named for the RUN - the Scythe-method crop world it stages - and drives the merged id: `scythe_crop`
+  // retired into `harvest_crop` (`a26ba0ccc`), `native_scythe_crop_v1` is selected only from `action.includes("scythe")`, and
+  // `STARDEW_EXPERIMENTAL_ACTION_RUNNERS.scythe_crop` is what binds a runner to this lane.
   if (action === "scythe_crop") return ["equip_tool", "harvest_crop"];
   // `sweep_scythe` names the tile to FACE and nothing else, so the fixture supplies what the action's own `tool:scythe`
   // claim and its `self_walked` approach need: a plain scythe in the pack, the Farm, and the typed routes to reach a
