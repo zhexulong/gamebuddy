@@ -460,8 +460,8 @@ test("the hook still formats what it commits, in the index", () => {
   assert.equal(ok(["show", `HEAD:${SCENARIO}`]), "// note: \u00a7 3 \u2026\nexport const lane = { p: 8 };\n");
   assert.equal(
     readFileSync(join(root, SCENARIO), "utf8"),
-    "// note: \u00a7 3 \u2026\nexport const lane = {p:8};\n",
-    "formatting is the index's business; the author's bytes stay where they are",
+    "// note: \u00a7 3 \u2026\nexport const lane = { p: 8 };\n",
+    "a worktree copy with no unstaged edit is synced to what the commit carries",
   );
 });
 
@@ -567,7 +567,7 @@ test("a character the author wrote is not formatting", () => {
   );
 });
 
-test("reformatted index hint names the exact paths that were rewritten", () => {
+test("reformatted index syncs the worktree copy when it has no unstaged edit", () => {
   const { write, git, ok } = fixture();
   write(SCENARIO, "export const lane = {p:8};\n");
   ok(["add", "--", SCENARIO]);
@@ -576,8 +576,34 @@ test("reformatted index hint names the exact paths that were rewritten", () => {
   assert.equal(commit.status, 0, combined(commit));
   assert.match(
     combined(commit),
-    /biome format --write tools\/scenario\.mjs/,
-    "the worktree sync instruction should carry the concrete path(s) rather than literal `<paths>`",
+    /pre-commit: synced the worktree copy of 1 file\(s\) that had no unstaged edit: tools\/scenario\.mjs/,
+    "a file with no unstaged edit is synced instead of being left for a second manual format run",
+  );
+  assert.doesNotMatch(
+    combined(commit),
+    /biome format --write/,
+    "no manual sync instruction when the hook already synced the worktree copy",
+  );
+});
+
+test("reformatted index leaves a worktree copy with unstaged edits untouched", () => {
+  const { root, write, git, ok } = fixture();
+  write(SCENARIO, "export const lane = {p:8};\n");
+  ok(["add", "--", SCENARIO]);
+  // An unstaged edit after stage time: syncing the formatted bytes here would throw that edit away.
+  write(SCENARIO, "export const lane = {p:8};\n// local edit not staged\n");
+
+  const commit = git(["commit", "-m", "keep dirty worktree"]);
+  assert.equal(commit.status, 0, combined(commit));
+  assert.match(
+    combined(commit),
+    /pre-commit: the worktree copy of tools\/scenario\.mjs has unstaged edits - left untouched, sync with: node .*biome format --write tools\/scenario\.mjs/,
+    "an unstaged edit is never overwritten; the manual sync instruction stays for that case",
+  );
+  assert.match(
+    readFileSync(join(root, SCENARIO), "utf8"),
+    /local edit not staged/,
+    "the unstaged edit survives the commit",
   );
 });
 

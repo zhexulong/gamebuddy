@@ -1351,6 +1351,7 @@ export function parseArgs(argv) {
     skipCompile: argv.includes("--skip-compile"),
     recordShrinks: argv.includes("--record-shrinks"),
     list: argv.includes("--list"),
+    compact: argv.includes("--compact"),
     action: value("--action"),
     modsPath: value("--mods-path"),
     gameInstall: value("--game-install"),
@@ -1430,7 +1431,8 @@ async function main(argv) {
     ],
   });
   const notice = options.action !== null && !options.game ? "l4_skipped: needs --game" : null;
-  process.stdout.write(format(ladder, { elapsedMs: Date.now() - startedAt, options, notice, schedule }));
+  const report = format(ladder, { elapsedMs: Date.now() - startedAt, options, notice, schedule });
+  process.stdout.write(options.compact ? compactReport(report) : report);
   if (ladder.status !== "passed") process.exitCode = 1;
 }
 
@@ -1594,6 +1596,46 @@ export function format(ladder, { elapsedMs, options, notice, schedule }) {
       `${unavailable === 0 ? "" : ` (${unavailable} gate(s) UNAVAILABLE: measured nothing here, counted apart from the pass)`}`,
   );
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * `--compact`: the same verdict in a few lines, sized for a chat/harness context instead of a scrollback. It keeps
+ * each rung's own conclusion line, the first red rung's evidence (its `|` lines), and the closing verdict; gate-level
+ * detail is dropped so the output stays under one message. The full report is one flag away, and the exit code is
+ * unchanged, so this never turns a red ladder green.
+ */
+export function compactReport(report, { maxEvidenceLines = 30, maxBytes = 4096 } = {}) {
+  const lines = report.split("\n");
+  const kept = [];
+  let evidence = 0;
+  let hidden = 0;
+  for (const line of lines) {
+    if (line === "") continue;
+    if (line.startsWith("prelive: ")) {
+      kept.push(line);
+      continue;
+    }
+    if (/^\s{0,3}\S/u.test(line) && !line.includes(" exit=")) {
+      kept.push(line);
+      continue;
+    }
+    if (/^\s+\| /u.test(line) && evidence < maxEvidenceLines) {
+      kept.push(line);
+      evidence += 1;
+      continue;
+    }
+    hidden += 1;
+  }
+  if (hidden > 0)
+    kept.push(`prelive: ${hidden} detail line(s) hidden by --compact; rerun without it for gate-level output`);
+  const text = `${kept.join("\n")}\n`;
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+  const head = kept[0] ?? "prelive: (empty report)";
+  const tail = kept.length > 1 ? kept[kept.length - 1] : "";
+  const body = kept.slice(1, -1).join("\n");
+  const budget = Math.max(0, maxBytes - Buffer.byteLength(head, "utf8") - Buffer.byteLength(tail, "utf8") - 200);
+  const clipped = Buffer.from(body, "utf8").subarray(0, budget).toString("utf8");
+  return `${head}\n${clipped}\nprelive: compact output truncated at ${maxBytes} bytes; rerun without --compact\n${tail}\n`;
 }
 
 if (import.meta.main) await main(process.argv.slice(2));

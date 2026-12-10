@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, relative } from "node:path";
@@ -675,6 +675,10 @@ const allEntries = indexEntries(staged);
 const stagedTexts = readStagedTexts(allEntries);
 const targets = staged.filter((path) => FORMATTABLE.test(path));
 const targetEntries = allEntries.filter((entry) => FORMATTABLE.test(entry.path));
+// "The worktree copy is untouched" stays true for files that HAVE unstaged edits; a file with no unstaged edit is
+// safe to sync, and syncing it is the difference between one commit and the format-then-reformat loop.
+const worktreeMatchesIndex = (path) => spawnSync("git", ["diff", "--quiet", "--", path]).status === 0;
+const syncableFromWorktree = new Set(staged.filter((path) => FORMATTABLE.test(path) && worktreeMatchesIndex(path)));
 
 if (targets.length === 0) {
   console.log("pre-commit: nothing formattable staged");
@@ -687,9 +691,20 @@ if (targets.length === 0) {
       console.log(`pre-commit: the staged content of ${targets.length - excluded.length} file(s) is already formatted`);
     } else {
       console.log(`pre-commit: formatted ${rewritten.length} staged file(s) in the index: ${rewritten.join(", ")}`);
-      console.log(
-        `pre-commit: the worktree copy is untouched - sync with: node ${BIOME} format --write ${rewritten.join(" ")}`,
-      );
+      const synced = rewritten.filter((path) => syncableFromWorktree.has(path));
+      const leftUntouched = rewritten.filter((path) => !syncableFromWorktree.has(path));
+      for (const path of synced) {
+        const record = stagedTexts.get(path);
+        if (record !== undefined) writeFileSync(path, record.raw);
+      }
+      if (synced.length > 0)
+        console.log(
+          `pre-commit: synced the worktree copy of ${synced.length} file(s) that had no unstaged edit: ${synced.join(", ")}`,
+        );
+      if (leftUntouched.length > 0)
+        console.log(
+          `pre-commit: the worktree copy of ${leftUntouched.join(", ")} has unstaged edits - left untouched, sync with: node ${BIOME} format --write ${leftUntouched.join(" ")}`,
+        );
     }
     for (const site of preserved) {
       console.log(
