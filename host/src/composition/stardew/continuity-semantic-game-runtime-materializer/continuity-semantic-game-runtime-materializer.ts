@@ -549,7 +549,7 @@ function createBodyProgramTools(
           const effectivePriority = resolveSubmittedPriority(params, waitControl, programId, nodes.length);
           try {
             if (isRecord(params) && params.stopActive === true)
-              await stopMountedBodyProgram(nextLocalProgramStopEpoch + 1);
+              await stopBodyPrograms(mountedBodyProgramPort, nextLocalProgramStopEpoch + 1);
             const submitted = await submitProgram({
               programId,
               nodes,
@@ -2125,14 +2125,17 @@ function isBodyProgramEventsRequest(value: unknown): value is BodyProgramEventsR
 }
 
 /**
- * Cancel the program the companion is running, through the port that is actually mounted.
+ * Cancel every programme this Host is running: the `stopActive: true` replacement's prelude, and the player's STOP.
  *
- * The tools reach the port through `bodyProgramConsumers`; the STOP path needs the same port from outside that closure,
- * so it asks the same map rather than holding a second reference. At most one consumer is mounted per runtime, and a
- * caller that finds none has nothing to cancel.
+ * The port is passed rather than looked up, because the two callers live in different closures - the tools mount theirs
+ * inside `createBodyProgramTools` and the STOP hook is built where the Host service is constructed - and at most one is
+ * mounted per runtime, so a caller that has none has nothing to cancel.
  */
-async function stopMountedBodyProgram(stopEpoch: number): Promise<void> {
-  if (mountedBodyProgramPort === undefined) return;
+export async function stopBodyPrograms(
+  port: Pick<BodyProgramPort, "stop"> | undefined,
+  stopEpoch: number,
+): Promise<void> {
+  if (port === undefined) return;
   const targetIds = [
     ...new Set([
       ...programStatusProgress.inFlight().programmes.map((entry) => entry.programId),
@@ -2143,9 +2146,14 @@ async function stopMountedBodyProgram(stopEpoch: number): Promise<void> {
   const effectiveEpoch = Math.max(stopEpoch, nextLocalProgramStopEpoch + 1);
   nextLocalProgramStopEpoch = effectiveEpoch;
   for (const programId of targetIds) {
-    const res = await mountedBodyProgramPort.stop({ programId, stopEpoch: effectiveEpoch });
+    const res = await port.stop({ programId, stopEpoch: effectiveEpoch });
     activeSubmittedProgramIds.delete(programId);
-    if (isRecord(res) && (res.code === "not_found" || res.code === "program_not_active")) continue;
+    // THE LEDGER FOLLOWS THE JOURNAL'S ANSWER, so a replacement is not refused by the plan it replaces. A `succeeded`
+    // stop settles the programme and cancels every node it had not finished (`OpenBodyProgramJournalAuthority.TryStop`),
+    // and `not_found` says there is no such programme - either way nothing of it is left to be composed ahead of. Any
+    // other answer settled nothing, so the row stays and the next submission is still refused by name.
+    if (isRecord(res) && (res.code === "succeeded" || res.code === "not_found"))
+      programStatusProgress.retire(programId);
   }
 }
 
@@ -3114,7 +3122,7 @@ export function createHostGameRuntimeMaterializer(
             lastAcceptedProgramId === null &&
             programStatusProgress.inFlight().programmes.length === 0
               ? Promise.resolve()
-              : stopMountedBodyProgram(stopEpoch).catch((error: unknown) => {
+              : stopBodyPrograms(mountedBodyProgramPort, stopEpoch).catch((error: unknown) => {
                   throw new Error(
                     `body_program_stop_refused:${String(error instanceof Error ? error.message : error)}`,
                   );

@@ -616,6 +616,25 @@ export interface ProgramProgressObserver {
    */
   inFlight(nowMs?: number): InFlightProgrammeReading;
   /**
+   * Stops counting a programme the journal has just told this Host is no longer work.
+   *
+   * <p>
+   * THE JOURNAL ALREADY SAID SO AND THE LEDGER DID NOT. A `program_stop` the Mod answers `succeeded` settles the
+   * programme and cancels every node it had not finished (`OpenBodyProgramJournalAuthority.TryStop`), so nothing of it
+   * is left for a next submission to queue behind - but the clocks above are only fed by `program_status` reads, and a
+   * stop is answered on the control path. Measured `2a38ff31` (main session `01a26144`): a plan replacing a running one
+   * with `stopActive: true` was stopped and then refused `plan_action_not_composable_ahead:answer_dialogue:modal` four
+   * times against a row the stop had just cancelled, and the day stalled until the reading aged out
+   * (`IN_FLIGHT_READING_MAX_AGE_MS`).
+   * </p>
+   * <p>
+   * WHAT IT DOES NOT DO is decide that a programme ended: the caller passes only the ids the Mod answered a stop for, so
+   * a stop that did not settle the programme (a persistence failure, a stale policy identity, an unknown dispatch) leaves
+   * its row here and the next submission is still refused by name.
+   * </p>
+   */
+  retire(programId: string): void;
+  /**
    * Forgets every programme this observer has seen. A reader of the Mod's journal does not outlive the world it read: a new
    * runtime has its own session, so programmes another session left unsettled are not "in flight" for this one - they are
    * fiction, and a fiction here refuses the next real submission by name. Production calls this once per process (never);
@@ -681,6 +700,11 @@ export function createProgramProgressObserver(): ProgramProgressObserver {
       trimMapToCap(prioritiesByProgramId, MAX_OBSERVED_PROGRAMS);
       trimMapToCap(initialNodesByProgramId, MAX_OBSERVED_PROGRAMS);
       void nowMs;
+    },
+    retire(programId: string): void {
+      if (programId.length === 0) return;
+      // Every epoch of the id: a stop is a new `stopEpoch` of the same programme, and both rows timed the same plan.
+      for (const [key, programme] of programs) if (programme.programId === programId) programs.delete(key);
     },
     reset(): void {
       programs.clear();

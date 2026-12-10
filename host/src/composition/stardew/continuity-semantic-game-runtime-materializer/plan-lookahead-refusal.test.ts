@@ -5,13 +5,20 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { compilePlanScript, lookaheadIneligibility, planActionsFromRegistrations } from "../../../games/stardew/tools/body-program-script.js";
-import type { ActionRegistration, Snapshot } from "../../../games/stardew/bridge/protocol.js";
+import type {
+  ActionRegistration,
+  BodyProgramStopRequest,
+  BodyProgramStopResult,
+  Snapshot,
+} from "../../../games/stardew/bridge/protocol.js";
 import { validateBodyProgramSubmitResult } from "../../../games/stardew/bridge/protocol.js";
 import { programStatusProgress, readInFlightProgrammes } from "../../../program-status-wait.js";
 import { readSourceShape } from "../../../test-support/source-shape.test-support.js";
 import {
+  activePlanInFlightRefusal,
   planLookaheadRefusalForSubmission,
   planRefusalAnswer,
+  stopBodyPrograms,
 } from "./continuity-semantic-game-runtime-materializer.js";
 
 /**
@@ -39,7 +46,8 @@ import {
  * </p>
  */
 
-const hostRoot = fileURLToPath(new URL("../..", import.meta.url));
+/** The repository's `host/` root: four directories above this file, in the source tree and in the compiled artifact. */
+const hostRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 
 const SURFACE = JSON.parse(
   readFileSync(
@@ -325,7 +333,7 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: the submission path
   // it may contain. This is the assertion that the production path asks it, and asks it as a REFUSAL.
   const materializer = join(
     hostRoot,
-    "src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    "src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
   );
   const { shape } = readSourceShape(materializer);
   // THE SLICE ENDS WHERE `submitProgram` ENDS, and the end anchor is the tool list's own `return` rather than the next
@@ -351,6 +359,141 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: the submission path
     /throw new Error\("plan_action_not_composable_ahead/u,
     'the refusal is not thrown: "not composable" is an answer about the plan, not a failure of the Host',
   );
+});
+
+/**
+ * THE MOD'S OWN STOP ANSWER, as `OpenBodyProgramJournalAuthority.TryStop` composes it: `succeeded` settles the
+ * programme and cancels every node it had not finished, and a failure settles nothing.
+ *
+ * The port is the boundary this Host does not own - a named pipe to the game - so it is the one thing doubled here.
+ * Everything downstream of the answer (the ledger, the replacement's two refusals) is the production object.
+ */
+function stopPort(answer: BodyProgramStopResult["code"]) {
+  const node = (nodeId: string, state: string) =>
+    Object.freeze({ nodeId, state, nodeAttempt: 1, admissionAttempt: 1, actionId: "till_soil" });
+  return {
+    async stop(request: BodyProgramStopRequest): Promise<BodyProgramStopResult> {
+      if (answer !== "succeeded") return { code: answer, snapshot: null };
+      return {
+        code: answer,
+        snapshot: Object.freeze({
+          programId: request.programId,
+          state: "cancelled",
+          catalogRevision: 11,
+          stopEpoch: request.stopEpoch,
+          eventHighWater: 3,
+          nodes: Object.freeze([
+            node("n_done_0", "succeeded"),
+            node("n_wait_0", "cancelled"),
+            node("n_wait_1", "cancelled"),
+          ]),
+        }),
+      };
+    },
+  };
+}
+
+/** The refusal codes one submission is answered with, in the order the lookahead names its nodes. */
+function lookaheadCodes(nodes: readonly Readonly<{ nodeId: string; actionId: string }>[]): readonly string[] {
+  const refusal = planLookaheadRefusalForSubmission(CONNECTION_STATE, nodes);
+  return refusal === null ? [] : refusal.verification.diagnostics.map((diagnostic) => diagnostic.code);
+}
+
+/**
+ * A REPLACEMENT IS NOT REFUSED BY THE PLAN IT REPLACES. Measured `2a38ff31` (main session `01a26144`): at 18:45:22-26
+ * (`dismiss_modal`) and 18:53:08-40 (`answer_dialogue`) a submission with no `stopActive` was refused
+ * `active_plan_in_flight:<programId>:pass_stopActive_true_to_replace`; she passed exactly that, the stop was issued - and
+ * the next refusal came from the lookahead, `plan_action_not_composable_ahead:<action>:modal`, four times for
+ * `answer_dialogue` and once for `dismiss_modal`, until the reading aged out (`IN_FLIGHT_READING_MAX_AGE_MS`) and the
+ * day moved again.
+ *
+ * <p>
+ * THE DEFECT IS ONE FACT LEFT BEHIND. The lookahead asks "what will this submission queue behind?" and reads the Host's
+ * ledger of programmes still in flight. A `succeeded` stop settles the programme and cancels every unfinished node
+ * (`TryStop`), so nothing of the replaced plan can be ahead of the replacement - but the ledger is only fed by
+ * `program_status` reads, and a stop is answered on the control path, so the row the stop had just cancelled went on
+ * refusing the submission that cancelled it.
+ * </p>
+ * <p>
+ * BOTH HALVES ARE ASSERTED HERE. Without `stopActive` the submission is still refused by name, and a stop the journal
+ * did NOT settle leaves the row where it was, so the next submission is refused with the reason it deserves.
+ * </p>
+ */
+test("a_plan_that_replaces_an_in_flight_one_is_not_refused_by_the_plan_it_replaces", async () => {
+  const dismissModal = planNodes("builder.dismiss_modal({});");
+  const answerDialogue = planNodes('builder.answer_dialogue({ responseKey: "accept" });');
+  assert.deepEqual(
+    [dismissModal[0]?.actionId, answerDialogue[0]?.actionId],
+    ["dismiss_modal", "answer_dialogue"],
+    "the two scripts are the two modal actions the run was refused on",
+  );
+  programStatusProgress.reset();
+  try {
+    readLedgerAfter(1, 2);
+    // THE HONEST HALF: a submission that did not ask to replace the running plan is refused, and the refusal names the
+    // remedy in the same breath.
+    assert.equal(
+      activePlanInFlightRefusal({}, "plan_replacement"),
+      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:pass_stopActive_true_to_replace`,
+      "a submission beside an unsettled plan is still refused by name, with the remedy it needs",
+    );
+    assert.equal(
+      activePlanInFlightRefusal({ stopActive: true }, "plan_replacement"),
+      null,
+      "and the remedy it names is accepted: `stopActive: true` is the caller saying replace",
+    );
+    // THE SEQUENCE THE RUN MEASURED, driven in its own order: stop first, then the lookahead on what is left.
+    await stopBodyPrograms(stopPort("succeeded"), 7);
+    const dismissCodes = lookaheadCodes(dismissModal);
+    const answerCodes = lookaheadCodes(answerDialogue);
+    const inFlight = readInFlightProgrammes().programmes.length;
+    process.stderr.write(
+      `replacement after stopBodyPrograms(succeeded) · in flight ${String(inFlight)} · ` +
+        `dismiss_modal ${JSON.stringify(dismissCodes)} · answer_dialogue ${JSON.stringify(answerCodes)}\n`,
+    );
+    assert.deepEqual(
+      dismissCodes,
+      [],
+      "the replacement is not refused by the programme the stop just cancelled: `dismiss_modal` composes",
+    );
+    assert.deepEqual(
+      answerCodes,
+      [],
+      "nor is `answer_dialogue`: the modal it acts on is the one that was read, and nothing of the old plan runs first",
+    );
+    assert.equal(
+      inFlight,
+      0,
+      `the stop's own answer settles the Host's ledger too, which still reads ${String(inFlight)} programme(s)`,
+    );
+  } finally {
+    forgetProgramme();
+  }
+});
+
+test("a_plan_that_replaces_an_in_flight_one: a stop the journal did NOT settle leaves the refusal standing", async () => {
+  programStatusProgress.reset();
+  try {
+    readLedgerAfter(1, 2);
+    await stopBodyPrograms(stopPort("persistence_write_failed"), 9);
+    assert.deepEqual(
+      readInFlightProgrammes().programmes.map((programme) => programme.remaining),
+      [2],
+      "a stop the journal refused to persist settled nothing, so the programme still has its two nodes",
+    );
+    assert.equal(
+      activePlanInFlightRefusal({}, "plan_replacement"),
+      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:pass_stopActive_true_to_replace`,
+      "and a submission beside it is still refused by the programme's name",
+    );
+    assert.deepEqual(
+      lookaheadCodes(planNodes("builder.sleep({});")),
+      ["plan_action_not_composable_ahead:sleep:world_lifecycle"],
+      "and the day-moving action is still refused with the reason it earned, not passed because a stop was asked for",
+    );
+  } finally {
+    forgetProgramme();
+  }
 });
 
 test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: modal-clearing actions are allowed when a pending programme is held behind an open modal", () => {
