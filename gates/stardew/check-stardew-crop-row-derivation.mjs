@@ -75,7 +75,9 @@ const gate = "stardew_crop_row_derivation/v1";
 const BRIDGE_MODELS_PATH = "integrations/stardew/src/Core/Models/BridgeProtocolModels.cs";
 const ACTION_DEFINITIONS_PATH = "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs";
 const CONTENT_DATA_PATH = "integrations/stardew/ContentDataQuery.cs";
-const PROTOCOL_PATH = "host/src/games/stardew/bridge/protocol.ts";
+// The `Snapshot` type lives in the kernel's wire vocabulary now; the row VALIDATOR is still the game's, and the two are the pair
+// this gate compares.
+const PROTOCOL_PATH = "host/src/bridge-protocol/observation-snapshot.ts";
 const VALIDATOR_PATH = "host/src/games/stardew/bridge/protocol-target-facts.ts";
 /**
  * The Host build a live run actually loads.
@@ -458,7 +460,7 @@ export function passabilityAnswer(discoveryBody, resolve) {
 export function extractProtocolRowFields(source) {
   // Comments are blanked first: the row's doc comments quote key names and token values (`cropFactsUnknown:
   // "crop_data_missing"`), and a reader that matched inside them reported two invented fields.
-  const block = bracedBody(blankCommentText(source), "cropTargets?:", "{");
+  const block = bracedBody(blankCommentText(source), "cropTargets", "{");
   if (block === null) throw new Error("protocol_row_missing: `cropTargets?: readonly Readonly<{` not found");
   return Object.freeze(
     [...block.body.matchAll(/(?:^|[{;,\s])([A-Za-z_$][\w$]*)\s*\??\s*:/gu)].map((match) => match[1]),
