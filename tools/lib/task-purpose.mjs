@@ -1129,13 +1129,30 @@ export function purposeReceipts(receipts) {
   const admitted = [];
   const unfinished = [];
   const refused = [];
+  const attempted = [];
   for (const receipt of receipts ?? []) {
     if (receipt === null || typeof receipt !== "object") continue;
     const actionId = receipt.actionId;
     if (typeof actionId !== "string" || actionId.length === 0) continue;
-    // Only a success state is a candidate. A failure or an in-flight state is not evidence of anything, and it is
-    // not "refused" either - there is nothing to refuse.
-    if (receipt.state !== "succeeded") continue;
+    // AN ATTEMPT THE WORLD TURNED DOWN IS STILL AN ATTEMPT. MEASURED on run `c13aca8b`: day 2 carried two
+    // `fish_here` receipts, both `state: "failed"` with `reasonCode: "water_not_fishable:not_water"`, and the day's
+    // purpose sentence said "never attempted … fish_here" - because this line dropped every non-succeeded receipt
+    // before anything could count it. The reader could not tell "she never tried" from "she tried and the world
+    // said no", which is the one distinction that sentence exists to make.
+    //
+    // It is NOT a completion refusal (`refused` above) and not an admission: the completion contract judges what a
+    // success claims, so a failed attempt has no postcondition to judge. It is filed on its own so every caller can
+    // see that the action was reached.
+    if (receipt.state !== "succeeded") {
+      attempted.push(
+        Object.freeze({
+          actionId,
+          state: typeof receipt.state === "string" ? receipt.state : "unknown",
+          reasonCode: typeof receipt.reasonCode === "string" ? receipt.reasonCode : null,
+        }),
+      );
+      continue;
+    }
     const { judgeStardewCompletionEvidence } = hostArtifact(
       COMPLETION_CONTRACT_ARTIFACT,
       `the completion verdict of \`${actionId}\`'s \`succeeded\` receipt`,
@@ -1166,6 +1183,7 @@ export function purposeReceipts(receipts) {
     admitted: Object.freeze(admitted),
     unfinished: Object.freeze(unfinished),
     refused: Object.freeze(refused),
+    attempted: Object.freeze(attempted),
   });
 }
 
@@ -1238,7 +1256,7 @@ function criterionSatisfied(entry, admitted) {
 }
 
 /** Per-step matched counts for quantified criteria so shortfall verdicts report how far each step got. */
-function quantifiedProgressDetail(entry, admitted) {
+function quantifiedProgressDetail(entry, admitted, attemptedReceipts = []) {
   if (!(entry.steps ?? []).some((candidate) => (candidate.count ?? 1) > 1)) {
     // A PURPOSE THAT COUNTS NOTHING STILL OWES A SENTENCE. `paired-verify-43` day 2 failed
     // `a_fish_from_the_water` with `task_purpose_not_achieved` and NO `detail` at all, so the one question a reader
@@ -1246,9 +1264,16 @@ function quantifiedProgressDetail(entry, admitted) {
     // population, so nothing here is invented.
     const wanted = [...criterionActionIdsOf(entry)];
     if (wanted.length === 0) return undefined;
-    const attempted = [...new Set(admitted.map((receipt) => receipt.actionId))];
+    const admittedIds = [...new Set(admitted.map((receipt) => receipt.actionId))];
+    const turnedDown = attemptedReceipts
+      .filter((receipt) => wanted.includes(receipt.actionId))
+      .map((receipt) => `${receipt.actionId}:${receipt.reasonCode ?? receipt.state}`);
+    const attempted = [...new Set([...admittedIds, ...attemptedReceipts.map((receipt) => receipt.actionId)])];
     const never = wanted.filter((actionId) => !attempted.includes(actionId));
-    return `attempted ${attempted.join(", ") || "nothing"} · never attempted ${never.join(", ") || "none"}`;
+    // WHAT SHE TRIED AND THE WORLD REFUSED IS ITS OWN CLAUSE. Folding it into "attempted" would say a fishing day was
+    // attempted when the cast was rejected as not-water, and folding it into "never" is what this sentence did before.
+    const refusedClause = turnedDown.length > 0 ? ` · tried and refused ${turnedDown.join(", ")}` : "";
+    return `attempted ${attempted.join(", ") || "nothing"} · never attempted ${never.join(", ") || "none"}${refusedClause}`;
   }
   const used = new Set();
   const parts = [];
@@ -2239,7 +2264,7 @@ function townVisitFinding({ arrival, conversations, townConversations, seen }) {
  */
 export function judgeTaskPurpose(taskId, receipts, observations = null) {
   const entry = TASK_PURPOSE_CRITERIA[taskId];
-  const { admitted, unfinished, refused } = purposeReceipts(receipts);
+  const { admitted, unfinished, refused, attempted: turnedDownAttempts } = purposeReceipts(receipts);
   const common = Object.freeze({
     taskId,
     admittedActionIds: Object.freeze([...new Set(admitted.map((receipt) => receipt.actionId))].sort()),
@@ -2355,7 +2380,7 @@ export function judgeTaskPurpose(taskId, receipts, observations = null) {
       missingFact: null,
     });
   }
-  const detail = quantifiedProgressDetail(entry, admitted);
+  const detail = quantifiedProgressDetail(entry, admitted, turnedDownAttempts);
   return Object.freeze({
     ...common,
     state: "not_achieved",

@@ -3683,3 +3683,45 @@ test("a_strip_sown_short_with_seed_in_the_bag_names_that_beside_its_count", () =
     `an empty bag is not a day that held seed: ${JSON.stringify(emptyBag.limitingFactors)}`,
   );
 });
+
+/**
+ * A DAY THAT TRIED AND WAS TURNED DOWN IS NOT A DAY THAT NEVER TRIED.
+ *
+ * MEASURED on run `c13aca8b`, day 2 `a_fish_from_the_water`: the receipt log carried **two** `fish_here` entries, both
+ * `state: "failed"` with `reasonCode: "water_not_fishable:not_water"` - she cast twice, at a tile the engine says is not
+ * water - and the day's own sentence read `attempted move_to_tile, enter_exit, … · never attempted …, fish_here`, because
+ * `purposeReceipts` dropped every non-succeeded receipt before anything could count it. The one question that sentence
+ * exists to answer ("did she try and miss, or never try") had the wrong answer in the record.
+ */
+test("a fishing cast the world refused is named as a refusal, not as an action never attempted", () => {
+  const judged = judgeTaskPurpose("a_fish_from_the_water", [
+    Object.freeze({ actionId: "fish_here", state: "failed", reasonCode: "water_not_fishable:not_water", evidence: null }),
+  ]);
+
+  assert.equal(judged.state, "not_achieved", "a cast that never landed is not a caught fish");
+  assert.doesNotMatch(
+    judged.detail,
+    /never attempted[^·]*fish_here/u,
+    `the run has a fish_here receipt, so "never attempted" is false: ${String(judged.detail)}`,
+  );
+  assert.match(
+    judged.detail,
+    /tried and refused fish_here:water_not_fishable:not_water/u,
+    `the refusal the world gave has to be in the sentence: ${String(judged.detail)}`,
+  );
+});
+
+/** The other half of the same rule: an action with no receipt at all is still reported as never attempted. */
+test("an action the day never reached is still reported as never attempted", () => {
+  const judged = judgeTaskPurpose("a_fish_from_the_water", [
+    Object.freeze({ actionId: "move_to_tile", state: "failed", reasonCode: "path_blocked", evidence: null }),
+  ]);
+
+  assert.equal(judged.state, "not_achieved");
+  assert.match(
+    judged.detail,
+    /never attempted [^·]*fish_here/u,
+    `no fish_here receipt exists in this day, so it belongs in the never list: ${String(judged.detail)}`,
+  );
+  assert.doesNotMatch(judged.detail, /tried and refused fish_here/u, "and it must not be named as a refused cast");
+});
