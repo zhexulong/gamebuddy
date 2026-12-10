@@ -32,6 +32,13 @@ const AUDIT_WITHOUT_SELF_REPORT_REASON =
   "gates/meta/audit-gate-red-proofs.mjs reads and counts as proven (and fails on when it is unreadable)";
 
 export const GATES_WITH_FALSIFIER = Object.freeze([
+  // Prints `{gate, status, suite, cases[], pass, fail, checks[]}` - one check that the delegated suite produced a tally and one
+  // that it exited 0 - so its default run is the report this suite reads. Its falsifier is a synthetic injection rather than a
+  // historical commit: no pre-fix revision can leave THIS gate red, because it did not exist until every case it reports had
+  // closed. Appending one failing `node:test` case to `tools/migrations/stardew-decoupling-red.test.mjs` was measured red
+  // (`status failed · pass 7 · fail 1`, `decoupling_cases_pass: exits 1`), and removing it is green again - the gate reads the
+  // suite's own tally, so it cannot agree with a suite that failed.
+  "check-stardew-decoupling.mjs",
   // Prints `workflow_step_shape examined N step(s) across M workflow file(s)` and a `{gate, checks[]}` verdict with one
   // check per rule, so its default run is the report this suite reads. Its falsifier is
   // gates/meta/check-workflow-step-shape.test.mjs: a step with neither `run` nor `uses`, a duplicate key inside one step, a

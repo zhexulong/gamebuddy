@@ -23,6 +23,10 @@
  * runs is the defect it exists to catch.
  */
 export const L0_GATES = Object.freeze([
+  // The seven decoupling rules of `design/tasks/active/stardew-tool-friction-and-eval-methodology-plan.md`, watched by the one
+  // gate that owns them. They were a red-first suite (one case per wave, red until the wave closed it); graduating it here is
+  // what stops the tree drifting back now that every case passes and nobody would notice the next regression.
+  "gates/arch/check-stardew-decoupling.mjs",
   "gates/product/check-catalog-fact-ownership.mjs",
   "gates/meta/check-git-config-sane.mjs",
   "gates/stardew/audit-stardew-discovery-channels.mjs",
