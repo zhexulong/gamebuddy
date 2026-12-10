@@ -3049,8 +3049,9 @@ export async function runPairedLiveRun({
       expectedActions: DAILY_TASK_ACTION_HINTS[taskId] ?? [],
       // A DAY THAT WAS NEVER GIVEN A TASK HAS NO ACCEPTANCE: `null` says "not judged", where `false` would say she failed a
       // task nobody spoke. Rotation runs are unchanged; a probe-only run (speakTheDaysTask false) lands here. A day whose bridge
-      // disconnected lands here too, for the same reason: nothing was observed, so there is nothing to have failed.
-      accepted: speakTheDaysTask && bridge === null ? purpose.state === "achieved" : null,
+      // disconnected lands here too, and so does a day whose sentence timed out on its way to her (`337333d7`'s day 2:
+      // `timedOut: true, produced: 0` and a verdict of "attempted nothing") - nothing was observed, so there is nothing to have failed.
+      accepted: speakTheDaysTask && bridge === null && taskSpoken?.delivery?.timedOut !== true ? purpose.state === "achieved" : null,
       purpose,
       actions: [...new Set(dayReceipts.map((receipt) => String(receipt?.actionId ?? "none")))].sort(),
       timelineSteps: [...armed],
