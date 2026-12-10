@@ -44,13 +44,13 @@ const { identityKey, resolveRuntimePaths } = await loadHostTestModule("runtime-i
 const { LocalVoiceGatewayClient } = await loadHostTestModule("voice-gateway-client.js");
 const { STARDEW_ACTION_TOOL_NAMES } = await loadHostTestModule("games/stardew/tools/action-registry.js");
 const { reserveGameRuntimeMaterialization, withConsumedBindingExecution } = await loadHostTestModule(
-  "continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js",
+  "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js",
 );
 const { createGameRuntimeBindingFromReceiptBackedLaunch } = await loadHostTestModule(
-  "continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js",
+  "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js",
 );
 const { createHostGameRuntimeMaterializer } = await loadHostTestModule(
-  "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+  "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
 );
 const { loadHostDeploymentManifest } = await loadHostTestModule("deployment-manifest.js");
 const { bindWindowsStaleLockReclaimer } = await loadHostTestModule("path-lock.js");
@@ -58,7 +58,7 @@ const { STARDEW_GAME_INTEGRATION_ADAPTER } = await loadHostTestModule(
   "games/stardew/stardew-game-integration-adapter.js",
 );
 const { createStardewIntegrationLaunchHandleFromAuthenticatedBridge, STARDEW_INTEGRATION_LAUNCHER } =
-  await loadHostTestModule("games/stardew/stardew-integration-launcher.js");
+  await loadHostTestModule("composition/stardew/stardew-integration-launcher.js");
 const { createBuildWindowsStaleLockReclaimer } = await loadHostTestModule("windows-stale-lock-reclaimer/index.js");
 
 import { summarizeActionCadence } from "../../lib/action-cadence.mjs";

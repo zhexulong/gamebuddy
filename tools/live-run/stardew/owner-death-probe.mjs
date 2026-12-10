@@ -26,12 +26,12 @@ const execFileAsync = promisify(execFile);
 const HOST_DIST = join(process.cwd(), "host", "dist-test");
 const VERIFIER = join(
   HOST_DIST,
-  "continuity-semantic-game-runtime-binding",
+  "composition/stardew/continuity-semantic-game-runtime-binding",
   "continuity-semantic-game-runtime-binding.windows-owner-death.js",
 );
 const VERIFIER_INTERNAL = join(
   HOST_DIST,
-  "continuity-semantic-game-runtime-binding",
+  "composition/stardew/continuity-semantic-game-runtime-binding",
   "continuity-semantic-game-runtime-binding.windows-owner-death.internal.js",
 );
 

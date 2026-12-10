@@ -67,7 +67,7 @@ const modules = (artifactRootPath) => {
     store: at("continuity-semantic-store/continuity-semantic-production-store.js"),
     coordinator: at("continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js"),
     ownerDeath: at(
-      "continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.js",
+      "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.js",
     ),
     manifest: at("deployment-manifest.js"),
   });

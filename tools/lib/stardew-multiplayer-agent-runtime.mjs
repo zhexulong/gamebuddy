@@ -67,11 +67,11 @@ async function loadHostBuild() {
   ] = await Promise.all([
     loadHostTestModule("games/stardew/local-stardew-bridge.js"),
     loadHostTestModule("games/stardew/stardew-game-integration-adapter.js"),
-    loadHostTestModule("games/stardew/stardew-integration-launcher.js"),
-    loadHostTestModule("continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js"),
-    loadHostTestModule("continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js"),
+    loadHostTestModule("composition/stardew/stardew-integration-launcher.js"),
+    loadHostTestModule("composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js"),
+    loadHostTestModule("composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js"),
     loadHostTestModule(
-      "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
     ),
     loadHostTestModule("deployment-manifest.js"),
     loadHostTestModule("runtime-identity.js"),

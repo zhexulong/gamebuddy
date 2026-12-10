@@ -552,7 +552,7 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
     loadHostTestModule("game-connection.js"),
     loadHostTestModule("program-status-wait.js"),
     loadHostTestModule(
-      "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
     ),
   ]);
   const planActions = bodyProgramScript.planActionsFromRegistrations(catalogRegistrations);
