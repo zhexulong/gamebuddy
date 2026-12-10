@@ -47,6 +47,7 @@ import {
   summarizeCrossings,
 } from "../../lib/live-run-night-verdict.mjs";
 import { programNodeOutcomes } from "./program-node-outcomes.mjs";
+import { auditToolRefusals } from "../../../gates/data/check-live-run-tool-refusals.mjs";
 import {
   ALL_CLAUSES_PASSED,
   asRecordedFact,
@@ -55,6 +56,7 @@ import {
   dayTurnSource,
   declaredWakeReason,
   extractOpeningTaskPrompt,
+  extractRunnerConstant,
   extractRunnerFunction,
   isDeclaredWakeReason,
   LAUNCHER_OWNED_PHASES,
@@ -275,7 +277,10 @@ test("the runner emits system findings as a first-class health signal", () => {
   // own local directory with the runtime root's evidence and the result, and
   // the result JSON surfaces the capture summary so a broken capture is never
   // silent.
-  assert.match(RUNNER_SOURCE, /import \{ openLiveRunCapture, resolveLiveRunRoot \} from "\.\.\/core\/capture\.mjs";/);
+  assert.match(
+    RUNNER_SOURCE,
+    /import \{ openLiveRunCapture, resolveLiveRunRoot \} from "\.\.\/\.\.\/lib\/live-run-capture\.mjs";/,
+  );
   // The capture root must be the REPOSITORY root, not tools/. The runner lives
   // at tools/live-run/game, so the relative hop count is load-bearing: one hop
   // short drops evidence into tools/.live-runs, where the evidence (player
@@ -385,6 +390,132 @@ test("the runner emits system findings as a first-class health signal", () => {
     "live-run root must not come from a URL pathname (Windows double-drive bug)",
   );
 });
+
+/**
+ * THE TURNS THAT DIED, ON THE LANE THAT REPORTED NOTHING AT ALL.
+ *
+ * <p>
+ * `tools/lib/host-tool-friction.mjs` counts an assistant turn that ended with `stopReason: "error"` as `turnErrors`, and
+ * `gates/data/check-live-run-tool-refusals.mjs` fails a run on them - but that gate is pointed at a run root by hand, and
+ * this runner carried neither the number nor the verdict: one aggregated `systemFindings` rejection line was the only
+ * trace. Measured 2026-12-10: `action_policy_catalogue_not_installed` ended 11 turns in `337333d7`, 15 in `36a999cc`, 16
+ * in `a5a59ddf` and 26 in `86d47ab2`, and every one of those reports from the single-player lane read zero, because a
+ * turn that ran no tool leaves no receipt, no refusal and no timeline line to count.
+ * </p>
+ *
+ * <p>
+ * THE READER IS EXERCISED, NOT QUOTED: the runner's own `readHostToolRefusals` is evaluated here against a real session
+ * record, so what is asserted is the report a run would publish - the count, the reason the runtime wrote down, and the
+ * gate's verdict - not the text of an expression that computes it.
+ * </p>
+ */
+test("a turn that died reaches the A/B run's own report as turnErrors and as the gate's verdict", () => {
+  const constant = (name) => new Function(`${extractRunnerConstant(RUNNER_SOURCE, name)}\nreturn ${name};`)();
+  const [readHostToolRefusals] = extractRunnerFunction(RUNNER_SOURCE, ["readHostToolRefusals"], {
+    auditToolRefusals,
+    HOST_TOOL_REFUSALS_SCHEMA: constant("HOST_TOOL_REFUSALS_SCHEMA"),
+    HOST_TOOL_REFUSALS_MAX_ITEMS: constant("HOST_TOOL_REFUSALS_MAX_ITEMS"),
+  });
+  const roots = [];
+  // A run's own session directory: `<root>/sessions/<record>.jsonl`, the shape `auditToolRefusals` walks.
+  const sessionRoot = (entries) => {
+    const dir = mkdtempSync(join(tmpdir(), "gb-ab-host-tool-refusals-"));
+    roots.push(dir);
+    const sessions = join(dir, "sessions");
+    mkdirSync(sessions);
+    if (entries !== null)
+      writeFileSync(
+        join(sessions, "2026-12-10T10-00-00-000Z_game-1.jsonl"),
+        entries.map((entry) => JSON.stringify(entry)).join("\n"),
+        "utf8",
+      );
+    return dir;
+  };
+  const assistant = (fields) => ({ type: "message", message: { role: "assistant", ...fields } });
+  try {
+    // The shape that cost every paired run minutes of its day: an assistant turn that stopped with an error and executed
+    // no tool. It is not a refusal (no tool was called), so only the runtime's own `stopReason` carries it.
+    const died = readHostToolRefusals(
+      sessionRoot([
+        assistant({ stopReason: "error", errorMessage: "action_policy_catalogue_not_installed", content: [] }),
+      ]),
+    );
+    assert.equal(died.verdict, "failed", "a turn that died must reach the gate's verdict as a failure");
+    assert.equal(died.turnErrors.measured, true);
+    assert.equal(died.turnErrors.count, 1);
+    assert.equal(died.turnErrors.reasonCounts.action_policy_catalogue_not_installed, 1);
+    assert.deepEqual(
+      died.findings.find((finding) => finding.id === "turn_errors"),
+      {
+        id: "turn_errors",
+        observed: 1,
+        limit: 0,
+        verdict: "failed",
+      },
+    );
+    assert.equal(died.top.turnErrorReasons[0].code, "action_policy_catalogue_not_installed");
+
+    // A turn that answered is not a dead turn, and a clean record is the gate's `passed` - so a zero here is the
+    // measured zero, not the absence of a reading.
+    const clean = readHostToolRefusals(
+      sessionRoot([
+        assistant({
+          stopReason: "stop",
+          content: [{ type: "toolCall", id: "c1", name: "stardew_observe", arguments: {} }],
+        }),
+        { type: "message", message: { role: "toolResult", toolCallId: "c1", details: { available: true } } },
+      ]),
+    );
+    assert.equal(clean.verdict, "passed");
+    assert.equal(clean.turnErrors.count, 0);
+
+    // AND THE THIRD ZERO: a session directory with no record in it measured nothing, and says so rather than passing with
+    // `turnErrors: 0` - an unread run is not a run that lost no turns.
+    const unmeasured = readHostToolRefusals(sessionRoot(null));
+    assert.equal(unmeasured.verdict, "not_measured");
+    assert.equal(unmeasured.turnErrors.count, null);
+    assert.equal(unmeasured.turnErrors.measured, false);
+  } finally {
+    for (const dir of roots) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the A/B lane's host-tool bill is the gate's own reading of this run's own session records", () => {
+  // ONE AUTHORITY. The findings, the zero limits and the verdict belong to `gates/data/check-live-run-tool-refusals.mjs`;
+  // a second vocabulary written in the runner would pass a run the gate fails, which is how `turnErrors` stayed at zero in
+  // every report while 11-26 turns per run were dying.
+  assert.match(
+    RUNNER_SOURCE,
+    /import \{ auditToolRefusals \} from "\.\.\/\.\.\/\.\.\/gates\/data\/check-live-run-tool-refusals\.mjs";/u,
+  );
+  // THE POPULATION IS THIS RUN'S OWN GAME SESSION, not the runtime root: a configured root holds earlier runs' session
+  // records, and a bill that charges this run for last night's refusals is worse than no bill at all.
+  assert.match(RUNNER_SOURCE, /const hostToolRefusals = readHostToolRefusals\(gameSessionPaths\.sessionDir\);/u);
+  // PUBLISHED ON THE RESULT, beside the session verdict it qualifies, and PRINTED so a run whose artifact nobody opens
+  // still says it in the log.
+  assert.match(RUNNER_SOURCE, /^ {4}hostToolRefusals,$/mu);
+  assert.match(RUNNER_SOURCE, /console\.error\(\n {4}"HOST_TOOL_REFUSALS",\n {4}hostToolRefusals\.verdict,/u);
+});
+
+test("the A/B lane reaches the game kernel through the one live entry that installs the action-policy catalogue", () => {
+  // source-invariant: the runner's own import and call-site declarations - the route by which this lane reaches the Host
+  //   kernel. `createHostGameRuntimeMaterializer` is a composition root and installs the Stardew action-policy catalogue
+  //   as its first statement (host/src/composition/stardew/continuity-semantic-game-runtime-materializer/
+  //   continuity-semantic-game-runtime-materializer.ts, asserted there by `live-entry-installs-action-policy.test.ts`);
+  //   a lane reaching the kernel by any other route asks its questions with the slot empty and dies at
+  //   `action_policy_catalogue_not_installed`, one whole assistant turn at a time.
+  // source-expiry: retire when the kernel stops needing a composition-root install, or when this runner stops calling the
+  //   factory.
+  assert.match(
+    RUNNER_SOURCE,
+    /const \{ createHostGameRuntimeMaterializer \} = await loadHostTestModule\(\n {2}"composition\/stardew\/continuity-semantic-game-runtime-materializer\/continuity-semantic-game-runtime-materializer\.js",\n\);/u,
+  );
+  assert.match(RUNNER_SOURCE, /return createHostGameRuntimeMaterializer\(\{/u);
+  // AND NOT BY FILLING THE SLOT ITSELF: an install in the runner would keep this lane green while the factory regressed,
+  // which is exactly the shape of the defect (every composition root installed it except the one the live lanes use).
+  assert.doesNotMatch(RUNNER_SOURCE, /installStardewActionPolicyCatalogue/u);
+});
+
 test("the failure dump can run before the run has started", () => {
   // The dump is invoked from an EXIT hook, so it can fire on a run that died at the very first check - a stale artifact,
   // a refused fixture. Measured 2026-11-03 (`round29`): `live_run_artifact_stale` was the real failure, the dump then read
@@ -1251,7 +1382,10 @@ test("the player prompt waits for a real admission, and the run reports startup 
   // resolving anyway produced a real artifact that read like "the companion
   // chose to do nothing" (1s turn, revision 0, no receipt): the failure is now a
   // refused admission the harness WAITS out, not a silent no-op.
-  assert.match(RUNNER_SOURCE, /import \{ submitPlayerPrompt \} from "\.\.\/core\/player-input-admission\.mjs";/);
+  assert.match(
+    RUNNER_SOURCE,
+    /import \{ submitPlayerPrompt \} from "\.\.\/\.\.\/lib\/live-run-player-input-admission\.mjs";/,
+  );
   assert.match(RUNNER_SOURCE, /accept: \(promptText, locale\) => tools\.acceptPlayerText\(promptText, locale\)/);
   assert.match(RUNNER_SOURCE, /error: `player_input_refused:/);
   assert.match(RUNNER_SOURCE, /if \(admission\.accepted !== true\)/);

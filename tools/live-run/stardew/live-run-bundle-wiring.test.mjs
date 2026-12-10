@@ -368,10 +368,12 @@ test("a tool call's duration names its owner: nested agent, planning, program, o
   // A name PATTERN is what the 45-dispatch lie would need to recur: `stardew_observe`, `stardew_execution_status` and
   // `stardew_plan_work` all wear the prefix and none dispatches an action.
   assert.doesNotMatch(SOURCE, /startsWith\("stardew_"\)/);
-  // An action dispatch is decided by the Host's own tool-name table, not by that prefix.
+  // An action dispatch is decided by the Host's own tool-name table, not by that prefix. The table is reached through
+  // the one seam (`loadHostTestModule`), which is also what the decoupling suite requires: the flat
+  // `host/dist-test/action-registry.js` import this assertion used to demand is exactly the form that moved.
   assert.match(
     SOURCE,
-    /import \{ STARDEW_ACTION_TOOL_NAMES \} from "\.\.\/\.\.\/\.\.\/host\/dist-test\/action-registry\.js";/,
+    /const \{ STARDEW_ACTION_TOOL_NAMES \} = await loadHostTestModule\("games\/stardew\/tools\/action-registry\.js"\);/,
   );
   assert.match(SOURCE, /const ACTION_TOOL_NAMES = new Set\(Object\.values\(STARDEW_ACTION_TOOL_NAMES\)\);/);
   // 2. The aggregate is built from that vocabulary, so a category cannot be dropped or invented. Read from the

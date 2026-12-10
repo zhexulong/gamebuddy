@@ -20,6 +20,45 @@ test("blind pairwise swap reconciler detects agreements and position bias", () =
   assert.ok(PAIRWISE_COMPANION_CRITERIA.some(([id]) => id === "but_therefore_tension"));
 });
 
+/**
+ * THE BRIEF THIS FIXTURE QUOTES IS THE BRIEF THE RUN SAYS.
+ *
+ * `s2_missing_rod` is a later day of the paired rotation and its second chat line was copied out of that runner's
+ * morning brief by hand. The brief then changed - 「这一天剩下的工夫，屋里和院子里该收拾的也归你照看」 is day one's
+ * errand arrangement and is no longer a later day's line - and the scene went on quoting the old sentence, so this
+ * lane was measuring a morning no run says. A fixture that quotes a brief the run has stopped saying measures a world
+ * that does not exist.
+ *
+ * The composer is the authority, not this file: `pairedMorningPromptLines` returns the player's chat for one day of the
+ * rotation - the day's task, the teammate's own line, and (on the day the constraint is spoken, day one) the cross-day
+ * promise. A scene that declares `pairedMorning` must quote exactly those lines, in that order.
+ */
+test("the brief a scene quotes is the morning the paired runner composes for that day", async () => {
+  const { pairedMorningPromptLines } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const CHAT_PREFIX = "玩家在游戏聊天里对你说：";
+  const declared = REAL_PAIRED_SCENES.filter((scene) => scene.pairedMorning !== undefined);
+  assert.ok(
+    declared.length > 0,
+    "no scene declares the paired morning it quotes, so this comparison has no population and cannot pass",
+  );
+  const drifted = [];
+  for (const scene of declared) {
+    const composed = [...pairedMorningPromptLines(scene.pairedMorning)];
+    const quoted = scene.userMessage
+      .split("\n")
+      .filter((line) => line.startsWith(CHAT_PREFIX))
+      .map((line) => line.slice(CHAT_PREFIX.length));
+    const same = quoted.length === composed.length && quoted.every((line, index) => line === composed[index]);
+    if (!same)
+      drifted.push(
+        `${scene.id} quotes ${JSON.stringify(quoted)}, but day ${String(scene.pairedMorning.dayOf)} of the paired run ` +
+          `says ${JSON.stringify(composed)}`,
+      );
+  }
+  process.stderr.write(`AB_SCENE_BRIEF_GATE ${String(declared.length)} scene(s) examined\n`);
+  assert.deepEqual(drifted, [], `a scene quotes a morning its day no longer says:\n${drifted.join("\n")}`);
+});
+
 test("AB builder grounds both arms on real shipped card and preset and injects treatment differences only on Arm B", () => {
   const shipped = loadShippedPersonaAssets();
   assert.ok(shipped.mainPrompt.includes("星露谷"));

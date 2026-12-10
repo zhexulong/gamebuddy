@@ -90,7 +90,9 @@ export const RUNNER_SURFACE_SOURCES = await Promise.all(
     "game-process-samplers.mjs",
     "mod-log-decoding.mjs",
     "night-watch-bounds.mjs",
-    "run-verdicts.mjs",
+    // The verdict readers moved to the neutral shelf with the flat-runner consolidation (`0e6a845b0`); this list kept
+    // naming the file that no longer exists, so the whole A/B suite failed to LOAD rather than failing an assertion.
+    "../../lib/live-run-run-verdicts.mjs",
   ].map((name) => readFile(new URL(`./${name}`, import.meta.url), "utf8")),
 );
 

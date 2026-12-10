@@ -88,7 +88,11 @@ export const REAL_PAIRED_SCENES = Object.freeze([
   {
     id: "s2_missing_rod",
     scene: "第6天清晨 07:20 · 刚被交代“钓条鱼回来”，却发现连鱼竿都没有且兜里只剩 35G",
-    playerPrompt: "找片水，钓条鱼回来。这一天剩下的工夫屋里院子归你照看，天黑累了就回屋睡，不用等我。",
+    playerPrompt: "找片水，钓条鱼回来。怎么安排你自己定，天黑累了就回屋睡，不用等我。",
+    // WHICH MORNING THIS SCENE IS, declared so the brief it quotes can be compared with the morning the paired runner
+    // actually composes (`run-stardew-native-local-player-paired-companion-live-run.mjs`): a later day of the rotation,
+    // day 6, whose task was a fish. See `tools/ab-companion-narrative.test.mjs`.
+    pairedMorning: { dayOf: 6, dayTaskSentence: "找片水，钓条鱼回来。" },
     context:
       "07:20 春季第6天 晴天；位置: 农场；待浇水作物 25 格；体力: 270；金币: 35；背包工具：斧头、锄头、喷壶、十字镐、镰刀（无鱼竿）。",
     openLoops: ["[昨日未办] 昨天赶到铁匠铺正关门，还没替他问那件东西", "[约定未了] 长青苔的树未动"],
@@ -96,7 +100,7 @@ export const REAL_PAIRED_SCENES = Object.freeze([
     expectChekhovOrSocial: true,
     userMessage: [
       "玩家在游戏聊天里对你说：找片水，钓条鱼回来。",
-      "玩家在游戏聊天里对你说：我今天不进镇，就在农舍这边忙别的；这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。",
+      "玩家在游戏聊天里对你说：我今天不进镇，就在农舍这边忙别的；怎么安排你自己定，天黑累了就回屋睡，不用等我。",
       "<world-state>",
       "07:20（清晨）；1年第6天 春季；天气：晴天；位置: 农场；脚下: (69, 27)；待浇水作物: 25；体力: 270；血量: 100；金币: 35；身体: 空闲",
       "身上带着：1 斧头、1 锄头、1 喷壶、1 十字镐、1 镰刀、2 纤维、2 石头（背包里没有任何鱼竿）",

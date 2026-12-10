@@ -131,6 +131,9 @@ import {
 } from "../../lib/tool-timing.mjs";
 import { executeFresh, TERMINAL_STATES } from "../../lib/stardew-native-smoke-harness-v1.mjs";
 import { summarizeSystemFindings } from "../../lib/system-findings.mjs";
+// THE RUN'S OWN HOST-TOOL BILL, read by the gate that fails runs on it: `gates/data/check-live-run-tool-refusals.mjs`
+// owns the findings and their zero thresholds, so this lane publishes the gate's verdict rather than a second vocabulary.
+import { auditToolRefusals } from "../../../gates/data/check-live-run-tool-refusals.mjs";
 import { judgesAPublishedFact, judgeTaskPurpose, readScheduledJudgement } from "../../lib/task-purpose.mjs";
 import { turnSettled } from "../../lib/turn-settled.mjs";
 import {
@@ -2495,6 +2498,95 @@ function sampleRefusalEvidence() {
   });
   return refusalSample;
 }
+
+/** The bill's own schema tag, so a reader can tell this record from the capture summary's friction section. */
+const HOST_TOOL_REFUSALS_SCHEMA = "gamebuddy_live_run_host_tool_refusals/v1";
+/** How many dead-turn items the bill keeps whole: the counts are the reading, the items are the evidence for it. */
+const HOST_TOOL_REFUSALS_MAX_ITEMS = 10;
+
+/**
+ * THIS RUN'S OWN HOST-TOOL BILL, read off the session records of the one Game session this run minted.
+ *
+ * <p>
+ * WHY THIS LANE NEEDED ITS OWN READING. `tools/lib/host-tool-friction.mjs` now counts an assistant turn that ended with
+ * `stopReason: "error"` as `turnErrors`, and `gates/data/check-live-run-tool-refusals.mjs` fails a run on them - but the
+ * gate is pointed at a run root by hand, and this lane's own report carried neither the number nor the verdict: the only
+ * trace of a dead turn was one aggregated `systemFindings` line (`host_turn_error:<code>`, component `unclassified`)
+ * buried among every ordinary refusal. Measured 2026-12-10: `action_policy_catalogue_not_installed` ended 11 turns in
+ * `337333d7`, 15 in `36a999cc`, 16 in `a5a59ddf` and 26 in `86d47ab2` - every one of those reports read zero, because a
+ * turn that ran no tool leaves neither a receipt, a refusal nor a timeline line to count. A turn that died is a fact
+ * about the run, so the run says it.
+ * </p>
+ *
+ * <p>
+ * THE AUDIT IS THE GATE'S, NOT A SECOND ONE. `auditToolRefusals` walks the directory, unions the per-record readings and
+ * applies the gate's own zero limits; publishing its verdict here is what keeps "this run was clean" and "the gate
+ * passed this run" the same sentence. The root is this run's OWN surface session directory (`game-<ts>/sessions`, the
+ * one `resolveRuntimePaths` mints from `gameSessionId`), not the runtime root: a configured root holds earlier runs'
+ * sessions, and a bill that charges this run for last night's refusals is worse than no bill.
+ * </p>
+ */
+function readHostToolRefusals(sessionDir) {
+  let audit;
+  try {
+    audit = auditToolRefusals({ root: sessionDir });
+  } catch (error) {
+    // A reader that throws is not the run (see `measureOrNotMeasured`): the bill is `not_measured` with the reason,
+    // which is a different statement from a quiet run.
+    return Object.freeze({
+      schema: HOST_TOOL_REFUSALS_SCHEMA,
+      root: sessionDir,
+      verdict: "not_measured",
+      reason: `host_tool_audit_threw:${String(error?.message ?? error).slice(0, 160)}`,
+      files: null,
+      measuredFiles: null,
+      unreadable: null,
+      examined: null,
+      turnErrors: Object.freeze({
+        measured: false,
+        count: null,
+        reasonCounts: Object.freeze({}),
+        items: Object.freeze([]),
+      }),
+      findings: Object.freeze([]),
+      top: Object.freeze({}),
+    });
+  }
+  const reading = audit.reading;
+  return Object.freeze({
+    schema: HOST_TOOL_REFUSALS_SCHEMA,
+    root: sessionDir,
+    // `passed` / `failed` / `not_measured`, with the gate's own sentence beside it: the failing findings are named in it.
+    verdict: audit.verdict,
+    reason: audit.reason,
+    // `examined` is the rejected calls, so a run with no session file reads `not_measured` and not a green zero.
+    examined: audit.examined,
+    files: audit.files,
+    measuredFiles: audit.measuredFiles,
+    unreadable: audit.unreadable,
+    // THE TURNS THAT DIED, published as their own field rather than folded into the refusal families: `count: null`
+    // means nobody could read a session record, which must never be printed as zero turns lost.
+    turnErrors:
+      reading === null
+        ? Object.freeze({ measured: false, count: null, reasonCounts: Object.freeze({}), items: Object.freeze([]) })
+        : Object.freeze({
+            measured: true,
+            count: reading.turnErrors.count,
+            reasonCounts: reading.turnErrors.reasonCounts,
+            items: Object.freeze(reading.turnErrors.items.slice(0, HOST_TOOL_REFUSALS_MAX_ITEMS)),
+          }),
+    // The gate's findings, without their prose: `id`, what was counted, the limit it is held to and the verdict.
+    findings: Object.freeze(
+      audit.findings.map((finding) =>
+        Object.freeze({ id: finding.id, observed: finding.observed, limit: finding.limit, verdict: finding.verdict }),
+      ),
+    ),
+    // The Top 3 of every reason map, so a passing bill still says where it stumbled (and `turnErrorReasons` names a dead
+    // turn's own `errorMessage`).
+    top: audit.top,
+  });
+}
+
 const MULTIDAY_CROSSINGS = (() => {
   const requested = Number.parseInt(process.env.GAMEBUDDY_MULTIDAY_CROSSINGS ?? "2", 10);
   if (!Number.isInteger(requested) || requested < MINIMUM_BASELINE_DAYS || requested > MAXIMUM_BASELINE_DAYS) {
@@ -5023,6 +5115,20 @@ try {
       ? Object.freeze({ observed: false, reason: sessionSearch.reason, searched: sessionSearch.searched })
       : readAgentTurnOutcome(sessionSearch.path);
   const turnFailureReason = agentTurnFailureReason(agentTurnOutcome);
+  // THE BILL FOR THE TURNS THAT DIED, beside the one record this ladder binds. `agentTurnOutcome` reads the LAST turn's
+  // terminal; this reads the run's own session directory with the gate's audit, so `turnErrors` counts every assistant
+  // turn that ended with `stopReason: "error"` - the failures that leave no receipt, no refusal and no timeline line.
+  const hostToolRefusals = readHostToolRefusals(gameSessionPaths.sessionDir);
+  console.error(
+    "HOST_TOOL_REFUSALS",
+    hostToolRefusals.verdict,
+    JSON.stringify({
+      reason: hostToolRefusals.reason,
+      files: hostToolRefusals.files,
+      turnErrors: hostToolRefusals.turnErrors.count,
+      turnErrorReasons: hostToolRefusals.turnErrors.reasonCounts,
+    }),
+  );
   // The Magic Context store's own account of this run.
   //
   // The store has always been written into the run directory and nothing read it, so a whole layer of a live run was
@@ -5496,6 +5602,10 @@ try {
     // off, which `state` alone cannot say.
     sessionVerdict,
     sessionTurnErrors,
+    // THE HOST-TOOL BILL, from the gate that fails runs on it: the run's own `turnErrors` count with the reason each turn
+    // died, the refusal findings and their zero limits, and the gate's verdict for this session directory. `sessionTurnErrors`
+    // above is the ladder's own view of the turns it delivered; this is the reading a turn that ran no tool at all shows up in.
+    hostToolRefusals,
     // The run's own narrative judgement, on the RESULT (the bundle carries the same object): the verdict folds it
     // in, so a caller reading `state` cannot miss it.
     historianRubric: Object.freeze({

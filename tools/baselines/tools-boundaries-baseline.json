@@ -4,6 +4,12 @@
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
+      "from": "tools/ab-companion-narrative.test.mjs",
+      "to": "tools/run-stardew-native-local-player-paired-companion-live-run.mjs"
+    },
+    {
+      "rule": "generic-tools-must-not-depend-on-game-tools",
+      "severity": "warn",
       "from": "tools/lib/evidence-bundle.test.mjs",
       "to": "tools/run-stardew-multiplayer-live-loop.mjs"
     },
