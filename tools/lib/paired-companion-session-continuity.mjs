@@ -239,6 +239,53 @@ export async function resolveHostSessionContinuityBindings() {
   });
 }
 
+export const CHAT_CROSS_SURFACE_GATE_ID = "chat_cross_surface";
+
+/**
+ * The cross-surface slice's own reading, judged into the gate shape the reflection boundary and the run report read.
+ *
+ * <p>
+ * Measured on `multiplayer-loop-dfee20d0`: her Chat reply carried a whole parenthetical aside, the slice answered
+ * `{ state: 'failed', ok: false, bleedReasons: ['chat_emitted_parenthetical_aside'] }`, and the finished report published
+ * `chatCrossSurface.ok: false` beside `dreamerReflection.ok: true` with an empty `advisoryGates` - a gate that judged
+ * correctly and reached no verdict. The boundary now passes only when this gate passes, so the reading cannot be
+ * published as a fact that overturns nothing.
+ * </p>
+ *
+ * <p>
+ * Three answers, kept apart: `not_measured` when no reading was taken (the reading is absent, not clean), `failed` when
+ * the slice raised a bleed or could not name a reason for its own failure, `passed` only when the slice's own `state` and
+ * `ok` agree AND it named no bleed.
+ * </p>
+ */
+export function judgeChatCrossSurfaceGate(reading) {
+  if (reading === null || reading === undefined) {
+    return Object.freeze({
+      gateId: CHAT_CROSS_SURFACE_GATE_ID,
+      state: "not_measured",
+      ok: false,
+      reasonCode: "chat_cross_surface_not_measured",
+      reasons: Object.freeze([]),
+    });
+  }
+  const reasons = Array.isArray(reading.bleedReasons) ? reading.bleedReasons.map((code) => String(code)) : [];
+  // THE SLICE'S OTHER TWO FAILURES, read from the facts it publishes: `state` is `failed` for a game tool on the Chat
+  // surface and for the game instruction reaching it, which its `ok` alone does not report.
+  if (Number(reading.gameToolsOnChat) > 0) reasons.push("chat_carried_game_tools");
+  if (reading.gameAdditionIsolatedFromChat === false) reasons.push("game_prompt_addition_reached_chat");
+  if (reading.error !== undefined && reading.error !== null && String(reading.error).length > 0) {
+    reasons.push(`cross_surface_slice_failed:${String(reading.error)}`);
+  }
+  const passed = reading.ok === true && reading.state === "passed" && reasons.length === 0;
+  return Object.freeze({
+    gateId: CHAT_CROSS_SURFACE_GATE_ID,
+    state: passed ? "passed" : "failed",
+    ok: passed,
+    reasonCode: passed ? null : `chat_cross_surface_failed:${reasons.join(",") || "no_reason_named"}`,
+    reasons: Object.freeze(reasons),
+  });
+}
+
 export async function rebuildPairedSessionAfterNight({
   session,
   sessionFactory,
@@ -353,19 +400,25 @@ export async function rebuildPairedSessionAfterNight({
     continuityId,
     companionLocale,
   });
+  const chatCrossSurfaceGate = judgeChatCrossSurfaceGate(chatCrossSurface);
   const boundary = Object.freeze({
     kind: "fresh_runtime_session_after_dreamer_reflection",
     previousPiSessionId,
     nextPiSessionId: nextSession?.artifacts?.piSessionId ?? null,
     reflectionOutcome,
     chatCrossSurface,
+    chatCrossSurfaceGate,
     ...health,
+    // THE BOUNDARY PASSES ONLY WHEN EVERY GATE IT CARRIES PASSES: the reflection's own health AND the cross-surface
+    // verdict, whose `ok: false` used to leave `boundary.ok` true.
+    ok: health.ok === true && chatCrossSurfaceGate.ok === true,
+    reasonCode: health.ok === true ? chatCrossSurfaceGate.reasonCode : health.reasonCode,
   });
   return Object.freeze({
     session: nextSession,
     boundary,
     sessionBoundary: `${boundary.kind}:prev=${String(boundary.previousPiSessionId ?? "-")}:next=${String(boundary.nextPiSessionId ?? "-")}:dreamRuns=${String(boundary.dreamRuns)}`,
-    logLine: `PAIRED_DREAMER_REFLECTION ok=${String(boundary.ok)} dreamRuns=${String(boundary.dreamRuns)} notes=${String(boundary.notesCount)} primers=${String(boundary.primersCount)} outcome=${String(boundary.reflectionOutcome)}`,
+    logLine: `PAIRED_DREAMER_REFLECTION ok=${String(boundary.ok)} dreamRuns=${String(boundary.dreamRuns)} notes=${String(boundary.notesCount)} primers=${String(boundary.primersCount)} outcome=${String(boundary.reflectionOutcome)} chatCrossSurface=${String(boundary.chatCrossSurfaceGate.state)} reason=${String(boundary.reasonCode)}`,
   });
 }
 

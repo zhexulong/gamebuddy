@@ -9,10 +9,108 @@ import {
   collectMemoryRecallSpansFromRunTraces,
   compactWindowsSpawnPath,
   evaluatePersonalAnecdoteRecall,
+  judgeChatCrossSurfaceGate,
   pickPersonalAnecdotePrompt,
   rebuildPairedSessionAfterNight,
   resolveHostSessionContinuityBindings,
 } from "./paired-companion-session-continuity.mjs";
+
+/** One night-crossing fixture: the reflection seam is supplied, so the cross-surface reading is whatever `overrides` says. */
+function rebuildFixture(root, overrides = {}) {
+  return rebuildPairedSessionAfterNight({
+    session: {
+      artifacts: { runtimeRoot: root, piSessionId: "pi-day-1" },
+      async closeRuntime() {},
+      dispose() {},
+    },
+    sessionFactory: async ({ runtimeRoot }) => ({
+      artifacts: { runtimeRoot, piSessionId: "pi-day-2" },
+      dispose() {},
+    }),
+    config: { PipeName: "pipe-1" },
+    traceDir: join(root, "trace"),
+    onFact: () => {},
+    onCompanionTextPresented: () => {},
+    runtimeRoot: root,
+    continuityId: "continuity-1",
+    reflectFn: async () => "completed",
+    waitMsBetweenCloseAndReopen: 0,
+    pollHealth: () =>
+      Object.freeze({
+        ok: true,
+        reasonCode: null,
+        dreamRuns: 1,
+        notesCount: 0,
+        primersCount: 0,
+        pollutionViolations: [],
+      }),
+    ...overrides,
+  });
+}
+
+test("a failed cross-surface chat reading cannot leave the paired reflection boundary ok", async () => {
+  const root = mkdtempSync(join(tmpdir(), "paired-continuity-cross-surface-"));
+  try {
+    // The reading `multiplayer-loop-dfee20d0` produced: her Chat reply carried a whole parenthetical aside.
+    const rebuilt = await rebuildFixture(root, {
+      chatCrossSurfaceFn: async () =>
+        Object.freeze({
+          state: "failed",
+          ok: false,
+          bleedReasons: Object.freeze(["chat_emitted_parenthetical_aside"]),
+        }),
+    });
+    assert.equal(rebuilt.boundary.ok, false, "a failed cross-surface reply must not leave the boundary ok");
+    assert.equal(rebuilt.boundary.chatCrossSurfaceGate.state, "failed");
+    assert.match(String(rebuilt.boundary.reasonCode), /chat_emitted_parenthetical_aside/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a cross-surface reading the boundary never took is not_measured, never a pass", async () => {
+  const root = mkdtempSync(join(tmpdir(), "paired-continuity-cross-surface-unmeasured-"));
+  try {
+    const rebuilt = await rebuildFixture(root);
+    assert.equal(rebuilt.boundary.chatCrossSurface, null, "no slice ran, so the reading is absent rather than clean");
+    assert.equal(rebuilt.boundary.chatCrossSurfaceGate.state, "not_measured");
+    assert.equal(rebuilt.boundary.ok, false, "a missing reading is not a passing boundary");
+    assert.equal(rebuilt.boundary.reasonCode, "chat_cross_surface_not_measured");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("judgeChatCrossSurfaceGate separates not_measured, failed and passed, and never passes an unnamed failure", () => {
+  const missing = judgeChatCrossSurfaceGate(null);
+  assert.equal(missing.state, "not_measured");
+  assert.equal(missing.ok, false);
+  assert.equal(missing.reasonCode, "chat_cross_surface_not_measured");
+
+  const bled = judgeChatCrossSurfaceGate({
+    state: "failed",
+    ok: false,
+    bleedReasons: ["chat_emitted_parenthetical_aside"],
+  });
+  assert.equal(bled.state, "failed");
+  assert.equal(bled.ok, false);
+  assert.equal(bled.reasonCode, "chat_cross_surface_failed:chat_emitted_parenthetical_aside");
+
+  // The slice sets `state` from the tool leak and the prompt addition as well as from the reply, so an `ok` seam that
+  // forgot them is still a failure.
+  const leakedTool = judgeChatCrossSurfaceGate({ state: "failed", ok: true, gameToolsOnChat: 2 });
+  assert.equal(leakedTool.ok, false);
+  assert.equal(leakedTool.reasonCode, "chat_cross_surface_failed:chat_carried_game_tools");
+
+  const unnamed = judgeChatCrossSurfaceGate({ state: "failed", ok: false });
+  assert.equal(unnamed.ok, false);
+  assert.equal(unnamed.reasonCode, "chat_cross_surface_failed:no_reason_named");
+
+  const clean = judgeChatCrossSurfaceGate({ state: "passed", ok: true, bleedReasons: [] });
+  assert.equal(clean.state, "passed", "a clean reading is the only pass");
+  assert.equal(clean.ok, true);
+  assert.equal(clean.reasonCode, null);
+});
 
 test("rebuildPairedSessionAfterNight closes session, runs reflection, and reopens a distinct Pi session on shared continuity", async () => {
   const root = mkdtempSync(join(tmpdir(), "paired-continuity-test-"));
