@@ -1900,16 +1900,16 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
         Describe(facts, resources, postcondition, FarmhandTileSpace.CurrentMap, args);
 
     /// <summary>
-    /// The one walk action's argument set: the tile, and the explicit authorisation to clear the weeds standing in the way
-    /// to it.
+    /// The one walk action's argument set: the tile, and the caller's VETO over the clearing the walk does on its own route.
     ///
     /// <para>
-    /// THE AUTHORISATION IS DECLARED, not implied. A walk that cleared by default would be a destructive decision nobody
-    /// made - `clear_step_blocked` exists precisely so the caller decides - so `clearPathWeeds` is absent unless asked for,
-    /// and both it and <c>maxPathClears</c> are <see cref="FarmhandActionArgument.ResolvedAtExecution"/>: a request that
-    /// says nothing gets today's behaviour, and a request that says something is judged on what it said. The occupant the
-    /// permission covers is NOT stated here; it is <see cref="PathClearancePolicy"/>’s reading of
-    /// <c>cut_weeds</c>’ own <c>Clears</c> row, so the whitelist has one owner rather than two.
+    /// THE CHAIN IS THE WALK'S OWN. Measured `multiplayer-loop-1908e417`: a walk stopped beside two colliding weeds
+    /// answering `clear_step_blocked;remaining_clears=2`, and the pass ended there while the body stood beside a weed with a
+    /// scythe in its hand - so the one decision the body had every fact for was being handed back to a caller that would have
+    /// to walk to it again. `clearPathWeeds` is therefore a veto rather than a permission: absent means the body rules on each
+    /// tile as it reaches it (<see cref="PathClearancePolicy"/>), and `false` keeps the non-destructive walk it has always
+    /// had. The occupant a cut covers is NOT stated here; it is the policy's reading of `cut_weeds`' own `Clears` row, so the
+    /// whitelist has one owner rather than two.
     /// </para>
     /// </summary>
     private static FarmhandActionDescriptor MoveToTileA() =>
@@ -1921,12 +1921,12 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
                 new FarmhandActionArgument(
                     "clearPathWeeds",
                     "boolean",
-                    Description: "Optional. True authorises this walk to cut the weeds the clearing search names on its own route; absent or false keeps the walk non-destructive and it refuses clear_step_blocked instead.",
+                    Description: "Optional veto. Absent: the walk clears the tiles it stands beside when the path-clear policy says the swing is free and non-destructive, and refuses clear_step_blocked for anything that costs stamina, destroys what the player put there or has no declared clearer. False: this walk clears nothing and keeps the non-destructive refusal.",
                     ResolvedAtExecution: true),
                 new FarmhandActionArgument(
                     "maxPathClears",
                     "integer",
-                    Description: "Optional ceiling on how many tiles ONE authorised walk may cut; absent means one. Every cut is its own cut_weeds receipt, and the ceiling is clamped to the policy's maximum.",
+                    Description: "Optional ceiling on how many tiles ONE walk may cut; absent means the policy's own ceiling. Every cut is its own cut_weeds receipt, and a chain longer than the ceiling stops and asks.",
                     ResolvedAtExecution: true),
             },
             new Dictionary<string, string>(),

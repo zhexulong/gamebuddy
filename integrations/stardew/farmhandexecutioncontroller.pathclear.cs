@@ -1,0 +1,276 @@
+using System;
+using System.Globalization;
+using GameBuddy.Stardew.Core;
+using Microsoft.Xna.Framework;
+using StardewValley;
+
+namespace GameBuddy.Stardew;
+
+/// <summary>
+/// THE CLEAR CHAIN A WALK OWES ITS OWN ROUTE: what it may spend, the tile it cuts, and the walk that cut buys.
+///
+/// <para>
+/// THE BODY KEEPS THE CHAIN IT IS STANDING BESIDE. Measured `multiplayer-loop-1908e417`: a walk stopped beside two
+/// colliding weeds answering `clear_step_blocked;remaining_clears=2`, and the pass ended there while a scythe sat in her
+/// pack and the second weed stood where the first had been. `c586e09a` and `7ad5cb95` hit the same wall. The tiles below
+/// are therefore resolved from the LIVE world at the moment the body stands beside one - never carried across a walk - and
+/// what returns control is a price (<see cref="PathClearancePolicy"/>), an engine word for a tile that moved, or a chain
+/// longer than the walk may spend.
+/// </para>
+/// </summary>
+internal sealed partial class ExecutionManager
+{
+    /// <summary>
+    /// The chain a walk owes, and how much of it this request has spent.
+    ///
+    /// <para>
+    /// THERE IS NO CHAIN FIELD HERE, AND THAT IS THE POINT. The tiles are resolved from the live world at the moment the
+    /// walk stands beside one, because a chain computed before a walk is a claim about a world that no longer exists: the
+    /// first tile may have been cut by somebody else, the third may have grown, and the tile the search named second is
+    /// reachable only once the first is gone. What crosses the walk is what the walk owns - which caller request it serves,
+    /// how many cuts it has already bought, and what the caller allowed it to spend.
+    /// </para>
+    /// <para>
+    /// THE HOP COUNT IS THE RECEIPT'S SUBJECT, not a counter for its own sake: every cut is a separate `cut_weeds`
+    /// execution with its own request and its own terminal, and the walk that follows it names where it now stands.
+    /// </para>
+    /// </summary>
+    /// <param name="Walk">The caller's own walk: its goal is the tile the caller asked for, and it keeps its identity across hops.</param>
+    /// <param name="CutsSoFar">How many tiles this request has already cut.</param>
+    /// <param name="Budget">How many it may cut at all, from the caller's ceiling or the policy's own.</param>
+    /// <param name="CutRequestId">The cut whose swing is in flight, or null when the body is walking.</param>
+    /// <param name="Cut">The tile that cut was for, so the hop it buys can name what came out of the world.</param>
+    internal sealed record PathClearLeg(LocalMoveSpec Walk, int CutsSoFar, int Budget, string? CutRequestId = null, PathClearStep? Cut = null);
+
+    private PathClearLeg? pendingPathClear;
+
+    /// <summary>
+    /// Records what this walk may spend on its own route, before the walk to `stand_at` starts, so the arrival that finds
+    /// the blocker already knows whose decision it is.
+    ///
+    /// False means only that the walk has no budget to spend; the walk itself still runs, and the refusal it eventually
+    /// gives names the blocker and its price exactly as it always did.
+    /// </summary>
+    private bool ArmPathClearance(LocalMoveSpec specification, out string? evidence)
+    {
+        evidence = null;
+        if (this.controller.ResolvePathClearance(Game1.player, specification.TargetTile, this.PathClearAdvertised()) is not { } clearance)
+            return false;
+        this.pendingPathClear = new PathClearLeg(specification, CutsSoFar: 0, Budget: specification.MaxPathClears);
+        evidence = $"path_clear=body;clear_chain_steps={clearance.Chain.Count};clear_chain_permitted={clearance.Chain.Count(step => step.Decision.Permitted)};max_path_clears={specification.MaxPathClears}"
+            + (clearance.Evidence is { Length: > 0 } chain ? $";{chain}" : string.Empty);
+        return true;
+    }
+
+    /// <summary>Whether this session can dispatch the one action a path clear is allowed to use.</summary>
+    private bool PathClearAdvertised() =>
+        this.capabilityPublicationProvider().CapabilitySet.AllowsExecutionAction(PathClearancePolicy.Action);
+
+    /// <summary>
+    /// The refusal a continuation reports when the thing it was continuing from is no longer the thing the search priced.
+    ///
+    /// <para>
+    /// A tile whose occupant CHANGED keeps the engine's own word, because that is the one answer the caller has to act on
+    /// differently: re-observe a tile that moved under the walk. Every other refusal is the walk's own
+    /// (<see cref="PathClearancePolicy.RefusalCode"/>), with the action's word carried in the evidence beside it - so a
+    /// missing tool reads as a missing tool rather than as a route that closed. What a continuation may never do is skip the
+    /// tile and cut the next one: a chain whose head is not what the search saw is a chain nobody measured.
+    /// </para>
+    /// </summary>
+    internal static string PathClearRefusalCode(string cutReasonCode) =>
+        cutReasonCode.EndsWith("_target_changed", StringComparison.Ordinal)
+            ? cutReasonCode
+            : PathClearancePolicy.RefusalCode;
+
+    /// <summary>
+    /// The arrival that found its blocker still standing: the body cuts THIS tile, waits for the swing, and walks on.
+    ///
+    /// <para>
+    /// THE CUT IS A REAL EXECUTION, not an edit. <see cref="RequestLocalCutWeeds"/> mints its own request, its own
+    /// execution id and its own terminal, and the tile is only "cleared" because that receipt says `succeeded` after the
+    /// engine's own swing removed it - so the count of cut tiles and the count of `cut_weeds` receipts are one number
+    /// rather than two that could drift.
+    /// </para>
+    /// <para>
+    /// THE TILE IS THE FRESH SEARCH'S HEAD. The search is re-asked here, over the world the body is standing in, and only
+    /// its FIRST tile is cut: that head is the engine's own dependency edge (the tile a tile it can reach right now opens),
+    /// where a position in a chain computed before the walk would be an index into a world that has since moved. The
+    /// permission is re-decided at the same moment, tile by tile, so the stamina a swing costs is the charge the engine
+    /// would take NOW rather than the one it would have taken before the walk.
+    /// </para>
+    /// <para>
+    /// A SWING IS NOT INSTANT. `RequestLocalCutWeeds` lights an animated use, so the walk keeps the request and publishes no
+    /// receipt until the swing's own terminal lands (<see cref="ContinuePathClearAfterCut"/>): the caller asked for a tile,
+    /// and between the arrival and the cut's outcome the honest state of that request is still `accepted`.
+    /// </para>
+    /// </summary>
+    private bool TryContinuePathClear(LocalMoveSpec specification, ExecutionState state, string reasonCode, string? evidence)
+    {
+        if (this.pendingPathClear is not { } leg)
+            return false;
+        if (leg.Walk.ExecutionId != specification.ExecutionId)
+            return false;
+        if (state != ExecutionState.Failed || !string.Equals(reasonCode, PathClearancePolicy.RefusalCode, StringComparison.Ordinal))
+        {
+            this.pendingPathClear = null;
+            return false;
+        }
+        if (leg.CutRequestId is not null)
+            return false;
+        if (leg.CutsSoFar >= leg.Budget)
+        {
+            // THE THIRD ESCAPE HATCH: the chain is longer than this walk may spend without asking, and the refusal says which
+            // fact stopped it rather than reading like a blocker the body could not handle.
+            this.pendingPathClear = null;
+            this.RememberTerminal(
+                leg.Walk.RequestId,
+                leg.Walk.ExecutionId,
+                ExecutionState.Failed,
+                reasonCode,
+                $"{evidence};path_clear_budget_reached=true;path_clear_cuts={leg.CutsSoFar};path_clear_budget={leg.Budget}");
+            return true;
+        }
+
+        if (this.controller.ResolvePathClearance(Game1.player, leg.Walk.TargetTile, this.PathClearAdvertised()) is not { } clearance)
+        {
+            // No search at all means nothing priced this route, so the walk's own refusal is the whole answer.
+            this.pendingPathClear = null;
+            return false;
+        }
+
+        PathClearancePolicy.PathClearanceWalk plan = PathClearancePolicy.PlanChain(clearance.Chain, leg.Budget - leg.CutsSoFar);
+        if (plan.Clears.Count == 0)
+        {
+            // A PRICE. The head tile is one this body may not clear - stamina, an occupant the path-clear action does not
+            // declare, a destructive swing, or a withdrawn capability - and the arrival's refusal already names it with the
+            // action and charge that would pay for it.
+            this.pendingPathClear = null;
+            return false;
+        }
+
+        PathClearStep step = plan.Clears[0];
+        int hop = leg.CutsSoFar + 1;
+        string cutRequestId = $"{leg.Walk.RequestId}~pathclear{hop.ToString(CultureInfo.InvariantCulture)}";
+        LocalExecutionReceipt cut = this.RequestLocalCutWeeds(
+            cutRequestId,
+            Game1.player.CurrentToolIndex,
+            step.X,
+            step.Y,
+            string.Empty,
+            specification.DeadlineMs);
+        if (cut.State == ExecutionState.Accepted)
+        {
+            this.pendingPathClear = leg with { CutsSoFar = hop, CutRequestId = cutRequestId, Cut = step };
+            return true;
+        }
+        if (cut.State == ExecutionState.Succeeded)
+        {
+            // The tile's own outcome already held - it was bare before the swing - so the route is that much more open and
+            // the walk continues on this tick.
+            this.ResumePathClearWalk(leg with { CutsSoFar = hop }, step, cutRequestId, evidence);
+            return true;
+        }
+
+        this.pendingPathClear = null;
+        this.RememberTerminal(
+            leg.Walk.RequestId,
+            leg.Walk.ExecutionId,
+            ExecutionState.Failed,
+            PathClearRefusalCode(cut.ReasonCode),
+            $"path_clear_cut={cut.State.ToWireValue()}:{cut.ReasonCode};blocker={step.Describe()};cut_request={cutRequestId};hop={hop.ToString(CultureInfo.InvariantCulture)};{cut.Evidence};route={evidence}");
+        return true;
+    }
+
+    /// <summary>
+    /// The tick a swing this walk bought has landed: the path-clear request answers then, and only then.
+    ///
+    /// Reads the CUT's own terminal rather than anything the walk remembers, because that terminal is the one fact that says
+    /// what the swing did - `succeeded` is a tile the engine removed, and every other state is a tile that is still there,
+    /// reported in the cut's own words.
+    /// </summary>
+    private void ContinuePathClearAfterCut()
+    {
+        if (this.pendingPathClear is not { CutRequestId: { } cutRequestId } leg)
+            return;
+        if (!this.receiptsByRequestId.TryGetValue(cutRequestId, out LocalExecutionReceipt? cut) || cut.State == ExecutionState.Accepted)
+            return;
+
+        this.pendingPathClear = leg with { CutRequestId = null };
+        if (cut.State != ExecutionState.Succeeded)
+        {
+            this.pendingPathClear = null;
+            this.RememberTerminal(
+                leg.Walk.RequestId,
+                leg.Walk.ExecutionId,
+                ExecutionState.Failed,
+                PathClearRefusalCode(cut.ReasonCode),
+                $"path_clear_cut={cut.State.ToWireValue()}:{cut.ReasonCode};cut_request={cutRequestId};path_clear_cuts={leg.CutsSoFar.ToString(CultureInfo.InvariantCulture)};{cut.Evidence}");
+            return;
+        }
+
+        this.ResumePathClearWalk(leg, leg.Cut, cutRequestId, null);
+    }
+
+    /// <summary>
+    /// The walk the cut buys: the caller's own request, restarted from the tile the body now stands on.
+    ///
+    /// <para>
+    /// THE IDENTITY IS THE CALLER'S, because the caller is waiting on it. A hop is internal bookkeeping (which cut was for
+    /// which tile, how many are left), so it names itself in the evidence rather than in a request id: a walk that reported
+    /// its later legs under `~hopN` would leave its own caller holding an `accepted` receipt for ever, with the refusal that
+    /// actually stopped it recorded somewhere the caller never asked about.
+    /// </para>
+    /// <para>
+    /// The same two-step start the caller's move took - a plain walk, and the walk to the next blocker's `stand_at` when the
+    /// engine still has no route - because after a cut the route may be open or may hold another tile, and both are this
+    /// request's business. A resume that finds neither is reported in the engine's own words rather than as a chain that
+    /// quietly ended.
+    /// </para>
+    /// </summary>
+    private void ResumePathClearWalk(PathClearLeg leg, PathClearStep? step, string cutRequestId, string? arrivalEvidence)
+    {
+        LocalMoveSpec resumed = leg.Walk with { RouteRevision = this.revision + 1 };
+        this.slots.Active.Assign(resumed);
+        if (this.controller.TryStart(resumed, Game1.player, this.tick, out string reasonCode, out string? reasonEvidence, out string? hint))
+        {
+            this.pendingPathClear = leg with { CutRequestId = null };
+            this.PublishPathClearHop(leg, step, cutRequestId, $"resumed=true;route_revision={resumed.RouteRevision}", arrivalEvidence);
+            return;
+        }
+
+        if (reasonCode == StardewBodyController.NoNativePathReasonCode
+            && this.controller.TryStartClearApproach(resumed, Game1.player, this.tick, out string? clearEvidence)
+            && clearEvidence is not null)
+        {
+            this.pendingPathClear = leg with { CutRequestId = null };
+            this.PublishPathClearHop(leg, step, cutRequestId, $"resumed=true;clear_step_approach=true;{clearEvidence}", arrivalEvidence);
+            return;
+        }
+
+        this.pendingPathClear = null;
+        this.slots.Active.Clear();
+        this.RememberTerminal(
+            leg.Walk.RequestId,
+            leg.Walk.ExecutionId,
+            ExecutionState.Failed,
+            reasonCode,
+            $"{(step is null ? string.Empty : $"cut={step.Describe()};")}cut_request={cutRequestId};resumed=false;{reasonEvidence ?? "none"}"
+                + (hint is { Length: > 0 } kept ? $";hint={kept}" : string.Empty));
+    }
+
+    /// <summary>
+    /// One hop's receipt: the tile that came out, the execution that took it out, and the leg this request walks next.
+    /// </summary>
+    private void PublishPathClearHop(PathClearLeg leg, PathClearStep? step, string cutRequestId, string resumed, string? arrivalEvidence)
+    {
+        this.RememberTerminal(
+            leg.Walk.RequestId,
+            leg.Walk.ExecutionId,
+            ExecutionState.Accepted,
+            "path_clear_cut",
+            (step is null ? string.Empty : $"cut={step.Describe()};")
+                + $"cut_request={cutRequestId};hop={leg.CutsSoFar.ToString(CultureInfo.InvariantCulture)};"
+                + $"path_clear_cuts={leg.CutsSoFar.ToString(CultureInfo.InvariantCulture)};path_clear_budget={leg.Budget.ToString(CultureInfo.InvariantCulture)};{resumed}"
+                + (arrivalEvidence is { Length: > 0 } route ? $";route={route}" : string.Empty));
+    }
+}

@@ -1655,18 +1655,18 @@ public sealed class BridgeExecutionArgs
     public int? Charge { get; init; }
 
     /// <summary>
-    /// Whether a walk may cut the weeds on its OWN route.
-    ///
-    /// <para>
-    /// Absent means no: the walk stays non-destructive and a route closed by a weed is refused with `clear_step_blocked`,
-    /// exactly as before this argument existed. What the permission COVERS is not stated here - it is
-    /// <see cref="GameBuddy.Stardew.Core.PathClearancePolicy"/>'s reading of the catalogue's own `Clears` row for
-    /// `cut_weeds`, so a second list of "harmless occupants" cannot exist beside it.
-    /// </para>
+    /// Whether a walk may cut the tiles on its OWN route. Absent means the body decides, tile by tile, through
+    /// <see cref="GameBuddy.Stardew.Core.PathClearancePolicy"/>: a weed that costs no stamina and that `cut_weeds`
+    /// declares it removes is a step, and a swing that costs stamina or a destructive one is the caller's. `false` is
+    /// the caller's VETO - this walk cuts nothing and keeps the `clear_step_blocked` refusal.
     /// </summary>
     public bool? ClearPathWeeds { get; init; }
 
-    /// <summary>How many tiles one authorised walk may cut. Absent means the policy's default; the ceiling is its own.</summary>
+    /// <summary>
+    /// How many tiles one walk may cut. Absent means the policy's own ceiling
+    /// (<see cref="GameBuddy.Stardew.Core.PathClearancePolicy.MaximumClears"/>), which also clamps a stated value: a chain
+    /// longer than the ceiling stops and asks rather than becoming a sweep.
+    /// </summary>
     public int? MaxPathClears { get; init; }
 
     [JsonExtensionData]

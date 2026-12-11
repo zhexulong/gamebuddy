@@ -22,7 +22,7 @@ internal sealed class MovementActionHandler : IFarmhandActionHandler
                 request.RequestId,
                 new Vector2(request.Args.X ?? 0, request.Args.Y ?? 0),
                 request.DeadlineMs,
-                clearPathWeeds: request.Args.ClearPathWeeds == true,
+                clearPathWeeds: request.Args.ClearPathWeeds,
                 maxPathClears: request.Args.MaxPathClears),
 
             // ride_minecart is its own action: x,y is the minecart STATION tile

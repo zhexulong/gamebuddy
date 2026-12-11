@@ -28,10 +28,11 @@ internal sealed record LocalMoveSpec(
     // say how far the actor actually got.
     int StagedSteps = 0,
     int CharacterDetourAttempts = 0,
-    // WHETHER THIS WALK MAY CUT THE WEEDS ON ITS OWN ROUTE, and how many tiles it may cut. Resolved from
-    // `move_to_tile`'s `clearPathWeeds` / `maxPathClears` before the walk starts, so the body controller reads one word
-    // (this record) rather than a protocol argument it has no business knowing. False means the walk refuses
-    // `clear_step_blocked` exactly as it always did - clearing is the caller's decision until the caller makes it here.
+    // WHETHER THIS WALK MAY CUT THE TILES ON ITS OWN ROUTE, and how many. Resolved from `move_to_tile`'s `clearPathWeeds` /
+    // `maxPathClears` before the walk starts, so the body controller reads one word (this record) rather than a protocol
+    // argument it has no business knowing. The chain itself belongs to the walk: each tile is ruled on by
+    // `PathClearancePolicy` at the moment the body stands beside it, and a caller's `false` is the veto that keeps the
+    // walk non-destructive.
     bool ClearPathWeeds = false,
     int MaxPathClears = 0);
 

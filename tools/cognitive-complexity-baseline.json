@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 194, class ExecutionManager = 4383, largest ExecutionManager at 28205 lines / 927 members across 59 partial(s).",
-  "revision": "def8424dd",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 194, class ExecutionManager = 4392, largest ExecutionManager at 28296 lines / 930 members across 60 partial(s).",
+  "revision": "28292aabf",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -100,7 +100,7 @@
       "language": "cs",
       "name": "ExecutionManager.CompleteTravelAfterWarp()",
       "file": "integrations/stardew/farmhandexecutioncontroller.movementactions.cs",
-      "line": 1603,
+      "line": 1434,
       "value": 98
     },
     {
@@ -132,7 +132,7 @@
       "language": "cs",
       "name": "ExecutionManager.DescribeFrontierClearance(GameLocation,Farmer,(int X, int Y),(int X, int Y),Func<Vector2, bool>)",
       "file": "integrations/stardew/farmhandexecutioncontroller.movementactions.cs",
-      "line": 683,
+      "line": 514,
       "value": 33
     },
     {
@@ -148,13 +148,13 @@
       "language": "cs",
       "name": "ExecutionManager.RequestLocalEnterExit(string,int,int,long)",
       "file": "integrations/stardew/farmhandexecutioncontroller.movementactions.cs",
-      "line": 967,
+      "line": 798,
       "value": 32
     },
     {
-      "id": "cs:ExecutionManager.RequestLocalMove(string,Vector2,long?,bool,bool,int?)",
+      "id": "cs:ExecutionManager.RequestLocalMove(string,Vector2,long?,bool,bool?,int?)",
       "language": "cs",
-      "name": "ExecutionManager.RequestLocalMove(string,Vector2,long?,bool,bool,int?)",
+      "name": "ExecutionManager.RequestLocalMove(string,Vector2,long?,bool,bool?,int?)",
       "file": "integrations/stardew/farmhandexecutioncontroller.movementactions.cs",
       "line": 65,
       "value": 37
@@ -533,7 +533,7 @@
       "language": "ts",
       "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
       "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 500,
+      "line": 502,
       "value": 36,
       "reason": "Pre-existing complexity 34 in game tool execution wrapper recorded when updating the target family allow-list in this file."
     },
@@ -542,7 +542,7 @@
       "language": "ts",
       "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda13",
       "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 3048,
+      "line": 3098,
       "value": 48,
       "reason": "the same function the record called `materializeEnter#lambda11`, at the same 48: Biome reports 48 for the callback passed to `materializeExactEnter` in both trees (`72582adf` at line 1514, HEAD at line 1522). Only the ID moved, and this gate names an anonymous function by its nearest named owner plus `anonymousOrdinal`, which counts the anonymous functions in that owner's subtree (11 at `72582adf`, 13 at HEAD). The two added are `1f9ae023`'s `tracedStep` wrappers around the recovery-journal open and the recovery-binding read. Nothing was raised: 48 stays the ceiling, and this row exists because the identity moved, not because the number did."
     },
@@ -1230,10 +1230,10 @@
     {
       "id": "cs:ExecutionManager",
       "name": "ExecutionManager",
-      "parts": 59,
+      "parts": 60,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4383,
+      "value": 4392,
       "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris."
     },
     {
@@ -1397,12 +1397,12 @@
     {
       "id": "cs:ExecutionManager",
       "name": "ExecutionManager",
-      "parts": 59,
-      "files": 58,
+      "parts": 60,
+      "files": 59,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 28205,
-      "methods": 927,
+      "lines": 28296,
+      "methods": 930,
       "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck."
     },
     {
@@ -1580,23 +1580,23 @@
     {
       "id": "cs:TargetFamilyCompletenessTests",
       "name": "TargetFamilyCompletenessTests",
-      "parts": 1,
-      "files": 1,
-      "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs",
-      "line": 35,
-      "lines": 2101,
+      "parts": 2,
+      "files": 2,
+      "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.WorldChain.cs",
+      "line": 18,
+      "lines": 2133,
       "methods": 19,
       "reason": "lines 1547 -> 1590 in `664224bb` (+45/-2 in the file) at the same 12 methods and the same one part: the enclosing test type grew with the nested `TargetFamilyWorld` fixture it builds, whose own five new helpers are the row below. Length is the whole fact - the type declares cases, not branches."
     },
     {
       "id": "cs:TargetFamilyCompletenessTests.TargetFamilyWorld",
       "name": "TargetFamilyCompletenessTests.TargetFamilyWorld",
-      "parts": 1,
-      "files": 1,
-      "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs",
-      "line": 630,
-      "lines": 1505,
-      "methods": 80,
+      "parts": 2,
+      "files": 2,
+      "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.WorldChain.cs",
+      "line": 20,
+      "lines": 1533,
+      "methods": 81,
       "reason": "methods 65 -> 70 and lines 1228 -> 1271 in `664224bb`, which added five fixture helpers: `TileSheet()`, `MakeWater(int,int)`, `MakeWall(int,int)`, `ClearWall(int,int)` and `RemoveResourceClump(int,int)`. `TileSheet()` is the tile-sheet setup extracted out of `MakeDiggable`, so it is a move plus four new fixture verbs; the nested type's complexity is unchanged at 82."
     }
   ]

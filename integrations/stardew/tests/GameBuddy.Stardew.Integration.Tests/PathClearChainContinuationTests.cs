@@ -1,0 +1,357 @@
+using System;
+using System.Collections.Generic;
+using FluentAssertions;
+using GameBuddy.Stardew.Core;
+using GameBuddy.Stardew.Core.Models;
+using Microsoft.Xna.Framework;
+using StardewValley;
+using Xunit;
+using Xunit.Abstractions;
+using static GameBuddy.Stardew.Integration.Tests.TargetFamilyCompletenessTests;
+
+namespace GameBuddy.Stardew.Integration.Tests;
+
+/// <summary>
+/// THE CLEAR CHAIN BELONGS TO THE BODY, not to the plan she writes next.
+///
+/// <para>
+/// Measured `multiplayer-loop-1908e417`: a walk stopped beside two colliding weeds answering
+/// <c>clear_step_blocked;remaining_clears=2</c>, the pass ended there, and her own world facts read back as
+/// 「the pass stopped with 2 clear(s) left … dispatch cut_weeds(...) with stardew_plan_work」. `c586e09a` and
+/// `7ad5cb95` hit the same wall. Nothing about that world was hard: the scythe was in her hand, a weed costs the body
+/// no stamina, and the second weed was reachable only THROUGH the first. What was missing was that the body kept the
+/// chain it was already standing beside instead of handing it back as a decision.
+/// </para>
+///
+/// <para>
+/// THE WORK IS REAL AND SO IS THE SWING. Every cut below is a `cut_weeds` execution with its own request and its own
+/// terminal, dispatched by the walk, and its tile leaves the world through the engine's own
+/// <c>Object.performToolAction</c> frames - the fixture never deletes an object to make a hop come out. What is asserted
+/// is therefore the property the approval names: the body finishes the chain in the ENGINE's dependency order and walks
+/// on, and it returns control only for a price, a world that moved, or a route no clear opens.
+/// </para>
+/// </summary>
+[Collection(HeadlessGameWorld.Collection)]
+public sealed class PathClearChainContinuationTests
+{
+    private const int Row = 3;
+    private const int ActorX = 2;
+    private const int FirstWeedX = 6;
+    private const int TargetX = 9;
+    private const string MoveRequest = "req_chain";
+
+    private readonly ITestOutputHelper output;
+
+    public PathClearChainContinuationTests(ITestOutputHelper output) => this.output = output;
+
+    /// <summary>The request ids the walk mints for itself: one per cut it buys.</summary>
+    private static string Cut(int hop) => $"{MoveRequest}~pathclear{hop}";
+
+    /// <summary>
+    /// THE CASE THE APPROVAL WAS GIVEN FOR. A walk into a corridor closed by two colliding weeds: the body cuts the one
+    /// it stopped beside, walks through where it stood, cuts the second, and reaches the tile the caller asked for.
+    ///
+    /// <para>
+    /// RED BEFORE THE CHANGE, in the measured shape: the arrival settled <c>failed/clear_step_blocked</c> with
+    /// <c>remaining_clears=2</c> and no <c>cut_weeds</c> request was ever minted.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheBodyClearsTheCollidingChainItStandsBesideAndReachesTheTarget()
+    {
+        using ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create();
+        TargetFamilyWorld world = corridor.World;
+        world.PlaceCollidingWeedChain(FirstWeedX, Row, count: 2);
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+        using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create();
+
+        LocalExecutionReceipt accepted = manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline());
+        accepted.State.Should().Be(ExecutionState.Accepted, accepted.Evidence);
+        Field(accepted.Evidence!, "clear_step").Should().Be($"weed@{FirstWeedX},{Row}");
+        Field(accepted.Evidence!, "remaining_clears").Should().Be("2", "the chain's own size, as the search measured it");
+
+        // THE ARRIVAL. The body walks to the tile a swing reaches the first weed from, and this is the tick that used to
+        // hand the chain back.
+        ArriveAt(world, manager, FirstWeedX - 1, Row);
+        LocalExecutionReceipt arrival = Receipt(manager, MoveRequest);
+        this.output.WriteLine($"first arrival: {arrival.State}/{arrival.ReasonCode} {arrival.Evidence}");
+        manager.TryGetReceipt(Cut(1), out LocalExecutionReceipt firstCut).Should().BeTrue(
+            $"the body stands beside the blocker with a scythe in the pack, so the chain is its own to keep: "
+            + $"{arrival.State}/{arrival.ReasonCode} {arrival.Evidence}");
+        firstCut.State.Should().Be(ExecutionState.Accepted, "a weed cut is a swing the engine plays: " + firstCut.Evidence);
+        firstCut.ReasonCode.Should().Be("tool_swing_started");
+
+        // THE SWING LANDS, and the walk continues through the tile the weed stood on.
+        LandTheSwing(manager, world, FirstWeedX, Row, Cut(1));
+        Receipt(manager, Cut(1)).State.Should().Be(ExecutionState.Succeeded, Receipt(manager, Cut(1)).Evidence);
+        Receipt(manager, Cut(1)).ReasonCode.Should().Be("weeds_cut");
+
+        LocalExecutionReceipt resumed = Receipt(manager, MoveRequest);
+        this.output.WriteLine($"after the first cut: {resumed.State}/{resumed.ReasonCode} {resumed.Evidence}");
+        resumed.State.Should().Be(
+            ExecutionState.Accepted, $"the walk the caller asked for resumes from where the cut left it: {resumed.Evidence}");
+        Field(resumed.Evidence!, "cut").Should().Be($"weed@{FirstWeedX},{Row}", "the receipt names the tile it took out");
+        Field(resumed.Evidence!, "resumed").Should().Be("true", "and that the walk the caller asked for is running again");
+        Field(resumed.Evidence!, "clear_step").Should().Be(
+            $"weed@{FirstWeedX + 1},{Row}", "the next tile is the one the first cut opened, not the next one in a list");
+
+        // THE SECOND TILE IS THE ONE THE FIRST CUT OPENED: the body stands where the weed stood, beside the next one.
+        ArriveAt(world, manager, FirstWeedX, Row);
+        manager.TryGetReceipt(Cut(2), out LocalExecutionReceipt secondCut).Should().BeTrue(
+            $"the chain's second tile is the one this body is now beside: {Receipt(manager, MoveRequest).Evidence}");
+        secondCut.State.Should().Be(ExecutionState.Accepted, secondCut.Evidence);
+        LandTheSwing(manager, world, FirstWeedX + 1, Row, Cut(2));
+        Receipt(manager, Cut(2)).State.Should().Be(ExecutionState.Succeeded, Receipt(manager, Cut(2)).Evidence);
+
+        // AND THE WALK ARRIVES. The route the caller asked for is open, so the last leg ends on its tile.
+        LocalExecutionReceipt reached = Receipt(manager, MoveRequest);
+        this.output.WriteLine($"after the second cut: {reached.State}/{reached.ReasonCode} {reached.Evidence}");
+        StandOn(world, TargetX, Row);
+        manager.Update();
+        Receipt(manager, MoveRequest).State.Should().Be(ExecutionState.Succeeded, Receipt(manager, MoveRequest).Evidence);
+        Receipt(manager, MoveRequest).ReasonCode.Should().Be("target_reached");
+        ((int)world.Actor.Tile.X, (int)world.Actor.Tile.Y).Should().Be((TargetX, Row));
+    }
+
+    /// <summary>
+    /// THE SHAPE THE MEASURED RUN WAS IN, and the caller's own veto that keeps it: a walk told not to clear stops where
+    /// it always did, with the whole chain named. This is the half of the boundary the plan still owns - "do not cut
+    /// anything on my route" - and it is what makes the default above a decision rather than an absence of one.
+    /// </summary>
+    [Fact]
+    public void AWalkTheCallerToldNotToClearStillStopsWithTheWholeChain()
+    {
+        using ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create();
+        TargetFamilyWorld world = corridor.World;
+        world.PlaceCollidingWeedChain(FirstWeedX, Row, count: 2);
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+
+        manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline(), clearPathWeeds: false)
+            .State.Should().Be(ExecutionState.Accepted);
+
+        ArriveAt(world, manager, FirstWeedX - 1, Row);
+
+        LocalExecutionReceipt settled = Receipt(manager, MoveRequest);
+        this.output.WriteLine($"vetoed arrival: {settled.State}/{settled.ReasonCode} {settled.Evidence}");
+        settled.State.Should().Be(ExecutionState.Failed);
+        settled.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+        Field(settled.Evidence!, "remaining_clears").Should().Be("2", "the whole idea's size, named to the caller that vetoed it");
+        manager.TryGetReceipt(Cut(1), out _).Should().BeFalse("a veto is a veto: no cut was dispatched");
+    }
+
+    /// <summary>
+    /// A RESOURCE TRADE-OFF IS STILL THE CALLER'S. A stone in the corridor is not a weed: `cut_weeds` is the one action
+    /// a walk may dispatch, and its own declaration does not name stone, so the body stops and names the price and the
+    /// action that would pay it. Clearing a stone costs a pickaxe and stamina - a decision, not a step.
+    /// </summary>
+    [Fact]
+    public void ABlockerThePathClearDoesNotCoverStopsTheWalkWithItsPrice()
+    {
+        using ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create();
+        TargetFamilyWorld world = corridor.World;
+        world.PlaceRock(FirstWeedX, Row, durability: 1);
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+
+        manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline()).State.Should().Be(ExecutionState.Accepted);
+        ArriveAt(world, manager, FirstWeedX - 1, Row);
+
+        LocalExecutionReceipt settled = Receipt(manager, MoveRequest);
+        this.output.WriteLine($"stone arrival: {settled.State}/{settled.ReasonCode} {settled.Evidence}");
+        settled.State.Should().Be(ExecutionState.Failed);
+        settled.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+        settled.Evidence.Should().Contain($"blocker_occupant=stone@{FirstWeedX},{Row}");
+        settled.Evidence.Should().Contain("clears_with=break_rock(", "the action that DOES clear it, with its own price");
+        manager.TryGetReceipt(Cut(1), out _).Should().BeFalse(
+            "a swing the path-clear whitelist does not cover is the caller's decision, not the body's");
+    }
+
+    /// <summary>
+    /// THE CHAIN LONGER THAN THE BODY MAY SPEND. A caller may tighten the spend; the body finishes what the ceiling
+    /// covers, and when the next tile is outside it the refusal says exactly that instead of walking on.
+    /// </summary>
+    [Fact]
+    public void AChainLongerThanTheCeilingStopsWhereTheCeilingEnds()
+    {
+        using ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create();
+        TargetFamilyWorld world = corridor.World;
+        world.PlaceCollidingWeedChain(FirstWeedX, Row, count: 2);
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+        using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create();
+
+        manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline(), maxPathClears: 1).State
+            .Should().Be(ExecutionState.Accepted);
+
+        ArriveAt(world, manager, FirstWeedX - 1, Row);
+        manager.TryGetReceipt(Cut(1), out LocalExecutionReceipt cut).Should().BeTrue("one tile is inside a ceiling of one");
+        cut.State.Should().Be(ExecutionState.Accepted, cut.Evidence);
+        LandTheSwing(manager, world, FirstWeedX, Row, Cut(1));
+
+        ArriveAt(world, manager, FirstWeedX, Row);
+
+        LocalExecutionReceipt settled = Receipt(manager, MoveRequest);
+        this.output.WriteLine($"capped arrival: {settled.State}/{settled.ReasonCode} {settled.Evidence}");
+        settled.State.Should().Be(ExecutionState.Failed, settled.Evidence);
+        settled.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+        Field(settled.Evidence!, "path_clear_budget_reached").Should().Be(
+            "true", "the walk stopped for the ceiling it was given, and the refusal says which fact stopped it");
+        Field(settled.Evidence!, "path_clear_budget").Should().Be("1");
+        manager.TryGetReceipt(Cut(2), out _).Should().BeFalse("the ceiling is a ceiling");
+    }
+
+    /// <summary>
+    /// A CUT THE BODY CANNOT MAKE LEAVES THE REFUSAL STANDING. No scythe in the pack is not a route question: the cut
+    /// request is refused by the action's own tool check, the walk keeps `clear_step_blocked`, and the refusal carries
+    /// the action's own word for why - never a silent hop to the next tile.
+    /// </summary>
+    [Fact]
+    public void ACutTheBodyCannotMakeLeavesTheRefusalStandingAndNamesWhy()
+    {
+        using ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create();
+        TargetFamilyWorld world = corridor.World;
+        world.PlaceCollidingWeedChain(FirstWeedX, Row, count: 2);
+        world.StandAt(ActorX, Row);
+        Game1.player.Items[0] = null!;
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+
+        manager.RequestLocalMove(MoveRequest, new Vector2(TargetX, Row), Deadline()).State.Should().Be(ExecutionState.Accepted);
+        ArriveAt(world, manager, FirstWeedX - 1, Row);
+
+        LocalExecutionReceipt settled = Receipt(manager, MoveRequest);
+        this.output.WriteLine($"no scythe: {settled.State}/{settled.ReasonCode} {settled.Evidence}");
+        manager.TryGetReceipt(Cut(1), out LocalExecutionReceipt cut).Should().BeTrue(
+            "the body asked its own action rather than deciding for it");
+        cut.State.Should().Be(ExecutionState.Rejected);
+        settled.State.Should().Be(ExecutionState.Failed);
+        settled.ReasonCode.Should().Be(StardewBodyController.ClearStepBlockedReasonCode);
+        settled.Evidence.Should().Contain(
+            $"path_clear_cut=rejected:{cut.ReasonCode}",
+            "the walk's refusal names the action's own reason, so a missing tool reads as a missing tool");
+    }
+
+    /// <summary>
+    /// THE ENGINE'S OWN CHANGE IS THE WALK'S OWN REFUSAL. A continuation the engine refuses must be reported in the
+    /// engine's words when the world moved under it, and as the walk's refusal otherwise - never as a quiet advance to
+    /// the next tile of a chain whose head is no longer what the search priced.
+    /// </summary>
+    [Fact]
+    public void ARefusedContinuationKeepsTheEnginesOwnTargetChangedCode()
+    {
+        ExecutionManager.PathClearRefusalCode("weed_target_changed").Should().Be("weed_target_changed");
+        ExecutionManager.PathClearRefusalCode("tile_target_changed").Should().Be("tile_target_changed");
+        ExecutionManager.PathClearRefusalCode("weed_target_gone").Should().Be(
+            PathClearancePolicy.RefusalCode, "a tile that is already bare is not a change the caller has to re-read");
+        ExecutionManager.PathClearRefusalCode("tool_not_available").Should().Be(
+            PathClearancePolicy.RefusalCode, "only the change family keeps its own code; every other refusal is the walk's");
+
+        FarmhandExecutionJournal.IsValidReasonCode("weed_target_changed").Should().BeTrue(
+            "and the code a continuation can surface is one the journal accepts, or the refusal would become a validation failure");
+    }
+
+    /// <summary>
+    /// A TILE WITH NO STANDABLE NEIGHBOUR IS STILL UNREACHABLE, not something to cut. The weed is walled in on all four
+    /// sides, so the tool action's own leg refuses the placement instead of walking at a swing it could never make - and
+    /// the walk refuses the route rather than promising a step.
+    /// </summary>
+    [Fact]
+    public void AWeedWithNoStandableNeighbourIsStillUnreachable()
+    {
+        // The hatch itself, at its owner: a placement whose ring has nowhere to stand answers `no_reachable_approach:
+        // <x>:<y>`, with the ring's own count beside it.
+        (string code, string evidence, _) = ExecutionManager.DescribeNoReachableApproach(
+            target: (5, 5),
+            actor: (0, 0),
+            isStandable: _ => false);
+        code.Should().Be("no_reachable_approach:5:5");
+        evidence.Should().Contain("standable_neighbour=none");
+
+        using ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create();
+        TargetFamilyWorld world = corridor.World;
+        int weedX = FirstWeedX + 1;
+        world.PlaceWeed(weedX, Row);
+        world.MakeWall(FirstWeedX, Row);
+        world.MakeWall(weedX + 1, Row);
+        world.MakeWall(weedX, Row - 1);
+        world.MakeWall(weedX, Row + 1);
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = world.NewExecutionManager("move_to_tile", PathClearancePolicy.Action);
+
+        // The walk's own clearing search cannot price an approach to the weed either, so the move keeps the refusal it has
+        // always given rather than promising a step.
+        LocalExecutionReceipt refusedMove = manager.RequestLocalMove("req_walled", new Vector2(weedX, Row), Deadline());
+        this.output.WriteLine($"walled weed, walk: {refusedMove.State}/{refusedMove.ReasonCode} {refusedMove.Evidence}");
+        refusedMove.State.Should().Be(ExecutionState.Rejected);
+        refusedMove.ReasonCode.Should().Be(StardewBodyController.NoNativePathReasonCode);
+
+        // And the tool action's own leg refuses the placement, naming the rim it could not open.
+        LocalExecutionReceipt refusedCut = manager.RequestLocalCutWeeds(
+            "req_walled_cut", 0, weedX, Row, string.Empty, Deadline());
+        this.output.WriteLine($"walled weed, cut: {refusedCut.State}/{refusedCut.ReasonCode} {refusedCut.Evidence}");
+        refusedCut.State.Should().Be(ExecutionState.Rejected);
+        refusedCut.ReasonCode.Should().StartWith("no_");
+        refusedCut.Evidence.Should().Contain("approach=none");
+    }
+
+    private static long Deadline() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 30_000;
+
+    /// <summary>
+    /// The frame the engine's own swing lands on.
+    ///
+    /// <para>
+    /// WHAT A HEADLESS PROCESS CANNOT DO, stated rather than worked around: a melee swing's effect is dealt by the
+    /// animation's hit frame, and a process with no game loop never reaches it - `SweepScytheSwingTests` records the same
+    /// limit for `sweep_scythe`, and `TargetFamilyRoundTripTests` records that the engine's own `Object.performToolAction`
+    /// throws here (`TemporaryAnimatedSprite.loadTexture`). So this ends the animation through the engine's own
+    /// `completelyStopAnimatingOrDoingAction`, applies the one thing the swing's landing does - the row leaves the object
+    /// layer - and lets the manager read the result. What the cut's own postcondition is, and that it is read from the live
+    /// object layer, is pinned by `CutWeedsSwingTests`; what this file is about is the WALK's use of that terminal.
+    /// </para>
+    /// </summary>
+    private static void LandTheSwing(ExecutionManager manager, TargetFamilyWorld world, int x, int y, string cutRequestId)
+    {
+        Game1.player.completelyStopAnimatingOrDoingAction();
+        world.Farm.objects.Remove(new Vector2(x, y));
+        manager.Update();
+        manager.TryGetReceipt(cutRequestId, out LocalExecutionReceipt cut).Should().BeTrue();
+        cut.State.Should().NotBe(ExecutionState.Accepted, $"the swing this frame ended has to settle: {cut.Evidence}");
+    }
+
+    private static LocalExecutionReceipt Receipt(ExecutionManager manager, string requestId)
+    {
+        manager.TryGetReceipt(requestId, out LocalExecutionReceipt receipt).Should().BeTrue($"a receipt exists for {requestId}");
+        return receipt;
+    }
+
+    /// <summary>The tick the walk reaches the tile it was sent to, which is where every clear step is decided.</summary>
+    private static void ArriveAt(TargetFamilyWorld world, ExecutionManager manager, int x, int y)
+    {
+        world.StandAt(x, y);
+        manager.Update();
+    }
+
+    /// <summary>
+    /// The same, with the body's FEET on the tile's centre: an ordinary walk's success asks the stop window, and
+    /// <see cref="TargetFamilyWorld.StandAt"/> puts the bounding box's corner where a standing pixel is expected.
+    /// </summary>
+    private static void StandOn(TargetFamilyWorld world, int x, int y)
+    {
+        Vector2 standingPixel = TileStopWindow.Centre(new Vector2(x, y));
+        world.Actor.Position += standingPixel - world.Actor.StandingPixel.ToVector2();
+    }
+
+    /// <summary>One `k=v` field of a receipt's evidence, or null when the field is absent.</summary>
+    private static string? Field(string evidence, string name)
+    {
+        foreach (string entry in evidence.Split(';'))
+        {
+            int equals = entry.IndexOf('=');
+            if (equals > 0 && entry[..equals] == name)
+                return entry[(equals + 1)..];
+        }
+
+        return null;
+    }
+}

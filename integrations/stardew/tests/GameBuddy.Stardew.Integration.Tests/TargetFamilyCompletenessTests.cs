@@ -32,7 +32,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// farm, a probe farmer with a real pack, and real chests in the location's object layer. Nothing here re-implements
 /// the projection.
 /// </summary>
-[Collection(HeadlessGameWorld.Collection)] public sealed class TargetFamilyCompletenessTests
+[Collection(HeadlessGameWorld.Collection)]
+public sealed partial class TargetFamilyCompletenessTests
 {
     private const string WeedsQualifiedItemId = "(O)389";
     private const string DiamondQualifiedItemId = "(O)72";
@@ -627,7 +628,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
     /// "a headless farm" means, and the sample would then prove nothing about the world these tests build.
     /// </para>
     /// </summary>
-    internal sealed class TargetFamilyWorld : IDisposable
+    internal sealed partial class TargetFamilyWorld : IDisposable
     {
         private const long ActorId = 1001;
         private const int PackCapacity = 36;
@@ -2018,23 +2019,6 @@ namespace GameBuddy.Stardew.Integration.Tests;
             + $"characters={this.Farm.characters.Count} "
             + $"debris={this.Farm.debris.Count} warps={this.Farm.warps.Count} buildings={this.Farm.buildings.Count} "
             + $"actor={this.Actor.Tile.X},{this.Actor.Tile.Y}";
-
-        /// <summary>
-        /// A manager the action's own preflight can be driven through, with the scope bound to this probe actor so
-        /// the admission guard passes and the target checks are the ones that decide.
-        /// </summary>
-        internal ExecutionManager NewExecutionManager(string actionId)
-        {
-            var scope = new BridgeScope("stardew", "save_probe", "world_probe", ActorId.ToString(System.Globalization.CultureInfo.InvariantCulture), "companion_probe");
-            var publication = FarmhandCapabilityPublication.Initial(new HashSet<string>(StringComparer.Ordinal) { actionId });
-            var executions = new ExecutionManager(
-                new DummyMonitor(),
-                () => publication,
-                executionJournal: new FarmhandExecutionJournal(new RoundTripPersistence()),
-                executionScope: scope);
-            executions.SetTestActorResolver(() => this.Actor);
-            return executions;
-        }
 
         /// <summary>An in-memory journal store: this probe never restarts, so nothing has to survive one.</summary>
         private sealed class RoundTripPersistence : IModGlobalDataPersistence

@@ -402,6 +402,10 @@ internal sealed partial class ExecutionManager
                     $"location={specification.Location};target={specification.TargetId};day_recorded={dayRecorded.ToString().ToLowerInvariant()};friendship_applied={friendshipApplied.ToString().ToLowerInvariant()}");
             }
         }
+        // THE SWING A WALK BOUGHT ANSWERS ITS OWN WALK. A clear step is a real `cut_weeds` execution, and its terminal is
+        // the only fact that says whether the tile left the world - so the walk it was cut for is continued here, from that
+        // terminal, rather than from a reading of the swing taken at the moment it was lit.
+        this.ContinuePathClearAfterCut();
         this.ledger.DrainPendingIdleAfterRelease();
 
         this.ArbitrateWorldChangeInterruptions();

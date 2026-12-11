@@ -166,48 +166,64 @@ public sealed class PathClearanceReceiptGateTests
     }
 
     /// <summary>
-    /// THE DEFAULT HALF. A request that says nothing about clearing keeps the non-destructive walk it has always had, and
-    /// a walk that DOES ask names the chain it was authorised over - both read from the receipt the real manager minted.
+    /// THE DEFAULT HALF. A walk that says nothing about clearing records the chain its body may cut, and a walk that VETOES
+    /// clearing records none - both read from the receipt the real manager minted.
+    ///
+    /// <para>
+    /// THE PERMISSION MOVED, AND ITS OWNER DID NOT. What a cut covers is still `cut_weeds`' own `Clears` declaration, read by
+    /// <see cref="PathClearancePolicy"/>; what changed is WHO asks the question. A caller that says nothing no longer gets
+    /// the non-destructive refusal on a route the body has every fact to open (measured `multiplayer-loop-1908e417`: a walk
+    /// stopped beside two colliding weeds answering `remaining_clears=2`, and the pass ended there), and a caller that says
+    /// `false` still gets exactly that refusal.
+    /// </para>
     /// </summary>
     [Fact]
-    public void TheDefaultWalkIsNotAuthorisedAndTheAskingWalkNamesItsChain()
+    public void TheDefaultWalkRecordsTheChainItsBodyMayCutAndTheVetoingWalkRecordsNone()
     {
-        string defaultEvidence = RequestCorridorMove(clearPathWeeds: false, maxPathClears: null);
+        string defaultEvidence = RequestCorridorMove(clearPathWeeds: null, maxPathClears: null);
         defaultEvidence.Should().Contain("clear_step_approach=true",
             "a route closed by a weed still walks to the blocker's standing tile, which is what the refusal has always answered");
-        defaultEvidence.Should().NotContain("path_clear_authorised",
-            "a walk nobody authorised must not clear: clear_step_blocked is the caller's decision until the caller makes it");
+        defaultEvidence.Should().Contain("path_clear=body",
+            "a walk nobody vetoed keeps the chain it is standing beside, and the receipt says whose decision that was");
+        defaultEvidence.Should().Contain($"{PathClearancePolicy.ChainField}={WhitelistedOccupant}@6,3",
+            "the search's own chain is published, so the caller can see the tiles the body will cut and weigh them");
 
-        string authorisedEvidence = RequestCorridorMove(clearPathWeeds: true, maxPathClears: 2);
-        authorisedEvidence.Should().Contain("path_clear_authorised=true",
-            "the permission the request carried is what makes this walk allowed to cut");
-        authorisedEvidence.Should().Contain($"{PathClearancePolicy.ChainField}={WhitelistedOccupant}@6,3",
-            "the authorised walk names the search's own chain, so the caller can see the tiles its permission covers");
-        authorisedEvidence.Should().Contain("max_path_clears=2",
-            "the ceiling travels with the permission rather than being assumed by the walk");
+        string vetoedEvidence = RequestCorridorMove(clearPathWeeds: false, maxPathClears: null);
+        vetoedEvidence.Should().NotContain("path_clear=",
+            "a walk the caller vetoed records no chain: the refusal is the caller's decision until the caller makes it");
+
+        string cappedEvidence = RequestCorridorMove(clearPathWeeds: null, maxPathClears: 2);
+        cappedEvidence.Should().Contain("path_clear=body", "the body's chain is its own with a ceiling stated too");
+        cappedEvidence.Should().Contain("max_path_clears=2",
+            "the ceiling travels with the request rather than being assumed by the walk");
     }
 
     /// <summary>
-    /// The one place a walk can take an occupant out of the world is a `cut_weeds` REQUEST: the hop below names that
-    /// request and nothing else, so the receipt count and the cleared count are one number.
+    /// The one place a walk can take an occupant out of the world is a `cut_weeds` REQUEST, and it is asked only after the
+    /// search has been re-run over the world the body is standing in: the hop below names that request and nothing else, so
+    /// the receipt count and the cleared count are one number.
     /// </summary>
     [Fact]
     public void TheOnlySiteAWalkCanClearFromIsTheCutWeedsRequest()
     {
         string source = File.ReadAllText(RepositorySourcePath(
-            Path.Combine("integrations", "stardew", "farmhandexecutioncontroller.movementactions.cs")));
+            Path.Combine("integrations", "stardew", "farmhandexecutioncontroller.pathclear.cs")));
         // source-invariant: the path-clear hop is the only site in this file that dispatches a clearing action, and it
         // dispatches `cut_weeds` through the action's own request (which mints the receipt), never by editing the world.
-        // source-expiry: revisit if the hop is moved out of `TryContinueAuthorizedPathClear` or if another clearing
-        // action is added to the walk's whitelist (`PathClearancePolicy.Action` is the one name it may dispatch).
-        int hop = source.IndexOf("private bool TryContinueAuthorizedPathClear(", StringComparison.Ordinal);
+        // Its tile is the FRESH search's head, resolved over the live world on the tick the body stands beside it - not a
+        // position in a chain computed before the walk started.
+        // source-expiry: revisit if the hop is moved out of `TryContinuePathClear` or if another clearing action is added to
+        // the walk's whitelist (`PathClearancePolicy.Action` is the one name it may dispatch).
+        int hop = source.IndexOf("private bool TryContinuePathClear(", StringComparison.Ordinal);
         hop.Should().BeGreaterThanOrEqualTo(0);
-        int end = source.IndexOf("private bool TryResumeWalkAfterClear(", hop, StringComparison.Ordinal);
+        int end = source.IndexOf("private void ContinuePathClearAfterCut(", hop, StringComparison.Ordinal);
         end.Should().BeGreaterThan(hop);
         string body = source[hop..end];
 
         body.Should().Contain("RequestLocalCutWeeds(",
             "the cut is the action's own request, which is what mints the receipt the caller reads");
+        body.Should().Contain("ResolvePathClearance(",
+            "and the tile it cuts is asked of the live world at that moment, never read off a list built before the walk");
         body.Should().Contain("PathClearancePolicy.PlanChain(",
             "the number of tiles this walk may cut is the conservation's answer, not a second count kept beside it");
         foreach (string forbidden in new[] { "objects.Remove", "terrainFeatures.Remove", "resourceClumps.Remove", ".Clear();" })
@@ -220,7 +236,7 @@ public sealed class PathClearanceReceiptGateTests
     }
 
     /// <summary>`move_to_tile` through the real manager over a real corridor, answered with the receipt's own evidence.</summary>
-    private static string RequestCorridorMove(bool clearPathWeeds, int? maxPathClears)
+    private static string RequestCorridorMove(bool? clearPathWeeds, int? maxPathClears)
     {
         using ClearStepMoveTests.CorridorHarness harness = ClearStepMoveTests.CorridorHarness.Create();
         harness.BuildCorridor();

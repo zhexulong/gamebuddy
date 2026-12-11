@@ -20,9 +20,16 @@ public sealed record PathClearStep(int X, int Y, string Kind, PathClearanceDecis
 public sealed record PathClearanceDecision(bool Permitted, string Reason);
 
 /// <summary>
-/// Whether a walk that was EXPLICITLY authorised to clear the weeds in its way may clear a given occupant, and why not
-/// when it may not.
+/// Whether a walk may clear the one tile standing in its own route, and why not when it may not.
 ///
+/// <para>
+/// THE BODY KEEPS THE CHAIN IT IS STANDING BESIDE. Measured `multiplayer-loop-1908e417`: a walk stopped beside two
+/// colliding weeds answering `clear_step_blocked;remaining_clears=2`, and the pass ended there - so the one decision a
+/// walk has all the facts for (this tile, this tool, this charge, right now) was being handed to a caller that would have
+/// to walk back to ask it. What returns control is a PRICE: a swing that costs stamina, an occupant no path-clearing
+/// action declares, one whose removal is destructive, or an action this session has withdrawn. Those four are the
+/// trade-off, and they are exactly the arms below.
+/// </para>
 /// <para>
 /// THE WHITELIST IS THE CATALOGUE'S, NOT THIS FILE'S. Which occupant a path clear may remove, whether that removal is
 /// destructive, and which action performs it are three facts about ONE declaration
@@ -47,10 +54,16 @@ public static class PathClearancePolicy
     /// <summary>The refusal a walk reports when the tile in its way is not one it may clear.</summary>
     public const string RefusalCode = "clear_step_blocked";
 
-    /// <summary>How many tiles one authorised walk clears when the caller states no ceiling.</summary>
-    public const int DefaultMaximumClears = 1;
-
-    /// <summary>The ceiling a caller's <c>maxPathClears</c> is clamped to, so no request can turn a walk into a sweep.</summary>
+    /// <summary>
+    /// How many chain tiles ONE walk may clear, whether the caller stated a ceiling or not.
+    ///
+    /// <para>
+    /// THE WALK CLEARS BY DEFAULT AND THE POLICY IS THE AUTHORITY, so the number a caller states is a TIGHTENING rather
+    /// than a permission: a chain longer than this stops and asks, which is the one case where the size of the chain - as
+    /// opposed to one tile's own price - is the caller's decision. The ceiling is also what a caller's
+    /// <c>maxPathClears</c> is clamped to, so no request can turn a walk into a sweep.
+    /// </para>
+    /// </summary>
     public const int MaximumClears = 16;
 
     /// <summary>The evidence field that carries the search's own chain, in its own order.</summary>
@@ -110,7 +123,7 @@ public static class PathClearancePolicy
     }
 
     /// <summary>
-    /// What one authorised walk may cut out of a chain, and where it stops.
+    /// What one walk may cut out of a chain, and where it stops.
     ///
     /// <para>
     /// THIS IS THE CONSERVATION. <see cref="Clears"/> is the number of tiles the walk is allowed to cut and therefore the
