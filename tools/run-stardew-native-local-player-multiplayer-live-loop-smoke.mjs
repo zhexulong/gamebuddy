@@ -545,19 +545,18 @@ if (import.meta.main) {
     // The record's OWN verdict, not a constant: a runner that always prints `passed` makes its child exit code and the
     // driver's `actionResult` carry no information at all. The entry still decides the run's state; this field only has to
     // be true.
-    console.log(
-      `LOOP_RESULT ${JSON.stringify({
-        state: notAdmitted || spokeNothing || connectionDropped ? "degraded" : "passed",
-        reasonCode: notAdmitted
-          ? "agent_turn_not_admitted"
-          : spokeNothing
-            ? "agent_spoke_nothing"
-            : connectionDropped
-              ? "agent_bridge_dropped"
-              : "agent_turn_completed",
-        ...report,
-      })}`,
-    );
+    // ONE VERDICT, COMPOSED ONCE. The state and its reason used to be two parallel chains over the same three facts, which
+    // is the shape that published `state: "blocked"` beside `reasonCode: "all_four_slices_passed"` in the paired runner -
+    // here the chains happened to agree, and "happened to agree" is not a property. `gates/data/check-report-verdict-single-authority.mjs`
+    // reads this file, so the pair leaves one place or not at all.
+    const verdict = notAdmitted
+      ? { state: "degraded", reasonCode: "agent_turn_not_admitted" }
+      : spokeNothing
+        ? { state: "degraded", reasonCode: "agent_spoke_nothing" }
+        : connectionDropped
+          ? { state: "degraded", reasonCode: "agent_bridge_dropped" }
+          : { state: "passed", reasonCode: "agent_turn_completed" };
+    console.log(`LOOP_RESULT ${JSON.stringify({ ...verdict, ...report })}`);
     // EXIT EXPLICITLY. The product runtime keeps handles open (bridge socket, timers), so setting `exitCode` and
     // returning left the process alive: measured, the game stayed up and the driver waited on a child that had already
     // finished its work -- the last session sat for minutes after its final fact. Every piece of evidence is on disk by
