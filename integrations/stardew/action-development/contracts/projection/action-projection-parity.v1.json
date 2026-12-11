@@ -23,12 +23,12 @@
           },
           "clearPathWeeds": {
             "type": "boolean",
-            "description": "Optional. True authorises this walk to cut the weeds the clearing search names on its own route; absent or false keeps the walk non-destructive and it refuses clear_step_blocked instead.",
+            "description": "Optional veto. Absent: the walk clears the tiles it stands beside when the path-clear policy says the swing is free and non-destructive, and refuses clear_step_blocked for anything that costs stamina, destroys what the player put there or has no declared clearer. False: this walk clears nothing and keeps the non-destructive refusal.",
             "resolvedAtExecution": true
           },
           "maxPathClears": {
             "type": "integer",
-            "description": "Optional ceiling on how many tiles ONE authorised walk may cut; absent means one. Every cut is its own cut_weeds receipt, and the ceiling is clamped to the policy's maximum.",
+            "description": "Optional ceiling on how many tiles ONE walk may cut; absent means the policy's own ceiling. Every cut is its own cut_weeds receipt, and a chain longer than the ceiling stops and asks.",
             "resolvedAtExecution": true,
             "minimum": 1,
             "maximum": 16
