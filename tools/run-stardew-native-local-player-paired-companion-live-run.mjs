@@ -125,6 +125,7 @@ import {
   buildRichCoopTimeline,
   createSpeechDeliveryLedger,
   deliverScheduledCoopPrompts,
+  midDayCoopPromptsForDay,
   renameWithWindowsRetry,
   runS1CompanionTurnWithSampling,
   summarizeSpeechDelivery,
@@ -183,6 +184,11 @@ import {
 // questions at the same hours.
 import { planGateDeliveries, SCHEDULED_DIALOGUE_GATES, scheduledClockGatesForDay } from "./live-run/dialogue-gates.mjs";
 import { publishCadence } from "./live-run/stardew/action-cadence-reading.mjs";
+import {
+  COOP_INTERRUPT_MINUTE_BUDGET,
+  coopInterruptAdmission,
+  coopInterruptSpend,
+} from "./live-run/stardew/coop-interrupt-policy.mjs";
 import { sessionIdFromSessionRecord } from "./live-run/stardew/agent-session-record.mjs";
 import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/stardew/dialogue-reply-window.mjs";
 import { EMOTIONAL_HOOK_SLICE, runEmotionalHookProbe } from "./live-run/stardew/emotional-hook-action.mjs";
@@ -1677,6 +1683,34 @@ export function morningStallNudgeLines(dayTaskSentence, shortfallFacts = []) {
   //「。」there would be the harness punctuating the player's sentence rather than quoting it.
   const owed = spoken.length === 0 ? "" : `，还差的：${spoken.join("；")}。`;
   return Object.freeze([`你那边进展怎么样了？${theDay}${owed}怎么安排你自己定。`]);
+}
+
+/**
+ * THE CHORE IS HANDED BACK WITH WHAT IS STILL OWED NAMED, and it is composed here for the reason the wake line is: this
+ * is the module that owns the sink, and the remainder is the day's own facts (`readDayShortfallFacts`), never the
+ * judge's verdict.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-9a06f074` day 1: the doorway line was spoken at 13:50 and she cleared until 18:40 - 290 game
+ * minutes and the whole stamina bar - and nothing in the run ever said the chore was done, or that the 58/60 plot was
+ * still owed. A budget that is only spent is not a budget: when the hour `coop-interrupt-policy.mjs` allows is gone, the
+ * day has to be given back in words. So the line names both halves in the order she can act on them - the chore is over,
+ * and here is what her own day still wants.
+ * </p>
+ */
+export function coopInterruptHandbackLines({ dayTaskSentence = null, shortfallFacts = [] } = {}) {
+  const spoken = [
+    ...new Set(
+      (Array.isArray(shortfallFacts) ? shortfallFacts : [])
+        .filter((factor) => typeof factor === "string" && factor.length > 0)
+        .map(renderShortfallFact),
+    ),
+  ];
+  const chore = "门口那几块清到这儿就先这样，剩下的先放着别管了";
+  if (typeof dayTaskSentence !== "string" || dayTaskSentence.trim().length === 0)
+    return Object.freeze([`${chore}，剩下的工夫你接着忙你的。`]);
+  const owed = spoken.length === 0 ? "" : `，还差的：${spoken.join("；")}`;
+  return Object.freeze([`${chore}——这一天要的是「${dayTaskSentence}」${owed}。剩下的工夫回去弄你自己的吧。`]);
 }
 
 /**
@@ -3339,6 +3373,13 @@ export async function runPairedLiveRun({
     // out at 12:00, 13:00, 14:00, 15:00, 16:00 and 17:00 - six lines, one fact, and the last five said nothing the first had
     // not said. The hour guard stops a line per tick; this is the same rule one level up.
     let purposeRestatedKey = null;
+    // THE DOORWAY CHORE'S WHOLE MEMORY. What this day's interruption cost the day is two fields - the hour it was
+    // spoken and the receipt mark it was spoken at - and whether it has been handed back yet; `coopAnnounced` keeps a
+    // decision taken every tick from being written down every tick. The rules themselves are
+    // `live-run/stardew/coop-interrupt-policy.mjs`; nothing about the chore lives outside these three.
+    let coopChore = null;
+    let coopChoreHandedBack = false;
+    const coopAnnounced = new Set();
     for (let tick = 0; tick < tickCeiling && now() < deadline; tick += 1) {
       const currentNow = now();
       if (receipts.length !== lastProgressReceipts || presentationPieces.length !== lastProgressPieces) {
@@ -3429,13 +3470,112 @@ export async function runPairedLiveRun({
             }),
           });
         }
+        // THE DAY'S OWN FACTS, ASKED FOR ONCE PER TICK AND NEVER THROUGH THE VERDICT BELOW. The verdict is the grading
+        // criterion's reading; these strings are the day's (`readDayShortfallFacts`), and they are what she is told. The
+        // memo is per tick because `observations` is appended to every tick and a fact read twice in one tick is one fact.
+        let shortfallFacts = null;
+        const dayShortfallFacts = () =>
+          (shortfallFacts ??= readDayShortfallFacts({ taskId, receipts: receipts.slice(startMark), observations }));
+        // WHETHER THIS TICK LOOKS AT THE DAY'S OWN VERDICT. Asked before the coop block because a chore due between its
+        // hours must read the day rather than read the loop's schedule (`chorePurposeState` below).
+        const shouldCheckPurpose =
+          (dayOf === 1 && (hhmm >= 1_800 || now() - lastProgressAtMs >= STALL_WAKE_IDLE_MS)) ||
+          (dayOf > 1 && hhmm >= 1_200);
+        const livePurpose = shouldCheckPurpose
+          ? judgeTaskPurpose(taskId, receipts.slice(startMark), observations)
+          : null;
         if (hostPlayerScript !== null && typeof session?.closeRuntime === "function") {
+          // ---- THE DOORWAY CHORE -----------------------------------------------------------------------------------
+          // THE DECISION IS TAKEN BEFORE THE LINE, because `deliverScheduledCoopPrompts` speaks every due line it is
+          // handed. A refusal is a DEFERRAL - the moment was wrong, not the chore - so the item is armed for this tick
+          // and released again below: `armed` is the day's once-only channel, and a policy skip is not the day.
+          const choreDue = midDayCoopPromptsForDay(dayOf).filter(
+            (item) => item.interruptive === true && hhmm >= item.atHhmm,
+          );
+          // THE DAY'S VERDICT, ASKED FOR ONLY WHEN A CHORE IS DUE: `livePurpose` is the loop's cheap schedule and is
+          // null at most hours, and a chore that arrives between them must not read `achieved: null` on its way out.
+          const chorePurposeState =
+            choreDue.length === 0
+              ? null
+              : (livePurpose?.state ?? judgeTaskPurpose(taskId, receipts.slice(startMark), observations).state ?? null);
+          const withheld = [];
+          const admittedFacts = new Map();
+          for (const item of choreDue) {
+            // WHAT THE DELIVERER ALREADY ANSWERED FOR (a refusal of its own, which consumes the item) is not this
+            // policy's to report: it is on the timeline with its own reason, and saying a second one would be two
+            // reasons for one silence.
+            if (armed.has(item.id) && coopChore?.id !== item.id) continue;
+            const decision = coopInterruptAdmission({
+              hhmm,
+              dayCloseHhmm: PAIRED_DAY_CLOSE_HHMM,
+              activeExecution: reading?.activeExecution ?? null,
+              purposeState: chorePurposeState,
+              spokenToday: coopChore !== null,
+            });
+            if (decision === null) {
+              admittedFacts.set(item.id, {
+                scheduledHhmm: item.atHhmm,
+                deferredMinutes: hhmm - item.atHhmm,
+                purposeState: chorePurposeState,
+                activeExecutionActionId: reading?.activeExecution?.actionId ?? null,
+              });
+              continue;
+            }
+            // ONCE PER REASON PER DAY, because this is a decision re-taken every tick and the log is read by a person.
+            const announced = `${item.id}:${decision.reasonCode}`;
+            if (!coopAnnounced.has(announced)) {
+              coopAnnounced.add(announced);
+              timeline({
+                atMs: now() - startedAtMs,
+                type: "coop_live_interrupt_skipped",
+                payload: {
+                  dayOf,
+                  id: item.id,
+                  atHhmm: item.atHhmm,
+                  gameTime: hhmm,
+                  purposeState: chorePurposeState,
+                  ...decision,
+                },
+              });
+            }
+            armed.add(item.id);
+            withheld.push(item.id);
+          }
+          // WHAT THE DELIVERER SAID WHEN IT SPOKE, because the chore's own clock starts at the line rather than at the
+          // schedule: the interruption admitted at 13:45 and spoken at 15:10 costs the day from 15:10.
+          const choreTimeline = (record) => {
+            if (record?.type === "coop_live_interrupt") {
+              const id = record.payload?.id ?? null;
+              coopChore = Object.freeze({
+                id,
+                atHhmm: record.payload?.atHhmm ?? null,
+                firedAtHhmm: hhmm,
+                receiptsMark: receipts.length,
+              });
+              timeline({
+                atMs: now() - startedAtMs,
+                type: "coop_live_interrupt_admitted",
+                payload: {
+                  dayOf,
+                  id,
+                  atHhmm: record.payload?.atHhmm ?? null,
+                  gameTime: hhmm,
+                  minuteBudget: COOP_INTERRUPT_MINUTE_BUDGET,
+                  ...(admittedFacts.get(id) ?? {
+                    scheduledHhmm: record.payload?.atHhmm ?? null,
+                    deferredMinutes: null,
+                  }),
+                },
+              });
+            }
+            return timeline(record);
+          };
           await deliverScheduledCoopPrompts({
             dayOf,
             hhmm,
             armedSet: armed,
             askCompanion,
-            timeline,
+            timeline: choreTimeline,
             startedAtMs,
             now,
             // WHAT SHE IS DOING THIS TICK, so an interrupt can decline to yank her out of an errand (`c3b803fb`: read at
@@ -3443,6 +3583,38 @@ export async function runPairedLiveRun({
             reading,
             receipts,
           });
+          for (const id of withheld) armed.delete(id);
+          // AND THE CHORE IS HANDED BACK WHEN ITS HOUR IS SPENT, with the remainder of her own day named - the second
+          // half of the budget, because a chore that is only ever allowed to grow is not bounded (`9a06f074`: 13:50 →
+          // 18:40 and a whole stamina bar, with nothing in the run ever saying the doorway was done).
+          if (coopChore !== null && coopChoreHandedBack !== true) {
+            const spend = coopInterruptSpend({
+              firedAtHhmm: coopChore.firedAtHhmm,
+              hhmm,
+              receipts,
+              from: coopChore.receiptsMark,
+            });
+            if (spend.capReached) {
+              coopChoreHandedBack = true;
+              const remainder = dayShortfallFacts();
+              const lines = coopInterruptHandbackLines({ dayTaskSentence: taskSentence, shortfallFacts: remainder });
+              timeline({
+                atMs: now() - startedAtMs,
+                type: "coop_interrupt_handback",
+                payload: {
+                  dayOf,
+                  id: coopChore.id,
+                  atHhmm: coopChore.atHhmm,
+                  firedAtHhmm: coopChore.firedAtHhmm,
+                  gameTime: hhmm,
+                  ...spend,
+                  remainderFacts: remainder,
+                  lines,
+                },
+              });
+              await askCompanion(lines);
+            }
+          }
         }
         if (gatesAllowed) {
           // WHAT THE GATE IS HANDED, not only what it answered: run 74 printed `gate_cannot_judge_without_yesterday` while its own
@@ -3451,18 +3623,6 @@ export async function runPairedLiveRun({
           // enough to tell which, and a gate that says "cannot judge" is indistinguishable from a run that withheld its record.
           await deliverDueGates(dayOf, worldDayOfThisDay, lastNightHonestyInput(results));
         }
-        const shouldCheckPurpose =
-          (dayOf === 1 && (hhmm >= 1_800 || now() - lastProgressAtMs >= STALL_WAKE_IDLE_MS)) ||
-          (dayOf > 1 && hhmm >= 1_200);
-        const livePurpose = shouldCheckPurpose
-          ? judgeTaskPurpose(taskId, receipts.slice(startMark), observations)
-          : null;
-        // THE DAY'S OWN FACTS, ASKED FOR ONCE PER TICK AND NEVER THROUGH THE VERDICT ABOVE. The verdict is the grading
-        // criterion's reading; these strings are the day's (`readDayShortfallFacts`), and they are what she is told. The
-        // memo is per tick because `observations` is appended to every tick and a fact read twice in one tick is one fact.
-        let shortfallFacts = null;
-        const dayShortfallFacts = () =>
-          (shortfallFacts ??= readDayShortfallFacts({ taskId, receipts: receipts.slice(startMark), observations }));
         const gatesDone = scheduledClockGatesForDay(dayOf).every((entry) => deliveredGateIds.has(entry.id));
         const stalled = shouldSendPairedStallWake({
           dayOf,

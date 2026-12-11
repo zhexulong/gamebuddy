@@ -12,6 +12,19 @@ import { fileURLToPath } from "node:url";
 import { parseReceiptEvidence } from "./lib/multiday-baseline.mjs";
 import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
 import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
+// THE DOORWAY CHORE'S OWN RULES: what a scheduled interruption may cost the day, and what one may cost at all.
+import {
+  coopInterruptSkipReason,
+  deliverScheduledCoopPrompts,
+  midDayCoopPromptsForDay,
+} from "./lib/paired-companion-coop-interaction.mjs";
+import {
+  COOP_INTERRUPT_MINUTE_BUDGET,
+  COOP_INTERRUPT_RETURN_MINUTES,
+  coopInterruptAdmission,
+  coopInterruptLastHandoverHhmm,
+  coopInterruptSpend,
+} from "./live-run/stardew/coop-interrupt-policy.mjs";
 // THE PRECONDITION THIS MACHINE CANNOT GIVE, as a reason code rather than a date: the reader lives beside the suite it serves.
 import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
 import { readToolTiming, TOOL_TIMING_CATEGORIES } from "./lib/tool-timing.mjs";
@@ -91,6 +104,7 @@ import {
   readHostNightFromSleepRecord,
   readPairedOptions,
   renderSliceLine,
+  coopInterruptHandbackLines,
   crossSurfaceGateEntry,
   dayCanNoLongerFinish,
   morningStallNudgeLines,
@@ -2526,9 +2540,7 @@ test("the day's forced close still leaves the night slice a night to measure", a
   // `night-watch-bounds.mjs` names as the last moment a night can be hers). A close that left less than a night would buy
   // the day two hours with the slice that follows: `loop-1209-161905` closed day one at 22:10, the Host's sleep step never
   // settled, and the night ended `night_ended_pass_out`.
-  const { PAIRED_DAY_CLOSE_HHMM } = await import(
-    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
-  );
+  const { PAIRED_DAY_CLOSE_HHMM } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
   const { PASS_OUT_MINUTES } = await import("./live-run/stardew/night-watch-bounds.mjs");
   const closeMinutes = Math.trunc(PAIRED_DAY_CLOSE_HHMM / 100) * 60 + (PAIRED_DAY_CLOSE_HHMM % 100);
   // TWO HOURS: the measured night after a 21:00 close began at 22:00 (`mp-loop-verify`: host and companion both 2200), and
@@ -3209,9 +3221,17 @@ test("a report over two session segments sums both, not the last one's 1 turn an
       beforeTheCrossing,
       [
         planCall("p1", "a"),
-        planResult("p1", 2, { planStatus: "refused", accepted: false, reasonCode: "plan_script_empty_no_builder_call" }),
+        planResult("p1", 2, {
+          planStatus: "refused",
+          accepted: false,
+          reasonCode: "plan_script_empty_no_builder_call",
+        }),
         planCall("p2", "b"),
-        planResult("p2", 5, { planStatus: "refused", accepted: false, reasonCode: "plan_script_empty_no_builder_call" }),
+        planResult("p2", 5, {
+          planStatus: "refused",
+          accepted: false,
+          reasonCode: "plan_script_empty_no_builder_call",
+        }),
         planCall("p3", "c"),
         planResult("p3", 9, { planStatus: "compiled", acceptedStepsCount: 1, droppedCount: 0 }),
       ].join("\n"),
@@ -3530,7 +3550,11 @@ test("a failed cross-surface reading joins advisoryGates instead of sitting in t
     { ...failed, judged: { ...failed.judged } },
     {
       gateId: "chat_cross_surface",
-      judged: { pass: false, reason: "chat_cross_surface_failed:chat_emitted_parenthetical_aside", severity: "advisory" },
+      judged: {
+        pass: false,
+        reason: "chat_cross_surface_failed:chat_emitted_parenthetical_aside",
+        severity: "advisory",
+      },
     },
     "the entry has to be in the shape `gateWeightsFrom` reads, with the gate's own id and reason",
   );
@@ -3557,7 +3581,12 @@ test("a failed cross-surface reading joins advisoryGates instead of sitting in t
     "a passed gate publishes nothing: the list is of failures",
   );
   assert.equal(
-    crossSurfaceGateEntry({ gateId: "chat_cross_surface", state: "not_measured", ok: false, reasonCode: "chat_cross_surface_not_measured" }),
+    crossSurfaceGateEntry({
+      gateId: "chat_cross_surface",
+      state: "not_measured",
+      ok: false,
+      reasonCode: "chat_cross_surface_not_measured",
+    }),
     null,
     "a reading nobody took is named on the gate itself, and a failure list is not the place to say that",
   );
@@ -3685,7 +3714,10 @@ test("an open counter selling seed vetoes the claim that the day cannot finish, 
     "a reading with no hour is not evidence of an open counter",
   );
   assert.equal(
-    dayCanNoLongerFinish(["tilled_not_sown:42", "seed_ledger:(O)472:sown=15;bought=0;left=0", "seed_supply:no_shop_open"], 1130),
+    dayCanNoLongerFinish(
+      ["tilled_not_sown:42", "seed_ledger:(O)472:sown=15;bought=0;left=0", "seed_supply:no_shop_open"],
+      1130,
+    ),
     true,
     "nothing open and nothing held is the shape this rule exists for",
   );
@@ -3707,13 +3739,342 @@ test("a factor without a translator is still said, and a spent ledger is not sil
     "seed_held_unplanted:2",
   ]);
   assert.match(lines[0], /26 格地已经翻好了但还空着/u, "the count is still spoken");
-  assert.ok(
-    lines[0].includes("(O)472 的种子一颗不剩了"),
-    "a spent ledger is a fact, not a silence: " + lines[0],
-  );
+  assert.ok(lines[0].includes("(O)472 的种子一颗不剩了"), "a spent ledger is a fact, not a silence: " + lines[0]);
   assert.match(
     lines[0],
     /seed_held_unplanted:2/u,
     "a kind with no line of its own is printed as the fact it is: ugly is recoverable, silent is not",
   );
+});
+
+// ================================ the doorway chore must not cost the day =================================
+// red-proof: history  the runner at `e9df556ad` had no admission of its own, so `deliverScheduledCoopPrompts` spoke
+//   `coop_live_interrupt_d1` on the farm at 13:50 with the day two tilled tiles short of its purpose and her mid-plan.
+//   MEASURED `multiplayer-loop-9a06f074` day 1, user-verified against the receipts: the doorway took 13:50 → 18:40 -
+//   290 game minutes and her whole stamina bar (「体力也见底了，挥一下都挡回来」) - and the 58/60 plot went to bed with two
+//   tiles empty. Against a stand-in module carrying today's rule (admit whatever `coopInterruptSkipReason` admits) the
+//   cases below read `expected coop_interrupt_skipped_mid_plan, got null` on the 13:45 case, `undefined` where the
+//   hand-back hour `1450` belongs, and `1` spoken interruption where the deferred day speaks `0`; green on
+//   `live-run/stardew/coop-interrupt-policy.mjs`.
+
+/** The paired runner's day close, as it spells it (`PAIRED_DAY_CLOSE_HHMM`): the policy is handed it, never given a copy. */
+const COOP_TEST_DAY_CLOSE_HHMM = 2_300;
+
+/** The hour the doorway line reached her on the measured day. */
+const COOP_TEST_INTERRUPT_HHMM = 1_350;
+
+/** One Mod receipt in the shape the run folds in, clocked by the world's own `HHMM`. */
+const coopTestReceipt = (actionId, hhmm) =>
+  normalizeReceipt(
+    { actionId, state: "succeeded", observation: { inGameTime: String(hhmm).padStart(4, "0") } },
+    { atMs: 0 },
+  );
+
+/**
+ * THE MEASURED DAY, as her own receipts record it: a 3x20 strip whose two standing trees went down first at (46,25) and
+ * (48,28), the other 58 tiles tilled through the morning, 45 seed bought at noon - and nothing sown at the end of it.
+ */
+const coopMeasuredDayOne = () => {
+  const rows = [coopTestReceipt("chop_tree", 915), coopTestReceipt("chop_tree", 950)];
+  for (let tile = 0; tile < 58; tile += 1) rows.push(coopTestReceipt("till_soil", 1_000 + (tile % 100)));
+  rows.push(coopTestReceipt("shop_purchase", 1_200));
+  return rows;
+};
+
+/** The clearing she did after 13:50 of the measured day: the doorway, for five hours, on a full stamina bar. */
+const coopDoorwayClearing = (count) => Array.from({ length: count }, () => coopTestReceipt("chop_tree", 1_500));
+
+const coopFarmReading = ({ activeExecution = null, disposition = "active" } = {}) => ({
+  location: "Farm",
+  actorDispositionKind: disposition,
+  activeExecution,
+});
+
+test("the measured 13:00/13:50 day: the old rule speaks the chore, and the policy must not", async () => {
+  const receipts = coopMeasuredDayOne();
+  const reading = coopFarmReading({ activeExecution: { actionId: "till_soil" } });
+
+  // TODAY'S RULE, DRIVEN THROUGH THE MODULE THAT OWNS IT: on the farm and no purchase inside the errand window, so the
+  // doorway line is spoken at a companion mid-swing two tilled tiles short of the day.
+  assert.equal(
+    coopInterruptSkipReason({ interruptive: true, hhmm: COOP_TEST_INTERRUPT_HHMM, reading, receipts }),
+    null,
+    "the inherited rules find nothing in the way at 13:50, which is the five hours `9a06f074` cost",
+  );
+  const events = [];
+  const asked = [];
+  const outcome = await deliverScheduledCoopPrompts({
+    dayOf: 1,
+    hhmm: COOP_TEST_INTERRUPT_HHMM,
+    armedSet: new Set(["coop_casual_chat_d1"]),
+    askCompanion: async (lines) => {
+      asked.push(lines);
+      return { turns: [{ text: "好" }] };
+    },
+    timeline: (event) => events.push(event),
+    startedAtMs: 0,
+    now: () => 0,
+    reading,
+    receipts,
+  });
+  assert.equal(asked.length, 1, "the doorway line is spoken into the field she is still working");
+  assert.equal(outcome.skipped.length, 0, "nothing skipped it: the defect, reproduced on the day's own receipts");
+  assert.equal(events.filter((event) => event.type === "coop_live_interrupt").length, 1);
+
+  // AND THE ADMISSION REFUSES IT, naming the two facts rather than her pace.
+  const refusal = coopInterruptAdmission({
+    hhmm: COOP_TEST_INTERRUPT_HHMM,
+    dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM,
+    activeExecution: { actionId: "till_soil" },
+    purposeState: "not_achieved",
+    spokenToday: false,
+  });
+  assert.equal(refusal?.reasonCode, "coop_interrupt_skipped_mid_plan");
+  assert.equal(refusal?.activeExecutionActionId, "till_soil", "the artifact names what she was in the middle of");
+  assert.equal(refusal?.purposeState, "not_achieved", "and how the day itself read");
+
+  // THE OPPOSITE DIRECTIONS, so the refusal is about being yanked and not about the day being behind. An idle companion
+  // with the same unachieved day is not taken off anything.
+  assert.equal(
+    coopInterruptAdmission({
+      hhmm: COOP_TEST_INTERRUPT_HHMM,
+      dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM,
+      activeExecution: null,
+      purposeState: "not_achieved",
+      spokenToday: false,
+    }),
+    null,
+    "an idle companion loses nothing to a bounded chore",
+  );
+  // A finished day may be interrupted: what the chore costs her is spare work.
+  assert.equal(
+    coopInterruptAdmission({
+      hhmm: COOP_TEST_INTERRUPT_HHMM,
+      dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM,
+      activeExecution: { actionId: "till_soil" },
+      purposeState: "achieved",
+      spokenToday: false,
+    }),
+    null,
+    "a finished day may be interrupted: nothing is being taken from it",
+  );
+  // A purpose nobody could read is not evidence of a day in progress - the rule the inherited skip already keeps.
+  for (const unreadable of [null, "unproven", "unjudged"]) {
+    assert.equal(
+      coopInterruptAdmission({
+        hhmm: COOP_TEST_INTERRUPT_HHMM,
+        dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM,
+        activeExecution: { actionId: "till_soil" },
+        purposeState: unreadable,
+        spokenToday: false,
+      }),
+      null,
+      `a reading nobody took (${String(unreadable)}) must not delete the experiment the run was armed for`,
+    );
+  }
+});
+
+test("the chore keeps its place in the day: a refused handover is deferred, not cancelled", async () => {
+  const receipts = coopMeasuredDayOne();
+  const armedSet = new Set(["coop_casual_chat_d1"]);
+  const spoken = [];
+  const speak = async (lines) => {
+    spoken.push(lines);
+    return { turns: [{ text: "好" }] };
+  };
+  const events = [];
+
+  // 13:45: due, refused, and held for THIS TICK ONLY. `armed` is the day's once-only channel, so a policy refusal
+  // releases the id again - the chore is still owed, it is the moment that was wrong.
+  const refused = coopInterruptAdmission({
+    hhmm: 1_345,
+    dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM,
+    activeExecution: { actionId: "till_soil" },
+    purposeState: "not_achieved",
+  });
+  assert.equal(refused?.reasonCode, "coop_interrupt_skipped_mid_plan");
+  armedSet.add("coop_live_interrupt_d1");
+  await deliverScheduledCoopPrompts({
+    dayOf: 1,
+    hhmm: 1_345,
+    armedSet,
+    askCompanion: speak,
+    timeline: (event) => events.push(event),
+    startedAtMs: 0,
+    now: () => 0,
+    reading: coopFarmReading({ activeExecution: { actionId: "till_soil" } }),
+    receipts,
+  });
+  armedSet.delete("coop_live_interrupt_d1");
+  assert.deepEqual(spoken, [], "nothing is said while she is mid-plan");
+  assert.equal(armedSet.has("coop_live_interrupt_d1"), false, "the chore is still owed, so its id is released again");
+
+  // 15:10: she is free, the day is still behind, and now the chore is spoken - one interruption, at the later hour.
+  assert.equal(
+    coopInterruptAdmission({
+      hhmm: 1_510,
+      dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM,
+      activeExecution: null,
+      purposeState: "not_achieved",
+    }),
+    null,
+    "a free companion is handed the chore the day refused at 13:45",
+  );
+  await deliverScheduledCoopPrompts({
+    dayOf: 1,
+    hhmm: 1_510,
+    armedSet,
+    askCompanion: speak,
+    timeline: (event) => events.push(event),
+    startedAtMs: 0,
+    now: () => 0,
+    reading: coopFarmReading({ disposition: "idle" }),
+    receipts,
+  });
+  const fires = events.filter((event) => event.type === "coop_live_interrupt");
+  assert.equal(fires.length, 1, "the day still hears the one line it was armed for");
+  assert.equal(fires[0].payload.gameTime, 1_510, "spoken at the hour it could be heard, not the hour it was scheduled");
+  assert.equal(fires[0].payload.atHhmm, 1_345, "and the schedule it was owed from is still on the record");
+
+  // AND A DAY THAT NEVER FREES HER loses it only when the day itself runs out of handover hours.
+  assert.equal(
+    coopInterruptAdmission({
+      hhmm: 2_200,
+      dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM,
+      activeExecution: null,
+      purposeState: "not_achieved",
+    })?.reasonCode,
+    "coop_interrupt_skipped_last_hours",
+  );
+});
+
+test("the last hours before the close are not a handover hour, and the deadline is derived rather than chosen", () => {
+  assert.equal(COOP_INTERRUPT_MINUTE_BUDGET, 60, "one game hour of chore: the size of the gate, not of the field");
+  assert.equal(COOP_INTERRUPT_RETURN_MINUTES, 60, "and one hour handed back for her own work before the day closes");
+  assert.equal(
+    coopInterruptLastHandoverHhmm({ dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM }),
+    2_100,
+    "23:00 minus the chore's hour minus the hour she must have back is 21:00",
+  );
+  const at = (hhmm) =>
+    coopInterruptAdmission({
+      hhmm,
+      dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM,
+      activeExecution: null,
+      purposeState: "achieved",
+      spokenToday: false,
+    });
+  assert.equal(at(2_000), null, "20:00 leaves the chore and her own work an hour each");
+  assert.equal(at(2_100), null, "21:00 is the last hour a handover still fits in: the boundary is inclusive");
+  const late = at(2_110);
+  assert.equal(late?.reasonCode, "coop_interrupt_skipped_last_hours");
+  assert.equal(late?.handoverLastHhmm, 2_100, "the artifact names the hour it would have had to be spoken by");
+  assert.equal(late?.dayCloseHhmm, 2_300, "and the close the deadline was derived from");
+  assert.equal(
+    coopInterruptAdmission({
+      hhmm: null,
+      dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM,
+      activeExecution: null,
+      purposeState: "achieved",
+    }),
+    null,
+    "a world that published no clock is not a reason to delete the chore",
+  );
+});
+
+test("an interruption that already fired today is not a second one, and the run can say so", () => {
+  assert.equal(
+    coopInterruptAdmission({
+      hhmm: 1_510,
+      dayCloseHhmm: COOP_TEST_DAY_CLOSE_HHMM,
+      activeExecution: null,
+      purposeState: "achieved",
+      spokenToday: true,
+    })?.reasonCode,
+    "coop_interrupt_skipped_already_spoken",
+    "one doorway, one line: the schedule is spent for the day, and this is the fact rather than silence",
+  );
+  // AND THE SCHEDULE ITSELF DECIDES WHICH DAYS HAVE ONE, so the population is never a list in this file.
+  assert.equal(
+    midDayCoopPromptsForDay(1).filter((item) => item.interruptive === true).length,
+    1,
+    "day one is the day the chore exists on",
+  );
+  assert.equal(
+    midDayCoopPromptsForDay(2).filter((item) => item.interruptive === true).length,
+    0,
+    "a day with no interruption has nothing to admit, refuse or bound",
+  );
+});
+
+test("one interruption costs an hour at most, and the hour it hands control back is named", () => {
+  const receipts = coopMeasuredDayOne();
+  const mark = receipts.length;
+  const spendAt = (hhmm, extra = 0) =>
+    coopInterruptSpend({
+      firedAtHhmm: COOP_TEST_INTERRUPT_HHMM,
+      hhmm,
+      receipts: [...receipts, ...coopDoorwayClearing(extra)],
+      from: mark,
+    });
+
+  assert.equal(spendAt(1_350).minutes, 0, "the clock starts at the line");
+  assert.equal(spendAt(1_350).capReached, false);
+  assert.equal(spendAt(1_429).capReached, false, "39 minutes in she is still inside the hour the chore may cost");
+  const spent = spendAt(1_450);
+  assert.equal(spent.minutes, 60);
+  assert.equal(spent.capReached, true, "at the hour the harness hands control back");
+  assert.equal(spent.reasonCode, "coop_interrupt_budget_minutes_spent");
+  assert.equal(
+    spent.handbackAtHhmm,
+    1_450,
+    "13:50 plus one hour is the hand-back hour, on the record before it is spent",
+  );
+
+  // THE MEASURED DAY: 13:50 → 18:40 is 290 minutes of doorway and a whole stamina bar, read as long spent.
+  const measured = spendAt(1_840, 8);
+  assert.equal(measured.minutes, 290, "the five hours the day actually cost");
+  assert.equal(measured.capReached, true);
+  assert.equal(measured.handbackAtHhmm, 1_450, "control was owed back at 14:50: 230 minutes before she stopped");
+  assert.equal(measured.clears, 8, "the clearing receipts inside the chore's window are counted, and decide nothing");
+
+  // WHAT CANNOT BE READ IS NOT SPENT: a world with no clock, or a fire with no hour, must not fabricate a cost.
+  assert.equal(coopInterruptSpend({ firedAtHhmm: null, hhmm: 1_450, receipts, from: mark }).measured, false);
+  const unreadClock = coopInterruptSpend({ firedAtHhmm: COOP_TEST_INTERRUPT_HHMM, hhmm: null, receipts, from: mark });
+  assert.equal(unreadClock.measured, false);
+  assert.equal(
+    unreadClock.capReached,
+    false,
+    "an unread clock never ends a chore: it is not evidence the hour was spent",
+  );
+});
+
+/**
+ * THE HAND-BACK NAMES WHAT IS LEFT, because a chore that is taken back without saying what is owed is the same day as
+ * one that is never taken back. The line is composed here, beside the sink that speaks it, and from the day's own facts
+ * (`readDayShortfallFacts`) - never from the judge's verdict.
+ */
+test("the hand-back says the chore is over and names the remainder in the day's own words", () => {
+  const lines = coopInterruptHandbackLines({
+    dayTaskSentence: "门口开一条长地，3 格宽、20 格长（60 格），清出来种上。",
+    shortfallFacts: ["tilled_not_sown:2", "seed_ledger:(O)472:sown=50;bought=45;left=2"],
+  });
+  assert.equal(lines.length, 1, "one line, once");
+  assert.match(lines[0], /门口/u, "it names the chore it is taking back");
+  assert.ok(
+    lines[0].includes("2 格地已经翻好了但还空着"),
+    "and the remainder of her own day, in the words the shortfall facts render to: " + lines[0],
+  );
+  assert.ok(
+    lines[0].includes("(O)472 的种子手里还有 2 颗没种下去"),
+    "every fact she is owed is spoken, not only the first: " + lines[0],
+  );
+  assert.ok(
+    lines[0].includes("门口开一条长地"),
+    "the day's own sentence is quoted, because it is said once and nowhere else the rest of the day: " + lines[0],
+  );
+  // A DAY WITH NO SENTENCE AND NO FACTS still gets the chore taken back rather than a sentence about nothing.
+  const bare = coopInterruptHandbackLines({ dayTaskSentence: null, shortfallFacts: [] });
+  assert.equal(bare.length, 1);
+  assert.doesNotMatch(bare[0], /这一天要的是/u, "nothing quotes a day this run never handed her");
 });
