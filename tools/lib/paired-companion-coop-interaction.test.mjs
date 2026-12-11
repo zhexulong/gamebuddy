@@ -362,3 +362,49 @@ test("a skipped interrupt says why on the timeline and arms nothing, and a farm-
   assert.equal(farmEvents.filter((event) => event.type === "coop_live_interrupt").length, 1);
   assert.equal(farmEvents[0].payload.arrived, true);
 });
+
+// MEASURED `multiplayer-loop-cd46ecef` (13:45, `coop_live_interrupt_d1`) and `multiplayer-loop-c586e09a` (three lines): each
+// recorded `coop_prompt_missed` with `id`, `atHhmm`, `gameTime` and nothing else, because the ask was written as
+// `await askCompanion(...).catch(() => null)` - the error was thrown away and the timeline could only say "nothing came back".
+// That is the same blind spot `readClock` had: an event that says something happened and not why. A run where the ask was
+// refused (`active_plan_in_flight`, a stopped Host script, a deadline) and a run where she was asked and said nothing are
+// different experiments, and the run's own record must be able to tell them apart.
+test("a coop line that was refused says why, and one that produced nothing says that instead", async () => {
+  const events = [];
+  await deliverScheduledCoopPrompts({
+    dayOf: 1,
+    hhmm: 1_345,
+    armedSet: new Set(["coop_casual_chat_d1"]),
+    askCompanion: async () => {
+      throw new Error("active_plan_in_flight:plan_0_abc");
+    },
+    timeline: (event) => events.push(event),
+    startedAtMs: 0,
+    now: () => 1_000,
+  });
+  const missed = events.filter((event) => event.type === "coop_prompt_missed");
+  assert.equal(missed.length, 1);
+  assert.equal(
+    missed[0].payload.refusal,
+    "active_plan_in_flight:plan_0_abc",
+    "a refused ask names its refusal on the timeline, not just 'it did not arrive'",
+  );
+
+  const silent = [];
+  await deliverScheduledCoopPrompts({
+    dayOf: 1,
+    hhmm: 1_345,
+    armedSet: new Set(["coop_casual_chat_d1"]),
+    askCompanion: async () => ({ turns: [], produced: [] }),
+    timeline: (event) => silent.push(event),
+    startedAtMs: 0,
+    now: () => 1_000,
+  });
+  const silentMiss = silent.filter((event) => event.type === "coop_prompt_missed");
+  assert.equal(silentMiss.length, 1);
+  assert.equal(
+    silentMiss[0].payload.refusal,
+    null,
+    "the ask succeeded and produced no turn: that is a silence, not a refusal, and the field says which",
+  );
+});

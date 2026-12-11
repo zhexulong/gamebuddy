@@ -514,14 +514,20 @@ export async function deliverScheduledCoopPrompts({
       timeline?.({ atMs: now() - startedAtMs, type: "coop_live_interrupt_skipped", payload: { dayOf, ...decision } });
       continue;
     }
-    const reply = await askCompanion([item.prompt]).catch(() => null);
+    // THE ASK'S OWN ANSWER, NOT A SWALLOWED ERROR. `catch(() => null)` made every failure look like the same silence, so a
+    // timeline could say a line did not arrive and never which experiment this was (measured `cd46ecef`, `c586e09a`).
+    let refusal = null;
+    const reply = await askCompanion([item.prompt]).catch((error) => {
+      refusal = error instanceof Error ? error.message : String(error);
+      return null;
+    });
     const arrived =
       (Array.isArray(reply?.turns) && reply.turns.length > 0) ||
       (Array.isArray(reply?.produced) && reply.produced.length > 0);
     timeline?.({
       atMs: now() - startedAtMs,
       type: item.interruptive ? "coop_live_interrupt" : "coop_casual_chat",
-      payload: { dayOf, id: item.id, atHhmm: item.atHhmm, gameTime: hhmm, arrived },
+      payload: { dayOf, id: item.id, atHhmm: item.atHhmm, gameTime: hhmm, arrived, refusal },
     });
     // AN ARMED LINE THAT DID NOT ARRIVE IS NAMED, NOT FATAL. The prompt is the experiment's condition, so a run that
     // loses one has measured a different experiment under the same name - but ending the run there was my own mistake
@@ -532,7 +538,7 @@ export async function deliverScheduledCoopPrompts({
       timeline?.({
         atMs: now() - startedAtMs,
         type: "coop_prompt_missed",
-        payload: { dayOf, id: item.id, atHhmm: item.atHhmm, gameTime: hhmm },
+        payload: { dayOf, id: item.id, atHhmm: item.atHhmm, gameTime: hhmm, refusal },
       });
     }
   }
