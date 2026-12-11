@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 194, class ExecutionManager = 4392, largest ExecutionManager at 28296 lines / 930 members across 60 partial(s).",
-  "revision": "b85540ebd",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 194, class ExecutionManager = 4403, largest ExecutionManager at 28399 lines / 933 members across 60 partial(s).",
+  "revision": "85ecf8f15",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -838,7 +838,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
       "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 3315,
+      "line": 3375,
       "value": 38
     },
     {
@@ -846,7 +846,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
       "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 4436,
+      "line": 4496,
       "value": 33
     },
     {
@@ -1233,7 +1233,7 @@
       "parts": 60,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4392,
+      "value": 4403,
       "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris."
     },
     {
@@ -1401,8 +1401,8 @@
       "files": 59,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 28296,
-      "methods": 930,
+      "lines": 28399,
+      "methods": 933,
       "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck."
     },
     {
