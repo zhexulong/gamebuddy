@@ -1622,11 +1622,6 @@ export function morningStallNudgeLines(dayTaskSentence, limitingFactors = []) {
       const seedLedger = /^seed_ledger:\(([^)]+)\):sown=(\d+);bought=(\d+);left=(\d+)$/u.exec(factor);
       if (seedLedger !== null && Number(seedLedger[4]) > 0)
         return `${seedLedger[1]} 的种子手里还有 ${seedLedger[4]} 颗没种下去`;
-      // THE SHAPE, BESIDE THE COUNT. MEASURED on round 13 (`e8f13a3c`): 46 of 60 sown but the largest rectangle only `4x7`, and
-      // the day's criterion is a 3x20 strip - so "10 格还空着" told her the amount and left the shape for her to guess. This is
-      // the same kind of statement as the count: what the world holds right now, with the arrangement still hers.
-      const largestPatch = /^largest_rectangle:(\d+)x(\d+)$/u.exec(factor);
-      if (largestPatch !== null) return `连片最大的一块现在是 ${largestPatch[1]}x${largestPatch[2]} 格`;
       return null;
     })
     .filter((line) => line !== null);

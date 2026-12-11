@@ -1845,14 +1845,6 @@ function judgePatch(taskId, entry, admitted, refused, receipts, observations) {
     patch: declared,
     location: best.location,
     largestRectangle: largest,
-    // THE SHAPE IS ITS OWN FACT AND SHE CANNOT COMPUTE IT. MEASURED on round 13 (`e8f13a3c`): 46 of 60 tiles sown, and the
-    // largest rectangle only `4x7` - she sowed scattered tiles, which the purpose rightly refuses because a 3x20 strip was
-    // declared. `tilled_not_sown` says how much ground is owed; only this says what shape it is in, and a reader told
-    // "10 格还空着" cannot tell whether those ten are a strip or a sprawl.
-    limitingFactors: Object.freeze([
-      ...(counted.limitingFactors ?? []),
-      `largest_rectangle:${String(largest.width)}x${String(largest.height)}`,
-    ]),
     detail: patchDetail(
       tally,
       `the largest rectangle found is ${String(largest.width)}x${String(largest.height)} (${String(largest.area)} tiles), not the declared ${String(declared.width)}x${String(declared.height)}`,

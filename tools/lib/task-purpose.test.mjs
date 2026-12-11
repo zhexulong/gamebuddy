@@ -3725,22 +3725,3 @@ test("an action the day never reached is still reported as never attempted", () 
   );
   assert.doesNotMatch(judged.detail, /tried and refused fish_here/u, "and it must not be named as a refused cast");
 });
-
-/** The shape is a fact of the day, not a scolding: round 13 sowed 46 of 60 and still failed the strip. */
-test("a scattered patch names the largest rectangle it did form, beside the count", () => {
-  const strip = rectangle(3, 20);
-  // A 4x7 block: enough tiles in total, wrong shape.
-  const block = [];
-  for (let x = 0; x < 7; x += 1) for (let y = 0; y < 4; y += 1) block.push([x, y]);
-  const judged = judgeTaskPurpose(
-    "clear_and_plant_long_patch",
-    block.flatMap(([x, y]) => [TILLED(x, y), receipt("plant_seed", { reasonCode: "seed_planted", evidence: { detail: contractEvidence("plant_seed", { location: "Farm", target: "soil_01", tile: `${String(x)},${String(y)}`, item: "(O)472", crop: "Parsnip", inventory_before: "9", inventory_after: "8" }) } })]),
-  );
-  const factors = judged.limitingFactors ?? [];
-  const shape = factors.find((factor) => factor.startsWith("largest_rectangle:"));
-  assert.ok(
-    shape !== undefined,
-    `a day that failed the declared ${String(strip.width)}x${String(strip.height)} strip has to name the shape it did form: ${JSON.stringify(factors)}`,
-  );
-  assert.match(shape, /^largest_rectangle:\d+x\d+$/u, "and it is the shape itself, not a sentence");
-});
