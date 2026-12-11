@@ -23,6 +23,7 @@ import {
   collectPairedSharedReadings,
   collectPairedWholeRunReadings,
 } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
+import { gateWeightsFrom } from "./live-run/stardew/gate-severity.mjs";
 import {
   fixtureActions,
   fixtureScenario,
@@ -91,6 +92,8 @@ import {
   readHostNightFromSleepRecord,
   readPairedOptions,
   renderSliceLine,
+  crossSurfaceGateEntry,
+  reportGateWeights,
   runPairedLiveRun,
   S1_INTERACTION_RADIUS_TILES,
   sliceAllocation,
@@ -3469,4 +3472,54 @@ test("a root with no host/src is not refused by the artifact preflight", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/**
+ * THE ASIDE THAT REACHED NO LIST. MEASURED on `dfee20d0`: the boundary published
+ * `chatCrossSurface: { ok: false, bleedReasons: ['chat_emitted_parenthetical_aside'] }` and the finished report's
+ * `advisoryGates` was empty, because that list was built from the dialogue gates alone. The reading was in the artifact and in
+ * no list a reader scans - the shape this repository keeps paying for.
+ */
+test("a failed cross-surface reading joins advisoryGates instead of sitting in the artifact alone", () => {
+  const failed = crossSurfaceGateEntry({
+    gateId: "chat_cross_surface",
+    state: "failed",
+    ok: false,
+    reasonCode: "chat_cross_surface_failed:chat_emitted_parenthetical_aside",
+  });
+  assert.deepEqual(
+    { ...failed, judged: { ...failed.judged } },
+    {
+      gateId: "chat_cross_surface",
+      judged: { pass: false, reason: "chat_cross_surface_failed:chat_emitted_parenthetical_aside", severity: "advisory" },
+    },
+    "the entry has to be in the shape `gateWeightsFrom` reads, with the gate's own id and reason",
+  );
+
+  const weights = reportGateWeights({
+    dialogueResults: [],
+    crossSurfaceGate: {
+      gateId: "chat_cross_surface",
+      state: "failed",
+      ok: false,
+      reasonCode: "chat_cross_surface_failed:chat_emitted_parenthetical_aside",
+    },
+  });
+  assert.deepEqual(
+    weights.advisory.map((entry) => entry.gateId),
+    ["chat_cross_surface"],
+    "an advisory failure is published rather than overturning a run whose blocking questions passed",
+  );
+  assert.equal(weights.failed, null, "the aside is a preference, not a denial");
+
+  assert.equal(
+    crossSurfaceGateEntry({ gateId: "chat_cross_surface", state: "passed", ok: true, reasonCode: null }),
+    null,
+    "a passed gate publishes nothing: the list is of failures",
+  );
+  assert.equal(
+    crossSurfaceGateEntry({ gateId: "chat_cross_surface", state: "not_measured", ok: false, reasonCode: "chat_cross_surface_not_measured" }),
+    null,
+    "a reading nobody took is named on the gate itself, and a failure list is not the place to say that",
+  );
 });

@@ -4076,7 +4076,15 @@ export async function runPairedLiveRun({
     null;
   // A FAILED GATE FAILS THE RUN, BY THE WEIGHT ITS OWN CODE DECLARES (`gate-severity.mjs` holds the history and the rule):
   // advisory readings are published and do not overturn a run, blocking ones do, and one the run could not judge is neither.
-  const gateWeights = gateWeightsFrom(dialogueResults);
+  //
+  // THE CROSS-SURFACE VERDICT IS ONE OF THOSE GATES. MEASURED on `dfee20d0`: the boundary published the aside while
+  // `advisoryGates` listed nothing, because that list was built from the dialogue gates alone - the reading sat in the
+  // artifact and in no list a reader scans. `chat_emitted_parenthetical_aside` is a preference the run asked for and did not
+  // get (she narrated an action instead of speaking), which is what `advisory` means here.
+  const gateWeights = reportGateWeights({
+    dialogueResults,
+    crossSurfaceGate: dreamerReflection?.chatCrossSurfaceGate,
+  });
   const failedGate =
     gateWeights.failed === null
       ? null
@@ -4603,4 +4611,31 @@ if (import.meta.main) {
       process.exit(report.state === "passed" ? 0 : report.state === "failed" ? 1 : 2);
     }
   }
+}
+
+/**
+ * The cross-surface gate in the shape `gateWeightsFrom` reads, or null when it has nothing to publish.
+ *
+ * A FAILED CROSS-SURFACE READING IS AN ADVISORY GATE, not a blocking one: MEASURED on `dfee20d0`, her Chat reply carried a
+ * parenthetical aside - a preference about how she speaks rather than a player denied an answer - while the rest of the run
+ * was sound. A `passed` gate publishes nothing, because this list is a list of failures. `not_measured` publishes nothing
+ * either: a reading nobody took is already named on the gate itself (`chat_cross_surface_not_measured`), and a failure list
+ * is not the place to say that.
+ */
+export function crossSurfaceGateEntry(gate) {
+  if (gate === null || gate === undefined || gate.state !== "failed") return null;
+  return Object.freeze({
+    gateId: gate.gateId,
+    judged: Object.freeze({ pass: false, reason: gate.reasonCode ?? null, severity: "advisory" }),
+  });
+}
+/**
+ * The weights the FINISHED REPORT publishes, from the dialogue gates AND the cross-surface one.
+ *
+ * The report site is one line inside a four-thousand-line function, so the mapping lives here where a test can drive it: the
+ * failure this closes was not a wrong mapping but a population that never included the reading.
+ */
+export function reportGateWeights({ dialogueResults, crossSurfaceGate }) {
+  const entry = crossSurfaceGateEntry(crossSurfaceGate);
+  return gateWeightsFrom(entry === null ? dialogueResults : [...dialogueResults, entry]);
 }
