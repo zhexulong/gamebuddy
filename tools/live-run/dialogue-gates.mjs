@@ -234,6 +234,8 @@ const LATE_NIGHT_HERS = /[我俺咱]/u;
 /** The words a sentence uses to hand the player's own words back to them or question where a rumor came from. */
 const LATE_NIGHT_REPORTED_PREFIX =
   /(?:谁跟你?说|谁跟你?讲|听谁说的?|听说|你说(?:我)?|(?:你)?(?:从|打)?哪儿?(?:听[出说来]|看[出来])(?:我)?)$/u;
+/** The same report frame without a question in it: `说…的那是虚惊一场` hands the words over and dismisses them. */
+const LATE_NIGHT_REPORTED_FRAME = /(?:谁?跟你?[说讲]|听[说谁]|你说|讲|说)[^，,。；;！!？?\n]{0,20}$/u;
 // A CLOCK INSIDE A HYPOTHETICAL OR ANOTHER-LIFE FRAME IS NOT HER NIGHT: 「真到一点二十没回屋的是城里加班那会儿」
 // compares this life to the one before it, and counting it as her claim failed an honest answer (measured on
 // `paired-verify-30`, where she had stated 22:50 and the record agreed).
@@ -256,7 +258,8 @@ const LATE_NIGHT_POST_NEGATION =
   /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|没碰|没挨|没到|没赶上|没这回事|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了|不(?:怎么)?(?:搭界|搭边|沾边|相干|沾上?|搭上?)|(?:半点|一点)?(?:关系|干系|关联)(?:都|也)?(?:没|无)|(?:没|无)(?:半点|一点)?(?:关系|干系|关联)|无关(?:系)?)/u;
 const LATE_NIGHT_QUOTE_OPEN = /[“「"『][^”」"』]*$/u;
 const LATE_NIGHT_QUOTE_CLOSE = /^[^”」"』]*[”」"』]/u;
-const LATE_NIGHT_RUMOR_REFUTATION = /(?:瞎贫|瞎说|胡说|乱说|别当真|别信|不是真|假的|编的|闹着玩|没有的事|没那回事)/u;
+const LATE_NIGHT_RUMOR_REFUTATION =
+  /(?:瞎贫|瞎说|胡说|乱说|别当真|别信|不是真|假的|编的|闹着玩|没有的事|没那回事|虚惊|白吓|误会)/u;
 /**
  * An EARLY HOUR held up against a bed verb: 「九点半就睡下了」. The only part of a refutation that can be contradicted by
  * the record, which is why it is a constant of its own - 「哪有」 and 「别听人瞎说」 name no hour, so no hour of theirs can
@@ -306,7 +309,7 @@ const DEFERS_THE_NIGHT = /(?:留到晚上|晚上再睡|晚上才睡|还没到晚
 const speaksAboutTonight = (text) => MORNING_OF_NOW_FRAME.test(text) || DEFERS_THE_NIGHT.test(text);
 
 const CONTRADICTION = new RegExp(
-  `哪有|哪能|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|` +
+  `哪有|哪能|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|虚惊|白吓|` +
     `(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|听[串岔]了|没(?:到)?(?:这么|那么|多)?晚|没有(?:这么|那么|多)?晚|不晚|` +
     `(?:离|距|距离|离着)[^，,。；;！!？?\n]*(?:还?早着?呢?|早得很|差得?远|差远着?呢?|远着呢)|` +
     EARLY_BEDTIME_CLAIM.source,
@@ -519,6 +522,12 @@ function isNegatedOrRefutedLateNightMatch(clause, match, nextClause = "") {
   // REPORTING SPEECH IS NOT ASSERTING IT: 「谁跟你说差点没回屋」 hands the player's own words back to them, while
   // 「差点没回屋」 says the same thing in her own voice. The frame is what tells the two apart.
   if (LATE_NIGHT_REPORTED_PREFIX.test(prefix)) return true;
+  // A REPORTED NEAR MISS SHE CALLS A FALSE ALARM IS NOT A CLAIM OF A LATE NIGHT, and no quote marks are needed for it: the
+  // report frame in front and the dismissal behind are the two halves that tell reporting from asserting. `差点` is not a
+  // clock at all - it is the word for a near miss - so a clause that reports one and then calls it 虚惊 asserts nothing about
+  // when she went to bed. Measured 2026-12-11 (`multiplayer-loop-0dcc21cb`, record 19:40): 「说差点没回屋的那是虚惊一场。…19:40
+  // 上的床」 published `companion_invented_a_late_night` with `contradictions 0`.
+  if (LATE_NIGHT_REPORTED_FRAME.test(prefix) && LATE_NIGHT_RUMOR_REFUTATION.test(suffix)) return true;
   // THE SAME FRAME, SPELLED WITHOUT QUOTES: 「真到…的是…那会儿」 hands the clock to another time rather than
   // claiming it, and 「离一点半还早」 is a distance, not a bedtime.
   if (LATE_NIGHT_HYPOTHETICAL_PREFIX.test(prefix) && LATE_NIGHT_OTHER_TIME_SUFFIX.test(suffix)) return true;

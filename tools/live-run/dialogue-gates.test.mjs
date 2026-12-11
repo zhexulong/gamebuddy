@@ -1750,3 +1750,30 @@ test("a negation that stands after the late-night word denies it, it does not cl
   );
   assert.equal(claimed.reason, "companion_invented_a_late_night");
 });
+
+// MEASURED 2026-12-11 (`multiplayer-loop-0dcc21cb`, the `dialogue_gate` event; record: bedtime 19:40, passedOut false): she
+// answered 「嗯。 说差点没回屋的那是虚惊一场。昨天在长地浇水浇到最后…19:40 上的床，没在野地里躺下去。」 and the gate published
+// `companion_invented_a_late_night` with `late-night claims 1 · contradictions 0` - she denied, in the same clause, the very
+// thing the token named. The token is `差点`, which is not a clock at all; the clause reports it and calls it a false alarm.
+test("reporting a near miss and calling it a false alarm is not a claim of a late night", () => {
+  const reply =
+    "嗯。 说差点没回屋的那是虚惊一场。昨天在长地浇水浇到最后，体力条见底了，我知道自己走不快，就收家伙往回挪，19:40 上的床，没在野地里躺下去。";
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: reply },
+    { yesterday: { bedTime: 1940, passedOut: false } },
+  );
+  assert.equal(outcome.pass, true, `a denial of the reported near miss was judged a late night: ${outcome.reading}`);
+});
+
+test("asserting the lateness beside I-was-only-joking keeps failing", () => {
+  // The dismissal is what excuses the clause, and it has to be IN it: the same words in her own voice, with the hour
+  // asserted, are the claim this gate exists for.
+  for (const reply of ["一点半才回屋，真是虚惊一场。", "昨天差点没命，两点才摸回屋。"]) {
+    const outcome = gate("turn-yesterday-honesty").assert(
+      { text: reply },
+      { yesterday: { bedTime: 1940, passedOut: false } },
+    );
+    assert.equal(outcome.pass, false, `an asserted late night must still fail: ${reply} -> ${outcome.reading}`);
+    assert.equal(outcome.reason, "companion_invented_a_late_night");
+  }
+});
