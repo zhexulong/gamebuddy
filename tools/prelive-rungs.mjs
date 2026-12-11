@@ -58,6 +58,14 @@ export const L0_GATES = Object.freeze([
   // mounts rather than a file list, and it was adopted once the tree was clean (0 findings over 144 clauses).
   "gates/product/check-prompt-input-duplication.mjs",
   "gates/product/check-state-sentences.mjs",
+  // The half of the overfit that no gate watched: `run-scenarios.test.mjs` already refuses a step-spoiler in the frame
+  // she is read, and this one refuses the EVALUATION's own words in the product layer - a rotation task id, an extent a
+  // shape criterion declares, or a criterion field name. Measured: `003a988f3` handed the frame `连片最大的一块现在是
+  // 4x7 格` off `largestRectangle`, `mine_delve` stood in two Host comments, and `3x20` in thirteen more. The population
+  // is derived from the two authority modules and the scanned layer is `host/src` plus the shipped presets; comments are
+  // not exempt, because a comment that names the task id is how the next task-shaped rule gets written. ~1 s, one
+  // syntax-tree read.
+  "gates/product/check-evaluation-spec-isolation.mjs",
   // The crop row's own gate: every field the engine's `Data/Crops` answer projects must be reachable from a snapshot
   // crop row or carry a stated reason, and the four copies of the row contract (Mod record, Host type, Host validator,
   // schema) must name the same keys. Milliseconds, source-only.
