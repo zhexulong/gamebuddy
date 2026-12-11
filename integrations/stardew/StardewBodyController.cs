@@ -2783,20 +2783,24 @@ internal sealed partial class StardewBodyController
         Point goal = new((int)target.X, (int)target.Y);
         try
         {
-            foreach (Point step in StepsToward(body, goal))
-            {
-                var tile = new Vector2(step.X, step.Y);
-                RefusalLayerToken layer = RefusalProbe.DescribeWorld(null, location, tile, localPlayer.Tile, localPlayer);
-                if (!layer.Refused)
-                    continue;
-                // THE MAP'S OWN GATE IS NAMED, not just the layer: `blocked` says the map refuses and leaves the caller
-                // with nothing to wait for, while the engine's flag says which gate it is.
-                if (layer.Layer == RefusalLayerKind.LocationConstraint && StandingLocationGate(location) is { } gate)
-                    return new RefusalLayerToken(RefusalLayerKind.LocationConstraint, $"{gate}@{step.X},{step.Y}").Format();
-                return layer.Format();
-            }
-
-            return "none_of_the_four_steps_refuses";
+            // THE STEP THE WALK NEEDED, and only that one. Ordering four neighbours by distance and returning the first
+            // refused one names a tile this walk never tried: MEASURED in run `cd7bf427`, body at `54,10` - nine stalls
+            // with targets east (`55,10`), south (`54,11`), north-west (`52,9`), far east (`70,27`) ALL reported
+            // `stopped_by=location_constraint:blocked@53,10`, the neighbour BEHIND her, because that tile happened to be
+            // refused by terrain while the goal's own step was open. `location_constraint` reads as "the map will not let
+            // you", which has no wait and no way round; a caller told that about a tile it was not walking to is being
+            // sent to fix the wrong thing. When the needed step is open, the honest answer is the one this method already
+            // has for it: the walk ended, not the world.
+            Point step = StepsToward(body, goal).First();
+            var tile = new Vector2(step.X, step.Y);
+            RefusalLayerToken layer = RefusalProbe.DescribeWorld(null, location, tile, localPlayer.Tile, localPlayer);
+            if (!layer.Refused)
+                return "none_of_the_four_steps_refuses";
+            // THE MAP'S OWN GATE IS NAMED, not just the layer: `blocked` says the map refuses and leaves the caller
+            // with nothing to wait for, while the engine's flag says which gate it is.
+            if (layer.Layer == RefusalLayerKind.LocationConstraint && StandingLocationGate(location) is { } gate)
+                return new RefusalLayerToken(RefusalLayerKind.LocationConstraint, $"{gate}@{step.X},{step.Y}").Format();
+            return layer.Format();
         }
         catch (Exception error)
         {
