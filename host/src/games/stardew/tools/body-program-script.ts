@@ -1572,7 +1572,9 @@ export function planWorkDescription(actions: readonly PublishedPlanAction[]): st
     "// In order:\n" +
     "const door = (snapshot.warps ?? [])[0];\n" +
     "if (door) builder.enter_exit({ x: door.sourceX, y: door.sourceY });\n" +
-    "// A BATCH IS A LOOP: guard each step on tile state:\n" +
+    "// A BATCH IS A SELECTION OVER `snapshot`, AND AN AREA IS ONE READ: one `select` rectangle with NO `kinds` comes back\n" +
+    "// per TILE - it is the only reading that covers tiles no family published - so an area plan reads `snapshot.observed`\n" +
+    "// after that call instead of enumerating families. Guard each step on the tile's own state:\n" +
     "// `soilTiles` publishes only work: ground the Hoe admits; already-tilled dirt is `hoeDirtTargets`, never here:\n" +
     "for (const soil of snapshot.soilTiles) {\n" +
     "  builder.till_soil({ x: soil.x, y: soil.y, " +

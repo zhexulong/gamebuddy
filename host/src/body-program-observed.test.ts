@@ -385,3 +385,25 @@ test("the description states the frozen snapshot, the next batch, and what the a
   const missing = claims.filter((claim) => !description.includes(claim));
   assert.deepEqual(missing, [], "the description no longer says these rules");
 });
+
+// THE FRAMING, NOT AN INCIDENT, AND NOT A LIST OF FAMILIES. The area is a question the observation surface already answers:
+// one `select` rectangle with NO `kinds` comes back per TILE, because it is the only reading that covers tiles no family
+// published. A plan over an area therefore reads `snapshot.observed` after that one call instead of enumerating families -
+// which is exactly what a plan built from one family's loop could not do. Measured `multiplayer-loop-588aaa7b` (1,569
+// snapshots, five session files): `soilTiles` published 71,783 rows, the strip's trees were published in their own family
+// 5,035 times, her session named `chop_tree` 63 times, and no chop landed in the strip.
+test("the description says an area is one rectangle read, not an enumeration of families", () => {
+  const description = planWorkDescription(WIRE_ACTIONS);
+  const claims = [
+    "A BATCH IS A SELECTION OVER `snapshot`, AND AN AREA IS ONE READ",
+    "per TILE - it is the only reading that covers tiles no family published",
+    "`soilTiles` publishes only work: ground the Hoe admits",
+  ];
+  const missing = claims.filter((claim) => !description.includes(claim));
+  assert.deepEqual(missing, [], "the description no longer says these rules");
+  assert.equal(
+    description.includes("A BATCH IS A LOOP"),
+    false,
+    "the framing that a batch is one family's loop is what taught a whole-strip plan to skip the tiles standing in it",
+  );
+});
