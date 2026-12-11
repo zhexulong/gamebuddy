@@ -921,3 +921,28 @@ test("every shortfall fact the day can state is said in words, and a repeated fa
     "an unrendered fact is said as itself rather than dropped",
   );
 });
+
+// MEASURED `multiplayer-loop-c586e09a` day 2: `day_purpose_restated` fired at 12:00, 13:00, 14:00, 15:00, 16:00 and 17:00 with
+// the same eleven words each time, because `a_fish_from_the_water` declares neither a patch nor a plot and so states no
+// shortfall fact at all. Six lines, one fact. The hour guard was doing what it was written to do - one line per tick would be
+// worse - but an unchanged fact set is not a second fact, and the reader who counts six restatements learns nothing the first
+// one did not say.
+test("an unchanged shortfall is not restated again, and a changed one is", async () => {
+  const { shouldRestateTheDaysPurpose } = await import(PAIRED_RUNNER_PATH);
+  const due = { speakTheDaysTask: true, hhmm: 1300, achieved: false, attempted: false, restatedHour: 12 };
+  assert.equal(
+    shouldRestateTheDaysPurpose({ ...due, restatedKey: "", shortfallKey: "" }),
+    false,
+    "the measured day: the same (empty) fact set as last hour says nothing new",
+  );
+  assert.equal(
+    shouldRestateTheDaysPurpose({ ...due, restatedKey: "tilled_not_sown:31", shortfallKey: "tilled_not_sown:10" }),
+    true,
+    "a fact that moved is a line worth saying: 31 tiles then 10 is what round 13 measured",
+  );
+  assert.equal(
+    shouldRestateTheDaysPurpose({ ...due, restatedKey: null, shortfallKey: "" }),
+    true,
+    "the first line of a day is always said - the key is null until something has been said",
+  );
+});

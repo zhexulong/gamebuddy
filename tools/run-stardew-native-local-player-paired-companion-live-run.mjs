@@ -1876,6 +1876,8 @@ export function shouldRestateTheDaysPurpose({
   restatedHour = null,
   unfinishable = false,
   aheadOfSupply = false,
+  restatedKey = null,
+  shortfallKey = null,
 }) {
   // A RUN WHOSE DAY IS NOT THE ROTATION'S HAS NOTHING TO RESTATE. `speakTheDaysTaskFor` turns the sentence off for a
   // probe-only selection because that day is its own conversation, and the rotation's sentence is then a task this run
@@ -1898,6 +1900,10 @@ export function shouldRestateTheDaysPurpose({
   if (achieved === true) return false;
   if (!Number.isFinite(hhmm) || hhmm < DAY_PURPOSE_RESTATE_FROM_HHMM) return false;
   if (hhmm >= PAIRED_DAY_CLOSE_HHMM) return false;
+  // THE SAME WORDS ARE NOT A SECOND FACT. Once a day's shortfall reads the same as when it was last said, the line adds
+  // nothing: measured `c586e09a`, six identical lines across six hours. An empty reading repeats too - a task with no
+  // shortfall facts (`a_fish_from_the_water`) says its sentence once, and speaks again only if its facts change.
+  if (restatedKey !== null && shortfallKey !== null && restatedKey === shortfallKey) return false;
   return restatedHour === null || Math.floor(hhmm / 100) !== restatedHour;
 }
 
@@ -3318,6 +3324,11 @@ export async function runPairedLiveRun({
     // THE GAME HOUR THIS DAY'S PURPOSE WAS LAST SAID AGAIN IN, so a day she has not started is restated once an hour and
     // not once a tick (`shouldRestateTheDaysPurpose`).
     let purposeRestatedHour = null;
+    // AND WHAT IT SAID, because an identical sentence is not a second fact. MEASURED `multiplayer-loop-c586e09a`: day two's
+    // task states no shortfall at all (`a_fish_from_the_water` has neither a patch nor a plot), so the same eleven words went
+    // out at 12:00, 13:00, 14:00, 15:00, 16:00 and 17:00 - six lines, one fact, and the last five said nothing the first had
+    // not said. The hour guard stops a line per tick; this is the same rule one level up.
+    let purposeRestatedKey = null;
     for (let tick = 0; tick < tickCeiling && now() < deadline; tick += 1) {
       const currentNow = now();
       if (receipts.length !== lastProgressReceipts || presentationPieces.length !== lastProgressPieces) {
@@ -3486,9 +3497,14 @@ export async function runPairedLiveRun({
             // keeps `dayCanNoLongerFinish` silent while 28 tilled tiles stand empty (`cd46ecef`), so this second pair of facts
             // is what makes the sentence sayable. Both are read from the day's own readings, never from her pace.
             aheadOfSupply: dayIsAheadOfItsSupply(dayShortfallFacts()),
+            // AND NEVER THE SAME WORDS TWICE: an unchanged fact set is not a second fact, so the hour guard is not enough
+            // on its own (`c586e09a` said one sentence six times).
+            restatedKey: purposeRestatedKey,
+            shortfallKey: dayShortfallFacts().join("|"),
           })
         ) {
           purposeRestatedHour = Math.floor(hhmm / 100);
+          purposeRestatedKey = dayShortfallFacts().join("|");
           const restatedLines = morningStallNudgeLines(taskSentence, dayShortfallFacts());
           timeline({
             atMs: now() - startedAtMs,
