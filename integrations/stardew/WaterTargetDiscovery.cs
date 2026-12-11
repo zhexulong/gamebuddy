@@ -47,7 +47,7 @@ internal static class WaterTargetDiscovery
             // THE SAME PAIR THE CAST GATE REQUIRES, IN THE SAME ORDER. `isTileFishable` alone publishes tiles the gate then
             // refuses: MEASURED on run `multiplayer-loop-c13aca8b`, day 2 - Town published 275 snapshots of water targets, two
             // of them `water_bb23415242b32466` at 27,25 and `water_5ec03799984767c4` at 25,25, and both casts came back
-            // `water_not_fishable:not_water` (`farmhandexecutioncontroller.fishingactions.cs:235-237`: `isWaterTile` is asked
+            // `water_not_fishable:not_water` (`FarmhandExecutionController.ExecuteFishHere` asks `isWaterTile`
             // BEFORE `isTileFishable`). A target this file publishes has to be a tile that gate admits, or the brief promises a
             // cast the engine will refuse. The gate keeps its two distinct refusal codes (`not_water` names the back tile,
             // `tile_not_fishable` names the rod), so the conjunction is spelled here rather than borrowed from it.

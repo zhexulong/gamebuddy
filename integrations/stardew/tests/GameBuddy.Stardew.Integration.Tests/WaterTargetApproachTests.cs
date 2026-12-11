@@ -278,7 +278,7 @@ public sealed class WaterTargetApproachTests
             // THE FIRST QUESTION THE CAST GATE ASKS, and the one this census was missing. MEASURED on run
             // `multiplayer-loop-c13aca8b`: Town published 275 snapshots of water targets - two of them at 25,25 and 27,25 -
             // and both casts came back `water_not_fishable:not_water`, because discovery filtered on `isTileFishable`
-            // alone while the gate asks `isWaterTile` FIRST (`farmhandexecutioncontroller.fishingactions.cs:235-237`).
+            // alone while the gate asks `isWaterTile` FIRST (`FarmhandExecutionController.ExecuteFishHere`).
             // A row this census passes is a row the brief may promise and the engine will refuse.
             if (!location.isWaterTile(row.X, row.Y))
             {
