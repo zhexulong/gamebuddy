@@ -373,15 +373,15 @@ test("the loop the description teaches is not named, because its tiles do get th
 
 test("the description states the frozen snapshot, the next batch, and what the answer names", () => {
   const description = planWorkDescription(WIRE_ACTIONS);
-  for (const claim of [
+  const claims = [
     "ONE submission = ONE frozen snapshot",
     "does not change `snapshot.observed` later in that same script",
     "the NEXT batch is how you see the cleared world",
     "(no re-observe)",
     PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
-  ])
-    assert.ok(
-      description.includes(claim),
-      `the description is where the model learns this rule, and it no longer says: ${claim}`,
-    );
+  ];
+  // THE MISSING CLAIMS, NOT A PASS/FAIL: the description is where the model learns this rule, so a failure has to name
+  // every sentence that went away rather than the first one `assert.ok` happened to reach.
+  const missing = claims.filter((claim) => !description.includes(claim));
+  assert.deepEqual(missing, [], "the description no longer says these rules");
 });
