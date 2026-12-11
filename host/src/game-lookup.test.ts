@@ -79,6 +79,76 @@ test("the crops answer counts the whole map, and says the reach count is not a t
   assert.equal(answer.source.family, "wateringWhereabouts");
 });
 
+/**
+ * HOW MUCH GROUND STANDS IN EACH STATE, counted from the families that publish it.
+ *
+ * A paired run's day one ended at 15/60 sown while the only line about the soil read `可播种的地: 0`, and nothing stated how
+ * many tiles were tilled, planted, watered, or still open to the Hoe - so "the farm is worked out" and "I am standing in
+ * the wrong corner" were the same reading. These are the counts of the rows the snapshot publishes, one per state, with no
+ * judgement attached to any of them.
+ */
+test("the crops answer counts tilled, sown, watered and still-tillable ground", () => {
+  const worked: Snapshot = {
+    ...base,
+    hoeDirtTargets: [
+      { targetId: "hoedirt_10_10", location: "Farm", x: 10, y: 10, watered: true, crop: true },
+      { targetId: "hoedirt_11_10", location: "Farm", x: 11, y: 10, watered: false, crop: true },
+      { targetId: "hoedirt_12_10", location: "Farm", x: 12, y: 10, watered: true, crop: false },
+      { targetId: "hoedirt_13_10", location: "Farm", x: 13, y: 10, watered: false, crop: false },
+    ],
+    soilTiles: [
+      { x: 20, y: 10, blockX: 20, blockY: 10, blockW: 2, blockH: 1, surface: "soil" },
+      { x: 21, y: 10, blockX: 20, blockY: 10, blockW: 2, blockH: 1, surface: "soil" },
+    ],
+    soilTilesOmitted: 3,
+  };
+  const answer = lookUp(worked, "crops");
+  assert.ok("answer" in answer);
+  // A watered tile is counted whether or not something grows on it (`hoeDirtTargets.watered` is the HoeDirt's own flag),
+  // and the window is named because both families are bounded to it: a count read as a farm total is the defect this
+  // module's `withinReach` field already exists to prevent.
+  assert.deepEqual((answer.answer as Record<string, unknown>).ground, {
+    location: "Farm",
+    countedWithinRadius: 6,
+    tilled: 4,
+    sown: 2,
+    watered: 2,
+    tillableEmpty: 2,
+    tillableEmptyOmitted: 3,
+  });
+});
+
+/**
+ * A GROUND FAMILY THE SNAPSHOT DOES NOT CARRY IS NAMED, NEVER COUNTED AS ZERO.
+ *
+ * `0 tilled tiles` and `nobody read the tilled tiles` are different worlds, and the second one sends her back to a corner
+ * she already worked. So an absent family contributes no number at all, and its name is the answer.
+ */
+test("a ground family the snapshot does not carry is named rather than counted as zero", () => {
+  const answer = lookUp(base, "crops");
+  assert.ok("answer" in answer);
+  assert.deepEqual((answer.answer as Record<string, unknown>).ground, {
+    location: "Farm",
+    countedWithinRadius: 6,
+    notMeasured: ["hoeDirtTargets", "soilTiles"],
+  });
+});
+
+test("one measured ground family answers its own counts and names the other as unmeasured", () => {
+  const tilledOnly: Snapshot = {
+    ...base,
+    hoeDirtTargets: [{ targetId: "hoedirt_10_10", location: "Farm", x: 10, y: 10, watered: false, crop: true }],
+  };
+  const answer = lookUp(tilledOnly, "crops");
+  assert.ok("answer" in answer);
+  const ground = (answer.answer as Record<string, unknown>).ground as Record<string, unknown>;
+  assert.equal(ground.tilled, 1);
+  assert.equal(ground.sown, 1);
+  assert.equal(ground.watered, 0);
+  assert.equal("tillableEmpty" in ground, false, "the tillable count was not read, so it is not a zero");
+  assert.deepEqual(ground.notMeasured, ["soilTiles"]);
+});
+
 test("a chest lookup finds the item and names the chest's tile", () => {
   const answer = lookUp(base, "chests", "iron");
   assert.ok("answer" in answer);

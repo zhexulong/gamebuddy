@@ -103,10 +103,12 @@ function bound<T>(rows: readonly T[], limit = MAX_LOOKUP_ROWS): Readonly<{ rows:
 }
 
 /**
- * Crops: how many tiles are dry, how many are ripe, and where — across every loaded location.
+ * Crops: how many tiles are dry, how many are ripe, and where across every loaded location - plus how much ground
+ * stands tilled, sown, watered and still open to the Hoe where the snapshot looks.
  *
  * `cropTargets` is Chebyshev-bounded to the player's neighbourhood, so it answers "what can I reach", never "what needs
- * doing". The two whole-world summaries (`wateringWhereabouts`, `harvestWhereabouts`) are the ones this reads.
+ * doing". The two whole-world summaries (`wateringWhereabouts`, `harvestWhereabouts`) are the ones this reads, and
+ * `groundCensus` counts the soil families beside them.
  */
 function crops(snapshot: Snapshot): LookupAnswer | LookupUnknown {
   const watering = snapshot.wateringWhereabouts;
@@ -134,8 +136,46 @@ function crops(snapshot: Snapshot): LookupAnswer | LookupUnknown {
       // The bounded family is reported as what it is, not as a total: two numbers that mean different things must not
       // arrive in one field.
       withinReach: snapshot.cropTargets?.length ?? 0,
+      ground: groundCensus(snapshot),
       here: snapshot.location,
     },
+  };
+}
+
+/**
+ * How much ground stands in each state, counted from the two families that publish it.
+ *
+ * `hoeDirtTargets` carries the tilled tiles with the HoeDirt's own two flags - `watered` and `crop` - so tilled, sown and
+ * watered are one family's rows counted three ways, while `soilTiles` carries the ground the Hoe still admits, which is the
+ * tillable-but-empty count. Both families are published for the window `discoveryRadius` states, so the window is the first
+ * thing this answer names: a bounded count read as a farm total is the defect `withinReach` beside it already exists to
+ * prevent (`待浇水作物: 0` over a dry farm, measured 2026-10-31). The counts are the rows the Mod published, so neither
+ * family's own row cap is papered over into an exact total.
+ *
+ * A family the snapshot does not carry contributes NO number and is named in `notMeasured`: "no tilled tile" and "nobody
+ * read the tilled tiles" are different worlds, and the second one sends her back to a corner she already worked.
+ */
+function groundCensus(snapshot: Snapshot): Readonly<Record<string, unknown>> {
+  const tilled = snapshot.hoeDirtTargets;
+  const tillable = snapshot.soilTiles;
+  const notMeasured = [
+    ...(tilled === undefined ? ["hoeDirtTargets"] : []),
+    ...(tillable === undefined ? ["soilTiles"] : []),
+  ];
+  return {
+    location: snapshot.location,
+    countedWithinRadius: snapshot.discoveryRadius,
+    ...(tilled === undefined
+      ? {}
+      : {
+          tilled: tilled.length,
+          sown: tilled.filter((row) => row.crop === true).length,
+          watered: tilled.filter((row) => row.watered === true).length,
+        }),
+    ...(tillable === undefined
+      ? {}
+      : { tillableEmpty: tillable.length, tillableEmptyOmitted: snapshot.soilTilesOmitted ?? 0 }),
+    ...(notMeasured.length === 0 ? {} : { notMeasured }),
   };
 }
 
