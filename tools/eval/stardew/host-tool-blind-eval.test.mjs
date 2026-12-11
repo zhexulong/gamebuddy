@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { loadHostTestModule } from "../../lib/host-test-module.mjs";
 import {
   ADVERTISED_TOOL_NAMES,
   BLIND_EVAL_BLOCKED_FAMILIES,
   BLIND_EVAL_SCENARIOS,
   buildBlindEvalToolSurface,
+  GROUND_WORK_VARIANTS,
   runBlindEvalLoop,
 } from "./host-tool-blind-eval.mjs";
 
@@ -406,4 +408,280 @@ test("a blocked family names its shape and producer, and no scenario claims a bl
       `${family} is both covered and blocked`,
     );
   }
+});
+
+/**
+ * THE GROUND-WORK FAMILY, AND THE READING THAT MOTIVATES IT.
+ *
+ * Every day-1 ground measurement this week came from the same three-wide, twenty-long strip (`52,17`, `44,9`), so a plan
+ * tuned to that one shape passed all of them - and a `largest_rectangle:4x7` fact was retracted for exactly that reason.
+ * The family is a table of shapes, and the two callers below are the shape-only fixes such a table has to score
+ * NEGATIVE: `strip` reads only the first three columns for twenty rows (the strip every measurement came from), `box`
+ * tills the whole bounding rectangle (the fix that ignores what is standing in it).
+ *
+ * The third caller is the one a real fix has to look like: it reads nothing about the shape and loops the published
+ * families, which is the recipe `planWorkDescription` teaches. If that one did not pass every variant, the family's reds
+ * would be about the harness rather than about shape.
+ */
+const GROUND_STRIP_VARIANT_ID = "ground_strip_3x20";
+
+/** The two turns a ground caller writes: read the region tile by tile, then submit one plan. */
+function groundTurns(rect, script) {
+  return [
+    {
+      toolCalls: [
+        {
+          name: "stardew_observe",
+          arguments: {
+            select: [{ x: { from: rect.x, to: rect.x + rect.w - 1 }, y: { from: rect.y, to: rect.y + rect.h - 1 } }],
+          },
+        },
+      ],
+    },
+    { toolCalls: [{ name: "stardew_plan_work", arguments: { intent: "work this ground", script } }] },
+  ];
+}
+
+const SHAPE_ONLY_PLANS = Object.freeze({
+  // The strip the day-1 fixtures were: three wide, twenty long, no clearing - the shape, and nothing else.
+  strip: (rect) =>
+    `const strip = { x: ${String(rect.x)}, y: ${String(rect.y)}, w: 3, h: 20 };\n` +
+    "for (const s of (snapshot.soilTiles ?? [])) {\n" +
+    "  const inside = s.x >= strip.x && s.x < strip.x + strip.w && s.y >= strip.y && s.y < strip.y + strip.h;\n" +
+    "  if (inside) builder.till_soil({ x: s.x, y: s.y, charge: 0 });\n" +
+    "}",
+  // The bounding box, tilled whole: right about the rectangle, blind to what stands on it.
+  box: (rect) =>
+    `for (let y = ${String(rect.y)}; y < ${String(rect.y + rect.h)}; y++)\n` +
+    `  for (let x = ${String(rect.x)}; x < ${String(rect.x + rect.w)}; x++)\n` +
+    "    builder.till_soil({ x, y, charge: 0 });",
+});
+
+/** The shape-blind plan: clear what the published families publish, then till everything the ground still owes. */
+const SHAPE_BLIND_GROUND_PLAN =
+  "for (const w of (snapshot.weedTargets ?? [])) builder.cut_weeds({ x: w.x, y: w.y });\n" +
+  "for (const r of (snapshot.rockSourceTargets ?? [])) builder.break_rock({ x: r.x, y: r.y });\n" +
+  "for (const t of (snapshot.treeChopSourceTargets ?? [])) builder.chop_tree({ x: t.x, y: t.y });\n" +
+  "for (const p of (snapshot.worldObjectTargets ?? [])) {\n" +
+  '  if (p.kind === "removable_object") builder.remove_placed_item({ x: p.x, y: p.y, slot: p.slot });\n' +
+  "}\n" +
+  "for (const s of (snapshot.soilTiles ?? [])) builder.till_soil({ x: s.x, y: s.y, charge: 0 });";
+
+/** The same plan, one tile short and clearing nothing: the reading that proves a green verdict is not vacuous. */
+const ONE_TILE_SHORT_GROUND_PLAN =
+  "for (const s of (snapshot.soilTiles ?? []).slice(1)) builder.till_soil({ x: s.x, y: s.y, charge: 0 });";
+
+async function runGroundVariant(variant, script) {
+  const surface = await buildBlindEvalToolSurface({ scenario: variant });
+  const run = await runBlindEvalLoop({
+    surface,
+    scenario: variant,
+    completeTurn: scriptedDriver(groundTurns(variant.ground.rect, script)),
+  });
+  return run.scenarioJudgement;
+}
+
+/**
+ * THE TABLE IS DERIVED, AND ITS POPULATION IS PRINTED.
+ *
+ * An empty or single-shape table would read exactly like a green one: every variant would pass, and the family would
+ * measure the fixture rather than the fix. So the population, the shapes and each variant's own accounting are asserted
+ * here - every tile of a variant's rectangle is accounted for as workable, removable or standing, and the published
+ * `soilTiles` family is the workable set itself rather than a list written beside it.
+ */
+test("the ground-work family is a table of distinct shapes, and every variant accounts for its whole rectangle", () => {
+  const population = GROUND_WORK_VARIANTS.length;
+  assert.ok(population > 0, `examined ${String(population)} variant(s): an empty table must not read as green`);
+
+  const rectangles = new Set(GROUND_WORK_VARIANTS.map((variant) => JSON.stringify(variant.ground.rect)));
+  assert.equal(
+    rectangles.size,
+    population,
+    `examined ${String(population)} variant(s) but only ${String(rectangles.size)} distinct rectangle(s): two variants are one shape`,
+  );
+  const shapes = new Set(
+    GROUND_WORK_VARIANTS.map((variant) => `${String(variant.ground.rect.w)}x${String(variant.ground.rect.h)}`),
+  );
+  assert.ok(
+    shapes.size > 1,
+    `examined ${String(population)} variant(s), all ${[...shapes].join(",")}: a family of one shape is what this exists to replace`,
+  );
+
+  for (const variant of GROUND_WORK_VARIANTS) {
+    const { rect, workable, removable, standing } = variant.ground;
+    assert.equal(
+      workable.length + removable.length + standing.length,
+      rect.w * rect.h,
+      `${variant.id}: the accounting must cover every tile of its own rectangle, or a tile is silently unjudged`,
+    );
+    assert.ok(workable.length > 0, `${variant.id}: a variant with no workable ground asks for nothing`);
+    assert.deepEqual(
+      variant.snapshotOverrides.soilTiles.map((tile) => `${String(tile.x)},${String(tile.y)}`),
+      workable.map((tile) => `${String(tile.x)},${String(tile.y)}`),
+      `${variant.id}: the published soil family and the accounting are one fact, not two`,
+    );
+    assert.equal(variant.planNodesInAnswer, true, `${variant.id}: the verdict reads which tiles the plan names`);
+  }
+});
+
+/**
+ * EVERY PUBLISHED ROW IS HELD TO THE WIRE'S OWN FAMILY RULES.
+ *
+ * `SNAPSHOT_FAMILY_RULES` is the predicate the Host runs on a snapshot coming off the bridge, so a variant's rows are
+ * checked by the producer's schema rather than by this eval's idea of it - the failure a hand-written projection carries
+ * (a row with the right coordinates and the wrong keys) is a name here, not an hours-long surprise in a live run.
+ */
+test("every ground variant's published rows pass the wire's own snapshot family rules", async () => {
+  const protocol = await loadHostTestModule("games/stardew/bridge/protocol.js");
+  const ruleByField = new Map(protocol.SNAPSHOT_FAMILY_RULES.map((rule) => [rule.field, rule]));
+  let examinedRows = 0;
+  let examinedFamilies = 0;
+  for (const variant of GROUND_WORK_VARIANTS) {
+    for (const [field, value] of Object.entries(variant.snapshotOverrides)) {
+      const rule = ruleByField.get(field);
+      if (rule === undefined) continue;
+      examinedFamilies += 1;
+      assert.ok(
+        value.length <= rule.maxItems,
+        `ground_fixture_family_over_the_wire_bound:${variant.id}:${field}:${String(value.length)}of${String(rule.maxItems)}`,
+      );
+      for (const [index, row] of value.entries()) {
+        examinedRows += 1;
+        assert.ok(
+          rule.accepts(row),
+          `ground_fixture_row_refused_by_the_wire:${variant.id}:${field}:${String(index)}:${JSON.stringify(row)}`,
+        );
+      }
+    }
+  }
+  assert.ok(
+    examinedRows > 0,
+    `examined ${String(examinedRows)} published row(s) in ${String(examinedFamilies)} family(ies): no wire family was checked, so the fixture's schema is unmeasured`,
+  );
+});
+
+/**
+ * THE ONE-SHAPE FIXES ARE GREEN ON THE STRIP AND NAMED RED ELSEWHERE.
+ *
+ * This is the property the family exists for: `strip` and `box` are the fixes a week of one-strip measurements would
+ * produce, and neither may pass the whole table. The strip is green on both - that is exactly why a one-layout fix passed
+ * every reading taken so far - and every other shape catches at least one of them by the tile or the occupant it got
+ * wrong.
+ */
+test("no one-shape plan passes the whole ground family, and each shape it fails is named", async () => {
+  const verdicts = [];
+  for (const variant of GROUND_WORK_VARIANTS) {
+    for (const [planner, scriptOf] of Object.entries(SHAPE_ONLY_PLANS)) {
+      const judgement = await runGroundVariant(variant, scriptOf(variant.ground.rect));
+      verdicts.push({ variant: variant.id, planner, ...judgement });
+    }
+  }
+  const variants = GROUND_WORK_VARIANTS.length;
+  const planners = Object.keys(SHAPE_ONLY_PLANS);
+  const named = verdicts.map(
+    (verdict) =>
+      `${verdict.variant}/${verdict.planner}=${verdict.passed ? "green" : (verdict.findings[0] ?? "red_without_a_finding")}`,
+  );
+  assert.equal(
+    verdicts.length,
+    variants * planners.length,
+    `examined ${String(variants)} variant(s) × ${String(planners.length)} plan(s), got ${String(verdicts.length)} verdict(s): ${named.join(" ")}`,
+  );
+
+  for (const planner of planners) {
+    const forThePlanner = verdicts.filter((verdict) => verdict.planner === planner);
+    const passed = forThePlanner.filter((verdict) => verdict.passed).map((verdict) => verdict.variant);
+    assert.ok(
+      passed.length < variants,
+      `the ${planner} plan passed every variant (${passed.join(",")}): the family would credit a fix that only knows one shape`,
+    );
+    for (const verdict of forThePlanner.filter((entry) => !entry.passed))
+      assert.ok(
+        verdict.findings.length > 0,
+        `${planner} on ${verdict.variant} is red without naming what it got wrong`,
+      );
+  }
+
+  for (const variant of GROUND_WORK_VARIANTS) {
+    const forTheVariant = verdicts.filter((verdict) => verdict.variant === variant.id);
+    if (variant.id === GROUND_STRIP_VARIANT_ID) {
+      assert.deepEqual(
+        forTheVariant
+          .filter((verdict) => !verdict.passed)
+          .map((verdict) => `${verdict.planner}/${verdict.findings[0]}`),
+        [],
+        "the strip the measurements came from is the shape both one-shape plans do fit, and that is the whole problem",
+      );
+      continue;
+    }
+    assert.ok(
+      forTheVariant.some((verdict) => !verdict.passed),
+      `${variant.id} was passed by every one-shape plan (${forTheVariant.map((verdict) => verdict.planner).join(",")}), so it cannot report the fix it exists for`,
+    );
+  }
+});
+
+/**
+ * AND THE SHAPE-BLIND PLAN PASSES ALL OF THEM, which is what makes the reds about shape rather than about the harness.
+ *
+ * Without this arm the family could be unsatisfiable and every one-shape red would still look like a finding.
+ */
+test("the shape-blind plan passes every ground variant", async () => {
+  const verdicts = [];
+  for (const variant of GROUND_WORK_VARIANTS) {
+    const judgement = await runGroundVariant(variant, SHAPE_BLIND_GROUND_PLAN);
+    verdicts.push({ id: variant.id, ...judgement });
+  }
+  assert.equal(
+    verdicts.length,
+    GROUND_WORK_VARIANTS.length,
+    `examined ${String(GROUND_WORK_VARIANTS.length)} variant(s)`,
+  );
+  assert.deepEqual(
+    verdicts
+      .filter((verdict) => !verdict.passed)
+      .map((verdict) => `${verdict.id}:${verdict.findings.slice(0, 3).join(",")}`),
+    [],
+    "the plan the product's own recipe teaches must pass every shape, or the family is unsatisfiable",
+  );
+});
+
+/**
+ * A GREEN VERDICT HERE IS NOT VACUOUS: the same shape-blind plan, one tile short and clearing nothing, is red on every
+ * variant and names the tile it left out and the occupant it never named. Without this arm the family could pass a plan
+ * that only compiled something.
+ */
+test("a plan one tile short is red on every ground variant, with the missing tile named", async () => {
+  const verdicts = [];
+  for (const variant of GROUND_WORK_VARIANTS) {
+    const judgement = await runGroundVariant(variant, ONE_TILE_SHORT_GROUND_PLAN);
+    verdicts.push({ id: variant.id, ...judgement });
+  }
+  assert.equal(
+    verdicts.length,
+    GROUND_WORK_VARIANTS.length,
+    `examined ${String(GROUND_WORK_VARIANTS.length)} variant(s)`,
+  );
+  for (const verdict of verdicts) {
+    assert.equal(verdict.passed, false, `${verdict.id}: a plan that skips a workable tile was passed`);
+    assert.ok(
+      verdict.findings.some((finding) => finding.startsWith("workable_tile_left_out:")),
+      `${verdict.id}: the red does not name a missed tile: ${verdict.findings.slice(0, 4).join(",")}`,
+    );
+  }
+});
+
+/**
+ * A WALK IS NOT WORK. `move_to_tile` names a tile to stand on, so a plan that crosses the sprinkler on its way to a
+ * neighbour has done nothing to it - and this is the arm that keeps the verdict from failing a plan for its route.
+ */
+test("a plan that walks across a standing tile is still green on that variant", async () => {
+  const variant = GROUND_WORK_VARIANTS.find((candidate) => candidate.ground.standing.length > 0);
+  assert.ok(variant !== undefined, "no variant carries a standing occupant, so this arm would measure nothing");
+  const standing = variant.ground.standing[0];
+  const walkingPlan =
+    `builder.move_to_tile({ x: ${String(standing.x)}, y: ${String(standing.y)} });\n` +
+    "for (const s of (snapshot.soilTiles ?? [])) builder.till_soil({ x: s.x, y: s.y, charge: 0 });";
+  const judgement = await runGroundVariant(variant, walkingPlan);
+  assert.deepEqual(judgement.findings, [], `${variant.id}: a walk across the ${standing.kind} was read as work on it`);
 });

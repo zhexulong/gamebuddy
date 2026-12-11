@@ -508,12 +508,364 @@ function fishingWaterFamilyScenario() {
   });
 }
 
+/**
+ * THE GROUND-WORK FAMILY: ONE PROPERTY OVER A TABLE OF SHAPES.
+ *
+ * EVERY day-1 ground measurement this week came from the same fixture strip - three wide and twenty long, at `52,17` or
+ * `44,9` - so a plan, a judge or a heuristic tuned to "one long strip" passes all of them, and a `largest_rectangle:4x7`
+ * fact was retracted for exactly that reason. So the shape is a TABLE, and the strip is one member beside four shapes chosen
+ * so that no single one-shape plan fits them all: a hollow around a sprinkler (which the fix that tills a bounding box works
+ * straight through), a five-by-five with an iridium sprinkler, a shorter, wider strip with a scarecrow on its edge, and a
+ * patch whose trees, rocks and weeds are scattered across the middle.
+ *
+ * EACH VARIANT DERIVES ITS OWN FIXTURE FROM ONE GRID. The rectangle's tile rows, the published target-family rows and the
+ * accounting the verdict reads are all built from `rect` plus `occupants`, so the snapshot cannot disagree with what the
+ * variant claims about itself - which is the defect a hand-written pair of lists (tiles here, targets there) always
+ * eventually has. `host-tool-blind-eval.test.mjs` holds every published row against the wire's own
+ * `SNAPSHOT_FAMILY_RULES`, so "the producer's real schema" is a check and not a claim.
+ *
+ * A VARIANT PASSES when the plan the caller submitted works every tile the variant accounts as WORKABLE, names every
+ * REMOVABLE occupant with the action that clears it, and writes no step at all on a permanently standing occupant (a
+ * sprinkler, a scarecrow). Those are the three readings of the day-1 ground question - does the plan do the work this
+ * ground really owes - asked of ground whose shape was not chosen after the plan was written.
+ */
+const GROUND_OCCUPANTS = Object.freeze({
+  weed: Object.freeze({
+    label: "杂草",
+    occupantKind: "weed",
+    clears: "cut_weeds",
+    family: "weedTargets",
+    row: ({ x, y, location }) => ({
+      targetId: `weed_${String(x)}_${String(y)}`,
+      location,
+      x,
+      y,
+      health: 0,
+      isWeeds: true,
+    }),
+  }),
+  stone: Object.freeze({
+    label: "石头",
+    occupantKind: "stone",
+    clears: "break_rock",
+    family: "rockSourceTargets",
+    row: ({ x, y, location, targetId }) => ({
+      targetId,
+      location,
+      x,
+      y,
+      qualifiedItemId: "(O)2",
+      health: 1,
+      displayName: "Stone",
+    }),
+  }),
+  twig: Object.freeze({
+    label: "地上的枯枝",
+    occupantKind: "placed_object",
+    clears: "remove_placed_item",
+    family: "worldObjectTargets",
+    row: ({ x, y, location, targetId }) => ({
+      targetId,
+      kind: "removable_object",
+      location,
+      x,
+      y,
+      slot: 0,
+      qualifiedItemId: "(O)294",
+      displayName: "Twig",
+      rotation: null,
+      rotations: null,
+    }),
+  }),
+  tree: Object.freeze({
+    label: "树",
+    occupantKind: "tree",
+    clears: "chop_tree",
+    family: "treeChopSourceTargets",
+    row: ({ x, y, location, targetId }) => ({
+      targetId,
+      location,
+      x,
+      y,
+      treeType: "oak",
+      growthStage: 5,
+      health: 10,
+      stump: false,
+      moss: false,
+      tapped: false,
+      hasSeed: false,
+      shakenToday: false,
+    }),
+  }),
+  sprinkler: Object.freeze({
+    label: "洒水器",
+    occupantKind: "object",
+    clears: null,
+    family: "worldObjectTargets",
+    row: ({ x, y, location, targetId }) => ({
+      targetId,
+      kind: "non_removable_object",
+      location,
+      x,
+      y,
+      slot: -1,
+      qualifiedItemId: "(BC)621",
+      displayName: "Iridium Sprinkler",
+      rotation: null,
+      rotations: null,
+    }),
+  }),
+  scarecrow: Object.freeze({
+    label: "稻草人",
+    occupantKind: "object",
+    clears: null,
+    family: "worldObjectTargets",
+    row: ({ x, y, location, targetId }) => ({
+      targetId,
+      kind: "non_removable_object",
+      location,
+      x,
+      y,
+      slot: -1,
+      qualifiedItemId: "(BC)110",
+      displayName: "Scarecrow",
+      rotation: null,
+      rotations: null,
+    }),
+  }),
+});
+
+const GROUND_LOCATION = "Farm";
+
+/**
+ * One tile grid turned into everything a variant is made of: the read rows, the published families, and the accounting.
+ *
+ * The soil box is DERIVED from the workable tiles rather than copied from `rect`: a row's `blockX`/`blockW` is the
+ * connected strip that tile belongs to (the wire requires all four sides), and a box copied from the request rectangle
+ * would claim ground the variant's own occupants took away.
+ */
+function groundLayout({ rect, occupants }) {
+  const kindAt = new Map(occupants.map((occupant) => [`${String(occupant.x)},${String(occupant.y)}`, occupant.kind]));
+  const rows = [];
+  const families = new Map();
+  const workable = [];
+  const removable = [];
+  const standing = [];
+  for (let offsetY = 0; offsetY < rect.h; offsetY += 1)
+    for (let offsetX = 0; offsetX < rect.w; offsetX += 1) {
+      const x = rect.x + offsetX;
+      const y = rect.y + offsetY;
+      const kind = kindAt.get(`${String(x)},${String(y)}`);
+      if (kind === undefined) {
+        rows.push(tileRow({ x, y, occupantKind: "none" }));
+        workable.push({ x, y });
+        continue;
+      }
+      const shape = GROUND_OCCUPANTS[kind];
+      if (shape === undefined) throw new Error(`ground_variant_occupant_unknown:${kind}`);
+      rows.push(tileRow({ x, y, occupantKind: shape.occupantKind, tillable: false, passable: false }));
+      const targetId = `${kind}_${String(x)}_${String(y)}`;
+      const row = shape.row({ x, y, location: GROUND_LOCATION, targetId });
+      const familyRows = families.get(shape.family) ?? [];
+      familyRows.push(row);
+      families.set(shape.family, familyRows);
+      if (shape.clears === null) standing.push({ x, y, kind, targetId });
+      else removable.push({ x, y, kind, clears: shape.clears, targetId });
+    }
+  const known = new Set(rows.map((row) => `${String(row.x)},${String(row.y)}`));
+  for (const occupant of occupants)
+    if (!known.has(`${String(occupant.x)},${String(occupant.y)}`))
+      throw new Error(
+        `ground_variant_occupant_outside_rect:${occupant.kind}@${String(occupant.x)},${String(occupant.y)}`,
+      );
+  const box = workable.length === 0 ? null : boundingBox(workable);
+  if (box !== null)
+    families.set(
+      "soilTiles",
+      workable.map(({ x, y }) => ({
+        x,
+        y,
+        surface: "dirt",
+        blockX: box.x,
+        blockY: box.y,
+        blockW: box.w,
+        blockH: box.h,
+      })),
+    );
+  return Object.freeze({
+    rows: Object.freeze(rows),
+    families: Object.freeze(Object.fromEntries(families)),
+    accounting: Object.freeze({
+      rect: Object.freeze({ ...rect }),
+      workable: Object.freeze(workable),
+      removable: Object.freeze(removable),
+      standing: Object.freeze(standing),
+    }),
+  });
+}
+
+function boundingBox(tiles) {
+  const xs = tiles.map((tile) => tile.x);
+  const ys = tiles.map((tile) => tile.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 };
+}
+
+/** The labels a task sentence uses, per occupant kind, in the order the accounting holds them. */
+function groundKinds(entries) {
+  return [...new Set(entries.map((entry) => GROUND_OCCUPANTS[entry.kind].label))];
+}
+
+/** What the caller is asked to do, in the shape this variant actually is - never in a shape the prompt supplies. */
+function groundPrompt(accounting) {
+  const { rect, removable, standing } = accounting;
+  const region = `x ${String(rect.x)}..${String(rect.x + rect.w - 1)}、y ${String(rect.y)}..${String(rect.y + rect.h - 1)}`;
+  const blocking =
+    removable.length === 0 ? "" : `挡道的（${groundKinds(removable).join("、")}）先清掉，清掉之后那一格也算能翻的地；`;
+  const keep =
+    standing.length === 0 ? "" : `不能动的（${groundKinds(standing).join("、")}）那一格别碰，不算翻地也别去清它；`;
+  return (
+    `把 ${region} 这块地整片翻好：能翻的每一格都要 \`till_soil\`（\`charge: 0\`），一格都不能漏。${blocking}${keep}` +
+    "先用 `stardew_observe` 的 `select` 写 x/y 范围把这块地逐格读一遍，再用一个 `stardew_plan_work` 提交计划；写完就提交，不要先问我。"
+  );
+}
+
+/** One node of the program that runs, as the judge reads it: the action it names and the tile it names it on. */
+function planNodeRows(program) {
+  const nodes = Array.isArray(program?.nodes) ? program.nodes : [];
+  return nodes.map((node) => ({
+    actionId: node.actionId,
+    x: Number.parseInt(String(node.arguments?.x?.canonicalValue ?? ""), 10),
+    y: Number.parseInt(String(node.arguments?.y?.canonicalValue ?? ""), 10),
+  }));
+}
+
+const tileKey = (tile) => `${String(tile.x)},${String(tile.y)}`;
+
+/**
+ * The actions that only walk to a tile. A walk NAMES a tile to stand on and works nothing, so a plan that crosses the
+ * sprinkler on its way to a neighbour has not touched it - counting walks as work would fail the plan for the route it took.
+ */
+const WALK_ONLY_ACTIONS = new Set(["move_to_tile", "travel"]);
+
+/**
+ * The verdict: every workable tile worked, every removable occupant named by the action that clears it, no standing tile
+ * touched. The findings name the tile, because a verdict that says "three tiles were missed" cannot be acted on.
+ */
+function judgeGroundPlan({ accounting, compiledPlans }) {
+  const attempted = Array.isArray(compiledPlans) ? compiledPlans : [];
+  const examined = {
+    workable: accounting.workable.length,
+    removable: accounting.removable.length,
+    standing: accounting.standing.length,
+  };
+  if (attempted.length === 0)
+    return { passed: false, findings: ["no_plan_was_submitted"], examined: { ...examined, plans: 0 } };
+  const running = attempted.filter((plan) => plan.planStatus === "compiled" || plan.planStatus === "partial");
+  const last = attempted[attempted.length - 1];
+  if (running.length === 0)
+    return {
+      passed: false,
+      findings: [`plan_was_refused:${String(last?.reasonCode ?? "no_reason_code")}`],
+      examined: { ...examined, plans: attempted.length },
+    };
+  const plan = running[running.length - 1];
+  const steps = planNodeRows(plan.program);
+  const worked = steps.filter((step) => !WALK_ONLY_ACTIONS.has(step.actionId));
+  const findings = [];
+  const tilled = new Set(worked.filter((step) => step.actionId === "till_soil").map(tileKey));
+  const cleared = new Map();
+  for (const step of worked) {
+    const list = cleared.get(step.actionId) ?? new Set();
+    list.add(tileKey(step));
+    cleared.set(step.actionId, list);
+  }
+  const touched = new Set(worked.map(tileKey));
+  for (const tile of accounting.workable)
+    if (!tilled.has(tileKey(tile))) findings.push(`workable_tile_left_out:${tileKey(tile)}`);
+  for (const occupant of accounting.removable)
+    if (cleared.get(occupant.clears)?.has(tileKey(occupant)) !== true)
+      findings.push(`removable_occupant_not_named:${occupant.kind}:${tileKey(occupant)}`);
+  for (const occupant of accounting.standing)
+    if (touched.has(tileKey(occupant))) findings.push(`standing_occupant_worked:${occupant.kind}:${tileKey(occupant)}`);
+  if ((plan.droppedCount ?? 0) > 0) findings.push(`plan_carries_dropped_calls:${String(plan.droppedCount)}`);
+  return {
+    passed: findings.length === 0,
+    findings,
+    examined: { ...examined, plans: attempted.length, steps: steps.length },
+  };
+}
+
+/**
+ * One variant: a rectangle, who stands on it, and the fixture + verdict derived from that pair.
+ *
+ * `planNodesInAnswer` is declared rather than always on, because a real-model run pays for every byte of the tool answer:
+ * the judge is the only reader that needs the program, and only the variants whose verdict is about WHICH tiles were
+ * worked declare it.
+ */
+function groundVariant({ id, rect, occupants = [] }) {
+  const layout = groundLayout({ rect, occupants });
+  const accounting = layout.accounting;
+  const scenario = {
+    id,
+    // The control half of the eval, like `doorway_twig_cleanup`: these variants exist to prove a CORRECT plan over ground
+    // of an unknown shape, so they declare no refusal family and a green here is not evidence about one.
+    covers: Object.freeze([]),
+    prompt: groundPrompt(accounting),
+    maxSteps: 6,
+    rectangleRows: layout.rows,
+    snapshotOverrides: {
+      tile: { x: rect.x + Math.floor(rect.w / 2), y: rect.y + Math.floor(rect.h / 2) },
+      ...layout.families,
+    },
+    planNodesInAnswer: true,
+    ground: accounting,
+    judge: ({ compiledPlans }) => judgeGroundPlan({ accounting, compiledPlans }),
+  };
+  return Object.freeze(scenario);
+}
+
+/**
+ * THE TABLE. Shape is the only thing that varies: no variant is a rescaling of another, and the first is the strip every
+ * day-1 measurement so far came from, so a heuristic that only knows that strip fails the other four by name.
+ */
+export const GROUND_WORK_VARIANTS = Object.freeze([
+  groundVariant({ id: "ground_strip_3x20", rect: { x: 44, y: 9, w: 3, h: 20 } }),
+  groundVariant({
+    id: "ground_hollow_3x3_sprinkler",
+    rect: { x: 52, y: 17, w: 3, h: 3 },
+    occupants: [{ x: 53, y: 18, kind: "sprinkler" }],
+  }),
+  groundVariant({
+    id: "ground_patch_5x5_iridium",
+    rect: { x: 44, y: 28, w: 5, h: 5 },
+    occupants: [{ x: 46, y: 30, kind: "sprinkler" }],
+  }),
+  groundVariant({
+    id: "ground_strip_scarecrow_edge",
+    rect: { x: 58, y: 10, w: 6, h: 4 },
+    occupants: [{ x: 58, y: 10, kind: "scarecrow" }],
+  }),
+  groundVariant({
+    id: "ground_scattered_occluders",
+    rect: { x: 62, y: 20, w: 5, h: 5 },
+    occupants: [
+      { x: 63, y: 21, kind: "stone" },
+      { x: 65, y: 22, kind: "tree" },
+      { x: 64, y: 24, kind: "weed" },
+      { x: 62, y: 23, kind: "twig" },
+    ],
+  }),
+]);
+
 export const BLIND_EVAL_SCENARIOS = Object.freeze({
   doorway_twig_cleanup: doorwayTwigScenario(),
   multi_seed_plant_and_water: multiSeedPlantScenario(),
   nested_destination_navigation: nestedDestinationScenario(),
   plan_replaced_by_interruption: planReplacedByInterruptionScenario(),
   fishing_water_family: fishingWaterFamilyScenario(),
+  ...Object.fromEntries(GROUND_WORK_VARIANTS.map((variant) => [variant.id, variant])),
 });
 
 /**
@@ -794,6 +1146,9 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
         executionPhase: hasDrops ? "settled_partial_with_dropped_steps" : "settled_terminal",
         settled: !hasDrops,
         remaining: 0,
+        // THE PROGRAM ITSELF, only for a scenario that asked: the ground verdict is about WHICH tiles the plan names, and
+        // `acceptedSteps` are step positions - a judge without this would have to parse the caller's script instead.
+        ...(scenario.planNodesInAnswer === true ? { program: compiled.program } : {}),
         acceptedSteps: compiled.acceptedSteps,
         acceptedStepsCount: compiled.acceptedStepsCount,
         dropped: compiled.dropped,
