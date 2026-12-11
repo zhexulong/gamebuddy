@@ -148,7 +148,8 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       // family that says so is named by the evidence itself (`no_published_action_clears:` / `no_safe_clear:`), so the
       // answer is read from the words rather than from a second table here.
       const stepIsUnteakeable =
-        clearsWith !== null && (clearsWith.startsWith("no_published_action_clears:") || clearsWith.startsWith("no_safe_clear:"));
+        clearsWith !== null &&
+        (clearsWith.startsWith("no_published_action_clears:") || clearsWith.startsWith("no_safe_clear:"));
       const opens =
         clearStep === null || stepIsUnteakeable
           ? ""
@@ -776,10 +777,10 @@ function transientBusyGuidance(detail: string | null): StardewActionRemedy {
  * MEASURED (`paired-verify-24`): 21 of 341 actions were refused and 19 of those were this family - `soil_not_diggable:
  * occupied:object` x5, `occupied:grass` x5, `not_map_diggable` x4, `no_standing_tile:unreachable` x4, `occupied:tree`
  * x1 - and EVERY one of them answered `null` here, so the refusal she read carried the Mod's code and its address fields
- * and no countermeasure. She re-issued four of them byte-identically, and the day's declared 3x20 strip ended as a 5x2
- * rectangle: the family that cost the task was the one family this table had no sentence for. The Mod had already
- * published the fact that ends the search (`diggable_tiles` / `diggable_nearest`); it reached her as an unread field
- * because nothing here printed it.
+ * and no countermeasure. She re-issued four of them byte-identically, and the day's declared sixty-tile strip ended as a
+ * ten-tile rectangle: the family that cost the task was the one family this table had no sentence for. The Mod had
+ * already published the fact that ends the search (`diggable_tiles` / `diggable_nearest`); it reached her as an unread
+ * field because nothing here printed it.
  * </p>
  * <p>
  * THE TWO ANSWERS ARE DIFFERENT QUESTIONS. `occupied:<kind>` is about the thing standing there, and whether an action

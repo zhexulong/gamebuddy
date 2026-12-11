@@ -57,7 +57,8 @@ export type StardewBridgeConnectionState = Readonly<{
    * target outside it is in NO family - and the plan compiler read that silence as "measured, and empty". The one
    * reader that reaches such a tile is the rectangle query, and until this field existed its answer went to the model
    * and nowhere else: `TileAreaQuery.Answer` is stateless on the Mod side, and on this side `readRectangle` composed a
-   * sentence with the rows. So a session could read a 3x20 strip and then be refused for planning on a tile of it.
+   * sentence with the rows. So a session could read a sixty-tile strip and then be refused for planning on a tile of
+   * it.
    * </p>
    * <p>
    * OPTIONAL, because the state is built by every connection fixture in this repository and absent means this session

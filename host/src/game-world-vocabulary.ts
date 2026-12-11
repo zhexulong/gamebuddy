@@ -17,7 +17,14 @@
  */
 
 import type { InFlightProgramme, InFlightProgrammeReading } from "./program-status-wait.js";
-import type { FarmerDoing, FarmerFacing, NpcMarker, Snapshot, TileAreaResult, TileAreaRow } from "./games/stardew/bridge/protocol.js";
+import type {
+  FarmerDoing,
+  FarmerFacing,
+  NpcMarker,
+  Snapshot,
+  TileAreaResult,
+  TileAreaRow,
+} from "./games/stardew/bridge/protocol.js";
 
 const SEASON_NAMES_ZH = ["春季", "夏季", "秋季", "冬季"] as const;
 const SEASON_NAMES_EN = ["Spring", "Summer", "Fall", "Winter"] as const;
@@ -829,9 +836,7 @@ export function formatBodyState(
     // is a field name from the protocol, not something a companion can act on or a player would say.
     return bodyHoldLine(
       BODY_HOLD_UNKNOWN,
-      zh
-        ? "未知（这一帧没说谁占着她）"
-        : "unknown (this frame did not say who is holding her)",
+      zh ? "未知（这一帧没说谁占着她）" : "unknown (this frame did not say who is holding her)",
       zh,
     );
   }
@@ -1041,7 +1046,7 @@ function joinBoundedFacts(facts: readonly GameEnvironmentFact[]): string {
  * WHERE IN THE MINE, and how far the elevator already admits her.
  *
  * <p>
- * MEASURED `multiplayer-loop-43288935` day 3: the task was `mine_ladder_to_depth`, she entered the mine, and she never
+ * MEASURED `multiplayer-loop-43288935` day 3: the day was a ladder descent, she entered the mine, and she never
  * submitted a single `use_mine_ladder` - while no line of `<world-state>` said which depth she was at. A ladder is only
  * meaningful against the floors she has reached, so the depth and the elevator's reach print together: the first is where
  * she is, the second is what her own `Farmer.deepestMineLevel` will carry her back to.
@@ -2467,9 +2472,10 @@ function withheldTail(local: LocalEnvelope | undefined): string {
  * The strips the named rows belong to, said ONCE per distinct box rather than beside every row of it.
  *
  * This is the fact the row list could not state: `soilTiles` publishes tiles, and a task asks for a rectangle - measured
- * `round92`, one 3x20 strip was planted 34 times over an 18x10 scatter because the only shape on the line was the list's
- * own extent. The box is the Mod's measurement of the connected ground (`blockW`/`blockH`), never this line's inference,
- * and it prints only for a box bigger than a tile, so the common single-tile row keeps the coordinate it always had.
+ * `round92`, one sixty-tile strip was planted 34 times over an 18x10 scatter because the only shape on the line was the
+ * list's own extent. The box is the Mod's measurement of the connected ground (`blockW`/`blockH`), never this line's
+ * inference, and it prints only for a box bigger than a tile, so the common single-tile row keeps the coordinate it
+ * always had.
  */
 function blockSuffix(shown: readonly { block?: TargetBlock | undefined }[]): string {
   const blocks = new Map<string, TargetBlock>();
@@ -2693,7 +2699,7 @@ export const OBSERVATION_SELECTION_RANGE_LIMIT = 8;
  * as two rectangles overlap. Under this bound the named tiles are enumerated into one set and counted.
  */
 export const OBSERVATION_SELECTION_TILE_LIMIT = 4096;
-/** Rows one kind names before the answer counts the rest. Wider than `MAX_TARGET_TILES_SHOWN`: a 3x20 strip needs all 60 rows cleanly. */
+/** Rows one kind names before the answer counts the rest. Wider than `MAX_TARGET_TILES_SHOWN`: a sixty-tile strip needs all 60 rows. */
 export const OBSERVATION_SELECTION_ROWS_LIMIT_MAX = 64;
 
 /** One axis of a rectangle: the tiles it names are `from`, `from + step`, … `to`. */
@@ -3195,9 +3201,9 @@ function verdictSentence(answer: SelectionAnswer): string {
 // ---------------------------------------------------------------------------------------------------------------
 //
 // A family row says only WHERE something stands, and the families an observation publishes are a square window around
-// the actor. A task with a SHAPE - "a 3-wide, 20-long strip", "the row along the fence" - asks a different question:
+// the actor. A task with a SHAPE - "the patch she picked out", "the row along the fence" - asks a different question:
 // what is on every tile of THIS rectangle, the empty ones included, and can the actor stand on each. Measured
-// `round42`: a 3x20 request produced a 7x8 blob at 55% density from the published families while the companion
+// `round42`: a sixty-tile request produced a 7x8 blob at 55% density from the published families while the companion
 // re-observed every three or four tiles and inferred her own work from the list's silence.
 //
 // So a selection that names a rectangle is answered by ONE `tile_area_request`: the Mod reads the tiles of the location

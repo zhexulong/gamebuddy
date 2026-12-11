@@ -133,7 +133,7 @@ function hasMineElevatorFloorCompletionEvidence(detail: string): boolean {
  * <para>
  * THERE IS NO THIRD SHAPE, and this rule used to admit one. A bare `expected;actual` pair was read as well, and no
  * producer mints that for this action - each arm above appends the decision, so the permissive branch could only ever
- * have admitted a receipt nothing writes. Measured `round90` (2026-11-22, `mine_delve`): the asynchronous receipt below
+ * have admitted a receipt nothing writes. Measured `round90` (2026-11-22, a mine delve): the asynchronous receipt below
  * was refused as `succeeded_receipt_without_its_own_postcondition` while the shape that cannot arrive was admitted.
  * </para>
  */
@@ -522,7 +522,7 @@ function hasCookRecipeCompletionEvidence(detail: string, droppedOutput: boolean)
  * THE FAILURE THIS FIXES, MEASURED. `chore` was minted on 2026-11-18 by the commit that gave a settlement its chore
  * clause; `steps`/`folded` by the fold commit before it; `held_ms` long before either. Nothing failed. The Host's
  * rules refuse a field they were not told about (`declaredCompletionEvidence`), so on `round73` every one of the 65
- * `succeeded` receipts of the ten world-changing actions was refused - `admittedActionIds: []`, the day's purpose
+ * `succeeded` receipts of the ten world-changing actions was refused - not one admitted at all, the day's purpose
  * `task_unproven` - while she cut 93 weeds. A contract that has no reader for "the producer wrote a field I do not
  * know" does not fail on drift; it fails on the WORK.
  *
@@ -685,7 +685,8 @@ function hasSeatedCompletionEvidence(detail: string): boolean {
 function hasAlreadySeatedCompletionEvidence(detail: string): boolean {
   const evidence = evidenceFields(detail);
   if (evidence === null) return false;
-  if (!hasOnlyDeclaredEvidenceFields(evidence, [...ALREADY_SEATED_EVIDENCE_KEYS, "stale_reading_accepted_by"])) return false;
+  if (!hasOnlyDeclaredEvidenceFields(evidence, [...ALREADY_SEATED_EVIDENCE_KEYS, "stale_reading_accepted_by"]))
+    return false;
   return (
     ALREADY_SEATED_EVIDENCE_KEYS.every((key) => key in evidence) &&
     hasOpaqueIdEvidenceValue(evidence.target) &&
@@ -986,7 +987,6 @@ const TILL_SOIL_EVIDENCE_KEYS = Object.freeze([
  */
 const TOOL_RESTORED_EVIDENCE_KEY = Object.freeze(["tool_restored"]);
 
-
 /**
  * WHICH HALF ANSWERED FOR THE IDENTITY A RECEIPT ACTED ON, when the producer says so.
  *
@@ -1144,19 +1144,24 @@ function hasAreaFootprintEvidence(evidence: Readonly<Record<string, string>>): b
 }
 
 function hasTillSoilCompletionEvidence(detail: string): boolean {
-  return declaredCompletionEvidence(detail, TILL_SOIL_EVIDENCE_KEYS, (evidence) => {
-    return (
-      hasBoundedNonemptyEvidenceValue(evidence.location) &&
-      evidence.location !== "none" &&
-      hasTileEvidenceValue(evidence.target) &&
-      hasToolSelectionEvidence(evidence, "hoe") &&
-      evidence.before === "none" &&
-      evidence.after === "HoeDirt" &&
-      hasToolChargeEvidence(evidence) &&
-      hasAreaFootprintEvidence(evidence) &&
-      hasStaminaConservationEvidence(evidence)
-    );
-  }, TOOL_RESTORED_EVIDENCE_KEY);
+  return declaredCompletionEvidence(
+    detail,
+    TILL_SOIL_EVIDENCE_KEYS,
+    (evidence) => {
+      return (
+        hasBoundedNonemptyEvidenceValue(evidence.location) &&
+        evidence.location !== "none" &&
+        hasTileEvidenceValue(evidence.target) &&
+        hasToolSelectionEvidence(evidence, "hoe") &&
+        evidence.before === "none" &&
+        evidence.after === "HoeDirt" &&
+        hasToolChargeEvidence(evidence) &&
+        hasAreaFootprintEvidence(evidence) &&
+        hasStaminaConservationEvidence(evidence)
+      );
+    },
+    TOOL_RESTORED_EVIDENCE_KEY,
+  );
 }
 
 function hasTilledSoilSettlementCompletionEvidence(detail: string, settledBy: string): boolean {
@@ -1253,27 +1258,32 @@ function hasScytheSweepArcEvidence(evidence: Readonly<Record<string, string>>): 
  * (`scythe_sweep_partial`, `PartiallySucceeded`) never claims completion through this rule.
  */
 function hasSweepScytheCompletionEvidence(detail: string): boolean {
-  return declaredCompletionEvidence(detail, SWEEP_SCYTHE_EVIDENCE_KEYS, (evidence) => {
-    return (
-      hasBoundedNonemptyEvidenceValue(evidence.location) &&
-      evidence.location !== "none" &&
-      hasTileEvidenceValue(evidence.target) &&
-      hasOpaqueEvidenceValue(evidence.before_occupant) &&
-      // THE TILE IS EMPTY AFTER A CUT, and the producer spells empty `none` (`FarmhandForEachHealing.NoOccupant`, the
-      // word the classifier itself writes): the opaque reader REFUSES that word, because elsewhere it is the protocol's
-      // absent sentinel, so this rule refused every real success by exactly the field its own paragraph above says is
-      // empty afterwards - round80's `scythe_sweep_cut` carried `after_occupant=none` and was read as nothing. The two
-      // sides are not symmetric: before the swing the named tile must hold something the scythe cuts
-      // (`sweep_target_not_scythe_work`), so the before side stays strict.
-      isNoneOrOpaqueEvidenceValue(evidence.after_occupant) &&
-      // The named tile's own transition is the completion condition, stated as the fact it is: a weed that lost one point
-      // of health still reads `weed` on both sides, so the two occupancy words alone cannot carry this claim.
-      evidence.named_moved === "true" &&
-      hasToolSelectionEvidence(evidence, "scythe") &&
-      hasScytheSweepArcEvidence(evidence) &&
-      hasStaminaConservationEvidence(evidence)
-    );
-  }, TOOL_RESTORED_EVIDENCE_KEY);
+  return declaredCompletionEvidence(
+    detail,
+    SWEEP_SCYTHE_EVIDENCE_KEYS,
+    (evidence) => {
+      return (
+        hasBoundedNonemptyEvidenceValue(evidence.location) &&
+        evidence.location !== "none" &&
+        hasTileEvidenceValue(evidence.target) &&
+        hasOpaqueEvidenceValue(evidence.before_occupant) &&
+        // THE TILE IS EMPTY AFTER A CUT, and the producer spells empty `none` (`FarmhandForEachHealing.NoOccupant`, the
+        // word the classifier itself writes): the opaque reader REFUSES that word, because elsewhere it is the protocol's
+        // absent sentinel, so this rule refused every real success by exactly the field its own paragraph above says is
+        // empty afterwards - round80's `scythe_sweep_cut` carried `after_occupant=none` and was read as nothing. The two
+        // sides are not symmetric: before the swing the named tile must hold something the scythe cuts
+        // (`sweep_target_not_scythe_work`), so the before side stays strict.
+        isNoneOrOpaqueEvidenceValue(evidence.after_occupant) &&
+        // The named tile's own transition is the completion condition, stated as the fact it is: a weed that lost one point
+        // of health still reads `weed` on both sides, so the two occupancy words alone cannot carry this claim.
+        evidence.named_moved === "true" &&
+        hasToolSelectionEvidence(evidence, "scythe") &&
+        hasScytheSweepArcEvidence(evidence) &&
+        hasStaminaConservationEvidence(evidence)
+      );
+    },
+    TOOL_RESTORED_EVIDENCE_KEY,
+  );
 }
 
 /**
@@ -1529,7 +1539,7 @@ function hasBreakRockSourceCompletionEvidence(detail: string): boolean {
  * ("a stone that was only DAMAGED is still standing").
  * </para>
  * <para>
- * It is a reading rather than a silence because the two are different facts. Measured `round90` (`mine_delve`): four
+ * It is a reading rather than a silence because the two are different facts. Measured `round90` (a mine delve): four
  * of these came back `state: succeeded` and `tools/lib/task-purpose.mjs` filed all four as
  * `succeeded_receipt_without_its_own_postcondition` - a false accusation of the contract, for receipts that named
  * exactly why they were not the end of the work.
@@ -3646,8 +3656,10 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // the outcome (already watered by an earlier pass, or a crop that needs no water today).
     return (
       (claim.reasonCode === "crop_watered" && hasWaterCropCompletionEvidence(claim.detail)) ||
-      (claim.reasonCode === "crop_already_watered" && hasWaterAlreadySatisfiedEvidence(claim.detail, "consumes:cropTargets")) ||
-      (claim.reasonCode === "crop_needs_no_water" && hasWaterAlreadySatisfiedEvidence(claim.detail, "consumes:cropTargets"))
+      (claim.reasonCode === "crop_already_watered" &&
+        hasWaterAlreadySatisfiedEvidence(claim.detail, "consumes:cropTargets")) ||
+      (claim.reasonCode === "crop_needs_no_water" &&
+        hasWaterAlreadySatisfiedEvidence(claim.detail, "consumes:cropTargets"))
     );
   },
   refill_watering_can: (claim) => {
@@ -3708,7 +3720,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // own `PlantSeedStaleSlotTests`, which reads the pair off the two REFUSALS where the stale index is the story.
     // `declaredCompletionEvidence` refuses a field it was not told about, so those two keys made every real
     // `seed_planted` unreadable - round80's two successes were minted, the day counted `succeeded/seed_planted`, and
-    // `plant_seed` never appeared in its `admittedActionIds`. The pair was deleted from the producer, not declared here.
+    // `plant_seed` never appeared in the admitted set. The pair was deleted from the producer, not declared here.
     return (
       claim.reasonCode === "seed_planted" &&
       declaredCompletionEvidence(
@@ -4014,12 +4026,9 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // reads false after `StopSitting(animate: false)`, and `native_dispatched=true` says the native call was reached.
     return (
       claim.reasonCode === "stood_up" &&
-      declaredCompletionEvidence(
-        claim.detail,
-        ["native_dispatched"],
-        (e) => e.native_dispatched === "true",
-        ["stale_reading_accepted_by"],
-      )
+      declaredCompletionEvidence(claim.detail, ["native_dispatched"], (e) => e.native_dispatched === "true", [
+        "stale_reading_accepted_by",
+      ])
     );
   },
   hold_up_item: (claim) => {
@@ -4030,11 +4039,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
       declaredCompletionEvidence(
         claim.detail,
         ["item", "sitting", "moving", "raised"],
-        (e) =>
-          hasOpaqueIdEvidenceValue(e.item) &&
-          e.raised === e.item &&
-          e.sitting === "false" &&
-          e.moving === "false",
+        (e) => hasOpaqueIdEvidenceValue(e.item) && e.raised === e.item && e.sitting === "false" && e.moving === "false",
         ["stale_reading_accepted_by"],
       )
     );
@@ -5183,7 +5188,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     //
     // `location` IS THE MAP THE PURCHASE HAPPENED ON, and `owner_tile` without it is a coordinate with no map - the
     // shape `till_soil`'s settlement paid for (`62,18` exists on the Farm and on the Mountain), which is why this row
-    // requires both. Measured `round92`: day 3 `town_market` was `unjudged` (`task_purpose_needs_an_unpublished_fact`)
+    // requires both. Measured `round92`: day 3's market day was `unjudged` (`task_purpose_needs_an_unpublished_fact`)
     // over two purchases that had succeeded, because nothing in the receipt said WHERE the trade happened - `shop=SeedShop`
     // names the shop and `owner_tile=4,17` a coordinate on a map the receipt never named. The producer now publishes the
     // map it stood on, and this clause reads it.

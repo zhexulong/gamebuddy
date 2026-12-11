@@ -153,8 +153,8 @@ export function heldToolChargeCeiling(snapshot: ToolSlotFacts): number | undefin
  * is the SELECTED tool's (`:557-558` into `farmhandexecutioncontroller.cs:4768`). That ranking is declared in the Mod, not
  * in the Host - the Host's only other reading of it is `publishedSlotOfCategory`, which resolves an equip SLOT from the
  * same rule - so the C# is cited here and `DeclaredToolSelectionTests.AnUpgradedPickaxeSatisfiesTheClaimAndIsPreferred`
- * pins it from the Mod's side. Reading `currentToolSlot` here instead is what packed the same 3x20 patch for charge 0
- * while the Mod swung a gold hoe: sixty single-tile rows where the Mod needed twelve uses.
+ * pins it from the Mod's side. Reading `currentToolSlot` here instead is what packed the same sixty-tile patch for charge
+ * 0 while the Mod swung a gold hoe: sixty single-tile rows where the Mod needed twelve uses.
  * </para>
  * <para>
  * EACH FALLBACK IS A DIFFERENT FACT. The claim's category decides while the pack publishes categories at all; a Mod older
@@ -299,9 +299,9 @@ export function packAreaSteps(input: PackingInput): PackingResult {
   const bounded = Math.min(ceiling, TOOL_FOOTPRINT_MAXIMUM_CHARGE);
   // THE OBJECTIVE IS TIME, NEITHER STEP COUNT NOR CHARGE. Every candidate that tiles the region EXACTLY is scored at
   // `packingTimeMs`, so a plan wins by being cheaper and not by being smaller or by charging harder, and the two usually
-  // disagree: on a 3x20 strip iridium's nine 3x6 uses beat gold's twelve 3x3 uses by 5,040 ms, while steel's twelve 1x5
-  // uses lose to gold by 14,667 ms - the same twelve uses, 51 more walked tiles and 3,600 ms more charge. Exactness is a
-  // hard constraint rather than a term in the score: a footprint that overlaps re-tills a tile the engine refuses
+  // disagree: on a sixty-tile strip iridium's nine 3x6 uses beat gold's twelve 3x3 uses by 5,040 ms, while steel's twelve
+  // 1x5 uses lose to gold by 14,667 ms - the same twelve uses, 51 more walked tiles and 3,600 ms more charge. Exactness is
+  // a hard constraint rather than a term in the score: a footprint that overlaps re-tills a tile the engine refuses
   // (`soil_already_tilled`) and the walk that got there is pure loss.
   let best: Tiling | undefined;
   for (let charge = bounded; charge >= 0; charge--) {
@@ -326,7 +326,7 @@ function tileAtCharge(
   const steps: PackedStep[] = [];
   // THE ACROSS AXIS IS TILED, NOT APPROXIMATED. Every strip is exactly as wide as some shape the ceiling reaches, so its
   // footprint spans the strip and nothing else. Splitting by `min(acrossPatch, shape.across)` instead left a remainder two
-  // tiles wide - no 2-wide shape exists - which the 1-wide shape then half-covered: 57 of a 20x3 patch's sixty tiles were
+  // tiles wide - no 2-wide shape exists - which the 1-wide shape then half-covered: 57 of a sixty-tile patch's tiles were
   // worked, 36 of 60 at a Reaching ceiling, and the time objective preferred the smaller plan BECAUSE it did less work.
   for (const { start: stripStart, width } of acrossStrips(acrossOrigin, acrossPatch, charge)) {
     let position = 0;

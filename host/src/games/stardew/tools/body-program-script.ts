@@ -603,8 +603,8 @@ export const TARGETS_NAMED_PER_PLAN = 16;
  *
  * NO COUNT OF EDGES BOUNDS A PROGRAM EITHER: the receiver summed every node's `DependsOn.Count + OrderedAfter.Count` and
  * refused above 32 (`too_many_edges`), which is 33 steps with one ordering edge per step. Measured 2026-11-30
- * (`paired-verify-50`): programs of 57 and 58 steps were refused whole, and a 3x20 field of sixty tiles is fifty-nine
- * edges. The node count is the bound that remains, and it is the same number on both sides of the bridge.
+ * (`paired-verify-50`): programs of 57 and 58 steps were refused whole, and a sixty-tile field is fifty-nine edges. The
+ * node count is the bound that remains, and it is the same number on both sides of the bridge.
  */
 export const MAX_PLAN_NODES = 256;
 
@@ -3153,9 +3153,9 @@ function refuseUnknownArguments(
  * <p>
  * AND (2) IS TRUE ONLY INSIDE THE WINDOW. Every displaced family is published through the Mod's Chebyshev discovery
  * radius (`PLAN_SNAPSHOT_DISCOVERY_RADIUS`), so past it the family holds no row for ANY tile: the silence is "not asked",
- * not "measured empty", and answering it with (2) dropped 30 of 30 clear nodes on a 3x20 strip the session had just
- * read tile by tile. Outside the window there is a THIRD ANSWER - and two refusals that keep their own words, because
- * they are different claims:
+ * not "measured empty", and answering it with (2) dropped 30 of 30 clear nodes on a sixty-tile strip the session had
+ * just read tile by tile. Outside the window there is a THIRD ANSWER - and two refusals that keep their own words,
+ * because they are different claims:
  * </p>
  * <ul>
  *   <li>Nothing on this side names the tile: `plan_script_target_outside_the_read:<family>:<x>,<y>:read_covers=<n>`. The
@@ -3244,7 +3244,7 @@ function bindSnapshotReadings(
   // family that lists no row for her tile HAS MEASURED the tile - that is a proof the target is not there, and it is
   // refused by name. Outside it the family publishes nothing about any tile (`ExecutionManager.TargetDiscoveryRadius`),
   // so the same silence is the snapshot not having looked, and treating the two the same is what dropped 30 of 30 clear
-  // nodes on a 3x20 strip the session had just read tile by tile.
+  // nodes on a sixty-tile strip the session had just read tile by tile.
   const place = planNamedPlace(canonical);
   const unlisted = (where: string): PlanSnapshotReadings => {
     // A READING THE BODY ANSWERS FOR IS NOT THIS SIDE'S TO REFUSE. When every reading still outstanding is one the
@@ -5009,10 +5009,10 @@ function planWalkReaches(previous: PlanNode, sourceX: number, sourceY: number, t
  *
  * <p>
  * WHAT THIS REPLACED. The packing pass used to hang off `for_each`, whose one node declared a rectangle; the script's own
- * batch is a `for` loop writing one builder call per tile, and each of those calls is a dispatch. A 3x20 patch tilled that
- * way is sixty dispatches of which fifty-seven are refused `soil_already_tilled` - every walk the packing existed to save,
- * handed straight back. So the pass reads the TILES THE AUTHOR NAMED instead of a `source` key: consecutive steps of one
- * action at one charge, whose tiles form a filled rectangle, become the same few native uses. Nothing about how far one
+ * batch is a `for` loop writing one builder call per tile, and each of those calls is a dispatch. A sixty-tile patch
+ * tilled that way is sixty dispatches of which fifty-seven are refused `soil_already_tilled` - every walk the packing
+ * existed to save, handed straight back. So the pass reads the TILES THE AUTHOR NAMED instead of a `source` key:
+ * consecutive steps of one action at one charge, whose tiles form a filled rectangle, become the same few native uses. Nothing about how far one
  * use reaches is decided here - that is `body-program-packing.ts`'s ladder, pinned to the engine's own `tilesAffected`.
  * </p>
  * <p>

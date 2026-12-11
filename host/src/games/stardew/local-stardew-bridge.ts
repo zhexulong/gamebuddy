@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { assertNever } from "../../assert-never.js";
-import { retainTileRead, type StardewBridgeConnection, type StardewBridgeConnectionState } from "../../game-connection.js";
+import {
+  retainTileRead,
+  type StardewBridgeConnection,
+  type StardewBridgeConnectionState,
+} from "../../game-connection.js";
 import type { GameIntegrationAdapter } from "../../game-integration-adapter.js";
 import type { KnowledgeBundle } from "../../knowledge.js";
 import { NamedPipeTransport } from "../../named-pipe.js";
@@ -638,7 +642,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    * Ask one rectangle of the actor's location.
    *
    * Read-only and receipt-free like `dataQuery`: it mutates nothing and creates no execution, so it is not gated on a
-   * published capability - a companion asked to till a 3x20 strip needs the strip whether or not `till_soil` was
+   * published capability - a companion asked to till a sixty-tile strip needs the strip whether or not `till_soil` was
    * advertised. The Mod's own answer states its bound (`area_too_large`), which is why the request carries no area
    * check here.
    */
