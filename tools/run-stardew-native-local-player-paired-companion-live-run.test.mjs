@@ -3586,3 +3586,32 @@ test("the pair of facts is required, and each half alone is a day in progress", 
     "once per game hour, and not more often",
   );
 });
+
+/**
+ * THE LOOP'S CHANNEL, and it is the same decision as the flag: everything that starts live runs passes per-run choices to this
+ * file through `GAMEBUDDY_*` env (`--days`, `--slices`, `--plan`), and one boolean with two spellings is still one boolean. The
+ * flag stays for running this file by hand; without the env the loop could not ask for this at all.
+ */
+test("the stop-on-day-fail decision is read from the loop's env channel as well as the flag", () => {
+  const before = process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL;
+  try {
+    process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL = "1";
+    assert.equal(
+      readPairedOptions(["node", "runner.mjs"]).stopOnDayFail,
+      true,
+      "the loop spreads its own env into the child, so this is how a live run asks for it",
+    );
+    process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL = "0";
+    assert.equal(readPairedOptions(["node", "runner.mjs"]).stopOnDayFail, false, "only 1 is the decision");
+    delete process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL;
+    assert.equal(readPairedOptions(["node", "runner.mjs"]).stopOnDayFail, false, "absence is not a decision either");
+    assert.equal(
+      readPairedOptions(["node", "runner.mjs", "--stop-on-day-fail"]).stopOnDayFail,
+      true,
+      "and the flag keeps working on its own",
+    );
+  } finally {
+    if (before === undefined) delete process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL;
+    else process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL = before;
+  }
+});

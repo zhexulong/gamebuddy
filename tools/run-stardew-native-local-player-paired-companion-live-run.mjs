@@ -1268,8 +1268,14 @@ export function readPairedOptions(argv = process.argv) {
     // STOP AT THE FIRST DAY THAT WAS JUDGED AND NOT ACCEPTED. A paired round costs about twenty-two minutes, and the day-one
     // verdict is in hand after the first of them: four of six measured rounds failed day one and still paid for day two, S3 and
     // S4 (`10e5f634`, `2a38ff31`, `dfee20d0`, `1ab50eeb`), so iterating on day-one planning variance cost twenty-two minutes per
-    // sample instead of about eight. This is a flag and not an env name because it is a person's choice about one run.
-    stopOnDayFail: argv.includes("--stop-on-day-fail"),
+    // sample instead of about eight.
+    //
+    // TWO CHANNELS, ONE SPELLING OF THE DECISION. `--stop-on-day-fail` is the direct form for running this file by hand; the
+    // loop that actually starts live runs passes every per-run choice to its child through `GAMEBUDDY_*` env (`--days`,
+    // `--slices`, `--plan`), so it gets the same one there. It is one boolean either way - not a flag for people and an env for
+    // machines, which would be two decisions.
+    stopOnDayFail:
+      argv.includes("--stop-on-day-fail") || process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL === "1",
   });
 }
 
