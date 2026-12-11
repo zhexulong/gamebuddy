@@ -508,6 +508,34 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
 ]);
 
 export const GATES_WITHOUT_FALSIFIER = Object.freeze([
+  // The three gates that read a run's own artefacts or a producer's own vocabulary, written 2026-12-11. None prints a
+  // `checks[]` self-report: each prints one JSON line with its population and its findings, so the falsifier is NAMED here
+  // rather than run, and each was measured red before it was measured green.
+  {
+    gate: "check-live-run-report-consistency.mjs",
+    reason:
+      "prints one line (`{\"gate\":\"live_run_report_consistency/v1\",\"status\":…,\"examined\":…}`). Falsifier: the finished run " +
+      "`multiplayer-loop-b7aa8017` -> exit 1 naming `report_verdict_contradiction` (state blocked beside reasonCode " +
+      "all_four_slices_passed), `report_reason_is_unmappable`, and two `cross_channel_fact_contradiction` rows (handed " +
+      "passedOut=false beside `actor_passed_out` receipts); the same report with only those contradictions removed -> exit 0, " +
+      "same population. Measured 2026-12-11.",
+  },
+  {
+    gate: "check-report-verdict-single-authority.mjs",
+    reason:
+      "prints one line with its population (`examined 682 file(s)`). Falsifier: ``--root`` at the pre-fix runner bytes " +
+      "(`git show d5bfc5fb0:tools/run-stardew-native-local-player-paired-companion-live-run.mjs`) -> exit 1 naming " +
+      "`hardcoded_outcome_field:passedOut` at `lastNightHonestyInput`, the fabricated night this gate exists for; a report " +
+      "whose two halves are computed in two chains -> `verdict_fields_from_different_sources`. Measured 2026-12-11.",
+  },
+  {
+    gate: "check-exhaustive-fact-renderers.mjs",
+    reason:
+      "prints one line with its population (`examined 8 fact kind(s) · handled N`). Falsifier: this producer with the pre-fix " +
+      "renderer under --root (`git show d097daf88^:tools/run-stardew-native-local-player-paired-companion-live-run.mjs`) -> " +
+      "exit 1 naming `unmapped_authority_fact:nothing_bought`, `:nothing_sown`, `:plot_short`, `:tile_proof_refused`; and a " +
+      "builder that mints a kind the declaration omits -> `undeclared_authority_fact`. Measured 2026-12-11.",
+  },
   {
     gate: "check-oracle-isolation.mjs",
     reason:

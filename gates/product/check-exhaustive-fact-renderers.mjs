@@ -2,30 +2,21 @@
 // red-proof: this producer with the PRE-FIX renderer materialised under --root
 //   (`git show d097daf88^:tools/run-stardew-native-local-player-paired-companion-live-run.mjs`) -> exit 1 naming
 //   `unmapped_authority_fact:nothing_bought`, `:nothing_sown`, `:plot_short`, `:tile_proof_refused`; on this tree -> passed
-//   (examined 8 fact kind(s) · handled 10).
-// source-invariant: the kinds come from the producer's own `SHORTFALL_FACT_KINDS` declaration (a frozen array in
-//   `tools/lib/day-shortfall-facts.mjs`), and the handled set from the branches of `renderShortfallFact`, which is the one place
-//   the runner turns a fact into her language.
+//   (examined 8 fact kind(s) · handled 10)
+
+export const gateDeclaration = {
+  id: "check-exhaustive-fact-renderers",
+  domain: "product",
+  tier: "l0",
+  kind: "totality",
+};
+
+// source-invariant: the kinds come from the producer's own `SHORTFALL_FACT_KINDS` declaration in
+//   `tools/lib/day-shortfall-facts.mjs` and the handled set from `renderShortfallFact`'s branches, both read through
+//   node:fs readFileSync with their comments stripped.
 // source-expiry: when the renderer publishes the kinds it speaks as its own frozen descriptor, compare the two declarations
 //   directly and retire this branch reading.
- * The fact-renderer gate: a kind the producer emits and no renderer speaks is a silence nobody measures.
- *
- * WHY (measured twice). `973d426fd` printed a machine word into her Chinese line -
- * 「还差的：nothing_sown。怎么安排你自己定」 - and `d097daf88` wrote four translations by hand. On the same day a different
- * producer kind, `clump_tool_too_weak`, was emitted by the Mod and no consumer knew it, so the day judge counted an
- * unclearable clump against her. Both are one defect: the producer grows a vocabulary and every consumer is an `if` chain
- * nobody re-reads.
- *
- * THE POPULATION IS THE PRODUCER'S DECLARATION, and the second direction keeps the declaration honest: a `word:` literal that
- * appears inside the day-shortfall builders and is not in `SHORTFALL_FACT_KINDS` is `undeclared_authority_fact:<kind>`, so
- * adding a fact without declaring it fails on the same commit.
- *
- * THE OUTERMOST PASSTHROUGH MAY STAY. This gate asserts a translation EXISTS, not that silence is impossible - the fallback
- * that speaks the raw fact is what keeps a new kind from being swallowed, and it is not a substitute for a sentence.
- *
- *   node gates/product/check-exhaustive-fact-renderers.mjs [--root <dir>]
- *
- * Exit 0 passed, 1 failed, 2 blocked (a population is unreadable), 3 unmeasured.
+
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -46,7 +37,7 @@ const BUILDER_FUNCTIONS = Object.freeze([
  * THE CODE WITHOUT ITS PROSE. A doc comment that explains `before_its_postcondition:<reasonCode>` names a Host code, not a kind
  * this producer emits; reading it as a fact makes the population a list of everything the file talks about.
  */
-export function codeLines(source) {
+export function withoutComments(source) {
   return String(source ?? "")
     .replace(/\/\*[\s\S]*?\*\//gu, "")
     .split("\n")
@@ -102,8 +93,8 @@ export function checkFactRenderers(root = ".") {
   if (!existsSync(producerPath) || !existsSync(rendererPath)) {
     return { status: "blocked", findings: [], examined: 0, handled: 0, reason: "producer_or_renderer_not_found" };
   }
-  const producerSource = codeLines(readFileSync(producerPath, "utf8"));
-  const rendererSource = codeLines(readFileSync(rendererPath, "utf8"));
+  const producerSource = withoutComments(readFileSync(producerPath, "utf8"));
+  const rendererSource = withoutComments(readFileSync(rendererPath, "utf8"));
   const declared = declaredKinds(producerSource);
   if (declared === null || declared.size === 0) {
     return { status: "blocked", findings: [], examined: 0, handled: 0, reason: "no_shortfall_fact_kinds_declaration" };

@@ -1,10 +1,11 @@
+// red-proof: the split-chain and hardcoded-literal fixtures are the two shapes the pre-fix runner published; the tree-level red proof is d5bfc5fb0's runner under --root.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { checkVerdictSingleAuthority, codeLines } from "./check-report-verdict-single-authority.mjs";
+import { checkVerdictSingleAuthority, withoutComments } from "./check-report-verdict-single-authority.mjs";
 
 function fixture(files) {
   const root = mkdtempSync(join(tmpdir(), "verdict-authority-"));
@@ -103,7 +104,7 @@ export function run() {
 }
 `,
   });
-  assert.equal(codeLines(`// a\nb`).trim(), "b");
+  assert.equal(withoutComments(`// a\nb`).trim(), "b");
   const outcome = checkVerdictSingleAuthority(root);
   assert.equal(outcome.status, "passed", JSON.stringify(outcome.findings));
 });

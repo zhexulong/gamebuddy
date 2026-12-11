@@ -1,10 +1,11 @@
+// red-proof: each case builds a producer/renderer pair whose drift the gate must name; the tree-level red proof is d097daf88^'s renderer under --root.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { checkFactRenderers, codeLines, declaredKinds, handledKinds } from "./check-exhaustive-fact-renderers.mjs";
+import { checkFactRenderers, withoutComments, declaredKinds, handledKinds } from "./check-exhaustive-fact-renderers.mjs";
 
 const PRODUCER = "tools/lib/day-shortfall-facts.mjs";
 const RENDERER = "tools/run-stardew-native-local-player-paired-companion-live-run.mjs";
@@ -92,11 +93,11 @@ function patchDayShortfallFacts() {
   return factor;
 }
 `;
-  const stripped = codeLines(producer);
+  const stripped = withoutComments(producer);
   assert.equal(stripped.includes("before_its_postcondition"), false, "the comment is gone");
   const declared = declaredKinds(stripped);
   assert.deepEqual([...declared], ["seed_ledger"]);
-  const handled = handledKinds(codeLines(renderer));
+  const handled = handledKinds(withoutComments(renderer));
   assert.equal(handled.handled.has("seed_ledger"), true, "a /^kind:/ branch counts");
   assert.equal(checkFactRenderers(fixture(producer, renderer)).status, "passed");
 });

@@ -1,4 +1,22 @@
 #!/usr/bin/env node
+// red-proof: history `multiplayer-loop-b7aa8017` -> exit 1 naming `report_verdict_contradiction` (state=blocked beside
+//   reasonCode=all_four_slices_passed), `report_reason_is_unmappable`, and two `cross_channel_fact_contradiction` rows
+//   (handed passedOut=false / bedTime=2100 while the receipts carry actor_passed_out at bed_time=2600); the same report with
+//   only those contradictions removed -> exit 0 with the same population (1 report / 7 child verdict(s) / 2 pass-out receipts)
+
+export const gateDeclaration = {
+  id: "check-live-run-report-consistency",
+  domain: "data",
+  tier: "l2",
+  kind: "totality",
+};
+
+// source-invariant: the run directory is read as the runner wrote it - the report from `trace/*report*.json` and the facts
+//   from `trace/timeline.jsonl` through node:fs readdirSync/readFileSync - because the gate's population is the artefact and
+//   not the runner's in-memory objects.
+// source-expiry: when the runner publishes a typed verdict object that already carries every child verdict it was composed
+//   from, read that instead of re-deriving agreement from the report's fields, and retire this parsing.
+
 /**
  * Guard: a finished run's report may not contradict itself, and its receipts may not contradict the record it handed its
  * own gates.
@@ -38,12 +56,6 @@
 //   `cross_channel_fact_contradiction`; the same report with both contradictions removed exits 0.
 // source-expiry: when the runner publishes one typed verdict object that carries every child verdict it was composed from,
 //   read that instead of re-deriving agreement from the report's own fields and retire this parsing.
-export const gateDeclaration = {
-  id: "check-live-run-report-consistency",
-  domain: "data",
-  tier: "l1",
-  kind: "contract",
-};
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";

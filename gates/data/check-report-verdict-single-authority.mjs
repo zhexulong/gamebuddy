@@ -1,35 +1,21 @@
 /**
-// red-proof: measured on the pre-fix bytes of the paired runner
-//   (`git show d5bfc5fb0:tools/run-stardew-native-local-player-paired-companion-live-run.mjs`) -> exit 1 naming
-//   `verdict_split_across_chains` twice (the day reason chain in one place, the report's `state` in another) and
-//   `hardcoded_outcome_field:…:passedOut` at the honesty input; on the tree that composes one verdict from one function it
-//   names nothing.
-// source-invariant: the population is derived by scanning `tools/**` for files that publish a report - a `state` key beside a
-//   `reasonCode` key in one object literal - so a new runner is in population the moment it publishes a verdict.
-// source-expiry: when a run verdict is a typed object whose provenance the compiler can check (one `RunVerdict` type minted by
-//   one resolver), a compiler-expressible invariant replaces this scan and this gate retires.
- * The verdict single-authority gate: `state` and `reasonCode` may not be decided in two chains, and an outcome a run recorded
- * may not be handed to a gate as a literal.
- *
- * WHY (measured 2026-12-11, `multiplayer-loop-b7aa8017`). The paired runner published
- *
- *   state: "blocked"   reasonCode: "all_four_slices_passed"
- *
- * - `state` came from the blocking-gate chain, `reasonCode` from a chain that only looked at the four slices - and the same
- * file handed the honesty gate `passedOut: false` while its own receipts carried `actor_passed_out`. Two spellings of one fact:
- * a reader of one field reads a pass, and a gate judges her honesty against a night the run did not have.
- *
- * THE RULES ARE STRUCTURAL, not about those two names:
- *
- *   1. `verdict_split_across_chains` - a file that publishes a verdict may not build more than one `{ state, reasonCode }`
- *      literal; one resolver returns the pair or the two can disagree.
- *   2. `hardcoded_outcome_field:<key>` - a projection/input builder may not assign a boolean literal to an outcome key
- *      (`passedOut`, `accepted`, `ready`, `state`); the only escape is an inline `// constant-outcome:<reason>` that names the
- *      fact being pinned.
- *
- *   node gates/data/check-report-verdict-single-authority.mjs [--root <dir>]
- *
- * Exit 0 passed, 1 failed, 2 blocked (nothing readable), 3 unmeasured.
+// red-proof: `--root` at the PRE-FIX runner bytes (`git show d5bfc5fb0:tools/run-stardew-native-local-player-paired-companion-live-run.mjs`)
+//   -> exit 1 naming `hardcoded_outcome_field:passedOut` at lastNightHonestyInput - the fabricated night; and a report whose two
+//   halves are computed in two chains -> `verdict_fields_from_different_sources`. On this tree -> passed (examined 682 files).
+
+export const gateDeclaration = {
+  id: "check-report-verdict-single-authority",
+  domain: "data",
+  tier: "l0",
+  kind: "totality",
+};
+
+// source-invariant: the population is derived by scanning `tools/**` through node:fs readdirSync/readFileSync for a report
+//   literal - a `state` key beside a `reasonCode` key - so a new runner is in population the moment it publishes a verdict, and
+//   comments are stripped before the match so a comment that quotes the defect is not read as one.
+// source-expiry: when a run verdict is a typed object whose provenance the compiler can check (one type minted by one
+//   resolver), a compiler-expressible invariant replaces this scan and this gate retires.
+
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -38,7 +24,7 @@ import { join, relative } from "node:path";
  * THE CODE WITHOUT ITS PROSE. A comment that quotes the defect it explains is a sentence about the defect, not a second
  * verdict - reading it as one makes this gate report its own documentation, which is exactly what it did on the first run.
  */
-export function codeLines(source) {
+export function withoutComments(source) {
   return String(source ?? "")
     .replace(/\/\*[\s\S]*?\*\//gu, "")
     .split("\n")
@@ -132,7 +118,7 @@ export function checkVerdictSingleAuthority(root = ".") {
     } catch {
       continue;
     }
-    const source = codeLines(raw);
+    const source = withoutComments(raw);
     examined += 1;
     const path = relative(root, file).replace(/\\/gu, "/");
     const verdict = verdictExpressions(source);
@@ -154,7 +140,7 @@ export function checkVerdictSingleAuthority(root = ".") {
     }
     for (const match of source.matchAll(/\b(passedOut|accepted|ready|state)\s*:\s*(?:true|false)\b/gu)) {
       const at = match.index ?? 0;
-      // THE ANNOTATION LIVES IN THE PROSE, which is exactly what `codeLines` removed - so it is read from the raw file, on the
+      // THE ANNOTATION LIVES IN THE PROSE, which is exactly what `withoutComments` removed - so it is read from the raw file, on the
       // same line as the key or the line that closes the literal it sits in.
       const rawLineStart = raw.lastIndexOf("\n", at) + 1;
       const rawLineEnd = raw.indexOf("\n", at) === -1 ? raw.length : raw.indexOf("\n", at);

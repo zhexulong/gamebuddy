@@ -802,6 +802,14 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:live-run-stalled-execution",
   },
   {
+    path: "gates/data/check-live-run-report-consistency.mjs",
+    reason:
+      "elsewhere: reads a finished run's own artefacts - the verdict in \`trace/paired-report.json\` and the gate records and receipts in " +
+      "\`trace/timeline.jsonl\` - which a prelive rung does not have; the paired runner calls it per finished run, its own test drives " +
+      "the contradicting and the consistent report, and \`multiplayer-loop-b7aa8017\` is its red proof",
+    runsIn: "pnpm check:live-run-report-consistency",
+  },
+  {
     path: "gates/data/check-live-run-tool-loop.mjs",
     reason:
       "elsewhere: reads a finished run's own receipts for one action refused the same way five times in a row, which needs a " +
