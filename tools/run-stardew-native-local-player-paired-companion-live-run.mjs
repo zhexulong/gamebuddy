@@ -1663,6 +1663,12 @@ function renderShortfallFact(factor) {
   if (factor === "nothing_bought") return "还没买过种子";
   const plotShort = /^plot_short:(\d+)$/u.exec(factor);
   if (plotShort !== null) return `还差 ${plotShort[1]} 格没种上`;
+  // A DECLARED FACT WITH NO SENTENCE. `seed_held_unplanted:<held>@<sown>/<tillable>` was declared by the accessor and had
+  // no branch here, so it reached her as a machine string - the exact shape this renderer exists to prevent, found by
+  // gates/product/check-exhaustive-fact-renderers.mjs rather than by a run.
+  const heldUnplanted = /^seed_held_unplanted:(\d+)@(\d+)\/(\d+)$/u.exec(factor);
+  if (heldUnplanted !== null)
+    return `手里还攥着 ${heldUnplanted[1]} 颗种子，${heldUnplanted[2]} 格已经种上，能种的还有 ${heldUnplanted[3]} 格`;
   const refusedProofs = /^tile_proof_refused:(\d+)$/u.exec(factor);
   if (refusedProofs !== null) return `有 ${refusedProofs[1]} 次动作的结果没读到格子，所以这个数是个下限`;
   return factor;
