@@ -45,13 +45,19 @@ const LIVE_DAY = Object.freeze([
   receipt("plant_seed", "seed_planted", PLANT("(O)472", 0, "47,18")),
 ]);
 
-const OPEN_SHOP = Object.freeze([Object.freeze({ location: "Farm", seedSupply: Object.freeze([Object.freeze({ displayName: "Pierre", openNow: true })]) })]);
+const OPEN_SHOP = Object.freeze([
+  Object.freeze({
+    location: "Farm",
+    hhmm: 1100,
+    seedSupply: Object.freeze([Object.freeze({ displayName: "Pierre", openNow: true })]),
+  }),
+]);
 
 test("a day that ran out of seed and bought none is told which shop was open", () => {
   const verdict = judgeTaskPurpose("clear_and_plant_long_patch", LIVE_DAY, OPEN_SHOP);
   assert.ok(
-    (verdict.limitingFactors ?? []).includes("seed_supply:Pierre"),
-    `expected a limit naming the open shop, got ${JSON.stringify(verdict.limitingFactors)}`,
+    (verdict.limitingFactors ?? []).includes("seed_supply:Pierre@1100"),
+    `expected a limit naming the open shop and the hour it was read, got ${JSON.stringify(verdict.limitingFactors)}`,
   );
   assert.ok((verdict.limitingFactors ?? []).some((row) => row.startsWith("tilled_not_sown:")), "the shape of the day is still named");
 });
@@ -68,7 +74,7 @@ test("a purchase the day's own contract refuses is not a purchase", () => {
   });
   const verdict = judgeTaskPurpose("clear_and_plant_long_patch", Object.freeze([...LIVE_DAY, refusedPurchase]), OPEN_SHOP);
   assert.ok(
-    (verdict.limitingFactors ?? []).includes("seed_supply:Pierre"),
+    (verdict.limitingFactors ?? []).includes("seed_supply:Pierre@1100"),
     "a receipt the contract does not accept is not a step the day took",
   );
 });
@@ -78,7 +84,7 @@ test("ledger rows: every pack spent and an open shop names it", () => {
     Object.freeze({ item: "(O)433", before: "unknown", after: 0, sown: 10, bought: 0 }),
     Object.freeze({ item: "(O)472", before: "unknown", after: 0, sown: 15, bought: 0 }),
   ];
-  assert.deepEqual(seedSupplyUnused(ledger, true, OPEN_SHOP), ["seed_supply:Pierre"]);
+  assert.deepEqual(seedSupplyUnused(ledger, true, OPEN_SHOP), ["seed_supply:Pierre@1100"]);
 });
 
 test("ledger rows: a pack still holding, a purchase, or no unsown ground says nothing", () => {
@@ -86,7 +92,13 @@ test("ledger rows: a pack still holding, a purchase, or no unsown ground says no
   const bought = [Object.freeze({ item: "(O)472", before: "unknown", after: 0, sown: 1, bought: 35 })];
   const unread = [Object.freeze({ item: "(O)472", before: "unknown", after: "unknown", sown: 1, bought: 0 })];
   assert.deepEqual(seedSupplyUnused(holding, true, OPEN_SHOP), []);
-  assert.deepEqual(seedSupplyUnused(bought, true, OPEN_SHOP), []);
+  assert.deepEqual(
+    seedSupplyUnused(bought, true, OPEN_SHOP),
+    ["seed_supply:Pierre@1100"],
+    "a purchase that was planted and spent leaves her with nothing to sow and a counter that was open",
+  );
+  const boughtAndHolding = [Object.freeze({ item: "(O)472", before: "unknown", after: 9, sown: 1, bought: 35 })];
+  assert.deepEqual(seedSupplyUnused(boughtAndHolding, true, OPEN_SHOP), [], "a pack still holding after the purchase says nothing");
   assert.deepEqual(seedSupplyUnused(unread, true, OPEN_SHOP), [], "a pack nobody read is not a pack that is empty");
   assert.deepEqual(seedSupplyUnused(holding, false, OPEN_SHOP), []);
   assert.deepEqual(seedSupplyUnused([], true, OPEN_SHOP), []);

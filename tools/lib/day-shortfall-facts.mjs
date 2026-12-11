@@ -620,7 +620,11 @@ function heldCount(value) {
 export function seedSupplyUnused(ledgers, groundUnsown, observations) {
   if (!groundUnsown) return [];
   if (ledgers.length === 0) return [];
-  if (ledgers.some((seed) => seed.bought > 0)) return [];
+  // A PURCHASE IS NOT A SUPPLY. MEASURED `multiplayer-loop-357d61a0`: she bought 20 seeds at 11:00, planted them, ran dry
+  // with eight tilled tiles empty, and this guard's `bought > 0` silenced every `seed_supply` fact for the rest of the day - so
+  // the four restatements said 「种子一颗不剩」 and never once said a counter was open, and she never went back. Only a pack that
+  // still HOLDS seed after the purchase makes the shop irrelevant.
+  if (ledgers.some((seed) => seed.bought > 0 && Number(seed.after) > 0)) return [];
   // `unknown` is not "empty": a day whose pack was never read cannot be told to go shopping.
   const held = ledgers.map((seed) => Number(seed.after));
   if (held.some((count) => !Number.isFinite(count))) return [];
