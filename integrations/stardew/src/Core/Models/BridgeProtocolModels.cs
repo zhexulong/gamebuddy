@@ -439,7 +439,11 @@ public sealed record BridgeTileAreaQueryResult(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Location,
     int Revision,
     int AreaLimit,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] IReadOnlyList<BridgeTileAreaRow>? Rows,
+    // NOT A FIELD OF THE FRAME: the pages are encoded by `TileAreaResultConverter` into one compact grid per page (one
+    // character per tile plus a legend), so `rows` is what the Mod computes and no longer what it sends. The declaration
+    // says so rather than leaving the roster to be inferred from a converter, and the cross-language parity gate reads
+    // `[JsonIgnore]` as exactly this statement.
+    [property: JsonIgnore] IReadOnlyList<BridgeTileAreaRow>? Rows,
     int Omitted,
     BridgeTileAreaPage? Page = null
 );

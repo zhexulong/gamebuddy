@@ -456,12 +456,13 @@ test("the CLI exits 0 on this tree and 2 on a tree it cannot read", () => {
 
   const root = mkdtempSync(join(tmpdir(), "wire-parity-"));
   try {
-    // The gate reads the Mod's whole `src` tree for declarations, so the copy is the tree: a checkout that carried only
-    // `Core/Models` would answer a question about a tree nobody builds.
-    const hostProtocolFiles = readdirSync(join(REPOSITORY_ROOT, "host/src"))
-      .filter((name) => /^protocol.*\.ts$/u.test(name))
-      .map((name) => `host/src/${name}`);
-    for (const relativePath of [MOD_SOURCE_ROOT, MOD_DISPATCH_PATH, SESSION_FILE, ...hostProtocolFiles]) {
+    // The gate reads the Mod's whole `src` tree for declarations AND the Host's protocol directory (the frame arms and
+    // the payload validators), so the copy is both: a checkout that carried only `Core/Models` would answer a question
+    // about a tree nobody builds, and one without the protocol directory cannot even be read. The directory comes from
+    // `HOST_PROTOCOL_PATH` rather than from a second spelling of where the protocol lives: these files moved to
+    // `host/src/games/stardew/bridge/` (9429c32d1), and a literal `host/src/protocol*.ts` glob copied nothing at all.
+    const hostProtocolDirectory = HOST_PROTOCOL_PATH.split("/").slice(0, -1).join("/");
+    for (const relativePath of [MOD_SOURCE_ROOT, MOD_DISPATCH_PATH, SESSION_FILE, hostProtocolDirectory]) {
       cpSync(join(REPOSITORY_ROOT, relativePath), join(root, relativePath), {
         recursive: true,
         filter: (source) => !/[\\/](?:bin|obj)$/u.test(source),

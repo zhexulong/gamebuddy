@@ -670,7 +670,9 @@ public sealed class TileAreaQueryTests
             for (int y = 0; y < 80; y++)
                 harness.SetDiggable(x, y);
 
-        // The OLD wire: the answer's own `Rows`, serialized the way every other frame is and without the grid converter.
+        // The OLD wire, reconstructed member by member: `Rows` is no longer a field of the frame at all (the declaration
+        // says so with `[JsonIgnore]`, and `TileAreaResultConverter` writes the grid instead), so the only way to measure
+        // what the fat form WOULD have cost is to state it here. The members are the frame the Host used to validate.
         var fatRows = new System.Text.Json.JsonSerializerOptions
         {
             PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
@@ -681,7 +683,21 @@ public sealed class TileAreaQueryTests
         {
             BridgeTileAreaQueryResult answer = TileAreaQuery.Answer(Game1.player, 0, 0, w, h, Revision);
             answer.Status.Should().Be("answered", answer.Detail);
-            int rows = Encoding.UTF8.GetByteCount(System.Text.Json.JsonSerializer.Serialize(answer, fatRows));
+            var fatFrame = new
+            {
+                status = answer.Status,
+                detail = answer.Detail,
+                x = answer.X,
+                y = answer.Y,
+                w = answer.W,
+                h = answer.H,
+                location = answer.Location,
+                revision = answer.Revision,
+                areaLimit = answer.AreaLimit,
+                rows = answer.Rows,
+                omitted = answer.Omitted,
+            };
+            int rows = Encoding.UTF8.GetByteCount(System.Text.Json.JsonSerializer.Serialize(fatFrame, fatRows));
             BridgeProtocol.TrySerialize(answer, out string json, out string reasonCode).Should().BeTrue(reasonCode);
             int grid = Encoding.UTF8.GetByteCount(json);
             this.output.WriteLine(

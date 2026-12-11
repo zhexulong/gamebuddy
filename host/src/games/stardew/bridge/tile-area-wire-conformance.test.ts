@@ -222,7 +222,7 @@ test("the Mod's own encoding of a 3x20 strip is admitted by the Host and rebuild
   const tiles = rectangle(44, 12, 3, 20);
   const raw = encodeByTheMod(pageOf(tiles, { x: 44, y: 12, w: 3, h: 20 }));
   const rows = accept(raw);
-  assert.equal(rows.length, 60, "3 x 20 is 60 tiles, and the strip is the shape a run asks for");
+  assert.equal(rows.length, tiles.length, "every tile the Mod was given comes back: 3 x 20 is 60, and 60 is the strip a run asks for");
   rows.forEach((row, at) => assertSameTile(row, tiles[at] as FixtureTile, 412));
 });
 
@@ -235,7 +235,7 @@ test("a 60x80 farm region is ONE frame, and the Host rebuilds all 4,800 tiles fr
   process.stdout.write(`60x80 farm = ${String(tiles.length)} tiles = ${String(bytes)} bytes\n`);
   assert.ok(bytes < 128 * 1024, `a farm region must fit one message, and this one is ${String(bytes)} bytes`);
   const rows = accept(raw);
-  assert.equal(rows.length, 4800);
+  assert.equal(rows.length, tiles.length);
   rows.forEach((row, at) => assertSameTile(row, tiles[at] as FixtureTile, 412));
 });
 
@@ -248,7 +248,7 @@ test("a page that starts late decodes to ITS OWN tiles, so a page set reassemble
     pageOf(slice, { x: 0, y: 0, w: 60, h: 80 }, { start: 2_000, total: 4_800, hasMore: true, cursor: "next_page" }),
   );
   const rows = accept(raw);
-  assert.equal(rows.length, 40);
+  assert.equal(rows.length, slice.length);
   rows.forEach((row, at) => assertSameTile(row, slice[at] as FixtureTile, 412));
   assert.deepEqual(
     rows.map((row) => [row.x, row.y]),
@@ -267,6 +267,6 @@ test("a point page carries its coordinates, because a scatter has no arithmetic 
     pageOf(named, { x: 18, y: 18, w: named.length, h: 1 }, { points: true, pointsList: named.map(({ x, y }) => ({ x, y })) }),
   );
   const rows = accept(raw);
-  assert.equal(rows.length, 3);
+  assert.equal(rows.length, named.length);
   rows.forEach((row, at) => assertSameTile(row, named[at] as FixtureTile, 412));
 });

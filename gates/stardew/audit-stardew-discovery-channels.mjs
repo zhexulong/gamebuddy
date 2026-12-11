@@ -63,6 +63,11 @@ const ACTION_REGISTRY = "host/src/games/stardew/tools/action-registry.ts";
 const MOD_SOURCE_ROOT = "integrations/stardew";
 const CONTENT_QUERY_FILE = "ContentDataQuery.cs";
 const TILE_AREA_QUERY_FILE = "TileAreaQuery.cs";
+// The compact tile wire moved the facts OUT of one fat row: the row itself is still built here, the legend and the
+// addressed detail are written by the encoder. The gate reads both, because a fact the Mod reads and no surface publishes
+// must stay a finding wherever it moved to.
+const TILE_AREA_ROW_FILE = "BridgeTileAreaRow.cs";
+const TILE_AREA_GRID_FILE = "TileAreaGridEncoding.cs";
 const PLAN_SCRIPT = "host/src/games/stardew/tools/body-program-script.ts";
 
 /**
@@ -703,10 +708,24 @@ function lineOf(source, index) {
  *
  * <p>
  * The declaration lives where the projection lives (`TileAreaQuery.PublishedFacts`), because that is the code that
- * computes them; this hop only asks whether it still answers for the wire. The population is the schema's own
- * `tileAreaRow` properties, so a field added to the wire and not to the table is a finding, and a table entry the wire no
- * longer carries is a finding too - which is what keeps this from being a hand-maintained list that can only drift. The
- * fact names are read as the wire spells them, which is camelCase (`occupantKind`), not snake_case.
+ * computes them; this hop only asks whether it still answers for the wire.
+ * </p>
+ * <p>
+ * THE POPULATION IS THE ROW THE MOD BUILDS (`BridgeTileAreaRow`'s own parameters), and WHERE each fact reaches the wire is
+ * derived from the encoder that carries it, not from a list here:
+ * </p>
+ * <ul>
+ *   <li>the LEGEND - the row members `TileAreaGridEncoding.CellOf` copies into a cell, written once and referenced by
+ *   every tile that reads the same way;</li>
+ *   <li>the DETAIL - the row member `TileAreaGridEncoding.Encode` files as an addressed `BridgeTileAreaDetail`, because it
+ *   is the one per-tile string with no shared vocabulary;</li>
+ *   <li>the POSITION - whatever the encoder takes from neither, because a rectangle's coordinates are the page's own
+ *   arithmetic (`x`/`y` plus `page.start`, or the point list).</li>
+ * </ul>
+ * <p>
+ * A fact that lands in the position bucket and is NOT one of the two coordinates is a fact the compact wire stopped
+ * publishing - the same finding the fat row produced when a field was added to it and nothing answered for it - and a
+ * fact that lands in the legend but is missing from `$defs.tileAreaCell` is the same drift one step later.
  * </p>
  * <p>
  * The `SharedWith` column is the part with teeth: a fact whose owner is shared with ANOTHER publication must be
@@ -732,10 +751,108 @@ export function tileAreaFactOwners(query) {
  * text, so a rename that leaves the prose behind is caught here and not by the next live run.
  * </p>
  */
+/**
+ * The parameter names of one positional C# record, lower-cased to the wire's spelling, or `null` when the declaration
+ * cannot be read.
+ *
+ * Attributes are stripped because they are not facts: `[property: JsonIgnore(Condition = …)]` states how a member is
+ * written, not what it is. Comma splitting is safe here because the attribute contents are removed first.
+ */
+function recordParameters(source, recordName) {
+  const declared = source.indexOf(`record ${recordName}(`);
+  if (declared < 0) return null;
+  const open = source.indexOf("(", declared);
+  let depth = 0;
+  let close = -1;
+  for (let index = open; index < source.length; index += 1) {
+    if (source[index] === "(") depth += 1;
+    else if (source[index] === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        close = index;
+        break;
+      }
+    }
+  }
+  if (close < 0) return null;
+  const parameters = source
+    .slice(open + 1, close)
+    // THE PROSE INSIDE A PARAMETER LIST IS NOT A PARAMETER. The five tree facts are documented between two of them, and a
+    // comma in that sentence split it into rows called `nULL` and `set` until the comments were removed first.
+    .replace(/\/\/[^\n]*/gu, " ")
+    .replace(/\/\*[\s\S]*?\*\//gu, " ")
+    .replace(/\[[^\]]*\]/gu, " ")
+    .split(",")
+    .map((parameter) => parameter.trim())
+    .filter((parameter) => parameter.length > 0)
+    .map((parameter) => /([A-Za-z_]\w*)\s*$/u.exec(parameter)?.[1] ?? null)
+    .filter((name) => name !== null);
+  return parameters.length === 0 ? null : parameters.map(lower);
+}
+
+/**
+ * The row members one encoder method reads, taken from the method's own body.
+ *
+ * `CellOf` is an expression-bodied method (`=> new( … )`), so the body ends at the first `;` outside its parentheses. A
+ * body that cannot be found answers `null`, which the hop reports as an unreadable wire rather than as zero facts.
+ */
+function encoderMethodFacts(source, name) {
+  const at = source.indexOf(`${name}(`);
+  if (at < 0) return null;
+  let depth = 0;
+  for (let index = at + name.length; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === "(") depth += 1;
+    else if (character === ")") depth -= 1;
+    else if (character === ";" && depth === 0)
+      return [...source.slice(at, index).matchAll(/\brow\.([A-Za-z_]\w*)/gu)].map((match) => lower(match[1]));
+  }
+  return null;
+}
+
+/**
+ * The wire carriers a compact tile page declares, read off the schema so a carrier that disappears is visible.
+ *
+ * `readable` is the CELL grid's presence: it is the one node without which no fact has a home, and a reading that found
+ * nothing must be one instrument gap rather than one finding per fact.
+ */
+function tileAreaWire(schema) {
+  const cell = Object.keys(schema?.$defs?.tileAreaCell?.properties ?? {});
+  return {
+    readable: cell.length > 0,
+    cell,
+    points: Object.keys(schema?.$defs?.tileAreaGrid?.properties?.points?.items?.properties ?? {}),
+    answer: Object.keys(schema?.$defs?.tileAreaResult?.properties ?? {}),
+    detail:
+      schema?.$defs?.tileAreaGrid?.properties?.details?.items?.$ref === "#/$defs/tileAreaDetail"
+        ? Object.keys(schema.$defs.tileAreaDetail.properties ?? {})
+        : [],
+  };
+}
+
+/** Whether the wire still carries one fact, in the carrier the encoder gave it. */
+function tileAreaCarried(wire, carrier, fact) {
+  if (carrier === "legend") return wire.cell.includes(fact);
+  // A POSITION FACT IS CARRIED TWICE: the answer's box is the rectangle's origin, and the point form carries each of its
+  // own coordinates. Only the point form can express a scatter, so both must admit the fact for it to be publishable.
+  if (carrier === "position") return wire.points.includes(fact) && wire.answer.includes(fact);
+  return wire.detail.includes("index") && wire.detail.includes("text");
+}
+
 export function tileAreaFacts(query, schema, modSources) {
   const declared = tileAreaFactOwners(query);
-  const properties = Object.keys(schema.$defs?.tileAreaRow?.properties ?? {});
-  const rows = properties.map((fact) => {
+  const rowSource = (modSources ?? []).find((entry) => entry.path.endsWith(TILE_AREA_ROW_FILE))?.source ?? null;
+  const gridSource = (modSources ?? []).find((entry) => entry.path.endsWith(TILE_AREA_GRID_FILE))?.source ?? null;
+  const population = rowSource === null ? null : recordParameters(rowSource, "BridgeTileAreaRow");
+  const legend = gridSource === null ? null : encoderMethodFacts(gridSource, "CellOf");
+  // Every row member the encoder reads is carried; the ones `CellOf` copies into the legend are the ones written once, and
+  // the rest are the detail it files (`Encode`) or the position the page's own arithmetic supplies.
+  const encoded = gridSource === null ? null : [...gridSource.matchAll(/\b(?:row|rows\[at\])\.([A-Za-z_]\w*)/gu)];
+  const encodedFacts = encoded === null ? null : [...new Set(encoded.map((match) => lower(match[1])))];
+  const detailFacts = encodedFacts === null || legend === null ? null : encodedFacts.filter((fact) => !legend.includes(fact));
+  const wire = tileAreaWire(schema);
+  const facts = population ?? [];
+  const rows = facts.map((fact) => {
     const entries = declared.filter((entry) => entry.fact === fact);
     const entry = entries[0];
     const memberOf = (symbol) => (symbol === null || symbol === undefined ? null : symbol.split(".").pop());
@@ -748,8 +865,18 @@ export function tileAreaFacts(query, schema, modSources) {
     };
     const ownerBody = entry === undefined ? null : bodyOf(entry.owner);
     const sharedBody = entry === undefined ? null : bodyOf(entry.sharedWith);
+    const carrier =
+      legend === null || detailFacts === null
+        ? null
+        : legend.includes(fact)
+          ? "legend"
+          : detailFacts.includes(fact)
+            ? "detail"
+            : "position";
     return {
       fact,
+      carrier,
+      carried: carrier === null ? null : tileAreaCarried(wire, carrier, fact),
       declared: entries.length === 1,
       owner: entry?.owner ?? null,
       duplicated: entries.length > 1,
@@ -761,18 +888,32 @@ export function tileAreaFacts(query, schema, modSources) {
           : sharedBody !== null && sharedBody.includes(`${memberOf(entry.owner)}(`),
     };
   });
-  const orphans = declared.filter((entry) => !properties.includes(entry.fact)).map((entry) => entry.fact);
-  return { measured: modSources !== null, population: properties, declared, rows, orphans };
+  const orphans = declared.filter((entry) => !facts.includes(entry.fact)).map((entry) => entry.fact);
+  return {
+    measured: modSources !== null,
+    wireReadable: wire.readable && legend !== null && detailFacts !== null,
+    population: facts,
+    declared,
+    rows,
+    orphans,
+  };
 }
 
 /**
- * The gaps of hop 7: every fact a tile-area row publishes must name the function that computes it, and a shared owner
- * must be what the other publication's own body calls.
+ * The gaps of hop 7: every fact the tile row carries must name the function that computes it and must still reach the
+ * wire, and a shared owner must be what the other publication's own body calls.
  */
 function tileAreaGaps(tileArea, tileAreaSource) {
   const gaps = [];
   if (tileArea.population.length === 0) gaps.push({ subject: "tileAreaRow", gap: "tile_area_rows_unread" });
   if (tileAreaSource === undefined) gaps.push({ subject: TILE_AREA_QUERY_FILE, gap: "tile_area_query_missing" });
+  // ONE INSTRUMENT GAP, NOT ONE PER FACT: a wire nobody could read would otherwise manufacture a finding for every row
+  // member and bury the reason in its own symptoms.
+  if (!tileArea.wireReadable) {
+    if (!gaps.some((gap) => gap.gap === "tile_area_rows_unread"))
+      gaps.push({ subject: "tileAreaRow", gap: "tile_area_rows_unread" });
+    return gaps;
+  }
   for (const row of tileArea.rows) {
     if (row.duplicated) gaps.push({ subject: row.fact, gap: `tile_area_fact_duplicated:${row.fact}` });
     else if (!row.declared) gaps.push({ subject: row.fact, gap: `tile_area_fact_unowned:${row.fact}` });
@@ -782,6 +923,8 @@ function tileAreaGaps(tileArea, tileAreaSource) {
       gaps.push({ subject: row.fact, gap: `tile_area_fact_two_spellings:${row.fact}:${row.sharedWith ?? "none"}` });
   }
   for (const fact of tileArea.orphans) gaps.push({ subject: fact, gap: `tile_area_fact_unpublished:${fact}` });
+  for (const row of tileArea.rows)
+    if (row.carried === false) gaps.push({ subject: row.fact, gap: `tile_area_fact_unpublished:${row.fact}` });
   return gaps;
 }
 

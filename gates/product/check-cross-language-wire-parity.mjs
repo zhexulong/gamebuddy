@@ -414,6 +414,13 @@ function readParameter(parameterTokens) {
   while (parameterTokens[index]?.value === "[") {
     const attributeClose = balanced(parameterTokens, index);
     if (attributeClose < 0) throw new Error("a C# record parameter has an unbalanced attribute list");
+    // `[JsonIgnore]` WITHOUT a `Condition` is the declaration's own statement that the member is never written, so it is
+    // not a field of the frame. The CONDITIONAL form (`[property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]`) is
+    // the opposite - a member that is always written, null included - and is compared like any other. Measured on
+    // `BridgeTileAreaQueryResult.Rows`: the answer's tiles travel as a compact grid now, so the row list is a statement to
+    // the Mod and the wire's field is the grid.
+    const attribute = parameterTokens.slice(index, attributeClose + 1).map((token) => token.value);
+    if (attribute.includes("JsonIgnore") && !attribute.includes("Condition")) return null;
     index = attributeClose + 1;
   }
   const remaining = parameterTokens.slice(index);
@@ -495,6 +502,9 @@ export function modRecords(source) {
         }
         const attribute = tokens.slice(open, cursor).map((token) => token.value);
         if (attribute.includes("JsonExtensionData")) continue;
+        // The same rule the positional form states: an unconditional `[JsonIgnore]` is a member the serializer never
+        // writes, so the frame does not carry it.
+        if (attribute.includes("JsonIgnore") && !attribute.includes("Condition")) continue;
       }
       let open = cursor + 1;
       while (open < bodyClose && tokens[open].value !== "{" && tokens[open].value !== ";" && tokens[open].value !== "(")
