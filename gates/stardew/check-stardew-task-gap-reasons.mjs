@@ -90,7 +90,7 @@ const SURFACE = join(
   "action-surface.v1.json",
 );
 
-const HOST_CONTRACT = join(REPO, "host", "src", "stardew-completion-contracts.ts");
+const HOST_CONTRACT = join(REPO, "host", "src", "games", "stardew", "stardew-completion-contracts.ts");
 
 /** The claim kinds this gate can check, and the one it cannot. */
 export const MECHANICAL_CLAIM_KINDS = Object.freeze([
