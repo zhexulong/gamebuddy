@@ -3,12 +3,25 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
+import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
+import { GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
+import { GAME_SURFACE_PROMPT_FLOOR as READING } from "./game-surface-prompt-floor.test-support.js";
+import { ROW_STATE_FIELDS } from "./game-world-vocabulary.js";
+import {
+  type ActionRegistration,
+  type Snapshot,
+  type TileAreaResult,
+  type TileAreaRow,
+  validateBodyProgramCandidateRequest,
+} from "./games/stardew/bridge/protocol.js";
+import { isFixedInteractionPointFact } from "./games/stardew/bridge/protocol-target-facts.js";
+import { SLEEP_DAY_END_TEXT } from "./games/stardew/bridge/snapshot-projection.js";
 import { EXPRESSION_ONLY_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
 import {
   BODY_YIELDING_PLAN_ACTION_IDS,
   type CompiledPlan,
   compilePlanScript,
+  describeEmptyPlanHint,
   FIXED_INTERACTION_POINT_ACTION_IDS,
   GAME_PROSE_PAIR_BUDGET_CHARS,
   MAX_PLAN_NODES,
@@ -32,20 +45,6 @@ import {
   planWorkDescription,
   TRANSITION_SOURCE_PLAN_ACTION_IDS,
 } from "./games/stardew/tools/body-program-script.js";
-import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
-import { GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
-import { GAME_SURFACE_PROMPT_FLOOR as READING } from "./game-surface-prompt-floor.test-support.js";
-import { ROW_STATE_FIELDS } from "./game-world-vocabulary.js";
-import {
-  type ActionRegistration,
-  type Snapshot,
-  type TileAreaResult,
-  type TileAreaRow,
-  validateBodyProgramCandidateRequest,
-} from "./games/stardew/bridge/protocol.js";
-
-import { isFixedInteractionPointFact } from "./games/stardew/bridge/protocol-target-facts.js";
-import { SLEEP_DAY_END_TEXT } from "./games/stardew/bridge/snapshot-projection.js";
 
 /**
  * The published surface is the authority for the builder's vocabulary, so this suite feeds the generator from
@@ -2813,8 +2812,23 @@ test("a closed-shape argument's allowed entry names the keys it is written with,
   const flat = refusalOf(compile("builder.navigate_to_destination({ kind: 'label', label: 'Mine' });"));
   assert.equal(
     flat,
-    "plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination[one_of:kind+label,kind+ref]:declared_by:none:resend_without:kind",
-    "the allowed set carries the keys, not only the argument's name",
+    "plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination[one_of:kind+label,kind+ref]:declared_by:none:resend_without:kind:write_destination_as_one_object_holding_kind_and_label",
+    "the allowed set carries the keys, and the answer says in words which argument holds them",
+  );
+  // THE RECORDED CALL, TWICE IN ONE RUN (`multiplayer-loop-b7aa8017`, round 24, day 1 at 60/60 accepted steps):
+  // `builder.navigate_to_destination({ kind: 'ref', ref: 'dr1_puejSq6iGUkGXMOX7wFe3Q' })` - the object's own keys at the top
+  // level - answered `...:resend_without:kind`, which names an edit that does not fix the call: deleting `kind` leaves `ref`,
+  // and the next submission is refused for that name instead. The arm the caller's own values spell out is the one the
+  // answer has to move them into.
+  assert.equal(
+    refusalOf(compile("builder.navigate_to_destination({ kind: 'ref', ref: 'dr1_puejSq6iGUkGXMOX7wFe3Q' });")),
+    "plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination[one_of:kind+label,kind+ref]:declared_by:none:resend_without:kind:write_destination_as_one_object_holding_kind_and_ref",
+  );
+  // A CALLER WHO SUPPLIED ONLY THE SHARED KEY SPELLS NO ARM, so the answer names the argument that holds the name instead
+  // of inventing one of the two shapes.
+  assert.equal(
+    refusalOf(compile("builder.navigate_to_destination({ kind: 'ref' });")),
+    "plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination[one_of:kind+label,kind+ref]:declared_by:none:resend_without:kind:kind_must_be_written_inside_destination",
   );
   // The keys in the answer are the keys of the arm the reader really admits, so the correction it teaches compiles.
   for (const key of ["kind", "label"])
@@ -5583,6 +5597,48 @@ test("a_row_a_plan_iterates_says_when_iterating_it_is_work: every family the rec
         ];
   });
   assert.deepEqual(unanchored, [], `a condition rests on something nothing publishes: ${unanchored.join(" | ")}`);
+});
+
+/**
+ * AN EMPTY READ OF A FAMILY THAT PUBLISHES ONLY WORK SAYS SO, IN THE ANSWER THAT REFUSED IT.
+ *
+ * MEASURED (`multiplayer-loop-b7aa8017`, round 24, day 1 - 60 of 60 authored steps accepted, so every refusal in it was
+ * friction): twice she wrote a `for (const c of snapshot.cropTargets)` + `water_crop` loop over the door strip - the second
+ * time with `if (c.watered) continue` added - and both were refused `plan_script_empty_no_builder_call`, because that family
+ * publishes only the crops still waiting for the Can and there were none. The answer named the COUNT (`cropTargets[0]`);
+ * nothing said what an empty `cropTargets` MEANS, so the count reads as "I looked at the wrong family" and the retry is the
+ * same loop again.
+ *
+ * THE WORDS BELONG TO THE TABLE, not to this test and not to the description: `PLAN_ITERATION_CONDITIONS` already owns the
+ * claim that every published row of the family needs the work, and `callerWords` is that claim as the caller reads it. The
+ * description cannot carry it - the plan description and the Game floor share `GAME_PROSE_PAIR_BUDGET_CHARS`, and adding a
+ * sentence to the pair is the thing that gate refuses - so the fact stands where the refusal is answered.
+ */
+test("an_empty_read_of_a_family_that_publishes_only_work_says_what_its_rows_are", () => {
+  // THE RECORDED LOOP, over the Farm round 24 stood on: no crop was still waiting, and the other families were populated.
+  const refused = compile(
+    "for (const c of snapshot.cropTargets) {\n  builder.water_crop({ x: c.x, y: c.y, charge: 0 });\n}",
+    {
+      cropTargets: [],
+      weedTargets: [{ targetId: "weed_12_10", location: "Farm", x: 12, y: 10, health: 0, isWeeds: true }] as never,
+    },
+  );
+  assert.equal(refusalOf(refused), "plan_script_empty_no_builder_call");
+  const hint = describeEmptyPlanHint(refused.status === "refused" ? refused.snapshotReads : undefined) ?? "";
+  assert.match(hint, /cropTargets had 0 entries/u, "the count is named, as it was when she paid for it");
+  assert.match(
+    hint,
+    /`cropTargets` publishes only crops that still need water, so an empty read means there is none here to water/u,
+    "and what an empty `cropTargets` means is said, so the retry is not the same loop again",
+  );
+  // THE POPULATION, so a family added later arrives with its words or fails here by name.
+  for (const [family, condition] of Object.entries(PLAN_ITERATION_CONDITIONS)) {
+    if (!("publishedAsWork" in condition)) continue;
+    assert.ok(
+      condition.callerWords.includes(`\`${family}\``),
+      `${family} publishes only work, so it declares the words an empty read of it is answered with`,
+    );
+  }
 });
 
 /**

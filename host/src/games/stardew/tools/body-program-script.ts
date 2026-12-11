@@ -1721,19 +1721,39 @@ export type PlanIterationCondition =
    * Why every published row of the family already needs the work, so no guard is owed. It owes a
    * `file.cs:symbol` citation of the Mod code that decides it: a symbol the gate can find wherever it moved, where
    * a line range would expire silently.
+   *
+   * `callerWords` is the same fact as the caller reads it, and it is ONE spelling: an empty read of such a family is
+   * answered with these words (`describeEmptyPlanHint`), because a family that publishes only work says something
+   * different when it is empty - "there is none here" - from a family a plan simply read wrong.
    */
-  | Readonly<{ publishedAsWork: string }>;
+  | Readonly<{ publishedAsWork: string; callerWords: string }>;
 
 export const PLAN_ITERATION_CONDITIONS: Readonly<Record<string, PlanIterationCondition>> = Object.freeze({
   soilTiles: Object.freeze({
     publishedAsWork:
       "`DiscoverSoilTiles` publishes only tiles `tillable` AND not already HoeDirt - a tile under the Hoe is skipped with `AlreadyTilled` rather than published (`farmhandtargetdiscovery.cs:DiscoverSoilTiles`), so every published row is ground the Hoe is still needed on",
+    callerWords:
+      "`soilTiles` publishes only ground the Hoe still admits, so an empty read means there is none here to till",
   }),
   cropTargets: Object.freeze({
     publishedAsWork:
       "`DiscoverCropTargets` answers only a crop whose `CropNeedsWater` holds - crop != null && needsWatering() && !isWatered() - and records `AlreadyWatered` instead of a row (`farmhandtargetdiscovery.cs:DiscoverCropTargets`), so every published row is a tile the Can is still needed on",
+    // MEASURED (`multiplayer-loop-b7aa8017`, round 24 - day 1, 60 of 60 authored steps accepted): twice she wrote a
+    // `for (const c of snapshot.cropTargets)` + `water_crop` loop over the door strip and was refused
+    // `plan_script_empty_no_builder_call`, because that family publishes only the crops still waiting for the Can and
+    // there were none. The hint named the count (`cropTargets[0]`); nothing said what the count MEANS, so the retry was
+    // the same loop again.
+    callerWords:
+      "`cropTargets` publishes only crops that still need water, so an empty read means there is none here to water",
   }),
 });
+
+/** The caller-facing words of every family that publishes only work, so an empty read can be answered with them. */
+const PLAN_WORK_ONLY_WORDS: ReadonlyMap<string, string> = new Map(
+  Object.entries(PLAN_ITERATION_CONDITIONS).flatMap(([family, condition]) =>
+    "publishedAsWork" in condition ? [[family, condition.callerWords] as const] : [],
+  ),
+);
 
 /** How many absent-fact warnings one answer carries. The COUNT travels beside it and is not bounded. */
 const MAX_REPORTED_LAYOUT_FACTS_ABSENT = 8;
@@ -2479,6 +2499,7 @@ function planSnapshotReads(state: PlanScriptState, snapshot?: Snapshot): PlanSna
     readCollections: state.readCollections,
     observedRowsCount: state.observation.tiles.length,
     snapshot,
+    workOnlyWords: PLAN_WORK_ONLY_WORDS,
     maxReadings: MAX_REPORTED_PLAN_READINGS,
     maxSampleChars: MAX_REPORTED_PLAN_SAMPLE_CHARS,
   });
@@ -3204,6 +3225,36 @@ function planAllowedArgumentName(argument: PlanArgumentShape): string {
 }
 
 /**
+ * The argument a refused name belongs INSIDE, and the arm of its closed shape the caller's own values already spell out.
+ *
+ * MEASURED (`multiplayer-loop-b7aa8017`, round 24 - day 1, 60 of 60 authored steps accepted, so every refusal in it was
+ * friction): twice she wrote `builder.navigate_to_destination({ kind: 'ref', ref: 'dr1_...' })` and read back
+ * `plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination[one_of:kind+label,kind+ref]:...:resend_without:kind`.
+ * Every word of that is true, and the edit it names - delete `kind` - produces `{ ref: 'dr1_...' }`, which is refused for
+ * `ref` on the next submission. `resend_without` is the wrong instruction for a name that belongs INSIDE another
+ * argument, so the answer also says which argument that is.
+ */
+function planClosedShapeHolder(
+  action: PublishedPlanAction,
+  supplied: Readonly<Record<string, unknown>>,
+  name: string,
+): Readonly<{ argument: string; arm: readonly string[] }> | undefined {
+  for (const argument of action.arguments) {
+    const closed = PLAN_CLOSED_ARGUMENT_SHAPES[argument.type];
+    if (closed === undefined) continue;
+    const holding = closed.arms.filter((arm) => arm.includes(name));
+    if (holding.length === 0) continue;
+    // THE ARM THE CALLER'S OWN VALUES SPELL OUT: `{kind, ref}` selects `kind+ref`, and a call that supplied only the key
+    // both arms share (`kind`) spells no arm - so nothing is moved into a shape the caller did not already write.
+    return {
+      argument: argument.name,
+      arm: holding.find((arm) => arm.every((key) => key in supplied)) ?? Object.freeze([]),
+    };
+  }
+  return undefined;
+}
+
+/**
  * Refuses a call carrying an argument this action does not declare.
  *
  * The answer names the set the action DOES take (`allowed`), and - because an invented argument is nearly always a name
@@ -3232,8 +3283,17 @@ function refuseUnknownArguments(
     if (action.arguments.some((argument) => argument.name === name)) continue;
     const owners = (state.argumentOwners.get(name) ?? []).slice(0, PLAN_ARGUMENT_OWNERS_LISTED);
     const declaredBy = owners.length === 0 ? "none" : owners.join(",");
+    const holder = planClosedShapeHolder(action, supplied, name);
+    // THE EDIT IN WORDS, after the machine code and never instead of it: `resend_without` stays as it is for a name this
+    // action simply does not take, and for a name that belongs to a closed shape the answer says where it does go.
+    let inside = "";
+    if (holder !== undefined)
+      inside =
+        holder.arm.length === 0
+          ? `:${name}_must_be_written_inside_${holder.argument}`
+          : `:write_${holder.argument}_as_one_object_holding_${holder.arm.join("_and_")}`;
     rejectPlanCall(
-      `plan_script_unknown_argument:${action.actionId}.${name}:allowed:${allowed}:declared_by:${declaredBy}:resend_without:${name}`,
+      `plan_script_unknown_argument:${action.actionId}.${name}:allowed:${allowed}:declared_by:${declaredBy}:resend_without:${name}${inside}`,
       state,
       requirement,
     );
