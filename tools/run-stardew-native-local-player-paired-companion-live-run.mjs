@@ -1862,6 +1862,7 @@ export function shouldRestateTheDaysPurpose({
   attempted,
   restatedHour = null,
   unfinishable = false,
+  aheadOfSupply = false,
 }) {
   // A RUN WHOSE DAY IS NOT THE ROTATION'S HAS NOTHING TO RESTATE. `speakTheDaysTaskFor` turns the sentence off for a
   // probe-only selection because that day is its own conversation, and the rotation's sentence is then a task this run
@@ -1880,7 +1881,7 @@ export function shouldRestateTheDaysPurpose({
   // So an attempted day that CAN NO LONGER FINISH with what she holds may be restated too. The condition is a fact about the
   // day's own readings (`dayCanNoLongerFinish`), never a judgement about her pace, and the sentence is the one
   // `morningStallNudgeLines` builds from those same shortfall facts.
-  if (attempted !== false && unfinishable !== true) return false;
+  if (attempted !== false && unfinishable !== true && aheadOfSupply !== true) return false;
   if (achieved === true) return false;
   if (!Number.isFinite(hhmm) || hhmm < DAY_PURPOSE_RESTATE_FROM_HHMM) return false;
   if (hhmm >= PAIRED_DAY_CLOSE_HHMM) return false;
@@ -3468,6 +3469,10 @@ export async function runPairedLiveRun({
             // THE DAY THAT CAN NO LONGER FINISH may be restated even after it was attempted (`1ab50eeb`: 54 tilled, 25 sown,
             // the shop shut at 17:00, and no gate could speak). The facts decide, never her pace.
             unfinishable: dayCanNoLongerFinish(dayShortfallFacts()),
+            // AND THE DAY WHOSE GROUND RAN AHEAD OF ITS SEED IN HAND, which is not the same claim: a shop open selling seed
+            // keeps `dayCanNoLongerFinish` silent while 28 tilled tiles stand empty (`cd46ecef`), so this second pair of facts
+            // is what makes the sentence sayable. Both are read from the day's own readings, never from her pace.
+            aheadOfSupply: dayIsAheadOfItsSupply(dayShortfallFacts()),
           })
         ) {
           purposeRestatedHour = Math.floor(hhmm / 100);
@@ -4762,4 +4767,28 @@ export function dayCanNoLongerFinish(shortfallFacts) {
   const counterShut = factors.includes("seed_supply:no_shop_open");
   const ledgerSpent = factors.some((factor) => factor.startsWith("seed_ledger:") && factor.includes("left=0"));
   return tilledNotSown && !openSupply && (counterShut || ledgerSpent);
+}
+
+/**
+ * Whether the day's ground has run ahead of the seed in her hand: tilled tiles left unsown, and every seed ledger empty.
+ *
+ * <p>
+ * A SECOND TRIGGER, DELIBERATELY NOT THE FIRST ONE. `dayCanNoLongerFinish` asks whether the day is still reachable, and a shop
+ * open selling seed answers YES - which is why that rule stayed silent on `multiplayer-loop-cd46ecef` (28 tiles tilled, bag
+ * empty, 混合种子 on a counter, `day_purpose_restated = 0` for the last two hours) and on `1ab50eeb` before it (29 tiles,
+ * 17:50). This predicate answers a different question and asserts nothing about reachability: the bag is empty AND there is
+ * ground waiting for it. Both halves are read from the day's own shortfall facts, so the sentence spoken from them is the same
+ * facts `morningStallNudgeLines` already builds.
+ * </p>
+ * <p>
+ * THE DIRECTIONS THAT MUST STAY QUIET: seed still in hand (a day she is working), an empty bag with no tilled ground, and a
+ * reading with no ledger at all. A ledger line is the only witness that the bag was read, so "no ledger" is not "empty bag".
+ * </p>
+ */
+export function dayIsAheadOfItsSupply(shortfallFacts = []) {
+  const facts = Array.isArray(shortfallFacts) ? shortfallFacts.filter((fact) => typeof fact === "string") : [];
+  const ledgers = facts.filter((fact) => fact.startsWith("seed_ledger:"));
+  if (ledgers.length === 0) return false;
+  if (!ledgers.every((fact) => /left=0$/u.test(fact))) return false;
+  return facts.some((fact) => fact.startsWith("tilled_not_sown:"));
 }

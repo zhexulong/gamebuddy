@@ -839,3 +839,51 @@ test("the night's day-before baseline is read BEFORE the wait, not after it", ()
     "a late re-read records the day the night ended on",
   );
 });
+
+// MEASURED 2026-12-11 (`multiplayer-loop-cd46ecef`, day 1, ended 23:00): `till_soil=44 · plant_seed=15 · shop_purchase=0`,
+// `seed_ledger (O)472: sown=15;bought=0;left=0`, `tilled_not_sown:28`, `seed_supply:混合种子` (a shop open and selling), and
+// `day_purpose_restated = 0`. The rules were individually right - the day COULD still finish, because a shop was open - and
+// together they said nothing for two hours while 28 tilled tiles stood empty. This is the second measured day of that shape
+// (`1ab50eeb` was the first, 29 tiles at 17:50), so the trigger is stated as the pair of facts rather than as "cannot finish".
+test("a day whose ground has run ahead of its seed in hand is restated without claiming the day is lost", async () => {
+  const { dayIsAheadOfItsSupply, shouldRestateTheDaysPurpose } = await import(PAIRED_RUNNER_PATH);
+  const measured = [
+    "seed_ledger:(O)472:sown=15;bought=0;left=0",
+    "tilled_not_sown:28",
+    "seed_supply:混合种子",
+    "seed_supply:混合种子",
+  ];
+  assert.equal(dayIsAheadOfItsSupply(measured), true, "28 tilled tiles and an empty bag is the pair this reads");
+
+  // EACH HALF IS REQUIRED, and the directions that must stay quiet are the two the older rules already cover.
+  assert.equal(
+    dayIsAheadOfItsSupply(["seed_ledger:(O)472:sown=15;bought=0;left=12", "tilled_not_sown:28"]),
+    false,
+    "seed still in hand is a day she is working, not a day to speak into",
+  );
+  assert.equal(
+    dayIsAheadOfItsSupply(["seed_ledger:(O)472:sown=15;bought=0;left=0"]),
+    false,
+    "an empty bag with no tilled ground owes nothing",
+  );
+  assert.equal(dayIsAheadOfItsSupply(["tilled_not_sown:28"]), false, "no ledger is not a reading of the bag");
+  assert.equal(dayIsAheadOfItsSupply([]), false, "a task with no shortfall states nothing to read");
+
+  const due = { speakTheDaysTask: true, hhmm: 1430, achieved: false, attempted: true, restatedHour: null };
+  assert.equal(
+    shouldRestateTheDaysPurpose({ ...due, aheadOfSupply: true }),
+    true,
+    "the measured day: attempted, unfinished, supply gone, ground waiting - the sentence has to be sayable",
+  );
+  assert.equal(
+    shouldRestateTheDaysPurpose({ ...due, aheadOfSupply: false }),
+    false,
+    "without that pair an attempted day is still left alone, which is what the rule said before",
+  );
+  assert.equal(shouldRestateTheDaysPurpose({ ...due, aheadOfSupply: true, achieved: true }), false, "nor is a done day");
+  assert.equal(
+    shouldRestateTheDaysPurpose({ ...due, hhmm: 1150, aheadOfSupply: true }),
+    false,
+    "half a day has to have gone by, exactly as for the other trigger",
+  );
+});
