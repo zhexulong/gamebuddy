@@ -246,4 +246,36 @@ public sealed class CharacterBlockedWalkTests
         found.Should().BeFalse("no open path around the NPC exists in a one-tile corridor");
         steps.Should().BeEmpty();
     }
+
+    /// <summary>
+    /// A NAME THAT IS NOT ASCII IS STILL A NAME IN THE CODE.
+    ///
+    /// MEASURED in run `cd7bf427`: the pet standing in the walk was `达德利`, and every stall it caused read
+    /// `path_blocked_by_character:___` - three underscores, which answer none of the questions that code exists for
+    /// ("wait for them, or go round"). The wire only admits `[a-z0-9_:-]`, so the name cannot be pasted in raw; erasing
+    /// it was the wrong half of that constraint, because two different pets then produce the same code.
+    /// </summary>
+    [Fact]
+    public void ACharacterWhoseNameIsNotAsciiStillAppearsInTheReasonCode()
+    {
+        string code = StardewBodyController.StallRefusalCode("character:达德利@53,10");
+
+        code.Should().Be(
+            "path_blocked_by_character:u8fbeu5fb7u5229",
+            "the name is spelled in hex so the wire accepts it and a reader can still tell which body it was");
+        code.Should().NotContain("___", "three underscores name nobody, and that is what the run reported");
+        code.Should().MatchRegex("^[a-z0-9_:-]+$", "the Host's own validator admits no other character");
+        StardewBodyController.StallRefusalCode("character:达德利@53,10")
+            .Should()
+            .NotBe(StardewBodyController.StallRefusalCode("character:另一只@53,10"), "two bodies must not share a code");
+    }
+
+    [Fact]
+    public void AnAsciiNameKeepsTheMappingItHad()
+    {
+        StardewBodyController.StallRefusalCode("character:Mr. Qi@3,4")
+            .Should()
+            .Be("path_blocked_by_character:mr__qi", "ASCII names are not re-spelled by the non-ASCII rule");
+    }
+
 }

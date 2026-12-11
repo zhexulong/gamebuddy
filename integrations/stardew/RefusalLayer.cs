@@ -343,6 +343,15 @@ internal static class RefusalProbe
         ReasonCodeToken(token.Detail is { } detail ? detail.Split('@')[0] : string.Empty);
 
     /// <summary>The same mapping for a bare name, so a token built elsewhere cannot take a second route to the wire.</summary>
+    ///
+    /// A CHARACTER THAT IS NOT ASCII IS SPELLED, NOT ERASED. MEASURED in run `cd7bf427`: the pet standing in the walk was
+    /// `达德利`, and every stall it caused read `path_blocked_by_character:___` - three underscores, which name no one. The
+    /// wire's rule is ASCII (`[a-z0-9_:-]`), so the name cannot be pasted in; erasing it is not the remaining option, because
+    /// the one question this code exists to answer is WHO is in the way (wait for them, or work from the other side). A
+    /// non-ASCII character is therefore written as `u` plus four lowercase hex digits - `达德利` becomes
+    /// `u8fbeu5fb7u5229` - which stays inside the allowed set, distinguishes two different names, and can be decoded by
+    /// anyone reading the receipt. ASCII names keep the mapping they had, so every code already asserted stays byte-identical.
+    /// </summary>
     internal static string ReasonCodeToken(string name)
     {
         if (name.Length == 0)
@@ -350,6 +359,11 @@ internal static class RefusalProbe
         var mapped = new System.Text.StringBuilder(name.Length);
         foreach (char character in name)
         {
+            if (character > 0x7f)
+            {
+                mapped.Append('u').Append(((int)character).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
+                continue;
+            }
             char lowered = char.ToLowerInvariant(character);
             bool allowed = (lowered >= 'a' && lowered <= 'z') || (lowered >= '0' && lowered <= '9')
                 || lowered is '_' or '-' or ':';
