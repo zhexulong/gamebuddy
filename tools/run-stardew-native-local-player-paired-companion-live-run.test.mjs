@@ -93,6 +93,8 @@ import {
   readPairedOptions,
   renderSliceLine,
   crossSurfaceGateEntry,
+  dayCanNoLongerFinish,
+  shouldRestateTheDaysPurpose,
   reportGateWeights,
   runPairedLiveRun,
   S1_INTERACTION_RADIUS_TILES,
@@ -3521,5 +3523,66 @@ test("a failed cross-surface reading joins advisoryGates instead of sitting in t
     crossSurfaceGateEntry({ gateId: "chat_cross_surface", state: "not_measured", ok: false, reasonCode: "chat_cross_surface_not_measured" }),
     null,
     "a reading nobody took is named on the gate itself, and a failure list is not the place to say that",
+  );
+});
+
+/**
+ * STUCK ON THE WRONG WORK IS THE SECOND WAY A DAY DIES. MEASURED on `1ab50eeb`: 54 tiles tilled, 25 seeds in the bag, 25 sown,
+ * the shop shut at 17:00 and 29 tiles left empty - while she cleared weeds, `till_soil` counted as attempting the day, and the
+ * stall wake could not fire because she had an `activeExecution` the whole afternoon. Neither gate was wrong; together they left
+ * this shape unreachable.
+ */
+test("a day that was attempted and can no longer finish is restated too", () => {
+  const facts = ["tilled_not_sown:29", "seed_ledger:(O)472:sown=25;bought=0;left=0", "seed_supply:no_shop_open"];
+  assert.equal(dayCanNoLongerFinish(facts), true, "turned ground plus no supply is a day that cannot finish");
+
+  const reason = { speakTheDaysTask: true, hhmm: 1410, achieved: false, attempted: true, restatedHour: 13 };
+  assert.equal(
+    shouldRestateTheDaysPurpose({ ...reason, unfinishable: true }),
+    true,
+    "an attempted day that cannot finish may still be told what it is for",
+  );
+  assert.equal(
+    shouldRestateTheDaysPurpose({ ...reason, unfinishable: false }),
+    false,
+    "an attempted day that can still finish is not interrupted",
+  );
+});
+
+test("the pair of facts is required, and each half alone is a day in progress", () => {
+  assert.equal(
+    dayCanNoLongerFinish(["tilled_not_sown:12", "seed_ledger:(O)472:sown=25;bought=0;left=9"]),
+    false,
+    "turned ground with seed in the bag is a day still being worked",
+  );
+  assert.equal(
+    dayCanNoLongerFinish(["seed_ledger:(O)472:sown=60;bought=0;left=0"]),
+    false,
+    "a spent ledger on fully sown ground is a day that did its work",
+  );
+  assert.equal(dayCanNoLongerFinish([]), false, "no reading is not a verdict");
+  assert.equal(
+    shouldRestateTheDaysPurpose({
+      speakTheDaysTask: true,
+      hhmm: 1410,
+      achieved: true,
+      attempted: true,
+      restatedHour: 13,
+      unfinishable: true,
+    }),
+    false,
+    "an achieved day is never restated",
+  );
+  assert.equal(
+    shouldRestateTheDaysPurpose({
+      speakTheDaysTask: true,
+      hhmm: 1410,
+      achieved: false,
+      attempted: true,
+      restatedHour: 14,
+      unfinishable: true,
+    }),
+    false,
+    "once per game hour, and not more often",
   );
 });

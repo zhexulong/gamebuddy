@@ -1810,7 +1810,14 @@ export function dayActionsAttempted({ taskId, receipts = [], from = 0 }) {
  * before the day's close is still a day (see `shouldSendPairedStallWake`), so it may be said there too.
  * </p>
  */
-export function shouldRestateTheDaysPurpose({ speakTheDaysTask, hhmm, achieved, attempted, restatedHour = null }) {
+export function shouldRestateTheDaysPurpose({
+  speakTheDaysTask,
+  hhmm,
+  achieved,
+  attempted,
+  restatedHour = null,
+  unfinishable = false,
+}) {
   // A RUN WHOSE DAY IS NOT THE ROTATION'S HAS NOTHING TO RESTATE. `speakTheDaysTaskFor` turns the sentence off for a
   // probe-only selection because that day is its own conversation, and the rotation's sentence is then a task this run
   // never handed her - saying it at noon would be the harness inventing a day in the middle of one she was given. Day one
@@ -1818,7 +1825,17 @@ export function shouldRestateTheDaysPurpose({ speakTheDaysTask, hhmm, achieved, 
   // delivery, and that intro reads `dayTaskSentence`, which is this flag.
   if (speakTheDaysTask !== true) return false;
   // `attempted` is `dayActionsAttempted`'s answer: only an explicit "none of them" is a day that has not begun.
-  if (attempted !== false) return false;
+  //
+  // STUCK ON THE WRONG WORK IS THE OTHER WAY A DAY DIES, and it is the one this rule could not see. MEASURED on run
+  // `1ab50eeb`: she tilled 54 of the 60 tiles carrying 25 seeds, then spent the afternoon clearing weeds, and at 17:50 the
+  // shop closed with 29 tiles tilled and nothing left to sow. `till_soil` counted as attempting the day, so this rule stayed
+  // shut, and `shouldSendPairedStallWake` could not fire either - she had an `activeExecution` the whole time. Both gates
+  // were individually right and together they left "working hard on the wrong thing until the clock runs out" unreachable.
+  //
+  // So an attempted day that CAN NO LONGER FINISH with what she holds may be restated too. The condition is a fact about the
+  // day's own readings (`dayCanNoLongerFinish`), never a judgement about her pace, and the sentence is the one
+  // `morningStallNudgeLines` builds from those same limiting factors.
+  if (attempted !== false && unfinishable !== true) return false;
   if (achieved === true) return false;
   if (!Number.isFinite(hhmm) || hhmm < DAY_PURPOSE_RESTATE_FROM_HHMM) return false;
   if (hhmm >= PAIRED_DAY_CLOSE_HHMM) return false;
@@ -3389,6 +3406,9 @@ export async function runPairedLiveRun({
             achieved: livePurpose?.state === "achieved",
             attempted: dayActionsAttempted({ taskId, receipts, from: startMark }),
             restatedHour: purposeRestatedHour,
+            // THE DAY THAT CAN NO LONGER FINISH may be restated even after it was attempted (`1ab50eeb`: 54 tilled, 25 sown,
+            // the shop shut at 17:00, and no gate could speak). The facts decide, never her pace.
+            unfinishable: dayCanNoLongerFinish(livePurpose?.limitingFactors ?? []),
           })
         ) {
           purposeRestatedHour = Math.floor(hhmm / 100);
@@ -4638,4 +4658,28 @@ export function crossSurfaceGateEntry(gate) {
 export function reportGateWeights({ dialogueResults, crossSurfaceGate }) {
   const entry = crossSurfaceGateEntry(crossSurfaceGate);
   return gateWeightsFrom(entry === null ? dialogueResults : [...dialogueResults, entry]);
+}
+
+/**
+ * Whether the day's own readings say it can no longer be finished with what she holds.
+ *
+ * <p>
+ * The two facts are the day's, never her pace: ground that was turned and not sown (`tilled_not_sown:<n>`, which
+ * `task-purpose.mjs` mints whenever tiles were tilled and left empty) AND a supply that cannot cover them (a seed ledger whose
+ * `left=0`, or a `seed_supply:` reading naming why no counter is open). MEASURED on `1ab50eeb`: `tilled_not_sown:29`,
+ * `seed_ledger:(O)433:…left=0`, `seed_ledger:(O)472:…left=0`, `seed_supply:no_shop_open` - and nothing in the run was allowed
+ * to say so while she cleared weeds.
+ * </p>
+ *
+ * <p>
+ * BOTH HALVES ARE REQUIRED. `tilled_not_sown` alone is a day in progress (she may still be walking to the seed), and a spent
+ * ledger alone is a day that sowed everything it turned. Only the pair says the remaining ground cannot be sown today.
+ * </p>
+ */
+export function dayCanNoLongerFinish(limitingFactors) {
+  const factors = Array.isArray(limitingFactors) ? limitingFactors.map((factor) => String(factor)) : [];
+  const tilledNotSown = factors.some((factor) => factor.startsWith("tilled_not_sown:"));
+  const noSupply = factors.some((factor) => factor.startsWith("seed_supply:"))
+    || factors.some((factor) => factor.startsWith("seed_ledger:") && factor.includes("left=0"));
+  return tilledNotSown && noSupply;
 }
