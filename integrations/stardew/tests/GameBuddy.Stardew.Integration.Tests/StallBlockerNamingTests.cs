@@ -193,4 +193,42 @@ public sealed class StallBlockerNamingTests
         new GatedMountain().RailroadAreaBlocked.Value.Should().BeTrue();
         StardewBodyController.StandingLocationGate(new GatedMountain()).Should().Be("railroadAreaBlocked");
     }
+
+    /// <summary>
+    /// A REFUSED NEIGHBOUR THE WALK NEVER TRIED IS NOT THE ANSWER.
+    ///
+    /// MEASURED in run `cd7bf427`: nine stalls at `54,10` reported `stopped_by=location_constraint:blocked@53,10` - the tile
+    /// BEHIND her - while the step each of those walks needed was open, and every one of the nine targets was a different
+    /// direction. A caller told "the map will not let you" about a tile it was not walking to has nothing to wait for and
+    /// nothing to go round, and the body spent eight minutes trying other targets.
+    /// </summary>
+    [Fact]
+    public void AStallNamesTheStepItNeededAndNotSomeOtherRefusedNeighbour()
+    {
+        using ClearStepMoveTests.CorridorHarness harness = ClearStepMoveTests.CorridorHarness.Create();
+        harness.Actor.position.Set(new Vector2(5 * 64 + 8, 5 * 64));
+
+        // West (behind her) refuses; north - the step this walk needs - does not.
+        string token = StardewBodyController.DescribeStallBlocker(new WestWall(), harness.Actor, new Vector2(5f, 1f));
+
+        token.Should().Be(
+            "none_of_the_four_steps_refuses",
+            "the needed step is open, so naming the refused tile behind her attributes the stall to a step this walk never took");
+    }
+
+    /// <summary>Refuses every position west of tile 5 without naming any gate of its own.</summary>
+    private sealed class WestWall : GameLocation
+    {
+        public override bool isCollidingPosition(
+            Microsoft.Xna.Framework.Rectangle position,
+            xTile.Dimensions.Rectangle viewport,
+            bool isFarmer,
+            int damagesFarmer,
+            bool glider,
+            Character character,
+            bool pathfinding,
+            bool projectile = false,
+            bool ignoreCharacterRequirement = false,
+            bool skipCollisionEffects = false) => position.X / 64 < 5;
+    }
 }
