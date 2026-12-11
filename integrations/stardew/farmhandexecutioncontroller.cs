@@ -1731,7 +1731,13 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
        // the reason was found in a tool-result string. A record no request can be correlated with is not a reading the model can
        // act on either, so omitting it keeps the world observable; the stale slot is the recovery path's business, not the
        // snapshot's.
-       if (string.IsNullOrWhiteSpace(activeExecution?.RequestId) || string.IsNullOrWhiteSpace(activeExecution?.ExecutionId))
+       //
+       // AND THE PREDICATE IS THE WIRE'S, NOT "IS IT BLANK". The Host's opaque-id test is 1..128 characters of [A-Za-z0-9_-]; a
+       // requestId that is non-blank but carries `:`, `.`, `|` or a space passes a blank check and is then refused by the Host,
+       // which throws the WHOLE snapshot away - measured round `aeb6f921`: `invalid_snapshot:activeExecution:requestId` on every
+       // reading, the day reported 0 tiled and 0 sown with the world unobservable, and the run still published a day verdict. Two
+       // predicates for one fact, and the stricter one decides whether anything can be observed at all.
+       if (!IsWireOpaqueId(activeExecution?.RequestId) || !IsWireOpaqueId(activeExecution?.ExecutionId))
            activeExecution = null;
         if (activeExecution is not null)
         {
@@ -1739,6 +1745,26 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             activeExecution = activeExecution with { OwnerKind = owner.ReasonCode, Interruptible = owner.Interruptible };
         }
         return activeExecution;
+    }
+
+    /// <summary>
+    /// The wire's opaque-id predicate, kept beside the guard that uses it because the Host applies exactly this test and refuses
+    /// the whole snapshot when it fails: 1..128 characters, each of `[A-Za-z0-9_-]`. The Host's copy is TypeScript and this one is
+    /// C#, so there are two spellings of one rule; what keeps them honest is that this one is not weaker than the wire's, which is
+    /// all the Mod needs to stop publishing records nobody can reference.
+    /// </summary>
+    internal static bool IsWireOpaqueId(string? value)
+    {
+        if (value is null || value.Length is < 1 or > 128)
+            return false;
+        foreach (char c in value)
+        {
+            bool allowed = c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_' or '-';
+            if (!allowed)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>
