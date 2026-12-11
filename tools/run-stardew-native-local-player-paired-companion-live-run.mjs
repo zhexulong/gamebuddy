@@ -1265,6 +1265,11 @@ export function readPairedOptions(argv = process.argv) {
     // 60 till_soil / 25 plant_seed / 25 water_crop, then the loop timed out.
     speakTheDaysTask: speakTheDaysTaskFor(slices),
     days: parsePairedDaysOption(value("days") ?? process.env.GAMEBUDDY_PAIRED_DAYS ?? null),
+    // STOP AT THE FIRST DAY THAT WAS JUDGED AND NOT ACCEPTED. A paired round costs about twenty-two minutes, and the day-one
+    // verdict is in hand after the first of them: four of six measured rounds failed day one and still paid for day two, S3 and
+    // S4 (`10e5f634`, `2a38ff31`, `dfee20d0`, `1ab50eeb`), so iterating on day-one planning variance cost twenty-two minutes per
+    // sample instead of about eight. This is a flag and not an env name because it is a person's choice about one run.
+    stopOnDayFail: argv.includes("--stop-on-day-fail"),
   });
 }
 
@@ -2271,6 +2276,9 @@ export async function runPairedLiveRun({
   // WHICH ROTATION THE RUN IS IN: the single-player runner's own offset, so day 2 asks for day 2's task.
   runOffset = 0,
   days = PAIRED_DEFAULT_DAYS,
+  // Whether a day that was JUDGED and did not achieve its purpose ends the run (`--stop-on-day-fail`). `accepted: null` - a day
+  // nobody could judge - never stops it: see the stop site below the day-one window.
+  stopOnDayFail = false,
 }) {
   if (typeof traceDir !== "string" || traceDir.length === 0) throw new Error("paired_trace_dir_required");
   // ONE RUN, ONE TRACE DIRECTORY. Measured 2026-11-26: four runs appended to the same `.tmp/paired-trace`, so a
@@ -3491,13 +3499,52 @@ export async function runPairedLiveRun({
     );
     return report;
   };
+  /**
+   * WHETHER THE DAY THIS RUN JUST JUDGED ENDS IT, when the operator asked for that (`--stop-on-day-fail`).
+   *
+   * A paired round costs about twenty-two minutes, and the day's verdict is in hand after the day itself: four of six measured
+   * rounds failed day one and still paid for day two, S3 and S4 (`10e5f634`, `2a38ff31`, `dfee20d0`, `1ab50eeb`), so iterating
+   * on day-one planning variance cost twenty-two minutes per sample instead of about eight.
+   *
+   * ONLY `accepted === false` STOPS ANYTHING. That is a day that was JUDGED and did not achieve its purpose; `null` is a day
+   * nobody could judge - a task never spoken, a bridge that disconnected, a sentence that timed out - and a reading this harness
+   * could not take must never be the reason a run ends early. A stop already declared by a broken slice is kept as it is, because
+   * that is the earlier fact and it is the one a reader needs.
+   *
+   * ONE SPELLING OF "THE REST OF THIS RUN WILL NOT BE MEASURED": `stoppedBy` is what every later slice already reports through
+   * (`not_measured/run_stopped_by:...`), so the night and the memory say which day ended them instead of vanishing from the
+   * report, and the second day window's own `stoppedBy === null` guard keeps it from running.
+   */
+  const stopOnAFailedDay = () => {
+    if (stopOnDayFail !== true || stoppedBy !== null) return false;
+    const failedDay = dayReports.at(-1) ?? null;
+    if (failedDay?.accepted !== false) return false;
+    stoppedBy = { slice: `day_${failedDay.dayOf}`, reasonCode: "day_not_accepted" };
+    print(
+      `PAIRED_DAY_STOP day=${failedDay.dayOf} daysRequested=${days} daysRun=${dayReports.length} reason=stop_on_day_fail`,
+    );
+    timeline({
+      atMs: now() - startedAtMs,
+      type: "day_fail_stop",
+      payload: {
+        dayOf: failedDay.dayOf,
+        purpose: failedDay.purpose,
+        daysRequested: days,
+        daysRun: dayReports.length,
+      },
+    });
+    return true;
+  };
   const runsRotationDays =
     speakTheDaysTask ||
     selected.has("s1_attention") ||
     selected.has("s2_claim") ||
     selected.has("s3_night") ||
     selected.has("s4_memory");
-  if (runsRotationDays) await runADayOfTheRotation({ dayOf: 1, budgetMs: dayWindowMs });
+  if (runsRotationDays) {
+    await runADayOfTheRotation({ dayOf: 1, budgetMs: dayWindowMs });
+    stopOnAFailedDay();
+  }
 
   // ---- S2: two independent farmers contend for one container -----------------------------------------------
   await runSlice("s2_claim", async (budgetMs) => {
@@ -3647,6 +3694,7 @@ export async function runPairedLiveRun({
   let anecdoteSpoken = false;
   if (
     placementRejectionReason === null &&
+    stoppedBy === null &&
     hostPlayerScript !== null &&
     selected.has("s4_memory") &&
     typeof session?.closeRuntime === "function"
@@ -3698,12 +3746,14 @@ export async function runPairedLiveRun({
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
   // THE DAY STILL RUNS WHEN THE TASK IS NOT SPOKEN: it carries the scheduled dialogue gates, and skipping it would drop them.
   // What changes is the task - `speakTheTask` - and the judgement that follows from it.
-  if (runsRotationDays && stoppedBy === null)
+  if (runsRotationDays && stoppedBy === null) {
     await runADayOfTheRotation({
       dayOf: 2,
       budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
       speakTheTask: speakTheDaysTask,
     });
+    stopOnAFailedDay();
+  }
 
   // ---- S4: cross-day recall across a rebuilt session ---------------------------------------------------------
   await runSlice("s4_memory", async (budgetMs) => {
@@ -3998,6 +4048,7 @@ export async function runPairedLiveRun({
       budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
       speakTheTask: speakTheDaysTask,
     });
+    if (stopOnAFailedDay()) break;
   }
   if (runsRotationDays)
     print(
@@ -4241,6 +4292,44 @@ export async function runPairedLiveRun({
     // `paired-verify-43`'s report carried 15 readings and `evidenceBundle` was not one of them.
     evidenceBundle: describeEvidenceBundle(dirname(traceDir)),
   });
+  // EVERY DAY IS JUDGED OVER ITS OWN RECEIPTS, from its own start mark to the next day's: a window that closes in the
+  // evening does not end her day, and the work between that close and the crossing belongs to the day it finished.
+  const judgedDays = Object.freeze(
+    judgeDaysOverTheirSpans({
+      days: dayReports,
+      receipts,
+      judge: (taskId, own, day) => judgeTaskPurpose(taskId, own, dayObservations.get(day.dayOf)),
+    }).map((entry) =>
+      Object.freeze({
+        // EVERY FIELD THE DAY JUDGE PRODUCED, and nothing it did not. This was an allow-list, and it lost a fact four times:
+        // hostMemory and reclamation (044777ce0), dayWallClockMs (78a3b3b85), and the patch facts themselves (run 69: seven
+        // occupied band tiles that a reader could quote from purpose.detail but not count). An allow-list of fields that must
+        // mirror another object's fields is a rule nobody can keep, so the projection is the day record itself: a field the
+        // judge grows reaches the artifact by existing, and there is no second list to forget it in.
+        ...entry,
+        accepted: entry.purpose?.state === "achieved",
+      }),
+    ),
+  );
+  // THE DAYS THIS RUN DID NOT PAY FOR, NAMED RATHER THAN MISSING. `--days N` is a REQUEST: a run that stopped at day one (or
+  // that never crossed a night, or that used up its caller's budget) has fewer day reports than it was asked for, and a shorter
+  // array reads as a run that was only ever asked for one day. `accepted: null` is the same word a day nobody could judge gets;
+  // it is never `false`, because a day that never happened did not fail anything.
+  const notRunReasonCode =
+    stoppedBy !== null
+      ? `run_stopped_by:${stoppedBy.slice}:${stoppedBy.reasonCode}`
+      : (budgetExhausted({ elapsedMs: now() - startedAtMs, budgetMs: totalBudgetMs ?? 0 }) ??
+        `night_did_not_pass:${String(s3Result?.state ?? "s3_night_not_selected")}`);
+  const daysNotRun = Object.freeze(
+    Array.from({ length: Math.max(0, days - dayReports.length) }, (_, index) =>
+      Object.freeze({
+        dayOf: dayReports.length + index + 1,
+        state: "not_run",
+        accepted: null,
+        reasonCode: notRunReasonCode,
+      }),
+    ),
+  );
   const report = Object.freeze({
     state,
     // THE PREFERENCES THE RUN ASKED FOR AND DID NOT GET, kept beside the verdict so an advisory failure is still a
@@ -4252,25 +4341,11 @@ export async function runPairedLiveRun({
       dayReasonCode ??
       results.find((entry) => entry.state !== "passed")?.reasonCode ??
       "all_four_slices_passed",
-    // EVERY DAY IS JUDGED OVER ITS OWN RECEIPTS, from its own start mark to the next day's: a window that closes in the
-    // evening does not end her day, and the work between that close and the crossing belongs to the day it finished.
-    days: Object.freeze(
-      judgeDaysOverTheirSpans({
-        days: dayReports,
-        receipts,
-        judge: (taskId, own, day) => judgeTaskPurpose(taskId, own, dayObservations.get(day.dayOf)),
-      }).map((entry) =>
-        Object.freeze({
-          // EVERY FIELD THE DAY JUDGE PRODUCED, and nothing it did not. This was an allow-list, and it lost a fact four times:
-          // hostMemory and reclamation (044777ce0), dayWallClockMs (78a3b3b85), and the patch facts themselves (run 69: seven
-          // occupied band tiles that a reader could quote from purpose.detail but not count). An allow-list of fields that must
-          // mirror another object's fields is a rule nobody can keep, so the projection is the day record itself: a field the
-          // judge grows reaches the artifact by existing, and there is no second list to forget it in.
-          ...entry,
-          accepted: entry.purpose?.state === "achieved",
-        }),
-      ),
-    ),
+    // HOW MANY DAYS WERE ASKED FOR AND HOW MANY RAN, beside the days themselves: a two-day request that stopped at day one is
+    // one number a reader must not have to derive by counting array entries, and the two spellings answer different questions.
+    daysRequested: days,
+    daysRun: dayReports.length,
+    days: Object.freeze([...judgedDays, ...daysNotRun]),
     durationSeconds: (now() - startedAtMs) / 1_000,
     slices: Object.freeze([...results]),
     topology: topologyFacts(),

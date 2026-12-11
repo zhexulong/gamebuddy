@@ -1917,6 +1917,177 @@ test("the first thing the mock player says is the day1 task from the shared rota
 });
 
 /**
+ * A DAY THAT WAS JUDGED AND NOT ACCEPTED IS THE WHOLE READING OF THAT RUN, so the rest of a paid-for day does not have to be
+ * spent on it.
+ *
+ * MEASURED: `10e5f634`, `2a38ff31`, `dfee20d0` and `1ab50eeb` all failed their FIRST day and all continued into day two, S3 and
+ * S4 - four of the last six paired runs died on day one while still paying for the days after it. A paired round costs about
+ * twenty-two minutes, and seven of them are the part after the day-one verdict was already in hand; iterating on day-one
+ * planning variance therefore cost twenty-two minutes per sample instead of about eight.
+ *
+ * THE FLAG IS NOT A VERDICT. `accepted` keeps exactly the meaning it had: `false` is a day that was judged and did not achieve
+ * its purpose, and `null` is a day nobody could judge (a task never spoken, a bridge that disconnected, a sentence that timed
+ * out). Only `false` stops the run - a reading the harness could not take must never be the reason a run ends early - and the
+ * run that stops still writes the report a full run writes, with the days it did not run named `not_run`.
+ */
+test("--stop-on-day-fail ends the run at the day it judged not-accepted, and the report names the days it did not run", async () => {
+  const driveTwoDays = async ({ stopOnDayFail, dayTaskInForce = true, slices = DAILY_PAIRED_SLICES }) => {
+    const dir = scratch();
+    const scriptPath = join(dir, "host-player-script.json");
+    const recordsPath = join(dir, "host-player-records.jsonl");
+    writeFileSync(
+      recordsPath,
+      placementRows()
+        .map((record) => JSON.stringify(record))
+        .join("\n"),
+    );
+    const printed = [];
+    const original = console.log;
+    console.log = (line) => printed.push(String(line));
+    try {
+      const report = await runPairedLiveRun({
+        config: {},
+        traceDir: dir,
+        hostPlayerScript: scriptPath,
+        hostPlayerScriptRecords: recordsPath,
+        // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer, because a catalog on disk is not what these
+        // cases are about - the probe itself is covered by the preflight module's own suite.
+        probeReadiness: async () => ({ ok: true, reasonCode: null }),
+        speakTheDaysTask: dayTaskInForce,
+        slices,
+        // TWO DAYS, because the question is what the run does with the SECOND one.
+        days: 2,
+        ...(stopOnDayFail === undefined ? {} : { stopOnDayFail }),
+        sessionFactory: async ({ onFact }) => {
+          // SHE ANSWERS EVERY LINE THE TEAMMATE SPEAKS: one chat receipt per `voice_` step in the Host player's script. Chat
+          // rather than an execution receipt, because a chat answer is the one shape every wait in this run can settle on -
+          // the day's task, the scheduled gates and the recall question - so the case measures the day loop rather than the
+          // harness's own timeouts.
+          let answered = 0;
+          const watcher = setInterval(() => {
+            let steps = [];
+            try {
+              steps = JSON.parse(readFileSync(scriptPath, "utf8")).steps ?? [];
+            } catch {
+              return;
+            }
+            const voices = steps.filter((step) => String(step.stepId ?? "").startsWith("voice_"));
+            while (answered < voices.length) {
+              answered += 1;
+              onFact?.({
+                type: "execution_receipt",
+                payload: {
+                  actionId: "send_multiplayer_chat",
+                  state: "succeeded",
+                  reasonCode: "chat_sent",
+                  evidence: "text=我在。",
+                  observation: { inGameTime: "1020" },
+                },
+              });
+            }
+          }, 2);
+          return {
+            client: { close: () => {} },
+            runTurn: async () => {
+              throw new Error("the runner injected text instead of speaking");
+            },
+            dispose: () => clearInterval(watcher),
+          };
+        },
+        // THE WORLD IS THE ONE THE OPENING CHECK ACCEPTS, with her own tile published and no rows in her six-tile window: both
+        // of this run's subjects come from the placement record, so an empty snapshot here is the paired fixture's own shape.
+        observe: async () => ripeSnapshot({ tile: { x: 30, y: 18 }, cropTargets: [], chests: [] }),
+        now: (() => {
+          let clock = 0;
+          return () => (clock += 1_000);
+        })(),
+        pollMs: 0,
+        dayWindowMs: 3_000,
+      });
+      const timeline = readFileSync(join(dir, "timeline.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+        .filter((record) => record.type === "day_report")
+        .map((record) => record.payload);
+      return { report, printed, timelineDays: timeline };
+    } finally {
+      console.log = original;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const dayLinesOf = (printed) => printed.filter((line) => line.startsWith("PAIRED_DAY "));
+
+  // ---- WITH THE FLAG: day one is judged, not accepted, and day two is never paid for ------------------------------
+  const stopped = await driveTwoDays({ stopOnDayFail: true });
+  const stoppedDays = dayLinesOf(stopped.printed);
+  assert.equal(
+    stoppedDays.length,
+    1,
+    `only the day that was judged printed a day line: ${JSON.stringify(stoppedDays)}`,
+  );
+  assert.match(
+    stoppedDays[0],
+    /^PAIRED_DAY not_accepted day=1 /u,
+    "and it says the day was MEASURED and did not achieve it",
+  );
+  // THE REPORT A FULL RUN WRITES, with the request and the outcome side by side: `--days 2` asked for two, and one ran.
+  assert.equal(stopped.report.daysRequested, 2, "the report names how many days the caller asked for");
+  assert.equal(stopped.report.daysRun, 1, "and how many of them this run paid for");
+  assert.equal(stopped.report.days.length, 2, "every requested day is in the report, not only the ones that ran");
+  assert.deepEqual(
+    {
+      dayOf: stopped.report.days[1].dayOf,
+      state: stopped.report.days[1].state,
+      accepted: stopped.report.days[1].accepted,
+    },
+    { dayOf: 2, state: "not_run", accepted: null },
+    "the day that never happened says so by name, and its `accepted` is null rather than a failure it never measured",
+  );
+  assert.match(
+    String(stopped.report.days[1].reasonCode),
+    /^run_stopped_by:day_1:day_not_accepted$/u,
+    "and the reason is the day that stopped it, named once",
+  );
+  assert.equal(stopped.report.days[0].accepted, false, "day one keeps the verdict it earned");
+  // THE RUN IS FAILED, NOT SHORTER: the day that ended it is still the reason a reader sees.
+  assert.equal(stopped.report.state, "failed");
+  assert.match(String(stopped.report.reasonCode), /^day_/u, "and the run's own reason is that day's, not the stop's");
+  // THE NIGHT AND THE RECALL WERE NEVER PAID FOR, and each says which run ended it.
+  for (const sliceId of ["s3_night", "s4_memory"]) {
+    const slice = stopped.report.slices.find((entry) => entry.slice === sliceId);
+    assert.equal(slice?.state, "not_measured", `${sliceId} measured nothing, and is not silently absent`);
+    assert.match(String(slice?.reasonCode), /^run_stopped_by:day_1:day_not_accepted$/u, `${sliceId} names the stop`);
+  }
+  assert.equal(stopped.timelineDays.length, 1, "and the trace on disk carries the one day the run really lived");
+
+  // ---- WITHOUT THE FLAG: today's behaviour, unchanged - both days are run -----------------------------------------
+  const full = await driveTwoDays({ stopOnDayFail: undefined });
+  const fullDays = dayLinesOf(full.printed);
+  assert.equal(fullDays.length, 2, `a run without the flag still pays for both days: ${JSON.stringify(fullDays)}`);
+  assert.match(fullDays[1], /^PAIRED_DAY \S+ day=2 /u);
+  assert.equal(full.report.daysRequested, 2);
+  assert.equal(full.report.daysRun, 2);
+  assert.deepEqual(
+    full.report.days.map((entry) => entry.dayOf),
+    [1, 2],
+    "two days, both run",
+  );
+  assert.equal(
+    full.report.days.filter((entry) => entry.state === "not_run").length,
+    0,
+    "and nothing is `not_run` when every requested day ran",
+  );
+
+  // ---- A DAY NOBODY COULD JUDGE DOES NOT STOP ANYTHING (`accepted: null`) ------------------------------------------
+  const unjudged = await driveTwoDays({ stopOnDayFail: true, dayTaskInForce: false, slices: ["s4_memory"] });
+  const unjudgedDays = dayLinesOf(unjudged.printed);
+  assert.equal(unjudgedDays.length, 2, `an unjudged day is not a failed day: ${JSON.stringify(unjudgedDays)}`);
+  for (const line of unjudgedDays) assert.match(line, /^PAIRED_DAY not_measured day=\d /u);
+  assert.equal(unjudged.report.daysRun, 2, "so the flag stops nothing when no day was judged");
+});
+
+/**
  * A SCHEDULED LINE IS SPOKEN BY THE TEAMMATE AND JUDGED ON HER ANSWER.
  *
  * The gate module owns when a line is due (`planGateDeliveries`) and whether her reply was the one the gate exists for
@@ -2596,7 +2767,9 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
       slices: DAILY_PAIRED_SLICES,
       speakTheDaysTask: true,
       days: 4,
+      stopOnDayFail: false,
     });
+    assert.equal(readPairedOptions(["node", "runner.mjs", "--stop-on-day-fail"]).stopOnDayFail, true);
     const fromCli = readPairedOptions(["node", "runner.mjs", "--slices", "s1_attention,s2_claim,s3_night,s4_memory"]);
     assert.deepEqual(fromCli.slices, ["s1_attention", "s2_claim", "s3_night", "s4_memory"]);
     process.env.GAMEBUDDY_PAIRED_SLICES = "s1_attention,s3_night";
@@ -2824,7 +2997,11 @@ test("paired runner fails fast when placement record is rejected even when s1_at
     });
     assert.equal(report.state, "failed");
     assert.equal(report.reasonCode, "paired_companion_world_givens_unavailable");
-    assert.equal(report.days.length, 0, "day rotation must not start when world givens are unavailable");
+    // THE ROTATION NEVER STARTED. The days the caller asked for are named `not_run` in the report rather than omitted, so the
+    // guard is that none of them was RUN - not that the list is empty.
+    assert.equal(report.daysRun, 0, "day rotation must not start when world givens are unavailable");
+    assert.equal(report.days.length, report.daysRequested, "every requested day is named in the report");
+    assert.deepEqual([...new Set(report.days.map((entry) => entry.state))], ["not_run"], "and not one of them ran");
     assert.equal(sessionTurns, 0);
   } finally {
     rmSync(dir, { recursive: true, force: true });
