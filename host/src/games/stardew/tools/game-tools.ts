@@ -1170,15 +1170,21 @@ export function createStardewObservationTools(
   const lookupResult = (
     answer: Readonly<{ source: Readonly<{ snapshotRevision: number | null }> }>,
     available: boolean,
+    refreshError: string | null = null,
   ) => ({
     content: [{ type: "text" as const, text: JSON.stringify(answer) }],
-    details: { answer, available, snapshotRevision: answer.source.snapshotRevision },
+    details: {
+      answer,
+      available,
+      snapshotRevision: answer.source.snapshotRevision,
+      ...(refreshError === null ? {} : { refreshError }),
+    },
   });
   const lookup = defineTool({
     name: "stardew_look_up",
     label: "Look Up Stardew",
     description:
-      "Query the current cached Stardew session state without refreshing (`stardew_observe` first if stale), or read engine content tables. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` carrying counter `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, plus `notMeasured` missing snapshot families), `crops`, `chests`, `inventory`, `npcs`, `calendar`, and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients` and output; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Answers include `source.family`, `source.snapshotRevision`, and `omitted` on bounded lists.",
+      "Query the current Stardew session state. It refreshes the world at entry, so the answer describes the world as it is now; a failed refresh rides back as `details.refreshError` instead of being served as a stale answer. Reads the engine content tables too. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` carrying counter `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, plus `notMeasured` missing snapshot families), `crops`, `chests`, `inventory`, `npcs`, `calendar`, and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients` and output; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Answers include `source.family`, `source.snapshotRevision`, and `omitted` on bounded lists.",
     parameters: Type.Object(
       {
         // The subject vocabulary is the module's own table, so a subject cannot be advertised here and refused there.
@@ -1198,6 +1204,13 @@ export function createStardewObservationTools(
         table?: unknown;
         key?: unknown;
       }>;
+      // THE ENTRY REFRESH, because a lookup is a question about the world RIGHT NOW. Until this was here, `stardew_look_up`
+      // answered from whatever cache the last event-pump look or the last manual `stardew_observe` had left behind, so a
+      // companion that had just cleared a batch of trees read the pre-clear world and collided with `tile_target_absent`,
+      // `grass_target_changed` and `seed_target_unavailable` on the very next call. A failed refresh is NOT a licence to serve
+      // the cache as if it were current (`g43cross`: three 60-second timeouts and revision 383 served as today's world), so the
+      // failure rides back in `details.refreshError` and the caller can tell "this is the world" from "nobody could look".
+      const refreshed = await refreshObservation(integration);
       const state = integration.state;
       const snapshot = state.connected ? state.snapshot : null;
       // `data` is answered by the game's own content tables, which no snapshot carries: the tables are engine state and
@@ -1234,7 +1247,7 @@ export function createStardewObservationTools(
               typeof asked.query === "string" ? asked.query : "",
               affordanceSurface(),
             );
-      return lookupResult(answer, snapshot !== null);
+      return lookupResult(answer, snapshot !== null, refreshed.error);
     },
   });
   const execution = defineTool({

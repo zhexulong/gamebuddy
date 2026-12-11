@@ -196,13 +196,30 @@ test("my_work is not in the subject vocabulary the schema admits, and the tool r
   assert.equal("answer" in body, false, "a removed subject cannot answer");
 });
 
-test("a lookup answers from the snapshot the session holds and never solicits a fresh observation", async () => {
-  // `stardew_observe` is the tool that asks the Mod; this one is the question you can ask without waking the world. If it
-  // ever calls `observe` itself, every lookup silently doubles the bridge traffic of an observation.
+test("a lookup refreshes the world at entry, because it answers about the world as it is now", async () => {
+  // THE OPPOSITE OF WHAT THIS USED TO PIN. It answered from whatever cache the event pump or the last manual observe had left,
+  // and a companion that had just cleared a batch of trees then read the pre-clear world: `tile_target_absent`,
+  // `grass_target_changed` and `seed_target_unavailable` on the very next call were all that same staleness. A lookup IS a
+  // question about the world now, so it buys one observation at entry - exactly one, not one per subject.
   const calls = { count: 0 };
   const { body } = await ask(integration(snapshot, calls), { subject: "crops" });
-  assert.equal(calls.count, 0);
+  assert.equal(calls.count, 1, "one observation at entry, and the answer is read from what it left behind");
   assert.equal(body.source.family, "wateringWhereabouts");
+});
+
+test("a refresh that fails rides back in details, and the cached world is never passed off as current", async () => {
+  const connection = integration(snapshot);
+  connection.observe = async () => {
+    throw new Error("bridge_disconnected");
+  };
+  const tool = lookupTool(connection);
+  const result = await tool.execute("lookup_02", { subject: "crops" }, new AbortController().signal, () => {}, {} as never);
+  const details = result.details as Record<string, unknown>;
+  assert.equal(
+    details.refreshError,
+    "bridge_disconnected",
+    "the failure has to be readable, or the caller cannot tell the world from a dead bridge",
+  );
 });
 
 test("a subject the snapshot does not carry answers source.family null through the tool", async () => {
