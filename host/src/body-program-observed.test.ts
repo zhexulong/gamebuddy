@@ -4,7 +4,12 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { compilePlanScript, planActionsFromRegistrations, planWorkDescription } from "./games/stardew/tools/body-program-script.js";
+import {
+  compilePlanScript,
+  planActionsFromRegistrations,
+  planWorkDescription,
+  PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
+} from "./games/stardew/tools/body-program-script.js";
 import { retainTileRead, type StardewTileRead } from "./game-connection.js";
 import type { ActionRegistration, Snapshot, TileAreaRow } from "./games/stardew/bridge/protocol.js";
 
@@ -266,4 +271,117 @@ test("equipFor resolves compound _or_ tool claims such as axe_or_pickaxe for rem
     withoutTool.status === "refused" ? withoutTool.reasonCode : null,
     "plan_script_tool_not_owned:remove_placed_item:axe_or_pickaxe",
   );
+});
+
+/**
+ * ONE SUBMISSION COMPILES AGAINST ONE FROZEN SNAPSHOT, and a step that clears a tile does not change that tile's row.
+ *
+ * <p>
+ * THE DEFECT, MEASURED. `2a38ff31` cleared three trees and then, in a second pass over `snapshot.observed`, filtered for
+ * `occupantKind === "none"` to pick the tiles to till: the rows still said `tree`, so it skipped exactly the three tiles
+ * its own plan had emptied - and `7d0055b5` and `dfee20d0` are the same shape. The strip example the description teaches
+ * has the same read in it, which is why the diagnostic may not be a banner: there the clear and the step on that tile
+ * happen in ONE iteration, so the tile is never left out.
+ * </p>
+ *
+ * <p>
+ * WHAT IS ASSERTED HERE. The second-pass shape is named, tile by tile, in the code the answer carries; the loop the
+ * description teaches is NOT named, because firing on the taught shape would teach the reader to skip the line; and the
+ * description states the rule that makes either one readable - one frozen snapshot, the next batch as the way to see the
+ * cleared world, no re-observe.
+ * </p>
+ */
+function stripSnapshot(enabledActionIds: readonly string[]): Snapshot {
+  return {
+    revision: 11,
+    location: "Farm",
+    tile: { x: 10, y: 10 },
+    discoveryRadius: 6,
+    stamina: 100,
+    health: 100,
+    actionable: true,
+    exhausted: false,
+    capabilities: [],
+    catalogRevision: 1,
+    enabledActionIds: [...enabledActionIds],
+    treeChopSourceTargets: [],
+    soilTiles: [],
+    presentationLocale: "en-US",
+    timeOfDay: 600,
+    dayOfMonth: 1,
+    seasonIndex: 0,
+    year: 1,
+    weather: "sunny",
+  };
+}
+
+test("a script that clears tiles and then reads them in a second pass is named, tile by tile", () => {
+  const rows: TileAreaRow[] = [...rowsFor(8, "tree"), ...rowsFor(10, "none")];
+  const script = [
+    "const strip = snapshot.observed;",
+    'for (const t of strip) { if (t.occupantKind === "tree") builder.chop_tree({ x: t.x, y: t.y }); }',
+    "for (const t of strip) {",
+    '  if (t.occupantKind === "none" && t.tillable) builder.till_soil({ x: t.x, y: t.y, charge: 0 });',
+    "}",
+  ].join("\n");
+  const result = compilePlanScript(
+    { script },
+    { snapshot: stripSnapshot(["chop_tree", "till_soil"]), actions: WIRE_ACTIONS, tileRead: tileReadOf(rows) },
+  );
+  assert.equal(
+    result.status,
+    "compiled",
+    JSON.stringify(
+      result.status === "refused" ? result.reasonCode : result.status === "partial" ? result.dropped : null,
+    ),
+  );
+  assert.equal(
+    result.status === "compiled" ? result.snapshotReadsAfterClearCount : -1,
+    3,
+    "three tree tiles were cleared and then read again with no step on them - the three the measured plan missed",
+  );
+  assert.deepEqual(
+    result.status === "compiled" ? result.snapshotReadsAfterClear : [],
+    [30, 31, 32].map(
+      (x) => `${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}:cleared=chop_tree;tile=${String(x)},8;no_step_after_the_read`,
+    ),
+    "each tile is named by the action that cleared it and the tile itself, so the next batch is written from the answer",
+  );
+});
+
+test("the loop the description teaches is not named, because its tiles do get their step", () => {
+  const rows: TileAreaRow[] = [...rowsFor(8, "tree"), ...rowsFor(10, "none")];
+  const script = [
+    "const strip = snapshot.observed;",
+    "for (const tile of strip) {",
+    '  if (tile.occupantKind === "tree") builder.chop_tree({ x: tile.x, y: tile.y });',
+    "  if (tile.hoeDirt !== true) builder.till_soil({ x: tile.x, y: tile.y, charge: 0 });",
+    "}",
+  ].join("\n");
+  const result = compilePlanScript(
+    { script },
+    { snapshot: stripSnapshot(["chop_tree", "till_soil"]), actions: WIRE_ACTIONS, tileRead: tileReadOf(rows) },
+  );
+  assert.equal(result.status, "compiled", JSON.stringify(result.status === "refused" ? result.reasonCode : null));
+  assert.deepEqual(
+    result.status === "compiled" ? result.snapshotReadsAfterClear : ["unreadable"],
+    [],
+    "this loop reads a tile's occupancy after scheduling its clear and then writes that tile's own step: the frozen row is " +
+      "not what decided to leave the tile out, so naming it would put a banner on the shape the description teaches",
+  );
+});
+
+test("the description states the frozen snapshot, the next batch, and what the answer names", () => {
+  const description = planWorkDescription(WIRE_ACTIONS);
+  for (const claim of [
+    "ONE submission = ONE frozen snapshot",
+    "does not change `snapshot.observed` later in that same script",
+    "the NEXT batch is how you see the cleared world",
+    "(no re-observe)",
+    PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
+  ])
+    assert.ok(
+      description.includes(claim),
+      `the description is where the model learns this rule, and it no longer says: ${claim}`,
+    );
 });

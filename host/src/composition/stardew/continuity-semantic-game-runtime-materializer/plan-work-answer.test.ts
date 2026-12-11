@@ -4,9 +4,14 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { compilePlanScript, planActionsFromRegistrations } from "../../../games/stardew/tools/body-program-script.js";
+import {
+  compilePlanScript,
+  planActionsFromRegistrations,
+  PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
+} from "../../../games/stardew/tools/body-program-script.js";
 import { planBatchAnswer } from "../../../program-status-wait.js";
-import type { Snapshot } from "../../../games/stardew/bridge/protocol.js";
+import type { Snapshot, TileAreaRow } from "../../../games/stardew/bridge/protocol.js";
+import { retainTileRead, type StardewTileRead } from "../../../game-connection.js";
 import { planWorkAnswer } from "./continuity-semantic-game-runtime-materializer.js";
 import type { PlanBailout } from "./plan-bailout.js";
 import { planAddressedTiles, planStateDiff } from "./plan-state-diff.js";
@@ -34,7 +39,14 @@ import { planAddressedTiles, planStateDiff } from "./plan-state-diff.js";
  * </p>
  */
 
-const hostRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+/**
+ * The repository's `host/` root: four directories above this file, in the source tree and in the compiled artifact.
+ *
+ * The count is the directory's own depth, and it was left at the depth of the flat `host/src/` this suite was written in
+ * when the file moved under `composition/stardew/`: the surface read below answered ENOENT and every test in the file
+ * failed at import, which is how a moved test stops measuring anything at all.
+ */
+const hostRoot = resolve(fileURLToPath(new URL("../../../..", import.meta.url)));
 
 const SURFACE = (
   JSON.parse(
@@ -49,6 +61,12 @@ const SURFACE = (
       kind: string;
       argumentSchema?: Readonly<Record<string, { type: string; enum?: readonly string[] }>>;
       outputFacts?: Readonly<Record<string, string>>;
+      /**
+       * The snapshot family a step's targets come from, which is the compiler's only declaration of the TILE a step
+       * names (`planWorldTileOf`). Carried because the compiler reads it: without it no step addresses a piece of world,
+       * so the tile-based edges and the frozen-snapshot diagnostic have nothing to be about.
+       */
+      targetFamily?: string;
     }>[];
   }
 ).actions;
@@ -63,7 +81,13 @@ const PLAN_ACTIONS = planActionsFromRegistrations(
       kind: action.kind as Parameters<typeof planActionsFromRegistrations>[0][number]["kind"],
       ...(action.argumentSchema === undefined
         ? {}
-        : { descriptor: { argumentSchema: action.argumentSchema, outputFacts: action.outputFacts ?? {} } }),
+        : {
+            descriptor: {
+              argumentSchema: action.argumentSchema,
+              outputFacts: action.outputFacts ?? {},
+              ...(action.targetFamily === undefined ? {} : { targetFamily: action.targetFamily }),
+            },
+          }),
     }),
   ),
 );
@@ -305,4 +329,109 @@ test("the diff speaks only about the tiles the plan addressed", () => {
     "a tile the plan never named is not the plan's to report, however much it changed",
   );
   assert.equal(diff.tileDiffCount, 1);
+});
+
+/**
+ * THE FROZEN SNAPSHOT REACHES THE MODEL'S TEXT, which is the only place a diagnostic is worth anything.
+ *
+ * <p>
+ * A submission compiles against ONE snapshot, so a script that clears a tile and then reads that tile again in a second
+ * pass is reading the world BEFORE its own step - `2a38ff31` cleared three trees and then skipped exactly those three
+ * tiles when it filtered for `occupantKind === "none"` to pick till targets. The compiler names those tiles
+ * (`snapshotReadsAfterClear`), and this asserts the ANSWER carries them with their population and with one sentence
+ * saying what they mean: a code the model cannot read is not a diagnostic.
+ * </p>
+ */
+test("a_plan_answer_says_what_failed_together_and_what_changed: a tile the script cleared and read again is named", () => {
+  const rows: TileAreaRow[] = [8, 9].flatMap((y) =>
+    [30, 31, 32].map((x) =>
+      Object.freeze({
+        x,
+        y,
+        tillable: false,
+        occupant: "object",
+        occupantKind: "tree",
+        hoed: false,
+        watered: false,
+        crop: false,
+        passable: false,
+        surface: "soil",
+        treeSpecies: "Oak",
+        treeGrowthStage: 3,
+        treeMoss: null,
+        treeStump: null,
+        treeTapped: null,
+        detail: null,
+      }),
+    ),
+  );
+  const tileRead = retainTileRead(
+    Object.freeze({
+      status: "answered" as const,
+      detail: null,
+      x: 30,
+      y: 8,
+      w: 3,
+      h: 2,
+      location: "Farm",
+      revision: 12,
+      areaLimit: 100,
+      rows: Object.freeze(rows),
+      omitted: 0,
+    }),
+    1,
+    1_700_000_000_000,
+  ) as StardewTileRead;
+  const script = [
+    "const strip = snapshot.observed;",
+    'for (const t of strip) { if (t.occupantKind === "tree") builder.chop_tree({ x: t.x, y: t.y }); }',
+    "for (const t of strip) {",
+    '  if (t.occupantKind === "none" && t.tillable) builder.till_soil({ x: t.x, y: t.y, charge: 0 });',
+    "}",
+  ].join("\n");
+  const compiled = compilePlanScript(
+    { script },
+    { snapshot: world({ treeChopSourceTargets: [], soilTiles: [] }), actions: PLAN_ACTIONS, tileRead },
+  );
+  if (compiled.status === "refused") assert.fail(`the fixture script was refused: ${compiled.reasonCode}`);
+  const answer = planWorkAnswer({
+    compiled: compiled as Extract<typeof compiled, { status: "compiled" | "partial" }>,
+    programId: "plan_2a38ff31_0000000000000000",
+    submitted: "accepted",
+    accepted: true,
+    answer: planBatchAnswer(compiled.program.nodes, {
+      programId: "plan_2a38ff31_0000000000000000",
+      state: "succeeded",
+      catalogRevision: 1,
+      stopEpoch: 0,
+      eventHighWater: 2,
+      nodes: compiled.program.nodes.map((node) => ({
+        nodeId: node.nodeId,
+        actionId: node.actionId,
+        state: "succeeded",
+        nodeAttempt: 1,
+        admissionAttempt: 1,
+      })),
+    }),
+    beside: { waited: false },
+    world: { before: null, after: null },
+  });
+  const named = answer.snapshotReadsAfterClear as readonly string[];
+  assert.equal(
+    answer.snapshotReadsAfterClearCount,
+    6,
+    "every tree tile the script read again is named in the population",
+  );
+  assert.equal(named.length, 3, "the list is the answer's own bound, not the population");
+  assert.equal(answer.snapshotReadsAfterClearOmitted, 3, "and it says how many did not fit");
+  assert.match(
+    named[0]!,
+    new RegExp(`^${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}:cleared=chop_tree;tile=30,8;`, "u"),
+    "each line carries the code, the action that cleared the tile and the tile itself",
+  );
+  assert.match(
+    String(answer.staleSnapshotNote ?? ""),
+    new RegExp(`${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}.*BEFORE the clear.*next batch`, "u"),
+    "the sentence is what a model reads: the code alone does not say what the frozen row means or what to do next",
+  );
 });

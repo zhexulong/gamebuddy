@@ -540,6 +540,33 @@ type RunnablePlan = Readonly<{
    */
   layoutFactsAbsent: readonly string[];
   layoutFactsAbsentCount: number;
+  /**
+   * The tiles of `snapshot.observed` this script CLEARED and then read again without writing a step on them, one per
+   * tile, spelled
+   * `plan_script_reads_a_snapshot_the_script_changes:cleared=<actionId>;tile=<x>,<y>;no_step_after_the_read`.
+   *
+   * <p>
+   * ONE SUBMISSION COMPILES AGAINST ONE FROZEN SNAPSHOT. A `chop_tree` of `(46,17)` runs on the game thread after this
+   * script has finished, so the row for `(46,17)` that a later pass filters on still says `tree`: the tile it just
+   * emptied is the tile it leaves out. Measured `2a38ff31` - a plan that cleared three trees and then tilled the strip
+   * skipped exactly those three tiles - with `7d0055b5` and `dfee20d0` the same shape.
+   * </p>
+   *
+   * <p>
+   * WHY THE TILE HAD TO GET NO STEP, which is what keeps this a diagnostic rather than a banner. The loop the
+   * description teaches clears a tile and tills that SAME tile in one iteration, reading its occupancy after the clear
+   * was scheduled - deliberately, and the tile does get its step. Firing there would fire on the taught shape itself and
+   * teach the reader to skip the line. What is named here is the other shape: the clear happened, the script looked at
+   * that tile again, and then wrote nothing on it - so what it read is what decided to leave the tile alone.
+   * </p>
+   *
+   * <p>
+   * Bounded (`MAX_REPORTED_SNAPSHOT_READS_AFTER_CLEAR`) with `snapshotReadsAfterClearCount` as the population, so a
+   * window never reads as "that was the whole of it".
+   * </p>
+   */
+  snapshotReadsAfterClear: readonly string[];
+  snapshotReadsAfterClearCount: number;
 }> &
   PlanCallAccount;
 
@@ -846,6 +873,53 @@ export const WORLD_LIFECYCLE_PLAN_ACTION_IDS: readonly string[] = Object.freeze(
   "claim_museum_reward",
   "redeem_prize_ticket",
 ]);
+
+/**
+ * The actions that LEAVE A TILE EMPTY: what they remove is what a `snapshot.observed` row of that tile still describes.
+ *
+ * <p>
+ * A DECLARED SET for the reason `MODAL_CLEARING_PLAN_ACTION_IDS` is one: the surface publishes no "this clears the tile's
+ * occupant" property. `effects` names what a step consumes or produces (wood, stone, a weed's fiber) and says
+ * `resource_unproven_by_the_receipt` about the loot; occupancy is what those steps take away, and it is in no field. So
+ * membership cannot be derived here and must be stated - flat or wrong, this list is the one place it is spelled, and the
+ * `resource_tools` handler group (`action-handler-groups.v1.json`) is the Mod's own shape of it: every member here but
+ * `pickup_item` (a `gathering` step, in the same family of work) belongs to that group.
+ * </p>
+ *
+ * <p>
+ * WHAT IT IS FOR is `plan_script_reads_a_snapshot_the_script_changes`: a script compiles against ONE frozen snapshot, so a
+ * step that clears a tile does not change the row that tile's occupancy is read from - and a later pass over
+ * `snapshot.observed` sees the tile full and leaves it out. Measured `2a38ff31`: the plan cleared three trees and its own
+ * next pass, filtering `occupantKind === "none"`, skipped exactly those three tiles; `7d0055b5` and `dfee20d0` are the
+ * same shape. An action missing from this list is silently exempt, which is why the next clearing action the Mod publishes
+ * must join it in the change that publishes it.
+ * </p>
+ */
+export const OCCUPANT_CLEARING_PLAN_ACTION_IDS: readonly string[] = Object.freeze([
+  "chop_tree",
+  "break_rock",
+  "cut_weeds",
+  "cut_grass",
+  "remove_placed_item",
+  "pickup_item",
+]);
+
+/**
+ * The named diagnostic for a read this script's own steps have already outdated, and the one spelling of its name.
+ *
+ * The plan answer renders it (`snapshotReadsAfterClear`) and the sentence beside the answer quotes it from HERE, so the
+ * code the model reads and the code this compiler mints cannot be two strings that agree today.
+ */
+export const PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES = "plan_script_reads_a_snapshot_the_script_changes";
+
+/**
+ * How many of those tiles one answer names: three.
+ *
+ * The answer is a bounded slice of its own (`a_plan_answer_is_a_bounded_slice`, a 4 KB ceiling), and the shape is
+ * recognisable from three tiles while a sixty-tile strip would spend the slice saying one sentence sixty times. The count
+ * beside the list is not bounded, so the population is stated rather than implied.
+ */
+const MAX_REPORTED_SNAPSHOT_READS_AFTER_CLEAR = 3;
 
 /**
  * Why an action may NOT be composed into a plan while another programme still has nodes to run, or `undefined` when it may.
@@ -1492,7 +1566,7 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  */
 export function planWorkDescription(actions: readonly PublishedPlanAction[]): string {
   return (
-    `Write a JS script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step). A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. ONE plan at a time: a second is refused \`active_plan_in_flight\`; pass \`stopActive: true\` to replace the running one. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`) for \`snapshot.observed\`, one per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. An EMPTY-GROUND tile carries \`occupantKind === "none"\`, so \`!t.occupantKind\` is false on every tile: test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
+    `Write a JS script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step). A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. ONE plan at a time: a second is refused \`active_plan_in_flight\`; pass \`stopActive: true\` to replace the running one. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`) for \`snapshot.observed\`, one per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. An EMPTY-GROUND tile carries \`occupantKind === "none"\`, so \`!t.occupantKind\` is false on every tile: test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). ONE submission = ONE frozen snapshot: a clear you schedule does not change \`snapshot.observed\` later in that same script, so the NEXT batch is how you see the cleared world (no re-observe) — the answer names any tile this script cleared and then read again with no step on it (${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
     `${planActionVocabularyText(actions)}\n` +
     "Plain JS (`for`, `if`, `.filter`, `.sort`; no timers, random, network, eval).\n" +
     "// In order:\n" +
@@ -1999,6 +2073,11 @@ export function compilePlanScript(
   // must never be a candidate the other side refuses. Written here, a future producer change that drops the edge is
   // refused by name in the same turn; left to the wire, it is a program the Mod rejects after a full round trip, with
   // a code that names no line the author can look at.
+  // A TILE THIS SCRIPT CLEARED AND THEN READ AGAIN is settled BEFORE the program is rewritten: the question is whether
+  // the SCRIPT wrote a step on that tile after reading it, and `packAuthoredRuns` replaces authored tiles with footprint
+  // uses - the same reason `worldTileByNode` may not be read after it. One submission compiles against ONE frozen
+  // snapshot, so the read is of the world BEFORE the clear (`snapshotReadsAfterClear`).
+  const readsAfterClear = snapshotReadsAfterClear(state);
   // THE BATCH THE SCRIPT WROTE IS PACKED BEFORE IT IS JUDGED. A `for` loop over a patch names one tile per step, and
   // every step is a dispatch with its own walk; the pass that turns a filled rectangle of those steps into the few native
   // uses covering it runs here, so the conflict check, the layout reading and the program itself all describe the plan
@@ -2092,6 +2171,10 @@ export function compilePlanScript(
     heldWaterUnmeasuredCount: water.unmeasured.length,
     layoutFactsAbsent: layout.absent,
     layoutFactsAbsentCount: layout.count,
+    snapshotReadsAfterClear: Object.freeze(
+      readsAfterClear.slice(0, MAX_REPORTED_SNAPSHOT_READS_AFTER_CLEAR).map(planSnapshotReadAfterClearLine),
+    ),
+    snapshotReadsAfterClearCount: readsAfterClear.length,
     ...planCallAccount(state),
   };
   if (state.rejectedCount > 0)
@@ -2150,19 +2233,93 @@ export type PlanScriptSnapshot = Snapshot & Readonly<{ observed: readonly PlanOb
  * The rows are the Mod's own, bounded where they are published, so this is a retention and never a second bound; the
  * ambient radius families are NOT read here even when they publish rows for the same tiles, because `DiscoverSoilTiles`
  * reaches six tiles from the actor and a twenty-tile strip it truncated is exactly the answer she did not ask for.
+ *
+ * EACH ROW IS HANDED OVER RECORDING (`planReadRecordingObservedTile`), because whether a read is stale is a fact about
+ * WHEN in the script it happened: the same frozen row is the world before a step and the wrong world after it.
  */
-function planObservedTiles(read: StardewTileRead | null): readonly PlanObservedTile[] {
+function planObservedTiles(read: StardewTileRead | null, state: PlanScriptState): readonly PlanObservedTile[] {
   if (read === null) return Object.freeze([]);
   return Object.freeze(
     read.rows.map((row) =>
-      Object.freeze({
-        ...row,
-        hoeDirt: row.hoed,
-        observedAtRevision: read.revision,
-        observedAtMs: read.atMs,
-      }),
+      planReadRecordingObservedTile(
+        Object.freeze({
+          ...row,
+          hoeDirt: row.hoed,
+          observedAtRevision: read.revision,
+          observedAtMs: read.atMs,
+        }),
+        state,
+      ),
     ),
   );
+}
+
+/**
+ * One `snapshot.observed` row that records its own reads, so a read of a tile this script already cleared is named.
+ *
+ * <p>
+ * RECORDED AT THE PROPERTY, because that is where the script reads a decision from: `filter(t => t.occupantKind ===
+ * "none")` touches `occupantKind` of every row it walks, and a loop that reads `x`/`y` to address a tile it already
+ * knows is not deciding anything about that tile's contents.
+ * </p>
+ *
+ * <p>
+ * A PROXY AND NOT A COPY, because the row the decision was read from must be the row the program's arguments came from -
+ * a copy would answer the same values and be a second object claiming to be the first. Only the read is added; every
+ * property still answers from the frozen target, so `Object.isFrozen` and every guard behave as before.
+ * </p>
+ */
+function planReadRecordingObservedTile(tile: PlanObservedTile, state: PlanScriptState): PlanObservedTile {
+  return new Proxy(tile, {
+    get(target, property, receiver) {
+      if (typeof property === "string") recordSnapshotReadAfterClear(state, `${String(target.x)},${String(target.y)}`);
+      return Reflect.get(target, property, receiver);
+    },
+  }) as PlanObservedTile;
+}
+
+/**
+ * Keep the first read of a tile whose occupant this script already scheduled a step to clear.
+ *
+ * The first, because one entry per tile is the honest granularity: the row is one tile, and a second read of it answers
+ * the same frozen values. Whether the tile then got a step is decided once the program is complete
+ * (`snapshotReadsAfterClear`), because that is the fact the diagnostic is about.
+ */
+function recordSnapshotReadAfterClear(state: PlanScriptState, tile: string): void {
+  const clearedBy = state.clearedTiles.get(tile);
+  if (clearedBy === undefined) return;
+  if (state.snapshotReadsAfterClear.some((read) => read.tile === tile)) return;
+  state.snapshotReadsAfterClear.push(Object.freeze({ tile, clearedBy, call: state.builderCalls }));
+}
+
+/**
+ * The reads a FROZEN snapshot cannot answer: the tiles this script cleared and then read again, with no step written on
+ * them afterwards.
+ *
+ * <p>
+ * THE SECOND CONDITION IS WHAT MAKES THIS A DIAGNOSTIC. The loop the description teaches clears a tile and tills that same
+ * tile in one iteration, so it reads the tile's occupancy AFTER its own clear was scheduled - deliberately, because the
+ * clear action is what the occupancy word chooses, and the tile does get its step. Firing on that loop would fire on the
+ * taught shape and teach the reader to skip the line. A tile the script clears, reads again and then writes NOTHING on is
+ * the other case: the read is what decided to leave it alone, and what it read was the world before its own step.
+ * </p>
+ *
+ * The comparison is over the calls the script wrote, not over the nodes: a call whose step was refused produced no node and
+ * nothing of this compiler's own (a walk, a dismissal) is a step on the tile.
+ */
+function snapshotReadsAfterClear(state: PlanScriptState): readonly PlanReadAfterClear[] {
+  return state.snapshotReadsAfterClear.filter(
+    (read) =>
+      !state.nodes.some((node) => {
+        const call = state.callOfNode.get(node.nodeId);
+        return call !== undefined && call > read.call && state.worldTileByNode.get(node.nodeId) === read.tile;
+      }),
+  );
+}
+
+/** One of those reads as the answer names it: the code, what cleared the tile, and the tile. */
+function planSnapshotReadAfterClearLine(read: PlanReadAfterClear): string {
+  return `${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}:cleared=${read.clearedBy};tile=${read.tile};no_step_after_the_read`;
 }
 
 /**
@@ -2182,7 +2339,7 @@ function planObservedTiles(read: StardewTileRead | null): readonly PlanObservedT
  * installed would READ it - this side reading an observation the script never asked for.
  */
 function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScriptSnapshot {
-  const observed = planObservedTiles(state.tileRead);
+  const observed = planObservedTiles(state.tileRead, state);
   const readMap = state.tileRead === null ? null : (state.tileRead.location ?? "unstated");
   const clone = structuredClone(snapshot) as Record<string, unknown>;
   for (const value of Object.values(clone)) deepFreeze(value);
@@ -2344,6 +2501,8 @@ function newPlanScriptState(
     worldTileByNode: new Map(),
     callOfNode: new Map(),
     movesActorActionIds: planMovedActorActionIds(actions),
+    clearedTiles: new Map(),
+    snapshotReadsAfterClear: [],
   };
 }
 
@@ -2652,7 +2811,25 @@ type PlanScriptState = {
    * there - which is the whole reason the effect classes exist.
    */
   movesActorActionIds: ReadonlySet<string>;
+  /**
+   * The tiles this script's own steps clear an occupant from: the tile key, and the clearing action that took it.
+   *
+   * Filled where the node is emitted, so it holds only steps that produced a node - a refused clearing call removed
+   * nothing from the world it was written against.
+   */
+  clearedTiles: Map<string, string>;
+  /**
+   * Every time the script read a row of a tile it had already scheduled a clear for, in the order read.
+   *
+   * The reads ORIGINAL to the script and the ones this diagnostic is about are the same gesture, so it is recorded here
+   * rather than decided at the read: whether the tile then got a step of its own is only known when the program is
+   * complete (`snapshotReadsAfterClear`).
+   */
+  snapshotReadsAfterClear: PlanReadAfterClear[];
 };
+
+/** One read of a cleared tile: which tile, what cleared it, and how many of her calls had been written when it was read. */
+type PlanReadAfterClear = Readonly<{ tile: string; clearedBy: string; call: number }>;
 
 /**
  * The script's only writing hand: one method per published action, named exactly as the action, taking
@@ -4306,6 +4483,11 @@ function emitPlanStep(
   ]);
   const previous = state.nodes[state.nodes.length - 1]?.nodeId;
   if (tile !== null) state.worldTileByNode.set(authorNodeId, tile);
+  // THE OCCUPANT THIS STEP TAKES AWAY is recorded here, because the tile it names is the row of `snapshot.observed` that
+  // a later pass still reads as occupied (`snapshotReadsAfterClear`). Recorded only for a step that produced a node: a
+  // refused clearing call removed nothing from the world it was written against.
+  if (tile !== null && OCCUPANT_CLEARING_PLAN_ACTION_IDS.includes(action.actionId) && !state.clearedTiles.has(tile))
+    state.clearedTiles.set(tile, action.actionId);
   state.nodes.push(
     Object.freeze({
       nodeId: authorNodeId,

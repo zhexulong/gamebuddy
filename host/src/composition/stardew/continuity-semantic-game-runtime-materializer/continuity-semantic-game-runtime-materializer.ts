@@ -21,6 +21,7 @@ import {
   describeEmptyPlanHint,
   lookaheadIneligibility,
   MAX_PLAN_NODES,
+  PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
   PLAN_SELF_WAIT_BUDGET_MS,
   PLAN_SELF_WAIT_HOLD_MS,
   PLAN_TOOL_SLOT_MEANING,
@@ -108,6 +109,7 @@ import {
   type BodyProgramStatusResult,
   type BodyProgramSubmitResult,
   type FarmhandPolicyIdentity,
+  OBSERVATION_LOOK,
   type Snapshot,
   validateBodyProgramCandidateRequest,
   validateBodyProgramEventsResult,
@@ -499,7 +501,11 @@ function createBodyProgramTools(
           const actions = readPlanActions(connection);
           // THE WORLD THE PLAN IS WRITTEN AGAINST, kept: it is the "before" half of the generic state diff the answer
           // owes, and it is the same reading the compiler used - not a second one taken later (plan-state-diff.ts).
-          const before = readLiveSnapshot(connection);
+          //
+          // AND IT IS BOUGHT AT ENTRY (`readPlanEntrySnapshot`), because one submission is a question about the world as
+          // it is now: the cache this line used to read was the event pump's aged look, so a plan written after her own
+          // batch had cleared a strip was compiled against the trees it had already felled (`2a38ff31`).
+          const before = await readPlanEntrySnapshot(connection);
           const compiled = compilePlanScript(readPlanScriptRequest(params), {
             snapshot: before,
             actions,
@@ -1021,6 +1027,41 @@ function readLiveSnapshot(connection: GameConnection): Snapshot | null {
 }
 
 /**
+ * THE WORLD A PLAN IS WRITTEN AGAINST, bought at entry because a submission is a question about the world NOW.
+ *
+ * <p>
+ * THE DEFECT THIS REPLACES. The compile read whatever snapshot the connection held - the event pump's aged look, or the
+ * last manual `stardew_observe` - so a companion that had just cleared a batch of trees wrote its next plan against the
+ * PRE-clear world and missed exactly the tiles it had emptied: measured `2a38ff31` (three tree tiles), and `7d0055b5`
+ * and `dfee20d0` the same shape. The cache was never this tool's to trust, and `stardew_look_up` had the same hole
+ * closed one commit before this (`3d7fea8d5`): a question about the world buys the observation it asks about.
+ * </p>
+ *
+ * <p>
+ * ONE OBSERVATION, THROUGH THE DOOR `stardew_observe` USES (`StardewBridgeConnection.observe`), billed to `model`
+ * because she asked. The answer is admitted into the connection state by the receive path, so the reading returned here
+ * is the one that observation left behind - never a second read of a cache that may have moved under it.
+ * </p>
+ *
+ * <p>
+ * A FAILED REFRESH IS NOT THE WORLD. Compiling against the cache is the defect itself (`g43cross`: three 60-second
+ * timeouts and revision 383 served as today's world), so the failure refuses by name and no plan is compiled. A
+ * connection that publishes no `observe` at all is a different fact - an adapter without the route - and degrades
+ * exactly as every plan did before this function existed: the cache is all there is.
+ * </p>
+ */
+export async function readPlanEntrySnapshot(connection: GameConnection): Promise<Snapshot | null> {
+  const observe = (connection as StardewBridgeConnection).observe;
+  if (typeof observe !== "function") return readLiveSnapshot(connection);
+  try {
+    await observe.call(connection, OBSERVATION_LOOK.full, "model");
+  } catch (error) {
+    throw new Error(`plan_entry_observation_failed:${error instanceof Error ? error.message : String(error)}`);
+  }
+  return readLiveSnapshot(connection);
+}
+
+/**
  * The last rectangle THIS SESSION read, beside the snapshot it read it against.
  *
  * <p>
@@ -1216,6 +1257,7 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
     // leave her no way to say "water them anyway".
     ...layoutFactsNote(compiled),
     ...autoWalkNote(compiled),
+    ...snapshotReadsAfterClearNote(compiled),
     ...input.beside,
   });
 }
@@ -1540,6 +1582,41 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
             compiled.resolvedFromObservationCount - compiled.resolvedFromObservation.length,
         };
   return Object.freeze({ ...bound, ...unmeasured, ...resolved, ...observed });
+}
+
+/**
+ * THE TILES THIS SCRIPT CLEARED AND THEN READ AGAIN, named where the model reads the answer.
+ *
+ * <p>
+ * ONE submission compiles against ONE frozen snapshot (`planWorkDescription` teaches it), so a `chop_tree` scheduled
+ * earlier in a script does not change `snapshot.observed` later in that same script: the row still says `tree`, and a
+ * later pass filtering `occupantKind === "none"` leaves out the tile its own plan just emptied. Measured `2a38ff31`: a
+ * plan cleared three trees and then skipped exactly those three tiles (`7d0055b5`, `dfee20d0` the same shape).
+ * </p>
+ *
+ * <p>
+ * A CARRIED WARNING, NOT A REFUSAL. The same read is legitimate in plenty of scripts - a clear followed by a walk onto
+ * the tile it emptied reads the row for a coordinate, which no clear changes - and a refusal here would refuse work the
+ * world would have accepted. What the model cannot do is act on a fact nobody told it, so the answer names the tiles and
+ * says in one sentence what the frozen snapshot means (`PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES`, one spelling shared
+ * with the compiler that mints the lines).
+ * </p>
+ */
+function snapshotReadsAfterClearNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {
+  if (compiled.status === "refused" || compiled.snapshotReadsAfterClearCount === 0) return {};
+  return Object.freeze({
+    snapshotReadsAfterClear: compiled.snapshotReadsAfterClear,
+    snapshotReadsAfterClearCount: compiled.snapshotReadsAfterClearCount,
+    snapshotReadsAfterClearOmitted: compiled.snapshotReadsAfterClearCount - compiled.snapshotReadsAfterClear.length,
+    // THE SENTENCE IS THE POINT: the code names the tiles, and this says what they mean, in the register the answer
+    // already uses. It states the next batch as the way to see the cleared world, because "re-observe" is the workaround
+    // the frozen snapshot does not need.
+    staleSnapshotNote:
+      `${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}: this script cleared ` +
+      `${String(compiled.snapshotReadsAfterClearCount)} tile(s) and then read them again with no step of its own on ` +
+      "them, so what it saw there is what was there BEFORE the clear - anything it left out on those tiles may be ready " +
+      "now. Plan them in the next batch; no re-observe needed.",
+  });
 }
 
 /**

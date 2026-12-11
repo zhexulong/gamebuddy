@@ -2875,7 +2875,7 @@ function stopActiveParameterDescription(): string {
   const source = readFileSync(
     resolve(
       hostRoot,
-      "src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+      "src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
     ),
     "utf8",
   );
@@ -4674,7 +4674,7 @@ function programToolDescriptions(): Readonly<Record<"planWork" | "programStatus"
   const source = readFileSync(
     resolve(
       hostRoot,
-      "src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+      "src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
     ),
     "utf8",
   );
@@ -6261,7 +6261,7 @@ test("the last rectangle this session read is `snapshot.observed`, and one loop 
  * // source-expiry: when the row's fields become a generated artifact, or the validator stops listing them by name.
  */
 function wireTileAreaRowFields(): readonly string[] {
-  const source = readFileSync(resolve(hostRoot, "src/protocol-observe-navigation.ts"), "utf8");
+  const source = readFileSync(resolve(hostRoot, "src/games/stardew/bridge/protocol-observe-navigation.ts"), "utf8");
   const at = source.indexOf("function isTileAreaRow");
   assert.ok(at >= 0, "the wire's tile-area row validator is still the declaration this gate reads");
   const keys = /hasExactKeys\(value, \[([^\]]*)\]\)/u.exec(source.slice(at));
