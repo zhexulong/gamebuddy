@@ -630,7 +630,11 @@ export function seedSupplyUnused(ledgers, groundUnsown, observations) {
   if (held.some((count) => !Number.isFinite(count))) return [];
   if (held.some((count) => count > 0)) return [];
   const rows = Array.isArray(observations) ? observations : [observations];
-  const latest = rows.filter((row) => Array.isArray(row?.seedSupply)).at(-1);
+  // AN EMPTY LIST IS NOT A CLOSED SHOP. MEASURED `multiplayer-loop-6a68c094`: 566 `openNow:true` rows in her own sessions and
+  // the day still said `seed_supply:no_shop_open`, because the newest observation was taken on the farm, where this family
+  // publishes no rows at all - so the fact answered "no shop is open" from a reading that never mentioned a shop. The newest
+  // reading that CARRIED shop rows answers; a day whose readings never carried any says it never looked.
+  const latest = rows.filter((row) => Array.isArray(row?.seedSupply) && row.seedSupply.length > 0).at(-1);
   if (latest === undefined) return ["seed_supply:not_observed"];
   const open = latest.seedSupply.filter((row) => row?.openNow === true && typeof row?.displayName === "string");
   // A SHOP ROW IS A READING, AND A READING HAS AN HOUR. MEASURED `multiplayer-loop-cd46ecef`: the day report's facts still said
@@ -640,7 +644,11 @@ export function seedSupplyUnused(ledgers, groundUnsown, observations) {
   // hour says so rather than claiming to be current.
   const hhmm = Number(latest?.hhmm);
   const stamp = Number.isFinite(hhmm) && hhmm > 0 ? `@${String(hhmm)}` : "@unknown";
-  return open.length === 0 ? ["seed_supply:no_shop_open"] : open.map((row) => `seed_supply:${row.displayName}${stamp}`);
+  // THE NEGATIVE READING CARRIES ITS HOUR TOO, for the same reason the positive one does: "no shop is open" is a claim about
+  // the minute it was read, and without the hour it is read as a claim about now.
+  return open.length === 0
+    ? [`seed_supply:no_shop_open${stamp}`]
+    : open.map((row) => `seed_supply:${row.displayName}${stamp}`);
 }
 
 /**

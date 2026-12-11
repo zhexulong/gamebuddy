@@ -1652,9 +1652,15 @@ function renderShortfallFact(factor) {
       : `${seedLedger[1]} 的种子一颗不剩了`;
   const seedSupply = /^seed_supply:(.+)$/u.exec(factor);
   if (seedSupply !== null) {
-    if (seedSupply[1] === "no_shop_open") return "这会儿没有店开着";
-    if (seedSupply[1] === "not_observed") return "背包和店都还没看过";
-    return `有店在卖${seedSupply[1]}`;
+    // THE HOUR IS PART OF THE SENTENCE NOW, in both directions: a reading stamped @1830 says what was true at 18:30, not what is
+    // true now - measured on `multiplayer-loop-cd46ecef` for the open case and `multiplayer-loop-6a68c094` for the closed one.
+    const at = seedSupply[1].lastIndexOf("@");
+    const name = at < 0 ? seedSupply[1] : seedSupply[1].slice(0, at);
+    const stamp = at < 0 ? "" : seedSupply[1].slice(at + 1);
+    const when = (hhmm) => (/^\d{3,4}$/u.test(hhmm) ? `${hhmm.slice(0, -2)}:${hhmm.slice(-2)} ` : "");
+    if (name === "no_shop_open") return `${when(stamp)}没有店开着`;
+    if (name === "not_observed") return "背包和店都还没看过";
+    return `${when(stamp)}有店在卖${name}`;
   }
   // THE FACTS THE ACCESSOR HAS ALWAYS BEEN ABLE TO STATE, each with its own line. They used to pass through verbatim - which is
   // what made `cd46ecef` say 「还差的：nothing_sown。」 out loud at 09:50 and 12:00. Verbatim stays the fallback for a fact nobody

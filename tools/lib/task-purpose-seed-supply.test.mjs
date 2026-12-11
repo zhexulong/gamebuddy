@@ -104,13 +104,48 @@ test("ledger rows: a pack still holding, a purchase, or no unsown ground says no
   assert.deepEqual(seedSupplyUnused([], true, OPEN_SHOP), []);
 });
 
+test("a reading that carried no shop rows is not a reading that says no shop is open", () => {
+  // MEASURED `multiplayer-loop-6a68c094` (round 26): 566 `openNow:true` rows in her own sessions, and the day's fact said
+  // `seed_supply:no_shop_open` - because the LAST observation was taken on the farm, where the family publishes no rows at
+  // all. An empty list answers "this reading did not carry shops", never "no shop is open".
+  const spent = [Object.freeze({ item: "(O)472", before: "unknown", after: 0, sown: 15, bought: 0 })];
+  const inTownAtNine = Object.freeze({
+    hhmm: 900,
+    seedSupply: Object.freeze([Object.freeze({ displayName: "Pierre", openNow: true })]),
+  });
+  const onTheFarmAtNoon = Object.freeze({ hhmm: 1200, seedSupply: Object.freeze([]) });
+  assert.deepEqual(
+    seedSupplyUnused(spent, true, [inTownAtNine, onTheFarmAtNoon]),
+    ["seed_supply:Pierre@900"],
+    "the newest reading that HAD shop rows answers, and it carries its own hour",
+  );
+  // And when the newest shop reading was taken while every counter was shut, the fact says so and says when.
+  const closedAtSix = Object.freeze({
+    hhmm: 1800,
+    seedSupply: Object.freeze([Object.freeze({ displayName: "Pierre", openNow: false })]),
+  });
+  assert.deepEqual(seedSupplyUnused(spent, true, [inTownAtNine, closedAtSix]), ["seed_supply:no_shop_open@1800"]);
+});
+
 test("the absence is named by which absence it is", () => {
   const spent = [Object.freeze({ item: "(O)472", before: "unknown", after: 0, sown: 15, bought: 0 })];
   assert.deepEqual(seedSupplyUnused(spent, true, []), ["seed_supply:not_observed"]);
-  assert.deepEqual(seedSupplyUnused(spent, true, [Object.freeze({ seedSupply: [] })]), ["seed_supply:no_shop_open"]);
   assert.deepEqual(
-    seedSupplyUnused(spent, true, [Object.freeze({ seedSupply: [Object.freeze({ displayName: "Pierre", openNow: false })] })]),
-    ["seed_supply:no_shop_open"],
+    seedSupplyUnused(spent, true, [Object.freeze({ hhmm: 1900, seedSupply: Object.freeze([Object.freeze({ displayName: "Pierre", openNow: false })]) })]),
+    ["seed_supply:no_shop_open@1900"],
+  );
+  assert.deepEqual(
+    seedSupplyUnused(spent, true, [Object.freeze({ hhmm: 1900, seedSupply: Object.freeze([]) })]),
+    ["seed_supply:not_observed"],
+    "an empty list is a reading that did not carry shops, not a day with no shops",
+  );
+  assert.deepEqual(
+    seedSupplyUnused(
+      spent,
+      true,
+      [Object.freeze({ hhmm: 1830, seedSupply: [Object.freeze({ displayName: "Pierre", openNow: false })] })],
+    ),
+    ["seed_supply:no_shop_open@1830"],
     "a closed shop is not an open one",
   );
 });
