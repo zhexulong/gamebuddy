@@ -32,11 +32,12 @@ import {
   purposeReceipts,
   readDayShortfallFacts,
   tileKey,
+  toolRefusalExclusions,
 } from "./day-shortfall-facts.mjs";
 import { inTownMap, TASK_PURPOSE_CRITERIA, TOWN_MAP_ANSWERS } from "./task-purpose-criteria.mjs";
 import { bestWindow, largestFilledRectangle, windowHoldsAll } from "./tile-patch.mjs";
 
-export { heldSeedShortfall, purposeReceipts, seedSupplyUnused } from "./day-shortfall-facts.mjs";
+export { heldSeedShortfall, purposeReceipts, seedSupplyUnused, toolRefusalExclusions } from "./day-shortfall-facts.mjs";
 export {
   CARRIED_ITEM_ACTIONS,
   CARRIED_ITEM_SPEND_ACTIONS,
@@ -49,9 +50,15 @@ export {
   townMapFindings,
 } from "./task-purpose-criteria.mjs";
 
-/** The excluded tiles as the one reading a verdict prints: `excluded_by_occupant=tree@60,22,tree@62,23`. */
+/**
+ * The excluded tiles as the one reading a verdict prints: `excluded_by_occupant=tree@60,22:soil_not_diggable:occupied:tree`.
+ *
+ * THE REASON TRAVELS WITH THE TILE, because "excluded" without it is the same shrug the criterion used to make: a tree
+ * the day's own actions felled nothing with, a surface the map will not open, and a clump the axe she holds cannot cut
+ * are three different facts about one gap, and only the third says nothing was left undone.
+ */
 const describeExcludedTiles = (excluded) =>
-  `excluded_by_occupant=${excluded.map((entry) => `${entry.kind}@${tileKey(entry.tile)}`).join(",")}`;
+  `excluded_by_occupant=${excluded.map((entry) => `${entry.kind}@${tileKey(entry.tile)}:${entry.reasonCode}`).join(",")}`;
 
 /**
  * Whether a task's own purpose is decided by facts the product publishes.
@@ -296,6 +303,9 @@ function patchTally(taskId, receipts, reading, area, observations = null) {
   const tilledTiles = reading?.tilledTiles ?? 0;
   const turnedInWindow = reading?.turnedInWindow ?? 0;
   const excluded = reading?.excludedTiles ?? [];
+  // THE POPULATION THE EXCLUSIONS WERE READ FROM, printed so a reader can tell "no tool-level refusal this day" from
+  // "nothing was examined". It is the day's OWN clearing receipts (`toolRefusalExclusions`), not this verdict's window.
+  const refusals = toolRefusalExclusions(taskId, receipts);
   return Object.freeze({
     patchTiles: tileCount,
     patchSownTiles: sownTiles,
@@ -322,7 +332,8 @@ function patchTally(taskId, receipts, reading, area, observations = null) {
       `${String(tileCount)}/${String(area)} tiles in the window tilled and sown (sown ${String(sownTiles)}, tilled ${String(turnedInWindow)} inside the window and ${String(tilledTiles)} anywhere that day)` +
       (excluded.length === 0
         ? ""
-        : ` · tillable=${String(area - excluded.length)}/${String(area)} · ${describeExcludedTiles(excluded)}`),
+        : ` · tillable=${String(area - excluded.length)}/${String(area)} · ${describeExcludedTiles(excluded)}`) +
+      ` · examined ${String(refusals.examined)} receipt(s) · tool-level refusals ${String(refusals.refusals.length)}`,
   });
 }
 

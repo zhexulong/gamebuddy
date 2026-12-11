@@ -13,6 +13,17 @@ import { readHostCompletionContracts } from "../../gates/stardew/check-stardew-p
 import { modConstants } from "../../gates/stardew/check-stardew-snapshot-family-bounds.mjs";
 import { taskPurposeVerdict } from "./live-run-run-verdicts.mjs";
 import { MAXIMUM_BASELINE_DAYS, MINIMUM_BASELINE_DAYS } from "./multiday-baseline.mjs";
+import {
+  contractEvidence,
+  declaredEvidenceKeys,
+  HOST_COMPLETION_CONTRACT,
+  patchReceipts,
+  PLANTED,
+  readableEvidenceKeys,
+  receipt,
+  rectangle,
+  TILLED,
+} from "./task-purpose-fixtures.mjs";
 import { DAILY_TASK_ACTION_HINTS, DAILY_TASK_ROTATION, dayTaskSchedule } from "./multiday-daily-tasks.mjs";
 import {
   readAllPublishedExecutionStardewActionIds,
@@ -75,10 +86,6 @@ const GAME_WORLD_VOCABULARY_ARTIFACT_ABSENT = existsSync(GAME_WORLD_VOCABULARY_A
 
 const ROTATION = [...DAILY_TASK_ROTATION];
 
-/** A receipt in the shape the run's fact log yields: action, terminal state, and the Mod's evidence block. */
-const receipt = (actionId, { reasonCode = "some_terminal", evidence = { detail: "target=opaque_1" } } = {}) =>
-  Object.freeze({ actionId, state: "succeeded", reasonCode, evidence });
-
 /** The Mod's own success shapes, taken from the adapter's completion rules (`stardew-game-integration-adapter.test.ts`). */
 const BROKE_ROCK = receipt("break_rock", {
   reasonCode: "rock_source_broken",
@@ -99,107 +106,6 @@ const LEFT_BY_LADDER = receipt("use_mine_ladder", {
   reasonCode: "mine_left",
   evidence: { detail: "from=mine_shaft_11;question=ExitMine;response=Leave;ladder=6,7;actual=Farm:64,15" },
 });
-/**
- * The KEY LIST a receipt of `actionId` must carry, read out of the file that declares it.
- *
- * This file used to spell `till_soil`'s evidence by hand, and the hand spelling drifted: `5a068fa9` gave the action
- * `charge_requested`, `charge_applied`, `window`, `tiles_changed`, `changed` and the three tool-selection keys, the
- * fixture here carried none of them, and because the Host's rule is `required ⊆ emitted ⊆ required ∪ optional` every
- * tilled tile became a REFUSED receipt - so eight criteria in this file read a patch day as work the run could not
- * describe. A key list written beside the contract is a second spelling of the contract, which is the same defect as a
- * recorded count written beside its producer.
- *
- * The parser is `readHostCompletionContracts`, the one `tools/check-stardew-postcondition-delta.mjs` owns and
- * `tools/check-stardew-task-gap-reasons.mjs` already reuses: it resolves a predicate's inline array AND a module
- * constant such as `TILL_SOIL_EVIDENCE_KEYS`, so the keys are read from the declaration the adapter folds over.
- */
-const HOST_COMPLETION_CONTRACT = new URL("../../host/src/games/stardew/stardew-completion-contracts.ts", import.meta.url);
-
-function declaredEvidenceKeys(actionId) {
-  const keys = readableEvidenceKeys(actionId);
-  if (keys.length === 0)
-    throw new Error(
-      `blocked: the Host's completion contract declares no evidence keys for ${actionId}, so this file's ${actionId} ` +
-        `fixture would be built from nothing and no receipt it minted would prove a tile ` +
-        `(parser findings: ${readHostCompletionContracts(readFileSync(HOST_COMPLETION_CONTRACT, "utf8")).findings.join(" | ") || "none"})`,
-    );
-  return keys;
-}
-
-/**
- * The same read, for a caller that can live with a row this gate cannot read: `[]` rather than a throw.
- *
- * `break_rock` folds a module constant into its row, which the parser does not follow, so a caller asking about ONE field
- * must be able to tell "the row does not carry it" from "the row is not readable here" - the three zeroes, told apart.
- */
-function readableEvidenceKeys(actionId) {
-  const { contracts } = readHostCompletionContracts(readFileSync(HOST_COMPLETION_CONTRACT, "utf8"));
-  return contracts.get(actionId)?.keys ?? [];
-}
-
-/**
- * One receipt's evidence: the contract's keys, filled with the values the Mod prints for ONE single-tile use.
- *
- * The values cannot be derived from anything - they ARE what the handler measured (`Farm`, `HoeDirt`, the stamina the
- * swing cost) - and `stardew-game-integration-adapter.test.ts` carries the same shape for `till_soil`. What must not be
- * written a second time is the KEY SET, and a key the contract grows that this table does not fill fails here NAMING
- * that key, rather than quietly leaving the receipt refused.
- */
-function contractEvidence(actionId, values) {
-  const keys = declaredEvidenceKeys(actionId);
-  const missing = keys.filter((key) => !(key in values));
-  if (missing.length > 0)
-    throw new Error(
-      `blocked: the ${actionId} contract requires ${missing.join(", ")} and this fixture states no value for it; take ` +
-        `the value from the Mod's handler instead of dropping the key from the receipt`,
-    );
-  return keys.map((key) => `${key}=${String(values[key])}`).join(";");
-}
-
-// The tile-bearing terminals. A patch day's evidence IS a coordinate: each of these actions names the tile it changed as
-// part of its own postcondition, and the keys come from that postcondition rather than from this comment.
-const TILLED = (x, y, location = "Farm") =>
-  receipt("till_soil", {
-    reasonCode: "soil_tilled",
-    evidence: {
-      detail: contractEvidence("till_soil", {
-        location,
-        target: `${String(x)},${String(y)}`,
-        tool_selected: "hoe",
-        slot: "3",
-        tool_before: "none",
-        slot_before: "0",
-        before: "none",
-        after: "HoeDirt",
-        // An uncharged tap, and the box ONE native use scanned. The contract refuses a `changed` tile outside it.
-        charge_requested: "0",
-        charge_applied: "0",
-        window: `${String(x - 5)},${String(y - 5)}:${String(x + 5)},${String(y + 5)}`,
-        tiles_changed: "1",
-        changed: `${String(x)}:${String(y)}`,
-        stamina_before: "100",
-        stamina_after: "98",
-        stamina_delta: "-2",
-        expected_stamina_cost: "2",
-        tool_restored: "none",
-      }),
-    },
-  });
-const PLANTED = (x, y, location = "Farm") =>
-  receipt("plant_seed", {
-    reasonCode: "seed_planted",
-    evidence: {
-      detail: contractEvidence("plant_seed", {
-        location,
-        target: "soil_01",
-        tile: `${String(x)},${String(y)}`,
-        item: "(O)472",
-        crop: "Parsnip",
-        inventory_before: "2",
-        inventory_after: "1",
-      }),
-    },
-  });
 
 const WATERED = (x, y, location = "Farm") =>
   receipt("water_crop", {
@@ -281,18 +187,6 @@ const CUT_WEEDS = receipt("cut_weeds", {
       "target=weed_01;type=weed;tool=scythe;tool_selected=scythe;slot=1;tool_before=axe;slot_before=0;qualified_item_id=(O)313;health_before=2;health_after=removed;swings=2;removed=true;stamina_before=100;stamina_after=100;stamina_delta=0;expected_stamina_cost=0;tool_restored=axe",
   },
 });
-
-/** A rectangle of tiles, as `[x, y]` pairs. */
-const rectangle = (width, height, originX = 12, originY = 4) => {
-  const points = [];
-  for (let x = 0; x < width; x += 1) {
-    for (let y = 0; y < height; y += 1) points.push([originX + x, originY + y]);
-  }
-  return points;
-};
-
-/** The receipts a patch day's own history would leave: every tile tilled, then a seed put in it. */
-const patchReceipts = (points) => points.flatMap(([x, y]) => [TILLED(x, y), PLANTED(x, y)]);
 
 test("every tile-bearing fixture is a receipt its own contract admits, and one key short is refused", () => {
   // A fixture the contract REFUSES tests nothing but this file: every criterion below would read a patch day as
@@ -2645,10 +2539,7 @@ test("round96's two standing trees leave a 20x3 strip short: a tree is work the 
 
 /** The same day, with the two trees felled and their tiles then sown: the strip is the strip. */
 test("the same strip is achieved once the two trees are chopped and their tiles sown", () => {
-  const receipts = [
-    ...patchReceipts(round96Strip()),
-    ...ROUND96_TREES.map(([x, y]) => TREE_CHOPPED(x, y)),
-  ];
+  const receipts = [...patchReceipts(round96Strip()), ...ROUND96_TREES.map(([x, y]) => TREE_CHOPPED(x, y))];
   const judged = judgeTaskPurpose("clear_and_plant_long_patch", receipts);
   assert.equal(judged.state, "achieved", `a fully worked strip must be the strip: ${judged.detail}`);
   assert.equal(judged.patchTiles, 60);
@@ -3691,7 +3582,12 @@ test("a_strip_sown_short_with_seed_in_the_bag_names_that_beside_its_count", () =
  */
 test("a fishing cast the world refused is named as a refusal, not as an action never attempted", () => {
   const judged = judgeTaskPurpose("a_fish_from_the_water", [
-    Object.freeze({ actionId: "fish_here", state: "failed", reasonCode: "water_not_fishable:not_water", evidence: null }),
+    Object.freeze({
+      actionId: "fish_here",
+      state: "failed",
+      reasonCode: "water_not_fishable:not_water",
+      evidence: null,
+    }),
   ]);
 
   assert.equal(judged.state, "not_achieved", "a cast that never landed is not a caught fish");

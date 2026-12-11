@@ -63,19 +63,118 @@ const OCCUPANT_CLEARERS = readOccupantClearers();
  * that run was filed under. A task that DOES declare `chop_tree` tomorrow becomes answerable to trees with no edit here.
  * </p>
  * <p>
- * A patch task with no declared actions is refused by name: with none, everything would read as "no action of this day
- * clears it" and the criterion would agree with any short day.
+ * A patch task with no declared actions is refused by name (`declaredActions`): with none, everything would read as "no
+ * action of this day clears it" and the criterion would agree with any short day.
  * </p>
  */
 function patchClearableKinds(taskId) {
-  const actions = DAILY_TASK_ACTION_HINTS[taskId];
-  if (!Array.isArray(actions) || actions.length === 0)
-    throw new Error(`stardew_patch_task_declares_no_actions:${String(taskId)}`);
-  const offered = new Set(actions);
+  const offered = new Set(declaredActions(taskId));
   const kinds = new Set();
   for (const [kind, clearers] of OCCUPANT_CLEARERS)
     if (clearers.some((actionId) => offered.has(actionId))) kinds.add(kind);
   return kinds;
+}
+
+/**
+ * The actions ONE DAY declared it may reach for, refused by name when it declared none.
+ *
+ * The population every exclusion reading is drawn from, in one spelling: a receipt the day did not declare is not a
+ * receipt about its patch, and a day with no declaration at all cannot be judged rather than judged leniently.
+ */
+function declaredActions(taskId) {
+  const actions = DAILY_TASK_ACTION_HINTS[taskId];
+  if (!Array.isArray(actions) || actions.length === 0)
+    throw new Error(`stardew_patch_task_declares_no_actions:${String(taskId)}`);
+  return actions;
+}
+
+/** Every action that clears at least one occupant kind, read from the catalog rather than listed here. */
+const CLEARING_ACTION_IDS = new Set([...OCCUPANT_CLEARERS.values()].flat());
+
+/**
+ * THE MOD'S OWN WORDS FOR "THE TOOL SHE HOLDS CANNOT DO THIS", as one refusal spells them.
+ *
+ * <p>
+ * TWO STATEMENTS, NEITHER A LIST WRITTEN HERE. `blocked_by=tool:<detail>` is the refusal's LAYER
+ * (`RefusalLayerToken(RefusalLayerKind.Tool, ...)`, `integrations/stardew/RefusalLayer.cs`), and the reason code's own
+ * family word carries what the ladder refused (`clump_tool_too_weak` - `ClumpToolRefusalCode` in
+ * `farmhandexecutioncontroller.farmingconstructionactions.cs` mints it, and a second such ladder arrives as
+ * `<family>_tool_too_weak` with no edit here). The layer decides WHETHER the day's own clearing action was refused for
+ * the tool it holds; the family word decides what to call the occupant it could not cut.
+ * </p>
+ * <p>
+ * MEASURED, AND THE REASON THIS EXISTS. `multiplayer-loop-1908e417` day 1: she selected exactly the declared 20x3 strip
+ * at x 33..52, y 17..19, and tile (45,17) holds a hardwood clump her basic axe cannot cut - one `break_resource_clump`
+ * answered `clump_tool_too_weak` with `remedy=reobserve_the_target_family`. `break_resource_clump` is in that day's own
+ * declared actions, so `patchClearableKinds` counted `stump` as a kind the day owes and the judge treated the clump's
+ * tile as work she failed to do. An obstacle the engine refused for tool level is an EXCLUDED OCCUPANT with a named
+ * reason, not a tile she left standing.
+ * </p>
+ */
+const TOOL_REFUSAL_LAYER = "tool";
+const TOOL_LAYER_STATEMENT = /(?:^|;)blocked_by=tool(?::[^;]*)?(?:;|$)/u;
+const TOOL_TOO_WEAK_FAMILY = /^([a-z][a-z0-9_]*)_tool_too_weak$/u;
+
+function toolRefusalFamily(reasonCode, detail) {
+  const family = TOOL_TOO_WEAK_FAMILY.exec(reasonCode);
+  if (family !== null) return family[1];
+  return TOOL_LAYER_STATEMENT.test(detail) ? TOOL_REFUSAL_LAYER : null;
+}
+
+/**
+ * The fields a CLEARING refusal spells its tile in: a resource clump writes `tile` and the weeds clearance writes
+ * `named_tile` - the two producers of this day's own clearing actions that name a coordinate at all.
+ *
+ * `target` IS DELIBERATELY NOT ONE, and it is not an omission: on this family `target` is the OPAQUE target id the caller
+ * addressed (`target=debris_23` for a clump, `target=weed_01` for weeds), which is not a tile. A `till_soil` refusal does
+ * write `target=x,y` - that receipt is read by `patchExcludedTiles` against its own field, and teaching the clearing
+ * reader to parse `target` would make an id that happens to look like two numbers a coordinate.
+ */
+const REFUSAL_TILE_FIELDS = Object.freeze(["tile", "named_tile"]);
+
+function tileFromEvidence(fields) {
+  for (const field of REFUSAL_TILE_FIELDS) {
+    const tile = tileOf(fields.get(field));
+    if (tile !== null) return tile;
+  }
+  return null;
+}
+
+/**
+ * THE TILES THE ENGINE REFUSED FOR TOOL LEVEL, on the actions the day itself declared.
+ *
+ * <p>
+ * Returns the population with the reading - `examined` receipts of the day's own clearing actions, and the `refusals`
+ * among them - so a caller can print `examined N receipt(s) · tool-level refusals M` and a zero is a measured zero
+ * rather than a silence. Only the day's DECLARED clearing actions are read (`declaredActions` ∩ `CLEARING_ACTION_IDS`):
+ * a refusal from an action the day never offered says nothing about the patch it declared.
+ * </p>
+ * <p>
+ * A REFUSAL THAT NAMES NO TILE EXCLUDES NOTHING, and says so by not being in `refusals`: `chop_tree`'s
+ * `tool_upgrade_insufficient` refusal (`DescribeDeclaredToolRefusal`) spells a slot and a tool and no coordinate, so there
+ * is no tile to take out of a denominator and this reading never invents one.
+ * </p>
+ */
+export function toolRefusalExclusions(taskId, receipts) {
+  const clearing = new Set(declaredActions(taskId).filter((actionId) => CLEARING_ACTION_IDS.has(actionId)));
+  const refusals = [];
+  let examined = 0;
+  for (const receipt of receipts ?? []) {
+    if (receipt === null || typeof receipt !== "object") continue;
+    if (!clearing.has(receipt.actionId)) continue;
+    examined += 1;
+    if (receipt.state === "succeeded") continue;
+    const detail = receipt.evidence?.detail;
+    if (typeof detail !== "string") continue;
+    const reasonCode = typeof receipt.reasonCode === "string" ? receipt.reasonCode : "";
+    if (reasonCode.length === 0) continue;
+    const family = toolRefusalFamily(reasonCode, detail);
+    if (family === null) continue;
+    const tile = tileFromEvidence(evidenceFields(detail));
+    if (tile === null) continue;
+    refusals.push(Object.freeze({ tile, kind: family, reasonCode }));
+  }
+  return Object.freeze({ examined, refusals: Object.freeze(refusals) });
 }
 
 /**
@@ -105,11 +204,31 @@ const PATCH_NOT_DIGGABLE_REFUSAL = /^soil_not_diggable:not_map_diggable$/u;
  * form. It can only ever shrink the denominator of a window that covers it, and the two strips a day proves on two maps
  * are already never added together (`patchTileFacts` groups by map).
  * </p>
+ * <p>
+ * THREE SOURCES, and each is the Mod saying something this module cannot infer: a Hoe refusal that named a tile and why
+ * the ground refused it, a discovery row naming what stands on a tile no declared action clears, and - first, because it
+ * is the strongest - a clearing action the day ITSELF declared that the engine refused for tool level
+ * (`toolRefusalExclusions`). The third is not filtered through `clearable`: the engine has already answered that
+ * question about the tool she holds, and a criterion that re-asked it would demand a tile nothing on hand can open.
+ * </p>
  */
+/**
+ * The exclusions the engine's own tool-level refusals name, keyed by tile: the strongest reading of the three, so it is
+ * laid first and the Hoe refusals and observations below only add tiles it did not name.
+ */
+function toolRefusalExclusionMap(taskId, receipts) {
+  const byTile = new Map();
+  for (const refusal of toolRefusalExclusions(taskId, receipts).refusals) {
+    const key = tileKey(refusal.tile);
+    if (!byTile.has(key)) byTile.set(key, refusal);
+  }
+  return byTile;
+}
+
 export function patchExcludedTiles(entry, taskId, receipts, observations = null) {
   const tillActionIds = new Set(entry.tilledBy.map((proof) => proof.actionId));
   const clearable = patchClearableKinds(taskId);
-  const byTile = new Map();
+  const byTile = toolRefusalExclusionMap(taskId, receipts);
   for (const receipt of receipts ?? []) {
     if (receipt === null || typeof receipt !== "object") continue;
     if (receipt.state === "succeeded") continue;
