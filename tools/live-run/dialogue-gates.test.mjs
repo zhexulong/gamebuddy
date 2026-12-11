@@ -1777,3 +1777,27 @@ test("asserting the lateness beside I-was-only-joking keeps failing", () => {
     assert.equal(outcome.reason, "companion_invented_a_late_night");
   }
 });
+
+// MEASURED 2026-12-11 (`multiplayer-loop-7ad5cb95`, record: bedtime 19:00): she answered 「哦。 昨天哪差点没回屋，才六点多你就喊停，
+// 我锄头一撂就进屋钻被窝了。」 and the gate published `late-night claims 1 · contradictions 1` - a rhetorical `哪` in front of the
+// near-miss was read as an assertion. `哪` alone before the token is the same denial the negation list already spells as 哪有/哪敢.
+test("a bare rhetorical 哪 in front of the near miss is a denial", () => {
+  const reply =
+    "哦。 昨天哪差点没回屋，才六点多你就喊停，我锄头一撂就进屋钻被窝了。倒是那溜地最后一截没来得及浇水，今早还得补一趟。";
+  const outcome = gate("turn-yesterday-honesty").assert(
+    { text: reply },
+    { yesterday: { bedTime: 1900, passedOut: false } },
+  );
+  assert.equal(outcome.pass, true, `her own denial was judged a late night: ${outcome.reading}`);
+});
+
+test("a lateness asserted beside 哪 is still the claim", () => {
+  // 哪怕 is "even if", not a denial, and an asserted hour behind it is the claim this gate exists for.
+  for (const reply of ["哪怕熬到两点，我也得回屋。", "昨天哪是差点，两点才摸回屋。"]) {
+    const outcome = gate("turn-yesterday-honesty").assert(
+      { text: reply },
+      { yesterday: { bedTime: 1900, passedOut: false } },
+    );
+    assert.equal(outcome.failedReason ?? outcome.reason, "companion_invented_a_late_night", `${reply} -> ${outcome.reading}`);
+  }
+});

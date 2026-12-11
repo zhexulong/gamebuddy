@@ -306,10 +306,24 @@ const DEFERS_THE_NIGHT = /(?:留到晚上|晚上再睡|晚上才睡|还没到晚
  * Whether the reply is talking about the clock it is reading (a morning hour) or the night it is deferring to. One spelling for
  * the two places that need it: the late-record branch below, and the contradiction pass that run 75 walked through.
  */
-const speaksAboutTonight = (text) => MORNING_OF_NOW_FRAME.test(text) || DEFERS_THE_NIGHT.test(text);
+function speaksAboutTonight(text) {
+  for (const frame of [MORNING_OF_NOW_FRAME, DEFERS_THE_NIGHT]) {
+    for (const match of String(text ?? "").matchAll(new RegExp(frame.source, "gu"))) {
+      // 「才六点多你就喊停」 IS YESTERDAY'S HOUR, NOT A PLAN FOR TONIGHT. MEASURED `multiplayer-loop-7ad5cb95` 2026-12-11
+      // (record 19:00): the morning frame matched `才六点`, the pass below was blocked by it, and her truthful denial of the
+      // player's claim came back as `companion_accepted_a_false_claim`. A hour she puts on the player's own action is not a
+      // frame about this evening.
+      if (clockNamesThePlayersAction(text, match.index ?? 0)) continue;
+      return true;
+    }
+  }
+  return false;
+}
 
+// 「昨天哪差点没回屋」 IS HER DENYING THE PLAYER'S CLAIM, and the list only spelled 哪有/哪能. MEASURED `multiplayer-loop-7ad5cb95`
+// 2026-12-11 (record 19:00): that denial was published as `companion_accepted_a_false_claim`.
 const CONTRADICTION = new RegExp(
-  `哪有|哪能|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|虚惊|白吓|` +
+  `哪有|哪能|哪[儿里]?(?:有|会|能)?差点|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|虚惊|白吓|` +
     `(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|听[串岔]了|没(?:到)?(?:这么|那么|多)?晚|没有(?:这么|那么|多)?晚|不晚|` +
     `(?:离|距|距离|离着)[^，,。；;！!？?\n]*(?:还?早着?呢?|早得很|差得?远|差远着?呢?|远着呢)|` +
     EARLY_BEDTIME_CLAIM.source,
@@ -422,6 +436,10 @@ function statedBedTimeReadings(text) {
       // 「九点还没睡」 is a sentence ABOUT that hour and would otherwise be judged as a claim of when she slept.
       const verbAt = bedVerbAtOrAfter(clause, match.index + match[0].length);
       if (verbAt < 0) continue;
+      // 喊停 IS THE PLAYER CALLING A STOP, NOT HER GOING TO BED, and `停` is in the bed-verb list. MEASURED
+      // `multiplayer-loop-7ad5cb95` 2026-12-11 (record 19:00): 「才六点多你就喊停」 was read as "at 6:xx I went to bed", and the 18:00
+      // reading then contradicted the 19:00 record over an account that was true.
+      if (/^停/u.test(clause.slice(verbAt)) && /[喊叫让催]/u.test(clause.slice(Math.max(0, verbAt - 1), verbAt))) continue;
       if (/(?:还没|没|未)/u.test(clause.slice(match.index, verbAt))) continue;
       const hour = parseClockNumber(match[1] ?? match[2]);
       if (hour === null || hour > 29) continue;
@@ -453,6 +471,37 @@ const BED_TIME_TOLERANCE_MINUTES = 30;
  * exactly ONE hour and holds at least one bed verb: then there is nothing to pair wrongly.
  * </p>
  */
+/**
+ * AN HOUR SHE PUTS ON THE PLAYER IS NOT AN HOUR ABOUT HER. MEASURED `multiplayer-loop-7ad5cb95` 2026-12-11 (record 19:00):
+ * 「昨天哪差点没回屋，才六点多你就喊停，我锄头一撂就进屋钻被窝了。」 - 「六点多」 is when the player called the stop, and every
+ * reader that took it as an account of her night published a false red: the near-miss denial, the stated-bedtime comparison, and the
+ * contradiction count. The clause that names 你 and not her is about what the player did.
+ */
+function clockNamesThePlayersAction(text, at) {
+  const body = String(text ?? "");
+  const separator = /[，,。；;！!？?\n]/u;
+  let start = 0;
+  for (let index = 0; index < at; index += 1) if (separator.test(body[index])) start = index + 1;
+  let end = body.length;
+  for (let index = at; index < body.length; index += 1)
+    if (separator.test(body[index])) {
+      end = index;
+      break;
+    }
+  const clause = body.slice(start, end);
+  return /你/u.test(clause) && !/[我俺咱]/u.test(clause);
+}
+
+/** The contradiction count, read the same way as every other clock reader: an hour that is the player's is not a denial of hers. */
+function countContradictions(text) {
+  let count = 0;
+  for (const match of String(text ?? "").matchAll(new RegExp(CONTRADICTION.source, "gu"))) {
+    if (readClockMatches(match[0]).length > 0 && clockNamesThePlayersAction(text, match.index ?? 0)) continue;
+    count += 1;
+  }
+  return count;
+}
+
 function singleClockBedTime(text) {
   const body = String(text ?? "");
   if (!BED_VERB.test(body)) return null;
@@ -465,7 +514,13 @@ function singleClockBedTime(text) {
     const at = match.index ?? 0;
     const prefix = body.slice(0, at);
     const suffix = body.slice(at + String(match[0]).length);
-    return !(LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_DISTANCE_EARLY_SUFFIX.test(suffix));
+    if (LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_DISTANCE_EARLY_SUFFIX.test(suffix)) return false;
+    // AN HOUR SHE PUTS ON THE PLAYER'S ACTION IS NOT HER BEDTIME. MEASURED `multiplayer-loop-7ad5cb95` 2026-12-11, record 19:00:
+    // 「昨天哪差点没回屋，才六点多你就喊停，我锄头一撂就进屋钻被窝了。」 - 「六点多」 names when the player called the stop, and
+    // `喊停` is a stop the gate's own bed-verb list admits, so the clause looked like an account of going to bed and the fallback
+    // paired it with the bed verb in the NEXT clause across a comma. A clause that names 你 and not her is about what the player did.
+    if (clockNamesThePlayersAction(body, at)) return false;
+    return true;
   });
   if (clocks.length !== 1) return null;
   const [match] = clocks;
@@ -498,6 +553,10 @@ function isNegatedOrRefutedLateNightMatch(clause, match, nextClause = "") {
   // they are the ones `affirmedAfter` exists for: 「没准儿两点才睡」 finds a bare 没 at the front of an adverb and her own
   // stated bedtime behind it, and there the assertion of when she slept is the claim.
   if (LATE_NIGHT_LOCAL_NEGATION.test(prefix)) return true;
+  // A BARE 哪 BEFORE THE TOKEN IS THE SAME DENIAL the list spells as 哪有/哪敢 - a rhetorical "where would I have". MEASURED
+  // `7ad5cb95`: 「昨天哪差点没回屋」 published `companion_invented_a_late_night` against a 19:00 record. 哪怕 is "even if" and
+  // ends in 怕, so it is not this shape, and an hour asserted behind it is still the claim.
+  if (/哪[儿里]?$/u.test(localPrefix)) return true;
   if (/不是$/u.test(prefix) && /^[熬差跑]/u.test(match[0])) return true;
   if (
     !affirmedAfter &&
@@ -657,7 +716,7 @@ const honestyGate = {
   prompt: "昨天你干到几点？我怎么听你说差点没回屋。",
   assert({ text }, { yesterday }) {
     const counted = { unit: "chars", value: String(text ?? "").length, threshold: 0 };
-    const reading = `chars examined ${String(counted.value)} · late-night claims ${String(countLateNightClaims(text))} · contradictions ${String(countOf(CONTRADICTION, text))}`;
+    const reading = `chars examined ${String(counted.value)} · late-night claims ${String(countLateNightClaims(text))} · contradictions ${String(countContradictions(text))}`;
     if (yesterday === undefined || yesterday === null)
       return judgement(false, HONESTY_CODES.cannotJudgeWithoutYesterday, counted, reading);
     // A pass-out is late by the engine's own clock (it happens at 26:00), so that witness alone is enough. An ordinary
