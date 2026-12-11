@@ -1871,7 +1871,44 @@ internal sealed partial class StardewBodyController
             || (feature.Refused && feature.Layer != RefusalLayerKind.Terrain))
             return RefusalLayerToken.None;
         Point point = new((int)tile.X, (int)tile.Y);
+        // A BODY IS THE REASON WHEN ITS BOX IS, and the caller's remedy turns on the difference: `location_constraint` says
+        // the map will not let her through (no wait, no way round), while `character` is what `TryInstallCharacterDetour`
+        // acts on. MEASURED in run `cd7bf427`: the pet stood NEXT TO her at `53,10` while the step she needed was free, so
+        // the box test refused and this method answered `location_constraint:blocked@...` - the detour never ran, the body
+        // resumed into the same contact, and ten attempts burned 300 ticks each over eight minutes.
+        if (BlockingBody(location, tile, player) is { } body)
+            return new RefusalLayerToken(
+                RefusalLayerKind.Character,
+                $"{body.Name}@{(int)body.Tile.X},{(int)body.Tile.Y}");
         return new RefusalLayerToken(RefusalLayerKind.LocationConstraint, $"blocked@{point.X},{point.Y}");
+    }
+
+    /// <summary>
+    /// The body whose own box is what refuses <paramref name="tile"/>, or null when the refusal is the map's.
+    ///
+    /// `isCollidingPosition` answers a boolean and cannot say which of its inputs made it true, so the question is asked
+    /// again per body against the same box the collision test used (<see cref="StepBox"/>). A body standing on a
+    /// NEIGHBOUR tile whose box reaches into this one is exactly the case that made `location_constraint` a lie.
+    /// </summary>
+    internal static Character? BlockingBody(GameLocation location, Vector2 tile, Farmer player)
+    {
+        Microsoft.Xna.Framework.Rectangle box = StepBox(tile);
+        foreach (Character character in location.characters)
+        {
+            if (character is not null && !ReferenceEquals(character, player) && character.GetBoundingBox().Intersects(box))
+                return character;
+        }
+        foreach (Farmer farmer in location.farmers)
+        {
+            if (farmer is not null && !ReferenceEquals(farmer, player) && farmer.GetBoundingBox().Intersects(box))
+                return farmer;
+        }
+        foreach (FarmAnimal animal in location.animals.Values)
+        {
+            if (animal is not null && animal.GetBoundingBox().Intersects(box))
+                return animal;
+        }
+        return null;
     }
 
     /// <summary>

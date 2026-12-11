@@ -8,6 +8,7 @@ using Microsoft.Xna.Framework;
 using Netcode;
 using StardewValley;
 using Xunit;
+using static GameBuddy.Stardew.Integration.Tests.TargetFamilyCompletenessTests;
 using Xunit.Abstractions;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -230,5 +231,32 @@ public sealed class StallBlockerNamingTests
             bool projectile = false,
             bool ignoreCharacterRequirement = false,
             bool skipCollisionEffects = false) => position.X / 64 < 5;
+    }
+
+    /// <summary>
+    /// A BODY STANDING BESIDE HER REFUSES THE STEP THROUGH ITS BOX, and that has to be named as a character.
+    ///
+    /// MEASURED in run `cd7bf427`: the pet stood at `53,10`, next to her at `54,10`, while the step she needed was free. The
+    /// box test refused, `DescribeLocationConstraint` answered `location_constraint:blocked@…`, and
+    /// `TryInstallCharacterDetour` only acts on a token starting with `character:` - so the detour never ran and ten attempts
+    /// burned 300 ticks each over eight minutes.
+    ///
+    /// The pet is built by `TargetFamilyWorld.PlacePet`, the world that already knows how to put a body in a headless farm.
+    /// </summary>
+    [Fact]
+    public void TheBoxThatRefusesAStepIsAttributedToTheBodyAndNotToTheMap()
+    {
+        using TargetFamilyWorld world = TargetFamilyWorld.Create();
+        world.Actor.position.Set(new Vector2(5 * 64 + 8, 5 * 64));
+        StardewValley.Characters.Pet pet = world.PlacePet(6, 5, "Cat");
+
+        Character? body = StardewBodyController.BlockingBody(world.Farm, new Vector2(6f, 5f), world.Actor);
+        string token = StardewBodyController.DescribeStallBlocker(world.Farm, world.Actor, new Vector2(6f, 5f));
+
+        body.Should().BeSameAs(pet, "the box that refuses this step belongs to that body");
+        token.Should().StartWith(
+            "character:",
+            "a box that refuses the step is a body in the way, and `location_constraint` shuts the detour that could go round it");
+        token.Should().Contain(pet.Name, "the token has to name who is in the way");
     }
 }
