@@ -3615,3 +3615,27 @@ test("the stop-on-day-fail decision is read from the loop's env channel as well 
     else process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL = before;
   }
 });
+
+/**
+ * ROUND 12 CAUGHT THE FIRST VERSION OF THIS RULE (`7d0055b5`): it fired on a day whose factors read
+ * `seed_supply:混合种子 · seed_ledger:(O)472:…left=0 · tilled_not_sown:42`, treating the `seed_supply:` prefix as "no counter is
+ * open" while a shop stood there selling seed. An open row means the day could have bought and finished.
+ */
+test("an open counter selling seed vetoes the claim that the day cannot finish", () => {
+  const withOpenShop = ["tilled_not_sown:42", "seed_ledger:(O)472:sown=15;bought=0;left=0", "seed_supply:混合种子"];
+  assert.equal(
+    dayCanNoLongerFinish(withOpenShop),
+    false,
+    "the day can still finish by walking to the open counter; the rule must not say otherwise",
+  );
+  assert.equal(
+    dayCanNoLongerFinish(["tilled_not_sown:42", "seed_ledger:(O)472:sown=15;bought=0;left=0", "seed_supply:no_shop_open"]),
+    true,
+    "nothing open and nothing held is the shape this rule exists for",
+  );
+  assert.equal(
+    dayCanNoLongerFinish(["tilled_not_sown:42", "seed_supply:not_observed"]),
+    false,
+    "a pack nobody read is not a spent pack: 'nobody looked' is not 'she cannot'",
+  );
+});

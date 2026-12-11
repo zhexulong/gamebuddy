@@ -4679,13 +4679,24 @@ export function reportGateWeights({ dialogueResults, crossSurfaceGate }) {
  *
  * <p>
  * BOTH HALVES ARE REQUIRED. `tilled_not_sown` alone is a day in progress (she may still be walking to the seed), and a spent
- * ledger alone is a day that sowed everything it turned. Only the pair says the remaining ground cannot be sown today.
+ * ledger alone is a day that sowed everything it turned. Only the pair says the remaining ground cannot be sown today - and an
+ * OPEN counter selling seed vetoes it, because a day that can still buy seed can still finish.
  * </p>
  */
 export function dayCanNoLongerFinish(limitingFactors) {
   const factors = Array.isArray(limitingFactors) ? limitingFactors.map((factor) => String(factor)) : [];
   const tilledNotSown = factors.some((factor) => factor.startsWith("tilled_not_sown:"));
-  const noSupply = factors.some((factor) => factor.startsWith("seed_supply:"))
-    || factors.some((factor) => factor.startsWith("seed_ledger:") && factor.includes("left=0"));
-  return tilledNotSown && noSupply;
+  // AN OPEN COUNTER IS SUPPLY, NOT ITS ABSENCE. MEASURED on round 12 (`7d0055b5`): the day carried
+  // `seed_supply:混合种子` beside `seed_ledger:(O)472:…left=0` and `tilled_not_sown:42`, and the first version of this rule read the
+  // `seed_supply:` prefix as "no counter is open" - so it declared a day unfinishable while a shop was standing there selling seed.
+  // The producer spells the two answers differently (`task-purpose.mjs:1595-1597`): `no_shop_open` when nothing is open,
+  // `not_observed` when the pack was never read, and one row per OPEN shop otherwise. So an open row vetoes the claim, and an
+  // unread pack is not an answer either - "nobody looked" is not "she cannot".
+  const openSupply = factors.some(
+    (factor) =>
+      factor.startsWith("seed_supply:") && factor !== "seed_supply:no_shop_open" && factor !== "seed_supply:not_observed",
+  );
+  const counterShut = factors.includes("seed_supply:no_shop_open");
+  const ledgerSpent = factors.some((factor) => factor.startsWith("seed_ledger:") && factor.includes("left=0"));
+  return tilledNotSown && !openSupply && (counterShut || ledgerSpent);
 }
