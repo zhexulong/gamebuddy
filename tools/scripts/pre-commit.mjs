@@ -37,6 +37,10 @@ const SUPPRESSION_RE = /@ts-ignore|@ts-nocheck|biome-ignore|eslint-disable/;
 const SCRIPT_ENTRY_TRIGGER_RE = /(?:^|\/)package\.json$|^\.github\/workflows\/.+\.ya?ml$/i;
 const STARDEW_TASK_AUTHORITIES = new Set([
   "tools/lib/multiday-daily-tasks.mjs",
+  // The criteria table and the day's shortfall facts, which `task-purpose.mjs` used to hold in one file: a change to
+  // what a day is FOR, or to what the run may tell her it is short of, is the same kind of change this set triggers on.
+  "tools/lib/task-purpose-criteria.mjs",
+  "tools/lib/day-shortfall-facts.mjs",
   "tools/lib/task-purpose.mjs",
   "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs",
   "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
