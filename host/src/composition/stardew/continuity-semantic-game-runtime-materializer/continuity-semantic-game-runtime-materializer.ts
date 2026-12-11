@@ -1546,6 +1546,11 @@ export function planRefusalAnswer(verification: unknown, submitted: string): Rea
  * Both are windows: the list, the population it was cut from, and how many did not fit (`*Omitted`) - `0` there is a
  * measurement, never an absent key, so a reader does not have to compare two lengths to learn the list is whole.
  * </p>
+ * <p>
+ * `resolvedAtExecution` is the fourth answer and the one measured on `multiplayer-loop-f55e9d21`: a tile holding several
+ * chunks of one item offered this side several candidate ids for an argument the BODY mints from the live tile, so the
+ * value is omitted and the harness says so - which is also how she learns to stop copying it.
+ * </p>
  */
 function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {
   if (compiled.status === "refused") return {};
@@ -1582,7 +1587,15 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
           resolvedFromObservationOmitted:
             compiled.resolvedFromObservationCount - compiled.resolvedFromObservation.length,
         };
-  return Object.freeze({ ...bound, ...unmeasured, ...resolved, ...observed });
+  const atExecution =
+    compiled.resolvedAtExecutionCount === 0
+      ? {}
+      : {
+          resolvedAtExecution: compiled.resolvedAtExecution,
+          resolvedAtExecutionCount: compiled.resolvedAtExecutionCount,
+          resolvedAtExecutionOmitted: compiled.resolvedAtExecutionCount - compiled.resolvedAtExecution.length,
+        };
+  return Object.freeze({ ...bound, ...unmeasured, ...resolved, ...observed, ...atExecution });
 }
 
 /**

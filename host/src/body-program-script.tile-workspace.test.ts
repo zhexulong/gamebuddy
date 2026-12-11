@@ -4,7 +4,11 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { type CompiledPlan, compilePlanScript, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import {
+  type CompiledPlan,
+  compilePlanScript,
+  planActionsFromRegistrations,
+} from "./games/stardew/tools/body-program-script.js";
 import {
   RETAINED_TILE_READS_PER_MAP,
   RETAINED_TILE_READ_MAPS,
@@ -196,11 +200,7 @@ function workspaceOf(...rectangles: readonly StardewTileRead[]): StardewTileWork
   ) as StardewTileWorkspace;
 }
 
-function compile(
-  script: string,
-  tileWorkspace: StardewTileWorkspace,
-  overrides: Partial<Snapshot> = {},
-): CompiledPlan {
+function compile(script: string, tileWorkspace: StardewTileWorkspace, overrides: Partial<Snapshot> = {}): CompiledPlan {
   return compilePlanScript(
     { script },
     { snapshot: { ...BASE_SNAPSHOT, ...overrides } as Snapshot, actions: ACTIONS, tileWorkspace },
@@ -267,10 +267,43 @@ test("the same tile read twice keeps the newer revision, and the merged row says
   const older = readOf([tileAreaRow(10, 10, "stone", 7)], { revision: 7, reads: 1 });
   const newer = readOf([tileAreaRow(10, 10, "none", 9)], { revision: 9, reads: 2 });
   const observed = probeOf(
-    '`${snapshot.observed.length}/${snapshot.observed[0].occupantKind}/${snapshot.observed[0].observedAtRevision}`',
+    "`${snapshot.observed.length}/${snapshot.observed[0].occupantKind}/${snapshot.observed[0].observedAtRevision}`",
     workspaceOf(older, newer),
   );
   assert.equal(observed, "1/none/9", "one entry per tile, carrying the newer reading's own revision");
+});
+
+/**
+ * A TILE IS ONE ROW, HOWEVER MANY READS COVERED IT - AND A TILE NO LONGER READ IS GONE.
+ *
+ * <p>
+ * THE PER-TILE CONTRACT of the merge: the rows that stand for one tile are the ones from the NEWEST reading that covered
+ * it, so three reads of a tile are ONE entry (not three), and the entry carries the last reading's revision. A tile read
+ * again with its occupant gone is gone too - the older row may not survive beside the newer one, which is what would put
+ * a stone and a cleared tile in the same answer and let a plan act on the stone.
+ * </p>
+ * <p>
+ * A RECTANGLE READ PUBLISHES ONE ROW PER TILE (`TileAreaResult.rows` satisfies `rows + omitted === w * h`), so "several
+ * rows for one tile" can only be several READS of that tile - which is the case pinned here, and the one that multiplied
+ * a reading into a refusal when it was wrong.
+ * </p>
+ */
+test("one tile read three times is one row, and the reading it replaced does not survive", () => {
+  const first = readOf([tileAreaRow(10, 10, "stone", 7)], { revision: 7, reads: 1 });
+  const second = readOf([tileAreaRow(10, 10, "stone", 8)], { revision: 8, reads: 2 });
+  const third = readOf([tileAreaRow(10, 10, "none", 9)], { revision: 9, reads: 3 });
+  assert.equal(
+    probeOf(OBSERVED_TILES, workspaceOf(first, second, third)),
+    "10,10@9",
+    "three reads of one tile are one entry, carrying the newest revision - never three rows of a reading already replaced",
+  );
+  // AND THE OCCUPANT THE NEWEST READ DID NOT FIND IS NOT IN IT: the stone the first two reads saw is gone from the row a
+  // plan loops, not merely re-dated.
+  assert.equal(
+    probeOf('snapshot.observed.filter((t) => t.occupantKind === "stone").length', workspaceOf(first, second, third)),
+    "0",
+    "a stack that is genuinely gone must not survive an older read",
+  );
 });
 
 test("two maps never merge: a reading proves nothing about the other map's tiles", () => {
@@ -293,9 +326,15 @@ test("two maps never merge: a reading proves nothing about the other map's tiles
 test("a plan that reads the observation on a map with no reading is told which map was read", () => {
   const farm = readOf([tileAreaRow(10, 10, "twig")], { location: "Farm", revision: 11, reads: 1 });
   assert.equal(
-    refusalOf(compile("for (const t of snapshot.observed) builder.till_soil({ x: t.x, y: t.y, charge: 0 });", workspaceOf(farm), {
-      location: "UndergroundMine1",
-    })),
+    refusalOf(
+      compile(
+        "for (const t of snapshot.observed) builder.till_soil({ x: t.x, y: t.y, charge: 0 });",
+        workspaceOf(farm),
+        {
+          location: "UndergroundMine1",
+        },
+      ),
+    ),
     "plan_observed_is_from_another_map:Farm:UndergroundMine1:next_step=observe_here",
   );
 });

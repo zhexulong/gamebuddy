@@ -547,6 +547,27 @@ type RunnablePlan = Readonly<{
   /** Every reading proved by a rectangle read, including the ones past `MAX_REPORTED_PLAN_READINGS`. */
   resolvedFromObservationCount: number;
   /**
+   * The readings this compiler OMITTED because the FAMILY published several rows on one tile and the body mints the
+   * value anyway, one per reading, spelled
+   * `resolved_at_execution=<actionId>.<argument>;family=<family>;tile=<x>,<y>;candidates=<n>`.
+   *
+   * <p>
+   * THE FOURTH WAY A READING IS ANSWERED, and the one that is neither a producer nor a proof: `itemTargets` publishes one
+   * row per chunk, a broken rock lands several stone chunks on one tile, and `pickup_item.expectedTargetId` is
+   * `resolvedAtExecution` - so several candidate rows leave nothing to COPY and nothing to choose, and the Mod resolves
+   * the id from the live tile by tile + item (`ExecutionManager.FindChunkOnTile`). Refusing that shape was measured
+   * `f55e9d21`: twenty refusals of one tile, 13 steps dropped. A reading that MUST be copied is still refused when it is
+   * ambiguous (`plan_script_target_is_ambiguous_in_the_submitted_snapshot`), because there the choice is real.
+   * </p>
+   * <p>
+   * Bounded (`MAX_REPORTED_PLAN_READINGS`); `resolvedAtExecutionCount` is the population, so a window never reads as the
+   * whole of it.
+   * </p>
+   */
+  resolvedAtExecution: readonly string[];
+  /** Every reading left to the body, including the ones past `MAX_REPORTED_PLAN_READINGS`. */
+  resolvedAtExecutionCount: number;
+  /**
    * The seed counts this plan needed and the snapshot did not publish, one per seed it plants, spelled
    * `unmeasured=plant_seed.<item>;family_not_published=inventoryItemFacts`.
    *
@@ -2215,6 +2236,8 @@ export function compilePlanScript(
         .map((proof) => `${programNodeId(proof.nodeId)}:${proof.line}`),
     ),
     resolvedFromObservationCount: state.resolvedFromObservation.length,
+    resolvedAtExecution: Object.freeze(state.resolvedAtExecution.slice(0, MAX_REPORTED_PLAN_READINGS)),
+    resolvedAtExecutionCount: state.resolvedAtExecution.length,
     heldSeedsUnmeasured: Object.freeze(seeds.unmeasured.slice(0, MAX_REPORTED_PLAN_READINGS)),
     heldSeedsUnmeasuredCount: seeds.unmeasured.length,
     heldWaterUnmeasured: Object.freeze(water.unmeasured.slice(0, MAX_REPORTED_PLAN_READINGS)),
@@ -2587,6 +2610,7 @@ function newPlanScriptState(
     readingsUnmeasured: [],
     resolvedAfter: [],
     resolvedFromObservation: [],
+    resolvedAtExecution: [],
     argumentOwners: planArgumentOwners(actions),
     worldTileByNode: new Map(),
     callOfNode: new Map(),
@@ -2870,6 +2894,14 @@ type PlanScriptState = {
    * does not. Renumbering is why it is stored rather than formatted there: the path order renames nodes.
    */
   resolvedFromObservation: PlanObservationProof[];
+  /**
+   * The readings left to the BODY because the family published several candidates for one tile and the surface marks the
+   * argument `resolvedAtExecution`, each `resolved_at_execution=<actionId>.<argument>;family=<family>;tile=<x>,<y>;candidates=<n>`.
+   *
+   * Stored as a plain line rather than a `PlanObservationProof`: there is no proof to key by node beyond the line itself,
+   * and no node id is part of what it claims.
+   */
+  resolvedAtExecution: string[];
   /**
    * Which call wrote each node, so the account can name the call a node belongs to rather than a node id nothing else in
    * the account speaks in.
@@ -3312,7 +3344,8 @@ function bindSnapshotReadings(
       resolved.push(`resolved_after=${action.actionId}.${reading.name};producer=${producer.nodeId}`);
     }
   const outstanding = readings.filter((reading) => reading.required || producer === undefined);
-  if (outstanding.length === 0) return Object.freeze({ bound: [], unmeasured: [], resolved, observed: [] });
+  if (outstanding.length === 0)
+    return Object.freeze({ bound: [], unmeasured: [], resolved, observed: [], atExecution: [] });
   const family = planSnapshotRows(snapshot, familyName);
   // NOT MEASURED, which is a different answer from "measured, and nothing is there": the doctrine every family in
   // `protocol.ts` states (`soilTiles` null versus an empty array). An unmeasured family cannot overrule the author's own
@@ -3324,7 +3357,7 @@ function bindSnapshotReadings(
     const unmeasured = outstanding
       .filter((reading) => reading.required)
       .map((reading) => `unmeasured=${action.actionId}.${reading.name};family_not_published=${familyName}`);
-    return Object.freeze({ bound: [], unmeasured: Object.freeze(unmeasured), resolved, observed: [] });
+    return Object.freeze({ bound: [], unmeasured: Object.freeze(unmeasured), resolved, observed: [], atExecution: [] });
   }
   const rows = family.rows;
   // THE WINDOW DECIDES WHAT A FAMILY'S SILENCE MEANS, and this is the whole of the change here. Inside it a published
@@ -3358,7 +3391,8 @@ function bindSnapshotReadings(
   // SHE WROTE NO READING TO SELECT WITH. Unchanged, inside the window and out: an argument she never wrote is answered
   // as the omission it is (`plan_script_missing_argument`), never as a claim about a tile - the order of her mistakes is
   // the order of the checks (`emitPlanStep`), and this binder does not get to move it.
-  if (selecting.length === 0) return Object.freeze({ bound: [], unmeasured: [], resolved, observed: [] });
+  if (selecting.length === 0)
+    return Object.freeze({ bound: [], unmeasured: [], resolved, observed: [], atExecution: [] });
   let chosen = planRowsMatching(rows, selecting);
   const selected = planSelectedPlace(selecting);
   if (chosen.length > 1) {
@@ -3374,6 +3408,7 @@ function bindSnapshotReadings(
   }
   if (chosen.length === 0) return unlisted(selected);
   const bound: string[] = [];
+  const atExecution: string[] = [];
   for (const reading of outstanding) {
     const field = planReadingField(reading.name)!;
     // Only the fields the ROWS really carry: `chop_tree`'s slot is the tool its own claim names, not a field of
@@ -3385,12 +3420,29 @@ function bindSnapshotReadings(
       if (key !== undefined) published.set(key, value);
     }
     if (published.size === 0) continue;
-    if (published.size > 1)
-      rejectPlanCall(
-        `plan_script_target_is_ambiguous_in_the_submitted_snapshot:${familyName}:${selected}`,
-        state,
-        requirement,
+    // A VALUE SHE MUST COPY CANNOT BE PICKED FROM TWO OF THEM: `worldObjectTargets` publishes one row per placed object,
+    // two fences on one tile offer two ids, and nothing on this side knows which fence she meant - so the refusal names
+    // the tile and the correction is hers.
+    //
+    // AND A VALUE THE BODY MINTS IS NOT A CHOICE AT ALL. `itemTargets` publishes one row per CHUNK and a broken rock
+    // lands several stone chunks on one tile; `pickup_item.expectedTargetId` is `resolvedAtExecution`, resolved by the
+    // Mod from the LIVE tile by tile + item (`ExecutionManager.FindChunkOnTile`), so several candidates leave nothing to
+    // copy and nothing to choose. Refusing this shape was measured `multiplayer-loop-f55e9d21`: twenty calls at one tile
+    // refused `plan_script_target_is_ambiguous_in_the_submitted_snapshot:itemTargets:20,13`, 13 steps dropped and two
+    // plans left partial - a day short of its work for a decision this side never had to make.
+    if (published.size > 1) {
+      if (reading.required)
+        rejectPlanCall(
+          `plan_script_target_is_ambiguous_in_the_submitted_snapshot:${familyName}:${selected}`,
+          state,
+          requirement,
+        );
+      delete canonical[reading.name];
+      atExecution.push(
+        `resolved_at_execution=${action.actionId}.${reading.name};family=${familyName};tile=${selected};candidates=${String(published.size)}`,
       );
+      continue;
+    }
     const [only] = [...published.values()];
     // A row's `-1` is the row saying it holds no slot for this action (`debrisTargets`: the actor owns no tool for it).
     // That is a fact to report, not a number to bind.
@@ -3400,7 +3452,13 @@ function bindSnapshotReadings(
     canonical[reading.name] = value;
     bound.push(`bound=${action.actionId}.${reading.name};from=snapshot.${familyName}[].${field}`);
   }
-  return Object.freeze({ bound: Object.freeze(bound), unmeasured: [], resolved, observed: [] });
+  return Object.freeze({
+    bound: Object.freeze(bound),
+    unmeasured: [],
+    resolved,
+    observed: [],
+    atExecution: Object.freeze(atExecution),
+  });
 }
 
 /**
@@ -3498,7 +3556,7 @@ function planOutsideTheRead(
       `resolved_from_observation=${action.actionId}.${reading.name};family=${familyName};tile=${proof.x},${proof.y};kind=${proof.occupantKind}`,
     );
   }
-  return Object.freeze({ bound: [], unmeasured: [], resolved: [], observed: Object.freeze(observed) });
+  return Object.freeze({ bound: [], unmeasured: [], resolved: [], observed: Object.freeze(observed), atExecution: [] });
 }
 
 /** The tile a call's own intentions name, in coordinates, or `null` when they name none. */
@@ -3561,6 +3619,14 @@ type PlanSnapshotReadings = Readonly<{
    * it" where the truth is "she looked".
    */
   observed: readonly string[];
+  /**
+   * `resolved_at_execution=<actionId>.<argument>;family=<family>;tile=<x>,<y>;candidates=<n>` - left out, because the
+   * family published several rows on this tile and the surface marks the argument resolved at execution.
+   *
+   * Apart from `observed` for the same reason `observed` is apart from `resolved`: this claims nothing about what stands on
+   * the tile - it says the value she would have copied is not needed, and how many candidates stood there.
+   */
+  atExecution: readonly string[];
 }>;
 
 /** One call with no readings at all, which is most of them. */
@@ -3569,6 +3635,7 @@ const PLAN_NO_READINGS: PlanSnapshotReadings = Object.freeze({
   unmeasured: [],
   resolved: [],
   observed: [],
+  atExecution: [],
 });
 
 /** The row field this argument reads, when the surface states it as a reading rather than as a statement of intent. */
@@ -4603,6 +4670,7 @@ function emitPlanStep(
   state.resolvedAfter.push(...readings.resolved);
   for (const line of readings.observed)
     state.resolvedFromObservation.push(Object.freeze({ nodeId: authorNodeId, line }));
+  state.resolvedAtExecution.push(...readings.atExecution);
 }
 
 /**

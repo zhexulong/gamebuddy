@@ -4,7 +4,8 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EXPRESSION_ONLY_ACTION_IDS } from "./games/stardew/tools/action-registry.js";import {
+import { EXPRESSION_ONLY_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
+import {
   BODY_YIELDING_PLAN_ACTION_IDS,
   type CompiledPlan,
   compilePlanScript,
@@ -6361,6 +6362,105 @@ test("a reading older than the submit-moment snapshot still compiles, because st
     probe.status === "refused" ? probe.threw?.message : "",
     "3/1700000000000",
     "the age of the reading is readable from the entry, so a plan can be written knowing what it was read at",
+  );
+});
+
+/**
+ * A TILE CAN HOLD SEVERAL CHUNKS OF ONE ITEM, AND THAT IS NOT AN AMBIGUITY.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-f55e9d21` (day 1, `not_accepted 25/60`): `plan_script_target_is_ambiguous_in_the_submitted_snapshot:
+ * itemTargets:20,13` answered TWENTY times, 13 steps dropped and two plans left partial. `itemTargets` publishes one row
+ * per CHUNK, and a broken rock lands several stone chunks on one tile - so the plan the model wrote had twenty calls at
+ * that tile, and every one of them was refused for a choice this side never had to make.
+ * </p>
+ * <p>
+ * `pickup_item.expectedTargetId` IS `resolvedAtExecution`: the body mints it from the LIVE tile by tile + item
+ * (`ExecutionManager.FindChunkOnTile`), which is why the surface says to omit it. Several candidate rows therefore leave
+ * nothing to copy and nothing to choose - and refusing them is the compiler inventing a decision.
+ * </p>
+ */
+test("a tile holding several chunks of one item is not an ambiguous pickup", () => {
+  const chunks = [
+    {
+      targetId: "item_20_13_a",
+      x: 20,
+      y: 13,
+      kind: "item" as const,
+      qualifiedItemId: "(O)390",
+      displayName: "Stone",
+      stack: 1,
+    },
+    {
+      targetId: "item_20_13_b",
+      x: 20,
+      y: 13,
+      kind: "item" as const,
+      qualifiedItemId: "(O)390",
+      displayName: "Stone",
+      stack: 1,
+    },
+  ];
+  const result = compile(`builder.pickup_item({ x: 20, y: 13, expectedQualifiedItemId: "(O)390" });`, {
+    itemTargets: chunks,
+  });
+  assert.equal(
+    result.status,
+    "compiled",
+    result.status === "refused" ? result.reasonCode : JSON.stringify(result.dropped),
+  );
+  const [node] = nodesOf(result);
+  assert.deepEqual(
+    Object.keys(node?.arguments ?? {}).sort(),
+    ["expectedQualifiedItemId", "x", "y"],
+    "the item she MEANT is copied, and the id the body mints at execution is not: the two chunks leave nothing to choose",
+  );
+  assert.deepEqual(
+    result.status === "compiled" ? result.resolvedAtExecution : [],
+    ["resolved_at_execution=pickup_item.expectedTargetId;family=itemTargets;tile=20,13;candidates=2"],
+    "and the answer says which argument the harness dropped, and how many rows left it to the body",
+  );
+});
+
+/**
+ * THE PROTECTION THAT REFUSAL EXISTS FOR, KEPT: a value she must COPY cannot be picked from two of them.
+ *
+ * `remove_fence.expectedTargetId` is not `resolvedAtExecution` - the id is the fence, and `worldObjectTargets` publishes
+ * one row per placed object - so a tile holding two fences leaves this side no way to know which one she meant. That is
+ * the ambiguity the code names, and it stays a refusal.
+ */
+test("a value that must be COPIED is still refused when the tile holds two of them", () => {
+  const objects = [
+    {
+      targetId: "fence_a",
+      x: 20,
+      y: 13,
+      kind: "wood_fence",
+      location: "Farm",
+      slot: 0,
+      qualifiedItemId: "(O)322",
+      displayName: "Wood Fence",
+      rotation: null,
+      rotations: null,
+    },
+    {
+      targetId: "fence_b",
+      x: 20,
+      y: 13,
+      kind: "wood_fence",
+      location: "Farm",
+      slot: 0,
+      qualifiedItemId: "(O)322",
+      displayName: "Wood Fence",
+      rotation: null,
+      rotations: null,
+    },
+  ];
+  const result = compile(`builder.remove_fence({ x: 20, y: 13, slot: 0 });`, { worldObjectTargets: objects });
+  assert.equal(
+    result.status === "refused" ? result.reasonCode : result.status,
+    "plan_script_target_is_ambiguous_in_the_submitted_snapshot:worldObjectTargets:20,13",
+    "the id has to be copied and two rows offer two of them, so the refusal is the answer - never a guess",
   );
 });
 
