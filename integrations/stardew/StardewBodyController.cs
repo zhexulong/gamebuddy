@@ -1828,22 +1828,31 @@ internal sealed partial class StardewBodyController
             return constraint;
         return DescribeFeatureLayer(location, tile);
     }
-
-    /// <summary>The engine's own two tile tests, in its own order. Asking `isTilePassable` would collapse them.</summary>
+    /// <summary>
+    /// THE GROUND ANSWER COMES FROM THE ENGINE, NOT FROM A RE-DERIVATION OF IT. This method decided passability itself, from the
+    /// `Passable` tile property, and returned a tile that HAD it as a refusal - so walkable path tiles were described as obstructions.
+    /// MEASURED: 14 of 174 run directories carry `back_tile:Passable@x,y`, all on Town paths (`69,49`, `72,55`, `74,88`), and round 14
+    /// (`c3b803fb`) stalled 300 ticks with `stopped_by=back_tile:Passable@72,55` on ground the engine walks on. The token said
+    /// `Passable` while the branch treated it as blocked: the detail and the branch disagreed about the same tile, and the detail was right.
+    ///
+    /// <para>
+    /// The wall test stays, because it names a layer the engine's answer cannot name (`map_boundary`), and it runs first so a buildings
+    /// wall is not reported as ordinary ground. Everything below it is `isTilePassable`, which IS the engine's answer to the same
+    /// question - the property re-derivation is deleted rather than inverted, because one authority is enough.
+    /// </para>
+    /// </summary>
     private static RefusalLayerToken DescribeTileLayer(GameLocation location, Point point)
     {
-        xTile.Tiles.Tile? backTile = location.map?.GetLayer("Back")?.Tiles[point.X, point.Y];
-        if (backTile is not null && backTile.TileIndexProperties.ContainsKey("Passable"))
-            return new RefusalLayerToken(RefusalLayerKind.BackTile, $"Passable@{point.X},{point.Y}");
-
         xTile.Tiles.Tile? buildingTile = location.map?.GetLayer("Buildings")?.Tiles[point.X, point.Y];
         if (buildingTile is not null
             && !buildingTile.TileIndexProperties.ContainsKey("Shadow")
             && !buildingTile.TileIndexProperties.ContainsKey("Passable"))
             return new RefusalLayerToken(RefusalLayerKind.MapBoundary, $"blocked@{point.X},{point.Y}");
+
+        if (location.map is not null && !location.isTilePassable(new Vector2(point.X, point.Y)))
+            return new RefusalLayerToken(RefusalLayerKind.BackTile, $"not_passable@{point.X},{point.Y}");
         return RefusalLayerToken.None;
     }
-
     /// <summary>
     /// A location-level constraint is invisible to every entity query: it is a rectangle test inside a virtual the
     /// location overrides (Mountain's `landslide`), so it is probed the way a walking character would, over the tile's
