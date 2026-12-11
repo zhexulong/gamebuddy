@@ -41,7 +41,13 @@ export function gateWeightsFrom(dialogueResults) {
         .map((entry) => Object.freeze({ gateId: entry.gateId, reason: entry.judged?.reason ?? null })),
     ),
     notMeasured: Object.freeze(
-      notMeasured.map((entry) => Object.freeze({ gateId: entry.gateId, reason: entry.judged?.reason ?? null })),
+      notMeasured.map((entry) =>
+        Object.freeze({
+          gateId: entry.gateId,
+          reason: entry.judged?.reason ?? null,
+          severity: entry.judged?.severity ?? null,
+        }),
+      ),
     ),
   });
 }

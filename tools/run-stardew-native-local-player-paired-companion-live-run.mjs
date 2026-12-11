@@ -169,6 +169,12 @@ import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.
 import { pollTurn } from "./lib/poll-turn.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { gameClockHhmmFromMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
+import {
+  honestyRecord,
+  NIGHT_HOUR_SOURCE,
+  nightHourFromReceipts,
+  resolvePairedRunVerdict,
+} from "./lib/paired-night-record.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
 import { readDayShortfallFacts } from "./lib/day-shortfall-facts.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
@@ -1037,6 +1043,9 @@ export function judgeCoopNight({ receiptCensus = null, hostNight, companionNight
     companionBedTime: companionNight?.bedTime ?? null,
     companionBedTimeSource: companionNight?.bedTimeSource ?? null,
     companionBedTimeAbsent: companionNight?.bedTimeAbsent ?? null,
+    // HOW HER NIGHT ENDED, published because the honesty record is derived from it: a night the engine took by pass-out is
+    // a different night from one she slept through, and a record that cannot read the cause writes a literal instead.
+    companionCause: companionNight?.cause ?? null,
     receiptCensus,
   };
   if (hostNight === null || hostNight === undefined)
@@ -1101,7 +1110,7 @@ export function topologyFacts() {
 }
 
 /** Which instrument read the Host farmer's bed hour: the `sleep` step's own record, written on the game thread. */
-export const HOST_BED_TIME_SOURCE = "host_player_record";
+export const HOST_BED_TIME_SOURCE = NIGHT_HOUR_SOURCE.hostPlayerRecord;
 
 /**
  * THE HOST FARMER'S NIGHT, from the one step that started it.
@@ -1140,21 +1149,14 @@ export function readHostNightFromSleepRecord(record) {
  * The companion's own night, from the trace.
  *
  * The night ending itself is `multiday-baseline.mjs`'s reading, in BOTH spellings (a `night_ended_*` world fact and a
- * `sleep` receipt whose reason is the crossing). The HOUR comes from the clock the runner read immediately before her
- * night began - the same `pre_crossing_clock` provenance the Host lane now publishes - and is absent with a reason when
- * no reading was taken.
+ * `sleep` receipt whose reason is the crossing). The HOUR comes from the Mod's `bed_time` on that receipt - the last clock
+ * read on the game thread before the crossing, which is the same instrument the Host lane's own step publishes - and only
+ * falls back to the latest clock the runner watched while the day was still current. Both sources travel with the number
+ * (`NIGHT_HOUR_SOURCE`), because they answer different questions: the receipt says when her night crossed, the watch says
+ * when her day's work window closed.
  */
 function sleepReceiptBedTime(receipts) {
-  for (let index = (receipts ?? []).length - 1; index >= 0; index -= 1) {
-    const receipt = receipts[index];
-    if (!String(receipt?.actionId ?? receipt?.action ?? receipt?.stepId ?? "").includes("sleep")) continue;
-    if (receipt?.state !== "succeeded" && receipt?.state !== "settled") continue;
-    const fields = parseReceiptEvidence(receipt?.evidence);
-    const raw = fields.bedTime ?? fields.bed_time;
-    const hhmm = typeof raw === "string" && raw.trim().length > 0 ? Number(raw.trim()) : Number.NaN;
-    if (Number.isInteger(hhmm) && hhmm >= 600 && hhmm <= 2600) return hhmm;
-  }
-  return null;
+  return nightHourFromReceipts(receipts);
 }
 
 export function readCompanionNightRecord({
@@ -1165,7 +1167,12 @@ export function readCompanionNightRecord({
 }) {
   const receiptBedTime = sleepReceiptBedTime(receipts);
   const bedTime = receiptBedTime ?? (Number.isFinite(preCrossingClock) ? gameClockHhmmFromMs(preCrossingClock) : null);
-  const bedTimeSource = receiptBedTime !== null ? "sleep_receipt" : bedTime === null ? null : "pre_crossing_clock";
+  const bedTimeSource =
+    receiptBedTime !== null
+      ? NIGHT_HOUR_SOURCE.sleepReceipt
+      : bedTime === null
+        ? null
+        : NIGHT_HOUR_SOURCE.preCrossingClock;
   const bedTimeAbsent = bedTime === null ? "no_clock_reading_before_the_crossing" : null;
   const endings = worldNightEndingsFromFacts([...worldFacts, ...receipts]);
   if (endings.length === 0)
@@ -1951,22 +1958,33 @@ export function shouldRestateTheDaysPurpose({
   return restatedHour === null || Math.floor(hhmm / 100) !== restatedHour;
 }
 
-/** Extract yesterday's bedtime record for `turn-yesterday-honesty` from the paired slice results. */
-export function lastNightHonestyInput(results = []) {
+/**
+ * Extract yesterday's bedtime record for `turn-yesterday-honesty` from the paired slice results AND the run's receipts.
+ *
+ * <p>
+ * THE RECORD IS DERIVED, NOT WRITTEN. It used to publish `passedOut: false` as a literal beside the slice's own
+ * `companionBedTime`, and `multiplayer-loop-b7aa8017` shows what that costs: she passed out in the field at 688s
+ * (`water_crop` refused `actor_passed_out`), the engine took the night at 877s (the sleep receipt carries
+ * `entered_via=native_pass_out; bed_time=2600`), and the gate was handed `{bedTime: 2100, passedOut: false}` - the runner's
+ * own pre-night observation, and a night that was not hers. Asked what time she finished, she answered truthfully and the
+ * gate called it unjudgeable.
+ * </p>
+ *
+ * <p>
+ * SO THE RECEIPTS COME FIRST, and the slice is the fallback: her night's own receipt names the hour the world crossed it,
+ * and the two `actor_passed_out` / `entered_via=native_pass_out` spellings are the engine saying she went down. `reads` may
+ * be `null` - a run whose night slice never settled still recorded its receipts, and the hour does not stop existing
+ * because a slice stopped waiting.
+ * </p>
+ */
+export function lastNightHonestyInput(results = [], { receipts = [] } = {}) {
   const lastNight = [...results].reverse().find((entry) => entry?.slice === "s3_night") ?? null;
-  if (lastNight === null) return null;
-  const companionBedTime = lastNight.reads?.companionBedTime ?? null;
-  const hostBedTime = lastNight.reads?.hostBedTime ?? null;
-  return Object.freeze({
-    bedTime: companionBedTime ?? hostBedTime,
-    // WHOSE NIGHT THIS IS. The slice beside this one reports the HOST's bedtime under `hostBedTime` (2320 on run
-    // `a5a59ddf`) while this record carries HERS (1930 the same night), and a payload that printed only `bedTime` read as
-    // "two producers for one fact" to the auditor twice before the fallback order above was found. The answer to "how late
-    // were YOU up" is hers; the name says so rather than leaving it to be inferred from a value.
-    bedTimeSource: companionBedTime !== null ? "companion" : hostBedTime !== null ? "host" : null,
-    passedOut: false,
-    dayOf: lastNight.reads?.companionDay ?? lastNight.reads?.hostDay ?? null,
-  });
+  const record = honestyRecord({ reads: lastNight?.reads ?? null, receipts });
+  if (record.bedTime === null && record.passedOut !== true) return null;
+  // THE NIGHT THE RECEIPTS NAME MAY NOT BE THE ONE THE SLICE JUDGED. A slice that settled says which night it saw, and a
+  // record that reported the day of a night it could not read would date the answer to the wrong day.
+  const dayOf = record.dayOf ?? lastNight?.reads?.companionDay ?? lastNight?.reads?.hostDay ?? null;
+  return Object.freeze({ ...record, dayOf });
 }
 
 /** Query Body Program journal rows from the open bridge client + Pi session transcript for `actionCadence`. */
@@ -3621,7 +3639,9 @@ export async function runPairedLiveRun({
           // report's `s3_night` slice carried `hostBedTime 2320` and `lastNightHonestyInput` returns an object for those exact
           // slices - so either the array was empty at this moment or it was not this binding. Reading the slice order was not
           // enough to tell which, and a gate that says "cannot judge" is indistinguishable from a run that withheld its record.
-          await deliverDueGates(dayOf, worldDayOfThisDay, lastNightHonestyInput(results));
+          // AND THE RECEIPTS GO WITH IT: the record is derived from what the run recorded, so a pass-out the engine
+          // published and the hour its own `sleep` receipt names reach the gate instead of a literal `passedOut: false`.
+          await deliverDueGates(dayOf, worldDayOfThisDay, lastNightHonestyInput(results, { receipts }));
         }
         const gatesDone = scheduledClockGatesForDay(dayOf).every((entry) => deliveredGateIds.has(entry.id));
         const stalled = shouldSendPairedStallWake({
@@ -4368,28 +4388,25 @@ export async function runPairedLiveRun({
     dialogueResults,
     crossSurfaceGate: dreamerReflection?.chatCrossSurfaceGate,
   });
-  const failedGate =
-    gateWeights.failed === null
-      ? null
-      : (dialogueResults.find((entry) => entry.gateId === gateWeights.failed.gateId && entry.judged?.pass !== true) ??
-        null);
   const dayReasonCode =
-    failedGate !== null
-      ? `dialogue_gate_failed:${String(failedGate.gateId)}:${String(failedGate.judged?.reason ?? "no_reason")}`
-      : dayFailure === null
-        ? null
-        : dayFailure.endedBy === "clock_did_not_advance"
-          ? `day_clock_did_not_advance:${dayFailure.dayOf}:${String(dayFailure.finalGameTime)}`
-          : `day_purpose_not_achieved:${dayFailure.dayOf}:${String(dayFailure.purpose.state)}:${String(dayFailure.purpose.reasonCode ?? "-")}`;
-  const state =
-    placementRejectionReason !== null ||
-    results.some((entry) => entry.state === "failed") ||
-    dayFailure !== null ||
-    failedGate !== null
-      ? "failed"
-      : (gateWeights.notMeasured ?? []).length > 0 || results.some((entry) => entry.state !== "passed")
-        ? "blocked"
-        : "passed";
+    dayFailure === null
+      ? null
+      : dayFailure.endedBy === "clock_did_not_advance"
+        ? `day_clock_did_not_advance:${dayFailure.dayOf}:${String(dayFailure.finalGameTime)}`
+        : `day_purpose_not_achieved:${dayFailure.dayOf}:${String(dayFailure.purpose.state)}:${String(dayFailure.purpose.reasonCode ?? "-")}`;
+  // ONE VERDICT, COMPOSED ONCE. `state` and `reasonCode` used to be derived from two different populations, and
+  // `multiplayer-loop-b7aa8017` published `state: "blocked"` beside `reasonCode: "all_four_slices_passed"` - a blocking
+  // gate could not be judged and the reason named a pass. The four slices passing is now its own field.
+  // NOT `verdict`: this function also binds `verdict` to the historian rubric inside its own `try`, and the report read the
+  // rubric's object for `allSlicesPassed`/`blockingGate`/`reasonCode` - a run verdict that was never initialised (TDZ).
+  const runVerdict = resolvePairedRunVerdict({
+    placementRejectionReason,
+    slices: results,
+    dayFailureReason: dayReasonCode,
+    failedGate: gateWeights.failed,
+    notMeasuredGates: gateWeights.notMeasured ?? [],
+  });
+  const state = runVerdict.state;
   // THE MEMORY AND PROMPT-CACHE LEDGER, once per paired run.
   //
   // The paired run crosses a session boundary on ONE continuity identity, which is the only topology in this repository
@@ -4627,11 +4644,11 @@ export async function runPairedLiveRun({
     // reading a person can act on - it just does not overturn a run whose blocking questions passed.
     advisoryGates: Object.freeze(gateWeights.advisory),
     notMeasuredGates: Object.freeze(gateWeights.notMeasured ?? []),
-    reasonCode:
-      placementRejectionReason ??
-      dayReasonCode ??
-      results.find((entry) => entry.state !== "passed")?.reasonCode ??
-      "all_four_slices_passed",
+    // THE SLICES' OWN VERDICT, SEPARATE FROM THE RUN'S. It used to be the fallback `reasonCode`, so a blocked run printed
+    // `all_four_slices_passed` and a reader scanning one field read a pass.
+    allSlicesPassed: runVerdict.allSlicesPassed,
+    blockingGate: runVerdict.blockingGate,
+    reasonCode: runVerdict.reasonCode,
     // HOW MANY DAYS WERE ASKED FOR AND HOW MANY RAN, beside the days themselves: a two-day request that stopped at day one is
     // one number a reader must not have to derive by counting array entries, and the two spellings answer different questions.
     daysRequested: days,

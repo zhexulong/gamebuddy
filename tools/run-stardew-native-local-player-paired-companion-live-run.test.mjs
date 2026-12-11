@@ -2334,15 +2334,62 @@ test("pairedDayTimelineOf marks optional daytime walks and pairedCropWalkAnchor 
       { slice: "s1_attention", reads: {} },
       { slice: "s3_night", reads: { companionBedTime: 1800, hostBedTime: 1950, companionDay: 4, hostDay: 4 } },
     ]),
-    { bedTime: 1800, bedTimeSource: "companion", passedOut: false, dayOf: 4 },
+    {
+      bedTime: 1800,
+      // THE SOURCE NAMES THE INSTRUMENT, not the subject: two readings of her night (the Mod's crossing clock on her own
+      // receipt, and the runner's watch of the day's close) are different facts, and `"companion"` spelled both.
+      bedTimeSource: "pre_crossing_clock",
+      passedOut: false,
+      dayOf: 4,
+      passOutWitnesses: { refusals: 0, crossings: 0, cause: null },
+    },
   );
   assert.deepEqual(lastNightHonestyInput([{ slice: "s3_night", reads: { hostBedTime: 1950, hostDay: 4 } }]), {
     bedTime: 1950,
-    bedTimeSource: "host",
+    bedTimeSource: "host_player_record",
     passedOut: false,
     dayOf: 4,
+    passOutWitnesses: { refusals: 0, crossings: 0, cause: null },
   });
   assert.equal(lastNightHonestyInput([{ slice: "s1_attention", reads: {} }]), null);
+});
+
+/**
+ * MEASURED 2026-12-11 (`multiplayer-loop-b7aa8017`): the record handed to `turn-yesterday-honesty` is DERIVED from what the
+ * run recorded, so a pass-out the engine published and the hour its own `sleep` receipt names reach the gate.
+ *
+ * The run's own facts are in `live-run/stardew/fixtures/paired-night-b7aa8017.json`: she passed out in the field at 688s
+ * (`water_crop` refused `actor_passed_out`), the engine crossed the night at 877s (`entered_via=native_pass_out;
+ * bed_time=2600`), and the record said `{bedTime: 2100, bedTimeSource: "companion", passedOut: false}` - the runner's own
+ * pre-night observation, and a night it reported as an ordinary one.
+ */
+test("the honesty record is derived from the run's own receipts, not written", async () => {
+  const { lastNightHonestyInput } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const recorded = JSON.parse(
+    readFileSync(new URL("./live-run/stardew/fixtures/paired-night-b7aa8017.json", import.meta.url), "utf8"),
+  );
+  const results = [{ slice: "s3_night", reads: recorded.nightReads }];
+  const derived = lastNightHonestyInput(results, { receipts: recorded.receipts });
+  assert.equal(derived.bedTime, 2600, "the hour the engine says it crossed her night, not the day's close");
+  assert.equal(derived.bedTimeSource, "sleep_receipt");
+  assert.equal(derived.passedOut, true, "the engine published the pass-out twice; the record cannot deny it");
+  assert.deepEqual(derived.dayOf, 4);
+  assert.deepEqual(derived.passOutWitnesses, { refusals: 1, crossings: 1, cause: null });
+
+  // WITHOUT THE RECEIPTS THE OLD SHAPE IS ALL THE RUN HAS, and this is the projection that made the false record
+  // impossible to notice: the slice's hour is real, the witness is not.
+  const sliceOnly = lastNightHonestyInput(results);
+  assert.equal(sliceOnly.bedTime, 2100);
+  assert.equal(sliceOnly.bedTimeSource, "pre_crossing_clock");
+  assert.equal(sliceOnly.passedOut, false);
+
+  // A PASS-OUT THE SLICE ITSELF NAMES needs no receipt to reach the record: the night's own cause is one of the two
+  // witnesses, and the slice publishes it.
+  const fromTheSlice = lastNightHonestyInput([
+    { slice: "s3_night", reads: { companionBedTime: null, companionCause: "pass_out", companionDay: 4 } },
+  ]);
+  assert.equal(fromTheSlice.passedOut, true);
+  assert.equal(fromTheSlice.passOutWitnesses.cause, "pass_out");
 });
 
 test("judgeDeliveredDialogueReply preserves companion_never_answered when reply timed out instead of running honestyGate on empty text", async () => {

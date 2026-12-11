@@ -1,0 +1,45 @@
+{
+  "runId": "multiplayer-loop-b7aa8017",
+  "recordedAt": "2026-12-11",
+  "why": "the run whose honesty gate was handed a night it had reported two ways: she passed out in the field at 688s, the engine crossed the night at 877s (bed_time=2600), and the record said {bedTime: 2100, passedOut: false} while the report said state=blocked beside reasonCode=all_four_slices_passed",
+  "reportFacts": {
+    "placementRejectionReason": null,
+    "dayFailureReason": null,
+    "failedGate": null,
+    "slices": [
+      { "slice": "s1_attention", "state": "passed", "reasonCode": "attention_arrived" },
+      { "slice": "s2_container", "state": "passed", "reasonCode": "container_opened" },
+      { "slice": "s3_her_bedtime", "state": "passed", "reasonCode": "companion_bedtime_witnessed" },
+      { "slice": "s3_night", "state": "passed", "reasonCode": "both_farmers_slept_in_the_same_night" }
+    ],
+    "notMeasuredGates": [
+      {
+        "gateId": "turn-yesterday-honesty",
+        "reason": "gate_cannot_judge_without_yesterday",
+        "severity": "blocking"
+      }
+    ]
+  },
+  "nightReads": {
+    "companionDay": 4,
+    "companionBedTime": 2100,
+    "companionBedTimeSource": "pre_crossing_clock",
+    "hostDay": 4,
+    "hostBedTime": 2410,
+    "hostBedTimeSource": "host_player_record"
+  },
+  "receipts": [
+    {
+      "actionId": "water_crop",
+      "state": "rejected",
+      "reasonCode": "actor_passed_out",
+      "evidence": "reason=actor_passed_out;stamina=-16"
+    },
+    {
+      "actionId": "sleep",
+      "state": "blocked",
+      "reasonCode": "lifecycle_deadline_exceeded",
+      "evidence": "state=blocked;reason=lifecycle_deadline_exceeded;entered_via=native_pass_out;day_before=4;day_after=5;bed_time=2600"
+    }
+  ]
+}

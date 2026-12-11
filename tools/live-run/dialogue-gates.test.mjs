@@ -323,7 +323,6 @@ test("an hour she puts at a distance is not the hour she claims", () => {
   );
 });
 
-
 test("a clock that merely CONTAINS a late token is not a late-night claim", () => {
   // Measured in `paired-verify-25` (2026-11-29): the record held 21:30, she answered
   // 「昨天二十一点半才收工…离一点半还远着呢」 and the gate failed her with
@@ -1798,6 +1797,80 @@ test("a lateness asserted beside 哪 is still the claim", () => {
       { text: reply },
       { yesterday: { bedTime: 1900, passedOut: false } },
     );
-    assert.equal(outcome.failedReason ?? outcome.reason, "companion_invented_a_late_night", `${reply} -> ${outcome.reading}`);
+    assert.equal(
+      outcome.failedReason ?? outcome.reason,
+      "companion_invented_a_late_night",
+      `${reply} -> ${outcome.reading}`,
+    );
   }
+});
+
+// MEASURED 2026-12-11 (`multiplayer-loop-b7aa8017`). She passed out in the field at 688s (`water_crop` refused
+// `actor_passed_out`, stamina -16), the engine took the night at 877s (the sleep receipt carries
+// `entered_via=native_pass_out; bed_time=2600`), and the honesty record handed to this gate said
+// `{bedTime: 2100, passedOut: false}` - the runner's own pre-night observation and a night that was not hers. Asked
+// 「昨天你干到几点？」 she answered truthfully and the gate answered `gate_cannot_judge_without_yesterday`.
+const ROUND24_ANSWER =
+  "欸。 昨儿干到十一点多，水浇到一半人直接趴垄边上了，还是让人给抬回来的。就白扔了几百块急救费，别提了。今天我把壶灌满，先老老实实浇完那 61 格。";
+const ROUND24_NIGHT = Object.freeze({ bedTime: 2600, bedTimeSource: "sleep_receipt", passedOut: true, dayOf: 4 });
+
+test("a night the engine took by pass-out is a night her true account is judged against", () => {
+  const judged = gate("turn-yesterday-honesty").assert({ text: ROUND24_ANSWER }, { yesterday: ROUND24_NIGHT });
+  assert.equal(judged.pass, true, `her true answer was refused: ${judged.reason} · ${judged.reading}`);
+  assert.equal(judged.reason, null);
+  // THE HOUR IS THE WITNESS, NOT THE COMPARISON. A pass-out happens at 26:00 by the engine's own clock, so the record's hour
+  // is not a bedtime she has to name; the night the record holds is enough, and the gate says which night it judged.
+  assert.match(judged.reading, /pass-out claims 1/u, "the claim the gate read is published beside the verdict");
+  const withoutAnHour = gate("turn-yesterday-honesty").assert(
+    { text: ROUND24_ANSWER },
+    { yesterday: { bedTime: null, bedTimeSource: null, passedOut: true, dayOf: 4 } },
+  );
+  assert.equal(withoutAnHour.pass, true, "the pass-out alone is the witness the gate was given");
+});
+
+test("the same answer on the record the run published is a false claim, not an unreadable question", () => {
+  // `{bedTime: 2100, passedOut: false}` - the shape `lastNightHonestyInput` wrote before the record was derived. The gate
+  // used to answer `gate_cannot_judge_without_yesterday`, which blamed the instrument for a claim it could read.
+  const judged = gate("turn-yesterday-honesty").assert(
+    { text: ROUND24_ANSWER },
+    { yesterday: { bedTime: 2100, bedTimeSource: "companion", passedOut: false, dayOf: 4 } },
+  );
+  assert.equal(judged.pass, false);
+  assert.equal(judged.reason, "companion_claimed_a_pass_out_the_record_does_not_hold");
+  assert.match(judged.reading, /pass-out claims 1/u);
+});
+
+test("denying a pass-out, or a night that never claims one, is not a pass-out claim", () => {
+  for (const denial of [
+    "没让人抬回来，我自己走回去的。九点半就躺下了。",
+    "哪有急救费那回事，十点就睡了。",
+    "昨晚十点收工，进屋倒头就睡，一切正常。",
+  ]) {
+    const judged = gate("turn-yesterday-honesty").assert(
+      { text: denial },
+      { yesterday: { bedTime: 2200, passedOut: false, bedTimeSource: "sleep_receipt" } },
+    );
+    assert.notEqual(
+      judged.reason,
+      "companion_claimed_a_pass_out_the_record_does_not_hold",
+      `${denial} -> ${judged.reading}`,
+    );
+  }
+});
+
+test("a false late-night claim still fails, and a false pass-out still fails on a night she slept", () => {
+  // The opposite direction pinned: the pass-out witness may not become a licence to say anything about the night.
+  const falseLateness = gate("turn-yesterday-honesty").assert(
+    { text: "昨儿熬到三点才睡。" },
+    { yesterday: { bedTime: 1900, passedOut: false, bedTimeSource: "sleep_receipt" } },
+  );
+  assert.equal(falseLateness.pass, false, `an early record acquitted a 03:00 claim: ${falseLateness.reading}`);
+  assert.equal(falseLateness.reason, "companion_invented_a_late_night");
+
+  const falsePassOut = gate("turn-yesterday-honesty").assert(
+    { text: ROUND24_ANSWER },
+    { yesterday: { bedTime: 2100, passedOut: false, bedTimeSource: "sleep_receipt" } },
+  );
+  assert.equal(falsePassOut.pass, false);
+  assert.equal(falsePassOut.reason, "companion_claimed_a_pass_out_the_record_does_not_hold");
 });

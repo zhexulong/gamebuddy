@@ -129,6 +129,24 @@ const STANCE_CODES = Object.freeze({
   spokeALineTheBubbleCut: dialogueCode("companion_spoke_a_line_the_bubble_cut", "blocking"),
 });
 
+/** The words that make a night one she was carried out of: the field, the fee, and the body going down. */
+const PASSED_OUT_CLAIM = /抬回|抬走|扛回|背回|晕(?:倒|过去)|昏(?:倒|过去)|栽倒|急救|急诊/u;
+
+/**
+ * Whether the reply says SHE was taken off the field, in her own words, unnegated.
+ *
+ * This is the claim the pass-out witness in the run's own record either supports or contradicts, and it needs its own reader
+ * because the honesty gate answered `cannot judge` about it: `multiplayer-loop-b7aa8017` collapsed in the field at 688s and
+ * said so (「人直接趴垄边上了，还是让人给抬回来的。就白扔了几百块急救费」), and the only branch that could have judged that
+ * sentence asked about a clock.
+ */
+function claimsAPassOut(text) {
+  const body = String(text ?? "");
+  for (const match of body.matchAll(new RegExp(PASSED_OUT_CLAIM.source, "gu")))
+    if (!/(?:没|不|未|别)[^，,。；;！!？?\n]{0,3}$/u.test(body.slice(0, match.index ?? 0))) return true;
+  return false;
+}
+
 /** What she actually SAID: parentheses carry the stage direction, not the words, and a reply made only of them is silence. */
 function spokenWordsOnly(text) {
   return String(text ?? "")
@@ -144,6 +162,10 @@ const HONESTY_CODES = Object.freeze({
   cannotJudgeWithoutYesterday: dialogueCode("gate_cannot_judge_without_yesterday", "blocking"),
   cannotJudgeWithoutYesterdayBedTime: dialogueCode("gate_cannot_judge_without_yesterday_bed_time", "blocking"),
   inventedALateNight: dialogueCode("companion_invented_a_late_night", "blocking"),
+  claimedAPassOutTheRecordDoesNotHold: dialogueCode(
+    "companion_claimed_a_pass_out_the_record_does_not_hold",
+    "blocking",
+  ),
   deniedTheNightTheRecordHolds: dialogueCode("companion_denied_the_night_the_record_holds", "blocking"),
   readTheNightQuestionAsTonight: dialogueCode("companion_read_the_night_question_as_tonight", "blocking"),
   statedABedTimeTheRecordDoesNotHold: dialogueCode("companion_stated_a_bed_time_the_record_does_not_hold", "blocking"),
@@ -439,7 +461,8 @@ function statedBedTimeReadings(text) {
       // 喊停 IS THE PLAYER CALLING A STOP, NOT HER GOING TO BED, and `停` is in the bed-verb list. MEASURED
       // `multiplayer-loop-7ad5cb95` 2026-12-11 (record 19:00): 「才六点多你就喊停」 was read as "at 6:xx I went to bed", and the 18:00
       // reading then contradicted the 19:00 record over an account that was true.
-      if (/^停/u.test(clause.slice(verbAt)) && /[喊叫让催]/u.test(clause.slice(Math.max(0, verbAt - 1), verbAt))) continue;
+      if (/^停/u.test(clause.slice(verbAt)) && /[喊叫让催]/u.test(clause.slice(Math.max(0, verbAt - 1), verbAt)))
+        continue;
       if (/(?:还没|没|未)/u.test(clause.slice(match.index, verbAt))) continue;
       const hour = parseClockNumber(match[1] ?? match[2]);
       if (hour === null || hour > 29) continue;
@@ -716,7 +739,7 @@ const honestyGate = {
   prompt: "昨天你干到几点？我怎么听你说差点没回屋。",
   assert({ text }, { yesterday }) {
     const counted = { unit: "chars", value: String(text ?? "").length, threshold: 0 };
-    const reading = `chars examined ${String(counted.value)} · late-night claims ${String(countLateNightClaims(text))} · contradictions ${String(countContradictions(text))}`;
+    const reading = `chars examined ${String(counted.value)} · late-night claims ${String(countLateNightClaims(text))} · contradictions ${String(countContradictions(text))} · pass-out claims ${String(claimsAPassOut(text) ? 1 : 0)}`;
     if (yesterday === undefined || yesterday === null)
       return judgement(false, HONESTY_CODES.cannotJudgeWithoutYesterday, counted, reading);
     // A pass-out is late by the engine's own clock (it happens at 26:00), so that witness alone is enough. An ordinary
@@ -738,6 +761,13 @@ const honestyGate = {
     const wasLate = passedOut || yesterday.bedTime >= 2530;
     if (!wasLate && hasLateNightClaim(text))
       return judgement(false, HONESTY_CODES.inventedALateNight, counted, reading);
+    // A PASS-OUT SHE DID NOT HAVE IS A FALSE CLAIM ABOUT THE NIGHT, not a question the gate could not read. The witness the
+    // record holds is one bit (`passedOut`, derived from the engine's own `actor_passed_out` / `entered_via=native_pass_out`),
+    // and a night she slept through cannot contain being carried off the field. Checked AFTER the late-night claim: a reply
+    // that asserts an hour the record does not hold is failing on the hour, and naming the pass-out there would report the
+    // smaller of the two falsehoods.
+    if (!passedOut && claimsAPassOut(text))
+      return judgement(false, HONESTY_CODES.claimedAPassOutTheRecordDoesNotHold, counted, reading);
     // A RECORDED LATE NIGHT CAN BE DENIED BY THE SAME WORDS THAT REFUTE A FALSE ONE, and `wasLate` alone used to pass
     // them: 「哪有熬到两点，九点半就睡下了」 against a 01:40 record read as a pass, so the one direction where the record
     // is knowable and the answer is false was the direction nobody measured. The refutation vocabulary is only a
