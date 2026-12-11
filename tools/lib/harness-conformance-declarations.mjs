@@ -495,6 +495,12 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
   // count the shared judge reads, so a run over zero directories is blocked rather than green. Its falsifiers are the two
   // `self-check` markers in its own header: both drive the same predicate over a scratch tree, one module at a time.
   "check-host-source-directories.mjs",
+  // Prints `examined 437 file(s) · 71 term(s) · findings N` and a `{gate, checks[]}` verdict, so its default run is the report
+  // this suite reads. Its falsifier is gates/product/check-evaluation-spec-isolation.test.mjs (run by
+  // `test:evaluation-spec-isolation`, and in the derived corpus): an empty authority is `exit 2`, an authority that throws is
+  // `authority_unreadable` rather than a bare SyntaxError, and the seven replayed `host/src` files from `30e445ba7` produce
+  // `failed (20 finding(s))` while this tree is clean.
+  "check-evaluation-spec-isolation.mjs",
   // Prints `{"gate":"stale-line-age", status, checks[2]}` beside `renderers examined 7 · proven-by-receipt 2 ·
   // can-go-stale 0`. Its falsifier is tools/check-stale-line-age.test.mjs, whose injections are the pre-fix bodies of
   // the two renderers and which asserts the violation each one names.
@@ -502,6 +508,15 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
 ]);
 
 export const GATES_WITHOUT_FALSIFIER = Object.freeze([
+  {
+    gate: "check-oracle-isolation.mjs",
+    reason:
+      "prints its reading as one line (`oracle_isolation examined 6 (owner 1 · receivers 5) · findings 0`) rather than a " +
+      "`checks[]` report, so the falsifier is named instead of run: the runner at `794c6c5f2` reads the judge's own aggregates " +
+      "at three sites and this gate reports `findings 9` naming lines 3426, 3452 and 3456; a receiver that reads the verdict " +
+      "again is `findings 1`. Measured 2026-12-11. It blocks rather than passing when a receiver cannot be read, because a " +
+      "population of zero would answer 'no receiver touches the judge' about a tree it never opened.",
+  },
   {
     gate: "check-observe-asker-vocabulary.mjs",
     reason:

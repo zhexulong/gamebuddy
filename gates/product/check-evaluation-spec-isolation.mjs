@@ -105,7 +105,21 @@ export const gateDeclaration = {
   domain: "product",
   tier: "l1",
   kind: "totality",
+  redProof: [
+    "history  the seven `host/src` files as they stood at `30e445ba7` read `failed (20 finding(s))`: `mine_delve` twice (from " +
+      "`d281707ab`), `mine_ladder_to_depth`, `town_market`, fourteen spellings of the declared `3x20`, and `admittedActionIds` twice",
+    "inject  either authority handed nothing -> `evaluation_vocabulary_empty`, blocked, exit 2 (the falsifier's own case); " +
+      "this tree reads `examined 437 file(s) · 71 term(s) · findings 0`, exit 0",
+  ],
 };
+
+// source-invariant: the facts this gate needs are DECLARATIONS - the days the rotation can hand out, the extent one criterion
+//   declares, and the field names one criterion answers with - and each is read from the single file that owns it rather than
+//   from a mirror. What is scanned is source TEXT because the property is about words in a file (a task id or a `3x20` inside a
+//   prompt), which no compiler relates to anything else; every term is derived at run time, the population is printed, and an
+//   empty population blocks.
+// source-expiry: when a prompt is built only from typed values a compiler carries (a `TaskId` union with no string spelling, an
+//   extent that cannot be written as prose), the scanned text has no subject and this reading must be retired with that change.
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";

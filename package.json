@@ -381,6 +381,7 @@
     "test:error-identity-classification": "node --test gates/arch/check-error-identity-classification.test.mjs",
     "test:eval": "node --test tools/eval.test.mjs",
     "test:evidence-bundle": "node --test gates/data/check-evidence-bundle.test.mjs",
+    "test:evaluation-spec-isolation": "node --test gates/product/check-evaluation-spec-isolation.test.mjs",
     "test:fact-authority": "node --test gates/product/check-fact-authority.test.mjs",
     "test:fact-seams": "node --test tools/check-fact-seams.test.mjs",
     "test:fixture-splices-are-live": "node --test gates/meta/check-fixture-splices-are-live.test.mjs",
