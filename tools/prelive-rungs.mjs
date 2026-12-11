@@ -330,6 +330,14 @@ export const L0_GATES = Object.freeze([
   // to the lane that owns that tree, so this rung refuses the shelf's drift without being red for an unowned one.
   "gates/arch/check-packages-boundaries.mjs",
   "gates/product/check-stardew-player-settings-and-window-mode.mjs",
+  // THE GRADING CRITERION'S VOCABULARY MUST BE UNABLE TO REACH THE COMPANION'S INPUT. Measured: the paired runner fed
+  // the judge's own verdict into the fake player's chat at three sites (`livePurpose?.limitingFactors` at the stall
+  // wake, at the day-purpose restatement, and into `dayCanNoLongerFinish`), and every later attempt to explain a short
+  // day then invented a grader-only fact to put in her ear - including a `largest_rectangle:4x7` that was retracted. The
+  // facts moved out to `tools/lib/day-shortfall-facts.mjs`; this reads every module that names the sink or a composer
+  // (derived from the runner's own export list, printed as `examined N`, blocked at zero) and fails naming the file, the
+  // field and the accessor to use instead. Milliseconds, no child process, no artifact.
+  "gates/product/check-oracle-isolation.mjs",
   // Every closed vocabulary in the tree declares its own seam, so a value added to one copy is refused where the copies
   // disagree instead of drifting silently.
   "gates/arch/check-closed-vocabulary-seams.mjs",
