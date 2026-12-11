@@ -27,6 +27,14 @@ export const L0_GATES = Object.freeze([
   // gate that owns them. They were a red-first suite (one case per wave, red until the wave closed it); graduating it here is
   // what stops the tree drifting back now that every case passes and nobody would notice the next regression.
   "gates/arch/check-stardew-decoupling.mjs",
+  // A RUN'S REPORT MAY NOT CONTRADICT ITSELF, and neither may the two fields it publishes as one verdict. Two static gates:
+  // the first derives its population from the report literal (a state and a reasonCode written together) and names the two
+  // chains that can disagree; the second derives it from the producer's own SHORTFALL_FACT_KINDS and names a fact kind no
+  // renderer speaks. Measured red on the pre-fix bytes, green on this tree, and both findings they surfaced on the day they
+  // were written were real (a fabricated `passedOut`, a smoke runner with two verdict chains, `seed_held_unplanted` with no
+  // sentence).
+  "gates/data/check-report-verdict-single-authority.mjs",
+  "gates/product/check-exhaustive-fact-renderers.mjs",
   "gates/product/check-catalog-fact-ownership.mjs",
   "gates/meta/check-git-config-sane.mjs",
   "gates/stardew/audit-stardew-discovery-channels.mjs",
