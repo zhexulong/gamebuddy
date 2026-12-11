@@ -1,4 +1,26 @@
 /**
+ * EVERY KIND THIS ACCESSOR CAN PUT IN FRONT OF HER EAR, as one declaration.
+ *
+ * <p>
+ * It exists because a fact kind is a vocabulary with two ends: this module emits it and one renderer turns it into a sentence.
+ * The two drifted twice - `973d426fd` spoke `nothing_sown` as a machine word, and a Mod-side `clump_tool_too_weak` reached
+ * the day judge with no consumer at all - because neither end could name the set. `gates/product/check-exhaustive-fact-renderers.mjs`
+ * reads this array, refuses a kind the file emits but does not declare, and refuses a declared kind the renderer has no
+ * sentence for.
+ * </p>
+ */
+export const SHORTFALL_FACT_KINDS = Object.freeze([
+  "seed_ledger",
+  "seed_supply",
+  "seed_held_unplanted",
+  "tilled_not_sown",
+  "tile_proof_refused",
+  "plot_short",
+  "nothing_sown",
+  "nothing_bought",
+]);
+
+/**
  * THE DAY'S OWN SHORTFALL, as facts a receipt or an observation states.
  *
  * <p>
