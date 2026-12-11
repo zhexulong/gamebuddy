@@ -31,6 +31,8 @@ import {
   checkLinkageClosure,
   checkPopulationAgreement,
   checkRunnerShape,
+  committedBuildRung,
+  compactReport,
   compileHostTestArtifact,
   DEFAULT_GAME_INSTALL,
   deployRung,
@@ -548,6 +550,135 @@ test("the report prints the counts and the members the ladder names", () => {
   assert.match(report, /l4_skipped: needs --game/u);
   assert.match(report, /prelive: passed/u);
   assert.ok(report.includes("C:\\work\\mods") || report.includes("C:/work/mods"), "both deploy paths must print");
+});
+
+//
+// `--compact`: the same report for a reader with no scrollback
+//
+
+/** One green gate rung and one red linkage rung, so a collapse rule can be asked about both in one reading. */
+const oneOfEachLadder = () =>
+  runLadder({
+    rungs: [
+      () =>
+        runGateRung({
+          id: "l0",
+          gates: ["tools/check-a.mjs", "tools/check-b.mjs"],
+          run: () => ({ status: 0, stdout: "", stderr: "" }),
+        }),
+      () => checkLinkageClosure({ ...cleanLinkage(), resolveScenario: () => "" }),
+    ],
+  });
+
+const compactMeta = () => ({ elapsedMs: 1, options: { noGame: true }, notice: null });
+
+test("--compact collapses the passing rung to its counts and keeps every line of the rung that failed", () => {
+  const ladder = oneOfEachLadder();
+  const full = format(ladder, compactMeta());
+  const compact = compactReport(ladder, compactMeta());
+  // The reference reading, unchanged: the passing rung's gate lines are there for whoever asks for the full report.
+  assert.match(full, /command: node tools\/check-a\.mjs/u);
+  assert.match(full, /only_action scenario=\(none\) failed a:no_scenario_undeclared/u);
+  // The defect this flag cost a whole second ladder to discover: a rung that did not pass kept its verdict and lost the
+  // member that verdict is about.
+  assert.ok(
+    compact.includes("only_action scenario=(none) failed a:no_scenario_undeclared"),
+    `a rung that failed must keep the member it names, got:\n${compact}`,
+  );
+  assert.match(compact, /l1: failed/u);
+  assert.doesNotMatch(
+    compact,
+    /command: node tools\/check-a\.mjs/u,
+    "the passing rung's gate lines are the lines to drop",
+  );
+  // Counts survive the collapse: a rung that is green without its numbers is a different blind spot.
+  assert.match(compact, /l0: passed \(2 gates, 0 red, 0 UNAVAILABLE\)/u);
+  assert.match(compact, /l1: linked 0 of 1/u);
+  assert.match(compact, /prelive: failed \(stopped at l1\) in 1ms/u);
+  assert.match(compact, /prelive: \d+ row\(s\) of passing gates and passing rungs hidden by --compact/u);
+});
+
+test("--compact keeps an l2b failure's own rows, which are the rows that name the red test file", () => {
+  // Measured: a run whose l2b failed printed `l2b: failed` and none of the gate's rows, because every row carries an
+  // ` exit=` column and the old filter dropped those. The rows ARE the reason.
+  const ladder = runLadder({
+    rungs: [
+      () =>
+        committedBuildRung({
+          run: () => ({
+            status: 1,
+            stdout: [
+              "head_build ref=abc1234 host=passed mod=passed",
+              "head_tests host=1 mod=0 errors=0 tests=2",
+              "head_tests_file:host/src/thing.test.ts exit=1 ms=12",
+            ].join("\n"),
+            stderr: "",
+          }),
+        }),
+    ],
+  });
+  const compact = compactReport(ladder, compactMeta());
+  assert.ok(
+    compact.includes("l2b | head_tests_file:host/src/thing.test.ts exit=1 ms=12"),
+    `the failing gate's own rows must survive --compact, got:\n${compact}`,
+  );
+  assert.match(compact, /l2b: failed in \d+ms/u);
+  // A rung that failed keeps its rows even when a row's own column says `passed`: `host=passed mod=passed` is true of a
+  // commit whose tests are red, so reading the row's text instead of the rung's verdict would hide it.
+  assert.ok(
+    compact.includes("l2b | head_build ref=abc1234 host=passed mod=passed"),
+    `a row that reads passed inside a failed rung still survives, got:\n${compact}`,
+  );
+});
+
+test("--compact collapses the passing gates inside a failed rung and keeps the member that failed", () => {
+  // Measured 2026-12-11 on the real ladder: `l0: failed (84 gates, 1 red, 0 UNAVAILABLE)` printed all 84 members' rows,
+  // which is the full report with extra steps - the reader is back to scanning for the one that is red.
+  const ladder = runLadder({
+    rungs: [
+      () =>
+        runGateRung({
+          id: "l0",
+          gates: ["tools/check-green-a.mjs", "tools/check-red.mjs", "tools/check-green-b.mjs"],
+          run: (command) =>
+            command.endsWith("check-red.mjs")
+              ? { status: 1, stdout: "red_gate: the member that drifted\n", stderr: "" }
+              : { status: 0, stdout: "", stderr: "" },
+        }),
+    ],
+  });
+  assert.equal(ladder.firstRed.id, "l0");
+  const compact = compactReport(ladder, compactMeta());
+  assert.ok(compact.includes("red: tools/check-red.mjs exit=1"), compact);
+  assert.ok(compact.includes("| red_gate: the member that drifted"), compact);
+  assert.doesNotMatch(compact, /command: node tools\/check-green-a\.mjs/u, compact);
+  assert.doesNotMatch(compact, /command: node tools\/check-green-b\.mjs/u, compact);
+  // The rung's counts are what tells the reader the collapse hid nothing: 3 gates, 1 of them red.
+  assert.match(compact, /l0: failed \(3 gates, 1 red, 0 UNAVAILABLE\)/u);
+});
+
+test("--compact keeps a gate that measured nothing even when its rung passed", () => {
+  // A UNAVAILABLE member is a gap somebody has to act on, and `1 UNAVAILABLE` without the gate's name sends the reader
+  // to a second run to learn which one measured nothing.
+  const ladder = runLadder({
+    rungs: [
+      () =>
+        runGateRung({
+          id: "l0",
+          gates: ["tools/check-green.mjs", "tools/check-quiet.mjs"],
+          run: (command) =>
+            command.endsWith("check-quiet.mjs")
+              ? { status: 0, stdout: "stardew_probe_skipped: needs ref/external/StardewValleyDecompiled\n", stderr: "" }
+              : { status: 0, stdout: "", stderr: "" },
+        }),
+    ],
+  });
+  assert.equal(ladder.rungs[0].status, "passed");
+  const compact = compactReport(ladder, compactMeta());
+  assert.ok(compact.includes("UNAVAILABLE: tools/check-quiet.mjs"), compact);
+  assert.ok(compact.includes("| stardew_probe_skipped: needs ref/external/StardewValleyDecompiled"), compact);
+  assert.doesNotMatch(compact, /command: node tools\/check-green\.mjs/u, compact);
+  assert.match(compact, /l0: passed \(2 gates, 0 red, 1 UNAVAILABLE\)/u);
 });
 
 //

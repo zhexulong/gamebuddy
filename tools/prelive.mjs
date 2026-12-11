@@ -110,7 +110,10 @@ import { ARTEFACT_PRODUCERS, inputsMovedSince } from "../gates/data/check-genera
 import { readDeclarations } from "../gates/registry.mjs";
 import { containedChildEnvironment } from "./lib/crash-report-containment.mjs";
 import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
-import { fixtureActions, fixtureScenario } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import {
+  fixtureActions,
+  fixtureScenario,
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { L0_GATES, L0B_GATES, PRELUDE_RUNGS } from "./prelive-rungs.mjs";
@@ -1431,8 +1434,8 @@ async function main(argv) {
     ],
   });
   const notice = options.action !== null && !options.game ? "l4_skipped: needs --game" : null;
-  const report = format(ladder, { elapsedMs: Date.now() - startedAt, options, notice, schedule });
-  process.stdout.write(options.compact ? compactReport(report) : report);
+  const meta = { elapsedMs: Date.now() - startedAt, options, notice, schedule };
+  process.stdout.write(options.compact ? compactReport(ladder, meta) : format(ladder, meta));
   if (ladder.status !== "passed") process.exitCode = 1;
 }
 
@@ -1442,33 +1445,59 @@ function knownAction(action) {
   return published || action in STARDEW_EXPERIMENTAL_ACTION_RUNNERS;
 }
 
+/**
+ * `passed` rows report only what passed, so `--compact` may drop them; `kept` rows carry a count, a verdict, or
+ * something that did not pass.
+ */
+const kept = (text) => ({ text, droppable: false });
+const passed = (text) => ({ text, droppable: true });
+
+/** The gate's own words, trimmed to the first `limit` non-blank lines. */
+function gateOutputLines(gate, limit) {
+  return `${gate.stdout ?? ""}${gate.stderr ?? ""}`
+    .split("\n")
+    .filter((entry) => entry.trim() !== "")
+    .slice(0, limit)
+    .map((entry) => entry.trimEnd());
+}
+
 /** L2b's own lines: the gate's words, then the one verdict the ladder needs from them. */
 function committedBuildLines(rung) {
   const committed = rung.committed;
   if (committed.status === "skipped")
     return [
-      `  l2b: not measured: ${committed.reason} - the commit was not built, and a green working tree is not evidence ` +
-        "about it",
+      kept(
+        `  l2b: not measured: ${committed.reason} - the commit was not built, and a green working tree is not evidence ` +
+          "about it",
+      ),
     ];
-  const lines = committed.lines.map((line) => `  l2b | ${line}`);
+  // The whole reading is this rung's one member, so its rows go only when the rung passed. A failed commit prints
+  // `host=passed mod=passed` truthfully and is still red, so a row's own column is not its verdict.
+  const rows = rung.status === "passed" ? passed : kept;
+  const lines = committed.lines.map((line) => rows(`  l2b | ${line}`));
   if (committed.status === "not_measured")
     lines.push(
-      `  l2b: not measured: ${committed.markers.join(" · ")} - the layer above was not built here, so this rung is ` +
-        "counted apart from a pass rather than becoming one",
+      kept(
+        `  l2b: not measured: ${committed.markers.join(" · ")} - the layer above was not built here, so this rung is ` +
+          "counted apart from a pass rather than becoming one",
+      ),
     );
-  else if (committed.status === "blocked") lines.push("  l2b: BLOCKED - no reading was taken, which is not a verdict");
+  else if (committed.status === "blocked")
+    lines.push(kept("  l2b: BLOCKED - no reading was taken, which is not a verdict"));
   else if (committed.status === "failed")
     lines.push(
-      `  l2b: failed in ${committed.ms}ms - ` +
-        (committed.redTestFiles.length === 0
-          ? "a working tree that compiles is not evidence about this commit"
-          : `${committed.redTestFiles.length} of the commit's own test file(s) are red on its own bytes: ` +
-            `${committed.redTestFiles.slice(0, 5).join(", ")}` +
-            `${committed.redTestFiles.length > 5 ? `, and ${committed.redTestFiles.length - 5} more` : ""}`),
+      kept(
+        `  l2b: failed in ${committed.ms}ms - ` +
+          (committed.redTestFiles.length === 0
+            ? "a working tree that compiles is not evidence about this commit"
+            : `${committed.redTestFiles.length} of the commit's own test file(s) are red on its own bytes: ` +
+              `${committed.redTestFiles.slice(0, 5).join(", ")}` +
+              `${committed.redTestFiles.length > 5 ? `, and ${committed.redTestFiles.length - 5} more` : ""}`),
+      ),
     );
   else
     lines.push(
-      `  l2b: ${committed.status} in ${committed.ms}ms${committed.tests === "" ? "" : ` - ${committed.tests}`}`,
+      kept(`  l2b: ${committed.status} in ${committed.ms}ms${committed.tests === "" ? "" : ` - ${committed.tests}`}`),
     );
   return lines;
 }
@@ -1478,164 +1507,191 @@ function populationRungLines(rung) {
   const lines = [];
   const counts = rung.population.counts;
   lines.push(
-    `  l2: population agreement ${rung.population.status} (adapters=${counts.adapters}, toolNames=${counts.toolNames}, descriptorDerived=${counts.descriptorDerived}, descriptorValidators=${counts.descriptorValidators}, publishedExecution=${counts.publishedExecution})`,
+    kept(
+      `  l2: population agreement ${rung.population.status} (adapters=${counts.adapters}, toolNames=${counts.toolNames}, descriptorDerived=${counts.descriptorDerived}, descriptorValidators=${counts.descriptorValidators}, publishedExecution=${counts.publishedExecution})`,
+    ),
   );
-  for (const entry of rung.population.differences) lines.push(`    ${entry.direction}: ${entry.actionId}`);
+  for (const entry of rung.population.differences) lines.push(kept(`    ${entry.direction}: ${entry.actionId}`));
   for (const direction of new Set(rung.population.differences.map((entry) => entry.direction)))
-    lines.push(`    ${direction} means ${POPULATION_LABELS[direction]}`);
+    lines.push(kept(`    ${direction} means ${POPULATION_LABELS[direction]}`));
   // Named, because a zero here is a population that measured nothing rather than a population that agrees.
   for (const name of rung.population.emptyPopulations)
-    lines.push(`    empty_population: ${name} measured nothing, so it cannot agree with anything`);
+    lines.push(kept(`    empty_population: ${name} measured nothing, so it cannot agree with anything`));
   const compile = rung.compile;
   if (compile.status === "passed")
-    lines.push(`  l2: compile passed (host/${HOST_TEST_ARTIFACT_BUILD}) in ${compile.ms}ms`);
+    lines.push(kept(`  l2: compile passed (host/${HOST_TEST_ARTIFACT_BUILD}) in ${compile.ms}ms`));
   else if (compile.status === "skipped")
     lines.push(
-      compile.reason === "population_red"
-        ? `  l2: compile skipped: population agreement is ${rung.population.status}, so the build would only restate it`
-        : `  l2: compile skipped (${compile.reason}): only population agreement was checked`,
+      kept(
+        compile.reason === "population_red"
+          ? `  l2: compile skipped: population agreement is ${rung.population.status}, so the build would only restate it`
+          : `  l2: compile skipped (${compile.reason}): only population agreement was checked`,
+      ),
     );
   else if (compile.status === "unavailable")
     lines.push(
-      `  l2: compile UNAVAILABLE: ${compile.reason} - the Host artifact was NOT compiled here, so a green suite below proves nothing about it`,
+      kept(
+        `  l2: compile UNAVAILABLE: ${compile.reason} - the Host artifact was NOT compiled here, so a green suite below proves nothing about it`,
+      ),
     );
   else {
-    lines.push(`  l2: compile failed in ${compile.ms}ms - a green test suite is not a compilation`);
-    lines.push(`      | ${compile.firstError}`);
+    lines.push(kept(`  l2: compile failed in ${compile.ms}ms - a green test suite is not a compilation`));
+    lines.push(kept(`      | ${compile.firstError}`));
   }
-  lines.push(`  l2: ${rung.status}`);
+  lines.push(kept(`  l2: ${rung.status}`));
   return lines;
+}
+
+/**
+ * One rung's lines, tagged with whether `--compact` may drop them. Both readings render through here, so the lines they
+ * share are the same words rather than two spellings of them.
+ */
+function rungLines(rung) {
+  if (rung.id === "prep") {
+    const build = rung.build;
+    if (build.status === "passed")
+      return [kept(`  prep: Mod export build passed (dotnet -c Release) in ${build.ms}ms`)];
+    if (build.status === "not_needed")
+      return [kept(`  prep: Mod export build not needed (${build.reason}) - nothing it produces is re-derived`)];
+    if (build.status === "unavailable")
+      return [
+        kept(
+          `  prep: Mod export build UNAVAILABLE: ${build.reason} - the artefact gate in L0 names what it could not run`,
+        ),
+      ];
+    return [
+      kept(
+        `  prep: Mod export build failed in ${build.ms}ms - a Mod that does not compile is the cause, not a symptom`,
+      ),
+      kept(`      | ${build.firstError}`),
+    ];
+  }
+  if (rung.id === "l0" || rung.id === "l0b") {
+    const lines = [];
+    // A gate is this rung's member, and its three rows go only when THAT gate passed: a red rung of 84 gates is one
+    // member's rows plus a count, not 84 members' rows. `outcome` is the ladder's own per-member verdict.
+    for (const gate of rung.gates) {
+      const row = gate.outcome === "passed" ? passed : kept;
+      lines.push(row(`  ${rung.id} ${path.basename(gate.gate)} exit=${gate.exitCode} ${gate.ms}ms`));
+      lines.push(row(`     command: ${gate.command}`));
+      if (gate.summary !== "") lines.push(row(`     | ${gate.summary}`));
+    }
+    lines.push(
+      kept(
+        `  ${rung.id}: ${rung.status} (${rung.gates.length} gates, ${rung.red.length} red, ${rung.unavailable.length} UNAVAILABLE)`,
+      ),
+    );
+    // A gate that measured nothing did not pass, so the skip marker and the gate's name stay: `1 UNAVAILABLE` without
+    // the name is a gap that sends the reader to a second run to learn which gate it was.
+    for (const gate of rung.unavailable) {
+      lines.push(kept(`    UNAVAILABLE: ${gate.gate} exit=0 but it printed a skip marker, so it measured nothing`));
+      for (const line of gateOutputLines(gate, 5)) lines.push(kept(`      | ${line}`));
+    }
+    // The gate's own words, not a summary: the member it names is the whole point of running it here.
+    for (const gate of rung.red) {
+      lines.push(kept(`    red: ${gate.gate} exit=${gate.exitCode}`));
+      for (const line of gateOutputLines(gate, 20)) lines.push(kept(`      | ${line}`));
+    }
+    return lines;
+  }
+  if (rung.id === "l1") {
+    const counts =
+      rung.surfaceActions === undefined
+        ? ""
+        : ` (surface=${rung.surfaceActions} actions, KnownFixtureScenarios=${rung.knownScenarios}, mod_dispatch=${rung.dispatchScenarios})`;
+    const lines = [kept(`  l1: linked ${rung.linked} of ${rung.total}${counts}`)];
+    for (const entry of rung.violations)
+      lines.push(
+        kept(
+          `    ${entry.action} scenario=${entry.scenario || "(none)"} failed ${entry.failed.join(",")} :: ${entry.failed.map((code) => RULE_LABELS[code] ?? code).join(" | ")}`,
+        ),
+      );
+    for (const action of rung.staleReasons)
+      lines.push(kept(`    noScenarioReason is stale: ${action} now resolves to a scenario; remove the entry`));
+    lines.push(kept(`  l1: ${rung.status}`));
+    return lines;
+  }
+  if (rung.id === "l1b")
+    return [
+      kept(`  l1b: deployRoot=${rung.deployRoot}`),
+      kept(`  l1b: gameInstall=${rung.gameInstall}`),
+      kept(`  l1b: ${rung.status} - ${rung.message}`),
+    ];
+  if (rung.id === "l2") return populationRungLines(rung);
+  if (rung.id === "l2b") return committedBuildLines(rung);
+  if (rung.id === "l3")
+    return [
+      kept(`  l3: shape checked ${rung.checked} runners; known ${rung.knownRunners} of ${rung.checked}`),
+      ...rung.violations.map((entry) =>
+        kept(
+          `    ${entry.file}:${entry.line} ${entry.rule} asserts ${entry.fact}${entry.baselined ? " (listed in the baseline but no longer matches it)" : ""}`,
+        ),
+      ),
+      kept(`  l3: ${rung.status}`),
+    ];
+  if (rung.id === "l4") return [kept(`  l4: ${rung.status} (exit=${rung.exitCode}) command: ${rung.command}`)];
+  return [];
+}
+
+/** What was run, and the verdict both readings end on - derived from the rungs, never from a rendering. */
+function ladderHead({ options, schedule }) {
+  const lines = [`prelive: static ladder${options.noGame ? " (--no-game)" : ""}`];
+  // The schedule in one line, first: a gate that moved out of every rung is visible before any rung reports on itself.
+  if (schedule !== undefined) lines.push(scheduleLine(schedule));
+  return lines;
+}
+
+function ladderVerdict(ladder, { elapsedMs }) {
+  const unavailable = ladder.rungs
+    .filter((rung) => rung.id === "l0" || rung.id === "l0b")
+    .reduce((total, rung) => total + rung.unavailable.length, 0);
+  return (
+    `prelive: ${ladder.status}${ladder.firstRed === null ? "" : ` (stopped at ${ladder.firstRed.id})`} in ${elapsedMs}ms` +
+    `${unavailable === 0 ? "" : ` (${unavailable} gate(s) UNAVAILABLE: measured nothing here, counted apart from the pass)`}`
+  );
 }
 
 /** The report, as text: every rung's counts plus the member each violation names. */
 export function format(ladder, { elapsedMs, options, notice, schedule }) {
-  const lines = [`prelive: static ladder${options.noGame ? " (--no-game)" : ""}`];
-  // The schedule in one line, first: a gate that moved out of every rung is visible before any rung reports on itself.
-  if (schedule !== undefined) lines.push(scheduleLine(schedule));
-  let unavailable = 0;
-  for (const rung of ladder.rungs) {
-    if (rung.id === "prep") {
-      const build = rung.build;
-      if (build.status === "passed") lines.push(`  prep: Mod export build passed (dotnet -c Release) in ${build.ms}ms`);
-      else if (build.status === "not_needed")
-        lines.push(`  prep: Mod export build not needed (${build.reason}) - nothing it produces is re-derived`);
-      else if (build.status === "unavailable")
-        lines.push(
-          `  prep: Mod export build UNAVAILABLE: ${build.reason} - the artefact gate in L0 names what it could not run`,
-        );
-      else {
-        lines.push(
-          `  prep: Mod export build failed in ${build.ms}ms - a Mod that does not compile is the cause, not a symptom`,
-        );
-        lines.push(`      | ${build.firstError}`);
-      }
-    } else if (rung.id === "l0" || rung.id === "l0b") {
-      for (const gate of rung.gates) {
-        lines.push(`  ${rung.id} ${path.basename(gate.gate)} exit=${gate.exitCode} ${gate.ms}ms`);
-        lines.push(`     command: ${gate.command}`);
-        if (gate.summary !== "") lines.push(`     | ${gate.summary}`);
-      }
-      unavailable += rung.unavailable.length;
-      lines.push(
-        `  ${rung.id}: ${rung.status} (${rung.gates.length} gates, ${rung.red.length} red, ${rung.unavailable.length} UNAVAILABLE)`,
-      );
-      for (const gate of rung.unavailable) {
-        lines.push(`    UNAVAILABLE: ${gate.gate} exit=0 but it printed a skip marker, so it measured nothing`);
-        for (const line of `${gate.stdout ?? ""}${gate.stderr ?? ""}`
-          .split("\n")
-          .filter((entry) => entry.trim() !== "")
-          .slice(0, 5))
-          lines.push(`      | ${line.trimEnd()}`);
-      }
-      for (const gate of rung.red) {
-        lines.push(`    red: ${gate.gate} exit=${gate.exitCode}`);
-        // The gate's own words, not a summary: the member it names is the whole point of running it here.
-        for (const line of `${gate.stdout ?? ""}${gate.stderr ?? ""}`
-          .split("\n")
-          .filter((entry) => entry.trim() !== "")
-          .slice(0, 20))
-          lines.push(`      | ${line.trimEnd()}`);
-      }
-    } else if (rung.id === "l1") {
-      const counts =
-        rung.surfaceActions === undefined
-          ? ""
-          : ` (surface=${rung.surfaceActions} actions, KnownFixtureScenarios=${rung.knownScenarios}, mod_dispatch=${rung.dispatchScenarios})`;
-      lines.push(`  l1: linked ${rung.linked} of ${rung.total}${counts}`);
-      for (const entry of rung.violations)
-        lines.push(
-          `    ${entry.action} scenario=${entry.scenario || "(none)"} failed ${entry.failed.join(",")} :: ${entry.failed.map((code) => RULE_LABELS[code] ?? code).join(" | ")}`,
-        );
-      for (const action of rung.staleReasons)
-        lines.push(`    noScenarioReason is stale: ${action} now resolves to a scenario; remove the entry`);
-      lines.push(`  l1: ${rung.status}`);
-    } else if (rung.id === "l1b") {
-      lines.push(`  l1b: deployRoot=${rung.deployRoot}`);
-      lines.push(`  l1b: gameInstall=${rung.gameInstall}`);
-      lines.push(`  l1b: ${rung.status} - ${rung.message}`);
-    } else if (rung.id === "l2") {
-      lines.push(...populationRungLines(rung));
-    } else if (rung.id === "l2b") {
-      lines.push(...committedBuildLines(rung));
-    } else if (rung.id === "l3") {
-      lines.push(`  l3: shape checked ${rung.checked} runners; known ${rung.knownRunners} of ${rung.checked}`);
-      for (const entry of rung.violations)
-        lines.push(
-          `    ${entry.file}:${entry.line} ${entry.rule} asserts ${entry.fact}${entry.baselined ? " (listed in the baseline but no longer matches it)" : ""}`,
-        );
-      lines.push(`  l3: ${rung.status}`);
-    } else if (rung.id === "l4") {
-      lines.push(`  l4: ${rung.status} (exit=${rung.exitCode}) command: ${rung.command}`);
-    }
-  }
+  const lines = ladderHead({ options, schedule });
+  for (const rung of ladder.rungs) for (const entry of rungLines(rung)) lines.push(entry.text);
   // An invocation fact, not a rung outcome: it is printed even when an earlier rung is red, because it says what this
   // run did NOT check.
   if (notice !== null) lines.push(`  ${notice}`);
-  lines.push(
-    `prelive: ${ladder.status}${ladder.firstRed === null ? "" : ` (stopped at ${ladder.firstRed.id})`} in ${elapsedMs}ms` +
-      `${unavailable === 0 ? "" : ` (${unavailable} gate(s) UNAVAILABLE: measured nothing here, counted apart from the pass)`}`,
-  );
+  lines.push(ladderVerdict(ladder, { elapsedMs }));
   return `${lines.join("\n")}\n`;
 }
 
 /**
- * `--compact`: the same verdict in a few lines, sized for a chat/harness context instead of a scrollback. It keeps
- * each rung's own conclusion line, the first red rung's evidence (its `|` lines), and the closing verdict; gate-level
- * detail is dropped so the output stays under one message. The full report is one flag away, and the exit code is
- * unchanged, so this never turns a red ladder green.
+ * `--compact`: the same report for a reader with no scrollback and no budget for a second run. A row survives unless
+ * everything it reports passed: a passing gate in a red `l0` collapses into the rung's counts, while the red gate's rows
+ * and every UNAVAILABLE gate's rows stay verbatim, and a rung that failed keeps every row of the member it read.
+ *
+ * The rule used to be positional - shallow lines plus the first 30 `|` rows - and that is how a measured run printed
+ * `l2b: failed` with none of the gate's own rows: every row carries an ` exit=` column, so the rows saying WHICH test
+ * file was red were the ones dropped, and seeing them again cost a second 462 s ladder. No budget replaces it, because
+ * a byte cap cuts a failing rung's evidence the same way; the count of dropped rows is named instead.
  */
-export function compactReport(report, { maxEvidenceLines = 30, maxBytes = 4096 } = {}) {
-  const lines = report.split("\n");
-  const kept = [];
-  let evidence = 0;
+export function compactReport(ladder, meta) {
+  const lines = ladderHead(meta);
   let hidden = 0;
-  for (const line of lines) {
-    if (line === "") continue;
-    if (line.startsWith("prelive: ")) {
-      kept.push(line);
-      continue;
+  for (const rung of ladder.rungs) {
+    for (const entry of rungLines(rung)) {
+      if (entry.droppable) {
+        hidden += 1;
+        continue;
+      }
+      lines.push(entry.text);
     }
-    if (/^\s{0,3}\S/u.test(line) && !line.includes(" exit=")) {
-      kept.push(line);
-      continue;
-    }
-    if (/^\s+\| /u.test(line) && evidence < maxEvidenceLines) {
-      kept.push(line);
-      evidence += 1;
-      continue;
-    }
-    hidden += 1;
   }
   if (hidden > 0)
-    kept.push(`prelive: ${hidden} detail line(s) hidden by --compact; rerun without it for gate-level output`);
-  const text = `${kept.join("\n")}\n`;
-  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
-  const head = kept[0] ?? "prelive: (empty report)";
-  const tail = kept.length > 1 ? kept[kept.length - 1] : "";
-  const body = kept.slice(1, -1).join("\n");
-  const budget = Math.max(0, maxBytes - Buffer.byteLength(head, "utf8") - Buffer.byteLength(tail, "utf8") - 200);
-  const clipped = Buffer.from(body, "utf8").subarray(0, budget).toString("utf8");
-  return `${head}\n${clipped}\nprelive: compact output truncated at ${maxBytes} bytes; rerun without --compact\n${tail}\n`;
+    lines.push(
+      `prelive: ${hidden} row(s) of passing gates and passing rungs hidden by --compact; every row a rung or a gate ` +
+        "that did not pass printed is kept",
+    );
+  if (meta.notice !== null) lines.push(`  ${meta.notice}`);
+  lines.push(ladderVerdict(ladder, meta));
+  return `${lines.join("\n")}\n`;
 }
 
 if (import.meta.main) await main(process.argv.slice(2));
