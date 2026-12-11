@@ -292,7 +292,7 @@ test("equipFor resolves compound _or_ tool claims such as axe_or_pickaxe for rem
  * WHAT IS ASSERTED HERE. The second-pass shape is named, tile by tile, in the code the answer carries; the loop the
  * description teaches is NOT named, because firing on the taught shape would teach the reader to skip the line; and the
  * description states the rule that makes either one readable - one frozen snapshot, the next batch as the way to see the
- * cleared world, no re-observe.
+ * cleared world, and which half of `snapshot` refreshes itself and which needs her own call.
  * </p>
  */
 function stripSnapshot(enabledActionIds: readonly string[]): Snapshot {
@@ -330,7 +330,11 @@ test("a script that clears tiles and then reads them in a second pass is named, 
   ].join("\n");
   const result = compilePlanScript(
     { script },
-    { snapshot: stripSnapshot(["chop_tree", "till_soil"]), actions: WIRE_ACTIONS, tileWorkspace: tileWorkspaceOf(rows) },
+    {
+      snapshot: stripSnapshot(["chop_tree", "till_soil"]),
+      actions: WIRE_ACTIONS,
+      tileWorkspace: tileWorkspaceOf(rows),
+    },
   );
   assert.equal(
     result.status,
@@ -364,7 +368,11 @@ test("the loop the description teaches is not named, because its tiles do get th
   ].join("\n");
   const result = compilePlanScript(
     { script },
-    { snapshot: stripSnapshot(["chop_tree", "till_soil"]), actions: WIRE_ACTIONS, tileWorkspace: tileWorkspaceOf(rows) },
+    {
+      snapshot: stripSnapshot(["chop_tree", "till_soil"]),
+      actions: WIRE_ACTIONS,
+      tileWorkspace: tileWorkspaceOf(rows),
+    },
   );
   assert.equal(result.status, "compiled", JSON.stringify(result.status === "refused" ? result.reasonCode : null));
   assert.deepEqual(
@@ -379,15 +387,50 @@ test("the description states the frozen snapshot, the next batch, and what the a
   const description = planWorkDescription(WIRE_ACTIONS);
   const claims = [
     "ONE submission = ONE frozen snapshot",
-    "does not change `snapshot.observed` later in that same script",
+    "a clear you schedule does not change it later in that same script",
     "the NEXT batch is how you see the cleared world",
-    "(no re-observe)",
     PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
   ];
   // THE MISSING CLAIMS, NOT A PASS/FAIL: the description is where the model learns this rule, so a failure has to name
   // every sentence that went away rather than the first one `assert.ok` happened to reach.
   const missing = claims.filter((claim) => !description.includes(claim));
   assert.deepEqual(missing, [], "the description no longer says these rules");
+});
+
+/**
+ * WHAT REFRESHES ITSELF AND WHAT NEEDS HER OWN CALL, told to the reader where the frozen snapshot is taught.
+ *
+ * <p>
+ * A plan's `snapshot` is read fresh for every submission, so a tile her own steps cleared shows in the families it
+ * publishes. `snapshot.observed` alone is not a reading of the world: it is what her own `stardew_observe` calls
+ * measured, merged per tile, and a tile a newer snapshot re-measures is WITHDRAWN from it rather than updated - so only
+ * another `stardew_observe` call puts a tile back. The description said "(no re-observe)", which is true of the families
+ * and false of the one family it was printed beside: a reader who took it got a retracted tile back as an old one, or
+ * waited for a row that no batch would refresh. The answer's own sentence quoted the same mistake, so both are asserted
+ * against the halves they have to name.
+ * </p>
+ */
+test("the description says what refreshes itself and what needs her own observe call", () => {
+  const description = planWorkDescription(WIRE_ACTIONS);
+  assert.ok(
+    !description.includes("no re-observe"),
+    `the description may not call a re-read unnecessary while \`snapshot.observed\` only moves on her own call`,
+  );
+  assert.match(
+    description,
+    /`snapshot` is read fresh for every plan/u,
+    "the half that refreshes itself - the families her steps changed - is named as refreshed",
+  );
+  assert.match(
+    description,
+    /`snapshot\.observed` is not[^.]*only what your own `stardew_observe` measured/u,
+    "and the half that does not is named as hers to move, by the call that moves it",
+  );
+  assert.match(
+    description,
+    /withdrawn rather than updated/u,
+    "and the retraction a newer snapshot makes is stated, so a withdrawn tile is not read as one that moved on its own",
+  );
 });
 
 // THE FRAMING, NOT AN INCIDENT, AND NOT A LIST OF FAMILIES. The area is a question the observation surface already answers:

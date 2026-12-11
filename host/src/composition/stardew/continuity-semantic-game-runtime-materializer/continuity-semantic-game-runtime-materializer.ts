@@ -24,7 +24,9 @@ import {
   PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
   PLAN_SELF_WAIT_BUDGET_MS,
   PLAN_SELF_WAIT_HOLD_MS,
+  PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT,
   PLAN_TOOL_SLOT_MEANING,
+  type PlanObservationReads,
   type PlanScriptRequest,
   type PublishedPlanAction,
   planActionsFromRegistrations,
@@ -1599,7 +1601,8 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
 }
 
 /**
- * THE READING THIS PLAN WAS JUDGED AGAINST, WITH ITS AGE: the tiles, the rectangles, the revision spread.
+ * THE READING THIS PLAN WAS JUDGED AGAINST, WITH ITS AGE: the tiles, the rectangles, the revision spread, and how far
+ * behind the world it plans in that reading is.
  *
  * <p>
  * The revision of a rectangle is RECORDED and never compared (`StardewTileRead.revision`) - a stale read is a permission,
@@ -1607,6 +1610,12 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
  * this block: a plan whose tiles were read in two different worlds says so (`newestRevision` beside `oldestRevision`)
  * instead of reconciling the difference in silence, and the retention's bound is stated (`rectanglesKept` of
  * `rectanglesBound`) so a tile an old rectangle lost is a named limit rather than a mystery.
+ * </p>
+ * <p>
+ * AND THE AGE IS THE COMPARISON, not two numbers to subtract: `revisionsBehind` is this plan's own `snapshotRevision`
+ * minus the newest of those reads, and `readsNote` says both revisions in one sentence - because the decision not to
+ * re-read a rectangle she did not ask for leaves the answer as the only place she can learn that the tiles she is
+ * planning over are older than the world they are planned in.
  * </p>
  * <p>
  * `superseded` is the one loss and it is proven, not assumed: those tiles were re-measured by the very snapshot this plan
@@ -1619,6 +1628,11 @@ function observationReadsNote(compiled: CompiledPlan): Readonly<Record<string, u
   if (compiled.status === "refused") return {};
   const observation = compiled.observation;
   if (observation.tiles === 0 && observation.supersededCount === 0) return {};
+  // THE AGE, AGAINST THE WORLD THIS PLAN WAS COMPILED AGAINST: `newestRevision` alone says which world the tiles came
+  // from and leaves the reader to subtract it from `snapshotRevision` by eye - the same two numbers, one subtraction,
+  // and the answer is what owes it (a stale read is a permission, so the age is reported rather than acted on).
+  const revisionsBehind =
+    observation.newestRevision === null ? null : compiled.snapshotRevision - observation.newestRevision;
   return Object.freeze({
     observation: Object.freeze({
       location: observation.location,
@@ -1626,6 +1640,10 @@ function observationReadsNote(compiled: CompiledPlan): Readonly<Record<string, u
       reads: observation.reads,
       newestRevision: observation.newestRevision,
       oldestRevision: observation.oldestRevision,
+      revisionsBehind,
+      ...(revisionsBehind === null
+        ? {}
+        : { readsNote: observationReadsAgeNote(observation, compiled.snapshotRevision, revisionsBehind) }),
       rectanglesKept: observation.rectanglesKept,
       rectanglesBound: observation.rectanglesBound,
       rectanglesDropped: observation.rectanglesDropped,
@@ -1644,6 +1662,35 @@ function observationReadsNote(compiled: CompiledPlan): Readonly<Record<string, u
 }
 
 /**
+ * THE AGE OF A READING, IN WORDS: which revision(s) the surviving tiles were read at, which revision the plan's own
+ * snapshot is at, and the distance between them.
+ *
+ * <p>
+ * The same two numbers the block carries, said as one sentence, because the subtraction is the answer's to do: a reader
+ * who has to compare `oldestRevision`/`newestRevision` against `snapshotRevision` by eye is the defect this closes. A
+ * reading at the plan's own revision says so in words rather than as `0`, so "level with the world" cannot read as "no
+ * comparison was made".
+ * </p>
+ */
+function observationReadsAgeNote(
+  observation: PlanObservationReads,
+  snapshotRevision: number,
+  revisionsBehind: number,
+): string {
+  const read =
+    observation.oldestRevision === observation.newestRevision
+      ? `revision ${String(observation.newestRevision)}`
+      : `revisions ${String(observation.oldestRevision)} to ${String(observation.newestRevision)}`;
+  return (
+    `the tiles you are planning over were read at ${read}, and this plan was compiled against the world at revision ` +
+    `${String(snapshotRevision)}` +
+    (revisionsBehind > 0
+      ? `, so the newest of them is ${String(revisionsBehind)} revision(s) behind it`
+      : ": none of them is older than the world it plans in")
+  );
+}
+
+/**
  * THE TILES THIS SCRIPT CLEARED AND THEN READ AGAIN, named where the model reads the answer.
  *
  * <p>
@@ -1658,7 +1705,8 @@ function observationReadsNote(compiled: CompiledPlan): Readonly<Record<string, u
  * the tile it emptied reads the row for a coordinate, which no clear changes - and a refusal here would refuse work the
  * world would have accepted. What the model cannot do is act on a fact nobody told it, so the answer names the tiles and
  * says in one sentence what the frozen snapshot means (`PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES`, one spelling shared
- * with the compiler that mints the lines).
+ * with the compiler that mints the lines, and `PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT`, the one spelling of which
+ * half of the snapshot the next batch refreshes).
  * </p>
  */
 function snapshotReadsAfterClearNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {
@@ -1668,13 +1716,15 @@ function snapshotReadsAfterClearNote(compiled: CompiledPlan): Readonly<Record<st
     snapshotReadsAfterClearCount: compiled.snapshotReadsAfterClearCount,
     snapshotReadsAfterClearOmitted: compiled.snapshotReadsAfterClearCount - compiled.snapshotReadsAfterClear.length,
     // THE SENTENCE IS THE POINT: the code names the tiles, and this says what they mean, in the register the answer
-    // already uses. It states the next batch as the way to see the cleared world, because "re-observe" is the workaround
-    // the frozen snapshot does not need.
+    // already uses. It states WHICH HALF OF THE SNAPSHOT THE NEXT BATCH WILL HAVE REFRESHED
+    // (`PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT`): a plan's families are read fresh, `snapshot.observed` is what her
+    // own `stardew_observe` measured and moves only on another one - so "no re-observe" was true of the families and
+    // false of the one it was printed beside.
     staleSnapshotNote:
       `${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}: this script cleared ` +
       `${String(compiled.snapshotReadsAfterClearCount)} tile(s) and then read them again with no step of its own on ` +
       "them, so what it saw there is what was there BEFORE the clear - anything it left out on those tiles may be ready " +
-      "now. Plan them in the next batch; no re-observe needed.",
+      `now. Plan them in the next batch: ${PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT}.`,
   });
 }
 

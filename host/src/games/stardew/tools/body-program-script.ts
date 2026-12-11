@@ -971,6 +971,10 @@ export const OCCUPANT_CLEARING_PLAN_ACTION_IDS: readonly string[] = Object.freez
  */
 export const PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES = "plan_script_reads_a_snapshot_the_script_changes";
 
+/** WHICH HALF OF `snapshot` REFRESHES ITSELF: the families are read fresh for every plan, `snapshot.observed` only by her own `stardew_observe` calls. */
+export const PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT =
+  "`snapshot` is read fresh for every plan, `snapshot.observed` is not - it is only what your own `stardew_observe` measured, a tile a newer snapshot re-measures is withdrawn rather than updated (`observation.superseded`), and no other call changes it";
+
 /**
  * How many of those tiles one answer names: three.
  *
@@ -1596,17 +1600,13 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  * `body-program-script.test.ts` reads both sides of that claim.
  *
  * THE `observed` TYPE IS PRINTED HERE, so the one trap a loop trips on is stated where the loop is taught: an empty-ground
- * tile answers `occupantKind: "none"`, and `!t.occupantKind` is therefore false on every tile. The wire's `occupant` (the
- * engine's own type word) is left out of that list deliberately - a filter written against it claims nothing, and the words
- * the loop gate forbids are the removed idiom's, not this row's.
+ * tile answers `occupantKind: "none"`, so `!t.occupantKind` is false on every tile, and the wire's `occupant` is left out
+ * deliberately - a filter written against it claims nothing.
  *
- * EVERY ROW IT PRINTS IS A CALL THE DECLARATION ALREADY ANSWERS. `planActionVocabularyText` renders the arguments from
- * `PublishedPlanAction.arguments`, the same field `planShape` reads, so a row and a shape answer cannot disagree.
- *
- * THE ROW THAT USED TO SIT BESIDE THE SEQUENCE IS GONE, and the reason is the route's: `express_emote` was taught here as
- * one example builder call (`c63a5763`), and it is no longer a builder method at all - expression reaches the actor
- * through its own mounted tool (`EXPRESSION_ONLY_ACTION_IDS`), so an example here would teach a call the compiler now
- * refuses as `plan_script_unknown_action`. The conduct names the tool.
+ * EVERY ROW IT PRINTS IS A CALL THE DECLARATION ALREADY ANSWERS (`planActionVocabularyText` reads
+ * `PublishedPlanAction.arguments`, the field `planShape` reads too), and the row for `express_emote` is GONE WITH THE
+ * ROUTE: it is no longer a builder method, so an example here would teach a call the compiler refuses as
+ * `plan_script_unknown_action`, and the conduct names the tool.
  *
  * THE DAY'S END IS STATED HERE BECAUSE THE CALL IS DECLARED HERE. `SLEEPING_IS_AN_ACTION` carried "call builder.sleep()
  * (with no arguments) after entering the farmhouse" in the Game prompt floor until 2026-11-19, and the part of it nothing
@@ -1625,7 +1625,7 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  */
 export function planWorkDescription(actions: readonly PublishedPlanAction[]): string {
   return (
-    `Write a JS script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step). A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. ONE plan at a time: a second is refused \`active_plan_in_flight\`; pass \`stopActive: true\` to replace the running one. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`) for \`snapshot.observed\`, one per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. \`snapshot.observed\` is EVERY rectangle you read on THIS map, merged per tile (newer read wins) - reading the doorway does not erase the strip; a tile this observe re-measured is dropped and \`observation.superseded\` names it. An EMPTY-GROUND tile carries \`occupantKind === "none"\`, so \`!t.occupantKind\` is false on every tile: test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). ONE submission = ONE frozen snapshot: a clear you schedule does not change \`snapshot.observed\` later in that same script, so the NEXT batch is how you see the cleared world (no re-observe) — the answer names any tile this script cleared and then read again with no step on it (${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
+    `Write a JS script over \`snapshot\` and \`builder\`. A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. ONE plan at a time: a second is refused \`active_plan_in_flight\`; pass \`stopActive: true\` to replace it. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`), one per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. \`snapshot.observed\` is EVERY rectangle you read on THIS map, merged per tile (newer read wins). An EMPTY-GROUND tile carries \`occupantKind === "none"\`, so \`!t.occupantKind\` is false on every tile: test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). ONE submission = ONE frozen snapshot: ${PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT}. So a clear you schedule does not change it later in that same script: the NEXT batch is how you see the cleared world, and the answer names any tile this script cleared and then read again with no step on it (${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
     `${planActionVocabularyText(actions)}\n` +
     "Plain JS (`for`, `if`, `.filter`, `.sort`; no timers, random, network, eval).\n" +
     "// In order:\n" +

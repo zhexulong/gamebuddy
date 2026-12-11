@@ -11,7 +11,12 @@ import {
 } from "../../../games/stardew/tools/body-program-script.js";
 import { planBatchAnswer } from "../../../program-status-wait.js";
 import type { Snapshot, TileAreaRow } from "../../../games/stardew/bridge/protocol.js";
-import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "../../../game-connection.js";
+import {
+  retainTileRead,
+  retainTileReads,
+  type StardewTileRead,
+  type StardewTileWorkspace,
+} from "../../../game-connection.js";
 import { planWorkAnswer } from "./continuity-semantic-game-runtime-materializer.js";
 import type { PlanBailout } from "./plan-bailout.js";
 import { planAddressedTiles, planStateDiff } from "./plan-state-diff.js";
@@ -172,6 +177,98 @@ function answerWith(options: Readonly<{ bailout?: PlanBailout; before?: Snapshot
     beside: { waited: false },
     ...(options.bailout === undefined ? {} : { bailout: options.bailout }),
     world: { before: options.before ?? null, after: options.after ?? null },
+  });
+}
+
+/**
+ * ONE RECTANGLE THIS SESSION READ, at the revision the Mod answered it for.
+ *
+ * The tiles sit far enough from the actor that the plan's own snapshot does not re-measure them, so what they carry is
+ * the reading as she left it - the case a stale read is, and the one the answer has to state the age of.
+ */
+function readAt(revision: number, tiles: readonly (readonly [number, number])[]) {
+  const rows: TileAreaRow[] = tiles.map(([x, y]) =>
+    Object.freeze({
+      x,
+      y,
+      tillable: true,
+      occupant: "none",
+      occupantKind: "none",
+      hoed: false,
+      watered: false,
+      crop: false,
+      passable: true,
+      surface: "soil",
+      treeSpecies: null,
+      treeGrowthStage: null,
+      treeMoss: null,
+      treeStump: null,
+      treeTapped: null,
+      detail: null,
+      observedAtRevision: revision,
+    }),
+  );
+  const rectangle = retainTileRead(
+    Object.freeze({
+      status: "answered" as const,
+      detail: null,
+      x: tiles[0]?.[0] ?? 0,
+      y: tiles[0]?.[1] ?? 0,
+      w: tiles.length,
+      h: 1,
+      location: "Farm",
+      revision,
+      areaLimit: 100,
+      rows: Object.freeze(rows),
+      omitted: 0,
+    }),
+    1,
+    1_700_000_000_000,
+  );
+  assert.ok(rectangle !== null, "an answered rectangle is what the retention keeps");
+  return retainTileReads(null, rectangle);
+}
+
+/**
+ * THE ANSWER TO A PLAN OVER A READING TAKEN AT `revision`, compiled against the world at revision 12.
+ *
+ * The two revisions are the fixture's whole point: the same plan over the same tiles, once with a reading older than the
+ * snapshot it is compiled against (`9`) and once level with it (`12`).
+ */
+function answerOverReadingAt(revision: number): Readonly<Record<string, unknown>> {
+  const compiled = compilePlanScript(
+    { script: "for (const t of snapshot.observed) builder.cut_weeds({ x: t.x, y: t.y });" },
+    {
+      snapshot: world(),
+      actions: PLAN_ACTIONS,
+      tileWorkspace: readAt(revision, [
+        [10, 10],
+        [11, 10],
+      ]),
+    },
+  );
+  if (compiled.status === "refused") assert.fail(`the fixture script was refused: ${compiled.reasonCode}`);
+  return planWorkAnswer({
+    compiled: compiled as Extract<typeof compiled, { status: "compiled" | "partial" }>,
+    programId: "plan_0000aaaa_0000000000000000",
+    submitted: "accepted",
+    accepted: true,
+    answer: planBatchAnswer(compiled.program.nodes, {
+      programId: "plan_0000aaaa_0000000000000000",
+      state: "succeeded",
+      catalogRevision: 1,
+      stopEpoch: 0,
+      eventHighWater: 2,
+      nodes: compiled.program.nodes.map((node) => ({
+        nodeId: node.nodeId,
+        actionId: node.actionId,
+        state: "succeeded",
+        nodeAttempt: 1,
+        admissionAttempt: 1,
+      })),
+    }),
+    beside: { waited: false },
+    world: { before: null, after: null },
   });
 }
 
@@ -342,7 +439,7 @@ test("the diff speaks only about the tiles the plan addressed", () => {
  * saying what they mean: a code the model cannot read is not a diagnostic.
  * </p>
  */
-test("a_plan_answer_says_what_failed_together_and_what_changed: a tile the script cleared and read again is named", () => {
+function answerAfterClearingAndReadingAgain(): Readonly<Record<string, unknown>> {
   const rows: TileAreaRow[] = [8, 9].flatMap((y) =>
     [30, 31, 32].map((x) =>
       Object.freeze({
@@ -419,6 +516,11 @@ test("a_plan_answer_says_what_failed_together_and_what_changed: a tile the scrip
     beside: { waited: false },
     world: { before: null, after: null },
   });
+  return answer;
+}
+
+test("a_plan_answer_says_what_failed_together_and_what_changed: a tile the script cleared and read again is named", () => {
+  const answer = answerAfterClearingAndReadingAgain();
   const named = answer.snapshotReadsAfterClear as readonly string[];
   assert.equal(
     answer.snapshotReadsAfterClearCount,
@@ -437,4 +539,83 @@ test("a_plan_answer_says_what_failed_together_and_what_changed: a tile the scrip
     new RegExp(`${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}.*BEFORE the clear.*next batch`, "u"),
     "the sentence is what a model reads: the code alone does not say what the frozen row means or what to do next",
   );
+});
+
+/**
+ * WHAT REFRESHES ITSELF AND WHAT NEEDS HER OWN CALL, in the sentence the answer carries.
+ *
+ * <p>
+ * The recorded decision is that a plan answer REPORTS the age of the reading and never re-reads a rectangle she did not
+ * ask for - a stale read is a permission, not a promise. That decision is exactly what makes this sentence owed: `snapshot`
+ * and its families are read fresh for every plan, so what her own steps changed in the world shows in them, while
+ * `snapshot.observed` is not a reading of the world at all but what her own `stardew_observe` calls measured, withdrawn
+ * (never updated) where a newer snapshot re-measures a tile. "(no re-observe needed)" said the opposite about the one
+ * half that needs exactly that call, so the sentence has to state both halves rather than leave a reader to guess which.
+ * </p>
+ */
+test("the answer says which half of the snapshot refreshes itself and which needs her own observe call", () => {
+  const note = String(answerAfterClearingAndReadingAgain().staleSnapshotNote ?? "");
+  assert.ok(note.length > 0, "a plan that cleared a tile and then read it again carries this sentence");
+  assert.ok(
+    !note.includes("no re-observe"),
+    `the sentence may not call a re-read unnecessary while \`snapshot.observed\` only moves on her own call: ${note}`,
+  );
+  assert.match(
+    note,
+    /`snapshot` is read fresh for every plan/u,
+    `the half that refreshes itself - the families her steps changed - is named as refreshed: ${note}`,
+  );
+  assert.match(
+    note,
+    /`snapshot\.observed` is not[^.]*only what your own `stardew_observe` measured/u,
+    `and the half that does not is named as hers to move, by the call that moves it: ${note}`,
+  );
+  assert.match(
+    note,
+    /withdrawn rather than updated/u,
+    `and the retraction a newer snapshot makes is stated, so a withdrawn tile is not read as one that moved on its own: ${note}`,
+  );
+});
+
+/**
+ * THE AGE OF THE READING, AGAINST THE REVISION THE PLAN'S OWN SNAPSHOT IS AT.
+ *
+ * <p>
+ * `newestRevision` and `oldestRevision` say which worlds the surviving tiles were read in; `snapshotRevision` says which
+ * revision the plan itself is compiled against. Two numbers, and nothing said the reader was owed the subtraction - so a
+ * plan over a reading older than its own world read exactly like a plan over a fresh one. Since the answer reports the age
+ * rather than re-reading a rectangle she did not ask for, the comparison is the whole of what it can give her.
+ * </p>
+ */
+test("a plan over an older reading states its age against the revision its own snapshot is at", () => {
+  const answer = answerOverReadingAt(9);
+  const observation = answer.observation as Readonly<Record<string, unknown>>;
+  assert.equal(
+    observation.newestRevision,
+    9,
+    `the tiles she is planning over were read at revision 9, got ${JSON.stringify(observation)}`,
+  );
+  assert.equal(answer.snapshotRevision, 12, "and the plan was compiled against the world at revision 12");
+  assert.equal(
+    observation.revisionsBehind,
+    3,
+    "the distance between the two is the ANSWER's subtraction: a reader comparing two numbers by eye is the defect",
+  );
+  const note = String(observation.readsNote ?? "");
+  assert.match(note, /revision 9\b/u, `the sentence names the revision the tiles were read at: ${note}`);
+  assert.match(note, /revision 12\b/u, `and the revision the plan's own world is at: ${note}`);
+  assert.match(note, /\b3\b/u, `and the distance, stated rather than left to arithmetic: ${note}`);
+});
+
+test("a reading taken at the plan's own revision is stated as level with it, not behind it", () => {
+  const answer = answerOverReadingAt(12);
+  const observation = answer.observation as Readonly<Record<string, unknown>>;
+  assert.equal(
+    observation.revisionsBehind,
+    0,
+    "nothing re-measured it, so it is not behind the world it is planned in",
+  );
+  const note = String(observation.readsNote ?? "");
+  assert.match(note, /revision 12\b/u, `the one revision it was read at is named: ${note}`);
+  assert.doesNotMatch(note, /behind/u, `a reading level with its world must not read as a stale one: ${note}`);
 });
