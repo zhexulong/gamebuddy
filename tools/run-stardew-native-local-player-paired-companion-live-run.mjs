@@ -1823,6 +1823,16 @@ export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, coold
 const DAY_PURPOSE_RESTATE_FROM_HHMM = 1_200;
 
 /**
+ * How old a shop reading may be and still count as an open counter.
+ *
+ * MEASURED `multiplayer-loop-cd46ecef`: the day report carried `seed_supply:混合种子` at 23:00 on a reading taken that morning, so an
+ * unstamped row kept a day "reachable" long after the counter shut and nothing spoke while 28 tilled tiles stood empty. Ninety game
+ * minutes is one shop day-part: long enough that a morning errand still reads as open, short enough that a reading cannot speak for
+ * the evening.
+ */
+const SUPPLY_READING_FRESH_MINUTES = 90;
+
+/**
  * Whether any action the day declares has been TRIED in this day's window: `true`, `false`, or `null` when nothing is owed.
  *
  * <p>
@@ -3492,7 +3502,7 @@ export async function runPairedLiveRun({
             restatedHour: purposeRestatedHour,
             // THE DAY THAT CAN NO LONGER FINISH may be restated even after it was attempted (`1ab50eeb`: 54 tilled, 25 sown,
             // the shop shut at 17:00, and no gate could speak). The facts decide, never her pace.
-            unfinishable: dayCanNoLongerFinish(dayShortfallFacts()),
+            unfinishable: dayCanNoLongerFinish(dayShortfallFacts(), hhmm),
             // AND THE DAY WHOSE GROUND RAN AHEAD OF ITS SEED IN HAND, which is not the same claim: a shop open selling seed
             // keeps `dayCanNoLongerFinish` silent while 28 tilled tiles stand empty (`cd46ecef`), so this second pair of facts
             // is what makes the sentence sayable. Both are read from the day's own readings, never from her pace.
@@ -4778,21 +4788,33 @@ export function reportGateWeights({ dialogueResults, crossSurfaceGate }) {
  * `gates/product/check-oracle-isolation.mjs` exists to keep cut.
  * </p>
  */
-export function dayCanNoLongerFinish(shortfallFacts) {
+/** A game clock as minutes since midnight, `HHMM` read as written - the same arithmetic the rest of this file uses. */
+function clockMinutes(hhmm) {
+  return Math.floor(Number(hhmm) / 100) * 60 + (Number(hhmm) % 100);
+}
+
+export function dayCanNoLongerFinish(shortfallFacts, hhmm = null) {
   const factors = Array.isArray(shortfallFacts) ? shortfallFacts.map((factor) => String(factor)) : [];
   const tilledNotSown = factors.some((factor) => factor.startsWith("tilled_not_sown:"));
-  // AN OPEN COUNTER IS SUPPLY, NOT ITS ABSENCE. MEASURED on round 12 (`7d0055b5`): the day carried
+  // AN OPEN COUNTER IS SUPPLY, NOT ITS ABSENCE - AND ONLY WHILE THE READING IS CURRENT. MEASURED on round 12 (`7d0055b5`): the day carried
   // `seed_supply:混合种子` beside `seed_ledger:(O)472:…left=0` and `tilled_not_sown:42`, and the first version of this rule read the
   // `seed_supply:` prefix as "no counter is open" - so it declared a day unfinishable while a shop was standing there selling seed.
   // The producer spells the two answers differently (`seedSupplyUnused` in `day-shortfall-facts.mjs`): `no_shop_open` when
-  // nothing is open, `not_observed` when the pack was never read, and one row per OPEN shop otherwise. So an open row vetoes
-  // the claim, and an unread pack is not an answer either - "nobody looked" is not "she cannot".
-  const openSupply = factors.some(
-    (factor) =>
-      factor.startsWith("seed_supply:") &&
-      factor !== "seed_supply:no_shop_open" &&
-      factor !== "seed_supply:not_observed",
-  );
+  // nothing is open, `not_observed` when the pack was never read, and one row per OPEN shop otherwise.
+  //
+  // THE OTHER DIRECTION HAS NOW BEEN MEASURED TOO (`cd46ecef`): an UNSTAMPED row vetoed the claim at 23:00 on a reading taken in the
+  // morning, so the day was called reachable for hours after the counter shut and nothing spoke. Shop rows now carry the hour they
+  // were read at (`seed_supply:<name>@<hhmm>`, or `@unknown` when the reading had none), and only a reading inside
+  // `SUPPLY_READING_FRESH_MINUTES` of the day's clock counts as an open counter. An hour we cannot read is not evidence of an open
+  // shop, so it does not veto.
+  const openSupply = factors.some((factor) => {
+    if (!factor.startsWith("seed_supply:")) return false;
+    if (factor === "seed_supply:no_shop_open" || factor === "seed_supply:not_observed") return false;
+    const readAt = /@(\d{4})$/u.exec(factor)?.[1];
+    if (readAt === undefined) return false;
+    if (!Number.isFinite(hhmm)) return false;
+    return Math.abs(clockMinutes(hhmm) - clockMinutes(Number(readAt))) <= SUPPLY_READING_FRESH_MINUTES;
+  });
   const counterShut = factors.includes("seed_supply:no_shop_open");
   const ledgerSpent = factors.some((factor) => factor.startsWith("seed_ledger:") && factor.includes("left=0"));
   return tilledNotSown && !openSupply && (counterShut || ledgerSpent);

@@ -488,7 +488,14 @@ export function seedSupplyUnused(ledgers, groundUnsown, observations) {
   const latest = rows.filter((row) => Array.isArray(row?.seedSupply)).at(-1);
   if (latest === undefined) return ["seed_supply:not_observed"];
   const open = latest.seedSupply.filter((row) => row?.openNow === true && typeof row?.displayName === "string");
-  return open.length === 0 ? ["seed_supply:no_shop_open"] : open.map((row) => `seed_supply:${row.displayName}`);
+  // A SHOP ROW IS A READING, AND A READING HAS AN HOUR. MEASURED `multiplayer-loop-cd46ecef`: the day report's facts still said
+  // `seed_supply:混合种子` at 23:00, hours after the counter closed, because the row was the last one the day had OBSERVED - and
+  // `dayCanNoLongerFinish` read that unstamped fact as "a counter is open right now", which is what kept the day "reachable" all
+  // afternoon. The hour travels with the fact so the consumer can tell "open now" from "was open when I looked"; a reading with no
+  // hour says so rather than claiming to be current.
+  const hhmm = Number(latest?.hhmm);
+  const stamp = Number.isFinite(hhmm) && hhmm > 0 ? `@${String(hhmm)}` : "@unknown";
+  return open.length === 0 ? ["seed_supply:no_shop_open"] : open.map((row) => `seed_supply:${row.displayName}${stamp}`);
 }
 
 /**

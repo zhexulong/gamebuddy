@@ -114,9 +114,9 @@ const FIXTURES = Object.freeze([
         [12, 8],
       ]),
     ],
-    observations: { location: "Farm", seedSupply: [{ displayName: "Pierre", openNow: true }] },
+    observations: { location: "Farm", hhmm: 1100, seedSupply: [{ displayName: "Pierre", openNow: true }] },
     refused: 0,
-    expected: ["seed_ledger:(O)472:sown=2;bought=0;left=0", "tilled_not_sown:3", "seed_supply:Pierre"],
+    expected: ["seed_ledger:(O)472:sown=2;bought=0;left=0", "tilled_not_sown:3", "seed_supply:Pierre@1100"],
   },
   {
     label: "a spent bag nobody looked at",
