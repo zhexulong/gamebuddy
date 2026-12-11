@@ -366,10 +366,12 @@ test("the wake-up line does not invent the rotation", () => {
     ["你那边进展怎么样了？"],
     "a day that was never given a task is not woken with a task instruction: measured live 2026-12-06, the old line spent the probe's day on 18 till_soil / 15 plant_seed",
   );
-  assert.match(
-    morningStallNudgeLines("把地整一下").join(" "),
-    /地还没整完/u,
-    "a day that WAS given a task still gets the field nudge",
+  const line = morningStallNudgeLines("把地整一下").join(" ");
+  assert.match(line, /把地整一下/u, "a day that WAS given a task still has that task said back to her");
+  assert.equal(
+    /先|再|然后/u.test(line),
+    false,
+    "and the arrangement is still hers: the line states the day, it never orders her steps",
   );
 });
 
@@ -536,7 +538,16 @@ test("selecting only tacit_habit_action skips Day 1/Day 2 rotation and enters th
         dispose: () => {},
       }),
     });
-    assert.equal(report.days.length, 0, "Day 1/Day 2 rotation must not run when only tacit_habit_action is selected");
+    // A RUN THAT JUDGED NO DAY STILL PUBLISHES ONE ROW PER REQUESTED DAY, `state: "not_run"` - a shorter array would read as a
+    // run that was only ever asked for one day (measured while adding `--stop-on-day-fail`), so the reading is the COUNT and
+    // the state of each row, not the array's length.
+    assert.equal(report.daysRun, 0, "Day 1/Day 2 rotation must not run when only tacit_habit_action is selected");
+    assert.equal(report.days.length, report.daysRequested, "every requested day is named, judged or not");
+    assert.deepEqual(
+      [...new Set(report.days.map((day) => day.state))],
+      ["not_run"],
+      "and none of them claims to have run",
+    );
     assert.equal(sessionTurns, 0);
     const probe = report.slices.find((slice) => slice.slice === "tacit_habit_action");
     assert.equal(probe?.state, "not_measured");

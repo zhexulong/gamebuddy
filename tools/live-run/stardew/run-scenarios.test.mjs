@@ -887,3 +887,37 @@ test("a day whose ground has run ahead of its seed in hand is restated without c
     "half a day has to have gone by, exactly as for the other trigger",
   );
 });
+
+// MEASURED `multiplayer-loop-cd46ecef`, the spoken line at 09:50 and 12:00:
+//   「……，还差的：nothing_sown。怎么安排你自己定。」
+// A machine token reached her in a Chinese sentence because `renderShortfallFact` renders the facts someone wrote a line for
+// and passes the rest through verbatim. Verbatim was the right default when the alternative was silence; a fact the accessor
+// has always been able to state is not an unknown one, so each one gets its own line - and a fact stated twice in the same
+// reading (two open counters selling the same seed) is said once.
+test("every shortfall fact the day can state is said in words, and a repeated fact is said once", async () => {
+  const { morningStallNudgeLines } = await import(PAIRED_RUNNER_PATH);
+  const measured = [
+    "seed_ledger:(O)472:sown=15;bought=0;left=0",
+    "tilled_not_sown:28",
+    "seed_supply:混合种子",
+    "seed_supply:混合种子",
+    "nothing_sown",
+    "tile_proof_refused:3",
+  ];
+  const line = morningStallNudgeLines("门口开一条长地", measured).join(" ");
+  for (const token of ["seed_ledger", "tilled_not_sown", "seed_supply", "nothing_sown", "tile_proof_refused"]) {
+    assert.equal(line.includes(token), false, `a machine token reached her: ${token} in ${line}`);
+  }
+  assert.equal(
+    line.split("有店在卖混合种子").length - 1,
+    1,
+    "the same fact stated twice is said once: two counters selling one seed is not two facts",
+  );
+  // The other direction: a fact nobody has written a line for is still spoken, verbatim. Silence is the failure this
+  // default exists to prevent.
+  assert.match(
+    morningStallNudgeLines("门口开一条长地", ["a_fact_nobody_rendered:7"]).join(" "),
+    /a_fact_nobody_rendered:7/u,
+    "an unrendered fact is said as itself rather than dropped",
+  );
+});

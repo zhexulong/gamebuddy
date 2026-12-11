@@ -1643,6 +1643,15 @@ function renderShortfallFact(factor) {
     if (seedSupply[1] === "not_observed") return "背包和店都还没看过";
     return `有店在卖${seedSupply[1]}`;
   }
+  // THE FACTS THE ACCESSOR HAS ALWAYS BEEN ABLE TO STATE, each with its own line. They used to pass through verbatim - which is
+  // what made `cd46ecef` say 「还差的：nothing_sown。」 out loud at 09:50 and 12:00. Verbatim stays the fallback for a fact nobody
+  // has written a line for (an unknown one is still said), not the answer for a fact this file knows.
+  if (factor === "nothing_sown") return "一颗种子都还没下地";
+  if (factor === "nothing_bought") return "还没买过种子";
+  const plotShort = /^plot_short:(\d+)$/u.exec(factor);
+  if (plotShort !== null) return `还差 ${plotShort[1]} 格没种上`;
+  const refusedProofs = /^tile_proof_refused:(\d+)$/u.exec(factor);
+  if (refusedProofs !== null) return `有 ${refusedProofs[1]} 次动作的结果没读到格子，所以这个数是个下限`;
   return factor;
 }
 
@@ -1656,9 +1665,13 @@ function renderShortfallFact(factor) {
  */
 export function morningStallNudgeLines(dayTaskSentence, shortfallFacts = []) {
   if (dayTaskSentence === null || dayTaskSentence === undefined) return Object.freeze(["你那边进展怎么样了？"]);
-  const spoken = (Array.isArray(shortfallFacts) ? shortfallFacts : [])
-    .filter((factor) => typeof factor === "string" && factor.length > 0)
-    .map(renderShortfallFact);
+  const spoken = [
+    ...new Set(
+      (Array.isArray(shortfallFacts) ? shortfallFacts : [])
+        .filter((factor) => typeof factor === "string" && factor.length > 0)
+        .map(renderShortfallFact),
+    ),
+  ];
   const theDay = `这一天要的是「${dayTaskSentence}」`;
   // The closing hand-over needs no stop after its quotation mark: the day's own sentence ends in its own one, and a second
   //「。」there would be the harness punctuating the player's sentence rather than quoting it.
