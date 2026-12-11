@@ -17,7 +17,7 @@ import {
 } from "./body-program-packing.js";
 import { planSecondSowRefusal } from "./body-program-planting.js";
 import { buildPlanSnapshotReads, describeEmptyPlanHint, type PlanSnapshotReads } from "./body-program-script-reads.js";
-import type { StardewTileRead } from "../../../game-connection.js";
+import { tileObservationOf, type StardewTileObservation, type StardewTileWorkspace } from "../../../game-connection.js";
 import { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
 import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
 import {
@@ -406,6 +406,42 @@ export type CompiledPlan =
     >;
 
 /**
+ * THE READING THIS COMPILE WAS JUDGED AGAINST, with its age and the retention it lives in.
+ *
+ * <p>
+ * The revision of a rectangle is RECORDED, never compared (see `StardewTileRead.revision`): a stale read is a permission,
+ * not a promise, and the Mod keeps the promise by re-reading the tile when it acts. What that decision owes the reader is
+ * this block - how many rectangles this session has read, the newest and oldest revision the surviving tiles came from,
+ * and the bounds they live inside - because a plan whose parts were read in two different worlds is a fact to state, not
+ * a difference to reconcile.
+ * </p>
+ * <p>
+ * `superseded` is the one loss, and it is a loss this side may prove: those tiles were re-measured by the very snapshot
+ * this plan was compiled against, so the reading kept for them is withdrawn rather than served. It is bounded
+ * (`MAX_REPORTED_PLAN_READINGS`), and `supersededCount` is the population, so a window never reads as the whole of it.
+ * </p>
+ */
+export type PlanObservationReads = Readonly<{
+  /** The map the merged reading belongs to - the map this plan was compiled on. */
+  location: string;
+  /** How many tiles of this map survived as `snapshot.observed`. */
+  tiles: number;
+  /** How many rectangles this session has answered, all maps. */
+  reads: number;
+  /** The newest and oldest world revision those surviving tiles were read at; equal means the plan saw one world. */
+  newestRevision: number | null;
+  oldestRevision: number | null;
+  /** The rectangles this map keeps, and the bound they live inside. */
+  rectanglesKept: number;
+  rectanglesBound: number;
+  /** How many of this map's rectangles the retention's bound already dropped. */
+  rectanglesDropped: number;
+  /** The tiles this plan's own snapshot re-measured, spelled `<x>,<y>@<revision>`. */
+  superseded: readonly string[];
+  supersededCount: number;
+}>;
+
+/**
  * Everything a plan that RUNS carries, in both states that run.
  *
  * One shape for `compiled` and `partial` because the difference between them is the calls that did not compile, which the
@@ -415,6 +451,8 @@ export type CompiledPlan =
 type RunnablePlan = Readonly<{
   scriptSource: string;
   snapshotRevision: number;
+  /** The reading it was compiled against: how many rectangles were read, their revision spread, and their bound. */
+  observation: PlanObservationReads;
   program: Readonly<{ nodes: readonly PlanNode[] }>;
   /**
    * The nodes this compiler INSERTED into the list the script wrote, in program order, one entry per node, spelled
@@ -1566,7 +1604,7 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  */
 export function planWorkDescription(actions: readonly PublishedPlanAction[]): string {
   return (
-    `Write a JS script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step). A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. ONE plan at a time: a second is refused \`active_plan_in_flight\`; pass \`stopActive: true\` to replace the running one. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`) for \`snapshot.observed\`, one per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. An EMPTY-GROUND tile carries \`occupantKind === "none"\`, so \`!t.occupantKind\` is false on every tile: test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). ONE submission = ONE frozen snapshot: a clear you schedule does not change \`snapshot.observed\` later in that same script, so the NEXT batch is how you see the cleared world (no re-observe) — the answer names any tile this script cleared and then read again with no step on it (${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
+    `Write a JS script over \`snapshot\` and \`builder\` (one \`builder.<actionId>({...})\` per step). A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. ONE plan at a time: a second is refused \`active_plan_in_flight\`; pass \`stopActive: true\` to replace the running one. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, and \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`) for \`snapshot.observed\`, one per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. \`snapshot.observed\` is EVERY rectangle you read on THIS map, merged per tile (newer read wins) - reading the doorway does not erase the strip; a tile this observe re-measured is dropped and \`observation.superseded\` names it. An EMPTY-GROUND tile carries \`occupantKind === "none"\`, so \`!t.occupantKind\` is false on every tile: test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). ONE submission = ONE frozen snapshot: a clear you schedule does not change \`snapshot.observed\` later in that same script, so the NEXT batch is how you see the cleared world (no re-observe) — the answer names any tile this script cleared and then read again with no step on it (${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Drops bad calls as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
     `${planActionVocabularyText(actions)}\n` +
     "Plain JS (`for`, `if`, `.filter`, `.sort`; no timers, random, network, eval).\n" +
     "// In order:\n" +
@@ -1954,16 +1992,17 @@ export function compilePlanScript(
     snapshot: Snapshot | null | undefined;
     actions: readonly PublishedPlanAction[];
     /**
-     * The last rectangle this SESSION read, when it read one. Absent is a session that never asked.
+     * The rectangles this SESSION has read, kept per map. Absent is a session that never asked.
      *
      * <p>
-     * `TileAreaQuery.Answer` is stateless on the Mod side and the rectangle's rows reached only the model's
-     * answer, so before this dependency existed the one reading that reaches outside the snapshot's window
-     * was thrown away at the moment it was made. A plan naming such a tile was refused as though the
-     * snapshot had measured it empty.
+     * `TileAreaQuery.Answer` is stateless on the Mod side and the rectangle's rows reached only the model's answer, so
+     * before this dependency existed the one reading that reaches outside the snapshot's window was thrown away at the
+     * moment it was made - and while it was kept as ONE slot, reading a second area threw the first area's tiles away
+     * again. The workspace is the whole of what she read on this map (`tileObservationOf` merges it against the snapshot
+     * being compiled against).
      * </p>
      */
-    tileRead?: StardewTileRead | null;
+    tileWorkspace?: StardewTileWorkspace | null;
   }>,
 ): CompiledPlan {
   const scriptSource = typeof request.script === "string" ? request.script : "";
@@ -1979,6 +2018,14 @@ export function compilePlanScript(
     return refused(`plan_script_uses_forbidden:${forbiddenMath}`, scriptSource, snapshotRevision);
   if (snapshot === null || snapshot === undefined || !isUsableSnapshot(snapshot))
     return refused("plan_snapshot_unavailable", scriptSource, snapshotRevision);
+  // THE READING THIS COMPILE IS JUDGED AGAINST, merged once from everything this session kept for this map and the
+  // snapshot it is being compiled against: newer reads of a tile win, tiles this snapshot re-measured are withdrawn.
+  const observation = tileObservationOf(dependencies.tileWorkspace ?? null, {
+    location: snapshot.location,
+    revision: snapshot.revision,
+    discoveryRadius: snapshot.discoveryRadius,
+    actorTile: snapshot.tile ?? null,
+  });
 
   const run = runPlanScriptWindows(
     // THE WRAPPER'S OWN CODE SHARES THE SCRIPT'S FIRST LINE, so the engine's line numbers ARE the script's: the
@@ -1989,7 +2036,7 @@ export function compilePlanScript(
     `(function (snapshot, builder) { "use strict"; ${scriptSource}\n})(snapshot, builder);`,
     snapshot,
     dependencies.actions,
-    dependencies.tileRead ?? null,
+    observation,
   );
   const state = run.state;
   if (run.attempt.outcome === "refused")
@@ -2135,6 +2182,7 @@ export function compilePlanScript(
   const runnable = {
     scriptSource,
     snapshotRevision,
+    observation: planObservationReads(observation),
     program: Object.freeze({ nodes: ordered.nodes }),
     // The insertions are narrowed the same way the call account is and for the same reason: a loop over a body-yielding
     // family would otherwise repeat one sentence once per iteration. `insertedCount` is the population, so a bounded list
@@ -2230,25 +2278,24 @@ export type PlanObservedTile = Readonly<
 export type PlanScriptSnapshot = Snapshot & Readonly<{ observed: readonly PlanObservedTile[] }>;
 
 /**
- * The tiles the script may loop: the LAST rectangle this session read, one entry per tile, or nothing.
+ * The tiles the script may loop: this map's kept rectangles MERGED, one entry per tile, or nothing.
  *
  * The rows are the Mod's own, bounded where they are published, so this is a retention and never a second bound; the
  * ambient radius families are NOT read here even when they publish rows for the same tiles, because `DiscoverSoilTiles`
  * reaches six tiles from the actor and a twenty-tile strip it truncated is exactly the answer she did not ask for.
  *
  * EACH ROW IS HANDED OVER RECORDING (`planReadRecordingObservedTile`), because whether a read is stale is a fact about
- * WHEN in the script it happened: the same frozen row is the world before a step and the wrong world after it.
+ * WHEN in the script it happened: the same frozen row is the world before a step and the wrong world after it. It carries
+ * its OWN rectangle's revision and clock, so a merge of two readings stays readable part by part.
  */
-function planObservedTiles(read: StardewTileRead | null, state: PlanScriptState): readonly PlanObservedTile[] {
-  if (read === null) return Object.freeze([]);
+function planObservedTiles(observation: StardewTileObservation, state: PlanScriptState): readonly PlanObservedTile[] {
   return Object.freeze(
-    read.rows.map((row) =>
+    observation.tiles.map((reading) =>
       planReadRecordingObservedTile(
         Object.freeze({
-          ...row,
-          hoeDirt: row.hoed,
-          observedAtRevision: read.revision,
-          observedAtMs: read.atMs,
+          ...reading.row,
+          hoeDirt: reading.row.hoed,
+          observedAtMs: reading.atMs,
         }),
         state,
       ),
@@ -2325,12 +2372,15 @@ function planSnapshotReadAfterClearLine(read: PlanReadAfterClear): string {
 }
 
 /**
- * The frozen `snapshot` one run hands its script, with `observed` bound to the session's own rectangle answer.
+ * The frozen `snapshot` one run hands its script, with `observed` bound to this map's merged rectangle reading.
  *
- * TWO REFUSALS AT THE READ, AND THEY ARE NOT ONE CLAIM. `plan_reads_an_empty_observation` is a read before this session had
- * a rectangle; `plan_observed_is_from_another_map:<read>:<current>` is the rectangle it read, on a map the plan is not
- * compiled against, and its repair is in the code (`next_step=observe_here`) - measured `e8cadd54`: a plan
- * on `UndergroundMine1` looped the Farm read and answered `tile_target_absent` three times; never an empty list instead.
+ * THREE REFUSALS AT THE READ, AND THEY ARE NOT ONE CLAIM. `plan_reads_an_empty_observation` is a read before this session
+ * had a rectangle on this map, or one that found nothing; `plan_observed_is_from_another_map:<read>:<current>` is the
+ * rectangle it read, on a map the plan is not compiled against, and its repair is in the code
+ * (`next_step=observe_here`) - measured `e8cadd54`: a plan on `UndergroundMine1` looped the Farm read and answered
+ * `tile_target_absent` three times; never an empty list instead. `plan_reads_an_observation_this_snapshot_replaced` is
+ * the third and newest: she read here, and every tile of that reading was re-measured by the snapshot this plan is being
+ * compiled against - so the reading is stale as a whole, and the code says so rather than "you never read".
  *
  * AND IT IS NOT ENUMERABLE, which is two rules in one: this side's walkers (`planSnapshotRowFamilies`,
  * `planSnapshotScalarPath`) answer "where could this argument be read from" over the WIRE's families, and an enumerable
@@ -2341,20 +2391,33 @@ function planSnapshotReadAfterClearLine(read: PlanReadAfterClear): string {
  * installed would READ it - this side reading an observation the script never asked for.
  */
 function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScriptSnapshot {
-  const observed = planObservedTiles(state.tileRead, state);
-  const readMap = state.tileRead === null ? null : (state.tileRead.location ?? "unstated");
+  const observation = state.observation;
+  const observed = planObservedTiles(observation, state);
   const clone = structuredClone(snapshot) as Record<string, unknown>;
   for (const value of Object.values(clone)) deepFreeze(value);
   Object.defineProperty(clone, "observed", {
     enumerable: false,
     get() {
-      if (readMap !== null && readMap !== snapshot.location)
-        refusePlan(`plan_observed_is_from_another_map:${readMap}:${snapshot.location}:next_step=observe_here`, state);
-      if (observed.length === 0) refusePlan("plan_reads_an_empty_observation", state);
+      if (observation.tiles.length === 0) refusePlan(planNoObservationRefusal(observation, snapshot), state);
       return observed;
     },
   });
   return Object.freeze(clone) as PlanScriptSnapshot;
+}
+
+/**
+ * WHICH of the three empty readings a plan hit, derived from the merged observation rather than from a second opinion.
+ *
+ * The order is the order of the facts: tiles that survived and were withdrawn (she read here, and this snapshot replaced
+ * it) before tiles that were never read (another map, then no read at all).
+ */
+function planNoObservationRefusal(observation: StardewTileObservation, snapshot: Snapshot): string {
+  if (observation.keptRectangles > 0 && observation.superseded.length > 0)
+    return `plan_reads_an_observation_this_snapshot_replaced:${String(observation.superseded.length)}tiles:read_at_revision=${String(observation.superseded[0]!.revision)}:snapshot_revision=${String(snapshot.revision)}:next_step=observe_here`;
+  if (observation.keptRectangles > 0) return "plan_reads_an_empty_observation";
+  if (observation.readLocations.length > 0)
+    return `plan_observed_is_from_another_map:${observation.readLocations[0] ?? "unstated"}:${snapshot.location}:next_step=observe_here`;
+  return "plan_reads_an_empty_observation";
 }
 
 /**
@@ -2363,10 +2426,35 @@ function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScr
  */
 export { describeEmptyPlanHint };
 
+/**
+ * THE READING THIS PLAN WAS JUDGED AGAINST, as the answer states it: the count, the revision spread, the bound.
+ *
+ * Derived here and nowhere else (`planObservationReads`), so no second reader can state a different age for the same
+ * compile. The superseded list is bounded like every other list this answer carries, and its count is the population.
+ */
+function planObservationReads(observation: StardewTileObservation): PlanObservationReads {
+  return Object.freeze({
+    location: observation.location,
+    tiles: observation.tiles.length,
+    reads: observation.reads,
+    newestRevision: observation.newestRevision,
+    oldestRevision: observation.oldestRevision,
+    rectanglesKept: observation.keptRectangles,
+    rectanglesBound: observation.rectangleBound,
+    rectanglesDropped: observation.droppedRectangles,
+    superseded: Object.freeze(
+      observation.superseded
+        .slice(0, MAX_REPORTED_PLAN_READINGS)
+        .map((tile) => `${String(tile.x)},${String(tile.y)}@${String(tile.revision)}`),
+    ),
+    supersededCount: observation.superseded.length,
+  });
+}
+
 function planSnapshotReads(state: PlanScriptState, snapshot?: Snapshot): PlanSnapshotReads {
   return buildPlanSnapshotReads({
     readCollections: state.readCollections,
-    observedRowsCount: state.tileRead?.rows.length ?? 0,
+    observedRowsCount: state.observation.tiles.length,
     snapshot,
     maxReadings: MAX_REPORTED_PLAN_READINGS,
     maxSampleChars: MAX_REPORTED_PLAN_SAMPLE_CHARS,
@@ -2450,9 +2538,9 @@ function runPlanScriptWindows(
   source: string,
   snapshot: Snapshot,
   actions: readonly PublishedPlanAction[],
-  tileRead: StardewTileRead | null,
+  observation: StardewTileObservation,
 ): Readonly<{ state: PlanScriptState; attempt: PlanScriptAttempt }> {
-  let state = newPlanScriptState(actions, tileRead);
+  let state = newPlanScriptState(actions, observation);
   let attempt = runPlanScriptAttempt(
     source,
     planScriptSnapshot(snapshot, state),
@@ -2461,7 +2549,7 @@ function runPlanScriptWindows(
     state,
   );
   for (let index = 1; index < PLAN_SCRIPT_BUDGET_MS.length && attempt.outcome === "expired"; index += 1) {
-    state = newPlanScriptState(actions, tileRead);
+    state = newPlanScriptState(actions, observation);
     attempt = runPlanScriptAttempt(
       source,
       planScriptSnapshot(snapshot, state),
@@ -2476,7 +2564,7 @@ function runPlanScriptWindows(
 /** The state one run of the script accumulates, empty: a re-measurement starts from here, not from the stopped run's. */
 function newPlanScriptState(
   actions: readonly PublishedPlanAction[],
-  tileRead: StardewTileRead | null,
+  observation: StardewTileObservation,
 ): PlanScriptState {
   return {
     nodes: [],
@@ -2489,7 +2577,7 @@ function newPlanScriptState(
     refusedExits: [],
     refusedTransitions: [],
     refusedTiles: [],
-    tileRead,
+    observation,
     readCollections: new Map(),
     noStepNeeded: [],
     inserted: [],
@@ -2718,15 +2806,14 @@ type PlanScriptState = {
    */
   refusedTiles: PlanRefusedTile[];
   /**
-   * THE LAST RECTANGLE THIS SESSION READ, which is the only evidence this compile has about a tile outside the snapshot's
-   * window.
+   * THE READING THIS COMPILE IS JUDGED AGAINST, merged for this map from every rectangle the session kept.
    *
    * The submit-moment snapshot publishes a family's rows inside the Mod's discovery radius and nothing outside it, so a
    * tile out there is in NO family - and an absence in every family is not the same claim as a family measuring the tile
    * empty. Carried on the state rather than threaded through five signatures: it is one input of one run, like the
    * actions the builder was generated from.
    */
-  tileRead: StardewTileRead | null;
+  observation: StardewTileObservation;
   /** The `snapshot` collections the script itself READ, with the array it read: the `plan_script_empty_no_*` reflection. */
   readCollections: Map<string, readonly unknown[]>;
   /** The calls that had nothing to do, `n04:equip_for:answered_the_slot`. */
@@ -3252,10 +3339,10 @@ function bindSnapshotReadings(
     // cannot run - it is the reason the step is written with a tile and no id, and the Mod answers the same question from
     // the LIVE tile when it acts. Only a reading that has to be COPIED can be refused for a missing row.
     if (outstanding.every((reading) => !reading.required))
-      return planOutsideTheRead(action, snapshot, familyName, where, outstanding, canonical, state, requirement);
+      return planOutsideTheRead(action, familyName, where, outstanding, canonical, state, requirement);
     if (!planTargetOutsideTheWindow(snapshot, canonical))
       rejectPlanCall(`plan_script_target_not_in_the_submitted_snapshot:${familyName}:${where}`, state, requirement);
-    return planOutsideTheRead(action, snapshot, familyName, where, outstanding, canonical, state, requirement);
+    return planOutsideTheRead(action, familyName, where, outstanding, canonical, state, requirement);
   };
   // MEASURED, AND THE FAMILY HOLDS NOTHING: no row can match, so the target this step names does not exist - INSIDE the
   // window. Refusing here is the difference the fold used to lose - an empty family used to be read as "not measured",
@@ -3360,11 +3447,10 @@ function planTargetOutsideTheWindow(snapshot: Snapshot, canonical: Readonly<Reco
  * </p>
  * <p>
  * TWO REFUSALS, AND THEY ARE NOT THE SAME CLAIM. `plan_script_target_outside_the_read` says nothing on this side named
- * the tile - and it states how many tiles the surviving read covers, or `replaced` when this session made more than one
- * reading and only the last survives, because a count that silently meant "a different read" is exactly the shape this
- * file keeps deleting. `plan_script_reading_outside_the_submitted_snapshot` says the opposite: the tile IS proved, but
- * this action's value has to be COPIED out of the snapshot and the Mod does not resolve it at execution, so no node
- * exists that could honour the tile without inventing that value.
+ * the tile - and it states how many tiles this map's merged reading covers, because a count that silently meant "a
+ * different read" is exactly the shape this file keeps deleting. `plan_script_reading_outside_the_submitted_snapshot`
+ * says the opposite: the tile IS proved, but this action's value has to be COPIED out of the snapshot and the Mod does
+ * not resolve it at execution, so no node exists that could honour the tile without inventing that value.
  * </p>
  * <p>
  * WHAT THIS IS NOT: the predecessor rule one branch up. `till_soil` then `plant_seed` on one tile omits the reading
@@ -3375,7 +3461,6 @@ function planTargetOutsideTheWindow(snapshot: Snapshot, canonical: Readonly<Reco
  */
 function planOutsideTheRead(
   action: PublishedPlanAction,
-  snapshot: Snapshot,
   familyName: string,
   place: string,
   outstanding: readonly PlanArgumentShape[],
@@ -3383,7 +3468,7 @@ function planOutsideTheRead(
   state: PlanScriptState,
   requirement: PlanArgumentRequirement,
 ): PlanSnapshotReadings {
-  const proof = planReadProof(state.tileRead, snapshot, planTileOf(canonical));
+  const proof = planReadProof(state.observation, planTileOf(canonical));
   const required = outstanding.filter((reading) => reading.required);
   // A TILE NOTHING ON THIS SIDE READ IS NO OBSTACLE TO A READING THE BODY MINTS: that reading is answered from the live
   // tile at execution, which is a fact this side never had and does not need (`round99`: she walked twenty tiles to a
@@ -3391,7 +3476,7 @@ function planOutsideTheRead(
   // to be COPIED and cannot be.
   if (proof === null && required.length > 0)
     rejectPlanCall(
-      `plan_script_target_outside_the_read:${familyName}:${place}:read_covers=${planReadCovers(state.tileRead)}`,
+      `plan_script_target_outside_the_read:${familyName}:${place}:read_covers=${planReadCovers(state.observation)}`,
       state,
       requirement,
     );
@@ -3429,24 +3514,30 @@ function planTileOf(canonical: Readonly<Record<string, PlanArgument>>): PlanTile
 /** What one session read proves about one tile: the coordinate it named and the kind it found standing there. */
 type PlanReadProof = Readonly<{ x: number; y: number; occupantKind: string }>;
 
-/** The session's own rectangle row for this tile, or `null` when nothing on this side named it. */
-function planReadProof(read: StardewTileRead | null, snapshot: Snapshot, tile: PlanTile | null): PlanReadProof | null {
-  if (read === null || tile === null) return null;
-  if (read.location === null || read.location !== snapshot.location) return null;
-  const row = read.rows.find((candidate) => candidate.x === tile.x && candidate.y === tile.y);
-  return row === undefined ? null : Object.freeze({ x: row.x, y: row.y, occupantKind: row.occupantKind });
+/**
+ * The session's own merged reading for this tile, or `null` when nothing on this side named it.
+ *
+ * THE MAP CHECK IS STRUCTURAL NOW: the observation it searches was merged for the snapshot's own map
+ * (`tileObservationOf`), so a reading of another map cannot be found here even by accident - and a tile the submit-moment
+ * snapshot re-measured is not in it either, because that reading was withdrawn rather than served.
+ */
+function planReadProof(observation: StardewTileObservation, tile: PlanTile | null): PlanReadProof | null {
+  if (tile === null) return null;
+  const reading = observation.tiles.find((candidate) => candidate.row.x === tile.x && candidate.row.y === tile.y);
+  return reading === undefined
+    ? null
+    : Object.freeze({ x: reading.row.x, y: reading.row.y, occupantKind: reading.row.occupantKind });
 }
 
 /**
- * How many tiles the session's own rectangle reading covers, as `plan_script_target_outside_the_read` names it.
+ * How many tiles this map's reading covers, as `plan_script_target_outside_the_read` names it.
  *
- * `0` is a session that never read a rectangle at all - the request's own count, not a read that found nothing. A
- * session that has made more than one reading answers `replaced`, because only the last one survives and this side
- * cannot say which of them the plan was written from.
+ * `0` is a session with no rectangle on this map - the request's own count, not a read that found nothing. A session that
+ * made more than one reading answers its merged size, which is the number that used to say `replaced`: the earlier
+ * rectangles are kept now, so the count is a fact rather than a statement about what was lost.
  */
-function planReadCovers(read: StardewTileRead | null): string {
-  if (read === null) return "0";
-  return read.reads > 1 ? "replaced" : String(read.rows.length);
+function planReadCovers(observation: StardewTileObservation): string {
+  return String(observation.tiles.length);
 }
 
 /**

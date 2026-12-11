@@ -56,7 +56,7 @@ import {
   createFarmhandSystemNoticePresenter,
   type FarmhandPresentationBridge,
 } from "../../../games/stardew/farmhand-companion-presentation.js";
-import type { GameConnection, StardewBridgeConnection, StardewTileRead } from "../../../game-connection.js";
+import type { GameConnection, StardewBridgeConnection, StardewTileWorkspace } from "../../../game-connection.js";
 import type {
   GameIntegrationAdapter,
   IntegrationActionPolicy,
@@ -509,7 +509,7 @@ function createBodyProgramTools(
           const compiled = compilePlanScript(readPlanScriptRequest(params), {
             snapshot: before,
             actions,
-            tileRead: readLiveTileRead(connection),
+            tileWorkspace: readLiveTileWorkspace(connection),
           });
           // The run artifact keeps the script, the snapshot it read and the program it produced, so a plan that
           // failed can be replayed and audited without guessing what the companion asked for.
@@ -1062,18 +1062,19 @@ export async function readPlanEntrySnapshot(connection: GameConnection): Promise
 }
 
 /**
- * The last rectangle THIS SESSION read, beside the snapshot it read it against.
+ * WHAT THIS SESSION HAS READ, per map, beside the snapshot it is merged against.
  *
  * <p>
  * A snapshot family only publishes targets inside the Mod's discovery radius, so a target outside it is in no family at
  * all - and the compiler read that silence as "measured, and empty". The rectangle query is the one read that reaches
- * such a tile, and until it was kept it went to the model's answer and nowhere else. Same shape `readLiveSnapshot` has:
- * the connection's own state, absent when the session never asked.
+ * such a tile, and the workspace is every rectangle she asked for (`StardewTileWorkspace`), not the last one: reading a
+ * second area no longer erases the first. Same shape `readLiveSnapshot` has: the connection's own state, absent when the
+ * session never asked.
  * </p>
  */
-function readLiveTileRead(connection: GameConnection): StardewTileRead | null {
-  const state = (connection as { state?: { tileRead?: StardewTileRead } }).state;
-  return state?.tileRead ?? null;
+function readLiveTileWorkspace(connection: GameConnection): StardewTileWorkspace | null {
+  const state = (connection as { state?: { tileWorkspace?: StardewTileWorkspace } }).state;
+  return state?.tileWorkspace ?? null;
 }
 
 function readPlanScriptRequest(value: unknown): PlanScriptRequest {
@@ -1585,6 +1586,51 @@ function planReadingsNote(compiled: CompiledPlan): Readonly<Record<string, unkno
 }
 
 /**
+ * THE READING THIS PLAN WAS JUDGED AGAINST, WITH ITS AGE: the tiles, the rectangles, the revision spread.
+ *
+ * <p>
+ * The revision of a rectangle is RECORDED and never compared (`StardewTileRead.revision`) - a stale read is a permission,
+ * not a promise, and the Mod keeps the promise by re-reading the tile when it acts. What that decision owes a reader is
+ * this block: a plan whose tiles were read in two different worlds says so (`newestRevision` beside `oldestRevision`)
+ * instead of reconciling the difference in silence, and the retention's bound is stated (`rectanglesKept` of
+ * `rectanglesBound`) so a tile an old rectangle lost is a named limit rather than a mystery.
+ * </p>
+ * <p>
+ * `superseded` is the one loss and it is proven, not assumed: those tiles were re-measured by the very snapshot this plan
+ * was compiled against, so the reading kept for them was withdrawn rather than served - a cleared tile cannot come back as
+ * the tree it used to hold. Silent when nothing was read and nothing was withdrawn, because an ordinary plan should not
+ * spend payload saying "no observation".
+ * </p>
+ */
+function observationReadsNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {
+  if (compiled.status === "refused") return {};
+  const observation = compiled.observation;
+  if (observation.tiles === 0 && observation.supersededCount === 0) return {};
+  return Object.freeze({
+    observation: Object.freeze({
+      location: observation.location,
+      tiles: observation.tiles,
+      reads: observation.reads,
+      newestRevision: observation.newestRevision,
+      oldestRevision: observation.oldestRevision,
+      rectanglesKept: observation.rectanglesKept,
+      rectanglesBound: observation.rectanglesBound,
+      rectanglesDropped: observation.rectanglesDropped,
+      ...(observation.supersededCount === 0
+        ? {}
+        : {
+            superseded: observation.superseded,
+            supersededCount: observation.supersededCount,
+            supersededOmitted: observation.supersededCount - observation.superseded.length,
+            supersededNote:
+              "these tiles were re-measured by the snapshot this plan compiled against, so the reading you kept for " +
+              "them was withdrawn rather than served - observe that tile again if you mean to act on it",
+          }),
+    }),
+  });
+}
+
+/**
  * THE TILES THIS SCRIPT CLEARED AND THEN READ AGAIN, named where the model reads the answer.
  *
  * <p>
@@ -1777,6 +1823,7 @@ function stepAccountNote(compiled: CompiledPlan): Readonly<Record<string, unknow
           noStepNeededOmitted: compiled.noStepNeededCount - compiled.noStepNeeded.length,
         }),
     ...planReadingsNote(compiled),
+    ...observationReadsNote(compiled),
     ...heldSeedsNote(compiled),
     ...heldWaterNote(compiled),
   });

@@ -22,6 +22,7 @@ internal static class Program
                 "--decode-cancel-request" => DecodeCancelRequest(input),
                 "--decode-error" => DecodeError(input),
                 "--encode-execution-receipt" => EncodeExecutionReceipt(input),
+                "--encode-tile-area-page" => EncodeTileAreaPage(input),
                 "--encode-execution-receipt-query" => EncodeExecutionReceiptQuery(input),
                 "--encode-cancel-request" => EncodeCancelRequest(input),
                 "--encode-error" => EncodeError(input),
@@ -117,6 +118,110 @@ internal static class Program
             "execution_receipt",
             payload);
         return WriteEnvelope(envelope);
+    }
+
+    /// <summary>
+    /// ONE TILE-AREA PAGE, through the Mod's own result type and the Mod's own serializer: the compact grid a rectangle
+    /// travels in, so the Host's validator and decoder are driven by the real encoder rather than by a copy of it.
+    ///
+    /// <para>
+    /// The input names the tiles the page carries (the facts `TileAreaQuery.DescribeTile` reads) and where the page sits in
+    /// its question, and the output is the answer payload exactly as the pipe would carry it. That is the whole conformance
+    /// question: can the Host accept and rebuild what the Mod really writes, with nothing dropped.
+    /// </para>
+    /// </summary>
+    private static int EncodeTileAreaPage(byte[] input)
+    {
+        TileAreaPageInput? spec;
+        try
+        {
+            spec = JsonSerializer.Deserialize<TileAreaPageInput>(DecodeUtf8(input), BridgeProtocol.JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return Fail("invalid_tile_area_page_input");
+        }
+
+        if (spec is null || spec.Palette is null || spec.Palette.Count == 0 || spec.Cells is null)
+            return Fail("invalid_tile_area_page_input");
+
+        List<BridgeTileAreaRow>? rows = BuildFixtureRows(spec);
+        if (rows is null) return Fail("invalid_tile_area_page_input");
+
+        var page = new BridgeTileAreaPage(
+            spec.Start,
+            spec.Total,
+            spec.HasMore,
+            spec.Cursor,
+            spec.Points ? rows.ConvertAll(row => new BridgeTilePoint(row.X, row.Y)) : null);
+        var answer = new BridgeTileAreaQueryResult(
+            "answered",
+            spec.Points ? $"inspect_tiles_points:{spec.Total}" : null,
+            spec.X,
+            spec.Y,
+            spec.W,
+            spec.H,
+            spec.Location,
+            spec.Revision,
+            spec.AreaLimit,
+            rows,
+            0,
+            page);
+        if (!BridgeProtocol.TrySerialize(answer, out string output, out string reasonCode)) return Fail(reasonCode);
+
+        using Stream stdout = Console.OpenStandardOutput();
+        stdout.Write(Encoding.UTF8.GetBytes(output));
+        return 0;
+    }
+
+    /// <summary>
+    /// The page's rows, built from the fixture's PALETTE and per-tile pattern rather than stated one at a time.
+    ///
+    /// <para>
+    /// A fixture cannot carry 4,800 fat rows inside one frame - that is the very cost this wire removed - so it names the
+    /// handful of readings a page repeats (`palette`) and which of them each tile is (`cells`), and the positions follow
+    /// from the question's box. The encoder under test still sees the same `BridgeTileAreaRow`s it always did, so nothing
+    /// about the compaction is bypassed; only the fixture is compact.
+    /// </para>
+    /// </summary>
+    private static List<BridgeTileAreaRow>? BuildFixtureRows(TileAreaPageInput spec)
+    {
+        int tiles = spec.Points ? spec.PointsList?.Count ?? 0 : spec.Cells!.Length;
+        if (tiles <= 0 || spec.Cells!.Length != tiles) return null;
+
+        var details = new Dictionary<int, string>(spec.Details?.Count ?? 0);
+        foreach (TileAreaDetailInput detail in spec.Details ?? new List<TileAreaDetailInput>())
+            details[detail.Index] = detail.Text;
+
+        var rows = new List<BridgeTileAreaRow>(tiles);
+        for (int at = 0; at < tiles; at++)
+        {
+            int slot = Convert.ToInt32(spec.Cells[at].ToString(), 16);
+            if (slot < 0 || slot >= spec.Palette!.Count) return null;
+            BridgeTileAreaCell cell = spec.Palette[slot];
+            (int x, int y) = spec.Points
+                ? (spec.PointsList![at].X, spec.PointsList[at].Y)
+                : (spec.X + ((spec.Start + at) % spec.W), spec.Y + ((spec.Start + at) / spec.W));
+            rows.Add(new BridgeTileAreaRow(
+                x,
+                y,
+                cell.Tillable,
+                cell.Occupant,
+                cell.OccupantKind,
+                cell.Hoed,
+                cell.Watered,
+                cell.Crop,
+                cell.Passable,
+                cell.Surface,
+                cell.TreeSpecies,
+                cell.TreeGrowthStage,
+                cell.TreeMoss,
+                cell.TreeStump,
+                cell.TreeTapped,
+                details.TryGetValue(at, out string? detail) ? detail : null));
+        }
+
+        return rows;
     }
 
     private static int EncodeExecutionReceiptQuery(byte[] input)
@@ -355,6 +460,28 @@ internal static class Program
         long TimestampMs,
         BridgeScope Scope,
         string ReasonCode);
+
+    /// <summary>One page of a tile answer as a test states it: a palette of readings, which of them each tile is, and where
+    /// the page sits in its question.</summary>
+    private sealed record TileAreaPageInput(
+        int X,
+        int Y,
+        int W,
+        int H,
+        string Location,
+        int Revision,
+        int AreaLimit,
+        int Start,
+        int Total,
+        bool HasMore,
+        string? Cursor,
+        bool Points,
+        List<BridgeTileAreaCell>? Palette,
+        string? Cells,
+        List<TileAreaDetailInput>? Details,
+        List<BridgeTilePoint>? PointsList);
+
+    private sealed record TileAreaDetailInput(int Index, string Text);
 
     private sealed class WireContractException : Exception
     {

@@ -2243,6 +2243,7 @@ function pointsAnswer(points: readonly Readonly<{ x: number; y: number }>[]): Ti
         treeStump: tree ? false : null,
         treeTapped: tree ? false : null,
         detail: null,
+        observedAtRevision: 383,
       };
     }),
     omitted: 0,
@@ -2651,6 +2652,7 @@ test("the SHAPE is what sends a selection to the world; a kind filter reads no t
       treeStump: null,
       treeTapped: null,
       detail: null,
+      observedAtRevision: 383,
     })),
     omitted: 0,
   });
@@ -2659,6 +2661,7 @@ test("the SHAPE is what sends a selection to the world; a kind filter reads no t
     observe: async () => {},
     tileArea: async (request: TileAreaQuery) => {
       reads.push(request);
+      if ("cursor" in request) throw new Error("a page token is the bridge's own and never reaches a tool");
       return "tiles" in request ? pointsAnswer(request.tiles) : answered(request);
     },
   };

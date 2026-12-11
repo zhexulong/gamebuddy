@@ -1,10 +1,9 @@
-// source-invariant: the rectangle bound is DERIVED on both sides now - the Mod's `TileAreaQuery.AreaLimit` is
-//   `BridgeProtocol.MaximumMessageBytes / TileAreaQuery.BytesPerTileBudget`, and this side's `TILE_AREA_ROW_LIMIT` is the
-//   same quotient over the same frame bound. What is still declared three times is the RESULT: the Mod's status literals,
-//   `TILE_AREA_REFUSAL_STATUSES` in `protocol-target-facts.ts`, and `$defs.tileAreaResult.properties.status.enum` on the
-//   wire. This gate reads the Mod's two numbers and its status literals out of their declarations, because neither is
-//   exported to TypeScript.
-// source-expiry: delete this file when the schema's own numbers and status enum are emitted into both sides, instead of a
+// source-invariant: the tile-area bound is now the Mod's CEILING (`TileAreaQuery.MaximumAreaTiles`) rather than a frame
+//   quotient, because a farm-sized rectangle cannot be measured in fat rows. What is still declared four times is the
+//   contract around that ceiling: the ceiling itself (Mod, this side, wire), the page cap, the cell alphabet, and the
+//   Mod's status literals (`TILE_AREA_REFUSAL_STATUSES` here, `$defs.tileAreaResult.properties.status.enum` on the wire).
+//   This gate reads the Mod's declarations out of their source, because neither is exported to TypeScript.
+// source-expiry: delete this file when the schema's own numbers and alphabet are emitted into both sides, instead of a
 //   declaration read on each.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,16 +13,16 @@ import { fileURLToPath } from "node:url";
 
 import {
   TILE_AREA_REFUSAL_STATUSES,
-  type TileAreaResult,
+  type TileAreaPageResult,
   validateTileAreaResult,
 } from "./games/stardew/bridge/protocol-observe-navigation.js";
-import { TILE_AREA_ROW_LIMIT } from "./games/stardew/bridge/protocol-target-facts.js";
+import { TILE_AREA_MAXIMUM_TILES, TILE_AREA_PAGE_LIMIT } from "./games/stardew/bridge/protocol-target-facts.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const MOD_QUERY = resolve(hostRoot, "../integrations/stardew/TileAreaQuery.cs");
-const MOD_PROTOCOL = resolve(hostRoot, "../integrations/stardew/src/Core/Protocol/BridgeProtocol.cs");
-const HOST_VALIDATOR = resolve(hostRoot, "src/protocol-observe-navigation.ts");
-const HOST_BOUNDS = resolve(hostRoot, "src/protocol-target-facts.ts");
+const MOD_GRID = resolve(hostRoot, "../integrations/stardew/src/Core/Protocol/TileAreaGridEncoding.cs");
+const HOST_VALIDATOR = resolve(hostRoot, "src/games/stardew/bridge/protocol-observe-navigation.ts");
+const HOST_BOUNDS = resolve(hostRoot, "src/games/stardew/bridge/protocol-target-facts.ts");
 const SCHEMA = resolve(hostRoot, "../protocol/bridge-v1.schema.json");
 
 function source(path: string): string {
@@ -38,21 +37,16 @@ function source(path: string): string {
  * agree today, and the question this gate answers is whether they still will after the next edit.
  */
 function declared(path: string, name: string): number {
-  const match = new RegExp(`\\b${name}\\s*=\\s*(\\d+)\\s*;`, "u").exec(source(path));
+  const match = new RegExp(`\\b${name}\\s*=\\s*([\\d_]+)\\s*;`, "u").exec(source(path));
   assert.ok(match !== null, `${name} is declared in ${path}`);
-  return Number(match[1]);
+  return Number((match[1] ?? "").replaceAll("_", ""));
 }
 
-/** A `a * b` or `a` product, out of the declaration itself, so the frame bound is read rather than restated. */
-function declaredProduct(path: string, name: string): number {
-  const match = new RegExp(`\\b${name}\\s*=\\s*([\\d\\s*]+);`, "u").exec(source(path));
+/** One string constant, out of the declaration itself, so an alphabet cannot drift one character at a time. */
+function declaredString(path: string, name: string): string {
+  const match = new RegExp(`\\b${name}\\s*=\\s*"([^"]*)"\\s*;`, "u").exec(source(path));
   assert.ok(match !== null, `${name} is declared in ${path}`);
-  const factors = (match[1] ?? "").split("*").map((factor) => Number(factor.trim()));
-  assert.ok(
-    factors.length > 0 && factors.every((factor) => Number.isSafeInteger(factor) && factor > 0),
-    `${name} in ${path} is a positive integer product, not ${JSON.stringify(match[1])}`,
-  );
-  return factors.reduce((total, factor) => total * factor, 1);
+  return match[1] ?? "";
 }
 
 function schemaNode(...path: readonly string[]): unknown {
@@ -71,21 +65,7 @@ function schemaNumber(...path: readonly string[]): number {
 }
 
 /**
- * THE BOUND THE MOD REALLY ENFORCES, computed the way the Mod computes it.
- *
- * `TileAreaQuery.cs` divides `BridgeProtocol.MaximumMessageBytes` by `TileAreaQuery.BytesPerTileBudget`, so this reads
- * both declarations and performs the same quotient. The measurement that forced it (`d8a6f062`, 2026-12-05): a 36x21 =
- * 756-tile survey serialized to 198,915 bytes - about 263 bytes per tile - and crossed a 128 KiB frame with 268 tiles
- * still inside the old fixed 1024, so the answer came back as a transport failure instead of a tile count.
- */
-function modAreaLimit(): number {
-  const frame = declaredProduct(MOD_PROTOCOL, "MaximumMessageBytes");
-  const perTile = declared(MOD_QUERY, "BytesPerTileBudget");
-  return Math.max(1, Math.floor(frame / perTile));
-}
-
-/**
- * EVERY STATUS THE MOD CAN ANSWER WITH, read out of `TileAreaQuery.Answer`.
+ * EVERY STATUS THE MOD CAN ANSWER WITH, read out of `TileAreaQuery`.
  *
  * The refusal sites are `Refused("<status>", ...)` and the answered one is the literal `"answered"` the result is built
  * with, so the population is the function's own vocabulary rather than a list written here.
@@ -94,14 +74,13 @@ function modStatuses(): readonly string[] {
   const text = source(MOD_QUERY);
   const refused = [...text.matchAll(/\bRefused\(\s*"([a-z_]+)"/gu)].map((match) => match[1] as string);
   const answered = /\bnew\(\s*"answered"/u.test(text) ? ["answered"] : [];
-  assert.ok(refused.length > 0, "TileAreaQuery.Answer refuses with named statuses");
+  assert.ok(refused.length > 0, "TileAreaQuery refuses with named statuses");
   return [...new Set([...answered, ...refused])].sort();
 }
 
-function tileRow(): Record<string, unknown> {
+/** One legend entry: every fact a tile row carried besides its position, its detail and its revision. */
+function tileCell(): Record<string, unknown> {
   return {
-    x: 44,
-    y: 12,
     tillable: true,
     occupant: "none",
     occupantKind: "none",
@@ -115,57 +94,87 @@ function tileRow(): Record<string, unknown> {
     treeMoss: null,
     treeStump: null,
     treeTapped: null,
-    detail: null,
   };
 }
 
-/** One answer of the given status, in the shape the Mod's `Refused`/answered constructions produce. */
-function answerOf(status: string): Record<string, unknown> {
-  const frame = {
-    status,
-    detail: status === "answered" ? null : `inspect_tiles_${status}:1:1x1`,
+/**
+ * One answer of the given status, in the shape `TileAreaResultConverter` writes it: the box, the page block and the grid.
+ *
+ * The ANSWERED case is a one-tile page so that `cells` is one character, which is the smallest an answered page can be -
+ * a gate about agreement should not be a gate about size.
+ */
+function answerOf(status: string): TileAreaPageResult {
+  const answered = status === "answered";
+  return {
+    status: status as TileAreaPageResult["status"],
+    detail: answered ? null : `inspect_tiles_${status}:1:1x1`,
     x: 44,
     y: 12,
     w: 1,
     h: 1,
-    location: status === "answered" ? "Farm" : null,
+    location: answered ? "Farm" : null,
     revision: 9,
-    areaLimit: modAreaLimit(),
-    rows: status === "answered" ? [tileRow()] : null,
+    areaLimit: TILE_AREA_MAXIMUM_TILES,
     omitted: 0,
-  };
-  return frame;
+    page: answered
+      ? { start: 0, total: 1, hasMore: false, cursor: null }
+      : { start: 0, total: 0, hasMore: false, cursor: null },
+    grid: answered
+      ? { cellWidth: 1, cells: "A", legend: [tileCell()], details: [], points: null }
+      : null,
+  } as TileAreaPageResult;
 }
 
 /**
- * THE BOUND THAT REFUSES A LEGAL ANSWER. `TileAreaQuery.Answer` admits exactly `AreaLimit` tiles and refuses one more by
- * name (`inspect_tiles_area_too_large:<limit>:<w>x<h>`); the Host's validator refuses an answer carrying more rows than
- * the wire allows, and the wire refuses the frame in between. Three numbers that must be one number - and the one number
- * is the Mod's own quotient, not a constant either side can bump on its own.
+ * THE BOUND THAT REFUSES A LEGAL ANSWER. `TileAreaQuery.Answer` now refuses only past the CEILING (one whole map) and
+ * pages anything bigger than one message, so the number three sides must agree on is that ceiling: the Mod's, this side's,
+ * and the wire's own `page.total` maximum.
  *
  * <p>
  * WHAT DRIFT COSTS, measured on a different field of the same frame (2026-11-28): the Mod published five tree facts the
  * Host's validator did not know, every tile-area answer became `invalid_tile_area_result`, and the bridge CLOSED.
  * </p>
  */
-test("the Mod's rectangle bound, the Host's row cap and the wire's cap are one derived number", () => {
-  const mod = modAreaLimit();
+test("the Mod's area ceiling is one number on all three sides, and it is not derived from the frame", () => {
+  const mod = declared(MOD_QUERY, "MaximumAreaTiles");
+  assert.equal(TILE_AREA_MAXIMUM_TILES, mod, `protocol-target-facts.ts must be the Mod's ceiling (${String(mod)} tiles)`);
   assert.equal(
-    TILE_AREA_ROW_LIMIT,
+    schemaNumber("$defs", "tileAreaPage", "properties", "total", "maximum"),
     mod,
-    `protocol-target-facts.ts TILE_AREA_ROW_LIMIT must be the Mod's quotient (${String(mod)} tiles)`,
+    "and so must the wire's own maximum on a question's total",
   );
-  assert.equal(
-    schemaNumber("$defs", "tileAreaResult", "properties", "rows", "maxItems"),
-    mod,
-    "and so must the wire's maxItems",
-  );
-  // THE MOD STILL DERIVES ITS OWN SIDE: a literal here would be the fixed number that crossed the frame bound.
-  const declaration = /\bAreaLimit\s*=\s*([^;]+);/u.exec(source(MOD_QUERY))?.[1] ?? "";
-  assert.match(
+  // THE MOD MUST NOT DERIVE IT FROM THE FRAME AGAIN. The old `AreaLimit = MaximumMessageBytes / BytesPerTileBudget` was
+  // the cost of one fat row mistaken for a bound on the task, and it refused every farm. A page is what makes a big
+  // rectangle answerable, so the ceiling is a map's size and the frame is the page's business.
+  const declaration = /\bMaximumAreaTiles\s*=\s*([^;]+);/u.exec(source(MOD_QUERY))?.[1] ?? "";
+  assert.doesNotMatch(
     declaration,
-    /MaximumMessageBytes\s*\/\s*BytesPerTileBudget/u,
-    `TileAreaQuery.AreaLimit must stay the quotient of the frame bound and the per-tile budget, not ${declaration.trim()}`,
+    /MaximumMessageBytes/u,
+    `TileAreaQuery.MaximumAreaTiles must be a map's size, not ${declaration.trim()}`,
+  );
+});
+
+/**
+ * AND THE PAGE'S OWN ARITHMETIC AGREES: how many pages one assembled read may take, and the alphabet a cell is written in.
+ *
+ * <p>
+ * The alphabet is the sharpest of these: a cell character one side knows and the other does not turns a rectangle into
+ * `invalid_tile_area_result` and closes the bridge, one field over from the five-tree-facts defect. The conformance suite
+ * drives the real encoder through the real validator, and this reads the two declarations so neither can drift in silence.
+ * </p>
+ */
+test("the page cap and the cell alphabet are the same declarations on both sides", () => {
+  assert.equal(TILE_AREA_PAGE_LIMIT, declared(MOD_QUERY, "MaximumTileAreaPages"), "the assembled read's page cap");
+  const alphabet = declaredString(MOD_GRID, "Alphabet");
+  assert.equal(alphabet, declaredString(HOST_VALIDATOR, "TILE_AREA_ALPHABET"), "one cell alphabet");
+  assert.equal(alphabet.length, 64, "and it is a 64-character alphabet, which is what cellWidth 1 means");
+  // THREE CHARACTERS ADDRESS 262,144 READINGS - the widest legend either side admits, and above any legal area.
+  assert.equal(declared(MOD_GRID, "MaximumCellWidth"), 3, "the Mod's widest cell");
+  assert.equal(schemaNumber("$defs", "tileAreaGrid", "properties", "cellWidth", "maximum"), 3, "the wire's widest cell");
+  assert.equal(
+    schemaNumber("$defs", "tileAreaGrid", "properties", "legend", "maxItems"),
+    alphabet.length ** 3,
+    "the widest legend is the widest cell's capacity",
   );
 });
 
@@ -182,25 +191,26 @@ test("the coordinate bounds agree for the same reason: a legal request the other
 });
 
 /**
- * AND THE HOST DOES NOT CARRY A SECOND NUMBER AS A LITERAL: the two coordinate constants are the only spellings of that
- * bound on this side, so a change has one place to happen. A validator that wrote `> 100` inline would satisfy the
- * agreement above while the constant it claims to use went unread.
+ * AND THE HOST DOES NOT CARRY A SECOND NUMBER AS A LITERAL: the constants are the only spellings of these bounds on this
+ * side, so a change has one place to happen. A validator that wrote `> 100` inline would satisfy the agreement above
+ * while the constant it claims to use went unread.
  */
 test("the Host's validator enforces those constants, not literals beside them", () => {
   const text = source(HOST_VALIDATOR);
-  assert.match(text, /rows\.length > TILE_AREA_ROW_LIMIT/u, "the row cap is the constant");
   assert.match(text, /<= TILE_AREA_COORDINATE_LIMIT/u, "the coordinate cap is the constant");
   assert.match(text, /<= TILE_AREA_SIDE_LIMIT/u, "the side cap is the constant");
-  // The cap itself is a quotient, so no edit can turn it into a number that agrees with nothing.
+  assert.match(text, /<= TILE_AREA_CELL_WIDTH_LIMIT/u, "the cell cap is the constant");
+  assert.match(text, /<= TILE_AREA_CURSOR_LIMIT/u, "the cursor cap is the constant");
   assert.match(
     source(HOST_BOUNDS),
-    /BRIDGE_MAXIMUM_MESSAGE_BYTES\s*\/\s*TILE_AREA_BYTES_PER_TILE_BUDGET/u,
-    "TILE_AREA_ROW_LIMIT is the frame bound over the Mod's per-tile budget",
+    /export const TILE_AREA_MAXIMUM_TILES = [\d_]+;/u,
+    "the ceiling is one declaration, not a number computed from the frame",
   );
+  assert.doesNotMatch(text, /rows\.length >/u, "a page has no `rows` to cap: it has cells");
 });
 
 /**
- * EVERY STATUS THE MOD CAN ANSWER WITH CROSSES, which is the half of the contract the row cap cannot see.
+ * EVERY STATUS THE MOD CAN ANSWER WITH CROSSES, which is the half of the contract no bound can see.
  *
  * <p>
  * The defect this is built from: the Mod grew `answer_too_large` (a frame refusal raised after the area bound passed) and
@@ -222,7 +232,7 @@ test("every status the Mod answers with is one the Host's validator and the wire
   assert.deepEqual([...(wire as readonly string[])].sort(), mod, "and the wire admits exactly the Mod's statuses");
   const rejected: string[] = [];
   for (const status of mod) {
-    const verdict = validateTileAreaResult(answerOf(status) as TileAreaResult);
+    const verdict = validateTileAreaResult(answerOf(status) as unknown as Record<string, unknown>);
     if (verdict !== null) rejected.push(`validateTileAreaResult(${status}) -> ${verdict}`);
   }
   assert.deepEqual(
@@ -232,7 +242,7 @@ test("every status the Mod answers with is one the Host's validator and the wire
   );
   // The negative side: a status nobody declared stays refused, so the loop above cannot pass by accepting everything.
   assert.equal(
-    validateTileAreaResult(answerOf("answer_way_too_large") as TileAreaResult),
+    validateTileAreaResult(answerOf("answer_way_too_large") as unknown as Record<string, unknown>),
     "invalid_tile_area_result",
     "a status outside the Mod's vocabulary is still refused",
   );

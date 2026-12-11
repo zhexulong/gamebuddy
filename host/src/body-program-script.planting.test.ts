@@ -11,8 +11,7 @@ import {
   type PublishedPlanAction,
   planActionsFromRegistrations,
 } from "./games/stardew/tools/body-program-script.js";
-import type { StardewTileRead } from "./game-connection.js";
-import { retainTileRead } from "./game-connection.js";
+import { retainTileRead, retainTileReads, type StardewTileWorkspace } from "./game-connection.js";
 import type { ActionRegistration, Snapshot, TileAreaRow } from "./games/stardew/bridge/protocol.js";
 
 /**
@@ -106,13 +105,13 @@ const BASE_SNAPSHOT: Snapshot = {
   weather: "sunny",
 };
 
-function compile(script: string, overrides: Partial<Snapshot> = {}, tileRead?: StardewTileRead): CompiledPlan {
+function compile(script: string, overrides: Partial<Snapshot> = {}, tileWorkspace?: StardewTileWorkspace): CompiledPlan {
   return compilePlanScript(
     { script },
     {
       snapshot: { ...BASE_SNAPSHOT, ...overrides } as Snapshot,
       actions: ACTIONS,
-      ...(tileRead === undefined ? {} : { tileRead }),
+      ...(tileWorkspace === undefined ? {} : { tileWorkspace }),
     },
   );
 }
@@ -157,7 +156,7 @@ function seedRows(
  * One answered rectangle as this session keeps it: the strip's tiles, in the wire's own row shape, kept by the
  * PRODUCTION retention (`retainTileRead`) so no test can hand-write a retention the product would not.
  */
-function readOf(rectangle: Readonly<{ x: number; y: number; w: number; h: number }>): StardewTileRead {
+function readOf(rectangle: Readonly<{ x: number; y: number; w: number; h: number }>): StardewTileWorkspace {
   const rows: TileAreaRow[] = [];
   for (let offsetY = 0; offsetY < rectangle.h; offsetY += 1)
     for (let offsetX = 0; offsetX < rectangle.w; offsetX += 1)
@@ -179,6 +178,7 @@ function readOf(rectangle: Readonly<{ x: number; y: number; w: number; h: number
           treeStump: null,
           treeTapped: null,
           detail: null,
+          observedAtRevision: 11,
         }),
       );
   const retained = retainTileRead(
@@ -199,7 +199,7 @@ function readOf(rectangle: Readonly<{ x: number; y: number; w: number; h: number
     1_700_000_000_000,
   );
   assert.ok(retained !== null, "an answered rectangle is what the retention keeps");
-  return retained;
+  return retainTileReads(null, retained);
 }
 
 /** The tile one node addresses, in the spelling every receipt uses. */

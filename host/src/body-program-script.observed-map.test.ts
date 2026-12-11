@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { type CompiledPlan, compilePlanScript, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
-import { retainTileRead, type StardewTileRead } from "./game-connection.js";
+import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
 import type { ActionRegistration, Snapshot, TileAreaResult, TileAreaRow } from "./games/stardew/bridge/protocol.js";
-import { validateTileAreaResult } from "./games/stardew/bridge/protocol-observe-navigation.js";
+
 
 /**
  * AN OBSERVATION BELONGS TO THE MAP IT WAS READ ON.
@@ -78,8 +78,8 @@ const FARM_STONES: readonly Readonly<{ x: number; y: number }>[] = Object.freeze
   Object.freeze({ x: 43, y: 10 }),
 ]);
 
-/** One row of an answered rectangle, in the fifteen facts the wire publishes for a tile. */
-function tileAreaRow(x: number, y: number, occupantKind: string): TileAreaRow {
+/** One row of an answered rectangle, in the facts the wire publishes for a tile. */
+function tileAreaRow(x: number, y: number, occupantKind: string, revision = 11): TileAreaRow {
   const clear = occupantKind === "none";
   return Object.freeze({
     x,
@@ -98,16 +98,24 @@ function tileAreaRow(x: number, y: number, occupantKind: string): TileAreaRow {
     treeStump: null,
     treeTapped: null,
     detail: null,
+    observedAtRevision: revision,
   });
 }
 
 /**
- * One answered rectangle as this session keeps it, through the PRODUCTION retention the bridge itself uses.
+ * ONE ANSWERED RECTANGLE, and the session's workspace after it - through the PRODUCTION retention.
  *
- * The answer is the Mod's own shape and goes through `validateTileAreaResult` first, so a fixture cannot carry a rectangle
- * the wire would refuse - the map on the read is the map the Mod stated, never a test's own word for it.
+ * The answer is the ASSEMBLED one (`TileAreaResult`), which is what `LocalStardewBridge.tileArea` hands the retention after
+ * `readTileAreaPaged` has joined the Mod's pages; the map on the read is the map the Mod stated, never a test's own word
+ * for it, and the answer's own accounting (`rows + omitted === w * h`) is what keeps the fixture whole.
  */
-function readOf(location: string, rows: readonly TileAreaRow[], revision = 11): StardewTileRead {
+function workspaceOf(location: string, rows: readonly TileAreaRow[], revision = 11): StardewTileWorkspace {
+  const retained: StardewTileRead | null = readOf(location, rows, revision);
+  assert.ok(retained !== null, "an answered rectangle is what the retention keeps");
+  return retainTileReads(null, retained);
+}
+
+function readOf(location: string, rows: readonly TileAreaRow[], revision = 11): StardewTileRead | null {
   const xs = rows.map((row) => row.x);
   const ys = rows.map((row) => row.y);
   const x = Math.min(...xs);
@@ -127,27 +135,29 @@ function readOf(location: string, rows: readonly TileAreaRow[], revision = 11): 
     rows: Object.freeze([...rows]),
     omitted: w * h - rows.length,
   });
-  assert.equal(validateTileAreaResult(answer), null, "the fixture answer is one the wire admits");
-  const retained = retainTileRead(answer, 1, 1_700_000_000_000);
-  assert.ok(retained !== null, "an answered rectangle is what the retention keeps");
-  return retained;
+  assert.equal(
+    (answer.rows?.length ?? 0) + answer.omitted,
+    answer.w * answer.h,
+    "an ASSEMBLED answer accounts for its own box: rows + omitted === w * h",
+  );
+  return retainTileRead(answer, 1, 1_700_000_000_000);
 }
 
 /** The Farm rectangle the measured session read before it went underground. */
-function farmStonesRead(revision = 11): StardewTileRead {
-  return readOf(
+function farmStonesWorkspace(revision = 11): StardewTileWorkspace {
+  return workspaceOf(
     "Farm",
-    FARM_STONES.map((tile) => tileAreaRow(tile.x, tile.y, "stone")),
+    FARM_STONES.map((tile) => tileAreaRow(tile.x, tile.y, "stone", revision)),
     revision,
   );
 }
 
 const OBSERVED_LOOP = "for (const tile of snapshot.observed) builder.cut_weeds({ x: tile.x, y: tile.y });";
 
-function compile(script: string, tileRead: StardewTileRead, overrides: Partial<Snapshot> = {}): CompiledPlan {
+function compile(script: string, tileWorkspace: StardewTileWorkspace, overrides: Partial<Snapshot> = {}): CompiledPlan {
   return compilePlanScript(
     { script },
-    { snapshot: { ...BASE_SNAPSHOT, ...overrides } as Snapshot, actions: ACTIONS, tileRead },
+    { snapshot: { ...BASE_SNAPSHOT, ...overrides } as Snapshot, actions: ACTIONS, tileWorkspace },
   );
 }
 
@@ -171,8 +181,12 @@ function tilesOf(result: CompiledPlan): readonly string[] {
 }
 
 test("a loop over an observation read on another map is refused, and the refusal names both maps", () => {
-  const farm = farmStonesRead();
-  assert.equal(farm.rows.length, FARM_STONES.length, "the read the plan would have looped carried three tiles");
+  const farm = farmStonesWorkspace();
+  assert.equal(
+    farm.maps[0]?.rectangles[0]?.rows.length,
+    FARM_STONES.length,
+    "the read the plan would have looped carried three tiles",
+  );
   const result = compile(OBSERVED_LOOP, farm, { location: "UndergroundMine1" });
   assert.equal(
     refusalOf(result),
@@ -193,7 +207,7 @@ test("a plan that never reads the observation compiles the same nodes on either 
     { targetId: "crop_a", x: 48, y: 10, cropId: "472", displayName: "Parsnip" },
     { targetId: "crop_b", x: 48, y: 11, cropId: "472", displayName: "Parsnip" },
   ];
-  const farm = farmStonesRead();
+  const farm = farmStonesWorkspace();
   const onFarm = compile(script, farm, { location: "Farm", cropTargets: crops });
   const inMine = compile(script, farm, { location: "UndergroundMine1", cropTargets: crops });
   assert.deepEqual(tilesOf(onFarm), ["48,10", "48,11"], "the family's own rows are the program");
@@ -210,7 +224,7 @@ test("a plan that never reads the observation compiles the same nodes on either 
 });
 
 test("a read of this map hands its rows over with the revision and the clock the answer carried", () => {
-  const farm = farmStonesRead(3);
+  const farm = farmStonesWorkspace(3);
   const result = compile(OBSERVED_LOOP, farm, { location: "Farm" });
   assert.deepEqual(tilesOf(result), ["43,8", "42,9", "43,10"], "the rectangle's own tiles, on the map it was read on");
   // THE ROWS KEEP THEIR OWN READING: the revision and the clock a plan knows the age of its observation by travel per

@@ -93,6 +93,7 @@ function answered(x: number, y: number, w: number, h: number): TileAreaResult {
         treeStump: tree ? false : null,
         treeTapped: tree ? false : null,
         detail: null,
+        observedAtRevision: snapshot.revision,
       });
     }
   return {
@@ -104,7 +105,7 @@ function answered(x: number, y: number, w: number, h: number): TileAreaResult {
     h,
     location: "Farm",
     revision: snapshot.revision,
-    areaLimit: 1024,
+    areaLimit: 40000,
     rows,
     omitted: 0,
   };
@@ -114,16 +115,72 @@ function answered(x: number, y: number, w: number, h: number): TileAreaResult {
 function overTheArea(x: number, y: number, w: number, h: number): TileAreaResult {
   return {
     status: "area_too_large",
-    detail: `inspect_tiles_area_too_large:1024:${String(w)}x${String(h)}`,
+    detail: `inspect_tiles_area_too_large:40000:${String(w)}x${String(h)}`,
     x,
     y,
     w,
     h,
     location: null,
     revision: snapshot.revision,
-    areaLimit: 1024,
+    areaLimit: 40000,
     rows: null,
     omitted: 0,
+  };
+}
+
+/**
+ * ONE ANSWER AS THE WIRE CARRIES IT: a grid instead of rows, and the page that says which slice it is.
+ *
+ * A hand-written projection of the Mod's encoder, used ONLY by the frame tests here. The encoder itself is the C#'s, and
+ * `tile-area-wire-conformance.test.ts` drives that real binary through this Host's real validator and decoder; these
+ * fixtures exist to ask a different question - whether the VALIDATOR's own shape rules hold (a dropped cell, a box that
+ * disagrees with its page) - and a unit test cannot ask the Mod's-bytes question without a game.
+ */
+function wire(answer: TileAreaResult): Record<string, unknown> {
+  const rows = answer.rows ?? [];
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const legend: Record<string, unknown>[] = [];
+  const index = new Map<string, number>();
+  const details: { index: number; text: string }[] = [];
+  let cells = "";
+  rows.forEach((row, at) => {
+    const { x: _x, y: _y, detail, observedAtRevision: _revision, ...cell } = row;
+    const key = JSON.stringify(cell);
+    let slot = index.get(key);
+    if (slot === undefined) {
+      slot = legend.length;
+      index.set(key, slot);
+      legend.push(cell);
+    }
+    if (slot >= alphabet.length) throw new Error(`tile_area_wire_fixture_legend_too_wide:${String(legend.length)}`);
+    cells += alphabet[slot];
+    if (detail !== null) details.push({ index: at, text: detail });
+  });
+  return {
+    status: answer.status,
+    detail: answer.detail,
+    x: answer.x,
+    y: answer.y,
+    w: answer.w,
+    h: answer.h,
+    location: answer.location,
+    revision: answer.revision,
+    areaLimit: answer.areaLimit,
+    omitted: answer.omitted,
+    page: { start: 0, total: answer.status === "answered" ? rows.length : 0, hasMore: false, cursor: null },
+    grid:
+      answer.status === "answered"
+        ? {
+            cellWidth: 1,
+            cells,
+            legend,
+            details,
+            points:
+              answer.detail?.startsWith("inspect_tiles_points:") === true
+                ? rows.map((row) => ({ x: row.x, y: row.y }))
+                : null,
+          }
+        : null,
   };
 }
 
@@ -150,12 +207,13 @@ function integration(
   return connection;
 }
 
-/** A tile reader that answers RECTANGLES only, and refuses the point form by name. */
+/** A tile reader that answers RECTANGLES and POINTS only: a page token is the Mod's own and never reaches this stub. */
 function rectanglesOnly(
   answer: (request: TileAreaRequest) => TileAreaResult,
 ): (request: TileAreaQuery) => Promise<TileAreaResult> {
   return async (request) => {
     if ("tiles" in request) throw new Error(`unexpected_tile_points_request:${JSON.stringify(request)}`);
+    if ("cursor" in request) throw new Error(`unexpected_tile_cursor_request:${JSON.stringify(request)}`);
     return answer(request);
   };
 }
@@ -208,7 +266,7 @@ test("an over-area answer is the MOD's refusal, delivered with the limit and the
 
   assert.equal(asked.length, 1, "the bound is the Mod's to enforce; the Host must not pre-empt it with a schema error");
   assert.match(text, /33×32/u, `the refusal names the size that was asked for: ${text}`);
-  assert.match(text, /1024 格/u, `and the limit it broke: ${text}`);
+  assert.match(text, /40000 格/u, `and the limit it broke: ${text}`);
   assert.equal((details as unknown as { selection: unknown }).selection, null, "a refusal publishes no rows");
 });
 
@@ -233,11 +291,11 @@ test("the frames both sides send are the frames the protocol validator and the c
   assert.equal(validateBridgeMessage(request, scope, now), null);
   assert.equal(validate(request), true, JSON.stringify(validate.errors));
 
-  const result = newEnvelope("tile_area_result", scope, answered(44, 12, 3, 20), "corr_01", now);
+  const result = newEnvelope("tile_area_result", scope, wire(answered(44, 12, 3, 20)) as never, "corr_01", now);
   assert.equal(validateBridgeMessage(result, scope, now), null);
   assert.equal(validate(result), true, JSON.stringify(validate.errors));
 
-  const refusal = newEnvelope("tile_area_result", scope, overTheArea(0, 0, 11, 10), "corr_01", now);
+  const refusal = newEnvelope("tile_area_result", scope, wire(overTheArea(0, 0, 41_000, 1)) as never, "corr_01", now);
   assert.equal(validateBridgeMessage(refusal, scope, now), null);
   assert.equal(validate(refusal), true, JSON.stringify(validate.errors));
 
@@ -252,21 +310,28 @@ test("the frames both sides send are the frames the protocol validator and the c
     );
 });
 
-test("an answered rectangle that does not account for its own tiles is refused by the Host validator", async () => {
+test("a page whose cells do not cover its own question is refused by the Host validator", () => {
   const now = Date.now();
-  const short = answered(44, 12, 3, 20);
-  const truncated: TileAreaResult = { ...short, rows: (short.rows ?? []).slice(0, 59) };
+  const full = wire(answered(44, 12, 3, 20));
+  const grid = full.grid as { cellWidth: number; cells: string };
+  const truncated = { ...full, grid: { ...grid, cells: grid.cells.slice(0, 59) }, page: { ...(full.page as object), total: 60 } };
 
   assert.equal(
-    validateBridgeMessage(newEnvelope("tile_area_result", scope, truncated, "corr_01", now), scope, now),
-    "invalid_tile_area_result",
-    "rows plus omitted must be the rectangle: a bound that drops a row without counting it is the defect this exists for",
-  );
-  const counted: TileAreaResult = { ...truncated, omitted: 1 };
-  assert.equal(
-    validateBridgeMessage(newEnvelope("tile_area_result", scope, counted, "corr_01", now), scope, now),
+    validateBridgeMessage(newEnvelope("tile_area_result", scope, truncated as never, "corr_01", now), scope, now),
     null,
-    "and the same answer IS admitted when the dropped row is counted",
+    "A PAGE IS A SLICE, and a page of 59 cells of a 60-tile question is a legitimate first page",
+  );
+  const overrun = { ...full, grid: { ...grid, cells: `${grid.cells}X` } };
+  assert.equal(
+    validateBridgeMessage(newEnvelope("tile_area_result", scope, overrun as never, "corr_01", now), scope, now),
+    "invalid_tile_area_result",
+    "but a page whose box is 60 tiles and whose cells are 61 is refused: `page.start + cells` may not pass `page.total`",
+  );
+  const pastTheEnd = { ...full, page: { start: 60, total: 60, hasMore: false, cursor: null } };
+  assert.equal(
+    validateBridgeMessage(newEnvelope("tile_area_result", scope, pastTheEnd as never, "corr_01", now), scope, now),
+    "invalid_tile_area_result",
+    "and a page that starts where the question ends has nothing left to name",
   );
 });
 
@@ -291,7 +356,7 @@ function pointsAnswered(points: readonly Readonly<{ x: number; y: number }>[]): 
     h: 1,
     location: "Farm",
     revision: snapshot.revision,
-    areaLimit: 1024,
+    areaLimit: 40000,
     rows: points.map((point) => {
       const tree = point.x === FAR.x && point.y === FAR.y;
       return {
@@ -311,6 +376,7 @@ function pointsAnswered(points: readonly Readonly<{ x: number; y: number }>[]): 
         treeStump: tree ? false : null,
         treeTapped: tree ? false : null,
         detail: null,
+        observedAtRevision: snapshot.revision,
       };
     }),
     omitted: 0,
@@ -412,6 +478,7 @@ test("tile_area_shape_dispatch: the channel follows the shape, and a named point
     const asked: TileAreaQuery[] = [];
     const connection = integration(async (request) => {
       asked.push(request);
+      if ("cursor" in request) throw new Error(`unexpected_tile_cursor_request:${JSON.stringify(request)}`);
       return "tiles" in request ? pointsAnswered(request.tiles) : answered(request.x, request.y, request.w, request.h);
     }, published);
     const answer = await ask(connection, shapes[shape].params);
@@ -441,18 +508,18 @@ test("the Mod's point answer is admitted by the Host validator, and one whose co
   // would refuse a legitimate answer as `invalid_tile_area_result` and close the bridge - the failure this vocabulary
   // cost once already, when `answer_too_large` was the word it did not know.
   const now = Date.now();
-  const answer = pointsAnswered([
+  const answer = wire(pointsAnswered([
     { x: 44, y: 12 },
     { x: FAR.x, y: FAR.y },
-  ]);
+  ]));
   assert.equal(
-    validateBridgeMessage(newEnvelope("tile_area_result", scope, answer, "corr_01", now), scope, now),
+    validateBridgeMessage(newEnvelope("tile_area_result", scope, answer as never, "corr_01", now), scope, now),
     null,
-    "an answered point list is a legitimate answer: the point form is named in `detail`",
+    "an answered point list is a legitimate answer: the point form is named in `detail` and carries its coordinates",
   );
-  const miscounted: TileAreaResult = { ...answer, detail: "inspect_tiles_points:3" };
+  const miscounted = { ...answer, detail: "inspect_tiles_points:3" };
   assert.equal(
-    validateBridgeMessage(newEnvelope("tile_area_result", scope, miscounted, "corr_01", now), scope, now),
+    validateBridgeMessage(newEnvelope("tile_area_result", scope, miscounted as never, "corr_01", now), scope, now),
     "invalid_tile_area_result",
     "the count in `detail` IS `w`: an answer that states two different sizes is refused",
   );

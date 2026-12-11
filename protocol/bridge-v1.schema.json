@@ -309,7 +309,7 @@
       "then": {
         "properties": {
           "payload": {
-            "$ref": "#/$defs/tileAreaRequest"
+            "$ref": "#/$defs/tileAreaRequestForm"
           }
         }
       }
@@ -6432,12 +6432,73 @@
         }
       }
     },
-    "tileAreaRow": {
+    "tileAreaPointsRequest": {
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "x",
-        "y",
+        "tiles"
+      ],
+      "properties": {
+        "tiles": {
+          "description": "The tiles the caller already named, answered for exactly those tiles in the order they were named: a point list is not a padded rectangle and is not answered from the published snapshot.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "x",
+              "y"
+            ],
+            "properties": {
+              "x": {
+                "type": "integer",
+                "minimum": -1000,
+                "maximum": 1000
+              },
+              "y": {
+                "type": "integer",
+                "minimum": -1000,
+                "maximum": 1000
+              }
+            }
+          }
+        }
+      }
+    },
+    "tileAreaCursorRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cursor"
+      ],
+      "properties": {
+        "cursor": {
+          "description": "The Mod's own page token, echoed back for the next page of a question already asked. OPAQUE HERE: the Host neither mints nor parses it, so a page size or page order change needs no Host change. It is bounded by the frame because a point-list token carries the coordinates it has not answered yet.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120000
+        }
+      }
+    },
+    "tileAreaRequestForm": {
+      "description": "EXACTLY ONE of the three question shapes. A frame carrying a rectangle beside a point list, or a token beside either, is refused as `invalid_tile_area_request` by the Mod's parser - a request that named two questions would get one answer and its caller could not tell which.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/tileAreaRequest"
+        },
+        {
+          "$ref": "#/$defs/tileAreaPointsRequest"
+        },
+        {
+          "$ref": "#/$defs/tileAreaCursorRequest"
+        }
+      ]
+    },
+    "tileAreaCell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
         "tillable",
         "occupant",
         "occupantKind",
@@ -6450,16 +6511,9 @@
         "treeGrowthStage",
         "treeMoss",
         "treeStump",
-        "treeTapped",
-        "detail"
+        "treeTapped"
       ],
       "properties": {
-        "x": {
-          "type": "integer"
-        },
-        "y": {
-          "type": "integer"
-        },
         "tillable": {
           "description": "Whether the Hoe admits this tile - `ExecutionManager.IsTillableTile`, the same predicate the soil discovery calls. A tile that already carries HoeDirt is false here and true in `hoed`.",
           "type": "boolean"
@@ -6515,11 +6569,128 @@
           "minLength": 1,
           "maxLength": 96,
           "description": "Concrete ground surface classification from `GroundSurface` (`soil`, `dirt`, `grass`, `stone`, `wood`, `path`, `water`, or `not_measured:<x>,<y>:<why>`), shared with `soilTiles[].surface`."
+        }
+      }
+    },
+    "tileAreaDetail": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "text"
+      ],
+      "properties": {
+        "index": {
+          "description": "Which cell of this page's grid the detail belongs to. Details are written in ascending, unique order, because two details for one tile would be two answers to one question.",
+          "type": "integer",
+          "minimum": 0
         },
-        "detail": {
-          "type": ["string", "null"],
-          "maxLength": 256,
-          "description": "Concise visual and functional detail at this tile: crop name and growth/readiness, machine status/held product, chest item count, furniture/building identity, Buildings-layer Action (e.g. shop counter Buy), or Front-layer overhang."
+        "text": {
+          "description": "Concise visual and functional detail at this tile: crop name and growth/readiness, machine status/held product, chest item count, furniture/building identity, Buildings-layer Action (e.g. shop counter Buy), or Front-layer overhang. The ONE per-tile string the grid cannot share, which is why it travels beside the cells instead of inside them.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    },
+    "tileAreaGrid": {
+      "description": "ONE PAGE'S TILES, COMPACTLY: one cell per tile into a shared legend, plus the detail strings of the tiles that have one. At ~263 bytes for a fat row (measured 2026-12-05, `d8a6f062`: 756 tiles = 198,915 bytes) a rectangle could never be bigger than the 128 KiB frame; at one character per tile a farm is a few kilobytes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cellWidth",
+        "cells",
+        "legend",
+        "details",
+        "points"
+      ],
+      "properties": {
+        "cellWidth": {
+          "description": "How many characters one cell occupies: 1 while the legend holds at most 64 entries, then 2, then 3. The page states its own arithmetic so a varied rectangle is never refused for being varied.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "cells": {
+          "description": "One cell per tile, in the question's own order, each an index into `legend` written in the `0-9A-Za-z-_` alphabet. Its length is `cellWidth` times the number of tiles this page carries.",
+          "type": "string",
+          "maxLength": 120000
+        },
+        "legend": {
+          "description": "Every DISTINCT reading of the ground this page carries, written once. The 13 facts are every fact a tile row had besides its position, its detail and its revision, so the compact form drops nothing a plan loops on.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 262144,
+          "items": {
+            "$ref": "#/$defs/tileAreaCell"
+          }
+        },
+        "details": {
+          "type": "array",
+          "maxItems": 40000,
+          "items": {
+            "$ref": "#/$defs/tileAreaDetail"
+          }
+        },
+        "points": {
+          "description": "The POINT form's coordinates for this page, in the caller's order, because a scatter has no arithmetic that recovers them. Null for a rectangle page, whose positions are `x`, `y`, `w` and the page's own start.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 40000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "x",
+              "y"
+            ],
+            "properties": {
+              "x": {
+                "type": "integer"
+              },
+              "y": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "tileAreaPage": {
+      "description": "Where this page sits in the question, and whether another page follows. `total` is stated on EVERY page so a reader never has to count pages to know what it has not read, and `hasMore` says the read is unfinished - a short page therefore cannot read as a complete one.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "total",
+        "hasMore",
+        "cursor"
+      ],
+      "properties": {
+        "start": {
+          "description": "The index of this page's first tile in the question's own order: row-major from the answer's origin for a rectangle, the caller's order for a point list.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "description": "How many tiles the whole QUESTION holds (`w * h`), not how many this page carries.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 40000
+        },
+        "hasMore": {
+          "type": "boolean"
+        },
+        "cursor": {
+          "description": "The Mod's token for the page after this one, or null on the last page. The Host echoes it back verbatim and never parses it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 120000
         }
       }
     },
@@ -6536,17 +6707,20 @@
         "location",
         "revision",
         "areaLimit",
-        "rows",
-        "omitted"
+        "omitted",
+        "page",
+        "grid"
       ],
       "properties": {
         "status": {
-          "description": "The Mod's closed vocabulary. `answer_too_large` is a frame refusal the Mod raises by name when a rectangle inside the area bound still crosses BridgeProtocol.MaximumMessageBytes: shrink the rectangle rather than retrying it.",
+          "description": "The Mod's closed vocabulary. `area_too_large` is the CEILING (one whole map, 40,000 tiles) - a rectangle bigger than one message is paged instead. `answer_too_large` is what is left of the frame refusal: a page of one tile that still cannot fit. `invalid_cursor` and `location_changed` name the two paging failures a caller can cause.",
           "enum": [
             "answered",
             "answer_too_large",
             "area_too_large",
+            "invalid_cursor",
             "invalid_rectangle",
+            "location_changed",
             "off_map",
             "world_unavailable"
           ]
@@ -6559,6 +6733,7 @@
           "maxLength": 512
         },
         "x": {
+          "description": "The QUESTION's origin - the same on every page - so a page's cells and the answer's box cannot disagree about which tile an index names.",
           "type": "integer"
         },
         "y": {
@@ -6582,23 +6757,28 @@
           "minimum": 0
         },
         "areaLimit": {
+          "description": "The ceiling the answer enforces, in tiles: `TileAreaQuery.MaximumAreaTiles`, one whole map. It is not a message budget any more - paging is.",
           "type": "integer",
           "minimum": 1
         },
-        "rows": {
-          "type": [
-            "array",
-            "null"
-          ],
-          "maxItems": 436,
-          "items": {
-            "$ref": "#/$defs/tileAreaRow"
-          }
-        },
         "omitted": {
-          "description": "Requested tiles the answer does not carry for any reason other than the area bound. An answered rectangle satisfies rows.length + omitted == w * h.",
+          "description": "Tiles the question does not carry for any reason other than paging. A page carries every tile it read, so an answered page states 0; the assembled answer satisfies rows + omitted == w * h.",
           "type": "integer",
           "minimum": 0
+        },
+        "page": {
+          "$ref": "#/$defs/tileAreaPage"
+        },
+        "grid": {
+          "description": "This page's tiles, or null on a refusal (which read nothing).",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/tileAreaGrid"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },

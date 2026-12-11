@@ -56,8 +56,8 @@ import {
   type ObserveSceneRequest,
   type ObserveSceneVocabularyRules,
   readDestinationSelector,
-  type TileAreaRequest,
-  type TileAreaResult,
+  type TileAreaPageResult,
+  type TileAreaQuery,
   validateDataQueryRequest,
   validateDataQueryResult,
   validateDestinationIndexRequest,
@@ -380,6 +380,7 @@ export type {
   NavigationReadRequest,
   NavigationReadResult,
   ObserveSceneRequest,
+  TileAreaPageResult,
   TileAreaQuery,
   TileAreaRequest,
   TileAreaResult,
@@ -948,8 +949,8 @@ export type BridgeMessage =
   | Envelope<"destination_index_result", DestinationIndexResult>
   | Envelope<"data_query_request", DataQueryRequest>
   | Envelope<"data_query_result", DataQueryResult>
-  | Envelope<"tile_area_request", TileAreaRequest>
-  | Envelope<"tile_area_result", TileAreaResult>
+  | Envelope<"tile_area_request", TileAreaQuery>
+  | Envelope<"tile_area_result", TileAreaPageResult>
   | Envelope<"player_social_query_request", PlayerSocialQueryRequest>
   | Envelope<"player_social_query_result", PlayerSocialQueryResult>
   | Envelope<"observe_scene_request", ObserveSceneRequest>

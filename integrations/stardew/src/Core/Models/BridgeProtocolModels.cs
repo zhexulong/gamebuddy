@@ -410,7 +410,11 @@ public sealed record BridgeTileAreaQueryRequest(
     int? Y = null,
     int? W = null,
     int? H = null,
-    IReadOnlyList<BridgeTilePoint>? Tiles = null);
+    IReadOnlyList<BridgeTilePoint>? Tiles = null,
+    // THE THIRD SHAPE: the Mod's own page token, echoed back for the next page of a question already asked. It is opaque
+    // to the Host by construction - the Host loops on `hasMore` and never parses it - so a page size change needs no Host
+    // change.
+    string? Cursor = null);
 
 /// <summary>
 /// The answer to one rectangle question: the rectangle, the location and revision it describes, and one row per tile.
@@ -436,7 +440,8 @@ public sealed record BridgeTileAreaQueryResult(
     int Revision,
     int AreaLimit,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] IReadOnlyList<BridgeTileAreaRow>? Rows,
-    int Omitted
+    int Omitted,
+    BridgeTileAreaPage? Page = null
 );
 
 /// <summary>

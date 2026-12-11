@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { assertNever } from "../../assert-never.js";
 import {
   retainTileRead,
+  retainTileReads,
   type StardewBridgeConnection,
   type StardewBridgeConnectionState,
+  type StardewTileWorkspace,
 } from "../../game-connection.js";
 import type { GameIntegrationAdapter } from "../../game-integration-adapter.js";
 import type { KnowledgeBundle } from "../../knowledge.js";
@@ -54,10 +56,12 @@ import {
   serializeBounded,
   type Snapshot,
   type SystemNoticeRequest,
+  type TileAreaPageResult,
   type TileAreaQuery,
   type TileAreaResult,
   validateBridgeMessage,
 } from "./bridge/protocol.js";
+import { readTileAreaPaged } from "./bridge/tile-area-paging.js";
 import { findDestination } from "./stardew-destination-search.js";
 
 export type LocalStardewBridgeState = StardewBridgeConnectionState &
@@ -302,14 +306,13 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
   #latestReceipt: LocalStardewBridgeState["latestReceipt"] = null;
   #latestReasonCode: string | null = null;
   /**
-   * The last ANSWERED rectangle read, kept so a plan can be held to what this session actually read.
+   * EVERY ANSWERED RECTANGLE this generation of the session has read, kept per map.
    *
    * Held here because this is where the snapshot and the receipt are held: the answer arrives on this client's own
-   * transport, so "the latest read this session made" is a fact this object owns and nothing else has to be told twice.
+   * transport, so "what this session has read" is a fact this object owns and nothing else has to be told twice. The
+   * retention's bounds live in `game-connection.ts` with it.
    */
-  #tileRead: StardewBridgeConnectionState["tileRead"];
-  /** How many rectangle reads this session has made, so a refusal can say whether the surviving read replaced one. */
-  #tileReads = 0;
+  #tileWorkspace: StardewTileWorkspace | undefined;
   #initialSnapshotReceived = false;
   readonly #factListeners = new Set<(fact: LocalStardewBridgeFact) => void>();
   readonly #connectionListeners = new Set<(fact: LocalStardewConnectionFact) => void>();
@@ -372,8 +375,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       this.#snapshot = null;
       this.#latestReceipt = null;
       this.#latestReasonCode = reasonCode;
-      this.#tileRead = undefined;
-      this.#tileReads = 0;
+      this.#tileWorkspace = undefined;
       for (const pending of this.#pending.values()) {
         clearTimeout(pending.timer);
         pending.reject(
@@ -489,7 +491,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       snapshot: this.#snapshot,
       latestReceipt: this.#latestReceipt,
       latestReasonCode: this.#latestReasonCode,
-      ...(this.#tileRead === undefined ? {} : { tileRead: this.#tileRead }),
+      ...(this.#tileWorkspace === undefined ? {} : { tileWorkspace: this.#tileWorkspace }),
     });
   }
 
@@ -648,10 +650,18 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    */
   public async tileArea(request: TileAreaQuery): Promise<TileAreaResult> {
     this.requireAuthenticated();
-    const response = await this.request("tile_area_request", request);
+    // ONE QUESTION, ONE ANSWER. A rectangle that does not fit one message is paged by the Mod; this loop asks for each
+    // page with the Mod's own token and hands back the assembled read, so no caller above this line ever sees a cursor.
+    const result = await readTileAreaPaged(request, (question) => this.requestTileAreaPage(question));
+    this.rememberTileRead(result);
+    return result;
+  }
+
+  /** One page of a tile question: the wire's own shape, before any page is decoded or assembled. */
+  private async requestTileAreaPage(question: TileAreaQuery): Promise<TileAreaPageResult> {
+    const response = await this.request("tile_area_request", question);
     if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
     if (response.type !== "tile_area_result") throw new Error("unexpected_tile_area_response");
-    this.rememberTileRead(response.payload);
     return response.payload;
   }
 
@@ -671,7 +681,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
   }
 
   /**
-   * Keeps ONE answered rectangle - the last one - in the session's own state.
+   * Keeps every ANSWERED rectangle, per map, inside the retention's two bounds.
    *
    * <p>
    * A refusal read is not recorded (`retainTileRead` answers null): `area_too_large` proves nothing about any tile, and a
@@ -679,16 +689,16 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    * whole, because the same answer is what a plan loops (`snapshot.observed`).
    * </p>
    * <p>
-   * ONLY THE LAST ONE SURVIVES. A session that reads ten strips would otherwise keep a thousand rows whose staleness
-   * nothing bounds, and a tile any of them mentioned would read as read by this plan. `reads` is what carries the loss
-   * forward: a refusal can then say the surviving read is not the only one this session made.
+   * EACH MAP KEEPS ITS OWN RECTANGLES (`retainTileReads`), which is the whole of this change: reading the doorway after
+   * the strip adds a rectangle instead of replacing it. The bounds - `RETAINED_TILE_READS_PER_MAP` rectangles per map and
+   * `RETAINED_TILE_READ_MAPS` maps - are applied there, and what they dropped travels with the record so a plan answer
+   * can state it.
    * </p>
    */
   private rememberTileRead(result: Readonly<TileAreaResult>): void {
-    const kept = retainTileRead(result, this.#tileReads + 1, Date.now());
+    const kept = retainTileRead(result, (this.#tileWorkspace?.reads ?? 0) + 1, Date.now());
     if (kept === null) return;
-    this.#tileReads = kept.reads;
-    this.#tileRead = kept;
+    this.#tileWorkspace = retainTileReads(this.#tileWorkspace, kept);
   }
 
   /** Read the Mod-advertised scene projection; this route cannot dispatch or create a receipt. */

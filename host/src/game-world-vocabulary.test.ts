@@ -396,6 +396,7 @@ test("a rectangle read that did not read every tile reports the gap and does not
     treeStump: null,
     treeTapped: null,
     detail: null,
+    observedAtRevision: 383,
   });
   const result: TileAreaResult = {
     status: "answered",
@@ -430,20 +431,20 @@ test("a rectangle read that did not read every tile reports the gap and does not
  * A tree's own state is not printed as a value. The owner's shape is a presence word: `(62,18) 青苔` says a mossy tree
  * stands there, and `(62,18)` says one stands there without moss - never `moss true` / `moss false`, because the false
  * flag spends the line on the common case and reads as a fact when it is an absence. The Shipped Defect is the same one
- * this file's other gate covers, one layer down: `tileAreaRow` carried `occupantKind: tree` and no tree fact at all, so
+ * this file's other gate covers, one layer down: `tileAreaCell` carries `occupantKind: tree` and no tree fact at all, so
  * the surface answered a question about ONE tree with a category.
  *
- * THE POPULATION IS THE WIRE'S (`$defs.tileAreaRow`'s fields declared with a `null` alternative), and the verdict is
+ * THE POPULATION IS THE WIRE'S (`$defs.tileAreaCell`'s fields declared with a `null` alternative), and the verdict is
  * read off the renderer: a field that carries a value must change the line, and a boolean that is FALSE must not.
  */
 function nullableTileRowFields(): readonly Readonly<{ field: string; type: string }>[] {
   const schema = JSON.parse(readFileSync(WIRE_SCHEMA_PATH, "utf8")) as {
     $defs?: Record<string, { properties?: Record<string, { type?: unknown }> }>;
   };
-  const properties = schema.$defs?.tileAreaRow?.properties;
+  const properties = schema.$defs?.tileAreaCell?.properties;
   assert.ok(
     properties !== undefined,
-    "blocked: the wire declares no `$defs.tileAreaRow.properties`, so no tile fact can be judged",
+    "blocked: the wire declares no `$defs.tileAreaCell.properties`, so no tile fact can be judged",
   );
   const fields: { field: string; type: string }[] = [];
   for (const [field, declaration] of Object.entries(properties)) {
@@ -482,6 +483,7 @@ function tileRowLine(overrides: Readonly<Record<string, unknown>>): string {
     treeStump: null,
     treeTapped: null,
     detail: null,
+    observedAtRevision: 383,
     ...overrides,
   };
   const result = {
@@ -524,7 +526,7 @@ test("a_row_states_the_state_its_producer_carries: a presence word prints when t
     assert.notEqual(
       present,
       absent,
-      `a_row_states_the_state_its_producer_carries:tileAreaRow:${field}: the row carries a value and the line prints nothing (${JSON.stringify(absent)})`,
+      `a_row_states_the_state_its_producer_carries:tileAreaCell:${field}: the row carries a value and the line prints nothing (${JSON.stringify(absent)})`,
     );
     judged.push(field);
     if (type !== "boolean") continue;
@@ -533,7 +535,7 @@ test("a_row_states_the_state_its_producer_carries: a presence word prints when t
     assert.equal(
       falsy,
       absent,
-      `a_row_states_the_state_its_producer_carries:tileAreaRow:${field}: a false fact printed something (${JSON.stringify(falsy)}); a presence word says nothing when it is false`,
+      `a_row_states_the_state_its_producer_carries:tileAreaCell:${field}: a false fact printed something (${JSON.stringify(falsy)}); a presence word says nothing when it is false`,
     );
     bothWays.push(field);
   }

@@ -228,8 +228,9 @@ function farmSession(violation: Violation = null, areaLimit = 100) {
       latestReasonCode: null,
     },
     tileArea: async (request: TileAreaQuery) => {
-      // This farm answers RECTANGLES; a point frame here would be a different question, refused by name.
+      // This farm answers RECTANGLES; a point frame or a page token here would be a different question, refused by name.
       if ("tiles" in request) throw new Error(`unexpected_tile_points_request:${JSON.stringify(request)}`);
+      if ("cursor" in request) throw new Error(`unexpected_tile_cursor_request:${JSON.stringify(request)}`);
       asked.push(request);
       return modAnswer(request, areaLimit, violation);
     },

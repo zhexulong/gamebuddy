@@ -11,7 +11,7 @@ import {
 } from "../../../games/stardew/tools/body-program-script.js";
 import { planBatchAnswer } from "../../../program-status-wait.js";
 import type { Snapshot, TileAreaRow } from "../../../games/stardew/bridge/protocol.js";
-import { retainTileRead, type StardewTileRead } from "../../../game-connection.js";
+import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "../../../game-connection.js";
 import { planWorkAnswer } from "./continuity-semantic-game-runtime-materializer.js";
 import type { PlanBailout } from "./plan-bailout.js";
 import { planAddressedTiles, planStateDiff } from "./plan-state-diff.js";
@@ -362,10 +362,11 @@ test("a_plan_answer_says_what_failed_together_and_what_changed: a tile the scrip
         treeStump: null,
         treeTapped: null,
         detail: null,
+        observedAtRevision: 12,
       }),
     ),
   );
-  const tileRead = retainTileRead(
+  const tileRead: StardewTileRead | null = retainTileRead(
     Object.freeze({
       status: "answered" as const,
       detail: null,
@@ -381,7 +382,9 @@ test("a_plan_answer_says_what_failed_together_and_what_changed: a tile the scrip
     }),
     1,
     1_700_000_000_000,
-  ) as StardewTileRead;
+  );
+  assert.ok(tileRead !== null, "an answered rectangle is what the retention keeps");
+  const tileWorkspace: StardewTileWorkspace = retainTileReads(null, tileRead);
   const script = [
     "const strip = snapshot.observed;",
     'for (const t of strip) { if (t.occupantKind === "tree") builder.chop_tree({ x: t.x, y: t.y }); }',
@@ -391,7 +394,7 @@ test("a_plan_answer_says_what_failed_together_and_what_changed: a tile the scrip
   ].join("\n");
   const compiled = compilePlanScript(
     { script },
-    { snapshot: world({ treeChopSourceTargets: [], soilTiles: [] }), actions: PLAN_ACTIONS, tileRead },
+    { snapshot: world({ treeChopSourceTargets: [], soilTiles: [] }), actions: PLAN_ACTIONS, tileWorkspace },
   );
   if (compiled.status === "refused") assert.fail(`the fixture script was refused: ${compiled.reasonCode}`);
   const answer = planWorkAnswer({

@@ -10,7 +10,7 @@ import {
   planWorkDescription,
   PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
 } from "./games/stardew/tools/body-program-script.js";
-import { retainTileRead, type StardewTileRead } from "./game-connection.js";
+import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
 import type { ActionRegistration, Snapshot, TileAreaRow } from "./games/stardew/bridge/protocol.js";
 
 type SurfaceArg = Readonly<{
@@ -96,12 +96,13 @@ function rowsFor(y: number, occupantKind: TileAreaRow["occupantKind"]): TileArea
       treeStump: null,
       treeTapped: null,
       detail: null,
+      observedAtRevision: 11,
     }),
   );
 }
 
-function tileReadOf(rows: readonly TileAreaRow[]): StardewTileRead {
-  const retained = retainTileRead(
+function tileWorkspaceOf(rows: readonly TileAreaRow[]): StardewTileWorkspace {
+  const retained: StardewTileRead | null = retainTileRead(
     Object.freeze({
       status: "answered" as const,
       detail: null,
@@ -119,7 +120,7 @@ function tileReadOf(rows: readonly TileAreaRow[]): StardewTileRead {
     1_700_000_000_000,
   );
   assert.ok(retained !== null);
-  return retained;
+  return retainTileReads(null, retained);
 }
 
 test("the description shows how to clear obstacles, till, and plant a strip over snapshot.observed", () => {
@@ -190,7 +191,10 @@ test("the description shows how to clear obstacles, till, and plant a strip over
     year: 1,
     weather: "sunny",
   };
-  const result = compilePlanScript({ script }, { snapshot, actions: WIRE_ACTIONS, tileRead: tileReadOf(mixedRows) });
+  const result = compilePlanScript(
+    { script },
+    { snapshot, actions: WIRE_ACTIONS, tileWorkspace: tileWorkspaceOf(mixedRows) },
+  );
   assert.equal(
     result.status,
     "compiled",
@@ -326,7 +330,7 @@ test("a script that clears tiles and then reads them in a second pass is named, 
   ].join("\n");
   const result = compilePlanScript(
     { script },
-    { snapshot: stripSnapshot(["chop_tree", "till_soil"]), actions: WIRE_ACTIONS, tileRead: tileReadOf(rows) },
+    { snapshot: stripSnapshot(["chop_tree", "till_soil"]), actions: WIRE_ACTIONS, tileWorkspace: tileWorkspaceOf(rows) },
   );
   assert.equal(
     result.status,
@@ -360,7 +364,7 @@ test("the loop the description teaches is not named, because its tiles do get th
   ].join("\n");
   const result = compilePlanScript(
     { script },
-    { snapshot: stripSnapshot(["chop_tree", "till_soil"]), actions: WIRE_ACTIONS, tileRead: tileReadOf(rows) },
+    { snapshot: stripSnapshot(["chop_tree", "till_soil"]), actions: WIRE_ACTIONS, tileWorkspace: tileWorkspaceOf(rows) },
   );
   assert.equal(result.status, "compiled", JSON.stringify(result.status === "refused" ? result.reasonCode : null));
   assert.deepEqual(

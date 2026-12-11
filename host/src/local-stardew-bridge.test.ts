@@ -206,17 +206,18 @@ test("local Stardew bridge sends typed observe_scene requests only for Mod-publi
 });
 
 /**
- * THE LAST ANSWERED RECTANGLE IS THE ONE A PLAN LOOPS, and this is the only place that fact is pinned against the real
- * bridge rather than a hand-built record.
+ * THE RECTANGLES A SESSION HAS READ ARE THE ONES A PLAN LOOPS, and this is the only place that fact is pinned against the
+ * real bridge rather than a hand-built record.
  *
  * <p>
- * `snapshot.observed` (the plan's iterable view of the strip she asked about) is bound from `state.tileRead`, which
- * `tileArea` fills through `retainTileRead`. Nothing else exercises that wiring: the plan suite feeds `retainTileRead`
- * directly, so a bridge that stopped recording - or recorded a refusal as if it were a reading - would leave every
- * historical assertion green while `observed` stayed empty forever. Measured 2026-12-01: this path had no test at all.
+ * `snapshot.observed` (the plan's iterable view of the tiles she asked about) is bound from `state.tileWorkspace`, which
+ * `tileArea` fills through `retainTileRead` + `retainTileReads`. Nothing else exercises that wiring: the plan suite feeds
+ * the retention directly, so a bridge that stopped recording - or recorded a refusal as if it were a reading - would
+ * leave every historical assertion green while `observed` stayed empty forever. Measured 2026-12-01: this path had no
+ * test at all, and until the workspace existed the second read also erased the first.
  * </p>
  */
-test("the last answered rectangle is the session's tile read, and a refusal is not a read", async () => {
+test("every answered rectangle is kept, and a refusal is not a read", async () => {
   const pipeName = `gamebuddy_tile_read_${process.pid}_${Date.now()}`;
   let peer: Socket | undefined;
   let requests = 0;
@@ -288,8 +289,11 @@ test("the last answered rectangle is the session's tile read, and a refusal is n
           );
         } else if (request.type === "tile_area_request") {
           requests += 1;
-          // 1st: a two-row strip. 2nd: the Mod's own refusal. 3rd: one different tile.
+          // 1st: a two-tile strip. 2nd: the Mod's own refusal. 3rd: one different tile. The answer is ONE PAGE of the
+          // wire's own shape (a grid of cells and the page that says which slice it is), which is what the client
+          // assembles before the retention sees rows - the paging loop itself is the bridge's to prove.
           const answered = requests !== 2;
+          const tiles = requests === 1 ? 2 : 1;
           socket.write(
             frame({
               ...request,
@@ -301,73 +305,37 @@ test("the last answered rectangle is the session's tile read, and a refusal is n
                     detail: null,
                     x: 62,
                     y: requests === 1 ? 18 : 19,
-                    // published + omitted === w * h, so the wire can verify the answer is whole.
-                    w: requests === 1 ? 2 : 1,
+                    // page.total === w * h, and the page carries every tile it read.
+                    w: tiles,
                     h: 1,
                     location: "Farm",
                     revision: 7,
                     areaLimit: 1024,
-                    rows:
-                      requests === 1
-                        ? [
-                            {
-                              x: 62,
-                              y: 18,
-                              tillable: true,
-                              occupant: "none",
-                              occupantKind: "none",
-                              hoed: false,
-                              watered: false,
-                              crop: false,
-                              passable: true,
-                              surface: "soil",
-                              treeSpecies: null,
-                              treeGrowthStage: null,
-                              treeMoss: null,
-                              treeStump: null,
-                              treeTapped: null,
-                              detail: null,
-                            },
-                            {
-                              x: 63,
-                              y: 18,
-                              tillable: true,
-                              occupant: "none",
-                              occupantKind: "none",
-                              hoed: false,
-                              watered: false,
-                              crop: false,
-                              passable: true,
-                              surface: "soil",
-                              treeSpecies: null,
-                              treeGrowthStage: null,
-                              treeMoss: null,
-                              treeStump: null,
-                              treeTapped: null,
-                              detail: null,
-                            },
-                          ]
-                        : [
-                            {
-                              x: 62,
-                              y: 19,
-                              tillable: true,
-                              occupant: "none",
-                              occupantKind: "none",
-                              hoed: false,
-                              watered: false,
-                              crop: false,
-                              passable: true,
-                              surface: "soil",
-                              treeSpecies: null,
-                              treeGrowthStage: null,
-                              treeMoss: null,
-                              treeStump: null,
-                              treeTapped: null,
-                              detail: null,
-                            },
-                          ],
                     omitted: 0,
+                    page: { start: 0, total: tiles, hasMore: false, cursor: null },
+                    grid: {
+                      cellWidth: 1,
+                      cells: "A".repeat(tiles),
+                      legend: [
+                        {
+                          tillable: true,
+                          occupant: "none",
+                          occupantKind: "none",
+                          hoed: false,
+                          watered: false,
+                          crop: false,
+                          passable: true,
+                          surface: "soil",
+                          treeSpecies: null,
+                          treeGrowthStage: null,
+                          treeMoss: null,
+                          treeStump: null,
+                          treeTapped: null,
+                        },
+                      ],
+                      details: [],
+                      points: null,
+                    },
                   }
                 : {
                     status: "area_too_large",
@@ -380,8 +348,9 @@ test("the last answered rectangle is the session's tile read, and a refusal is n
                     location: null,
                     revision: 7,
                     areaLimit: 1024,
-                    rows: null,
                     omitted: 0,
+                    page: { start: 0, total: 0, hasMore: false, cursor: null },
+                    grid: null,
                   },
             }),
           );
@@ -396,24 +365,34 @@ test("the last answered rectangle is the session's tile read, and a refusal is n
     const client = await LocalStardewBridgeClient.connect(scope, pipeName, token, testAdapter);
     for (let attempt = 0; attempt < 20 && client.state.snapshot === null; attempt++)
       await new Promise<void>((resolvePromise) => setTimeout(resolvePromise, 5));
-    // Read through a call: an assertion on the property narrows it to `undefined` for the rest of the test, and the
-    // later reads are the ones under test.
-    const tileRead = () => client.state.tileRead;
-    assert.equal(tileRead(), undefined, "a session that read no rectangle holds none");
+    // Read through a call: an assertion on the property narrows it for the rest of the test, and the later reads are
+    // the ones under test.
+    const workspace = () => client.state.tileWorkspace;
+    const tileRectangle = (index: number) => workspace()?.maps[0]?.rectangles[index] ?? null;
+    assert.equal(workspace(), undefined, "a session that read no rectangle holds none");
     const first = await client.tileArea({ x: 62, y: 18, w: 3, h: 1 });
     assert.equal(first.status, "answered");
-    assert.equal(tileRead()?.rows.length, 2, "the answered rectangle is kept whole");
-    assert.equal(tileRead()?.reads, 1, "and it is the session's first read");
-    assert.ok((tileRead()?.atMs ?? 0) > 0, "the answer carries when it arrived");
+    assert.equal(tileRectangle(0)?.rows.length, 2, "the answered rectangle is kept whole");
+    assert.equal(tileRectangle(0)?.reads, 1, "and it is the session's first read");
+    assert.ok((tileRectangle(0)?.atMs ?? 0) > 0, "the answer carries when it arrived");
+    assert.equal(workspace()?.maps[0]?.location, "Farm", "kept under the map the Mod named");
     await client.tileArea({ x: 0, y: 0, w: 33, h: 32 });
-    assert.equal(tileRead()?.reads, 1, "a refusal is not a reading");
-    assert.equal(tileRead()?.rows.length, 2, "and it does not erase the rectangle that was read");
+    assert.equal(workspace()?.reads, 1, "a refusal is not a reading");
+    assert.equal(tileRectangle(0)?.rows.length, 2, "and it does not erase the rectangle that was read");
     await client.tileArea({ x: 62, y: 19, w: 1, h: 1 });
-    assert.equal(tileRead()?.reads, 2, "the session's count is carried forward, not recomputed");
+    assert.equal(workspace()?.reads, 2, "the session's count is carried forward, not recomputed");
     assert.deepEqual(
-      tileRead()?.rows.map((row) => [row.x, row.y]),
+      tileRectangle(0)?.rows.map((row) => [row.x, row.y]),
       [[62, 19]],
-      "only the last answered rectangle survives, so a stale tile cannot read as read",
+      "the newer rectangle is the map's first reading",
+    );
+    assert.deepEqual(
+      tileRectangle(1)?.rows.map((row) => [row.x, row.y]),
+      [
+        [62, 18],
+        [63, 18],
+      ],
+      "and the rectangle she read before it is still here: reading the doorway did not erase the strip",
     );
     client.close();
   } finally {

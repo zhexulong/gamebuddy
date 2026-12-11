@@ -4,8 +4,7 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { EXPRESSION_ONLY_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
-import {
+import { EXPRESSION_ONLY_ACTION_IDS } from "./games/stardew/tools/action-registry.js";import {
   BODY_YIELDING_PLAN_ACTION_IDS,
   type CompiledPlan,
   compilePlanScript,
@@ -32,8 +31,7 @@ import {
   planWorkDescription,
   TRANSITION_SOURCE_PLAN_ACTION_IDS,
 } from "./games/stardew/tools/body-program-script.js";
-import type { StardewTileRead } from "./game-connection.js";
-import { retainTileRead } from "./game-connection.js";
+import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
 import { GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
 import { GAME_SURFACE_PROMPT_FLOOR as READING } from "./game-surface-prompt-floor.test-support.js";
 import { ROW_STATE_FIELDS } from "./game-world-vocabulary.js";
@@ -44,7 +42,7 @@ import {
   type TileAreaRow,
   validateBodyProgramCandidateRequest,
 } from "./games/stardew/bridge/protocol.js";
-import { validateTileAreaResult } from "./games/stardew/bridge/protocol-observe-navigation.js";
+
 import { isFixedInteractionPointFact } from "./games/stardew/bridge/protocol-target-facts.js";
 import { SLEEP_DAY_END_TEXT } from "./games/stardew/bridge/snapshot-projection.js";
 
@@ -196,13 +194,17 @@ const exitRow = (sourceX: number, sourceY: number, targetLocation: string) => ({
   targetY: 12,
 });
 
-function compile(script: string, overrides: Partial<Snapshot> = {}, tileRead?: StardewTileRead | null): CompiledPlan {
+function compile(
+  script: string,
+  overrides: Partial<Snapshot> = {},
+  tileWorkspace?: StardewTileWorkspace | null,
+): CompiledPlan {
   return compilePlanScript(
     { script },
     {
       snapshot: snapshot(overrides),
       actions: ACTIONS,
-      ...(tileRead === undefined ? {} : { tileRead }),
+      ...(tileWorkspace === undefined ? {} : { tileWorkspace }),
     },
   );
 }
@@ -5769,11 +5771,11 @@ const STRIP = Object.freeze({ x: 30, y: 4, w: 3, h: 20 });
 /**
  * One row of an answered rectangle, in every field the wire publishes for a tile.
  *
- * The fifteen-fact row is the SHAPE THE MOD SENDS (`isTileAreaRow`'s closed set), not a projection of it: the plan loops
- * this answer now, so a fixture narrowed to the two facts the single-tile proof needed would be a fixture of a row the
- * product no longer keeps - and the suite would pass over a binding that drops what she chooses between.
+ * The row is the SHAPE THE MOD SENDS (`isTileAreaRow`'s closed set), not a projection of it: the plan loops this answer
+ * now, so a fixture narrowed to the two facts the single-tile proof needed would be a fixture of a row the product no
+ * longer keeps - and the suite would pass over a binding that drops what she chooses between.
  */
-function tileAreaRow(x: number, y: number, occupantKind: string): TileAreaRow {
+function tileAreaRow(x: number, y: number, occupantKind: string, revision = 11): TileAreaRow {
   const clear = occupantKind === "none";
   return Object.freeze({
     x,
@@ -5792,6 +5794,7 @@ function tileAreaRow(x: number, y: number, occupantKind: string): TileAreaRow {
     treeStump: null,
     treeTapped: null,
     detail: null,
+    observedAtRevision: revision,
   });
 }
 
@@ -5799,11 +5802,12 @@ function tileAreaRow(x: number, y: number, occupantKind: string): TileAreaRow {
 function readRows(
   rectangle: Readonly<{ x: number; y: number; w: number; h: number }>,
   occupantKind: string,
+  revision = 11,
 ): readonly TileAreaRow[] {
   const rows: TileAreaRow[] = [];
   for (let offsetY = 0; offsetY < rectangle.h; offsetY += 1)
     for (let offsetX = 0; offsetX < rectangle.w; offsetX += 1)
-      rows.push(tileAreaRow(rectangle.x + offsetX, rectangle.y + offsetY, occupantKind));
+      rows.push(tileAreaRow(rectangle.x + offsetX, rectangle.y + offsetY, occupantKind, revision));
   return Object.freeze(rows);
 }
 
@@ -5837,7 +5841,11 @@ function answeredRectangle(rows: readonly TileAreaRow[], overrides: Partial<Tile
     omitted: w * h - rows.length,
     ...overrides,
   });
-  assert.equal(validateTileAreaResult(answer), null, "the fixture answer is one the wire admits");
+  assert.equal(
+    (answer.rows?.length ?? 0) + answer.omitted,
+    answer.w * answer.h,
+    "an ASSEMBLED answer accounts for its own box: rows + omitted === w * h",
+  );
   return answer;
 }
 
@@ -5845,16 +5853,25 @@ function answeredRectangle(rows: readonly TileAreaRow[], overrides: Partial<Tile
  * One answered rectangle as this session keeps it, through the PRODUCTION retention.
  *
  * `readOf` builds the Mod's answer and lets `retainTileRead` decide what a session keeps, so every case below drives the
- * same function `LocalStardewBridge.tileArea` drives, and no test can hand-write a retention the product would not.
+ * same function `LocalStardewBridge.tileArea` drives, and no test can hand-write a retention the product would not. The
+ * rectangle is then folded into a WORKSPACE (`retainTileReads`), which is what a compile is handed: the rectangles a
+ * session has read, per map, not one slot.
  */
 function readOf(
   rows: readonly TileAreaRow[],
   overrides: Readonly<{ reads?: number; atMs?: number } & Partial<TileAreaResult>> = {},
-): StardewTileRead {
+): StardewTileWorkspace {
   const { reads = 1, atMs = RETAINED_AT_MS, ...answer } = overrides;
-  const retained = retainTileRead(answeredRectangle(rows, answer), reads, atMs);
+  const retained: StardewTileRead | null = retainTileRead(answeredRectangle(rows, answer), reads, atMs);
   assert.ok(retained !== null, "an answered rectangle is what the retention keeps");
-  return retained;
+  return retainTileReads(null, retained);
+}
+
+/** The one rectangle a single-read workspace holds, so a case can fold a second one beside it. */
+function rectangleOf(workspace: StardewTileWorkspace): StardewTileRead {
+  const rectangle = workspace.maps[0]?.rectangles[0];
+  assert.ok(rectangle !== undefined, "the workspace holds the rectangle it was built from");
+  return rectangle;
 }
 
 /** The strip's first thirty tiles, written as the loop a plan would carry - the measured 30-node shape. */
@@ -5911,9 +5928,10 @@ test("outside the window a read that does not name the tile covers a stated numb
   );
 });
 
-test("outside the window a session that read twice says replaced, never a count that meant another read", () => {
-  // Only the last read survives, so this side cannot say which of the session's readings the plan was written from - and
-  // the number of the surviving one would silently mean "a different read".
+test("outside the window a session that read twice keeps BOTH readings, and says what the merged one covers", () => {
+  // THE SINGLE SLOT, GONE: the second rectangle used to replace the first, so this side could only say `replaced` - "I
+  // cannot tell you which of your readings the plan was written from". Both rectangles are kept now, per map, so the
+  // count is a fact about the merged reading and the first rectangle's tile is still proved by it.
   const second = readOf(readRows({ x: 40, y: 40, w: 3, h: 3 }, "twig"), { reads: 2 });
   assert.equal(
     firstRefusalOf(
@@ -5923,7 +5941,8 @@ test("outside the window a session that read twice says replaced, never a count 
         second,
       ),
     ),
-    "plan_script_target_outside_the_read:worldObjectTargets:30,4:read_covers=replaced",
+    "plan_script_target_outside_the_read:worldObjectTargets:30,4:read_covers=9",
+    "the merged reading covers the tiles of the rectangle that was read, and neither of them is the tile she named",
   );
 });
 
@@ -6254,26 +6273,28 @@ test("the last rectangle this session read is `snapshot.observed`, and one loop 
 });
 
 /**
- * The wire's own field list for one tile of a rectangle, read from the validator that admits it.
+ * The wire's own field list for one TILE of a rectangle, read from the declaration that admits it.
  *
- * // source-invariant: `isTileAreaRow` declares the row's closed field set as a literal, and no compiler can hold a
- * //   TypeScript type's members to the validator that admits the values.
- * // source-expiry: when the row's fields become a generated artifact, or the validator stops listing them by name.
+ * // source-invariant: `TILE_AREA_CELL_KEYS` declares the tile's closed field set as a literal (the grid's cell), and no
+ * //   compiler can hold a TypeScript type's members to the validator that admits the values.
+ * // source-expiry: when the tile's fields become a generated artifact, or the validator stops listing them by name.
  */
-function wireTileAreaRowFields(): readonly string[] {
+function wireTileAreaCellFields(): readonly string[] {
   const source = readFileSync(resolve(hostRoot, "src/games/stardew/bridge/protocol-observe-navigation.ts"), "utf8");
-  const at = source.indexOf("function isTileAreaRow");
-  assert.ok(at >= 0, "the wire's tile-area row validator is still the declaration this gate reads");
-  const keys = /hasExactKeys\(value, \[([^\]]*)\]\)/u.exec(source.slice(at));
-  assert.ok(keys !== null, "the row's field list is a literal this gate can read");
-  return Object.freeze([...keys[1]!.matchAll(/"([A-Za-z0-9_]+)"/gu)].map((match) => match[1]!));
+  const at = source.indexOf("const TILE_AREA_CELL_KEYS");
+  assert.ok(at >= 0, "the wire's tile-area cell field list is still the declaration this gate reads");
+  const list = /const TILE_AREA_CELL_KEYS = \[([\s\S]*?)\]/u.exec(source.slice(at));
+  assert.ok(list !== null, "the tile's field list is a literal this gate can read");
+  return Object.freeze([...list[1]!.matchAll(/"([A-Za-z0-9_]+)"/gu)].map((match) => match[1]!));
 }
 
 test("an `observed` entry carries the answer's own facts for its tile, plus `hoeDirt` and the read it came from", () => {
-  const wireFields = wireTileAreaRowFields();
-  // PRINTED, so "the binding carries every field the wire publishes" is not a claim about a list nobody looked at.
-  console.log(`the wire publishes ${String(wireFields.length)} tile facts: ${wireFields.join(", ")}`);
-  assert.ok(wireFields.length >= 14, `examined ${String(wireFields.length)} published tile facts`);
+  const wireFields = wireTileAreaCellFields();
+  // PRINTED, so "the binding carries every field the wire publishes" is not a claim about a list nobody looked at. The
+  // row the bridge decodes is the cell plus the two facts the grid does not repeat per tile (`x`/`y` come from the
+  // rectangle's own order) and the two the ANSWER states for it (`detail`, `observedAtRevision`).
+  console.log(`the wire publishes ${String(wireFields.length)} tile cell facts: ${wireFields.join(", ")}`);
+  assert.ok(wireFields.length >= 13, `examined ${String(wireFields.length)} published tile facts`);
   const keys = (script: string): string => {
     const result = compile(script, {}, readOf(readRows(STRIP, "none")));
     assert.equal(result.status, "refused", "the probe does not plan anything, so the compile refuses its throw");
@@ -6281,7 +6302,7 @@ test("an `observed` entry carries the answer's own facts for its tile, plus `hoe
   };
   assert.equal(
     keys("throw new Error(Object.keys(snapshot.observed[0]).sort().join(','));"),
-    [...wireFields, "hoeDirt", "observedAtMs", "observedAtRevision"].sort().join(","),
+    [...wireFields, "x", "y", "detail", "observedAtRevision", "hoeDirt", "observedAtMs"].sort().join(","),
     "every fact the rectangle answer publishes is loopable beside the read's own revision and time",
   );
   // ONE FACT, TWO SPELLINGS THE WIRE ALREADY HAS: `hoed` is the rectangle's name and `hoeDirt` is the one
@@ -6294,21 +6315,30 @@ test("an `observed` entry carries the answer's own facts for its tile, plus `hoe
   );
 });
 
-test("only the LAST rectangle survives, and the count of reads travels with it", () => {
-  const second = readOf(readRows({ x: 40, y: 40, w: 3, h: 1 }, "none"), { reads: 2 });
-  const result = compile(OBSERVED_STRIP_LOOP, { enabledActionIds: ["till_soil"] }, second);
+test("a SECOND rectangle joins the first: the count of reads travels with the workspace", () => {
+  // THE DEFECT THIS SUITE'S WORKSPACE ENDED: the second rectangle used to REPLACE the strip, so a loop over the session's
+  // reading covered the doorway and nothing of the sixty tiles she had just read.
+  const strip = readOf(readRows(STRIP, "none"), { reads: 1 });
+  const doorway = readOf(readRows({ x: 40, y: 40, w: 3, h: 1 }, "none"), { reads: 2 });
+  const both = retainTileReads(strip, rectangleOf(doorway));
+  const result = compile(OBSERVED_STRIP_LOOP, { enabledActionIds: ["till_soil"] }, both);
   assert.equal(
     result.status,
     "compiled",
     JSON.stringify(result.status === "refused" ? result.reasonCode : result.dropped),
   );
-  assert.equal(nodesOf(result).length, 3, "the rows of the rectangle that replaced the strip, and none of the strip's");
+  assert.equal(nodesOf(result).length, 63, "the strip's sixty tiles and the doorway's three, all still proved");
+  assert.equal(
+    result.status === "compiled" ? result.observation.reads : -1,
+    2,
+    "the answer names how many rectangles the session has read, and which bounds they live inside",
+  );
 });
 
 test("a reading older than the submit-moment snapshot still compiles, because staleness is the Mod's at dispatch", () => {
   // THE REVISION IS PUBLISHED AND NEVER COMPARED. The Mod revalidates every action at dispatch, so a stale-but-right
   // reading is a permission this side records; refusing it here would refuse a plan whose steps the game would run.
-  const stale = readOf(readRows(STRIP, "none"), { revision: 3 });
+  const stale = readOf(readRows(STRIP, "none", 3), { revision: 3 });
   const result = compile(OBSERVED_STRIP_LOOP, { enabledActionIds: ["till_soil"] }, stale);
   assert.equal(
     result.status,

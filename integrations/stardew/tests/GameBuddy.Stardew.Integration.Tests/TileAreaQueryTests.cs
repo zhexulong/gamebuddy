@@ -83,7 +83,7 @@ public sealed class TileAreaQueryTests
             "published plus stated-omitted is the whole rectangle, so no bound can truncate in silence");
         answer.Location.Should().Be("ProbeTillSoil", "the answer names the location it describes");
         answer.Revision.Should().Be(Revision, "the reader can tell which snapshot of the world this rectangle describes");
-        answer.AreaLimit.Should().Be(TileAreaQuery.AreaLimit, "the answer states the bound it enforced");
+        answer.AreaLimit.Should().Be(TileAreaQuery.MaximumAreaTiles, "the answer states the ceiling it enforced");
     }
 
     /// <summary>
@@ -146,37 +146,38 @@ public sealed class TileAreaQueryTests
     }
 
     /// <summary>
-    /// Over the area bound the answer REFUSES BY NAME, with the limit and the size that was asked for, and the tile at
-    /// the bound itself is answered: 32x32 is 1024 tiles and fits, 33x32 is 1056 and does not (while 20x20=400 fits too).
+    /// Over the CEILING the answer REFUSES BY NAME, with the ceiling and the size that was asked for, and a rectangle
+    /// bigger than one message is PAGED instead of refused - which is the change this unit is.
     /// </summary>
     [Fact]
-    public void AnAreaOverTheLimitRefusesWithTheLimitAndTheRequestedSize()
+    public void AnAreaOverTheCeilingRefusesWithTheCeilingAndTheRequestedSize()
     {
         using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create(32, 32);
 
-        int overTheLimit = TileAreaQuery.AreaLimit + 1;
-        BridgeTileAreaQueryResult refused = TileAreaQuery.Answer(Game1.player, 0, 0, overTheLimit, 1, Revision);
+        int overTheCeiling = TileAreaQuery.MaximumAreaTiles + 1;
+        BridgeTileAreaQueryResult refused = TileAreaQuery.Answer(Game1.player, 0, 0, overTheCeiling, 1, Revision);
 
         refused.Status.Should().Be("area_too_large");
         refused.Detail.Should().Be(
-            $"inspect_tiles_area_too_large:{TileAreaQuery.AreaLimit}:{overTheLimit}x1",
-            "the refusal names the limit AND the size asked for, so a caller can shrink the rectangle instead of bisecting");
+            $"inspect_tiles_area_too_large:{TileAreaQuery.MaximumAreaTiles}:{overTheCeiling}x1",
+            "the refusal names the ceiling AND the size asked for, so a caller can shrink the rectangle instead of bisecting");
         refused.Rows.Should().BeNull("nothing was read, so nothing is published as a short list");
         refused.Omitted.Should().Be(0);
         (refused.X, refused.Y, refused.W, refused.H).Should().Be(
-            (0, 0, overTheLimit, 1),
+            (0, 0, overTheCeiling, 1),
             "the answer echoes the question it refused");
 
-        BridgeTileAreaQueryResult largeSquare = TileAreaQuery.Answer(Game1.player, 0, 0, 20, 20, Revision);
-        largeSquare.Status.Should().Be("answered", "the documented 20x20 survey stays inside the frame-derived bound");
-        largeSquare.Rows.Should().HaveCount(400);
+        // THE OLD BOUND IS GONE, and this is the measurement that removed it: 436 tiles was `MaximumMessageBytes / 300`,
+        // the cost of one FAT row per tile, so a 3x20 strip fitted but a farm could not be asked about at all.
+        TileAreaQuery.MaximumAreaTiles.Should().BeGreaterThan(
+            80 * 65,
+            "the largest vanilla farm is 80x65 = 5,200 tiles, and a bound that refuses a farm is not a task bound");
 
-        // THE BOUND IS THE FRAME BUDGET, NOT A TILE COUNT. Measured 2026-12-05 (`d8a6f062`): 756 tiles serialized to 198,915
-        // bytes and crossed the 128 KiB frame, with 268 tiles still inside the old fixed 1024. A 32x32 survey (1024 tiles)
-        // is now refused by name rather than exploded at the pipe.
-        TileAreaQuery.AreaLimit.Should().BeLessThan(32 * 32, "a 32x32 survey no longer fits once the bound is bytes");
-        TileAreaQuery.AreaLimit.Should().BeGreaterThanOrEqualTo(20 * 20, "and the 20x20 survey the docstring promises still fits");
-        TileAreaQuery.AreaLimit.Should().Be(BridgeProtocol.MaximumMessageBytes / TileAreaQuery.BytesPerTileBudget);
+        // AND A RECTANGLE BIGGER THAN ONE MESSAGE IS READ, not refused: 40x40 = 1,600 tiles on this map is one page of the
+        // compact grid and was ~420,000 bytes of rows.
+        BridgeTileAreaQueryResult big = TileAreaQuery.Answer(Game1.player, 0, 0, 32, 32, Revision);
+        big.Status.Should().Be("answered", big.Detail);
+        big.Rows.Should().HaveCount(32 * 32, "1,024 tiles is a rectangle the fat encoding could not carry at all");
     }
 
     /// <summary>
@@ -354,37 +355,31 @@ public sealed class TileAreaQueryTests
             "a point list states the size of its question, which keeps `rows + omitted == w * h` true for the rectangle's reader");
         answer.Location.Should().Be("ProbeTillSoil", "the answer names the location it describes");
         answer.Revision.Should().Be(Revision);
-        answer.AreaLimit.Should().Be(TileAreaQuery.AreaLimit);
+        answer.AreaLimit.Should().Be(TileAreaQuery.MaximumAreaTiles);
     }
 
     /// <summary>
-    /// The bound on a point list is the FRAME's, not the form's: an answer whose rows would cross
-    /// <c>BridgeProtocol.MaximumMessageBytes</c> is refused as <c>answer_too_large</c> with the bytes it would have sent
-    /// and the count it was asked about, exactly as the rectangle's own frame refusal does.
+    /// A point list is PAGED rather than refused: 900 named tiles used to be 900 fat rows (~230,000 bytes) and an
+    /// <c>answer_too_large</c>; the grid carries them in one message, and what a caller gets back is the same rows in the
+    /// order it named them.
     /// </summary>
     [Fact]
-    public void APointListWhoseAnswerCrossesTheFrameRefusesWithTheBytesAndTheCount()
+    public void APointListOfNineHundredTilesIsAnsweredInTheFrameItUsedToCross()
     {
         using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create(32, 32);
-        // 900 tiles on a 32x32 map: every one of them in the map, and their rows together well past 128 KiB.
-        var tooManyToAnswer = Enumerable.Range(0, 900)
+        var many = Enumerable.Range(0, 900)
             .Select(index => new BridgeTilePoint(index % 32, index / 32))
             .ToList();
 
-        BridgeTileAreaQueryResult refused = TileAreaQuery.AnswerTiles(Game1.player, tooManyToAnswer, Revision);
+        BridgeTileAreaQueryResult answer = TileAreaQuery.AnswerTiles(Game1.player, many, Revision);
 
-        refused.Status.Should().Be("answer_too_large");
-        refused.Detail.Should().StartWith("inspect_tiles_answer_too_large:");
-        refused.Detail.Should().EndWith(
-            $":{tooManyToAnswer.Count}:reduce_the_tile_count",
-            "the refusal names the count it was asked about, so the caller knows how many points to drop");
-        int namedBytes = int.Parse(refused.Detail!.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
-        namedBytes.Should().BeGreaterThan(
-            BridgeProtocol.MaximumMessageBytes,
-            "the refusal states the size that would have crossed the frame, measured rather than estimated");
-        refused.Rows.Should().BeNull("nothing was published as a short list");
-        refused.Omitted.Should().Be(0);
-        (refused.W, refused.H).Should().Be((tooManyToAnswer.Count, 1));
+        answer.Status.Should().Be("answered", answer.Detail);
+        answer.Rows.Should().HaveCount(many.Count, "one row per named point, however they travel");
+        answer.Rows!.Select(row => (row.X, row.Y)).Should().Equal(
+            many.Select(point => (point.X, point.Y)),
+            "in the caller's own order");
+        BridgeProtocol.TrySerialize(answer, out string json, out string reasonCode).Should().BeTrue(reasonCode);
+        this.output.WriteLine($"900 points = {Encoding.UTF8.GetByteCount(json)} bytes (budget {BridgeProtocol.MaximumMessageBytes})");
     }
 
     /// <summary>
@@ -587,6 +582,115 @@ public sealed class TileAreaQueryTests
         TileAreaQuery.PublishedFacts.Single(entry => entry.Fact == "tillable").Owner.Should().Be(
             "ExecutionManager.IsTillableTile",
             "the cross-check above only holds while the discovery and this query ask one function");
+    }
+
+    /// <summary>
+    /// A FARM, READ IN PAGES, IS THE SAME READING AS A FARM READ IN ONE MESSAGE.
+    ///
+    /// <para>
+    /// The unit this replaces could not be asked at all: at ~263 bytes per fat row a 60x80 region was ~1.26 MB, so the
+    /// frame refused it whole before a single tile was read, and a 3x20 strip was the largest shape a plan could name. The
+    /// compact grid carries 4,800 tiles in a few kilobytes, so paging is now about the rare detail-heavy rectangle - and
+    /// what this test pins is that the pages ARE the rectangle: same tiles, same order, same facts, and the last page says
+    /// how many the question held.
+    /// </para>
+    /// <para>
+    /// The budget is lowered for the duration so that the fixture does not have to hold a megabyte of detail strings to
+    /// prove the seam: the arithmetic is the same one the frame imposes, and the direct read above is taken at the real
+    /// budget, so the comparison is between ONE page and MANY.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void APagedReadOfASixtyByEightyFarmIsTheDirectRead()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create(80, 80);
+        for (int x = 0; x < 60; x++)
+            for (int y = 0; y < 80; y++)
+                harness.SetDiggable(x, y);
+
+        BridgeTileAreaQueryResult direct = TileAreaQuery.Answer(Game1.player, 0, 0, 60, 80, Revision);
+        direct.Status.Should().Be("answered", direct.Detail);
+        direct.Rows.Should().HaveCount(60 * 80, "the whole farm is one page at the real budget");
+        direct.Page!.HasMore.Should().BeFalse("a page this size fits the frame, which is the point of the grid");
+        direct.Page!.Total.Should().Be(60 * 80);
+
+        int budget = TileAreaQuery.PageByteBudget;
+        List<BridgeTileAreaQueryResult> pages = new();
+        try
+        {
+            TileAreaQuery.PageByteBudget = 4096;
+            BridgeTileAreaQueryResult page = TileAreaQuery.Answer(Game1.player, 0, 0, 60, 80, Revision);
+            pages.Add(page);
+            while (page.Status == "answered" && page.Page!.HasMore)
+            {
+                page.Page.Cursor.Should().NotBeNull("a page that says `hasMore` names the next one");
+                page = TileAreaQuery.Resume(Game1.player, page.Page.Cursor, Revision);
+                pages.Add(page);
+            }
+        }
+        finally
+        {
+            TileAreaQuery.PageByteBudget = budget;
+        }
+
+        pages.Should().OnlyContain(page => page.Status == "answered", "every page of a legal rectangle is an answer");
+        pages.Should().HaveCountGreaterThan(2, "a 4 KiB budget forces the farm into more than two messages");
+        pages.Select(page => page.Page!.Start).Should().Equal(
+            pages.Select(page => page.Page!.Start).OrderBy(start => start),
+            "the pages resume in the question's own order, so their union is the rectangle");
+        pages.Should().OnlyContain(
+            page => page.Page!.Total == 60 * 80,
+            "EVERY page states the question's total, so no reader has to count pages to know what is left");
+        pages[^1].Page!.HasMore.Should().BeFalse("and the last one says so");
+
+        List<BridgeTileAreaRow> reassembled = pages.SelectMany(page => page.Rows!).ToList();
+        reassembled.Should().HaveCount(direct.Rows!.Count, "the pages cover the rectangle exactly once");
+        reassembled.Select(row => (row.X, row.Y)).Should().Equal(
+            direct.Rows!.Select(row => (row.X, row.Y)),
+            "and in the same order, tile for tile");
+        reassembled.Should().Equal(
+            direct.Rows!,
+            "a paged read and a direct read are ONE reading of the ground, fact for fact");
+    }
+
+    /// <summary>
+    /// THE COST OF A RECTANGLE, MEASURED BOTH WAYS, because the bound this unit removed was a measurement mistaken for a
+    /// limit. `rows` is the old wire (the same answer serialized without the grid converter), `grid` is the new one.
+    ///
+    /// <para>
+    /// The two shapes are the ones the task named: the 3x20 strip a run asks for, and the 60x80 farm region that could not
+    /// be asked for at all. The numbers are printed so the commit can carry them.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheCompactEncodingIsMeasuredAgainstTheFatRowsItReplaced()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create(80, 80);
+        for (int x = 0; x < 60; x++)
+            for (int y = 0; y < 80; y++)
+                harness.SetDiggable(x, y);
+
+        // The OLD wire: the answer's own `Rows`, serialized the way every other frame is and without the grid converter.
+        var fatRows = new System.Text.Json.JsonSerializerOptions
+        {
+            PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        };
+
+        foreach ((int w, int h) in new[] { (3, 20), (60, 80) })
+        {
+            BridgeTileAreaQueryResult answer = TileAreaQuery.Answer(Game1.player, 0, 0, w, h, Revision);
+            answer.Status.Should().Be("answered", answer.Detail);
+            int rows = Encoding.UTF8.GetByteCount(System.Text.Json.JsonSerializer.Serialize(answer, fatRows));
+            BridgeProtocol.TrySerialize(answer, out string json, out string reasonCode).Should().BeTrue(reasonCode);
+            int grid = Encoding.UTF8.GetByteCount(json);
+            this.output.WriteLine(
+                $"{w}x{h} = {w * h} tiles: rows {rows} bytes, grid {grid} bytes ({(double)rows / Math.Max(1, grid):F1}x), frame {BridgeProtocol.MaximumMessageBytes}");
+            grid.Should().BeLessThan(rows, "the compact form costs less than the fat rows for the same tiles");
+            grid.Should().BeLessThan(
+                BridgeProtocol.MaximumMessageBytes,
+                $"{w}x{h} is a rectangle a plan asks for and it must fit one message");
+        }
     }
 }
 

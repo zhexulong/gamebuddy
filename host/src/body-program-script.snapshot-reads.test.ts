@@ -8,7 +8,7 @@ import {
   MAX_REPORTED_PLAN_SAMPLE_CHARS,
   planActionsFromRegistrations,
 } from "./games/stardew/tools/body-program-script.js";
-import { retainTileRead, type StardewTileRead } from "./game-connection.js";
+import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
 import type { ActionRegistration, Snapshot, TileAreaRow } from "./games/stardew/bridge/protocol.js";
 
 /**
@@ -100,16 +100,17 @@ function tileAreaRow(x: number, y: number, occupantKind: string): TileAreaRow {
     treeStump: null,
     treeTapped: null,
     detail: null,
+    observedAtRevision: 11,
   });
 }
 
 const STRIP = Object.freeze({ x: 30, y: 4, w: 3, h: 1 });
 
-/** The session's own rectangle answer, through the PRODUCTION retention the bridge itself uses. */
+/** The session's workspace after one rectangle: the strip's tiles, through the PRODUCTION retention. */
 function readOfStrip(
   rows: readonly TileAreaRow[] = [0, 1, 2].map((offset) => tileAreaRow(STRIP.x + offset, STRIP.y, "none")),
-): StardewTileRead {
-  const retained = retainTileRead(
+): StardewTileWorkspace {
+  const retained: StardewTileRead | null = retainTileRead(
     Object.freeze({
       status: "answered" as const,
       detail: null,
@@ -127,7 +128,7 @@ function readOfStrip(
     1_700_000_000_000,
   );
   assert.ok(retained !== null, "an answered rectangle is what the retention keeps");
-  return retained;
+  return retainTileReads(null, retained);
 }
 
 function compile(script: string, overrides: Partial<Snapshot> = {}, rows?: readonly TileAreaRow[]): CompiledPlan {
@@ -136,7 +137,7 @@ function compile(script: string, overrides: Partial<Snapshot> = {}, rows?: reado
     {
       snapshot: { ...BASE_SNAPSHOT, ...overrides } as Snapshot,
       actions: ACTIONS,
-      tileRead: readOfStrip(rows),
+      tileWorkspace: readOfStrip(rows),
     },
   );
 }

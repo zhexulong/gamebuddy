@@ -7,19 +7,26 @@
  */
 
 import { STARDEW_TOOL_CATEGORIES } from "../../../stardew-tool-categories.generated.js";
-import { MAX_MESSAGE_BYTES } from "../../../bridge-protocol/frame.js";
 
 /**
- * The per-tile byte budget the Mod's `TileAreaQuery.AreaLimit` divides the frame bound by (`BridgeProtocol.MaximumMessageBytes
- * / TileAreaQuery.BytesPerTileBudget`), measured 2026-12-05 at about 263 bytes per tile.
+ * The largest rectangle one tile-area QUESTION may name, in tiles: 200x200, i.e. one whole map.
+ *
+ * It is the Mod's `TileAreaQuery.MaximumAreaTiles`, and it is the SAME number for a different reason than it used to be.
+ * The bound used to be the frame divided by a fat row's ~263 bytes (~436 tiles), which was a bound on the TASK - it
+ * refused a farm. The grid encoding (`TileAreaGridEncoding`) costs one character per tile, so a rectangle larger than one
+ * message is PAGED instead of refused and what is left here is the ceiling that keeps a malformed frame from asking for a
+ * million tiles.
  */
-export const TILE_AREA_BYTES_PER_TILE_BUDGET = 300; // policy-anchor: integrations/stardew/TileAreaQuery.cs
+export const TILE_AREA_MAXIMUM_TILES = 40_000; // policy-anchor: integrations/stardew/TileAreaQuery.cs
 
 /**
- * The largest rectangle one tile-area answer carries, in tiles: the frame bound divided by the per-tile budget, exactly
- * the arithmetic `TileAreaQuery.AreaLimit` performs, so neither side can admit a rectangle the other refuses.
+ * How many pages one assembled rectangle may take before the read is refused by name
+ * (`tile_area_pages_unbounded:<rect>:<pages>`).
+ *
+ * It is the Mod's `TileAreaQuery.MaximumTileAreaPages`, and it is the arithmetic of the ceiling over the most expensive
+ * tile a page can carry: 40,000 tiles at ~460 tiles per page is 87 pages, rounded up.
  */
-export const TILE_AREA_ROW_LIMIT = Math.max(1, Math.floor(MAX_MESSAGE_BYTES / TILE_AREA_BYTES_PER_TILE_BUDGET));
+export const TILE_AREA_PAGE_LIMIT = 128; // policy-anchor: integrations/stardew/TileAreaQuery.cs
 
 export const EXECUTION_ENVELOPE_REQUEST_KEYS = [
   "requestId",

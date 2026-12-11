@@ -38,27 +38,52 @@ namespace GameBuddy.Stardew;
 internal static class TileAreaQuery
 {
     /// <summary>
-    /// The largest RECTANGLE one answer carries, in tiles, DERIVED FROM THE FRAME BUDGET rather than guessed.
+    /// The largest RECTANGLE one question may name, in tiles: ONE WHOLE MAP, and nothing narrower.
     ///
     /// <para>
-    /// A point list is not measured against this count: its bound is the frame itself, exactly as it is for any answer
-    /// (<see cref="BridgeProtocol.MaximumMessageBytes"/>), because a form that states its own size in points cannot know
-    /// what those points' rows cost. Both forms therefore end at the same place - <c>answer_too_large</c> with the bytes
-    /// that would have crossed the pipe and the count that was asked about.
+    /// THIS NUMBER IS NOT A MESSAGE BUDGET. It used to be `MaximumMessageBytes / BytesPerTileBudget` = 436 tiles, which was
+    /// the cost of one FAT row per tile (~263 bytes, measured 2026-12-05 `d8a6f062`: 756 tiles = 198,915 bytes) mistaken for
+    /// a bound on the task. A farm region is 80x65 = 5,200 tiles and a 3x20 strip is 60, so a bound derived from the row's
+    /// own bloat refused every question a plan actually asks. The grid encoding
+    /// (<see cref="GameBuddy.Stardew.Core.Protocol.TileAreaGridEncoding"/>) costs one character per tile, which makes the
+    /// message the page's business: a rectangle larger than one message is read in several pages at
+    /// <see cref="MaximumTileAreaPages"/> apiece, and the Host assembles them into ONE answer, so the model never writes a
+    /// paging loop.
     /// </para>
     /// <para>
-    /// A fixed 1024 was a snapshot of nothing: measured 2026-12-05 (`d8a6f062`), a 36x21 = 756-tile survey serialized to
-    /// 198,915 bytes - about 263 bytes per tile - so the answer crossed
-    /// <see cref="BridgeProtocol.MaximumMessageBytes"/> (128 KiB) with 268 tiles still inside what this bound allowed, and
-    /// the query came back as `tile_area_query_failed(bridge_rejected:response_serialization_failed)`: a transport
-    /// explosion where the model needed a tile count. At the measured cost per tile the budget admits ~436 tiles, which
-    /// keeps the documented 20x20 survey inside and refuses 32x32 by name.
+    /// What is left here is the ceiling that keeps a malformed or hostile frame from asking for a million tiles: 40,000 is
+    /// 200x200, larger than the largest vanilla map (the Farm is 80x65), and a rectangle past it is refused by name with the
+    /// ceiling and the requested size - `inspect_tiles_area_too_large:40000:1000x1000`.
     /// </para>
     /// transport-limit: integrations/stardew/src/Core/Protocol/BridgeProtocol.cs MaximumMessageBytes
     /// </summary>
-    internal const int BytesPerTileBudget = 300;
+    internal const int MaximumAreaTiles = 40_000;
 
-    internal static readonly int AreaLimit = Math.Max(1, BridgeProtocol.MaximumMessageBytes / BytesPerTileBudget);
+    /// <summary>
+    /// What one page keeps back from the frame for the answer's own header, the page block and the JSON around the grid.
+    /// The page's content is measured against the frame afterwards, so this reserve only decides where to STOP reading.
+    /// </summary>
+    internal const int PageReserveBytes = 6 * 1024;
+
+    /// <summary>
+    /// How many bytes of grid one page fills before it stops reading. It is settable because "a paged read equals a direct
+    /// read" can only be asserted on a world small enough to read twice: the test lowers it to force several pages of one
+    /// rectangle, and restores it.
+    /// </summary>
+    internal static int PageByteBudget { get; set; } = BridgeProtocol.MaximumMessageBytes - PageReserveBytes;
+
+    /// <summary>
+    /// How many pages one assembled rectangle may take before the read is refused BY NAME.
+    ///
+    /// <para>
+    /// The Host loops the Mod's cursor and hands the model one answer, so the loop needs a bound that is the rectangle's,
+    /// not the transport's: at the ceiling (40,000 tiles) and the most expensive tile the encoder can write (a 256-character
+    /// detail, ~460 tiles per page) that is 87 pages, and a run of shorter ones cannot exceed it either because a page always
+    /// carries at least one tile. 128 is that arithmetic rounded up, and a read that somehow needs more is refused rather than
+    /// returned short.
+    /// </para>
+    /// </summary>
+    internal const int MaximumTileAreaPages = 128;
 
     /// <summary>The bound on one coordinate and one side of the rectangle, shared with the wire validators on both sides.</summary>
     internal const int CoordinateLimit = 1000;
@@ -111,8 +136,8 @@ internal static class TileAreaQuery
         if (w < 1 || h < 1)
             return Refused("invalid_rectangle", $"inspect_tiles_invalid_rectangle:{Text(w)}x{Text(h)}", x, y, w, h, revision);
 
-        if ((long)w * h > AreaLimit)
-            return Refused("area_too_large", $"inspect_tiles_area_too_large:{Text(AreaLimit)}:{Text(w)}x{Text(h)}", x, y, w, h, revision);
+        if ((long)w * h > MaximumAreaTiles)
+            return Refused("area_too_large", $"inspect_tiles_area_too_large:{Text(MaximumAreaTiles)}:{Text(w)}x{Text(h)}", x, y, w, h, revision);
 
         GameLocation? location = actor?.currentLocation;
         if (actor is null || location is null)
@@ -122,30 +147,12 @@ internal static class TileAreaQuery
         if (outside.Count > 0)
             return Refused("off_map", $"inspect_tiles_off_map:{string.Join(",", outside)}:map={bounds}", x, y, w, h, revision);
 
-        GroundSurface surfaces = GroundSurface.Of(location);
-        List<BridgeTileAreaRow> rows = ReadTiles(location, actor, surfaces, RectangleTiles(x, y, w, h));
-
-        BridgeTileAreaQueryResult answer = new(
-            "answered",
-            null,
-            x,
-            y,
-            w,
-            h,
-            location.NameOrUniqueName,
-            revision,
-            AreaLimit,
-            rows,
-            Omitted: w * h - rows.Count);
-        // THE BOUND IS THE FRAME, NOT A TILE COUNT. A row's `detail` decides how many bytes a tile costs, so the area limit
-        // above can only be an estimate; this is the fact itself. Refused here it reaches the model as a rectangle it can
-        // shrink, instead of crossing the pipe as `response_serialization_failed` (measured 2026-12-05, `d8a6f062`:
-        // 756 tiles, 198,915 bytes).
-        if (!BridgeProtocol.TrySerialize(answer, out _, out string sizeRefusal) && sizeRefusal == "message_too_large")
-            return Refused("answer_too_large",
-                $"inspect_tiles_answer_too_large:{Text(BridgeProtocol.LastFrameSizeBytes)}:{Text(w * h)}:reduce_the_rectangle",
-                x, y, w, h, revision);
-        return answer;
+        return PageOf(
+            actor,
+            location,
+            new TileAreaQuestion(location.NameOrUniqueName, x, y, w, h, Points: null, Total: w * h),
+            start: 0,
+            revision);
     }
 
     /// <summary>
@@ -160,15 +167,13 @@ internal static class TileAreaQuery
     /// </para>
     /// <para>
     /// THE SAME THREE THINGS AS THE RECTANGLE, on purpose: <see cref="DescribeTile"/> builds every row (there is no
-    /// second row builder and no second occupancy classifier), the frame budget is the same <see cref="AreaLimit"/> count
-    /// and the same <see cref="BridgeProtocol.MaximumMessageBytes"/> measurement, and the refusals are the same words -
-    /// <c>answer_too_large</c> with the count and the bound, <c>off_map</c> with the coordinate and the map size,
-    /// <c>world_unavailable</c>. The one shape difference is the answer's box: a point list has no rectangle, so it
-    /// states the SIZE OF ITS QUESTION - <c>w</c> is the number of points asked about, <c>h</c> is one row per point -
-    /// which keeps the answer's own invariant <c>rows.Count + Omitted == w * h</c> true for a reader that only knows the
-    /// rectangle's arithmetic. Because that box would otherwise read as a strip, the answer also says WHICH FORM it
-    /// answered in `detail` (<c>inspect_tiles_points:3</c>), and the coordinates are the rows' own, in the order the
-    /// caller named them.
+    /// second row builder and no second occupancy classifier), the same pages carry them and the same words refuse them -
+    /// <c>off_map</c> with the coordinate and the map size, <c>world_unavailable</c>, <c>area_too_large</c>. The one shape
+    /// difference is the answer's box: a point list has no rectangle, so it states the SIZE OF ITS QUESTION - <c>w</c> is
+    /// the number of points asked about, <c>h</c> is one row per point - which keeps the answer's own invariant
+    /// <c>rows.Count + Omitted == w * h</c> true for a reader that only knows the rectangle's arithmetic. Because that
+    /// box would otherwise read as a strip, the answer also says WHICH FORM it answered in `detail`
+    /// (<c>inspect_tiles_points:3</c>), and the coordinates are the points the caller named, in its own order.
     /// </para>
     /// </summary>
     internal static BridgeTileAreaQueryResult AnswerTiles(Farmer? actor, IReadOnlyList<BridgeTilePoint>? tiles, int revision)
@@ -187,56 +192,184 @@ internal static class TileAreaQuery
         if (outside.Count > 0)
             return RefusedTiles("off_map", $"inspect_tiles_off_map:{string.Join(",", outside)}:map={bounds}", points, revision);
 
-        GroundSurface surfaces = GroundSurface.Of(location);
-        List<BridgeTileAreaRow> rows = ReadTiles(location, actor, surfaces, points.Select(point => (point.X, point.Y)));
-        BridgeTileAreaQueryResult answer = new(
-            "answered",
-            $"inspect_tiles_points:{Text(points.Count)}",
-            points[0].X,
-            points[0].Y,
-            points.Count,
-            1,
-            location.NameOrUniqueName,
-            revision,
-            AreaLimit,
-            rows,
-            Omitted: points.Count - rows.Count);
-        // The bound is the FRAME, exactly as in the rectangle path, and in the same numbers: `bytes:count`. A point whose
-        // `detail` is long costs more than the average the count bound was derived from, and a refusal that names the
-        // bytes is one a caller can answer by asking about fewer points instead of seeing the pipe fail.
-        if (!BridgeProtocol.TrySerialize(answer, out _, out string sizeRefusal) && sizeRefusal == "message_too_large")
-            return RefusedTiles("answer_too_large",
-                $"inspect_tiles_answer_too_large:{Text(BridgeProtocol.LastFrameSizeBytes)}:{Text(points.Count)}:reduce_the_tile_count",
-                points, revision);
-        return answer;
+        return PageOf(
+            actor,
+            location,
+            new TileAreaQuestion(location.NameOrUniqueName, points[0].X, points[0].Y, points.Count, 1, points, points.Count),
+            start: 0,
+            revision);
     }
 
     /// <summary>
-    /// The rows for the named tiles, read in the order they were named, through the one row builder.
+    /// The NEXT page of the question a previous answer's cursor named.
     ///
     /// <para>
-    /// Both question shapes come through here so a tile's facts cannot depend on which shape asked: the rectangle's
-    /// reading order is its own loop's, and the point list's is the caller's.
+    /// THE CURSOR IS THE MOD'S OWN (<see cref="TileAreaCursor"/>): it carries the question and the index this read resumes
+    /// at, so a page is decided here rather than by a Host that would have to re-derive the rectangle. Its refusals are
+    /// named for the same reason every other refusal is: a cursor that does not parse, or one minted in a location the
+    /// actor has since left, must not be answered with tiles from a different world - <c>invalid_cursor</c> and
+    /// <c>location_changed</c> say which.
     /// </para>
     /// </summary>
-    private static List<BridgeTileAreaRow> ReadTiles(
+    internal static BridgeTileAreaQueryResult Resume(Farmer? actor, string? cursor, int revision)
+    {
+        if (!TileAreaCursor.TryRead(cursor, out TileAreaQuestion? question, out string reason) || question is null)
+            return Refused("invalid_cursor", $"inspect_tiles_invalid_cursor:{reason}", 0, 0, 0, 0, revision);
+
+        GameLocation? location = actor?.currentLocation;
+        if (actor is null || location is null)
+            return Refused("world_unavailable", "inspect_tiles_world_unavailable", question.X, question.Y, question.W, question.H, revision);
+
+        if (!string.Equals(question.Location, location.NameOrUniqueName, StringComparison.Ordinal))
+            return Refused(
+                "location_changed",
+                $"inspect_tiles_location_changed:{question.Location}:{location.NameOrUniqueName}",
+                question.X,
+                question.Y,
+                question.W,
+                question.H,
+                revision);
+
+        string bounds;
+        List<string> outside = question.Points is null
+            ? OutsideCorners(location, question.X, question.Y, question.W, question.H, out bounds)
+            : OutsidePoints(location, question.Points, out bounds);
+        if (outside.Count > 0)
+            return Refused("off_map", $"inspect_tiles_off_map:{string.Join(",", outside)}:map={bounds}", question.X, question.Y, question.W, question.H, revision);
+
+        return PageOf(actor, location, question, question.Next, revision);
+    }
+
+    /// <summary>One page of one question: read from <paramref name="start"/>, measured against the frame, and stated.</summary>
+    private static BridgeTileAreaQueryResult PageOf(
+        Farmer actor,
+        GameLocation location,
+        TileAreaQuestion question,
+        int start,
+        int revision)
+    {
+        GroundSurface surfaces = GroundSurface.Of(location);
+        List<BridgeTileAreaRow> rows = ReadPage(location, actor, surfaces, question, start, out int next);
+        return AnswerOf(location, question, start, rows, revision);
+    }
+
+    /// <summary>
+    /// The tiles one page carries, read through the one row builder until the next tile would cross the page budget.
+    ///
+    /// <para>
+    /// THE PAGE IS READ, NOT RE-READ. A question is answered in pages so that one message never carries more than the frame
+    /// admits; reading the WHOLE rectangle once per page would put a farm's thousands of tile lookups on the game thread
+    /// once per round trip. The estimate is an upper bound (the encoder's own arithmetic), and
+    /// <see cref="AnswerOf"/> measures the finished page against the real serializer - so an estimate that ran low shrinks
+    /// a page rather than crossing the pipe.
+    /// </para>
+    /// <para>
+    /// A page always carries at least one tile, even when that one tile alone is over the budget: the page is refused by
+    /// name by <see cref="AnswerOf"/> in that case, because a zero-tile answer with <c>hasMore</c> would be a read that
+    /// makes no progress.
+    /// </para>
+    /// </summary>
+    private static List<BridgeTileAreaRow> ReadPage(
         GameLocation location,
         Farmer actor,
         GroundSurface surfaces,
-        IEnumerable<(int X, int Y)> tiles)
+        TileAreaQuestion question,
+        int start,
+        out int next)
     {
         List<BridgeTileAreaRow> rows = new();
-        foreach ((int x, int y) in tiles)
-            rows.Add(DescribeTile(location, actor, surfaces, x, y));
+        HashSet<BridgeTileAreaCell> legend = new();
+        // The answer's own header, its page block and the JSON around the grid: a page budget the grid then fills.
+        int bytes = 512;
+        int at = start;
+        for (; at < question.Total; at++)
+        {
+            (int x, int y) = question.Position(at);
+            BridgeTileAreaRow row = DescribeTile(location, actor, surfaces, x, y);
+            BridgeTileAreaCell cell = TileAreaGridEncoding.CellOf(row);
+            int added = TileAreaGridEncoding.EstimateTileBytes(row)
+                + (legend.Add(cell) ? TileAreaGridEncoding.EstimateCellBytes(cell) : 0);
+            if (rows.Count > 0 && bytes + added > PageByteBudget) break;
+            bytes += added;
+            rows.Add(row);
+        }
+
+        next = at;
         return rows;
     }
 
-    /// <summary>The rectangle in the reading order its answer has always published: row by row, west to east.</summary>
-    private static IEnumerable<(int X, int Y)> RectangleTiles(int x, int y, int w, int h)
+    /// <summary>
+    /// The answer for one page: its box is the QUESTION's, its rows are this page's slice, and `page` says where the slice
+    /// starts, how many tiles the question holds and whether a page follows.
+    /// </summary>
+    private static BridgeTileAreaQueryResult AnswerOf(
+        GameLocation location,
+        TileAreaQuestion question,
+        int start,
+        List<BridgeTileAreaRow> rows,
+        int revision)
     {
-        for (int tileY = y; tileY < y + h; tileY++)
-            for (int tileX = x; tileX < x + w; tileX++)
-                yield return (tileX, tileY);
+        int count = rows.Count;
+        while (true)
+        {
+            int end = start + count;
+            bool hasMore = end < question.Total;
+            BridgeTileAreaQueryResult answer = new(
+                "answered",
+                question.Points is null ? null : $"inspect_tiles_points:{Text(question.Total)}",
+                question.X,
+                question.Y,
+                question.W,
+                question.H,
+                location.NameOrUniqueName,
+                revision,
+                MaximumAreaTiles,
+                rows.GetRange(0, count),
+                Omitted: 0,
+                new BridgeTileAreaPage(
+                    start,
+                    question.Total,
+                    hasMore,
+                    hasMore ? TileAreaCursor.Mint(question, end) : null,
+                    question.Points is null ? null : question.Points.Skip(start).Take(count).ToList()));
+            if (BridgeProtocol.TrySerialize(answer, out _, out string sizeRefusal) || sizeRefusal != "message_too_large")
+                return answer;
+            // The page is measured against the FRAME, so a page that does not fit is shrunk rather than refused: halving
+            // keeps the trials logarithmic, and only a page of ONE tile that still does not fit is a refusal - the one
+            // shape where the grid costs more than the frame for a single tile.
+            if (count <= 1)
+                return Refused(
+                    "answer_too_large",
+                    $"inspect_tiles_answer_too_large:{Text(BridgeProtocol.LastFrameSizeBytes)}:{Text(question.W)}:reduce_the_rectangle_width",
+                    question.X,
+                    question.Y,
+                    question.W,
+                    question.H,
+                    revision);
+            count = Math.Max(1, count / 2);
+        }
+    }
+
+    /// <summary>
+    /// One question, whole: a rectangle whose tiles are `x..x+w-1` by `y..y+h-1` in row-major order, or the points a caller
+    /// named. <see cref="Position"/> is the ONLY statement of that order, so a page's cells and the Host's decode cannot
+    /// disagree about which tile an index names.
+    /// </summary>
+    internal sealed record TileAreaQuestion(
+        string Location,
+        int X,
+        int Y,
+        int W,
+        int H,
+        IReadOnlyList<BridgeTilePoint>? Points,
+        int Total)
+    {
+        /// <summary>The index this question's next page resumes at, for a question read out of a cursor.</summary>
+        internal int Next { get; init; }
+
+        internal (int X, int Y) Position(int index) => this.Points is { } points
+            ? (points[index].X, points[index].Y)
+            : (this.X + index % this.W, this.Y + index / this.W);
     }
     /// <summary>
     /// One tile's facts, read once each: the <c>HoeDirt</c> is fetched a single time so <c>hoed</c>, <c>watered</c> and
@@ -487,7 +620,7 @@ internal static class TileAreaQuery
         int w,
         int h,
         int revision) =>
-        new(status, detail, x, y, w, h, null, revision, AreaLimit, null, Omitted: 0);
+        new(status, detail, x, y, w, h, null, revision, MaximumAreaTiles, null, Omitted: 0);
 
     /// <summary>A point-list refusal echoes the question it refused: the first point, and how many were named.</summary>
     private static BridgeTileAreaQueryResult RefusedTiles(
@@ -504,7 +637,7 @@ internal static class TileAreaQuery
             1,
             null,
             revision,
-            AreaLimit,
+            MaximumAreaTiles,
             null,
             Omitted: 0);
 

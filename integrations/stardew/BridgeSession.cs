@@ -604,7 +604,9 @@ string? bodyProgramUnavailableReason = null,
 
         BridgeTileAreaQueryRequest request = envelope!.Payload;
         BridgeTileAreaQueryResult answer;
-        if (request.Tiles is { Count: > 0 } points)
+        if (request.Cursor is { Length: > 0 } cursor)
+            answer = TileAreaQuery.Resume(Game1.player, cursor, this.CurrentRevision);
+        else if (request.Tiles is { Count: > 0 } points)
             answer = TileAreaQuery.AnswerTiles(Game1.player, points, this.CurrentRevision);
         else if (request is { X: int x, Y: int y, W: int w, H: int h })
             answer = TileAreaQuery.Answer(Game1.player, x, y, w, h, this.CurrentRevision);

@@ -48,6 +48,9 @@ public static partial class BridgeProtocol
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        // ONE place decides how a tile-area answer travels: the fat rows became a one-character-per-tile grid, and the
+        // page carries the start index, the total and the Mod's own cursor. See TileAreaResultConverter.
+        Converters = { new TileAreaResultConverter() },
     };
 
     public static bool TrySerialize<T>(T value, out string json, out string reasonCode)
@@ -2200,7 +2203,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
         JsonDocument parsedDocument = document ?? throw new InvalidOperationException("Inbound tile-area parser returned no document.");
         using (parsedDocument)
         {
-            if (!IsTileRectangleQuestion(payload) && !IsTilePointQuestion(payload))
+            if (!IsTileRectangleQuestion(payload) && !IsTilePointQuestion(payload) && !IsTileCursorQuestion(payload))
             {
                 reasonCode = "invalid_tile_area_request";
                 return false;
@@ -2251,6 +2254,24 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
         HasExactProperties(point, "x", "y")
         && TryReadRectangleCoordinate(point, "x", out _)
         && TryReadRectangleCoordinate(point, "y", out _);
+
+    /// <summary>
+    /// The CONTINUATION form: one `cursor` and nothing else - the Mod's own page token for a question this Host already
+    /// asked.
+    ///
+    /// <para>
+    /// The token is not parsed here and must not be: it names a rectangle or a point list AND the index the page resumes
+    /// at, which is one fact the Mod minted and only the Mod can read. This side admits it by SHAPE - a string of the
+    /// frame's own bound, since a point-list token carries the coordinates it has not answered yet - so a continuation of
+    /// a question is one request rather than a re-description of it. A frame carrying the token BESIDE a rectangle or a
+    /// point list is refused by the same exclusivity rule the other two shapes obey.
+    /// </para>
+    /// </summary>
+    private static bool IsTileCursorQuestion(JsonElement payload) =>
+        HasExactProperties(payload, "cursor")
+        && payload.TryGetProperty("cursor", out JsonElement cursor)
+        && cursor.ValueKind == JsonValueKind.String
+        && cursor.GetString() is { Length: >= 1 and <= 120_000 };
 
     /// <summary>
     /// One coordinate on the wire - a rectangle corner or a named point - bounded to the same range the Host validator
