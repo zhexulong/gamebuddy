@@ -187,7 +187,7 @@ test("a hold is renewed by a finished step and bounded by a total of its own, wh
   const { shape: source } = readSourceShape(
     join(
       ROOT,
-      "host/src/continuity-semantic-game-runtime-materializer",
+      "host/src/composition/stardew/continuity-semantic-game-runtime-materializer",
       "continuity-semantic-game-runtime-materializer.ts",
     ),
   );

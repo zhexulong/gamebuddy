@@ -121,7 +121,7 @@ test("the vocabulary population is the Mod's surface, so this gate covers action
 test("the vocabulary generator holds no hand-written action ids", () => {
   // The property that makes the count above durable: `planActionVocabularyText` groups whatever actions it is
   // handed. A literal action id inside it would be a second spelling of the catalog.
-  const source = readFileSync(join(HOST_SOURCE, "body-program-script.ts"), "utf8");
+  const source = readFileSync(join(HOST_SOURCE, "games", "stardew", "tools", "body-program-script.ts"), "utf8");
   const at = source.indexOf("function planActionVocabularyText");
   assert.notEqual(at, -1, "the vocabulary generator is gone, so where the names come from is no longer checkable");
   const body = source.slice(at, source.indexOf("\n}", at));

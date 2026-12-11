@@ -386,7 +386,7 @@ test("the Mod's evidence is read in both the shapes it arrives in", () => {
  * compiled). Beside this file it read `dist-test/stardew-action-remedy.ts`, which only exists in the source layout, so
  * the gate answered ENOENT in every compiled run.
  */
-const REMEDY_SOURCE = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "stardew-action-remedy.ts");
+const REMEDY_SOURCE = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "games", "stardew", "stardew-action-remedy.ts");
 
 /** The module's own string constants, so a route it names through one is resolved rather than guessed. */
 function moduleStringConstants(sourceFile: ts.SourceFile): Map<string, string> {
