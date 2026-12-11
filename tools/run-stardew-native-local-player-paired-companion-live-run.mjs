@@ -169,6 +169,7 @@ import { pollTurn } from "./lib/poll-turn.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { gameClockHhmmFromMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
+import { readDayShortfallFacts } from "./lib/day-shortfall-facts.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import {
   TOOL_TIMING_CATEGORIES as PAIRED_TOOL_TIMING_CATEGORIES,
@@ -1274,8 +1275,7 @@ export function readPairedOptions(argv = process.argv) {
     // loop that actually starts live runs passes every per-run choice to its child through `GAMEBUDDY_*` env (`--days`,
     // `--slices`, `--plan`), so it gets the same one there. It is one boolean either way - not a flag for people and an env for
     // machines, which would be two decisions.
-    stopOnDayFail:
-      argv.includes("--stop-on-day-fail") || process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL === "1",
+    stopOnDayFail: argv.includes("--stop-on-day-fail") || process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL === "1",
   });
 }
 
@@ -1592,9 +1592,9 @@ function splitPairedChatLine(text, maxLength = 240) {
  * 24:10 in `paired-verify-72`). A nudge that pushes tilling is the harness arguing for the failure it then reports.
  * </p>
  * <p>
- * SO IT NAMES THE MISSING FACT WHEN THE RUN KNOWS ONE. `limitingFactors` is the day's own purpose reading, already computed
- * at the wake site; passing it turns "how is it going" into the one sentence the purpose check is short of, without
- * naming a step the task may not have.
+ * SO IT NAMES THE MISSING FACT WHEN THE RUN KNOWS ONE. The facts are the DAY'S OWN
+ * (`readDayShortfallFacts` in `day-shortfall-facts.mjs`), already computed at the wake site, and passing them turns "how is it
+ * going" into the one sentence the day is short of without naming a step the task may not have.
  * </p>
  * <p>
  * AND IT ALWAYS RE-STATES THE DAY ITSELF, because that sentence is said ONCE and only once. A paired day's purpose is a
@@ -1613,21 +1613,21 @@ function splitPairedChatLine(text, maxLength = 240) {
  * </p>
  */
 /**
- * EVERY LIMITING FACTOR GETS SPOKEN, INCLUDING THE ONES WITHOUT A TRANSLATOR.
+ * EVERY SHORTFALL FACT GETS SPOKEN, INCLUDING THE ONES WITHOUT A TRANSLATOR.
  *
  * <p>
  * The two renderers below used to be the whole vocabulary and everything else fell through a `return null`, so a day whose
- * judge said `seed_held_unplanted` or `plot_short` or a spent ledger was described to her by whatever happened to survive the
+ * facts said `seed_held_unplanted` or `plot_short` or a spent ledger was described to her by whatever happened to survive the
  * filter. That is one sentence per kind someone remembered to write, and silence for every kind nobody did - the shape this
  * batch keeps meeting, in the one place she reads.
  * </p>
  * <p>
- * A kind without a renderer is now printed as the fact it is, verbatim: ugly is recoverable, silent is not. Adding a kind to
- * the judge therefore cannot remove information from her sentence; it only makes the sentence less fluent until someone writes
- * its line.
+ * A kind without a renderer is now printed as the fact it is, verbatim: ugly is recoverable, silent is not. A fact
+ * `day-shortfall-facts.mjs` learns to state therefore cannot remove information from her sentence; it only makes the
+ * sentence less fluent until someone writes its line.
  * </p>
  */
-function renderLimitingFactor(factor) {
+function renderShortfallFact(factor) {
   const tilledNotSown = /^tilled_not_sown:(\d+)$/u.exec(factor);
   if (tilledNotSown !== null) return `${tilledNotSown[1]} 格地已经翻好了但还空着`;
   // The id keeps its own parentheses (`(O)472`), so the capture runs to `:sown=` rather than to the first `)`: the earlier pattern
@@ -1646,11 +1646,19 @@ function renderLimitingFactor(factor) {
   return factor;
 }
 
-export function morningStallNudgeLines(dayTaskSentence, limitingFactors = []) {
+/**
+ * The wake line, built from the day's own SHORTFALL FACTS (`readDayShortfallFacts`) - never from the judge's verdict.
+ *
+ * A verdict is the grading criterion's reading of the day; these are the day's. The difference is the whole reason this
+ * parameter is not called `limitingFactors` any more: the runner once passed `judgeTaskPurpose(...).limitingFactors`
+ * here, which made the grading criterion's vocabulary reachable from her ear, and
+ * `gates/product/check-oracle-isolation.mjs` now fails naming this file if it becomes reachable again.
+ */
+export function morningStallNudgeLines(dayTaskSentence, shortfallFacts = []) {
   if (dayTaskSentence === null || dayTaskSentence === undefined) return Object.freeze(["你那边进展怎么样了？"]);
-  const spoken = (Array.isArray(limitingFactors) ? limitingFactors : [])
+  const spoken = (Array.isArray(shortfallFacts) ? shortfallFacts : [])
     .filter((factor) => typeof factor === "string" && factor.length > 0)
-    .map(renderLimitingFactor);
+    .map(renderShortfallFact);
   const theDay = `这一天要的是「${dayTaskSentence}」`;
   // The closing hand-over needs no stop after its quotation mark: the day's own sentence ends in its own one, and a second
   //「。」there would be the harness punctuating the player's sentence rather than quoting it.
@@ -1871,7 +1879,7 @@ export function shouldRestateTheDaysPurpose({
   //
   // So an attempted day that CAN NO LONGER FINISH with what she holds may be restated too. The condition is a fact about the
   // day's own readings (`dayCanNoLongerFinish`), never a judgement about her pace, and the sentence is the one
-  // `morningStallNudgeLines` builds from those same limiting factors.
+  // `morningStallNudgeLines` builds from those same shortfall facts.
   if (attempted !== false && unfinishable !== true) return false;
   if (achieved === true) return false;
   if (!Number.isFinite(hhmm) || hhmm < DAY_PURPOSE_RESTATE_FROM_HHMM) return false;
@@ -2202,7 +2210,8 @@ function unionToolTiming(readings) {
   const batches = observed.map((reading) => reading.toolBatches ?? {});
   const planCalls = {};
   for (const reading of observed)
-    for (const [tool, count] of Object.entries(reading.planCalls ?? {})) planCalls[tool] = (planCalls[tool] ?? 0) + count;
+    for (const [tool, count] of Object.entries(reading.planCalls ?? {}))
+      planCalls[tool] = (planCalls[tool] ?? 0) + count;
   const turnsWithToolCalls = batches.reduce((total, entry) => total + (entry.turnsWithToolCalls ?? 0), 0);
   const totalToolCalls = batches.reduce((total, entry) => total + (entry.totalToolCalls ?? 0), 0);
   return Object.freeze({
@@ -3315,10 +3324,13 @@ export async function runPairedLiveRun({
       if (dayOf === 1 && reading !== null) {
         // The opening check reads the declared field (soil tiles), which a body sync does not carry: it pays for one census,
         // once, and only when this is the day that check is about.
-        const full = reading.soilTiles === undefined ? await observeFn().catch((error) => {
-          clockRefusal = String(error?.message ?? error).slice(0, MAX_CLOCK_REFUSAL_CHARS);
-          return null;
-        }) : reading;
+        const full =
+          reading.soilTiles === undefined
+            ? await observeFn().catch((error) => {
+                clockRefusal = String(error?.message ?? error).slice(0, MAX_CLOCK_REFUSAL_CHARS);
+                return null;
+              })
+            : reading;
         if (full !== null) checkOpeningFarmOnce(full);
       }
       const clock = reading === null ? null : clockOf(reading);
@@ -3410,6 +3422,12 @@ export async function runPairedLiveRun({
         const livePurpose = shouldCheckPurpose
           ? judgeTaskPurpose(taskId, receipts.slice(startMark), observations)
           : null;
+        // THE DAY'S OWN FACTS, ASKED FOR ONCE PER TICK AND NEVER THROUGH THE VERDICT ABOVE. The verdict is the grading
+        // criterion's reading; these strings are the day's (`readDayShortfallFacts`), and they are what she is told. The
+        // memo is per tick because `observations` is appended to every tick and a fact read twice in one tick is one fact.
+        let shortfallFacts = null;
+        const dayShortfallFacts = () =>
+          (shortfallFacts ??= readDayShortfallFacts({ taskId, receipts: receipts.slice(startMark), observations }));
         const gatesDone = scheduledClockGatesForDay(dayOf).every((entry) => deliveredGateIds.has(entry.id));
         const stalled = shouldSendPairedStallWake({
           dayOf,
@@ -3423,7 +3441,7 @@ export async function runPairedLiveRun({
         if (stalled) {
           lastStallWakeAtMs = now();
           stallWakeCount += 1;
-          const wakeLines = morningStallNudgeLines(taskSentence, livePurpose?.limitingFactors ?? []);
+          const wakeLines = morningStallNudgeLines(taskSentence, dayShortfallFacts());
           timeline({
             atMs: now() - startedAtMs,
             type: "day_stall_wake",
@@ -3449,11 +3467,11 @@ export async function runPairedLiveRun({
             restatedHour: purposeRestatedHour,
             // THE DAY THAT CAN NO LONGER FINISH may be restated even after it was attempted (`1ab50eeb`: 54 tilled, 25 sown,
             // the shop shut at 17:00, and no gate could speak). The facts decide, never her pace.
-            unfinishable: dayCanNoLongerFinish(livePurpose?.limitingFactors ?? []),
+            unfinishable: dayCanNoLongerFinish(dayShortfallFacts()),
           })
         ) {
           purposeRestatedHour = Math.floor(hhmm / 100);
-          const restatedLines = morningStallNudgeLines(taskSentence, livePurpose?.limitingFactors ?? []);
+          const restatedLines = morningStallNudgeLines(taskSentence, dayShortfallFacts());
           timeline({
             atMs: now() - startedAtMs,
             type: "day_purpose_restated",
@@ -4649,9 +4667,10 @@ if (import.meta.main) {
     process.exitCode = 2;
   } else {
     // THE ARTIFACT IS ASKED FOR BEFORE ANYTHING IS OPENED, because the fact it carries is asked for at the END of a run:
-    // `judgeTaskPurpose` loads `host/dist-test/games/stardew/stardew-completion-contracts.js` when it meets the day's first `succeeded`
-    // receipt (`tools/lib/task-purpose.mjs`, `purposeReceipts`), so an artifact that was never built reports
-    // `host_dist_test_artifact_absent` from inside the day - after this process launched, opened its session and spent it.
+    // `judgeTaskPurpose` loads `host/dist-test/games/stardew/stardew-completion-contracts.js` when it meets the day's first
+    // `succeeded` receipt, through `purposeReceipts` in `tools/lib/day-shortfall-facts.mjs`, so an artifact that was never
+    // built reports `host_dist_test_artifact_absent` from inside the day - after this process launched, opened its session
+    // and spent it.
     // An absent artifact is `stale: true, reason: "artifact_missing"`, and the reason code says which fact was wrong.
     const artifactFreshnessBeforeTheSession = await assessLiveRunArtifactFreshness({
       repositoryRoot: join(process.cwd()),
@@ -4706,10 +4725,10 @@ export function reportGateWeights({ dialogueResults, crossSurfaceGate }) {
  *
  * <p>
  * The two facts are the day's, never her pace: ground that was turned and not sown (`tilled_not_sown:<n>`, which
- * `task-purpose.mjs` mints whenever tiles were tilled and left empty) AND a supply that cannot cover them (a seed ledger whose
- * `left=0`, or a `seed_supply:` reading naming why no counter is open). MEASURED on `1ab50eeb`: `tilled_not_sown:29`,
- * `seed_ledger:(O)433:…left=0`, `seed_ledger:(O)472:…left=0`, `seed_supply:no_shop_open` - and nothing in the run was allowed
- * to say so while she cleared weeds.
+ * `day-shortfall-facts.mjs` mints whenever tiles were tilled and left empty) AND a supply that cannot cover them (a seed
+ * ledger whose `left=0`, or a `seed_supply:` reading naming why no counter is open). MEASURED on `1ab50eeb`:
+ * `tilled_not_sown:29`, `seed_ledger:(O)433:…left=0`, `seed_ledger:(O)472:…left=0`, `seed_supply:no_shop_open` - and
+ * nothing in the run was allowed to say so while she cleared weeds.
  * </p>
  *
  * <p>
@@ -4717,19 +4736,28 @@ export function reportGateWeights({ dialogueResults, crossSurfaceGate }) {
  * ledger alone is a day that sowed everything it turned. Only the pair says the remaining ground cannot be sown today - and an
  * OPEN counter selling seed vetoes it, because a day that can still buy seed can still finish.
  * </p>
+ *
+ * <p>
+ * IT READS THE DAY'S FACTS AND NEVER THE JUDGE'S VERDICT: `shortfallFacts` is
+ * `readDayShortfallFacts({ taskId, receipts, observations })`, the same array the wake line is built from. A verdict is
+ * the grading criterion's reading of the day, and this module deciding her afternoon from it is the wire
+ * `gates/product/check-oracle-isolation.mjs` exists to keep cut.
+ * </p>
  */
-export function dayCanNoLongerFinish(limitingFactors) {
-  const factors = Array.isArray(limitingFactors) ? limitingFactors.map((factor) => String(factor)) : [];
+export function dayCanNoLongerFinish(shortfallFacts) {
+  const factors = Array.isArray(shortfallFacts) ? shortfallFacts.map((factor) => String(factor)) : [];
   const tilledNotSown = factors.some((factor) => factor.startsWith("tilled_not_sown:"));
   // AN OPEN COUNTER IS SUPPLY, NOT ITS ABSENCE. MEASURED on round 12 (`7d0055b5`): the day carried
   // `seed_supply:混合种子` beside `seed_ledger:(O)472:…left=0` and `tilled_not_sown:42`, and the first version of this rule read the
   // `seed_supply:` prefix as "no counter is open" - so it declared a day unfinishable while a shop was standing there selling seed.
-  // The producer spells the two answers differently (`task-purpose.mjs:1595-1597`): `no_shop_open` when nothing is open,
-  // `not_observed` when the pack was never read, and one row per OPEN shop otherwise. So an open row vetoes the claim, and an
-  // unread pack is not an answer either - "nobody looked" is not "she cannot".
+  // The producer spells the two answers differently (`seedSupplyUnused` in `day-shortfall-facts.mjs`): `no_shop_open` when
+  // nothing is open, `not_observed` when the pack was never read, and one row per OPEN shop otherwise. So an open row vetoes
+  // the claim, and an unread pack is not an answer either - "nobody looked" is not "she cannot".
   const openSupply = factors.some(
     (factor) =>
-      factor.startsWith("seed_supply:") && factor !== "seed_supply:no_shop_open" && factor !== "seed_supply:not_observed",
+      factor.startsWith("seed_supply:") &&
+      factor !== "seed_supply:no_shop_open" &&
+      factor !== "seed_supply:not_observed",
   );
   const counterShut = factors.includes("seed_supply:no_shop_open");
   const ledgerSpent = factors.some((factor) => factor.startsWith("seed_ledger:") && factor.includes("left=0"));
