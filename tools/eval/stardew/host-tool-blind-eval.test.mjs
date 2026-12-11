@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   ADVERTISED_TOOL_NAMES,
+  BLIND_EVAL_BLOCKED_FAMILIES,
   BLIND_EVAL_SCENARIOS,
   buildBlindEvalToolSurface,
   runBlindEvalLoop,
@@ -376,4 +377,33 @@ test("every advertised tool name is offered, so a declared-but-unmounted tool ca
     [...ADVERTISED_TOOL_NAMES],
     "a name in ADVERTISED_TOOL_NAMES with no implementation is dropped by the surface instead of failing",
   );
+});
+
+/**
+ * A FAMILY THE SURFACE CANNOT PRODUCE IS DECLARED BLOCKED WITH ITS PRODUCER, AND NO SCENARIO CLAIMS IT ANYWAY.
+ *
+ * <p>
+ * `tool_call_error` is the largest family the offline mine ranks, and `NOT COVERED` beside it was the one reading a reader
+ * could not act on: it says no scenario exists without saying whether one could. The declaration names the shape the runs
+ * actually wrote and the producer that would have to publish a code, so the next reader knows what to change rather than
+ * only what is missing. The invariant here is that the two declarations cannot disagree: a family a scenario `covers` is
+ * not blocked, because then one of the two statements is wrong about the same fact.
+ * </p>
+ */
+test("a blocked family names its shape and producer, and no scenario claims a blocked family", () => {
+  const blocked = Object.keys(BLIND_EVAL_BLOCKED_FAMILIES);
+  assert.deepEqual(blocked, ["tool_call_error"], "the family the mine ranks first and no scenario can reproduce");
+  for (const family of blocked) {
+    const reason = BLIND_EVAL_BLOCKED_FAMILIES[family];
+    for (const field of ["shape", "producer", "blockedBy"]) {
+      assert.equal(typeof reason[field], "string", `${family}.${field} must be prose, not a flag`);
+      assert.ok(reason[field].length > 20, `${family}.${field} must name what blocks it, got ${reason[field]}`);
+    }
+    const claiming = Object.values(BLIND_EVAL_SCENARIOS).filter((scenario) => (scenario.covers ?? []).includes(family));
+    assert.deepEqual(
+      claiming.map((scenario) => scenario.id),
+      [],
+      `${family} is both covered and blocked`,
+    );
+  }
 });

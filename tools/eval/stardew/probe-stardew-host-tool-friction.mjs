@@ -9,22 +9,32 @@
  * - `--mine-sessions [dir]`: ZERO tokens and no provider. Reads the session records the runs already wrote, through the
  *   same live-run gate the run report is graded by, and ranks what the model actually stumbled on - which is what the
  *   real-LLM blind eval should be taught to reproduce, and which families it is still missing.
+ * - `--mine-sessions [dir] --latest N`: the same mine, plus the LAST N runs and the delta against the N before them, so a
+ *   shape the runs stopped hitting reads `gone` and a live one reads `new`/`grown` instead of both sitting in one lifetime
+ *   total where the dead shape, being older and larger, always ranks first.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { auditToolRefusals, REASON_FAMILIES } from "../../../gates/data/check-live-run-tool-refusals.mjs";
-import { BLIND_EVAL_SCENARIOS, buildBlindEvalToolSurface, runBlindEvalLoop } from "./host-tool-blind-eval.mjs";
+import { auditToolRefusals, REASON_FAMILIES, sessionFiles } from "../../../gates/data/check-live-run-tool-refusals.mjs";
+import {
+  BLIND_EVAL_BLOCKED_FAMILIES,
+  BLIND_EVAL_SCENARIOS,
+  buildBlindEvalToolSurface,
+  runBlindEvalLoop,
+} from "./host-tool-blind-eval.mjs";
 import { rankReasonCodes, unionHostToolFriction } from "../../lib/host-tool-friction.mjs";
 import { resolveLiveRunRoot } from "../../lib/live-run-capture.mjs";
-import { RUN_LAUNCH_FILE, RUN_CLOSURE_FILE } from "../../lib/live-run-closure.mjs";
+import { readRunLaunch, RUN_LAUNCH_FILE, RUN_CLOSURE_FILE } from "../../lib/live-run-closure.mjs";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const MINE_TOP = 10;
 const MINE_RUNS_PER_ROW = 3;
+/** How a code moved between the two windows, in the order a reader wants them: what is new first, what is gone last. */
+const WINDOW_CLASSES = Object.freeze(["new", "grown", "shrank", "gone", "unchanged"]);
 /** The directory a run writes its own runtime tree into; a directory owning one is that run's root. */
 const RUNTIME_ROOT_DIR = "runtime-root";
 
@@ -118,13 +128,18 @@ function parseCli(argv) {
   let ablatePreFix = false;
   let failOnFriction = false;
   let mineSessions = null;
+  let latest = null;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--scenario") scenario = argv[++i];
     else if (arg === "--runtime-root") runtimeRoot = resolve(argv[++i]);
     else if (arg === "--ablate-pre-fix") ablatePreFix = true;
     else if (arg === "--fail-on-friction") failOnFriction = true;
-    else if (arg === "--mine-sessions") {
+    else if (arg === "--latest") {
+      const value = Number(argv[++i]);
+      if (!Number.isSafeInteger(value) || value < 1) throw new Error(`--latest_needs_a_positive_integer:${argv[i]}`);
+      latest = value;
+    } else if (arg === "--mine-sessions") {
       const next = argv[i + 1];
       if (typeof next === "string" && !next.startsWith("--")) {
         mineSessions = [resolve(next)];
@@ -139,6 +154,8 @@ function parseCli(argv) {
       }
     } else throw new Error(`unknown_arg:${arg}`);
   }
+  if (latest !== null && mineSessions === null)
+    throw new Error("--latest_labels_the_mined_runs_only_add_--mine-sessions");
   let scenarios;
   if (scenario === "all") {
     scenarios = Object.values(BLIND_EVAL_SCENARIOS);
@@ -147,7 +164,7 @@ function parseCli(argv) {
   } else {
     throw new Error(`unknown_scenario:${scenario}`);
   }
-  return { scenarios, runtimeRoot, ablatePreFix, failOnFriction, mineSessions };
+  return { scenarios, runtimeRoot, ablatePreFix, failOnFriction, mineSessions, latest };
 }
 
 function summarizeToolTrace(entries) {
@@ -203,18 +220,49 @@ function liveRunRoots(dir) {
   walk(dir);
   return roots.sort().map((root) => {
     const relativePath = relative(dir, root);
+    const label = relativePath.length === 0 ? basename(root) : relativePath.split(sep).join("/");
     return Object.freeze({
       root,
-      label: relativePath.length === 0 ? basename(root) : relativePath.split(sep).join("/"),
+      label,
+      // THE SAME RUN, NAMED ACROSS ARCHIVES. `--latest` windows one population built from every mined archive, where two
+      // archives both hold a `game-ladder/…` round; the qualified label is what keeps a row attributable to one of them.
+      archiveLabel: label === basename(dir) ? label : `${basename(dir)}/${label}`,
     });
   });
 }
 
+/**
+ * HOW RECENT A RUN IS, which a directory's own mtime does not answer.
+ *
+ * MEASURED on this checkout: `.live-runs/game-ladder/2026-11-25T18-14-46-497Z-paired_companion` carries eighteen
+ * `host-player-script-pump.*.json` written on 2026-12-09, a fortnight after the run it belongs to, so its directory mtime
+ * ranks it beside runs that really are that recent. The instant is the launcher's own `startedAtMs` where a launch receipt
+ * exists, and the newest session record the run wrote where it does not - MEASURED: the `multiplayer-loop-*` roots the
+ * two-body lane writes carry no `launch.json` at all, and they are the newest runs in this checkout.
+ */
+function runStartedAtMs(root) {
+  const receipt = readRunLaunch({ dir: root });
+  if (typeof receipt?.startedAtMs === "number" && Number.isFinite(receipt.startedAtMs)) return receipt.startedAtMs;
+  let newest = null;
+  for (const file of sessionFiles(root)) {
+    let at;
+    try {
+      at = statSync(file).mtimeMs;
+    } catch {
+      continue;
+    }
+    if (newest === null || at > newest) newest = at;
+  }
+  return newest;
+}
+
 /** One ranked block: the Top N codes with the runs each came from. */
-function rankedBlock(title, entries, runsByCode, total) {
+function rankedBlock(title, entries, runsByCode, total, examined) {
   const lines = [`${title} (Top ${String(MINE_TOP)} of ${String(total)})`];
   if (entries.length === 0) {
-    lines.push("  (none)");
+    // THE GENUINE ZERO, with its population beside it: a reader must be able to tell "examined these runs and none
+    // published a code" from the `not_measured` lines above, which mean the population could not be read at all.
+    lines.push(`  (none: examined ${String(examined)} measured run(s), none published one)`);
     return lines;
   }
   const width = Math.max(...entries.map((entry) => String(entry.count).length));
@@ -222,7 +270,11 @@ function rankedBlock(title, entries, runsByCode, total) {
     const runs = [...(runsByCode.get(entry.code) ?? [])].sort();
     const shown = runs.slice(0, MINE_RUNS_PER_ROW).join(", ");
     const more = runs.length > MINE_RUNS_PER_ROW ? ` +${String(runs.length - MINE_RUNS_PER_ROW)} more run(s)` : "";
-    lines.push(`  ${String(entry.count).padStart(width)}  ${entry.code}  — ${shown}${more}`);
+    // HOW MANY RUNS, beside how many codes: a family that fired 28,195 times inside 245 old runs and one that fired 5 times in
+    // the 5 newest runs are different facts about different worlds, and the total alone reads the first as the live one.
+    lines.push(
+      `  ${String(entry.count).padStart(width)}  ${entry.code}  — ${String(runs.length)} run(s): ${shown}${more}`,
+    );
   }
   return lines;
 }
@@ -250,8 +302,13 @@ function attributeRuns(counts, label, runsByCode) {
  * observed is printed too, because a scenario that reproduces nothing is either measuring a world the runs no longer have or
  * is not reaching the code it names.
  * </p>
+ * <p>
+ * A family the surface CANNOT produce is printed as `blocked` with the producer that would have to publish it, read from
+ * `BLIND_EVAL_BLOCKED_FAMILIES`. `NOT COVERED` alone is the one reading a reader cannot act on: it says a scenario is
+ * missing without saying whether anybody could write one.
+ * </p>
  */
-function blindEvalCoverageLines(familyRanking, archiveRoot = null) {
+export function blindEvalCoverageLines(familyRanking, archiveRoot = null) {
   const scenarios = Object.values(BLIND_EVAL_SCENARIOS);
   const declared = new Map();
   for (const scenario of scenarios) {
@@ -276,9 +333,13 @@ function blindEvalCoverageLines(familyRanking, archiveRoot = null) {
   } else {
     const observedFamilies = familyRanking.map((entry) => entry.family);
     const covered = observedFamilies.filter((family) => declared.has(family));
+    const blocked = observedFamilies.filter(
+      (family) => !declared.has(family) && BLIND_EVAL_BLOCKED_FAMILIES[family] !== undefined,
+    );
     lines.push(
       `blind-eval coverage: declared ${String(declared.size)} famil(ies) · observed ${String(observedFamilies.length)} · ` +
-        `covered ${String(covered.length)} · uncovered ${String(observedFamilies.length - covered.length)}`,
+        `covered ${String(covered.length)} · blocked ${String(blocked.length)} · ` +
+        `uncovered ${String(observedFamilies.length - covered.length - blocked.length)}`,
     );
     const neverObserved = [...declared.keys()].filter((family) => !observedFamilies.includes(family));
     if (neverObserved.length > 0)
@@ -291,39 +352,74 @@ function blindEvalCoverageLines(familyRanking, archiveRoot = null) {
   if (familyRanking.length === 0) lines.push("  (none: no refusal carried a reason code)");
   for (const entry of familyRanking) {
     const by = declared.get(entry.family);
+    const blocked = BLIND_EVAL_BLOCKED_FAMILIES[entry.family] !== undefined;
     lines.push(
       `  ${String(entry.count).padStart(7)}  ${entry.family}  (top: ${
         entry.top.map((top) => `${top.code} x${String(top.count)}`).join(", ") || "none"
-      })${by === undefined ? "  ← NOT COVERED" : `  ← ${by.join(",")}`}`,
+      })${by === undefined ? (blocked ? "  ← blocked, see below" : "  ← NOT COVERED") : `  ← ${by.join(",")}`}`,
+    );
+  }
+  for (const entry of familyRanking) {
+    const reason = BLIND_EVAL_BLOCKED_FAMILIES[entry.family];
+    if (reason === undefined) continue;
+    lines.push(
+      `  blocked ${entry.family}: shape ${reason.shape}`,
+      `    producer: ${reason.producer}`,
+      `    what would unblock it: ${reason.blockedBy}`,
     );
   }
   return lines;
 }
 
-/** `--mine-sessions`: rank the friction the runs already wrote, offline and with no provider involved. */
-function mineSessions(dir) {
+/** Every reason code one run published, across the three maps the archive blocks rank separately. */
+function reasonCountsOf(reading) {
+  const counts = {};
+  for (const map of [
+    reading.planWork.refusalReasonCounts,
+    reading.planWork.droppedReasonCounts,
+    reading.toolRefusals.reasonCounts,
+  ]) {
+    for (const [code, count] of Object.entries(map)) counts[code] = (counts[code] ?? 0) + count;
+  }
+  return counts;
+}
+
+/**
+ * `--mine-sessions`: rank the friction the runs already wrote, offline and with no provider involved.
+ *
+ * <p>
+ * Returns the family totals (the coverage table is one reading over every archive, so `main` aggregates them) beside one
+ * record per MEASURED run: its qualified label, the instant it started, what it spent, and every reason code it published.
+ * `--latest` windows the second population, and that population is `liveRunRoots(dir)` - the same walk, never a list.
+ * </p>
+ */
+export function mineSessions(dir, { write = (line) => process.stdout.write(`${line}\n`) } = {}) {
   const startedAt = Date.now();
   const runRoots = liveRunRoots(dir);
+  const nothing = { families: {}, runs: [], examined: runRoots.length };
   if (runRoots.length === 0) {
-    process.stdout.write(
-      `not_measured · no live-run root (no ${RUNTIME_ROOT_DIR} tree and no run receipt) under ${dir}\n`,
+    write(
+      `not_measured · examined 0 run(s) under ${dir}: no live-run root (no ${RUNTIME_ROOT_DIR} tree and no run receipt)`,
     );
-    return {};
+    return nothing;
   }
-  const perRun = runRoots.map((run) => Object.freeze({ ...run, audit: auditToolRefusals({ root: run.root }) }));
+  const perRun = runRoots.map((run) =>
+    Object.freeze({ ...run, audit: auditToolRefusals({ root: run.root }), startedAtMs: runStartedAtMs(run.root) }),
+  );
   const measured = perRun.filter((run) => run.audit.reading !== null);
   const overall = unionHostToolFriction(measured.map((run) => run.audit.reading));
   if (overall.state !== "measured") {
-    process.stdout.write(
-      `not_measured · ${String(perRun.length)} run root(s) under ${dir} carried no session record with an assistant turn\n` +
-        `  ${String(overall.reason)}\n`,
+    write(
+      `not_measured · examined ${String(perRun.length)} run(s) under ${dir}: none carried a session record with an assistant turn\n` +
+        `  ${String(overall.reason)}`,
     );
-    return {};
+    return nothing;
   }
 
   const runsByCode = new Map();
   const zeroQueries = {};
   const familyCounts = {};
+  const runs = [];
   for (const run of measured) {
     const reading = run.audit.reading;
     attributeRuns(reading.planWork.refusalReasonCounts, run.label, runsByCode);
@@ -345,6 +441,15 @@ function mineSessions(dir) {
         familyCounts[family].codes[code] = (familyCounts[family].codes[code] ?? 0) + count;
       }
     }
+    runs.push(
+      Object.freeze({
+        label: run.archiveLabel,
+        startedAtMs: run.startedAtMs,
+        turns: reading.examinedTurns,
+        calls: reading.examinedToolCalls,
+        counts: Object.freeze(reasonCountsOf(reading)),
+      }),
+    );
   }
 
   const fileCount = perRun.reduce((total, run) => total + run.audit.files, 0);
@@ -352,7 +457,7 @@ function mineSessions(dir) {
   const unreadableCount = perRun.reduce((total, run) => total + run.audit.unreadable, 0);
   const failing = perRun.filter((run) => run.audit.verdict === "failed");
   const lines = [
-    `mined ${String(perRun.length)} run root(s) under ${dir} · ${String(fileCount)} session file(s) · ${String(
+    `examined ${String(perRun.length)} run(s) under ${dir} · ${String(fileCount)} session file(s) · ${String(
       readCount,
     )} read · ${String(unreadableCount)} unreadable · ${String(measured.length)} run(s) measured · ${String(
       Date.now() - startedAt,
@@ -375,26 +480,166 @@ function mineSessions(dir) {
       rankReasonCodes(overall.planWork.refusalReasonCounts, MINE_TOP),
       runsByCode,
       Object.keys(overall.planWork.refusalReasonCounts).length,
+      measured.length,
     ),
     ...rankedBlock(
       "droppedReasons",
       rankReasonCodes(overall.planWork.droppedReasonCounts, MINE_TOP),
       runsByCode,
       Object.keys(overall.planWork.droppedReasonCounts).length,
+      measured.length,
     ),
     ...rankedBlock(
       "toolRefusalReasons",
       rankReasonCodes(overall.toolRefusals.reasonCounts, MINE_TOP),
       runsByCode,
       Object.keys(overall.toolRefusals.reasonCounts).length,
+      measured.length,
     ),
-    ...rankedBlock("zeroQueries", rankReasonCodes(zeroQueries, MINE_TOP), runsByCode, Object.keys(zeroQueries).length),
+    ...rankedBlock(
+      "zeroQueries",
+      rankReasonCodes(zeroQueries, MINE_TOP),
+      runsByCode,
+      Object.keys(zeroQueries).length,
+      measured.length,
+    ),
   );
-  for (const line of lines) process.stdout.write(`${line}\n`);
+  for (const line of lines) write(line);
   // THE COVERAGE IS ONE READING OVER EVERY ARCHIVE, so it is returned rather than printed here: a per-root section read as a
   // contradiction beside the next root's (measured 2026-12-09: `observed 4` and `observed 2` in one output, both true of their
-  // own archive and neither the number a reader wanted).
-  return familyCounts;
+  // own archive and neither the number a reader wanted). The run records travel with it for the same reason: a window is a
+  // reading of the ARCHIVES TOGETHER, and the archive whose runs are newest is not the one with the most of them.
+  return { families: familyCounts, runs, examined: perRun.length };
+}
+
+/**
+ * HOW ONE CODE MOVED BETWEEN THE TWO WINDOWS, in `WINDOW_CLASSES` order.
+ *
+ * <p>
+ * `unchanged` is a class and not a leftover: a code that is equally frequent in both equal windows is the one reading that
+ * says a shape is live but stable, and folding it into `grown` would report movement that did not happen.
+ * </p>
+ */
+function windowVerdict(latestCount, beforeCount) {
+  if (latestCount === 0) return "gone";
+  if (beforeCount === 0) return "new";
+  if (latestCount > beforeCount) return "grown";
+  if (latestCount < beforeCount) return "shrank";
+  return "unchanged";
+}
+
+/**
+ * THE LAST N RUNS, AND THE N BEFORE THEM.
+ *
+ * <p>
+ * The lifetime total is the wrong instrument for "what is friction now": a shape the runs stopped hitting on 2026-10-10
+ * holds 28,266 codes and outranks every live one forever, which is what the `.live-runs` block of this probe printed
+ * before this window existed (`tool_call_error` at the top of the coverage table, `outside_the_submitted_snapshot` at the
+ * top of the rankings, neither of them reachable by any caller today). Two equal windows are comparable - each holds
+ * exactly `latest` measured runs - so a code that stopped reads `gone`, one that started reads `new`, one that grew reads
+ * `grown`, and one present in both with the same count reads `unchanged`.
+ * </p>
+ * <p>
+ * THE THREE ZEROES, because a window can report zero for three different reasons: `not_measured` when the population holds
+ * fewer runs than requested or no run precedes the window (there is no baseline, so nothing here is "new"); the genuine
+ * zero printed with its population when both windows were measured and neither published a code; and the runs discovered
+ * but not measured, counted in the header rather than folded into either (a run with no session record is not evidence of
+ * calm).
+ * </p>
+ */
+export function latestWindowLines({ runs, latest, examined }) {
+  const recency = (run) => (Number.isFinite(run.startedAtMs) ? run.startedAtMs : 0);
+  const iso = (at) => (Number.isFinite(at) && at > 0 ? new Date(at).toISOString() : "(no start time recorded)");
+  const ordered = [...runs].sort(
+    (left, right) => recency(right) - recency(left) || left.label.localeCompare(right.label),
+  );
+  const lines = [
+    `latest window: last ${String(latest)} run(s) of ${String(ordered.length)} measured · examined ${String(examined)} run(s) · ` +
+      `${String(examined - ordered.length)} carried no session record, so not measured and not a zero · ` +
+      "ordered by the launcher's start receipt, else the newest session record",
+  ];
+  if (ordered.length === 0) {
+    lines.push("  not_measured — the population holds no measured run(s), so there is no window to read");
+    return lines;
+  }
+  const head = ordered.slice(0, latest);
+  const tail = ordered.slice(latest, latest * 2);
+  const windowLine = (name, window) => {
+    if (window.length === 0) return `  ${name}: not_measured — no measured run(s) to read`;
+    const turns = window.reduce((total, run) => total + run.turns, 0);
+    const calls = window.reduce((total, run) => total + run.calls, 0);
+    return (
+      `  ${name}: examined ${String(window.length)} run(s) · ${String(turns)} turn(s) · ${String(calls)} call(s) · ` +
+      `${iso(Math.min(...window.map(recency)))} .. ${iso(Math.max(...window.map(recency)))}`
+    );
+  };
+  lines.push(windowLine("latest", head), windowLine("preceding", tail));
+  lines.push("  runs, newest first:");
+  for (const run of head) {
+    const top = rankReasonCodes(run.counts, 2)
+      .map((entry) => `${entry.code} x${String(entry.count)}`)
+      .join(" · ");
+    lines.push(
+      `    ${iso(run.startedAtMs)}  ${run.label}  ${String(run.turns)} turn(s) / ${String(run.calls)} call(s)` +
+        (top.length === 0 ? " · no reason code" : ` · ${top}`),
+    );
+  }
+  let missingBaseline = null;
+  if (head.length < latest)
+    missingBaseline = `requested ${String(latest)} run(s) and the population holds ${String(ordered.length)} measured one(s)`;
+  else if (tail.length < latest)
+    missingBaseline = `${String(tail.length)} measured run(s) precede the window and ${String(latest)} were requested as a baseline`;
+  if (missingBaseline === null) {
+    const sum = (window) => {
+      const counts = {};
+      for (const run of window)
+        for (const [code, count] of Object.entries(run.counts)) counts[code] = (counts[code] ?? 0) + count;
+      return counts;
+    };
+    const now = sum(head);
+    const before = sum(tail);
+    const rows = [...new Set([...Object.keys(now), ...Object.keys(before)])]
+      .map((code) => ({
+        code,
+        latest: now[code] ?? 0,
+        before: before[code] ?? 0,
+      }))
+      .map((row) => ({ ...row, verdict: windowVerdict(row.latest, row.before) }))
+      .sort(
+        (left, right) =>
+          WINDOW_CLASSES.indexOf(left.verdict) - WINDOW_CLASSES.indexOf(right.verdict) ||
+          right.latest - left.latest ||
+          right.before - left.before ||
+          left.code.localeCompare(right.code),
+      );
+    if (rows.length === 0) {
+      lines.push(
+        `  (no such reason code: examined ${String(head.length + tail.length)} run(s) in both windows and neither published one)`,
+      );
+      return lines;
+    }
+    const byClass = WINDOW_CLASSES.map(
+      (verdict) => `${String(rows.filter((row) => row.verdict === verdict).length)} ${verdict}`,
+    ).join(" · ");
+    lines.push(
+      `  delta (latest − preceding), every reason code across plan refusals, dropped steps and tool refusals: ${byClass}`,
+    );
+    for (const verdict of WINDOW_CLASSES) {
+      const group = rows.filter((row) => row.verdict === verdict);
+      for (const row of group.slice(0, MINE_TOP)) {
+        const delta = row.latest - row.before;
+        lines.push(
+          `  ${String(row.latest).padStart(6)}  ${delta > 0 ? `+${String(delta)}` : String(delta)}` +
+            `  ${verdict.padEnd(9)} ${row.code}  (was ${String(row.before)})`,
+        );
+      }
+      const hidden = group.length - MINE_TOP;
+      if (hidden > 0) lines.push(`  … +${String(hidden)} more ${verdict} code(s)`);
+    }
+    return lines;
+  }
+  lines.push(`  delta: not_measured — ${missingBaseline}, so no code here can be called new, grown or gone`);
+  return lines;
 }
 
 /**
@@ -423,20 +668,31 @@ async function main() {
     ablatePreFix,
     failOnFriction,
     mineSessions: mineDir,
+    latest,
   } = parseCli(process.argv.slice(2));
   if (mineDir !== null) {
     const totals = {};
+    const runs = [];
+    let examined = 0;
     for (const dir of mineDir) {
       if (!existsSync(dir)) {
         console.log(`mine root absent, skipped: ${dir}`);
         continue;
       }
-      for (const [family, value] of Object.entries(mineSessions(dir))) {
+      const mined = mineSessions(dir);
+      examined += mined.examined;
+      runs.push(...mined.runs);
+      for (const [family, value] of Object.entries(mined.families)) {
         totals[family] ??= { count: 0, codes: {} };
         totals[family].count += value.count;
         for (const [code, count] of Object.entries(value.codes))
           totals[family].codes[code] = (totals[family].codes[code] ?? 0) + count;
       }
+    }
+    // THE WINDOW IS ONE READING OVER EVERY ARCHIVE, like the coverage below it: the newest runs are not in the archive with
+    // the most of them, and a per-archive window would answer a question about a lane rather than about the probe's subject.
+    if (latest !== null) {
+      for (const line of latestWindowLines({ runs, latest, examined })) process.stdout.write(`${line}\n`);
     }
     const ranking = Object.entries(totals)
       .map(([family, value]) => Object.freeze({ family, count: value.count, top: rankReasonCodes(value.codes, 2) }))
@@ -481,7 +737,12 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err instanceof Error ? err.message : String(err));
-  process.exitCode = 1;
-});
+// THE MODULE IS IMPORTABLE, because the window it computes is asserted over a fixture corpus in
+// `probe-stardew-host-tool-friction.test.mjs` - and a probe that runs the real mine on import would make that test read
+// whatever this checkout's archives happen to hold.
+if (process.argv[1]?.endsWith("probe-stardew-host-tool-friction.mjs")) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exitCode = 1;
+  });
+}

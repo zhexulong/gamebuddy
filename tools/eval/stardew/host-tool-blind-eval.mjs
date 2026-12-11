@@ -516,6 +516,50 @@ export const BLIND_EVAL_SCENARIOS = Object.freeze({
   fishing_water_family: fishingWaterFamilyScenario(),
 });
 
+/**
+ * THE FAMILIES THIS SURFACE CANNOT PRODUCE, each with the producer that would have to publish it.
+ *
+ * `tool_call_error` is the largest family the offline mine ranks (28,266 codes over `.live-runs` on 2026-12-11) and no
+ * scenario can declare it: `host-tool-friction` writes that code for any `toolResult` carrying `isError: true` and no
+ * `reasonCode`, and both producers of that shape sit outside this surface.
+ *
+ * THE CURRENT ONE, measured 2026-12-11 on `multiplayer-loop-1ab50eeb` (`surface-sessions/game-1796977074460-hudm`), all
+ * five of that window's errors:
+ *
+ * `{"role":"toolResult","toolName":"stardew_observe","isError":true,"details":{},"content":[{"type":"text","text":`
+ * `"Validation failed for tool \\"stardew_observe\\":\\n  - select.0.x: must not have additional properties\\n  -`
+ * `select.0.x.y: schema is false\\n\\nReceived arguments:\\n{ \\"select\\": [ { \\"x\\": { \\"from\\": 58, \\"to\\": 66 }, …` —
+ * Pi's agent loop validates the call's arguments against the tool's own `parameters` and never runs `execute`. That
+ * validator is bundled inside `@earendil-works/pi-coding-agent` (`dist/bundle/chunks/chunk-MM3LKT73.js`); the package
+ * exports no seam for it, so a caller outside the agent loop cannot reach the function that refused.
+ *
+ * THE OLDER ONE, measured on `.live-runs/game-ladder/2026-10-10T11-58-09-061Z-ladder-6` (186 in one run, 28,195 over the
+ * ladder rounds): `{"toolName":"stardew_move_to_tile","isError":true,"details":{},"content":[{"type":"text","text":"integration_not_ready"}]}`.
+ * There the tool DID run and failed, and the only word it published is a bare text with no code — on tools
+ * (`stardew_move_to_tile`, `stardew_dismiss_modal` ×41) this surface does not mount at all.
+ *
+ * WHAT WOULD UNBLOCK IT is a seam the eval can call: either the Host publishes its own pre-execution argument refusal
+ * with a `reasonCode` (then this surface mounts that function, as it already mounts `compilePlanScript` and
+ * `activePlanInFlightRefusal`), or the eval runs the real Pi loop. Validating `parameters` inside this file instead would
+ * be a second spelling of Pi's validator whose numbers would be the eval's own, which is the one thing a blind eval must
+ * not report — hence `blocked`, stated here rather than left as silence beside a `NOT COVERED` row.
+ */
+export const BLIND_EVAL_BLOCKED_FAMILIES = Object.freeze({
+  tool_call_error: Object.freeze({
+    shape:
+      "toolResult with `isError: true`, `details: {}` and no `reasonCode` anywhere; the content is either a `Validation " +
+      'failed for tool "stardew_observe"` schema report (current) or a bare failure text such as `integration_not_ready` ' +
+      "(older, on tools this surface does not mount)",
+    producer:
+      "Pi's tool-call argument validation in the agent loop (@earendil-works/pi-coding-agent), before the Host tool's " +
+      "execute runs; the older arm is a Host tool that failed without publishing a reason code",
+    blockedBy:
+      "the surface calls `tool.execute` directly and `runBlindEvalLoop` writes no `isError`, and Pi exports no validator " +
+      "to call; the same wrong `select` already has a covered arm at the Host layer (`fishing_water_family` → " +
+      "`observation_selection`), which is the arm a run reaches only when Pi's schema does not refuse it first",
+  }),
+});
+
 export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false }) {
   const surface = JSON.parse(readFileSync(SURFACE_PATH, "utf8"));
   const catalogRegistrations = surface.actions.map((action) =>
