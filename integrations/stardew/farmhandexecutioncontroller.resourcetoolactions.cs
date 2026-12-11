@@ -2071,7 +2071,14 @@ internal sealed partial class ExecutionManager
             {
                 this.slots.ToolApproach.Assign(new LocalApproachSpec(executionId, requestId, actionId, location.NameOrUniqueName, anchor.X, anchor.Y, expectedTargetId, onArrival, this.revision, requestedDeadlineMs));
                 this.slots.Active.Assign(towardsTarget);
-                return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted", $"location={location.NameOrUniqueName};target={expectedTargetId};tile={anchor.X},{anchor.Y};reach=1;approach=clear_step;clear_step_approach=true;{clearStep}");
+                // THE APPROACH IS THE ARRIVAL THE CHAIN BELONGS TO. This leg ends at the blocker exactly as a `move_to_tile`
+                // walk does, and measured `multiplayer-loop-b7aa8017` recorded four `clear_step_blocked` here while every
+                // walk in the same run cut its way through - because the chain was armed by the walk's own caller and not
+                // by this one. It is armed by the one function for both, so the arrival has one policy to answer to.
+                string chained = this.ArmPathClearance(towardsTarget, PathClearLegKind.Approach, PathClearancePolicy.MaximumClears, out string? armed)
+                    ? armed!
+                    : $"path_clear=unarmed;path_clear_leg={PathClearLegWord(PathClearLegKind.Approach)}";
+                return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted", $"location={location.NameOrUniqueName};target={expectedTargetId};tile={anchor.X},{anchor.Y};reach=1;approach=clear_step;clear_step_approach=true;{clearStep};{chained}");
             }
 
             (string refusalCode, string refusalEvidence, string refusalHint) = DescribeNoReachableApproach(

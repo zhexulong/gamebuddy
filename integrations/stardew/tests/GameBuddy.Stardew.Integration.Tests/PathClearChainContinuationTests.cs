@@ -40,12 +40,20 @@ public sealed class PathClearChainContinuationTests
     private const int TargetX = 9;
     private const string MoveRequest = "req_chain";
 
+    /// <summary>The approach leg's own shape: a blocker two tiles deep, and a farming tile beyond both of them.</summary>
+    private const int ApproachBlockerX = 4;
+    private const int ApproachTargetX = 7;
+    private const string ApproachRequest = "req_approach_chain";
+
     private readonly ITestOutputHelper output;
 
     public PathClearChainContinuationTests(ITestOutputHelper output) => this.output = output;
 
     /// <summary>The request ids the walk mints for itself: one per cut it buys.</summary>
     private static string Cut(int hop) => $"{MoveRequest}~pathclear{hop}";
+
+    /// <summary>The same, under the request a tool action's approach leg serves.</summary>
+    private static string ApproachCut(int hop) => $"{ApproachRequest}~pathclear{hop}";
 
     /// <summary>
     /// THE CASE THE APPROVAL WAS GIVEN FOR. A walk into a corridor closed by two colliding weeds: the body cuts the one
@@ -112,6 +120,127 @@ public sealed class PathClearChainContinuationTests
         Receipt(manager, MoveRequest).State.Should().Be(ExecutionState.Succeeded, Receipt(manager, MoveRequest).Evidence);
         Receipt(manager, MoveRequest).ReasonCode.Should().Be("target_reached");
         ((int)world.Actor.Tile.X, (int)world.Actor.Tile.Y).Should().Be((TargetX, Row));
+    }
+
+    /// <summary>
+    /// THE OTHER LEG, which is the one the measured run was on. An approach leg is the walk every tool action takes to
+    /// reach the tile it works on, and it ends at the same blocker a plain walk does - but `requested` is then ANOTHER
+    /// ACTION'S TILE rather than a standing point, which is the whole difference.
+    ///
+    /// <para>
+    /// Measured `multiplayer-loop-b7aa8017`: four `clear_step_blocked` in one round, every one of them
+    /// `approach=clear_step` with `remaining_clears=2`, while every `move_to_tile` in the same run cut its way through.
+    /// The chain was wired into the walk and not into the leg an action uses, so the body stood beside a free weed with a
+    /// scythe in the pack and handed the decision back.
+    /// </para>
+    ///
+    /// <para>
+    /// RED BEFORE THE CHANGE, in that shape: the arrival at `stand_at` settled `failed/clear_step_blocked` naming
+    /// `remaining_clears=2`, and no `cut_weeds` request was ever minted for the leg.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AToolActionsApproachCutsTheChainItStandsBesideAndReachesItsOwnTile()
+    {
+        using ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create();
+        TargetFamilyWorld world = corridor.World;
+        world.PlaceWeed(ApproachBlockerX, Row);
+        world.PlaceWeed(ApproachTargetX, Row);
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = world.NewExecutionManager(PathClearancePolicy.Action);
+        using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create();
+
+        LocalExecutionReceipt accepted = ToolApproachClearStepTests.Request(
+            manager, ApproachRequest, PathClearancePolicy.Action, ApproachTargetX, Row, corridor.WeedTargetId());
+        this.output.WriteLine($"approach accepted: {accepted.State}/{accepted.ReasonCode} {accepted.Evidence}");
+        accepted.State.Should().Be(ExecutionState.Accepted, accepted.Evidence);
+        Field(accepted.Evidence!, "approach").Should().Be("clear_step", "this is the approach leg, not a plain walk");
+        Field(accepted.Evidence!, "clear_step").Should().Be($"weed@{ApproachBlockerX},{Row}");
+        Field(accepted.Evidence!, "stand_at").Should().Be($"{ApproachBlockerX - 1},{Row}");
+        Field(accepted.Evidence!, "requested").Should().Be(
+            $"{ApproachTargetX},{Row}", "`requested` is the tile the ACTION works on, not a standing point");
+        Field(accepted.Evidence!, "remaining_clears").Should().Be(
+            "2", "the blocker, and the tile the action works on behind it: the search's own size for this route");
+
+        // THE ARRIVAL the measured run recorded four times: the blocker is still there and the tile beyond it is what the
+        // action asked for.
+        ArriveAt(world, manager, ApproachBlockerX - 1, Row);
+        LocalExecutionReceipt arrival = Receipt(manager, ApproachRequest);
+        this.output.WriteLine($"approach arrival: {arrival.State}/{arrival.ReasonCode} {arrival.Evidence}");
+        manager.TryGetReceipt(ApproachCut(1), out LocalExecutionReceipt firstCut).Should().BeTrue(
+            $"the approach leg stands beside the blocker with a scythe in the pack, so the chain is the body's here too: "
+            + $"{arrival.State}/{arrival.ReasonCode} {arrival.Evidence}");
+        firstCut.State.Should().Be(ExecutionState.Accepted, firstCut.Evidence);
+        firstCut.ReasonCode.Should().Be("tool_swing_started");
+        Field(accepted.Evidence!, "path_clear_leg").Should().Be(
+            "approach", "the leg was armed for the chain before it walked, exactly as a move's walk is");
+        Receipt(manager, ApproachRequest).State.Should().Be(
+            ExecutionState.Accepted, "a swing is not instant: the action's own request stays accepted until it lands");
+
+        // THE SWING LANDS, and the hop it bought names the tile that came out, the leg that cut it, and the walk that follows.
+        LandTheSwing(manager, world, ApproachBlockerX, Row, ApproachCut(1));
+        LocalExecutionReceipt resumed = Receipt(manager, ApproachRequest);
+        this.output.WriteLine($"approach after the first cut: {resumed.State}/{resumed.ReasonCode} {resumed.Evidence}");
+        resumed.State.Should().Be(ExecutionState.Accepted, resumed.Evidence);
+        Field(resumed.Evidence!, "cut").Should().Be($"weed@{ApproachBlockerX},{Row}", "the receipt names the tile it took out");
+        Field(resumed.Evidence!, "path_clear_leg").Should().Be("approach", "and which leg of the body's route cut it");
+        Field(resumed.Evidence!, "hop").Should().Be("1");
+        Field(resumed.Evidence!, "resumed").Should().Be("true", "the approach the chain was walking for is running again");
+
+        // AND THE TILE THE ACTION ASKED FOR IS REACHED: the walk the cut bought ends beside it and the action itself runs.
+        ArriveAt(world, manager, ApproachTargetX - 1, Row);
+        LocalExecutionReceipt working = Receipt(manager, ApproachRequest);
+        this.output.WriteLine($"approach at the action's tile: {working.State}/{working.ReasonCode} {working.Evidence}");
+        working.State.Should().Be(ExecutionState.Accepted, working.Evidence);
+        working.ReasonCode.Should().Be("tool_swing_started", "the action the chain was walking towards is the one that runs");
+        LandTheSwing(manager, world, ApproachTargetX, Row, ApproachRequest);
+        Receipt(manager, ApproachRequest).State.Should().Be(ExecutionState.Succeeded, Receipt(manager, ApproachRequest).Evidence);
+        Receipt(manager, ApproachRequest).ReasonCode.Should().Be("weeds_cut");
+        world.Farm.objects.ContainsKey(new Vector2(ApproachTargetX, Row)).Should().BeFalse(
+            "the tile the action was walking towards through the chain is the one its own swing took out");
+    }
+
+    /// <summary>
+    /// THE ENGINE'S ORDER ON THIS LEG TOO. Two colliding weeds close the corridor: the approach cuts the one it stopped
+    /// beside, walks to where it stood, cuts the SECOND - the tile the first cut opened rather than the next one in a list -
+    /// and only then reaches the tile the action works on.
+    /// </summary>
+    [Fact]
+    public void AToolActionsApproachCutsTheChainInTheEnginesOwnOrder()
+    {
+        using ToolApproachClearStepTests.CorridorWorld corridor = ToolApproachClearStepTests.CorridorWorld.Create();
+        TargetFamilyWorld world = corridor.World;
+        world.PlaceCollidingWeedChain(ApproachBlockerX, Row, count: 2);
+        world.PlaceWeed(ApproachTargetX, Row);
+        world.StandAt(ActorX, Row);
+        ExecutionManager manager = world.NewExecutionManager(PathClearancePolicy.Action);
+        using ToolSwingProcessScope swingScope = ToolSwingProcessScope.Create();
+
+        LocalExecutionReceipt accepted = ToolApproachClearStepTests.Request(
+            manager, ApproachRequest, PathClearancePolicy.Action, ApproachTargetX, Row, corridor.WeedTargetId());
+        this.output.WriteLine($"two-deep approach accepted: {accepted.State}/{accepted.ReasonCode} {accepted.Evidence}");
+        Field(accepted.Evidence!, "remaining_clears").Should().Be("3", "both blockers and the tile the action works on");
+
+        ArriveAt(world, manager, ApproachBlockerX - 1, Row);
+        manager.TryGetReceipt(ApproachCut(1), out LocalExecutionReceipt firstCut).Should().BeTrue(
+            $"the first tile is the one the body is standing beside: {Receipt(manager, ApproachRequest).Evidence}");
+        LandTheSwing(manager, world, ApproachBlockerX, Row, ApproachCut(1));
+        Field(Receipt(manager, ApproachRequest).Evidence!, "clear_step").Should().Be(
+            $"weed@{ApproachBlockerX + 1},{Row}", "the second tile is the one the first cut opened, not index 1 of a list");
+
+        ArriveAt(world, manager, ApproachBlockerX, Row);
+        manager.TryGetReceipt(ApproachCut(2), out LocalExecutionReceipt secondCut).Should().BeTrue(
+            $"the chain's second tile is the one this body is now beside: {Receipt(manager, ApproachRequest).Evidence}");
+        secondCut.State.Should().Be(ExecutionState.Accepted, secondCut.Evidence);
+        LandTheSwing(manager, world, ApproachBlockerX + 1, Row, ApproachCut(2));
+        Field(Receipt(manager, ApproachRequest).Evidence!, "hop").Should().Be("2");
+
+        ArriveAt(world, manager, ApproachTargetX - 1, Row);
+        LocalExecutionReceipt working = Receipt(manager, ApproachRequest);
+        this.output.WriteLine($"two-deep approach at the action's tile: {working.State}/{working.ReasonCode} {working.Evidence}");
+        working.ReasonCode.Should().Be("tool_swing_started", "the action the chain was walking towards is the one that runs");
+        LandTheSwing(manager, world, ApproachTargetX, Row, ApproachRequest);
+        Receipt(manager, ApproachRequest).ReasonCode.Should().Be("weeds_cut");
     }
 
     /// <summary>

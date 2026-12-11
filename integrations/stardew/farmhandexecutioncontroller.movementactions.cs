@@ -201,7 +201,7 @@ internal sealed partial class ExecutionManager
                 && clearEvidence is not null)
             {
                 string clearAcceptedEvidence = $"route_revision={specification.RouteRevision};requested={FormatTile(targetTile)};clear_step_approach=true;{clearEvidence}";
-                if (pathClearBudget > 0 && this.ArmPathClearance(specification, out string? chained))
+                if (pathClearBudget > 0 && this.ArmPathClearance(specification, ExecutionManager.PathClearLegKind.Walk, pathClearBudget, out string? chained))
                     clearAcceptedEvidence += $";{chained}";
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted", clearAcceptedEvidence);
             }

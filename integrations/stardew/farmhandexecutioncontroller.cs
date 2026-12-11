@@ -3400,6 +3400,15 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
                 return;
             }
 
+            // THE APPROACH IS THE ARRIVAL, SO THE CHAIN IS ITS OWN HERE TOO. Measured `multiplayer-loop-b7aa8017`: four
+            // `clear_step_blocked` in one round, every one of them `approach=clear_step` with `remaining_clears=2` - the
+            // leg a farming action walks to reach its tile - while every plain walk in that run cut its way through. The
+            // leg is armed where it is walked (`TryBeginToolApproach`) and ruled on by the same `TryContinuePathClear`, so
+            // a cut it buys names `path_clear_leg=approach` and the action's request stays `accepted` until that cut's own
+            // terminal lands.
+            if (state == ExecutionState.Failed && this.TryContinuePathClear(specification, state, reasonCode, evidence))
+                return;
+
             string approachOutcome = state == ExecutionState.Invalidated ? "invalidated" : "failed";
             this.slots.ToolApproach.Clear();
             this.revision++;

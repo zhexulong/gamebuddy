@@ -142,7 +142,7 @@ public sealed class ToolApproachClearStepTests
     /// The request as a plan compiles it - naming the identity the observation published - through the handler the
     /// production router dispatches to.
     /// </summary>
-    private static LocalExecutionReceipt Request(ExecutionManager manager, string requestId, string action, int x, int y, string expectedTargetId)
+    internal static LocalExecutionReceipt Request(ExecutionManager manager, string requestId, string action, int x, int y, string expectedTargetId)
     {
         var request = WireExecutionRequest.From(
             requestId,
