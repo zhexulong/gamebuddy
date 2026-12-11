@@ -995,7 +995,12 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
     injectedProgrammes.add(scenario.inFlightProgram);
   }
 
-  let currentTileRead = null;
+  // THE RECTANGLES THIS SESSION READ, as the compiler's own dependency (`tileWorkspace`, the type `retainTileReads`
+  // returns). Until this was wired, the surface kept one rectangle in a slot and handed it to `compilePlanScript` as
+  // `tileRead` - a key the compiler does not take - so `snapshot.observed` was composed from an empty workspace and every
+  // plan that looped it was refused `plan_reads_an_empty_observation` (`host-tool-blind-eval.test.mjs`, "a plan that loops
+  // the rectangle the scenario read is not refused as an unread world").
+  let currentTileWorkspace = null;
   const integration = {
     state: {
       connected: true,
@@ -1022,7 +1027,8 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
         h: req.h,
         rows,
       };
-      currentTileRead = gameConnection.retainTileRead(raw, snapshot.revision, Date.now());
+      const retained = gameConnection.retainTileRead(raw, snapshot.revision, Date.now());
+      if (retained !== null) currentTileWorkspace = gameConnection.retainTileReads(currentTileWorkspace, retained);
       return raw;
     },
   };
@@ -1073,7 +1079,7 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
     execute: async (_id, params) => {
       const compiled = bodyProgramScript.compilePlanScript(
         { intent: params?.intent ?? "", script: params?.script ?? "" },
-        { snapshot, actions: planActions, tileRead: currentTileRead },
+        { snapshot, actions: planActions, tileWorkspace: currentTileWorkspace },
       );
       if (compiled.status === "refused") {
         let hint = null;

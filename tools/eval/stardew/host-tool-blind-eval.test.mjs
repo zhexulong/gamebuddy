@@ -685,3 +685,51 @@ test("a plan that walks across a standing tile is still green on that variant", 
   const judgement = await runGroundVariant(variant, walkingPlan);
   assert.deepEqual(judgement.findings, [], `${variant.id}: a walk across the ${standing.kind} was read as work on it`);
 });
+
+/**
+ * THE READING THE SCENARIO ASKS FOR HAS TO REACH THE COMPILER.
+ *
+ * <p>
+ * MEASURED against a real model on 2026-12-12, all five ground variants: every plan that looped `snapshot.observed` -
+ * which is the one family a plan over ground of an unknown shape reads, and the one `groundPrompt` tells the caller to
+ * fill with a rectangle `select` - was refused `plan_reads_an_empty_observation`, and the plans that compiled were the
+ * ones that gave up on the reading and hard-coded coordinates or a published family. The surface kept the rectangle's
+ * rows in `currentTileRead` and handed them to `compilePlanScript` as `tileRead`, a key it does not take: the compiler's
+ * dependency is `tileWorkspace` (`retainTileReads` over the retained rectangles), so every plan that read `observed` was
+ * answered as a plan written against a world this session had never read.
+ * </p>
+ *
+ * <p>
+ * THE ASSERTION IS THE MODEL'S OWN SHAPE, not a probe of the wiring: read the region with the rectangle the scenario
+ * publishes, then loop `snapshot.observed`. The unit tests never caught this because every scripted plan in this file
+ * loops a published family (`soilTiles`, `weedTargets`), and the defect is only in the family a reading fills.
+ * </p>
+ */
+test("a plan that loops the rectangle the scenario read is not refused as an unread world", async () => {
+  const variant = GROUND_WORK_VARIANTS.find((candidate) => candidate.id === GROUND_STRIP_VARIANT_ID);
+  assert.ok(variant !== undefined, `the table no longer holds ${GROUND_STRIP_VARIANT_ID}`);
+  const observedLoop =
+    "for (const t of snapshot.observed) {\n" +
+    '  if (t.occupantKind !== "none") continue;\n' +
+    "  if (!t.tillable) continue;\n" +
+    "  if (t.hoed) continue;\n" +
+    "  builder.till_soil({ x: t.x, y: t.y, charge: 0 });\n" +
+    "}";
+  const surface = await buildBlindEvalToolSurface({ scenario: variant });
+  const run = await runBlindEvalLoop({
+    surface,
+    scenario: variant,
+    completeTurn: scriptedDriver(groundTurns(variant.ground.rect, observedLoop)),
+  });
+  assert.deepEqual(
+    run.friction.planWork.refusalReasonCounts,
+    {},
+    `a rectangle this session read is not an unread world: ${JSON.stringify(run.friction.planWork.refusalReasonCounts)}`,
+  );
+  assert.equal(run.scenarioJudgement.passed, true, run.scenarioJudgement.findings.join(","));
+  assert.equal(
+    run.scenarioJudgement.examined.steps,
+    variant.ground.workable.length,
+    "and the loop over the reading composes one step per workable tile",
+  );
+});
