@@ -1612,23 +1612,49 @@ function splitPairedChatLine(text, maxLength = 240) {
  * the morning brief's does - what is repeated is what the day is FOR, never what she must do next.
  * </p>
  */
+/**
+ * EVERY LIMITING FACTOR GETS SPOKEN, INCLUDING THE ONES WITHOUT A TRANSLATOR.
+ *
+ * <p>
+ * The two renderers below used to be the whole vocabulary and everything else fell through a `return null`, so a day whose
+ * judge said `seed_held_unplanted` or `plot_short` or a spent ledger was described to her by whatever happened to survive the
+ * filter. That is one sentence per kind someone remembered to write, and silence for every kind nobody did - the shape this
+ * batch keeps meeting, in the one place she reads.
+ * </p>
+ * <p>
+ * A kind without a renderer is now printed as the fact it is, verbatim: ugly is recoverable, silent is not. Adding a kind to
+ * the judge therefore cannot remove information from her sentence; it only makes the sentence less fluent until someone writes
+ * its line.
+ * </p>
+ */
+function renderLimitingFactor(factor) {
+  const tilledNotSown = /^tilled_not_sown:(\d+)$/u.exec(factor);
+  if (tilledNotSown !== null) return `${tilledNotSown[1]} 格地已经翻好了但还空着`;
+  // The id keeps its own parentheses (`(O)472`), so the capture runs to `:sown=` rather than to the first `)`: the earlier pattern
+  // stopped at `(O)` and never matched a real ledger at all, which is why round 14's sentence described the tiles and nothing else.
+  const seedLedger = /^seed_ledger:(.+):sown=(\d+);bought=(\d+);left=(\d+)$/u.exec(factor);
+  if (seedLedger !== null)
+    return Number(seedLedger[4]) > 0
+      ? `${seedLedger[1]} 的种子手里还有 ${seedLedger[4]} 颗没种下去`
+      : `${seedLedger[1]} 的种子一颗不剩了`;
+  const seedSupply = /^seed_supply:(.+)$/u.exec(factor);
+  if (seedSupply !== null) {
+    if (seedSupply[1] === "no_shop_open") return "这会儿没有店开着";
+    if (seedSupply[1] === "not_observed") return "背包和店都还没看过";
+    return `有店在卖${seedSupply[1]}`;
+  }
+  return factor;
+}
+
 export function morningStallNudgeLines(dayTaskSentence, limitingFactors = []) {
   if (dayTaskSentence === null || dayTaskSentence === undefined) return Object.freeze(["你那边进展怎么样了？"]);
   const spoken = (Array.isArray(limitingFactors) ? limitingFactors : [])
     .filter((factor) => typeof factor === "string" && factor.length > 0)
-    .map((factor) => {
-      const tilledNotSown = /^tilled_not_sown:(\d+)$/u.exec(factor);
-      if (tilledNotSown !== null) return `${tilledNotSown[1]} 格地已经翻好了但还空着`;
-      const seedLedger = /^seed_ledger:\(([^)]+)\):sown=(\d+);bought=(\d+);left=(\d+)$/u.exec(factor);
-      if (seedLedger !== null && Number(seedLedger[4]) > 0)
-        return `${seedLedger[1]} 的种子手里还有 ${seedLedger[4]} 颗没种下去`;
-      return null;
-    })
-    .filter((line) => line !== null);
+    .map(renderLimitingFactor);
   const theDay = `这一天要的是「${dayTaskSentence}」`;
   // The closing hand-over needs no stop after its quotation mark: the day's own sentence ends in its own one, and a second
   //「。」there would be the harness punctuating the player's sentence rather than quoting it.
-  const owed = spoken.length === 0 ? "" : `，还差的：${spoken.slice(0, 3).join("；")}。`;
+  const owed = spoken.length === 0 ? "" : `，还差的：${spoken.join("；")}。`;
   return Object.freeze([`你那边进展怎么样了？${theDay}${owed}怎么安排你自己定。`]);
 }
 

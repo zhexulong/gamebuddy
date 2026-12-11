@@ -94,6 +94,7 @@ import {
   renderSliceLine,
   crossSurfaceGateEntry,
   dayCanNoLongerFinish,
+  morningStallNudgeLines,
   shouldRestateTheDaysPurpose,
   reportGateWeights,
   runPairedLiveRun,
@@ -3637,5 +3638,27 @@ test("an open counter selling seed vetoes the claim that the day cannot finish",
     dayCanNoLongerFinish(["tilled_not_sown:42", "seed_supply:not_observed"]),
     false,
     "a pack nobody read is not a spent pack: 'nobody looked' is not 'she cannot'",
+  );
+});
+
+/**
+ * THE OTHER HALF OF "EVERY KIND IS SPOKEN": the kinds nobody wrote a line for, and the ledger that was quietly dropped. Measured
+ * on round 14 (`c3b803fb`), whose factors were three spent ledgers and `tilled_not_sown`: the sentence named only the tiles.
+ */
+test("a factor without a translator is still said, and a spent ledger is not silently dropped", () => {
+  const lines = morningStallNudgeLines("门口开一条长地，3 格宽、20 格长（60 格），清出来种上。", [
+    "tilled_not_sown:26",
+    "seed_ledger:(O)472:sown=15;bought=0;left=0",
+    "seed_held_unplanted:2",
+  ]);
+  assert.match(lines[0], /26 格地已经翻好了但还空着/u, "the count is still spoken");
+  assert.ok(
+    lines[0].includes("(O)472 的种子一颗不剩了"),
+    "a spent ledger is a fact, not a silence: " + lines[0],
+  );
+  assert.match(
+    lines[0],
+    /seed_held_unplanted:2/u,
+    "a kind with no line of its own is printed as the fact it is: ugly is recoverable, silent is not",
   );
 });
