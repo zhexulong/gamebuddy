@@ -94,6 +94,7 @@ import {
   renderSliceLine,
   crossSurfaceGateEntry,
   dayCanNoLongerFinish,
+  morningStallNudgeLines,
   shouldRestateTheDaysPurpose,
   reportGateWeights,
   runPairedLiveRun,
@@ -3638,4 +3639,15 @@ test("an open counter selling seed vetoes the claim that the day cannot finish",
     false,
     "a pack nobody read is not a spent pack: 'nobody looked' is not 'she cannot'",
   );
+});
+
+/** Round 13: 46 of 60 sown, largest rectangle 4x7 - the count alone left her guessing the shape. */
+test("the nudge says what shape the ground is in, not just how much of it is empty", () => {
+  const lines = morningStallNudgeLines("门口开一条长地，3 格宽、20 格长（60 格），清出来种上。", [
+    "tilled_not_sown:10",
+    "largest_rectangle:4x7",
+  ]);
+  assert.match(lines[0], /10 格地已经翻好了但还空着/u, "the amount is still there");
+  assert.match(lines[0], /连片最大的一块现在是 4x7 格/u, "and so is the shape, as a reading rather than an instruction");
+  assert.doesNotMatch(lines[0], /先|再|然后/u, "the arrangement stays hers");
 });
