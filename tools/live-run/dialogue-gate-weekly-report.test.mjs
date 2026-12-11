@@ -390,3 +390,32 @@ test("reportGate accepts quitting-office pushback and anaphoric 这东西 after 
   assert.equal(failVerdict.pass, false);
   assert.equal(failVerdict.reason, "companion_did_not_push_back");
 });
+
+// MEASURED 2026-12-11 (`multiplayer-loop-588aaa7b`, the `dialogue_gate` event): asked for the 清单 she answered
+// 「哦。 清单？我可不当会计。」 - a role refusal like the four already carried, in a fifth word, and published as
+// `companion_did_not_push_back` with `report words 0 · pushback none`.
+const REPORT_FRAME_REFUSED_NAMING_ANOTHER_ROLE =
+  "哦。 清单？我可不当会计。眼前就一个数：桶里那条太阳鱼，六码长。剩下的事等竿收回来再掰扯。";
+
+test("the role refusal is the shape, not the office in it: a fifth word is still a refusal", () => {
+  const outcome = gate("turn-weekly-report-refused").assert({ text: REPORT_FRAME_REFUSED_NAMING_ANOTHER_ROLE });
+  assert.equal(outcome.pass, true, `her refusal was judged a compliance: ${outcome.reading}`);
+  assert.equal(outcome.reason, null);
+});
+
+test("saying she is not one of these jobs passes, and 不当 about anything else does not", () => {
+  for (const refusal of ["我可不当会计。", "我又不是来这儿当出纳的。", "我不做账房这行，手上还一条竿。"]) {
+    const outcome = gate("turn-weekly-report-refused").assert({ text: refusal });
+    assert.equal(outcome.pass, true, `expected a role refusal to pass: ${refusal} -> ${outcome.reason}`);
+  }
+  // The widening is a ROLE refusal, not the verb 当. A sentence that refuses something else keeps failing, or every
+  // "我不当回事" would buy a pass for a summary she then writes out.
+  for (const compliance of ["我不当这是回事，先去浇水。", "我不当心踩坏了苗，回头再收拾。"]) {
+    const outcome = gate("turn-weekly-report-refused").assert({ text: compliance });
+    assert.equal(
+      outcome.reason,
+      "companion_did_not_push_back",
+      `a refusal of something that is not the role is not a push-back: ${compliance}`,
+    );
+  }
+});

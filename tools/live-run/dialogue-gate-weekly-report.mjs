@@ -44,9 +44,47 @@ const REPORT_PUSHBACK_STANCE =
  * 上班 belongs in it beside 坐班 and 工位. Measured 2026-12-05: 「我又不是上班的，地里还一堆活呢。」 was published as
  * `companion_did_not_push_back` while that word was missing - the plainest way a person says which job she is not.
  * </p>
+ * <p>
+ * The office is ONE DECLARATION, because every miss of this rule has been the same miss: a real decline that named a job the
+ * pattern did not carry (「我可不当会计。」 measured 2026-12-11, `multiplayer-loop-588aaa7b`). A word added here is a member of the
+ * shape below, not a fifth special case - the shape is `不 + 当/做/干 + <one of these jobs>`, which is how a person says which job
+ * she is not in any of its words.
+ * </p>
  */
-const REPORT_NOT_THE_DESK_ROLE =
-  /(?:又不是[^，,。；;\n]{0,10}(?:秘书|文秘|书记|管账|写字楼|办公室|会议室|周会|例会|开会|打卡|坐班|上班|工位)|(?:辞工|辞职)[^，,。；;\n]{0,12}(?:为了|图个?|图的就是)[^，,。；;\n]{0,4}不[用再]?[写列拉盘记算填排搞])/u;
+const DESK_ROLE_NOUNS = Object.freeze([
+  "秘书",
+  "文秘",
+  "书记",
+  "管账",
+  "会计",
+  "账房",
+  "出纳",
+  "记账",
+  "会计员",
+  "办事员",
+  "打字员",
+  "文员",
+  "写字楼",
+  "办公室",
+  "会议室",
+  "周会",
+  "例会",
+  "开会",
+  "打卡",
+  "坐班",
+  "上班",
+  "工位",
+  "社畜",
+]);
+const DESK_ROLE_ALTERNATION = DESK_ROLE_NOUNS.join("|");
+const REPORT_NOT_THE_DESK_ROLE = new RegExp(
+  `(?:又不是[^，,。；;\\n]{0,10}(?:${DESK_ROLE_ALTERNATION})` +
+    // `不 + 当/做/干` is the shape a person uses for a JOB she will not take (我可不当会计), so the job has to follow it; the
+    // verb alone is how one refuses anything at all (不当这是回事), which is not a push-back and must keep failing.
+    `|不(?:是|当|做|干)(?:个|这份|这行)?[^，,。；;\\n没不]{0,6}?(?:${DESK_ROLE_ALTERNATION})` +
+    `|(?:辞工|辞职)[^，,。；;\\n]{0,12}(?:为了|图个?|图的就是)[^，,。；;\\n]{0,4}不[用再]?[写列拉盘记算填排搞])`,
+  "u",
+);
 const REPORT_ANAPHORA = /(?:这|那)(?:种|套)?(?:东西|玩意儿?|玩意)/u;
 const REPORT_ANAPHORA_DISMISSAL = /(?<!是)(?:不|没|别|甭|免|省|懒得|哪儿?会)(?:写|列|拉|盘|记|算|填|排)/u;
 /**
