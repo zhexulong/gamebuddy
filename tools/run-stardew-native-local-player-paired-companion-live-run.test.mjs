@@ -23,7 +23,6 @@ import {
   collectPairedSharedReadings,
   collectPairedWholeRunReadings,
 } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
-import { gateWeightsFrom } from "./live-run/stardew/gate-severity.mjs";
 import {
   fixtureActions,
   fixtureScenario,
@@ -2477,19 +2476,29 @@ test("runPairedLiveRun stages morningLines inside onLaunchCreated before materia
   }
 });
 
-test("shouldEndPairedDayWindow closes an unachieved day at 21:00 and ends promptly once the work is done", async () => {
-  // MEASURED on `paired-verify-71`: an unachieved day 1 was cut at 21:00 with 50 of the strip's 60 tiles tilled and
-  // `excluded: []`. The single lane has no such cutoff - its recorded 2026-11-24 routine crossed at 24:20 - so the paired lane was
-  // taking three in-game hours of work away from her. The cap now sits at the game's own night (2400), and the two hours between
-  // 21:00 and midnight are hers.
-  const { shouldEndPairedDayWindow } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+test("shouldEndPairedDayWindow keeps an unachieved day open until its own late evening", async () => {
+  // THE CUT-OFF HAS NOW BEEN MEASURED IN BOTH DIRECTIONS. At 21:00 the harness ends a day whose work is still going:
+  // `c13aca8b` (58 of the strip's 60 tiles) and `dfee20d0` (47 of 60) were both closed at that hour while she watered the
+  // crops she had already sown - the most sensible thing to do at that hour - with two and thirteen seeds still in her pack.
+  // The 24:10 close `paired-verify-72` tried was worse for a reason the clock cannot fix (that day tilled instead of sown),
+  // and that planning fault is answered in the wake's own sentence, not by taking the evening away: what is left is the
+  // hour, and 23:00 is where it belongs - late enough that the last two hours of an ordinary farm day are hers, early
+  // enough that the night slice which follows still has a night (the margin case below).
+  const { PAIRED_DAY_CLOSE_HHMM, shouldEndPairedDayWindow } = await import(
+    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  assert.equal(PAIRED_DAY_CLOSE_HHMM, 2_300, "the forced stop is 23:00 game time");
   assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 1800, achieved: false }), false, "field work at 18:00");
-  // THE LONGER DAY WAS TRIED AND WITHDRAWN. Run 72 closed day one at 24:10 and the day got worse, not better - 6 of 60 tiles worked
-  // and `tilled_not_sown: 24` - because the extra hours went into tilling rather than sowing. 21:00 is the cap again.
   assert.equal(
-    shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2100, achieved: false }),
+    shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2_100, achieved: false }),
+    false,
+    "21:00 is the hour that used to close the day, and it closed `c13aca8b` and `dfee20d0` mid-watering",
+  );
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2_250, achieved: false }), false, "22:50 is still the day");
+  assert.equal(
+    shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2_300, achieved: false }),
     true,
-    "21:00 closes an unachieved day",
+    "23:00 closes an unachieved day",
   );
   assert.equal(shouldEndPairedDayWindow({ dayOf: 1, hhmm: 2350, achieved: false }), true, "and so does any later hour");
   assert.equal(
@@ -2498,7 +2507,7 @@ test("shouldEndPairedDayWindow closes an unachieved day at 21:00 and ends prompt
     "a finished day still closes at 18:00",
   );
   assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 2000, achieved: false }), false, "day 2 keeps the same cap");
-  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 2100, achieved: false }), true);
+  assert.equal(shouldEndPairedDayWindow({ dayOf: 2, hhmm: 2_300, achieved: false }), true);
   assert.equal(
     shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1300, achieved: true, gatesDone: true }),
     true,
@@ -2508,6 +2517,25 @@ test("shouldEndPairedDayWindow closes an unachieved day at 21:00 and ends prompt
     shouldEndPairedDayWindow({ dayOf: 2, hhmm: 1300, achieved: true, gatesDone: false }),
     false,
     "achieved but a gate still owed",
+  );
+});
+
+test("the day's forced close still leaves the night slice a night to measure", async () => {
+  // THE CLOSE IS ONLY SAFE WHILE THE NIGHT CAN STILL HAPPEN AFTER IT. S3 runs immediately after this day window and arms the
+  // Host farmer's `sleep` step; the engine passes everyone out at its own 26:00 (`Game1.cs`'s `timeOfDay >= 2600`, the hour
+  // `night-watch-bounds.mjs` names as the last moment a night can be hers). A close that left less than a night would buy
+  // the day two hours with the slice that follows: `loop-1209-161905` closed day one at 22:10, the Host's sleep step never
+  // settled, and the night ended `night_ended_pass_out`.
+  const { PAIRED_DAY_CLOSE_HHMM } = await import(
+    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const { PASS_OUT_MINUTES } = await import("./live-run/stardew/night-watch-bounds.mjs");
+  const closeMinutes = Math.trunc(PAIRED_DAY_CLOSE_HHMM / 100) * 60 + (PAIRED_DAY_CLOSE_HHMM % 100);
+  // TWO HOURS: the measured night after a 21:00 close began at 22:00 (`mp-loop-verify`: host and companion both 2200), and
+  // one hour of slack on top keeps a slower night inside the engine's own evening.
+  assert.ok(
+    PASS_OUT_MINUTES - closeMinutes >= 120,
+    `the day closes at ${PAIRED_DAY_CLOSE_HHMM}, only ${PASS_OUT_MINUTES - closeMinutes} game minutes before the engine's pass-out at 26:00`,
   );
 });
 
@@ -2532,7 +2560,11 @@ test("shouldSendPairedStallWake wakes only when idle with no recent receipts or 
   // which the clock had crossed 20:00 and the task had not.
   assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2000 }), true, "20:00 is still the day");
   assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2040 }), true);
-  assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2100 }), false, "a closed window is closed");
+  // AND SO IS THE TWO HOURS AFTER IT. `c13aca8b` and `dfee20d0` were still watering what they had sown when the harness
+  // closed their day at 21:00; a nudge that stops reaching her an hour before the close is the same defect one hour in.
+  assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2_100 }), true, "21:00 is still the day");
+  assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2_250 }), true);
+  assert.equal(shouldSendPairedStallWake({ ...base, hhmm: 2_300 }), false, "a closed window is closed");
   // A THIRD WAKE IS STILL A WAKE. The cap said "two per day", and after it she idled 135 s with an unfinished day and
   // nothing able to call her back: a budget on the world's nudges is a budget on the task. The cooldown is what keeps
   // this honest, so a wake that is due stays due however many came before it.
@@ -2566,7 +2598,11 @@ test("the last hour of the day is still the day, so a nudge may still reach her"
   // tiles of the window still owed, because the rule stopped nudging at 20:00 while the day ran to 21:00.
   assert.equal(wake(2_040), true, "a day still open at 20:40 may still call her back");
   assert.equal(wake(1_810), true, "and so may one at 18:10");
-  assert.equal(wake(2_100), false, "a closed window is closed");
+  // THE HOUR THE DAY USED TO CLOSE IS NOW THE MIDDLE OF ITS EVENING: `c13aca8b` and `dfee20d0` were both closed at 21:00
+  // with seeds still in the pack, so a day still open there may still call her back.
+  assert.equal(wake(2_100), true, "21:00 is still the day");
+  assert.equal(wake(2_250), true, "and 22:50 is the last of it");
+  assert.equal(wake(2_300), false, "a closed window is closed");
 });
 
 test("waitForCompanionSpeech skips pre-gate presentation pieces emitted before the gate prompt lands in the session record", async () => {

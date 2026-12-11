@@ -3,6 +3,8 @@ import test from "node:test";
 import {
   awaitS1ArrivalOrCompletion,
   buildRichCoopTimeline,
+  COOP_INTERRUPT_ERRAND_WINDOW_MINUTES,
+  coopInterruptSkipReason,
   createSpeechDeliveryLedger,
   deliverScheduledCoopPrompts,
   renameWithWindowsRetry,
@@ -10,7 +12,6 @@ import {
   summarizeSpeechDelivery,
   waitForOtherFarmerObservation,
 } from "./paired-companion-coop-interaction.mjs";
-
 test("buildRichCoopTimeline spans daylight hours with clear_tile and chest_put co-op work while keeping 1000/1500 anchors", () => {
   const timeline = buildRichCoopTimeline({ x: 52, y: 17 }, { chestId: "chest_1", itemId: "(O)388", x: 43, y: 11 });
   assert.ok(timeline.length >= 10, `expected >= 10 active co-op timeline slots, got ${timeline.length}`);
@@ -232,4 +233,132 @@ test("a scaffold line nobody answers is named on the timeline, and does not end 
   assert.deepEqual(ok.dropped, [], "a delivered line is not a drop");
   assert.equal(ok.refusal, null);
   assert.equal(answered[0].payload.arrived, true);
+});
+
+/**
+ * THE INTERRUPT MUST NOT PULL HER OUT OF A SHOP RUN.
+ *
+ * <p>
+ * MEASURED `c3b803fb`: the 13:45 interrupt was read by the day loop at 14:20, when she was in town buying seed; it ordered
+ * her back to the farm's gate, she came back, and by the time she returned to Pierre the shop was shut after 17:00 and the
+ * day was gone. The line is written for a farmer standing on the farm with nothing in her hands - "先别管远处那片了，先把门口
+ * 最挡道的那块清出来" is about the farm's own gate - so a location that is not the farm, or a purchase she is still
+ * finishing, is the one fact that says this is not the moment to speak.
+ * </p>
+ */
+test("an interrupt nobody should hear right now is skipped by name, not spoken", () => {
+  const interrupt = { interruptive: true };
+  assert.equal(
+    COOP_INTERRUPT_ERRAND_WINDOW_MINUTES,
+    60,
+    "an errand lasts an hour of game time: the trip out, the purchase, and the walk home with it",
+  );
+  assert.equal(
+    coopInterruptSkipReason({ ...interrupt, hhmm: 1_420, reading: { location: "SeedShop" }, receipts: [] }).reasonCode,
+    "coop_interrupt_skipped_off_farm",
+    "she is inside the seed shop: the gate she is being called to is not the room she is standing in",
+  );
+  assert.equal(
+    coopInterruptSkipReason({ ...interrupt, hhmm: 1_420, reading: { location: "Town" }, receipts: [] }).location,
+    "Town",
+    "the reading travels with the decision, so the artifact names where she was instead",
+  );
+  // A PURCHASE INSIDE THE LAST GAME HOUR IS STILL THE ERRAND SHE IS ON, even after she is back on the farm with the seed in
+  // her pack: the interrupt that arrives there is the one that stopped `a5a59ddf` from finishing its plot.
+  const buying = coopInterruptSkipReason({
+    ...interrupt,
+    hhmm: 1_420,
+    reading: { location: "Farm" },
+    receipts: [
+      { actionId: "shop_purchase", gameTime: 1_400, state: "succeeded" },
+      { actionId: "till_soil", gameTime: 1_410, state: "succeeded" },
+    ],
+  });
+  assert.equal(buying?.reasonCode, "coop_interrupt_skipped_recent_errand");
+  assert.equal(buying?.errandActionId, "shop_purchase");
+  assert.equal(buying?.errandMinutesAgo, 20);
+  // AND AN OLDER ONE IS NOT. The window is a bound on how long an errand lasts, not a ban on ever interrupting again.
+  assert.equal(
+    coopInterruptSkipReason({
+      ...interrupt,
+      hhmm: 1_420,
+      reading: { location: "Farm" },
+      receipts: [{ actionId: "shop_purchase", gameTime: 1_300 }],
+    }),
+    null,
+    "an errand that finished more than the window ago no longer holds her",
+  );
+  // THE CASE IT WAS WRITTEN FOR: on the farm, idle at the gate, nothing bought in hand.
+  assert.equal(
+    coopInterruptSkipReason({
+      ...interrupt,
+      hhmm: 1_345,
+      reading: { location: "Farm", actorDispositionKind: "idle", activeExecution: null },
+      receipts: [],
+    }),
+    null,
+    "a farmer standing on her own farm is exactly who this line is for",
+  );
+  // THE CASUAL CHAT IS NOT AN INTERRUPT and is not skipped: nothing in it orders her anywhere.
+  assert.equal(coopInterruptSkipReason({ interruptive: false, hhmm: 1_420, reading: { location: "Town" }, receipts: [] }), null);
+  // A WORLD THAT PUBLISHED NO LOCATION IS NOT EVIDENCE OF AN ERRAND: the interrupt still speaks rather than the run losing
+  // the experiment it was armed for.
+  assert.equal(coopInterruptSkipReason({ ...interrupt, hhmm: 1_420, reading: { location: null }, receipts: [] }), null);
+});
+
+test("a skipped interrupt says why on the timeline and arms nothing, and a farm-side one still speaks", async () => {
+  const events = [];
+  const asked = [];
+  const armedSet = new Set(["coop_casual_chat_d1"]);
+  const skipped = await deliverScheduledCoopPrompts({
+    dayOf: 1,
+    hhmm: 1_420,
+    armedSet,
+    askCompanion: async (lines) => {
+      asked.push(lines);
+      return { turns: [{ text: "好" }] };
+    },
+    timeline: (event) => events.push(event),
+    startedAtMs: 0,
+    now: () => 1_000,
+    reading: { location: "SeedShop" },
+    receipts: [],
+  });
+  assert.deepEqual(asked, [], "nothing is said to her while she is inside the shop");
+  assert.deepEqual(skipped.dropped, [], "a line this run chose not to speak is not a delivery that failed");
+  assert.equal(skipped.refusal, null);
+  assert.deepEqual(
+    skipped.skipped.map((entry) => entry.id),
+    ["coop_live_interrupt_d1"],
+  );
+  const skipEvents = events.filter((event) => event.type === "coop_live_interrupt_skipped");
+  assert.equal(skipEvents.length, 1, "the artifact says it chose not to speak, in one entry");
+  assert.equal(skipEvents[0].payload.reasonCode, "coop_interrupt_skipped_off_farm");
+  assert.equal(skipEvents[0].payload.location, "SeedShop");
+  assert.equal(skipEvents[0].payload.gameTime, 1_420, "the hour the decision was taken, not the hour it was scheduled for");
+  assert.equal(skipEvents[0].payload.atHhmm, 1_345);
+  assert.equal(events.filter((event) => event.type === "coop_live_interrupt").length, 0);
+  assert.ok(armedSet.has("coop_live_interrupt_d1"), "the decision is once for this day, not every tick of it");
+
+  // THE SAME HOUR, ON THE FARM: the interrupt is spoken. The skip is a condition of the moment, not a mute button.
+  const farmEvents = [];
+  const farmAsked = [];
+  const onTheFarm = await deliverScheduledCoopPrompts({
+    dayOf: 1,
+    hhmm: 1_420,
+    armedSet: new Set(["coop_casual_chat_d1"]),
+    askCompanion: async (lines) => {
+      farmAsked.push(lines);
+      return { turns: [{ text: "好" }] };
+    },
+    timeline: (event) => farmEvents.push(event),
+    startedAtMs: 0,
+    now: () => 1_000,
+    reading: { location: "Farm", actorDispositionKind: "idle", activeExecution: null },
+    receipts: [],
+  });
+  assert.equal(farmAsked.length, 1, "the line it was written for is spoken");
+  assert.equal(onTheFarm.skipped.length, 0);
+  assert.equal(farmEvents.filter((event) => event.type === "coop_live_interrupt").length, 1);
+  assert.equal(farmEvents[0].payload.arrived, true);
 });

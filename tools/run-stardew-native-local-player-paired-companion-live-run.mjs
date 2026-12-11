@@ -1717,15 +1717,20 @@ const STALL_WAKE_COOLDOWN_MS = 90_000;
  * WHEN THE PAIRED DAY STOPS BEING THE COMPANION'S TO WORK.
  *
  * <p>
- * IT IS 21:00, AND THE THREE IN-GAME HOURS BEYOND IT WERE TRIED AND TAKEN BACK. `paired-verify-71` tilled 50 of the day's 60 tiles
- * and ran out of clock at exactly 21:00, which looked like the harness charging her for its own cut-off; the single lane's own
- * record, however, shows it does not work that late either (`multiday.dayRecords`: bed at 19:10 by the pre-crossing clock), so the
- * comparison that justified a longer day never held. `paired-verify-72` then closed day one at 24:10 and the day got WORSE, not
- * better: 6 of 60 tiles worked, `tilled_not_sown: 24`, and 674 s of wall clock against run 71's 576 s. More hours moved her toward
- * more tilling and less sowing, so the cap is back where it was and the cost is hers to spend inside a normal farm day.
+ * IT IS 23:00, AND THE 21:00 IT REPLACES ENDED TWO DAYS THAT WERE STILL BEING WORKED. At that hour the harness closed
+ * `c13aca8b` (58 of the day's 60 tiles) and `dfee20d0` (47 of 60) while she was watering the crops she had already sown -
+ * the most sensible thing to do at that hour - with two and thirteen seeds still in her pack. Watering is the upkeep of
+ * what the day did; only the clock said it was over, and the seeds it left unplanted were the day's own purpose.
+ * </p>
+ * <p>
+ * THE LONGER DAY THAT WAS WITHDRAWN WAS WITHDRAWN FOR A DIFFERENT REASON. `paired-verify-72` closed day one at 24:10 and
+ * got 6 of 60 tiles, `tilled_not_sown: 24`: its extra hours went into tilling instead of sowing, and that planning fault is
+ * answered where it lives - in the wake's sentence (`morningStallNudgeLines`) and in the purpose restatement - not by
+ * taking the evening away. 23:00 buys those two hours and keeps the night: the engine passes a farmer out at 26:00, and S3
+ * arms the Host's `sleep` step immediately after this close, so the night slice still has three game hours of its own.
  * </p>
  */
-const PAIRED_DAY_CLOSE_HHMM = 2_100;
+export const PAIRED_DAY_CLOSE_HHMM = 2_300;
 
 /**
  * ONE `day_timeline` ENTRY'S PAYLOAD, and the reason it carries the lag.
@@ -1767,12 +1772,12 @@ export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, coold
   // two and three carry their own task (`a_fish_from_the_water`, `mine_ladder_to_depth`), so a companion that stops on one of
   // them has the same zero-forward-path problem day one had.
   if (achieved === true) return false;
-  // THE LAST HOUR OF THE DAY IS STILL THE DAY. This used to stop nudging at 20:00 and jump straight to the 21:00 close, and
-  // MEASURED `multiplayer-loop-a87fcb34` day 1 shows what that leaves: one wake at 18:10 (`idleMs 45741`), `wakeCount 1`,
-  // then 265 consecutive snapshots all `actorDispositionKind: idle` with no `activeExecution` until the report at 21:00 - with
-  // 4 of the window's 60 tiles still owed and 4 seeds in the bag. Two game hours in which nothing could reach her, because the
-  // clock alone had crossed a line the task had not. The cooldown below is what keeps this from becoming noise; the day's own
-  // close is the only clock this rule should answer to.
+  // THE LAST HOUR OF THE DAY IS STILL THE DAY. This used to stop nudging an hour before the close and jump straight to it, and
+  // MEASURED `multiplayer-loop-a87fcb34` day 1 (which then closed at 21:00) shows what that leaves: one wake at 18:10
+  // (`idleMs 45741`), `wakeCount 1`, then 265 consecutive snapshots all `actorDispositionKind: idle` with no `activeExecution`
+  // until its report - with 4 of the window's 60 tiles still owed and 4 seeds in the bag. Two game hours in which nothing could
+  // reach her, because the clock alone had crossed a line the task had not. The cooldown below is what keeps this from becoming
+  // noise; the day's own close is the only clock this rule should answer to.
   if (!Number.isFinite(hhmm) || hhmm >= PAIRED_DAY_CLOSE_HHMM) return false;
   if (!Number.isFinite(idleMs) || idleMs < STALL_WAKE_IDLE_MS) return false;
   if (!Number.isFinite(cooldownElapsedMs) || cooldownElapsedMs < STALL_WAKE_COOLDOWN_MS) return false;
@@ -3386,6 +3391,10 @@ export async function runPairedLiveRun({
             timeline,
             startedAtMs,
             now,
+            // WHAT SHE IS DOING THIS TICK, so an interrupt can decline to yank her out of an errand (`c3b803fb`: read at
+            // 14:20 inside the seed shop, she came back to the farm, and Pierre was shut by the time she returned).
+            reading,
+            receipts,
           });
         }
         if (gatesAllowed) {

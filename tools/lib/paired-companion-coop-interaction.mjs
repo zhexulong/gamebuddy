@@ -193,6 +193,79 @@ export function buildRichCoopTimeline(
   return Object.freeze(slots);
 }
 
+/**
+ * How long a purchase still counts as the errand she is on, in game minutes.
+ *
+ * <p>
+ * AN HOUR, because the errand outlives the shop's counter: MEASURED `c3b803fb`, she bought seed in town at 14:20, the
+ * interrupt ordered her back to the farm's gate, and she came back to Pierre after 17:00 to a shut shop and a lost day. A
+ * purchase inside this window says she is still carrying out the trip that bought it - fetching seed, getting it home,
+ * putting it in the ground - and a farm-gate order arriving in that window is the same defect as one arriving in the shop.
+ * </p>
+ */
+export const COOP_INTERRUPT_ERRAND_WINDOW_MINUTES = 60;
+
+/** The map the interrupt's own sentence is about: `先把门口最挡道的那块清出来` is the farm's gate, not a town room. */
+export const COOP_INTERRUPT_HOME_LOCATION = "Farm";
+
+/** The actions that mean she left the farm to fetch something. One spelling, so the window reads one list. */
+const ERRAND_ACTION_IDS = Object.freeze(["shop_purchase"]);
+
+/** `HHMM` as minutes after midnight, including the engine's 24:00-26:00 tail; `null` when the value is not a clock. */
+function gameMinutesOfHhmm(hhmm) {
+  const digits = Number(hhmm);
+  if (!Number.isFinite(digits) || digits <= 0) return null;
+  const hour = Math.trunc(digits / 100);
+  const minute = Math.trunc(digits % 100);
+  if (hour > 26 || minute > 59) return null;
+  return hour * 60 + minute;
+}
+
+/** The game minute a receipt was produced in, from whichever spelling its wire used; `null` when it carries no clock. */
+function receiptGameMinutes(receipt) {
+  const hhmm = gameMinutesOfHhmm(receipt?.gameTime ?? receipt?.timeOfDay);
+  if (hhmm !== null) return hhmm;
+  const gameMs = Number(receipt?.tGameMs);
+  return Number.isFinite(gameMs) && gameMs >= 0 ? Math.floor(gameMs / 60_000) : null;
+}
+
+/**
+ * WHY A MID-TASK INTERRUPT MUST NOT BE SPOKEN RIGHT NOW, or `null` when nothing stands in its way.
+ *
+ * <p>
+ * TWO CONDITIONS, BOTH FACTS ABOUT THIS MOMENT RATHER THAN ABOUT HER PACE. She is somewhere other than the farm the
+ * sentence is about, or she bought something inside `errandWindowMinutes` and is still finishing that trip. Either one
+ * means the line would order a farmer away from the errand she is on, which is the hour `c3b803fb` lost.
+ * </p>
+ * <p>
+ * A WORLD THAT PUBLISHED NO LOCATION IS NOT EVIDENCE OF AN ERRAND: the interrupt then speaks, because a reading nobody
+ * took must not delete the experiment the run was armed for.
+ * </p>
+ */
+export function coopInterruptSkipReason({ interruptive, hhmm, reading = null, receipts = [] }) {
+  if (interruptive !== true) return null;
+  const location = typeof reading?.location === "string" && reading.location.length > 0 ? reading.location : null;
+  if (location !== null && location !== COOP_INTERRUPT_HOME_LOCATION)
+    return Object.freeze({ reasonCode: "coop_interrupt_skipped_off_farm", location });
+  const nowMinutes = gameMinutesOfHhmm(hhmm);
+  if (nowMinutes === null) return null;
+  let latest = null;
+  for (const receipt of Array.isArray(receipts) ? receipts : []) {
+    if (!ERRAND_ACTION_IDS.includes(receipt?.actionId)) continue;
+    const minute = receiptGameMinutes(receipt);
+    if (minute === null || (latest !== null && minute <= latest.minute)) continue;
+    latest = { minute, actionId: String(receipt.actionId) };
+  }
+  if (latest === null) return null;
+  const minutesAgo = nowMinutes - latest.minute;
+  if (minutesAgo < 0 || minutesAgo > COOP_INTERRUPT_ERRAND_WINDOW_MINUTES) return null;
+  return Object.freeze({
+    reasonCode: "coop_interrupt_skipped_recent_errand",
+    errandActionId: latest.actionId,
+    errandMinutesAgo: minutesAgo,
+  });
+}
+
 export function midDayCoopPromptsForDay(dayOf) {
   if (dayOf === 1) {
     return Object.freeze([
@@ -415,11 +488,32 @@ export function scaffoldDeliveryRefusal(summary) {
   return `scaffold_line_not_delivered:${dropped.join(",")}`;
 }
 
-export async function deliverScheduledCoopPrompts({ dayOf, hhmm, armedSet, askCompanion, timeline, startedAtMs, now }) {
+export async function deliverScheduledCoopPrompts({
+  dayOf,
+  hhmm,
+  armedSet,
+  askCompanion,
+  timeline,
+  startedAtMs,
+  now,
+  reading = null,
+  receipts = [],
+}) {
   const dropped = [];
+  const skipped = [];
   for (const item of midDayCoopPromptsForDay(dayOf)) {
     if (hhmm < item.atHhmm || armedSet.has(item.id)) continue;
     armedSet.add(item.id);
+    // THE INTERRUPT IS NOT SPOKEN INTO AN ERRAND. MEASURED `c3b803fb`: it reached her in town at 14:20, she came back to the
+    // farm's gate as told, and Pierre was shut by the time she returned - a day the harness ended by asking for the farm.
+    // The decision is named on the timeline so a reader sees a run that CHOSE not to speak rather than one that lost a line.
+    const skip = coopInterruptSkipReason({ interruptive: item.interruptive, hhmm, reading, receipts });
+    if (skip !== null) {
+      const decision = Object.freeze({ id: item.id, atHhmm: item.atHhmm, gameTime: hhmm, ...skip });
+      skipped.push(decision);
+      timeline?.({ atMs: now() - startedAtMs, type: "coop_live_interrupt_skipped", payload: { dayOf, ...decision } });
+      continue;
+    }
     const reply = await askCompanion([item.prompt]).catch(() => null);
     const arrived =
       (Array.isArray(reply?.turns) && reply.turns.length > 0) ||
@@ -442,5 +536,9 @@ export async function deliverScheduledCoopPrompts({ dayOf, hhmm, armedSet, askCo
       });
     }
   }
-  return Object.freeze({ dropped: Object.freeze(dropped), refusal: scaffoldDeliveryRefusal({ droppedSteps: dropped }) });
+  return Object.freeze({
+    dropped: Object.freeze(dropped),
+    skipped: Object.freeze(skipped),
+    refusal: scaffoldDeliveryRefusal({ droppedSteps: dropped }),
+  });
 }
