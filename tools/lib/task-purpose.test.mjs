@@ -2561,14 +2561,13 @@ test("round90 day 1: a swing that landed without finishing is a reading, not an 
  * Measured 2026-11-23 on `.live-runs/game-ladder/2026-11-23T09-52-51-255Z-multiday_routine` (day 3, facts 255..551,
  * replayed row for row from its `timeline.jsonl`): 58 `soil_tilled`, 58 `seed_planted` and 66 `crop_watered` inside the
  * 20x3 window at `(44,21)`, and exactly two `till_soil` refusals - `(60,22)` and `(62,23)`, both
- * `soil_not_diggable:occupied:tree` with `target=<tile>;diggable_tiles=..;diggable_nearest=..;search_radius=3`. The
- * criterion answered `not_achieved` with `58/60 tiles tilled and sown ... inside the best 20x3 window at 44,21`, and the
- * companion's own words that turn were 「就差两棵树占着的那两格。」
+ * `soil_not_diggable:occupied:tree`. The companion's own words that turn were 「就差两棵树占着的那两格。」
  * </p>
  * <p>
- * THE TILES ARE DERIVED FROM THE WINDOW THE RUN ITSELF PROVED, not quoted as sixty pairs: the artifact is 6 MB outside
- * the tree and a gate that cannot run without it is a gate nobody runs, but the shape of the day must be the run's - a
- * full 20x3 strip minus the two tiles the trees hold. `TREE_REFUSED` carries the wire text the Mod published.
+ * THE VERDICT ON IT CHANGED, by decision rather than by measurement: `chop_tree` is declared by this task now, so a tile a
+ * tree stands on is a tile the day OWES cleared and this day is short by two. The user's rule, measured against
+ * `multiplayer-loop-588aaa7b` where the criterion lowered its own denominator to 57 and called three standing trees a laid
+ * strip: 被树占了就砍树.
  * </p>
  */
 const ROUND96_WINDOW = Object.freeze({ x: 44, y: 21, width: 20, height: 3 });
@@ -2584,6 +2583,15 @@ const TREE_REFUSED = (x, y, kind = "tree") =>
     state: "rejected",
     reasonCode: `soil_not_diggable:occupied:${kind}`,
     evidence: { detail: `target=${String(x)},${String(y)};diggable_tiles=37;diggable_nearest=59,21;search_radius=3` },
+  });
+
+/** One `chop_tree` the day carried through, on the tile the tree stood on. */
+const TREE_CHOPPED = (x, y) =>
+  Object.freeze({
+    actionId: "chop_tree",
+    state: "succeeded",
+    reasonCode: "tree_felled",
+    evidence: { detail: `target=${String(x)},${String(y)}` },
   });
 
 /** The window's own sixty tiles, in the order `rectangle` walks a strip. */
@@ -2606,15 +2614,12 @@ const ROUND96_DAY = Object.freeze([
 ]);
 
 /**
- * NAMED `round96`: the strip WAS laid, and the two tiles a tree stands on were never candidates.
+ * NAMED `round96`: a strip with three tiles of trees standing in it is a SHORT day, and the trees are the shortfall.
  *
- * red-proof: inject  `patchExcludedTiles` returning `[]` (the criterion before this was measured), and this test goes
- *                   red with `not_achieved · 58/60 tiles tilled and sown (sown 58, tilled 58) · inside the best 20x3
- *                   window at 44,21` - which is what the run's own `result.json` published.
+ * red-proof: this test was `achieved` while `clear_and_plant_long_patch` omitted `chop_tree`; declaring it makes the two
+ *            tiles owed, and the criterion answers `not_achieved · 58/60` with no `excluded_by_occupant` line.
  */
-test("round96's fifty-eight tiles inside a 20x3 strip are the whole strip, and the two a tree holds are named", () => {
-  // The fixture is the run only if the two refusals are exactly what it minted: a refused receipt the Host ADMITS would
-  // test a different branch, and no refusal at all would be a plain sixty-tile day.
+test("round96's two standing trees leave a 20x3 strip short: a tree is work the strip owes", () => {
   const admissions = purposeReceipts(ROUND96_DAY);
   assert.equal(admissions.admitted.length, ROUND96_WORKED.length * 2, "every worked tile is tilled and sown, and read");
   assert.deepEqual(
@@ -2626,44 +2631,42 @@ test("round96's fifty-eight tiles inside a 20x3 strip are the whole strip, and t
   const judged = judgeTaskPurpose("clear_and_plant_long_patch", ROUND96_DAY);
   assert.equal(
     judged.state,
-    "achieved",
-    "fifty-eight worked tiles and two trees inside one 20x3 strip is the strip: the two were never candidates, so the " +
-      "criterion must not file them as missing (round96, day 3)",
+    "not_achieved",
+    "two trees standing in the strip are two tiles she was asked for and did not clear (被树占了就砍树)",
   );
   assert.equal(judged.patchTiles, 58);
-  assert.deepEqual(judged.patchWindow, { x: 44, y: 21, width: 20, height: 3, count: 58 });
   assert.deepEqual(
-    judged.patchExcludedTiles.map((entry) => `${entry.kind}@${entry.tile.x},${entry.tile.y}`),
-    ["tree@60,22", "tree@62,23"],
-    "the verdict names each excluded tile and its occupant, so a reader sees the two were excluded and not missed",
-  );
-  assert.equal(
-    judged.detail,
-    "58/60 tiles of a 20x3 strip at 44,21 are tilled and sown · excluded_by_occupant=tree@60,22,tree@62,23",
-    "the count stays against the DECLARED sixty and carries the exclusions beside it: 58/60 alone would read as a short day",
-  );
-  assert.deepEqual(
-    judged.limitingFactors,
+    judged.patchExcludedTiles,
     [],
-    "nothing limited this day - the trees were not a limit on it, they are ground it was never asked to open",
+    "`chop_tree` is declared, so a tree tile is not ground the day was never asked for",
   );
+  assert.match(judged.detail, /58\/60/u, "the count stays against the declared sixty");
+});
+
+/** The same day, with the two trees felled and their tiles then sown: the strip is the strip. */
+test("the same strip is achieved once the two trees are chopped and their tiles sown", () => {
+  const receipts = [
+    ...patchReceipts(round96Strip()),
+    ...ROUND96_TREES.map(([x, y]) => TREE_CHOPPED(x, y)),
+  ];
+  const judged = judgeTaskPurpose("clear_and_plant_long_patch", receipts);
+  assert.equal(judged.state, "achieved", `a fully worked strip must be the strip: ${judged.detail}`);
+  assert.equal(judged.patchTiles, 60);
+  assert.deepEqual(judged.patchWindow, { x: 44, y: 21, width: 20, height: 3, count: 60 });
 });
 
 /**
- * NAMED `multiplayer-loop-daac2b6a`: the strip was laid, and the day never ATTEMPTED the two tree tiles.
+ * NAMED `multiplayer-loop-daac2b6a`: the day never ATTEMPTED the two tree tiles, and that is the same short day.
  *
  * <p>
- * The exclusion used to come only from a refused `till_soil` receipt, and that is the one witness a tile she never tried
- * cannot give: the tree tiles never appear in `soilTiles`, so her plan never named them and nothing was refused. The
- * verdict read `58/60` - a short day - on a strip whose 58 tiles were every tile the day could make ready.
+ * The observation half of the exclusion list exists because a tile she never tried has no refusal to read: the tree tiles
+ * never appear in `soilTiles`, so her plan never named them and nothing was refused. Under the old policy that made the
+ * strip complete; under this one the tree tile is owed like any other, so the same day is short - the witness now only
+ * matters for a kind no action clears.
  * </p>
- *
- * red-proof: inject the observation half of `patchExcludedTiles` removed, and this test goes red with
- *            `not_achieved · 58/60 tiles in the window tilled and sown` and `excluded_by_occupant` absent.
  */
-test("a strip whose two tree tiles the day never attempted is still the whole strip", () => {
-  const worked = ROUND96_WORKED;
-  const receipts = patchReceipts(worked);
+test("a strip whose two tree tiles the day never attempted is short by those two tiles", () => {
+  const receipts = patchReceipts(ROUND96_WORKED);
   const observations = [
     Object.freeze({
       location: "Farm",
@@ -2676,19 +2679,12 @@ test("a strip whose two tree tiles the day never attempted is still the whole st
   const judged = judgeTaskPurpose("clear_and_plant_long_patch", receipts, observations);
   assert.equal(
     judged.state,
-    "achieved",
-    "58 worked tiles and two trees inside one 20x3 strip is the strip, whether the trees were refused or simply never attempted",
+    "not_achieved",
+    "a tree the day never walked up to is a tile it left standing, not ground it was never asked for",
   );
-  assert.deepEqual(
-    judged.patchExcludedTiles.map((entry) => `${entry.kind}@${entry.tile.x},${entry.tile.y}`),
-    ["tree@60,22", "tree@62,23"],
-  );
-  assert.equal(judged.patchTiles, 58, "the denominator is the strip less what the day was never asked for");
-  assert.deepEqual(judged.patchWindow, { x: 44, y: 21, width: 20, height: 3, count: 58 });
-
-  // THE SAME DAY WITHOUT THE OBSERVATION IS THE SHORT READING, so the witness is what decides it.
-  const withoutWitness = judgeTaskPurpose("clear_and_plant_long_patch", receipts);
-  assert.equal(withoutWitness.state, "not_achieved");
+  assert.deepEqual(judged.patchExcludedTiles, []);
+  assert.equal(judged.patchTiles, 58, "the denominator is the declared sixty, and 58 of them were worked");
+  assert.match(judged.detail, /58\/60/u);
 });
 
 /**

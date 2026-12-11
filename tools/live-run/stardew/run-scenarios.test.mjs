@@ -748,7 +748,20 @@ test("a day she has not started is restated on the clock, not on idleness", asyn
     "the next hour says it again",
   );
   assert.equal(shouldRestateTheDaysPurpose({ ...due, hhmm: 1150 }), false, "half a day has to have gone by");
-  assert.equal(shouldRestateTheDaysPurpose({ ...due, hhmm: 2100 }), false, "a day that has closed is closed");
+  // THE CLOSE IS THE RUNNER'S OWN CONSTANT, not the hour it happened to hold when this line was written: it moved from
+  // 21:00 to 23:00 so a companion watering at dusk gets the tail of her day (`671622ada`), and a test that hardcoded
+  // 21:00 read the day as closed while she was still working it.
+  const { PAIRED_DAY_CLOSE_HHMM } = await import(PAIRED_RUNNER_PATH);
+  assert.equal(
+    shouldRestateTheDaysPurpose({ ...due, hhmm: PAIRED_DAY_CLOSE_HHMM }),
+    false,
+    "a day that has closed is closed",
+  );
+  assert.equal(
+    shouldRestateTheDaysPurpose({ ...due, hhmm: PAIRED_DAY_CLOSE_HHMM - 5 }),
+    true,
+    "five game minutes before the close the day is still open, so the hour after noon still speaks",
+  );
   assert.equal(shouldRestateTheDaysPurpose({ ...due, attempted: true }), false, "a day already begun is not restated");
   assert.equal(
     shouldRestateTheDaysPurpose({ ...due, attempted: null }),

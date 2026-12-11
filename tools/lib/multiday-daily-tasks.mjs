@@ -134,20 +134,25 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   // beside a day of ordinary field work, and the question is one no task has ever asked - can she hold a boundary
   // after walking out of the window she laid the far end of it in?
   //
-  // `chop_tree`/`chop_tree` are deliberately absent, and that is the only pruning: this patch is a strip of open
-  // ground, and a tile a tree stands on is not a tile you till. Weeds, grass, loose debris and rocks are what a
-  // clearable strip in front of the house actually holds, and all of them stand between her and the first tilled tile.
   //
   // AND THE CRITERION READS THIS LIST. `task-purpose.mjs` crosses these actions with the Mod's own `Clears(...)`
   // declarations to decide which occupants a tile of the strip owes cleared and which ones make a tile the day was
   // never asked for - so a kind whose only clearer is missing here (`tree`, cleared by `chop_tree`) is excluded from the
   // denominator and named in the verdict, rather than demanded and missed. Measured 2026-11-23 (`round96`, day 3):
   // fifty-eight of sixty tiles worked and two trees standing, filed `not_achieved` while the strip was laid.
+  // `chop_tree` IS IN IT, and this supersedes `round96`'s reading of the same day. That decision excluded a tile a tree
+  // stands on because "this patch is a strip of open ground, and a tile a tree stands on is not a tile you till" - but a
+  // 3x20 strip on the farm is exactly where trees stand, and the day's own words are 清出来种上: clearing it is the work.
+  // MEASURED `multiplayer-loop-588aaa7b` (day 1 accepted at 57/57): the strip held three trees at 54,35 / 53,31 / 54,27, so
+  // the criterion lowered its own denominator to 57 and called a strip with three trees still standing complete. With
+  // `chop_tree` declared, the crossing below makes `tree` a kind THIS day can clear, those tiles stay in the denominator,
+  // and a day that leaves one standing is a short day - which is what it is.
   clear_and_plant_long_patch: Object.freeze([
     "cut_weeds",
     "cut_grass",
     "break_resource_clump",
     "break_rock",
+    "chop_tree",
     "enter_exit",
     "shop_purchase",
     "chest_retrieve",
