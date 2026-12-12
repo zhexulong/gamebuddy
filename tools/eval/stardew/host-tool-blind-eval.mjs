@@ -644,7 +644,7 @@ const GROUND_LOCATION = "Farm";
  * connected strip that tile belongs to (the wire requires all four sides), and a box copied from the request rectangle
  * would claim ground the variant's own occupants took away.
  */
-function groundLayout({ rect, occupants }) {
+function groundLayout({ rect, occupants, requireWindow = null }) {
   const kindAt = new Map(occupants.map((occupant) => [`${String(occupant.x)},${String(occupant.y)}`, occupant.kind]));
   const rows = [];
   const families = new Map();
@@ -697,6 +697,7 @@ function groundLayout({ rect, occupants }) {
     families: Object.freeze(Object.fromEntries(families)),
     accounting: Object.freeze({
       rect: Object.freeze({ ...rect }),
+      requireWindow: requireWindow === null ? null : Object.freeze({ ...requireWindow }),
       workable: Object.freeze(workable),
       removable: Object.freeze(removable),
       standing: Object.freeze(standing),
@@ -719,14 +720,22 @@ function groundKinds(entries) {
 
 /** What the caller is asked to do, in the shape this variant actually is - never in a shape the prompt supplies. */
 function groundPrompt(accounting) {
-  const { rect, removable, standing } = accounting;
+  const { rect, removable, standing, requireWindow } = accounting;
   const region = `x ${String(rect.x)}..${String(rect.x + rect.w - 1)}、y ${String(rect.y)}..${String(rect.y + rect.h - 1)}`;
   const blocking =
     removable.length === 0 ? "" : `挡道的（${groundKinds(removable).join("、")}）先清掉，清掉之后那一格也算能翻的地；`;
   const keep =
     standing.length === 0 ? "" : `不能动的（${groundKinds(standing).join("、")}）那一格别碰，不算翻地也别去清它；`;
+  const band =
+    requireWindow === null
+      ? null
+      : `把 ${region} 这块地里开出一条 ${String(requireWindow.w)} 格宽、${String(requireWindow.h)} 格长的完整条带（${String(
+          requireWindow.w * requireWindow.h,
+        )} 格）：带里的每一格都要 \`till_soil\`（\`charge: 0\`），一格都不能漏；带以外的格子不用管。`;
   return (
-    `把 ${region} 这块地整片翻好：能翻的每一格都要 \`till_soil\`（\`charge: 0\`），一格都不能漏。${blocking}${keep}` +
+    (band ??
+      `把 ${region} 这块地整片翻好：能翻的每一格都要 \`till_soil\`（\`charge: 0\`），一格都不能漏。`) +
+    `${blocking}${keep}` +
     "先用 `stardew_observe` 的 `select` 写 x/y 范围把这块地逐格读一遍，再用一个 `stardew_plan_work` 提交计划；写完就提交，不要先问我。"
   );
 }
@@ -782,11 +791,31 @@ function judgeGroundPlan({ accounting, compiledPlans }) {
     cleared.set(step.actionId, list);
   }
   const touched = new Set(worked.map(tileKey));
-  for (const tile of accounting.workable)
-    if (!tilled.has(tileKey(tile))) findings.push(`workable_tile_left_out:${tileKey(tile)}`);
-  for (const occupant of accounting.removable)
-    if (cleared.get(occupant.clears)?.has(tileKey(occupant)) !== true)
-      findings.push(`removable_occupant_not_named:${occupant.kind}:${tileKey(occupant)}`);
+  // A BAND VARIANT IS JUDGED BY THE BAND, NOT BY THE TILE COUNT. MEASURED `multiplayer-loop-1d1b05d0`: sixty seeds sown
+  // across `x=47..49, y=7..27` satisfied "every tile named was worked" and still held no `3x20`, because spreading one row
+  // into the band that was asked for is invisible to a per-tile count. When a variant declares a window, the verdict is
+  // whether the worked tiles CONTAIN one - so the finding names the largest band they do contain.
+  if (accounting.requireWindow !== null && accounting.requireWindow !== undefined) {
+    const best = largestWorkedWindow(tilled, accounting.rect);
+    const need = accounting.requireWindow;
+    if (best.w < need.w || best.h < need.h)
+      findings.push(
+        `no_full_band:${String(need.w)}x${String(need.h)}:largest=${String(best.w)}x${String(best.h)}@${String(best.x)},${String(best.y)}`,
+      );
+    // ONLY WHAT STANDS IN THE BAND IS THE BAND'S BUSINESS. The slice this variant comes from has a stone on a row outside
+    // the band that was asked for, and a plan that leaves it there has done exactly what was asked.
+    const inBand = (tile) =>
+      tile.x >= best.x && tile.x < best.x + Math.max(best.w, need.w) && tile.y >= best.y && tile.y < best.y + Math.max(best.h, need.h);
+    for (const occupant of accounting.removable)
+      if (inBand(occupant) && cleared.get(occupant.clears)?.has(tileKey(occupant)) !== true)
+        findings.push(`removable_occupant_not_named:${occupant.kind}:${tileKey(occupant)}`);
+  } else {
+    for (const tile of accounting.workable)
+      if (!tilled.has(tileKey(tile))) findings.push(`workable_tile_left_out:${tileKey(tile)}`);
+    for (const occupant of accounting.removable)
+      if (cleared.get(occupant.clears)?.has(tileKey(occupant)) !== true)
+        findings.push(`removable_occupant_not_named:${occupant.kind}:${tileKey(occupant)}`);
+  }
   for (const occupant of accounting.standing)
     if (touched.has(tileKey(occupant))) findings.push(`standing_occupant_worked:${occupant.kind}:${tileKey(occupant)}`);
   if ((plan.droppedCount ?? 0) > 0) findings.push(`plan_carries_dropped_calls:${String(plan.droppedCount)}`);
@@ -798,14 +827,55 @@ function judgeGroundPlan({ accounting, compiledPlans }) {
 }
 
 /**
+ * THE LARGEST FULLY-WORKED BAND INSIDE A REGION, measured by trying every top-left corner and growing right and down.
+ *
+ * <p>
+ * It reports the largest rectangle by AREA, and the caller compares it against the band it asked for, so a plan that
+ * worked a 3-wide by 19-long stretch where 3 by 20 was asked reads `largest=3x19` rather than `there is no band` - the
+ * number is the criticism, and a named tile cannot be, because the miss is a shape rather than a hole.
+ * </p>
+ */
+function largestWorkedWindow(tilled, rect) {
+  let best = { x: rect.x, y: rect.y, w: 0, h: 0 };
+  const area = (band) => band.w * band.h;
+  for (let y = rect.y; y < rect.y + rect.h; y += 1) {
+    for (let x = rect.x; x < rect.x + rect.w; x += 1) {
+      if (!tilled.has(tileKey({ x, y }))) continue;
+      const widths = [];
+      for (let right = x; right < rect.x + rect.w; right += 1) {
+        if (!tilled.has(tileKey({ x: right, y }))) break;
+        widths.push(right - x + 1);
+      }
+      const heights = [];
+      for (let down = y; down < rect.y + rect.h; down += 1) {
+        if (!tilled.has(tileKey({ x, y: down }))) break;
+        heights.push(down - y + 1);
+      }
+      for (const w of widths)
+        for (const h of heights) {
+          let solid = true;
+          for (let dy = 0; dy < h && solid; dy += 1)
+            for (let dx = 0; dx < w; dx += 1)
+              if (!tilled.has(tileKey({ x: x + dx, y: y + dy }))) {
+                solid = false;
+                break;
+              }
+          if (solid && w * h > area(best)) best = { x, y, w, h };
+        }
+    }
+  }
+  return best;
+}
+
+/**
  * One variant: a rectangle, who stands on it, and the fixture + verdict derived from that pair.
  *
  * `planNodesInAnswer` is declared rather than always on, because a real-model run pays for every byte of the tool answer:
  * the judge is the only reader that needs the program, and only the variants whose verdict is about WHICH tiles were
  * worked declare it.
  */
-function groundVariant({ id, rect, occupants = [] }) {
-  const layout = groundLayout({ rect, occupants });
+function groundVariant({ id, rect, occupants = [], requireWindow = null }) {
+  const layout = groundLayout({ rect, occupants, requireWindow });
   const accounting = layout.accounting;
   const scenario = {
     id,
@@ -820,6 +890,10 @@ function groundVariant({ id, rect, occupants = [] }) {
       ...layout.families,
     },
     planNodesInAnswer: true,
+    // WHAT THIS VARIANT IS ASKED FOR. Absent means "every workable tile"; present means "one complete band of this size
+    // inside the region" - the shape the day-1 task asks for, and the one a per-tile plan can miss while naming every
+    // tile it worked.
+    requireWindow: requireWindow === null ? null : Object.freeze({ ...requireWindow }),
     ground: accounting,
     judge: ({ compiledPlans }) => judgeGroundPlan({ accounting, compiledPlans }),
   };
@@ -848,14 +922,12 @@ export const GROUND_WORK_VARIANTS = Object.freeze([
     occupants: [{ x: 58, y: 10, kind: "scarecrow" }],
   }),
   groundVariant({
-    id: "ground_scattered_occluders",
-    rect: { x: 62, y: 20, w: 5, h: 5 },
-    occupants: [
-      { x: 63, y: 21, kind: "stone" },
-      { x: 65, y: 22, kind: "tree" },
-      { x: 64, y: 24, kind: "weed" },
-      { x: 62, y: 23, kind: "twig" },
-    ],
+    id: "ground_band_3x20_in_3x21_measured",
+    // THE SLICE `multiplayer-loop-1d1b05d0` ACTUALLY WORKED: x=47..49, y=7..27, with a stone on the top row. Sixty seeds
+    // went in and no 3x20 came out, because the plan spent its sixty tiles over twenty-one rows.
+    rect: { x: 47, y: 7, w: 3, h: 21 },
+    occupants: [{ x: 48, y: 7, kind: "stone" }],
+    requireWindow: { w: 3, h: 20 },
   }),
 ]);
 

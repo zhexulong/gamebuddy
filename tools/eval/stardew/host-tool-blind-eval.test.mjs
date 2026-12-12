@@ -339,7 +339,17 @@ test("no-game blind-eval scaffold catches pre-fix twig/empty-hint Host friction 
     completeTurn: blindCallerDriver(),
   });
   assert.equal(preFixRun.friction.planWork.refused, 1);
-  assert.equal(preFixRun.friction.planWork.refusalReasonCounts.plan_script_empty_no_builder_call, 1);
+  // BY CODE PREFIX, NOT BY THE BARE CODE: the compiler now names the family it looped and how many rows that family
+  // published (`plan_script_empty_no_builder_call:rows=itemTargets:0`, `b18a51561`), so keying this count on the bare
+  // code measures old memory of a message rather than the refusal it is about.
+  const emptyRefusals = Object.entries(preFixRun.friction.planWork.refusalReasonCounts)
+    .filter(([code]) => code.startsWith("plan_script_empty_no_builder_call"))
+    .reduce((total, [, count]) => total + Number(count), 0);
+  assert.equal(
+    emptyRefusals,
+    1,
+    `examined ${String(Object.keys(preFixRun.friction.planWork.refusalReasonCounts).length)} refusal code(s): ${JSON.stringify(preFixRun.friction.planWork.refusalReasonCounts)}`,
+  );
   assert.equal(preFixRun.friction.discovery.zeroMatchCount, 1);
   assert.equal(preFixRun.friction.discovery.zeroMatchQueries[0].query, "twig");
   assert.equal(
@@ -651,23 +661,25 @@ test("the shape-blind plan passes every ground variant", async () => {
  * variant and names the tile it left out and the occupant it never named. Without this arm the family could pass a plan
  * that only compiled something.
  */
-test("a plan one tile short is red on every ground variant, with the missing tile named", async () => {
+test("a plan one tile short is red on every tile-count ground variant, with the missing tile named", async () => {
+  // BAND VARIANTS ARE NOT IN THIS POPULATION, and the exclusion is stated rather than silent: a band task is satisfied by
+  // any complete band, so a plan that skips one tile OUTSIDE the band it fills has done what was asked. What a band variant
+  // must catch is the spreading plan, and "the slice 1d1b05d0 worked is red by the band it did not form" holds that arm.
+  const population = GROUND_WORK_VARIANTS.filter((variant) => variant.ground.requireWindow === null);
+  assert.ok(
+    population.length > 0 && population.length < GROUND_WORK_VARIANTS.length,
+    `examined ${String(population.length)} of ${String(GROUND_WORK_VARIANTS.length)} variant(s): a table with no band and a table of only bands both measure the wrong thing`,
+  );
   const verdicts = [];
-  for (const variant of GROUND_WORK_VARIANTS) {
+  for (const variant of population) {
     const judgement = await runGroundVariant(variant, ONE_TILE_SHORT_GROUND_PLAN);
     verdicts.push({ id: variant.id, ...judgement });
   }
-  assert.equal(
-    verdicts.length,
-    GROUND_WORK_VARIANTS.length,
-    `examined ${String(GROUND_WORK_VARIANTS.length)} variant(s)`,
-  );
+  assert.equal(verdicts.length, population.length, `examined ${String(population.length)} variant(s)`);
   for (const verdict of verdicts) {
     assert.equal(verdict.passed, false, `${verdict.id}: a plan that skips a workable tile was passed`);
-    assert.ok(
-      verdict.findings.some((finding) => finding.startsWith("workable_tile_left_out:")),
-      `${verdict.id}: the red does not name a missed tile: ${verdict.findings.slice(0, 4).join(",")}`,
-    );
+    const named = verdict.findings.some((finding) => finding.startsWith("workable_tile_left_out:"));
+    assert.ok(named, `${verdict.id}: the red does not name the missed tile: ${verdict.findings.slice(0, 4).join(",")}`);
   }
 });
 
@@ -731,5 +743,47 @@ test("a plan that loops the rectangle the scenario read is not refused as an unr
     run.scenarioJudgement.examined.steps,
     variant.ground.workable.length,
     "and the loop over the reading composes one step per workable tile",
+  );
+});
+
+/**
+ * THE SLICE `1d1b05d0` ACTUALLY WORKED IS RED BY ITS BAND, AND THE BAND INSIDE IT IS GREEN.
+ *
+ * <p>
+ * This is the offline arm the rectangle plan asks for. The day sowed sixty seeds across `x=47..49, y=7..27` and produced
+ * no `3x20`: sixty tiles, twenty-one rows, one stone on the top row. Nothing in that plan was "missing a tile" - it is
+ * exactly the plan a per-tile loop writes - so a verdict that counts tiles cannot report it, and a verdict that names the
+ * largest band can.
+ * </p>
+ *
+ * red-proof: before this unit `judgeGroundPlan` only asked whether every workable tile was tilled, so the measured plan
+ * below passed with `findings: []` on a day whose whole result was a failure.
+ */
+test("the slice 1d1b05d0 worked is red by the band it did not form, and the band it does contain is green", async () => {
+  const variant = GROUND_WORK_VARIANTS.find((candidate) => candidate.id === "ground_band_3x20_in_3x21_measured");
+  assert.ok(variant !== undefined, "the measured slice must be in the family, or this arm measures nothing");
+
+  const measuredPlan =
+    "for (const s of (snapshot.soilTiles ?? [])) {\n" +
+    "  if (s.x === 49 && (s.y === 20 || s.y === 27)) continue;\n" +
+    "  builder.till_soil({ x: s.x, y: s.y, charge: 0 });\n" +
+    "}";
+  const measured = await runGroundVariant(variant, measuredPlan);
+  assert.equal(measured.passed, false, "sixty tiles over twenty-one rows is not the band that was asked for");
+  assert.ok(
+    measured.findings.some((finding) => finding.startsWith("no_full_band:3x20:")),
+    `the red must name the band and the largest one present: ${measured.findings.join(",")}`,
+  );
+
+  const bandPlan =
+    "for (const s of (snapshot.soilTiles ?? [])) {\n" +
+    "  if (s.y < 8 || s.y > 27) continue;\n" +
+    "  builder.till_soil({ x: s.x, y: s.y, charge: 0 });\n" +
+    "}";
+  const band = await runGroundVariant(variant, bandPlan);
+  assert.deepEqual(
+    band.findings,
+    [],
+    "the complete 3x20 inside the same rectangle is the answer, and the stone outside it is not the band's business",
   );
 });
