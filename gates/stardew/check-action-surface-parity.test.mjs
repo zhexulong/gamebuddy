@@ -1,11 +1,15 @@
 /**
- * The falsifier suite for `tools/check-action-surface-parity.mjs`: the matrix between the surfaces an action must cross.
+ * The falsifier suite for `gates/stardew/check-action-surface-parity.mjs`: the matrix between the surfaces an action must
+ * cross.
  *
  * TWO KINDS OF PROOF, because the gate's own red proofs are worthless if the suite that replays them cannot fail.
  *
  * History first, replayed out of this repository's own commits into a copy under the OS temporary directory - never
  * synthesized, because a synthetic tree proves only that the gate can be turned red on a defect its author already had in
- * mind. Both trees are real, and both were found by a human noticing a live run that had already failed:
+ * mind. Each authority is taken from the path it lived at IN THAT REVISION (the Host's modules moved under
+ * `host/src/games/stardew/` long after these commits), resolved by the declaration the gate reads out of it, so the bytes
+ * stay historical while the paths stay the ones the reader asks for. These trees are real, and each was found by a human
+ * noticing a live run that had already failed:
  *
  * red-proof: history  the pre-0d4ce1b2 tree, where the tool schema and the projector omitted `charge` on `till_soil` and
  *   `water_crop` while the wire required it -> `surface_refuses_what_another_accepts:till_soil:charge:tool-schema:catalog`
@@ -22,7 +26,7 @@
  * red-proof: inject  a `charge` deleted from a mount's `parameters`, one deleted from its `toArgs`, the `sleep` key
  *   deleted from `EXECUTION_REQUEST_ARGUMENT_RULES`, its arm deleted from the Mod's `ExecutionArgumentProperties`, a
  *   `continue` added beside the grammar's declared filters, a `toArgs` spread, an argument deleted from the frozen
- *   table a forwarded mount names, a catalogue row that stops declaring `expectedTargetId` resolved at execution, a wire
+ *   table a mount names, a catalogue row that stops declaring `expectedTargetId` resolved at execution, a wire
  *   rule whose key-set construction the reader does not know, a wire whose every rule is such a rule, and an empty
  *   source tree ->
  *   `surface_refuses_what_another_accepts:till_soil:charge:tool-schema:*`,
@@ -34,6 +38,10 @@
  *   `wire_argument_key_set_unreadable:ride_bus`, `wire_argument_key_sets_none_readable:<n>`,
  *   `surface_refuses_what_another_accepts:harvest_bush:expectedTargetId:tool-args:catalog` and
  *   `tool_args_disagrees_with_declaration:harvest_bush`, and `action_surface_population_empty`
+ * red-proof: inject  the plan-surface filter renamed to a predicate this reader does not know, the plan-surface predicate
+ *   narrowed to the expression exception, and the same exception handed back as a second early return ->
+ *   `plan_surface_delivery_not_measured:plan_surface_filter_unreadable:*` and
+ *   `plan_surface_delivery_not_measured:plan_surface_predicate_not_the_one_declaration`
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -61,11 +69,18 @@ const sources = () => ({
   catalog: realCatalog(),
   wire: real(PATHS.wire),
   planGrammar: real(PATHS.planGrammar),
+  // The admission sets the grammar imports: `PLAN_ACTION_LIFECYCLES` is declared in the kernel now, and a fixture that
+  // omits it leaves the grammar unreadable - which is `blocked`, so every `failed` expectation below would grade the
+  // wrong verdict.
+  planLifecycles: real(PATHS.planLifecycles),
   toolSchema: real(PATHS.toolSchema),
   mod: real(PATHS.mod),
   argumentDeclarations: real(PATHS.actionRegistry),
   planSurfaceComposition: real(PATHS.planSurfaceComposition),
   planSurfaceFilter: real(PATHS.planSurfaceFilter),
+  // THE PREDICATE'S OWN FILE. It moved out of the action registry in the kernel game-seam refactor, and the gate reads it from
+  // here now - a fixture that omits it makes the delivery unmeasurable, which is `blocked`, not agreement.
+  planSurfacePredicate: real(PATHS.planSurfacePredicate),
 });
 
 /** A named assertion: a matrix finding has to be a whole line, and a near miss is worth reading. */
@@ -76,23 +91,22 @@ function assertFinding(report, pattern) {
 }
 
 /**
- * `source` with ONE mount block removed, the way a hand edit removes it: from the `{` line that opens the block holding
- * `at` to the closing text the shape ends in. `at` is an anchor inside the block (an action id, a tool name), never a
- * line number, so the injection survives the mount moving.
+ * `source` with ONE tool mount removed, the way a hand edit removes it: from the `tools.push(` line that opens the mount
+ * holding `anchor` to the `);` that closes it. `anchor` is text inside the mount (a tool name, an action id), never a line
+ * number, so the injection survives the mount moving.
+ *
+ * Both mount shapes in `game-tools.ts` are a `tools.push(` around either `makeGameActionTool({...})` or `defineTool({...})`,
+ * and neither is a bare `{` block, which is what this helper used to cut at.
  */
-function withoutMountBlock(source, at, closer) {
-  const start = source.lastIndexOf("\n  {\n", at);
-  const end = source.indexOf(closer, at);
-  assert.ok(start > 0 && end > at, "the injected mount is not a brace block of its own");
-  return source.slice(0, start) + source.slice(end + closer.length);
+function withoutToolMount(source, anchor) {
+  const at = source.indexOf(anchor);
+  assert.ok(at > 0, `no mount carries ${anchor}`);
+  const start = source.lastIndexOf("\n  tools.push(", at);
+  const close = "\n  );\n";
+  const end = source.indexOf(close, at);
+  assert.ok(start > 0 && end > at, `the mount carrying ${anchor} is not a tools.push block of its own`);
+  return source.slice(0, start + 1) + source.slice(end + close.length);
 }
-
-/** The anchor inside the `makeGameActionTool` mount that reaches `actionId`: the descriptor it looks up. */
-const actionMountAnchor = (source, actionId) => {
-  const at = source.indexOf(`modRegistrations.find((entry) => entry.actionId === "${actionId}")`);
-  assert.ok(at > 0, `no mount looks ${actionId} up`);
-  return at;
-};
 
 // ---------------------------------------------------------------------------
 // The reading itself: every authority contributes a population, and none of
@@ -243,6 +257,81 @@ test("the live Game surface delivers a fifth of the tools the adapter builds, an
 // ---------------------------------------------------------------------------
 
 const treeCache = new Map();
+const gitText = (args) =>
+  execFileSync("git", args, { cwd: REPOSITORY_ROOT, stdio: ["ignore", "pipe", "ignore"] }).toString("utf8");
+
+/**
+ * The authorities a historical tree is made of: the path the gate reads, and the DECLARATION that identifies it.
+ *
+ * The marker is not a path mapping - it is the same declaration the gate reads out of the file (`PLAN_ACTION_LIFECYCLES`,
+ * `EXECUTION_REQUEST_ARGUMENT_RULES`), so a module that moved is followed by asking the revision's own tree which file
+ * declares what this reader needs. A marker that matches no file, or more than one, makes the authority unreadable - and
+ * the tree says so rather than resolving it by hand.
+ */
+const HISTORICAL_AUTHORITIES = Object.freeze([
+  ["catalog", PATHS.catalog, '"actionId"'],
+  ["wire", PATHS.wire, "EXECUTION_REQUEST_ARGUMENT_RULES"],
+  ["planGrammar", PATHS.planGrammar, "planActionsFromRegistrations"],
+  ["planLifecycles", PATHS.planLifecycles, "const PLAN_ACTION_LIFECYCLES"],
+  ["toolSchema", PATHS.toolSchema, "createStardewActionTools"],
+  ["mod", PATHS.mod, "ExecutionArgumentProperties"],
+  ["argumentDeclarations", PATHS.actionRegistry, "STARDEW_ACTION_ADAPTERS"],
+  ["planSurfaceComposition", PATHS.planSurfaceComposition, "planActionSurface"],
+  ["planSurfaceFilter", PATHS.planSurfaceFilter, "const actionToolsToMount"],
+  ["planSurfacePredicate", PATHS.planSurfacePredicate, "function keepsOwnToolOnPlanSurface("],
+]);
+
+/** The files one revision's tree carries, cached: `git show <rev>:<path>` per candidate would be a walk of the tree. */
+const revisionFiles = new Map();
+function filesInTree(revision) {
+  if (!revisionFiles.has(revision))
+    revisionFiles.set(
+      revision,
+      gitText(["ls-tree", "-r", "--name-only", revision])
+        .split("\n")
+        .filter((path) => path.length > 0),
+    );
+  return revisionFiles.get(revision);
+}
+
+/** The files of one revision whose text carries `marker`, found by the revision's own grep rather than by a guess. */
+const declaringFiles = new Map();
+function filesDeclaring(revision, marker) {
+  const key = `${revision}\u0000${marker}`;
+  if (!declaringFiles.has(key)) {
+    let listing = "";
+    try {
+      listing = gitText(["grep", "-l", "--fixed-strings", marker, revision]);
+    } catch {
+      listing = "";
+    }
+    declaringFiles.set(
+      key,
+      listing
+        .split("\n")
+        .filter((line) => line.length > 0)
+        .map((line) => line.slice(revision.length + 1)),
+    );
+  }
+  return declaringFiles.get(key);
+}
+
+/**
+ * Where one authority lived at `revision`: its current path when the file is still there, else the one file that declares
+ * it. Null when the revision has no such declaration - `plan-surface.ts` did not exist before `58ca1f73`, and the filter
+ * that revision wrote never consulted it.
+ */
+function historicalSource(revision, path, marker) {
+  try {
+    return { path, text: gitText(["show", `${revision}:${path}`]) };
+  } catch {
+    const sameName = filesInTree(revision).filter((candidate) => candidate.endsWith(`/${path.split("/").at(-1)}`));
+    const declaring = sameName.filter((candidate) => filesDeclaring(revision, marker).includes(candidate));
+    const candidates = declaring.length > 0 ? declaring : filesDeclaring(revision, marker);
+    if (candidates.length !== 1) return null;
+    return { path: candidates[0], text: gitText(["show", `${revision}:${candidates[0]}`]) };
+  }
+}
 
 /** A committed tree's authorities, written under the OS temporary directory - never inside the repository. */
 function historicalTree(revision) {
@@ -258,21 +347,18 @@ function historicalTree(revision) {
     }
     if (unavailable === null) {
       const root = mkdtempSync(join(tmpdir(), "action-surface-parity-"));
-      for (const path of [
-        PATHS.catalog,
-        PATHS.wire,
-        PATHS.planGrammar,
-        PATHS.toolSchema,
-        PATHS.mod,
-        PATHS.actionRegistry,
-        PATHS.planSurfaceComposition,
-        PATHS.planSurfaceFilter,
-      ]) {
+      const absent = [];
+      for (const [key, path, marker] of HISTORICAL_AUTHORITIES) {
+        const found = historicalSource(revision, path, marker);
         const target = join(root, path);
         mkdirSync(dirname(target), { recursive: true });
-        writeFileSync(target, execFileSync("git", ["show", `${revision}:${path}`], { cwd: REPOSITORY_ROOT }));
+        // An authority the revision does not declare is written EMPTY, never invented and never skipped: the gate reads
+        // the file it asks for, and a reader that consults this one on that revision then says so by name instead of
+        // passing over an absent path.
+        writeFileSync(target, found === null ? "" : found.text);
+        if (found === null) absent.push(`${key}:${marker}`);
       }
-      treeCache.set(revision, { root });
+      treeCache.set(revision, { root, absent });
     } else treeCache.set(revision, { unavailable });
   }
   return treeCache.get(revision);
@@ -291,11 +377,15 @@ test("red proof (history, pre-58ca1f73): the plan surface kept no action tool, s
   const report = readActionSurfaceParity({ root: tree.root });
   // The filter then read `actionId === null || isExpressionOnlyAction(actionId)`: only non-action tools and the two
   // expression ones survived. `round54`'s seven experimental actions were built, advertised and reachable by nothing,
-  // and the tree as it stands called every one of them an explained omission.
+  // and the tree as it stands called every one of them an explained omission. The predicate `keepsOwnToolOnPlanSurface`
+  // did not exist yet (it is introduced BY 58ca1f73), so that authority is empty on this tree and the filter shape above
+  // never consults it.
+  assert.ok(tree.absent.includes(`planSurfacePredicate:function keepsOwnToolOnPlanSurface(`), tree.absent.join("\n"));
   assert.equal(report.delivery.measured, true);
   assert.equal(report.delivery.expressionKept, report.grammar.omittedForExpression.length);
   assert.equal(report.delivery.keptBecauseNotCarried, 0);
   assert.deepEqual(report.delivery.droppedWithNoPlanRow.sort(), [...report.grammar.omittedForLifecycle].sort());
+  assert.ok(report.grammar.omittedForLifecycle.length > 0, "this tree is only a proof while the plan drops something");
   for (const actionId of report.grammar.omittedForLifecycle) {
     assertFinding(report, new RegExp(`^action_has_no_route:${actionId}$`, "u"));
     assertFinding(report, new RegExp(`^surface_silently_omits_action:${actionId}:plan-grammar$`, "u"));
@@ -304,24 +394,52 @@ test("red proof (history, pre-58ca1f73): the plan surface kept no action tool, s
 
 test("red proof (inject): a plan-surface filter this reader cannot classify is a FINDING, never a silent pass", () => {
   const read = sources();
-  read.planSurfaceFilter = read.planSurfaceFilter.replace("keepsOwnToolOnPlanSurface(", "someLaterPredicate(");
+  const before = read.planSurfaceFilter;
+  // The whole call, not the bare name: this file's PROSE names the predicate too, and a comment that quoted it with a
+  // parenthesis would absorb the replace and leave the code this test means to break untouched.
+  read.planSurfaceFilter = read.planSurfaceFilter.replace(
+    "keepsOwnToolOnPlanSurface(integrationModule?.actionIdForToolName(tool.name) ?? null, planActionIds)",
+    "someLaterPredicate(integrationModule?.actionIdForToolName(tool.name) ?? null, planActionIds)",
+  );
+  assert.notEqual(read.planSurfaceFilter, before, "the injection must have rewritten the filter that runs");
   const report = checkActionSurfaceParity(read);
   assert.equal(report.delivery.measured, false);
   assert.equal(report.status, "failed", "a delivery this gate could not measure must not pass as agreement");
   assertFinding(report, new RegExp(`^${CODES.notMeasured}:plan_surface_filter_unreadable`, "u"));
 });
 
-test("red proof (inject): a predicate that stops being the two declarations is a FINDING, never a guess", () => {
-  const read = sources();
-  // The predicate narrowed to the expression exception alone - the shape that dropped the seven experimental actions.
-  read.argumentDeclarations = read.argumentDeclarations.replace(
-    "return isExpressionOnlyAction(actionId) || !planActionIds.has(actionId);",
+test("red proof (inject): a predicate that stops being the ONE live declaration is a FINDING, never a guess", () => {
+  // The rule has one home (`host/src/action-policy/plan-surface.ts`) and one declaration: the plan vocabulary alone. Both
+  // ways of putting a second authority back are proofs here - the predicate narrowed to the expression exception alone
+  // (the shape the plan surface had before `58ca1f73`, which left seven actions with no route), and that exception
+  // returned early beside the live rule.
+  const narrowed = sources();
+  narrowed.planSurfacePredicate = narrowed.planSurfacePredicate.replace(
+    "return !planActionIds.has(actionId);",
     "return isExpressionOnlyAction(actionId);",
   );
-  const report = checkActionSurfaceParity(read);
-  assert.equal(report.delivery.measured, false);
-  assert.equal(report.status, "failed");
-  assertFinding(report, new RegExp(`^${CODES.notMeasured}:plan_surface_predicate_not_the_two_declarations$`, "u"));
+  assert.notEqual(
+    narrowed.planSurfacePredicate,
+    sources().planSurfacePredicate,
+    "the narrowing must have rewritten it",
+  );
+  const narrowedReport = checkActionSurfaceParity(narrowed);
+  assert.equal(narrowedReport.delivery.measured, false);
+  assert.equal(narrowedReport.status, "failed");
+  assertFinding(
+    narrowedReport,
+    new RegExp(`^${CODES.notMeasured}:plan_surface_predicate_not_the_one_declaration$`, "u"),
+  );
+
+  const secondDeclaration = sources();
+  secondDeclaration.planSurfacePredicate = secondDeclaration.planSurfacePredicate.replace(
+    "  if (actionId === null) return true;",
+    "  if (actionId === null) return true;\n  if (isExpressionOnlyAction(actionId)) return true;",
+  );
+  const secondReport = checkActionSurfaceParity(secondDeclaration);
+  assert.equal(secondReport.delivery.measured, false);
+  assert.equal(secondReport.status, "failed");
+  assertFinding(secondReport, new RegExp(`^${CODES.notMeasured}:plan_surface_predicate_not_the_one_declaration$`, "u"));
 });
 
 test("red proof (history, pre-0d4ce1b2): the wire required `charge` and the tool surface did not offer it", (t) => {
@@ -331,6 +449,7 @@ test("red proof (history, pre-0d4ce1b2): the wire required `charge` and the tool
     return;
   }
   const report = readActionSurfaceParity({ root: tree.root });
+  assert.notEqual(report.status, "passed", "the historical tree this proof replays is not a clean matrix");
   // Both refusals are named: the schema the model is handed, and the projector that builds the wire args.
   assertFinding(report, new RegExp(`^${CODES.refuses}:till_soil:charge:tool-schema:[a-z-]+$`, "u"));
   assertFinding(report, new RegExp(`^${CODES.refuses}:till_soil:charge:tool-args:[a-z-]+$`, "u"));
@@ -344,13 +463,16 @@ test("red proof (history, pre-8c53105e): the catalog carried `sweep_scythe` and 
     return;
   }
   const report = readActionSurfaceParity({ root: tree.root });
+  assert.notEqual(report.status, "passed", "the historical tree this proof replays is not a clean matrix");
   assertFinding(report, /^surface_silently_omits_action:sweep_scythe:tool-schema$/u);
   assertFinding(report, /^surface_silently_omits_action:sweep_scythe:tool-args$/u);
 });
 
 test("red proof (inject): an argument deleted from the mount's parameters is the schema refusing it", () => {
   const read = sources();
-  read.toolSchema = read.toolSchema.replace(`          charge: declaredIntegerArgument("till_soil", "charge"),\n`, "");
+  const before = read.toolSchema;
+  read.toolSchema = read.toolSchema.replace('charge: declaredIntegerArgument("till_soil", "charge"),\n', "");
+  assert.notEqual(read.toolSchema, before, "the argument must have left the mount's parameters");
   const report = checkActionSurfaceParity(read);
   assert.equal(report.status, "failed");
   assertFinding(report, new RegExp(`^${CODES.refuses}:till_soil:charge:tool-schema:[a-z-]+$`, "u"));
@@ -358,10 +480,12 @@ test("red proof (inject): an argument deleted from the mount's parameters is the
 
 test("red proof (inject): an argument the schema declares and `toArgs` drops is an intent thrown away", () => {
   const read = sources();
+  const before = read.toolSchema;
   read.toolSchema = read.toolSchema.replace(
     "toArgs: (params) => ({ x: params.x, y: params.y, charge: params.charge }),",
     "toArgs: (params) => ({ x: params.x, y: params.y }),",
   );
+  assert.notEqual(read.toolSchema, before, "the projector must have stopped forwarding the argument");
   const report = checkActionSurfaceParity(read);
   assert.equal(report.status, "failed");
   assertFinding(report, new RegExp(`^${CODES.refuses}:till_soil:charge:tool-args:[a-z-]+$`, "u"));
@@ -387,13 +511,28 @@ test("the wire's key set is required ∪ optional, so the actions that leave the
   assert.deepEqual(surface.problems, []);
   assert.equal(surface.keysets.unreadable, 0, surface.problems.join("\n"));
   assert.equal(surface.keysets.readable, surface.keysets.examined, "every rule in the declaration resolves to a set");
-  // The five the incident blocked on: the tile, the pair and the exemplar are all still pinned, and the identity is the
-  // one name the row says the body mints. A reader that returned the optional list ALONE would lose the tile.
-  for (const actionId of ["pickup_forage", "pickup_item", "water_crop", "harvest_crop", "plant_seed"]) {
+  // The population is the wire's OWN statement of an omission, not a list here: every rule that lets a name be left out
+  // must still read a key set that carries it, or the reader lost the tile when it read the optional half.
+  // `pickup_forage` is not among them because the Mod retired it into `pickup_item` (`2a3450562`); the incident's other
+  // four remain, and are named below.
+  const optional = [...surface.optional.keys()].sort();
+  assert.ok(optional.length > 0, "no row declares an omission, so this test examined nothing");
+  for (const actionId of optional) {
     const names = surface.actions.get(actionId);
-    assert.ok(names !== undefined, `${actionId}: no key set was read`);
-    assert.deepEqual([...(surface.optional.get(actionId) ?? [])], ["expectedTargetId"], `${actionId} optional half`);
+    assert.ok(names !== undefined, `${actionId}: its row declares an omission but no key set was read`);
+    for (const name of surface.optional.get(actionId))
+      assert.ok(names.has(name), `${actionId}: ${name} is optional but absent from its key set`);
   }
+  // The four the incident blocked on: the tile, the pair and the exemplar are all still pinned, and the identity is a
+  // name the row says the body mints. `harvest_crop` also lets `expectedQualifiedItemId` be resolved, which is the wire
+  // being more permissive than the one-name shape this test used to pin.
+  for (const actionId of ["pickup_item", "water_crop", "harvest_crop", "plant_seed"]) {
+    assert.ok(
+      surface.optional.get(actionId)?.has("expectedTargetId") === true,
+      `${actionId} no longer leaves its identity to the executor`,
+    );
+  }
+  assert.deepEqual([...(surface.optional.get("water_crop") ?? [])], ["expectedTargetId"], "water_crop optional half");
   assert.deepEqual([...(surface.actions.get("water_crop") ?? [])].sort(), ["charge", "expectedTargetId", "x", "y"]);
   assert.deepEqual([...(surface.actions.get("plant_seed") ?? [])].sort(), [
     "expectedQualifiedItemId",
@@ -541,14 +680,18 @@ test("red proof (inject): a skip the grammar adds beside its two declared filter
 
 test("red proof (inject): a plan-surface declaration whose route is gone is the action disappearing", () => {
   const read = sources();
-  // The one tool that reaches this action, deleted - which is what `keepsOwnToolOnPlanSurface` prevents and what nothing
-  // checked until the route was read. The action keeps its `plan-grammar-lifecycle` reason and loses its only way to be
-  // carried out, so the reason stops being an excuse.
-  read.toolSchema = withoutMountBlock(
-    read.toolSchema,
-    actionMountAnchor(read.toolSchema, "put_item_in_fish_tank"),
-    "\n    }\n  }\n",
+  // The tool that reaches this action is the descriptor-derived mount, and the loop mounts exactly the ids this table
+  // publishes: the id deleted is the mount gone. The action keeps its `plan-grammar-lifecycle` reason and loses its only
+  // way to be carried out, so the reason stops being an excuse - which is what `keepsOwnToolOnPlanSurface` prevents and
+  // what nothing checked until the route was read.
+  const before = read.argumentDeclarations;
+  // Anchored on the table's own neighbourhood, not on the bare id line: `put_item_in_fish_tank` is also an adapter entry,
+  // indented two spaces deeper, and the bare line matched that one first - the loop kept mounting the tool.
+  read.argumentDeclarations = read.argumentDeclarations.replace(
+    '  "put_item_in_fish_tank",\n  "place_item_on_pedestal",',
+    '  "place_item_on_pedestal",',
   );
+  assert.notEqual(read.argumentDeclarations, before, "the id must have left the descriptor-derived table");
   const report = checkActionSurfaceParity(read);
   assert.equal(report.status, "failed");
   assertFinding(report, /^surface_silently_omits_action:put_item_in_fish_tank:plan-grammar$/u);
@@ -563,9 +706,9 @@ test("red proof (inject): a plan-surface declaration whose route is gone is the 
 test("red proof (inject): a read-only action that loses its read tool is named on every surface it is absent from", () => {
   const read = sources();
   // `read_only` is the declaration for five surfaces at once, so its route has to hold for it to be any excuse at all.
-  const at = read.toolSchema.indexOf('name: "stardew_read_scene"');
-  assert.ok(at > 0, "the scene tool is not mounted by that name");
-  read.toolSchema = withoutMountBlock(read.toolSchema, at, "\n    );\n  }\n");
+  const before = read.toolSchema;
+  read.toolSchema = withoutToolMount(read.toolSchema, 'name: "stardew_read_scene"');
+  assert.notEqual(read.toolSchema, before, "the mount must have been removed");
   const report = checkActionSurfaceParity(read);
   assert.equal(report.status, "failed");
   assert.deepEqual(report.routes.unreachable, ["observe_scene"]);
@@ -637,42 +780,55 @@ test("the tool reader takes its identity fields from `callerRequestIds`, not fro
   // ... and therefore the schema for an action carries its ACTION arguments only.
   assert.deepEqual([...surface.actions.get("till_soil")].sort(), ["charge", "x", "y"]);
 });
-test("a mount that forwards a table is read through the DECLARATION, not through the literal it stopped writing", () => {
+test("a mount that forwards its descriptor is read through the DECLARATION, not through a literal it could have written", () => {
   const surface = readToolSurface(
     real(PATHS.toolSchema),
     readCatalogSurface(realCatalog()),
     real(PATHS.actionRegistry),
   );
   assert.deepEqual(surface.problems, []);
+  // The descriptor-derived loop forwards `declaredArguments(descriptor, params)`: the set is the action's own published
+  // arguments, which is the set the catalog already projects - not a names list written in this file.
   assert.deepEqual([...surface.forwarded.get("harvest_bush")].sort(), ["expectedTargetId", "x", "y"]);
-  // ... and the loop mounts resolve the action's own descriptor, which is the set the catalog already projects.
   assert.deepEqual([...surface.forwarded.get("machine_inspect")].sort(), ["expectedTargetId", "x", "y"]);
 });
 
 test("both shapes of one mount resolve to the same set for the same action", () => {
   const catalog = readCatalogSurface(realCatalog());
   const registry = real(PATHS.actionRegistry);
-  const forwarded = readToolSurface(real(PATHS.toolSchema), catalog, registry);
-  const literal = readToolSurface(
-    real(PATHS.toolSchema).replace(
-      "toArgs: (params) => forwardDeclaredArguments(TILE_TARGET_ARGUMENTS, params),",
-      "toArgs: (params) => ({ x: params.x, y: params.y, expectedTargetId: params.expectedTargetId }),",
-    ),
-    catalog,
-    registry,
+  const literal = readToolSurface(real(PATHS.toolSchema), catalog, registry);
+  // `water_crop` writes its names; the same mount rewritten to forward its descriptor must read the SAME set, which is the
+  // point of reading a declaration instead of parsing a call's syntax.
+  const derivedSource = real(PATHS.toolSchema).replace(
+    "toArgs: (params) => ({\n        x: params.x,\n        y: params.y,\n        expectedTargetId: params.expectedTargetId,\n        charge: params.charge,\n      }),",
+    "toArgs: (params) => declaredArguments(descriptor, params),",
   );
+  assert.notEqual(derivedSource, real(PATHS.toolSchema), "the injection must have rewritten water_crop's projector");
+  const derived = readToolSurface(derivedSource, catalog, registry);
   const sets = (surface) =>
     Object.fromEntries([...surface.forwarded].map(([actionId, names]) => [actionId, [...names].sort()]));
-  assert.deepEqual(sets(literal), sets(forwarded), "a forwarded mount and a hand-written one must read the same");
-  assert.deepEqual([...literal.forwarded.get("harvest_bush")].sort(), ["expectedTargetId", "x", "y"]);
+  assert.deepEqual(sets(derived), sets(literal), "a hand-written mount and a forwarded one must read the same");
+  assert.deepEqual([...derived.forwarded.get("water_crop")].sort(), ["charge", "expectedTargetId", "x", "y"]);
 });
 
-test("red proof (inject): an argument deleted from the forwarded table is a finding that names the action", () => {
+test("red proof (inject): an argument deleted from the frozen table a forwarded mount names is a finding", () => {
   const read = sources();
+  // No mount spells a names list any more, so the table needs a mount that names it before deleting from it can mean
+  // anything: the descriptor-derived loop is the one block every action the Mod publishes goes through, and a mount that
+  // forwards `TILE_TARGET_ARGUMENTS` instead of its descriptor is the shape this reader follows by DECLARATION.
+  const loop = "toArgs: (params) => declaredArguments(descriptor, params),";
+  const forwarded = read.toolSchema.replace(
+    loop,
+    "toArgs: (params) => forwardDeclaredArguments(TILE_TARGET_ARGUMENTS, params),",
+  );
+  assert.notEqual(forwarded, read.toolSchema, "the loop must be the mount that forwards its descriptor");
+  read.toolSchema = forwarded;
+  const before = read.argumentDeclarations;
   read.argumentDeclarations = read.argumentDeclarations.replace(
     'export const TILE_TARGET_ARGUMENTS = Object.freeze(["x", "y", "expectedTargetId"] as const);',
     'export const TILE_TARGET_ARGUMENTS = Object.freeze(["x", "y"] as const);',
   );
+  assert.notEqual(read.argumentDeclarations, before, "the argument must have left the frozen table");
   const report = checkActionSurfaceParity(read);
   // A finding, not a block: both readings were taken and they are what disagree.
   assert.equal(report.status, "failed");
@@ -722,10 +878,13 @@ test("red proof (inject): the phantom the brief names is caught in the adapter t
 
 test("red proof (inject): a descriptor-derived id the Mod never declared is named by ITS table", () => {
   const read = sources();
+  const before = read.argumentDeclarations;
+  // The table's first row, so the id is inside the declaration rather than in whichever list happens to carry it too.
   read.argumentDeclarations = read.argumentDeclarations.replace(
-    '  "place_owned_object",\n  "remove_placed_item",',
-    '  "place_owned_object",\n  "tool_transform_object",\n  "remove_placed_item",',
+    'STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([\n  "place_owned_object",',
+    'STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([\n  "tool_transform_object",\n  "place_owned_object",',
   );
+  assert.notEqual(read.argumentDeclarations, before, "the phantom id must have entered the descriptor-derived table");
   const report = checkActionSurfaceParity(read);
   assert.equal(report.status, "blocked");
   assert.ok(
@@ -769,10 +928,15 @@ test("red proof (inject): a Host action table that names nothing is BLOCKED, not
 
 test("red proof (inject): a forwarded table the declarations do not carry is BLOCKED by name", () => {
   const read = sources();
+  // Same carrier as the table proof above: the descriptor-derived loop, rewritten to name a table the registry does not
+  // declare. A mount that names a declaration this gate cannot resolve is blocked for EVERY action it mounts - the honest
+  // answer, because the alternative is reading it as "this action forwards no arguments".
+  const before = read.toolSchema;
   read.toolSchema = read.toolSchema.replace(
-    "toArgs: (params) => forwardDeclaredArguments(TILE_TARGET_ARGUMENTS, params),",
+    "toArgs: (params) => declaredArguments(descriptor, params),",
     "toArgs: (params) => forwardDeclaredArguments(TILE_TARGET_ARGUMENTS_MISSING, params),",
   );
+  assert.notEqual(read.toolSchema, before, "the loop must be the mount that forwards its descriptor");
   const report = checkActionSurfaceParity(read);
   assert.equal(report.status, "blocked");
   assert.ok(

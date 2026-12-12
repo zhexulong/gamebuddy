@@ -107,7 +107,7 @@
  *
  * A DECLARATION IS ONLY AN EXCUSE WHILE THE ACTION HAS A ROUTE (2026-11-14). Until this pass the rule above was
  * unconditional: `plan-grammar-lifecycle 4` and `expression-only 2` were printed as explained while nothing asked whether
- * those actions could be reached at all. They can - `keepsOwnToolOnPlanSurface` (`host/src/games/stardew/tools/action-registry.ts`) keeps a
+ * those actions could be reached at all. They can - `keepsOwnToolOnPlanSurface` (`host/src/action-policy/plan-surface.ts`) keeps a
  * mounted tool for exactly the actions the plan cannot carry - but that was taken on faith, and a declaration that names
  * no destination is how `sweep_scythe` disappeared: three surfaces, no tool, nothing said. So an omission keeps its
  * declaration only while a route for the action is read out of the tool source; without one the surface is
@@ -1055,13 +1055,15 @@ function forwardedArguments(declaration, actionId, catalog, tables) {
  * from the plan must have is read HERE, from the composition, not from the built set: measured on the pre-58ca1f73 tree,
  * the filter kept no action tool at all, so seven committed actions were built, advertised, and reachable by nothing.
  *
- * NOT IMPORTED, BECAUSE IT CANNOT BE. `import`ing `host/src/games/stardew/tools/action-registry.ts` from this Node script fails on its
- * `./protocol.js` specifier (the Host compiles to that specifier; this reader has no compiler). So the predicate is read
- * as the TWO DECLARATIONS it composes - `EXPRESSION_ONLY_ACTION_IDS` and the plan vocabulary - and its own body is
- * checked to still be that composition. A filter or a predicate of any other shape is `not_measured` with the reason
- * printed, never a guess, and then the built set is the only route this gate can vouch for and it says so.
+ * NOT IMPORTED, BECAUSE IT CANNOT BE. `import`ing `host/src/action-policy/plan-surface.ts` from this Node script fails
+ * on its `./protocol.js` specifier (the Host compiles to that specifier; this reader has no compiler). So the predicate is
+ * read as the ONE DECLARATION it makes - `!planActionIds.has(actionId)`, beside the null guard for a tool that is not an
+ * action - and its own body is checked to still be exactly that: a second early return, or a rule that names the
+ * expression declaration, is the dead copy this reader used to follow coming back. A filter or a predicate of any other
+ * shape is `not_measured` with the reason printed, never a guess, and then the built set is the only route this gate can
+ * vouch for and it says so.
  *
- * Returns `delivered` as null when the composition declares the plan surface and the filter is not one of the two shapes
+ * Returns `delivered` as null when the composition declares the plan surface and the filter is not one of the shapes
  * this reader knows; `problems` carries the reason either way.
  */
 export function readPlanSurfaceDelivery({
@@ -1087,7 +1089,18 @@ export function readPlanSurfaceDelivery({
     // by nobody while `action-policy/plan-surface.ts` held the live rule. Two spellings of one predicate, and the gate read the
     // dead one: MEASURED 2026-12-12, the registry copy also contradicted the live rule, which keeps no expression exception.
     const predicate = functionBody(stripComments(registry ?? ""), "keepsOwnToolOnPlanSurface");
-    const oneDeclaration = predicate !== null && /return\s+!\s*planActionIds\.has\(actionId\);?/u.test(predicate);
+    // ONE DECLARATION, AND NOTHING BESIDE IT. The live rule is `!planActionIds.has(actionId)`; every guard that returns
+    // early must be the null tool-name check, and there is one return left for the rule itself. A predicate that adds
+    // `if (isExpressionOnlyAction(actionId)) return true;` is the second authority this layer used to hold - the plan
+    // vocabulary already excludes every expression action, so the clause can only re-state it - and `game-surface-prompt-
+    // floor.test.ts` already fails if this layer decides expression for itself again.
+    const guards = [...(predicate ?? "").matchAll(/if\s*\(([^)]*)\)\s*return\b/gu)].map((match) => match[1].trim());
+    const returns = (predicate ?? "").match(/\breturn\b/gu)?.length ?? 0;
+    const oneDeclaration =
+      predicate !== null &&
+      /return\s+!\s*planActionIds\.has\(actionId\);?/u.test(predicate) &&
+      guards.every((guard) => guard === "actionId === null") &&
+      returns === guards.length + 1;
     if (!oneDeclaration)
       return { declared, delivered: null, problems: ["plan_surface_predicate_not_the_one_declaration"] };
     return {
