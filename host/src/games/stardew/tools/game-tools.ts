@@ -463,6 +463,20 @@ function readSelectionAxes(
 }
 
 /**
+ * What one condition's own key set is, and where a key that is not in it is written instead.
+ *
+ * THE SENTENCE IS THE FIX. MEASURED `multiplayer-loop-cf23f2ae`: `limit` written inside a condition was refused before
+ * this reader ran, and once the schema lets such a call through the reader answers it - so the answer has to say where
+ * the row cap goes, not only that a condition is `x`/`y`/`kinds`. Every other refused key keeps the shape sentence
+ * alone, because for a key this vocabulary knows nothing about the shape IS the correction.
+ */
+function unknownSelectionConditionKeyHint(key: string): string {
+  const shape = "一个条件只认 x（区间）、y（区间）和 kinds（族名）：形状是这三样，别的都不是行里有的东西。";
+  if (key === "limit") return `${shape}\`limit\` 是 \`select\` 的兄弟参数：写在 \`select\` 旁边，不在条件里。`;
+  return shape;
+}
+
+/**
  * One condition: a RECTANGLE (`x` and `y` together), a stride inside it, or a KIND FILTER (`kinds` alone).
  *
  * Half a rectangle is refused rather than read as the whole column it would otherwise mean.
@@ -473,10 +487,7 @@ function readSelectionCondition(raw: unknown): Parsed<SelectionPredicate> {
   const condition = raw as Readonly<Record<string, unknown>>;
   for (const key of Object.keys(condition))
     if (key !== "x" && key !== "y" && key !== "kinds")
-      return refused(
-        `observation_selection_unknown_key:select.${key}`,
-        "一个条件只认 x（区间）、y（区间）和 kinds（族名）：形状是这三样，别的都不是行里有的东西。",
-      );
+      return refused(`observation_selection_unknown_key:select.${key}`, unknownSelectionConditionKeyHint(key));
   if ((condition.x === undefined) !== (condition.y === undefined))
     return refused(
       `observation_selection_axis_partial:${condition.x === undefined ? "x" : "y"}`,
@@ -986,6 +997,10 @@ export function createStardewObservationTools(
       "One `select` with `x` and `y` and no `kinds` reads a per-tile rectangle in one call (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, `surface`, `detail`, and `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`), grouping empty tiles by `surface` (`土地`/`泥地`/`草地`/`石地`/`木地`/`铺地`/`水面`) and state deviations (`不可锄`/`可过`/`不可过`/`已锄`/`已浇水`/`有作物`/`青苔`) and populating `snapshot.observed` for `stardew_plan_work` (oversized rectangles refuse with limit vs size). " +
       "`tiles` with no `kinds` is the same per-tile read for exactly the coordinates named: a tile far outside the published snapshot is still read, so name the coordinates rather than widening a rectangle around them. " +
       "`kinds` names the published ROW families - the targets standing in the world (`weedTargets`, `soilTiles`, `debrisTargets`, ...); a name that is no row family refuses and says where that fact is read. " +
+      // THE SENTENCE A PLAUSIBLE GUESS NEEDED. MEASURED `multiplayer-loop-cf23f2ae`: she wrote `limit` INSIDE a
+      // condition and Pi's own validator refused the call before this tool ever ran, with a sentence that names neither
+      // the key nor where it belongs. `limit` is a sibling of `select`; nothing she could read said so.
+      "One `select` condition holds exactly `x`, `y` and `kinds` - nothing else: `limit` is a sibling of `select`, written beside it, never inside a condition. " +
       "`limit` (1-" +
       String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
       ", default " +
@@ -1004,19 +1019,23 @@ export function createStardewObservationTools(
       {
         select: Type.Optional(
           Type.Array(
-            Type.Object(
-              {
-                x: Type.Optional(selectionAxisSchema),
-                y: Type.Optional(selectionAxisSchema),
-                kinds: Type.Optional(
-                  Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
-                    minItems: 1,
-                    maxItems: SELECTION_KINDS_LIMIT,
-                  }),
-                ),
-              },
-              { additionalProperties: false },
-            ),
+            // THE CONDITION'S VOCABULARY IS REFUSED BY THIS TOOL, NOT BY THE SDK. Pi's agent loop validates the arguments
+            // against this schema and never runs `execute`, so `additionalProperties: false` here answers a plausible
+            // mistake (`limit` written inside a condition, MEASURED `multiplayer-loop-cf23f2ae`) with the SDK's own
+            // sentence - which names neither the key nor where it belongs, and publishes no `reasonCode`. The reader in
+            // this file refuses the same key by name and says where it goes (`readSelectionCondition`), so the schema must
+            // let the call through to it. What the schema keeps is what it states to the model directly: each key's own
+            // type and range.
+            Type.Object({
+              x: Type.Optional(selectionAxisSchema),
+              y: Type.Optional(selectionAxisSchema),
+              kinds: Type.Optional(
+                Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
+                  minItems: 1,
+                  maxItems: SELECTION_KINDS_LIMIT,
+                }),
+              ),
+            }),
             { minItems: 1, maxItems: OBSERVATION_SELECTION_RANGE_LIMIT },
           ),
         ),
