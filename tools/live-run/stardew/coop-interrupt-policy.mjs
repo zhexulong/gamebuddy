@@ -114,8 +114,17 @@ export function coopInterruptAdmission({
   activeExecution = null,
   purposeState = null,
   spokenToday = false,
+  location = null,
+  choreLocation = null,
 } = {}) {
   if (spokenToday === true) return Object.freeze({ reasonCode: "coop_interrupt_skipped_already_spoken" });
+  // SHE HAS TO BE ABLE TO HEAR IT. The chore is a thing a player standing at the farmhouse door can ask for, and a player there
+  // cannot ask it of someone shopping in town. MEASURED `multiplayer-loop-c0483a92` day one: the 13:45 interruption was
+  // admitted while she was away from the farm, so the line reached her as a change of plan from nowhere. An unreadable
+  // location is not evidence against admission - the rules below still apply - only a READ location that differs from the
+  // chore's.
+  if (typeof location === "string" && typeof choreLocation === "string" && location !== choreLocation)
+    return Object.freeze({ reasonCode: "coop_interrupt_skipped_elsewhere", location, choreLocation });
   const nowMinutes = gameMinutesOfHhmm(hhmm);
   const handoverLastHhmm = coopInterruptLastHandoverHhmm({ dayCloseHhmm });
   if (nowMinutes === null || handoverLastHhmm === null) return null;

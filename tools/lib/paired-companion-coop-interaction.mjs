@@ -278,7 +278,11 @@ export function midDayCoopPromptsForDay(dayOf) {
       Object.freeze({
         id: "coop_live_interrupt_d1",
         atHhmm: 1_345,
-        prompt: "先停一下！先别管远处那片了，先把门口最挡道的那块清出来，完事叫我一声。",
+        // A FACT AND A REQUEST, NOT AN ORDER ABOUT HER PLAN. This read 「先停一下！先别管远处那片了，先把门口最挡道的那块清出来」
+        // - two imperative clauses that presume the harness knows what she is doing far away and may redirect it. MEASURED
+        // `multiplayer-loop-86d47ab2`: the afternoon went to this doorway and the day's strip closed at 47 of 60. A player
+        // standing at the door states what is in the way and asks for it; whether that comes before her own work is hers.
+        prompt: "门口那块还挡着道，你有空先清出来，完事叫我一声。",
         interruptive: true,
       }),
     ]);
