@@ -11,6 +11,7 @@ import {
   EXECUTION_REQUEST_ARGUMENT_RULES,
   MAX_MESSAGE_BYTES,
   newEnvelope,
+  OBSERVE_ASKERS,
   type Scope,
   type Snapshot,
   serializeBounded,
@@ -718,6 +719,53 @@ test("an observe request carries at most the one optional look, and every existi
     validateBridgeMessage({ ...light, payload: { light: true, census: true } }, scope, now),
     "invalid_observe_request",
     "the allowance is enumerated: an unknown member is still refused, exactly as it was when the payload was empty",
+  );
+});
+
+test("an observe request carries the asker the sender is billed under, and only a word the vocabulary declares", () => {
+  // THE SENDER ALREADY PUTS IT ON THE WIRE: `StardewBridgeConnection.observe` sends `{ light: true, asker }`, and
+  // `OBSERVE_ASKERS` is the one list of words both ends read. The validator's optional-key allowance still said `["light"]`,
+  // so the frame every ambient refresh really sends was refused by shape - a legal ask reported as a malformed one.
+  const aged = newEnvelope("observe_request", scope, { light: true, asker: "pump_aged" }, "correlation_aged", now);
+  assert.equal(validateBridgeMessage(aged, scope, now), null, "a body sync names who is paying for it");
+  for (const asker of OBSERVE_ASKERS) {
+    assert.equal(
+      validateBridgeMessage(
+        newEnvelope("observe_request", scope, { light: true, asker }, `correlation_${asker}`, now),
+        scope,
+        now,
+      ),
+      null,
+      `${asker} is one of the six words the vocabulary declares, so the wire accepts it`,
+    );
+  }
+  assert.equal(
+    validateBridgeMessage(
+      newEnvelope("observe_request", scope, { asker: "pump_opening" }, "correlation_opening", now),
+      scope,
+      now,
+    ),
+    null,
+    "the census carries its asker too: `pump_opening` is the one ask that says `full`",
+  );
+  // ONE AUTHORITY, NOT A SECOND LIST: a word this build does not declare is refused by the same code as any other fault.
+  assert.equal(
+    validateBridgeMessage(
+      newEnvelope("observe_request", scope, { light: true, asker: "probe_sampler" }, "correlation_undeclared", now),
+      scope,
+      now,
+    ),
+    "invalid_observe_request",
+    "an asker outside `OBSERVE_ASKERS` is a sender disagreeing with the Host, not a seventh payer",
+  );
+  assert.equal(
+    validateBridgeMessage(
+      newEnvelope("observe_request", scope, { light: true, asker: 7 }, "correlation_numeric", now),
+      scope,
+      now,
+    ),
+    "invalid_observe_request",
+    "and the member is a word, not a number",
   );
 });
 
@@ -2224,10 +2272,20 @@ test("execution validation fails closed for stale, unknown, malformed, and unact
   // THE ANSWER TO "WHY IS THERE NO WATER" HAS TO SURVIVE THE WIRE TOO. `fishingAdmitsHere: true` with an empty
   // `waterTargets` is what day 2 of `.tmp/loop-1209-161905` saw on the Farm, and without this counter the two questions -
   // "this map has no fishable tile" and "every fishable tile has no approach a body can stand on" - share one reading.
-  const waterSnapshot = newEnvelope("snapshot", scope, { ...snapshot, waterTargets: [], waterTargetsOmitted: 3 }, "snapshot_water_01", now);
+  const waterSnapshot = newEnvelope(
+    "snapshot",
+    scope,
+    { ...snapshot, waterTargets: [], waterTargetsOmitted: 3 },
+    "snapshot_water_01",
+    now,
+  );
   assert.equal(diagnoseBridgeMessage(waterSnapshot, scope, now), "accepted");
   assert.equal(
-    diagnoseBridgeMessage({ ...waterSnapshot, payload: { ...waterSnapshot.payload, waterTargetsOmitted: -1 } }, scope, now),
+    diagnoseBridgeMessage(
+      { ...waterSnapshot, payload: { ...waterSnapshot.payload, waterTargetsOmitted: -1 } },
+      scope,
+      now,
+    ),
     "invalid_snapshot:waterTargetsOmitted",
   );
   // The exclusion register: what discovery WITHHELD and why. `SNAPSHOT_FAMILY_RULES` is walked by BOTH the decision

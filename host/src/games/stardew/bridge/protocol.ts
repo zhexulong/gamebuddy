@@ -916,8 +916,17 @@ export type FarmhandBehaviourHooksRequest = Readonly<{ hooks: readonly FarmhandB
  * says nothing - the model's own `stardew_observe`, the execute path's stale-snapshot re-take, every fixture - asks exactly
  * what it asked before, and only the pump's ambient look says `light: true`.
  * </p>
+ * <p>
+ * `asker` is WHO IS PAYING for the reading, one of `OBSERVE_ASKERS`: the pump's aged and opening asks, the catalog chase,
+ * the stale re-take, the model and the launcher. The sender already puts it on the wire, and the observe bill is the reading
+ * that needs it - a frame that cannot name its caller is a cost with no owner.
+ * </p>
  */
-export type ObserveRequest = Readonly<{ light?: boolean }>;
+export type ObserveRequest = Readonly<{ light?: boolean; asker?: ObserveAsker }>;
+
+// THE VALIDATOR'S OWN BINDING: `export ... from` above re-exports without naming anything here, and the `observe_request`
+// arm judges `asker` against this list rather than restating its words.
+import { OBSERVE_ASKERS, type ObserveAsker } from "../../../bridge-protocol/observation-look.js";
 
 export {
   OBSERVATION_LOOK,
@@ -1248,6 +1257,24 @@ function isBehaviourHooksPayload(payload: Readonly<Record<string, unknown>>): bo
   return true;
 }
 
+/**
+ * The two optional members of one `observe_request`: `light` (a body sync rather than the census) and `asker` (who is
+ * paying for it).
+ *
+ * <p>
+ * `hasExactKeysOrOptional` keeps both properties a shape that grew a field must keep: the required set is exact - so an
+ * unknown member is still refused - and the allowance is enumerated rather than implied. The asker's words are
+ * `OBSERVE_ASKERS`, the one authority the schema's enum, this Host list and the Mod's `DeclaredAskers` all restate; a word
+ * this build does not declare is a sender disagreeing with the Host, not a seventh payer.
+ * </p>
+ */
+function validObserveRequest(payload: Readonly<Record<string, unknown>>): boolean {
+  if (!hasExactKeysOrOptional(payload, [], ["light", "asker"])) return false;
+  if (payload.light !== undefined && typeof payload.light !== "boolean") return false;
+  if (payload.asker === undefined) return true;
+  return typeof payload.asker === "string" && (OBSERVE_ASKERS as readonly string[]).includes(payload.asker);
+}
+
 export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowMs = Date.now()): string | null {
   const envelopeError = validateEnvelope(value, expectedScope, nowMs);
   if (envelopeError !== null) return envelopeError;
@@ -1272,16 +1299,10 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
       // bounded code the wire contract states for every refusal, while `diagnoseBridgeMessage` names the member.
       return helloAckMemberFaults(payload).length === 0 ? null : "invalid_hello_ack";
     case "observe_request":
-      // ONE optional member, and its absence is the full census every existing sender asks for. `hasExactKeysOrOptional`
-      // keeps both properties a shape that grew a field must keep: the required set is exact (so an unknown member is still
-      // refused) and the allowance is enumerated rather than implied.
-      // ONE optional member, and its absence is the full census every existing sender asks for. `hasExactKeysOrOptional`
-      // keeps both properties a shape that grew a field must keep: the required set is exact (so an unknown member is still
-      // refused) and the allowance is enumerated rather than implied.
-      return hasExactKeysOrOptional(payload, [], ["light"]) &&
-        (payload.light === undefined || typeof payload.light === "boolean")
-        ? null
-        : "invalid_observe_request";
+      // THE ASKER IS THE SENDER'S OWN WORD, and this allowance said only `["light"]` while `StardewBridgeConnection.observe`
+      // already sent `{ light: true, asker }` - so the frame every ambient refresh really puts on the wire was refused by
+      // shape, and a legal ask was reported as a malformed one. See `validObserveRequest`.
+      return validObserveRequest(payload) ? null : "invalid_observe_request";
     case "navigation_read_request":
       return validateNavigationReadRequest(payload);
     case "navigation_read_result":

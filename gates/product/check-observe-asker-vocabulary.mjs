@@ -3,17 +3,20 @@
 // that gate compares frames and fields, not the members of a closed vocabulary. A Host-only word would travel to the Mod,
 // be normalised to `undeclared`, and the bill would silently lose its payer.
 //
-// source-invariant: the schema's `asker` enum, `OBSERVE_ASKERS` in `host/src/games/stardew/bridge/protocol.ts`, and `DeclaredAskers` in
+// source-invariant: the schema's `asker` enum, `OBSERVE_ASKERS` in `host/src/bridge-protocol/observation-look.ts`, and `DeclaredAskers` in
 // `integrations/stardew/BridgeSession.cs` hold the same words, because a word only one end knows is a label that can never
 // be read.
 // source-expiry: delete this gate when the Host's list and the Mod's set are GENERATED from the schema, so there is no
 // second and third spelling left to compare.
-// red-proof: inject a word into `host/src/games/stardew/bridge/protocol.ts`'s `OBSERVE_ASKERS` and this gate fails naming it while
+// red-proof: inject a word into `host/src/bridge-protocol/observation-look.ts`'s `OBSERVE_ASKERS` and this gate fails naming it while
 // `cross_language_wire_parity` still passes - measured 2026-12-08 with `probe_sampler`.
 import { readFileSync } from "node:fs";
 
 export const SCHEMA = "protocol/bridge-v1.schema.json";
-export const HOST_LIST = "host/src/games/stardew/bridge/protocol.ts";
+// THE DECLARATION'S OWN HOME. `5c4a985a1` moved `OBSERVE_ASKERS` into the kernel's `bridge-protocol` (the game protocol
+// re-exports it for the Stardew schema) and this anchor was left on the old file, where it found the re-export and no words:
+// the gate reported `unreadable` - it had stopped grading the vocabulary altogether, while every other suite stayed green.
+export const HOST_LIST = "host/src/bridge-protocol/observation-look.ts";
 export const MOD_SET = "integrations/stardew/BridgeSession.cs";
 
 const words = (text) => [...text.matchAll(/"([a-z][a-z_]*[a-z])"/gu)].map((match) => match[1]);
@@ -105,17 +108,29 @@ export function auditAskervVabulary({ readFile = (path) => readFileSync(path, "u
 const SELF_CHECK = [
   [
     "three spellings that agree pass",
-    { [SCHEMA]: '{"asker":{"enum":["pump_aged","launcher"]}}', [HOST_LIST]: 'OBSERVE_ASKERS = Object.freeze(["pump_aged","launcher"] as const);', [MOD_SET]: 'DeclaredAskers = new HashSet<string> { "pump_aged", "launcher" };' },
+    {
+      [SCHEMA]: '{"asker":{"enum":["pump_aged","launcher"]}}',
+      [HOST_LIST]: 'OBSERVE_ASKERS = Object.freeze(["pump_aged","launcher"] as const);',
+      [MOD_SET]: 'DeclaredAskers = new HashSet<string> { "pump_aged", "launcher" };',
+    },
     0,
   ],
   [
     "a word only the Host knows is named",
-    { [SCHEMA]: '{"asker":{"enum":["pump_aged"]}}', [HOST_LIST]: 'OBSERVE_ASKERS = Object.freeze(["pump_aged","probe_sampler"] as const);', [MOD_SET]: 'DeclaredAskers = new HashSet<string> { "pump_aged" };' },
+    {
+      [SCHEMA]: '{"asker":{"enum":["pump_aged"]}}',
+      [HOST_LIST]: 'OBSERVE_ASKERS = Object.freeze(["pump_aged","probe_sampler"] as const);',
+      [MOD_SET]: 'DeclaredAskers = new HashSet<string> { "pump_aged" };',
+    },
     1,
   ],
   [
     "a word the Mod dropped is named",
-    { [SCHEMA]: '{"asker":{"enum":["pump_aged","launcher"]}}', [HOST_LIST]: 'OBSERVE_ASKERS = Object.freeze(["pump_aged","launcher"] as const);', [MOD_SET]: 'DeclaredAskers = new HashSet<string> { "pump_aged" };' },
+    {
+      [SCHEMA]: '{"asker":{"enum":["pump_aged","launcher"]}}',
+      [HOST_LIST]: 'OBSERVE_ASKERS = Object.freeze(["pump_aged","launcher"] as const);',
+      [MOD_SET]: 'DeclaredAskers = new HashSet<string> { "pump_aged" };',
+    },
     1,
   ],
 ];
@@ -146,4 +161,5 @@ const main = () => {
   process.exit(reading.verdict === "passed" ? 0 : 1);
 };
 
-if (process.argv[1] !== undefined && /check-observe-asker-vocabulary\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/"))) main();
+if (process.argv[1] !== undefined && /check-observe-asker-vocabulary\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/")))
+  main();

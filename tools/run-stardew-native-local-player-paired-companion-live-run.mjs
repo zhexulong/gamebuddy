@@ -1289,6 +1289,17 @@ export function readPairedOptions(argv = process.argv) {
     // `--slices`, `--plan`), so it gets the same one there. It is one boolean either way - not a flag for people and an env for
     // machines, which would be two decisions.
     stopOnDayFail: argv.includes("--stop-on-day-fail") || process.env.GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL === "1",
+    // KEEP WALKING THE DAYS THE CALLER ASKED FOR, EVEN WHERE A STOP WAS REQUESTED. A diagnostic run asked for two days and a
+    // night and a recall wants all three measured: day one reported `not_achieved` while sowed 60 of 60 (`1d1b05d0`), and the
+    // stop above - which every live-run script sets - turned day two into `not_run` and S3/S4 into `not_measured`, so the
+    // parts the day-one verdict is NOT about never produced a reading. This is an override, not a second default: without it
+    // a run that requested no stop behaves exactly as it did, and the run verdict stays as strict as ever (`state: "failed"`
+    // with day one `not_achieved`).
+    //
+    // THE SAME TWO CHANNELS, for the same reason: `--continue-past-day-failure` by hand, `GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL`
+    // through the loop that starts the child (its argument parser only takes key/value pairs).
+    continuePastDayFailure:
+      argv.includes("--continue-past-day-failure") || process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL === "1",
   });
 }
 
@@ -2342,6 +2353,9 @@ export async function runPairedLiveRun({
   // Whether a day that was JUDGED and did not achieve its purpose ends the run (`--stop-on-day-fail`). `accepted: null` - a day
   // nobody could judge - never stops it: see the stop site below the day-one window.
   stopOnDayFail = false,
+  // Whether the run keeps walking the requested days even where `stopOnDayFail` would end it (`--continue-past-day-failure`).
+  // The stop is the operator's cost control; this is the diagnostic mode that wants the night and the recall measured anyway.
+  continuePastDayFailure = false,
 }) {
   if (typeof traceDir !== "string" || traceDir.length === 0) throw new Error("paired_trace_dir_required");
   // ONE RUN, ONE TRACE DIRECTORY. Measured 2026-11-26: four runs appended to the same `.tmp/paired-trace`, so a
@@ -2681,8 +2695,12 @@ export async function runPairedLiveRun({
   // and a session without one answered `invalid_native_client`, which the caller's `.catch(() => null)` turned into "no clock":
   // no scheduled gate due, no purpose judged, the day ended on its budget. Production passes no `observe`, so its route is unchanged;
   // the light look stays the default for the client path, which is the cost this seam was asked to keep low.
-  const readClock = async () =>
-    observe === undefined ? observeFresh(session.client, { look: "light" }) : rawObserve();
+  //
+  // `== null`, NOT `=== undefined`: the parameter's own default is `null`, and `rawObserve` above normalizes the two with `??`. A
+  // predicate that spelled only one of them is how every operator's run - which injects nothing - kept buying a full census once
+  // per second of game day (measured 2026-12-09: 1,198 `full_census` against 0 `body_reused`, 49.3 s / 54.5 s / 57.2 s of game main
+  // thread in three rounds). One nullish test, one normalization, one route.
+  const readClock = async () => (observe == null ? observeFresh(session.client, { look: "light" }) : rawObserve());
   const clockOf = (snapshot) => snapshotClock(snapshot);
   const dayStartsAtStart = worldDayStartsFromFacts(worldFacts).length;
   const results = [];
@@ -3067,8 +3085,10 @@ export async function runPairedLiveRun({
   // WHAT THE THREE SCHEDULED TURNS COST, per run-day. A day's wall clock is otherwise one number with no owners, and
   // `paired-verify-65` published 634s / 657s against the single lane's ~354s with nothing saying where they went.
   const gateCosts = [];
-  const deliverDueGates = async (dayOf, worldDay, yesterday = null) => {
-    const reading = await observeFn().catch(() => null);
+  const deliverDueGates = async (dayOf, worldDay, yesterday = null, reading = null) => {
+    // THE READING IS THE TICK'S OWN, not a second one bought here. This planner needs the world's day and hour, and the day
+    // window has just read both; asking the Mod again made a body-sync clock pay a full census once per tick, which is the
+    // bill `check-live-run-observe-bill` counts. A tick whose clock could not be read hands `null` and no gate is due.
     const clock = reading === null ? null : clockOf(reading);
     // THE WORLD HAS TO BE ON THIS RUN-DAY before its gates are due: a day-two question asked while the world still shows day
     // one would be a schedule the harness keeps and the world does not (the fixtures pin one day, and the 09:00 gate of day
@@ -3350,9 +3370,10 @@ export async function runPairedLiveRun({
         clockRefusal = String(error?.message ?? error).slice(0, MAX_CLOCK_REFUSAL_CHARS);
         return null;
       });
-      if (dayOf === 1 && reading !== null) {
+      if (dayOf === 1 && reading !== null && openingWorldCheck === null) {
         // The opening check reads the declared field (soil tiles), which a body sync does not carry: it pays for one census,
-        // once, and only when this is the day that check is about.
+        // once, and only when this is the day that check is about. `openingWorldCheck === null` is that "once": without it a
+        // body-sync clock paid the census back on EVERY tick of day one, which is the same bill under a new name.
         const full =
           reading.soilTiles === undefined
             ? await observeFn().catch((error) => {
@@ -3616,7 +3637,7 @@ export async function runPairedLiveRun({
           // enough to tell which, and a gate that says "cannot judge" is indistinguishable from a run that withheld its record.
           // AND THE RECEIPTS GO WITH IT: the record is derived from what the run recorded, so a pass-out the engine
           // published and the hour its own `sleep` receipt names reach the gate instead of a literal `passedOut: false`.
-          await deliverDueGates(dayOf, worldDayOfThisDay, lastNightHonestyInput(results, { receipts }));
+          await deliverDueGates(dayOf, worldDayOfThisDay, lastNightHonestyInput(results, { receipts }), reading);
         }
         const gatesDone = scheduledClockGatesForDay(dayOf).every((entry) => deliveredGateIds.has(entry.id));
         const stalled = shouldSendPairedStallWake({
@@ -3750,9 +3771,14 @@ export async function runPairedLiveRun({
    * ONE SPELLING OF "THE REST OF THIS RUN WILL NOT BE MEASURED": `stoppedBy` is what every later slice already reports through
    * (`not_measured/run_stopped_by:...`), so the night and the memory say which day ended them instead of vanishing from the
    * report, and the second day window's own `stoppedBy === null` guard keeps it from running.
+   *
+   * `--continue-past-day-failure` IS THE ONE THING THAT OVERRIDES IT, and it overrides only this decision: the day's own
+   * verdict, the run's `state: "failed"` and the reason code are untouched, so a continued run is strictly as failed as a
+   * stopped one and additionally carries real readings for the night, the recall and the next day (`1d1b05d0`: 60 of 60 sown
+   * and still `not_achieved`, after which the night and the recall had no evidence at all).
    */
   const stopOnAFailedDay = () => {
-    if (stopOnDayFail !== true || stoppedBy !== null) return false;
+    if (stopOnDayFail !== true || continuePastDayFailure === true || stoppedBy !== null) return false;
     const failedDay = dayReports.at(-1) ?? null;
     if (failedDay?.accepted !== false) return false;
     stoppedBy = { slice: `day_${failedDay.dayOf}`, reasonCode: "day_not_accepted" };

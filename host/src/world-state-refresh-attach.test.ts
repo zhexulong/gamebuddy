@@ -30,7 +30,12 @@ import {
 } from "./event-pump.js";
 import { worldStateStaleThreshold } from "./fact-brief.js";
 import type { GameConnection } from "./game-connection.js";
-import { OBSERVATION_LOOK, type ObservationLook, type Snapshot } from "./games/stardew/bridge/protocol.js";
+import {
+  OBSERVATION_LOOK,
+  type ObservationLook,
+  type ObserveAsker,
+  type Snapshot,
+} from "./games/stardew/bridge/protocol.js";
 
 /**
  * The world as the Mod admitted it, at `revision`, with the clock following that number.
@@ -213,6 +218,43 @@ test("the look the pump asks for arrives at the integration's own route, as a bo
     looks,
     Array.from({ length: asks }, () => OBSERVATION_LOOK.light),
     `every look this pump takes is a body sync: asked [${looks.join(", ")}] over ${String(asks)} probe(s)`,
+  );
+});
+
+test("the asker the pump asked with arrives unaltered, so the bill can name the pump and not the launcher", async () => {
+  // THE ASKER IS THE PUMP'S, forwarded unchanged. The adapter in the materializer is the one place that could overwrite it -
+  // and did: it passed the literal `"launcher"` where the pump's own word belongs, so every `pump_aged` / `pump_opening`
+  // refresh was billed to the process that started the run. MEASURED 2026-12-09: the observe bill could not separate the
+  // ambient pump from the launcher, which is exactly the attribution `OBSERVE_ASKERS` exists for. The fake connection is the
+  // only place that can see the word arrive, so it records it.
+  const askers: ObserveAsker[] = [];
+  const connection = {
+    observe(_look: ObservationLook, asker: ObserveAsker): Promise<unknown> {
+      askers.push(asker);
+      return Promise.resolve(Object.freeze({}));
+    },
+  };
+  const loop = createGameCompanionLoop({
+    session: {} as never,
+    connection: connection as unknown as GameConnection,
+    publish: () => {},
+    environmentFactsRecord: () => {},
+  });
+  await deliverTurn(loop.pump, snapshotFact(352), true);
+  for (let turn = 1; turn <= FIRST_STALE_TURN; turn += 1) await deliverTurn(loop.pump, silentFact(turn));
+  await drained();
+
+  const asks = loop.pump.worldStateRefresh.probes;
+  assert.ok(asks > 0, "the window must reach at least one ask, or there is nothing to read here");
+  assert.equal(
+    askers.length,
+    asks,
+    `every ask the pump made reached the integration: ${String(askers.length)} of ${String(asks)}`,
+  );
+  assert.deepEqual(
+    askers,
+    Array.from({ length: asks }, () => "pump_aged"),
+    `an aged reading is the pump's ask and says so: asked [${askers.join(", ")}]`,
   );
 });
 

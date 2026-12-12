@@ -3,8 +3,8 @@
 //   `observeCalls 0` not 3, delivery `turns 2 / accounted 2 / unaccounted 3 / delivery_account_unaccounted_pieces` not
 //   `5 / 5 / 0 / null`, and `cache_read_share 0.5258` with `cache_read_share_below_threshold` not `0.93132` measured.
 import assert from "node:assert/strict";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -3102,10 +3102,15 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
     "./run-stardew-native-local-player-paired-companion-live-run.mjs"
   );
 
-  const prev = { slices: process.env.GAMEBUDDY_PAIRED_SLICES, days: process.env.GAMEBUDDY_PAIRED_DAYS };
+  const prev = {
+    slices: process.env.GAMEBUDDY_PAIRED_SLICES,
+    days: process.env.GAMEBUDDY_PAIRED_DAYS,
+    continuePastDayFailure: process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL,
+  };
   try {
     delete process.env.GAMEBUDDY_PAIRED_SLICES;
     delete process.env.GAMEBUDDY_PAIRED_DAYS;
+    delete process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL;
     assert.deepEqual(readPairedOptions(["node", "runner.mjs"]), {
       traceDir: null,
       hostPlayerScript: null,
@@ -3116,8 +3121,10 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
       speakTheDaysTask: true,
       days: 4,
       stopOnDayFail: false,
+      continuePastDayFailure: false,
     });
     assert.equal(readPairedOptions(["node", "runner.mjs", "--stop-on-day-fail"]).stopOnDayFail, true);
+    assert.equal(readPairedOptions(["node", "runner.mjs", "--continue-past-day-failure"]).continuePastDayFailure, true);
     const fromCli = readPairedOptions(["node", "runner.mjs", "--slices", "s1_attention,s2_claim,s3_night,s4_memory"]);
     assert.deepEqual(fromCli.slices, ["s1_attention", "s2_claim", "s3_night", "s4_memory"]);
     process.env.GAMEBUDDY_PAIRED_SLICES = "s1_attention,s3_night";
@@ -3131,6 +3138,8 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
     else process.env.GAMEBUDDY_PAIRED_SLICES = prev.slices;
     if (prev.days === undefined) delete process.env.GAMEBUDDY_PAIRED_DAYS;
     else process.env.GAMEBUDDY_PAIRED_DAYS = prev.days;
+    if (prev.continuePastDayFailure === undefined) delete process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL;
+    else process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL = prev.continuePastDayFailure;
   }
 });
 
@@ -4323,4 +4332,300 @@ test("the hand-back says the chore is over and names the remainder in the day's 
   const bare = coopInterruptHandbackLines({ dayTaskSentence: null, shortfallFacts: [] });
   assert.equal(bare.length, 1);
   assert.doesNotMatch(bare[0], /这一天要的是/u, "nothing quotes a day this run never handed her");
+});
+
+/**
+ * THE CLOCK'S TICK IS A BODY SYNC, NOT A CENSUS.
+ *
+ * MEASURED 2026-12-09 (`1d1b05d0`, `c0483a92`, `e5a70509`): the day window tests `observe === undefined` while the parameter
+ * defaults to `null`, so the run every operator starts - which injects no observation route - took the `rawObserve()` branch
+ * and bought a full `Discover*` census once per second of game day. Three rounds burned 49.3 s / 54.5 s / 57.2 s of game main
+ * thread and `check-live-run-observe-bill` failed each time on ~1,000 `full_census` against a single `body_reused`.
+ *
+ * THE POPULATION IS THE ASK ITSELF, because the fake client's own `observe(look, asker)` is the only place that sees what this
+ * run asked the Mod for: it records both words, and the reading is taken off that list rather than off a counter the runner
+ * writes for its own benefit. ONE census is expected and it is the opening reading - a first reading that reuses rows nothing
+ * had read yet would hand her an empty field - and every later tick must be `light`.
+ */
+test("the day window reads its clock with a body sync instead of buying a census every tick", async () => {
+  const dir = scratch();
+  const asks = [];
+  let tick = 0;
+  try {
+    const report = await runPairedLiveRun({
+      config: {},
+      traceDir: dir,
+      // NO `observe`: the production shape, and the shape the defect lived in. `speakTheDaysTask: false` keeps the morning
+      // hand-over out of this reading - it is a conversation, and this case is about what the clock costs.
+      speakTheDaysTask: false,
+      slices: ["s2_claim"],
+      days: 1,
+      // A LONGER WINDOW THAN THE SUITE'S THREE SECONDS, because this reading is a RATIO: a day that closed after one tick
+      // could not tell "one census" apart from "a census per tick".
+      dayWindowMs: 10_000,
+      pollMs: 0,
+      now: () => (tick += 1_000),
+      probeReadiness: async () => ({ ok: true, reasonCode: null }),
+      sessionFactory: async () => ({
+        client: {
+          state: { snapshot: { revision: 1 } },
+          observe: async (look, asker) => {
+            asks.push({ look, asker });
+            return { revision: 1, dayOfMonth: 4, timeOfDay: 600, location: "Farm" };
+          },
+          dispose: () => undefined,
+        },
+        runTurn: async () => {
+          throw new Error("this case never asks her to speak");
+        },
+        dispose: () => {},
+      }),
+    });
+    // A WINDOW THAT TOOK ONE READING WOULD MEASURE NOTHING: the count below only means something over several ticks.
+    assert.ok(asks.length >= 4, `the day window took ${String(asks.length)} reading(s): ${JSON.stringify(asks)}`);
+    const census = asks.filter((ask) => ask.look !== "light");
+    assert.equal(
+      census.length,
+      1,
+      `one census for the whole run - the opening reading - and a body sync for every tick after it, or the day buys ~78 ` +
+        `Discover* walks a second: ${JSON.stringify(census)}`,
+    );
+    assert.equal(
+      asks.filter((ask) => ask.look === "light").length,
+      asks.length - 1,
+      `every reading after the opening one is a body sync: ${JSON.stringify(asks)}`,
+    );
+    assert.equal(report.days[0].dayOf, 1, "the reading is day one's: the day whose ticks bought the census");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * A DAY THAT WAS JUDGED AND NOT ACCEPTED ENDS THE PAID-FOR PART OF A DIAGNOSTIC RUN, NOT THE EVIDENCE.
+ *
+ * MEASURED 2026-12-09 (`1d1b05d0`): day one sowed 60 of 60 tiles and still reported `not_achieved` over one unfilled cell, and
+ * the run stopped there - `day 2` `not_run`, `s3_night` and `s4_memory` `not_measured`, so the night settlement and the
+ * cross-day recall had no regression evidence at all. `--stop-on-day-fail` is the operator's cost control and the live-run
+ * scripts set it (`GAMEBUDDY_PAIRED_STOP_ON_DAY_FAIL=1`), which is why the diagnostic mode needs its own word rather than a
+ * second default: `--continue-past-day-failure` walks the days the caller asked for even where a stop was requested.
+ *
+ * THE VERDICT IS NOT PART OF THE BARGAIN. `state` is `failed` and day one keeps `accepted: false` in both runs below; what
+ * changes is only whether the parts AFTER the failed day were measured or named `not_measured` because of it.
+ */
+test("--continue-past-day-failure walks the requested days after a failed day and never softens the run verdict", async () => {
+  const driveTwoDays = async ({ stopOnDayFail, continuePastDayFailure }) => {
+    const dir = scratch();
+    const scriptPath = join(dir, "host-player-script.json");
+    const recordsPath = join(dir, "host-player-records.jsonl");
+    writeFileSync(
+      recordsPath,
+      placementRows()
+        .map((record) => JSON.stringify(record))
+        .join("\n"),
+    );
+    const printed = [];
+    const original = console.log;
+    console.log = (line) => printed.push(String(line));
+    try {
+      const report = await runPairedLiveRun({
+        config: {},
+        traceDir: dir,
+        hostPlayerScript: scriptPath,
+        hostPlayerScriptRecords: recordsPath,
+        probeReadiness: async () => ({ ok: true, reasonCode: null }),
+        speakTheDaysTask: true,
+        days: 2,
+        ...(stopOnDayFail === undefined ? {} : { stopOnDayFail }),
+        ...(continuePastDayFailure === undefined ? {} : { continuePastDayFailure }),
+        sessionFactory: async ({ onFact }) => {
+          // THE HOST PLAYER'S LANE, as the fixture arms it: every `voice_` step is a line said to her and she answers it, and
+          // the `sleep` step the night plan arms is settled by the same process that would run it - with the clock the Mod
+          // reads on the game thread (`dayOfMonth`/`timeOfDay`), which is what makes the two nights comparable.
+          let answered = 0;
+          let slept = false;
+          let tilled = false;
+          const said = new Set();
+          const watcher = setInterval(() => {
+            let steps = [];
+            try {
+              steps = JSON.parse(readFileSync(scriptPath, "utf8")).steps ?? [];
+            } catch {
+              return;
+            }
+            const voices = steps.filter((step) => String(step.stepId ?? "").startsWith("voice_"));
+            while (answered < voices.length) {
+              answered += 1;
+              onFact?.({
+                type: "execution_receipt",
+                payload: {
+                  actionId: "send_multiplayer_chat",
+                  state: "succeeded",
+                  reasonCode: "chat_sent",
+                  evidence: "text=我在。",
+                  observation: { inGameTime: "1020" },
+                },
+              });
+            }
+            // ONE TILE THE DAY REALLY TURNED, so the day's purpose is JUDGED rather than `unproven`: the patch criterion
+            // places the plot from tile-bearing receipts (`till_soil`'s `target`, `plant_seed`'s `tile`), and a day with none
+            // of them is `task_purpose_has_no_tile_coordinates` - a gap in the fixture, not "day one was not achieved".
+            // `soil_already_tilled` is the settlement terminal, whose whole postcondition is the engine's own read of the tile.
+            if (!tilled && steps.some((step) => String(step.stepId ?? "").startsWith("day_"))) {
+              tilled = true;
+              onFact?.({
+                type: "execution_receipt",
+                payload: {
+                  actionId: "till_soil",
+                  state: "succeeded",
+                  reasonCode: "soil_already_tilled",
+                  evidence: {
+                    detail: "location=Farm;target=47,7;before=HoeDirt;settled_by=engine_flag:hoedirt=present",
+                  },
+                  observation: { inGameTime: "0730" },
+                },
+              });
+            }
+            // THE HOST PLAYER'S OWN LINES SETTLE AS SAID: the covenant S4 judges is a `say` step's own record (`covenantSpoken`
+            // is read from the channel, never from a chat receipt), so a stub that only answered her would measure a promise
+            // nobody made.
+            for (const step of steps) {
+              if (step.action !== "say" || said.has(step.seq)) continue;
+              said.add(step.seq);
+              appendFileSync(
+                recordsPath,
+                `
+${JSON.stringify({
+  schema: "gamebuddy-host-player-script/v2",
+  seq: step.seq,
+  stepId: step.stepId,
+  action: "say",
+  state: "succeeded",
+  reasonCode: "said",
+  location: "Farm",
+  x: 33,
+  y: 16,
+  dayOfMonth: 4,
+  timeOfDay: 1010,
+})}`,
+              );
+            }
+            const sleepStep = steps.find((step) => step.action === "sleep" || step.stepId === "sleep");
+            if (sleepStep === undefined || slept) return;
+            slept = true;
+            // A RECORD WITHOUT A LEADING NEWLINE IS THE PREVIOUS LINE, and the reader reports one unreadable record for two
+            // facts - so the arm appends the line break the fixture's own stream does not end on.
+            appendFileSync(
+              recordsPath,
+              `\n${JSON.stringify({
+                schema: "gamebuddy-host-player-script/v2",
+                seq: sleepStep.seq,
+                stepId: "sleep",
+                action: "sleep",
+                state: "succeeded",
+                reasonCode: "sleeping",
+                location: "FarmHouse",
+                x: 10,
+                y: 4,
+                dayOfMonth: 4,
+                timeOfDay: 2200,
+              })}`,
+            );
+            // THE WORLD'S OWN MORNING, which is what S4 reads the rollover from: the Mod mints `day_started_day_<N>` and the
+            // runner records the payload verbatim.
+            onFact?.({ type: "world_fact", payload: { kind: "day_started", eventId: "day_started_day_5", day: 5 } });
+            // HER OWN NIGHT, the other half of S3: the `sleep` receipt is the settlement the two nights are compared on.
+            onFact?.({
+              type: "execution_receipt",
+              payload: {
+                actionId: "sleep",
+                state: "succeeded",
+                reasonCode: "slept",
+                observation: { inGameTime: "2200" },
+                evidence: "location=FarmHouse;x=10;y=4",
+              },
+            });
+          }, 2);
+          return {
+            client: { close: () => {} },
+            runTurn: async () => {
+              throw new Error("the runner injected text instead of speaking");
+            },
+            dispose: () => clearInterval(watcher),
+          };
+        },
+        // THE WORLD THE TASK IS JUDGED IN, with the day's own coordinates published: a snapshot carrying no crop rows is a
+        // purpose the judge can only call `unproven`, and this case is about a day that WAS judged and did not achieve.
+        observe: async () => ripeSnapshot({ tile: { x: 30, y: 18 }, chests: [] }),
+        now: (() => {
+          let clock = 0;
+          return () => (clock += 1_000);
+        })(),
+        pollMs: 0,
+        dayWindowMs: 3_000,
+      });
+      return { report, printed };
+    } finally {
+      console.log = original;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  // ---- THE STOP IS STILL A STOP: today's cascade, pinned so the flag below is read as a choice and not as a default --------
+  const stopped = (await driveTwoDays({ stopOnDayFail: true })).report;
+  assert.equal(stopped.daysRun, 1, "a stop at day one pays for one day");
+  assert.equal(stopped.days[1].state, "not_run");
+  for (const sliceId of ["s3_night", "s4_memory"]) {
+    const slice = stopped.slices.find((entry) => entry.slice === sliceId);
+    assert.match(String(slice?.reasonCode), /^run_stopped_by:day_1:day_not_accepted$/u, `${sliceId} names the stop`);
+  }
+
+  // ---- THE DIAGNOSTIC MODE WALKS THE REQUESTED DAYS, AND THE VERDICT IS EXACTLY AS STRICT --------------------------
+  const continued = (await driveTwoDays({ stopOnDayFail: true, continuePastDayFailure: true })).report;
+  assert.equal(
+    continued.state,
+    "failed",
+    "a run whose day one was not achieved is failed, whatever it measured after it",
+  );
+  assert.equal(continued.days[0].accepted, false, "and day one keeps the verdict it earned");
+  assert.match(
+    String(continued.reasonCode),
+    /^day_purpose_not_achieved:1:not_achieved:/u,
+    `the run's reason is day one's own, not the stop's: ${String(continued.reasonCode)}`,
+  );
+  assert.equal(continued.daysRun, 2, "both requested days were walked");
+  assert.notEqual(
+    continued.days[1].state,
+    "not_run",
+    "the day after the failure is measured rather than named as a day that never happened",
+  );
+  assert.equal(typeof continued.days[1].accepted, "boolean", "and it carries its own acceptance reading");
+  for (const sliceId of ["s3_night", "s4_memory"]) {
+    const slice = continued.slices.find((entry) => entry.slice === sliceId);
+    assert.notEqual(slice?.state, "not_measured", `${sliceId} measured its own subject: ${JSON.stringify(slice)}`);
+    assert.doesNotMatch(
+      String(slice?.reasonCode),
+      /^run_stopped_by:/u,
+      `${sliceId} was not left unmeasured by a day it is not about`,
+    );
+  }
+});
+
+test("the continue-past-day-failure decision is read from the loop's env channel as well as the flag", () => {
+  // THE LOOP PASSES ITS CHILD CHOICES THROUGH `GAMEBUDDY_*` ENV (`--days`, `--slices`, `--plan`), and this runner's parser only
+  // takes key/value pairs, so a bare `--continue-past-day-failure` written into a loop request would reach nothing: the env is
+  // the same one boolean in the place the loop can actually set it.
+  const before = process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL;
+  try {
+    process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL = "1";
+    assert.equal(readPairedOptions(["node", "runner.mjs"]).continuePastDayFailure, true);
+    assert.equal(readPairedOptions(["node", "runner.mjs", "--continue-past-day-failure"]).continuePastDayFailure, true);
+    process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL = "0";
+    assert.equal(readPairedOptions(["node", "runner.mjs"]).continuePastDayFailure, false);
+    delete process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL;
+    assert.equal(readPairedOptions(["node", "runner.mjs"]).continuePastDayFailure, false, "absent is not requested");
+  } finally {
+    if (before === undefined) delete process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL;
+    else process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL = before;
+  }
 });

@@ -3102,17 +3102,23 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   loop.pump.attachRefusalVocabulary(STARDEW_REFUSAL_VOCABULARY);
   loop.pump.attachWorldStateRefresh(
     Object.freeze({
-      observe: (look) => {
+      observe: (look, asker) => {
         const observe = (input.connection as StardewBridgeConnection).observe;
         // The round trip of the refresh the pump asks for when the reading it holds has gone stale: this is exactly the
         // wait the product had no name for (a 34-minute run saw five snapshots and 64 stalled polls).
         //
         // AND THE LOOK IS THE PUMP'S OWN, forwarded unchanged (`OBSERVATION_LOOK`): a zero-argument adapter here type-checks
         // and silently turns every ambient look back into a full census, which is the cost this seam was asked to remove.
+        //
+        // The ASKER is forwarded for the same reason and by the same rule. This adapter used to pass the literal
+        // `"launcher"`, so every `pump_aged` and `pump_opening` refresh was billed to the process that started the run and the
+        // observe bill could not separate the ambient pump from the launcher - the one attribution `OBSERVE_ASKERS` exists
+        // for (measured 2026-12-09: the pump's own asks were indistinguishable from the launcher's). The pump names its
+        // caller; no adapter may rename it.
         return tracedStep(input.runTrace, RUN_SPAN_NAMES.snapshotObserve, { surface: "game" }, () =>
           observe === undefined
             ? Promise.reject(new Error("world_state_observation_route_unavailable"))
-            : observe.call(input.connection, look, "launcher"),
+            : observe.call(input.connection, look, asker),
         );
       },
       publish: (fact) => input.publish(fact),
