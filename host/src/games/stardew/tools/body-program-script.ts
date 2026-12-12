@@ -15,8 +15,25 @@ import {
   TOOL_FOOTPRINT_TILES_BY_CHARGE,
   toolChargeCeilingForClaim,
 } from "./body-program-packing.js";
+import {
+  planCallAccount,
+  planCallTile,
+  planEmptyPlanCode,
+  planStepName,
+  MAX_REPORTED_PLAN_CALLS,
+  type PlanAcceptedStep,
+  type PlanCallAccount,
+  type PlanCallRejection,
+} from "./body-program-script-account.js";
 import { planSecondSowRefusal } from "./body-program-planting.js";
-import { buildPlanSnapshotReads, describeEmptyPlanHint, type PlanSnapshotReads } from "./body-program-script-reads.js";
+import {
+  buildPlanSnapshotReads,
+  describeEmptyPlanHint,
+  planScriptTileRegion,
+  recordPlanSnapshotRead,
+  type PlanScriptRegion,
+  type PlanSnapshotReads,
+} from "./body-program-script-reads.js";
 import { tileObservationOf, type StardewTileObservation, type StardewTileWorkspace } from "../../../game-connection.js";
 import { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
 import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
@@ -264,30 +281,6 @@ type PlanArgumentRequirement = Readonly<{
 type PlanScriptThrow = Readonly<{ message: string; line: number | null }>;
 
 /**
- * One builder call the compiler refused, and the script position that wrote it.
- *
- * `call` is the 1-based index among the script's builder calls - the same order the builder was entered in, refused calls
- * included - so a companion that wrote thirty calls reads back WHICH of its thirty was wrong without counting the nodes
- * that survived.
- */
-type PlanCallRejection = Readonly<{
-  call: number;
-  actionId: string | null;
-  reasonCode: string;
-  /** The arguments this call left out, when that is what refused it. */
-  missingArguments?: readonly string[];
-}>;
-
-/**
- * How many authored calls one answer spells out in each of its lists, and why the count is separate from the list.
- *
- * A loop over a family the snapshot publishes can call the builder hundreds of times, so a hundred entries per list would
- * spend the turn's context on the same sentence repeated. The lists are bounded and the counts are not, so the answer says
- * how many there were without carrying all of them.
- */
-const MAX_REPORTED_PLAN_CALLS = 16;
-
-/**
  * How many insertions one answer spells out, bounded for the same reason the rejection list is: a loop over a
  * body-yielding family can insert the same dismissal dozens of times, and the repetition would spend the turn's context
  * saying one thing. `insertedCount` is not bounded, so the answer still states the population.
@@ -307,35 +300,6 @@ export const MAX_REPORTED_PLAN_READINGS = 16;
  * one because `detail` is the Mod's prose with no bound here.
  */
 export const MAX_REPORTED_PLAN_SAMPLE_CHARS = 400;
-
-/**
- * What became of every call the author wrote, by the one numbering a REFUSED plan still has: the position of her call.
- *
- * `n01` is her FIRST CALL - not node `n01`, which a plan that was refused does not have, and which the compiler's own
- * insertions displace for every call after them. Every list is bounded (see `MAX_REPORTED_PLAN_CALLS`) and every count is
- * not, so a bounded list never reads as "that was the whole of it".
- *
- * THE THREE LISTS PARTITION THE CALLS THE SCRIPT REACHED: each call lands in exactly one of `acceptedSteps`,
- * `noStepNeeded` and `dropped`, so their counts sum to the number of builder calls the script made. That is the invariant
- * `tools/check-plan-legal-fixpoint.mjs` asserts over the whole published vocabulary, and the reason an `ok` answer can no
- * longer hide a step that was thrown away.
- *
- * The limit is stated rather than hidden: a refusal that ends the WHOLE script (a builder method the surface does not
- * publish, the call cap, the node cap, a throw, a timeout) stops the interpreter, so the calls after it were never
- * reached and cannot be enumerated here. That answer carries its own `reasonCode`, which names the call it died on
- * (`plan_script_unknown_action:<name>`), and the lists name the calls that had compiled before it.
- */
-type PlanCallAccount = Readonly<{
-  /** Her calls whose own step is a node of the program. */
-  acceptedSteps: readonly string[];
-  acceptedStepsCount: number;
-  /** Her calls that had nothing to do: `n04:equip_for:answered_the_slot`, a slot answer rather than a step. */
-  noStepNeeded: readonly string[];
-  noStepNeededCount: number;
-  /** Her calls that were refused: `n03:plan_script_...`, so that step of hers is not going to run. */
-  dropped: readonly string[];
-  droppedCount: number;
-}>;
 
 /**
  * What one plan script compiled to, in three states that are three different answers.
@@ -737,6 +701,24 @@ const PLAN_DISMISSAL_NODE_PREFIX = "auto_dismiss_";
 /** One plan node id, in the positional scheme the rest of the answer reads it by. */
 function planNodeId(prefix: string, position: number): string {
   return `${prefix}${String(position).padStart(2, "0")}`;
+}
+
+/**
+ * Record the call that just became a node, with the action it names and the tile its own arguments name.
+ *
+ * The tile is read off the node rather than off the world-tile map because a step like `move_to_tile` declares no target
+ * family and still says where the body was sent - and "which step did not run" is answered by comparing her calls with
+ * the receipts, which address a step in exactly these two parts.
+ */
+function recordAcceptedStep(state: PlanScriptState, actionId: string): void {
+  const tile = nodeTile(state.nodes[state.nodes.length - 1]!);
+  state.acceptedSteps.push(
+    Object.freeze({
+      call: state.builderCalls,
+      actionId,
+      ...(tile === undefined ? {} : { tile: `${String(tile.x)},${String(tile.y)}` }),
+    }),
+  );
 }
 
 /**
@@ -2123,7 +2105,7 @@ export function compilePlanScript(
   if (state.nodes.length === 0 && state.rejectedCount === 0)
     return refused(
       state.builderCalls === 0
-        ? "plan_script_empty_no_builder_call"
+        ? planEmptyPlanCode(state.unpublishedFamilies)
         : `plan_script_empty_no_node_added:${state.builderCalls}`,
       scriptSource,
       snapshotRevision,
@@ -2464,8 +2446,8 @@ function planNoObservationRefusal(observation: StardewTileObservation, snapshot:
 }
 
 /**
- * What a script that composed NOTHING actually read, in the two refusal codes that mean exactly that.
- * Re-exported from `./body-program-script-reads.js`.
+ * What a script that composed NOTHING actually read, in the three refusal codes that mean exactly that.
+ * Re-exported from `./body-program-script-reads.js`, with the account it is published beside.
  */
 export { describeEmptyPlanHint };
 
@@ -2500,13 +2482,15 @@ function planSnapshotReads(state: PlanScriptState, snapshot?: Snapshot): PlanSna
     observedRowsCount: state.observation.tiles.length,
     snapshot,
     workOnlyWords: PLAN_WORK_ONLY_WORDS,
+    unpublishedFamilies: state.unpublishedFamilies,
+    ...(state.region === null ? {} : { region: state.region }),
     maxReadings: MAX_REPORTED_PLAN_READINGS,
     maxSampleChars: MAX_REPORTED_PLAN_SAMPLE_CHARS,
   });
 }
 
 /**
- * The `snapshot` the script reads, recording every collection it touches; the BUILDER gets the unrecorded one.
+ * The `snapshot` the script reads, recording every name it touches; the BUILDER gets the unrecorded one.
  *
  * The read is observed where the language already observes it - at the property - because the families are the Mod's to
  * add. First read wins, so a loop over sixty tiles is one entry and not sixty.
@@ -2515,12 +2499,19 @@ function planRecordingSnapshot(snapshot: PlanScriptSnapshot, state: PlanScriptSt
   return new Proxy(snapshot, {
     get(target, property, receiver) {
       const value: unknown = Reflect.get(target, property, receiver);
-      if (typeof property === "string" && Array.isArray(value) && !state.readCollections.has(property))
-        state.readCollections.set(property, value);
+      if (typeof property === "string")
+        recordPlanSnapshotRead(
+          state.readCollections,
+          state.unpublishedFamilies,
+          target as Readonly<Record<string, unknown>>,
+          property,
+          value,
+        );
       return value;
     },
   });
 }
+
 /**
  * Runs the script once, in a context of its own, under one window.
  *
@@ -2584,7 +2575,7 @@ function runPlanScriptWindows(
   actions: readonly PublishedPlanAction[],
   observation: StardewTileObservation,
 ): Readonly<{ state: PlanScriptState; attempt: PlanScriptAttempt }> {
-  let state = newPlanScriptState(actions, observation);
+  let state = newPlanScriptState(actions, observation, source);
   let attempt = runPlanScriptAttempt(
     source,
     planScriptSnapshot(snapshot, state),
@@ -2593,7 +2584,7 @@ function runPlanScriptWindows(
     state,
   );
   for (let index = 1; index < PLAN_SCRIPT_BUDGET_MS.length && attempt.outcome === "expired"; index += 1) {
-    state = newPlanScriptState(actions, observation);
+    state = newPlanScriptState(actions, observation, source);
     attempt = runPlanScriptAttempt(
       source,
       planScriptSnapshot(snapshot, state),
@@ -2609,6 +2600,7 @@ function runPlanScriptWindows(
 function newPlanScriptState(
   actions: readonly PublishedPlanAction[],
   observation: StardewTileObservation,
+  source: string,
 ): PlanScriptState {
   return {
     nodes: [],
@@ -2623,6 +2615,8 @@ function newPlanScriptState(
     refusedTiles: [],
     observation,
     readCollections: new Map(),
+    unpublishedFamilies: [],
+    region: planScriptTileRegion(source),
     noStepNeeded: [],
     inserted: [],
     insertedNodeIds: [],
@@ -2730,42 +2724,6 @@ export function planResourceConflictCodes(
   return Object.freeze(conflicts);
 }
 
-/**
- * What became of every call the author wrote, rendered from the state the script left behind.
- *
- * The three lists are built HERE and nowhere else, so no caller can spell the same fact a second way: `acceptedSteps` from
- * the calls that produced their own node, `noStepNeeded` from the calls whose work was already done, and `dropped` from
- * the refusals - the same records `rejected` carries, rendered as the names an author reads. A refusal raised before the
- * script ran (an empty script, a bad snapshot) has no state and therefore no calls, which is a true account of zero rather
- * than a missing one.
- */
-function planCallAccount(state: PlanScriptState | undefined): PlanCallAccount {
-  const bounded = <TValue>(entries: readonly TValue[]): readonly TValue[] =>
-    Object.freeze(entries.slice(0, MAX_REPORTED_PLAN_CALLS));
-  const rejected = state?.rejected ?? [];
-  const acceptedSteps = state?.acceptedSteps ?? [];
-  const noStepNeeded = state?.noStepNeeded ?? [];
-  return Object.freeze({
-    acceptedSteps: bounded(acceptedSteps.map(planStepName)),
-    acceptedStepsCount: acceptedSteps.length,
-    noStepNeeded: bounded(noStepNeeded),
-    noStepNeededCount: noStepNeeded.length,
-    dropped: bounded(rejected.map((rejection) => `${planStepName(rejection.call)}:${rejection.reasonCode}`)),
-    droppedCount: state?.rejectedCount ?? 0,
-  });
-}
-
-/**
- * One of the author's calls by its position in her script, in the spelling every account in the answer uses.
- *
- * The `n` prefix is the one the answer already gives her own nodes, and it is here for the same reason: it is the name of
- * a step SHE wrote, at the position she wrote it - which is the only numbering a refused plan still has, because a plan
- * that does not run has no nodes to point at.
- */
-function planStepName(call: number): string {
-  return planNodeId(PLAN_AUTHOR_NODE_PREFIX, call);
-}
-
 function refused(
   reasonCode: string,
   scriptSource: string,
@@ -2825,7 +2783,7 @@ type PlanScriptState = {
    * can be honoured WITHOUT adding a node (an `equipFor` whose tool is already in hand) and a subtraction would count those
    * as steps that do not exist.
    */
-  acceptedSteps: number[];
+  acceptedSteps: PlanAcceptedStep[];
   /**
    * The transition sources this compile REFUSED because they are not ways out of the map she stands on, each with the
    * line its own call was answered with, in the order the calls were written.
@@ -2861,6 +2819,16 @@ type PlanScriptState = {
   observation: StardewTileObservation;
   /** The `snapshot` collections the script itself READ, with the array it read: the `plan_script_empty_no_*` reflection. */
   readCollections: Map<string, readonly unknown[]>;
+  /**
+   * The names the script read that NO snapshot publishes at all, in the order it read them.
+   *
+   * `snapshot.debrisTarget ?? []` is a silent zero-iteration loop: the name does not exist, `?? []` covers it, and the plan
+   * composes nothing while saying nothing about why. A name outside the wire's own key set is therefore its own refusal
+   * (`plan_script_unknown_family:<name>`), never an empty loop.
+   */
+  unpublishedFamilies: string[];
+  /** The tile region the script's own comparisons name, or `null` when they name none. */
+  region: PlanScriptRegion | null;
   /** The calls that had nothing to do, `n04:equip_for:answered_the_slot`. */
   noStepNeeded: string[];
   /**
@@ -2987,7 +2955,12 @@ function createPlanBuilder(
   for (const action of actions)
     methods.set(action.actionId, (arguments_) => {
       state.builderCalls += 1;
-      atPlanCall(state, action.actionId, () => emitPlanNode(action, arguments_, snapshot, actions, state));
+      atPlanCall(
+        state,
+        action.actionId,
+        () => emitPlanNode(action, arguments_, snapshot, actions, state),
+        planCallTile(arguments_),
+      );
     });
   const equipFor = (actionId: unknown, target: unknown) => {
     state.builderCalls += 1;
@@ -4721,7 +4694,7 @@ function emitPlanStep(
     }),
   );
   // Her step is in the program, so her call is accounted for and cannot also appear as dropped or unneeded.
-  state.acceptedSteps.push(state.builderCalls);
+  recordAcceptedStep(state, action.actionId);
   state.callOfNode.set(authorNodeId, state.builderCalls);
   // AND THE READINGS ARE COMMITTED ONLY NOW, because a step that was refused after being bound produced no node: an
   // answer that listed the binding anyway would be a sentence about a program nobody runs.
@@ -5567,7 +5540,12 @@ function rejectPlanCall(
  * own `try/catch` cannot shorten a plan silently and cannot see a refusal either - there is nothing for it to catch. Every
  * refusal is recorded, and the plan is refused whole once the script is done if there is even one.
  */
-function atPlanCall<TResult>(state: PlanScriptState, actionId: string | null, run: () => TResult): TResult | undefined {
+function atPlanCall<TResult>(
+  state: PlanScriptState,
+  actionId: string | null,
+  run: () => TResult,
+  tile?: string,
+): TResult | undefined {
   try {
     return run();
   } catch (error) {
@@ -5581,6 +5559,7 @@ function atPlanCall<TResult>(state: PlanScriptState, actionId: string | null, ru
         actionId,
         reasonCode: error.reasonCode,
         ...(error.missingArguments === undefined ? {} : { missingArguments: error.missingArguments }),
+        ...(tile === undefined ? {} : { tile }),
       }),
     );
     state.rejectedCount += 1;

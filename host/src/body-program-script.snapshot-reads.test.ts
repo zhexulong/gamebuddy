@@ -7,6 +7,7 @@ import {
   describeEmptyPlanHint,
   MAX_REPORTED_PLAN_SAMPLE_CHARS,
   planActionsFromRegistrations,
+  type PublishedPlanAction,
 } from "./games/stardew/tools/body-program-script.js";
 import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
 import type { ActionRegistration, Snapshot, TileAreaRow } from "./games/stardew/bridge/protocol.js";
@@ -159,6 +160,19 @@ type PlanSnapshotReads = Readonly<{
   collectionsCount: number;
   emptyReadings?: readonly string[];
   sample?: string;
+  /** One entry per name the script read, and what the snapshot published for it. */
+  families?: readonly Readonly<{
+    family: string;
+    published: boolean;
+    rows: number;
+    inside?: number;
+    outside?: number;
+    extent?: string;
+  }>[];
+  /** The tile region the script's own comparisons name, spelled `x<low>..<high>,y<low>..<high>`. */
+  region?: string;
+  /** The names the script read that no snapshot publishes at all: a typo, refused by name. */
+  unpublishedFamilies?: readonly string[];
 }>;
 
 function readsOf(result: CompiledPlan): PlanSnapshotReads | undefined {
@@ -266,7 +280,7 @@ test("a_script_that_guarded_on_an_empty_list_is_told_the_list_was_empty", () => 
   // re-submitted the same shape. The empty readings are the cause, and they are named now.
   const guarded = compile(
     "const targets = snapshot.itemTargets;\nif (targets.length > 0) builder.pickup_item({ x: targets[0].x, y: targets[0].y });",
-    { itemTargets: [] } as Partial<Snapshot>,
+    { itemTargets: [] },
   );
   assert.equal(refusalOf(guarded), "plan_script_empty_no_builder_call", "no call was made, so nothing was composed");
   const reads = readsOf(guarded);
@@ -325,7 +339,7 @@ test("an_empty_plan_that_read_populated_collections_says_the_guard_was_false", (
           rotations: null,
         },
       ],
-    } as Partial<Snapshot>,
+    },
   );
   assert.equal(refusalOf(emptyWithOtherTargets), "plan_script_empty_no_builder_call");
   const hintWithOtherTargets = describeEmptyPlanHint(readsOf(emptyWithOtherTargets));
@@ -333,4 +347,234 @@ test("an_empty_plan_that_read_populated_collections_says_the_guard_was_false", (
   assert.match(hintWithOtherTargets, /0 is the count, not index 0/u);
   assert.match(hintWithOtherTargets, /worldObjectTargets\[1\]/u);
   assert.equal(describeEmptyPlanHint(undefined), null, "no reads at all is not a reading about a guard");
+});
+
+/**
+ * THE ROUND-27 SCRIPT, VERBATIM, AND WHAT AN EMPTY PLAN OWES IT.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-cf23f2ae`, round 27): every slice of that run passed, so what follows is friction and
+ * nothing else. She wrote one guard and six loops over the families her own map drawing needed, and every loop ran zero
+ * times. The answer was `planStatus refused · acceptedSteps [] · dropped [] · rejected []` plus ONE sample row -
+ * `weedTargets[0]={x:45,y:8}` - which is OUTSIDE the box her own predicate names (`x51..53, y17..36`). So the answer was
+ * silent about five of the six names, and its one piece of evidence was beside the point.
+ * </p>
+ * <p>
+ * Two facts were unknowable from that answer and both are the script's own words:
+ * </p>
+ * <ul>
+ * <li>WHICH NAMES THE SNAPSHOT PUBLISHES AT ALL. A family the wire never publishes answers `undefined`, so
+ * `snapshot.<name> ?? []` is a silent zero-iteration loop - and a family the wire publishes but this snapshot omitted is
+ * a real "there is none here". The two corrections differ, so the names do too.</li>
+ * <li>HOW MANY ROWS FALL INSIDE THE BOX HER SCRIPT NAMES, versus outside it. "How many rows were there" is not that
+ * fact: four rows, none in the box, is a different repair from four rows, four on the wrong side of the map.</li>
+ * </ul>
+ */
+const HER_ROUND_27_SCRIPT = `function inBox(t){return t.x>=51&&t.x<=53&&t.y>=17&&t.y<=36;}
+for (const t of (snapshot.weedTargets??[]))        { if(inBox(t)) builder.cut_weeds({x:t.x,y:t.y}); }
+for (const t of (snapshot.grassTargets??[]))       { if(inBox(t)) builder.cut_grass({x:t.x,y:t.y}); }
+for (const t of (snapshot.debrisTargets??[]))      { if(inBox(t)) builder.break_resource_clump({x:t.x,y:t.y}); }
+for (const t of (snapshot.rockSourceTargets??[]))  { if(inBox(t)) builder.break_rock({x:t.x,y:t.y}); }
+for (const t of (snapshot.treeChopSourceTargets??[])) { if(inBox(t)) builder.chop_tree({x:t.x,y:t.y}); }
+for (const t of (snapshot.treeSaplingTargets??[])) { if(inBox(t)) builder.chop_tree({x:t.x,y:t.y}); }`;
+
+/**
+ * The six actions her script names, each declaring the two arguments her calls supply.
+ *
+ * The fixture is the declaration her calls were written against, not the whole surface: `cut_weeds` on the real surface
+ * also demands `slot` and `expectedTargetId`, and pinning this case to those would make it a case about arguments rather
+ * than about the six loops that ran zero times.
+ */
+const HER_ACTIONS: readonly PublishedPlanAction[] = planActionsFromRegistrations(
+  ["cut_weeds", "cut_grass", "break_resource_clump", "break_rock", "chop_tree"].map((actionId) =>
+    Object.freeze({
+      actionId,
+      familyId: "fixture_family",
+      identityVersion: 1,
+      lifecycle: "published" as const,
+      kind: "execution" as const,
+      descriptor: Object.freeze({
+        arguments: Object.freeze([
+          Object.freeze({ name: "x", type: "integer" }),
+          Object.freeze({ name: "y", type: "integer" }),
+        ]),
+        outputFacts: Object.freeze({}),
+      }),
+    }),
+  ),
+);
+
+/** One target row of a tile family: the tile, plus any extra field the case reads. */
+function familyRow(x: number, y: number, extra: Readonly<Record<string, unknown>> = {}) {
+  return Object.freeze({ targetId: `target_${String(x)}_${String(y)}`, location: "Farm", x, y, ...extra });
+}
+
+function compileHerScript(script: string, overrides: Readonly<Record<string, unknown>>): CompiledPlan {
+  return compilePlanScript(
+    { script },
+    { snapshot: { ...BASE_SNAPSHOT, ...overrides } as unknown as Snapshot, actions: HER_ACTIONS, tileWorkspace: null },
+  );
+}
+
+/** The reading a family entry carries, by the name her script used, or a failure naming the names that were read. */
+function familyOf(reads: PlanSnapshotReads, family: string) {
+  const entry = (reads.families ?? []).find((candidate) => candidate.family === family);
+  assert.ok(
+    entry !== undefined,
+    `${family} was read by her script, so the answer names it: ${JSON.stringify(reads.families ?? [])}`,
+  );
+  return entry;
+}
+
+test("a_family_name_no_snapshot_publishes_is_named_rather_than_looped_over_silently", () => {
+  // THE NAME IS THE DEFECT: `debrisTarget` is not a key the wire publishes, so `?? []` turned a typo into six silent
+  // no-iterations. The published name beside it is the control - the same shape, one character apart, a real family.
+  const typo = compileHerScript(
+    "for (const d of (snapshot.debrisTarget ?? [])) { builder.break_resource_clump({ x: d.x, y: d.y }); }",
+    { debrisTargets: [] },
+  );
+  assert.equal(
+    refusalOf(typo),
+    "plan_script_unknown_family:debrisTarget",
+    "an unpublished family name is its own named refusal, never an empty loop",
+  );
+  const reads = readsOf(typo);
+  assert.ok(reads !== undefined, "the refusal still says what the script read");
+  assert.deepEqual(reads.unpublishedFamilies, ["debrisTarget"], "and names the name it could not find");
+  assert.deepEqual(
+    familyOf(reads, "debrisTarget"),
+    { family: "debrisTarget", published: false, rows: 0 },
+    "a name no snapshot publishes has no rows to count, and the entry says `published: false` rather than zero rows",
+  );
+
+  // THE SAME SCRIPT WITH THE PUBLISHED NAME is the other answer: the family exists and this snapshot published no rows
+  // for it, which is a fact about the world rather than a name to correct.
+  const published = compileHerScript(
+    "for (const d of (snapshot.debrisTargets ?? [])) { builder.break_resource_clump({ x: d.x, y: d.y }); }",
+    { debrisTargets: [] },
+  );
+  assert.equal(
+    refusalOf(published),
+    "plan_script_empty_no_builder_call",
+    "the published name keeps the empty-plan code",
+  );
+  const publishedReads = readsOf(published);
+  assert.equal(publishedReads?.unpublishedFamilies, undefined, "nothing unpublished was read, so nothing is named");
+  assert.deepEqual(
+    familyOf(publishedReads!, "debrisTargets"),
+    { family: "debrisTargets", published: true, rows: 0 },
+    "the family is published, and the snapshot answered it with no rows",
+  );
+  // AND A FAMILY THE SNAPSHOT SIMPLY OMITTED IS STILL PUBLISHED: the wire's key set is the authority, not the keys this
+  // one frame happens to carry - an omitted family is a zero, not a typo.
+  const omitted = compileHerScript(
+    "for (const t of (snapshot.rockSourceTargets ?? [])) { builder.break_rock({ x: t.x, y: t.y }); }",
+    {},
+  );
+  assert.equal(refusalOf(omitted), "plan_script_empty_no_builder_call");
+  assert.deepEqual(familyOf(readsOf(omitted)!, "rockSourceTargets"), {
+    family: "rockSourceTargets",
+    published: true,
+    rows: 0,
+  });
+});
+
+test("her_round_27_script_is_told_which_of_its_six_families_had_rows_outside_its_own_box", () => {
+  // HER MAP DRAWING, AS THE SNAPSHOT ANSWERED IT: one weed at `(45,8)` and nothing else this frame published.
+  const measured = compileHerScript(HER_ROUND_27_SCRIPT, {
+    weedTargets: [familyRow(45, 8, { health: 1 })],
+    grassTargets: [] as Snapshot["grassTargets"],
+  });
+  assert.equal(refusalOf(measured), "plan_script_empty_no_builder_call", "six loops ran, and none of them called");
+  const reads = readsOf(measured);
+  assert.ok(reads !== undefined);
+  // THE SIX NAMES SHE WROTE, each with the only fact that decides what to do next: did the name exist, and did any of its
+  // rows fall in the region her own predicate names.
+  assert.equal(reads.region, "x51..53,y17..36", "the box is read from her own comparisons, and it is printed");
+  const weed = familyOf(reads, "weedTargets");
+  assert.deepEqual(weed, {
+    family: "weedTargets",
+    published: true,
+    rows: 1,
+    inside: 0,
+    outside: 1,
+    extent: "x45..45,y8..8",
+  });
+  assert.deepEqual(
+    familyOf(reads, "grassTargets"),
+    { family: "grassTargets", published: true, rows: 0 },
+    "a published family with no rows says zero rather than being left out",
+  );
+  // EVERY ONE OF THE SIX IS NAMED, not only the one that had a row: five silent no-iterations is the defect's own shape.
+  assert.deepEqual(
+    (reads.families ?? []).map((entry) => entry.family),
+    [
+      "weedTargets",
+      "grassTargets",
+      "debrisTargets",
+      "rockSourceTargets",
+      "treeChopSourceTargets",
+      "treeSaplingTargets",
+    ],
+  );
+  // THE SAMPLE ROW WAS THE ROUND-27 DEFECT: `weedTargets[0]={x:45,y:8}` is outside her box, so it answered a question she
+  // did not ask. The aid is kept only when it is inside the region the script selected.
+  assert.equal(reads.sample, undefined, "no row of any family fell inside her box, so no sample row is offered");
+  const hint = describeEmptyPlanHint(reads);
+  assert.ok(hint !== null, "an empty plan still owes her the sentence that says why");
+  assert.match(hint, /x51\.\.53,y17\.\.36/u, "the sentence names the region her own predicate named");
+  assert.match(
+    hint,
+    /weedTargets 1 row, 0 inside, 1 outside/u,
+    `the sentence states the in/out split rather than a bare count: ${hint}`,
+  );
+  assert.match(hint, /grassTargets no rows/u, "and a family that published none is named as such");
+});
+
+test("the_sample_entry_is_kept_when_it_is_inside_the_region_the_script_selected", () => {
+  // THE OTHER HALF OF THE RULE: a sample row is evidence only where her guard looked. Here one weed is outside the box and
+  // one is inside it, and the inside one is what the answer must show - her guard failed on a FIELD of that row.
+  const twoRows = compileHerScript(
+    `function inBox(t){return t.x>=51&&t.x<=53&&t.y>=17&&t.y<=36;}
+for (const t of (snapshot.weedTargets??[])) { if(inBox(t) && t.ready === true) builder.cut_weeds({x:t.x,y:t.y}); }`,
+    {
+      weedTargets: [familyRow(45, 8, { health: 1 }), familyRow(52, 20, { health: 1 })],
+    },
+  );
+  assert.equal(refusalOf(twoRows), "plan_script_empty_no_builder_call");
+  const reads = readsOf(twoRows);
+  assert.ok(reads !== undefined);
+  assert.deepEqual(familyOf(reads, "weedTargets"), {
+    family: "weedTargets",
+    published: true,
+    rows: 2,
+    inside: 1,
+    outside: 1,
+    extent: "x45..52,y8..20",
+  });
+  const sample = sampleOf(reads);
+  assert.equal(sample.entry, "weedTargets[0]", "the sample names the entry and its family");
+  assert.equal(sample.value.x, 52, "and it is the row INSIDE her box, not the first row of the array");
+  assert.equal(sample.value.y, 20);
+});
+
+test("a_region_no_comparison_names_is_not_invented", () => {
+  // A guard that is not a tile predicate (`t.ready === true`) names no box, so no inside/outside claim is made: the answer
+  // says how many rows there were and stops, rather than deriving a region from numbers that are not one.
+  const fieldOnly = compileHerScript(
+    `for (const t of (snapshot.weedTargets??[])) { if(t.ready === true) builder.cut_weeds({x:t.x,y:t.y}); }`,
+    { weedTargets: [familyRow(45, 8, { health: 1 })] },
+  );
+  assert.equal(refusalOf(fieldOnly), "plan_script_empty_no_builder_call");
+  const reads = readsOf(fieldOnly);
+  assert.ok(reads !== undefined);
+  assert.equal(reads.region, undefined, "no comparison names a box, so no box is printed");
+  assert.deepEqual(
+    familyOf(reads, "weedTargets"),
+    { family: "weedTargets", published: true, rows: 1, extent: "x45..45,y8..8" },
+    "the rows' own span is a fact either way; the in/out split is not claimed",
+  );
+  // WITHOUT A REGION THE AID IS UNCHANGED: nothing was excluded, so the first real row is still the evidence a
+  // correction is written from.
+  assert.equal(sampleOf(reads).entry, "weedTargets[0]");
 });

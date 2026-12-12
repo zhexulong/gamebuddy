@@ -1,6 +1,43 @@
-import type { Snapshot } from "../bridge/protocol.js";
+import { type Snapshot, SNAPSHOT_FAMILY_RULES, SNAPSHOT_KEYS } from "../bridge/protocol.js";
 
-/** What a script that composed nothing actually read, plus alternative non-empty snapshot collections. */
+/**
+ * The tiles one range of coordinates covers, on both axes: what the comparisons in the caller's own script name.
+ *
+ * <p>
+ * A plan script selects work with a guard, and the guard is written in the script - `t.x >= 51 && t.x <= 53 && t.y >= 17
+ * && t.y <= 36` - so the region is the caller's own words and never this side's guess. It is carried as a REGION rather
+ * than as a predicate on purpose: whether a row is in it is arithmetic, and repeating the caller's expression would be a
+ * second spelling of a fact only she wrote.
+ * </p>
+ */
+export type PlanScriptRegion = Readonly<{ x: readonly [number, number]; y: readonly [number, number] }>;
+
+/**
+ * One name the script read off `snapshot`, and what the snapshot it read answered for it.
+ *
+ * <p>
+ * THE THREE ANSWERS ARE DIFFERENT CORRECTIONS. `published: false` is a name no snapshot has - a typo, or a family this
+ * Mod does not publish - and its repair is the name (`plan_script_unknown_family:<name>`). `rows: 0` with
+ * `published: true` is a family that exists and had nothing here. And rows counted `inside` the region the script's own
+ * comparisons name is the fact a bare row count cannot state: four rows, none inside the box, and four rows inside it, all
+ * fail the same guard and need opposite repairs.
+ * </p>
+ * <p>
+ * `inside`/`outside`/`extent` are present exactly when they can be measured - a region the script named, and rows that
+ * carry a tile - so an answer never claims a split it could not compute.
+ * </p>
+ */
+export type PlanFamilyReading = Readonly<{
+  family: string;
+  published: boolean;
+  rows: number;
+  inside?: number;
+  outside?: number;
+  /** The tile rectangle the family's rows span, spelled `x<low>..<high>,y<low>..<high>`. */
+  extent?: string;
+}>;
+
+/** What a script that composed nothing actually read, plus the family-by-family answer the empty plan owes it. */
 export type PlanSnapshotReads = Readonly<{
   collections: readonly string[];
   collectionsCount: number;
@@ -9,7 +46,33 @@ export type PlanSnapshotReads = Readonly<{
   emptyWorkOnly?: readonly string[];
   availableCollections?: readonly string[];
   sample?: string;
+  /** One entry per name the script read, in the order it read them. */
+  families?: readonly PlanFamilyReading[];
+  /** The tile region the script's own comparisons name, when they name exactly one. */
+  region?: string;
+  /** The names the script read that no snapshot publishes at all. */
+  unpublishedFamilies?: readonly string[];
 }>;
+
+/** One row's tile, or `undefined` when the row carries no coordinate pair - a slot row, a fact row, a letter. */
+function planRowTile(entry: unknown): Readonly<{ x: number; y: number }> | undefined {
+  if (typeof entry !== "object" || entry === null) return undefined;
+  const row = entry as Readonly<Record<string, unknown>>;
+  const { x, y } = row;
+  return typeof x === "number" && typeof y === "number" && Number.isSafeInteger(x) && Number.isSafeInteger(y)
+    ? { x, y }
+    : undefined;
+}
+
+/** Whether a row's tile falls inside the region the script's own comparisons name. */
+function planTileInRegion(tile: Readonly<{ x: number; y: number }>, region: PlanScriptRegion): boolean {
+  return tile.x >= region.x[0] && tile.x <= region.x[1] && tile.y >= region.y[0] && tile.y <= region.y[1];
+}
+
+/** `<x><low>..<high>,y<low>..<high>`: the region and each family's extent, in one spelling. */
+export function planRegionText(region: PlanScriptRegion): string {
+  return `x${String(region.x[0])}..${String(region.x[1])},y${String(region.y[0])}..${String(region.y[1])}`;
+}
 
 function planSampleText(name: string, entry: unknown, maxSampleChars: number): string {
   const text = JSON.stringify(entry) ?? String(entry);
@@ -17,12 +80,64 @@ function planSampleText(name: string, entry: unknown, maxSampleChars: number): s
   return `${name}[0]=${cut}`;
 }
 
-/** Collect every collection the script read plus alternative populated collections when every read was empty. */
+/**
+ * One family's reading: its row count, and - when a region and tiles exist - how many of its rows the region holds.
+ *
+ * The order of `entries` is the order the script read them, so a caller reading `families` reads its own script's order
+ * rather than an order this side decided.
+ */
+function planFamilyReading(
+  family: string,
+  published: boolean,
+  entries: readonly unknown[],
+  region: PlanScriptRegion | undefined,
+): PlanFamilyReading {
+  if (!published) return Object.freeze({ family, published, rows: 0 });
+  if (entries.length === 0) return Object.freeze({ family, published, rows: 0 });
+  const tiles = entries.flatMap((entry) => {
+    const tile = planRowTile(entry);
+    return tile === undefined ? [] : [tile];
+  });
+  const extent =
+    tiles.length === 0
+      ? undefined
+      : planRegionText({
+          x: [Math.min(...tiles.map((tile) => tile.x)), Math.max(...tiles.map((tile) => tile.x))],
+          y: [Math.min(...tiles.map((tile) => tile.y)), Math.max(...tiles.map((tile) => tile.y))],
+        });
+  if (region === undefined)
+    return Object.freeze({ family, published, rows: entries.length, ...(extent === undefined ? {} : { extent }) });
+  // THE SPLIT IS CLAIMED ONLY WHEN EVERY ROW NAMES A TILE. A family whose rows carry no coordinate (a slot, a held item)
+  // cannot be judged against a region, and counting those as `outside` would blame the caller's box for a family with
+  // nothing to place in it.
+  if (tiles.length !== entries.length)
+    return Object.freeze({ family, published, rows: entries.length, ...(extent === undefined ? {} : { extent }) });
+  const inside = tiles.filter((tile) => planTileInRegion(tile, region)).length;
+  return Object.freeze({
+    family,
+    published,
+    rows: entries.length,
+    inside,
+    outside: tiles.length - inside,
+    ...(extent === undefined ? {} : { extent }),
+  });
+}
+
+/**
+ * Collect every collection the script read, the family-by-family answer, and one real entry for the answer to show.
+ *
+ * THE SAMPLE IS READ INSIDE THE REGION WHEN THE SCRIPT NAMED ONE. Round 27 answered an empty plan with
+ * `weedTargets[0]={x:45,y:8}` while her own guard asked for `x51..53,y17..36`: real, and beside the point. A row outside
+ * the region she selected is not evidence about her guard, so the aid is offered only for a row the region holds - and not
+ * at all when no row does, because the counts already say why.
+ */
 export function buildPlanSnapshotReads({
   readCollections,
   observedRowsCount,
   snapshot,
   workOnlyWords = new Map<string, string>(),
+  unpublishedFamilies = [],
+  region,
   maxReadings,
   maxSampleChars,
 }: Readonly<{
@@ -37,13 +152,18 @@ export function buildPlanSnapshotReads({
    * count a caller has to interpret.
    */
   workOnlyWords?: ReadonlyMap<string, string>;
+  /** The names the script read that no snapshot publishes at all, in the order it read them. */
+  unpublishedFamilies?: readonly string[];
+  /** The region the script's own comparisons name, when they name exactly one. */
+  region?: PlanScriptRegion;
   maxReadings: number;
   maxSampleChars: number;
 }>): PlanSnapshotReads {
   const collections: string[] = [];
   const emptyReadings: string[] = [];
   const emptyWorkOnly: string[] = [];
-  let sample: string | undefined;
+  const families: PlanFamilyReading[] = [];
+  const sampleOf: { sample: string | undefined } = { sample: undefined };
   for (const [name, entries] of readCollections) {
     collections.push(`${name}[${String(entries.length)}]`);
     if (entries.length === 0) {
@@ -51,19 +171,20 @@ export function buildPlanSnapshotReads({
       const words = workOnlyWords.get(name);
       if (words !== undefined) emptyWorkOnly.push(words);
     }
-    if (sample === undefined && entries.length > 0) sample = planSampleText(name, entries[0], maxSampleChars);
-  }
-  const availableCollections: string[] = [];
-  if (collections.length > 0 && emptyReadings.length === collections.length && snapshot !== undefined) {
-    if (observedRowsCount > 0 && !readCollections.has("observed")) {
-      availableCollections.push(`observed[${String(observedRowsCount)}]`);
-    }
-    for (const [key, value] of Object.entries(snapshot)) {
-      if ((key.endsWith("Targets") || key === "inventoryItemFacts") && Array.isArray(value) && value.length > 0) {
-        if (!readCollections.has(key)) availableCollections.push(`${key}[${String(value.length)}]`);
-      }
+    families.push(planFamilyReading(name, true, entries, region));
+    if (sampleOf.sample === undefined) {
+      const firstInside = planFirstRowInside(entries, region);
+      if (firstInside !== undefined) sampleOf.sample = planSampleText(name, firstInside, maxSampleChars);
     }
   }
+  for (const name of unpublishedFamilies) families.push(Object.freeze({ family: name, published: false, rows: 0 }));
+  const availableCollections = planAvailableCollections({
+    readCollections,
+    observedRowsCount,
+    snapshot,
+    readCount: collections.length,
+    emptyCount: emptyReadings.length,
+  });
   return Object.freeze({
     collections: Object.freeze(collections.slice(0, maxReadings)),
     collectionsCount: collections.length,
@@ -72,37 +193,229 @@ export function buildPlanSnapshotReads({
     ...(availableCollections.length === 0
       ? {}
       : { availableCollections: Object.freeze(availableCollections.slice(0, maxReadings)) }),
-    ...(sample === undefined ? {} : { sample }),
+    ...(families.length === 0 ? {} : { families: Object.freeze(families.slice(0, maxReadings)) }),
+    ...(region === undefined ? {} : { region: planRegionText(region) }),
+    ...(unpublishedFamilies.length === 0
+      ? {}
+      : { unpublishedFamilies: Object.freeze(unpublishedFamilies.slice(0, maxReadings)) }),
+    ...(sampleOf.sample === undefined ? {} : { sample: sampleOf.sample }),
+  });
+}
+
+/** How many characters of one family's sample one answer spends. Kept here so the two readers agree by construction. */
+function planFirstRowInside(entries: readonly unknown[], region: PlanScriptRegion | undefined): unknown {
+  if (region === undefined) return entries[0];
+  return entries.find((entry) => {
+    const tile = planRowTile(entry);
+    return tile !== undefined && planTileInRegion(tile, region);
   });
 }
 
 /**
- * The sentence an empty plan owes her when it read non-empty collections whose guard evaluated false, or when every
- * collection it read was empty while other collections on the live snapshot carry entries.
+ * The other collections on the live snapshot a caller could have read instead, named with their row counts.
+ *
+ * Only when EVERY read was empty: a snapshot whose alternative families were populated while the ones she read were not
+ * is the one case where the answer can point somewhere else without second-guessing her.
+ */
+function planAvailableCollections({
+  readCollections,
+  observedRowsCount,
+  snapshot,
+  readCount,
+  emptyCount,
+}: Readonly<{
+  readCollections: ReadonlyMap<string, readonly unknown[]>;
+  observedRowsCount: number;
+  snapshot: Snapshot | undefined;
+  readCount: number;
+  emptyCount: number;
+}>): readonly string[] {
+  if (readCount === 0 || emptyCount !== readCount || snapshot === undefined) return [];
+  const available: string[] = [];
+  if (observedRowsCount > 0 && !readCollections.has("observed"))
+    available.push(`observed[${String(observedRowsCount)}]`);
+  for (const [key, value] of Object.entries(snapshot)) {
+    if (!(key.endsWith("Targets") || key === "inventoryItemFacts")) continue;
+    if (!Array.isArray(value) || value.length === 0 || readCollections.has(key)) continue;
+    available.push(`${key}[${String(value.length)}]`);
+  }
+  return available;
+}
+
+/** One family's line in the empty-plan sentence: its rows, and the split against the region when it can be computed. */
+function planFamilyWords(reading: PlanFamilyReading): string {
+  if (!reading.published) return `${reading.family} is not a name any snapshot publishes`;
+  if (reading.rows === 0) return `${reading.family} no rows`;
+  if (reading.inside === undefined || reading.outside === undefined)
+    return `${reading.family} ${String(reading.rows)} ${reading.rows === 1 ? "row" : "rows"}`;
+  return `${reading.family} ${String(reading.rows)} ${reading.rows === 1 ? "row" : "rows"}, ${String(
+    reading.inside,
+  )} inside, ${String(reading.outside)} outside${reading.extent === undefined ? "" : ` (spanning ${reading.extent})`}`;
+}
+
+/**
+ * The sentence an empty plan owes her: what every name she read answered, and how those answers relate to the region her
+ * own comparisons named.
+ *
+ * <p>
+ * THREE SHAPES, AND THEY STAY THREE. When every read was empty and other collections on the live snapshot carry entries,
+ * the world (or the name) is the answer. When the reads had entries, the guard is the answer. And in both cases the
+ * family list says WHICH family had which: a name no snapshot publishes, a family that published nothing, and a family
+ * whose rows all fell outside the region she selected are three different sentences, because they are three different
+ * mistakes.
+ * </p>
  */
 export function describeEmptyPlanHint(reads: PlanSnapshotReads | undefined): string | null {
   if (reads === undefined) return null;
   const populated = reads.collections.filter((entry) => !entry.endsWith("[0]"));
   const empty = reads.emptyReadings ?? [];
+  const families = reads.families ?? [];
+  const familyWords = families.map(planFamilyWords).join("; ");
+  const regionWords =
+    reads.region === undefined
+      ? ""
+      : `your own comparisons name the region ${reads.region}, so a row outside it was not the row you asked about. `;
+  const familySentence = familyWords === "" ? "" : `Family by family: ${familyWords}. `;
   if (populated.length === 0) {
     const available = reads.availableCollections ?? [];
-    if (empty.length === 0 || available.length === 0) return null;
+    if (familyWords === "" && (empty.length === 0 || available.length === 0)) return null;
     // WHAT AN EMPTY READ OF THAT FAMILY MEANS, before the alternative collections: a family that publishes only rows needing
     // the work is empty because the work is done, which is a different fact from a family the caller read wrong - and the
     // measured retry is the same loop again (`multiplayer-loop-b7aa8017`, round 24: two `plan_script_empty_no_builder_call`
     // refusals over `snapshot.cropTargets`, the second one with `if (c.watered) continue` added).
     const workOnly = (reads.emptyWorkOnly ?? []).map((words) => `${words}. `).join("");
+    const emptyWords =
+      empty.length === 0
+        ? ""
+        : `you composed no step because ${empty.join(", ")} had 0 entries (in \`<name>[0]\`, 0 is the count, not index 0). `;
     return (
-      `you composed no step because ${empty.join(", ")} had 0 entries (in \`<name>[0]\`, 0 is the count, not index 0). ` +
+      emptyWords +
       workOnly +
-      `Non-empty collections available on this snapshot: ${available.join(", ")}.`
-    );
+      regionWords +
+      familySentence +
+      (available.length === 0 ? "" : `Non-empty collections available on this snapshot: ${available.join(", ")}.`)
+    ).trim();
   }
   return (
     `you composed no step, and ${populated.join(", ")} each came back with entries — so the loop ran and its guard said ` +
     `false rather than the world being empty${empty.length === 0 ? "" : ` (${empty.join(", ")} really were empty)`}. ` +
-    `Compare the field names on the sample entry with the ones your guard tests` +
-    `${reads.sample === undefined ? "" : `: ${reads.sample}`}` +
-    `.`
+    regionWords +
+    familySentence +
+    (reads.sample === undefined
+      ? `No row of any family you read falls inside ${reads.region ?? "a region your script names"}.`
+      : `Compare the field names on the sample entry with the ones your guard tests: ${reads.sample}.`)
   );
 }
+
+/**
+ * The lower or upper bound one comparison writes, as the number a tile coordinate must clear.
+ *
+ * A strict comparison moves the bound by one (`t.x > 51` admits 52), which is arithmetic about the caller's own words and
+ * not a second reading of them.
+ */
+function planTileBound(
+  operator: string,
+  literal: number,
+  coordinateOnLeft: boolean,
+): Readonly<{ edge: "lower" | "upper"; value: number }> {
+  const strict = operator === ">" || operator === "<";
+  const lower = coordinateOnLeft ? operator === ">" || operator === ">=" : operator === "<" || operator === "<=";
+  const edge = lower ? ("lower" as const) : ("upper" as const);
+  const value = !strict ? literal : edge === "lower" ? literal + 1 : literal - 1;
+  return Object.freeze({ edge, value });
+}
+
+/**
+ * The tile region the SCRIPT'S OWN comparisons name, or `null` when they name none.
+ *
+ * <p>
+ * MEASURED round 27 (`multiplayer-loop-cf23f2ae`): her guard was `t.x>=51&&t.x<=53&&t.y>=17&&t.y<=36`, one weed sat at
+ * `(45,8)`, and the empty-plan answer offered that weed as its one sample row - real evidence, about a corner of the map
+ * her own predicate had already excluded. "How many rows were there" is not the question; "how many of them are where I
+ * looked" is, and only her own words answer it.
+ * </p>
+ * <p>
+ * THE ANSWER IS CONSERVATIVE BY CONSTRUCTION. It is `null` - and nothing is claimed - when the comparisons do not bound
+ * both axes, when the bounds contradict each other, or when they are written about more than one subject (`t.x` and
+ * `u.y` are two predicates, and their union is not one region). One subject, one lower and one upper bound per axis, is
+ * the only shape this reads: a guess would put a region in her answer that her script never named.
+ * </p>
+ */
+export function planScriptTileRegion(script: string): PlanScriptRegion | null {
+  const bounds = {
+    x: { lower: [], upper: [] } as { lower: number[]; upper: number[] },
+    y: { lower: [], upper: [] } as { lower: number[]; upper: number[] },
+  };
+  const subjects = new Set<string>();
+  for (const match of script.matchAll(PLAN_TILE_COMPARISON)) {
+    const coordinateFirst = match[2] !== undefined;
+    const axis = (coordinateFirst ? match[2] : (match[7] as string | undefined)) as "x" | "y" | undefined;
+    const operator = coordinateFirst ? match[3] : match[6];
+    const literalText = coordinateFirst ? match[4] : match[5];
+    const subject = coordinateFirst ? match[1] : match[8];
+    if (axis === undefined || operator === undefined || literalText === undefined || subject === undefined) continue;
+    const literal = Number(literalText);
+    if (!Number.isSafeInteger(literal)) continue;
+    subjects.add(subject);
+    const bound = planTileBound(operator, literal, coordinateFirst);
+    bounds[axis][bound.edge].push(bound.value);
+  }
+  if (subjects.size !== 1) return null;
+  const axis = (values: { lower: number[]; upper: number[] }): readonly [number, number] | null =>
+    values.lower.length === 0 || values.upper.length === 0
+      ? null
+      : ([Math.max(...values.lower), Math.min(...values.upper)] as const);
+  const x = axis(bounds.x);
+  const y = axis(bounds.y);
+  if (x === null || y === null || x[0] > x[1] || y[0] > y[1]) return null;
+  return Object.freeze({ x, y });
+}
+
+/**
+ * One tile comparison, in either word order: `<name>.x >= 51` and `51 <= <name>.x` are the same bound.
+ *
+ * The subject must be an IDENTIFIER followed by `.x`/`.y`, so a bare `x > 5` - a local variable, not a row's tile - is not
+ * read as a region, and a numeric literal must be a whole coordinate.
+ */
+const PLAN_TILE_COMPARISON =
+  /([A-Za-z_$][A-Za-z0-9_$]*)\.([xy])\s*(>=|<=|>|<)\s*(-?\d+)|(-?\d+)\s*(>=|<=|>|<)\s*([A-Za-z_$][A-Za-z0-9_$]*)\.([xy])/gu;
+
+/**
+ * ONE READ OF `snapshot`, and the three answers a name can have.
+ *
+ * <p>
+ * A row family the snapshot carries is recorded with its rows. A row family the WIRE publishes but this frame omitted is
+ * recorded as empty, because the Mod leaves out a family it published nothing for - and a zero is a fact about the world
+ * rather than a name to correct. A name no snapshot has at all is recorded as unpublished, and that is the one answer
+ * that must never be read as "nothing here": `snapshot.debrisTarget ?? []` loops zero times and says nothing.
+ * </p>
+ * <p>
+ * THE WIRE'S OWN KEY SET DECIDES, never a table kept here: `SNAPSHOT_KEYS` is what the bridge admits, so a family the Mod
+ * adds is a name the compiler already knows, and a scalar this frame did not measure is not a family.
+ * </p>
+ */
+export function recordPlanSnapshotRead(
+  readCollections: Map<string, readonly unknown[]>,
+  unpublishedFamilies: string[],
+  snapshot: Readonly<Record<string, unknown>>,
+  name: string,
+  value: unknown,
+): void {
+  if (Array.isArray(value)) {
+    if (!readCollections.has(name)) readCollections.set(name, value);
+    return;
+  }
+  if (name in snapshot) return;
+  if (PLAN_SNAPSHOT_ROW_FAMILIES.has(name)) {
+    if (!readCollections.has(name)) readCollections.set(name, PLAN_SNAPSHOT_NO_ROWS);
+    return;
+  }
+  if ((SNAPSHOT_KEYS as readonly string[]).includes(name)) return;
+  if (!unpublishedFamilies.includes(name)) unpublishedFamilies.push(name);
+}
+
+/** The row families the wire declares, so a family this snapshot omitted is read as a zero rather than as a typo. */
+const PLAN_SNAPSHOT_ROW_FAMILIES: ReadonlySet<string> = new Set(SNAPSHOT_FAMILY_RULES.map((rule) => rule.field));
+
+/** The rows of a family the Mod published nothing for: the snapshot's own answer, spelled as an empty list. */
+const PLAN_SNAPSHOT_NO_ROWS: readonly unknown[] = Object.freeze([]);

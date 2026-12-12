@@ -859,7 +859,10 @@ function readRefusedCallCost({ examine, actions, transitionActionIds = [] }) {
           carried === 1 &&
           dropped.length === 2 &&
           dropped[0].startsWith("n02:") &&
-          dropped[1].startsWith("n03:plan_script_orphaned_by_a_refused_predecessor:")
+          // The entry is `n03:<action>@<x>,<y>:<code>`: the position she wrote it at, then what it was going to do, then
+          // the refusal's own code. Read by position and by code rather than by a prefix of the whole string.
+          dropped[1].startsWith("n03:") &&
+          dropped[1].includes("plan_script_orphaned_by_a_refused_predecessor:")
         ) {
           orphans.push(site);
           continue;

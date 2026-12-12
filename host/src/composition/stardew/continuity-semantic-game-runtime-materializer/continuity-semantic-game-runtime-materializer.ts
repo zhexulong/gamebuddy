@@ -1836,12 +1836,41 @@ export function planStateNote(
     );
   }
   if (!answer.settled && compiled.status === "partial") {
-    return `Partial: ${compiled.droppedCount} dropped; ${answer.remaining}/${total} still running, not done.`;
+    return withDroppedSteps(
+      `Partial: ${String(compiled.droppedCount)} dropped; ${String(answer.remaining)}/${String(total)} still running, not done.`,
+      compiled,
+    );
   }
-  if (!answer.settled) {
-    return `In flight: ${answer.remaining}/${total} still running, not completed.`;
-  }
-  return `Partial: ${compiled.droppedCount} dropped before execution.`;
+  if (!answer.settled) return `In flight: ${String(answer.remaining)}/${String(total)} still running, not completed.`;
+  if (compiled.status === "compiled") return "Partial: every call compiled.";
+  return withDroppedSteps(`Partial: ${String(compiled.droppedCount)} dropped before execution.`, compiled);
+}
+
+/**
+ * THE HEAD LINE PLUS ONE LINE PER STEP THAT WAS DROPPED BEFORE IT RAN.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-cf23f2ae`, round 27): ten steps were dropped across plans that otherwise settled clean, and
+ * what she was told was `Partial: N dropped before execution.` - a count. A count is what she can already derive by
+ * noticing that fewer things happened; what she cannot derive is WHICH. Every line here is the dropped step's own entry
+ * from the compiler's account (`n05:cut_weeds@52,20:plan_script_...`), so the sentence, the `dropped` list beside it and
+ * the receipts that name what DID run all address a step the same way.
+ * </p>
+ * <p>
+ * THE WINDOW IS THE COMPILER'S, NOT A SECOND ONE: `dropped` is bounded where the account is built, and the remainder it
+ * leaves out is counted here (`+N more`). A bound invented here would be a second spelling of `MAX_REPORTED_PLAN_CALLS`.
+ * Each line is the answer's own length bound (`MAX_SETTLED_FAILURE_CHARS`, cut with the cut marked), because a reason code
+ * is the Mod's token and an unbounded one must not push a paragraph into a field she re-reads every turn.
+ * </p>
+ */
+function withDroppedSteps(head: string, compiled: Extract<CompiledPlan, { status: "compiled" | "partial" }>): string {
+  if (compiled.status !== "partial" || compiled.dropped.length === 0) return head;
+  const rest = compiled.droppedCount - compiled.dropped.length;
+  return [
+    head,
+    ...compiled.dropped.map(boundedPlanLine),
+    ...(rest > 0 ? [`+${String(rest)} more dropped steps`] : []),
+  ].join("\n");
 }
 
 function stepAccountNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {

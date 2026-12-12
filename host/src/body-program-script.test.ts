@@ -238,16 +238,15 @@ function firstRefusalOf(result: CompiledPlan): string {
 }
 
 /**
- * The calls a compile refused, read from the answer that carries them.
- *
- * A plan with ANY refused call is `partial` or `refused` - never `compiled` - so there is nothing to read from a
- * `compiled` answer: that state means every step the author wrote is in the program.
+ * The calls a compile refused, read from the answer that carries them. A plan with ANY refused call is `partial` or
+ * `refused` - never `compiled` - so there is nothing to read from a `compiled` answer.
  */
 function rejectionsOf(result: CompiledPlan): readonly Readonly<{
   call: number;
   actionId: string | null;
   reasonCode: string;
   missingArguments?: readonly string[];
+  tile?: string;
 }>[] {
   if (result.status === "compiled")
     assert.fail("expected refused calls: a plan that compiled every call has no refusals to read");
@@ -255,10 +254,8 @@ function rejectionsOf(result: CompiledPlan): readonly Readonly<{
 }
 
 /**
- * What became of every call the script wrote, on either answer.
- *
- * The three lists partition the author's calls - each one lands in exactly one - so their counts sum to the number of
- * builder calls the script made. That is the invariant `tools/check-plan-legal-fixpoint.mjs` asserts over the published
+ * What became of every call the script wrote, on either answer. The three lists partition her calls, so their counts sum
+ * to the calls the script made - the invariant `gates/product/check-plan-legal-fixpoint.mjs` asserts over the published
  * vocabulary, and the reason an `ok` answer can no longer hide a step that was thrown away.
  */
 function accountOf(result: CompiledPlan) {
@@ -1231,10 +1228,10 @@ test("the steps written BEFORE a refused transition still run, and only the orph
     ["move_to_tile"],
     "the walk runs; the transition and the sleep after it do not",
   );
-  assert.deepEqual(accountOf(result).acceptedSteps, ["n01"]);
+  assert.deepEqual(accountOf(result).acceptedSteps, ["n01:move_to_tile@3,11"]);
   assert.deepEqual(accountOf(result).dropped, [
-    "n02:plan_script_door_not_on_this_map:64:14:map=Town:warps=0:doors=0",
-    "n03:plan_script_orphaned_by_a_refused_predecessor:n03:sleep:n02:enter_exit",
+    "n02:enter_exit@64,14:plan_script_door_not_on_this_map:64:14:map=Town:warps=0:doors=0",
+    "n03:sleep:plan_script_orphaned_by_a_refused_predecessor:n03:sleep:n02:enter_exit",
   ]);
 });
 
@@ -1374,7 +1371,7 @@ test("an action that consumes no moved actor keeps its independence beside the s
   );
   assert.deepEqual(
     accountOf(result).acceptedSteps,
-    ["n01", "n02", "n03"],
+    ["n01:enter_exit@3,12", "n02:chest_store", "n03:sleep"],
     "all three of her calls are steps of the plan, so nothing was dropped to keep the sleep honest",
   );
 });
@@ -1977,14 +1974,16 @@ builder.cut_weeds({ x: 12, y: 8, slot: 0, expectedTargetId: "debris_01" });
     ["move_to_tile", "sleep"],
     "the step written after the world reset is the one absent, and it is the last one she wrote",
   );
-  assert.deepEqual(rejectionsOf(result), [
-    { call: 3, actionId: "cut_weeds", reasonCode: "plan_script_action_after_world_reset:cut_weeds:sleep" },
-  ]);
-  assert.deepEqual(accountOf(result).dropped, ["n03:plan_script_action_after_world_reset:cut_weeds:sleep"]);
+  assert.deepEqual(
+    rejectionsOf(result).map((r) => [r.call, r.actionId, r.tile]),
+    [[3, "cut_weeds", "12,8"]],
+  );
+  const dropped = accountOf(result).dropped;
+  assert.deepEqual(dropped, ["n03:cut_weeds@12,8:plan_script_action_after_world_reset:cut_weeds:sleep"]);
   assert.deepEqual(
     accountOf(result).acceptedSteps,
-    ["n01", "n02"],
-    "the walk and the sleep are steps of hers that compiled",
+    ["n01:move_to_tile@12,8", "n02:sleep"],
+    "the walk and the sleep compiled",
   );
 });
 
@@ -2037,7 +2036,7 @@ test("a step after talk_to_npc gets the dismissal inserted, and the answer says 
   assert.deepEqual(accountOf(result).dropped, [], "nothing of hers was thrown away");
   assert.deepEqual(
     accountOf(result).acceptedSteps,
-    ["n01", "n02", "n03"],
+    ["n01:move_to_tile@12,8", "n02:talk_to_npc@13,8", "n03:shop_purchase"],
     "both of her steps are in the program - the third node is the purchase she wrote at call 3",
   );
   // And what the Mod receives is a request its own validator accepts.
@@ -2230,13 +2229,10 @@ test("with no published dismissal to write, the refusal keeps its name", () => {
     },
     { snapshot: snapshot(), actions: withoutDismissal },
   );
-  assert.deepEqual(rejectionsOf(result), [
-    {
-      call: 2,
-      actionId: "move_to_tile",
-      reasonCode: `plan_script_action_after_body_yield:move_to_tile:talk_to_npc:dismiss_first=${MODAL_CLEARING_PLAN_ACTION_IDS[0]}`,
-    },
-  ]);
+  assert.deepEqual(
+    rejectionsOf(result).map((r) => [r.call, r.actionId, r.tile]),
+    [[2, "move_to_tile", "12,8"]],
+  );
   assert.equal(
     firstRefusalOf(result),
     `plan_script_action_after_body_yield:move_to_tile:talk_to_npc:dismiss_first=${MODAL_CLEARING_PLAN_ACTION_IDS[0]}`,
@@ -2244,7 +2240,7 @@ test("with no published dismissal to write, the refusal keeps its name", () => {
   );
   assert.deepEqual(
     accountOf(result).acceptedSteps,
-    ["n01"],
+    ["n01:talk_to_npc@13,8"],
     "the dialogue she wrote compiled; the step after it broke",
   );
 });
@@ -2440,7 +2436,7 @@ test("every action the surface declares day_advanced refuses a step written afte
     );
     assert.deepEqual(
       accountOf(result).acceptedSteps,
-      ["n01"],
+      [`n01:${actionId}`],
       `${actionId} is the step that compiled, and the walk after it is the one that did not`,
     );
   }
@@ -2965,12 +2961,12 @@ builder.move_to_tile({ x: 11, y: 10 });
   );
   assert.deepEqual(
     result.status === "compiled" ? [] : result.dropped,
-    [`n02:${code}`],
+    [`n02:water_crop@12,10:${code}`],
     "the same sentence, naming the edit, on the call it corrects",
   );
   assert.deepEqual(
     result.status === "compiled" ? [] : result.acceptedSteps,
-    ["n01", "n03"],
+    ["n01:move_to_tile@10,10", "n03:move_to_tile@11,10"],
     "and the two calls she got right are the steps that run",
   );
 });
@@ -3133,12 +3129,13 @@ builder.move_to_tile({ x: 11, y: 10 });
       actionId: "move_to_tile",
       reasonCode:
         "plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none:resend_without:unexpected",
+      tile: "10,10",
     },
   ]);
   assert.deepEqual(accountOf(swallowed).dropped, [
-    "n01:plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none:resend_without:unexpected",
+    "n01:move_to_tile@10,10:plan_script_unknown_argument:move_to_tile.unexpected:allowed:x,y,clearPathWeeds,maxPathClears:declared_by:none:resend_without:unexpected",
   ]);
-  assert.deepEqual(accountOf(swallowed).acceptedSteps, ["n02"], "the walk she wrote second did compile");
+  assert.deepEqual(accountOf(swallowed).acceptedSteps, ["n02:move_to_tile@11,10"], "the second walk did compile");
   assert.equal(refusalOf(compile("throw new TypeError('nope');")), "plan_script_threw:TypeError");
   // A script that never returns is still stopped by the bound - the bound was never the thing to remove - and the answer
   // names the whole measurement instead of one window of it. The elapsed reading is the point: two windows were spent,
@@ -3873,7 +3870,7 @@ test("a call that answered a slot is named as such, and the step beside it is no
     "the plan is the cut alone: an equip step written before it would be undone by it",
   );
   assert.deepEqual(accountOf(result).noStepNeeded, ["n01:equip_for:answered_the_slot"]);
-  assert.deepEqual(accountOf(result).acceptedSteps, ["n02"], "the cut itself is the step that compiled");
+  assert.deepEqual(accountOf(result).acceptedSteps, ["n02:cut_weeds@5,6"], "the cut itself is the step that compiled");
   assert.deepEqual(accountOf(result).dropped, []);
 });
 
@@ -4046,7 +4043,8 @@ test("a plan cannot write an equip_tool step, and the refusal names the reason",
     nodesOf(besideIt).map((node) => node.actionId),
     ["cut_weeds"],
   );
-  assert.deepEqual(accountOf(besideIt).dropped, ["n01:plan_script_equip_undone_by_the_step_it_precedes:equip_tool"]);
+  const droppedBesideIt = accountOf(besideIt).dropped;
+  assert.deepEqual(droppedBesideIt, ["n01:equip_tool:plan_script_equip_undone_by_the_step_it_precedes:equip_tool"]);
   // The action itself is not withdrawn: it is still a published action of the Mod, reachable outside a plan.
   assert.ok(
     SURFACE.some((action) => action.actionId === "equip_tool"),
@@ -4986,15 +4984,11 @@ test("a shape call for several actions answers the ones that exist and names the
 /**
  * ONE REFUSED CALL COSTS THE CALL IT NAMES, AND THE REST OF THE BATCH RUNS.
  *
- * This is the first of the fourteen voided batches measured in `.tmp/fork-why-slow.jsonl`, replayed verbatim: six calls,
- * two of which pass every argument and four of which omit `expectedQualifiedItemId` on a `harvest_crop` that declares it.
- * The companion's own words - "write 30 nodes and any one miss zeroes the batch" - are why it kept its bets at 2.8 nodes
- * per plan, and why every extra call she writes costs her a turn instead of saving one.
- *
- * The rule that answered the ORIGINAL forgery (at `3d249ff1` a refused call was simply left out and the answer still said
- * `ok: true`; round40 is `accepted: true` beside `droppedCount: 15`) was "refuse the whole plan", and it bought that
- * honesty with the five calls that were right. `partial` keeps both: the five run under a real program id, the answer says
- * `partial` rather than claiming the plan ran, and `dropped` names the one call that did not.
+ * The first of the fourteen voided batches measured in `.tmp/fork-why-slow.jsonl`, replayed verbatim: six calls, two of
+ * which pass every argument and four of which omit `expectedQualifiedItemId` on a `harvest_crop` that declares it. The
+ * companion's own words - "write 30 nodes and any one miss zeroes the batch" - are why it kept its bets at 2.8 nodes per
+ * plan. `partial` keeps the honesty the old whole-plan refusal bought and drops its cost: the five correct calls run under
+ * a real program id, the answer says `partial`, and `dropped` names the one call that did not.
  */
 test("a refused call costs the call it names and no others, and the batch runs as partial", () => {
   const measured = `
@@ -5051,22 +5045,23 @@ builder.harvest_crop({ x: 58, y: 14, expectedQualifiedItemId: "(O)24", expectedT
     },
   ]);
   assert.deepEqual(accountOf(result).dropped, [
-    "n02:plan_script_missing_argument:harvest_crop.y:integer[whole]:snapshot.cropTargets[].y",
+    "n02:harvest_crop:plan_script_missing_argument:harvest_crop.y:integer[whole]:snapshot.cropTargets[].y",
   ]);
-  // THE OTHER FIVE ARE NOT LOST SILENTLY IN EITHER DIRECTION: they are named as the calls that compiled, in the order she
-  // wrote them, so she can resend them with the one broken step repaired.
-  assert.deepEqual(accountOf(result).acceptedSteps, ["n01", "n03", "n04", "n05", "n06"]);
+  // THE OTHER FIVE ARE NOT LOST EITHER WAY: named as the calls that compiled, in the order she wrote them.
+  assert.deepEqual(
+    accountOf(result).acceptedSteps.map((s) => s.slice(0, 3)),
+    ["n01", "n03", "n04", "n05", "n06"],
+  );
   assert.equal(result.acceptedStepsCount, 5);
   assert.equal(result.droppedCount, 1);
   assert.equal(result.noStepNeededCount, 0, "every call is in exactly one of the lists");
 });
 
 /**
- * The property above, at the boundary that decides how far a refusal reaches: its POSITION in the batch.
- *
- * A rule that dropped the calls written AFTER the refusal would still pass a test whose bad call came last, so the same
- * three-call batch is compiled with the refused call first, in the middle and last. Every arrangement must keep the two
- * calls that were written correctly - which is the difference between "costs the call it names" and "costs the batch".
+ * The property above, at the boundary that decides how far a refusal reaches: its POSITION in the batch. A rule that
+ * dropped the calls written AFTER the refusal would still pass a test whose bad call came last, so the same three-call
+ * batch is compiled with the refused call first, in the middle and last - and each arrangement must keep the two calls
+ * that were written correctly.
  */
 test("a refused call costs only itself wherever the author wrote it", () => {
   const first = "builder.move_to_tile({ x: 12, y: 8 });";
@@ -5149,7 +5144,7 @@ builder.cut_weeds({ x: 10, y: 10, slot: slot, expectedTargetId: 'weed_01' });
     /^plan_script_argument_not_canonical:cut_weeds\.slot:/u,
   );
   assert.match(result.status === "compiled" ? "" : (rejectionsOf(result)[1]?.reasonCode ?? ""), /:got:missing$/u);
-  assert.deepEqual(accountOf(result).acceptedSteps, ["n01"], "the walk before the refusal compiled, and is named");
+  assert.deepEqual(accountOf(result).acceptedSteps, ["n01:move_to_tile@12,8"], "the walk before it compiled");
   assert.equal(result.droppedCount, 2);
   // THE WALK STILL RUNS. Two refused calls in a three-call script used to mean nothing ran at all.
   assert.equal(nodesOf(result).length, 1, "the one step that compiled is the program");

@@ -20,7 +20,11 @@ import { MAX_GAME_SNAPSHOT_PROJECTION_BYTES } from "./games/stardew/bridge/snaps
 import { MY_WORK_NODE_BUCKETS } from "./game-lookup.js";
 import { settledProgramAnswer, MAX_SETTLED_FAILURE_CHARS } from "./program-settlement-digest.js";
 import { type PlanAnswerNode, planBatchAnswer } from "./program-status-wait.js";
-import { BODY_PROGRAM_NODE_STATE_VERDICTS, type Snapshot, validateBodyProgramStatusResult } from "./games/stardew/bridge/protocol.js";
+import {
+  BODY_PROGRAM_NODE_STATE_VERDICTS,
+  type Snapshot,
+  validateBodyProgramStatusResult,
+} from "./games/stardew/bridge/protocol.js";
 import { boundObservedSnapshot } from "./games/stardew/stardew-observation-budget.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
@@ -64,7 +68,7 @@ import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const materializerPath =
-  "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
+  "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts";
 const SURFACE_PATH = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
@@ -446,8 +450,9 @@ test("in-flight and partial plan state notes are one-line, never tell her to wai
       site: "stardew_plan_work:in_flight_partial",
       text: planStateNote({ settled: false, remaining: 1, nodes: [nodes[0]!] }, {
         status: "partial",
+        dropped: ["n02:ship_item@62,19:plan_script_missing_argument:ship_item.expectedTargetId"],
         droppedCount: 1,
-      } as Parameters<typeof planStateNote>[1]),
+      } as unknown as Parameters<typeof planStateNote>[1]),
       notDone: Object.freeze([]),
       named: Object.freeze([]),
     }),
@@ -455,8 +460,12 @@ test("in-flight and partial plan state notes are one-line, never tell her to wai
       site: "stardew_plan_work:settled_partial",
       text: planStateNote({ settled: true, remaining: 0, nodes: [nodes[0]!] }, {
         status: "partial",
+        dropped: [
+          "n02:ship_item@62,19:plan_script_missing_argument:ship_item.expectedTargetId",
+          "n03:ship_item@63,19:plan_script_target_not_published:itemTargets",
+        ],
         droppedCount: 2,
-      } as Parameters<typeof planStateNote>[1]),
+      } as unknown as Parameters<typeof planStateNote>[1]),
       notDone: Object.freeze([]),
       named: Object.freeze([]),
     }),
@@ -465,6 +474,112 @@ test("in-flight and partial plan state notes are one-line, never tell her to wai
   assert.deepEqual(verdict.findings, [], verdict.report);
   assert.equal(verdict.tellsHerToWait, 0, verdict.report);
   assert.equal(verdict.oneLine, 3, verdict.report);
+});
+
+/**
+ * THE SENTENCE A PARTIAL PLAN OWES HER NAMES THE STEPS IT DID NOT RUN.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-cf23f2ae`, round 27): ten steps were dropped across plans that otherwise settled clean, and
+ * every one of them appeared in NO receipt: the compiler's account named them in `dropped`, and what she was TOLD was
+ * `Partial: N dropped before execution.` - a count. She sees fewer actions happen and nothing says which, so the only
+ * reading left is to guess. The plan answer is the one place the dropped step exists at all, which is why the sentence
+ * that heads it has to name it: node identity, what it was going to do, the tile it named, and its own refusal code.
+ * </p>
+ * <p>
+ * THE POPULATION IS THE COMPILER'S OWN: a real compile whose second step is refused, read through the note the plan answer
+ * publishes, with the steps that did not happen derived from the account's own records (`rejected`). The pre-fix sentence
+ * is examined too, and it is red by the same rule that makes the settled receipts red - a count with no name under it.
+ * </p>
+ */
+test("a_partial_plan_names_the_steps_it_dropped_beside_the_ones_that_ran", () => {
+  const compiled = compilePlanScript(
+    {
+      script: "builder.equip_tool({ tool: 'scythe' });\n" + "builder.move_to_tile({ x: 60, y: 11 });\n",
+    },
+    { snapshot: planSnapshot() as Snapshot, actions: PLAN_ACTIONS },
+  );
+  if (compiled.status !== "partial")
+    assert.fail(`the fixture is a partial plan (one refused call, one that runs), received ${compiled.status}`);
+  const nodes = compiled.program.nodes;
+  const note = planStateNote(
+    { settled: true, remaining: 0, nodes } as unknown as Parameters<typeof planStateNote>[0],
+    compiled,
+  );
+  const lines = note.split("\n").filter((line) => line.trim() !== "");
+  // THE HEAD STILL STATES THE POPULATION, and it is no longer the whole of the sentence.
+  assert.equal(lines[0], "Partial: 1 dropped before execution.", `the head is still the count: ${note}`);
+  assert.ok(lines.length > 1, `a count alone is the defect this pins: ${note}`);
+  const dropped = lines[1]!;
+  assert.match(dropped, /^n01:equip_tool:/u, `the dropped step is named by the position she wrote it at: ${dropped}`);
+  assert.ok(
+    dropped.includes("plan_script_equip_undone_by_the_step_it_precedes:equip_tool"),
+    `and by its own refusal code, not a paraphrase: ${dropped}`,
+  );
+  // THE STEPS THAT DID RUN ARE ADDRESSED THE SAME WAY, so the two halves of her plan can be compared: this is what
+  // `acceptedSteps` publishes, and it is the same spelling the dropped entry uses.
+  assert.deepEqual(compiled.acceptedSteps, ["n02:move_to_tile@60,11"]);
+  // THE SENTENCE PASSES THE RECEIPT RULE ITSELF: one sentence per line, inside the product's own line bound, and every
+  // step that did not happen named. Read through the same verdict the settled receipts are held to.
+  const verdict = receiptVerdict([
+    Object.freeze({
+      site: "stardew_plan_work:partial:settled",
+      text: note,
+      notDone: Object.freeze(
+        compiled.rejected.map((rejection) =>
+          Object.freeze({ actionId: rejection.actionId ?? "unknown_action", reasonCode: rejection.reasonCode }),
+        ),
+      ),
+      named: Object.freeze(lines.slice(1)),
+    }),
+  ]);
+  assert.deepEqual(verdict.findings, [], verdict.report);
+  assert.equal(verdict.namesFailures, 1, verdict.report);
+  // AND THE COUNT ALONE IS RED by the same rule, so this cannot regress into a number again.
+  const countOnly = receiptVerdict([
+    Object.freeze({
+      site: "stardew_plan_work:partial:settled",
+      text: "Partial: 1 dropped before execution.",
+      notDone: Object.freeze([
+        { actionId: "equip_tool", reasonCode: "plan_script_equip_undone_by_the_step_it_precedes:equip_tool" },
+      ]),
+      named: Object.freeze([]),
+    }),
+  ]);
+  assert.deepEqual(countOnly.findings, [
+    "a_receipt_reads_like_the_harness_it_runs_in:stardew_plan_work:partial:settled - 0 of 1 named, so a step that did not happen is only a number",
+  ]);
+
+  // A REFUSAL CODE LONGER THAN THE LINE BOUND IS CUT WITH THE CUT MARKED, and the identity survives the cut - the code is
+  // the Mod's token and cannot be trusted to stay short.
+  const longCode = compilePlanScript(
+    {
+      script: "builder.move_to_tile({ x: 12, y: 8, unexpected: 1 });\nbuilder.move_to_tile({ x: 13, y: 8 });\n",
+    },
+    { snapshot: planSnapshot() as Snapshot, actions: PLAN_ACTIONS },
+  );
+  if (longCode.status !== "partial") assert.fail(`one refused call and one that runs is a partial plan`);
+  const longNote = planStateNote(
+    { settled: false, remaining: 1, nodes: longCode.program.nodes } as unknown as Parameters<typeof planStateNote>[0],
+    longCode,
+  );
+  const longLines = longNote.split("\n").filter((line) => line.trim() !== "");
+  assert.match(longLines[0] ?? "", /^Partial: 1 dropped; 1\/1 still running, not done\.$/u);
+  assert.ok((longLines[1] ?? "").startsWith("n01:move_to_tile@12,8:plan_script_unknown_argument:"), longNote);
+  assert.ok((longLines[1] ?? "").endsWith("settled_failure_text_capped"), `a cut line says it was cut: ${longNote}`);
+  assert.ok((longLines[1] ?? "").length <= MAX_RECEIPT_LINE_CHARS, "and it stays inside the line bound");
+  assert.deepEqual(
+    receiptVerdict([
+      Object.freeze({
+        site: "stardew_plan_work:partial:in_flight",
+        text: longNote,
+        notDone: Object.freeze([]),
+        named: Object.freeze([]),
+      }),
+    ]).findings,
+    [],
+    "the in-flight sentence is one line per step, inside the bound, and says nothing about waiting",
+  );
 });
 
 /**
