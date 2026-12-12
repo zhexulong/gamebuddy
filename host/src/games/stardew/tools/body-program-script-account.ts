@@ -160,16 +160,40 @@ export function planCallTile(arguments_: unknown): string | undefined {
   return whole(x) && whole(y) ? `${String(x)},${String(y)}` : undefined;
 }
 
+/** The code an empty plan answers with, shared by the two spellings below so neither can drift from the other. */
+const PLAN_EMPTY_PLAN_CODE = "plan_script_empty_no_builder_call";
+
 /**
- * The code an empty plan answers with, and the one case where the NAME is the defect rather than the emptiness.
+ * The code an empty plan answers with: the one spelling of every name her script read, in the three situations that need
+ * three different fixes.
  *
- * `snapshot.debrisTarget ?? []` iterates zero times: the name is absent from every snapshot, `?? []` turns that into an
- * empty list, and the plan composes nothing while the answer says only that it composed nothing. MEASURED round 27
- * (`multiplayer-loop-cf23f2ae`): six loops, one refusal (`plan_script_empty_no_builder_call`) and one sample row, and the
- * name that did not exist appeared in neither. A name outside the wire's key set is therefore refused BY NAME, and the
- * reading the answer carries names every name she read, published or not.
+ * <p>
+ * A NAME NO SNAPSHOT PUBLISHES is its own refusal - `plan_script_unknown_family:<name>` - because `snapshot.debrisTarget
+ * ?? []` iterates zero times over a name that does not exist, and the plan composes nothing while the answer says only
+ * that it composed nothing. MEASURED round 27 (`multiplayer-loop-cf23f2ae`): six loops, one refusal
+ * (`plan_script_empty_no_builder_call`) and one sample row, and the name that did not exist appeared in neither.
+ * </p>
+ * <p>
+ * EVERY NAME SHE READ IS PUBLISHED, and then the emptiness is either the world's or her own guard's - two more answers
+ * that used to arrive as the same bare code. MEASURED round 28 (`multiplayer-loop-8c2aa04d`, day 1, 58 of 60, every slice
+ * otherwise fine): her script read six families and composed nothing, all six names existed, and the refusal she read was
+ * `plan_script_empty_no_builder_call` and nothing else. `rows=<family>:<n>,...` says which of her loops matched nothing
+ * because the snapshot had no rows for that family (`=0`: there is none here) and which matched nothing although it had
+ * them (`=<n>`: her own predicate, box or field test excluded them). From a bare code both read as an empty world.
+ * </p>
+ * <p>
+ * THE COUNTS ARE THE SNAPSHOT'S OWN: `readCollections` is what the compiler handed her script, entry per name it read,
+ * so a family the snapshot does not publish is a NAME (the first situation) and can never be counted as `=0`. The segment
+ * is appended only when some name she read came back empty - when every one of them had rows the code stays bare, because
+ * then the answer would be inventing an empty world to explain a predicate.
+ * </p>
  */
-export function planEmptyPlanCode(unpublishedFamilies: readonly string[]): string {
-  if (unpublishedFamilies.length === 0) return "plan_script_empty_no_builder_call";
-  return `plan_script_unknown_family:${unpublishedFamilies.join(",")}`;
+export function planEmptyPlanCode(
+  unpublishedFamilies: readonly string[],
+  readCollections: ReadonlyMap<string, readonly unknown[]>,
+): string {
+  if (unpublishedFamilies.length > 0) return `plan_script_unknown_family:${unpublishedFamilies.join(",")}`;
+  const read = [...readCollections];
+  if (!read.some(([, rows]) => rows.length === 0)) return PLAN_EMPTY_PLAN_CODE;
+  return `${PLAN_EMPTY_PLAN_CODE}:rows=${read.map(([family, rows]) => `${family}:${String(rows.length)}`).join(",")}`;
 }

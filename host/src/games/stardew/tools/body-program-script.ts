@@ -362,8 +362,9 @@ export type CompiledPlan =
         /** Present when the script threw, so the answer says what the engine said and where. */
         threw?: PlanScriptThrow;
         /**
-         * What the script READ and composed nothing from: present on `plan_script_empty_no_builder_call` and
-         * `plan_script_empty_no_node_added:<calls>`, absent on every other refusal (there a name and a line answer it).
+         * What the script READ and composed nothing from: present on `plan_script_empty_no_builder_call` (with its
+         * `:rows=<family>:<n>,...` segment naming what each name it read answered) and `plan_script_empty_no_node_added:<calls>`,
+         * absent on every other refusal (there a name and a line answer it).
          */
         snapshotReads?: PlanSnapshotReads;
       } & PlanCallAccount
@@ -2105,7 +2106,7 @@ export function compilePlanScript(
   if (state.nodes.length === 0 && state.rejectedCount === 0)
     return refused(
       state.builderCalls === 0
-        ? planEmptyPlanCode(state.unpublishedFamilies)
+        ? planEmptyPlanCode(state.unpublishedFamilies, state.readCollections)
         : `plan_script_empty_no_node_added:${state.builderCalls}`,
       scriptSource,
       snapshotRevision,

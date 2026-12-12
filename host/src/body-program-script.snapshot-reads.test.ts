@@ -282,7 +282,11 @@ test("a_script_that_guarded_on_an_empty_list_is_told_the_list_was_empty", () => 
     "const targets = snapshot.itemTargets;\nif (targets.length > 0) builder.pickup_item({ x: targets[0].x, y: targets[0].y });",
     { itemTargets: [] },
   );
-  assert.equal(refusalOf(guarded), "plan_script_empty_no_builder_call", "no call was made, so nothing was composed");
+  assert.equal(
+    refusalOf(guarded),
+    "plan_script_empty_no_builder_call:rows=itemTargets:0",
+    "no call was made, so nothing was composed - and the code says the family she read had no rows",
+  );
   const reads = readsOf(guarded);
   assert.ok(reads !== undefined, "and the refusal still says what the script read");
   assert.deepEqual(reads.collections, ["itemTargets[0]"], "the collection, with its count of zero");
@@ -341,7 +345,7 @@ test("an_empty_plan_that_read_populated_collections_says_the_guard_was_false", (
       ],
     },
   );
-  assert.equal(refusalOf(emptyWithOtherTargets), "plan_script_empty_no_builder_call");
+  assert.equal(refusalOf(emptyWithOtherTargets), "plan_script_empty_no_builder_call:rows=debrisTargets:0");
   const hintWithOtherTargets = describeEmptyPlanHint(readsOf(emptyWithOtherTargets));
   assert.ok(hintWithOtherTargets !== null, "empty reads alongside populated snapshot collections must emit a hint");
   assert.match(hintWithOtherTargets, /0 is the count, not index 0/u);
@@ -455,8 +459,8 @@ test("a_family_name_no_snapshot_publishes_is_named_rather_than_looped_over_silen
   );
   assert.equal(
     refusalOf(published),
-    "plan_script_empty_no_builder_call",
-    "the published name keeps the empty-plan code",
+    "plan_script_empty_no_builder_call:rows=debrisTargets:0",
+    "the published name keeps the empty-plan code, and the code says the family had no rows",
   );
   const publishedReads = readsOf(published);
   assert.equal(publishedReads?.unpublishedFamilies, undefined, "nothing unpublished was read, so nothing is named");
@@ -471,7 +475,7 @@ test("a_family_name_no_snapshot_publishes_is_named_rather_than_looped_over_silen
     "for (const t of (snapshot.rockSourceTargets ?? [])) { builder.break_rock({ x: t.x, y: t.y }); }",
     {},
   );
-  assert.equal(refusalOf(omitted), "plan_script_empty_no_builder_call");
+  assert.equal(refusalOf(omitted), "plan_script_empty_no_builder_call:rows=rockSourceTargets:0");
   assert.deepEqual(familyOf(readsOf(omitted)!, "rockSourceTargets"), {
     family: "rockSourceTargets",
     published: true,
@@ -485,7 +489,11 @@ test("her_round_27_script_is_told_which_of_its_six_families_had_rows_outside_its
     weedTargets: [familyRow(45, 8, { health: 1 })],
     grassTargets: [] as Snapshot["grassTargets"],
   });
-  assert.equal(refusalOf(measured), "plan_script_empty_no_builder_call", "six loops ran, and none of them called");
+  assert.equal(
+    refusalOf(measured),
+    "plan_script_empty_no_builder_call:rows=weedTargets:1,grassTargets:0,debrisTargets:0,rockSourceTargets:0,treeChopSourceTargets:0,treeSaplingTargets:0",
+    "six loops ran, and none of them called",
+  );
   const reads = readsOf(measured);
   assert.ok(reads !== undefined);
   // THE SIX NAMES SHE WROTE, each with the only fact that decides what to do next: did the name exist, and did any of its
@@ -529,6 +537,97 @@ test("her_round_27_script_is_told_which_of_its_six_families_had_rows_outside_its
     `the sentence states the in/out split rather than a bare count: ${hint}`,
   );
   assert.match(hint, /grassTargets no rows/u, "and a family that published none is named as such");
+});
+
+/**
+ * ROUND 28, THE BAREST ANSWER OF ALL: EVERY NAME SHE READ WAS PUBLISHED, SO THE CODE SAID NOTHING AT ALL.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-8c2aa04d`, round 28, day 1 - 58 of 60 and every slice otherwise fine): she submitted a plan
+ * whose script read six families and composed nothing, and the refusal she read was the code and nothing else:
+ * `plan_script_empty_no_builder_call`. The unknown-family spelling named the names a snapshot does not publish, and all
+ * six of hers existed, so the answer was silent about every one of them - and "the world was empty" is exactly what a
+ * bare code looks like from her side of it.
+ * </p>
+ * <p>
+ * THE THREE SITUATIONS NEED THREE DIFFERENT FIXES, so the code states which one each name she read is in: a name no
+ * snapshot publishes is still its own refusal (`plan_script_unknown_family:<name>`); a published family the snapshot
+ * answered with zero rows says `=0`, which is the world (there is none here); and a published family that HAD rows says
+ * how many, which is her own predicate, box or field test excluding them. The counts are the snapshot's - the same arrays
+ * the compiler handed her script - so a name the snapshot does not publish is never counted as `=0`, which would be the
+ * first situation spelled as the second.
+ * </p>
+ * <p>
+ * AND THE BARE CODE IS STILL THE WHOLE ANSWER WHEN EVERY NAME SHE READ HAD ROWS: the emptiness is then her predicate's
+ * and not the world's, and a count there would answer a question she did not ask.
+ * </p>
+ */
+test("an_empty_plan_names_the_row_count_of_every_family_its_script_read", () => {
+  // HER SIX LOOPS AS THE SNAPSHOT ANSWERED THEM: one weed, no grass, and four families this frame published nothing for.
+  const measured = compileHerScript(HER_ROUND_27_SCRIPT, {
+    weedTargets: [familyRow(45, 8, { health: 1 })],
+    grassTargets: [] as Snapshot["grassTargets"],
+  });
+  const code = refusalOf(measured);
+  assert.equal(
+    code,
+    "plan_script_empty_no_builder_call:" +
+      "rows=weedTargets:1,grassTargets:0,debrisTargets:0,rockSourceTargets:0,treeChopSourceTargets:0,treeSaplingTargets:0",
+    "the code names every family she read, with the rows the snapshot answered each of them",
+  );
+  // THE NUMBERS ARE THE SNAPSHOT'S OWN, cross-checked against the family list the same answer carries: one reading of one
+  // fact, so the code cannot count rows the answer beside it reports differently.
+  const reads = readsOf(measured);
+  assert.ok(reads !== undefined);
+  for (const family of reads.families ?? [])
+    assert.ok(
+      code.includes(`${family.family}:${String(family.rows)}`),
+      `${family.family} is named with the ${String(family.rows)} rows the snapshot answered: ${code}`,
+    );
+
+  // EVERY NAME SHE READ HAD ROWS, and her own box excluded both families: the bare code, because the world was not empty
+  // and saying otherwise would send her looking for rows that are right there.
+  const rowsEverywhere = compileHerScript(
+    `function inBox(t){return t.x>=51&&t.x<=53&&t.y>=17&&t.y<=36;}
+for (const t of (snapshot.weedTargets??[]))  { if(inBox(t)) builder.cut_weeds({x:t.x,y:t.y}); }
+for (const t of (snapshot.grassTargets??[])) { if(inBox(t)) builder.cut_grass({x:t.x,y:t.y}); }`,
+    {
+      weedTargets: [familyRow(45, 8, { health: 1 }), familyRow(44, 9, { health: 1 })],
+      grassTargets: [familyRow(46, 8)],
+    },
+  );
+  assert.equal(
+    refusalOf(rowsEverywhere),
+    "plan_script_empty_no_builder_call",
+    "every name she read had rows, so the emptiness is her predicate's and the answer stays bare",
+  );
+
+  // THE COUNT IS A READING OF THIS SNAPSHOT, not a constant: the same two loops over a frame where one family publishes
+  // two rows and the other none - and the numbers follow the frame.
+  const twoAndNone = compileHerScript(
+    `function inBox(t){return t.x>=51&&t.x<=53&&t.y>=17&&t.y<=36;}
+for (const t of (snapshot.weedTargets??[]))  { if(inBox(t)) builder.cut_weeds({x:t.x,y:t.y}); }
+for (const t of (snapshot.grassTargets??[])) { if(inBox(t)) builder.cut_grass({x:t.x,y:t.y}); }`,
+    { weedTargets: [familyRow(45, 8, { health: 1 }), familyRow(44, 9, { health: 1 })], grassTargets: [] },
+  );
+  assert.equal(
+    refusalOf(twoAndNone),
+    "plan_script_empty_no_builder_call:rows=weedTargets:2,grassTargets:0",
+    "two rows in one family and none in the other is the answer, in the numbers the snapshot gave",
+  );
+
+  // A NAME NO SNAPSHOT PUBLISHES IS STILL ITS OWN REFUSAL, and a published family with no rows beside it does not turn
+  // the typo into a zero: the two repairs are different (fix the name, look somewhere else), so the answers are too.
+  const typoBesideAPublishedFamily = compileHerScript(
+    "for (const d of (snapshot.debrisTarget ?? [])) { builder.break_resource_clump({ x: d.x, y: d.y }); }\n" +
+      "for (const t of (snapshot.debrisTargets ?? [])) { builder.break_resource_clump({ x: t.x, y: t.y }); }",
+    { debrisTargets: [] },
+  );
+  assert.equal(
+    refusalOf(typoBesideAPublishedFamily),
+    "plan_script_unknown_family:debrisTarget",
+    "the name that exists nowhere is named, and never reported as a family with zero rows",
+  );
 });
 
 test("the_sample_entry_is_kept_when_it_is_inside_the_region_the_script_selected", () => {

@@ -3242,7 +3242,7 @@ test("an empty plan says whether the script never asked for a step or asked and 
   // the first of those, said by name.
   assert.equal(
     refusalOf(compile("const rows = snapshot.cropTargets ?? [];\nconst count = rows.length;")),
-    "plan_script_empty_no_builder_call",
+    "plan_script_empty_no_builder_call:rows=cropTargets:0",
   );
   // The other shape: the builder WAS called and added no node (`equipFor` answered a slot). The
   // count is the point - `no_builder_call` and `no_node_added:1` are different mistakes with different repairs.
@@ -5618,7 +5618,7 @@ test("an_empty_read_of_a_family_that_publishes_only_work_says_what_its_rows_are"
       weedTargets: [{ targetId: "weed_12_10", location: "Farm", x: 12, y: 10, health: 0, isWeeds: true }] as never,
     },
   );
-  assert.equal(refusalOf(refused), "plan_script_empty_no_builder_call");
+  assert.equal(refusalOf(refused), "plan_script_empty_no_builder_call:rows=cropTargets:0");
   const hint = describeEmptyPlanHint(refused.status === "refused" ? refused.snapshotReads : undefined) ?? "";
   assert.match(hint, /cropTargets had 0 entries/u, "the count is named, as it was when she paid for it");
   assert.match(
@@ -5689,7 +5689,7 @@ test("round81_composition: the recipe's own soil loop writes no till node over a
   assert.equal(worked.status, "refused", "a patch already under the Hoe is a loop with nothing to do");
   assert.equal(
     refusalOf(worked),
-    "plan_script_empty_no_builder_call",
+    "plan_script_empty_no_builder_call:rows=soilTiles:0",
     "and the answer says so by name rather than submitting an empty programme",
   );
   const bare = compile(loop, { enabledActionIds: ["till_soil"], soilTiles: patch() });
