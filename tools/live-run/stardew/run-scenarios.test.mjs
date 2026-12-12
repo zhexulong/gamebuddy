@@ -1041,10 +1041,12 @@ test("a shop reading the window rolled past still answers where the seed is sold
     ["seed_supply:防风草种子@900"],
     "the folded reading answers with the name and the hour it was read",
   );
-  assert.equal(daySupplyObservations(farmOnly, null).length, 8, "no folded reading adds nothing");
-  assert.equal(
-    daySupplyObservations(farmOnly, { hhmm: 1200, seedSupply: [] }).length,
-    8,
+  // THE WINDOW ITSELF IS THE ANSWER when there is nothing to fold: named by identity rather than counted, because a count is a
+  // second population that drifts from the one it describes (`check-derived-population`).
+  assert.deepEqual(daySupplyObservations(farmOnly, null), farmOnly, "no folded reading leaves the window exactly as it was");
+  assert.deepEqual(
+    daySupplyObservations(farmOnly, { hhmm: 1200, seedSupply: [] }),
+    farmOnly,
     "an empty row set is not a reading that carried rows",
   );
 });
