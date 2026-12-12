@@ -3535,12 +3535,12 @@ function tileRowWords(row: TileAreaRow, includeSurface: boolean): readonly strin
 // THE 2D GRID: the shape of a rectangle, which a list of coordinates cannot state.
 // ---------------------------------------------------------------------------------------------------------------
 //
-// A rectangle answer used to be a flat run of coordinates grouped by class - the same reading whether the sixty tiles
-// formed a 3x20 block or a strip with one rock in the middle of it. Measured `multiplayer-loop-1d1b05d0` (revision 403,
-// `3x21` at x=47..49 y=7..27): the flat answer reported `泥地 32 · 土地 15 · 石地 1 · crop 15` for a patch holding one
-// untilled hole at `(49,20)` and one stone surface at `(48,7)`, and the run spent its last turns re-deriving by arithmetic
-// that no full `3x20` exists inside it. So a rectangle inside the compact bound is drawn as a character grid first (see
-// the standard's §5), with a legend derived from the classes that are actually in THIS rectangle.
+// A rectangle answer used to be a flat run of coordinates grouped by class - the same reading whether the tiles formed
+// the band the day asked for or a strip with one rock in the middle of it. Measured `multiplayer-loop-1d1b05d0` (revision
+// 403, three columns over twenty-one rows): the flat answer reported `泥地 32 · 土地 15 · 石地 1 · crop 15` for a patch with
+// one untilled hole and one stone surface in it, and the run spent its last turns re-deriving by arithmetic which band
+// existed inside it. So a rectangle inside the compact bound is drawn as a character grid first (see the standard's §5),
+// with a legend derived from the classes that are actually in THIS rectangle.
 
 const TILE_BARE_SOIL_CLASS = "bare_soil";
 const TILE_HOED_CLASS = "hoed_ground";
