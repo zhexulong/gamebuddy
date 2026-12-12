@@ -1722,8 +1722,13 @@ test("rectangle summary distinguishes concrete ground surface and soil exception
     64,
     { x: 48, y: 9 },
   );
-  assert.match(answer.text, /土地 2 格：\(47,7\) \(49,7\) 已锄/u);
+  // THE SHAPE IS THE READING: three tiles are one row of characters, and the two ground classes are named once each.
+  assert.match(answer.text, /^7: \.  \S+  o$/mu, `one row, three tiles: ${answer.text}`);
+  assert.match(answer.text, /图例：[^\n]*\. 土地\(可锄\)/u, `bare soil is the legend's own class: ${answer.text}`);
+  // THE EXCEPTION IS THE ONE TILE THAT KEEPS A LINE: grass was never tillable, and that fact is not a symbol.
   assert.match(answer.text, /草地 1 格：\(48,7\) 不可锄/u);
+  // AND A HOMOGENEOUS CLASS IS NOT REPEATED PER COORDINATE: the tilled tile is the grid's `o`.
+  assert.equal(answer.text.includes("(49,7)"), false, `a tilled tile is not a line: ${answer.text}`);
   assert.equal(
     answer.text.includes("最多可耕"),
     false,
@@ -2027,43 +2032,39 @@ test("a_row_states_the_state_its_producer_carries: the merged rows print each ph
  * line - which is exactly the text the gate quoted.
  */
 test("the body line names a position, never the program handle", () => {
-  const line = formatBodyState(
-    { actionable: true, actorDispositionKind: "idle" },
-    true,
-    {
-      programmes: [
-        {
-          programId: "plan_31_4dba51ca84e90872",
-          priority: "background",
-          elapsedMs: 19_000,
-          intent: "清门口3x20长地杂物",
-          trunkSummary: "cut_weeds×5 -> cut_grass×3",
-          remaining: 15,
-          total: 22,
-          settled: 7,
-          readAgeMs: 400,
-          nodes: [],
-          omitted: 0,
-          unsettledTiles: [],
-        },
-        {
-          programId: "plan_83_d5724e83915f770e",
-          priority: "foreground",
-          elapsedMs: 0,
-          intent: "给新种下的作物浇水",
-          trunkSummary: "water_crop×24",
-          remaining: 24,
-          total: 24,
-          settled: 0,
-          readAgeMs: 400,
-          nodes: [],
-          omitted: 0,
-          unsettledTiles: [],
-        },
-      ],
-      omittedProgrammes: 0,
-    },
-  );
+  const line = formatBodyState({ actionable: true, actorDispositionKind: "idle" }, true, {
+    programmes: [
+      {
+        programId: "plan_31_4dba51ca84e90872",
+        priority: "background",
+        elapsedMs: 19_000,
+        intent: "清门口3x20长地杂物",
+        trunkSummary: "cut_weeds×5 -> cut_grass×3",
+        remaining: 15,
+        total: 22,
+        settled: 7,
+        readAgeMs: 400,
+        nodes: [],
+        omitted: 0,
+        unsettledTiles: [],
+      },
+      {
+        programId: "plan_83_d5724e83915f770e",
+        priority: "foreground",
+        elapsedMs: 0,
+        intent: "给新种下的作物浇水",
+        trunkSummary: "water_crop×24",
+        remaining: 24,
+        total: 24,
+        settled: 0,
+        readAgeMs: 400,
+        nodes: [],
+        omitted: 0,
+        unsettledTiles: [],
+      },
+    ],
+    omittedProgrammes: 0,
+  });
 
   assert.doesNotMatch(line, /plan_\d+_/u, "a programme handle must not reach the line she reads");
   assert.match(line, /程序#1/u, "the primary programme is named by its position");

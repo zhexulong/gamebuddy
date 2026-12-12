@@ -2897,7 +2897,17 @@ type SelectionAnswerFields = Readonly<{
 export type FamilySelectionAnswer = SelectionAnswerFields &
   Readonly<{ rowType: "family"; kinds: readonly SelectedKind[] }>;
 export type TileSelectionAnswer = SelectionAnswerFields &
-  Readonly<{ rowType: "tile"; kinds: readonly SelectedKind<TileAreaRow>[] }>;
+  Readonly<{
+    rowType: "tile";
+    kinds: readonly SelectedKind<TileAreaRow>[];
+    /**
+     * The rectangle as characters, when it was small enough and fully read to be drawn (see `TileGrid`).
+     *
+     * IT TRAVELS ON THE ANSWER because the conservation gate re-counts these cells against the rows they were built
+     * from: a grid that lived only inside `text` could disagree with the counts and nothing could tell.
+     */
+    grid?: TileGrid;
+  }>;
 export type SelectionAnswer = FamilySelectionAnswer | TileSelectionAnswer;
 
 const tileKey = (x: number, y: number): string => `${String(x)},${String(y)}`;
@@ -3377,6 +3387,10 @@ export const TILE_PRESENCE_WORDS = Object.freeze({
   untillable: "不可锄",
   hoed: ROW_STATE_FIELDS.soilTiles?.label ?? "已锄",
   watered: "已浇水",
+  // THE OTHER HALF OF THE GRID'S CROP SYMBOLS, and the only word in this table that is a CLASS rather than a tile's own
+  // state: `+` and `*` say watered-or-not for sixty tiles at once, so the legend has to say it once, in the words the
+  // detail lines already use - `作物(未浇水)` beside `已浇水`, never a second shorter spelling of the same fact.
+  notWatered: "未浇水",
   crop: "有作物",
   passable: "可过",
   impassable: "不可过",
@@ -3492,8 +3506,13 @@ function treePresenceWords(row: TileAreaRow): readonly string[] | null {
   return words;
 }
 
-/** One tile row as coordinate-first sparse presence words (`(x,y) [non-default facts]`), never repeating the header kind. */
-function tileRowText(row: TileAreaRow, includeSurface: boolean): string {
+/** One tile's coordinate as the answer writes it. */
+function tileCoordinate(tile: Readonly<{ x: number; y: number }>): string {
+  return `(${String(tile.x)},${String(tile.y)})`;
+}
+
+/** One tile row's words, before they are joined to the coordinate: the sparse presence words §3 asks for. */
+function tileRowWords(row: TileAreaRow, includeSurface: boolean): readonly string[] {
   const words: string[] = [];
   const occupantWord = tileOccupantWord(row);
   if (occupantWord !== null) words.push(occupantWord);
@@ -3509,7 +3528,279 @@ function tileRowText(row: TileAreaRow, includeSurface: boolean): string {
   const tree = treePresenceWords(row);
   if (tree !== null) words.push(...tree);
   if (typeof row.detail === "string" && row.detail.trim().length > 0) words.push(row.detail.trim());
-  return formatObservedEntry(`(${String(row.x)},${String(row.y)})`, words);
+  return words;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// THE 2D GRID: the shape of a rectangle, which a list of coordinates cannot state.
+// ---------------------------------------------------------------------------------------------------------------
+//
+// A rectangle answer used to be a flat run of coordinates grouped by class - the same reading whether the sixty tiles
+// formed a 3x20 block or a strip with one rock in the middle of it. Measured `multiplayer-loop-1d1b05d0` (revision 403,
+// `3x21` at x=47..49 y=7..27): the flat answer reported `泥地 32 · 土地 15 · 石地 1 · crop 15` for a patch holding one
+// untilled hole at `(49,20)` and one stone surface at `(48,7)`, and the run spent its last turns re-deriving by arithmetic
+// that no full `3x20` exists inside it. So a rectangle inside the compact bound is drawn as a character grid first (see
+// the standard's §5), with a legend derived from the classes that are actually in THIS rectangle.
+
+const TILE_BARE_SOIL_CLASS = "bare_soil";
+const TILE_HOED_CLASS = "hoed_ground";
+const TILE_UNTILLABLE_SOIL_CLASS = "untillable_soil";
+const TILE_CROP_DRY_CLASS = "crop_unwatered";
+const TILE_CROP_WATERED_CLASS = "crop_watered";
+const TILE_SURFACE_CLASS_PREFIX = "surface:";
+const TILE_OCCUPANT_CLASS_PREFIX = "occupant:";
+
+/**
+ * The one class a tile belongs to in the grid, read off the row and nothing else.
+ *
+ * THE MOD'S VOCABULARY IS THE CLASS KEY: an occupied tile is its own `occupantKind` (with `crop` split on whether it was
+ * watered), and a free tile is its own `surface` (`stone`, `wood`, `path`, `water` each keep their own class, because a
+ * rock surface and a wooden floor are different ground and "not tillable land" is a bucket nobody can act on). The two
+ * classes the row itself adds are the two states the row itself distinguishes: `hoed` is the tile a hoe has changed, and
+ * bare `soil`/`dirt` the Hoe refuses is the exception the standard asks to be named.
+ *
+ * A CLASS THE HOST HAS NEVER MET THEREFORE ENTERS THE GRID BY ITSELF: a new Mod `occupantKind` or surface word becomes its
+ * own symbol with no edit here, which is what keeps this from becoming a second vocabulary.
+ */
+function tileClassOf(row: TileAreaRow): string {
+  if (row.occupantKind !== TILE_OCCUPANT_NONE) {
+    if (row.occupantKind === "crop") return row.watered === true ? TILE_CROP_WATERED_CLASS : TILE_CROP_DRY_CLASS;
+    return `${TILE_OCCUPANT_CLASS_PREFIX}${row.occupantKind}`;
+  }
+  if (row.hoed === true) return TILE_HOED_CLASS;
+  if (row.surface === "soil" || row.surface === "dirt")
+    return row.tillable === false ? TILE_UNTILLABLE_SOIL_CLASS : TILE_BARE_SOIL_CLASS;
+  return `${TILE_SURFACE_CLASS_PREFIX}${row.surface}`;
+}
+
+/**
+ * The symbols the high-frequency states keep, because a grid read at a glance is worth more than a uniform scheme.
+ *
+ * EVERY OTHER CLASS PRESENT GETS A SYMBOL FROM `TILE_GRID_SYMBOL_POOL` at render time, so this table is a list of
+ * mnemonics and never a closed set of the classes a rectangle may carry.
+ */
+const TILE_GRID_MNEMONICS: Readonly<Record<string, string>> = Object.freeze({
+  [TILE_BARE_SOIL_CLASS]: ".",
+  [TILE_HOED_CLASS]: "o",
+  [TILE_CROP_DRY_CLASS]: "+",
+  [TILE_CROP_WATERED_CLASS]: "*",
+  [TILE_UNTILLABLE_SOIL_CLASS]: "!",
+  [`${TILE_SURFACE_CLASS_PREFIX}water`]: "~",
+});
+
+/** The characters left for the classes the mnemonics above do not cover, one per class, in this order. */
+const TILE_GRID_SYMBOL_POOL = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+/** A rectangle wider than this is a survey rather than a patch, and its shape is the detail block's arithmetic. */
+const TILE_GRID_MAX_TILES = 100;
+
+/** What the grid says in words: the class's own name, never a second spelling of it. */
+function tileClassLabel(key: string, rows: readonly TileAreaRow[]): string {
+  if (key === TILE_BARE_SOIL_CLASS) {
+    const surfaces = [...new Set(rows.map((row) => row.surface))].sort();
+    return `${surfaces.map(tileSurfaceWord).join("/")}(${TILE_PRESENCE_WORDS.tillable})`;
+  }
+  if (key === TILE_HOED_CLASS) return TILE_PRESENCE_WORDS.hoed;
+  // THE PLANT'S NOUN IS THE FAMILY TABLE'S, so the legend and the crop rows of `<world-state>` call the crop the same
+  // thing. `String(...)` rather than a second copy of the word: a table that lost it would print the gap at the model.
+  if (key === TILE_CROP_DRY_CLASS)
+    return `${String(TARGET_FAMILY_LABELS.cropTargets)}(${TILE_PRESENCE_WORDS.notWatered})`;
+  if (key === TILE_CROP_WATERED_CLASS)
+    return `${String(TARGET_FAMILY_LABELS.cropTargets)}(${TILE_PRESENCE_WORDS.watered})`;
+  if (key === TILE_UNTILLABLE_SOIL_CLASS) return `${TILE_PRESENCE_WORDS.untillable}例外`;
+  if (key.startsWith(TILE_SURFACE_CLASS_PREFIX)) return tileSurfaceWord(key.slice(TILE_SURFACE_CLASS_PREFIX.length));
+  return key.slice(TILE_OCCUPANT_CLASS_PREFIX.length);
+}
+
+/** The words the class's own symbol already says, and which its detail line therefore must not repeat. */
+function tileClassImpliedWords(key: string): readonly string[] {
+  if (key === TILE_HOED_CLASS) return [TILE_PRESENCE_WORDS.hoed];
+  if (key === TILE_CROP_DRY_CLASS) return [TILE_PRESENCE_WORDS.crop];
+  if (key === TILE_CROP_WATERED_CLASS) return [TILE_PRESENCE_WORDS.crop, TILE_PRESENCE_WORDS.watered];
+  return [];
+}
+
+/**
+ * One tile's detail line: the facts its class symbol does not carry, and nothing else.
+ *
+ * THIS IS WHERE THE LAYERING IS DECIDED, not by a list of kinds somebody maintains. A tile whose line is its own
+ * coordinate has nothing to add to the grid and is not printed; a tree's species, a crop's variety and stage, an
+ * object's name, a building's name, or an exception like `不可锄` all survive here.
+ */
+function tileDetailText(row: TileAreaRow): string {
+  const key = tileClassOf(row);
+  const includeSurface = row.occupantKind !== TILE_OCCUPANT_NONE || key === TILE_UNTILLABLE_SOIL_CLASS;
+  const implied = new Set(tileClassImpliedWords(key));
+  return formatObservedEntry(
+    tileCoordinate(row),
+    tileRowWords(row, includeSurface).filter((word) => !implied.has(word)),
+  );
+}
+
+/**
+ * One class of the rectangle: its grid symbol, how many tiles it holds, and the detail lines it keeps below the grid.
+ *
+ * `detailed` is the per-class answer to "does the symbol say everything": true when at least one of its tiles carries a
+ * fact the symbol cannot. A class that is not detailed is stated by the grid and the counts, so its coordinates are not
+ * repeated sixty times.
+ */
+type TileClassBucket = Readonly<{
+  key: string;
+  symbol: string;
+  label: string;
+  count: number;
+  detailed: boolean;
+  entries: readonly string[];
+  omitted: number;
+}>;
+
+/**
+ * The rectangle's classes in the order its rows first mention them, each with its symbol and its detail lines.
+ *
+ * THE ORDER IS THE READING'S OWN: the rows arrive nearest-first (Chebyshev from her tile, then x, then y), so the legend
+ * lists the state she is standing in first rather than a table's key order - the same rule the kind counts follow.
+ */
+function tileClassBuckets(rows: readonly TileAreaRow[], limit: number): readonly TileClassBucket[] {
+  const order: string[] = [];
+  const grouped = new Map<string, TileAreaRow[]>();
+  for (const row of rows) {
+    const key = tileClassOf(row);
+    const list = grouped.get(key);
+    if (list === undefined) {
+      grouped.set(key, [row]);
+      order.push(key);
+    } else list.push(row);
+  }
+  const used = new Set<string>(Object.values(TILE_GRID_MNEMONICS));
+  const buckets: TileClassBucket[] = [];
+  for (const key of order) {
+    const classRows = grouped.get(key) ?? [];
+    let symbol = TILE_GRID_MNEMONICS[key];
+    if (symbol === undefined) {
+      symbol = [...TILE_GRID_SYMBOL_POOL].find((candidate) => !used.has(candidate)) ?? "?";
+      used.add(symbol);
+    }
+    const shown = classRows.slice(0, limit);
+    buckets.push(
+      Object.freeze({
+        key,
+        symbol,
+        label: tileClassLabel(key, classRows),
+        count: classRows.length,
+        detailed: classRows.some((row) => tileDetailText(row) !== tileCoordinate(row)),
+        entries: Object.freeze(shown.map((row) => tileDetailText(row))),
+        omitted: classRows.length - shown.length,
+      }),
+    );
+  }
+  return Object.freeze(buckets);
+}
+
+/**
+ * One rectangle as characters, plus the legend that closes over every character it draws.
+ *
+ * THE GRID IS THE TILES ONLY. A person, a pet or a villager never takes a cell: a character there would hide the ground
+ * and the crop under it and break the count the gate keeps, so the frame's occupants are the separate note below.
+ */
+export type TileGrid = Readonly<{
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** One symbol per tile: `h` rows of `w`, row-major, in the rectangle's own coordinates. */
+  cells: readonly (readonly string[])[];
+  legend: readonly Readonly<{ symbol: string; label: string; classKey: string; count: number }>[];
+}>;
+
+/** The grid, or `null` when the rectangle's rows do not tile it and a character would therefore stand for nothing. */
+function tileGridOf(
+  buckets: readonly TileClassBucket[],
+  rows: readonly TileAreaRow[],
+  rectangle: SelectionRectangle,
+): TileGrid | null {
+  const symbolOf = new Map(buckets.map((bucket) => [bucket.key, bucket.symbol]));
+  const byTile = new Map(rows.map((row) => [tileKey(row.x, row.y), row]));
+  const cells: string[][] = [];
+  for (let y = rectangle.y; y < rectangle.y + rectangle.h; y += 1) {
+    const line: string[] = [];
+    for (let x = rectangle.x; x < rectangle.x + rectangle.w; x += 1) {
+      const row = byTile.get(tileKey(x, y));
+      const symbol = row === undefined ? undefined : symbolOf.get(tileClassOf(row));
+      if (symbol === undefined) return null;
+      line.push(symbol);
+    }
+    cells.push(line);
+  }
+  return Object.freeze({
+    x: rectangle.x,
+    y: rectangle.y,
+    w: rectangle.w,
+    h: rectangle.h,
+    cells: Object.freeze(cells.map((line) => Object.freeze(line))),
+    legend: Object.freeze(
+      buckets.map((bucket) =>
+        Object.freeze({ symbol: bucket.symbol, label: bucket.label, classKey: bucket.key, count: bucket.count }),
+      ),
+    ),
+  });
+}
+
+/**
+ * The characters standing in the queried tiles, as one line's worth of entries, or nothing when the frame is empty.
+ *
+ * EVERY SOURCE IS ALREADY IN THE SNAPSHOT THE CALLER HOLDS: her own tile, `otherFarmers`, the two families that answer
+ * for villagers (merged on `targetId`/`npcName`, because one villager is one person however many rows describe her) and
+ * `petTargets`. A roster row only counts when it says she is on this map.
+ *
+ * A ROW'S ADDRESS IS NOT ITS NAME: no machine `targetId` and no `true`/`false` reaches this line - the rule every other
+ * observation line follows - and a creature's own native type (`Cat`, `White Chicken`) is the only name it has.
+ */
+function inFrameCharacters(snapshot: Snapshot, named: ReadonlySet<string>): readonly string[] {
+  const entries: string[] = [];
+  const add = (identity: string, x: number, y: number, state: string | null): void => {
+    if (!named.has(tileKey(x, y))) return;
+    const at = `${identity} (${String(x)},${String(y)})`;
+    entries.push(state === null ? at : `${at} ${state}`);
+  };
+  // HER FIRST: the note reads as a picture of who stands in the patch, and she is the one asking.
+  add("自己", snapshot.tile.x, snapshot.tile.y, null);
+  for (const farmer of snapshot.otherFarmers ?? [])
+    add(`队友 ${farmer.name}`, farmer.x, farmer.y, FARMER_DOING_WORDS[farmer.doing]);
+  const seen = new Set<string>();
+  for (const npc of snapshot.npcRelationshipTargets ?? []) {
+    seen.add(npc.targetId);
+    seen.add(npc.npcName);
+  }
+  for (const npc of snapshot.npcRelationshipTargets ?? [])
+    add(`村民 ${npc.npcName}`, npc.x, npc.y, npc.isSleeping ? "在睡" : null);
+  for (const where of snapshot.villagerWhereabouts ?? []) {
+    if (where.inCurrentLocation !== true) continue;
+    if (seen.has(where.targetId) || seen.has(where.npcName)) continue;
+    seen.add(where.targetId);
+    seen.add(where.npcName);
+    // The roster carries where she is and nothing about what she is doing: a villager the relationship family never
+    // published has no state to state, and guessing one would be this line's invention rather than the Mod's fact.
+    add(`村民 ${where.displayName || where.npcName}`, where.x, where.y, null);
+  }
+  for (const pet of snapshot.petTargets ?? [])
+    add(`${pet.kind === "pet" ? "宠物" : "牲畜"} ${pet.type}`, pet.x, pet.y, pet.stationary ? "停着" : "在走");
+  return Object.freeze(entries);
+}
+
+/** The legend line and the grid's own lines: a column axis, then one line per y with its label. */
+function renderTileGrid(grid: TileGrid): readonly string[] {
+  const columns = Array.from({ length: grid.w }, (_unused, index) => String(grid.x + index));
+  const cellWidth = Math.max(1, ...columns.map((label) => label.length));
+  const yWidth = Math.max(...grid.cells.map((_unused, index) => String(grid.y + index).length));
+  const lines: string[] = [
+    `图例：${grid.legend.map((entry) => `${entry.symbol} ${entry.label}`).join(" · ")}`,
+    `${" ".repeat(yWidth + 2)}${columns.map((label) => label.padStart(cellWidth)).join(" ")}`.trimEnd(),
+  ];
+  grid.cells.forEach((line, index) => {
+    const y = String(grid.y + index).padStart(yWidth);
+    lines.push(`${y}: ${line.map((symbol) => symbol.padEnd(cellWidth)).join(" ")}`.trimEnd());
+  });
+  return lines;
 }
 
 /**
@@ -3528,6 +3819,7 @@ export function selectTileAreaRows(
   selection: ObservationSelection,
   limit: number,
   actor: Readonly<{ x: number; y: number }> | undefined,
+  snapshot?: Snapshot,
 ): TileSelectionAnswer {
   const named = namedSelectionTiles(selection);
   const readableActor = actor !== undefined && Number.isFinite(actor.x) && Number.isFinite(actor.y);
@@ -3595,11 +3887,32 @@ export function selectTileAreaRows(
     spelling: selectionSpelling(selection, named.size),
     text: "",
   });
-  return Object.freeze({ ...answer, text: renderTileAnswer(answer, result) });
+  // THE SHAPE IS DRAWN ONLY WHERE IT CAN BE TRUSTED: one rectangle, inside the compact bound, and every one of its tiles
+  // read - a grid with a blank cell in it would be a picture of ground nobody looked at.
+  const rectangle = selectionRectangle(selection);
+  const buckets = tileClassBuckets(ordered, limit);
+  const grid =
+    rectangle !== null && unreadable === 0 && rectangle.w * rectangle.h <= TILE_GRID_MAX_TILES && ordered.length > 0
+      ? tileGridOf(buckets, ordered, rectangle)
+      : null;
+  const characters = snapshot === undefined ? [] : inFrameCharacters(snapshot, named);
+  const withGrid = grid === null ? answer : Object.freeze({ ...answer, grid });
+  return Object.freeze({ ...withGrid, text: renderTileAnswer(withGrid, result, buckets, grid, characters) });
 }
 
-/** The model-facing block for a rectangle read: what was read, then the counts, then the rows, then the absences. */
-function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileAreaResult>): string {
+/**
+ * The model-facing block for a rectangle read: what was read, then its SHAPE, then who stands in it, then the detail.
+ *
+ * THE ORDER IS THE READING'S: the grid is what a person would be handed first, the `框内角色` note is drawn under it
+ * because a character can never take a cell of it, and the counts and detail lines answer what a character cannot say.
+ */
+function renderTileAnswer(
+  answer: TileSelectionAnswer,
+  result: Readonly<TileAreaResult>,
+  buckets: readonly TileClassBucket[],
+  grid: TileGrid | null,
+  characters: readonly string[],
+): string {
   const lines: string[] = [];
   lines.push(
     `矩形（revision ${String(result.revision)}）：${String(result.w)}×${String(result.h)} = ${String(
@@ -3611,46 +3924,33 @@ function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileArea
       answer.tiles.unreadable,
     )} 格没读到${answer.tiles.unreadableNamed.length === 0 ? "" : `（${answer.tiles.unreadableNamed.join("、")}）`}`,
   );
+  if (grid !== null) lines.push(...renderTileGrid(grid));
+  // THE FRAME'S OCCUPANTS ARE A NOTE, NOT A CELL, and an empty frame says nothing at all rather than drawing a blank row.
+  if (characters.length > 0) lines.push(`框内角色：${characters.join("；")}`);
   const total = answer.kinds.reduce((sum, kind) => sum + kind.count, 0);
-  const shown = answer.kinds.reduce((sum, kind) => sum + kind.shown.length, 0);
-  const omitted = answer.kinds.reduce((sum, kind) => sum + kind.omitted, 0);
-  const buckets: { label: string; count: number; entries: readonly string[]; tail: string }[] = [];
-  for (const kind of answer.kinds) {
-    if (kind.kind !== TILE_OCCUPANT_NONE) {
-      buckets.push({
-        label: kind.label,
-        count: kind.count,
-        entries: kind.shown.map((row) => tileRowText(row, true)),
-        tail: kind.omitted > 0 ? ` 其余 ${String(kind.omitted)} 格未列出` : "",
-      });
-      continue;
-    }
-    const bySurface = new Map<string, TileAreaRow[]>();
-    for (const row of kind.shown) {
-      const surfaceLabel = tileSurfaceWord(row.surface);
-      const list = bySurface.get(surfaceLabel);
-      if (list === undefined) bySurface.set(surfaceLabel, [row]);
-      else list.push(row);
-    }
-    const entries = [...bySurface.entries()];
-    entries.forEach(([surfaceLabel, surfaceRows], index) => {
-      const isLast = index === entries.length - 1;
-      buckets.push({
-        label: surfaceLabel,
-        count: surfaceRows.length,
-        entries: surfaceRows.map((row) => tileRowText(row, false)),
-        tail: isLast && kind.omitted > 0 ? ` 其余空地 ${String(kind.omitted)} 格未列出` : "",
-      });
-    });
-  }
-  if (total > 0)
+  // A CLASS WHOSE SYMBOL ALREADY SAYS IT IS NOT REPEATED per tile; without a grid the list IS the answer, so every class
+  // is expanded exactly as it always was.
+  const printed = buckets.filter((bucket) => grid === null || bucket.detailed);
+  const listed = printed.reduce((sum, bucket) => sum + bucket.entries.length, 0);
+  if (total > 0) {
+    const counts = buckets.map((bucket) => `${bucket.label} ${String(bucket.count)}`).join(" · ");
     lines.push(
-      `这块里的格：${buckets
-        .map((bucket) => `${bucket.label} ${String(bucket.count)}`)
-        .join(" · ")}（共 ${String(total)} 格；列出 ${String(shown)} 格，其余 ${String(omitted)} 格未列出）`,
+      grid === null
+        ? `这块里的格：${counts}（共 ${String(total)} 格；列出 ${String(listed)} 格，其余 ${String(
+            total - listed,
+          )} 格未列出）`
+        : `这块里的格：${counts}（共 ${String(total)} 格；网格逐格给出位置，细目列出 ${String(listed)} 格）`,
     );
-  for (const bucket of buckets) {
-    lines.push(renderCategoryGroup(`${bucket.label} ${String(bucket.count)} 格：`, bucket.entries, bucket.tail));
+  }
+  for (const bucket of printed) {
+    if (bucket.entries.length === 0) continue;
+    lines.push(
+      renderCategoryGroup(
+        `${bucket.label} ${String(bucket.count)} 格：`,
+        bucket.entries,
+        bucket.omitted > 0 ? ` 其余 ${String(bucket.omitted)} 格未列出` : "",
+      ),
+    );
   }
   if (answer.tiles.unreadable > 0) lines.push("没读到的格子不是空的：那几格的 occupant 和 tillable 这次没有人回答。");
   const rows = result.rows ?? [];
@@ -3668,6 +3968,11 @@ function renderTileAnswer(answer: TileSelectionAnswer, result: Readonly<TileArea
  *
  * The recount reads the SAME rows the answer was built from, so a lost row, a kind that swallowed its neighbour's tile,
  * or a cap applied to the wrong list is a red gate naming the drifting kind rather than a number nobody can check.
+ *
+ * AND THE GRID IS RECOUNTED TOO, because a picture is where a lost tile would go unread: every character must be one the
+ * legend declares, every symbol's cells must equal the rows of the class it stands for, and the cells must add up to the
+ * rows. The count is taken from the cells themselves and never from the numbers beside them, which is what makes it a
+ * check rather than a restatement.
  */
 export function tileSelectionDisagreements(
   result: Readonly<TileAreaResult>,
@@ -3687,10 +3992,57 @@ export function tileSelectionDisagreements(
     codes.push(`region_rows_unaccounted:${answer.spelling}`);
   if (answer.tiles.named !== answer.tiles.withRows + answer.tiles.empty + answer.tiles.unreadable)
     codes.push(`region_tile_accounting_disagrees:${answer.spelling}`);
+  if (answer.grid !== undefined) codes.push(...tileGridDisagreements(answer.spelling, rows, answer.grid));
   selectionGateCounters.observations += 1;
   selectionGateCounters.kinds += answer.kinds.length;
   selectionGateCounters.disagreements += codes.length;
   return Object.freeze(codes);
+}
+
+/**
+ * The conservation check the grid owes the counts: symbols close over the legend, and cells equal rows.
+ *
+ * EVERY CODE NAMES THE DRIFTING MEMBER - the symbol, or the class it stands for - so a reader does not have to re-derive
+ * the whole rectangle to find the one tile the picture lost.
+ */
+function tileGridDisagreements(spelling: string, rows: readonly TileAreaRow[], grid: TileGrid): readonly string[] {
+  const codes: string[] = [];
+  const symbolOfClass = new Map<string, string>();
+  const symbols = new Set<string>();
+  for (const entry of grid.legend) {
+    if (symbols.has(entry.symbol)) codes.push(`tile_grid_legend_symbol_repeated:${spelling}:${entry.symbol}`);
+    symbols.add(entry.symbol);
+    if (symbolOfClass.has(entry.classKey)) codes.push(`tile_grid_class_has_two_symbols:${spelling}:${entry.classKey}`);
+    symbolOfClass.set(entry.classKey, entry.symbol);
+  }
+  const cellsOf = new Map<string, number>();
+  let cells = 0;
+  for (const line of grid.cells)
+    for (const symbol of line) {
+      cells += 1;
+      cellsOf.set(symbol, (cellsOf.get(symbol) ?? 0) + 1);
+      if (!symbols.has(symbol)) codes.push(`tile_grid_character_not_in_legend:${spelling}:${symbol}`);
+    }
+  if (cells !== rows.length)
+    codes.push(`tile_grid_tiles_unaccounted:${spelling}:${String(cells)}:${String(rows.length)}`);
+  const rowCountOf = new Map<string, number>();
+  for (const row of rows) {
+    const key = tileClassOf(row);
+    rowCountOf.set(key, (rowCountOf.get(key) ?? 0) + 1);
+  }
+  for (const [classKey, count] of rowCountOf) {
+    if (!symbolOfClass.has(classKey)) codes.push(`tile_grid_class_missing_from_legend:${spelling}:${classKey}`);
+    else if (cellsOf.get(symbolOfClass.get(classKey) ?? "") !== count)
+      codes.push(`tile_grid_symbol_count_disagrees:${spelling}:${classKey}`);
+  }
+  for (const entry of grid.legend) {
+    const counted = cellsOf.get(entry.symbol) ?? 0;
+    if (counted !== entry.count)
+      codes.push(
+        `tile_grid_legend_count_disagrees:${spelling}:${entry.symbol}:${String(counted)}:${String(entry.count)}`,
+      );
+  }
+  return codes;
 }
 
 /** The observation with every published row family removed, so a selection answer does not print the world twice. */

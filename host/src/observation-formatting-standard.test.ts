@@ -10,6 +10,7 @@ import {
   selectObservedRows,
   selectTileAreaRows,
   TILE_PRESENCE_WORDS,
+  tileSelectionDisagreements,
 } from "./game-world-vocabulary.js";
 import type { Snapshot, TileAreaResult } from "./games/stardew/bridge/protocol.js";
 
@@ -17,12 +18,13 @@ import type { Snapshot, TileAreaResult } from "./games/stardew/bridge/protocol.j
  * Gate for the unified Observation Formatting Standard across `<world-state>`,
  * `stardew_observe(kinds)`, and `stardew_observe(rectangle)`.
  *
- * Enforces four invariants:
+ * Enforces five invariants:
  * 1. Header-item disjointness: category/surface headers never repeat inside coordinate entries.
  * 2. Context-baseline silence: inherent category defaults (`可锄` on bare soil/dirt, `不可过` on stone/tree/water)
  *    stay silent while exceptions (`不可锄` on any blocked unpaved tile including grass/dirt/soil, `可锄` on diggable grass, `可过` on solid objects) speak.
  * 3. Zero boolean literals (`=yes/no/true/false` or bare `true`/`false`) across every observation surface.
  * 4. Concrete `GroundSurface` classification (`SURFACE_LABELS`) rather than generic `none` / derived `非耕土` guesses.
+ * 5. The 2D grid, its derived legend, the characters note below it and the conservation gate (§5 of the standard).
  */
 
 const WIRE_SCHEMA_PATH = fileURLToPath(new URL("../../protocol/bridge-v1.schema.json", import.meta.url));
@@ -110,6 +112,7 @@ function renderRectangleText(rows: readonly Record<string, unknown>[]): string {
 
 function renderOneTile(overrides: Readonly<Record<string, unknown>> = {}): {
   header: string;
+  legend: string;
   entry: string;
   text: string;
 } {
@@ -118,7 +121,10 @@ function renderOneTile(overrides: Readonly<Record<string, unknown>> = {}): {
   const colon = line.indexOf("：");
   const header = colon < 0 ? "" : line.slice(0, colon);
   const at = line.indexOf("(46,11)");
-  return { header, entry: at < 0 ? "" : line.slice(at), text };
+  // NO LINE IS A READING TOO: a class the grid already states is not repeated per coordinate, so this is empty rather
+  // than the coordinate with no words after it.
+  const legend = text.split("\n").find((candidate) => candidate.startsWith("图例：")) ?? "";
+  return { header, legend, entry: at < 0 ? "" : line.slice(at), text };
 }
 
 test("observation formatting standard: anti-redundancy baseline silence and concrete surface classification", () => {
@@ -127,7 +133,8 @@ test("observation formatting standard: anti-redundancy baseline silence and conc
   const surfaceField = fields.find((entry) => entry.field === "surface");
   assert.equal(surfaceField?.type, "string", "tileAreaCell schema must publish concrete ground `surface`");
 
-  // 1. Concrete surfaces classify empty ground directly as line headers without repeating inside `(46,11)`.
+  // 1. Concrete surfaces classify empty ground directly as LEGEND classes, and a class the symbol already states is
+  //    not repeated as a coordinate below (standard §5).
   assert.equal(SURFACE_LABELS.water, "水面", "water surface must have a concrete surface label");
   const PAVED_OR_WATER_SURFACES = new Set(["stone", "wood", "path", "water"]);
   for (const [wireSurface, label] of Object.entries(SURFACE_LABELS)) {
@@ -137,34 +144,33 @@ test("observation formatting standard: anti-redundancy baseline silence and conc
       passable: wireSurface !== "water",
     });
     const rendered = renderOneTile(baselineTile);
-    assert.ok(
-      rendered.header.startsWith(`${label} `),
-      `empty ${wireSurface} must group under ${label}: ${rendered.header}`,
-    );
+    assert.ok(rendered.legend.includes(label), `empty ${wireSurface} must be named by the legend: ${rendered.legend}`);
     const expectedEntry =
       PAVED_OR_WATER_SURFACES.has(wireSurface) || wireSurface === "soil" || wireSurface === "dirt"
-        ? "(46,11)"
+        ? ""
         : "(46,11) 不可锄";
     assert.equal(
       rendered.entry,
       expectedEntry,
-      `baseline-normal ${wireSurface} tile must render ${expectedEntry} (got: ${rendered.entry})`,
+      `baseline-normal ${wireSurface} tile must render ${expectedEntry === "" ? "no detail line" : expectedEntry} (got: ${rendered.entry})`,
     );
     assert.equal(BOOLEAN_NOISE_RE.test(rendered.text), false, rendered.text);
   }
 
   // 2. Context-baseline silence + exception detection across every schema boolean field:
-  // Unpaved surfaces (`soil`, `dirt`, `grass`) must always state `不可锄` when `tillable: false`.
+  // Unpaved surfaces (`soil`, `dirt`, `grass`) must always state `不可锄` when `tillable: false`, and the bare-soil
+  // exception names the ground it is an exception on.
   for (const unpaved of Object.keys(SURFACE_LABELS).filter((surface) => !PAVED_OR_WATER_SURFACES.has(surface))) {
+    const expected = unpaved === "grass" ? "(46,11) 不可锄" : `(46,11) ${SURFACE_LABELS[unpaved]} 不可锄`;
     assert.equal(
       renderOneTile({ surface: unpaved, tillable: false }).entry,
-      "(46,11) 不可锄",
+      expected,
       `unpaved surface ${unpaved} must not suppress 不可锄 when tillable is false`,
     );
   }
   assert.equal(renderOneTile({ surface: "soil", passable: false }).entry, "(46,11) 不可过");
   assert.equal(renderOneTile({ surface: "grass", tillable: true }).entry, "(46,11) 可锄");
-  assert.equal(renderOneTile({ surface: "water", tillable: false, passable: false }).entry, "(46,11)");
+  assert.equal(renderOneTile({ surface: "water", tillable: false, passable: false }).entry, "");
   assert.equal(renderOneTile({ surface: "water", tillable: false, passable: true }).entry, "(46,11) 可过");
 
   // Occupied impassable objects (`stone`, `tree`, `weed`, `stump`) stay silent on `不可过`, never repeat header kind,
@@ -329,9 +335,17 @@ test("observation formatting standard: unified single-path rendering, zero true/
     false,
     "empty tiles group by surface, not programmer word `none`",
   );
-  assert.match(rectangleAnswer.text, /土地 1 格：\(46,11\)(?! 可锄)/u);
+  // A BARE TILLABLE TILE IS THE GRID'S CELL, not a repeated coordinate: `土地(可锄)` names it once in the legend and the
+  // grid says where it stands.
+  assert.match(rectangleAnswer.text, /图例：[^\n]*\. 土地\(可锄\)/u);
+  assert.equal(
+    rectangleAnswer.text.includes("(46,11)"),
+    false,
+    `a homogeneous tile is not repeated below the grid: ${rectangleAnswer.text}`,
+  );
   assert.match(rectangleAnswer.text, /草地 1 格：\(47,11\) 不可锄/u);
-  assert.match(rectangleAnswer.text, /crop 1 格：\(46,12\) 泥地 已锄 已浇水 有作物/u);
+  // The watered symbol already says `已浇水` and `有作物`, so the line keeps only what it cannot: the ground and the till.
+  assert.match(rectangleAnswer.text, /作物\(已浇水\) 1 格：\(46,12\) 泥地 已锄/u);
   assert.match(rectangleAnswer.text, /weed 1 格：\(47,12\) 草地(?! .*object)(?! .*不可过)/u);
   assert.match(rectangleAnswer.text, /stump 1 格：\(46,13\) 土地(?! .*不可过)/u);
   assert.match(rectangleAnswer.text, /tree 1 格：\(47,13\) 草地 青苔 成长5 Oak(?! .*不可过)/u);
@@ -654,4 +668,406 @@ test("a regrowing crop is not called ripe, because its phase number says it is",
   assert.doesNotMatch(cooling, /已熟/u, "a cooling crop must not borrow the ripe word");
   assert.match(cooling, /再生冷却/u, "and it says which state it is in");
   assert.notEqual(ripe, cooling, "the two states cannot print the same line");
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// §5: the rectangle as a 2D grid, its derived legend, and the characters standing in the frame.
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * THE MEASURED STRIP the grid exists for: `multiplayer-loop-1d1b05d0` asked for (47..49, 7..27) and the flat answer
+ * spent sixty-three coordinate entries on it, so the shape the run actually worked in had to be re-derived by
+ * arithmetic instead of seen.
+ *
+ * Transcribed from the run's own answer at revision 403 - `泥地 32 · 土地 15 · 石地 1 · crop 15` - where fifteen
+ * 防风草 had been sown into a patch that also holds one 石地 tile at (48,7) and one tilled-but-unsown hole at (49,20).
+ * Those two tiles are why no 3×20 exists inside the strip, and neither is visible in a list of coordinates.
+ */
+const MEASURED_STRIP_HOED_SOIL: readonly (readonly [number, number])[] = Object.freeze([
+  [49, 17],
+  [49, 25],
+  [48, 16],
+  [48, 18],
+  [48, 19],
+  [48, 23],
+  [48, 26],
+  [47, 19],
+  [47, 21],
+  [47, 22],
+  [47, 23],
+  [47, 26],
+  [48, 14],
+  [49, 13],
+]);
+const MEASURED_STRIP_HOED_DIRT: readonly (readonly [number, number])[] = Object.freeze([
+  [49, 16],
+  [49, 18],
+  [49, 19],
+  [49, 21],
+  [49, 22],
+  [49, 23],
+  [49, 24],
+  [49, 26],
+  [49, 27],
+  [48, 15],
+  [48, 17],
+  [48, 20],
+  [48, 21],
+  [48, 22],
+  [48, 24],
+  [48, 25],
+  [48, 27],
+  [49, 15],
+  [47, 14],
+  [47, 15],
+  [47, 16],
+  [47, 17],
+  [47, 18],
+  [47, 20],
+  [47, 24],
+  [47, 25],
+  [47, 27],
+  [49, 14],
+  [47, 13],
+  [48, 13],
+  [48, 12],
+  [49, 12],
+]);
+const MEASURED_STRIP_CROPS: readonly (readonly [number, number, string])[] = Object.freeze([
+  [47, 12, "dirt"],
+  [47, 11, "dirt"],
+  [48, 11, "dirt"],
+  [49, 11, "dirt"],
+  [47, 10, "soil"],
+  [48, 10, "soil"],
+  [49, 10, "dirt"],
+  [47, 9, "dirt"],
+  [48, 9, "dirt"],
+  [49, 9, "dirt"],
+  [47, 8, "soil"],
+  [48, 8, "dirt"],
+  [49, 8, "dirt"],
+  [47, 7, "soil"],
+  [49, 7, "soil"],
+]);
+
+/** One row of the strip, carrying the four facts the run's answer printed: surface, tilled, crop, occupant. */
+function stripRow(x: number, y: number, surface: string, hoed: boolean, crop: boolean): Record<string, unknown> {
+  return defaultTileRow({
+    x,
+    y,
+    surface,
+    hoed,
+    crop,
+    tillable: surface === "soil" || surface === "dirt",
+    occupant: crop ? "crop" : "none",
+    occupantKind: crop ? "crop" : "none",
+    passable: true,
+    watered: false,
+    detail: crop ? "防风草 阶段0/4" : null,
+  });
+}
+
+function measuredStripRows(): readonly Record<string, unknown>[] {
+  const rows = [
+    ...MEASURED_STRIP_HOED_SOIL.map(([x, y]) => stripRow(x, y, "soil", true, false)),
+    ...MEASURED_STRIP_HOED_DIRT.map(([x, y]) => stripRow(x, y, "dirt", true, false)),
+    ...MEASURED_STRIP_CROPS.map(([x, y, surface]) => stripRow(x, y, surface, true, true)),
+    // THE HOLE: tilled ground is what the row is missing, so it reads as bare soil in the grid.
+    stripRow(49, 20, "soil", false, false),
+    // THE STONE: no occupant at all, a stone SURFACE - the class this strip's own legend has to name.
+    defaultTileRow({ x: 48, y: 7, surface: "stone", tillable: false, passable: true }),
+  ];
+  return rows;
+}
+
+function measuredStripResult(): TileAreaResult {
+  const rows = measuredStripRows();
+  return {
+    status: "answered",
+    detail: null,
+    x: 47,
+    y: 7,
+    w: 3,
+    h: 21,
+    location: "Farm",
+    revision: 403,
+    areaLimit: 1024,
+    rows,
+    omitted: 0,
+  } as unknown as TileAreaResult;
+}
+
+const MEASURED_STRIP_SELECTION = { predicates: [{ x: { from: 47, to: 49 }, y: { from: 7, to: 27 } }], tiles: [] };
+
+function renderMeasuredStrip(snapshot?: Snapshot) {
+  return selectTileAreaRows(
+    measuredStripResult(),
+    MEASURED_STRIP_SELECTION,
+    OBSERVATION_SELECTION_ROWS_LIMIT_MAX,
+    // The tile she stood on when the run asked: (48,9), one of the sown tiles.
+    { x: 48, y: 9 },
+    snapshot,
+  );
+}
+
+/** The symbols a rendered legend declares, in the order it declares them. */
+function legendSymbols(text: string): readonly string[] {
+  const line = text.split("\n").find((candidate) => candidate.startsWith("图例："));
+  assert.ok(line !== undefined, `the rectangle answer carries a legend: ${text}`);
+  return line
+    .slice("图例：".length)
+    .split(" · ")
+    .map((entry) => entry.trim().split(" ")[0] ?? "")
+    .filter((symbol) => symbol.length > 0);
+}
+
+/** The grid lines themselves: the axis row and one line per y, in the order they are printed. */
+function gridLines(text: string): readonly string[] {
+  const lines = text.split("\n");
+  const axis = lines.findIndex((line) => /^ +\d+( \d+)*$/u.test(line));
+  assert.ok(axis >= 0, `the rectangle answer draws a column axis: ${text}`);
+  const rows = lines.slice(axis + 1, axis + 1 + 21);
+  assert.equal(rows.length, 21, `one line per y of the strip: ${text}`);
+  return rows;
+}
+
+test("observation formatting standard: the measured strip is a 2D grid whose legend and characters are its own", () => {
+  const rows = measuredStripRows();
+  const keys = new Set(rows.map((row) => `${String(row.x)},${String(row.y)}`));
+  assert.equal(rows.length, 63, "the fixture is the 63 tiles the run read");
+  assert.equal(keys.size, 63, "and every one of them is a different tile");
+  const answer = renderMeasuredStrip();
+  const lines = gridLines(answer.text);
+  const symbols = legendSymbols(answer.text);
+
+  // THE GRID IS THE QUESTION'S OWN SHAPE: three columns under their x labels, one line per y.
+  assert.match(answer.text, /^ +47 48 49$/mu, `the axis names the columns: ${answer.text}`);
+  assert.match(answer.text, /^ 7: /mu, `the first line is y=7: ${answer.text}`);
+  assert.match(answer.text, /^27: /mu, `and the last is y=27: ${answer.text}`);
+
+  // THE HOLE IS VISIBLE WITHOUT ARITHMETIC: y=20 is the one row holding a bare tile beside two tilled ones.
+  assert.match(lines[20 - 7] ?? "", /^20: (\S+)  \1  \.$/u, `(49,20) is the untilled tile: ${answer.text}`);
+
+  // AND THE STONE IS A CLASS OF ITS OWN, named by the legend, never merged into "not tillable land".
+  const stoneLine = answer.text.split("\n").find((line) => line.startsWith("图例：") && line.includes("石地"));
+  assert.ok(stoneLine !== undefined, `the stone surface is in the legend: ${answer.text}`);
+  const stoneSymbol = stoneLine
+    .split(" · ")
+    .find((entry) => entry.includes("石地"))
+    ?.trim()
+    .split(" ")[0];
+  assert.ok(stoneSymbol !== undefined, `the stone symbol is named: ${stoneLine}`);
+  assert.match(lines[0] ?? "", new RegExp(`^ 7: \\S+  ${stoneSymbol}  \\S+$`, "u"), `(48,7) is the stone: ${lines[0]}`);
+
+  // EVERY CHARACTER CLOSES OVER THE LEGEND, and the legend lists only what appears.
+  for (const line of lines)
+    for (const symbol of line
+      .replace(/^\s*\d+: /u, "")
+      .split(" ")
+      .filter((cell) => cell.length > 0))
+      assert.ok(symbols.includes(symbol), `grid character ${symbol} is in the legend (${symbols.join(" ")}): ${line}`);
+  for (const symbol of symbols) assert.ok(answer.text.includes(symbol), `legend symbol ${symbol} is used`);
+
+  // THE DETAIL BLOCK IS FOR WHAT THE GRID CANNOT SAY. Tilled ground is homogeneous, so it is not repeated
+  // sixty times; a crop keeps the two facts its symbol does not carry - the variety and the stage.
+  assert.equal(
+    answer.text.includes("(48,12)"),
+    false,
+    `a tilled tile is the grid's, not a detail line: ${answer.text}`,
+  );
+  assert.match(answer.text, /\(47,12\)[^\n]*防风草 阶段0\/4/u, `a crop states its variety and stage: ${answer.text}`);
+  assert.equal(
+    /\(47,12\)[^\n]*有作物/u.test(answer.text),
+    false,
+    `the symbol already says 作物, so the line does not repeat it: ${answer.text}`,
+  );
+  assert.equal(BOOLEAN_NOISE_RE.test(answer.text), false, answer.text);
+
+  // THE GATE AGREES WITH WHAT WAS PRINTED.
+  assert.deepEqual([...tileSelectionDisagreements(measuredStripResult(), answer)], [], answer.text);
+});
+
+/**
+ * The snapshot the run already held when it asked for the strip: her own tile, a teammate at work, one villager who is
+ * asleep and one who is only in the whereabouts roster, one villager on another map, and a pet - all standing inside or
+ * outside the queried rectangle.
+ */
+function stripSnapshot(): Snapshot {
+  return {
+    revision: 403,
+    location: "Farm",
+    tile: { x: 48, y: 9 },
+    otherFarmers: [
+      {
+        playerId: "13579246",
+        location: "Farm",
+        x: 47,
+        y: 20,
+        name: "Alex",
+        facing: "down",
+        heldQualifiedItemId: "(T)WateringCan",
+        heldDisplayName: "洒水壶",
+        doing: "using_tool",
+        hatDisplayName: "none",
+        shirtDisplayName: "none",
+        pantsDisplayName: "none",
+        bootsDisplayName: "none",
+        staminaBand: "fresh",
+        witnessedNpcEvents: [],
+      },
+    ],
+    npcRelationshipTargets: [
+      {
+        targetId: "Farm/Abigail_13579",
+        npcName: "Abigail",
+        x: 49,
+        y: 21,
+        friendshipPoints: 40,
+        friendshipStatus: "friendly",
+        talkedToToday: false,
+        giftsToday: 0,
+        giftsThisWeek: 0,
+        marker: "none",
+        isSleeping: true,
+      },
+    ],
+    villagerWhereabouts: [
+      // THE SAME VILLAGER, IN THE OTHER FAMILY: one person is one note entry however many rows describe her.
+      {
+        targetId: "Farm/Abigail_13579",
+        npcName: "Abigail",
+        displayName: "Abigail",
+        location: "Farm",
+        x: 49,
+        y: 21,
+        inCurrentLocation: true,
+      },
+      // A villager the roster has no relationship row for, standing in the patch: the roster is what says she is here.
+      {
+        targetId: "Farm/Leah_24680",
+        npcName: "Leah",
+        displayName: "Leah",
+        location: "Farm",
+        x: 49,
+        y: 27,
+        inCurrentLocation: true,
+      },
+      // A villager somewhere else, whose coordinates happen to fall inside the queried rectangle: not in the frame.
+      {
+        targetId: "Forest/Pierre_11223",
+        npcName: "Pierre",
+        displayName: "Pierre",
+        location: "Forest",
+        x: 47,
+        y: 8,
+        inCurrentLocation: false,
+      },
+    ],
+    petTargets: [
+      {
+        targetId: "pet_98765",
+        x: 49,
+        y: 20,
+        kind: "pet",
+        type: "Cat",
+        friendship: 300,
+        pettedToday: false,
+        stationary: true,
+      },
+    ],
+  } as unknown as Snapshot;
+}
+
+test("observation formatting standard: characters in the frame are a note under the grid, never a cell of it", () => {
+  const plain = renderMeasuredStrip();
+  const noted = renderMeasuredStrip(stripSnapshot());
+  const note = noted.text.split("\n").find((line) => line.startsWith("框内角色："));
+  assert.ok(note !== undefined, `the frame's occupants are stated: ${noted.text}`);
+
+  // WHO, WHERE, AND WHAT THEY ARE DOING - in words, at the coordinate each one stands on.
+  assert.match(note, /自己 \(48,9\)/u, note);
+  assert.match(note, /队友 Alex \(47,20\) 在用工具/u, note);
+  assert.match(note, /村民 Abigail \(49,21\) 在睡/u, note);
+  assert.match(note, /村民 Leah \(49,27\)/u, note);
+  assert.match(note, /宠物 Cat \(49,20\) 停着/u, note);
+
+  // ONE VILLAGER, ONE ENTRY, AND NO MACHINE ADDRESS: the identity is the name the game shows.
+  assert.equal((note.match(/Abigail/gu) ?? []).length, 1, `the two rows are one villager: ${note}`);
+  assert.equal(note.includes("Farm/Abigail_13579"), false, `a machine address never reaches the model: ${note}`);
+  assert.equal(note.includes("Pierre"), false, `a villager on another map is not in this frame: ${note}`);
+  assert.equal(/(?:true|false)/u.test(note), false, `no boolean literal: ${note}`);
+
+  // A CHARACTER NEVER TAKES A CELL: the same rectangle draws the same ground with or without them.
+  assert.deepEqual(
+    noted.grid?.cells,
+    plain.grid?.cells,
+    "the frame's occupants do not overwrite the tiles they stand on",
+  );
+  assert.equal(noted.text.replace(`${note}\n`, ""), plain.text, "the note is the only difference in the block");
+
+  // AND AN EMPTY FRAME SAYS NOTHING AT ALL - not an empty line, not a zero.
+  const empty = renderMeasuredStrip({ tile: { x: 12, y: 12 } } as unknown as Snapshot);
+  assert.equal(empty.text.includes("框内角色"), false, `nobody in the frame draws no line: ${empty.text}`);
+});
+
+test("the grid's conservation gate refuses a picture that lost a tile or drew a symbol nobody declared", () => {
+  const result = measuredStripResult();
+  const answer = renderMeasuredStrip();
+  const grid = answer.grid;
+  assert.ok(grid !== undefined, "the strip is drawn as a grid");
+  assert.deepEqual([...tileSelectionDisagreements(result, answer)], [], "the honest picture is clean");
+
+  // A SYMBOL THE LEGEND DOES NOT CARRY: caught by name, on the character itself.
+  const alien = {
+    ...grid,
+    cells: grid.cells.map((line, index) => (index === 0 ? ["#", ...line.slice(1)] : line)),
+  };
+  assert.match(
+    tileSelectionDisagreements(result, { ...answer, grid: alien }).join("；"),
+    /tile_grid_character_not_in_legend/u,
+    "an undeclared character is named",
+  );
+
+  // A CELL THAT SWAPPED ONE DECLARED SYMBOL FOR ANOTHER: every character is legal and only the count can tell.
+  const stoneSymbol = grid.legend.find((entry) => entry.label === "石地")?.symbol;
+  assert.ok(stoneSymbol !== undefined, "the stone class is in the legend");
+  const swapped = {
+    ...grid,
+    cells: grid.cells.map((line, index) => (index === 1 ? [stoneSymbol, ...line.slice(1)] : line)),
+  };
+  assert.match(
+    tileSelectionDisagreements(result, { ...answer, grid: swapped }).join("；"),
+    /tile_grid_symbol_count_disagrees/u,
+    "a class whose cells no longer equal its rows is named",
+  );
+
+  // A PAGE THAT LOST A ROW: the cells no longer add up to the rows the answer carries.
+  const short = { ...grid, cells: grid.cells.slice(1) };
+  assert.match(
+    tileSelectionDisagreements(result, { ...answer, grid: short }).join("；"),
+    /tile_grid_tiles_unaccounted/u,
+    "a lost row is named",
+  );
+});
+
+test("observation formatting standard: a tile class this build has never seen enters the grid and its legend by itself", () => {
+  // THE POOL IS THE MOD'S VOCABULARY, NOT A LIST HERE: the grid assigns a symbol to whatever class the rectangle carries,
+  // so a Mod that adds an `occupantKind` tomorrow is drawn and named with no Host edit - and a class the renderer dropped
+  // for being unknown would silently blank a tile the model is looking at.
+  const text = renderRectangleText([
+    defaultTileRow({
+      x: 46,
+      y: 11,
+      occupant: "object",
+      occupantKind: "sprinkler_from_the_future",
+      tillable: false,
+      passable: false,
+      surface: "dirt",
+    }),
+    defaultTileRow({ x: 47, y: 11, tillable: true, surface: "dirt" }),
+  ]);
+  assert.match(text, /图例：[^\n]*sprinkler_from_the_future/u, `an unknown kind is in the legend: ${text}`);
+  assert.match(text, /^11: \S  \.$/mu, `and it holds a cell of its own: ${text}`);
+  assert.match(text, /sprinkler_from_the_future 1 格：\(46,11\) 泥地/u, `the detail keeps the surface: ${text}`);
 });
