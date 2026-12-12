@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 194, class ExecutionManager = 4403, largest ExecutionManager at 28399 lines / 933 members across 60 partial(s).",
-  "revision": "498a65387",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 194, class ExecutionManager = 4435, largest ExecutionManager at 28591 lines / 940 members across 61 partial(s).",
+  "revision": "d23e1323d",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -215,7 +215,7 @@
       "language": "cs",
       "name": "FarmhandTargetDiscovery.DiscoverHarvestWhereabouts(DiscoveryExclusionRecorder)",
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
-      "line": 1500,
+      "line": 1509,
       "value": 32
     },
     {
@@ -223,7 +223,7 @@
       "language": "cs",
       "name": "FarmhandTargetDiscovery.DiscoverWorldObjectTargets(Farmer,int)",
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
-      "line": 2807,
+      "line": 2816,
       "value": 59
     },
     {
@@ -542,7 +542,7 @@
       "language": "ts",
       "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda13",
       "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 3127,
+      "line": 3136,
       "value": 48,
       "reason": "the same function the record called `materializeEnter#lambda11`, at the same 48: Biome reports 48 for the callback passed to `materializeExactEnter` in both trees (`72582adf` at line 1514, HEAD at line 1522). Only the ID moved, and this gate names an anonymous function by its nearest named owner plus `anonymousOrdinal`, which counts the anonymous functions in that owner's subtree (11 at `72582adf`, 13 at HEAD). The two added are `1f9ae023`'s `tracedStep` wrappers around the recovery-journal open and the recovery-binding read. Nothing was raised: 48 stays the ceiling, and this row exists because the identity moved, not because the number did."
     },
@@ -778,7 +778,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#diagnoseSnapshot",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 3410,
+      "line": 3412,
       "value": 82,
       "reason": "63 -> 65 in `251b0da0`: the one added arm is the optional `sleepAdmitsHere` guard (`!== undefined && !== null && typeof !== \\\"boolean\\\"`), which refuses a non-boolean night verdict by name (`invalid_snapshot:sleepAdmitsHere`). Not extracted: folding that test into a shared `isBooleanOrAbsent` helper is a change to protocol.ts's guard set, outside this unit's bounds, and doing it for this one field while the neighbouring optional-field guards stay inline would be a second spelling of one rule rather than one. 65 -> 67 here: the wallet's arm is the same three-part optional scalar test (`value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money)`), inline for the same reason - a balance the diagnostic cannot name is a refusal that prints the bare `invalid_snapshot` the rest of this function exists to replace. Two points for one field, measured by the gate's own biome reading."
     },
@@ -787,7 +787,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#receiptRefusalClause",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 3706,
+      "line": 3740,
       "value": 32
     },
     {
@@ -795,7 +795,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#validateBridgeMessage",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 1245,
+      "line": 1251,
       "value": 70,
       "reason": "recorded at 11e7cc9b: 66 -> 69, in `51ccae18` (a policy change reaches a running world as a message, not a poll). Measured 66 at 83ae46f0, 69 at that commit and at every commit after it."
     },
@@ -838,7 +838,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
       "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 3394,
+      "line": 3327,
       "value": 38
     },
     {
@@ -846,7 +846,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
       "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 4515,
+      "line": 4448,
       "value": 33
     },
     {
@@ -1250,7 +1250,7 @@
       "parts": 1,
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
       "line": 25,
-      "value": 859,
+      "value": 857,
       "reason": "811 -> 827 points while `cs:ExecutionManager` read 4078 -> 4062: the same 16 points on the other side of a move (pair total 4889 in both readings), not growth in decisions. 827 against the 200 class bound, and it will keep climbing as the split's remaining discovery code arrives, so this number is the split arriving rather than a budget being spent. Then 890 -> 897 when DiscoverScytheCropTargets folded into DiscoverHarvestTargets (combined grab/scythe/dead crop filtering in one pass)."
     },
     {
