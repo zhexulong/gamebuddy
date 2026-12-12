@@ -1616,7 +1616,7 @@ test("the Game surface offers one plan tool instead of the flat per-action tools
         assert.ok(plan);
 
         // The example a model copies, checked name by name against the type and the published surface.
-        const protocol = await readFile(join(repositoryRoot, "host", "src", "protocol.ts"), "utf8");
+        const protocol = await readFile(join(repositoryRoot, "host", "src", "games", "stardew", "bridge", "protocol.ts"), "utf8");
         const shape = snapshotShape(protocol);
         const surface = JSON.parse(
           await readFile(

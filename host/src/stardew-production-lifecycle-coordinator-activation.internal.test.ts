@@ -999,6 +999,8 @@ test("production lifecycle coordinator has no direct-spawn fallback and both rol
       dirname(fileURLToPath(import.meta.url)),
       "..",
       "src",
+      "composition",
+      "stardew",
       "stardew-production-lifecycle-coordinator.internal.ts",
     ),
     "utf8",
@@ -1304,7 +1306,7 @@ test("the boot reconcile line counts what it examined and prints a counted zero"
 
 test("the coordinator binds the boot reconcile to the production OS probe, and both boots run it before they serve", async () => {
   const moduleRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src");
-  const coordinatorSource = readSourceShape(join(moduleRoot, "stardew-production-lifecycle-coordinator.internal.ts"));
+  const coordinatorSource = readSourceShape(join(moduleRoot, "composition/stardew/stardew-production-lifecycle-coordinator.internal.ts"));
   // The production probe is bound here, once: a boot that could not ask the OS
   // would leave every held pointer exactly where it is. Two halves, both read from
   // the source: the lifecycle asks its platform for the probe, and the platform is
@@ -1317,7 +1319,7 @@ test("the coordinator binds the boot reconcile to the production OS probe, and b
     coordinatorSource.shape,
     /guardian: Object\.freeze\(\{ probeNamedObjects: probeWindowsStardewGuardianObjects \}\)/u,
   );
-  const providerSource = await readFile(join(moduleRoot, "games", "stardew", "provider.ts"), "utf8");
+  const providerSource = await readFile(join(moduleRoot, "composition/stardew/stardew-game-integration-provider.ts"), "utf8");
   const boot = providerSource.slice(providerSource.indexOf("async createLifecycleCoordinator"));
   const reconcileCall = boot.indexOf("await coordinator.reconcileHeldBootstrapRegistration()");
   assert.notEqual(reconcileCall, -1, "the desktop boot runs the reconcile");

@@ -34,15 +34,15 @@ import { createStardewBodyNodeAdmissionValidator } from "./continuity-semantic-g
  * </p>
  */
 
-/** The repository's `host/` root: both the source and the compiled file sit two directories inside it. */
-const hostRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+/** The repository's `host/` root: both the source and the compiled file sit four directories inside it. */
+const hostRoot = resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
 const SURFACE_PATH = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
 );
 const MATERIALIZER_PATH = resolve(
   hostRoot,
-  "src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+  "src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
 );
 
 type SurfaceAction = Readonly<{

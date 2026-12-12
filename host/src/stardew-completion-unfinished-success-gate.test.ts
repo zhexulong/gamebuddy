@@ -55,8 +55,8 @@ type Declarations = Readonly<Record<string, Readonly<Record<string, unknown>> | 
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MOD_ROOT = join(ROOT, "integrations", "stardew");
-const CONTRACTS_FILE = join(ROOT, "host", "src", "stardew-completion-contracts.ts");
-const TREE_CONTRACTS_FILE = join(ROOT, "host", "src", "stardew-completion-tree-contracts.ts");
+const CONTRACTS_FILE = join(ROOT, "host", "src", "games", "stardew", "stardew-completion-contracts.ts");
+const TREE_CONTRACTS_FILE = join(ROOT, "host", "src", "games", "stardew", "stardew-completion-tree-contracts.ts");
 
 /** The contract's text without `//`-comments: a shape a row mentions only in prose is not a requirement. */
 function withoutLineComments(text: string): string {

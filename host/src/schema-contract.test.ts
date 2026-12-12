@@ -204,7 +204,7 @@ test("language-neutral schema and Host share closed shapes for every published s
   // green. The old snake_case tokens below (`missing_required_key`,
   // `unexpected_keys`) come from the generic key helper, not from a field, so the
   // negative lookahead keeps only the field tokens.
-  const protocolSource = await readFile(fileURLToPath(new URL("./games/stardew/bridge/protocol.ts", import.meta.url)), "utf8");
+  const protocolSource = await readFile(fileURLToPath(new URL("../src/games/stardew/bridge/protocol.ts", import.meta.url)), "utf8");
   const schemaDocument = JSON.parse(
     await readFile(fileURLToPath(new URL("../../protocol/bridge-v1.schema.json", import.meta.url)), "utf8"),
   ) as { $defs: { snapshot: { properties: Record<string, unknown> } } };

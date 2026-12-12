@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { readSourceShape } from "../../../test-support/source-shape.test-support.js";
 import { planBatchAnswer, type PlanAnswerNode } from "../../../program-status-wait.js";
@@ -14,6 +14,9 @@ import {
   planBailoutUnexecuted,
   type PlanBailoutRow,
 } from "./plan-bailout.js";
+
+/** The repository's `host/` root: four directories above this file, in the source tree and in the compiled artifact. */
+const hostRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 
 /**
  * `the_plan_stops_on_the_same_cause:<program>` - one blocker, twice over, and the steps behind it were never attempted.
@@ -393,28 +396,15 @@ test("the settlement watch decides the same way the held wait does", () => {
   //
   // // source-invariant: `applyPlanBailout` is invoked from both `readStatus` (the held wait) and `startSettlementWatch`.
   // // source-expiry: delete this test when the watch's decision has a seam a test can drive with two status readings.
-  // The witness is the SOURCE file, and this test runs from `dist-test` as well as from `src`, so the path is found by
-  // walking up until the unwritten source is there rather than by assuming which directory it was compiled into.
-  let root = import.meta.dirname;
-  while (
-    !existsSync(
-      join(
-        root,
-        "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      ),
-    )
-  ) {
-    const parent = join(root, "..");
-    if (parent === root) throw new Error("materializer_source_not_found");
-    root = parent;
-  }
+  // The witness is the SOURCE file, and this test runs from `dist-test` as well as from `src`, so the root is the four
+  // directories above this file - the `host/` both of them sit in - rather than the directory it was compiled into.
   // READ AS THE NORMALISED SHAPE, not as raw text: a declaration matched against the file's bytes breaks on a formatter pass
   // (the exact defect `check-source-shape-readers` was written for), so the pattern is matched against the shape the source
   // presents, which is what the test is actually about.
   const { shape: materializer } = readSourceShape(
     join(
-      root,
-      "host/src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+      hostRoot,
+      "src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
     ),
   );
   const invocations = [...materializer.matchAll(/applyPlanBailout\(\{/gu)].length;

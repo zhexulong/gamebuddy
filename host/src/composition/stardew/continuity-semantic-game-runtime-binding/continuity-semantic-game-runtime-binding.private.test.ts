@@ -612,7 +612,7 @@ test("concrete creation-identity provider is platform-strict and opaque", async 
 });
 
 test("production binding source does not import forbidden legacy, store, facade, composition, or entrypoint seams", async () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../continuity-semantic-game-runtime-binding");
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../src/composition/stardew/continuity-semantic-game-runtime-binding");
   const sources = await Promise.all([
     readFile(join(root, "continuity-semantic-game-runtime-binding.ts"), "utf8"),
     readFile(join(root, "continuity-semantic-game-runtime-binding.internal.ts"), "utf8"),

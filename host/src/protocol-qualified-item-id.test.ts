@@ -154,7 +154,7 @@ function schemaValidators(): readonly Validator[] {
  * rather than heuristic, and a tool argument added tomorrow is covered without touching this file.
  */
 function toolSchemaValidators(): readonly Validator[] {
-  const source = readFileSync(join(ROOT, "host", "src", "game-tools.ts"), "utf8");
+  const source = readFileSync(join(ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts"), "utf8");
   const found: Validator[] = [];
   for (const declaration of source.matchAll(/(\w*qualifieditemid\w*)\s*:\s*Type\.String\(\{([^}]*)\}\)/giu)) {
     const [, property, body] = declaration;

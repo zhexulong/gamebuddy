@@ -38,6 +38,8 @@ const SURFACE: readonly Readonly<{
       dirname(fileURLToPath(import.meta.url)),
       "..",
       "..",
+      "..",
+      "..",
       "integrations",
       "stardew",
       "action-development",

@@ -54,7 +54,7 @@ import { fileURLToPath } from "node:url";
  */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const CONTRACTS = readFileSync(join(ROOT, "host", "src", "stardew-completion-contracts.ts"), "utf8");
+const CONTRACTS = readFileSync(join(ROOT, "host", "src", "games", "stardew", "stardew-completion-contracts.ts"), "utf8");
 
 /** One accepted terminal of one action, with the evidence contract its row declares beside it. */
 type Arm = Readonly<{

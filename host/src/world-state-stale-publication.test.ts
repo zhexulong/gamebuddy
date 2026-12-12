@@ -335,7 +335,7 @@ test("a world that never contradicts the reading publishes no stale fact at all"
 });
 
 test("every path that bumps the publisher's snapshot is accounted for, and the silent one is named", () => {
-  const source = readFileSync(resolve(hostRoot, "src", "local-stardew-bridge.ts"), "utf8");
+  const source = readFileSync(resolve(hostRoot, "src", "games", "stardew", "local-stardew-bridge.ts"), "utf8");
   /** Every write to the admitted snapshot in the publisher, keyed by a signature it must contain, with what makes the
    * revision move loud. Population, not a list to trust: a new write site fails the gate by name. */
   const ACCOUNTED: Readonly<Record<string, string>> = Object.freeze({

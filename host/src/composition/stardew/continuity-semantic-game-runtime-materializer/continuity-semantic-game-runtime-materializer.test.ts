@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -47,12 +47,21 @@ import {
 } from "./continuity-semantic-game-runtime-materializer.js";
 import { createTestGameRuntimeMaterializer } from "./continuity-semantic-game-runtime-materializer.test-support.js";
 
+/**
+ * The repository's `host/` root: four directories above this file, in the source tree and in the compiled artifact.
+ *
+ * EVERY source read in this file is built from this one root. A read that counted its own `..` segments resolved
+ * against `dist-test` - which holds only compiled artifacts, never a `.ts` file - or against a directory this file left
+ * behind when the Game tree moved under `composition/stardew/`, and answered ENOENT instead of the file it meant.
+ */
+const hostRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+/** The source file at `path`, relative to the Host's `src/` tree: the emitted mirror never carries a `.ts` file. */
+const sourcePath = (path: string): string => join(hostRoot, "src", path);
+
 const principal = Object.freeze({ continuityId: "continuity_01", companionId: "companion_01", playerId: "player_01" });
 
 /** The language-neutral wire contract: the authority for every snapshot family's row shape. */
-const WIRE_SCHEMA: any = JSON.parse(
-  readFileSync(fileURLToPath(new URL("../../../../../protocol/bridge-v1.schema.json", import.meta.url)), "utf8"),
-);
+const WIRE_SCHEMA: any = JSON.parse(readFileSync(join(hostRoot, "..", "protocol", "bridge-v1.schema.json"), "utf8"));
 
 async function canonicalTemporaryRoot(prefix: string): Promise<string> {
   return canonicalTestRoot(prefix);
@@ -705,13 +714,19 @@ test("rejects nested permit extension fields and reconstructs closed receipt rec
 });
 
 test("production materializer source rejects legacy lifecycle, facade, store command, and entrypoint ingress", async () => {
-  const root = resolve(
-    dirname(fileURLToPath(import.meta.url)),
-    "../../../continuity-semantic-game-runtime-materializer",
-  );
   const sources = await Promise.all([
-    readFile(join(root, "continuity-semantic-game-runtime-materializer.ts"), "utf8"),
-    readFile(join(root, "continuity-semantic-game-runtime-materializer.internal.ts"), "utf8"),
+    readFile(
+      sourcePath(
+        "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+      ),
+      "utf8",
+    ),
+    readFile(
+      sourcePath(
+        "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
+      ),
+      "utf8",
+    ),
   ]);
   const forbidden = [
     "integration-bootstrap",
@@ -782,15 +797,16 @@ test("production materializer source rejects legacy lifecycle, facade, store com
 });
 
 test("public runtime facade, attachment, GameConnection, and adapter surfaces do not name a program port or tool API", async () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   const publicSources = await Promise.all(
     [
-      "game-connection.ts",
-      "runtime.ts",
-      "runtime-core.internal.ts",
-      "game-integration-adapter.ts",
-      "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
-    ].map((path) => readFile(join(root, path), "utf8")),
+      sourcePath("game-connection.ts"),
+      sourcePath("runtime.ts"),
+      sourcePath("runtime-core.internal.ts"),
+      sourcePath("game-integration-adapter.ts"),
+      sourcePath(
+        "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
+      ),
+    ].map((path) => readFile(path, "utf8")),
   );
   for (const source of publicSources) {
     assert.equal(source.includes("bodyProgramTransport"), false);
@@ -799,7 +815,9 @@ test("public runtime facade, attachment, GameConnection, and adapter surfaces do
     assert.equal(source.includes("programSubmit"), false);
   }
   const materializer = await readFile(
-    join(root, "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts"),
+    sourcePath(
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    ),
     "utf8",
   );
   assert.equal(materializer.includes("bodyProgramTransport"), false);
@@ -812,9 +830,8 @@ test("public runtime facade, attachment, GameConnection, and adapter surfaces do
 
 test("production Game presentation composition supplies session and opaque admission only inside materialization", async () => {
   const { raw: rawSource, shape: source } = readSourceShape(
-    join(
-      resolve(dirname(fileURLToPath(import.meta.url)), "../../../continuity-semantic-game-runtime-materializer"),
-      "continuity-semantic-game-runtime-materializer.ts",
+    sourcePath(
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
     ),
   );
   assert.match(source, /gameVoicePresentation\?: GameVoicePresentationAttachment/);
@@ -849,38 +866,38 @@ test("production Game presentation composition supplies session and opaque admis
 });
 
 test("Game materializer assembles canonical Game context through the tested assembly seam", async () => {
-  const materializerDirectory = resolve(
-    dirname(fileURLToPath(import.meta.url)),
-    "../../../continuity-semantic-game-runtime-materializer",
+  const { shape: materializerShape } = readSourceShape(
+    sourcePath(
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    ),
   );
-  const { shape: materializerSource } = readSourceShape(
-    join(materializerDirectory, "continuity-semantic-game-runtime-materializer.ts"),
+  const { shape: assemblySource } = readSourceShape(
+    sourcePath("composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-context-assembly.ts"),
   );
-  const { shape: assemblySource } = readSourceShape(join(materializerDirectory, "game-runtime-context-assembly.ts"));
   // System assembly, not caller/script injection: the materializer delegates to
   // the shared seam inside the runtime constructor and forwards both resolved
   // values to the runtime core.
   assert.match(
-    materializerSource,
+    materializerShape,
     /const context = await [\s\S]{0,160}?assembleGameRuntimeContext\(\{/u,
     "the materializer must still assemble the Game context through the shared seam, whatever step wraps the call",
   );
-  assert.match(materializerSource, /const assembledProfile = context\.profile/);
-  assert.match(materializerSource, /const assembledWorldBook = context\.worldBook/);
-  assert.match(materializerSource, /const assembledScenario = context\.scenario/);
-  assert.match(materializerSource, /initialProfile: assembledProfile/);
-  assert.match(materializerSource, /worldBook: assembledWorldBook/);
+  assert.match(materializerShape, /const assembledProfile = context\.profile/);
+  assert.match(materializerShape, /const assembledWorldBook = context\.worldBook/);
+  assert.match(materializerShape, /const assembledScenario = context\.scenario/);
+  assert.match(materializerShape, /initialProfile: assembledProfile/);
+  assert.match(materializerShape, /worldBook: assembledWorldBook/);
   // The scenario reaches the Game catalog alongside the book: a companion whose
   // card carries only a scenario (no character book) still publishes it. Read as the normalised shape: the condition
   // spans two tokens, and the committed text puts `&&` at the end of the first line, which is where this assertion went
   // red on 2026-11-12 with the product unchanged.
-  assert.match(materializerSource, /assembledWorldBook === undefined && assembledScenario === undefined/);
-  assert.match(materializerSource, /buildGameSurfaceAuthoredCatalog\(/);
+  assert.match(materializerShape, /assembledWorldBook === undefined && assembledScenario === undefined/);
+  assert.match(materializerShape, /buildGameSurfaceAuthoredCatalog\(/);
   // Both resolved layers reach the catalog call. The pin names the call and the arguments it carries,
   // not the call's tail formatting: the previous form pinned `assembledScenario,` immediately before the
   // closing parenthesis, so adding a layer to the call broke the assertion while the seam was correct.
   assert.match(
-    materializerSource,
+    materializerShape,
     /buildGameSurfaceAuthoredCatalog\([\s\S]*?assembledScenario,[\s\S]*?assembledWorldInfo,/,
   );
   // The seam reads the same identity-profile/world-book files the Chat surface
@@ -903,9 +920,8 @@ test("Game materializer assembles canonical Game context through the tested asse
 
 test("Game materializer source mints origin-free receipts and exposes only close teardown", async () => {
   const { shape: source } = readSourceShape(
-    join(
-      resolve(dirname(fileURLToPath(import.meta.url)), "../../../continuity-semantic-game-runtime-materializer"),
-      "continuity-semantic-game-runtime-materializer.internal.ts",
+    sourcePath(
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.internal.ts",
     ),
   );
   for (const forbidden of [
@@ -1070,8 +1086,8 @@ function rowProperties(family: string): readonly string[] | null {
  * the plan tool could have named a retired family while omitting the live one with this gate staying green. A family
  * added to the Host's validation is now a family the parameter must name.
  */
-async function snapshotFamilies(root: string): Promise<readonly string[]> {
-  const protocol = await readFile(join(root, "protocol.ts"), "utf8");
+async function snapshotFamilies(protocolSource: string): Promise<readonly string[]> {
+  const protocol = await readFile(protocolSource, "utf8");
   const start = protocol.indexOf("export const SNAPSHOT_FAMILY_RULES");
   assert.notEqual(start, -1, "the family table is declared in protocol.ts");
   const table = protocol.slice(start, protocol.indexOf("]);", start));
@@ -1150,9 +1166,10 @@ test("every plan is held, on the plan's own silence - there is no node count it 
   );
   // THE NODE COUNT IS NOT AN INPUT. The plan tool decides with the caller's bound alone, so a plan's size cannot be
   // consulted here without changing the call this line reads.
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   const { shape: source } = readSourceShape(
-    join(root, "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts"),
+    sourcePath(
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    ),
   );
   assert.match(
     source,
@@ -1205,9 +1222,10 @@ test("every plan is held, on the plan's own silence - there is no node count it 
 });
 
 test("the plan tool hands its compiled program to the one submission path a model-authored program takes", async () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   const { shape: source } = readSourceShape(
-    join(root, "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts"),
+    sourcePath(
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    ),
   );
   // One call site reaches the port at all: a plan cannot arrive at the Mod by a route a program authored by the
   // model cannot, and a second copy of the submission could drift from the preflight, the journal answer or the
@@ -1260,7 +1278,7 @@ test("the plan tool hands its compiled program to the one submission path a mode
   // The population is the Host's own family table, and the LIST is read out of the parameter block itself rather than
   // searched as a substring: several excluded families are named in the prose beside the array (`toolSlots`, the held
   // can's facts), so a substring test would call a correct exclusion stale.
-  const families = await snapshotFamilies(root);
+  const families = await snapshotFamilies(sourcePath("games/stardew/bridge/protocol.ts"));
   const listed = new Set(
     (parameters.match(/`([a-z][A-Za-z0-9 ]*)`\.split\(/u)?.[1] ?? "").split(" ").filter((name) => name.length > 0),
   );
@@ -1591,12 +1609,13 @@ test("a refused plan carries the rejected node and the Mod's own reason, and nam
     );
 
   // AND THE PLAN TOOL SPENDS IT. Without this the projector could exist and the model would still read one word.
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   // Read as the committed bytes, not as the normalised shape: this window is split into lines and every `//` line is
   // dropped, because a comment that quotes the call is not the call. Line splitting is the reading here, and the shape
   // has no lines.
   const refusalSource = await readFile(
-    join(root, "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts"),
+    sourcePath(
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    ),
     "utf8",
   );
   const refusalAt = refusalSource.indexOf("if (!accepted)");

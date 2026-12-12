@@ -403,7 +403,7 @@ test("a watch whose journal read fails ends as `stopped`, and one that outlives 
 test("the digest is wired to the pump on the one path every program takes", async () => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
   const { shape: materializer } = readSourceShape(
-    join(root, "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts"),
+    join(root, "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts"),
   );
   // A digest that is composed and never enqueued is the defect this whole module exists to end, so the wiring is
   // asserted where it lives: the reporter is fed by the submission path, and the sink it announces to is the pump.

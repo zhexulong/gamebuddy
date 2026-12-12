@@ -48,7 +48,7 @@ import { createStardewBodyNodeAdmissionValidator } from "./continuity-semantic-g
  * </p>
  */
 
-const hostRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+const hostRoot = resolve(fileURLToPath(new URL("../../../../", import.meta.url)));
 const SURFACE_PATH = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",

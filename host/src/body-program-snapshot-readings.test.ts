@@ -47,7 +47,7 @@ const SURFACE_PATH = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
 );
-const PROTOCOL_SOURCE = resolve(hostRoot, "src/protocol.ts");
+const PROTOCOL_SOURCE = resolve(hostRoot, "src/games/stardew/bridge/protocol.ts");
 
 type Json = Record<string, unknown>;
 

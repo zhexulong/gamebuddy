@@ -79,7 +79,7 @@ const SURFACE_PATH = join(
   "generated",
   "action-surface.v1.json",
 );
-const GAME_TOOLS_PATH = join(ROOT, "host", "src", "game-tools.ts");
+const GAME_TOOLS_PATH = join(ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts");
 
 /** One action as the artifact publishes it, with the two fact members the Mod may omit. */
 type SurfaceAction = Readonly<{

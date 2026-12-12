@@ -158,7 +158,7 @@ test("every staged candidate action stays surfaceable through a Host tool name",
  * rather than hand-building one, so an arm that cannot fire is caught by the same check as an arm that is
  * missing.
  */
-const GAME_TOOLS_SOURCE = readFileSync(resolve(hostRoot, "src", "game-tools.ts"), "utf8");
+const GAME_TOOLS_SOURCE = readFileSync(resolve(hostRoot, "src", "games", "stardew", "tools", "game-tools.ts"), "utf8");
 
 /**
  * Every action id a mount names, read from the source: a block's own literal, or the projection loop's list.
@@ -268,7 +268,7 @@ function declaredOptionalMemberProbes(): ReadonlyMap<string, unknown> {
  * at once, the member is still one the Host judges and still what its two arms wait for - which is the fact the reader
  * needs, and the one a probe built only from the Mod side cannot see.
  */
-const HOST_PROTOCOL_SOURCE = readFileSync(resolve(hostRoot, "src", "protocol.ts"), "utf8");
+const HOST_PROTOCOL_SOURCE = readFileSync(resolve(hostRoot, "src", "games", "stardew", "bridge", "protocol.ts"), "utf8");
 
 function hostDescriptorStringMembers(): readonly string[] {
   const at = HOST_PROTOCOL_SOURCE.indexOf("export type ActionRegistrationDescriptor = Readonly<{");

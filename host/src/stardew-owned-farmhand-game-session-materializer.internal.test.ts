@@ -39,7 +39,7 @@ test("owned Farmhand materializer preserves authenticated receipt-backed constru
   const testDirectory = dirname(fileURLToPath(import.meta.url));
   const sourceRoot = testDirectory.endsWith("src") ? testDirectory : resolve(testDirectory, "..", "src");
   const source = await readFile(
-    resolve(sourceRoot, "stardew-owned-farmhand-game-session-materializer.internal.ts"),
+    resolve(sourceRoot, "composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.ts"),
     "utf8",
   );
   assert.match(
@@ -92,7 +92,7 @@ test("owned Farmhand materializer preserves authenticated receipt-backed constru
 test("Preview and operational gate sources do not import the product materializer", async () => {
   const testDirectory = dirname(fileURLToPath(import.meta.url));
   const sourceRoot = testDirectory.endsWith("src") ? testDirectory : resolve(testDirectory, "..", "src");
-  const checked = ["farmhand-companion-preview.ts"];
+  const checked = ["composition/stardew/farmhand-companion-preview.ts"];
   assert.ok(checked.length >= 1);
   for (const leaf of checked) {
     const source = await readFile(join(sourceRoot, leaf), "utf8");
@@ -138,7 +138,7 @@ test("only the lifecycle coordinator imports the private Stardew materializer", 
 
   assert.deepEqual(
     importers,
-    ["host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts"],
+    ["host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts"],
     "exactly the lifecycle coordinator may import the private materializer",
   );
 

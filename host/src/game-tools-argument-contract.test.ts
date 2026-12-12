@@ -87,7 +87,7 @@ const SURFACE_PATH = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
 );
-const GAME_TOOLS_PATH = resolve(hostRoot, "src/game-tools.ts");
+const GAME_TOOLS_PATH = resolve(hostRoot, "src/games/stardew/tools/game-tools.ts");
 
 const SCOPE: Scope = {
   integrationId: "stardew",

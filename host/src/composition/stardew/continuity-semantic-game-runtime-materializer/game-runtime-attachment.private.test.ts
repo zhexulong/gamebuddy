@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
@@ -23,6 +23,12 @@ import { createBuildWindowsStaleLockReclaimer } from "../../../windows-stale-loc
 import { createGameRuntimeAttachment, type GameRuntimeRecoveryAttachment } from "./game-runtime-attachment.js";
 
 const hostBindingFactory = () => undefined;
+
+/**
+ * The repository's `host/` root: four directories above this file, in the source tree and in the compiled artifact.
+ * Every source read below asks this root for the Host's `src/` tree, which is where the file it means lives.
+ */
+const hostRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const principal = Object.freeze({
   continuityId: "continuity_01",
   companionId: "companion_01",
@@ -264,12 +270,11 @@ test("the attachment builder keeps its named refusal for a Game surface it canno
   // version matched `requireSelectedModelConfig(await resolveSurfaceModelSelection(`, which broke the
   // moment the call was split across a `const` and said nothing about behaviour.
   const { shape: source } = readSourceShape(
-    resolve(
-      dirname(fileURLToPath(import.meta.url)),
-      "../../src/continuity-semantic-game-runtime-materializer/game-runtime-attachment.ts",
-    ),
+    join(hostRoot, "src/composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-attachment.ts"),
   );
-  assert.match(source, /from "..\/settings\/model-selection\.js"/, "it asks the one owner of the rule");
+  // The MODULE is what this names, not the number of `..` in front of it: that count is a fact about where this file sits,
+  // and it changed when the Game tree moved under `composition/stardew/` while the delegation it pins did not.
+  assert.match(source, /from "(?:\.\.\/)+settings\/model-selection\.js"/, "it asks the one owner of the rule");
   assert.match(source, /resolveSurfaceModelSelection\(\{?/, "and calls that owner");
   assert.match(source, /surface: "game"/, "naming its own surface");
   assert.match(

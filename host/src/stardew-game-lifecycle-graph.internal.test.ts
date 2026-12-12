@@ -57,7 +57,7 @@ import type { StardewRoleLifecycleView } from "./games/stardew/stardew-role-life
 const REPOSITORY_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** The commit whose tree the coordinator's lifecycle was four readings rather than one. */
 const PRE_UNIFICATION_COMMIT = "0dce992a";
-const COORDINATOR_SOURCE = "host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts";
+const COORDINATOR_SOURCE = "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts";
 
 type LifecycleGraph = Readonly<Record<string, readonly string[]>>;
 

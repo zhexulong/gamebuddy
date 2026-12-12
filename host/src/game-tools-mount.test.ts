@@ -22,7 +22,7 @@ import { buildCandidateToolSchema, createStardewActionTools } from "./games/star
  */
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..", "..");
-const GAME_TOOLS = readFileSync(join(ROOT, "host", "src", "game-tools.ts"), "utf8");
+const GAME_TOOLS = readFileSync(join(ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts"), "utf8");
 const CATALOG = readFileSync(
   join(ROOT, "integrations", "stardew", "src", "Core", "Policy", "FarmhandActionDefinitions.cs"),
   "utf8",

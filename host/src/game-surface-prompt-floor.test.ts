@@ -182,7 +182,7 @@ test("the reading's premise about the plan builder still holds: the flat per-act
   const { shape: materializerShape } = readSourceShape(
     join(
       HOST_SOURCE,
-      "continuity-semantic-game-runtime-materializer",
+      "composition/stardew/continuity-semantic-game-runtime-materializer",
       "continuity-semantic-game-runtime-materializer.ts",
     ),
   );
@@ -340,7 +340,7 @@ function presentationOf(source: string, actionId: string): string {
 }
 
 test("the two expression tools' own descriptions carry the route the floor used to teach", () => {
-  const presentationSource = readFileSync(join(HOST_SOURCE, "game-tools.ts"), "utf8");
+  const presentationSource = readFileSync(join(HOST_SOURCE, "games/stardew/tools/game-tools.ts"), "utf8");
   for (const actionId of EXPRESSION_ONLY_ACTION_IDS) {
     const words = presentationOf(presentationSource, actionId);
     const action = SURFACE.find((candidate) => candidate.actionId === actionId);

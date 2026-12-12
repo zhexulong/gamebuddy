@@ -16,7 +16,7 @@ const CONTROLLER = resolve(hostRoot, "../integrations/stardew/farmhandexecutionc
 const MODELS = resolve(hostRoot, "../integrations/stardew/src/Core/Models/BridgeProtocolModels.cs");
 const TILE_AREA_QUERY = resolve(hostRoot, "../integrations/stardew/TileAreaQuery.cs");
 const SCHEMA = resolve(hostRoot, "../protocol/bridge-v1.schema.json");
-const PROTOCOL = resolve(hostRoot, "src/protocol.ts");
+const PROTOCOL = resolve(hostRoot, "src/games/stardew/bridge/protocol.ts");
 const VOCABULARY = resolve(hostRoot, "src/game-world-vocabulary.ts");
 
 /**

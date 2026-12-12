@@ -172,7 +172,7 @@ function dependencies(
 test("production preview entry exports no test dependency-injection seams and production emit excludes test support", async () => {
   const hostRoot = resolve(import.meta.dirname, "..");
   const [source, productionTsconfig, testTsconfig] = await Promise.all([
-    readFile(resolve(hostRoot, "src/farmhand-companion-preview.ts"), "utf8"),
+    readFile(resolve(hostRoot, "src/composition/stardew/farmhand-companion-preview.ts"), "utf8"),
     readFile(resolve(hostRoot, "tsconfig.production.json"), "utf8"),
     readFile(resolve(hostRoot, "tsconfig.test.json"), "utf8"),
   ]);
@@ -180,7 +180,7 @@ test("production preview entry exports no test dependency-injection seams and pr
   assert.doesNotMatch(source, /farmhand-companion-preview\.test-support/);
   assert.match(testTsconfig, /src\/\*\*\/\*.ts/);
   assert.doesNotMatch(productionTsconfig, /farmhand-companion-preview\.test-support/);
-  assert.match(productionTsconfig, /"src\/farmhand-companion-preview\.ts"/);
+  assert.match(productionTsconfig, /"src\/composition\/stardew\/farmhand-companion-preview\.ts"/);
 });
 
 test("production entry exposes a fixed redacted readiness marker", () => {

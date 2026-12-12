@@ -33,7 +33,7 @@ const SURFACE_PATH = resolve(
 );
 const MATERIALIZER_PATH = resolve(
   hostRoot,
-  "src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+  "src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
 );
 
 type SurfaceAction = Readonly<{

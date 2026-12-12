@@ -57,8 +57,8 @@ import { STARDEW_COMPLETION_CONTRACTS } from "./games/stardew/stardew-completion
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MOD_ROOT = join(ROOT, "integrations", "stardew");
-const CONTRACTS_FILE = join(ROOT, "host", "src", "stardew-completion-contracts.ts");
-const TREE_CONTRACTS_FILE = join(ROOT, "host", "src", "stardew-completion-tree-contracts.ts");
+const CONTRACTS_FILE = join(ROOT, "host", "src", "games", "stardew", "stardew-completion-contracts.ts");
+const TREE_CONTRACTS_FILE = join(ROOT, "host", "src", "games", "stardew", "stardew-completion-tree-contracts.ts");
 const SURFACE_FILE = join(MOD_ROOT, "action-development", "contracts", "generated", "action-surface.v1.json");
 
 /** One settlement the Mod can mint, with the facts the Host row must read back. */

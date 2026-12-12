@@ -396,7 +396,7 @@ test("every tool name the prompt tells the companion to call is a mounted tool n
       "back into the header - the tool that owns those words is where a name belongs",
   );
 
-  const presentation = readFileSync(join(REPOSITORY_ROOT, "host", "src", "game-tools.ts"), "utf8");
+  const presentation = readFileSync(join(REPOSITORY_ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts"), "utf8");
   const named = EXPRESSION_ONLY_ACTION_IDS.flatMap((actionId) =>
     (toolPresentationSource(presentation, actionId).match(/stardew_[a-z_]+/gu) ?? []).map((name) => ({
       actionId,

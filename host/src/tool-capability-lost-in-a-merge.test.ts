@@ -76,7 +76,7 @@ function wireRowFields(): readonly string[] {
   // THE DECLARATION MAY LIVE IN A MODULE `protocol.ts` RE-EXPORTS. It moved to `protocol-observe-navigation.ts` in the observe
   // split, and a reader that only opened `protocol.ts` then reported a missing wire row that the wire still declares. Both
   // modules are read, and the gate asserts what it is really about: exactly one declaration.
-  const modules = ["protocol.ts", "protocol-observe-navigation.ts"].map((module) => ({ module, source: read(module) }));
+  const modules = ["games/stardew/bridge/protocol.ts", "games/stardew/bridge/protocol-observe-navigation.ts"].map((module) => ({ module, source: read(module) }));
   const declaring = modules.filter(({ source }) => source.includes("function isTileAreaRow("));
   assert.equal(
     declaring.length,
