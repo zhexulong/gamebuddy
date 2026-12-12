@@ -277,6 +277,38 @@ export type Snapshot = Readonly<{
      * answer from "this doorway has no schedule" and from a number nobody measured. A guessed hour is worse than none.
      */
     hoursUnknown?: string;
+    /**
+     * The readable name of where this door leads, when the identity it is addressed by is not one a reader can use: a
+     * standing building's own `Data/Buildings` name (`Cabin`, `Barn`, `Greenhouse` - the value `farmBuildingTargets`
+     * publishes for that same building) or the destination location's display name.
+     *
+     * <p>
+     * ABSENT when the identity is already a name (`Farm`, `Town`) or when no readable one could be read - never a second
+     * spelling of the identity, and never a GUID. Measured `multiplayer-loop-460e2549` frame 562: a cabin's doorway
+     * published `targetLocation: "FarmHouse9efb61e8-…"`, which is the interior name `Building.createIndoors` mints
+     * (Building.cs:1916) and says nothing a plan can use.
+     * </p>
+     */
+    displayName?: string;
+    /**
+     * The kind of building this door belongs to (`Building.buildingType`, the key of its `Data/Buildings` row). Present
+     * only when the doorway IS a standing building's human door, because a doorway drawn on a map belongs to no building.
+     */
+    buildingType?: string;
+    /**
+     * Whether the door itself opens right now, from the gate its own owner declares: a building still being built, a
+     * greenhouse whose pantry is not restored, or a doorway whose declared window the clock has not reached.
+     *
+     * <p>
+     * ABSENT means NOT MEASURED - a gate this row cannot read (the engine's own `ccDoorUnlock`, Caroline-hearts and
+     * locker arms, and the festival and friendship clauses of a window that admits the clock) - and must never be read as
+     * `false`. The difference matters: a door we know is locked is a plan's reason to wait, and a door nobody checked is
+     * a reason to go and look.
+     * </p>
+     */
+    enterable?: boolean | null;
+    /** Why the door does not open, in one token, present exactly when `enterable` is `false`. */
+    notEnterableReason?: string;
   }>[];
   /**
    * The map's OWN fixed interaction points, WHOLE MAP and without entities: a mine level's ladder tiles,

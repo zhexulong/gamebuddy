@@ -1875,6 +1875,7 @@ function pickupStackSuffix(candidate: Record<string, unknown>): string {
 }
 
 const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>) => string>> = Object.freeze({
+  doorTargets: doorEntrySuffix,
   otherFarmers: otherFarmerSuffix,
   machineTargets: machineTargetSuffix,
   chests: chestSuffix,
@@ -2617,6 +2618,65 @@ function declaredWindowSuffix(row: Readonly<Record<string, unknown>>): string {
 function gameClock(minutes: number): string {
   const reading = formatGameClock(minutes, true);
   return reading.replace(/（.*$/u, "");
+}
+
+/**
+ * The words for WHY a door does not open, keyed by the Mod's own tokens.
+ *
+ * <p>
+ * THE VALUES ARE THE MOD'S, THE WORDS ARE OURS - the rule `SURFACE_LABELS` already follows. A token this build has not
+ * met prints VERBATIM rather than nothing: the Mod owns the vocabulary, and a reason we cannot name is still a fact worth
+ * reading in the engine's own spelling.
+ * </p>
+ */
+export const DOOR_ENTRY_REASONS: Readonly<Record<string, string>> = Object.freeze({
+  greenhouse_ruined: "温室未修复",
+  under_construction: "还在盖",
+  outside_open_hours: "没到营业时间",
+});
+
+/**
+ * WHOSE DOOR THIS IS AND WHETHER IT OPENS, printed after the row's tile.
+ *
+ * <p>
+ * WHY THE DESTINATION PRINTS AT ALL. `doorTargets` rows named only their own tile, so four doorways of one farm read as
+ * `门 (28,15)`, `门 (64,14)`, `门 (52,15)`, `门 (68,21)` - the destination was on the wire and in no sentence. Measured
+ * `multiplayer-loop-460e2549` frame 562: she matched `sourceX === 52 || sourceY === 15`, took the FIRST row at `y = 15`
+ * (the ruined greenhouse's), walked there and took a `door_gate_refused`. So the row prints ``→温室``, ``→Cabin``,
+ * ``→FarmHouse``: the Mod's own readable name when it sent one, its identity otherwise (a town or a farm already reads
+ * as a name, and a building's identity never reaches this line because the Mod publishes `displayName` for it).
+ * </p>
+ *
+ * <p>
+ * THE VERDICT HAS THREE ANSWERS, NOT TWO. `enterable: true` prints `能进`; `false` prints `进不去(reason)` with the reason
+ * in words; ABSENT prints `能否进入未测` - the door's gate is one the Mod cannot read (the engine's own `ccDoorUnlock`,
+ * Caroline-hearts and locker arms, and the festival and friendship clauses of a window that admits the clock). Printing
+ * `进不去` for "not measured" would turn every gate nobody checked into a refusal, which is the difference between a door
+ * we know is locked and a door we never looked at.
+ * </p>
+ *
+ * <p>
+ * THE KIND PRINTS ONLY WHEN IT ADDS A WORD. `buildingType` is the `Data/Buildings` key, so in English it reads the same as
+ * the building's own name (`Cabin`, `Barn`, `Greenhouse`) and printing both would be one fact twice; a localized
+ * `displayName` (`农舍`) leaves the key the only place the word `Farmhouse` appears, and there it prints.
+ * </p>
+ */
+function doorEntrySuffix(candidate: Record<string, unknown>): string {
+  const destination = rowText(candidate.displayName) ?? rowText(candidate.targetLocation);
+  if (destination === undefined) return "";
+  const kind = rowText(candidate.buildingType);
+  const kindTail = kind === undefined || kind === destination ? "" : ` ${kind}`;
+  return ` →${destination}${kindTail}${doorEntryVerdict(candidate)}`;
+}
+
+/** The three answers `enterable` carries, in the row's own words - see `doorEntrySuffix`. */
+function doorEntryVerdict(candidate: Record<string, unknown>): string {
+  const enterable = candidate.enterable;
+  if (enterable === true) return " 能进";
+  if (enterable !== false) return " 能否进入未测";
+  const reason = rowText(candidate.notEnterableReason);
+  if (reason === undefined) return " 进不去";
+  return ` 进不去(${DOOR_ENTRY_REASONS[reason] ?? reason})`;
 }
 
 /**

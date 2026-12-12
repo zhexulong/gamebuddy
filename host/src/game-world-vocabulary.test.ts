@@ -1280,6 +1280,122 @@ test("a_row_states_the_state_its_producer_carries: a declaration the line does n
  * TWO ABSENCES, TOLD APART, and neither is a guessed hour: a doorway that declares no schedule prints nothing at all,
  * and a tile that declares one whose numbers could not be read prints the Mod's own reason verbatim.
  */
+/**
+ * A DOOR ROW SAYS WHOSE DOOR IT IS AND WHETHER IT OPENS.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-460e2549` frame 562. The four rows of one farm snapshot were the ruined greenhouse's
+ * doorway (listed FIRST, at `28,15`), the farmhouse's, a cabin's and a barn's - and the line printed four bare tiles:
+ * `门 (28,15) 门 (64,14) 门 (52,15) 门 (68,21)`. The destinations were on the wire in identities a model cannot use
+ * (`FarmHouse9efb61e8-…`, `Barn57eb60f0-…`) and in no sentence at all. At 21:50 she wrote
+ * `d.sourceX === 52 || d.sourceY === 15`, took the first row at `y = 15`, walked to the greenhouse's door and took a
+ * `door_gate_refused`.
+ * </p>
+ *
+ * <p>
+ * THREE ANSWERS, NOT TWO, for the same reason the window has two absences: `能进`, `进不去(reason)`, and
+ * `能否进入未测`. A door nobody measured is not a door known to be locked - the first is a reason to go and look, the
+ * second is a reason to wait - so collapsing them is the same defect as a defaulted hour.
+ * </p>
+ */
+test("a_door_row_says_whose_door_it_is_and_whether_it_opens", () => {
+  const lineOf = (row: Record<string, unknown>): string | undefined =>
+    nearbyTargetFamilies({ tile: { x: 52, y: 16 }, doorTargets: [row] } as unknown as Snapshot).find(
+      (entry) => entry.family === "doorTargets",
+    )?.rendered;
+
+  assert.equal(
+    lineOf({
+      sourceX: 28,
+      sourceY: 15,
+      targetLocation: "Greenhouse",
+      targetX: 10,
+      targetY: 23,
+      displayName: "Greenhouse",
+      buildingType: "Greenhouse",
+      enterable: false,
+      notEnterableReason: "greenhouse_ruined",
+    }),
+    "门 (28,15) →Greenhouse 进不去(温室未修复)",
+    "the row she mistook for a cabin's must say it is the greenhouse's AND that it cannot be entered, so the walk is visibly pointless",
+  );
+  assert.equal(
+    lineOf({
+      sourceX: 52,
+      sourceY: 15,
+      targetLocation: "FarmHouse9efb61e8-5dd2-4a23-a6ed-e13b9e6d249d",
+      targetX: 9,
+      targetY: 11,
+      displayName: "Cabin",
+      buildingType: "Cabin",
+      enterable: true,
+    }),
+    "门 (52,15) →Cabin 能进",
+    "the GUID identity is not what prints: the building's own readable name is, and the kind adds no second word for it",
+  );
+  assert.equal(
+    lineOf({ sourceX: 64, sourceY: 14, targetLocation: "FarmHouse", targetX: 9, targetY: 11, enterable: true }),
+    "门 (64,14) →FarmHouse 能进",
+    "a doorway into the farm's own house names itself: the identity already reads as a place, so no label was published and none is invented",
+  );
+  assert.equal(
+    lineOf({
+      sourceX: 68,
+      sourceY: 21,
+      targetLocation: "Barn57eb60f0-4b1d-4188-962d-9a1efbb67069",
+      targetX: 2,
+      targetY: 3,
+      displayName: "Barn",
+      buildingType: "Barn",
+      enterable: true,
+    }),
+    "门 (68,21) →Barn 能进",
+  );
+  // ⛔ THE ONE THAT MUST NOT BECOME `false`: a gate the Mod cannot read says so in its own words.
+  assert.equal(
+    lineOf({ sourceX: 32, sourceY: 14, targetLocation: "CommunityCenter", targetX: 32, targetY: 23 }),
+    "门 (32,14) →CommunityCenter 能否进入未测",
+    "an unmeasured gate is not a locked one: `ccDoorUnlock` is engine code this row does not restate",
+  );
+  // A REASON THIS BUILD HAS NOT MET PRINTS VERBATIM, in the Mod's own words (`SURFACE_LABELS`' rule).
+  assert.equal(
+    lineOf({
+      sourceX: 33,
+      sourceY: 14,
+      targetLocation: "Town",
+      targetX: 1,
+      targetY: 1,
+      enterable: false,
+      notEnterableReason: "some_new_gate",
+    }),
+    "门 (33,14) →Town 进不去(some_new_gate)",
+  );
+  // ⛔ NEGATIVE: the door sentence is the DOOR family's alone. `warps` is not a nearby target family at all - a warp
+  // is a map edge printed by the exit vocabulary, not a doorway - so even a producer that sent the members on a warp row
+  // would find no sentence here to grow them into.
+  const warpFamily = nearbyTargetFamilies({
+    tile: { x: 52, y: 16 },
+    warps: [
+      {
+        sourceX: 52,
+        sourceY: 17,
+        targetLocation: "Town",
+        targetX: 1,
+        targetY: 1,
+        displayName: "Cabin",
+        buildingType: "Cabin",
+        enterable: false,
+        notEnterableReason: "greenhouse_ruined",
+      },
+    ],
+  } as unknown as Snapshot).find((entry) => entry.family === "warps");
+  assert.equal(
+    warpFamily,
+    undefined,
+    "a warp row has no sentence on this line, so the door vocabulary cannot leak into one",
+  );
+});
+
 test("a_door_that_opens_later_states_the_hour_before_the_walk", () => {
   const doorOf = (row: Record<string, unknown>): string | undefined =>
     nearbyTargetFamilies({ tile: { x: 10, y: 12 }, doorTargets: [row] } as unknown as Snapshot).find(
@@ -1296,12 +1412,12 @@ test("a_door_that_opens_later_states_the_hour_before_the_walk", () => {
       opensAt: 900,
       closesAt: 2100,
     }),
-    "门 (9,12) 营业 09:00–21:00",
+    "门 (9,12) →SeedShop 能否进入未测 营业 09:00–21:00",
     "the 08:00 walk of round96 must be visibly pointless from the row she already holds",
   );
   assert.equal(
     doorOf({ sourceX: 9, sourceY: 12, targetLocation: "SeedShop", targetX: 3, targetY: 11 }),
-    "门 (9,12)",
+    "门 (9,12) →SeedShop 能否进入未测",
     "a doorway that declares no hours says nothing about hours - absence is not `not measured`",
   );
   assert.equal(
@@ -1313,13 +1429,13 @@ test("a_door_that_opens_later_states_the_hour_before_the_walk", () => {
       targetY: 11,
       hoursUnknown: "declared_window_unreadable",
     }),
-    "门 (9,12) 营业时间未测(declared_window_unreadable)",
+    "门 (9,12) →SeedShop 能否进入未测 营业时间未测(declared_window_unreadable)",
     "a declared window this build could not state says so: a wrong hour is worse than none",
   );
   // ONE END ALONE IS NOT A WINDOW: the wire refuses the shape, so the line does too rather than printing `营业 9:00–`.
   assert.equal(
     doorOf({ sourceX: 9, sourceY: 12, targetLocation: "SeedShop", targetX: 3, targetY: 11, opensAt: 900 }),
-    "门 (9,12)",
+    "门 (9,12) →SeedShop 能否进入未测",
   );
 
   const shop = nearbyTargetFamilies({

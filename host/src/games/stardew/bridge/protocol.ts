@@ -186,7 +186,11 @@ import {
   TOOL_CATEGORY_VALUES,
 } from "./protocol-target-facts.js";
 import { STARDEW_FACING_DIRECTIONS } from "../../../stardew-facing-directions.generated.js";
-import { PLAYER_STAMINA_BANDS, WITNESSED_NPC_EVENT_KINDS, WITNESSED_NPC_EVENT_LIMIT } from "../../../player-state-policy.js";
+import {
+  PLAYER_STAMINA_BANDS,
+  WITNESSED_NPC_EVENT_KINDS,
+  WITNESSED_NPC_EVENT_LIMIT,
+} from "../../../player-state-policy.js";
 export { WITNESSED_NPC_EVENT_LIMIT };
 import { STARDEW_MATURITY_TIERS, type StardewMaturityTier } from "../../../stardew-maturity-tiers.generated.js";
 import type { SystemNoticeKey } from "../../../system-notices.js";
@@ -242,7 +246,6 @@ export type Envelope<TType extends string, TPayload> = Readonly<{
   type: TType;
   payload: TPayload;
 }>;
-
 
 /** Mod-local player policy is summarized as live capabilities, not bearer tokens. */
 export type ExecutionRequest = Readonly<{
@@ -868,7 +871,6 @@ export type {
 const MAX_NATIVE_NOTICES = 8;
 const MAX_NATIVE_NOTICE_CHARS = 512;
 
-
 /**
  * The player's action policy, pushed to a RUNNING Mod.
  *
@@ -917,7 +919,12 @@ export type FarmhandBehaviourHooksRequest = Readonly<{ hooks: readonly FarmhandB
  */
 export type ObserveRequest = Readonly<{ light?: boolean }>;
 
-export { OBSERVATION_LOOK, OBSERVE_ASKERS, type ObservationLook, type ObserveAsker } from "../../../bridge-protocol/observation-look.js";
+export {
+  OBSERVATION_LOOK,
+  OBSERVE_ASKERS,
+  type ObservationLook,
+  type ObserveAsker,
+} from "../../../bridge-protocol/observation-look.js";
 
 export type BridgeMessage =
   | Envelope<"hello", Readonly<{ token: string }>>
@@ -1041,7 +1048,6 @@ const BRIDGE_MESSAGE_TYPES = [
   "lifecycle",
   "world_fact",
 ] as const;
-
 
 export function newEnvelope<
   TType extends BridgeMessage["type"],
@@ -2225,8 +2231,7 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
       "args.clearPathWeeds",
       "true or false when present",
       "invalid_args",
-      (reading) =>
-        reading.args.clearPathWeeds === undefined || typeof reading.args.clearPathWeeds === "boolean",
+      (reading) => reading.args.clearPathWeeds === undefined || typeof reading.args.clearPathWeeds === "boolean",
       withArg("clearPathWeeds", "yes"),
     ),
     // THE ONE CEILING A WALK'S AUTHORISATION HAS, and it is the Mod's own number: `PathClearancePolicy.MaximumClears`
@@ -2420,9 +2425,9 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   // its wire identity, the same two spellings every other slot-bearing action uses. Both are re-read on the game thread;
   // the recipient's answer is what settles it.
   offer_gift_to_player: [
-      exactArgs(["slot", "expectedPlayerId", "expectedQualifiedItemId"], "invalid_execution_request"),
-      integerRow("slot", 0, null, "invalid_gift_slot"),
-      itemRow("invalid_expected_item"),
+    exactArgs(["slot", "expectedPlayerId", "expectedQualifiedItemId"], "invalid_execution_request"),
+    integerRow("slot", 0, null, "invalid_gift_slot"),
+    itemRow("invalid_expected_item"),
   ],
   // The name to write, bounded by the SAME length the Mod enforces (EntityNameMaximumLength).
   name_entity: [textOnlyRow(64)],
@@ -2665,11 +2670,7 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     // THE MOD MINTS THE TARGET ID ON THE GAME THREAD for this action (its catalogue row carries
     // `ResolvedAtExecution`), so a caller that names the tile and leaves the id to the executor is doing what the action's
     // own description teaches. `cut_weeds` and `cut_grass` above declare the same and are the shape this copies.
-    exactArgsExceptResolved(
-      ["slot", "x", "y", "expectedTargetId"],
-      ExecutorResolvesTargetIdentity,
-      "invalid_args",
-    ),
+    exactArgsExceptResolved(["slot", "x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
     ...toolTileAndTarget("invalid_tool_target", ExecutorResolvesTargetIdentity),
   ],
   plant_sapling: [
@@ -3194,8 +3195,9 @@ function isOtherFarmerFact(value: unknown): boolean {
     Array.isArray(value.witnessedNpcEvents) &&
     value.witnessedNpcEvents.length <= WITNESSED_NPC_EVENT_LIMIT &&
     value.witnessedNpcEvents.every(isWitnessedNpcEventFact) &&
-    new Set(value.witnessedNpcEvents.map((event: { npcName: string; kind: string }) => `${event.kind}|${event.npcName}`))
-      .size === value.witnessedNpcEvents.length
+    new Set(
+      value.witnessedNpcEvents.map((event: { npcName: string; kind: string }) => `${event.kind}|${event.npcName}`),
+    ).size === value.witnessedNpcEvents.length
   );
 }
 
@@ -3229,7 +3231,7 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   { field: "mailboxTargets", maxItems: 16, accepts: isMailboxTargetFact },
   { field: "fishPondTargets", maxItems: 16, accepts: isFishPondTargetFact },
   { field: "warps", maxItems: 512, accepts: isWarp },
-  { field: "doorTargets", maxItems: 64, accepts: isWarp },
+  { field: "doorTargets", maxItems: 64, accepts: isDoor },
   // The map's own fixed interaction points. `isWarp` is the wrong shape here on purpose: a ladder tile names
   // no destination, so this family carries a closed `kind` instead of a target location.
   { field: "fixedInteractionPoints", maxItems: 64, accepts: isFixedInteractionPointFact },
@@ -3421,21 +3423,53 @@ function diagnoseSnapshot(value: Record<string, unknown>): string {
   // them, so the wire-declaration agreement reported seven keys as "named by the decision path only": a frame could carry a
   // string in one and the diagnostic would explain some other refusal. Each key is written out here because the agreement
   // reads this source and a loop over a list would name none of them.
-  if (value.fixedInteractionPointsOmitted !== undefined && value.fixedInteractionPointsOmitted !== null && !isNonNegativeSafeInteger(value.fixedInteractionPointsOmitted))
+  if (
+    value.fixedInteractionPointsOmitted !== undefined &&
+    value.fixedInteractionPointsOmitted !== null &&
+    !isNonNegativeSafeInteger(value.fixedInteractionPointsOmitted)
+  )
     return "invalid_snapshot:fixedInteractionPointsOmitted";
-  if (value.soilTilesOmitted !== undefined && value.soilTilesOmitted !== null && !isNonNegativeSafeInteger(value.soilTilesOmitted))
+  if (
+    value.soilTilesOmitted !== undefined &&
+    value.soilTilesOmitted !== null &&
+    !isNonNegativeSafeInteger(value.soilTilesOmitted)
+  )
     return "invalid_snapshot:soilTilesOmitted";
-  if (value.farmBuildingTargetsOmitted !== undefined && value.farmBuildingTargetsOmitted !== null && !isNonNegativeSafeInteger(value.farmBuildingTargetsOmitted))
+  if (
+    value.farmBuildingTargetsOmitted !== undefined &&
+    value.farmBuildingTargetsOmitted !== null &&
+    !isNonNegativeSafeInteger(value.farmBuildingTargetsOmitted)
+  )
     return "invalid_snapshot:farmBuildingTargetsOmitted";
-  if (value.discoveryExclusionsOmitted !== undefined && value.discoveryExclusionsOmitted !== null && !isNonNegativeSafeInteger(value.discoveryExclusionsOmitted))
+  if (
+    value.discoveryExclusionsOmitted !== undefined &&
+    value.discoveryExclusionsOmitted !== null &&
+    !isNonNegativeSafeInteger(value.discoveryExclusionsOmitted)
+  )
     return "invalid_snapshot:discoveryExclusionsOmitted";
-  if (value.seedSupplyTargetsOmitted !== undefined && value.seedSupplyTargetsOmitted !== null && !isNonNegativeSafeInteger(value.seedSupplyTargetsOmitted))
+  if (
+    value.seedSupplyTargetsOmitted !== undefined &&
+    value.seedSupplyTargetsOmitted !== null &&
+    !isNonNegativeSafeInteger(value.seedSupplyTargetsOmitted)
+  )
     return "invalid_snapshot:seedSupplyTargetsOmitted";
-  if (value.worldObjectTargetsOmitted !== undefined && value.worldObjectTargetsOmitted !== null && !isNonNegativeSafeInteger(value.worldObjectTargetsOmitted))
+  if (
+    value.worldObjectTargetsOmitted !== undefined &&
+    value.worldObjectTargetsOmitted !== null &&
+    !isNonNegativeSafeInteger(value.worldObjectTargetsOmitted)
+  )
     return "invalid_snapshot:worldObjectTargetsOmitted";
-  if (value.otherFarmersOmitted !== undefined && value.otherFarmersOmitted !== null && !isNonNegativeSafeInteger(value.otherFarmersOmitted))
+  if (
+    value.otherFarmersOmitted !== undefined &&
+    value.otherFarmersOmitted !== null &&
+    !isNonNegativeSafeInteger(value.otherFarmersOmitted)
+  )
     return "invalid_snapshot:otherFarmersOmitted";
-  if (value.waterTargetsOmitted !== undefined && value.waterTargetsOmitted !== null && !isNonNegativeSafeInteger(value.waterTargetsOmitted))
+  if (
+    value.waterTargetsOmitted !== undefined &&
+    value.waterTargetsOmitted !== null &&
+    !isNonNegativeSafeInteger(value.waterTargetsOmitted)
+  )
     return "invalid_snapshot:waterTargetsOmitted";
   if (typeof value.location !== "string") return "invalid_snapshot:location";
   if (!(isRecord(value.tile) && isFiniteNumber(value.tile.x) && isFiniteNumber(value.tile.y)))
@@ -3860,34 +3894,53 @@ function isWeatherToken(value: unknown): boolean {
   );
 }
 
-function isWarp(value: unknown): boolean {
-  // `accessible` is OPTIONAL: the Mod's serializer omits a null member (WhenWritingNull), so a leg it
-  // could not measure carries no key at all. ABSENT and `null` both mean "not measured" and must never
-  // be read as `false`. A `hasExactKeys` list here would refuse the Mod's own payload and close the
-  // bridge (the `tailoringTargets` failure), so the key set stays open and the optional member is
-  // type-checked when it is present.
-  //
-  // `opensAt`/`closesAt`/`hoursUnknown` are the door's own trading window and are optional for the same reason: the
-  // Mod writes them only on a doorway that declares one. They are allowed here rather than in a second validator
-  // because `warps` and `doorTargets` are one row shape on this wire, and the producer (`DiscoverDoorTargets`) only
-  // ever writes them on a door row.
-  if (
-    !(
-      isRecord(value) &&
-      hasOnlyKeys(value, [
-        "sourceX",
-        "sourceY",
-        "targetLocation",
-        "targetX",
-        "targetY",
-        "accessible",
-        "opensAt",
-        "closesAt",
-        "hoursUnknown",
-      ])
-    )
-  )
-    return false;
+/**
+ * The key set a `warps` row may carry: the transition itself, the accessibility verdict on its target, and the trading
+ * window a doorway declares.
+ */
+const WARP_ROW_KEYS = Object.freeze([
+  "sourceX",
+  "sourceY",
+  "targetLocation",
+  "targetX",
+  "targetY",
+  "accessible",
+  "opensAt",
+  "closesAt",
+  "hoursUnknown",
+] as const);
+
+/**
+ * The key set a `doorTargets` row may carry: the warp's own keys plus WHOSE door it is and WHETHER IT OPENS.
+ *
+ * <p>
+ * PER FAMILY, NOT "WIDER NOW". `warps` and `doorTargets` share a row SHAPE (`isTransitionRowShape`), not a vocabulary: a
+ * warp is a map edge and has no building, no readable label and no entrance gate. Measured
+ * `multiplayer-loop-460e2549` frame 562: one farm snapshot published four doorways - a ruined greenhouse's, the
+ * farmhouse's, a cabin's and a barn's - and nothing on any row said which building it belonged to in words a model can
+ * use, whether it opened that day, or that `FarmHouse<uuid>` and `FarmHouse` are the same kind of thing; she matched a
+ * row by coordinate, walked to the greenhouse and took a `door_gate_refused`.
+ * </p>
+ */
+const DOOR_ROW_KEYS = Object.freeze([
+  ...WARP_ROW_KEYS,
+  "displayName",
+  "buildingType",
+  "enterable",
+  "notEnterableReason",
+] as const);
+
+/**
+ * The half `warps` and `doorTargets` really do share: a source tile, a destination, and what the Mod measured about the
+ * gate at the destination and on the tile.
+ *
+ * `accessible`/`opensAt`/`closesAt`/`hoursUnknown` are OPTIONAL: the Mod's serializer omits a null member
+ * (WhenWritingNull), so a leg it could not measure carries no key at all. ABSENT and `null` both mean "not measured" and
+ * must never be read as `false`. A `hasExactKeys` list here would refuse the Mod's own payload and close the bridge (the
+ * `tailoringTargets` failure), so the key set stays per family and the optional members are type-checked when present.
+ */
+function isTransitionRowShape(value: unknown, allowedKeys: readonly string[]): boolean {
+  if (!(isRecord(value) && hasOnlyKeys(value, allowedKeys))) return false;
   return (
     isWarpSourceCoordinate(value.sourceX) &&
     isWarpSourceCoordinate(value.sourceY) &&
@@ -3896,7 +3949,6 @@ function isWarp(value: unknown): boolean {
     value.targetLocation.length <= 256 &&
     isTileCoordinate(value.targetX) &&
     isTileCoordinate(value.targetY) &&
-    (value.accessible === undefined || value.accessible === null || typeof value.accessible === "boolean") &&
     // A window is a PAIR or it is not a window: one end alone is a number no reader can compare, so the two ends are
     // judged together (one rule, in `isDeclaredWindow`) rather than each on its own.
     isDeclaredWindow(value.opensAt, value.closesAt) &&
@@ -3910,6 +3962,41 @@ function isWarp(value: unknown): boolean {
   );
 }
 
+/** One `warps` row: the shared transition shape and the verdict on its destination's accessibility. */
+function isWarp(value: unknown): boolean {
+  if (!isTransitionRowShape(value, WARP_ROW_KEYS)) return false;
+  return isOptionalBoolean((value as Record<string, unknown>).accessible);
+}
+
+/**
+ * One `doorTargets` row: the shared transition shape, THEN the readable name and the entrance verdict.
+ *
+ * <p>
+ * THE VERDICT AND ITS REASON ARE ONE ANSWER. `enterable` absent means NOT MEASURED - the gate is one this Mod cannot
+ * read (the engine's own `ccDoorUnlock`, Caroline-hearts and locker arms, and the festival and friendship clauses of a
+ * window that admits the clock) - and a reason without a `false` verdict would be a reason for nothing. Both halves are
+ * judged here for the same reason `opensAt`/`hoursUnknown` are: a reader must not have to decide which half to believe.
+ * </p>
+ */
+function isDoor(value: unknown): boolean {
+  if (!isTransitionRowShape(value, DOOR_ROW_KEYS)) return false;
+  const row = value as Record<string, unknown>;
+  if (!isOptionalBoundedText(row.displayName, 128)) return false;
+  if (!isOptionalBoundedText(row.buildingType, 128)) return false;
+  if (!isOptionalBoolean(row.enterable)) return false;
+  if (row.notEnterableReason === undefined) return row.enterable !== false;
+  return row.enterable === false && isBoundedText(row.notEnterableReason, 64);
+}
+
+/** An absent member, or a non-empty text inside the bound the field's reader accepts. */
+function isOptionalBoundedText(value: unknown, maxLength: number): boolean {
+  return value === undefined || value === null || isBoundedText(value, maxLength);
+}
+
+/** A non-empty text inside the bound: the Mod's own words for a fact, never a blank. */
+function isBoundedText(value: unknown, maxLength: number): boolean {
+  return typeof value === "string" && value.length >= 1 && value.length <= maxLength;
+}
 /** The exact key set a wire active execution may carry. */
 const ACTIVE_EXECUTION_KEYS = Object.freeze([
   "executionId",
