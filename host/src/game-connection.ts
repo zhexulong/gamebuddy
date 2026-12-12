@@ -75,7 +75,8 @@ export type StardewBridgeConnectionState = Readonly<{
  * before.
  *
  * The rows are the Mod's own `TileAreaRow`s, kept whole rather than narrowed to the coordinate and the occupant kind: the
- * same answer is what a plan LOOPS (`snapshot.observed`), and a loop chooses between tiles on `tillable`, `hoed`,
+ * same answer is what a plan LOOPS (`snapshot.observed` for the rectangle just read, `snapshot.observedOnThisMap` for
+ * every read of that map), and a loop chooses between tiles on `tillable`, `hoed`,
  * `passable` and the occupant - so a row narrowed to what the single-tile proof needed is an answer the plan cannot use.
  * The id and the slot are still not the reader's to mint: the Mod mints them at the moment it acts, or refuses.
  */
@@ -198,8 +199,27 @@ export type StardewTileObservationWindow = Readonly<{
 export type StardewTileObservation = Readonly<{
   /** The map these tiles were read on. */
   location: string;
-  /** One entry per tile of THIS map, the newest reading of a tile winning; superseded tiles are not here. */
+  /**
+   * EVERY rectangle this map keeps, merged: one entry per tile, the newest reading of a tile winning, superseded tiles
+   * not here. The map is the population - a consumer that means the ONE rectangle read last wants `newestRead`.
+   */
   tiles: readonly StardewTileReading[];
+  /**
+   * The tiles of the ONE rectangle this map answered LAST, after the same withdrawal `tiles` gets.
+   *
+   * <p>
+   * THE TWO POPULATIONS ARE DIFFERENT FACTS and both are owed: `tiles` is what this map has been read for, which a
+   * region plan means; this is the area the caller just asked for, which a plan written straight after one read means.
+   * A tile the newest rectangle read cannot be overridden by an older one, so these are exactly its surviving rows, in
+   * the order the answer published them.
+   * </p>
+   */
+  newestRead: readonly StardewTileReading[];
+  /**
+   * The tiles of that rectangle this entry snapshot re-measured, so an empty `newestRead` beside a kept rectangle is a
+   * named loss rather than a reading nobody made.
+   */
+  newestReadWithdrawn: readonly StardewTileSupersession[];
   /** The tiles an entry snapshot re-measured, so their kept reading is withdrawn (bounded by the read, not dropped). */
   superseded: readonly StardewTileSupersession[];
   /** How many rectangles this session has answered, all maps. */
@@ -306,6 +326,12 @@ export function retainTileReads(
  * it, so it is still the only evidence this side has, and `StardewTileRead.revision`'s recorded decision holds - a stale
  * read is a permission, not a promise, and the age of the reading travels to the answer instead of vetoing the plan.
  * </p>
+ * <p>
+ * THE MERGE ALSO ANSWERS THE NEWEST RECTANGLE ON ITS OWN (`newestRead`), because "every rectangle this map has been read
+ * for" and "the area just asked about" are two facts a consumer has to be able to tell apart by name. It is the same walk
+ * and the same withdrawal, not a second predicate: the newest rectangle is visited first, so nothing older can override
+ * its rows.
+ * </p>
  */
 export function tileObservationOf(
   workspace: StardewTileWorkspace | null | undefined,
@@ -315,6 +341,9 @@ export function tileObservationOf(
   const readLocations = Object.freeze(kept.maps.map((map) => map.location));
   const map = kept.maps.find((candidate) => candidate.location === window.location);
   const merged = new Map<string, StardewTileReading>();
+  const newest = map?.rectangles[0] ?? null;
+  const newestRead: StardewTileReading[] = [];
+  const newestReadWithdrawn: StardewTileSupersession[] = [];
   const superseded: StardewTileSupersession[] = [];
   const seen = new Set<string>();
   for (const rectangle of map?.rectangles ?? []) {
@@ -323,16 +352,17 @@ export function tileObservationOf(
       if (seen.has(key)) continue;
       seen.add(key);
       if (window.actorTile !== null) {
-        const distance = Math.max(
-          Math.abs(row.x - window.actorTile.x),
-          Math.abs(row.y - window.actorTile.y),
-        );
+        const distance = Math.max(Math.abs(row.x - window.actorTile.x), Math.abs(row.y - window.actorTile.y));
         if (distance <= window.discoveryRadius && row.observedAtRevision < window.revision) {
-          superseded.push(Object.freeze({ x: row.x, y: row.y, revision: row.observedAtRevision }));
+          const withdrawal = Object.freeze({ x: row.x, y: row.y, revision: row.observedAtRevision });
+          superseded.push(withdrawal);
+          if (rectangle === newest) newestReadWithdrawn.push(withdrawal);
           continue;
         }
       }
-      merged.set(key, Object.freeze({ row, atMs: rectangle.atMs, reads: rectangle.reads }));
+      const reading = Object.freeze({ row, atMs: rectangle.atMs, reads: rectangle.reads });
+      merged.set(key, reading);
+      if (rectangle === newest) newestRead.push(reading);
     }
   }
   const tiles = Object.freeze([...merged.values()]);
@@ -340,6 +370,8 @@ export function tileObservationOf(
   return Object.freeze({
     location: window.location,
     tiles,
+    newestRead: Object.freeze(newestRead),
+    newestReadWithdrawn: Object.freeze(newestReadWithdrawn),
     superseded: Object.freeze(superseded),
     reads: kept.reads,
     readLocations,

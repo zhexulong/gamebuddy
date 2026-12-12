@@ -1,4 +1,5 @@
-import { type Snapshot, SNAPSHOT_FAMILY_RULES, SNAPSHOT_KEYS } from "../bridge/protocol.js";
+import { type Snapshot, SNAPSHOT_FAMILY_RULES, SNAPSHOT_KEYS, type TileAreaRow } from "../bridge/protocol.js";
+import type { StardewTileObservation, StardewTileReading } from "../../../game-connection.js";
 
 /**
  * The tiles one range of coordinates covers, on both axes: what the comparisons in the caller's own script name.
@@ -133,7 +134,7 @@ function planFamilyReading(
  */
 export function buildPlanSnapshotReads({
   readCollections,
-  observedRowsCount,
+  observedRows,
   snapshot,
   workOnlyWords = new Map<string, string>(),
   unpublishedFamilies = [],
@@ -142,7 +143,13 @@ export function buildPlanSnapshotReads({
   maxSampleChars,
 }: Readonly<{
   readCollections: ReadonlyMap<string, readonly unknown[]>;
-  observedRowsCount: number;
+  /**
+   * How many tiles each of the two rectangle readings would hand over, so the offer names the field that HAS rows.
+   *
+   * Two counts and not one: `snapshot.observed` is the rectangle read last and `snapshot.observedOnThisMap` is every
+   * rectangle this map has been read for, and an empty plan is offered whichever of them holds a reading.
+   */
+  observedRows: Readonly<{ observed: number; observedOnThisMap: number }>;
   snapshot: Snapshot | undefined;
   /**
    * The families that publish only rows needing the work, in the words the caller reads.
@@ -180,7 +187,7 @@ export function buildPlanSnapshotReads({
   for (const name of unpublishedFamilies) families.push(Object.freeze({ family: name, published: false, rows: 0 }));
   const availableCollections = planAvailableCollections({
     readCollections,
-    observedRowsCount,
+    observedRows,
     snapshot,
     readCount: collections.length,
     emptyCount: emptyReadings.length,
@@ -219,21 +226,21 @@ function planFirstRowInside(entries: readonly unknown[], region: PlanScriptRegio
  */
 function planAvailableCollections({
   readCollections,
-  observedRowsCount,
+  observedRows,
   snapshot,
   readCount,
   emptyCount,
 }: Readonly<{
   readCollections: ReadonlyMap<string, readonly unknown[]>;
-  observedRowsCount: number;
+  observedRows: Readonly<{ observed: number; observedOnThisMap: number }>;
   snapshot: Snapshot | undefined;
   readCount: number;
   emptyCount: number;
 }>): readonly string[] {
   if (readCount === 0 || emptyCount !== readCount || snapshot === undefined) return [];
   const available: string[] = [];
-  if (observedRowsCount > 0 && !readCollections.has("observed"))
-    available.push(`observed[${String(observedRowsCount)}]`);
+  for (const name of ["observed", "observedOnThisMap"] as const)
+    if (observedRows[name] > 0 && !readCollections.has(name)) available.push(`${name}[${String(observedRows[name])}]`);
   for (const [key, value] of Object.entries(snapshot)) {
     if (!(key.endsWith("Targets") || key === "inventoryItemFacts")) continue;
     if (!Array.isArray(value) || value.length === 0 || readCollections.has(key)) continue;
@@ -419,3 +426,177 @@ const PLAN_SNAPSHOT_ROW_FAMILIES: ReadonlySet<string> = new Set(SNAPSHOT_FAMILY_
 
 /** The rows of a family the Mod published nothing for: the snapshot's own answer, spelled as an empty list. */
 const PLAN_SNAPSHOT_NO_ROWS: readonly unknown[] = Object.freeze([]);
+
+/**
+ * One tile of the rectangle reading: the answer's own facts for it, plus the two the plan needs beside them.
+ *
+ * <p>
+ * `hoeDirt` IS THE WIRE'S `hoed` UNDER THE NAME THE OTHER SOIL FAMILY USES. `soilTiles[].hoeDirt` and `tileAreaRow.hoed`
+ * are one boolean about one tile, and the measured loop guards on `s.hoeDirt !== true`: carrying only the rectangle's
+ * spelling would make that guard true for an already-hoed tile (a till bought for nothing) or false for a bare one (the
+ * tile dropped), so the name travels derived, and `body-program-script.test.ts` refuses two spellings that disagree.
+ * </p>
+ * <p>
+ * `observedAtRevision` and `observedAtMs` are the answer's world revision and the Host clock it was recorded at, PUBLISHED
+ * AND NEVER COMPARED: staleness is the Mod's refusal at dispatch, which re-reads the tile every action needs, and what the
+ * two buy is the one thing this side can state - how old the reading a plan was written from already was.
+ * </p>
+ */
+export type PlanObservedTile = Readonly<
+  TileAreaRow & {
+    readonly hoeDirt: boolean;
+    readonly observedAtRevision: number;
+    readonly observedAtMs: number;
+  }
+>;
+
+/** One read of a cleared tile: which tile, what cleared it, and how many of her calls had been written when it was read. */
+export type PlanReadAfterClear = Readonly<{ tile: string; clearedBy: string; call: number }>;
+
+/**
+ * The part of one run the rectangle rows need: what this script has cleared, and the reads it has taken since.
+ *
+ * A narrow shape rather than the compiler's whole state, so this module reads readings and nothing about the program
+ * being composed - the run's state satisfies it structurally.
+ */
+export type PlanObservedReadRecorder = Readonly<{
+  clearedTiles: ReadonlyMap<string, string>;
+  snapshotReadsAfterClear: PlanReadAfterClear[];
+  builderCalls: number;
+}>;
+
+/**
+ * The tiles EVERY rectangle this map keeps hands a script through `snapshot.observedOnThisMap`, one entry per tile.
+ *
+ * The rows are the Mod's own, bounded where they are published, so this is a retention and never a second bound; the
+ * ambient radius families are NOT read here even when they publish rows for the same tiles, because `DiscoverSoilTiles`
+ * reaches six tiles from the actor and a twenty-tile strip it truncated is exactly the answer she did not ask for.
+ *
+ * EACH ROW IS HANDED OVER RECORDING (`planReadRecordingObservedTile`), because whether a read is stale is a fact about
+ * WHEN in the script it happened: the same frozen row is the world before a step and the wrong world after it. It carries
+ * its OWN rectangle's revision and clock, so a merge of two readings stays readable part by part.
+ */
+export function planObservedMapTiles(
+  observation: StardewTileObservation,
+  read: PlanObservedReadRecorder,
+): readonly PlanObservedTile[] {
+  return Object.freeze(observation.tiles.map((reading) => planObservedTileOf(reading, read)));
+}
+
+/**
+ * The tiles of the ONE rectangle this map answered last, as `snapshot.observed` hands them over.
+ *
+ * Same rows, same recording, same withdrawal as the map-wide list: the difference is the population, which is the whole
+ * reason the two fields exist as two names.
+ */
+export function planObservedSelectedTiles(
+  observation: StardewTileObservation,
+  read: PlanObservedReadRecorder,
+): readonly PlanObservedTile[] {
+  return Object.freeze(observation.newestRead.map((reading) => planObservedTileOf(reading, read)));
+}
+
+/** One kept tile as the script reads it: the answer's row, the derived `hoeDirt`, and the read's own clock. */
+function planObservedTileOf(reading: StardewTileReading, read: PlanObservedReadRecorder): PlanObservedTile {
+  return planReadRecordingObservedTile(
+    Object.freeze({
+      ...reading.row,
+      hoeDirt: reading.row.hoed,
+      observedAtMs: reading.atMs,
+    }),
+    read,
+  );
+}
+
+/**
+ * One kept tile that records its own reads, so a read of a tile this script already cleared is named.
+ *
+ * <p>
+ * RECORDED AT THE PROPERTY, because that is where the script reads a decision from: `filter(t => t.occupantKind ===
+ * "none")` touches `occupantKind` of every row it walks, and a loop that reads `x`/`y` to address a tile it already
+ * knows is not deciding anything about that tile's contents.
+ * </p>
+ *
+ * <p>
+ * A PROXY AND NOT A COPY, because the row the decision was read from must be the row the program's arguments came from -
+ * a copy would answer the same values and be a second object claiming to be the first. Only the read is added; every
+ * property still answers from the frozen target, so `Object.isFrozen` and every guard behave as before.
+ * </p>
+ */
+function planReadRecordingObservedTile(tile: PlanObservedTile, read: PlanObservedReadRecorder): PlanObservedTile {
+  return new Proxy(tile, {
+    get(target, property, receiver) {
+      if (typeof property === "string") recordReadAfterClear(read, `${String(target.x)},${String(target.y)}`);
+      return Reflect.get(target, property, receiver);
+    },
+  }) as PlanObservedTile;
+}
+
+/**
+ * Keep the first read of a tile whose occupant this script already scheduled a step to clear.
+ *
+ * The first, because one entry per tile is the honest granularity: the row is one tile, and a second read of it answers
+ * the same frozen values. Whether the tile then got a step is decided once the program is complete (the compiler's
+ * `snapshotReadsAfterClear`), because that is the fact the diagnostic is about.
+ */
+function recordReadAfterClear(read: PlanObservedReadRecorder, tile: string): void {
+  const clearedBy = read.clearedTiles.get(tile);
+  if (clearedBy === undefined) return;
+  if (read.snapshotReadsAfterClear.some((entry) => entry.tile === tile)) return;
+  read.snapshotReadsAfterClear.push(Object.freeze({ tile, clearedBy, call: read.builderCalls }));
+}
+
+/**
+ * Bind ONE of the two rectangle populations, refusing by name when it is empty.
+ *
+ * The refusal is a getter's and not the script's own `length` check, because an empty list loops zero times and would be
+ * answered as a plan that composed nothing rather than as a reading this session does not have. `refuse` is the
+ * compiler's own, passed in rather than imported: this module owns what a reading IS, and the compiler owns what a
+ * refusal does.
+ */
+export function planBindObserved(
+  clone: Record<string, unknown>,
+  name: "observed" | "observedOnThisMap",
+  tiles: readonly PlanObservedTile[],
+  refuse: (reasonCode: string) => never,
+  refusal: () => string,
+): void {
+  Object.defineProperty(clone, name, {
+    enumerable: false,
+    get() {
+      if (tiles.length === 0) refuse(refusal());
+      return tiles;
+    },
+  });
+}
+
+/**
+ * WHICH of the three empty readings a plan hit on `snapshot.observedOnThisMap`, from the merged observation.
+ *
+ * The order is the order of the facts: tiles that survived and were withdrawn (she read here, and this snapshot replaced
+ * it) before tiles that were never read (another map, then no read at all).
+ */
+export function planNoObservationRefusal(observation: StardewTileObservation, snapshot: Snapshot): string {
+  if (observation.keptRectangles > 0 && observation.superseded.length > 0)
+    return `plan_reads_an_observation_this_snapshot_replaced:${String(observation.superseded.length)}tiles:read_at_revision=${String(observation.superseded[0]!.revision)}:snapshot_revision=${String(snapshot.revision)}:next_step=observe_here`;
+  if (observation.keptRectangles > 0) return "plan_reads_an_empty_observation";
+  if (observation.readLocations.length > 0)
+    return `plan_observed_is_from_another_map:${observation.readLocations[0] ?? "unstated"}:${snapshot.location}:next_step=observe_here`;
+  return "plan_reads_an_empty_observation";
+}
+
+/**
+ * WHICH of the three empty readings a plan hit on `snapshot.observed`, from the ONE rectangle read last.
+ *
+ * The same codes and the same order as the map's, over the population that field answers with: this map keeps no
+ * rectangle (another map, then no read at all) is unchanged, and "she read here but every tile of that rectangle was
+ * re-measured by this snapshot" is the withdrawal counted for THAT rectangle rather than for the whole map.
+ */
+export function planSelectedReadRefusal(observation: StardewTileObservation, snapshot: Snapshot): string {
+  if (observation.newestReadWithdrawn.length > 0)
+    return `plan_reads_an_observation_this_snapshot_replaced:${String(observation.newestReadWithdrawn.length)}tiles:read_at_revision=${String(observation.newestReadWithdrawn[0]!.revision)}:snapshot_revision=${String(snapshot.revision)}:next_step=observe_here`;
+  if (observation.keptRectangles > 0) return "plan_reads_an_empty_observation";
+  if (observation.readLocations.length > 0)
+    return `plan_observed_is_from_another_map:${observation.readLocations[0] ?? "unstated"}:${snapshot.location}:next_step=observe_here`;
+  return "plan_reads_an_empty_observation";
+}

@@ -233,11 +233,17 @@ function probeOf(source: string, tileWorkspace: StardewTileWorkspace, overrides:
 const fenceAt = (x: number, y: number): string =>
   `builder.remove_fence({ x: ${String(x)}, y: ${String(y)}, slot: 0, expectedTargetId: "named_by_hand" });`;
 
-/** The strip loop a plan over a read area actually writes: one body-minted step per tile of `snapshot.observed`. */
+/** The strip loop a plan over ONE read area writes: one body-minted step per tile of `snapshot.observed`. */
 const MOW_OBSERVED = "for (const t of snapshot.observed) builder.cut_weeds({ x: t.x, y: t.y });";
 
-/** The tiles of `snapshot.observed`, in the order the merged reading hands them over, each with its own revision. */
+/** The same loop over EVERY rectangle this map keeps - the other population, spelled by the field that carries it. */
+const MOW_OBSERVED_ON_THIS_MAP = "for (const t of snapshot.observedOnThisMap) builder.cut_weeds({ x: t.x, y: t.y });";
+
+/** The tiles of `snapshot.observed` - the ONE rectangle read last - in the order its answer published them. */
 const OBSERVED_TILES = 'snapshot.observed.map((t) => `${t.x},${t.y}@${t.observedAtRevision}`).join("|")';
+
+/** The tiles of `snapshot.observedOnThisMap` - this map's rectangles merged, newer read first. */
+const OBSERVED_MAP_TILES = 'snapshot.observedOnThisMap.map((t) => `${t.x},${t.y}@${t.observedAtRevision}`).join("|")';
 
 // THE DEFECT: the strip, then the doorway. The second read used to replace the first, and the tile she had read was gone.
 test("a session that reads two rectangles of one map can still name a tile of each", () => {
@@ -245,11 +251,16 @@ test("a session that reads two rectangles of one map can still name a tile of ea
   const doorway = readOf([tileAreaRow(60, 10, "weed")], { revision: 11, reads: 2 });
   const session = workspaceOf(strip, doorway);
   assert.equal(
-    probeOf(OBSERVED_TILES, session),
+    probeOf(OBSERVED_MAP_TILES, session),
     "60,10@11|10,10@11",
     "both rectangles are this map's reading, the newer one first: the doorway did not erase the strip",
   );
-  const result = compile(MOW_OBSERVED, session);
+  assert.equal(
+    probeOf(OBSERVED_TILES, session),
+    "60,10@11",
+    "and the ONE rectangle read last is its own field: the doorway is what `snapshot.observed` hands over",
+  );
+  const result = compile(MOW_OBSERVED_ON_THIS_MAP, session);
   if (result.status === "refused") assert.fail(result.reasonCode);
   assert.deepEqual([...tilesOf(result)].sort(), ["10,10", "60,10"], "both tiles she read are in the program");
   assert.equal(
@@ -259,7 +270,11 @@ test("a session that reads two rectangles of one map can still name a tile of ea
   );
   // AND THE SECOND READ ALONE IS THE OLD ANSWER: the doorway's rectangle proves nothing about the strip's tile, which is
   // exactly the state the single slot left the session in.
-  assert.equal(probeOf(OBSERVED_TILES, workspaceOf(doorway)), "60,10@11", "one slot would have kept only the doorway");
+  assert.equal(
+    probeOf(OBSERVED_MAP_TILES, workspaceOf(doorway)),
+    "60,10@11",
+    "one slot would have kept only the doorway",
+  );
 });
 
 // A NEWER READING OF ONE TILE WINS, and the tile says which reading it came from.
@@ -267,7 +282,7 @@ test("the same tile read twice keeps the newer revision, and the merged row says
   const older = readOf([tileAreaRow(10, 10, "stone", 7)], { revision: 7, reads: 1 });
   const newer = readOf([tileAreaRow(10, 10, "none", 9)], { revision: 9, reads: 2 });
   const observed = probeOf(
-    "`${snapshot.observed.length}/${snapshot.observed[0].occupantKind}/${snapshot.observed[0].observedAtRevision}`",
+    "`${snapshot.observedOnThisMap.length}/${snapshot.observedOnThisMap[0].occupantKind}/${snapshot.observedOnThisMap[0].observedAtRevision}`",
     workspaceOf(older, newer),
   );
   assert.equal(observed, "1/none/9", "one entry per tile, carrying the newer reading's own revision");
@@ -293,14 +308,17 @@ test("one tile read three times is one row, and the reading it replaced does not
   const second = readOf([tileAreaRow(10, 10, "stone", 8)], { revision: 8, reads: 2 });
   const third = readOf([tileAreaRow(10, 10, "none", 9)], { revision: 9, reads: 3 });
   assert.equal(
-    probeOf(OBSERVED_TILES, workspaceOf(first, second, third)),
+    probeOf(OBSERVED_MAP_TILES, workspaceOf(first, second, third)),
     "10,10@9",
     "three reads of one tile are one entry, carrying the newest revision - never three rows of a reading already replaced",
   );
   // AND THE OCCUPANT THE NEWEST READ DID NOT FIND IS NOT IN IT: the stone the first two reads saw is gone from the row a
   // plan loops, not merely re-dated.
   assert.equal(
-    probeOf('snapshot.observed.filter((t) => t.occupantKind === "stone").length', workspaceOf(first, second, third)),
+    probeOf(
+      'snapshot.observedOnThisMap.filter((t) => t.occupantKind === "stone").length',
+      workspaceOf(first, second, third),
+    ),
     "0",
     "a stack that is genuinely gone must not survive an older read",
   );
@@ -317,7 +335,7 @@ test("two maps never merge: a reading proves nothing about the other map's tiles
   );
   assert.equal(probeOf(OBSERVED_TILES, session, { location: "Farm" }), "10,10@11", "the Farm keeps its own reading");
   assert.equal(
-    probeOf(OBSERVED_TILES, session, { location: "UndergroundMine1" }),
+    probeOf(OBSERVED_MAP_TILES, session, { location: "UndergroundMine1" }),
     "20,20@11",
     "and the mine reads its own, while the Farm's sits beside it",
   );
@@ -325,18 +343,18 @@ test("two maps never merge: a reading proves nothing about the other map's tiles
 
 test("a plan that reads the observation on a map with no reading is told which map was read", () => {
   const farm = readOf([tileAreaRow(10, 10, "twig")], { location: "Farm", revision: 11, reads: 1 });
-  assert.equal(
-    refusalOf(
-      compile(
-        "for (const t of snapshot.observed) builder.till_soil({ x: t.x, y: t.y, charge: 0 });",
-        workspaceOf(farm),
-        {
-          location: "UndergroundMine1",
-        },
+  for (const field of ["observed", "observedOnThisMap"])
+    assert.equal(
+      refusalOf(
+        compile(
+          `for (const t of snapshot.${field}) builder.till_soil({ x: t.x, y: t.y, charge: 0 });`,
+          workspaceOf(farm),
+          { location: "UndergroundMine1" },
+        ),
       ),
-    ),
-    "plan_observed_is_from_another_map:Farm:UndergroundMine1:next_step=observe_here",
-  );
+      "plan_observed_is_from_another_map:Farm:UndergroundMine1:next_step=observe_here",
+      `both rectangle fields are this map's reading, so neither can hand over another map's tiles: ${field}`,
+    );
 });
 
 // THE RETENTION AND ITS BOUND, readable in the answer: how many rectangles this map keeps, the bound, the session's own
@@ -372,7 +390,7 @@ test("the retention keeps a bounded number of rectangles per map, and says how m
   assert.equal(session.maps[0]?.droppedRectangles, 1);
   assert.equal(session.reads, 5, "the session's own count is not what the bound trims");
   assert.equal(
-    probeOf(OBSERVED_TILES, session),
+    probeOf(OBSERVED_MAP_TILES, session),
     "42,10@11|32,10@11|22,10@11|12,10@11",
     "the newest four rectangles are the reading, and the fifth is not",
   );
@@ -405,7 +423,7 @@ test("a tile the entry snapshot re-measured is withdrawn from the reading, never
   const read = readOf([tileAreaRow(40, 12, "tree", 7), tileAreaRow(10, 10, "weed", 7)], { revision: 7, reads: 1 });
   const session = workspaceOf(read);
   const chopTrees =
-    'for (const t of snapshot.observed) { if (t.occupantKind === "tree") builder.chop_tree({ x: t.x, y: t.y }); }';
+    'for (const t of snapshot.observedOnThisMap) { if (t.occupantKind === "tree") builder.chop_tree({ x: t.x, y: t.y }); }';
   // THE BATCH WRITTEN AFTER THE CLEAR finds no tree: the row she read was withdrawn by the snapshot that re-measured it.
   assert.equal(
     refusalOf(compile(chopTrees, session, { revision: 9 })),
@@ -419,11 +437,11 @@ test("a tile the entry snapshot re-measured is withdrawn from the reading, never
   if (sameRevision.status === "refused") assert.fail(sameRevision.reasonCode);
   assert.deepEqual(tilesOf(sameRevision), ["40,12"], "nothing re-measured it, so the reading still stands");
   assert.equal(
-    probeOf(OBSERVED_TILES, session, { revision: 9 }),
+    probeOf(OBSERVED_MAP_TILES, session, { revision: 9 }),
     "10,10@7",
     "the near tile is withdrawn and the far one survives: the snapshot re-measured only what its radius covers",
   );
-  const result = compile(MOW_OBSERVED, session, { revision: 9 });
+  const result = compile(MOW_OBSERVED_ON_THIS_MAP, session, { revision: 9 });
   if (result.status === "refused") assert.fail(result.reasonCode);
   assert.deepEqual(tilesOf(result), ["10,10"], "the next plan acts on what is still proved, never on the old tree");
   assert.deepEqual(result.observation.superseded, ["40,12@7"], "the answer names the withdrawal, with its revision");
@@ -443,8 +461,118 @@ test("a reading at the snapshot's own revision is not withdrawn: nothing re-meas
 
 test("a reading whose every tile the entry snapshot re-measured says replaced, not that she never read", () => {
   const read = readOf([tileAreaRow(40, 12, "tree", 7)], { revision: 7, reads: 1 });
+  for (const field of ["observed", "observedOnThisMap"])
+    assert.equal(
+      refusalOf(
+        compile(`for (const t of snapshot.${field}) builder.cut_weeds({ x: t.x, y: t.y });`, workspaceOf(read), {
+          revision: 9,
+        }),
+      ),
+      "plan_reads_an_observation_this_snapshot_replaced:1tiles:read_at_revision=7:snapshot_revision=9:next_step=observe_here",
+      `"you read here and this snapshot re-measured it" is not "you never read": ${field}`,
+    );
+});
+
+/**
+ * THE MEASURED DAY: a plan looped `snapshot.observed` expecting the rectangle it had just read, and covered the farm.
+ *
+ * <p>
+ * `multiplayer-loop-f67a3061`, round 29: after several rectangle reads the script was
+ * `for (const t of snapshot.observed) { builder.till_soil(...) }` with no guard - the strip it meant was three columns
+ * wide, and the submission carried the whole map: stamina 192 to 22, 120 tills, no room left to sow. The field it read
+ * was the MAP, under a name a caller who had just read one area could only read as that area.
+ * </p>
+ * <p>
+ * WHAT IS PINNED HERE IS THE NAME, NOT A HINT. Two fields, two populations: `snapshot.observed` is the ONE rectangle read
+ * last, and `snapshot.observedOnThisMap` says in its own name that it is every rectangle this map has been read for - so
+ * the loop above covers the strip, and a plan over the whole map is the one that spells the map.
+ * </p>
+ */
+test("one loop over `snapshot.observed` covers the rectangle read last, not every rectangle this map has seen", () => {
+  const strip = Array.from({ length: 60 }, (_, index) =>
+    tileAreaRow(10 + (index % 3), 10 + Math.floor(index / 3), "none"),
+  );
+  const session = workspaceOf(
+    readOf(strip, { revision: 11, reads: 1 }),
+    readOf([tileAreaRow(60, 10, "none"), tileAreaRow(61, 10, "none"), tileAreaRow(62, 10, "none")], {
+      revision: 11,
+      reads: 2,
+    }),
+  );
+  const measured = compile(MOW_OBSERVED, session);
+  if (measured.status === "refused") assert.fail(measured.reasonCode);
+  assert.deepEqual(
+    tilesOf(measured),
+    ["60,10", "61,10", "62,10"],
+    "the loop the model wrote covers the rectangle it had just read - three tiles, not the map's sixty-three",
+  );
+  const wholeMap = compile(MOW_OBSERVED_ON_THIS_MAP, session);
+  if (wholeMap.status === "refused") assert.fail(wholeMap.reasonCode);
   assert.equal(
-    refusalOf(compile(MOW_OBSERVED, workspaceOf(read), { revision: 9 })),
+    tilesOf(wholeMap).length,
+    63,
+    "and the map's own reading is one field away, spelled as the map: every rectangle this session read on it",
+  );
+});
+
+/**
+ * THE SAME STRIP, SAID TWO WAYS, which is what makes the two fields a choice rather than a coin: a plan that means the
+ * strip out of the map's reading says so with its own guard, and a plan written straight after reading the strip means it
+ * by reading the field that holds that one rectangle.
+ */
+test("a guarded loop over the map's reading and an unguarded loop over the last rectangle name the same strip", () => {
+  const strip = Array.from({ length: 60 }, (_, index) =>
+    tileAreaRow(10 + (index % 3), 10 + Math.floor(index / 3), "none"),
+  );
+  const doorway = readOf([tileAreaRow(60, 10, "none")], { revision: 11, reads: 2 });
+  const session = workspaceOf(readOf(strip, { revision: 11, reads: 1 }), doorway);
+  const guarded = compile(
+    "for (const t of snapshot.observedOnThisMap) { if (t.x < 60) builder.cut_weeds({ x: t.x, y: t.y }); }",
+    session,
+  );
+  if (guarded.status === "refused") assert.fail(guarded.reasonCode);
+  const justRead = compile(MOW_OBSERVED, workspaceOf(readOf(strip, { revision: 11, reads: 1 })));
+  if (justRead.status === "refused") assert.fail(justRead.reasonCode);
+  assert.deepEqual(
+    [...tilesOf(guarded)].sort(),
+    [...tilesOf(justRead)].sort(),
+    "the caller's own guard over the map's reading selects the strip, and the rectangle it just read IS the strip",
+  );
+  assert.equal(tilesOf(justRead).length, 60, "the strip's sixty tiles, and nothing of the doorway read after it");
+  // AND THE UNGUARDED LOOP OVER THE MIXED SESSION IS THE DOORWAY, not the strip and not the map: the two fields are the
+  // difference the guard is written against.
+  const mixed = compile(MOW_OBSERVED, session);
+  if (mixed.status === "refused") assert.fail(mixed.reasonCode);
+  assert.deepEqual(
+    tilesOf(mixed),
+    ["60,10"],
+    "the reader that means the map writes the guard; this one read the doorway",
+  );
+});
+
+/**
+ * AN EMPTY SELECTION BESIDE A POPULATED MAP IS A STATED LOSS, not a reading nobody made.
+ *
+ * The newest rectangle is the one a snapshot can withdraw WHOLE (it is the read next to the actor), and the map's older
+ * rectangles survive outside the snapshot's radius. `snapshot.observed` then refuses by name - the tile was read and this
+ * snapshot re-measured it - while `snapshot.observedOnThisMap` still answers the far reading, which is the difference the
+ * two fields exist to keep.
+ */
+test("a selection this snapshot withdrew whole refuses by name while the map's reading still answers", () => {
+  const session = workspaceOf(
+    readOf([tileAreaRow(10, 10, "weed", 7)], { revision: 7, reads: 1 }),
+    readOf([tileAreaRow(40, 12, "tree", 7)], { revision: 7, reads: 2 }),
+  );
+  assert.equal(
+    refusalOf(compile(MOW_OBSERVED, session, { revision: 9 })),
     "plan_reads_an_observation_this_snapshot_replaced:1tiles:read_at_revision=7:snapshot_revision=9:next_step=observe_here",
+    "the rectangle read last is the one the snapshot re-measured, and one tile of one read is what it says",
+  );
+  const mapped = compile(MOW_OBSERVED_ON_THIS_MAP, session, { revision: 9 });
+  if (mapped.status === "refused") assert.fail(mapped.reasonCode);
+  assert.deepEqual(
+    tilesOf(mapped),
+    ["10,10"],
+    "the rectangle outside the snapshot's radius still stands, and the map's field is where it is read from",
   );
 });

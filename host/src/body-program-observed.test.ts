@@ -128,8 +128,17 @@ test("the description shows how to clear obstacles, till, and plant a strip over
   assert.match(
     description,
     /const\s+\w+\s*=\s*snapshot\.observed;\s*for\s*\(\s*const\s+\w+\s+of\s+\w+\s*\)/u,
-    "a strip example must iterate snapshot.observed rather than only radius-limited ambient families",
+    "a strip example must iterate the rectangle field rather than only radius-limited ambient families",
   );
+  // THE TWO POPULATIONS, EACH NAMED AS ITSELF. One field that meant both is what a plan looped as "the strip I just read"
+  // and submitted the whole farm from (`multiplayer-loop-f67a3061`), so the description says which population each field
+  // carries, in the words it already used: the ONE rectangle read last, and EVERY rectangle read on this map.
+  const populations = [
+    "`snapshot.observed` is the ONE rectangle your last read selected",
+    "`snapshot.observedOnThisMap` is EVERY rectangle you read on THIS map, merged per tile",
+  ];
+  const missing = populations.filter((claim) => !description.includes(claim));
+  assert.deepEqual(missing, [], "the description no longer says which rectangle field is which population");
   for (const word of ["cut_weeds", "break_rock", "remove_placed_item", "chop_tree", "cut_grass", "occupantKind"]) {
     assert.ok(description.includes(word), `strip guidance must name ${word}`);
   }

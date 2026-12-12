@@ -6352,6 +6352,9 @@ test("a sixty-node program over a 3x20 field compiles, so a plan is bounded by i
 const OBSERVED_STRIP_LOOP =
   "for (const tile of snapshot.observed) builder.till_soil({ x: tile.x, y: tile.y, charge: 0 });";
 
+/** The same loop over EVERY rectangle this map keeps - the other population, spelled by the field that carries it. */
+const MOW = "for (const t of snapshot.observedOnThisMap) builder.till_soil({ x: t.x, y: t.y, charge: 0 });";
+
 /** One `soilTiles` row as the ambient family publishes it - the whole shape, so the negative is the real family. */
 type SoilTile = NonNullable<Snapshot["soilTiles"]>[number];
 
@@ -6452,12 +6455,8 @@ test("a SECOND rectangle joins the first: the count of reads travels with the wo
   const strip = readOf(readRows(STRIP, "none"), { reads: 1 });
   const doorway = readOf(readRows({ x: 40, y: 40, w: 3, h: 1 }, "none"), { reads: 2 });
   const both = retainTileReads(strip, rectangleOf(doorway));
-  const result = compile(OBSERVED_STRIP_LOOP, { enabledActionIds: ["till_soil"] }, both);
-  assert.equal(
-    result.status,
-    "compiled",
-    JSON.stringify(result.status === "refused" ? result.reasonCode : result.dropped),
-  );
+  const result = compile(MOW, { enabledActionIds: ["till_soil"] }, both);
+  assert.equal(result.status, "compiled", "the map's reading still proves both rectangles' tiles");
   assert.equal(nodesOf(result).length, 63, "the strip's sixty tiles and the doorway's three, all still proved");
   assert.equal(
     result.status === "compiled" ? result.observation.reads : -1,
