@@ -761,10 +761,10 @@ export function isExpressionOnlyAction(actionId: string | null | undefined): boo
  * could not before.
  * </p>
  */
-export function keepsOwnToolOnPlanSurface(actionId: string | null, planActionIds: ReadonlySet<string>): boolean {
-  if (actionId === null) return true;
-  return isExpressionOnlyAction(actionId) || !planActionIds.has(actionId);
-}
+// THE PLAN-SURFACE PREDICATE HAS ONE HOME (`action-policy/plan-surface.ts`) AND THIS COPY IS GONE. It survived the kernel
+// game-seam refactor as an export nobody imported, still carrying the expression-only exception the live rule does not have,
+// and `gates/stardew/check-action-surface-parity.mjs` was reading its body - a gate measuring a dead copy of the rule it exists
+// to protect.
 
 /** A current restrictive projection: registration facts remain Mod-owned. */
 export type VisibleStardewAction = StardewActionAdapter & ActionRegistration;

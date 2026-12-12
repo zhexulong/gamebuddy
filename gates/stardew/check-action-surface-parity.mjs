@@ -210,6 +210,9 @@ export const PATHS = Object.freeze({
   planSurfaceComposition:
     "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
   planSurfaceFilter: "host/src/runtime-core.internal.ts",
+  // WHERE THE PLAN-SURFACE PREDICATE ACTUALLY LIVES. It used to be exported from the action registry beside the tables, which is
+  // why this gate read it there; after the kernel game-seam refactor the registry kept a dead copy and the live rule moved here.
+  planSurfacePredicate: "host/src/action-policy/plan-surface.ts",
 });
 
 /** The surfaces, in the order findings name them. Every one is read from its own declaration, never from a table here. */
@@ -1079,15 +1082,17 @@ export function readPlanSurfaceDelivery({
   if (at < 0) return { declared, delivered: null, problems: ["plan_surface_filter_not_found"] };
   const block = runtime.slice(at, at + 800);
   if (/keepsOwnToolOnPlanSurface\(/u.test(block)) {
+    // ONE DECLARATION, AND IT IS THE ONE THAT RUNS. This read the body out of `games/stardew/tools/action-registry.ts`, which
+    // still exported a copy carrying the old `isExpressionOnlyAction(actionId) || !planActionIds.has(actionId)` test - imported
+    // by nobody while `action-policy/plan-surface.ts` held the live rule. Two spellings of one predicate, and the gate read the
+    // dead one: MEASURED 2026-12-12, the registry copy also contradicted the live rule, which keeps no expression exception.
     const predicate = functionBody(stripComments(registry ?? ""), "keepsOwnToolOnPlanSurface");
-    const twoDeclarations =
-      predicate !== null &&
-      /isExpressionOnlyAction\(actionId\)\s*\|\|\s*!\s*planActionIds\.has\(actionId\)/u.test(predicate);
-    if (!twoDeclarations)
-      return { declared, delivered: null, problems: ["plan_surface_predicate_not_the_two_declarations"] };
+    const oneDeclaration = predicate !== null && /return\s+!\s*planActionIds\.has\(actionId\);?/u.test(predicate);
+    if (!oneDeclaration)
+      return { declared, delivered: null, problems: ["plan_surface_predicate_not_the_one_declaration"] };
     return {
       declared,
-      delivered: new Set(built.filter((actionId) => expressionOnly.has(actionId) || !planCarried.has(actionId))),
+      delivered: new Set(built.filter((actionId) => !planCarried.has(actionId))),
       problems,
     };
   }
@@ -1261,7 +1266,7 @@ export function checkActionSurfaceParity(sources) {
   const delivery = readPlanSurfaceDelivery({
     composition: sources.planSurfaceComposition ?? "",
     filter: sources.planSurfaceFilter ?? "",
-    registry: sources.argumentDeclarations ?? "",
+    registry: sources.planSurfacePredicate ?? "",
     actionIds: [...catalogSurface.actions.keys()],
     planCarried: new Set(grammarSurface.actions.keys()),
     expressionOnly: new Set(grammarSurface.expressionOnly),
@@ -1448,6 +1453,7 @@ export function readActionSurfaceParity({ root = REPOSITORY_ROOT } = {}) {
     ["argumentDeclarations", PATHS.actionRegistry],
     ["planSurfaceComposition", PATHS.planSurfaceComposition],
     ["planSurfaceFilter", PATHS.planSurfaceFilter],
+    ["planSurfacePredicate", PATHS.planSurfacePredicate],
   ]) {
     try {
       sources[key] = readFileSync(resolve(root, path), "utf8");
