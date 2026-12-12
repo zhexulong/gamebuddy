@@ -632,7 +632,9 @@ test("a plan that waters more than its can holds is refused, naming what it plan
   const can = { toolSlots: WATERING_CAN_PACK, wateringCanFacts: [WATERING_CAN], cropTargets: cropRows(30) };
   const over = compile(WATERING_STEPS, can);
   assert.equal(over.status, "refused", "thirty waterings against a can of twenty is not a program");
-  assert.equal(refusalOf(over), "plan_script_not_enough_water:planned=30:held=20");
+  // THE CEILING IS PART OF THE ANSWER NOW: `can_max=40` is what one refill puts back, so the refusal says both what she
+  // holds (20) and what a refill would restore, instead of leaving the second half to be guessed (`plan-water-budget.ts`).
+  assert.equal(refusalOf(over), "plan_script_not_enough_water:planned=30:held=20:can_max=40");
   // AND NOTHING WAS WRITTEN: the nine nodes that could only have been refused are not dispatched, which is the whole
   // difference between this refusal and nine walks to nine tiles.
   assert.equal(
@@ -677,7 +679,7 @@ test("a refill in the plan tops the can up, and one written after the dry point 
   );
   assert.equal(
     refusalOf(refillsLate),
-    "plan_script_not_enough_water:planned=40:held=20",
+    "plan_script_not_enough_water:planned=40:held=20:can_max=40",
     "the twenty-first watering is already past a can that is only refilled afterwards",
   );
 });

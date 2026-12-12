@@ -32,7 +32,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
-import { type CompiledPlan, compilePlanScript, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import {
+  type CompiledPlan,
+  compilePlanScript,
+  planActionsFromRegistrations,
+} from "./games/stardew/tools/body-program-script.js";
 import {
   NO_REFUSAL_FACT,
   PLAN_REFUSAL_CODES,
@@ -264,16 +268,13 @@ test("a code the declaration does not state throws, so nothing can answer with a
  * "wait" is a fact a reader can check rather than a hope.
  */
 test("an in-flight refusal names the programme and the steps it still has, against the zero wanted", () => {
-  assert.deepEqual(
-    planRefusalAnswer("active_plan_in_flight:plan_534:pass_stopActive_true_to_replace:remaining=37"),
-    {
-      code: "active_plan_in_flight",
-      subject: "plan_534:pass_stopActive_true_to_replace",
-      have: "37",
-      want: "0",
-      remedy: { token: "wait_for", data: "stardew_action_program_status" },
-    },
-  );
+  assert.deepEqual(planRefusalAnswer("active_plan_in_flight:plan_534:pass_stopActive_true_to_replace:remaining=37"), {
+    code: "active_plan_in_flight",
+    subject: "plan_534:pass_stopActive_true_to_replace",
+    have: "37",
+    want: "0",
+    remedy: { token: "wait_for", data: "stardew_action_program_status" },
+  });
 });
 
 /**
@@ -284,11 +285,19 @@ test("the compiler's own refusals arrive with the shape, never with the bare cod
   const corpus: readonly Readonly<{ why: string; plan: CompiledPlan; token: string }>[] = [
     { why: "an empty script", plan: compile("   "), token: "rewrite_the_script" },
     { why: "a forbidden reference", plan: compile("process.exit(1);"), token: "rewrite_the_script" },
-    { why: "a family no snapshot publishes", plan: compile("for (const t of snapshot.inventedFamily ?? []) builder.plant_seed(t);"), token: "observe_again" },
-    { why: "an action the surface does not publish", plan: compile("builder.invented_action({});"), token: "use_a_published_action" },
+    {
+      why: "a family no snapshot publishes",
+      plan: compile("for (const t of snapshot.inventedFamily ?? []) builder.plant_seed(t);"),
+      token: "observe_again",
+    },
+    {
+      why: "an action the surface does not publish",
+      plan: compile("builder.invented_action({});"),
+      token: "use_a_published_action",
+    },
     {
       why: "a required argument never written",
-      plan: compile('builder.plant_seed({ x: 60, y: 18 });', {
+      plan: compile("builder.plant_seed({ x: 60, y: 18 });", {
         enabledActionIds: ["plant_seed"],
         inventoryItemFacts: [{ slot: 11, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds", stack: 5 }],
       }),

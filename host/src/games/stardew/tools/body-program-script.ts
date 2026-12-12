@@ -27,6 +27,7 @@ import {
 } from "./body-program-script-account.js";
 import { planSecondSowRefusal } from "./body-program-planting.js";
 import { type PlanRefusalAnswer, planRefusalAnswer } from "./plan-refusal-shape.js";
+import { planWaterBudget as readWaterBudget } from "./plan-water-budget.js";
 import {
   buildPlanSnapshotReads,
   describeEmptyPlanHint,
@@ -1971,23 +1972,17 @@ function planWaterBudget(
     const charge = chargeText !== undefined && /^\d+$/u.test(chargeText) ? Number(chargeText) : 0;
     return Number.isSafeInteger(charge) && charge >= 0 ? charge + 1 : 1;
   };
-  const planned = written.reduce((total, node) => total + (spends(node) ? costOf(node) : 0), 0);
-  let available = water;
-  let spent = 0;
-  for (const node of written) {
-    if (!spends(node)) {
-      available = maximum;
-      spent = 0; // the refill restarts the segment's budget, not just its water
-      continue;
-    }
-    spent += costOf(node);
-    if (spent > available)
-      return Object.freeze({
-        refusal: `plan_script_not_enough_water:planned=${String(planned)}:held=${String(available)}`,
-        unmeasured: Object.freeze([]),
-      });
-  }
-  return Object.freeze({ refusal: null, unmeasured: Object.freeze([]) });
+  // THE SEGMENT ARITHMETIC LIVES IN ONE PLACE (`plan-water-budget.ts`), and this function is the layer that knows what a
+  // step costs and which action spends: it hands over the plan's own steps and the can's published reading, and takes
+  // back the refusal. Before this, the loop below was the only copy - and it could not say what a refill puts back, so a
+  // plan that ran the can dry answered `held=14` with no ceiling (`multiplayer-loop-c0483a92`: planned=38:held=14,
+  // planned=21:held=10, both at the end of the batch).
+  const reading = readWaterBudget(
+    written.map((node) => Object.freeze({ spends: spends(node), units: spends(node) ? costOf(node) : 0 })),
+    Object.freeze({ water, max: maximum }),
+  );
+  if (reading.refusal === null) return Object.freeze({ refusal: null, unmeasured: Object.freeze([]) });
+  return Object.freeze({ refusal: reading.refusal, unmeasured: Object.freeze([]) });
 }
 
 /**

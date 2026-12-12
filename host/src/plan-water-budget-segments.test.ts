@@ -38,7 +38,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
-import { type CompiledPlan, compilePlanScript, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import {
+  type CompiledPlan,
+  compilePlanScript,
+  planActionsFromRegistrations,
+} from "./games/stardew/tools/body-program-script.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SURFACE_PATH = resolve(
@@ -75,9 +79,7 @@ const SURFACE = (JSON.parse(readFileSync(SURFACE_PATH, "utf8")) as { actions: re
 const ACTIONS = planActionsFromRegistrations(
   SURFACE.filter(
     (action) =>
-      action.actionId === "water_crop" ||
-      action.actionId === "refill_watering_can" ||
-      action.actionId === "equip_tool",
+      action.actionId === "water_crop" || action.actionId === "refill_watering_can" || action.actionId === "equip_tool",
   ).map(
     (action): ActionRegistration =>
       Object.freeze({
@@ -196,20 +198,39 @@ test("a legal two-segment pass is judged per segment, not against the plan's who
 
 test("any single segment that overspends is refused by that segment's own numbers", () => {
   const cases = [
-    { first: 10, second: 21, water: 10, max: 20, held: 20, why: "the second segment asks for one more than the refill put in" },
-    { first: 10, second: 11, water: 10, max: 10, held: 10, why: "the second segment asks for one more than the can's own maximum" },
+    {
+      first: 10,
+      second: 21,
+      water: 10,
+      max: 20,
+      held: 20,
+      why: "the second segment asks for one more than the refill put in",
+    },
+    {
+      first: 10,
+      second: 11,
+      water: 10,
+      max: 10,
+      held: 10,
+      why: "the second segment asks for one more than the can's own maximum",
+    },
   ] as const;
   const findings: string[] = [];
   let examined = 0;
   for (const shape of cases) {
     examined += 1;
-    const plan = compile(segments(shape.first, shape.second), snapshotWith(shape.water, shape.max, shape.first + shape.second));
+    const plan = compile(
+      segments(shape.first, shape.second),
+      snapshotWith(shape.water, shape.max, shape.first + shape.second),
+    );
     const expected =
       `plan_script_not_enough_water:planned=${String(shape.first + shape.second)}` +
       `:held=${String(shape.held)}:can_max=${String(shape.max)}`;
     if (refusalOf(plan) !== expected) findings.push(`${shape.why}: expected ${expected}, got ${refusalOf(plan)}`);
   }
-  process.stderr.write(`water-budget segments examined ${String(examined)} · run-away segments refused ${String(examined - findings.length)}\n`);
+  process.stderr.write(
+    `water-budget segments examined ${String(examined)} · run-away segments refused ${String(examined - findings.length)}\n`,
+  );
   assert.deepEqual(findings, [], findings.join("\n"));
 });
 
