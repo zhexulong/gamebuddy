@@ -1007,3 +1007,44 @@ test("a day whose own area still has ground is restated, without an empty bag or
     "an achieved day is never restated, whatever its facts say",
   );
 });
+
+/**
+ * THE WINDOW ROLLED PAST THE ONLY READING THAT MENTIONED A COUNTER.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-c0b12182` (round 33): 283 snapshots carried `openNow:true` for Pierre at 20 g a parsnip seed, and
+ * the day published `seed_supply:not_observed` from 18:00 on, so every restatement said 「背包和店都还没看过」 and she never
+ * bought. The window is the last eight readings and all eight were farm readings, where the family publishes no rows.
+ * </p>
+ *
+ * red-proof: on the pre-fix runner the day handed the producer the window alone, so there was no reading that carried rows and
+ * the fact was `not_observed` - the second assertion below is the one that would have failed.
+ */
+test("a shop reading the window rolled past still answers where the seed is sold", async () => {
+  const { daySupplyObservations } = await import(PAIRED_RUNNER_PATH);
+  const { seedSupplyUnused } = await import("../../lib/day-shortfall-facts.mjs");
+
+  const farmOnly = Array.from({ length: 8 }, (_unused, index) => ({ hhmm: 1400 + index * 10, seedSupply: null }));
+  const morningShop = Object.freeze({
+    hhmm: 900,
+    seedSupply: [{ qualifiedItemId: "(O)472", displayName: "防风草种子", openNow: true }],
+  });
+  const ledgers = [{ item: "(O)472", sown: 15, bought: 0, after: 0 }];
+
+  assert.deepEqual(
+    seedSupplyUnused(ledgers, true, farmOnly),
+    ["seed_supply:not_observed"],
+    "the window alone answers that nobody looked, which is what round 33 said at 18:00",
+  );
+  assert.deepEqual(
+    seedSupplyUnused(ledgers, true, daySupplyObservations(farmOnly, morningShop)),
+    ["seed_supply:防风草种子@900"],
+    "the folded reading answers with the name and the hour it was read",
+  );
+  assert.equal(daySupplyObservations(farmOnly, null).length, 8, "no folded reading adds nothing");
+  assert.equal(
+    daySupplyObservations(farmOnly, { hhmm: 1200, seedSupply: [] }).length,
+    8,
+    "an empty row set is not a reading that carried rows",
+  );
+});

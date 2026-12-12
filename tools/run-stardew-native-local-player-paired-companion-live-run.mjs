@@ -3387,6 +3387,23 @@ export async function runPairedLiveRun({
     // the seed she sowed all morning must still name that ledger at 22:00, so the pair is folded forward here and each
     // reading carries the whole map - the family is capped at eight rows (`seedSupplyTargets.maxItems`), which bounds it.
     const seedNamesOfDay = new Map();
+    /**
+     * THE NEWEST READING THAT MENTIONED A COUNTER, kept for the whole day.
+     *
+     * <p>
+     * MEASURED `multiplayer-loop-c0b12182` (round 33): 845 snapshot events carried `seedSupplyTargets`, 283 with
+     * `openNow:true` (Pierre, 20 g a parsnip seed), and the day published `seed_supply:not_observed` from 18:00 on - so the
+     * restatements said 「背包和店都还没看过」, she never bought a seed, and the day ended 27/60. Nothing was wrong with the rows:
+     * `observations` is a ROLLING WINDOW OF THE LAST EIGHT READINGS and all of them were taken on the farm, where this family
+     * publishes no rows, so the shop-bearing reading had been rolled out by mid-afternoon.
+     * </p>
+     * <p>
+     * The same reason `deepestMineLevelOfDay` and `seedNamesOfDay` are folded forward: a fact the day is judged on belongs to
+     * the day, not to the window. This keeps the whole entry - the hour AND the rows - because the producer answers from the
+     * newest reading that CARRIED rows and would otherwise answer "never looked".
+     * </p>
+     */
+    let lastSupplyReadingOfDay = null;
     // THIS DAY`S GATES, not the run`s: a cumulative list made day two report day one`s question as its own (measured 2026-11-27).
     const gatesBefore = dialogueResults.length;
     // THE WINDOW OPENS WHEN THE TASK IS SPOKEN, never when the delivery wait returns (`dayWindowStart`).
@@ -3479,6 +3496,19 @@ export async function runPairedLiveRun({
           if (typeof row?.displayName !== "string" || row.displayName.length === 0) continue;
           seedNamesOfDay.set(row.qualifiedItemId, row.displayName);
         }
+        // ONE PROJECTION, TWO READERS: the observation window and the day's folded copy. Building it twice is how the two
+        // spellings this file keeps removing start.
+        const supplyRowsOfThisReading = Array.isArray(reading?.seedSupplyTargets)
+          ? reading.seedSupplyTargets.map((row) =>
+              Object.freeze({
+                // THE ROW'S OWN IDENTITY, so the producer can tell a published name from the `RequireDisplayName` fallback:
+                // that resolver answers the qualified item id when the game has no row for an item.
+                qualifiedItemId: typeof row?.qualifiedItemId === "string" ? row.qualifiedItemId : null,
+                displayName: row?.displayName ?? null,
+                openNow: typeof row?.openNow === "boolean" ? row.openNow : null,
+              }),
+            )
+          : null;
         observations.push(
           Object.freeze({
             // THE HOUR THE READING WAS TAKEN, because a shop row is a reading and a reading has an hour: without this the
@@ -3495,17 +3525,7 @@ export async function runPairedLiveRun({
             // sown, every seed ledger at `left=0`, no `shop_purchase` at all - and nothing in the day's own verdict
             // could say that a shop was open. The rows are the world's (`seedSupplyTargets`, published while
             // `plant_seed` is advertised); the verdict only copies the name and whether it is open now.
-            seedSupply: Array.isArray(reading?.seedSupplyTargets)
-              ? reading.seedSupplyTargets.map((row) =>
-                  Object.freeze({
-                    // THE ROW'S OWN IDENTITY, so the producer can tell a published name from the `RequireDisplayName`
-                    // fallback: that resolver answers the qualified item id when the game has no row for an item.
-                    qualifiedItemId: typeof row?.qualifiedItemId === "string" ? row.qualifiedItemId : null,
-                    displayName: row?.displayName ?? null,
-                    openNow: typeof row?.openNow === "boolean" ? row.openNow : null,
-                  }),
-                )
-              : null,
+            seedSupply: supplyRowsOfThisReading,
             // WHICH SEED IS WHICH, BY ITS OWN NAME. The ledger's identity is the qualified item id (`(O)472`) and that is
             // what a receipt carries; what she can read is the name the Mod publishes beside it on the same row
             // (`displayName`, `RequireDisplayName(seedId)`). MEASURED `multiplayer-loop-460e2549` and
@@ -3527,6 +3547,10 @@ export async function runPairedLiveRun({
           }),
         );
         if (observations.length > 8) observations.shift();
+        // THE SHOP READING SURVIVES THE SHIFT. The window holds the last eight readings and this one is dropped with the rest
+        // when it ages out; the day's copy is what keeps a counter that was open at 09:00 readable at 18:00.
+        if (Array.isArray(supplyRowsOfThisReading) && supplyRowsOfThisReading.length > 0)
+          lastSupplyReadingOfDay = observations.at(-1) ?? lastSupplyReadingOfDay;
         for (const entry of dayTimelineOf(hostWalkTile, pairedAnchors?.chest ?? null)) {
           if (hhmm < entry.atHhmm || armed.has(entry.atHhmm)) continue;
           armed.add(entry.atHhmm);
@@ -3551,7 +3575,14 @@ export async function runPairedLiveRun({
         // memo is per tick because `observations` is appended to every tick and a fact read twice in one tick is one fact.
         let shortfallFacts = null;
         const dayShortfallFacts = () =>
-          (shortfallFacts ??= readDayShortfallFacts({ taskId, receipts: receipts.slice(startMark), observations }));
+          (shortfallFacts ??= readDayShortfallFacts({
+            taskId,
+            receipts: receipts.slice(startMark),
+            // THE WINDOW PLUS WHAT IT ROLLED PAST. `seedSupplyUnused` answers from the newest reading that CARRIED shop rows; a
+            // window that has none left must not answer "never looked" for a day that looked at 09:00. The folded entry is a
+            // real observation, hour included, so the sentence can still say when the counter was open.
+            observations: daySupplyObservations(observations, lastSupplyReadingOfDay),
+          }));
         // WHETHER THIS TICK LOOKS AT THE DAY'S OWN VERDICT. Asked before the coop block because a chore due between its
         // hours must read the day rather than read the loop's schedule (`chorePurposeState` below).
         const shouldCheckPurpose =
@@ -5091,6 +5122,25 @@ export function dayCanNoLongerFinish(shortfallFacts, hhmm = null) {
  * finished says nothing here even if its bag is full.
  * </p>
  */
+/**
+ * THE READINGS A DAY S JUDGEMENT READS: the rolling window, plus the newest reading that carried shop rows.
+ *
+ * <p>
+ * MEASURED multiplayer-loop-c0b12182 (round 33): 283 snapshots published openNow:true and the day still said
+ * seed_supply:not_observed from 18:00 on, because observations keeps only the last eight readings and every one of them was
+ * taken on the farm, where the family publishes no rows. The producer answers from the newest reading that CARRIED rows, so the
+ * folded entry goes LAST - and it is the reading itself, hour included, never a synthesized marker: a marker would let the
+ * sentence claim a counter is open without saying when it was read.
+ * </p>
+ */
+export function daySupplyObservations(observations, foldedSupplyReading = null) {
+  const window = Array.isArray(observations) ? observations : [];
+  if (foldedSupplyReading === null || foldedSupplyReading === undefined) return window;
+  const rows = foldedSupplyReading.seedSupply;
+  if (!Array.isArray(rows) || rows.length === 0) return window;
+  return [...window, foldedSupplyReading];
+}
+
 export function dayHasGroundLeft(shortfallFacts = []) {
   const facts = Array.isArray(shortfallFacts) ? shortfallFacts.filter((fact) => typeof fact === "string") : [];
   return facts.some((fact) => {
