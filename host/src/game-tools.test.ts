@@ -7,6 +7,7 @@ import { OBSERVATION_SELECTION_ROWS_LIMIT_MAX, TARGET_FAMILY_LABELS } from "./ga
 import {
   type ActionRegistration,
   newEnvelope,
+  OBSERVATION_LOOK,
   type Scope,
   SNAPSHOT_KEYS,
   type TileAreaQuery,
@@ -2195,15 +2196,25 @@ function selectionSnapshot(): Record<string, unknown> {
   };
 }
 
-function selectionIntegration(): { tools: ReturnType<typeof createStardewObservationTools>; refresh: () => number } {
+function selectionIntegration(): {
+  tools: ReturnType<typeof createStardewObservationTools>;
+  refresh: () => number;
+  looks: () => readonly string[];
+} {
   let refreshes = 0;
+  const looks: string[] = [];
   const integration = {
     state: { connected: true, snapshot: selectionSnapshot(), latestReasonCode: null, latestReceipt: null },
-    observe: async () => {
+    observe: async (look: string) => {
       refreshes += 1;
+      looks.push(look);
     },
   };
-  return { tools: createStardewObservationTools(integration as never), refresh: () => refreshes };
+  return {
+    tools: createStardewObservationTools(integration as never),
+    refresh: () => refreshes,
+    looks: () => looks,
+  };
 }
 
 /**
@@ -2279,22 +2290,48 @@ const selectionExecute = async (tools: ReturnType<typeof createStardewObservatio
       } | null;
       selectionGate?: string | null;
       reasonCode?: string;
+      snapshotJson?: string | null;
     },
   };
 };
 
-test("stardew_observe answers the rectangle it was given, and the environment is still stated", async () => {
-  const { tools, refresh } = selectionIntegration();
+test("stardew_observe answers the rectangle it was given, and stops re-appending the whole world", async () => {
+  const { tools, refresh, looks } = selectionIntegration();
   const { text, details } = await selectionExecute(tools, {
     select: [{ x: { from: 60, to: 62 }, y: { from: 18, to: 20 }, kinds: ["weedTargets", "grassTargets"] }],
   });
   assert.equal(refresh(), 1, "a selection is answered from a fresh observation, not from a stale cache");
+  assert.deepEqual(
+    looks(),
+    [OBSERVATION_LOOK.full],
+    "and the reading it takes is the full census, so the host's own snapshot is as fresh as the rows she read",
+  );
   assert.match(text, /选中（revision 383）/u, `the answer says what was selected and which revision: ${text}`);
   assert.match(text, /杂草 9/u, `the 3x3 weeds of the rectangle are counted: ${text}`);
   assert.match(text, /没有重读世界/u, "and it says the filter re-reads none of the rows from the world");
-  assert.match(text, /位置: 农场/u, `the environment fact survives the row strip: ${text}`);
-  // The rows of the world block are NOT printed beside the selection's rows: the strip removes them from the copy.
+  // A LOCAL QUESTION IS ANSWERED BY ITS OWN AREA. MEASURED `multiplayer-loop-1d1b05d0`: twenty rectangle reads of one
+  // day each re-appended roughly 1.4 KB of the global `<world-state>` - about 28 KB of repetition - and the tail of that
+  // block (crops wanting water, crops ready) pulled her attention off the gap she had just read. The block is the turn's
+  // own opening HUD, not part of the answer to "what is on these nine tiles".
+  assert.equal(text.includes("<world-state>"), false, `a local read does not re-state the whole world: ${text}`);
+  assert.equal(text.includes("位置: 农场"), false, "not even the environment line the global block carries");
+  // WHERE THAT BLOCK IS STILL READ is the schema she is handed before the call, stated once rather than repeated back in
+  // every answer.
+  const description = tools.find((tool) => tool.name === "stardew_observe")?.description ?? "";
+  assert.match(
+    description,
+    /no-argument call states the whole world/u,
+    `the description says which call still states the world: ${description}`,
+  );
+  // The rows of the world block are NOT printed beside the selection's rows: a twig outside the rectangle never appears.
   assert.equal(text.includes("(61,10)"), false, "a twig outside the rectangle is not printed at all");
+  // WHAT THE LOCAL ANSWER DOES NOT CHANGE: the snapshot it was built against is still the whole published world, which is
+  // what `stardew_plan_work` loops over.
+  assert.match(
+    details.snapshotJson ?? "",
+    /weedTargets/u,
+    "the observation's own snapshot still carries every published family",
+  );
   assert.equal(details.selection?.tiles?.named, 9);
   assert.equal(details.selection?.tiles?.unreadable, 0);
   assert.equal(
@@ -2307,6 +2344,16 @@ test("stardew_observe answers the rectangle it was given, and the environment is
     /^observations examined [1-9]\d* · kinds [1-9]\d* · disagreeing 0$/u,
     `the gate prints its own population and verdict: ${details.selectionGate}`,
   );
+});
+
+test("a bare stardew_observe still states the whole world block", async () => {
+  // THE NEGATIVE HALF OF THE RULE: the world block did not stop existing, it stopped riding every local answer. The
+  // no-argument call is where it is read, and it is what the answer above points her to.
+  const { tools } = selectionIntegration();
+  const { text } = await selectionExecute(tools, {});
+  assert.match(text, /^<world-state>$/mu, `the no-argument observation is the global block: ${text}`);
+  assert.match(text, /位置: 农场/u, `and it still states the environment: ${text}`);
+  assert.match(text, /<\/world-state>$/mu, `and the block is closed by its own name: ${text}`);
 });
 
 test("stardew_observe enumerates tiles: the named points are READ wherever they stand, not filtered out of the window", async () => {
@@ -2340,6 +2387,8 @@ test("stardew_observe enumerates tiles: the named points are READ wherever they 
   assert.equal(text.includes("未覆盖"), false, text);
   assert.match(text, /\(999,1\)/u, `the far tile's own facts are in the answer: ${text}`);
   assert.match(text, /Oak/u, `and the tree that stands there is named: ${text}`);
+  // A point read is a local question too, and an answer about two named tiles is not where the whole world is re-stated.
+  assert.equal(text.includes("<world-state>"), false, `the named tiles are the whole answer: ${text}`);
 });
 
 test("a point read's refusals carry the one remedy this shape has: fewer points, or a coordinate on the map", async () => {
@@ -2681,7 +2730,12 @@ test("the SHAPE is what sends a selection to the world; a kind filter reads no t
     "a rectangle without limit defaults up to 64 rows without truncating a 9-tile box",
   );
   assert.equal(rectangleBucket?.omitted, 0);
-  assert.match(rectangle.text, /土地 9 格：\(61,19\).*\(60,18\)/u);
+  // The RECTANGLE channel answered - asserted by the answer's own header rather than by the shape of the rows it
+  // renders, because that rendering belongs to the vocabulary module this test only drives.
+  assert.match(rectangle.text, /^矩形（revision 383）：3×3 = 9 格/u, rectangle.text);
+  // THE OBSERVATION'S OWN SNAPSHOT IS HANDED TO THE RENDERER: the actor stands inside this 3x3 box, and the note under
+  // the grid is the only thing that can say so - the grid itself is static ground by design.
+  assert.match(rectangle.text, /框内角色：/u, `the character in the box is noted under the grid: ${rectangle.text}`);
 
   const filtered = await selectionExecute(tools, {
     select: [{ x: { from: 60, to: 62 }, y: { from: 18, to: 20 }, kinds: ["weedTargets"] }],

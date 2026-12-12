@@ -52,7 +52,6 @@ import {
   spatialQuery,
   TARGET_FAMILY_LABELS,
   tileSelectionDisagreements,
-  withoutRowFamilies,
 } from "../../../game-world-vocabulary.js";
 import {
   type ActionDescriptorArgument,
@@ -702,23 +701,17 @@ function observationNovelty(
 }
 
 /**
- * The snapshot the world block describes: the bounded one, without its row families when a selection prints those rows
- * itself, so a row is rendered once and never twice.
- */
-function worldSnapshotOf(
-  bounded: BoundedObservation | null,
-  selectionAnswer: SelectionAnswer | null,
-): Readonly<Record<string, unknown>> | undefined {
-  if (bounded === null) return undefined;
-  return selectionAnswer === null ? bounded.snapshot : withoutRowFamilies(bounded.snapshot);
-}
-
-/**
- * The world block one answer hands the model, and the selection block in front of it.
+ * The world block one answer hands the model — or, when the question named an area, the answer to that area alone.
  *
- * The answer is the SAME block the per-turn delivery composes (`fact-brief.ts`), from the snapshot the Mod just
- * published - not a second rendering of the world with its own wording. Measured `round44`: the JSON dump this replaces
- * was a median 20,980 characters per call, 648,059 over 31 calls, 81.1% of every tool-result byte.
+ * A LOCAL QUESTION IS ANSWERED BY ITS OWN AREA. MEASURED `multiplayer-loop-1d1b05d0`: twenty `stardew_observe`
+ * rectangle reads in one day each re-appended roughly 1.4 KB of the whole `<world-state>` — about 28 KB of repetition —
+ * and the tail of that block (crops wanting water, crops ready) pulled her attention off the gap she had just read. The
+ * block is the turn's own opening HUD (`event-pump.ts` composes it into every batch), so only a call that asks for
+ * nothing in particular states it.
+ *
+ * The answer a bare observation gives is the SAME block the per-turn delivery composes (`fact-brief.ts`), from the
+ * snapshot the Mod just published — not a second rendering of the world with its own wording. Measured `round44`: the
+ * JSON dump this replaces was a median 20,980 characters per call, 648,059 over 31 calls, 81.1% of every tool-result byte.
  */
 function composeObservationBody(
   parts: Readonly<{
@@ -728,21 +721,18 @@ function composeObservationBody(
     selectionAnswer: SelectionAnswer | null;
   }>,
 ): string {
-  const worldSnapshot = worldSnapshotOf(parts.bounded, parts.selectionAnswer);
-  if (parts.bounded === null || parts.revision === undefined || worldSnapshot === undefined)
-    return parts.selectionAnswer === null ? "" : parts.selectionAnswer.text;
-  const worldText = parts.unchanged
+  if (parts.selectionAnswer !== null) return parts.selectionAnswer.text;
+  if (parts.bounded === null || parts.revision === undefined) return "";
+  return parts.unchanged
     ? unchangedWorldAnswer(parts.revision)
     : composeWorldState({
-        snapshot: worldSnapshot as unknown as Snapshot,
+        snapshot: parts.bounded.snapshot as unknown as Snapshot,
         revision: parts.revision,
         ageTurns: 0,
         // This answer IS the observation the block describes, so its age is zero on both measures.
         ageMs: 0,
         contentAgeMs: 0,
       });
-  if (parts.selectionAnswer === null) return worldText;
-  return worldText === "" ? parts.selectionAnswer.text : `${parts.selectionAnswer.text}\n${worldText}`;
 }
 
 /** The model-facing text of one answer: the stale warning first, then the world; or the absence, in its own words. */
@@ -933,7 +923,9 @@ async function answerSelection(
     answer = fromRows;
     disagreements = selectionDisagreements(observed, selection, fromRows);
   } else {
-    const fromTiles = selectTileAreaRows(read.result, selection, limit, observed.tile);
+    // THE SNAPSHOT IS THE FIFTH ARGUMENT because a rectangle's grid is static ground only: the characters standing in
+    // the rectangle ride this observation's own dynamic rows, under the grid, as `框内角色：`.
+    const fromTiles = selectTileAreaRows(read.result, selection, limit, observed.tile, observed);
     answer = fromTiles;
     disagreements = tileSelectionDisagreements(read.result, fromTiles);
   }
@@ -994,6 +986,10 @@ export function createStardewObservationTools(
     description:
       "Observe live Stardew Farmhand state. Call again after actions that move or change the world. " +
       "Without arguments returns the bounded local snapshot. Pass `select` (`{x?:{from,to,step?},y?:{from,to,step?},kinds?:[family,...]}`) or `tiles` (`[[x,y],...]`) to filter/query a shape (unioned when both are set). " +
+      // A LOCAL READ IS NOT WHERE THE WORLD IS RE-STATED. MEASURED `multiplayer-loop-1d1b05d0`: twenty rectangle reads in
+      // one day each re-appended roughly 1.4 KB of the whole `<world-state>` behind the rows she had just read. The rule
+      // is stated once, here, in the schema she reads before every call - not repeated back inside each answer.
+      "Only the no-argument call states the whole world (`<world-state>`: clock, weather, every published family); a `select` or `tiles` answer is the local reading of what you asked and does not repeat it, so call this tool with no arguments when you need the world itself. " +
       "One `select` with `x` and `y` and no `kinds` reads a per-tile rectangle in one call (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, `surface`, `detail`, and `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`), grouping empty tiles by `surface` (`土地`/`泥地`/`草地`/`石地`/`木地`/`铺地`/`水面`) and state deviations (`不可锄`/`可过`/`不可过`/`已锄`/`已浇水`/`有作物`/`青苔`) and populating `snapshot.observed` (this rectangle) plus `snapshot.observedOnThisMap` (every rectangle you have read on this map) for `stardew_plan_work` (oversized rectangles refuse with limit vs size). " +
       "`tiles` with no `kinds` is the same per-tile read for exactly the coordinates named: a tile far outside the published snapshot is still read, so name the coordinates rather than widening a rectangle around them. " +
       "`kinds` names the published ROW families - the targets standing in the world (`weedTargets`, `soilTiles`, `debrisTargets`, ...); a name that is no row family refuses and says where that fact is read. " +

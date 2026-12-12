@@ -84,7 +84,10 @@ export const NOT_ENOUGH_WATER = "plan_script_not_enough_water";
  * @param steps every step of the plan that touches the can, in the order the program runs them.
  * @param can the selected can's `water`/`max`, read by the caller from the snapshot's own facts.
  */
-export function planWaterBudget(steps: readonly PlanWaterStep[], can: WateringCanReading): PlanWaterReading {
+export function planWaterBudget(
+  steps: readonly PlanWaterStep[],
+  can: WateringCanReading,
+): PlanWaterReading {
   const planned = steps.reduce((total, step) => total + (step.spends ? step.units : 0), 0);
   let available = can.water;
   let spent = 0;
@@ -109,7 +112,8 @@ export function planWaterBudget(steps: readonly PlanWaterStep[], can: WateringCa
         planned,
         wateringsNow,
         canMax: can.max,
-        refusal: `${NOT_ENOUGH_WATER}:planned=${String(planned)}:held=${String(available)}:can_max=${String(can.max)}`,
+        refusal:
+          `${NOT_ENOUGH_WATER}:planned=${String(planned)}:held=${String(available)}:can_max=${String(can.max)}`,
       });
   }
   return Object.freeze({ planned, wateringsNow, canMax: can.max, refusal: null });
