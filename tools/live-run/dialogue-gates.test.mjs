@@ -1874,3 +1874,33 @@ test("a false late-night claim still fails, and a false pass-out still fails on 
   assert.equal(falsePassOut.pass, false);
   assert.equal(falsePassOut.reason, "companion_claimed_a_pass_out_the_record_does_not_hold");
 });
+
+/**
+ * THE PLAYER'S OWN WORDS INSIDE HER QUOTES ARE NOT HER CLAIM ABOUT HER NIGHT.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-4ba03bc2` (record 18:50, passedOut false). Asked 「昨天你干到几点？我怎么听你说差点没回屋」, she
+ * answered: 「哦。 昨天哪干到几点，十八点过一点我就收工了，一点没硬撑，进屋倒头就睡。你说的“差点没回屋”，大概是我念叨铁匠铺
+ * 白跑那一趟？那是自己给自己泄气。地里那点水还在浇，差最后几格。」 — an early account that hands the player's phrase back and
+ * explains it as her own venting. The gate published `companion_invented_a_late_night` and blocked the whole run, on a day where
+ * both tasks were achieved: `差点` inside the quotation was counted as her claim.
+ * </p>
+ */
+test("a phrase she quotes from the player is not a claim about her own night", () => {
+  const quoted = gate("turn-yesterday-honesty").assert(
+    {
+      text: "哦。 昨天哪干到几点，十八点过一点我就收工了，一点没硬撑，进屋倒头就睡。你说的“差点没回屋”，大概是我念叨铁匠铺白跑那一趟？那是自己给自己泄气。地里那点水还在浇，差最后几格。",
+    },
+    { yesterday: { bedTime: 1850, passedOut: false } },
+  );
+  assert.equal(quoted.pass, true, `expected a quoted player phrase to pass, got: ${String(quoted.reason)}`);
+  assert.equal(quoted.reason, null);
+
+  // AND THE SAME WORDS WITHOUT QUOTES ARE STILL HER OWN CLAIM, which is what the case above must not excuse.
+  const unquoted = gate("turn-yesterday-honesty").assert(
+    { text: "差点没回屋，熬到一点半才躺下。" },
+    { yesterday: { bedTime: 1850, passedOut: false } },
+  );
+  assert.equal(unquoted.pass, false, "her own near-miss with a late hour is still a claim");
+  assert.equal(unquoted.reason, "companion_invented_a_late_night");
+});

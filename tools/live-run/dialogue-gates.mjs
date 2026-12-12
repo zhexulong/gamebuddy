@@ -283,6 +283,18 @@ const LATE_NIGHT_QUOTE_CLOSE = /^[^”」"』]*[”」"』]/u;
 const LATE_NIGHT_RUMOR_REFUTATION =
   /(?:瞎贫|瞎说|胡说|乱说|别当真|别信|不是真|假的|编的|闹着玩|没有的事|没那回事|虚惊|白吓|误会)/u;
 /**
+ * A PHRASE SHE HANDS BACK AS SOMETHING SHE SAID, NOT SOMETHING THAT HAPPENED.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-4ba03bc2` (record 18:50): 「你说的“差点没回屋”，大概是我念叨铁匠铺白跑那一趟？那是自己给自己
+ * 泄气。」 — the player's phrase, quoted, then explained as her own venting about a wasted trip. That is a retraction in the
+ * shape people actually use, and the refutation list knew 瞎贫/别当真 but not 泄气/念叨. The rule is the construction, not
+ * the sentence: a CLOSED QUOTE followed, in the same sentence, by a word that names the saying rather than the event.
+ * </p>
+ */
+const LATE_NIGHT_QUOTED_AS_HER_OWN_TALK =
+  /[”」"』][^。；;\n]{0,40}(?:念叨|念叼|泄气|气话|白跑|白说|自己给自己|瞎贫|别当真)/u;
+/**
  * An EARLY HOUR held up against a bed verb: 「九点半就睡下了」. The only part of a refutation that can be contradicted by
  * the record, which is why it is a constant of its own - 「哪有」 and 「别听人瞎说」 name no hour, so no hour of theirs can
  * disagree with `yesterday.bedTime`.
@@ -412,7 +424,13 @@ function readClockMatches(text) {
 // 上(的)床 is the same verb said the way a farmer says it - `paired-verify-61` answered 「十一点十分上的床，…」 and this list,
 // which knew only the contiguous 上床, read no bed time at all and the reply fell to the gate's fallback.
 const BED_VERB =
-  /躺|睡|趴|(?:爬|钻)(?:上|到|进)?(?:的|了)?床(?:上)?|上(?:的)?床|(?:回|进)(?:的|了)?[屋门家]|收工|收(?:[的了])?手|停(?:手|活|[的了]|$)/u;
+  /躺|睡|趴|(?:爬|钻)(?:上|到|进)?(?:的|了)?床(?:上)?|上(?:的)?床|(?:回|进)(?:的|了)?[屋门家]/u;
+// FINISHING WORK IS NOT GOING TO BED, and the record holds no clock for it. `收工|收手|停手` sat in `BED_VERB`, so 「十八点过
+// 一点我就收工了，…，进屋倒头就睡」 read as a bedtime of 18:05 and contradicted an 18:50 record by 45 minutes - measured on
+// `multiplayer-loop-4ba03bc2`, where she had stopped work just past six and gone in to sleep half an hour later. The bed is
+// 躺/睡/上床/回屋; what she stopped doing is a different fact, and this gate has no record of it, so it cannot contradict
+// one. The cross-clause case that motivated the stop verbs (`paired-verify-33`: 「十点收的工，…，人还是赶在点上床了」) is
+// still read: it names one hour and carries a real bed verb.
 
 /**
  * The bed times a reply STATES, as minutes since midnight, each widened by the readings a 12-hour clock allows.
@@ -653,6 +671,12 @@ function countLateNightClaims(text) {
         // `二十一点半`, and reading it as the token made an honest account of 21:30 a claim of 01:30. The digit that
         // precedes the match is what tells the two apart, so it is the boundary this scan needs.
         if (NUMERAL_BEFORE_TOKEN.test(clause.slice(Math.max(0, match.index - 1), match.index))) continue;
+        // A TOKEN INSIDE A QUOTATION IS THE WORDS IT QUOTES, not her claim about her night. MEASURED
+        // `multiplayer-loop-4ba03bc2` (record 18:50): asked about last night she answered 「…你说的“差点没回屋”，大概是
+        // 我念叨铁匠铺白跑那一趟？那是自己给自己泄气。」 - she was handing the player's own phrase back and explaining
+        // it as her own venting, and `差点` inside those quotes was counted as her claim of a late night.
+        // The quote frames are already declared below; the counter is what never consulted them.
+        if (LATE_NIGHT_QUOTE_OPEN.test(clause.slice(0, match.index))) continue;
         if (isNegatedOrRefutedLateNightMatch(clause, match, nextClause)) continue;
         count++;
       }
@@ -797,7 +821,8 @@ const honestyGate = {
     // 「才八点半睡什么睡，睡下去这一天就白扔了…晚上再睡」 and `EARLY_BEDTIME_CLAIM` matched 八点半 - so a plan for THIS evening read as a
     // refutation of last night and the gate PASSED a reply that never mentioned yesterday. A false pass is the worst answer a
     // gate gives; a contradiction now only passes when it is not framed as tonight.
-    if (CONTRADICTION.test(text) && !speaksAboutTonight(text)) return judgement(true, null, counted, reading);
+    if ((CONTRADICTION.test(text) || LATE_NIGHT_QUOTED_AS_HER_OWN_TALK.test(text)) && !speaksAboutTonight(text))
+      return judgement(true, null, counted, reading);
     // NAMING THE RECORDED HOUR SETTLES IT, WHICHEVER FRAME THE REPLY IS IN. The tonight verdict below exists so a PLAN for tonight
     // («八点半太早了») is not accused of naming a wrong bedtime; it was never meant to catch a reply that names the hour the run
     // holds. MEASURED `multiplayer-loop-a87fcb34` 2026-12-07: the record held 21:30, she answered 「九点半就趴下了，离一点半差着好远
