@@ -10,12 +10,16 @@
  * </p>
  *
  * <p>
- * AND WHAT THE FAMILY IS NOT. No published action takes a human player as its target, so a row carries no address and the
- * label says so ("只能看见，不是目标"): the tests below hold the label to the row shape the wire declares, so a label
- * promising perception over an addressable row - or an addressable row under a label promising perception - fails here.
- * The action-addressing crossing itself is owned by `stardew-observation-budget-reachability.test.ts`, whose population is
- * the wire's row shapes crossed with the catalogue's own addressing arguments, and which therefore already includes this
- * family.
+ * AND WHAT THE FAMILY NO LONGER IS - a RECORDED LOSS, NOT A DRIFTED READER. This file was written when the family was
+ * perception-only: "no published action takes a human player as its target, so a row carries no address". The product gave
+ * the family an address on purpose (`cb051b1f8`): `playerId` is `Farmer.UniqueMultiplayerID`, `offer_gift_to_player`
+ * publishes `expectedPlayerId` and copies exactly that property, and the wire states it where the family is published
+ * (`$defs.snapshot.properties.otherFarmers`: "this family has an address, not only a fact"). So the last test below cannot be re-pointed - the fact it holds is
+ * gone from the product, replaced by one fact with one spelling - and it is left red with a message that names the loss
+ * rather than rewritten into an assertion that would pass by itself. What replaces it (the row's one address held to the
+ * one published action that targets a human) is owed by whoever owns that decision; the crossing itself is owned by
+ * `stardew-observation-budget-reachability.test.ts`, whose population is the wire's row shapes crossed with the
+ * catalogue's own addressing arguments, and which therefore already includes this family.
  * </p>
  */
 
@@ -147,7 +151,7 @@ test("a human across the farm is withheld AND counted, so the line never says no
   assert.equal(absent.includes(LABEL), false, `an unmeasured family stays silent: ${absent}`);
 });
 
-test("the label names nearby humans factually without target disclaimers, and the wire row carries no action address", () => {
+test("the label names nearby humans factually without target disclaimers, and the row's perception-only shape is GONE (one address: `playerId`)", () => {
   assert.equal(LABEL, "旁边的人");
   assert.doesNotMatch(
     LABEL,
@@ -159,7 +163,17 @@ test("the label names nearby humans factually without target disclaimers, and th
       .filter((field) => /Id$/u.test(field) && field !== "heldQualifiedItemId" && field !== "heldDisplayName")
       .sort(),
     [],
-    "the wire's row for a perception-only family must carry no address - `held*Id` names an item, not a target",
+    "LOST PREMISE, NOT A DRIFTED READER. This file records the family as perception-only - 'no published action takes " +
+      "a human player as its target, so a row carries no address' - and the product deliberately gave it an address: " +
+      "`$defs.otherFarmer.playerId` is `Farmer.UniqueMultiplayerID`, and `offer_gift_to_player` publishes " +
+      "`expectedPlayerId` and copies exactly that property (`cb051b1f8`, and `$defs.snapshot.properties.otherFarmers` " +
+      "states it in the wire's own words: 'this family has an address, not only a fact'). The row still holds ONE " +
+      "address and no `targetId` second spelling, but 'a row carries no address' is no " +
+      "longer a fact of this product, so this assertion is left red instead of being rewritten into one that passes by " +
+      "itself: holding the address to the action's own argument is a decision owed by its owner. The one gate whose " +
+      "population already derives this family as ADDRESSABLE is `stardew-observation-budget-reachability.test.ts` (an " +
+      "`expected*Id` argument addresses the row property of the same name minus the prefix, so `expectedPlayerId` reads " +
+      "`playerId`), and it holds the elision half - no elision may remove the address - not this label half.",
   );
   // And the facts the label promises are the facts the row declares: position, facing, held thing, what they are doing.
   for (const field of ["x", "y", "name", "facing", "heldQualifiedItemId", "heldDisplayName", "doing", "emote"])

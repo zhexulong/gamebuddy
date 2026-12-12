@@ -405,7 +405,7 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
       flatPerActionTools: FLAT_TOOLS.length,
       plannableBuilderMethods: BUILDER_METHODS.length,
     }),
-    note: "The flat per-action tools are NOT in the request, with one derived exception: an action the plan vocabulary does not carry keeps its own tool (`action-registry.ts` `keepsOwnToolOnPlanSurface`) - the expression pair, because a gesture is one step by nature, and the seven `experimental` actions the Host admits, because the Mod refuses them as Body Program nodes. The 13-tool set above is the measurement of the plan-builder-only surface, not an assumption - `stardew_plan_work`'s description carries the builder method names instead, and `MOUNTED_GAME_SURFACE_TOOL_NAMES` below adds every tool-only action's tool from that declaration.",
+    note: "The flat per-action tools are NOT in the request, with one derived exception: an action the plan vocabulary does not carry keeps its own tool (`action-policy/plan-surface.ts` `keepsOwnToolOnPlanSurface`, asked with the vocabulary the adapter answers in `planActionIds`) - the expression pair, because a gesture is one step by nature, and the seven `experimental` actions the Host admits, because the Mod refuses them as Body Program nodes. The 13-tool set above is the measurement of the plan-builder-only surface, not an assumption - `stardew_plan_work`'s description carries the builder method names instead, and `MOUNTED_GAME_SURFACE_TOOL_NAMES` below adds every tool-only action's tool from that declaration.",
   }),
 });
 
@@ -423,7 +423,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
  *
  * <p>
  * THE EXCEPTION IS DERIVED, not recorded: the actions the plan vocabulary does not carry keep their own tool
- * (`action-registry.ts` `keepsOwnToolOnPlanSurface` is the one declaration the mount filter and this reading both ask), so
+ * (`action-policy/plan-surface.ts` `keepsOwnToolOnPlanSurface` is the one rule the mount filter applies, over the
+ * vocabulary the adapter answers in `planActionIds` - `planActionsFromRegistrations` for Stardew), so
  * their names join the mounted set from that derivation and from `STARDEW_ACTION_TOOL_NAMES`. That is the expression pair
  * AND the seven `experimental` actions the Host's admission publishes - measured 2026-11-14, when the mount filter kept
  * only the expression exception and those seven had no route at all. An action declared tomorrow reaches every gate here

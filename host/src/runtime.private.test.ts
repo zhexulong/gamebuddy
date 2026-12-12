@@ -1013,6 +1013,11 @@ test("a Game surface that declares the plan action surface mounts no per-action 
       cancelExecution: () => "not_supported",
       parseReceipt: () => null,
       actionIdForToolName: (name: string) => (name === "arcade_activate_console" ? "activate_console" : null),
+      // THE PLAN VOCABULARY IS THE ADAPTER'S ANSWER, not the mount's inference (`game-integration-adapter.ts`
+      // `planActionIds`, answered for Stardew by `planActionsFromRegistrations`). This fixture answers it over the same
+      // registration it publishes, so "the plan carries `activate_console`" is stated once and the mount's filter has
+      // something to drop the flat tool for.
+      planActionIds: (registrations: readonly { actionId: string }[]) => registrations.map((entry) => entry.actionId),
       isCancellationTool: () => false,
     },
   } as unknown as GameConnection;

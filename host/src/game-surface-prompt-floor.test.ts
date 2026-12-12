@@ -174,9 +174,10 @@ test("the reading's premise about the plan builder still holds: the flat per-act
   // The question "are the per-action schemas in the request?" is architectural, not numeric: the live Game
   // materializer declares `planActionSurface`, and `runtime-core.internal.ts` then drops every tool the adapter
   // publishes as an action. Both halves are asserted, so the reading's `flatPerActionToolsMounted: false`
-  // cannot quietly become false while its token totals stay plausible. The single exception is also structural: the
-  // filter keeps the tools of the actions the registry declares expression-only, so the drop rule cannot grow a second
-  // escape hatch without failing here. `action-route-gate.test.ts` holds the same property from the assembled set.
+  // cannot quietly become false while its token totals stay plausible. The single exception is structural too - an
+  // action the plan CANNOT carry keeps its own tool, and which actions the plan can carry is the plan vocabulary's
+  // answer rather than this file's (`planActionsFromRegistrations`) - so the drop rule cannot grow a second escape
+  // hatch without failing here. `action-route-gate.test.ts` holds the same property from the assembled set.
   assert.equal(READING.planBuilder.flatPerActionToolsMounted, false);
 
   const { shape: materializerShape } = readSourceShape(
@@ -211,10 +212,25 @@ test("the reading's premise about the plan builder still holds: the flat per-act
   // which is the plan vocabulary's own answer. Measured 2026-11-14: this filter read `isExpressionOnlyAction` alone, so the
   // seven `experimental` actions the Host admits were dropped here and excluded from the plan - zero routes, and nothing in
   // the companion's context said they existed. `action-route-gate.test.ts` holds the same property from the assembled set.
+  //
+  // WHERE THE VOCABULARY ARRIVES NOW: the kernel stopped importing one game's compiler, so `runtime-core.internal.ts` takes
+  // the set from the adapter's own `planActionIds` port (`game-integration-adapter.ts`) and the Stardew adapter answers it
+  // with `planActionsFromRegistrations`. Both halves are read, because either one alone leaves the mount deciding
+  // visibility itself - a port that answered nothing would mount every per-action tool again.
   assert.match(
     runtimeShape,
-    /planActionIds[\s\S]{0,200}?planActionsFromRegistrations\(/u,
-    "the mount filter no longer asks the plan vocabulary which actions it carries, so it is deciding visibility itself",
+    /const planActionIds = new Set\(integrationModule\?\.planActionIds\?\.\(catalogRegistrations \?\? \[\]\) \?\? \[\]\)/u,
+    "runtime-core no longer takes the plan vocabulary from the adapter's own `planActionIds` port, so the mount " +
+      "filter is deciding visibility itself",
+  );
+  const { shape: adapterShape } = readSourceShape(
+    join(HOST_SOURCE, "games/stardew/stardew-game-integration-adapter.ts"),
+  );
+  assert.match(
+    adapterShape,
+    /planActionIds: \(registrations\) => planActionsFromRegistrations\(/u,
+    "the Stardew adapter's plan vocabulary is no longer `planActionsFromRegistrations`, so the mount filter and the " +
+      "plan form could disagree about which actions the plan carries",
   );
   assert.doesNotMatch(
     runtimeShape,

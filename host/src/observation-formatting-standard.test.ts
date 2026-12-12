@@ -31,15 +31,28 @@ const BOOLEAN_NOISE_RE =
 
 type SchemaTileField = Readonly<{ field: string; type: string; nullable: boolean }>;
 
-function schemaTileAreaRowFields(): readonly SchemaTileField[] {
+/**
+ * The per-tile facts the WIRE declares, which is the population every baseline-silence assertion below loops.
+ *
+ * <p>
+ * ONE CELL PER TILE IN A SHARED LEGEND, so the declaration is `$defs.tileAreaCell` rather than a per-tile wire row: the
+ * row is `TileAreaRow` on the Host's side (`protocol-observe-navigation.ts`, decoded by `decodeTileAreaRows`), and the
+ * thirteen ground facts a tile carries travel once per distinct reading in `legend`. Position and detail are not among
+ * them - a rectangle page derives its positions from `x`, `y`, `w` and the page's own start, and details travel beside
+ * the cells - so this reader has no coordinate to skip.
+ * </p>
+ */
+function schemaTileAreaCellFields(): readonly SchemaTileField[] {
   const schema = JSON.parse(readFileSync(WIRE_SCHEMA_PATH, "utf8")) as {
     $defs?: Record<string, { properties?: Record<string, { type?: unknown }> }>;
   };
-  const properties = schema.$defs?.tileAreaRow?.properties;
-  assert.ok(properties !== undefined, "blocked: `$defs.tileAreaRow.properties` missing in schema");
+  const properties = schema.$defs?.tileAreaCell?.properties;
+  assert.ok(
+    properties !== undefined,
+    "blocked: `$defs.tileAreaCell.properties` missing in schema, so the wire declares no per-tile ground facts",
+  );
   const fields: SchemaTileField[] = [];
   for (const [field, declaration] of Object.entries(properties)) {
-    if (field === "x" || field === "y") continue;
     const rawType = declaration?.type;
     const types = Array.isArray(rawType) ? rawType : [rawType];
     const nullable = types.includes("null");
@@ -109,10 +122,10 @@ function renderOneTile(overrides: Readonly<Record<string, unknown>> = {}): {
 }
 
 test("observation formatting standard: anti-redundancy baseline silence and concrete surface classification", () => {
-  const fields = schemaTileAreaRowFields();
-  assert.ok(fields.length > 0, "blocked: schema tileAreaRow fields population cannot be empty");
+  const fields = schemaTileAreaCellFields();
+  assert.ok(fields.length > 0, "blocked: schema tileAreaCell fields population cannot be empty");
   const surfaceField = fields.find((entry) => entry.field === "surface");
-  assert.equal(surfaceField?.type, "string", "tileAreaRow schema must publish concrete ground `surface`");
+  assert.equal(surfaceField?.type, "string", "tileAreaCell schema must publish concrete ground `surface`");
 
   // 1. Concrete surfaces classify empty ground directly as line headers without repeating inside `(46,11)`.
   assert.equal(SURFACE_LABELS.water, "水面", "water surface must have a concrete surface label");
