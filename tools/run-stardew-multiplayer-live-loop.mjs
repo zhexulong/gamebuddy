@@ -512,6 +512,36 @@ export function commitHeadroomVerdict(reading = readCommitCharge()) {
 }
 
 /**
+ * The commit verdict, after one bounded attempt to give back memory this repository's own builds are holding.
+ *
+ * <p>
+ * MEASURED three times in one evening: a full `prelive` run leaves `VBCSCompiler` holding one to two gigabytes of commit, and
+ * the next round then refused with `multiplayer_loop_commit_below_threshold` until somebody shut the compiler server down by
+ * hand. The servers are this repository's build cache and stopping them breaks nothing, so the guard does it once and re-reads
+ * rather than making the operator diagnose the same two processes every time. A guard that can free what it is measuring should
+ * free it; a guard that cannot still refuses.
+ * </p>
+ */
+export function commitHeadroomVerdictAfterReleasingBuildServers({
+  read = readCommitCharge,
+  release = shutdownBuildServers,
+} = {}) {
+  const first = commitHeadroomVerdict(read());
+  if (first === null) return null;
+  release();
+  return commitHeadroomVerdict(read());
+}
+
+/** Stops the .NET compiler servers this repository's builds leave running. Best effort: a machine without dotnet is not an error. */
+function shutdownBuildServers() {
+  try {
+    spawnSync("dotnet", ["build-server", "shutdown"], { stdio: "ignore", timeout: 30_000, windowsHide: true });
+  } catch {
+    // A box without the SDK has no server to stop, and the verdict that follows is the honest one either way.
+  }
+}
+
+/**
  * `null` when the volume holding `path` has room, otherwise the code this run refuses with.
  *
  * @param path A path on the volume the run writes (the repository root, where the log and the staging tree go).
@@ -537,7 +567,7 @@ export async function main(argv) {
   // 66.07 GB of a 74.36 GB commit limit was in use - `CreateProcess` answered `ERROR_NOT_ENOUGH_MEMORY (0x800700e8)` - and the same
   // binary ran to exit 0 a minute later. A run that starts here spends its first minutes spawning roles and PowerShelves, so this
   // refuses by name and says how much was left instead of failing inside a role launch with a code nobody can act on.
-  const commitVerdict = commitHeadroomVerdict();
+  const commitVerdict = commitHeadroomVerdictAfterReleasingBuildServers();
   if (commitVerdict !== null) throw new Error(commitVerdict);
   if (!existsSync(DRIVER)) throw new Error("multiplayer_loop_driver_missing");
   if (!existsSync(join(request.gamePath, "StardewModdingAPI.exe"))) throw new Error("multiplayer_loop_smapi_missing");

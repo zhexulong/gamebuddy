@@ -6,6 +6,7 @@ import test from "node:test";
 
 import {
   captureModLog,
+  commitHeadroomVerdictAfterReleasingBuildServers,
   deriveLoopVerdict,
   derivePairedVerdict,
   freeSpaceVerdict,
@@ -634,4 +635,48 @@ test("preparePairedHostPlayerChannel seeds an empty valid script document before
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/**
+ * A GUARD THAT CAN FREE WHAT IT MEASURES FREES IT ONCE, THEN REFUSES HONESTLY.
+ *
+ * <p>
+ * MEASURED three times in one evening: `prelive` leaves `VBCSCompiler` holding one to two gigabytes of commit, and the next
+ * round refused with `multiplayer_loop_commit_below_threshold` until the compiler server was shut down by hand. The order of
+ * the three answers is what this case holds: room already, so no release happens at all; short and then room, so exactly one
+ * release; short twice, so the refusal still happens and still names the number.
+ * </p>
+ *
+ * red-proof: on the pre-fix bytes the second and third arrangements both refused without ever calling the release.
+ */
+test("the commit guard releases the build cache once before refusing", () => {
+  const releases = [];
+  const release = () => releases.push("shutdown");
+  const reading = (freeGiB) => Object.freeze({ state: "measured", freeBytes: freeGiB * 1024 ** 3 });
+  const sequence = (values) => {
+    let index = 0;
+    return () => reading(values[Math.min(index++, values.length - 1)]);
+  };
+
+  assert.equal(
+    commitHeadroomVerdictAfterReleasingBuildServers({ read: sequence([10]), release }),
+    null,
+    "a machine with room is not asked to release anything",
+  );
+  assert.deepEqual(releases, [], "and the release is never called");
+
+  assert.equal(
+    commitHeadroomVerdictAfterReleasingBuildServers({ read: sequence([5, 11]), release }),
+    null,
+    "a machine that gains room after the release proceeds",
+  );
+  assert.deepEqual(releases, ["shutdown"], "the release is called exactly once");
+
+  releases.length = 0;
+  assert.equal(
+    commitHeadroomVerdictAfterReleasingBuildServers({ read: sequence([5, 6]), release }),
+    "multiplayer_loop_commit_below_threshold:6.0",
+    "a machine that is still short is still refused, by its own number",
+  );
+  assert.deepEqual(releases, ["shutdown"], "and the release is not retried in a loop");
 });
