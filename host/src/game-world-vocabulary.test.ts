@@ -2012,3 +2012,62 @@ test("a_row_states_the_state_its_producer_carries: the merged rows print each ph
     /\(宠物 10,10\) Dog · 友谊40/u,
   );
 });
+
+/**
+ * THE BODY LINE NAMES A POSITION, NEVER THE PROGRAM HANDLE.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-e5a70509` (round 34): `gates/product/check-agent-input-hygiene.mjs --run` found ten separate lines
+ * she read carrying `plan_31_4dba51ca84e90872` - the programme's own content-addressed handle. Nothing she can call takes it: the
+ * takeover question is a boolean and no tool argument names a programme, so the handle was a machine token with no next step
+ * attached, printed beside the two facts that do answer something (her description of the work, and the steps left).
+ * </p>
+ *
+ * red-proof: before this unit the badge printed `program.programId`, so the first assertion below fails with the handle in the
+ * line - which is exactly the text the gate quoted.
+ */
+test("the body line names a position, never the program handle", () => {
+  const line = formatBodyState(
+    { actionable: true, actorDispositionKind: "idle" },
+    true,
+    {
+      programmes: [
+        {
+          programId: "plan_31_4dba51ca84e90872",
+          priority: "background",
+          elapsedMs: 19_000,
+          intent: "清门口3x20长地杂物",
+          trunkSummary: "cut_weeds×5 -> cut_grass×3",
+          remaining: 15,
+          total: 22,
+          settled: 7,
+          readAgeMs: 400,
+          nodes: [],
+          omitted: 0,
+          unsettledTiles: [],
+        },
+        {
+          programId: "plan_83_d5724e83915f770e",
+          priority: "foreground",
+          elapsedMs: 0,
+          intent: "给新种下的作物浇水",
+          trunkSummary: "water_crop×24",
+          remaining: 24,
+          total: 24,
+          settled: 0,
+          readAgeMs: 400,
+          nodes: [],
+          omitted: 0,
+          unsettledTiles: [],
+        },
+      ],
+      omittedProgrammes: 0,
+    },
+  );
+
+  assert.doesNotMatch(line, /plan_\d+_/u, "a programme handle must not reach the line she reads");
+  assert.match(line, /程序#1/u, "the primary programme is named by its position");
+  assert.match(line, /程序#2/u, "a second programme is distinguishable from the first");
+  assert.match(line, /清门口3x20长地杂物/u, "her own description of the work still travels");
+  assert.match(line, /15\/22/u, "and so does the step count that says how much is left");
+});

@@ -861,10 +861,16 @@ export function formatBodyState(
  * `committed` distinction where it names one, and `interruptible` is the Mod's answer to the takeover question - never
  * a guess from the action id, which is why an absent flag prints `未知` with its reason rather than `否`.
  */
-function formatProgramBadge(program: InFlightProgramme): string {
+function formatProgramBadge(program: InFlightProgramme, position: number): string {
   const ageSec = program.elapsedMs !== undefined ? Math.max(0, Math.round(program.elapsedMs / 1000)) : undefined;
   const prioTag = program.priority === "foreground" ? "·fg" : program.priority === "background" ? "·bg" : "";
-  const header = ageSec === undefined ? `${program.programId}${prioTag}` : `${program.programId}·${ageSec}s${prioTag}`;
+  // A POSITION, NOT THE PROGRAM'S OWN HANDLE. This printed `program.programId` (`plan_31_4dba51ca84e90872`) into the line she
+  // reads every turn, and `gates/product/check-agent-input-hygiene.mjs --run` named it ten times on
+  // `multiplayer-loop-e5a70509`'s own session. Nothing she can call takes that id - the takeover question is a boolean, and the
+  // id appears in no tool's arguments - so it was a machine token with no next step attached, wrapped around the two facts that
+  // DO answer something: her own description of the work and how many steps are left.
+  const label = `程序#${String(position)}`;
+  const header = ageSec === undefined ? `${label}${prioTag}` : `${label}·${ageSec}s${prioTag}`;
   const intent = typeof program.intent === "string" && program.intent.length > 0 ? ` "${program.intent}"` : "";
   const trunk = typeof program.trunkSummary === "string" && program.trunkSummary.length > 0 ? program.trunkSummary : "";
   const head = `[${header}]${intent}`;
@@ -876,7 +882,7 @@ function formatConcurrentProgramsClause(others: readonly InFlightProgramme[], om
   if (totalOther <= 0) return "";
   const shown = others
     .slice(0, 3)
-    .map((p) => `${formatProgramBadge(p)}(${p.remaining}/${p.total})`)
+    .map((p, index) => `${formatProgramBadge(p, index + 2)}(${p.remaining}/${p.total})`)
     .join(", ");
   const extra = omitted > 0 ? (zh ? ` +${omitted}个` : ` +${omitted} more`) : "";
   return zh ? ` · 另在场程序(${totalOther}): ${shown}${extra}` : ` · other active(${totalOther}): ${shown}${extra}`;
@@ -888,7 +894,7 @@ function bodyLedgerOnlyLine(inFlight: InFlightProgrammeReading | undefined, zh: 
   if (active.length === 0) return "";
   const primary = active[0]!;
   const others = active.slice(1);
-  const badge = formatProgramBadge(primary);
+  const badge = formatProgramBadge(primary, 1);
   const otherClause = formatConcurrentProgramsClause(others, inFlight.omittedProgrammes, zh);
   return zh
     ? `身体: 推进程序 ${badge}（余 ${primary.remaining}/${primary.total} 步）${otherClause}`
@@ -915,8 +921,8 @@ function bodyExecutingLine(
     primary === undefined
       ? ""
       : zh
-        ? ` · 所属程序 ${formatProgramBadge(primary)}（余 ${primary.remaining}/${primary.total} 步）`
-        : ` · program ${formatProgramBadge(primary)} (${primary.remaining}/${primary.total} left)`;
+        ? ` · 所属程序 ${formatProgramBadge(primary, 1)}（余 ${primary.remaining}/${primary.total} 步）`
+        : ` · program ${formatProgramBadge(primary, 1)} (${primary.remaining}/${primary.total} left)`;
   const otherClause =
     primary === undefined ? "" : formatConcurrentProgramsClause(others, inFlight?.omittedProgrammes ?? 0, zh);
   return zh
