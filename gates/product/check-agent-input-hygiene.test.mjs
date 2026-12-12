@@ -1,6 +1,9 @@
 // red-proof: history  the pre-fix emitter and renderer (HEAD `30ad89d0a`) make the last case here fail with
 //   `machine_token_in_rendered_fact` and `(O)433 的种子手里还有 7 颗没种下去`, and the leaking-session case perform the
 //   same violation in a fixture: `machine_token_in_run_text` naming the file and the line
+// red-proof: history  a `MACHINE_TOKEN_CLASSES` without `unexpanded_localisation_markup` makes the case below find nothing in
+//   `[LocalizedText Strings\\Buildings:Barn_Name]`, which is the value `multiplayer-loop-c0483a92`'s `doorTargets` rows
+//   published and HEAD `1811a8457`'s `BuildingDisplayName` produced
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -73,6 +76,44 @@ test("a machine token is named by its class, and a sentence that says the same t
     machineTokenFindings("还差的：nothing_sown"),
     [],
     "and with no declared vocabulary the same words are prose - which is why the run mode passes none",
+  );
+});
+
+test("a building name that reached the model as unexpanded localisation markup is named by its own class", () => {
+  const markup = "[LocalizedText Strings\\Buildings:Barn_Name]";
+  assert.deepEqual(
+    machineTokenFindings(`门通往 ${markup}`).map((finding) => [finding.class, finding.token]),
+    [["unexpanded_localisation_markup", markup]],
+    "a `Data` row's name is token text until the engine parses it, and the whole markup is the token a reader would grep",
+  );
+  assert.deepEqual(
+    machineTokenFindings("门通往 谷仓"),
+    [],
+    "the word the same row shows is a label, so the class must not swallow the parsed name",
+  );
+
+  const source = producerWith({ kinds: ["seed_ledger"], emitters: "const line = `seed_ledger:${item}`;" });
+  const leaking = checkRenderedFacts({ kinds: ["seed_ledger"], source, render: () => [`还差的：${markup}`] });
+  assert.deepEqual(
+    leaking.findings.map((finding) => [finding.class, finding.token]),
+    [["unexpanded_localisation_markup", markup]],
+    "the static population renders through the same token set, so a producer that forgets to parse is red here",
+  );
+  const lines = [];
+  assert.equal(renderStatic(leaking, { out: { write: (line) => lines.push(line) } }), 1);
+  assert.match(
+    lines.join(""),
+    /machine_token_in_rendered_fact:seed_ledger · unexpanded_localisation_markup/u,
+    "the line names the class and the fact that leaked",
+  );
+
+  const heads = machineFieldHeads(readTree("host/src/fact-brief.ts"));
+  const run = runWith([message("user", `门通往 ${markup}`)]);
+  const reading = scanRunSessions({ runDirectory: run, heads });
+  assert.deepEqual(
+    reading.findings.map((finding) => [finding.line, finding.class]),
+    [[1, "unexpanded_localisation_markup"]],
+    "and a run whose prose carried it is named by file and line",
   );
 });
 

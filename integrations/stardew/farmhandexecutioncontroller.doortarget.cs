@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Buildings;
 using StardewValley.GameData.Buildings;
+using StardewValley.TokenizableStrings;
 
 namespace GameBuddy.Stardew;
 
@@ -20,9 +21,15 @@ namespace GameBuddy.Stardew;
 /// </para>
 ///
 /// <para>
-/// ONE AUTHORITY FOR THE NAME. A building's readable name is its <c>Data/Buildings</c> row's <c>Name</c> in the current
-/// language, falling back to the type key - <see cref="BuildingDisplayName(string, BuildingData?)"/>, which
-/// `farmBuildingTargets` publishes for the same building. No GUID is ever stripped here: a cabin's interior is named
+/// ONE AUTHORITY FOR THE NAME, AND IT IS THE ENGINE'S PARSE OF IT. A building's readable name is its <c>Data/Buildings</c>
+/// row's <c>Name</c> in the current language, falling back to the type key - <see cref="BuildingDisplayName(string, BuildingData?)"/>,
+/// which `farmBuildingTargets` publishes for the same building. A row's <c>Name</c> is tokenized text in most languages
+/// (<c>[LocalizedText Strings\Buildings:Barn_Name]</c>), and the game never shows it raw: `CarpenterMenu` builds its own
+/// <c>DisplayName</c> as <c>TokenParser.ParseText(Data.Name)</c> (CarpenterMenu.cs:140), and `GameLocation.GetDisplayName`
+/// parses a place's name the same way (GameLocation.cs:648-656) - which is why the place half of this row was already a
+/// label while the building half was markup (measured `multiplayer-loop-c0483a92`: three `doorTargets` rows published
+/// <c>[LocalizedText …]</c> to her). A name the parse leaves as markup is not a label and is not published as one; see
+/// <see cref="ReadableName"/>. No GUID is ever stripped here: a cabin's interior is named
 /// <c>FarmHouse&lt;guid&gt;</c> because `Building.createIndoors` mints it that way (Building.cs:1916), and the door row
 /// reaches the building by the interior name the engine itself answers (<c>Building.GetIndoorsName</c>,
 /// Building.cs:1840-1843) rather than by cutting the identity apart.
@@ -48,16 +55,41 @@ internal sealed partial class ExecutionManager
         string? NotEnterableReason);
 
     /// <summary>
-    /// The building's readable name: its <c>Data/Buildings</c> row's <c>Name</c>, falling back to the type key.
+    /// The building's readable name: its <c>Data/Buildings</c> row's <c>Name</c> parsed by the engine, falling back to the
+    /// type key.
     ///
     /// <para>
     /// The SAME value `farmBuildingTargets` publishes as its `DisplayName`, because both families name one building and
     /// two spellings would let the observation call it two things. `data` is null when the entry could not be read
-    /// (`Data/Buildings` is a content asset), which is why the type key is the fallback rather than an empty string.
+    /// (`Data/Buildings` is a content asset), which is why the type key is the fallback rather than an empty string - the
+    /// same fallback a row whose name the parse did not resolve takes.
     /// </para>
     /// </summary>
     internal static string BuildingDisplayName(string buildingType, BuildingData? data) =>
-        string.IsNullOrEmpty(data?.Name) ? buildingType : data!.Name;
+        ReadableName(data?.Name) ?? buildingType;
+
+    /// <summary>
+    /// The engine's own text for a declared name, or null when the row declares none or the parse left it as markup.
+    ///
+    /// <para>
+    /// <c>TokenParser.ParseText</c> is the engine's parser for content text, and this file's place half reads its name
+    /// through the same function (`GameLocation.GetDisplayName`), as does `ContentDataQuery.PublishedDescription` for an
+    /// item's description - so this is the existing mechanism, not a second one. A TOKEN IT CANNOT RESOLVE IS LEFT IN
+    /// PLACE (`TokenParser.ParseTagStartingAt` replaces only what it parsed, TokenParser.cs:506-528), and markup is the
+    /// engine's own token text rather than a word: a leftover <c>[LocalizedText</c> is a FAILURE to publish a label, not a
+    /// label, so the caller receives null and the type key stands in for it.
+    /// </para>
+    /// </summary>
+    private static string? ReadableName(string? declared)
+    {
+        if (string.IsNullOrWhiteSpace(declared))
+            return null;
+        string text = TokenParser.ParseText(declared).Trim();
+        return text.Length == 0 || text.Contains(LocalisationMarkup, StringComparison.Ordinal) ? null : text;
+    }
+
+    /// <summary>The markup the engine's token parser expands, named once for the one read that refuses a leftover.</summary>
+    private const string LocalisationMarkup = "[LocalizedText";
 
     /// <summary>The same name, read off the standing building itself.</summary>
     internal static string BuildingDisplayName(Building building) =>

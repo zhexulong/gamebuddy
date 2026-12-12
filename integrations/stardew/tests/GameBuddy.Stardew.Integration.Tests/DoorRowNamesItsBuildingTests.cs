@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
@@ -9,6 +10,7 @@ using Microsoft.Xna.Framework;
 using Netcode;
 using StardewValley;
 using StardewValley.Buildings;
+using StardewValley.GameData.Buildings;
 using StardewValley.Network;
 using Xunit;
 
@@ -129,6 +131,56 @@ public sealed class DoorRowNamesItsBuildingTests
     }
 
     /// <summary>
+    /// ⛔ THE MEASURED TOKEN, AS A CASE. The installed <c>Data/Buildings</c> row for a barn names it
+    /// <c>[LocalizedText Strings\Buildings:Barn_Name]</c>, and `multiplayer-loop-c0483a92`'s `doorTargets` rows published
+    /// that markup as the barn's, a cabin's and the greenhouse's `displayName` - the engine's own token text, read by her as
+    /// a name. The label is now the text the game shows: the row's `Name` through the engine's own parser, which is the one
+    /// <c>CarpenterMenu</c> builds its own `DisplayName` from (`CarpenterMenu.cs:140`, and `GameLocation.GetDisplayName`
+    /// parses a place's name the same way, GameLocation.cs:648-656). The identity stays, the kind stays.
+    /// </summary>
+    [Fact]
+    public void ABuildingRowThatNamesALocalisationTokenIsPublishedAsTheWordTheGameShows()
+    {
+        using FarmWorld world = FarmWorld.Create();
+        world.UseInstalledBuildingData();
+        world.AddBuilding<Building>("Barn", tileX: 60, tileY: 20, humanDoor: new Point(1, 3), interiorName: BarnInterior);
+
+        BridgeDoor door = world.DoorAt(61, 23);
+
+        string declared = Game1.buildingData!["Barn"].Name;
+        declared.Should().Contain(
+            "[LocalizedText",
+            "the installed row names its building with the engine's markup - the measured shape, not one this case invented");
+        door.DisplayName.Should().NotContain(
+            "[LocalizedText",
+            "a label is the word the game shows; markup that reached the parser and came back is a failure to publish, not a name");
+        door.DisplayName.Should().Be(
+            Game1.content!.LoadString(@"Strings\Buildings:Barn_Name"),
+            "the label is the engine's own answer for the key the row names, read through a content manager rather than re-spelled here");
+        door.TargetLocation.Should().Be(BarnInterior, "the machine identity stays - a request addresses this tile, and the destination is part of its identity");
+        door.BuildingType.Should().Be("Barn", "and the row still says what KIND of building it is");
+        door.Enterable.Should().BeTrue("the label's defect must not cost the row its verdict");
+    }
+
+    /// <summary>
+    /// THE FAILURE SHAPE OF THE SAME FIELD. A name the engine's parse did NOT resolve still carries the markup, and markup
+    /// is not a label: the row publishes the type key it can still stand behind instead of the token. (The parse leaves a
+    /// token it cannot resolve in place - `TokenParser` replaces only what it parsed, TokenParser.cs:506-528.)
+    /// </summary>
+    [Fact]
+    public void ABuildingNameTheEnginesParseLeftAsMarkupIsNotPublishedAsALabel()
+    {
+        // No world and no content manager: an unresolved token never reaches `LoadString` - the parser replaces only what
+        // it parsed and leaves the rest, which is the shape this rule refuses.
+        string label = ExecutionManager.BuildingDisplayName(
+            "Barn",
+            new BuildingData { Name = "[LocalizedText Strings\\Buildings:Barn_Name" });
+
+        label.Should().NotContain("[LocalizedText", "markup is the engine's own token text, never a label");
+        label.Should().Be("Barn", "the type key is the one name the row declares that needs no parsing");
+    }
+
+    /// <summary>
     /// AN UNFINISHED STRUCTURE IS NOT ENTERABLE, and that is the building's own state rather than its type:
     /// `Building.doAction` answers the countdown with `Strings\Buildings:UnderConstruction` and performs nothing else
     /// (Building.cs:937-940).
@@ -202,6 +254,11 @@ public sealed class DoorRowNamesItsBuildingTests
     {
         private readonly Dictionary<string, object?> statics;
         private readonly int timeOfDayBefore;
+        private LocalizedContentManager? content;
+
+        /// <summary>The MSBuild property the test project hands this assembly, so a fixture opens the installation the
+        /// build used rather than a second literal that drifts.</summary>
+        private const string GamePathMetadataKey = "StardewGamePath";
 
         private FarmWorld()
         {
@@ -242,6 +299,10 @@ public sealed class DoorRowNamesItsBuildingTests
             // `Game1.MasterPlayer` is `Game1.player` on a master game (`multiplayerMode` 0 here), which is the player whose
             // mail carries `ccPantry` - the greenhouse door's own gate reads it (GreenhouseBuilding.cs:47).
             SetField(actor, "mailReceived", new NetStringHashSet());
+            // `LocalizedContentManager.PreprocessString` reads `Game1.player.Gender` for every string it loads
+            // (LocalizedContentManager.cs:583), and `Farmer.Gender` answers from this net field (Farmer.cs:1704) - one
+            // `FormatterServices` skipped, so a label load in this world would throw instead of answering.
+            SetField(actor, "netGender", new NetEnum<Gender> { Value = Gender.Male });
             actor.position.Set(new Vector2(7 * 64 + 8, 16 * 64));
             actor.currentLocation = location;
             typeof(Game1).GetField("_player", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, actor);
@@ -337,10 +398,50 @@ public sealed class DoorRowNamesItsBuildingTests
             field.SetValue(target, value);
         }
 
+        /// <summary>
+        /// THE <c>Game1</c> STATICS A REAL SAVE CARRIES. A door row's label is read off the building's own
+        /// <c>Data/Buildings</c> row (`Building.GetData()`), and that table only exists once the engine has loaded it -
+        /// <c>buildingData = DataLoader.Buildings(content)</c>, Game1.cs:2874. Without it <c>GetData()</c> answers nothing and
+        /// the row falls back to the type key, which is a label by accident rather than the row's own text; with it, the row
+        /// is the installed one, markup and all.
+        /// </summary>
+        public void UseInstalledBuildingData()
+        {
+            string contentRoot = Path.Combine(DeclaredGamePath(), "Content");
+            Directory.Exists(contentRoot).Should().BeTrue(
+                $"not_measured: the installation this project built against ({DeclaredGamePath()}) has no Content directory, "
+                + "so no Data/Buildings row could be read");
+            this.content = new LocalizedContentManager(new NoServices(), contentRoot);
+            Game1.content = this.content;
+            Game1.buildingData = DataLoader.Buildings(Game1.content);
+        }
+
+        private static string DeclaredGamePath()
+        {
+            string? declared = typeof(FarmWorld).Assembly
+                .GetCustomAttributes<AssemblyMetadataAttribute>()
+                .FirstOrDefault(attribute => string.Equals(attribute.Key, GamePathMetadataKey, StringComparison.Ordinal))
+                ?.Value;
+            declared.Should().NotBeNullOrWhiteSpace(
+                $"the test project must declare {GamePathMetadataKey} metadata - the fixture reads the installed "
+                + "Data/Buildings rows and cannot invent a path to them");
+            return declared!;
+        }
+
+        /// <summary>The content manager's service provider. `Data/Buildings` is a data asset, so nothing here serves a
+        /// graphics device; the engine's own loader reads the table through this shape.</summary>
+        private sealed class NoServices : IServiceProvider
+        {
+            public object? GetService(Type serviceType) => null;
+        }
+
+        /// <summary>Restore what the world wrote, then close the content manager it opened - the statics go back first so
+        /// nothing is left pointing at a disposed reader.</summary>
         public void Dispose()
         {
             Game1.timeOfDay = this.timeOfDayBefore;
             HeadlessGameWorld.RestoreStatics(this.statics);
+            this.content?.Dispose();
         }
     }
 }

@@ -63,11 +63,16 @@ internal static class HeadlessGameWorld
     /// these AFTER building its world left <c>Game1.game1</c> and <c>netWorldState</c> installed, and a later class then
     /// resolved its own farmer's <c>currentLocation</c> by name into the stale location - six `enter_exit` cases and two
     /// approach-ring cases failed on a build whose only difference was the order xunit happened to pick.
+    /// <para>
+    /// <c>content</c> and <c>buildingData</c> are one pair: the save's content manager and the <c>Data/Buildings</c> table the
+    /// engine loads from it (<c>buildingData = DataLoader.Buildings(content)</c>, Game1.cs:2874). A fixture that installs them
+    /// to read a row's own name must hand back both, or the next class finds a table over a reader it does not own.
+    /// </para>
     /// </summary>
     internal static readonly string[] GameStatics =
     {
         "game1", "netWorldState", "_locationLookup", "_player", "random", "recentMultiplayerRandom", "otherFarmers",
-        "hudMessages", "locationContextData", "petData", "objectData", "wasMouseVisibleThisFrame",
+        "hudMessages", "locationContextData", "petData", "objectData", "wasMouseVisibleThisFrame", "content", "buildingData",
     };
 
     /// <summary>

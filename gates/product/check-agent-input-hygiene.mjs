@@ -3,6 +3,10 @@
 //   `renderShortfallFact` spoke it) -> exit 1 naming `machine_token_in_rendered_fact:seed_ledger` and quoting
 //   `(O)433 的种子一颗不剩了`; the same shape measured live in `multiplayer-loop-460e2549`, whose session line 68 reads
 //   `还差的：(O)433 的种子一颗不剩了；(O)472 的种子一颗不剩了` -> `machine_token_in_run_text`
+// red-proof: history  HEAD `1811a8457`'s building-name reader (`farmhandexecutioncontroller.doortarget.cs`,
+//   `BuildingDisplayName`) published a `Data/Buildings` row's `Name` unparsed, and `multiplayer-loop-c0483a92`'s
+//   `doorTargets` rows carried `displayName` `[LocalizedText Strings\Buildings:Greenhouse_Name]` and two more - the
+//   engine's own markup, read by her as a name -> `unexpanded_localisation_markup` in either mode
 // red-proof: self-check  `gates/product/check-agent-input-hygiene.test.mjs` renders a leaking function and scans a leaking
 //   session -> `machine_token_in_rendered_fact`, `machine_token_in_run_text` and `agent_input_hygiene_blocked`
 /**
@@ -37,8 +41,8 @@
  * THE TOKEN SET IS ONE DECLARATION (`MACHINE_TOKEN_CLASSES`), and both modes read it. Static mode also passes the CODE WORDS
  * the producer declares: the kind names themselves, plus every word it writes after a kind's colon (`no_shop_open`,
  * `not_observed`). Run mode passes none, and that is a statement rather than an omission: a run carries no declaration of
- * the codes it was spoken with, so the two structural classes (`(O)123` and an internal UUID) are the ones that need no
- * vocabulary.
+ * the codes it was spoken with, so the structural classes - `(O)123`, an internal UUID and a `Data` row's
+ * `[LocalizedText …]` markup - are the ones that need no vocabulary.
  *
  * WHAT THIS DOES NOT JUDGE. An id under an address head is not a finding - the model copies it into the next tool argument,
  * and deleting it would delete the step the line describes. A `k=v` tail is the Mod's evidence, printed verbatim by design
@@ -120,6 +124,13 @@ export const MACHINE_TOKEN_CLASSES = Object.freeze([
     pattern: new RegExp(String.raw`(?:^|[^\p{L}\p{N}_])(${EVIDENCE_FIELD})`, "gu"),
     provenance:
       "the Mod's evidence literal, printed verbatim under an address head by design (`reasonCode=gift_given`)",
+  }),
+  Object.freeze({
+    id: "unexpanded_localisation_markup",
+    pattern: /\[LocalizedText[^\]\n]*\]?/gu,
+    provenance:
+      "the engine's own token text, never a label (`[LocalizedText Strings\\Buildings:Barn_Name]`) - a `Data` row names a " +
+      "building or a place with markup, and only `TokenParser.ParseText` turns it into the word the game shows",
   }),
 ]);
 
