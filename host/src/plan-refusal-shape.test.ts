@@ -32,7 +32,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
-import { type CompiledPlan, compilePlanScript, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import {
+  type CompiledPlan,
+  compilePlanScript,
+  planActionsFromRegistrations,
+} from "./games/stardew/tools/body-program-script.js";
 import {
   NO_REFUSAL_FACT,
   PLAN_REFUSAL_CODES,
@@ -196,12 +200,15 @@ test("the two refusals the measured run hit keep refusing, and now say what she 
   const water = compile(waterings(60), canOf(40, 40, 60));
   assert.equal(
     refusalOf(water),
-    "plan_script_not_enough_water:planned=60:held=40",
+    "plan_script_not_enough_water:planned=60:held=40:can_max=40",
     "the can's bound is untouched: 60 waterings from a can of 40 still compiles nothing",
   );
   assert.deepEqual(shapeOf(water), {
     code: "plan_script_not_enough_water",
-    subject: NO_REFUSAL_FACT,
+    // The can's ceiling rides in the code's own segments, which is the one bucket this renderer has for a producer
+    // segment that is neither the code nor the comparison: `have`/`want` are the water she has and wants, and a
+    // `refill_watering_can` step is what turns the first into the can's maximum.
+    subject: "can_max=40",
     have: "40",
     want: "60",
     remedy: { token: "refill", data: "refill_watering_can;short_by=20" },
@@ -261,16 +268,13 @@ test("a code the declaration does not state throws, so nothing can answer with a
  * "wait" is a fact a reader can check rather than a hope.
  */
 test("an in-flight refusal names the programme and the steps it still has, against the zero wanted", () => {
-  assert.deepEqual(
-    planRefusalAnswer("active_plan_in_flight:plan_534:pass_stopActive_true_to_replace:remaining=37"),
-    {
-      code: "active_plan_in_flight",
-      subject: "plan_534:pass_stopActive_true_to_replace",
-      have: "37",
-      want: "0",
-      remedy: { token: "wait_for", data: "stardew_action_program_status" },
-    },
-  );
+  assert.deepEqual(planRefusalAnswer("active_plan_in_flight:plan_534:pass_stopActive_true_to_replace:remaining=37"), {
+    code: "active_plan_in_flight",
+    subject: "plan_534:pass_stopActive_true_to_replace",
+    have: "37",
+    want: "0",
+    remedy: { token: "wait_for", data: "stardew_action_program_status" },
+  });
 });
 
 /**
@@ -281,11 +285,19 @@ test("the compiler's own refusals arrive with the shape, never with the bare cod
   const corpus: readonly Readonly<{ why: string; plan: CompiledPlan; token: string }>[] = [
     { why: "an empty script", plan: compile("   "), token: "rewrite_the_script" },
     { why: "a forbidden reference", plan: compile("process.exit(1);"), token: "rewrite_the_script" },
-    { why: "a family no snapshot publishes", plan: compile("for (const t of snapshot.inventedFamily ?? []) builder.plant_seed(t);"), token: "observe_again" },
-    { why: "an action the surface does not publish", plan: compile("builder.invented_action({});"), token: "use_a_published_action" },
+    {
+      why: "a family no snapshot publishes",
+      plan: compile("for (const t of snapshot.inventedFamily ?? []) builder.plant_seed(t);"),
+      token: "observe_again",
+    },
+    {
+      why: "an action the surface does not publish",
+      plan: compile("builder.invented_action({});"),
+      token: "use_a_published_action",
+    },
     {
       why: "a required argument never written",
-      plan: compile('builder.plant_seed({ x: 60, y: 18 });', {
+      plan: compile("builder.plant_seed({ x: 60, y: 18 });", {
         enabledActionIds: ["plant_seed"],
         inventoryItemFacts: [{ slot: 11, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds", stack: 5 }],
       }),

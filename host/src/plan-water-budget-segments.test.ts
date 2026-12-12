@@ -20,6 +20,15 @@
  * FALSIFIER, SEEN RED ONCE: with `spent` left unreset - the pre-fix code - the first legal two-segment case is refused
  * `plan_script_not_enough_water:planned=50:held=40`, and this gate names the segment it happened in.
  * </p>
+ *
+ * <p>
+ * AND THE REFUSAL STATES THE CAN'S CEILING. `multiplayer-loop-c0483a92` answered two plans
+ * `plan_script_not_enough_water:planned=38:held=14` and `plan_script_not_enough_water:planned=21:held=10` - whole-plan
+ * refusals whose two numbers say what she holds and nothing about what a `refill_watering_can` step would give her back.
+ * The ceiling is in the same snapshot reading the budget already uses, so the refusal now carries it (`:can_max=20`), and
+ * the plan that FITS is answered with the same bytes it always was: the second test below compiles one script against a
+ * can that just covers it and against a can with room to spare, and holds the two answers equal.
+ * </p>
  */
 
 import assert from "node:assert/strict";
@@ -29,7 +38,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
-import { type CompiledPlan, compilePlanScript, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import {
+  type CompiledPlan,
+  compilePlanScript,
+  planActionsFromRegistrations,
+} from "./games/stardew/tools/body-program-script.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SURFACE_PATH = resolve(
@@ -66,9 +79,7 @@ const SURFACE = (JSON.parse(readFileSync(SURFACE_PATH, "utf8")) as { actions: re
 const ACTIONS = planActionsFromRegistrations(
   SURFACE.filter(
     (action) =>
-      action.actionId === "water_crop" ||
-      action.actionId === "refill_watering_can" ||
-      action.actionId === "equip_tool",
+      action.actionId === "water_crop" || action.actionId === "refill_watering_can" || action.actionId === "equip_tool",
   ).map(
     (action): ActionRegistration =>
       Object.freeze({
@@ -132,6 +143,14 @@ function snapshotWith(water: number, max: number, count: number): Snapshot {
   } as unknown as Snapshot;
 }
 
+/** `count` waterings at power zero, each naming its own crop row: one unit out of the can per tile. */
+function waterings(count: number): string {
+  return (
+    `for (const tile of (snapshot.cropTargets ?? []).slice(0, ${String(count)})) ` +
+    "builder.water_crop({ x: tile.x, y: tile.y, expectedTargetId: tile.targetId, charge: 0 });"
+  );
+}
+
 /** `first` waterings, one refill, then `second` waterings - each segment's own length, never a total written by hand. */
 function segments(first: number, second: number): string {
   return (
@@ -170,26 +189,83 @@ test("a legal two-segment pass is judged per segment, not against the plan's who
   const legal = compile(segments(5, 20), snapshotWith(10, 20, 25));
   assert.equal(refusalOf(legal), "compiled", "5 then 20 fits the segments");
   const over = compile(segments(11, 20), snapshotWith(10, 20, 31));
-  assert.match(
+  assert.equal(
     refusalOf(over),
-    /^plan_script_not_enough_water:planned=31:held=10$/u,
+    "plan_script_not_enough_water:planned=31:held=10:can_max=20",
     "the eleventh watering is past what the can held BEFORE the refill, and `held` names that segment's water",
   );
 });
 
 test("any single segment that overspends is refused by that segment's own numbers", () => {
   const cases = [
-    { first: 10, second: 21, water: 10, max: 20, held: 20, why: "the second segment asks for one more than the refill put in" },
-    { first: 10, second: 11, water: 10, max: 10, held: 10, why: "the second segment asks for one more than the can's own maximum" },
+    {
+      first: 10,
+      second: 21,
+      water: 10,
+      max: 20,
+      held: 20,
+      why: "the second segment asks for one more than the refill put in",
+    },
+    {
+      first: 10,
+      second: 11,
+      water: 10,
+      max: 10,
+      held: 10,
+      why: "the second segment asks for one more than the can's own maximum",
+    },
   ] as const;
   const findings: string[] = [];
   let examined = 0;
   for (const shape of cases) {
     examined += 1;
-    const plan = compile(segments(shape.first, shape.second), snapshotWith(shape.water, shape.max, shape.first + shape.second));
-    const expected = `plan_script_not_enough_water:planned=${String(shape.first + shape.second)}:held=${String(shape.held)}`;
+    const plan = compile(
+      segments(shape.first, shape.second),
+      snapshotWith(shape.water, shape.max, shape.first + shape.second),
+    );
+    const expected =
+      `plan_script_not_enough_water:planned=${String(shape.first + shape.second)}` +
+      `:held=${String(shape.held)}:can_max=${String(shape.max)}`;
     if (refusalOf(plan) !== expected) findings.push(`${shape.why}: expected ${expected}, got ${refusalOf(plan)}`);
   }
-  process.stderr.write(`water-budget segments examined ${String(examined)} · run-away segments refused ${String(examined - findings.length)}\n`);
+  process.stderr.write(
+    `water-budget segments examined ${String(examined)} · run-away segments refused ${String(examined - findings.length)}\n`,
+  );
   assert.deepEqual(findings, [], findings.join("\n"));
+});
+
+test("the measured 38 waterings against a can of 14 answer with the twenty a refill puts back", () => {
+  // THE MEASURED SHAPE, verbatim: `multiplayer-loop-c0483a92` answered this plan `planned=38:held=14`. Fourteen is how
+  // many waterings she can make right now and twenty is what a `refill_watering_can` step restores - neither of which she
+  // could read off a refusal that stopped at `held`.
+  const plan = compile(waterings(38), snapshotWith(14, 20, 38));
+  assert.equal(
+    refusalOf(plan),
+    "plan_script_not_enough_water:planned=38:held=14:can_max=20",
+    "the refusal names the segment's water AND the can's ceiling",
+  );
+  const second = compile(waterings(21), snapshotWith(10, 20, 21));
+  assert.equal(
+    refusalOf(second),
+    "plan_script_not_enough_water:planned=21:held=10:can_max=20",
+    "and the run's other measured refusal answers the same way",
+  );
+});
+
+/**
+ * A PLAN THE CAN COVERS IS ANSWERED WITH THE SAME BYTES, whatever else the can holds.
+ *
+ * The fix may only be visible on a day that overruns: fourteen waterings from a can of fourteen and the same script
+ * against a can with room to spare must compile to ONE answer, field for field. So the two are compared as wholes - the
+ * program, the account, every list - rather than by looking for a water field that does not exist yet.
+ */
+test("a plan that fits is untouched: the same script answers identically for any can that covers it", () => {
+  const tight = compile(waterings(14), snapshotWith(14, 20, 14));
+  const roomy = compile(waterings(14), snapshotWith(40, 40, 14));
+  assert.equal(refusalOf(tight), "compiled", "fourteen waterings from a can of fourteen is executable");
+  assert.equal(
+    JSON.stringify(tight),
+    JSON.stringify(roomy),
+    "the answer carries nothing about the can, so a plan that fits reads exactly as it did before the ceiling segment",
+  );
 });
