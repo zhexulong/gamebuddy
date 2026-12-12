@@ -236,3 +236,37 @@ test("a_clearing_refusal_that_is_not_about_the_tool_leaves_the_tile_owed", () =>
     "the population still counts the receipt it read, and finds no tool-level refusal in it",
   );
 });
+
+/**
+ * A TILE THE WALK COULD NOT STAND BESIDE IS ITS OWN FACT, not a missing tile.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-8c2aa04d` (round 28): the day read 58/60 and the sentence said only the number, while one
+ * receipt in that same day answered `till_soil` `rejected` `no_standing_tile:unreachable`. Two tiles were neither worked
+ * nor excluded by an occupant, and nothing could tell that apart from her stopping early.
+ * </p>
+ *
+ * red-proof: on the pre-fix bytes the same fixture's detail carried no `unreachable=` segment at all.
+ */
+test("a tile the walk could not reach is named beside the count", () => {
+  const strip = clumpStrip();
+  const [tileX, tileY] = strip[0];
+  const rest = strip.filter((tile) => !(tile[0] === tileX && tile[1] === tileY));
+  const rejected = Object.freeze({
+    actionId: "till_soil",
+    state: "rejected",
+    reasonCode: "no_standing_tile:unreachable",
+    evidence: { detail: "location=Farm;target=soil_1;tile=" + String(tileX) + "," + String(tileY) + ";reach=0" },
+  });
+
+  const judged = judgeTaskPurpose("clear_and_plant_long_patch", [...patchReceipts(rest), rejected]);
+  assert.equal(judged.state, "not_achieved", "fifty-nine of sixty is short");
+  assert.match(
+    String(judged.countDetail),
+    new RegExp(
+      "unreachable=1 \\(till_soil:no_standing_tile:unreachable@" + String(tileX) + "," + String(tileY) + "\\)",
+      "u",
+    ),
+    "the count must name the tile the walk could not stand beside: " + String(judged.countDetail),
+  );
+});

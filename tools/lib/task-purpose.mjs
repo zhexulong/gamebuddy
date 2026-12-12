@@ -33,11 +33,12 @@ import {
   readDayShortfallFacts,
   tileKey,
   toolRefusalExclusions,
+  unreachableTiles,
 } from "./day-shortfall-facts.mjs";
 import { inTownMap, TASK_PURPOSE_CRITERIA, TOWN_MAP_ANSWERS } from "./task-purpose-criteria.mjs";
 import { bestWindow, largestFilledRectangle, windowHoldsAll } from "./tile-patch.mjs";
 
-export { heldSeedShortfall, purposeReceipts, seedSupplyUnused, toolRefusalExclusions } from "./day-shortfall-facts.mjs";
+export { heldSeedShortfall, purposeReceipts, seedSupplyUnused, toolRefusalExclusions, unreachableTiles } from "./day-shortfall-facts.mjs";
 export {
   CARRIED_ITEM_ACTIONS,
   CARRIED_ITEM_SPEND_ACTIONS,
@@ -306,6 +307,7 @@ function patchTally(taskId, receipts, reading, area, observations = null) {
   // THE POPULATION THE EXCLUSIONS WERE READ FROM, printed so a reader can tell "no tool-level refusal this day" from
   // "nothing was examined". It is the day's OWN clearing receipts (`toolRefusalExclusions`), not this verdict's window.
   const refusals = toolRefusalExclusions(taskId, receipts);
+  const unreachable = unreachableTiles(receipts);
   return Object.freeze({
     patchTiles: tileCount,
     patchSownTiles: sownTiles,
@@ -333,7 +335,14 @@ function patchTally(taskId, receipts, reading, area, observations = null) {
       (excluded.length === 0
         ? ""
         : ` · tillable=${String(area - excluded.length)}/${String(area)} · ${describeExcludedTiles(excluded)}`) +
-      ` · examined ${String(refusals.examined)} receipt(s) · tool-level refusals ${String(refusals.refusals.length)}`,
+      ` · examined ${String(refusals.examined)} receipt(s) · tool-level refusals ${String(refusals.refusals.length)}` +
+      // A TILE SHE COULD NOT STAND BESIDE IS NAMED, because "58/60" and "58/60 of which two were unreachable" are different
+      // facts and only the second one tells her what to do about it.
+      (unreachable.tiles.length === 0
+        ? ""
+        : ` · unreachable=${String(unreachable.tiles.length)} (${unreachable.tiles
+            .map((entry) => `${entry.actionId}:${entry.reasonCode}${entry.tile === null ? "" : `@${tileKey(entry.tile)}`}`)
+            .join(",")})`),
   });
 }
 

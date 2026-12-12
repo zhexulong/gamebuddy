@@ -177,6 +177,32 @@ function tileFromEvidence(fields) {
  * is no tile to take out of a denominator and this reading never invents one.
  * </p>
  */
+/**
+ * THE TILES THE DAY COULD NOT STAND BESIDE, named so a short count can point at them.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-8c2aa04d` (round 28): 58 of 60, and the verdict said only the number - while one receipt in the
+ * same day read `till_soil` `rejected` `no_standing_tile:unreachable`. Two tiles were neither tilled nor excluded by an
+ * occupant, and nothing in the sentence could tell that from "she stopped early". A tile the walk could not reach is its own
+ * fact, not a missing tile.
+ * </p>
+ */
+export function unreachableTiles(receipts) {
+  const tiles = [];
+  let examined = 0;
+  for (const receipt of receipts ?? []) {
+    if (receipt === null || typeof receipt !== "object") continue;
+    examined += 1;
+    if (receipt.state === "succeeded") continue;
+    const reasonCode = typeof receipt.reasonCode === "string" ? receipt.reasonCode : "";
+    if (!/no_standing_tile|unreachable/u.test(reasonCode)) continue;
+    const detail = receipt.evidence?.detail;
+    const tile = typeof detail === "string" ? tileFromEvidence(evidenceFields(detail)) : null;
+    tiles.push(Object.freeze({ actionId: String(receipt.actionId ?? ""), reasonCode, tile }));
+  }
+  return Object.freeze({ examined, tiles: Object.freeze(tiles) });
+}
+
 export function toolRefusalExclusions(taskId, receipts) {
   const clearing = new Set(declaredActions(taskId).filter((actionId) => CLEARING_ACTION_IDS.has(actionId)));
   const refusals = [];
