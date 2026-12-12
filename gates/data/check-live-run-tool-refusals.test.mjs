@@ -5,7 +5,10 @@
 // tool, so it read every one of those runs as clean; each direction below is red under the old reading and green here only
 // when the family it names is the family that failed. The split it cannot see either: `multiplayer-loop-cf23f2ae` carries
 // one `stardew_observe` answer that is Pi's schema report on `select.0.limit`, which both a list of tool names and a single
-// `isError` counter call `tool_call_error` - a call the tool never ran and so never threw.
+// `isError` counter call `tool_call_error` - a call the tool never ran and so never threw. `multiplayer-loop-8c2aa04d`
+// (round 28) read `dropped_steps 11 vs limit 0` for a plan answer that ADDRESSED all eleven
+// (`n17:plant_seed@46,23:plan_script_tile_sown_twice:...`): the count of dropped steps was the wrong population for an
+// invariant about whether a step can be named, and the two directions on either side of that reading are below.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +17,7 @@ import test from "node:test";
 
 import {
   auditToolRefusals,
+  droppedStepAccount,
   exitCodeForVerdict,
   formatAudit,
   frictionFindings,
@@ -57,7 +61,7 @@ const errorAnswer = (id, toolName, text) => ({
 /** The report Pi's `validateToolArguments` throws, copied from the record of `multiplayer-loop-cf23f2ae`. */
 const SCHEMA_REPORT =
   'Validation failed for tool "stardew_observe":\n  - select.0.limit: schema is false\n' +
-  '  - select.0: must not have additional properties\n\nReceived arguments:\n' +
+  "  - select.0: must not have additional properties\n\nReceived arguments:\n" +
   '{\n  "select": [\n    {\n      "limit": 64,\n      "x": {\n        "from": 48,\n        "to": 58\n      },\n      "y": {\n        "from": 13,\n        "to": 34\n      }\n    }\n  ]\n}';
 
 /** A run root holding exactly the session records handed in, written the way the Host writes them. */
@@ -72,66 +76,154 @@ function runRoot(records) {
   return root;
 }
 
-/** The finding one set of records produces, read through the same union and the same findings the gate prints. */
+/** The finding one set of records produces, read through the same union, the same answer account and the same findings. */
 function findingOf(entries, id) {
-  const findings = frictionFindings(unionHostToolFriction([summarizeHostToolFrictionFromEntries(entries)]));
+  const findings = frictionFindings(
+    unionHostToolFriction([summarizeHostToolFrictionFromEntries(entries)]),
+    droppedStepAccount(entries),
+  );
   const finding = findings.find((candidate) => candidate.id === id);
   assert.notEqual(finding, undefined, `no finding named ${id}: ${findings.map((c) => c.id).join(",")}`);
   return finding;
 }
 
-test("a plan settled partial with dropped steps is red under its own finding, because some steps running is not all of them", () => {
-  const dropped = findingOf(
-    [
-      call("p1", "stardew_plan_work", { script: "plant + water" }),
-      answer("p1", "stardew_plan_work", {
-        planStatus: "partial",
-        accepted: true,
-        acceptedStepsCount: 2,
-        droppedCount: 2,
-        dropped: [
-          "n05:plan_script_argument_not_canonical:harvest_crop.expectedQualifiedItemId:got:missing",
-          { call: 7, actionId: "plant_seed", reasonCode: "plan_script_missing_argument:plant_seed.expectedTargetId" },
-        ],
-      }),
-    ],
+/** One plan answer, as the compiler writes it: the account of what became of every call the author wrote. */
+function planAnswer(id, details) {
+  return [call(id, "stardew_plan_work", { script: "plant + water" }), answer(id, "stardew_plan_work", details)];
+}
+
+test("a dropped step the plan answer names is not silent, and the gate counts the steps it does not name", () => {
+  // The reading this gate was written to fix, from `multiplayer-loop-8c2aa04d`: eleven dropped steps, each addressed the way
+  // a receipt addresses a node - `n<call>:<action>@<tile>:<its own code>` - and a gate that counted the eleven was failing a
+  // plan the model could act on. The invariant is the NAMING, not the count.
+  const addressed = findingOf(
+    planAnswer("p1", {
+      planStatus: "partial",
+      accepted: true,
+      acceptedStepsCount: 2,
+      droppedCount: 3,
+      dropped: [
+        "n17:plant_seed@46,23:plan_script_tile_sown_twice:seedTargets:46,23:sown_by=n01:rows_for_tile=3",
+        "n18:plant_seed@46,24:plan_script_tile_sown_twice:seedTargets:46,24:sown_by=n02:rows_for_tile=2",
+        "n27:plant_seed@46,23:plan_script_orphaned_by_a_refused_predecessor:n27:plant_seed:n17:plant_seed",
+      ],
+    }),
     "dropped_steps",
   );
-  assert.equal(dropped.observed, 2);
-  assert.equal(dropped.verdict, "failed");
-  assert.equal(dropped.limit, 0);
-  // The object shape is the one 143 real session files carry: read through `String(entry)` both entries collapse into one
-  // `[object Object]` key, which is how the ranking used to name the reader instead of the model's mistake.
+  // Three entries, three counted steps (the answer says so), and each one names its node and its own code.
+  assert.equal(addressed.observed, 0);
+  assert.equal(addressed.verdict, "passed");
+  assert.equal(
+    droppedStepAccount(planAnswer("p1", { planStatus: "partial", droppedCount: 3, dropped: [] })).examined,
+    3,
+  );
+
+  // The shape `794b7e9fb` was written against: a plan that settles `partial` and says only HOW MANY steps it dropped.
+  const counted = findingOf(
+    planAnswer("p2", { planStatus: "partial", accepted: true, acceptedStepsCount: 2, droppedCount: 3, dropped: [] }),
+    "dropped_steps",
+  );
+  assert.equal(counted.observed, 3);
+  assert.equal(counted.verdict, "failed");
+  assert.equal(counted.limit, 0);
+  assert.deepEqual(counted.top, [{ code: "dropped_step_unnamed:unidentified", count: 3 }]);
+
+  // A step the answer names but gives no code is half a name: the node is findable, the refusal is not.
+  const halfNamed = findingOf(
+    planAnswer("p3", {
+      planStatus: "partial",
+      accepted: true,
+      droppedCount: 2,
+      dropped: [
+        "n05:plan_script_argument_not_canonical:harvest_crop.expectedQualifiedItemId:got:missing",
+        "n06:cut_weeds@52,20",
+      ],
+    }),
+    "dropped_steps",
+  );
+  assert.deepEqual(halfNamed.top, [{ code: "dropped_step_unnamed:n06", count: 1 }]);
+
+  // The object shape is the one 143 real session files carry, and it addresses its step too (`call` + `reasonCode`).
+  const objectShaped = findingOf(
+    planAnswer("p4", {
+      planStatus: "partial",
+      accepted: true,
+      droppedCount: 1,
+      dropped: [{ call: 2, actionId: "plant_seed", reasonCode: "plan_script_missing_argument:plant_seed.slot" }],
+    }),
+    "dropped_steps",
+  );
+  assert.equal(objectShaped.observed, 0);
+
+  // A count larger than the list the answer carried is the same silence with a different cause: the answer rendered fewer
+  // steps than it says it dropped, so the rest exist only as a number.
+  const truncated = findingOf(
+    planAnswer("p5", {
+      planStatus: "partial",
+      accepted: true,
+      droppedCount: 4,
+      droppedOmitted: 2,
+      dropped: [
+        "n01:break_rock@51,17:plan_script_argument_not_canonical:break_rock.slot:got:missing",
+        "n02:break_rock@43,20:plan_script_argument_not_canonical:break_rock.slot:got:missing",
+      ],
+    }),
+    "dropped_steps",
+  );
+  assert.equal(truncated.observed, 2);
+  assert.deepEqual(truncated.top, [{ code: "dropped_step_unnamed:unidentified", count: 2 }]);
+
+  // A plan that settled clean is not a drop, in the other direction - and the ranking the reader sees still names the
+  // code the parser derives, so a passing run teaches where the model stumbled.
+  assert.equal(
+    findingOf(
+      planAnswer("p6", { planStatus: "compiled", accepted: true, acceptedStepsCount: 2, droppedCount: 0, dropped: [] }),
+      "dropped_steps",
+    ).verdict,
+    "passed",
+  );
   const root = runRoot({
-    "s1.jsonl": [
-      call("p1", "stardew_plan_work", { script: "x" }),
-      answer("p1", "stardew_plan_work", {
-        planStatus: "partial",
-        accepted: true,
-        droppedCount: 1,
-        dropped: [{ call: 2, actionId: "plant_seed", reasonCode: "plan_script_missing_argument:plant_seed.slot" }],
-      }),
-    ],
+    "s1.jsonl": planAnswer("p7", {
+      planStatus: "partial",
+      accepted: true,
+      droppedCount: 1,
+      dropped: [{ call: 2, actionId: "plant_seed", reasonCode: "plan_script_missing_argument:plant_seed.slot" }],
+    }),
   });
   const reading = auditToolRefusals({ root });
   assert.equal(reading.top.droppedReasons[0].code, "plan_script_missing_argument:plant_seed.slot");
   assert.equal(reading.top.droppedReasons[0].count, 1);
-  // A plan that settled clean is not a drop, in the other direction.
-  assert.equal(
-    findingOf(
-      [
-        call("p1", "stardew_plan_work", { script: "x" }),
-        answer("p1", "stardew_plan_work", {
-          planStatus: "compiled",
-          accepted: true,
-          acceptedStepsCount: 2,
-          droppedCount: 0,
-          dropped: [],
-        }),
-      ],
-      "dropped_steps",
-    ).verdict,
-    "passed",
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("a drop the two readers of one plan answer disagree about is its own defect, not a quiet zero", () => {
+  // An answer the parser never reaches - a result whose call is not in the record - is a step the friction reading counts
+  // zero of and the answer account counts one of. Either number could be trusted; the gate refuses to trust either, and
+  // names both, because a silent undercount here is exactly the silence this finding exists to end.
+  const root = runRoot({
+    "s1.jsonl": [
+      call("o1", "stardew_observe", {}),
+      answer("o1", "stardew_observe", { available: true }),
+      answer("p1", "stardew_plan_work", {
+        planStatus: "partial",
+        accepted: true,
+        droppedCount: 1,
+        dropped: ["n05:cut_weeds@52,20:plan_script_tile_sown_twice:seedTargets:52,20"],
+      }),
+    ],
+  });
+  const reading = auditToolRefusals({ root });
+  assert.equal(reading.reading.planWork.droppedSteps, 0);
+  assert.equal(reading.drops.examined, 1);
+  assert.equal(reading.drops.named, 1);
+  const finding = reading.findings.find((candidate) => candidate.id === "dropped_steps");
+  assert.equal(finding.observed, 1);
+  assert.equal(finding.verdict, "failed");
+  assert.deepEqual(finding.top, [{ code: "dropped_step_population_drift:answers_1:parser_0", count: 1 }]);
+  // AND IT PRINTS THE POPULATION BESIDE THE COUNT IT NAMED, so a green line still says how large the population was.
+  assert.ok(
+    formatAudit(reading).some((line) => line.includes("examined 1 dropped step(s) · named 1")),
+    formatAudit(reading).join("\n"),
   );
   rmSync(root, { recursive: true, force: true });
 });

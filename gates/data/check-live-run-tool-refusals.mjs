@@ -4,10 +4,14 @@
 // answers in the same tree carry `{actions: []}` - none of which the seven-string, consecutive-refusal gate that this file
 // replaced could see. `multiplayer-loop-cf23f2ae` reads `tool_call_error 1` where Pi's own `validateToolArguments` had
 // refused `stardew_observe`'s `select.0.limit` before `execute`: no tool ran, so no tool threw, and the split below (and
-// its two `--self-check` directions) reads red on that record before it draws the line.
+// its two `--self-check` directions) reads red on that record before it draws the line. `multiplayer-loop-8c2aa04d` (round
+// 28) read `dropped_steps 11 vs limit 0` for a plan that named all eleven as `n17:plant_seed@46,23:plan_script_...`: the
+// count was a receipt-shaped complaint about steps that never executed, which no receipt can ever answer.
 // source-invariant: a run's own `sessions/*.jsonl` are read as the Host wrote them, and the friction in them is read by
 // `tools/lib/host-tool-friction.mjs` - the one parser the run summary, the blind eval and the offline miner also read. This
-// gate names no reason-code vocabulary of its own: it classifies every code by prefix and reports what does not fit.
+// gate names no reason-code vocabulary of its own: it classifies every code by prefix and reports what does not fit. The
+// ONE THING it reads itself is the plan answer's `dropped[]` account (`droppedStepAccount`): whether a dropped step is
+// ADDRESSED is a property of the sentence, which the count in `planWork.droppedSteps` cannot carry.
 // source-expiry: retire this gate's own walk when a finished run's `capture-summary.json` (which already carries the same
 // `hostToolFriction` reading) is the artifact every reader opens - then the gate reads the summary, not the sessions.
 /**
@@ -20,7 +24,8 @@
  *
  * <ul>
  *   <li>a plan REFUSED by the compiler (`plan_script_empty_no_builder_call`, `plan_script_argument_not_canonical:...`);</li>
- *   <li>a plan settled PARTIAL, some steps dropped and the rest executed - the model is told its plan ran;</li>
+ *   <li>a plan settled PARTIAL, some steps dropped and the rest executed - the model is told its plan ran, and a dropped
+ *       step it cannot name is work that appears in no receipt and no answer;</li>
  *   <li>a tool call that REFUSED (`observation_selection_unknown_kind:warps`, `active_plan_in_flight:...`);</li>
  *   <li>a call the HARNESS refused on its schema, before any tool ran - the model put a legal argument in an illegal
  *       place and read a validator report instead of the refusal sentence we wrote for that key;</li>
@@ -44,6 +49,18 @@
  * </p>
  *
  * <p>
+ * THE ONE POPULATION THIS GATE BUILDS ITSELF. `dropped_steps` cannot be a count, because what is wrong with a dropped step
+ * is not that it was dropped: it is that nothing anywhere says WHICH step it was. The compiler settles a plan `partial`,
+ * executes the rest and renders each dropped call into the answer (`n17:plant_seed@46,23:plan_script_tile_sown_twice:...`,
+ * `planCallAccount` in `body-program-script-account.ts`), so the question the answer can settle is whether every counted
+ * step is ADDRESSED there - a node of its own and its own refusal code - or only totalled. A step that exists only as a
+ * number is the one the model cannot look up, retry, or report, so `dropped_steps` counts the UNNAMED steps and
+ * `droppedStepAccount` reads them off the answers the run wrote. The count it is matched against stays
+ * `planWork.droppedSteps`, and the two disagreeing is itself a finding: two readers of one answer cannot both be right
+ * about how many steps it dropped.
+ * </p>
+ *
+ * <p>
  * WHAT IT DOES NOT DO. It does not judge whether the model should have retried or whether the tool's refusal was correct:
  * one refused call can be the right answer. The finding is the BILL - how many calls the run spent learning nothing - and
  * the Top 3 reason codes print on every run, green or red, so a reader of a passing run still learns where the model
@@ -61,6 +78,7 @@ import {
   TOOL_ARGUMENTS_REJECTED_BY_SCHEMA,
   unionHostToolFriction,
 } from "../../tools/lib/host-tool-friction.mjs";
+import { readSessionEntries, toolResultPayload } from "../../tools/lib/session-jsonl.mjs";
 
 /**
  * Every `sessions/*.jsonl` under a run root, found by walking rather than by name.
@@ -100,6 +118,138 @@ export function sessionFiles(root) {
   found.sort();
   if (unreadable.length > 0) found.unreadable = unreadable;
   return found;
+}
+
+/** The number a step is spelled by in an answer's account, in the answer's own spelling (`planStepName`: `n05`). */
+function stepNumber(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) ? `n${String(value).padStart(2, "0")}` : null;
+}
+
+const STEP_ID_FIELDS = Object.freeze(["nodeId", "stepId"]);
+const STEP_NUMBER_FIELDS = Object.freeze(["call", "node", "index", "step"]);
+const STEP_CODE_FIELDS = Object.freeze(["reasonCode", "code", "reason"]);
+
+/**
+ * Whether one entry of a plan answer's `dropped[]` ADDRESSES its step: a node of its own and its own refusal code.
+ *
+ * <p>
+ * THE TWO SHAPES THE COMPILER HAS PUBLISHED. The current one is a string, `n17:plant_seed@46,23:plan_script_tile_sown_twice:...`
+ * (node, the step as a receipt names it, then the code); the older one is the same rendering without the middle part,
+ * `n05:plan_script_argument_not_canonical:harvest_crop.expectedQualifiedItemId:got:missing`, and the older-still one is
+ * an object, `{call, actionId, reasonCode}`. All three address a step; a bare total addresses none. So the test is
+ * STRUCTURAL and vocabulary-free: a string needs a node and two more `:`-separated parts (whichever of them is the action
+ * and whichever the code), an object needs a numbered call and a non-empty code field. A string that is only a code
+ * (`plan_script_tile_sown_twice:seedTargets:52,32:sown_by=n01`) names no step, which is the defect this reads.
+ * </p>
+ */
+function stepAddress(entry) {
+  if (entry !== null && typeof entry === "object") {
+    const node =
+      STEP_NUMBER_FIELDS.map((field) => stepNumber(entry[field])).find((value) => value !== null) ??
+      STEP_ID_FIELDS.map((field) => entry[field]).find((value) => typeof value === "string" && value.length > 0) ??
+      null;
+    const code =
+      STEP_CODE_FIELDS.map((field) => entry[field]).find((value) => typeof value === "string" && value.length > 0) ??
+      null;
+    return Object.freeze({ node, code });
+  }
+  const text = typeof entry === "string" ? entry : "";
+  const digits = /^n(?<digits>\d+):/u.exec(text)?.groups.digits ?? null;
+  const rest = digits === null ? "" : text.slice(text.indexOf(":") + 1);
+  return Object.freeze({
+    node: digits === null ? null : `n${digits}`,
+    code: /^[^:]+:\S/u.test(rest) ? rest : null,
+  });
+}
+
+/** Whether a plan answer settled `partial` - the three verdict fields `recordPlanOutcome` reads before it counts a drop. */
+function settledPartially(payload) {
+  if (payload.accepted === false || payload.submitted === "rejected" || payload.planStatus === "refused") return false;
+  const listed = Array.isArray(payload.dropped) ? payload.dropped.length : 0;
+  const counted = typeof payload.droppedCount === "number" ? payload.droppedCount : listed;
+  return counted > 0 || payload.planStatus === "partial";
+}
+
+/** The payload of a tool result, read in the precedence the shared parser reads it: its own `details`, then its text. */
+function answerPayload(message) {
+  if (message?.details !== null && typeof message?.details === "object") return message.details;
+  return toolResultPayload(message);
+}
+
+/**
+ * Every dropped step one session record's plan answers counted, and how many of them the answers ADDRESSED.
+ *
+ * <p>
+ * The population is the answer's own arithmetic: `droppedCount` is what the compiler says it dropped, `dropped` is what
+ * it rendered (`droppedOmitted: droppedCount - dropped.length` is the producer's own name for the difference). A step
+ * among the first `min(listed, counted)` entries that `stepAddress` can name is NAMED; every other counted step is
+ * reported under the reason it is silent - `dropped_step_unnamed:<node>` when the answer names the step but not its code,
+ * `dropped_step_unnamed:unidentified` when nothing in the answer says which step it was (an entry with no node, or a step
+ * the answer only counted). `drift` is `null` here because a disagreement is a fact about TWO readers of the answer, and
+ * only `droppedStepsOf` holds both.
+ * </p>
+ */
+export function droppedStepAccount(entries) {
+  const codes = {};
+  let examined = 0;
+  let named = 0;
+  const silent = (code) => {
+    codes[code] = (codes[code] ?? 0) + 1;
+  };
+  for (const entry of entries) {
+    const message = entry?.type === "message" ? entry.message : null;
+    if (message?.role !== "toolResult") continue;
+    const payload = answerPayload(message);
+    if (payload === null || !settledPartially(payload)) continue;
+    const listed = Array.isArray(payload.dropped) ? payload.dropped : [];
+    const counted = Math.max(0, typeof payload.droppedCount === "number" ? payload.droppedCount : listed.length);
+    const present = Math.min(listed.length, counted);
+    examined += counted;
+    for (let index = 0; index < present; index += 1) {
+      const address = stepAddress(listed[index]);
+      if (address.node !== null && address.code !== null) {
+        named += 1;
+        continue;
+      }
+      silent(`dropped_step_unnamed:${address.node ?? "unidentified"}`);
+    }
+    for (let index = present; index < counted; index += 1) silent("dropped_step_unnamed:unidentified");
+  }
+  return Object.freeze({ examined, named, codes: Object.freeze(codes), drift: null });
+}
+
+/**
+ * The run's whole drop account, plus the one disagreement that can hide a step: the answers and the parser counting a
+ * different number of dropped steps.
+ *
+ * <p>
+ * The parser's `planWork.droppedSteps` is the population this finding has always been held to, and the account above
+ * reads the same answers for the same settlement rule. When the two totals differ, one of the two readers is silent about
+ * at least one dropped step, and which one it is cannot be settled from here - so the finding fails and names both
+ * numbers rather than trusting either.
+ * </p>
+ */
+function droppedStepsOf(files, reading) {
+  const codes = {};
+  let examined = 0;
+  let named = 0;
+  for (const path of files) {
+    let entries;
+    try {
+      entries = readSessionEntries(path);
+    } catch {
+      continue;
+    }
+    const one = droppedStepAccount(entries);
+    examined += one.examined;
+    named += one.named;
+    for (const [code, count] of Object.entries(one.codes)) codes[code] = (codes[code] ?? 0) + count;
+  }
+  const counted = reading.planWork.droppedSteps;
+  const drift =
+    examined === counted ? null : `dropped_step_population_drift:answers_${String(examined)}:parser_${String(counted)}`;
+  if (drift !== null) codes[drift] = (codes[drift] ?? 0) + 1;
+  return Object.freeze({ examined, named, codes: Object.freeze(codes), drift });
 }
 
 /**
@@ -142,8 +292,8 @@ export const REASON_FAMILIES = Object.freeze([
     matches: new RegExp(`^${TOOL_ARGUMENTS_REJECTED_BY_SCHEMA}`, "u"),
     why:
       "the harness refused the call's ARGUMENTS before the tool ran: Pi validates every call against the tool's own closed " +
-      '`parameters` inside its agent loop and `execute` never starts, so the model is handed a validator report about the ' +
-      'shape of its JSON (`select.0.limit: schema is false`, `select.0: must not have additional properties`) instead of ' +
+      "`parameters` inside its agent loop and `execute` never starts, so the model is handed a validator report about the " +
+      "shape of its JSON (`select.0.limit: schema is false`, `select.0: must not have additional properties`) instead of " +
       "an answer. MEASURED 2026-12-11 on `multiplayer-loop-cf23f2ae` (1 call, `stardew_observe`): `limit` was written " +
       "inside a `select` item when it is a top-level argument of the call. `stardew_observe` HAS our own sentence for that " +
       "exact key - `observation_selection_unknown_key:select.limit`, naming the keys a condition does accept - and this call " +
@@ -183,9 +333,9 @@ export const REASON_FAMILIES = Object.freeze([
  * Every finding this gate reports, with the number it is compared against and why that number is the number.
  *
  * <p>
- * A family finding's `codesOf` reads the unioned reason maps; an explicit finding reads one counter. `population` (optional)
- * is the count of the opportunity a zero would be measured against: a run that made no discovery call has not measured
- * "no query matched", and says `not_measured` instead of a green zero.
+ * Each hook reads one `{reading, families, drops}` context: `observed` is what was counted, `codes` the counts it is
+ * printed from, and `population` (optional) the number of opportunities a zero would be measured against - a run that made
+ * no discovery call has not measured "no query matched", and says `not_measured` instead of a green zero.
  * </p>
  */
 export const FRICTION_FINDINGS = Object.freeze([
@@ -193,11 +343,16 @@ export const FRICTION_FINDINGS = Object.freeze([
     id: "dropped_steps",
     limit: 0,
     why:
-      "a plan the compiler settles `partial` reports `settled_partial_with_dropped_steps` and executes the rest, so the model " +
-      "is told its plan ran while the dropped step appears in no receipt anywhere. MEASURED over the live-run roots in this " +
-      "checkout: 1,476 partial plans dropped 3,474 steps. Zero, because every dropped step is work the player asked for and " +
-      "did not get.",
-    countOf: (reading) => reading.planWork.droppedSteps,
+      "a plan the compiler settles `partial` executes the rest and counts the steps it dropped, and a step the answer only " +
+      "COUNTS is invisible twice: no receipt exists for work that never started, and the model that asked for it cannot look " +
+      "it up, retry it or report it. MEASURED over the live-run roots in this checkout: 1,476 partial plans dropped 3,474 " +
+      "steps. MEASURED 2026-12-12 on `multiplayer-loop-8c2aa04d`, the first run whose compiler renders each dropped call as " +
+      "`n17:plant_seed@46,23:plan_script_tile_sown_twice:...`: eleven steps, eleven addressed, nothing silent - where the " +
+      "count alone read eleven. Zero, because every dropped step is work the player asked for and did not get, and the " +
+      "answer is the only place the run can say which work that was.",
+    observed: ({ drops }) => (drops === null ? 0 : drops.examined - drops.named + (drops.drift ? 1 : 0)),
+    codes: ({ drops }) => drops?.codes ?? {},
+    population: ({ drops }) => (drops === null ? 0 : 1),
   }),
   Object.freeze({
     id: "repeated_calls",
@@ -206,7 +361,7 @@ export const FRICTION_FINDINGS = Object.freeze([
       "the same tool called again with identical arguments after it already failed: the model was given no new information " +
       "and could not have expected a different answer. MEASURED over the same roots: 4,257 such retries. Zero, because a " +
       "retry that carries no information is pure wall-clock.",
-    countOf: (reading) => reading.repeatedCalls.count,
+    observed: ({ reading }) => reading.repeatedCalls.count,
   }),
   Object.freeze({
     id: "zero_match_discovery",
@@ -215,8 +370,8 @@ export const FRICTION_FINDINGS = Object.freeze([
       "a discovery query answered with an empty interaction list: the model asked what it could do here and was told " +
       "nothing, so its next call is a guess. MEASURED over the same roots: 2,394 `stardew_search_interactions` answers " +
       "carrying `{actions: []}`. Zero, because an empty answer costs a full round trip and buys no information.",
-    countOf: (reading) => reading.discovery.zeroMatchCount,
-    population: (reading) => reading.discovery.calls,
+    observed: ({ reading }) => reading.discovery.zeroMatchCount,
+    population: ({ reading }) => reading.discovery.calls,
   }),
   Object.freeze({
     id: "turn_errors",
@@ -227,15 +382,15 @@ export const FRICTION_FINDINGS = Object.freeze([
       "2026-12-10: `action_policy_catalogue_not_installed` ended 11 turns in `337333d7`, 15 in `36a999cc`, 16 in `a5a59ddf` and 26 " +
       "in `86d47ab2` - minutes of the game day per run, invisible in the report. Zero, because a turn that dies is not a turn that " +
       "decided anything.",
-    countOf: (reading) => reading.turnErrors?.count ?? 0,
+    observed: ({ reading }) => reading.turnErrors?.count ?? 0,
   }),
   ...REASON_FAMILIES.map((family) =>
     Object.freeze({
       id: family.id,
       limit: 0,
       why: family.why,
-      codesOf: (familyCodes) => familyCodes[family.id]?.codes ?? {},
-      countOf: (familyCodes) => familyCodes[family.id]?.count ?? 0,
+      codes: ({ families }) => families[family.id]?.codes ?? {},
+      observed: ({ families }) => families[family.id]?.count ?? 0,
     }),
   ),
 ]);
@@ -278,18 +433,20 @@ function familyCodes(reading) {
  * The findings for one unioned reading, each with its observed count, its named limit and the codes it counted.
  *
  * <p>
- * A finding is `not_measured` only when the thing it reads never happened in a measured run - no discovery call at all.
- * That is a different statement from "measured, and the number is zero", which is the green this gate is allowed to print.
+ * A finding is `not_measured` only when the thing it reads never happened in a measured run - no discovery call at all,
+ * or `drops: null` for a caller that never read the plan answers. That is a different statement from "measured, and the
+ * number is zero", which is the green this gate is allowed to print.
  * </p>
  */
-export function frictionFindings(reading) {
-  const sorted = familyCodes(reading);
+export function frictionFindings(reading, drops = null) {
+  const families = familyCodes(reading);
+  const context = Object.freeze({ reading, families, drops });
   return Object.freeze(
     FRICTION_FINDINGS.map((finding) => {
-      const population = finding.population === undefined ? null : finding.population(reading);
-      const observed = finding.countOf(finding.codesOf === undefined ? reading : sorted);
+      const population = finding.population === undefined ? null : finding.population(context);
+      const observed = finding.observed(context);
       const codes =
-        finding.codesOf === undefined ? Object.freeze([]) : rankReasonCodes(finding.codesOf(sorted), TOP_LIMIT);
+        finding.codes === undefined ? Object.freeze([]) : rankReasonCodes(finding.codes(context), TOP_LIMIT);
       const measured = population === null || population > 0;
       return Object.freeze({
         id: finding.id,
@@ -346,6 +503,8 @@ function reasonLine(findings, reading) {
  * `loops` is kept as a LIST for the run report, which prints its length beside the refusal count: it is the identical
  * retries the parser kept (its list is capped at 50), while `reading.repeatedCalls.count` is the true number. `unreadable`
  * counts the records the reader could not open at all, so a small `examined` can never be mistaken for a quiet run.
+ * `drops` is the plan answers' own account of their dropped steps - `examined` what they counted, `named` what they
+ * addressed - which is the population `dropped_steps` is held to.
  * </p>
  */
 export function auditToolRefusals({ root }) {
@@ -357,6 +516,7 @@ export function auditToolRefusals({ root }) {
       measuredFiles: 0,
       unreadable: 0,
       reading: null,
+      drops: null,
       findings: EMPTY_FINDINGS,
       top: EMPTY_TOP,
       loops: Object.freeze([]),
@@ -376,13 +536,15 @@ export function auditToolRefusals({ root }) {
       measuredFiles,
       unreadable,
       reading: null,
+      drops: null,
       findings: EMPTY_FINDINGS,
       top: EMPTY_TOP,
       loops: Object.freeze([]),
       verdict: "not_measured",
       reason: `no_session_record_carried_an_assistant_turn:${String(reading.reason)}`,
     });
-  const findings = frictionFindings(reading);
+  const drops = droppedStepsOf(files, reading);
+  const findings = frictionFindings(reading, drops);
   const failed = findings.filter((finding) => finding.verdict === "failed");
   return Object.freeze({
     examined: reading.planWork.refused + reading.toolRefusals.count + reading.discovery.zeroMatchCount,
@@ -390,6 +552,7 @@ export function auditToolRefusals({ root }) {
     measuredFiles,
     unreadable,
     reading,
+    drops,
     findings,
     top: topOf(reading),
     loops: reading.repeatedCalls.items,
@@ -413,6 +576,9 @@ export function formatAudit(reading) {
     lines.push(`  ${reading.reason}`);
     return lines;
   }
+  lines.push(
+    `  dropped steps: examined ${String(reading.drops.examined)} dropped step(s) · named ${String(reading.drops.named)}`,
+  );
   lines.push(
     `  thresholds ${FRICTION_FINDINGS.map((finding) => `${finding.id}=${String(finding.limit)}`).join(" · ")}`,
   );
@@ -482,10 +648,10 @@ if (process.argv[1]?.endsWith("live-run-tool-refusals.mjs")) {
       },
     });
     // The directions are written as entries, so the reading they produce is the one a run root produces: same parser,
-    // same union, same findings.
+    // same union, same findings, and the same `dropped[]` account the run's own answers carry.
     const auditOfEntries = (entries) => {
       const reading = unionHostToolFriction([summarizeHostToolFrictionFromEntries(entries)]);
-      const findings = frictionFindings(reading);
+      const findings = frictionFindings(reading, droppedStepAccount(entries));
       return Object.freeze({
         verdict: findings.some((finding) => finding.verdict === "failed") ? "failed" : "passed",
         findings,
@@ -496,37 +662,88 @@ if (process.argv[1]?.endsWith("live-run-tool-refusals.mjs")) {
     const findingOf = (entries, id) => auditOfEntries(entries).findings.find((finding) => finding.id === id);
     const checks = [
       [
-        "a partial plan that dropped a step is red even though the rest ran",
-        findingOf(
-          [
-            turn([{ type: "toolCall", id: "p1", name: "stardew_plan_work", arguments: { script: "x" } }]),
-            result("p1", "stardew_plan_work", {
-              planStatus: "partial",
-              accepted: true,
-              acceptedStepsCount: 2,
-              droppedCount: 1,
-              dropped: ["n05:plan_script_argument_not_canonical:harvest_crop.expectedQualifiedItemId:got:missing"],
-            }),
-          ],
-          "dropped_steps",
-        ).verdict === "failed",
+        "a partial plan whose dropped steps are ADDRESSED is not red: eleven named steps, zero silent",
+        (() => {
+          const finding = findingOf(
+            [
+              turn([{ type: "toolCall", id: "p1", name: "stardew_plan_work", arguments: { script: "x" } }]),
+              result("p1", "stardew_plan_work", {
+                planStatus: "partial",
+                accepted: true,
+                acceptedStepsCount: 2,
+                droppedCount: 2,
+                dropped: [
+                  "n17:plant_seed@46,23:plan_script_tile_sown_twice:seedTargets:46,23:sown_by=n01:rows_for_tile=3",
+                  "n27:plant_seed@46,23:plan_script_orphaned_by_a_refused_predecessor:n27:plant_seed:n17:plant_seed",
+                ],
+              }),
+            ],
+            "dropped_steps",
+          );
+          return finding.observed === 0 && finding.verdict === "passed";
+        })(),
       ],
       [
-        "a dropped step published as an OBJECT is counted as its reasonCode, not as [object Object]",
+        "a partial plan that only COUNTS its dropped steps is red, and the silent step is named",
+        (() => {
+          const finding = findingOf(
+            [
+              turn([{ type: "toolCall", id: "p1", name: "stardew_plan_work", arguments: { script: "x" } }]),
+              result("p1", "stardew_plan_work", {
+                planStatus: "partial",
+                accepted: true,
+                acceptedStepsCount: 2,
+                droppedCount: 3,
+                dropped: [],
+              }),
+            ],
+            "dropped_steps",
+          );
+          return (
+            finding.observed === 3 &&
+            finding.verdict === "failed" &&
+            finding.top[0]?.code === "dropped_step_unnamed:unidentified" &&
+            finding.top[0]?.count === 3
+          );
+        })(),
+      ],
+      [
+        "a dropped step with a node and no code of its own is named by that node",
         findingOf(
           [
             turn([{ type: "toolCall", id: "p1", name: "stardew_plan_work", arguments: { script: "x" } }]),
             result("p1", "stardew_plan_work", {
               planStatus: "partial",
               accepted: true,
-              droppedCount: 1,
+              droppedCount: 2,
               dropped: [
-                { call: 2, actionId: "plant_seed", reasonCode: "plan_script_missing_argument:plant_seed.slot" },
+                "n05:plan_script_argument_not_canonical:harvest_crop.expectedQualifiedItemId:got:missing",
+                "n06:cut_weeds@52,20",
               ],
             }),
           ],
           "dropped_steps",
-        ).observed === 1,
+        ).top.some((entry) => entry.code === "dropped_step_unnamed:n06"),
+      ],
+      [
+        "a dropped step published as an OBJECT addresses itself by its call and its code",
+        (() => {
+          const finding = findingOf(
+            [
+              turn([{ type: "toolCall", id: "p1", name: "stardew_plan_work", arguments: { script: "x" } }]),
+              result("p1", "stardew_plan_work", {
+                planStatus: "partial",
+                accepted: true,
+                droppedCount: 1,
+                dropped: [
+                  { call: 2, actionId: "plant_seed", reasonCode: "plan_script_missing_argument:plant_seed.slot" },
+                ],
+              }),
+            ],
+            "dropped_steps",
+          );
+          return finding.observed === 0 && finding.verdict === "passed";
+        })(),
       ],
       [
         "a plan refusal the seven-string list never held is red under plan_script",
@@ -666,7 +883,7 @@ if (process.argv[1]?.endsWith("live-run-tool-refusals.mjs")) {
               "p9",
               "stardew_observe",
               'Validation failed for tool "stardew_observe":\n  - select.0.limit: schema is false\n' +
-                '  - select.0: must not have additional properties\n\nReceived arguments:\n' +
+                "  - select.0: must not have additional properties\n\nReceived arguments:\n" +
                 '{\n  "select": [\n    {\n      "limit": 64\n    }\n  ]\n}',
             ),
           ]);
