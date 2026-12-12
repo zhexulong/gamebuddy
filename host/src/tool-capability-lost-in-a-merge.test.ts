@@ -73,27 +73,22 @@ const snapshot: Snapshot = {
  * whole reason the population is derived instead of listed.
  */
 function wireRowFields(): readonly string[] {
-  // THE DECLARATION MAY LIVE IN A MODULE `protocol.ts` RE-EXPORTS. It moved to `protocol-observe-navigation.ts` in the observe
-  // split, and a reader that only opened `protocol.ts` then reported a missing wire row that the wire still declares. Both
-  // modules are read, and the gate asserts what it is really about: exactly one declaration.
-  const modules = ["games/stardew/bridge/protocol.ts", "games/stardew/bridge/protocol-observe-navigation.ts"].map((module) => ({ module, source: read(module) }));
-  const declaring = modules.filter(({ source }) => source.includes("function isTileAreaRow("));
+  // THE DECLARATION IS A TYPE NOW, NOT A VALIDATOR. `isTileAreaRow` disappeared with the compact grid encoding - a rectangle's
+  // answer is one character per tile plus a legend, so there is no per-tile row on the wire to validate - and the row the ANSWER
+  // delivers is `TileAreaRow` in `protocol-observe-navigation.ts`. MEASURED 2026-12-12: this gate had been searching for
+  // `function isTileAreaRow(` in modules that no longer declare it and answering "no module", which is a red about the reader
+  // rather than about the answer, on five files that import the vocabulary module.
+  const modules = ["games/stardew/bridge/protocol-observe-navigation.ts"].map((module) => ({ module, source: read(module) }));
+  const declaring = modules.filter(({ source }) => source.includes("export type TileAreaRow = Readonly<{"));
   assert.equal(
     declaring.length,
     1,
-    `isTileAreaRow must be declared once; this gate reads the row from it and found it in: ${declaring.map(({ module }) => module).join(", ") || "no module"}`,
+    `TileAreaRow must be declared once; this gate reads the row from it and found it in: ${declaring.map(({ module }) => module).join(", ") || "no module"}`,
   );
   const source = declaring[0]!.source;
-  const declaration = source.indexOf("function isTileAreaRow(");
-  const keys = /hasExactKeys\(value, \[([^\]]*)\]\)/u.exec(source.slice(declaration));
-  assert.ok(
-    keys?.[1] !== undefined,
-    "isTileAreaRow must still name its exact keys; this gate reads the row from there",
-  );
-  const fields = keys[1]
-    .split(",")
-    .map((field) => field.trim().replace(/^"|"$/gu, ""))
-    .filter((field) => field.length > 0);
+  const declaration = source.indexOf("export type TileAreaRow = Readonly<{");
+  const body = source.slice(declaration, source.indexOf("}>;", declaration));
+  const fields = [...body.matchAll(/^\s{2}([A-Za-z][A-Za-z0-9]*)\??:/gmu)].map((match) => match[1]!);
   assert.ok(fields.length > 0, "blocked: the wire declares a row of no fields, so nothing was examined");
   return Object.freeze(fields);
 }
@@ -195,6 +190,11 @@ function modAnswer(request: TileAreaRequest, areaLimit: number, violation: Viola
         treeStump: tree ? facts.occupantKind === "tree_stump" : null,
         treeTapped: tree ? false : null,
         detail: null,
+        // THE ROW'S OWN REVISION, stamped from the page's `revision` exactly as the decoder writes it
+        // (`protocol-observe-navigation.ts`: `observedAtRevision: page.revision`). This fixture stopped at the fifteen keys the
+        // old `isTileAreaRow` validator listed, so with the field declared the same gate answered "a row lost
+        // observedAtRevision" about its own fixture rather than about the answer.
+        observedAtRevision: snapshot.revision,
       };
       if (violation?.drop !== undefined) delete row[violation.drop];
       rows.push(row as unknown as TileAreaRow);
