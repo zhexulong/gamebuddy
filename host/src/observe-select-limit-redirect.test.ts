@@ -44,18 +44,25 @@ function conditionKeys(observe: ReturnType<typeof observeTool>): readonly string
 test("the_observe_description_says_what_a_condition_takes_and_where_the_row_limit_goes", () => {
   const observe = observeTool();
   // THE POPULATION IS THE SCHEMA: a key the condition declares and the description never names is a key the model
-  // cannot discover, which is the property `tool-parameter-described.test.ts` holds for the top level.
-  for (const key of conditionKeys(observe))
-    assert.ok(observe.description.includes(`\`${key}\``), `the description names the condition's own \`${key}\``);
+  // cannot discover, which is the property `tool-parameter-described.test.ts` holds for the top level. The assertion
+  // COLLECTS the missing names rather than stopping at the first one, so a failure says every key the description forgot.
+  const unnamedKeys = conditionKeys(observe).filter((key) => !observe.description.includes(`\`${key}\``));
+  assert.deepEqual(unnamedKeys, [], `the description must name every key a condition declares: ${observe.description}`);
   // THE SENTENCE THAT WOULD HAVE PREVENTED THE GUESS: one sentence has to put the row cap OUTSIDE the condition, in
   // the same breath as `select`, because that is the shape of the mistake - `limit` written as a condition key.
   const sentences = observe.description.split(/(?<=[.。])\s*/u);
-  const statesSiblings = sentences.some(
+  const statesSiblings = sentences.filter(
     (sentence) => sentence.includes("`limit`") && sentence.includes("`select`") && /condition/iu.test(sentence),
   );
-  assert.ok(
+  assert.notDeepEqual(
     statesSiblings,
+    [],
     `a sentence must say that \`limit\` sits beside \`select\` and not inside a condition: ${observe.description}`,
+  );
+  assert.deepEqual(
+    statesSiblings.length > 1 ? statesSiblings.slice(1) : [],
+    [],
+    "one sentence says it; a second one saying it differently would be a second spelling of the same rule",
   );
 });
 
