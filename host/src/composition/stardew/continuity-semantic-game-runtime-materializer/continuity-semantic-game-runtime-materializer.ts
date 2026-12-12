@@ -1218,6 +1218,9 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
     // The world her plan was compiled against. A revision she cannot see is a stale coordinate she will act on, and it is
     // the ONE thing the observation block used to carry that cost 24,758 bytes to say.
     snapshotRevision: compiled.snapshotRevision,
+    // A PARTIAL PLAN WAS REFUSED IN PART, so the same declared shape travels beside its steps: which clause refused, what
+    // it measured and the remedy token. Without it a partial answer says how many steps were dropped and never why.
+    ...(compiled.status === "partial" ? { refusal: compiled.refusal } : {}),
     executionPhase: planExecutionPhase(answer.settled, compiled.status),
     settled: answer.settled,
     remaining: answer.remaining,
@@ -2167,6 +2170,12 @@ function planRefusalResponse(
     planStatus: "refused",
     accepted: false,
     reasonCode: compiled.reasonCode,
+    // THE REPAIR, NOT JUST THE CODE. `plan-refusal-shape.ts` declares one shape per refusal code (subject, what she has,
+    // what was wanted, and a remedy token from a closed set), exhaustively by type so a code cannot exist without an entry.
+    // Measured round 30: `plan_script_not_enough_water:planned=58:held=40` reached her as planned/held and nothing about
+    // the refill that raises the number, and `exceeds_the_seeds_held` the same. The code stays for readers that match on
+    // it; these four facts are what a companion can act on.
+    refusal: compiled.refusal,
     ...(compiled.requirement === undefined
       ? {}
       : {

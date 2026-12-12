@@ -155,7 +155,9 @@ function canOf(water: number, max: number, count: number): Partial<Snapshot> {
   return {
     enabledActionIds: ["water_crop"],
     toolSlots: [{ slot: 4, label: "Watering Can", category: "watering_can", upgradeLevel: 0 }],
-    wateringCanFacts: [{ slot: 4, water, max }],
+    wateringCanFacts: [
+      { slot: 4, qualifiedItemId: "(T)WateringCan", displayName: "Watering Can", label: "Watering Can", water, max },
+    ],
     cropTargets: Array.from({ length: count }, (_unused, index) => ({
       targetId: `crop_${String(60 + index)}`,
       x: 60 + index,
