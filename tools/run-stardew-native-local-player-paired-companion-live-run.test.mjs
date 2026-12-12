@@ -3786,12 +3786,66 @@ test("a factor without a translator is still said, and a spent ledger is not sil
     "seed_held_unplanted:2",
   ]);
   assert.match(lines[0], /26 格地已经翻好了但还空着/u, "the count is still spoken");
-  assert.ok(lines[0].includes("(O)472 的种子一颗不剩了"), "a spent ledger is a fact, not a silence: " + lines[0]);
+  assert.ok(
+    lines[0].includes("这一种种子一颗不剩了"),
+    "a spent ledger is a fact, not a silence, and an unknown seed is a seed rather than an id: " + lines[0],
+  );
   assert.match(
     lines[0],
     /seed_held_unplanted:2/u,
     "a kind with no line of its own is printed as the fact it is: ugly is recoverable, silent is not",
   );
+});
+
+/**
+ * NO ITEM REACHES HER EAR AS A MACHINE ID.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-460e2549` (round 30) and `multiplayer-loop-8c2aa04d` (round 28): the sentence she was handed
+ * read 「(O)472 的种子手里还有 33 颗没种下去」 - the seed's qualified item id, in the middle of a Chinese sentence - and this
+ * file's own suite PINNED that as correct (`(O)472 的种子一颗不剩了`). The ledger's identity is the id; what she hears is the
+ * name the world published for it, and when no name was ever published the sentence says so without one.
+ * </p>
+ */
+test("the seed a ledger is about is spoken by the name the world published, and never by its id", () => {
+  const ask = "门口开一条长地，3 格宽、20 格长（60 格），清出来种上。";
+  const named = morningStallNudgeLines(ask, ["seed_ledger:(O)472:防风草种子:sown=15;bought=0;left=33"]).join(" ");
+  assert.ok(
+    named.includes("手里还有 33 颗防风草种子没种下去"),
+    "the name the snapshot published is what she reads: " + named,
+  );
+  assert.doesNotMatch(named, /\(O\)\d+/u, "an item id reached her ear: " + named);
+  const spent = morningStallNudgeLines(ask, ["seed_ledger:(O)472:防风草种子:sown=15;bought=0;left=0"]).join(" ");
+  assert.ok(spent.includes("防风草种子一颗不剩了"), spent);
+  assert.doesNotMatch(spent, /\(O\)\d+/u, "an item id reached her ear: " + spent);
+  // EVERY SHAPE THE PRODUCER MINTS, including a pack nobody counted: `heldCount` answers `unknown` by design, and the
+  // sentence must say that rather than fall through to the raw fact.
+  for (const fact of [
+    "seed_ledger:(O)472:sown=15;bought=0;left=0",
+    "seed_ledger:(O)472:sown=15;bought=0;left=33",
+    "seed_ledger:(O)472:sown=15;bought=0;left=unknown",
+    "seed_ledger:(O)472:防风草种子:sown=15;bought=unknown;left=unknown",
+  ]) {
+    const line = morningStallNudgeLines(ask, [fact]).join(" ");
+    assert.doesNotMatch(line, /\(O\)\d+/u, `the ledger ${fact} reached her as an id: ${line}`);
+    assert.equal(line.includes("seed_ledger:"), false, `a machine token reached her: ${line}`);
+  }
+});
+
+/**
+ * HOW MUCH OF HER OWN AREA IS UNDONE, which is the half the bare count could not say.
+ *
+ * MEASURED `multiplayer-loop-460e2549` and `multiplayer-loop-8c2aa04d`, both 58/60: she was told 「33 格地已经翻好了但还空着」
+ * and bought exactly thirty-three, so the day ended two tiles short of the strip it was given.
+ */
+test("the day says how much of its own strip it never turned", () => {
+  const line = morningStallNudgeLines("门口开一条长地，3 格宽、20 格长（60 格），清出来种上。", [
+    "tillable_not_tilled:2",
+    "tilled_not_sown:33",
+  ]).join(" ");
+  assert.ok(line.includes("还有 2 格地没翻过"), "the area's own shortfall is spoken: " + line);
+  assert.ok(line.includes("33 格地已经翻好了但还空着"), "and the ground inside it keeps its own sentence: " + line);
+  assert.equal(line.includes("tillable_not_tilled"), false, "the fact kind never reaches her as a token: " + line);
 });
 
 // ================================ the doorway chore must not cost the day =================================
@@ -4113,9 +4167,10 @@ test("the hand-back says the chore is over and names the remainder in the day's 
     "and the remainder of her own day, in the words the shortfall facts render to: " + lines[0],
   );
   assert.ok(
-    lines[0].includes("(O)472 的种子手里还有 2 颗没种下去"),
-    "every fact she is owed is spoken, not only the first: " + lines[0],
+    lines[0].includes("手里还有 2 颗种子没种下去"),
+    "every fact she is owed is spoken, not only the first, and the seed is not named by its id: " + lines[0],
   );
+  assert.doesNotMatch(lines[0], /\(O\)\d+/u, "no item id reaches her ear, in any fact: " + lines[0]);
   assert.ok(
     lines[0].includes("门口开一条长地"),
     "the day's own sentence is quoted, because it is said once and nowhere else the rest of the day: " + lines[0],

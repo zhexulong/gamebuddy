@@ -1643,13 +1643,25 @@ function splitPairedChatLine(text, maxLength = 240) {
 function renderShortfallFact(factor) {
   const tilledNotSown = /^tilled_not_sown:(\d+)$/u.exec(factor);
   if (tilledNotSown !== null) return `${tilledNotSown[1]} 格地已经翻好了但还空着`;
-  // The id keeps its own parentheses (`(O)472`), so the capture runs to `:sown=` rather than to the first `)`: the earlier pattern
-  // stopped at `(O)` and never matched a real ledger at all, which is why round 14's sentence described the tiles and nothing else.
-  const seedLedger = /^seed_ledger:(.+):sown=(\d+);bought=(\d+);left=(\d+)$/u.exec(factor);
-  if (seedLedger !== null)
-    return Number(seedLedger[4]) > 0
-      ? `${seedLedger[1]} 的种子手里还有 ${seedLedger[4]} 颗没种下去`
-      : `${seedLedger[1]} 的种子一颗不剩了`;
+  // THE OTHER HALF OF THE SAME HOLE, and its own sentence: the tiles of the declared strip she never turned, which
+  // `tilled_not_sown` cannot state. MEASURED `multiplayer-loop-460e2549` and `multiplayer-loop-8c2aa04d`, both 58/60.
+  const tillableNotTilled = /^tillable_not_tilled:(\d+)$/u.exec(factor);
+  if (tillableNotTilled !== null) return `还有 ${tillableNotTilled[1]} 格地没翻过`;
+  // The id keeps its own parentheses (`(O)472`), so the capture runs to `:sown=` rather than to the first `)`. THE NAME IS
+  // THE SECOND HEAD SEGMENT when the run published one, and the sentence speaks ONLY that: the id is the ledger's
+  // identity and never a word for her ear (`seedLedgerLine` in `day-shortfall-facts.mjs`). `left` is read as text because
+  // a count nobody published is `unknown` by design, and an unread pack is not an empty one.
+  const seedLedger = /^seed_ledger:(.+):sown=(\d+);bought=([^;]+);left=([^;]+)$/u.exec(factor);
+  if (seedLedger !== null) {
+    const head = seedLedger[1];
+    const separator = head.indexOf(":");
+    const name = separator < 0 ? null : head.slice(separator + 1);
+    const left = seedLedger[4];
+    if (left === "unknown") return name === null ? "这一种种子手里还剩多少没数过" : `${name}手里还剩多少没数过`;
+    const held = Number(left) > 0;
+    if (name === null) return held ? `手里还有 ${left} 颗种子没种下去` : "这一种种子一颗不剩了";
+    return held ? `手里还有 ${left} 颗${name}没种下去` : `${name}一颗不剩了`;
+  }
   const seedSupply = /^seed_supply:(.+)$/u.exec(factor);
   if (seedSupply !== null) {
     // THE HOUR IS PART OF THE SENTENCE NOW, in both directions: a reading stamped @1830 says what was true at 18:30, not what is
@@ -1660,6 +1672,9 @@ function renderShortfallFact(factor) {
     const when = (hhmm) => (/^\d{3,4}$/u.test(hhmm) ? `${hhmm.slice(0, -2)}:${hhmm.slice(-2)} ` : "");
     if (name === "no_shop_open") return `${when(stamp)}没有店开着`;
     if (name === "not_observed") return "背包和店都还没看过";
+    // AN OPEN COUNTER WHOSE STOCK HAS NO PUBLISHED NAME. The fact still says a shop is open - which is what
+    // `dayCanNoLongerFinish` reads it for - and the sentence says exactly that much, never the id it fell back to.
+    if (name === "unnamed_seed") return `${when(stamp)}有店在卖一种种子，名字没读出来`;
     return `${when(stamp)}有店在卖${name}`;
   }
   // THE FACTS THE ACCESSOR HAS ALWAYS BEEN ABLE TO STATE, each with its own line. They used to pass through verbatim - which is
@@ -3364,6 +3379,11 @@ export async function runPairedLiveRun({
     // `snapshotHolds` answered "no snapshot this day named a mine floor" and the day came back `unproven` while the run's own
     // environment facts printed 「矿洞第 1 层」. An extreme is a summary, not a window: keep it for the whole day.
     let deepestMineLevelOfDay = null;
+    // AND THE NAMES THE WORLD HAS PUBLISHED FOR HER SEEDS, kept the same way and for the same reason: a ledger is the
+    // day's, while `observations` is a rolling window of the last eight readings. The name a 06:00 snapshot published for
+    // the seed she sowed all morning must still name that ledger at 22:00, so the pair is folded forward here and each
+    // reading carries the whole map - the family is capped at eight rows (`seedSupplyTargets.maxItems`), which bounds it.
+    const seedNamesOfDay = new Map();
     // THIS DAY`S GATES, not the run`s: a cumulative list made day two report day one`s question as its own (measured 2026-11-27).
     const gatesBefore = dialogueResults.length;
     // THE WINDOW OPENS WHEN THE TASK IS SPOKEN, never when the delivery wait returns (`dayWindowStart`).
@@ -3449,6 +3469,13 @@ export async function runPairedLiveRun({
         worldDayOfThisDay ??= Number.isFinite(clock?.dayOfMonth) ? clock.dayOfMonth : null;
         if (openedWorldDay && lastWorldDaySeen !== null && worldDayOfThisDay === lastWorldDaySeen) gatesAllowed = false;
         lastWorldDaySeen = worldDayOfThisDay;
+        // FOLDED BEFORE THE READING IS KEPT, so the entry carries every name the day has published up to this minute
+        // rather than the ones this one snapshot happened to hold.
+        for (const row of Array.isArray(reading?.seedSupplyTargets) ? reading.seedSupplyTargets : []) {
+          if (typeof row?.qualifiedItemId !== "string" || row.qualifiedItemId.length === 0) continue;
+          if (typeof row?.displayName !== "string" || row.displayName.length === 0) continue;
+          seedNamesOfDay.set(row.qualifiedItemId, row.displayName);
+        }
         observations.push(
           Object.freeze({
             // THE HOUR THE READING WAS TAKEN, because a shop row is a reading and a reading has an hour: without this the
@@ -3468,11 +3495,23 @@ export async function runPairedLiveRun({
             seedSupply: Array.isArray(reading?.seedSupplyTargets)
               ? reading.seedSupplyTargets.map((row) =>
                   Object.freeze({
+                    // THE ROW'S OWN IDENTITY, so the producer can tell a published name from the `RequireDisplayName`
+                    // fallback: that resolver answers the qualified item id when the game has no row for an item.
+                    qualifiedItemId: typeof row?.qualifiedItemId === "string" ? row.qualifiedItemId : null,
                     displayName: row?.displayName ?? null,
                     openNow: typeof row?.openNow === "boolean" ? row.openNow : null,
                   }),
                 )
               : null,
+            // WHICH SEED IS WHICH, BY ITS OWN NAME. The ledger's identity is the qualified item id (`(O)472`) and that is
+            // what a receipt carries; what she can read is the name the Mod publishes beside it on the same row
+            // (`displayName`, `RequireDisplayName(seedId)`). MEASURED `multiplayer-loop-460e2549` and
+            // `multiplayer-loop-8c2aa04d`: the sentence she was handed said 「(O)472 的种子手里还有 33 颗没种下去」.
+            seedNames: Object.freeze(
+              [...seedNamesOfDay].map(([qualifiedItemId, displayName]) =>
+                Object.freeze({ qualifiedItemId, displayName }),
+              ),
+            ),
             // WHICH FLOOR SHE WAS ON, because a criterion may be about a number the snapshot carries rather than one a
             // receipt names. MEASURED `multiplayer-loop-a998908a` day 3: the ladder was taken at floor 1 and the day was
             // still recorded `achieved`, since nothing in the judgement could see how deep she had been.

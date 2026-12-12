@@ -40,7 +40,9 @@ const receipt = (actionId, reasonCode, detail) =>
 
 /** `multiplayer-loop-43288935` day one, in the shape the runner hands the judge: two packs, both spent. */
 const LIVE_DAY = Object.freeze([
-  ...Array.from({ length: 34 }, (_, index) => receipt("till_soil", "soil_tilled", TILE_TILLED(`4${String(index % 10)},2${String(index % 6)}`))),
+  ...Array.from({ length: 34 }, (_, index) =>
+    receipt("till_soil", "soil_tilled", TILE_TILLED(`4${String(index % 10)},2${String(index % 6)}`)),
+  ),
   receipt("plant_seed", "seed_planted", PLANT("(O)433", 0, "46,18")),
   receipt("plant_seed", "seed_planted", PLANT("(O)472", 0, "47,18")),
 ]);
@@ -59,7 +61,10 @@ test("a day that ran out of seed and bought none is told which shop was open", (
     (verdict.limitingFactors ?? []).includes("seed_supply:Pierre@1100"),
     `expected a limit naming the open shop and the hour it was read, got ${JSON.stringify(verdict.limitingFactors)}`,
   );
-  assert.ok((verdict.limitingFactors ?? []).some((row) => row.startsWith("tilled_not_sown:")), "the shape of the day is still named");
+  assert.ok(
+    (verdict.limitingFactors ?? []).some((row) => row.startsWith("tilled_not_sown:")),
+    "the shape of the day is still named",
+  );
 });
 
 test("a purchase the day's own contract refuses is not a purchase", () => {
@@ -72,7 +77,11 @@ test("a purchase the day's own contract refuses is not a purchase", () => {
     reasonCode: "item_purchased",
     evidence: Object.freeze({ detail: "location=Farm;item=(O)472;purchased=35;owned_after=35" }),
   });
-  const verdict = judgeTaskPurpose("clear_and_plant_long_patch", Object.freeze([...LIVE_DAY, refusedPurchase]), OPEN_SHOP);
+  const verdict = judgeTaskPurpose(
+    "clear_and_plant_long_patch",
+    Object.freeze([...LIVE_DAY, refusedPurchase]),
+    OPEN_SHOP,
+  );
   assert.ok(
     (verdict.limitingFactors ?? []).includes("seed_supply:Pierre@1100"),
     "a receipt the contract does not accept is not a step the day took",
@@ -98,7 +107,11 @@ test("ledger rows: a pack still holding, a purchase, or no unsown ground says no
     "a purchase that was planted and spent leaves her with nothing to sow and a counter that was open",
   );
   const boughtAndHolding = [Object.freeze({ item: "(O)472", before: "unknown", after: 9, sown: 1, bought: 35 })];
-  assert.deepEqual(seedSupplyUnused(boughtAndHolding, true, OPEN_SHOP), [], "a pack still holding after the purchase says nothing");
+  assert.deepEqual(
+    seedSupplyUnused(boughtAndHolding, true, OPEN_SHOP),
+    [],
+    "a pack still holding after the purchase says nothing",
+  );
   assert.deepEqual(seedSupplyUnused(unread, true, OPEN_SHOP), [], "a pack nobody read is not a pack that is empty");
   assert.deepEqual(seedSupplyUnused(holding, false, OPEN_SHOP), []);
   assert.deepEqual(seedSupplyUnused([], true, OPEN_SHOP), []);
@@ -127,11 +140,56 @@ test("a reading that carried no shop rows is not a reading that says no shop is 
   assert.deepEqual(seedSupplyUnused(spent, true, [inTownAtNine, closedAtSix]), ["seed_supply:no_shop_open@1800"]);
 });
 
+/**
+ * AN OPEN COUNTER THAT CANNOT NAME ITS STOCK IS STILL AN OPEN COUNTER, AND STILL NOT AN ID.
+ *
+ * MEASURED on the same family the ledger reads: `seedSupplyTargets`' `displayName` is `RequireDisplayName(seedId)`, which
+ * answers the QUALIFIED ITEM ID when the game has no row for that item - so the shop sentence could say
+ * 「有店在卖(O)472」 just as the ledger did, and a row with no name at all was filtered out of `open`, which made the day
+ * answer `no_shop_open` about a counter that was open.
+ */
+test("an_open_counter_names_the_seed_it_sells_and_says_so_when_it_has_no_name_for_it", () => {
+  const spent = [Object.freeze({ item: "(O)472", before: "unknown", after: 0, sown: 15, bought: 0 })];
+  const atNine = (rows) => Object.freeze([Object.freeze({ hhmm: 900, seedSupply: Object.freeze(rows) })]);
+  assert.deepEqual(
+    seedSupplyUnused(
+      spent,
+      true,
+      atNine([Object.freeze({ qualifiedItemId: "(O)472", displayName: "防风草种子", openNow: true })]),
+    ),
+    ["seed_supply:防风草种子@900"],
+    "the name the row published is the name she hears",
+  );
+  assert.deepEqual(
+    seedSupplyUnused(
+      spent,
+      true,
+      atNine([Object.freeze({ qualifiedItemId: "(O)472", displayName: "(O)472", openNow: true })]),
+    ),
+    ["seed_supply:unnamed_seed@900"],
+    "a display name equal to the item id is the Mod saying it has no name, not a name to speak",
+  );
+  assert.deepEqual(
+    seedSupplyUnused(
+      spent,
+      true,
+      atNine([Object.freeze({ qualifiedItemId: "(O)472", displayName: null, openNow: true })]),
+    ),
+    ["seed_supply:unnamed_seed@900"],
+    "a row with no name is an open counter too - `no_shop_open` here would be false about the one thing the fact says",
+  );
+});
+
 test("the absence is named by which absence it is", () => {
   const spent = [Object.freeze({ item: "(O)472", before: "unknown", after: 0, sown: 15, bought: 0 })];
   assert.deepEqual(seedSupplyUnused(spent, true, []), ["seed_supply:not_observed"]);
   assert.deepEqual(
-    seedSupplyUnused(spent, true, [Object.freeze({ hhmm: 1900, seedSupply: Object.freeze([Object.freeze({ displayName: "Pierre", openNow: false })]) })]),
+    seedSupplyUnused(spent, true, [
+      Object.freeze({
+        hhmm: 1900,
+        seedSupply: Object.freeze([Object.freeze({ displayName: "Pierre", openNow: false })]),
+      }),
+    ]),
     ["seed_supply:no_shop_open@1900"],
   );
   assert.deepEqual(
@@ -140,11 +198,9 @@ test("the absence is named by which absence it is", () => {
     "an empty list is a reading that did not carry shops, not a day with no shops",
   );
   assert.deepEqual(
-    seedSupplyUnused(
-      spent,
-      true,
-      [Object.freeze({ hhmm: 1830, seedSupply: [Object.freeze({ displayName: "Pierre", openNow: false })] })],
-    ),
+    seedSupplyUnused(spent, true, [
+      Object.freeze({ hhmm: 1830, seedSupply: [Object.freeze({ displayName: "Pierre", openNow: false })] }),
+    ]),
     ["seed_supply:no_shop_open@1830"],
     "a closed shop is not an open one",
   );

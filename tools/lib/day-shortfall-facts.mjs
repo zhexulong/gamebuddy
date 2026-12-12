@@ -13,6 +13,7 @@ export const SHORTFALL_FACT_KINDS = Object.freeze([
   "seed_ledger",
   "seed_supply",
   "seed_held_unplanted",
+  "tillable_not_tilled",
   "tilled_not_sown",
   "tile_proof_refused",
   "plot_short",
@@ -25,9 +26,9 @@ export const SHORTFALL_FACT_KINDS = Object.freeze([
  *
  * <p>
  * THE ONE ACCESSOR ANYTHING THAT REACHES HER EAR MAY READ. A companion's morning line, a mid-day nudge and the
- * decision to restate the day are built from these strings - `seed_ledger:<item>:sown=..;bought=..;left=..`,
- * `tile_proof_refused:<n>`, `tilled_not_sown:<n>`, `nothing_sown`, `seed_supply:<shop>`, `plot_short:<n>`,
- * `nothing_bought` and `seed_held_unplanted:<held>@<sown>/<tillable>` - and from nothing else.
+ * decision to restate the day are built from these strings - `seed_ledger:<item>[:<name>]:sown=..;bought=..;left=..`,
+ * `tile_proof_refused:<n>`, `tillable_not_tilled:<n>`, `tilled_not_sown:<n>`, `nothing_sown`, `seed_supply:<shop>`,
+ * `plot_short:<n>`, `nothing_bought` and `seed_held_unplanted:<held>@<sown>/<tillable>` - and from nothing else.
  * </p>
  * <p>
  * MEASURED, AND THE REASON THIS FILE EXISTS. The runner used to hand the JUDGE's own verdict into the fake player's
@@ -555,6 +556,37 @@ export function patchTileFacts(entry, admitted, observations) {
 }
 
 /**
+ * THE NAME EACH SEED WAS PUBLISHED UNDER, so the ledger can speak it instead of the item id.
+ *
+ * <p>
+ * THE NAME IS NOT WRITTEN DOWN HERE AND IS NOT DERIVED FROM THE ID. The Mod already publishes it: a
+ * `seedSupplyTargets` row carries the seed's `qualifiedItemId` beside its `displayName`
+ * (`DiscoverSeedSupplyTargets`, which answers `RequireDisplayName(seedId)`), and the runner keeps the pair for the whole
+ * day because `observations` is a rolling window of the last eight readings while the ledger is the day's.
+ * </p>
+ * <p>
+ * A NAME EQUAL TO THE ITEM IS NO NAME. `RequireDisplayName` falls back to the qualified id when the game has no row for
+ * an item, so `displayName: "(O)472"` is the Mod saying it has no name for that seed - and a fact that carried it would
+ * put back the very token this field exists to stop speaking.
+ * </p>
+ */
+function publishedSeedNames(observations) {
+  const byItem = new Map();
+  if (observations === null || typeof observations !== "object") return byItem;
+  const entries = Array.isArray(observations) ? observations : [observations];
+  for (const entry of entries) {
+    for (const row of Array.isArray(entry?.seedNames) ? entry.seedNames : []) {
+      const item = row?.qualifiedItemId;
+      const name = row?.displayName;
+      if (typeof item !== "string" || item.length === 0) continue;
+      if (typeof name !== "string" || name.length === 0 || name === item) continue;
+      byItem.set(item, name);
+    }
+  }
+  return byItem;
+}
+
+/**
  * The seed each planting spent, in the words of the receipt that spent it.
  *
  * `plant_seed`'s own postcondition carries `item`, `inventory_before` and `inventory_after`, so the pack's count of
@@ -564,12 +596,13 @@ export function patchTileFacts(entry, admitted, observations) {
  * An unpublished count stays `unknown` rather than becoming zero, for the reason every count in this product does: a
  * zero derived from an absence tells a reader she holds none of a seed nobody counted.
  */
-function seedLedger(entry, admitted) {
+function seedLedger(entry, admitted, observations = null) {
+  const names = publishedSeedNames(observations);
   const byItem = new Map();
   const entryFor = (item) => {
     const existing = byItem.get(item);
     if (existing !== undefined) return existing;
-    const created = { item, before: "unknown", after: "unknown", sown: 0, bought: 0 };
+    const created = { item, name: names.get(item) ?? null, before: "unknown", after: "unknown", sown: 0, bought: 0 };
     byItem.set(item, created);
     return created;
   };
@@ -613,9 +646,14 @@ const SEED_PURCHASE_ACTION_ID = "shop_purchase";
  * One seed's day, in the three counts a receipt can prove: what a sowing spent, what a counter sold, what the pack held at
  * the last sowing. The old spelling was the last sowing's pack minus the first one's, which across a purchase read as
  * "three seeds used" for a day that sowed forty-three (`multiplayer-loop-5b8e09e7`).
+ *
+ * THE NAME RIDES IN THE HEAD, between the item and the counts, for two reasons: a reader of the fields (`left=0`,
+ * `bought=0`) keeps parsing them where they always were, and a name that is absent leaves no token behind - the fact
+ * simply has one head segment. `seedLedgerLine` is the only place either shape is written.
  */
 const seedLedgerLine = (seed) =>
-  `seed_ledger:${seed.item}:sown=${String(seed.sown)};bought=${String(seed.bought)};left=${String(seed.after)}`;
+  `seed_ledger:${seed.item}${seed.name === null ? "" : `:${seed.name}`}:sown=${String(seed.sown)};` +
+  `bought=${String(seed.bought)};left=${String(seed.after)}`;
 
 /** Two counts, where either may be `unknown`: an unpublished count never becomes a zero by arithmetic. */
 function addCount(left, right) {
@@ -662,7 +700,7 @@ export function seedSupplyUnused(ledgers, groundUnsown, observations) {
   // reading that CARRIED shop rows answers; a day whose readings never carried any says it never looked.
   const latest = rows.filter((row) => Array.isArray(row?.seedSupply) && row.seedSupply.length > 0).at(-1);
   if (latest === undefined) return ["seed_supply:not_observed"];
-  const open = latest.seedSupply.filter((row) => row?.openNow === true && typeof row?.displayName === "string");
+  const open = latest.seedSupply.filter((row) => row?.openNow === true);
   // A SHOP ROW IS A READING, AND A READING HAS AN HOUR. MEASURED `multiplayer-loop-cd46ecef`: the day report's facts still said
   // `seed_supply:混合种子` at 23:00, hours after the counter closed, because the row was the last one the day had OBSERVED - and
   // `dayCanNoLongerFinish` read that unstamped fact as "a counter is open right now", which is what kept the day "reachable" all
@@ -674,7 +712,29 @@ export function seedSupplyUnused(ledgers, groundUnsown, observations) {
   // the minute it was read, and without the hour it is read as a claim about now.
   return open.length === 0
     ? [`seed_supply:no_shop_open${stamp}`]
-    : open.map((row) => `seed_supply:${row.displayName}${stamp}`);
+    : open.map((row) => `seed_supply:${offeredSeedName(row)}${stamp}`);
+}
+
+/**
+ * THE SEED AN OPEN COUNTER IS SELLING, by the name the world published for it - and `unnamed_seed` when it published none.
+ *
+ * <p>
+ * THE FALLBACK CANNOT BE THE ID HERE EITHER. This row's `displayName` is the seed's own name
+ * (`DiscoverSeedSupplyTargets` -> `RequireDisplayName(seedId)`), and that resolver answers the QUALIFIED ITEM ID when the
+ * game has no row for the item - which would put `(O)472` in her ear through the shop sentence instead of through the
+ * ledger. The id is the row's identity and its own field, so a name equal to it is no name; so is an absent one.
+ * </p>
+ * <p>
+ * AND A NAMELESS ROW IS STILL AN OPEN COUNTER. The earlier reading required a string `displayName` to count a row as open,
+ * which answered `no_shop_open` for a counter that was open and had no name for its stock - a false negative about the one
+ * thing the fact exists to say.
+ * </p>
+ */
+function offeredSeedName(row) {
+  const name = row?.displayName;
+  if (typeof name !== "string" || name.length === 0) return "unnamed_seed";
+  const item = row?.qualifiedItemId;
+  return typeof item === "string" && item === name ? "unnamed_seed" : name;
 }
 
 /**
@@ -877,13 +937,13 @@ export function readDayShortfallFacts({ taskId, receipts, observations = null })
   const { admitted, refused } = purposeReceipts(receipts);
   if (entry.patch !== undefined)
     return patchDayShortfallFacts(taskId, entry, receipts, admitted, refused, observations);
-  if (entry.plot !== undefined) return plotDayShortfallFacts(entry, admitted);
+  if (entry.plot !== undefined) return plotDayShortfallFacts(entry, admitted, observations);
   return Object.freeze([]);
 }
 
 /** The patch day's shortfall: what the seed ledgers, the refusals and the tile counts state, one fact per line. */
 function patchDayShortfallFacts(taskId, entry, receipts, admitted, refused, observations) {
-  const ledger = seedLedger(entry, admitted);
+  const ledger = seedLedger(entry, admitted, observations);
   // A REFUSED TILE PROOF IS A FLOOR, NOT A FAILURE (`round38`): only the actions this criterion reads a TILE from,
   // because a refused `move_to_tile` says nothing about the strip.
   const tileProvingActionIds = new Set(
@@ -898,9 +958,19 @@ function patchDayShortfallFacts(taskId, entry, receipts, admitted, refused, obse
   // ONE DERIVATION, THREE CONSUMERS: the factor that names it, the factor that only speaks when it is absent, and the
   // one that names the other half of the same hole.
   const tilledNotSown = counts.tilledTiles > counts.tileCount;
+  // HOW MUCH OF THE DAY'S OWN AREA IS UNDONE. `tilled_not_sown` states the ground she turned and left bare, so on a day
+  // whose `tilledTiles` equals its `tileCount` it says nothing - and the count that IS spoken then reads as the amount to
+  // buy. MEASURED `multiplayer-loop-460e2549` (round 30) and `multiplayer-loop-8c2aa04d` (round 28), both 58/60: she heard
+  // 「33 格地已经翻好了但还空着」, bought exactly thirty-three, and ended two tiles short of the strip she was given.
+  //
+  // THE REST OF THE SAME HOLE, and that is the division of labour between the two facts: the tiles of the declared ground
+  // (`tillableTiles`, the criterion's own denominator) that are neither turned nor sown. `max` of the two counts, because
+  // a tile can be in both - so each tile is owed by exactly one fact and no day is told the same two tiles twice.
+  const unturnedTiles = tillableTiles - Math.max(counts.tileCount, counts.tilledTiles);
   return Object.freeze([
     ...ledger.map(seedLedgerLine),
     ...(refusedTileProofs > 0 ? [`tile_proof_refused:${String(refusedTileProofs)}`] : []),
+    ...(unturnedTiles > 0 ? [`tillable_not_tilled:${String(unturnedTiles)}`] : []),
     ...(tilledNotSown ? [`tilled_not_sown:${String(counts.tilledTiles - counts.tileCount)}`] : []),
     ...(counts.sownTiles === 0 ? ["nothing_sown"] : []),
     ...seedSupplyUnused(ledger, tilledNotSown, observations),
@@ -913,13 +983,13 @@ function patchDayShortfallFacts(taskId, entry, receipts, admitted, refused, obse
 }
 
 /** The plot day's shortfall: the tiles it lacks, the seed it never bought, and what each sowing spent. */
-function plotDayShortfallFacts(entry, admitted) {
+function plotDayShortfallFacts(entry, admitted, observations) {
   const declared = entry.plot.tiles;
   const best = bestPlotReading(entry, admitted);
   const bought = entry.boughtBy.filter((actionId) => admitted.some((receipt) => receipt.actionId === actionId));
   return Object.freeze([
     ...(best.plotTiles < declared ? [`plot_short:${String(declared - best.plotTiles)}`] : []),
     ...(bought.length === 0 ? ["nothing_bought"] : []),
-    ...seedLedger(entry, admitted).map(seedLedgerLine),
+    ...seedLedger(entry, admitted, observations).map(seedLedgerLine),
   ]);
 }

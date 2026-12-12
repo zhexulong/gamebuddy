@@ -60,6 +60,12 @@ const SOWN = (x, y, before, after) =>
 /** A `till_soil` that came back `succeeded` and does not carry the postcondition it claims: the refused case. */
 const REFUSED_TILL = (x, y) => receipt("till_soil", `target=${String(x)},${String(y)}`, "soil_tilled");
 
+/** One reading of the world, as the runner keeps them: the hour, and what the latest snapshot named. */
+const reading = (seedNames, hhmm = 900) => Object.freeze({ hhmm, seedNames: Object.freeze(seedNames) });
+
+/** One seed name a snapshot published, in the shape `seedSupplyTargets` carries it. */
+const seedName = (qualifiedItemId, displayName) => Object.freeze({ qualifiedItemId, displayName });
+
 /** A rectangle of tiles, as `[x, y]` pairs - the strip `clear_and_plant_long_patch` is given. */
 const rectangle = (width, height, originX = 12, originY = 4) => {
   const points = [];
@@ -77,6 +83,11 @@ const onlyTilled = (points) => points.map(([x, y]) => TILLED(x, y));
  *
  * `expected` is the pinned fact list; a case with `expected: null` is a day whose VERDICT carries no limits at all and
  * whose facts are asserted on their own.
+ *
+ * THE ARRAYS GREW ONE FACT AND ONLY ONE: `tillable_not_tilled`, the declared ground the day has neither turned nor sown
+ * (see the 58/60 case below). It is the one addition - every other string here is the one captured before the move - and
+ * it shares `tilled_not_sown`'s basis on purpose: both count tiles on the map rather than tiles inside a window, because
+ * where the strip sits is the judge's reading and not the day's, so the two facts divide the same hole and never overlap.
  */
 const FIXTURES = Object.freeze([
   {
@@ -93,7 +104,12 @@ const FIXTURES = Object.freeze([
     ],
     observations: null,
     refused: 1,
-    expected: ["seed_ledger:(O)472:sown=51;bought=0;left=54", "tile_proof_refused:1", "tilled_not_sown:3"],
+    expected: [
+      "seed_ledger:(O)472:sown=51;bought=0;left=54",
+      "tile_proof_refused:1",
+      "tillable_not_tilled:6",
+      "tilled_not_sown:3",
+    ],
   },
   {
     label: "a strip sown short with seed in the bag",
@@ -101,7 +117,7 @@ const FIXTURES = Object.freeze([
     receipts: sownTiles(STRIP.slice(0, 51), 54),
     observations: null,
     refused: 0,
-    expected: ["seed_ledger:(O)472:sown=51;bought=0;left=54", "seed_held_unplanted:54@51/60"],
+    expected: ["seed_ledger:(O)472:sown=51;bought=0;left=54", "tillable_not_tilled:9", "seed_held_unplanted:54@51/60"],
   },
   {
     label: "a spent bag with a counter open",
@@ -116,7 +132,12 @@ const FIXTURES = Object.freeze([
     ],
     observations: { location: "Farm", hhmm: 1100, seedSupply: [{ displayName: "Pierre", openNow: true }] },
     refused: 0,
-    expected: ["seed_ledger:(O)472:sown=2;bought=0;left=0", "tilled_not_sown:3", "seed_supply:Pierre@1100"],
+    expected: [
+      "seed_ledger:(O)472:sown=2;bought=0;left=0",
+      "tillable_not_tilled:55",
+      "tilled_not_sown:3",
+      "seed_supply:Pierre@1100",
+    ],
   },
   {
     label: "a spent bag nobody looked at",
@@ -131,7 +152,12 @@ const FIXTURES = Object.freeze([
     ],
     observations: null,
     refused: 0,
-    expected: ["seed_ledger:(O)472:sown=2;bought=0;left=0", "tilled_not_sown:3", "seed_supply:not_observed"],
+    expected: [
+      "seed_ledger:(O)472:sown=2;bought=0;left=0",
+      "tillable_not_tilled:55",
+      "tilled_not_sown:3",
+      "seed_supply:not_observed",
+    ],
   },
   {
     label: "ground turned and nothing sown",
@@ -139,7 +165,7 @@ const FIXTURES = Object.freeze([
     receipts: onlyTilled(STRIP.slice(0, 3)),
     observations: null,
     refused: 0,
-    expected: ["tilled_not_sown:3", "nothing_sown"],
+    expected: ["tillable_not_tilled:57", "tilled_not_sown:3", "nothing_sown"],
   },
   {
     label: "a plot with no watering and nothing bought",
@@ -203,6 +229,123 @@ test("a_day_that_reached_its_strip_publishes_no_limit_while_its_facts_are_still_
     "the FACT is still what it is - the day spent six seeds and holds fifty-four - and the verdict's empty list is a " +
       "statement about the verdict, not about the day",
   );
+});
+
+/**
+ * THE DAY'S OWN AREA, SAID IN THE SAME BREATH AS THE GROUND INSIDE IT.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-460e2549` (round 30) and `multiplayer-loop-8c2aa04d` (round 28), both 58/60: she heard
+ * 「还差的：(O)433 的种子一颗不剩了；(O)472 的种子手里还有 33 颗没种下去；33 格地已经翻好了但还空着。」 and bought exactly the bare
+ * count. `tilled_not_sown` states `tilledTiles - tileCount`, which is the ground she TURNED and left empty - so on a day
+ * whose `tilledTiles` equals its `tileCount` it is silent about the two tiles she never turned at all, and the count that
+ * IS spoken reads as the amount to buy. Both days ended 58/60 after buying the bare count.
+ * </p>
+ * <p>
+ * THE TWO SHAPES OF ONE 58/60, and each has one owner: the area fact (`tillable_not_tilled`, the declared ground the day
+ * has neither turned nor sown) and the ground fact (`tilled_not_sown`, turned and left bare). They are never both about the
+ * same tile, which is what makes the pair one sentence rather than two spellings: `tillableTiles - max(tileCount,
+ * tilledTiles)` for the first, `tilledTiles - tileCount` for the second.
+ * </p>
+ */
+test("a_strip_two_tiles_short_of_its_own_area_names_those_two_however_it_lost_them", () => {
+  // THE DAY SHE NEVER TURNED THEM: 58 of the strip's 60 tiles tilled AND sown.
+  const neverTurned = Object.freeze({
+    taskId: "clear_and_plant_long_patch",
+    receipts: sownTiles(STRIP.slice(0, 58), 54),
+    observations: null,
+  });
+  assert.deepEqual(
+    readDayShortfallFacts(neverTurned),
+    ["seed_ledger:(O)472:sown=58;bought=0;left=54", "tillable_not_tilled:2", "seed_held_unplanted:54@58/60"],
+    "the 58/60 day whose missing tiles were never turned: `tilled_not_sown` cannot state them, so the area fact must",
+  );
+  // THE SAME 58/60 WITH THE TWO TILES TURNED AND LEFT BARE: that half is `tilled_not_sown`'s, and the area fact is silent.
+  const turnedAndBare = Object.freeze({
+    taskId: "clear_and_plant_long_patch",
+    receipts: [...sownTiles(STRIP.slice(0, 58), 54), ...onlyTilled(STRIP.slice(58))],
+    observations: null,
+  });
+  assert.deepEqual(
+    readDayShortfallFacts(turnedAndBare),
+    ["seed_ledger:(O)472:sown=58;bought=0;left=54", "tilled_not_sown:2"],
+    "the same 58/60 with the two tiles turned: one fact, and it is the one that owns turned-but-bare ground",
+  );
+  // AND THE VERDICT PUBLISHES THE SAME ARRAY, or the reference and the record are two readings of one day.
+  for (const day of [neverTurned, turnedAndBare])
+    assert.deepEqual(
+      judgeTaskPurpose(day.taskId, day.receipts, day.observations).limitingFactors,
+      readDayShortfallFacts(day),
+      "a fact the reference reads and the verdict does not is the drift this accessor exists to prevent",
+    );
+});
+
+/**
+ * THE ITEM'S NAME IS THE ONLY WAY A LEDGER MAY REACH HER EAR.
+ *
+ * <p>
+ * MEASURED, the same two days: `seedLedgerLine` wrote `seed_ledger:(O)472:sown=58;bought=33;left=0` and the renderer printed
+ * the machine id into a Chinese sentence. The name is not written down anywhere here and is not derived from the id: it is
+ * `displayName` of the seed rows the Mod already publishes (`seedSupplyTargets`, `bridge.protocol.ts`
+ * `isSeedSupplyTargetFact`), which the runner keeps for the whole day because a name published at 06:00 still names the
+ * ledger read at 22:00.
+ * </p>
+ */
+test("a_ledger_names_the_seed_by_the_name_the_run_published_and_never_by_its_id", () => {
+  // A strip laid the whole way, so the ledger is the only fact: the same one the full-strip fixture above pins.
+  const fullStrip = Object.freeze({
+    taskId: "clear_and_plant_long_patch",
+    receipts: sownTiles(STRIP, 54),
+    observations: null,
+  });
+  assert.deepEqual(
+    readDayShortfallFacts(fullStrip),
+    ["seed_ledger:(O)472:sown=60;bought=0;left=54"],
+    "nothing published a name for this seed, so the fact carries the item and no name field",
+  );
+
+  const named = Object.freeze({ ...fullStrip, observations: [reading([seedName("(O)472", "防风草种子")])] });
+  assert.deepEqual(
+    readDayShortfallFacts(named),
+    ["seed_ledger:(O)472:防风草种子:sown=60;bought=0;left=54"],
+    "the name the snapshot published travels beside the item, which stays the ledger's identity",
+  );
+
+  // THE MOD'S OWN FALLBACK IS THE ID: `RequireDisplayName` answers the qualified id when the game has no row for it, so a
+  // name that IS the id is no name at all - printing it would put back the very token this fact stopped saying.
+  const fallbackToTheId = Object.freeze({
+    ...fullStrip,
+    observations: [reading([seedName("(O)472", "(O)472")])],
+  });
+  assert.deepEqual(
+    readDayShortfallFacts(fallbackToTheId),
+    ["seed_ledger:(O)472:sown=60;bought=0;left=54"],
+    "a display name equal to the item id is the Mod saying it has no name, not a name to speak",
+  );
+
+  // A NAME PUBLISHED EARLIER IN THE DAY STILL NAMES THE LEDGER: the observations are a rolling window of the last eight
+  // readings, and the fact they name is the day's.
+  const namedThenNot = Object.freeze({
+    ...fullStrip,
+    observations: [reading([seedName("(O)472", "防风草种子")]), reading([], 2100)],
+  });
+  assert.deepEqual(
+    readDayShortfallFacts(namedThenNot),
+    ["seed_ledger:(O)472:防风草种子:sown=60;bought=0;left=54"],
+    "a name spoken once today names the ledger at dusk: the reading that carried it has rolled out of the window",
+  );
+
+  // THE PLOT DAY SPEAKS THE SAME NAME THROUGH THE SAME LINE, because both producers mint their ledgers from one builder.
+  const plotDay = Object.freeze({
+    taskId: "buy_seeds_and_expand_plot",
+    receipts: [SOWN(12, 4, 2, 1)],
+    observations: [reading([seedName("(O)472", "防风草种子")])],
+  });
+  assert.deepEqual(readDayShortfallFacts(plotDay), [
+    "plot_short:20",
+    "nothing_bought",
+    "seed_ledger:(O)472:防风草种子:sown=1;bought=0;left=1",
+  ]);
 });
 
 test("a_day_nothing_can_judge_owes_no_fact_and_the_accessor_says_so_by_name", () => {
