@@ -520,7 +520,12 @@ function judgePatch(taskId, entry, admitted, refused, receipts, observations) {
     largestRectangle: largest,
     detail: patchDetail(
       tally,
-      `the largest rectangle found is ${String(largest.width)}x${String(largest.height)} (${String(largest.area)} tiles), not the declared ${String(declared.width)}x${String(declared.height)}`,
+      largest === null
+        ? // MEASURED multiplayer-loop-f67a3061 (round 29): eighty-seven tiles tilled and none sown, so no tile is BOTH
+          // and there is no rectangle to measure - and reading .width off that null crashed the judge, which took the whole
+          // run down before it could write a verdict. "Nothing is both tilled and sown" is the fact; it needs a sentence.
+          `no rectangle at all: not one of the ${String(declared.width)}x${String(declared.height)} declared tiles is both tilled and sown`
+        : `the largest rectangle found is ${String(largest.width)}x${String(largest.height)} (${String(largest.area)} tiles), not the declared ${String(declared.width)}x${String(declared.height)}`,
     ),
   });
 }

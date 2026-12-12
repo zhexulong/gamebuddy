@@ -270,3 +270,33 @@ test("a tile the walk could not reach is named beside the count", () => {
     "the count must name the tile the walk could not stand beside: " + String(judged.countDetail),
   );
 });
+
+/**
+ * A DAY WITH NOTHING SOWN HAS NO RECTANGLE, AND THAT IS AN ANSWER, NOT A CRASH.
+ *
+ * <p>
+ * MEASURED \`multiplayer-loop-f67a3061\` (round 29): eighty-seven tiles tilled, none sown. No tile was both, so
+ * \`largestFilledRectangle\` answered null and the sentence builder read \`.width\` off it - \`TypeError: Cannot read properties
+ * of null\` at \`task-purpose.mjs:523\`, thrown out of \`judgeTaskPurpose\` and out of the runner, so the round died before it
+ * could write a verdict. A judge that cannot describe the emptiest day a criterion can have is a judge with a hole in it.
+ * </p>
+ *
+ * red-proof: on the pre-fix bytes this fixture throws instead of returning a verdict.
+ */
+test("a day with nothing sown is refused by name instead of crashing the judge", () => {
+  // THE REAL DAY'S SHAPE, not a tidy one: `multiplayer-loop-f67a3061` tilled eighty-seven tiles, scattered past the
+  // declared strip, and sowed none - so the window was not held AND no tile was both tilled and sown.
+  const strip = clumpStrip();
+  const inside = strip.slice(0, 10);
+  const outside = Array.from({ length: 20 }, (_, index) => [70 + (index % 5), 40 + Math.floor(index / 5)]);
+  const receipts = [...inside, ...outside].map(([x, y]) => TILLED(x, y));
+
+  const judged = judgeTaskPurpose("clear_and_plant_long_patch", receipts);
+  assert.equal(judged.state, "not_achieved", "sixty tiles turned and none sown is short");
+  assert.equal(judged.patchTiles, 0, "no tile of the strip is both tilled and sown");
+  assert.match(
+    String(judged.detail),
+    /no rectangle at all/u,
+    `the sentence must say there is no rectangle rather than throw: ${String(judged.detail)}`,
+  );
+});
