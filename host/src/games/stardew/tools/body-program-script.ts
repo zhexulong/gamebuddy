@@ -26,6 +26,7 @@ import {
   type PlanCallRejection,
 } from "./body-program-script-account.js";
 import { planSecondSowRefusal } from "./body-program-planting.js";
+import { type PlanRefusalAnswer, planRefusalAnswer } from "./plan-refusal-shape.js";
 import {
   buildPlanSnapshotReads,
   describeEmptyPlanHint,
@@ -334,6 +335,8 @@ export type CompiledPlan =
         status: "partial";
         /** The FIRST refused call's own code, unchanged: the one to fix first. Every other refusal travels in `rejected`. */
         reasonCode: string;
+        /** That code, its subject and its remedy in the one shape every refused plan answers with (`plan-refusal-shape.ts`). */
+        refusal: PlanRefusalAnswer;
         /** Present when that first refusal was a builder call, so the answer names what the action demands. */
         requirement?: PlanArgumentRequirement;
         /**
@@ -353,6 +356,8 @@ export type CompiledPlan =
         scriptSource: string;
         snapshotRevision: number | null;
         reasonCode: string;
+        /** That code, its subject and its remedy in the one shape every refused plan answers with (`plan-refusal-shape.ts`). */
+        refusal: PlanRefusalAnswer;
         /** Present when the refusal was a builder call, so the answer names what that action demands. */
         requirement?: PlanArgumentRequirement;
         /** Every argument the refused call left out, so a correction fixes all of them and not only the first. */
@@ -2257,6 +2262,7 @@ export function compilePlanScript(
     return Object.freeze({
       status: "partial" as const,
       reasonCode: state.rejected[0]!.reasonCode,
+      refusal: planRefusalAnswer(state.rejected[0]!.reasonCode),
       ...(state.requirement === undefined ? {} : { requirement: state.requirement }),
       rejected: Object.freeze(state.rejected.slice(0, MAX_REPORTED_PLAN_CALLS)),
       rejectedCount: state.rejectedCount,
@@ -2740,6 +2746,7 @@ function refused(
     scriptSource,
     snapshotRevision,
     reasonCode,
+    refusal: planRefusalAnswer(reasonCode),
     ...(requirement === undefined ? {} : { requirement }),
     ...(missingArguments === undefined ? {} : { missingArguments }),
     ...(threw === undefined ? {} : { threw }),
