@@ -35,6 +35,12 @@ export const L0_GATES = Object.freeze([
   // sentence).
   "gates/data/check-report-verdict-single-authority.mjs",
   "gates/product/check-exhaustive-fact-renderers.mjs",
+  // The same question one layer further out: that pair asks whether a declared fact kind has a sentence, and this asks
+  // whether the sentence it has carries a machine token. Population is the producer's own `SHORTFALL_*` declaration and
+  // the shapes its builders emit, each rendered through the runner's real renderer; `--run <dir>` reads a run's sessions
+  // the same way. Measured round 30 (`multiplayer-loop-460e2549`): the wake line she read said
+  // 「(O)433 的种子一颗不剩了」, and no gate could name it - only a case-level test of a different producer could.
+  "gates/product/check-agent-input-hygiene.mjs",
   "gates/product/check-catalog-fact-ownership.mjs",
   "gates/meta/check-git-config-sane.mjs",
   "gates/stardew/audit-stardew-discovery-channels.mjs",

@@ -334,6 +334,7 @@
     "test:action-argument-bound-parity": "node --test gates/stardew/check-action-argument-bound-parity.test.mjs",
     "test:action-deadline-agreement": "node --test gates/stardew/check-action-deadline-agreement.test.mjs",
     "test:action-surface-parity": "node --test gates/stardew/check-action-surface-parity.test.mjs",
+    "test:agent-input-hygiene": "node --test gates/product/check-agent-input-hygiene.test.mjs",
     "test:agent-overrides": "node --test tools/scripts/check-agent-overrides.test.mjs",
     "test:all": "pnpm test && pnpm test:dialogue-web",
     "test:armed-destructive-actions": "node --test tools/check-armed-destructive-actions.test.mjs",
