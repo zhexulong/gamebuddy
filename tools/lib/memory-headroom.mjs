@@ -10,8 +10,16 @@ import { spawnSync } from "node:child_process";
  * A run that starts here spends its first minutes spawning roles and PowerShelves, which is exactly what pushes a nearly-full
  * commit over the edge.
  * </p>
+ * <p>
+ * FIVE GIBIBYTES, FROM A MEASUREMENT OF A ROUND RATHER THAN A ROUND NUMBER. Sampled every 15 s through
+ * `multiplayer-loop-460e2549` (2026-12-12): free commit fell from 7.71 GiB to a floor of 4.45 GiB of a 70.2 GiB limit, so a
+ * paired round - two game instances in `background` window mode, two Hosts, one driver - spends about 3.3 GiB and its peak is
+ * 3.5 GiB rounded up. Five leaves 1.5 GiB of headroom for the spikes this floor exists for; the eight it replaced came from
+ * dividing one transient failure (8.29 GiB free when `CreateProcess` answered 0x800700e8, commit `76f59cc7f`) down to a round
+ * number, which refused rounds that would have run and taught operators to diagnose the same three processes by hand.
+ * </p>
  */
-export const MIN_FREE_COMMIT_BYTES = 8 * 1024 ** 3;
+export const MIN_FREE_COMMIT_BYTES = 5 * 1024 ** 3;
 
 /** The verdict for one reading: `null` when there is room, a stable code otherwise. Nothing is rounded away. */
 export function commitVerdictFrom(reading, minimumBytes = MIN_FREE_COMMIT_BYTES) {

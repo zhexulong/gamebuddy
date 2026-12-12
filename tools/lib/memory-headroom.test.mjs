@@ -11,7 +11,16 @@ test("a machine with commit to spare passes, and the code says how much was left
     null,
     "MEASURED: 8.29 GB free commit started the fixture by hand minutes after Windows refused it under a spike",
   );
-  assert.equal(commitVerdictFrom({ state: "measured", freeBytes: 6.4 * 1024 ** 3 }), "commit_below_threshold:6.4");
+  // THE FLOOR IS A MEASUREMENT OF A ROUND, NOT A ROUND NUMBER. Sampled through multiplayer-loop-460e2549 (2026-12-12): free
+  // commit fell 7.71 -> 4.45 GiB of a 70.2 GiB limit, so a paired round spends about 3.3 GiB and peaks at 3.5 rounded up;
+  // five leaves 1.5 GiB for the spikes the floor exists for. The cases below are that arithmetic, not a preference.
+  assert.equal(
+    commitVerdictFrom({ state: "measured", freeBytes: 4.45 * 1024 ** 3 }),
+    "commit_below_threshold:4.5",
+    "the measured peak of a real round is below the floor: a run starting there would have no headroom for a spike",
+  );
+  assert.equal(commitVerdictFrom({ state: "measured", freeBytes: 5.2 * 1024 ** 3 }), null, "1.5 GiB of headroom is enough");
+  assert.equal(commitVerdictFrom({ state: "measured", freeBytes: 4.2 * 1024 ** 3 }), "commit_below_threshold:4.2");
   assert.equal(commitVerdictFrom({ state: "measured", freeBytes: 0 }), "commit_below_threshold:0.0");
 });
 
