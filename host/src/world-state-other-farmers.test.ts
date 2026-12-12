@@ -11,15 +11,23 @@
  *
  * <p>
  * AND WHAT THE FAMILY NO LONGER IS - a RECORDED LOSS, NOT A DRIFTED READER. This file was written when the family was
- * perception-only: "no published action takes a human player as its target, so a row carries no address". The product gave
- * the family an address on purpose (`cb051b1f8`): `playerId` is `Farmer.UniqueMultiplayerID`, `offer_gift_to_player`
- * publishes `expectedPlayerId` and copies exactly that property, and the wire states it where the family is published
- * (`$defs.snapshot.properties.otherFarmers`: "this family has an address, not only a fact"). So the last test below cannot be re-pointed - the fact it holds is
- * gone from the product, replaced by one fact with one spelling - and it is left red with a message that names the loss
- * rather than rewritten into an assertion that would pass by itself. What replaces it (the row's one address held to the
- * one published action that targets a human) is owed by whoever owns that decision; the crossing itself is owned by
- * `stardew-observation-budget-reachability.test.ts`, whose population is the wire's row shapes crossed with the
- * catalogue's own addressing arguments, and which therefore already includes this family.
+ * perception-only: "no published action takes a human player as its target, so a row carries no address". That premise
+ * ENDED on purpose (`cb051b1f8`): `playerId` is `Farmer.UniqueMultiplayerID`, `offer_gift_to_player` publishes
+ * `expectedPlayerId` and copies exactly that property, and the wire states it where the family is published
+ * (`$defs.snapshot.properties.otherFarmers`: "this family has an address, not only a fact"). So the assertion this file
+ * used to carry - no field of the row ends in `Id` - was NOT re-pointed. "A row carries no address" is simply false
+ * now, and an assertion relaxed until it passes would have recorded nothing at all.
+ * </p>
+ *
+ * <p>
+ * WHAT REPLACED IT, and it is a property rather than a relaxation: the row's address and the action's argument are ONE
+ * fact with ONE owner. The last test below holds `$defs.otherFarmer`'s own `*Id` fields against the surface's own
+ * `addressingDeclarations` derivation - an address the row publishes must be an argument some published action
+ * declares, every action declaring it must name THIS family as the one that supplies it, and any `*Id` the row carries
+ * that no action declares is red with the field named. That derivation lives in
+ * `stardew-addressing-arguments.test-support.ts` and is shared with `stardew-observation-budget-reachability.test.ts`,
+ * which holds the other half of the same fact (no elision may remove an address from an addressable row), so the
+ * prefix rule has one home instead of two spellings.
  * </p>
  */
 
@@ -30,16 +38,59 @@ import test from "node:test";
 import { composeWorldState } from "./fact-brief.js";
 import { FARMER_DOING_WORDS, FARMER_FACING_WORDS, TARGET_FAMILY_LABELS } from "./game-world-vocabulary.js";
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import { type ActionSurfaceCatalog, addressingDeclarations } from "./stardew-addressing-arguments.test-support.js";
 
-const WIRE_SCHEMA: Readonly<{
-  $defs: Readonly<Record<string, Readonly<{ properties?: Readonly<Record<string, unknown>> }>>>;
-}> = JSON.parse(readFileSync(new URL("../../protocol/bridge-v1.schema.json", import.meta.url), "utf8"));
+/**
+ * The wire's declarations this file reads: a row definition's properties, and a snapshot family's own row reference.
+ *
+ * One type for both because `$defs` holds both shapes - `snapshot` points at its families through `items.$ref`, and
+ * each family definition carries the `properties` the row is made of.
+ */
+type SchemaDefinition = Readonly<{
+  properties?: Readonly<Record<string, Readonly<{ items?: Readonly<{ $ref?: string }> }>>>;
+  items?: Readonly<{ $ref?: string }>;
+}>;
+
+const WIRE_SCHEMA: Readonly<{ $defs: Readonly<Record<string, SchemaDefinition>> }> = JSON.parse(
+  readFileSync(new URL("../../protocol/bridge-v1.schema.json", import.meta.url), "utf8"),
+);
+
+/** The generated catalogue: the one place an action states its own arguments and the family that supplies its target. */
+const ACTION_SURFACE: ActionSurfaceCatalog = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
+
+/** The snapshot family this file is about: the wire's field, an action's `targetFamily`, and the label table's key. */
+const FAMILY = "otherFarmers";
+
+/**
+ * The family's row, resolved through the reference the wire publishes for the family itself.
+ *
+ * Through the reference rather than by the definition's own name, because `otherFarmers` (the snapshot field an action
+ * names as its target) and `otherFarmer` (the definition) are two spellings of one family, and only the first is the
+ * one a published action can name. Resolving it here keeps the family name above the only spelling this file states.
+ */
+function familyRow(family: string): Readonly<Record<string, unknown>> {
+  const reference = WIRE_SCHEMA.$defs.snapshot?.properties?.[family]?.items?.$ref;
+  if (reference === undefined)
+    throw new Error(`the wire publishes no row of the family \`${family}\`, so nothing below has a shape to hold`);
+  return WIRE_SCHEMA.$defs[reference.slice(reference.lastIndexOf("/") + 1)]?.properties ?? {};
+}
 
 /** The wire's own declaration of the family's row: the shape every assertion below is measured against. */
-const OTHER_FARMER_ROW = WIRE_SCHEMA.$defs.otherFarmer?.properties ?? {};
+const OTHER_FARMER_ROW = familyRow(FAMILY);
+
+/** Row property -> every published argument that names it, and the family each of those actions declares. */
+const ADDRESSING_DECLARATIONS = addressingDeclarations(ACTION_SURFACE);
 
 /** The label this file holds to the row shape, read from the one table the renderer prints families from. */
-const LABEL = TARGET_FAMILY_LABELS.otherFarmers ?? "";
+const LABEL = TARGET_FAMILY_LABELS[FAMILY] ?? "";
 
 /** The one row the fixtures publish: a human one tile away, facing left, holding a watering can, mid-swing. */
 const BESIDE_HER = Object.freeze({
@@ -151,29 +202,12 @@ test("a human across the farm is withheld AND counted, so the line never says no
   assert.equal(absent.includes(LABEL), false, `an unmeasured family stays silent: ${absent}`);
 });
 
-test("the label names nearby humans factually without target disclaimers, and the row's perception-only shape is GONE (one address: `playerId`)", () => {
+test("the label names nearby humans factually, over the facts the row declares", () => {
   assert.equal(LABEL, "旁边的人");
   assert.doesNotMatch(
     LABEL,
     /不是目标|不能把他当作动作目标|不是动作的目标/u,
     `world state label should stay factual without target-refusal disclaimers: ${LABEL}`,
-  );
-  assert.deepEqual(
-    Object.keys(OTHER_FARMER_ROW)
-      .filter((field) => /Id$/u.test(field) && field !== "heldQualifiedItemId" && field !== "heldDisplayName")
-      .sort(),
-    [],
-    "LOST PREMISE, NOT A DRIFTED READER. This file records the family as perception-only - 'no published action takes " +
-      "a human player as its target, so a row carries no address' - and the product deliberately gave it an address: " +
-      "`$defs.otherFarmer.playerId` is `Farmer.UniqueMultiplayerID`, and `offer_gift_to_player` publishes " +
-      "`expectedPlayerId` and copies exactly that property (`cb051b1f8`, and `$defs.snapshot.properties.otherFarmers` " +
-      "states it in the wire's own words: 'this family has an address, not only a fact'). The row still holds ONE " +
-      "address and no `targetId` second spelling, but 'a row carries no address' is no " +
-      "longer a fact of this product, so this assertion is left red instead of being rewritten into one that passes by " +
-      "itself: holding the address to the action's own argument is a decision owed by its owner. The one gate whose " +
-      "population already derives this family as ADDRESSABLE is `stardew-observation-budget-reachability.test.ts` (an " +
-      "`expected*Id` argument addresses the row property of the same name minus the prefix, so `expectedPlayerId` reads " +
-      "`playerId`), and it holds the elision half - no elision may remove the address - not this label half.",
   );
   // And the facts the label promises are the facts the row declares: position, facing, held thing, what they are doing.
   for (const field of ["x", "y", "name", "facing", "heldQualifiedItemId", "heldDisplayName", "doing", "emote"])
@@ -188,4 +222,57 @@ test("the label names nearby humans factually without target disclaimers, and th
     emoting.includes(`在做 ${FARMER_DOING_WORDS.emoting}（heart）`),
     `active emote kind reaches world state: ${emoting}`,
   );
+});
+
+/**
+ * The row's ADDRESSES: a field ending in `Id` that does not name the thing in that farmer's hand.
+ *
+ * `heldQualifiedItemId` is a fact about the row's CONTENTS - the qualified item id of the item that player holds, spelled
+ * in the item vocabulary every family shares - and it names an item rather than the row. An address names the row, which
+ * is what lets a published action be dispatched at it; the same distinction is why `expectedQualifiedItemId` and
+ * `chestId` are copyable ids but not the address of the family their action names.
+ *
+ * So this is the ROW side of the crossing, and deliberately not "every argument the family's own actions declare":
+ * `offer_gift_to_player` also takes `expectedQualifiedItemId`, which names the item she offers out of her own pack, and a
+ * pack slot is not a row of this family. The row's own `*Id` fields are the only population that can be held to an
+ * address, and the surface side is what that population is held to.
+ */
+const ROW_ADDRESSES = Object.keys(OTHER_FARMER_ROW)
+  .filter((field) => /Id$/u.test(field) && !field.startsWith("held"))
+  .sort();
+
+test("the row's address and the published action's argument are one fact with one owner", () => {
+  assert.ok(
+    ROW_ADDRESSES.length > 0,
+    `\`${FAMILY}\` publishes no address, so no published action can be dispatched at a human and the row is a ` +
+      `perception fact again (fields: ${Object.keys(OTHER_FARMER_ROW).join(", ")})`,
+  );
+
+  const problems: string[] = [];
+  for (const address of ROW_ADDRESSES) {
+    const declarations = ADDRESSING_DECLARATIONS.get(address) ?? [];
+    // THE NEGATIVE HALF. A `*Id` the row publishes and no action declares is an identifier the model is handed and cannot
+    // spend: a second name for something, or a name for nothing. The message names the field.
+    if (declarations.length === 0) {
+      problems.push(
+        `\`${FAMILY}\` publishes \`${address}\`, and no published action declares it. A \`*Id\` on a row is a name the ` +
+          `model can only COPY, so a property nothing takes is an identifier it is handed and cannot spend: either a ` +
+          `published action takes it as its \`expected*\` argument, or the row must not publish it`,
+      );
+      continue;
+    }
+    // THE POSITIVE HALF, and it is not the same as "declared": the action that takes the address must say THIS family
+    // supplies it, or the row and the argument are one fact with two owners - an argument pointing at one family's rows
+    // and an address published by another's.
+    for (const declaration of declarations) {
+      if (declaration.family === FAMILY) continue;
+      problems.push(
+        `\`${declaration.actionId}\` declares \`${declaration.argument}\` for \`${address}\`, and declares ` +
+          `${declaration.family === null ? "no targetFamily at all" : `\`${declaration.family}\` as the family that supplies it`}. ` +
+          `\`${FAMILY}\` is the family whose rows carry \`${address}\`, so the argument and the row would be two facts ` +
+          `with two owners`,
+      );
+    }
+  }
+  assert.deepEqual(problems, [], problems.join("\n"));
 });

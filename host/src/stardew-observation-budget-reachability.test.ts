@@ -20,9 +20,11 @@ import test from "node:test";
  *   <li><b>Which row properties are addresses.</b> From `action-surface.v1.json`: an action is <i>addressed</i> when it
  *       takes an opaque identifier - a `string` argument ending in `Id` that carries no `enum`, because a closed
  *       vocabulary is a value the model may CHOOSE while an identifier is one it must be SHOWN. Today that is
- *       `expectedTargetId`, `expectedQualifiedItemId` and `chestId`, and each reads the row property of the same name
- *       minus the `expected` prefix: `targetId`, `qualifiedItemId`, `chestId`. A family whose rows carry one of those is
- *       an ADDRESSABLE family - some published action names its target there.</li>
+ *       `expectedTargetId`, `expectedQualifiedItemId`, `chestId` and `expectedPlayerId`, and each reads the row property
+ *       of the same name minus the `expected` prefix: `targetId`, `qualifiedItemId`, `chestId`, `playerId`. A family
+ *       whose rows carry one of those is an ADDRESSABLE family - some published action names its target there. That
+ *       derivation lives in `stardew-addressing-arguments.test-support.ts` rather than here, because
+ *       `world-state-other-farmers.test.ts` holds its other half.</li>
  *   <li><b>What each elision removes.</b> From the shipped `boundObservedSnapshot`, executed: one battery input per
  *       counter, then the published rows are diffed against the input rows. Which families lose rows, which lose
  *       FIELDS, and exactly which rows vanish are measurements of the real function, not a restatement of its source.</li>
@@ -100,6 +102,19 @@ const BUDGET_MODULE_URL = new URL(
 const budgetModule: any = await import(BUDGET_MODULE_URL);
 const boundObservedSnapshot: (snapshot: any, revision?: number) => any = budgetModule.boundObservedSnapshot;
 
+// The same resolution, for the same reason: the derivation the family gates share is a `.js` module in the compiled
+// suite and a `.ts` source under strip-types, and this gate has to reach the one that exists.
+const ADDRESSING_MODULE_URL = new URL(
+  existsSync(new URL("./stardew-addressing-arguments.test-support.ts", import.meta.url))
+    ? "./stardew-addressing-arguments.test-support.ts"
+    : "./stardew-addressing-arguments.test-support.js",
+  import.meta.url,
+).href;
+const addressingModule: typeof import("./stardew-addressing-arguments.test-support.js") = await import(
+  ADDRESSING_MODULE_URL
+);
+const addressingDeclarations = addressingModule.addressingDeclarations;
+
 const CATALOG: any = JSON.parse(
   readFileSync(
     join(ROOT, "integrations/stardew/action-development/contracts/generated/action-surface.v1.json"),
@@ -131,35 +146,23 @@ function familyRowProperties(): ReadonlyMap<string, ReadonlySet<string>> {
 
 const FAMILY_ROW_PROPERTIES = familyRowProperties();
 
-/** `expectedTargetId` -> `targetId`: the row property an `expected*` argument is checked against. */
-function addressingRowProperty(argumentName: string): string {
-  if (!argumentName.startsWith("expected")) return argumentName;
-  const rest = argumentName.slice("expected".length);
-  return rest[0]!.toLowerCase() + rest.slice(1);
-}
-
 /**
- * Every row property some published action must be SHOWN in order to be called, and the actions that read it.
+ * Every row property some published action must be SHOWN in order to be called, and the declarations that name it.
  *
- * An argument qualifies when it is a `string` with no `enum`: a closed vocabulary is a value the model can choose from
- * the surface, while an opaque identifier can only be copied out of an observation. The complement is worth stating too
- * - `emote`, `direction`, `choice` and `tool` carry enums and are NOT addresses; `text`, `quantity` and `x`/`y` are
- * authored values, not identifiers of an entity.
+ * The rule - an `expected*Id` string argument with no `enum` addresses the row property of its own name minus the
+ * prefix - is `addressingDeclarations` in `stardew-addressing-arguments.test-support.ts`, because this gate and
+ * `world-state-other-farmers.test.ts` ask two halves of one question and a rule kept in two copies is exactly the drift
+ * both files exist to catch. What stays here is the qualification the surface is held to: `emote`, `direction`,
+ * `choice` and `tool` carry enums and are NOT addresses, while `text`, `quantity` and `x`/`y` are authored values rather
+ * than identifiers of an entity.
  */
-function addressingProperties(): ReadonlyMap<string, readonly string[]> {
-  const properties = new Map<string, string[]>();
-  for (const action of CATALOG.actions ?? []) {
-    for (const [name, spec] of Object.entries<any>(action.argumentSchema ?? {})) {
-      if (spec?.type !== "string" || spec?.enum !== undefined || !name.endsWith("Id")) continue;
-      const property = addressingRowProperty(name);
-      properties.set(property, [...(properties.get(property) ?? []), action.actionId]);
-    }
-  }
-  return properties;
-}
-
-const ADDRESSING_PROPERTIES = addressingProperties();
+const ADDRESSING_PROPERTIES = addressingDeclarations(CATALOG);
 const ADDRESSING_NAMES = new Set(ADDRESSING_PROPERTIES.keys());
+
+/** The published actions that name one row property, so a failure message can say who to ask about it. */
+function namingActions(property: string): readonly string[] {
+  return (ADDRESSING_PROPERTIES.get(property) ?? []).map((declaration) => declaration.actionId);
+}
 
 /** family -> the addressing properties its rows carry. Non-empty means some published action names a target there. */
 function addressableFamilies(): ReadonlyMap<string, readonly string[]> {
@@ -480,7 +483,7 @@ test("no elision touches a family some published action names its target through
       problems.push(
         `\`${family}\` rows are rewritten by the observation budget (` +
           `${[...missing.map((name) => `removed ${name}`), ...changed.map((name) => `changed ${name}`)].join(", ")}), ` +
-          `and ${summarize(ADDRESSING_PROPERTIES.get(carried[0]!)!)} name their target through ` +
+          `and ${summarize(namingActions(carried[0]!))} name their target through ` +
           `${carried.map((name) => `\`${name}\``).join(", ")}. A companion handed a reduced row cannot name the target.`,
       );
   }
@@ -506,7 +509,7 @@ test("an elision never removes an addressing property, and may rewrite an addres
       if (addressing.length > 0)
         problems.push(
           `${counter} removes ${addressing.map((field) => `\`${field}\``).join(", ")} from \`${family}\` rows, and ` +
-            `${summarize(ADDRESSING_PROPERTIES.get(addressing[0]!)!)} name their target through that property. A row can ` +
+            `${summarize(namingActions(addressing[0]!))} name their target through that property. A row can ` +
             `no longer supply the identifier the action must be shown, so the action becomes uncallable. An elision may ` +
             `drop a fact nothing can be dispatched at; it may not drop an address.`,
         );
