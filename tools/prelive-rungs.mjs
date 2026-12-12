@@ -43,6 +43,18 @@ export const L0_GATES = Object.freeze([
   "gates/product/check-agent-input-hygiene.mjs",
   "gates/product/check-catalog-fact-ownership.mjs",
   "gates/meta/check-git-config-sane.mjs",
+  // The other half of "this checkout is a checkout": a file's BYTES must hold the line ending `.gitattributes` declares,
+  // because the `eol=lf` filter normalises on the way into the index and `git status` therefore calls a drifted file clean.
+  // Measured 2026-12-19: `host/src/games/stardew/bridge/protocol.ts` sat in the worktree with 4117 CRLF pairs, and three
+  // gates that read those bytes went red as one cause - the projection drift suite's producer exited 1 with
+  // `stardew_action_source_projection_execution_request_envelope_unreadable`, the artifact reproducibility gate reported
+  // `generated_artifact_producer_unavailable`, and the action promotion gate failed - `prelive` stopped at L0. Nothing in
+  // the tree would have caught the next one. This rung reads the declaration's own rules against `git ls-files` and the
+  // worktree's bytes; measured here 0.4 s: `examined 4941 file(s) · findings 0 · in the eol=lf population 4940 · eol=crlf
+  // exemptions 1`, and it found one real drift on its first run (`tools/fixtures/stardew-presence-live-runs/README.md`, one
+  // CRLF pair, invisible to git). The `eol=crlf` exemption is checked too, in the other direction: a `.cmd` that loses its
+  // CRLF is `worktree_lf_where_crlf_declared`, because cmd.exe misparses a bare LF.
+  "gates/arch/check-worktree-line-endings.mjs",
   "gates/stardew/audit-stardew-discovery-channels.mjs",
   // The consumer side of the same question: discovery asks whether the chain from the Mod to the tool description is
   // complete, and this one asks whether the model can ASK about the family at all - a description that names a family

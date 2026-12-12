@@ -505,6 +505,19 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
   // can-go-stale 0`. Its falsifier is tools/check-stale-line-age.test.mjs, whose injections are the pre-fix bodies of
   // the two renderers and which asserts the violation each one names.
   "check-stale-line-age.mjs",
+  // Prints `examined N file(s) · findings K · in the eol=lf population A · eol=crlf exemptions B · skipped binary C ·`
+  // `skipped gitlink D · skipped missing E · tracked F` and a `{gate, status, examined, checks[]}` verdict with one check
+  // per rule (the declaration-derived population, every `eol=lf` file holds LF, every `eol=crlf` exemption holds CRLF), so
+  // its default run IS the report read here and `examined` is the shared judge's population field. Its falsifier is
+  // gates/arch/check-worktree-line-endings.test.mjs, which builds a `git init` fixture: a CRLF `drifted.txt` in the
+  // `eol=lf` population is named `worktree_crlf:drifted.txt:3:declared_by:* text=auto eol=lf`, an LF-only `tool.cmd` under
+  // `*.cmd text eol=crlf` is named `worktree_lf_where_crlf_declared:tool.cmd:0:declared_by:*.cmd text eol=crlf`, both
+  // fixed is green, a declaration that names no `eol=lf` rule, a tree whose every file is outside the population and a
+  // missing `.gitattributes` are each blocked (exit 2), and a normalised fixture holding a NUL byte is counted
+  // `skippedBinary` instead of silently leaving the census. Measured red on a real population file before the fix:
+  // `✖ worktree_crlf:gates/directories.mjs:36:declared_by:* text=auto eol=lf`, exit 1, and `findings 0` once its bytes
+  // were back at LF.
+  "check-worktree-line-endings.mjs",
 ]);
 
 export const GATES_WITHOUT_FALSIFIER = Object.freeze([
