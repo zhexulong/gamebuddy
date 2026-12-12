@@ -131,7 +131,12 @@ function planDeclaredFamilyFirst(
   return [...declared, ...families.filter((family) => family.name !== action.targetFamily)];
 }
 
-/** Where the value for one argument is published: the third part of every argument refusal's answer. */
+/**
+ * Where the value for one argument is published: the third part of the answer for an argument the CALLER supplies.
+ *
+ * An argument the BODY mints (`resolvedAtExecution`) is not answered here at all - nothing published in the snapshot is
+ * the value that compiles for it, because the compiling call leaves it out. See `planArgumentRefusal`.
+ */
 export function planArgumentSource(
   action: PlanDiagnosticAction,
   snapshot: Snapshot,

@@ -3153,7 +3153,9 @@ function planArgumentOwners(actions: readonly PublishedPlanAction[]): ReadonlyMa
  * What one argument must be, in the surface's own terms: its declared type, its declared closed set where there is one,
  * and - for the two kinds whose bounds are the Host's rather than an enum - the bound itself.
  *
- * This is half of every argument refusal's answer. The other half is `planArgumentSource`.
+ * This is half of the answer for an argument the CALLER supplies. The other half is `planArgumentSource`, and the
+ * arguments the BODY mints are answered by `planArgumentRefusal` instead: there is no literal to name for a value the
+ * Mod computes at execution.
  */
 function planArgumentExpectation(declaration: PlanArgumentShape): string {
   // A closed shape names its ARMS, one key list per arm: `kind+label` is the arm she could not read out of
@@ -3169,6 +3171,49 @@ function planArgumentExpectation(declaration: PlanArgumentShape): string {
   const kind = declaration.type === "integer" ? "integer[whole]" : declaration.type;
   if (declaration.enum !== undefined) return `${kind}[one_of:${declaration.enum.join(",")}]`;
   return kind;
+}
+
+/**
+ * The two facts `plan_script_argument_not_canonical` answers with after the argument, for an argument the BODY mints.
+ *
+ * `resolvedAtExecution` is the Mod's own word for the declaration (`FarmhandActionArgument.ResolvedAtExecution`), and it
+ * is the FORM the argument expects: not a literal at all. `omit_this_argument` is therefore the edit that compiles, and
+ * it is the only value this side can name for such an argument - the body derives it on the game thread from the tile
+ * the call already names (`ResolvesToolSlotAtExecution`, `ResolvesTargetAtExecution`).
+ */
+const PLAN_RESOLVED_AT_EXECUTION_FORM = "resolvedAtExecution";
+const PLAN_OMIT_ARGUMENT_EDIT = "omit_this_argument";
+
+/**
+ * The two facts an argument refusal prints after `<action>.<argument>`: what the argument expects, and what compiles.
+ *
+ * <p>
+ * TWO FORMS, AND WHICH ONE APPLIES IS THE DECLARATION. An argument the caller supplies is answered with its declared kind
+ * and the place that kind of value is published (`planArgumentExpectation`, `planArgumentSource`). An argument the Mod
+ * declares `resolvedAtExecution` - `required: false` here - is answered with the omission, because the compiling call
+ * LEAVES IT OUT and no snapshot value is needed at all.
+ * </p>
+ * <p>
+ * MEASURED `multiplayer-loop-8c2aa04d` (round 28), from the refusal gate's own output: two of that day's four
+ * `plan_script_*` refusals were `plan_script_argument_not_canonical:break_rock.slot` and one on
+ * `remove_placed_item.expectedTargetId`, each answered `<declared kind>:<snapshot path to copy>` and neither naming an
+ * omission. (The run root is not in this checkout, so the two sentences above are the producer's for those two calls
+ * rather than the run's own; what the gate printed is the code up to the argument.) Both arguments are body-minted on both
+ * actions, both surface descriptions say "OMIT IT", and both calls compile when written without
+ * them - so the answer sent her to copy a literal into the one place the surface had already told her to leave empty. The
+ * `slot` half was the worse of the two: the number she would have copied indexes a pack the body RE-RANKS at the swing
+ * (`ResolvesToolSlotAtExecution`), and the identity she would have copied is compared against the live tile
+ * (`ResolvesTargetAtExecution`), so the answer named a value that is either ignored or refused.
+ * </p>
+ * <p>
+ * NOTHING IS LOST BY SPENDING THE ANSWER ON THE EDIT: every refused call's answer already carries the action's whole
+ * argument list - name, `type` and `required` - in `requirement.requiredArguments`, which is where the kind is read.
+ * </p>
+ */
+function planArgumentRefusal(action: PublishedPlanAction, snapshot: Snapshot, declaration: PlanArgumentShape): string {
+  if (!declaration.required) return `${PLAN_RESOLVED_AT_EXECUTION_FORM}:${PLAN_OMIT_ARGUMENT_EDIT}`;
+  const source = planArgumentSource(action, snapshot, declaration.name, DESTINATION_DISCOVERY_ACTION_ID);
+  return `${planArgumentExpectation(declaration)}:${source}`;
 }
 
 /**
@@ -4553,14 +4598,11 @@ function emitPlanStep(
   rejectMissing([...declared.values()], false);
   for (const [name, declaration] of declared) {
     if (!Object.hasOwn(supplied, name)) continue;
-    const argumentPath = `${action.actionId}.${name}`;
     const value = canonicalPlanArgument(declaration, supplied[name]);
     if (value === undefined) {
-      const expects = planArgumentExpectation(declaration);
-      const from = planArgumentSource(action, snapshot, name, DESTINATION_DISCOVERY_ACTION_ID);
       const received = planReceivedValue(supplied[name]);
       rejectPlanCall(
-        `plan_script_argument_not_canonical:${argumentPath}:${expects}:${from}:got:${received}`,
+        `plan_script_argument_not_canonical:${action.actionId}.${name}:${planArgumentRefusal(action, snapshot, declaration)}:got:${received}`,
         state,
         requirement,
       );

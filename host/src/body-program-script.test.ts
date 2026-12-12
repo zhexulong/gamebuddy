@@ -2975,9 +2975,14 @@ builder.move_to_tile({ x: 11, y: 10 });
  * A wrong KIND is refused with the four facts a guess needs: which argument, what it must be, where the right value is,
  * and what the script actually passed. `travel({ x: 12.5 })` was refused `argument_not_canonical:travel.x` and the model
  * could not tell a rounding slip from the wrong field from the wrong action.
+ *
+ * THE FORM IS NOT ALWAYS A LITERAL, and the two are asserted apart over the whole published vocabulary: an argument the
+ * caller supplies names its kind and the place that kind of value lives, and an argument the BODY mints
+ * (`resolvedAtExecution`) names the omission - because the compiling call leaves it out (`planArgumentRefusal`).
  */
 test("a value of the wrong kind names the argument, its expectation, its source and what was passed", () => {
   const faults: string[] = [];
+  let bodyMinted = 0;
   for (const action of ACTIONS.filter((candidate) => candidate.arguments.length > 0))
     for (const argument of action.arguments) {
       const subject = `${action.actionId}.${argument.name}`;
@@ -2992,14 +2997,88 @@ test("a value of the wrong kind names the argument, its expectation, its source 
         continue;
       }
       const { expects, from } = answerOf(code.slice(0, code.lastIndexOf(":got:")), prefix);
-      if (!expects.includes(argument.type) && argument.type !== "destination_selector")
-        faults.push(`${subject}: ${expects} does not name the declared type ${argument.type}`);
-      if (!(NAMED_SOURCES.includes(from) || snapshotPublishes(snapshot(SOURCE_SNAPSHOT), from)))
-        faults.push(`${subject}: ${from} is neither a resolvable snapshot path nor a named source`);
+      // THE TWO FORMS, and neither may answer with the other's sentence: a body-minted argument that named a literal
+      // would send her to supply a value the body computes, and a literal that named an omission would send her to drop
+      // an intention nobody else can answer for.
+      if (!argument.required) {
+        bodyMinted += 1;
+        if (`${expects}:${from}` !== "resolvedAtExecution:omit_this_argument")
+          faults.push(
+            `${subject}: the body mints this at execution, so the answer must be ` +
+              `resolvedAtExecution:omit_this_argument, received ${expects}:${from}`,
+          );
+      } else {
+        if (!expects.includes(argument.type) && argument.type !== "destination_selector")
+          faults.push(`${subject}: ${expects} does not name the declared type ${argument.type}`);
+        if (!(NAMED_SOURCES.includes(from) || snapshotPublishes(snapshot(SOURCE_SNAPSHOT), from)))
+          faults.push(`${subject}: ${from} is neither a resolvable snapshot path nor a named source`);
+      }
       const got = code.slice(code.lastIndexOf(":got:") + ":got:".length);
       if (got !== wrong.received) faults.push(`${subject}: expected got:${wrong.received}, received got:${got}`);
     }
+  assert.ok(
+    bodyMinted > 0,
+    "the published vocabulary declares arguments the body mints, so this gate measured both forms",
+  );
   assert.deepEqual(faults, [], faults.join("\n"));
+});
+
+/**
+ * THE TWO ROUND-28 REFUSALS, with a value of the shape each declaration refuses.
+ *
+ * The refusal gate's own output for `multiplayer-loop-8c2aa04d` names two of that day's four `plan_script_*` refusals as
+ * `plan_script_argument_not_canonical:break_rock.slot` and one on `remove_placed_item.expectedTargetId`; the run root is
+ * not in this checkout, so the value each call carried is the shape the declaration rejects (a string for the integer
+ * `slot`, a number for the string `expectedTargetId`) rather than her literal. What is pinned is the pair the run needed:
+ * the refused call says the form is `resolvedAtExecution` and the edit is to omit it, and the SAME call written without
+ * the argument compiles - the value stays omittable, the property `868da5b24` established, held here for both actions.
+ *
+ * The declaration itself is read from the surface artifact rather than restated: the `resolvedAtExecution` that makes an
+ * omission legal is the artifact's own, so an action that stopped minting one of these values would fail here by name
+ * instead of leaving a test asserting yesterday's rule.
+ */
+test("the round-28 clearing refusals answer with the omission, and the same call without it compiles", () => {
+  const cases = [
+    {
+      actionId: "break_rock",
+      argument: "slot",
+      supplied: "'mine'",
+      received: "string(mine)",
+      tiles: "x: 12, y: 10",
+    },
+    {
+      actionId: "remove_placed_item",
+      argument: "expectedTargetId",
+      supplied: "42",
+      received: "number(42)",
+      tiles: "x: 11, y: 10",
+    },
+  ] as const;
+  for (const measured of cases) {
+    const declared = surfaceArguments(measured.actionId).find((argument) => argument.name === measured.argument);
+    assert.equal(
+      declared?.required,
+      false,
+      `${measured.actionId}.${measured.argument} is the Mod's own resolvedAtExecution, so its omission is complete`,
+    );
+    const subject = `${measured.actionId}.${measured.argument}`;
+    const refused = compile(
+      `builder.${measured.actionId}({ ${measured.tiles}, ${measured.argument}: ${measured.supplied} });`,
+      { ...SOURCE_SNAPSHOT },
+    );
+    assert.equal(
+      firstRefusalOf(refused),
+      `plan_script_argument_not_canonical:${subject}:resolvedAtExecution:omit_this_argument:got:${measured.received}`,
+      `${subject} is answered with the form the declaration has and the edit that compiles`,
+    );
+    // THE SAME CALL, WRITTEN THE WAY THE SURFACE ASKS: nothing is dropped and the step is a node.
+    const omitted = compile(`builder.${measured.actionId}({ ${measured.tiles} });`, { ...SOURCE_SNAPSHOT });
+    assert.equal(
+      omitted.status === "compiled" ? "compiled" : firstRefusalOf(omitted),
+      "compiled",
+      `${subject} omitted is the call the surface asks for, so the omission must compile`,
+    );
+  }
 });
 
 /**
