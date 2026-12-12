@@ -1230,11 +1230,11 @@
     {
       "id": "cs:ExecutionManager",
       "name": "ExecutionManager",
-      "parts": 60,
+      "parts": 61,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4403,
-      "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris."
+      "value": 4435,
+      "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. THEN AT THIS RECORD: 4097 -> 4435 across 61 partials (60 -> 61, +7 methods) for `farmhandexecutioncontroller.doortarget.cs` - the ONE reader that says whose `doorTargets` door a row is and whether it opens (`DoorTargets` facts, `DescribeDoorTarget`, `BuildingDisplayName` x2, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict`, `GreenhouseRestored`). Measured `multiplayer-loop-460e2549` frame 562: four farm doorways, the ruined greenhouse's listed FIRST, and nothing on any row said which building it was or that it could not be entered."
     },
     {
       "id": "cs:FarmhandBodyProgramController",
@@ -1397,13 +1397,13 @@
     {
       "id": "cs:ExecutionManager",
       "name": "ExecutionManager",
-      "parts": 60,
-      "files": 59,
+      "parts": 61,
+      "files": 60,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 28399,
-      "methods": 933,
-      "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck."
+      "lines": 28591,
+      "methods": 940,
+      "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck. THEN AT THIS RECORD: lines 28399 -> 28591 and methods 933 -> 940 over 60 -> 61 parts / 59 -> 60 files. THE PARTIAL IS `farmhandexecutioncontroller.doortarget.cs` (+192 lines) and THE SEVEN METHODS are its door-row reader: `DescribeDoorTarget`, `BuildingDisplayName(string, BuildingData?)`, `BuildingDisplayName(Building)`, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict` and `GreenhouseRestored` (the `DoorTargetFacts` record is a type, not a method). The class COMPLEXITY above rises with it because the reader branches on the door's own gate: construction, the greenhouse's pantry, a declared window the clock is outside, and NOT MEASURED for the gates it cannot read."
     },
     {
       "id": "cs:FarmhandActionCatalog",
@@ -1444,7 +1444,7 @@
       "files": 1,
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
       "line": 25,
-      "lines": 3002,
+      "lines": 3011,
       "methods": 99,
       "reason": "The one tree family: `farmhandtargetdiscovery.treesaplingmoss.cs` is deleted with the four families it held, so this type is 2 parts -> 1 and 96 methods -> 93 (`DiscoverWildTreeSaplingTargets`, `DiscoverMossyTreeTargets`, `DiscoverShakeTreeTargets`). Its lines are unchanged at the record's own 2816 because the surviving partial absorbed the two tree predicates; every other member's value in this file is untouched by this commit."
     },

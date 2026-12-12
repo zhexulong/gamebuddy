@@ -6,12 +6,11 @@ namespace GameBuddy.Stardew.Core.Models;
 /// The two transition rows this wire publishes - a map's <c>warps</c> and its <c>doorTargets</c> - together, because
 /// they are one shape and one question ("where does this tile take me") asked of two tables.
 ///
-/// <para>
 /// They live here rather than beside the rest of the protocol models because each now carries a fact of its own: the
-/// accessibility verdict on a warp, and the trading window the map declares on a door. Both are optional and LAST, and
-/// the Mod's serializer omits a null member (WhenWritingNull), so ABSENT is a measurement
-/// (<c>BridgeWarp.Accessible</c>: not measured, never <c>false</c>) and never a default.
-/// </para>
+/// accessibility verdict on a warp, and on a door the trading window the map declares, the readable name and kind of the
+/// building it belongs to, and whether it opens right now. All of them are optional and LAST, and the Mod's serializer
+/// omits a null member (WhenWritingNull), so ABSENT is a measurement (<c>BridgeWarp.Accessible</c>: not measured, never
+/// <c>false</c>) and never a default.
 ///
 
 /// <summary>
@@ -55,6 +54,14 @@ public sealed record BridgeWarp(
 /// (GameLocation.cs:10321-10366). Those are engine CODE, not map data, and the Mod does not transcribe them - the door's
 /// own dialogue stays the verdict, and this row only states the number the sign would quote.
 /// </para>
+/// <para>
+/// <c>DisplayName</c>/<c>BuildingType</c>/<c>Enterable</c>/<c>NotEnterableReason</c> are WHOSE DOOR IT IS and WHETHER IT
+/// CAN BE ENTERED. Measured `multiplayer-loop-460e2549` frame 562: the four rows of one snapshot were a ruined
+/// greenhouse's door, the farmhouse's, a cabin's and a barn's, and nothing on any of them said which was which - the
+/// cabin's row read <c>FarmHouse9efb61e8-…</c>, and the greenhouse's row (listed FIRST, at <c>28,15</c>) said nothing
+/// about being ruined. At 21:50 she matched <c>sourceX === 52 || sourceY === 15</c>, landed on the greenhouse's row,
+/// walked there and took a <c>door_gate_refused</c>.
+/// </para>
 /// </summary>
 public sealed record BridgeDoor(
     int SourceX,
@@ -64,5 +71,24 @@ public sealed record BridgeDoor(
     int TargetY,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OpensAt = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ClosesAt = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HoursUnknown = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HoursUnknown = null,
+    // THE READABLE NAME OF WHERE THIS DOOR LEADS, when the identity it is addressed by is not one a reader can use: a
+    // standing building's own `Data/Buildings` name (`Cabin`, `Barn`, `Greenhouse` - the value `farmBuildingTargets`
+    // publishes for that same building, which is why the two families can never name one building differently), or the
+    // destination location's own display name. ABSENT when the target identity is already a name (`Town`, `Farm`) or
+    // when no readable one could be read - never a second spelling of the identity, and never a GUID.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DisplayName = null,
+    // THE KIND OF BUILDING THIS DOOR BELONGS TO (`Building.buildingType`, the key of its `Data/Buildings` row). Present
+    // only when the door is a standing building's human door, because a doorway drawn on a map belongs to no building.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BuildingType = null,
+    // WHETHER THE DOOR ITSELF OPENS RIGHT NOW, from the gate its own owner declares: a building being built
+    // (`Building.doAction`'s `daysOfConstructionLeft`, Building.cs:937-940), a greenhouse whose pantry is not restored
+    // (`GreenhouseBuilding.OnUseHumanDoor`, GreenhouseBuilding.cs:45-53, and the `WarpGreenhouse` tile case,
+    // GameLocation.cs:9415-9441), or a doorway the clock has not opened yet (`lockedDoorWarp`, :10348). ABSENT means NOT
+    // MEASURED - a gate this row cannot read (the engine's own `ccDoorUnlock` / Caroline-hearts / locker-gender arms, and
+    // the festival and friendship clauses of a window that admits the clock) - and must never be read as `false`.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Enterable = null,
+    // WHY NOT, in one token, present exactly when `Enterable` is `false`. The door still exists and is still the tile a
+    // request has to name; the word says what would have to change for it to open.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? NotEnterableReason = null
 );

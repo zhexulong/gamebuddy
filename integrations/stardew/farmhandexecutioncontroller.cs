@@ -1921,7 +1921,9 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// <para>
     /// The window comes from the TILE (<see cref="DeclaredDoorWindow"/>) rather than from the table that found the row,
     /// because `doorTargets` reaches a door through three different tables and only one of them holds the drawn
-    /// <c>Action</c>. 
+    /// <c>Action</c>. WHOSE door it is and whether it opens right now come from the same one reader
+    /// (<see cref="DescribeDoorTarget"/>) for the same reason: a row's facts are about the tile and its destination, not
+    /// about which table happened to enumerate it.
     /// </para>
     /// </summary>
     internal static BridgeDoor? DescribeDoor(
@@ -1935,6 +1937,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             || !FarmhandWarpCoordinateRange.IsPublishableDestination(warp.TargetX, warp.TargetY))
             return null;
         (int OpensAt, int ClosesAt)? window = DeclaredDoorWindow(location, sourceX, sourceY);
+        DoorTargetFacts target = DescribeDoorTarget(location, sourceX, sourceY, warp.TargetName, window);
         return new BridgeDoor(
             sourceX,
             sourceY,
@@ -1943,7 +1946,11 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             warp.TargetY,
             window?.OpensAt,
             window?.ClosesAt,
-            window is null ? DoorWindowUnknown(location, sourceX, sourceY) : null);
+            window is null ? DoorWindowUnknown(location, sourceX, sourceY) : null,
+            target.DisplayName,
+            target.BuildingType,
+            target.Enterable,
+            target.NotEnterableReason);
     }
 
 

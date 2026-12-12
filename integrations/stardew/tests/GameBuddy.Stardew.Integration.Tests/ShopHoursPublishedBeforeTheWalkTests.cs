@@ -59,13 +59,15 @@ public sealed class ShopHoursPublishedBeforeTheWalkTests
         using DoorWorld world = DoorWorld.Create();
         world.SetDoorAction(9, 12, SeedShopDoorAction);
         world.Location.warps.Add(new Warp(9, 12, "SeedShop", 3, 11, flipFarmer: false));
+        Game1.timeOfDay = 800;
 
         IReadOnlyList<BridgeDoor> doors = FarmhandTargetDiscovery.DiscoverDoorTargets(Game1.player);
 
         doors.Should().ContainSingle("one doorway was drawn and one warp leads out of it")
             .Which.Should().Be(
-                new BridgeDoor(9, 12, "SeedShop", 3, 11, OpensAt: 900, ClosesAt: 2100),
-                "the row must carry the window the map declares, so the hour arrives with the door");
+                new BridgeDoor(9, 12, "SeedShop", 3, 11, OpensAt: 900, ClosesAt: 2100,
+                    Enterable: false, NotEnterableReason: "outside_open_hours"),
+                "the row must carry the window the map declares AND the verdict it implies at 08:00, so the hour arrives with the door instead of with the refusal");
     }
 
     /// <summary>
@@ -196,10 +198,12 @@ public sealed class ShopHoursPublishedBeforeTheWalkTests
     private sealed class DoorWorld : IDisposable
     {
         private readonly Dictionary<string, object?> statics;
+        private readonly int timeOfDayBefore;
 
         private DoorWorld()
         {
             this.statics = HeadlessGameWorld.CaptureStatics();
+            this.timeOfDayBefore = Game1.timeOfDay;
         }
 
         public GameLocation Location { get; private set; } = null!;
@@ -255,6 +259,10 @@ public sealed class ShopHoursPublishedBeforeTheWalkTests
                 .GetField(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
                 .SetValue(target, value);
 
-        public void Dispose() => HeadlessGameWorld.RestoreStatics(this.statics);
+        public void Dispose()
+        {
+            Game1.timeOfDay = this.timeOfDayBefore;
+            HeadlessGameWorld.RestoreStatics(this.statics);
+        }
     }
 }

@@ -53,7 +53,9 @@ public sealed class DoorTargetsInteriorExitTests
         world.Location.doors.Pairs.Should().BeEmpty("a building interior's doorways are not drawn into the Buildings layer");
         world.Location.warps.Should().ContainSingle("the exit is the warp list's fact, and it is the only exit this room has");
         doors.Should().ContainSingle("this room has a way out, so doorTargets must never be empty here")
-            .Which.Should().Be(new BridgeDoor(6, 12, "Farm", 64, 15));
+            .Which.Should().Be(
+                new BridgeDoor(6, 12, "Farm", 64, 15, Enterable: true),
+                "one row per tile, and this exit's own gate is the plain warp the engine performs without asking anything");
     }
 
     /// <summary>

@@ -206,7 +206,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 x,
                 y,
                 entry.Key,
-                string.IsNullOrEmpty(data.Name) ? entry.Key : data.Name,
+                ExecutionManager.BuildingDisplayName(entry.Key, data),
                 data.BuildCost,
                 data.BuildDays,
                 "none",
@@ -596,8 +596,17 @@ internal sealed partial class FarmhandTargetDiscovery
             if (!FarmhandWarpCoordinateRange.IsPublishableSource(warp.X, warp.Y)
                 || !FarmhandWarpCoordinateRange.IsPublishableDestination(warp.TargetX, warp.TargetY))
                 continue;
-            if (named.Add((warp.X, warp.Y)))
-                exits.Add(new BridgeDoor(warp.X, warp.Y, warp.TargetName, warp.TargetX, warp.TargetY));
+            if (!named.Add((warp.X, warp.Y)))
+                continue;
+            // A row is a row: the facts about whose door this is and whether it opens are read by the ONE reader the
+            // `doorTargets` family uses, so the same tile cannot read as two different doorways depending on which
+            // family published it.
+            ExecutionManager.DoorTargetFacts target = ExecutionManager.DescribeDoorTarget(location, warp.X, warp.Y, warp.TargetName, null);
+            exits.Add(new BridgeDoor(warp.X, warp.Y, warp.TargetName, warp.TargetX, warp.TargetY,
+                DisplayName: target.DisplayName,
+                BuildingType: target.BuildingType,
+                Enterable: target.Enterable,
+                NotEnterableReason: target.NotEnterableReason));
         }
 
         return exits;
