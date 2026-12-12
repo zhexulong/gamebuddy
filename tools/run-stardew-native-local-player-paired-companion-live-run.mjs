@@ -1954,6 +1954,7 @@ export function shouldRestateTheDaysPurpose({
   restatedHour = null,
   unfinishable = false,
   aheadOfSupply = false,
+  groundLeft = false,
   restatedKey = null,
   shortfallKey = null,
 }) {
@@ -1974,7 +1975,9 @@ export function shouldRestateTheDaysPurpose({
   // So an attempted day that CAN NO LONGER FINISH with what she holds may be restated too. The condition is a fact about the
   // day's own readings (`dayCanNoLongerFinish`), never a judgement about her pace, and the sentence is the one
   // `morningStallNudgeLines` builds from those same shortfall facts.
-  if (attempted !== false && unfinishable !== true && aheadOfSupply !== true) return false;
+  // THE THIRD READING, for the day whose remaining work its own facts already name: measured `9b1ffad1`, 59/60 with one
+  // tillable tile and one seed in hand, said nothing all day because the bag was neither empty nor without a shop.
+  if (attempted !== false && unfinishable !== true && aheadOfSupply !== true && groundLeft !== true) return false;
   if (achieved === true) return false;
   if (!Number.isFinite(hhmm) || hhmm < DAY_PURPOSE_RESTATE_FROM_HHMM) return false;
   if (hhmm >= PAIRED_DAY_CLOSE_HHMM) return false;
@@ -3742,6 +3745,9 @@ export async function runPairedLiveRun({
             // keeps `dayCanNoLongerFinish` silent while 28 tilled tiles stand empty (`cd46ecef`), so this second pair of facts
             // is what makes the sentence sayable. Both are read from the day's own readings, never from her pace.
             aheadOfSupply: dayIsAheadOfItsSupply(dayShortfallFacts()),
+            // AND THE DAY WHOSE OWN AREA STILL HAS GROUND, which needs neither an empty bag nor a closed shop: the facts name
+            // the tiles left, so the sentence can name them too.
+            groundLeft: dayHasGroundLeft(dayShortfallFacts()),
             // AND NEVER THE SAME WORDS TWICE: an unchanged fact set is not a second fact, so the hour guard is not enough
             // on its own (`c586e09a` said one sentence six times).
             restatedKey: purposeRestatedKey,
@@ -5068,6 +5074,31 @@ export function dayCanNoLongerFinish(shortfallFacts, hhmm = null) {
  * reading with no ledger at all. A ledger line is the only witness that the bag was read, so "no ledger" is not "empty bag".
  * </p>
  */
+/**
+ * THIRD TRIGGER: the criterion's own AREA still has ground to finish, whatever the bag holds.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-9b1ffad1` (round 32): 59 of 60, and the day's own facts said exactly what was left -
+ * `seed_ledger:(O)472:防风草种子:sown=59;bought=45;left=1`, `tillable_not_tilled:1`, `seed_held_unplanted:1@59/60` - one
+ * tile to turn and one seed in hand to finish with. `day_purpose_restated` was 0 for the whole day: `dayCanNoLongerFinish`
+ * was silent because a seed remained, and `dayIsAheadOfItsSupply` was silent because the bag was not empty. Both rules were
+ * right about their own questions, and the day ended one tile short with nothing said.
+ * </p>
+ * <p>
+ * So this reads the two facts that name the ground itself - `tillable_not_tilled:<n>` (tiles of the criterion's area never
+ * turned) and `tilled_not_sown:<n>` (turned and bare) - and answers only that one is above zero. It does not name a task, a
+ * tile or a remedy: the sentence is still built by `morningStallNudgeLines` from these same facts, and a day whose area is
+ * finished says nothing here even if its bag is full.
+ * </p>
+ */
+export function dayHasGroundLeft(shortfallFacts = []) {
+  const facts = Array.isArray(shortfallFacts) ? shortfallFacts.filter((fact) => typeof fact === "string") : [];
+  return facts.some((fact) => {
+    const match = /^(?:tillable_not_tilled|tilled_not_sown):(\d+)$/u.exec(fact);
+    return match !== null && Number(match[1]) > 0;
+  });
+}
+
 export function dayIsAheadOfItsSupply(shortfallFacts = []) {
   const facts = Array.isArray(shortfallFacts) ? shortfallFacts.filter((fact) => typeof fact === "string") : [];
   const ledgers = facts.filter((fact) => fact.startsWith("seed_ledger:"));

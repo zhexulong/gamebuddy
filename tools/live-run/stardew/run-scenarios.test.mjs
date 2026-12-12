@@ -846,7 +846,7 @@ test("the night's day-before baseline is read BEFORE the wait, not after it", ()
 // together they said nothing for two hours while 28 tilled tiles stood empty. This is the second measured day of that shape
 // (`1ab50eeb` was the first, 29 tiles at 17:50), so the trigger is stated as the pair of facts rather than as "cannot finish".
 test("a day whose ground has run ahead of its seed in hand is restated without claiming the day is lost", async () => {
-  const { dayIsAheadOfItsSupply, shouldRestateTheDaysPurpose } = await import(PAIRED_RUNNER_PATH);
+  const { dayHasGroundLeft, dayIsAheadOfItsSupply, shouldRestateTheDaysPurpose } = await import(PAIRED_RUNNER_PATH);
   const measured = [
     "seed_ledger:(O)472:sown=15;bought=0;left=0",
     "tilled_not_sown:28",
@@ -944,5 +944,66 @@ test("an unchanged shortfall is not restated again, and a changed one is", async
     shouldRestateTheDaysPurpose({ ...due, restatedKey: null, shortfallKey: "" }),
     true,
     "the first line of a day is always said - the key is null until something has been said",
+  );
+});
+
+/**
+ * THE DAY THAT ENDED ONE TILE SHORT WITH ITS OWN FACTS SAYING SO.
+ *
+ * <p>
+ * MEASURED \`multiplayer-loop-9b1ffad1\` (round 32): 59/60, and the day published
+ * \`seed_ledger:(O)472:防风草种子:sown=59;bought=45;left=1\`, \`tillable_not_tilled:1\`, \`seed_held_unplanted:1@59/60\`.
+ * \`dayCanNoLongerFinish\` was silent (a seed remained, so the day was reachable) and \`dayIsAheadOfItsSupply\` was silent
+ * (the bag was not empty), and \`day_purpose_restated\` was 0 for the whole day. Both predicates answered their own question
+ * correctly; neither asked whether the GROUND was finished.
+ * </p>
+ *
+ * red-proof: before this unit the third case below answers \`false\` - the measured facts reach
+ * \`shouldRestateTheDaysPurpose\` and it stays shut, which is exactly the silence the run recorded.
+ */
+test("a day whose own area still has ground is restated, without an empty bag or a closed shop", async () => {
+  const { dayHasGroundLeft, shouldRestateTheDaysPurpose } = await import(PAIRED_RUNNER_PATH);
+  const measured = [
+    "seed_ledger:(O)472:防风草种子:sown=59;bought=45;left=1",
+    "tillable_not_tilled:1",
+    "seed_held_unplanted:1@59/60",
+  ];
+
+  assert.equal(dayHasGroundLeft(measured), true, "one tillable tile is ground the day has not finished");
+  assert.equal(
+    shouldRestateTheDaysPurpose({
+      speakTheDaysTask: true,
+      hhmm: 1300,
+      achieved: false,
+      attempted: true,
+      unfinishable: false,
+      aheadOfSupply: false,
+      groundLeft: dayHasGroundLeft(measured),
+      restatedHour: null,
+      shortfallKey: measured.join("|"),
+      restatedKey: null,
+    }),
+    true,
+    "the measured day is sayable: the facts name the tile and the seed, and nothing has been said this hour",
+  );
+
+  // THE DIRECTIONS THAT MUST STAY QUIET, each its own reading rather than a tolerance.
+  assert.equal(dayHasGroundLeft(["tilled_not_sown:0"]), false, "zero bare ground is not ground left");
+  assert.equal(
+    dayHasGroundLeft(["seed_ledger:(O)472:防风草种子:sown=60;bought=45;left=0"]),
+    false,
+    "a full bag and no area fact says nothing about ground",
+  );
+  assert.equal(dayHasGroundLeft([]), false, "no reading is not a verdict");
+  assert.equal(
+    shouldRestateTheDaysPurpose({
+      speakTheDaysTask: true,
+      hhmm: 1300,
+      achieved: true,
+      attempted: true,
+      groundLeft: true,
+    }),
+    false,
+    "an achieved day is never restated, whatever its facts say",
   );
 });
