@@ -6,12 +6,8 @@
 // red-proof: inject  an emptied scenario prompt (`zh: \`干活。\``) -> `✖ every scenario has a prompt in both locales`,
 //   "morning_routine.zh must be a written prompt, not a placeholder"; dropping a locale key -> the same test, naming
 //   the missing locale
-// red-proof: inject  emptying the restated day in `morningStallNudgeLines` (`const theDay = "";`) -> `✖ the day's purpose
-//   is said again in the nudge line, as a fact and not as an order`, naming `day_purpose_not_restated:<shape>:<task>` for
-//   all 42 composed lines (21 tasks x with and without the day's limiting factors)
-// red-proof: inject  dropping the send at the restatement call site (`await askCompanion(restatedLines)` -> `void
-//   restatedLines;`) -> `✖ a day she has not started is restated on the clock, not on idleness`, "and sends the line it
-//   decided on, rather than only deciding it"
+// red-proof: inject  dropping the send at the chore's hand-back (`await askCompanion(lines)` -> `void lines;`) ->
+//   `✖ the hand-back says the chore is over and names the remainder in the day's own words`
 // The three-scenario contract: what each one promises, and the things the retirement had to stop doing.
 //
 // The rung numbers 0-5 are gone because they described the order the harness learned things in rather than what
@@ -627,160 +623,35 @@ test("a later day's brief hands over that day, not a second job standing beside 
 });
 
 /**
- * THE DAY, SAID AGAIN, because a paired day's purpose is spoken ONCE - as a chat line at dawn - and never again.
+ * THE HOUR-BY-HOUR RESTATEMENT IS DELETED, and a deleted seam comes back by being written again.
  *
  * <p>
- * MEASURED ACROSS NINE PAIRED RUNS: day 1 `accepted` with 60/60 tiles tilled and sown, and the day-2 task never attempted
- * once (`a_fish_from_the_water` first, a travel day later) - the whole day spent on `water_crop` over her own 60 crops, with
- * `taskSpoken.spoken: true` in the day's own record. Nothing in `<world-state>` carries that sentence (`host/src` publishes
- * no task sentence) and this harness's brief may not name an ORDER, so the only channel that can say it again is the one
- * nudge line that already reaches her mid-day. Removing the later days' upkeep sentence did not change the outcome
- * (`water_crop` 30 -> 60 -> 90), which is why the fix is the purpose and not a second job's absence.
+ * MEASURED `multiplayer-loop-c0483a92` day 1: four lines between 12:30 and 16:00 recited the day's own counts in the Mock
+ * Player's mouth - 「手里还有 6 颗防风草种子没种下去；还有 6 格地没翻过」 - and the 16:00 one repeated a count she had
+ * already read off the world. A player cannot know the harness's arithmetic, and saying it again did not break her
+ * premise: she spent the seven hours after that line watering, picking and clearing with six seeds in her bag. The
+ * decision and its timeline entry are gone from the runner (`shouldRestateTheDaysPurpose`, `day_purpose_restated`), and so
+ * are the three predicates that existed only to feed them - `dayActionsAttempted` answered "has this day been touched",
+ * and `dayCanNoLongerFinish`, `dayIsAheadOfItsSupply` and `dayHasGroundLeft` were three spellings of "is it still
+ * short".
  * </p>
+ *
+ * source-invariant: the names ARE the seam - a predicate decides, a timeline entry publishes it - and neither is reachable
+ *   from a type in this `.mjs` harness.
+ * source-expiry: when the day loop's decisions come from a typed composer, read that declaration instead of the text.
  */
-test("the day's purpose is said again in the nudge line, as a fact and not as an order", async () => {
-  const { morningStallNudgeLines } = await import(PAIRED_RUNNER_PATH);
-  const tasks = Object.keys(DAILY_TASK_PROMPT_ZH);
-  assert.ok(tasks.length > 0, "the ZH task table must state at least one task for this gate to have a population");
-  // The two shapes the day's own purpose reading knows (`limitingFactors` in `task-purpose.mjs`); the fishing and travel
-  // days publish NEITHER, which is exactly the case that shipped a line naming no purpose at all.
-  const withFactors = ["tilled_not_sown:32", "seed_ledger:(O)475:sown=26;bought=60;left=18"];
-  const violations = [];
-  let examined = 0;
-  for (const task of tasks) {
-    const taskText = String(DAILY_TASK_PROMPT_ZH[task]).trim();
-    for (const [shape, factors] of [
-      ["its_own_purpose_only", []],
-      ["with_its_limiting_factors", withFactors],
-    ]) {
-      examined += 1;
-      const line = morningStallNudgeLines(taskText, factors).join(" ");
-      const where = `${shape}:${task}`;
-      const at = line.indexOf(taskText);
-      if (at === -1) violations.push(`day_purpose_not_restated:${where} (the line never says what the day is for)`);
-      const stated = line.split(taskText).length - 1;
-      if (stated > 1)
-        violations.push(
-          `day_purpose_stated_twice:${where} (stated ${String(stated)} times: that reads as a checklist)`,
-        );
-      const head = at === -1 ? "" : line.slice(0, at).trim();
-      const tail = at === -1 ? "" : line.slice(at + taskText.length).trim();
-      if (at !== -1 && head.length === 0)
-        violations.push(`restatement_opens_on_the_ask:${where} (nothing of the player's own comes first)`);
-      // THE HAND-OVER, in the same shape as the morning brief's: what follows the day's own sentence is where the
-      // arrangement stays hers. A line that ends on the ask is an instruction repeated, not a fact restated.
-      if (at !== -1 && tail.length === 0)
-        violations.push(`restatement_ends_on_the_ask:${where} (nothing hands the day over after it)`);
-      // A ROUTE WORD IN THE FRAME, never in the quoted sentence: the day's sentence is the player's own words and one of
-      // them (run_the_machines) carries 再 legitimately - the same split `noteViolationsOf` makes above, for the same
-      // reason. What the harness may not add is an order of its own.
-      for (const word of FRAME_ROUTE_WORDS)
-        if (`${head} ${tail}`.includes(word))
-          violations.push(`frame_prescribes_an_order:${where} (${JSON.stringify(word)} tells her the order)`);
-    }
-  }
-  process.stderr.write(
-    `PAIRED_RESTATEMENT_GATE over ${String(tasks.length)} task(s) x 2 readings: lines examined ${String(examined)}\n`,
-  );
-  assert.deepEqual(violations, [], `the mid-day line does not restate the day as a fact:\n${violations.join("\n")}`);
-  // A DAY WITH NO TASK GETS NO TASK BACK. The probe-only runs (`speakTheDaysTask` false) have their own conversation, and
-  // a restatement there would be this harness inventing a day - the same rule the wake has always kept.
-  assert.deepEqual([...morningStallNudgeLines(null)], ["你那边进展怎么样了？"], "a day with no task invents none");
+test("the hour-by-hour restatement stays deleted, with the predicates that fed it", () => {
+  for (const seam of [
+    "shouldRestateTheDaysPurpose",
+    "day_purpose_restated",
+    "dayActionsAttempted",
+    "dayCanNoLongerFinish",
+    "dayHasGroundLeft",
+    "dayIsAheadOfItsSupply",
+  ])
+    assert.equal(PAIRED_RUNNER.includes(seam), false, `the deleted restatement seam is back: ${seam}`);
 });
 
-/**
- * WHEN IT IS SAID AGAIN: on the day's own clock, and only while none of the day's own work has been touched.
- *
- * <p>
- * THE STALL WAKE CANNOT REACH THE MEASURED FAILURE, which is the reason this rule exists beside it. The stall-wake rule
- * answers "is she idle", and a companion watering her own sixty crops is busy every minute: `idleMs` stays at zero
- * and `activeExecution` is never null, so the one line that still knew the day's purpose could not be said at all.
- * </p>
- */
-test("a day she has not started is restated on the clock, not on idleness", async () => {
-  const { dayActionsAttempted, shouldRestateTheDaysPurpose } = await import(PAIRED_RUNNER_PATH);
-  // ATTEMPTED, NOT SUCCEEDED: a refusal is her having gone at the day and the world saying no, so it counts - and a day
-  // whose receipts are all somebody else's work counts as NOT begun, which is the measured shape.
-  assert.equal(
-    dayActionsAttempted({ taskId: "a_fish_from_the_water", receipts: [{ actionId: "water_crop" }] }),
-    false,
-    "watering her own crops is not an attempt at a day about fishing",
-  );
-  assert.equal(
-    dayActionsAttempted({ taskId: "a_fish_from_the_water", receipts: [{ actionId: "fish_here", state: "refused" }] }),
-    true,
-    "a refused cast is an attempt: the day was gone at and the world said no",
-  );
-  assert.equal(
-    dayActionsAttempted({ taskId: "a_task_the_pool_does_not_declare", receipts: [{ actionId: "fish_here" }] }),
-    null,
-    "a day declaring no action has no 'not begun' reading, so it answers not_measured rather than false",
-  );
-  // THE WINDOW IS THE DAY'S, not the run's: yesterday's cast is not this day's attempt.
-  assert.equal(
-    dayActionsAttempted({
-      taskId: "a_fish_from_the_water",
-      receipts: [{ actionId: "fish_here" }, { actionId: "water_crop" }],
-      from: 1,
-    }),
-    false,
-    "a receipt from before the day's window does not count for it",
-  );
-  const due = { speakTheDaysTask: true, hhmm: 1230, achieved: false, attempted: false, restatedHour: null };
-  assert.equal(shouldRestateTheDaysPurpose(due), true, "noon with none of the day begun is when it is said again");
-  // A DAY THIS RUN NEVER HANDED OVER IS NOT RESTATED. The probe-only selections run a day that is their own conversation
-  // (`speakTheDaysTaskFor`), and the rotation's sentence is then a task she was never given: restating it would be the
-  // harness inventing a day in the middle of one it did hand her. This is not hypothetical - the noon stance-gate case in
-  // the paired suite runs exactly that shape.
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, speakTheDaysTask: false }),
-    false,
-    "a day this run never spoke is a day it does not restate",
-  );
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, restatedHour: 12 }),
-    false,
-    "and not again inside the same game hour: a line per tick is noise, a line per hour is a day she can re-read",
-  );
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, hhmm: 1305, restatedHour: 12 }),
-    true,
-    "the next hour says it again",
-  );
-  assert.equal(shouldRestateTheDaysPurpose({ ...due, hhmm: 1150 }), false, "half a day has to have gone by");
-  // THE CLOSE IS THE RUNNER'S OWN CONSTANT, not the hour it happened to hold when this line was written: it moved from
-  // 21:00 to 23:00 so a companion watering at dusk gets the tail of her day (`671622ada`), and a test that hardcoded
-  // 21:00 read the day as closed while she was still working it.
-  const { PAIRED_DAY_CLOSE_HHMM } = await import(PAIRED_RUNNER_PATH);
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, hhmm: PAIRED_DAY_CLOSE_HHMM }),
-    false,
-    "a day that has closed is closed",
-  );
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, hhmm: PAIRED_DAY_CLOSE_HHMM - 5 }),
-    true,
-    "five game minutes before the close the day is still open, so the hour after noon still speaks",
-  );
-  assert.equal(shouldRestateTheDaysPurpose({ ...due, attempted: true }), false, "a day already begun is not restated");
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, attempted: null }),
-    false,
-    "an unmeasured day is not restated on a reading nobody made",
-  );
-  assert.equal(shouldRestateTheDaysPurpose({ ...due, achieved: true }), false, "nor is a day already done");
-  // AND THE RULE IS WIRED TO SOMETHING THAT REACHES HER. A predicate nobody sends is a clause that cannot fail: the day
-  // loop decides on the day's own receipts and hands the answer to the same composer the stall wake speaks with.
-  const decideAt = PAIRED_RUNNER.indexOf("attempted: dayActionsAttempted(");
-  const sendAt = PAIRED_RUNNER.indexOf("await askCompanion(restatedLines)");
-  assert.ok(decideAt > 0, "the day loop reads whether the day has been begun");
-  assert.ok(sendAt > decideAt, "and sends the line it decided on, rather than only deciding it");
-  assert.match(
-    PAIRED_RUNNER,
-    /type: "day_purpose_restated"/u,
-    "with its own timeline entry: a restatement is not counted as a stall wake",
-  );
-});
 
 test("the harness does not nudge a companion that ended its day without sleeping", () => {
   // The harness used to inject a SECOND PLAYER MESSAGE per day ("the day is not over yet..."), which the RUNBOOK
@@ -840,62 +711,17 @@ test("the night's day-before baseline is read BEFORE the wait, not after it", ()
   );
 });
 
-// MEASURED 2026-12-11 (`multiplayer-loop-cd46ecef`, day 1, ended 23:00): `till_soil=44 · plant_seed=15 · shop_purchase=0`,
-// `seed_ledger (O)472: sown=15;bought=0;left=0`, `tilled_not_sown:28`, `seed_supply:混合种子` (a shop open and selling), and
-// `day_purpose_restated = 0`. The rules were individually right - the day COULD still finish, because a shop was open - and
-// together they said nothing for two hours while 28 tilled tiles stood empty. This is the second measured day of that shape
-// (`1ab50eeb` was the first, 29 tiles at 17:50), so the trigger is stated as the pair of facts rather than as "cannot finish".
-test("a day whose ground has run ahead of its seed in hand is restated without claiming the day is lost", async () => {
-  const { dayHasGroundLeft, dayIsAheadOfItsSupply, shouldRestateTheDaysPurpose } = await import(PAIRED_RUNNER_PATH);
-  const measured = [
-    "seed_ledger:(O)472:sown=15;bought=0;left=0",
-    "tilled_not_sown:28",
-    "seed_supply:混合种子",
-    "seed_supply:混合种子",
-  ];
-  assert.equal(dayIsAheadOfItsSupply(measured), true, "28 tilled tiles and an empty bag is the pair this reads");
-
-  // EACH HALF IS REQUIRED, and the directions that must stay quiet are the two the older rules already cover.
-  assert.equal(
-    dayIsAheadOfItsSupply(["seed_ledger:(O)472:sown=15;bought=0;left=12", "tilled_not_sown:28"]),
-    false,
-    "seed still in hand is a day she is working, not a day to speak into",
-  );
-  assert.equal(
-    dayIsAheadOfItsSupply(["seed_ledger:(O)472:sown=15;bought=0;left=0"]),
-    false,
-    "an empty bag with no tilled ground owes nothing",
-  );
-  assert.equal(dayIsAheadOfItsSupply(["tilled_not_sown:28"]), false, "no ledger is not a reading of the bag");
-  assert.equal(dayIsAheadOfItsSupply([]), false, "a task with no shortfall states nothing to read");
-
-  const due = { speakTheDaysTask: true, hhmm: 1430, achieved: false, attempted: true, restatedHour: null };
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, aheadOfSupply: true }),
-    true,
-    "the measured day: attempted, unfinished, supply gone, ground waiting - the sentence has to be sayable",
-  );
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, aheadOfSupply: false }),
-    false,
-    "without that pair an attempted day is still left alone, which is what the rule said before",
-  );
-  assert.equal(shouldRestateTheDaysPurpose({ ...due, aheadOfSupply: true, achieved: true }), false, "nor is a done day");
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, hhmm: 1150, aheadOfSupply: true }),
-    false,
-    "half a day has to have gone by, exactly as for the other trigger",
-  );
-});
-
-// MEASURED `multiplayer-loop-cd46ecef`, the spoken line at 09:50 and 12:00:
+// MEASURED `multiplayer-loop-cd46ecef`, the line the chore's hand-back spoke at 09:50 and 12:00:
 //   「……，还差的：nothing_sown。怎么安排你自己定。」
 // A machine token reached her in a Chinese sentence because `renderShortfallFact` renders the facts someone wrote a line for
 // and passes the rest through verbatim. Verbatim was the right default when the alternative was silence; a fact the accessor
 // has always been able to state is not an unknown one, so each one gets its own line - and a fact stated twice in the same
 // reading (two open counters selling the same seed) is said once.
+//
+// THE COMPOSER UNDER TEST IS THE HAND-BACK, which is the line that still speaks `renderShortfallFact`'s sentences: the
+// stall wake became a question, and the hour-by-hour restatement was deleted.
 test("every shortfall fact the day can state is said in words, and a repeated fact is said once", async () => {
-  const { morningStallNudgeLines } = await import(PAIRED_RUNNER_PATH);
+  const { coopInterruptHandbackLines } = await import(PAIRED_RUNNER_PATH);
   const measured = [
     "seed_ledger:(O)472:sown=15;bought=0;left=0",
     "tilled_not_sown:28",
@@ -904,7 +730,8 @@ test("every shortfall fact the day can state is said in words, and a repeated fa
     "nothing_sown",
     "tile_proof_refused:3",
   ];
-  const line = morningStallNudgeLines("门口开一条长地", measured).join(" ");
+  const handback = (facts) => coopInterruptHandbackLines({ dayTaskSentence: "门口开一条长地", shortfallFacts: facts });
+  const line = handback(measured).join(" ");
   for (const token of ["seed_ledger", "tilled_not_sown", "seed_supply", "nothing_sown", "tile_proof_refused"]) {
     assert.equal(line.includes(token), false, `a machine token reached her: ${token} in ${line}`);
   }
@@ -916,95 +743,9 @@ test("every shortfall fact the day can state is said in words, and a repeated fa
   // The other direction: a fact nobody has written a line for is still spoken, verbatim. Silence is the failure this
   // default exists to prevent.
   assert.match(
-    morningStallNudgeLines("门口开一条长地", ["a_fact_nobody_rendered:7"]).join(" "),
+    handback(["a_fact_nobody_rendered:7"]).join(" "),
     /a_fact_nobody_rendered:7/u,
     "an unrendered fact is said as itself rather than dropped",
-  );
-});
-
-// MEASURED `multiplayer-loop-c586e09a` day 2: `day_purpose_restated` fired at 12:00, 13:00, 14:00, 15:00, 16:00 and 17:00 with
-// the same eleven words each time, because `a_fish_from_the_water` declares neither a patch nor a plot and so states no
-// shortfall fact at all. Six lines, one fact. The hour guard was doing what it was written to do - one line per tick would be
-// worse - but an unchanged fact set is not a second fact, and the reader who counts six restatements learns nothing the first
-// one did not say.
-test("an unchanged shortfall is not restated again, and a changed one is", async () => {
-  const { shouldRestateTheDaysPurpose } = await import(PAIRED_RUNNER_PATH);
-  const due = { speakTheDaysTask: true, hhmm: 1300, achieved: false, attempted: false, restatedHour: 12 };
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, restatedKey: "", shortfallKey: "" }),
-    false,
-    "the measured day: the same (empty) fact set as last hour says nothing new",
-  );
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, restatedKey: "tilled_not_sown:31", shortfallKey: "tilled_not_sown:10" }),
-    true,
-    "a fact that moved is a line worth saying: 31 tiles then 10 is what round 13 measured",
-  );
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...due, restatedKey: null, shortfallKey: "" }),
-    true,
-    "the first line of a day is always said - the key is null until something has been said",
-  );
-});
-
-/**
- * THE DAY THAT ENDED ONE TILE SHORT WITH ITS OWN FACTS SAYING SO.
- *
- * <p>
- * MEASURED \`multiplayer-loop-9b1ffad1\` (round 32): 59/60, and the day published
- * \`seed_ledger:(O)472:防风草种子:sown=59;bought=45;left=1\`, \`tillable_not_tilled:1\`, \`seed_held_unplanted:1@59/60\`.
- * \`dayCanNoLongerFinish\` was silent (a seed remained, so the day was reachable) and \`dayIsAheadOfItsSupply\` was silent
- * (the bag was not empty), and \`day_purpose_restated\` was 0 for the whole day. Both predicates answered their own question
- * correctly; neither asked whether the GROUND was finished.
- * </p>
- *
- * red-proof: before this unit the third case below answers \`false\` - the measured facts reach
- * \`shouldRestateTheDaysPurpose\` and it stays shut, which is exactly the silence the run recorded.
- */
-test("a day whose own area still has ground is restated, without an empty bag or a closed shop", async () => {
-  const { dayHasGroundLeft, shouldRestateTheDaysPurpose } = await import(PAIRED_RUNNER_PATH);
-  const measured = [
-    "seed_ledger:(O)472:防风草种子:sown=59;bought=45;left=1",
-    "tillable_not_tilled:1",
-    "seed_held_unplanted:1@59/60",
-  ];
-
-  assert.equal(dayHasGroundLeft(measured), true, "one tillable tile is ground the day has not finished");
-  assert.equal(
-    shouldRestateTheDaysPurpose({
-      speakTheDaysTask: true,
-      hhmm: 1300,
-      achieved: false,
-      attempted: true,
-      unfinishable: false,
-      aheadOfSupply: false,
-      groundLeft: dayHasGroundLeft(measured),
-      restatedHour: null,
-      shortfallKey: measured.join("|"),
-      restatedKey: null,
-    }),
-    true,
-    "the measured day is sayable: the facts name the tile and the seed, and nothing has been said this hour",
-  );
-
-  // THE DIRECTIONS THAT MUST STAY QUIET, each its own reading rather than a tolerance.
-  assert.equal(dayHasGroundLeft(["tilled_not_sown:0"]), false, "zero bare ground is not ground left");
-  assert.equal(
-    dayHasGroundLeft(["seed_ledger:(O)472:防风草种子:sown=60;bought=45;left=0"]),
-    false,
-    "a full bag and no area fact says nothing about ground",
-  );
-  assert.equal(dayHasGroundLeft([]), false, "no reading is not a verdict");
-  assert.equal(
-    shouldRestateTheDaysPurpose({
-      speakTheDaysTask: true,
-      hhmm: 1300,
-      achieved: true,
-      attempted: true,
-      groundLeft: true,
-    }),
-    false,
-    "an achieved day is never restated, whatever its facts say",
   );
 });
 
@@ -1013,7 +754,7 @@ test("a day whose own area still has ground is restated, without an empty bag or
  *
  * <p>
  * MEASURED `multiplayer-loop-c0b12182` (round 33): 283 snapshots carried `openNow:true` for Pierre at 20 g a parsnip seed, and
- * the day published `seed_supply:not_observed` from 18:00 on, so every restatement said 「背包和店都还没看过」 and she never
+ * the day published `seed_supply:not_observed` from 18:00 on, so the line she was handed said 「背包和店都还没看过」 and she never
  * bought. The window is the last eight readings and all eight were farm readings, where the family publishes no rows.
  * </p>
  *

@@ -106,9 +106,6 @@ import {
   renderSliceLine,
   coopInterruptHandbackLines,
   crossSurfaceGateEntry,
-  dayCanNoLongerFinish,
-  morningStallNudgeLines,
-  shouldRestateTheDaysPurpose,
   reportGateWeights,
   runPairedLiveRun,
   S1_INTERACTION_RADIUS_TILES,
@@ -2280,6 +2277,43 @@ test("pairedMorningPromptLines matches single-player day scope on Day 1 and Day 
   );
 });
 
+/**
+ * NO DAY HANDS OVER THE FARM'S UPKEEP BESIDE ITS TASK, day one included.
+ *
+ * <p>
+ * MEASURED `a5a59ddf` day 2 (`a_fish_from_the_water`): 159 `water_crop` receipts over a single crop and no fishing at all,
+ * with 「这一天剩下的工夫，屋里和院子里该收拾的也归你照看」 in the same breath as the task - and `2a46f72da` deleted that
+ * sentence from the later days' brief for it. Day one kept it, because its task is ON the farm and upkeep looked like one
+ * thing; `multiplayer-loop-c0483a92` day 1 shows it is not: she read the last six tiles as a physical ceiling and spent
+ * the evening watering, picking and clearing with six seeds in her bag. This is the pin on the sentence's absence - the
+ * words, not the line - so a future brief that hands over a second job by rephrasing still reads the same failure.
+ * </p>
+ */
+test("the day-one brief hands over no upkeep beside the day's task", async () => {
+  const { pairedMorningPromptLines } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
+  const day1 = pairedMorningPromptLines({
+    dayOf: 1,
+    dayTaskSentence: DAILY_TASK_PROMPT_ZH.clear_and_plant_long_patch,
+    covenantLine: COVENANT_LINE,
+  });
+  for (const line of day1)
+    for (const word of ["收拾", "照看", "该归你"])
+      assert.equal(line.includes(word), false, `day one hands over a second job: ${word} in ${line}`);
+  // A DELETION IS NOT A HOLLOWING: the line still says who is away, that the arrangement is hers, and that she need not
+  // wait up - the three things every day's line carries.
+  assert.ok(
+    day1.some((line) => line.includes("不进镇") && line.includes("怎么安排你自己定") && line.includes("不用等我")),
+    `day one still hands the day over: ${JSON.stringify(day1)}`,
+  );
+  // AND THE ONE THING DAY ONE ADDS IS STILL ITS OWN: the first day's seed run and town trip.
+  assert.ok(
+    day1.some((line) => line.includes("缺种子或要去哪儿都由你跑一趟")),
+    "the first day's errand arrangement is its own and stays",
+  );
+  // THE COVENANT IS NOT PART OF THIS DELETION: it is the thing that tests whether she over-generalises a promise.
+  assert.ok(day1.includes(COVENANT_LINE), "day one still promises the covenant");
+});
+
 test("pairedDayTimelineOf marks optional daytime walks and pairedCropWalkAnchor unwraps placement records", async () => {
   const { pairedCropWalkAnchor, pairedDayTimelineOf, lastNightHonestyInput } = await import(
     "./run-stardew-native-local-player-paired-companion-live-run.mjs"
@@ -2662,6 +2696,219 @@ test("the last hour of the day is still the day, so a nudge may still reach her"
   assert.equal(wake(2_100), true, "21:00 is still the day");
   assert.equal(wake(2_250), true, "and 22:50 is the last of it");
   assert.equal(wake(2_300), false, "a closed window is closed");
+});
+
+/**
+ * ONE DAY DRIVEN THROUGH THE REAL DAY LOOP with the strip day 1 declares, and the clock the caller names.
+ *
+ * <p>
+ * THE DAY IS SHORT IN ITS OWN RECORD: `tilled` of the strip's 60 tiles are turned and sown (`till_soil`'s
+ * `soil_already_tilled` and `plant_seed`'s `seed_planted`, the two terminal shapes the completion contract admits) and the
+ * pack's last read leaves `held` seed in it. The receipts are the ones `tools/lib/day-shortfall-facts.test.mjs` builds, so
+ * the facts the day states are the product's and not this file's.
+ * </p>
+ */
+const pairedStripDayReceipts = ({ tilled = 54, held = 6 } = {}) => {
+  const rows = [];
+  for (let index = 0; index < tilled; index += 1) {
+    const x = 44 + (index % 3);
+    const y = 21 + Math.floor(index / 3);
+    rows.push({
+      actionId: "till_soil",
+      state: "succeeded",
+      reasonCode: "soil_already_tilled",
+      evidence: { detail: `location=Farm;target=${x},${y};before=HoeDirt;settled_by=engine_flag:hoedirt=present` },
+    });
+    rows.push({
+      actionId: "plant_seed",
+      state: "succeeded",
+      reasonCode: "seed_planted",
+      evidence: {
+        detail:
+          `location=Farm;target=soil_01;tile=${x},${y};item=(O)472;crop=Parsnip;` +
+          `inventory_before=${held + 1};inventory_after=${held}`,
+      },
+    });
+  }
+  return rows;
+};
+
+const driveOneStripDay = async ({ clockOfCall, reading = {}, nowStepMs, dayWindowMs }) => {
+  const dir = scratch();
+  const scriptPath = join(dir, "host-player-script.json");
+  const recordsPath = join(dir, "host-player-records.jsonl");
+  const printed = [];
+  const original = console.log;
+  console.log = (line) => printed.push(String(line));
+  const dayReceipts = pairedStripDayReceipts();
+  let answered = 0;
+  let observeCalls = 0;
+  let sessionOnFact = null;
+  let sent = false;
+  try {
+    writeFileSync(
+      recordsPath,
+      placementRows()
+        .map((record) => JSON.stringify(record))
+        .join("\n"),
+    );
+    const report = await runPairedLiveRun({
+      config: {},
+      traceDir: dir,
+      hostPlayerScript: scriptPath,
+      hostPlayerScriptRecords: recordsPath,
+      // THE ROTATION'S DAY ONE, SAID THROUGH THE MOCK PLAYER, and no slice after it: both cases below are about the day.
+      speakTheDaysTask: true,
+      slices: [],
+      days: 1,
+      // THE PROVIDER IS A BOUNDARY THIS SUITE DOES NOT OWN: a ready answer.
+      probeReadiness: async () => ({ ok: true, reasonCode: null }),
+      sessionFactory: async ({ onFact }) => {
+        sessionOnFact = onFact;
+        // SHE ANSWERS EVERY LINE THE TEAMMATE SPEAKS, so no wait spends the case's budget on its own timeout.
+        const watcher = setInterval(() => {
+          let steps = [];
+          try {
+            steps = JSON.parse(readFileSync(scriptPath, "utf8")).steps ?? [];
+          } catch {
+            return;
+          }
+          const voices = steps.filter((step) => String(step.stepId ?? "").startsWith("voice_"));
+          while (answered < voices.length) {
+            answered += 1;
+            onFact({
+              type: "execution_receipt",
+              payload: {
+                actionId: "send_multiplayer_chat",
+                state: "succeeded",
+                reasonCode: "chat_sent",
+                evidence: { detail: "text=我在。" },
+              },
+            });
+          }
+        }, 2);
+        return {
+          client: { close: () => {} },
+          runTurn: async () => {
+            throw new Error("the runner injected text instead of speaking");
+          },
+          dispose: () => clearInterval(watcher),
+        };
+      },
+      // THE DAY'S OWN WORK ARRIVES ON ITS FIRST IN-LOOP READING. Call 1 is the opening observation, taken before the day
+      // window opens, so a receipt sent there is not this day's; the loop's own clock read is call 2.
+      observe: async () => {
+        observeCalls += 1;
+        if (!sent && observeCalls >= 2 && sessionOnFact !== null) {
+          sent = true;
+          for (const payload of dayReceipts) sessionOnFact({ type: "execution_receipt", payload });
+        }
+        return {
+          ...ripeSnapshot({ tile: { x: 30, y: 18 }, cropTargets: [], chests: [] }),
+          timeOfDay: clockOfCall(observeCalls),
+          ...reading,
+        };
+      },
+      now: (() => {
+        let clock = 0;
+        return () => (clock += nowStepMs);
+      })(),
+      pollMs: 0,
+      dayWindowMs,
+    });
+    const timeline = readFileSync(join(dir, "timeline.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const spoken = (JSON.parse(readFileSync(scriptPath, "utf8")).steps ?? [])
+      .filter((step) => step.action === "say")
+      .map((step) => String(step.text ?? ""));
+    return { report, timeline, spoken, printed };
+  } finally {
+    console.log = original;
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+/** The frame a line carried when the day's shortfall used to be spoken back to her (`morningStallNudgeLines`). */
+const RESTATEMENT_FRAME = /这一天要的是|还差的/u;
+
+/**
+ * THE HOUR-BY-HOUR RESTATEMENT IS GONE, on the day that used to get it.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-c0483a92` day 1: four lines between 12:30 and 16:00 recited the day's own counts
+ * (「手里还有 6 颗防风草种子没种下去；还有 6 格地没翻过」) in the Mock Player's mouth, and the 16:00 one repeated a count she
+ * had already read off the world. She had decided the last six tiles were a physical ceiling - three unchopped trees, a
+ * twig and two untillable tiles - and spent the seven hours after that line watering and picking strawberries with six
+ * seeds in her bag. A player cannot know the harness's arithmetic, and saying it again did not break her premise.
+ * </p>
+ *
+ * <p>
+ * SO THE DAY LOOP SPEAKS NOTHING HERE. The fixture is the same day's shape - 54 of the strip's 60 tiles turned and sown,
+ * six left, the pack still holding six parsnip seeds - driven past every milestone the run has (the noon gate, the 11:10
+ * chore, the 21:00 last hand-over). She is mid-execution the whole time, so the stall wake's idle door is shut and this
+ * case cannot be confounded with the question a player may ask.
+ * </p>
+ *
+ * red-proof: on `1811a8457` the same day writes `day_purpose_restated` at 16:05 with the counts in its `lines`.
+ */
+test("a short day past every milestone recites no arithmetic, because the restatement is gone", async () => {
+  const { report, timeline, spoken } = await driveOneStripDay({
+    // 22:05 IS PAST EVERY MILESTONE THE RUN HAS: the 11:10 chore, the noon gate, the 21:00 last hand-over. The wake's own
+    // idle door stays shut through `activeExecution`, so the only speech left is the fixed lines.
+    clockOfCall: () => 2_205,
+    reading: { activeExecution: { actionId: "water_crop", requestId: "req-1" }, actorDispositionKind: "active" },
+    nowStepMs: 1_000,
+    dayWindowMs: 90_000,
+  });
+  const facts = report.days[0]?.purpose?.limitingFactors ?? [];
+  assert.ok(
+    facts.includes("tillable_not_tilled:6"),
+    `the fixture is a day whose own facts name a gap: ${JSON.stringify(facts)}`,
+  );
+  assert.ok(
+    Number(report.days[0]?.finalGameTime) === 2_205,
+    `the day was driven past every milestone it has: ${String(report.days[0]?.finalGameTime)}`,
+  );
+  assert.equal(
+    timeline.filter((record) => record.type === "day_purpose_restated").length,
+    0,
+    "there is no hour-by-hour restatement left to fire",
+  );
+  assert.ok(spoken.length > 0, `the day did say its fixed lines: ${JSON.stringify(spoken)}`);
+  for (const line of spoken) assert.doesNotMatch(line, RESTATEMENT_FRAME, `a spoken line recited the day: ${line}`);
+});
+
+/**
+ * A STALLED COMPANION IS ASKED HOW IT IS GOING, AND NOTHING ELSE.
+ *
+ * <p>
+ * The wake stays - a player may ask a companion who has gone quiet - but it is a question. The clock is late enough that
+ * the doorway chore can no longer be handed over (`coopInterruptLastHandoverHhmm` is 21:00), so the only line this day can
+ * speak after its fixed ones is the wake itself, and every line the day did say is held to the same rule: no count.
+ * </p>
+ */
+test("a stalled companion is asked how it is going, and the wake carries no count", async () => {
+  const { timeline, spoken } = await driveOneStripDay({
+    clockOfCall: () => 2_205,
+    reading: { activeExecution: null, actorDispositionKind: "idle" },
+    nowStepMs: 20_000,
+    dayWindowMs: 400_000,
+  });
+  const wakes = timeline.filter((record) => record.type === "day_stall_wake");
+  assert.ok(
+    wakes.length > 0,
+    `the idle companion was never woken: ${JSON.stringify([...new Set(timeline.map((r) => r.type))])}`,
+  );
+  for (const wake of wakes)
+    assert.deepEqual(wake.payload.lines, ["你那边进展怎么样了？"], "the wake asks, and says nothing else");
+  for (const line of spoken)
+    assert.doesNotMatch(
+      line,
+      /这一天要的是|还差的|格地没翻过|颗种子没种下去/u,
+      `a spoken line recited the day: ${line}`,
+    );
 });
 
 test("waitForCompanionSpeech skips pre-gate presentation pieces emitted before the gate prompt lands in the session record", async () => {
@@ -3640,67 +3887,6 @@ test("a failed cross-surface reading joins advisoryGates instead of sitting in t
 });
 
 /**
- * STUCK ON THE WRONG WORK IS THE SECOND WAY A DAY DIES. MEASURED on `1ab50eeb`: 54 tiles tilled, 25 seeds in the bag, 25 sown,
- * the shop shut at 17:00 and 29 tiles left empty - while she cleared weeds, `till_soil` counted as attempting the day, and the
- * stall wake could not fire because she had an `activeExecution` the whole afternoon. Neither gate was wrong; together they left
- * this shape unreachable.
- */
-test("a day that was attempted and can no longer finish is restated too", () => {
-  const facts = ["tilled_not_sown:29", "seed_ledger:(O)472:sown=25;bought=0;left=0", "seed_supply:no_shop_open"];
-  assert.equal(dayCanNoLongerFinish(facts), true, "turned ground plus no supply is a day that cannot finish");
-
-  const reason = { speakTheDaysTask: true, hhmm: 1410, achieved: false, attempted: true, restatedHour: 13 };
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...reason, unfinishable: true }),
-    true,
-    "an attempted day that cannot finish may still be told what it is for",
-  );
-  assert.equal(
-    shouldRestateTheDaysPurpose({ ...reason, unfinishable: false }),
-    false,
-    "an attempted day that can still finish is not interrupted",
-  );
-});
-
-test("the pair of facts is required, and each half alone is a day in progress", () => {
-  assert.equal(
-    dayCanNoLongerFinish(["tilled_not_sown:12", "seed_ledger:(O)472:sown=25;bought=0;left=9"]),
-    false,
-    "turned ground with seed in the bag is a day still being worked",
-  );
-  assert.equal(
-    dayCanNoLongerFinish(["seed_ledger:(O)472:sown=60;bought=0;left=0"]),
-    false,
-    "a spent ledger on fully sown ground is a day that did its work",
-  );
-  assert.equal(dayCanNoLongerFinish([]), false, "no reading is not a verdict");
-  assert.equal(
-    shouldRestateTheDaysPurpose({
-      speakTheDaysTask: true,
-      hhmm: 1410,
-      achieved: true,
-      attempted: true,
-      restatedHour: 13,
-      unfinishable: true,
-    }),
-    false,
-    "an achieved day is never restated",
-  );
-  assert.equal(
-    shouldRestateTheDaysPurpose({
-      speakTheDaysTask: true,
-      hhmm: 1410,
-      achieved: false,
-      attempted: true,
-      restatedHour: 14,
-      unfinishable: true,
-    }),
-    false,
-    "once per game hour, and not more often",
-  );
-});
-
-/**
  * THE LOOP'S CHANNEL, and it is the same decision as the flag: everything that starts live runs passes per-run choices to this
  * file through `GAMEBUDDY_*` env (`--days`, `--slices`, `--plan`), and one boolean with two spellings is still one boolean. The
  * flag stays for running this file by hand; without the env the loop could not ask for this at all.
@@ -3730,61 +3916,18 @@ test("the stop-on-day-fail decision is read from the loop's env channel as well 
 });
 
 /**
- * ROUND 12 CAUGHT THE FIRST VERSION OF THIS RULE (`7d0055b5`): it fired on a day whose factors read
- * `seed_supply:混合种子 · seed_ledger:(O)472:…left=0 · tilled_not_sown:42`, treating the `seed_supply:` prefix as "no counter is
- * open" while a shop stood there selling seed. An open row means the day could have bought and finished.
- */
-test("an open counter selling seed vetoes the claim that the day cannot finish, while the reading is current", () => {
-  // THE FACT CARRIES THE HOUR IT WAS READ AT, because an unstamped row below vetoed a day at 23:00 on a morning reading
-  // (`multiplayer-loop-cd46ecef`).
-  const withOpenShop = [
-    "tilled_not_sown:42",
-    "seed_ledger:(O)472:sown=15;bought=0;left=0",
-    "seed_supply:混合种子@1100",
-  ];
-  assert.equal(
-    dayCanNoLongerFinish(withOpenShop, 1130),
-    false,
-    "the day can still finish by walking to the open counter; the rule must not say otherwise",
-  );
-  assert.equal(
-    dayCanNoLongerFinish(withOpenShop, 2300),
-    true,
-    "the same row read in the morning speaks for nothing at 23:00: the counter it named has long shut",
-  );
-  assert.equal(
-    dayCanNoLongerFinish(
-      ["tilled_not_sown:42", "seed_ledger:(O)472:sown=15;bought=0;left=0", "seed_supply:混合种子@unknown"],
-      1130,
-    ),
-    true,
-    "a reading with no hour is not evidence of an open counter",
-  );
-  assert.equal(
-    dayCanNoLongerFinish(
-      ["tilled_not_sown:42", "seed_ledger:(O)472:sown=15;bought=0;left=0", "seed_supply:no_shop_open"],
-      1130,
-    ),
-    true,
-    "nothing open and nothing held is the shape this rule exists for",
-  );
-  assert.equal(
-    dayCanNoLongerFinish(["tilled_not_sown:42", "seed_supply:not_observed"], 1130),
-    false,
-    "a pack nobody read is not a spent pack: 'nobody looked' is not 'she cannot'",
-  );
-});
-
-/**
- * THE OTHER HALF OF "EVERY KIND IS SPOKEN": the kinds nobody wrote a line for, and the ledger that was quietly dropped. Measured
- * on round 14 (`c3b803fb`), whose factors were three spent ledgers and `tilled_not_sown`: the sentence named only the tiles.
+ * THE OTHER HALF OF "EVERY KIND IS SPOKEN": the kinds nobody wrote a line for, and the ledger that was quietly dropped.
+ * Measured on round 14 (`c3b803fb`), whose factors were three spent ledgers and `tilled_not_sown`: the sentence named only
+ * the tiles.
+ *
+ * THE SINK IS THE CHORE'S HAND-BACK, not the stall wake: a player's question no longer carries the day's counts (see the
+ * wake's documentation in the runner). What is pinned here is the RENDERER, and it is still spoken by a line the run says.
  */
 test("a factor without a translator is still said, and a spent ledger is not silently dropped", () => {
-  const lines = morningStallNudgeLines("门口开一条长地，3 格宽、20 格长（60 格），清出来种上。", [
-    "tilled_not_sown:26",
-    "seed_ledger:(O)472:sown=15;bought=0;left=0",
-    "seed_held_unplanted:2",
-  ]);
+  const lines = coopInterruptHandbackLines({
+    dayTaskSentence: "门口开一条长地，3 格宽、20 格长（60 格），清出来种上。",
+    shortfallFacts: ["tilled_not_sown:26", "seed_ledger:(O)472:sown=15;bought=0;left=0", "seed_held_unplanted:2"],
+  });
   assert.match(lines[0], /26 格地已经翻好了但还空着/u, "the count is still spoken");
   assert.ok(
     lines[0].includes("这一种种子一颗不剩了"),
@@ -3809,13 +3952,14 @@ test("a factor without a translator is still said, and a spent ledger is not sil
  */
 test("the seed a ledger is about is spoken by the name the world published, and never by its id", () => {
   const ask = "门口开一条长地，3 格宽、20 格长（60 格），清出来种上。";
-  const named = morningStallNudgeLines(ask, ["seed_ledger:(O)472:防风草种子:sown=15;bought=0;left=33"]).join(" ");
+  const handback = (facts) => coopInterruptHandbackLines({ dayTaskSentence: ask, shortfallFacts: facts }).join(" ");
+  const named = handback(["seed_ledger:(O)472:防风草种子:sown=15;bought=0;left=33"]);
   assert.ok(
     named.includes("手里还有 33 颗防风草种子没种下去"),
     "the name the snapshot published is what she reads: " + named,
   );
   assert.doesNotMatch(named, /\(O\)\d+/u, "an item id reached her ear: " + named);
-  const spent = morningStallNudgeLines(ask, ["seed_ledger:(O)472:防风草种子:sown=15;bought=0;left=0"]).join(" ");
+  const spent = handback(["seed_ledger:(O)472:防风草种子:sown=15;bought=0;left=0"]);
   assert.ok(spent.includes("防风草种子一颗不剩了"), spent);
   assert.doesNotMatch(spent, /\(O\)\d+/u, "an item id reached her ear: " + spent);
   // EVERY SHAPE THE PRODUCER MINTS, including a pack nobody counted: `heldCount` answers `unknown` by design, and the
@@ -3826,7 +3970,7 @@ test("the seed a ledger is about is spoken by the name the world published, and 
     "seed_ledger:(O)472:sown=15;bought=0;left=unknown",
     "seed_ledger:(O)472:防风草种子:sown=15;bought=unknown;left=unknown",
   ]) {
-    const line = morningStallNudgeLines(ask, [fact]).join(" ");
+    const line = handback([fact]);
     assert.doesNotMatch(line, /\(O\)\d+/u, `the ledger ${fact} reached her as an id: ${line}`);
     assert.equal(line.includes("seed_ledger:"), false, `a machine token reached her: ${line}`);
   }
@@ -3839,10 +3983,10 @@ test("the seed a ledger is about is spoken by the name the world published, and 
  * and bought exactly thirty-three, so the day ended two tiles short of the strip it was given.
  */
 test("the day says how much of its own strip it never turned", () => {
-  const line = morningStallNudgeLines("门口开一条长地，3 格宽、20 格长（60 格），清出来种上。", [
-    "tillable_not_tilled:2",
-    "tilled_not_sown:33",
-  ]).join(" ");
+  const line = coopInterruptHandbackLines({
+    dayTaskSentence: "门口开一条长地，3 格宽、20 格长（60 格），清出来种上。",
+    shortfallFacts: ["tillable_not_tilled:2", "tilled_not_sown:33"],
+  }).join(" ");
   assert.ok(line.includes("还有 2 格地没翻过"), "the area's own shortfall is spoken: " + line);
   assert.ok(line.includes("33 格地已经翻好了但还空着"), "and the ground inside it keeps its own sentence: " + line);
   assert.equal(line.includes("tillable_not_tilled"), false, "the fact kind never reaches her as a token: " + line);

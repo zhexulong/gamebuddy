@@ -50,7 +50,7 @@
     "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.test.mjs": 4790,
     "tools/migrate-runner-to-template.mjs": 1945,
     "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 5159,
-    "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 4183,
+    "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 4327,
     "tools/stardew-native-local-player-fixture.test.mjs": 2510
   },
   "reasons": {
@@ -69,6 +69,6 @@
     "integrations/stardew/farmhandtargetdiscovery.cs": "3073 = 2864 + 209. The record was exact at HEAD; this lane adds the witnessed-moment producer, its per-(farmer, map) latch with the prune, the outfit/stamina helpers and their docblocks. THEN AT THE DOOR-ROW RECORD (the reading this tree holds): 3027 -> 3036, nine lines in `DiscoverExitTiles` where the plain-warp exit rows are built through the ONE door-target reader (`DescribeDoorTarget`) instead of a bare constructor, so the same tile cannot read as two different doorways depending on the family that published it. The 3073 above is another lane's reading of a tree this commit does not hold; when that change lands it re-records 3036 -> 3073 rather than the number being quietly pre-paid here.",
     "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs": "2079 = 2033 + 46: PlaceOtherFarmer seeds the exertion and outfit NetFields the family reads (including the capacity a band needs), plus the witness baseline reset and the two wearables.",
     "integrations/stardew/BridgeSession.cs": "2119 = 2098 + 21. NEW RECORD: HEAD is already 2098, past the 2000 ceiling, and nobody recorded it. This lane adds the 21 lines of `TryPlayerSocialQuery`, which delegates to `PlayerSocialQuery` rather than growing this file further.",
-    "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": "+55 (4128 -> 4183) so the two 58/60 shapes of one strip, the published seed name, the id fallback and the sentence that must contain no item id are all pinned."
+    "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": "+55 (4128 -> 4183) so the two 58/60 shapes of one strip, the published seed name, the id fallback and the sentence that must contain no item id are all pinned. +144 (4183 -> 4327) for `multiplayer-loop-c0483a92`: the restatement's own cases are gone and the deletion is pinned twice instead - a driven short day at 22:05 (54 of 60 tiles, six seeds in the bag) writes no `day_purpose_restated` and speaks no shortfall sentence, and a stalled companion's wake is the question alone - plus the day-one brief's own case that it hands over no 收拾/照看 clause."
   }
 }

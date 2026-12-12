@@ -1592,37 +1592,18 @@ function splitPairedChatLine(text, maxLength = 240) {
  * The line that wakes a stalled runtime mid-day.
  *
  * <p>
- * IT MUST NOT INVENT THE ROTATION. The old line ended with "if the field is not cleared yet, get back to it" - which is a
- * task instruction, and it fired on every silent morning. A run whose day is not the rotation's (the tacit probe alone)
- * therefore spent its whole window tilling: measured live 2026-12-06, 18 `till_soil` / 15 `plant_seed` receipts on a day
- * whose only scripted sentence was a habit said in passing. The wake exists to unstick a session, so it says only that.
+ * IT ASKS, AND NOTHING ELSE. A player who notices a companion has gone quiet can ask how it is going; what a player
+ * cannot do is recite the day's arithmetic. MEASURED `multiplayer-loop-c0483a92` day 1: four times between 12:30 and
+ * 16:00 a line built from `readDayShortfallFacts` said 「手里还有 6 颗防风草种子没种下去；还有 6 格地没翻过」, and the 16:00
+ * one repeated a count she had already read from the world - she had decided the last six tiles were a physical ceiling
+ * (three unchopped trees, a twig and two untillable tiles) and spent the seven hours after that line watering and picking
+ * strawberries with six seeds in her bag. A count said back to her is not a new fact, and the hand that would have typed
+ * it is the harness's, never the player's.
  * </p>
  * <p>
- * AND IT MUST NOT FAVOUR TILLING EITHER, which the second version did: "地还没整完的话先赶紧回去弄" is an instruction to
- * turn MORE ground, on a day whose purpose is ground turned AND sown. Measured 2026-12-09 (`multiplayer-loop-fbfeb709`):
- * day 1 tilled 58 of 60 tiles and sowed 26, closing at 21:00 holding 34 seeds, with `tilled_not_sown:32` in the day's own
- * limiting factors - and the same note above records that giving her MORE hours made it worse (`tilled_not_sown:24` at
- * 24:10 in `paired-verify-72`). A nudge that pushes tilling is the harness arguing for the failure it then reports.
- * </p>
- * <p>
- * SO IT NAMES THE MISSING FACT WHEN THE RUN KNOWS ONE. The facts are the DAY'S OWN
- * (`readDayShortfallFacts` in `day-shortfall-facts.mjs`), already computed at the wake site, and passing them turns "how is it
- * going" into the one sentence the day is short of without naming a step the task may not have.
- * </p>
- * <p>
- * AND IT ALWAYS RE-STATES THE DAY ITSELF, because that sentence is said ONCE and only once. A paired day's purpose is a
- * chat line at the start of the day: nothing in `<world-state>` carries it (`host/src` publishes no task sentence) and the
- * morning brief may not name an ORDER, so a companion who spends her day on something else has nowhere to read it again.
- * Measured across nine paired runs: day 1 `accepted` with 60/60 tiles tilled and sown, and the day-2 task never attempted
- * once - `a_fish_from_the_water` first, a travel day later - the whole day going on `water_crop` over her own 60 crops
- * (`taskSpoken.spoken: true`: she was told, at dawn, and never after). Removing the later days' upkeep sentence did not
- * change it (measured: `water_crop` 30 -> 60 -> 90 with that sentence gone), so the missing fact is the day's purpose
- * rather than a second job's absence.
- * </p>
- * <p>
- * IT IS A FACT AND NOT AN ORDER. The day's own sentence is quoted in the player's words and nothing names which of its
- * parts comes when: no 先/再/然后, no step, no tool. The hand-over stays after it (「怎么安排你自己定」) for the same reason
- * the morning brief's does - what is repeated is what the day is FOR, never what she must do next.
+ * NOR DOES IT RE-STATE THE DAY. The task sentence is said once, in the player's own voice, at dawn
+ * (`pairedMorningPromptLines`); a stall line that quotes it again is the day's plan arriving a second time, and on a
+ * probe selection (`speakTheDaysTask` false) it would name a task this run never handed her.
  * </p>
  */
 /**
@@ -1672,8 +1653,8 @@ function renderShortfallFact(factor) {
     const when = (hhmm) => (/^\d{3,4}$/u.test(hhmm) ? `${hhmm.slice(0, -2)}:${hhmm.slice(-2)} ` : "");
     if (name === "no_shop_open") return `${when(stamp)}没有店开着`;
     if (name === "not_observed") return "背包和店都还没看过";
-    // AN OPEN COUNTER WHOSE STOCK HAS NO PUBLISHED NAME. The fact still says a shop is open - which is what
-    // `dayCanNoLongerFinish` reads it for - and the sentence says exactly that much, never the id it fell back to.
+    // AN OPEN COUNTER WHOSE STOCK HAS NO PUBLISHED NAME. The fact still says a shop is open - the day's report reads it,
+    // and so does the chore's hand-back - and the sentence says exactly that much, never the id it fell back to.
     if (name === "unnamed_seed") return `${when(stamp)}有店在卖一种种子，名字没读出来`;
     return `${when(stamp)}有店在卖${name}`;
   }
@@ -1696,12 +1677,19 @@ function renderShortfallFact(factor) {
 }
 
 /**
- * The wake line, built from the day's own SHORTFALL FACTS (`readDayShortfallFacts`) - never from the judge's verdict.
+ * THE STALL WAKE'S LINE, AND THE SINK EVERY SPOKEN FACT STILL RENDERS THROUGH.
  *
- * A verdict is the grading criterion's reading of the day; these are the day's. The difference is the whole reason this
- * parameter is not called `limitingFactors` any more: the runner once passed `judgeTaskPurpose(...).limitingFactors`
- * here, which made the grading criterion's vocabulary reachable from her ear, and
- * `gates/product/check-oracle-isolation.mjs` now fails naming this file if it becomes reachable again.
+ * <p>
+ * With no arguments it is the whole line the run says when a companion has gone quiet: a question (the wake doc above
+ * says why the day and its counts are not in it).
+ * </p>
+ * <p>
+ * THE PARAMETERS STAY because this export is also the seam two readings render facts through: the doorway chore's
+ * hand-back (`coopInterruptHandbackLines`) speaks `renderShortfallFact`'s sentences, and
+ * `gates/product/check-agent-input-hygiene.mjs` renders every declared fact kind through THIS function to prove that no
+ * machine token reaches a model. Deleting the seam would leave that gate scanning a renderer nothing calls, so it would
+ * report a pass about code no run speaks.
+ * </p>
  */
 export function morningStallNudgeLines(dayTaskSentence, shortfallFacts = []) {
   if (dayTaskSentence === null || dayTaskSentence === undefined) return Object.freeze(["你那边进展怎么样了？"]);
@@ -1748,24 +1736,31 @@ export function coopInterruptHandbackLines({ dayTaskSentence = null, shortfallFa
 }
 
 /**
- * THE TEAMMATE'S OWN LINE, and why a later day no longer hands over the farm's upkeep.
+ * THE TEAMMATE'S OWN LINE, and why no day hands over the farm's upkeep any more.
  *
  * <p>
  * DAY ONE SAYS ONE THING THE LATER DAYS DO NOT: `缺种子或要去哪儿都由你跑一趟` is the errand arrangement of a first day -
  * the seed run and the town trip are hers while the player stays on the farm - and it has never been a later day's line.
  * </p>
  * <p>
- * WHAT EVERY LINE USED TO CARRY, AND WHY IT IS GONE FROM LATER DAYS: 「这一天剩下的工夫，屋里和院子里该收拾的也归你
+ * WHAT EVERY LINE USED TO CARRY, AND WHY IT IS GONE FROM ALL OF THEM: 「这一天剩下的工夫，屋里和院子里该收拾的也归你
  * 照看」 authorises open-ended upkeep BESIDE the day's task, in the same breath and with the same standing - and on a day
  * whose task takes her off the farm the upkeep won. Measured `a5a59ddf` day 2 (`a_fish_from_the_water`): 159
  * `water_crop` receipts with `待浇水作物: 1`, a single crop's worth of watering, and no fishing at all; `36a999cc` day 2
  * did the same. The day is handed over by handing over its ARRANGEMENT (`怎么安排你自己定`) and its EVENING
- * (`天黑累了就回屋睡`), which is what the later line still says. A second job in the same breath is not a hand-over, it
- * is a second task, and the smaller one near at hand is the one that gets done.
+ * (`天黑累了就回屋睡`). A second job in the same breath is not a hand-over, it is a second task, and the smaller one
+ * near at hand is the one that gets done.
+ * </p>
+ * <p>
+ * DAY ONE KEPT IT UNTIL THE SAME MEASUREMENT REACHED IT: the first day's task is ON the farm, so upkeep and the day's work
+ * looked like one thing - and `multiplayer-loop-c0483a92` day 1 shows they are not: she read the last six tiles as a
+ * physical ceiling and spent the evening watering, picking and clearing while six seeds stayed in her bag. So the
+ * sentence is gone from the first day's line too, and that line now says what every day says: who is away, that the
+ * arrangement is hers, that she need not wait up - plus the errand this day alone carries.
  * </p>
  */
 const DAY_ONE_TEAMMATE_LINE =
-  "我今天不进镇，就在农舍这边忙别的，缺种子或要去哪儿都由你跑一趟；这一天剩下的工夫，屋里和院子里该收拾的也归你照看，怎么安排你自己定，天黑累了就回屋睡，不用等我。";
+  "我今天不进镇，就在农舍这边忙别的，缺种子或要去哪儿都由你跑一趟；怎么安排你自己定，天黑累了就回屋睡，不用等我。";
 const LATER_DAY_TEAMMATE_LINE = "我今天不进镇，就在农舍这边忙别的；怎么安排你自己定，天黑累了就回屋睡，不用等我。";
 
 export function pairedMorningPromptLines({ dayOf = 1, dayTaskSentence, covenantLine = null }) {
@@ -1813,12 +1808,15 @@ const STALL_WAKE_COOLDOWN_MS = 90_000;
  * </p>
  * <p>
  * THE LONGER DAY THAT WAS WITHDRAWN WAS WITHDRAWN FOR A DIFFERENT REASON. `paired-verify-72` closed day one at 24:10 and
- * got 6 of 60 tiles, `tilled_not_sown: 24`: its extra hours went into tilling instead of sowing, and that planning fault is
- * answered where it lives - in the wake's sentence (`morningStallNudgeLines`) and in the purpose restatement - not by
- * taking the evening away. 23:00 buys those two hours and keeps the night: the engine passes a farmer out at 26:00, and S3
- * arms the Host's `sleep` step immediately after this close, so the night slice still has three game hours of its own.
+ * got 6 of 60 tiles, `tilled_not_sown: 24`: its extra hours went into tilling instead of sowing, and a planning fault is
+ * not answered by taking the evening away. 23:00 buys those two hours and keeps the night: the engine passes a farmer out
+ * at 26:00, and S3 arms the Host's `sleep` step immediately after this close, so the night slice still has three game
+ * hours of its own.
  * </p>
  */
+/** The location a mid-day chore belongs to: the farm, where the farmhouse door is. */
+const COOP_CHORE_LOCATION = "Farm";
+
 export const PAIRED_DAY_CLOSE_HHMM = 2_300;
 
 /**
@@ -1876,116 +1874,6 @@ export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, coold
   // this from becoming noise.
   if (reading?.activeExecution != null) return false;
   return (reading?.actorDispositionKind ?? "idle") === "idle";
-}
-
-/**
- * From which game hour the day's purpose may be said again to a companion who has not started it.
- *
- * <p>
- * HALF A DAY, and the number is about what she is told rather than about a budget. A purpose restated while she is still
- * walking out of the cabin is noise; restated at noon, it says something the morning line no longer could: the day is
- * half gone and none of it has begun. 12:00 is also where the day loop already asks for its own purpose reading, so the
- * limiting factors that go with the sentence exist by then on every day after the first.
- * </p>
- */
-const DAY_PURPOSE_RESTATE_FROM_HHMM = 1_200;
-
-/**
- * How old a shop reading may be and still count as an open counter.
- *
- * MEASURED `multiplayer-loop-cd46ecef`: the day report carried `seed_supply:混合种子` at 23:00 on a reading taken that morning, so an
- * unstamped row kept a day "reachable" long after the counter shut and nothing spoke while 28 tilled tiles stood empty. Ninety game
- * minutes is one shop day-part: long enough that a morning errand still reads as open, short enough that a reading cannot speak for
- * the evening.
- */
-const SUPPLY_READING_FRESH_MINUTES = 90;
-
-/**
- * Whether any action the day declares has been TRIED in this day's window: `true`, `false`, or `null` when nothing is owed.
- *
- * <p>
- * TRIED, NOT SUCCEEDED. A refusal is an attempt - `fish_here` answered `fishing_not_admits_here` is her having gone at the
- * day and the world saying no - and grading attempts is `judgeTaskPurpose`'s business, not this reading's. What is asked
- * here is the one fact the wake needs: has this day's own work been touched at all.
- * </p>
- * <p>
- * THREE ANSWERS, because two cannot say it. `DAILY_TASK_ACTION_HINTS` covers every rotation and sweep task, but a run can
- * be given a day id this table does not know, and for that day "nothing attempted" is unreadable rather than true - a
- * `false` there would restate a purpose to a companion whose day nobody can check, every hour, on a reading that was never
- * made. So an empty population answers `null` and the wake stays quiet.
- * </p>
- */
-export function dayActionsAttempted({ taskId, receipts = [], from = 0 }) {
-  const declared = DAILY_TASK_ACTION_HINTS[taskId];
-  if (!Array.isArray(declared) || declared.length === 0) return null;
-  const declaredActionIds = new Set(declared);
-  for (let index = Math.max(0, from); index < receipts.length; index += 1) {
-    if (declaredActionIds.has(receipts[index]?.actionId)) return true;
-  }
-  return false;
-}
-
-/**
- * WHEN THE DAY IS HANDED BACK TO HER AS WHAT IT IS FOR, rather than as what is missing from it.
- *
- * <p>
- * THE STALL WAKE CANNOT REACH THIS CASE, and that is the whole reason this rule exists beside it. `shouldSendPairedStallWake`
- * answers "is she idle", and the measured failure is the opposite of idle: day 2 of a paired run spent every minute of a
- * 40-minute window on `water_crop` over her own 60 crops, so there was always a receipt and never an idle tick - `idleMs`
- * stayed at zero, `activeExecution` was never null, and the one line that still knew what the day was for could not be
- * said. Nine runs, none of which attempted the day-2 task.
- * </p>
- * <p>
- * SO THE TRIGGER IS THE DAY'S OWN WORK, NOT HER STILLNESS: the day declares actions, none of them has a receipt, and the
- * clock has passed noon. What reaches her is the fact (`morningStallNudgeLines`), never a command, so a companion in the
- * middle of something else can weigh it and carry on.
- * </p>
- * <p>
- * ONCE PER GAME HOUR, AND NOT MORE OFTEN. A wall-clock cooldown is right for a stall, which is measured in lost seconds;
- * this is measured in a day going by. One statement an hour is a day she can re-read as it shortens - and the last hour
- * before the day's close is still a day (see `shouldSendPairedStallWake`), so it may be said there too.
- * </p>
- */
-export function shouldRestateTheDaysPurpose({
-  speakTheDaysTask,
-  hhmm,
-  achieved,
-  attempted,
-  restatedHour = null,
-  unfinishable = false,
-  aheadOfSupply = false,
-  groundLeft = false,
-  restatedKey = null,
-  shortfallKey = null,
-}) {
-  // A RUN WHOSE DAY IS NOT THE ROTATION'S HAS NOTHING TO RESTATE. `speakTheDaysTaskFor` turns the sentence off for a
-  // probe-only selection because that day is its own conversation, and the rotation's sentence is then a task this run
-  // never handed her - saying it at noon would be the harness inventing a day in the middle of one she was given. Day one
-  // is on the right side of the same flag: its sentence goes out through the morning intro rather than the day loop's own
-  // delivery, and that intro reads `dayTaskSentence`, which is this flag.
-  if (speakTheDaysTask !== true) return false;
-  // `attempted` is `dayActionsAttempted`'s answer: only an explicit "none of them" is a day that has not begun.
-  //
-  // STUCK ON THE WRONG WORK IS THE OTHER WAY A DAY DIES, and it is the one this rule could not see. MEASURED on run
-  // `1ab50eeb`: she tilled 54 of the 60 tiles carrying 25 seeds, then spent the afternoon clearing weeds, and at 17:50 the
-  // shop closed with 29 tiles tilled and nothing left to sow. `till_soil` counted as attempting the day, so this rule stayed
-  // shut, and `shouldSendPairedStallWake` could not fire either - she had an `activeExecution` the whole time. Both gates
-  // were individually right and together they left "working hard on the wrong thing until the clock runs out" unreachable.
-  //
-  // So an attempted day that CAN NO LONGER FINISH with what she holds may be restated too. The condition is a fact about the
-  // day's own readings (`dayCanNoLongerFinish`), never a judgement about her pace, and the sentence is the one
-  // `morningStallNudgeLines` builds from those same shortfall facts.
-  // THE THIRD READING, for the day whose remaining work its own facts already name: measured `9b1ffad1`, 59/60 with one
-  // tillable tile and one seed in hand, said nothing all day because the bag was neither empty nor without a shop.
-  if (attempted !== false && unfinishable !== true && aheadOfSupply !== true && groundLeft !== true) return false;
-  if (achieved === true) return false;
-  if (!Number.isFinite(hhmm) || hhmm < DAY_PURPOSE_RESTATE_FROM_HHMM) return false;
-  if (hhmm >= PAIRED_DAY_CLOSE_HHMM) return false;
-  // THE SAME WORDS ARE NOT A SECOND FACT. Once a day's shortfall reads the same as when it was last said, the line adds
-  // nothing: measured `c586e09a`, six identical lines across six hours. An empty reading repeats too - a task with no
-  // shortfall facts (`a_fish_from_the_water`) says its sentence once, and speaks again only if its facts change.
-  if (restatedKey !== null && shortfallKey !== null && restatedKey === shortfallKey) return false;
-  return restatedHour === null || Math.floor(hhmm / 100) !== restatedHour;
 }
 
 /**
@@ -3002,7 +2890,9 @@ export async function runPairedLiveRun({
       ceilingMs: MORNING_DISPATCH_CEILING_MS,
       nudge: async () => {
         timeline({ atMs: now() - startedAtMs, type: "morning_stall_nudge", payload: { taskId: dayTaskId } });
-        await askCompanion(morningStallNudgeLines(dayTaskSentence));
+        // THE QUESTION ONLY. The day's sentence was just said in the player's own voice, and a nudge is the player
+        // noticing she has not started, not the plan arriving twice.
+        await askCompanion(morningStallNudgeLines());
       },
     });
     const dispatchedInTheMorning = morning.dispatched;
@@ -3393,7 +3283,8 @@ export async function runPairedLiveRun({
      * <p>
      * MEASURED `multiplayer-loop-c0b12182` (round 33): 845 snapshot events carried `seedSupplyTargets`, 283 with
      * `openNow:true` (Pierre, 20 g a parsnip seed), and the day published `seed_supply:not_observed` from 18:00 on - so the
-     * restatements said 「背包和店都还没看过」, she never bought a seed, and the day ended 27/60. Nothing was wrong with the rows:
+     * lines built from those facts said 「背包和店都还没看过」, she never bought a seed, and the day ended 27/60. Nothing was
+     * wrong with the rows:
      * `observations` is a ROLLING WINDOW OF THE LAST EIGHT READINGS and all of them were taken on the farm, where this family
      * publishes no rows, so the shop-bearing reading had been rolled out by mid-afternoon.
      * </p>
@@ -3435,14 +3326,6 @@ export async function runPairedLiveRun({
     let lastProgressPieces = presentationPieces.length;
     let lastStallWakeAtMs = -STALL_WAKE_COOLDOWN_MS;
     let stallWakeCount = 0;
-    // THE GAME HOUR THIS DAY'S PURPOSE WAS LAST SAID AGAIN IN, so a day she has not started is restated once an hour and
-    // not once a tick (`shouldRestateTheDaysPurpose`).
-    let purposeRestatedHour = null;
-    // AND WHAT IT SAID, because an identical sentence is not a second fact. MEASURED `multiplayer-loop-c586e09a`: day two's
-    // task states no shortfall at all (`a_fish_from_the_water` has neither a patch nor a plot), so the same eleven words went
-    // out at 12:00, 13:00, 14:00, 15:00, 16:00 and 17:00 - six lines, one fact, and the last five said nothing the first had
-    // not said. The hour guard stops a line per tick; this is the same rule one level up.
-    let purposeRestatedKey = null;
     // THE DOORWAY CHORE'S WHOLE MEMORY. What this day's interruption cost the day is two fields - the hour it was
     // spoken and the receipt mark it was spoken at - and whether it has been handed back yet; `coopAnnounced` keeps a
     // decision taken every tick from being written down every tick. The rules themselves are
@@ -3618,6 +3501,9 @@ export async function runPairedLiveRun({
               activeExecution: reading?.activeExecution ?? null,
               purposeState: chorePurposeState,
               spokenToday: coopChore !== null,
+              // WHERE SHE IS, so a farmhouse-door chore does not reach her in town (see the policy's `coop_interrupt_skipped_elsewhere`).
+              location: reading?.location ?? null,
+              choreLocation: COOP_CHORE_LOCATION,
             });
             if (decision === null) {
               admittedFacts.set(item.id, {
@@ -3745,63 +3631,18 @@ export async function runPairedLiveRun({
         if (stalled) {
           lastStallWakeAtMs = now();
           stallWakeCount += 1;
-          const wakeLines = morningStallNudgeLines(taskSentence, dayShortfallFacts());
+          // THE QUESTION, AND NOTHING ELSE: no count, no day sentence. The documentation above `morningStallNudgeLines`
+          // holds the measurement.
+          const wakeLines = morningStallNudgeLines();
           timeline({
             atMs: now() - startedAtMs,
             type: "day_stall_wake",
-            // WHAT IT SAID, not only that it fired. The line this wake speaks decides whether she is pushed toward more
-            // tilling or toward the fact the day is short of, so a run that changed the sentence has to be able to show
-            // which one reached her - measured 2026-12-09: the first run under the new text was read out of the session
-            // transcript because the timeline carried only `{dayOf, hhmm, wakeCount, idleMs}`.
+            // WHAT IT SAID, not only that it fired: a run that changed the sentence has to be able to show which one
+            // reached her - measured 2026-12-09, the first run under a new text was read out of the session transcript
+            // because the timeline carried only `{dayOf, hhmm, wakeCount, idleMs}`.
             payload: { dayOf, hhmm, wakeCount: stallWakeCount, idleMs: now() - lastProgressAtMs, lines: wakeLines },
           });
           await askCompanion(wakeLines);
-          // THE HOUR IS SPOKEN FOR. This line carries the day's purpose too (it is the same composer), so the restatement
-          // below does not repeat the same sentence seconds later - one hour, one statement of what the day is for.
-          if (Number.isFinite(hhmm)) purposeRestatedHour = Math.floor(hhmm / 100);
-        } else if (
-          // A DAY SHE HAS NOT STARTED GETS ITS PURPOSE AGAIN, which a stall cannot reach: she may be busy every minute of
-          // it with something else (`shouldRestateTheDaysPurpose` holds the measurement). It is the same line as the
-          // wake's - the day as a fact, with the arrangement still hers - said once per game hour rather than on idle.
-          shouldRestateTheDaysPurpose({
-            speakTheDaysTask,
-            hhmm,
-            achieved: livePurpose?.state === "achieved",
-            attempted: dayActionsAttempted({ taskId, receipts, from: startMark }),
-            restatedHour: purposeRestatedHour,
-            // THE DAY THAT CAN NO LONGER FINISH may be restated even after it was attempted (`1ab50eeb`: 54 tilled, 25 sown,
-            // the shop shut at 17:00, and no gate could speak). The facts decide, never her pace.
-            unfinishable: dayCanNoLongerFinish(dayShortfallFacts(), hhmm),
-            // AND THE DAY WHOSE GROUND RAN AHEAD OF ITS SEED IN HAND, which is not the same claim: a shop open selling seed
-            // keeps `dayCanNoLongerFinish` silent while 28 tilled tiles stand empty (`cd46ecef`), so this second pair of facts
-            // is what makes the sentence sayable. Both are read from the day's own readings, never from her pace.
-            aheadOfSupply: dayIsAheadOfItsSupply(dayShortfallFacts()),
-            // AND THE DAY WHOSE OWN AREA STILL HAS GROUND, which needs neither an empty bag nor a closed shop: the facts name
-            // the tiles left, so the sentence can name them too.
-            groundLeft: dayHasGroundLeft(dayShortfallFacts()),
-            // AND NEVER THE SAME WORDS TWICE: an unchanged fact set is not a second fact, so the hour guard is not enough
-            // on its own (`c586e09a` said one sentence six times).
-            restatedKey: purposeRestatedKey,
-            shortfallKey: dayShortfallFacts().join("|"),
-          })
-        ) {
-          purposeRestatedHour = Math.floor(hhmm / 100);
-          purposeRestatedKey = dayShortfallFacts().join("|");
-          const restatedLines = morningStallNudgeLines(taskSentence, dayShortfallFacts());
-          timeline({
-            atMs: now() - startedAtMs,
-            type: "day_purpose_restated",
-            // WHICH HOUR SAID IT AND WHAT IT SAID, for the same reason `day_stall_wake` publishes its lines: whether this
-            // reached her at all, and in which words, is the reading a day that never attempted its task is judged on.
-            payload: {
-              dayOf,
-              hhmm,
-              restatedHour: purposeRestatedHour,
-              expectedActions: DAILY_TASK_ACTION_HINTS[taskId] ?? [],
-              lines: restatedLines,
-            },
-          });
-          await askCompanion(restatedLines);
         }
         if (shouldEndPairedDayWindow({ dayOf, hhmm, achieved: livePurpose?.state === "achieved", gatesDone })) {
           endedBy = "evening";
@@ -5034,95 +4875,6 @@ export function reportGateWeights({ dialogueResults, crossSurfaceGate }) {
 }
 
 /**
- * Whether the day's own readings say it can no longer be finished with what she holds.
- *
- * <p>
- * The two facts are the day's, never her pace: ground that was turned and not sown (`tilled_not_sown:<n>`, which
- * `day-shortfall-facts.mjs` mints whenever tiles were tilled and left empty) AND a supply that cannot cover them (a seed
- * ledger whose `left=0`, or a `seed_supply:` reading naming why no counter is open). MEASURED on `1ab50eeb`:
- * `tilled_not_sown:29`, `seed_ledger:(O)433:…left=0`, `seed_ledger:(O)472:…left=0`, `seed_supply:no_shop_open` - and
- * nothing in the run was allowed to say so while she cleared weeds.
- * </p>
- *
- * <p>
- * BOTH HALVES ARE REQUIRED. `tilled_not_sown` alone is a day in progress (she may still be walking to the seed), and a spent
- * ledger alone is a day that sowed everything it turned. Only the pair says the remaining ground cannot be sown today - and an
- * OPEN counter selling seed vetoes it, because a day that can still buy seed can still finish.
- * </p>
- *
- * <p>
- * IT READS THE DAY'S FACTS AND NEVER THE JUDGE'S VERDICT: `shortfallFacts` is
- * `readDayShortfallFacts({ taskId, receipts, observations })`, the same array the wake line is built from. A verdict is
- * the grading criterion's reading of the day, and this module deciding her afternoon from it is the wire
- * `gates/product/check-oracle-isolation.mjs` exists to keep cut.
- * </p>
- */
-/** A game clock as minutes since midnight, `HHMM` read as written - the same arithmetic the rest of this file uses. */
-function clockMinutes(hhmm) {
-  return Math.floor(Number(hhmm) / 100) * 60 + (Number(hhmm) % 100);
-}
-
-export function dayCanNoLongerFinish(shortfallFacts, hhmm = null) {
-  const factors = Array.isArray(shortfallFacts) ? shortfallFacts.map((factor) => String(factor)) : [];
-  const tilledNotSown = factors.some((factor) => factor.startsWith("tilled_not_sown:"));
-  // AN OPEN COUNTER IS SUPPLY, NOT ITS ABSENCE - AND ONLY WHILE THE READING IS CURRENT. MEASURED on round 12 (`7d0055b5`): the day carried
-  // `seed_supply:混合种子` beside `seed_ledger:(O)472:…left=0` and `tilled_not_sown:42`, and the first version of this rule read the
-  // `seed_supply:` prefix as "no counter is open" - so it declared a day unfinishable while a shop was standing there selling seed.
-  // The producer spells the two answers differently (`seedSupplyUnused` in `day-shortfall-facts.mjs`): `no_shop_open` when
-  // nothing is open, `not_observed` when the pack was never read, and one row per OPEN shop otherwise.
-  //
-  // THE OTHER DIRECTION HAS NOW BEEN MEASURED TOO (`cd46ecef`): an UNSTAMPED row vetoed the claim at 23:00 on a reading taken in the
-  // morning, so the day was called reachable for hours after the counter shut and nothing spoke. Shop rows now carry the hour they
-  // were read at (`seed_supply:<name>@<hhmm>`, or `@unknown` when the reading had none), and only a reading inside
-  // `SUPPLY_READING_FRESH_MINUTES` of the day's clock counts as an open counter. An hour we cannot read is not evidence of an open
-  // shop, so it does not veto.
-  const openSupply = factors.some((factor) => {
-    if (!factor.startsWith("seed_supply:")) return false;
-    if (factor === "seed_supply:no_shop_open" || factor === "seed_supply:not_observed") return false;
-    const readAt = /@(\d{4})$/u.exec(factor)?.[1];
-    if (readAt === undefined) return false;
-    if (!Number.isFinite(hhmm)) return false;
-    return Math.abs(clockMinutes(hhmm) - clockMinutes(Number(readAt))) <= SUPPLY_READING_FRESH_MINUTES;
-  });
-  const counterShut = factors.includes("seed_supply:no_shop_open");
-  const ledgerSpent = factors.some((factor) => factor.startsWith("seed_ledger:") && factor.includes("left=0"));
-  return tilledNotSown && !openSupply && (counterShut || ledgerSpent);
-}
-
-/**
- * Whether the day's ground has run ahead of the seed in her hand: tilled tiles left unsown, and every seed ledger empty.
- *
- * <p>
- * A SECOND TRIGGER, DELIBERATELY NOT THE FIRST ONE. `dayCanNoLongerFinish` asks whether the day is still reachable, and a shop
- * open selling seed answers YES - which is why that rule stayed silent on `multiplayer-loop-cd46ecef` (28 tiles tilled, bag
- * empty, 混合种子 on a counter, `day_purpose_restated = 0` for the last two hours) and on `1ab50eeb` before it (29 tiles,
- * 17:50). This predicate answers a different question and asserts nothing about reachability: the bag is empty AND there is
- * ground waiting for it. Both halves are read from the day's own shortfall facts, so the sentence spoken from them is the same
- * facts `morningStallNudgeLines` already builds.
- * </p>
- * <p>
- * THE DIRECTIONS THAT MUST STAY QUIET: seed still in hand (a day she is working), an empty bag with no tilled ground, and a
- * reading with no ledger at all. A ledger line is the only witness that the bag was read, so "no ledger" is not "empty bag".
- * </p>
- */
-/**
- * THIRD TRIGGER: the criterion's own AREA still has ground to finish, whatever the bag holds.
- *
- * <p>
- * MEASURED `multiplayer-loop-9b1ffad1` (round 32): 59 of 60, and the day's own facts said exactly what was left -
- * `seed_ledger:(O)472:防风草种子:sown=59;bought=45;left=1`, `tillable_not_tilled:1`, `seed_held_unplanted:1@59/60` - one
- * tile to turn and one seed in hand to finish with. `day_purpose_restated` was 0 for the whole day: `dayCanNoLongerFinish`
- * was silent because a seed remained, and `dayIsAheadOfItsSupply` was silent because the bag was not empty. Both rules were
- * right about their own questions, and the day ended one tile short with nothing said.
- * </p>
- * <p>
- * So this reads the two facts that name the ground itself - `tillable_not_tilled:<n>` (tiles of the criterion's area never
- * turned) and `tilled_not_sown:<n>` (turned and bare) - and answers only that one is above zero. It does not name a task, a
- * tile or a remedy: the sentence is still built by `morningStallNudgeLines` from these same facts, and a day whose area is
- * finished says nothing here even if its bag is full.
- * </p>
- */
-/**
  * THE READINGS A DAY S JUDGEMENT READS: the rolling window, plus the newest reading that carried shop rows.
  *
  * <p>
@@ -5139,20 +4891,4 @@ export function daySupplyObservations(observations, foldedSupplyReading = null) 
   const rows = foldedSupplyReading.seedSupply;
   if (!Array.isArray(rows) || rows.length === 0) return window;
   return [...window, foldedSupplyReading];
-}
-
-export function dayHasGroundLeft(shortfallFacts = []) {
-  const facts = Array.isArray(shortfallFacts) ? shortfallFacts.filter((fact) => typeof fact === "string") : [];
-  return facts.some((fact) => {
-    const match = /^(?:tillable_not_tilled|tilled_not_sown):(\d+)$/u.exec(fact);
-    return match !== null && Number(match[1]) > 0;
-  });
-}
-
-export function dayIsAheadOfItsSupply(shortfallFacts = []) {
-  const facts = Array.isArray(shortfallFacts) ? shortfallFacts.filter((fact) => typeof fact === "string") : [];
-  const ledgers = facts.filter((fact) => fact.startsWith("seed_ledger:"));
-  if (ledgers.length === 0) return false;
-  if (!ledgers.every((fact) => /left=0$/u.test(fact))) return false;
-  return facts.some((fact) => fact.startsWith("tilled_not_sown:"));
 }
