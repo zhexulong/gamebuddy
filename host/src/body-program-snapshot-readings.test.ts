@@ -1299,7 +1299,7 @@ test("every_guarded_row_is_reached_by_the_action_that_addresses_it is red on the
   // `rowField: "hoeDirt"`, the recipe printed the guard, `till_soil` addressed the family - and no rule read the row, so
   // the 36 tills of `round87b` were written over ground the snapshot said was worked. One entry, one field, one family.
   assert.deepEqual(
-    planGuardCoverage(PLAN_ACTIONS, [], { soilTiles: { rowField: "hoeDirt" } }).unasked,
+    planGuardCoverage(PLAN_ACTIONS, [], { soilTiles: { rowField: "hoeDirt", workWhen: true } }).unasked,
     ["soilTiles:hoeDirt"],
     "a declared row condition with no guard asking it is red by family and field, which is the tree before the fix",
   );

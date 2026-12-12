@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { retainTileRead, retainTileReads, type StardewTileRead, type StardewTileWorkspace } from "./game-connection.js";
 import { GAME_SURFACE_INPUT_HEADER } from "./game-surface-prompt-floor.js";
 import { GAME_SURFACE_PROMPT_FLOOR as READING } from "./game-surface-prompt-floor.test-support.js";
-import { ROW_STATE_FIELDS } from "./game-world-vocabulary.js";
+import { nearbyTargetFamilies } from "./game-world-vocabulary.js";
 import {
   type ActionRegistration,
   type Snapshot,
@@ -174,12 +174,20 @@ function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return { ...BASE_SNAPSHOT, ...overrides } as Snapshot;
 }
 
-const crop = (targetId: string, x: number, y: number) => ({
+/**
+ * One `cropTargets` row: the fields the wire publishes for it, including the tile's own water state.
+ *
+ * `watered` IS NOT DECORATION. `DiscoverCropTargets` publishes every crop tile in its window and carries
+ * `HoeDirt.isWatered()` as `watered`, so a fixture without the flag is a row the product no longer keeps - and it is the
+ * field the recipe's own crop loop guards on, which is why the default here is the dry tile a watering batch is for.
+ */
+const crop = (targetId: string, x: number, y: number, watered = false) => ({
   targetId,
   x,
   y,
   cropId: "spring_onion",
   displayName: "Parsnip",
+  watered,
 });
 
 /**
@@ -5537,7 +5545,10 @@ function iteratedFamilyReading(
     }
     if ("rowField" in entry) {
       const body = loopBodyOf(description, family) ?? "";
-      const guard = new RegExp(`if \\(${loops.get(family) as string}\\.${entry.rowField}\\b`, "u");
+      const guard = new RegExp(
+        `if \\(${loops.get(family) as string}\\.${entry.rowField} === ${String(entry.workWhen)}\\b`,
+        "u",
+      );
       if (!guard.test(body)) {
         bare.push(family);
         continue;
@@ -5573,28 +5584,44 @@ function wireRowFieldNames(family: string): readonly string[] {
 }
 
 /**
+ * Whether one family's own row line prints a field's state: the same row with the field `true` and with it `false`,
+ * rendered through `nearbyTargetFamilies` - the composer the per-turn block is built from.
+ *
+ * MEASURED ON THE RENDERER, NOT ON A DECLARATION. `ROW_STATE_FIELDS` declares the one `field`/`label` pair a family told
+ * apart by one state carries, and a family that prints several (`cropTargets`' 已浇水 / 已熟 / 枯萎, `cropTargetSuffix`) is
+ * worded by its own suffix function and sits in no such table - so a table read called `watered` unprintable while the
+ * crop row had been printing 已浇水 for it all along.
+ */
+function rowPrintsState(family: string, field: string): boolean {
+  const rendered = (value: boolean): string | undefined =>
+    nearbyTargetFamilies({
+      tile: { x: 90, y: 92 },
+      [family]: [{ x: 91, y: 92, [field]: value }],
+    } as unknown as Snapshot).find((entry) => entry.family === family)?.rendered;
+  const whenTrue = rendered(true);
+  return whenTrue !== undefined && whenTrue !== rendered(false);
+}
+
+/**
  * The row-prints-the-guarded-state crossing: a guard on a field no row of that family prints is not a condition she can
  * read.
  *
  * THE REPLAY IS `e7fd043f` (`round80`): the recipe already wrote `if (soil.hoeDirt !== true)` over `snapshot.soilTiles`,
- * and `ROW_STATE_FIELDS` carried `colorTargets` alone - so a row of the soil family printed its tile and nothing about
- * the Hoe, the block called a worked block 「可锄的地块」, and 54 tills were dispatched at ground already under it. This
- * reading names the family and the field, on a tree where both halves of `PLAN_ITERATION_CONDITIONS` would have said the
- * condition was declared.
+ * and the soil family's row printed its tile and nothing about the Hoe - the block called a worked block 「可锄的地块」,
+ * and 54 tills were dispatched at ground already under it. This reading names the family and the field, on a tree where
+ * both halves of `PLAN_ITERATION_CONDITIONS` would have said the condition was declared.
  */
 function unprintedGuardFindings(
   reading: IteratedFamilyReading,
-  printed: Readonly<Record<string, Readonly<{ field: string; label: string }>>> = ROW_STATE_FIELDS,
   conditions: Readonly<Record<string, PlanIterationCondition>> = PLAN_ITERATION_CONDITIONS,
 ): readonly string[] {
   return reading.families.flatMap((family) => {
     const entry = conditions[family];
     if (entry === undefined || !("rowField" in entry)) return [];
-    const field = printed[family]?.field;
-    if (field === entry.rowField) return [];
+    if (rowPrintsState(family, entry.rowField)) return [];
     return [
       `a_row_a_plan_iterates_says_when_iterating_it_is_work:${family}:${entry.rowField} ` +
-        `(the recipe guards on it and a row prints ${field === undefined ? "no state at all" : `\`${field}\``})`,
+        "(the recipe guards on it and no row of that family prints it)",
     ];
   });
 }
@@ -5676,23 +5703,68 @@ test("a_row_a_plan_iterates_says_when_iterating_it_is_work: every family the rec
 /**
  * AN EMPTY READ OF A FAMILY THAT PUBLISHES ONLY WORK SAYS SO, IN THE ANSWER THAT REFUSED IT.
  *
- * MEASURED (`multiplayer-loop-b7aa8017`, round 24, day 1 - 60 of 60 authored steps accepted, so every refusal in it was
- * friction): twice she wrote a `for (const c of snapshot.cropTargets)` + `water_crop` loop over the door strip - the second
- * time with `if (c.watered) continue` added - and both were refused `plan_script_empty_no_builder_call`, because that family
- * publishes only the crops still waiting for the Can and there were none. The answer named the COUNT (`cropTargets[0]`);
- * nothing said what an empty `cropTargets` MEANS, so the count reads as "I looked at the wrong family" and the retry is the
- * same loop again.
- *
  * THE WORDS BELONG TO THE TABLE, not to this test and not to the description: `PLAN_ITERATION_CONDITIONS` already owns the
  * claim that every published row of the family needs the work, and `callerWords` is that claim as the caller reads it. The
  * description cannot carry it - the plan description and the Game floor share `GAME_PROSE_PAIR_BUDGET_CHARS`, and adding a
  * sentence to the pair is the thing that gate refuses - so the fact stands where the refusal is answered.
+ *
+ * THE FAMILY IT IS MEASURED ON IS THE SOIL ONE, because it is the only family left whose publication is the condition.
+ * The crop family carried words like these until `multiplayer-loop-c0483a92` showed what they cost: see the case below.
  */
 test("an_empty_read_of_a_family_that_publishes_only_work_says_what_its_rows_are", () => {
-  // THE RECORDED LOOP, over the Farm round 24 stood on: no crop was still waiting, and the other families were populated.
+  // THE POPULATION, so a family added later arrives with its words or fails here by name.
+  const workOnly = Object.entries(PLAN_ITERATION_CONDITIONS).filter(([, condition]) => "publishedAsWork" in condition);
+  assert.ok(workOnly.length > 0, "blocked: no family publishes only work, so the words this gate reads have no owner");
+  for (const [family, condition] of workOnly)
+    assert.ok(
+      "publishedAsWork" in condition && condition.callerWords.includes(`\`${family}\``),
+      `${family} publishes only work, so it declares the words an empty read of it is answered with`,
+    );
+  // THE MEASURED LOOP: the recipe's own soil loop over a patch already under the Hoe, which publishes no row at all.
   const refused = compile(
-    "for (const c of snapshot.cropTargets) {\n  builder.water_crop({ x: c.x, y: c.y, charge: 0 });\n}",
+    "for (const soil of snapshot.soilTiles) {\n  builder.till_soil({ x: soil.x, y: soil.y, charge: 0 });\n}",
     {
+      enabledActionIds: ["till_soil"],
+      soilTiles: [],
+      weedTargets: [{ targetId: "weed_12_10", location: "Farm", x: 12, y: 10, health: 0, isWeeds: true }] as never,
+    },
+  );
+  assert.equal(refusalOf(refused), "plan_script_empty_no_builder_call:rows=soilTiles:0");
+  const hint = describeEmptyPlanHint(refused.status === "refused" ? refused.snapshotReads : undefined) ?? "";
+  assert.match(
+    hint,
+    /soilTiles had 0 entries/u,
+    "the count is named, because a count with no meaning is what she retries",
+  );
+  const soilCondition = PLAN_ITERATION_CONDITIONS.soilTiles as { readonly callerWords: string };
+  assert.ok(
+    hint.includes(soilCondition.callerWords),
+    `what an empty \`soilTiles\` means is said, in the table's own words: ${hint}`,
+  );
+});
+
+/**
+ * A FAMILY THAT PUBLISHES EVERY ROW OWES THE CALLER NO MEANING FOR ITS EMPTINESS, AND THE ONE IT USED TO OWE WAS FALSE.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-c0483a92`). At the pond she read `cropTargets: 0` and the answer said the family
+ * "publishes only crops that still need water, so an empty read means there is none here to water". Back in the field the
+ * same family published `cropTargets[0]={…"watered":true}`, and the plan she wrote from that sentence was a full
+ * `water_crop` batch: 19 `crop_already_watered` refusals and two `plan_script_not_enough_water`, plus the turns.
+ * </p>
+ *
+ * <p>
+ * BOTH READINGS WERE OF THE SAME FAMILY: `DiscoverCropTargets` publishes every crop tile in its window whatever state it
+ * is in (`farmhandtargetdiscovery.cs:DiscoverCropTargets`). An empty `cropTargets` says there is no crop tile in reach -
+ * not that the work is done - and a whole-map count of what needs water is `wateringWhereabouts`' answer, not this
+ * family's.
+ * </p>
+ */
+test("an_empty_cropTargets_read_names_its_count_and_not_a_meaning_the_family_does_not_carry", () => {
+  const refused = compile(
+    "for (const c of snapshot.cropTargets) {\n  if (c.watered === false) builder.water_crop({ x: c.x, y: c.y, charge: 0 });\n}",
+    {
+      enabledActionIds: ["water_crop"],
       cropTargets: [],
       weedTargets: [{ targetId: "weed_12_10", location: "Farm", x: 12, y: 10, health: 0, isWeeds: true }] as never,
     },
@@ -5700,19 +5772,12 @@ test("an_empty_read_of_a_family_that_publishes_only_work_says_what_its_rows_are"
   assert.equal(refusalOf(refused), "plan_script_empty_no_builder_call:rows=cropTargets:0");
   const hint = describeEmptyPlanHint(refused.status === "refused" ? refused.snapshotReads : undefined) ?? "";
   assert.match(hint, /cropTargets had 0 entries/u, "the count is named, as it was when she paid for it");
-  assert.match(
+  assert.doesNotMatch(
     hint,
-    /`cropTargets` publishes only crops that still need water, so an empty read means there is none here to water/u,
-    "and what an empty `cropTargets` means is said, so the retry is not the same loop again",
+    /there is none here to water/u,
+    "an empty `cropTargets` is not an empty field: the family publishes the watered tiles too, and reading its emptiness " +
+      "as the work being done is what made a full `water_crop` batch look worth writing",
   );
-  // THE POPULATION, so a family added later arrives with its words or fails here by name.
-  for (const [family, condition] of Object.entries(PLAN_ITERATION_CONDITIONS)) {
-    if (!("publishedAsWork" in condition)) continue;
-    assert.ok(
-      condition.callerWords.includes(`\`${family}\``),
-      `${family} publishes only work, so it declares the words an empty read of it is answered with`,
-    );
-  }
 });
 
 /**
@@ -5783,6 +5848,54 @@ test("round81_composition: the recipe's own soil loop writes no till node over a
   );
 });
 
+/**
+ * THE CROP FAMILY PUBLISHES WATERED AND UNWATERED CROPS ALIKE, SO THE RECIPE'S OWN LOOP HAS TO GUARD ON THAT.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-c0483a92`). In the field `cropTargets` published `cropTargets[0]={…"watered":true}` beside
+ * the dry rows, and the crop loop the description teaches wrote one `water_crop` per row: the Mod answered 19
+ * `crop_already_watered`, and the plan's water was priced against rows nothing could water
+ * (`plan_script_not_enough_water:planned=38:held=14`, then `planned=21:held=10`). The loop is a shape she copies, so the
+ * guard belongs in the text rather than in a sentence beside it.
+ * </p>
+ *
+ * <p>
+ * THE ROWS BELOW ARE THE MEASURED SHAPE: one tile the family publishes WITH `watered: true` and one without. Over them the
+ * loop composes a step for the dry tile alone, and the sentence above it names the flag - a caller who reads a loop that
+ * filters has to know which field did it.
+ * </p>
+ */
+test("the recipe's crop loop stands aside for a tile the family publishes as already watered", () => {
+  const description = planWorkDescription(CATALOG_ACTIONS);
+  const loop = loopSourceOf(description, "cropTargets");
+  assert.match(
+    description,
+    /`cropTargets` carries the crop's own `watered` flag/u,
+    "the sentence above the loop says the row carries the crop's own water state, which is what the guard reads",
+  );
+  assert.match(loop, /if \(crop\.watered === false\)/u, "and the loop itself guards on that flag");
+  const compiled = compile(loop, {
+    enabledActionIds: ["water_crop"],
+    cropTargets: [crop("crop_01", 11, 10, true), crop("crop_02", 12, 10, false)],
+  });
+  assert.equal(
+    compiled.status,
+    "compiled",
+    `the measured rows are a plan the compiler accepts: ${String(compiled.status)}`,
+  );
+  assert.deepEqual(
+    nodesOf(compiled)
+      .filter((node) => node.actionId === "water_crop")
+      .map((node) =>
+        [node.arguments.x, node.arguments.y].map((value) =>
+          value !== undefined && "canonicalValue" in value ? String(value.canonicalValue) : "?",
+        ),
+      ),
+    [["12", "10"]],
+    "the tile the family published as already watered buys no step; the dry one beside it buys the water",
+  );
+});
+
 test("a_row_a_plan_iterates_says_when_iterating_it_is_work is red on a bare family, and names it", () => {
   const description = planWorkDescription(CATALOG_ACTIONS);
   // No declaration at all: every family the recipe iterates is named, which is the state a new family arrives in.
@@ -5793,39 +5906,50 @@ test("a_row_a_plan_iterates_says_when_iterating_it_is_work is red on a bare fami
   );
   // A DECLARED `rowField` CONDITION THE TEXT DOES NOT CARRY IS THE OTHER HALF: this is what a family that demands a
   // guard would look like beside the one the recipe writes unguarded - the reading names the family, and it is the text
-  // that decides, not the table.
+  // that decides, not the table. THE FIELD IS `hoeDirt` ON THE SOIL FAMILY, which is `e7fd043f`'s own replay: a declared
+  // guard on a state the soil row has never printed.
   assert.deepEqual(
-    unprintedGuardFindings(
-      iteratedFamilyReading(description),
-      {},
-      {
-        ...PLAN_ITERATION_CONDITIONS,
-        soilTiles: { rowField: "hoeDirt" },
-      },
-    ),
+    unprintedGuardFindings(iteratedFamilyReading(description), {
+      ...PLAN_ITERATION_CONDITIONS,
+      soilTiles: { rowField: "hoeDirt", workWhen: true },
+    }),
     [
-      "a_row_a_plan_iterates_says_when_iterating_it_is_work:soilTiles:hoeDirt (the recipe guards on it and a row prints no state at all)",
+      "a_row_a_plan_iterates_says_when_iterating_it_is_work:soilTiles:hoeDirt (the recipe guards on it and no row of that family prints it)",
     ],
-    "a declared guard no family state prints is named by family and field",
+    "a declared guard no row of the family prints is named by family and field",
+  );
+  // THE SAME READING, ON THE FAMILY THE RECIPE GUARDS ON TODAY: `tileBlockedNow` is a field the crop row PUBLISHES and a
+  // state its line never prints - so a guard written on it would be one she could not read either.
+  assert.deepEqual(
+    unprintedGuardFindings(iteratedFamilyReading(description), {
+      ...PLAN_ITERATION_CONDITIONS,
+      cropTargets: { rowField: "tileBlockedNow", workWhen: true },
+    }),
+    [
+      "a_row_a_plan_iterates_says_when_iterating_it_is_work:cropTargets:tileBlockedNow (the recipe guards on it and no row of that family prints it)",
+    ],
+    "a guard on a state the row carries but never states is refused by name too",
   );
   // An entry cannot outlive its loop.
   assert.deepEqual(
-    iteratedFamilyReading(description, { ...PLAN_ITERATION_CONDITIONS, machineTargets: { rowField: "machineType" } })
-      .expired,
+    iteratedFamilyReading(description, {
+      ...PLAN_ITERATION_CONDITIONS,
+      machineTargets: { rowField: "machineType", workWhen: true },
+    }).expired,
     ["machineTargets"],
     "a condition for a family the recipe no longer iterates is red by that family's own name",
   );
-  // A guard no row of the family prints is refused: this is `e7fd043f` with the state table taken back to its two-entry
-  // shape, and the reading names the family and the field the guard asks about.
+  // A GUARD THE ROW DOES PRINT IS PASSED: this is the crossing read back from the renderer, and the crop family's row has
+  // been printing 已浇水 for `watered` since the two crop families were merged into one.
   assert.deepEqual(
-    unprintedGuardFindings(iteratedFamilyReading(description), { colorTargets: { field: "color", label: "色" } }),
+    unprintedGuardFindings(iteratedFamilyReading(description)),
     [],
-    "no family the recipe iterates guards on a field now: the site family carries its condition in its publication",
+    "every family the recipe guards on prints that state on its own row",
   );
   // And a `publishedAsWork` reason has to cite Mod source in the one spelling that can be resolved.
   assert.match(
-    publicationAnchorFindings("cropTargets", "every row needs water")[0] ?? "",
-    /^a_row_a_plan_iterates_says_when_iterating_it_is_work:cropTargets:published-as-work \(the reason cites no /u,
+    publicationAnchorFindings("soilTiles", "every row needs tilling")[0] ?? "",
+    /^a_row_a_plan_iterates_says_when_iterating_it_is_work:soilTiles:published-as-work \(the reason cites no /u,
     "an excuse with no citation is a reason and not an anchor",
   );
   // A RANGE IS NOT A CITATION: the shipped reason cited `farmhandtargetdiscovery.cs` by the line range this builds, until
@@ -5853,8 +5977,8 @@ test("a_row_a_plan_iterates_says_when_iterating_it_is_work is red on a bare fami
   );
   assert.deepEqual(
     publicationAnchorFindings(
-      "cropTargets",
-      (PLAN_ITERATION_CONDITIONS.cropTargets as { publishedAsWork: string }).publishedAsWork,
+      "soilTiles",
+      (PLAN_ITERATION_CONDITIONS.soilTiles as { publishedAsWork: string }).publishedAsWork,
     ),
     [],
     "the shipped reason cites the Mod code in the one spelling the resolving gate can follow",

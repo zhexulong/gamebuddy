@@ -1625,17 +1625,17 @@ export function planWorkDescription(actions: readonly PublishedPlanAction[]): st
     "// In order:\n" +
     "const door = (snapshot.warps ?? [])[0];\n" +
     "if (door) builder.enter_exit({ x: door.sourceX, y: door.sourceY });\n" +
-    "// A BATCH IS A SELECTION OVER `snapshot`, AND AN AREA IS ONE READ: one `select` rectangle with NO `kinds` comes back\n" +
-    "// per TILE - it is the only reading that covers tiles no family published - so an area plan reads `snapshot.observed`\n" +
-    "// after that call. Guard each step on the tile's own state:\n" +
-    "// `soilTiles` publishes only work: ground the Hoe admits; tilled dirt is `hoeDirtTargets`, never here:\n" +
+    "// A BATCH IS A SELECTION OVER `snapshot`, AND AN AREA IS ONE READ: one `select` with NO `kinds` comes back\n" +
+    "// per TILE - it is the only reading that covers tiles no family published - into `snapshot.observed`; guard on the\n" +
+    "// step's own state: `soilTiles` publishes only work: ground the Hoe admits;\n" +
+    "// `cropTargets` carries the crop's own `watered` flag:\n" +
     "for (const soil of snapshot.soilTiles) {\n" +
     "  builder.till_soil({ x: soil.x, y: soil.y, " +
     planExampleCharge("till_soil") +
     " });\n" +
     "}\n" +
     "for (const crop of snapshot.cropTargets) {\n" +
-    "  builder.water_crop({ x: crop.x, y: crop.y, " +
+    "  if (crop.watered === false) builder.water_crop({ x: crop.x, y: crop.y, " +
     planExampleCharge("water_crop") +
     " });\n" +
     "}"
@@ -1693,9 +1693,10 @@ const PLAN_LAYOUT_FACTS: Readonly<Record<string, readonly string[]>> = Object.fr
  * <p>
  * THE PROPERTY. A family reached from the recipe is a target list, so a loop over it is only work where the row's own
  * state says the work is still to do. Two shapes say it and there are no others: `rowField` - the row carries the state,
- * and the recipe's loop guards on that field, which is how `soilTiles` loses the tiles already under the Hoe; and
- * `publishedAsWork` - the family publishes ONLY rows that need the work, so the family itself is the condition and a guard
- * written into the loop would be a second spelling of its publication predicate.
+ * so the recipe's loop guards on that field and `workWhen` names the value the row has while the work is still to do
+ * (`hoeDirt` while it is `true`, `watered` while it is `false`); and `publishedAsWork` - the family publishes ONLY rows
+ * that need the work, so the family itself is the condition and a guard written into the loop would be a second spelling
+ * of its publication predicate.
  * </p>
  *
  * <p>
@@ -1709,8 +1710,8 @@ const PLAN_LAYOUT_FACTS: Readonly<Record<string, readonly string[]>> = Object.fr
  * </p>
  */
 export type PlanIterationCondition =
-  /** The row field the loop guards on: iterating the row is work when this field says so. */
-  | Readonly<{ rowField: string }>
+  /** The row field the loop guards on, and the value of it under which iterating the row is work. */
+  | Readonly<{ rowField: string; workWhen: boolean }>
   /**
    * Why every published row of the family already needs the work, so no guard is owed. It owes a
    * `file.cs:symbol` citation of the Mod code that decides it: a symbol the gate can find wherever it moved, where
@@ -1729,17 +1730,14 @@ export const PLAN_ITERATION_CONDITIONS: Readonly<Record<string, PlanIterationCon
     callerWords:
       "`soilTiles` publishes only ground the Hoe still admits, so an empty read means there is none here to till",
   }),
-  cropTargets: Object.freeze({
-    publishedAsWork:
-      "`DiscoverCropTargets` answers only a crop whose `CropNeedsWater` holds - crop != null && needsWatering() && !isWatered() - and records `AlreadyWatered` instead of a row (`farmhandtargetdiscovery.cs:DiscoverCropTargets`), so every published row is a tile the Can is still needed on",
-    // MEASURED (`multiplayer-loop-b7aa8017`, round 24 - day 1, 60 of 60 authored steps accepted): twice she wrote a
-    // `for (const c of snapshot.cropTargets)` + `water_crop` loop over the door strip and was refused
-    // `plan_script_empty_no_builder_call`, because that family publishes only the crops still waiting for the Can and
-    // there were none. The hint named the count (`cropTargets[0]`); nothing said what the count MEANS, so the retry was
-    // the same loop again.
-    callerWords:
-      "`cropTargets` publishes only crops that still need water, so an empty read means there is none here to water",
-  }),
+  // THE FAMILY PUBLISHES EVERY CROP TILE IN ITS WINDOW, WHATEVER STATE IT IS IN, and the row says which state.
+  // MEASURED (`multiplayer-loop-c0483a92`): at the pond `cropTargets` read `0`, the answer said that an empty read meant
+  // "there is none here to water", and back in the field the same family published `cropTargets[0]={…"watered":true}`
+  // beside the dry rows - so the plan she wrote over it spent 19 `crop_already_watered` refusals and two
+  // `plan_script_not_enough_water`. `DiscoverCropTargets` publishes one row per `HoeDirt`+`Crop` inside the family's
+  // radius and carries the tile's own `isWatered()` as `watered` (`farmhandtargetdiscovery.cs:DiscoverCropTargets`), so
+  // the condition is in the ROW rather than in the publication, and a watered tile is the one `water_crop` refuses.
+  cropTargets: Object.freeze({ rowField: "watered", workWhen: false }),
 });
 
 /** The caller-facing words of every family that publishes only work, so an empty read can be answered with them. */
