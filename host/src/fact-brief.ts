@@ -75,7 +75,7 @@ import {
 } from "./game-world-vocabulary.js";
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import type { ExecutionState, Snapshot } from "./games/stardew/bridge/protocol.js";
 import { NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
 
 /**
@@ -1185,20 +1185,41 @@ function composeNearbyTargets(world: Snapshot, freshness: TargetFreshness = NO_T
 /**
  * The receipt states, said in words.
  *
+ * <p>
  * The Mod's token is the authority and it is printed beside the words, not replaced by them: a run audit greps for
  * `rejected`, and a sentence that only said 没做成 would be a second vocabulary for the same fact.
+ * </p>
+ * <p>
+ * KEYED BY `EXECUTION_STATES` ITSELF, so the twelve states the wire admits and the twelve sentences this table
+ * owes are one declaration: a state added to the union is a compile error here instead of a block that prints
+ * `partially_succeeded` to her in the middle of a Chinese sentence - which is what it did for the three states this
+ * table was short (`partially_succeeded`, `invalidated`, `expired`) until a batch of `break_rock` steps put one of them
+ * on a line of its own.
+ * </p>
  */
-const RECEIPT_STATE_ZH: Readonly<Record<string, string>> = Object.freeze({
+const RECEIPT_STATE_ZH: Readonly<Record<ExecutionState, string>> = Object.freeze({
   accepted: "已接下",
   running: "正在进行",
   meaningful_progress: "有进展",
   blocked: "卡住了",
+  // What part of it did NOT happen is a shortfall, and the sentence says so in the same breath as the part that did.
+  partially_succeeded: "只做成了一部分",
   succeeded: "做成了",
   rejected: "没做成",
   failed: "失败了",
   cancelled: "取消了",
+  // The two states where the step never got to try, and a day that could not tell them from a refusal re-planned work it
+  // had never attempted. `invalidated` is the request itself set aside (the plan that asked for it was replaced);
+  // `expired` is the deadline the caller named passing before the step was dispatched.
+  invalidated: "作废了",
+  expired: "过期了",
   uncertain: "结果不明",
 });
+
+/** One receipt state's words, or the token itself for a value the wire's union does not name. */
+function receiptStateWords(state: string): string {
+  return Object.hasOwn(RECEIPT_STATE_ZH, state) ? RECEIPT_STATE_ZH[state as ExecutionState] : state;
+}
 
 /** The Mod's own semantic-event kinds, said in words. A kind not named here is printed verbatim rather than dropped. */
 const SEMANTIC_KIND_ZH: Readonly<Record<string, string>> = Object.freeze({
@@ -1283,20 +1304,124 @@ function composeWorldFacts(
     return rendering === null ? [] : [{ fact, rendering }];
   });
   if (rendered.length === 0) return "";
-  const shown = rendered.slice(0, MAX_WORLD_FACT_LINES);
-  const rest = rendered.length - shown.length;
-  const lines = shown.map((entry) => `${entry.rendering.narration}${worldMark(entry.fact.revision, world)}`);
+  const statements = worldFactStatements(rendered);
+  const shown = statements.slice(0, MAX_WORLD_FACT_LINES);
+  // COUNTED IN FACTS, not in lines: a counted family is one line for nineteen steps, and `其余 86 条未列出` used to say
+  // how many FACTS the block left out. A reader who is told three lines are missing when eighty-six steps are cannot tell
+  // a short block from a lost batch.
+  const rest = rendered.length - shown.reduce((count, entry) => count + entry.members.length, 0);
+  const lines = shown.map((entry) => `${entry.narration}${statementMark(entry, world)}`);
   if (rest > 0) lines.push(`其余 ${rest} 条未列出`);
-  const addresses = addressPartsFor(shown);
+  const addresses = addressPartsFor(shown.flatMap((entry) => entry.members));
   if (addresses.length > 0) lines.push(`${ADDRESSABLE_FACTS_HEAD}${addresses.join("；")}`);
   return block("world-facts", lines.join("\n"));
+}
+
+/** One receipt as it reaches the block: its sentence, and the address it may owe. */
+type WorldFactEntry = Readonly<{ fact: WorldFact; rendering: FactRendering }>;
+
+/**
+ * One line of `<world-facts>`: what it says, and the facts it says it for.
+ *
+ * `members` is one fact for an ordinary line and the whole family for a counted one, which is what lets the address line
+ * and the prose be two readings of ONE grouping rather than two groupings that happen to agree.
+ */
+type WorldFactStatement = Readonly<{ narration: string; members: readonly WorldFactEntry[] }>;
+
+/**
+ * THE BLOCK'S POPULATION, before its length: same-batch pure successes stated once each, everything else stated as it came.
+ *
+ * <p>
+ * WHY THIS IS NOT A CEILING. `MAX_WORLD_FACT_LINES` keeps the OLDEST twenty-four lines and counts the rest, which is the
+ * right rule for a report and the wrong one for a batch of receipts: MEASURED (`multiplayer-loop-1d1b05d0`), a 110-step
+ * pass spent all twenty-four on `cut_grass 做成了` and `till_soil 做成了`, so the batch's one refusal - the tile the whole
+ * day was about - printed `其余 86 条未列出` in its place and never reached the model at all, in the prose or on the
+ * address line. Counting a family is not a smaller version of listing it: it is the same facts in one statement, so the
+ * anomalies it shares the block with stop competing with it for lines.
+ * </p>
+ * <p>
+ * ORDER IS THE BATCH'S OWN, and a family is emitted where its FIRST member arrived, so the reading order of the block is
+ * still the order the world spoke in.
+ * </p>
+ */
+function worldFactStatements(rendered: readonly WorldFactEntry[]): readonly WorldFactStatement[] {
+  const families = new Map<string, WorldFactEntry[]>();
+  for (const entry of rendered) {
+    const family = entry.rendering.receipt?.family;
+    if (family === undefined || family === null) continue;
+    const group = families.get(family);
+    if (group === undefined) families.set(family, [entry]);
+    else group.push(entry);
+  }
+  const emitted = new Set<string>();
+  const statements: WorldFactStatement[] = [];
+  for (const entry of rendered) {
+    const family = entry.rendering.receipt?.family;
+    if (family === undefined || family === null) {
+      statements.push({ narration: entry.rendering.narration, members: [entry] });
+      continue;
+    }
+    if (emitted.has(family)) continue;
+    emitted.add(family);
+    const group = families.get(family) ?? [entry];
+    statements.push(
+      group.length === 1 ? { narration: entry.rendering.narration, members: group } : countedFamilyStatement(group),
+    );
+  }
+  return statements;
+}
+
+/**
+ * One family of pure successes as one statement: the action, what it did, how many of them, and the stretch they cover.
+ *
+ * The words are `RECEIPT_STATE_ZH`'s - the same table a single receipt's sentence is built from - and the count is spelled
+ * `×<n>`, the spelling the address line already counts a family with.
+ */
+function countedFamilyStatement(group: readonly WorldFactEntry[]): WorldFactStatement {
+  const first = group[0]?.rendering.receipt;
+  if (first === undefined) return { narration: group[0]?.rendering.narration ?? "", members: group };
+  const words = receiptStateWords(first.state);
+  const said = words === "" ? "" : ` ${words}`;
+  return { narration: `- ${familyClock(group)}${first.action}${said} ×${String(group.length)}`, members: group };
+}
+
+/**
+ * The stretch a counted family covers: its first clock, and its last when that is a different one.
+ *
+ * A batch of fifty-four steps spans forty in-game minutes, and a summary that printed only the first clock would date the
+ * whole family to the moment the first tile was worked. Both clocks are the receipts' own `gameTime` (`clockOf`), so this
+ * adds no reading the delivery did not already carry.
+ */
+function familyClock(group: readonly WorldFactEntry[]): string {
+  const clocks = group.map((entry) => entry.rendering.receipt?.clock ?? "").filter((clock) => clock !== "");
+  const first = clocks[0];
+  const last = clocks.at(-1);
+  // A RECEIPT CARRIES NO GAME CLOCK at all unless its producer dated it (`clockOf`), so a family may have none. That is an
+  // empty prefix rather than an invented hour, exactly as a single receipt's line is.
+  if (first === undefined || last === undefined) return "";
+  return first === last ? first : `${first.trimEnd()}–${last.trimEnd()} `;
+}
+
+/**
+ * The world a statement belongs to: the OLDEST revision its members state.
+ *
+ * The oldest rather than the newest, because the mark is a warning and not a claim: a family whose members span revisions
+ * 1200..1205 under a 1205 reading is not a current statement about any one of them, and a line that said `current` beside
+ * a `stale_because` sibling would be the confusion the mark exists to prevent.
+ */
+function statementMark(statement: WorldFactStatement, world: number | undefined): string {
+  const stated = statement.members
+    .map((member) => member.fact.revision)
+    .filter((revision) => Number.isFinite(revision) && revision > 0);
+  if (stated.length === 0) return "";
+  return worldMark(Math.min(...stated), world);
 }
 
 /** How many tiles one aggregated family may name before the remainder is counted. */
 const MAX_AGGREGATED_FAMILY_TILES = 24;
 
 /**
- * The block's address line: one part per receipt, EXCEPT a family of succeeded receipts that all name a tile.
+ * The block's address line: one part per receipt, EXCEPT the members of one counted family, which are one part.
  *
  * <p>
  * MEASURED (`paired-verify-24`): thirteen watered tiles produced a 5,476-character address line, because each entry
@@ -1304,62 +1429,60 @@ const MAX_AGGREGATED_FAMILY_TILES = 24;
  * that had already succeeded. Every entry was already under its own 376-character ceiling; the cost was the POPULATION.
  * </p>
  * <p>
- * WHAT IS GROUPED AND WHAT IS NOT. A group is one family - same action, same code, every member `succeeded` and every
- * member naming a tile - and it prints the tile list plus ONE member's evidence verbatim, so the field vocabulary a
- * reader learns from the delivery is unchanged. A REFUSAL is never grouped: its code, its tile and its detail are what a
- * retry copies, and two different refusal codes must not share one line. A family whose members do not all name a tile
- * (a `pickup_item` that succeeded into a `slot=`) is left verbatim, because the field that would be lost there is the one
- * a later argument copies.
+ * WHAT IS GROUPED AND WHAT IS NOT is decided ONCE, by `receiptFamilyOf`: the group here is the same family the prose
+ * counted, so a receipt that kept its own sentence because it carries an anomaly keeps its own address for the same
+ * reason. A REFUSAL is therefore never grouped - its code, its tile and its detail are what a retry copies.
  * </p>
  * <p>
  * WHY NO FIELD ALLOWLIST. Which evidence fields are forensic is the Mod's business, not this file's: a list here would be
- * a mirror of a declaration we do not own, and it would go stale in silence. The rule above names no field - it groups by
- * the fact's own identity (action + code + state) and keeps the first member's detail whole.
+ * a mirror of a declaration we do not own, and it would go stale in silence. The rule above names no field - it keeps the
+ * first member's detail whole.
  * </p>
  */
-function addressPartsFor(shown: readonly Readonly<{ fact: WorldFact; rendering: FactRendering }>[]): string[] {
+function addressPartsFor(shown: readonly WorldFactEntry[]): string[] {
   const parts: string[] = [];
-  const groups = new Map<string, Readonly<{ fact: WorldFact; rendering: FactRendering }>[]>();
+  const groups = new Map<string, WorldFactEntry[]>();
   for (const entry of shown) {
-    const receipt = entry.rendering.receipt;
     if (entry.rendering.address === null) continue;
-    if (receipt === undefined || !receipt.succeeded || receipt.tile === null) {
+    const family = entry.rendering.receipt?.family;
+    if (family === undefined || family === null) {
       parts.push(entry.rendering.address);
       continue;
     }
-    const key = `${receipt.label}|${receipt.reasonCode ?? ""}`;
-    const group = groups.get(key);
-    if (group === undefined) {
-      groups.set(key, [entry]);
-      continue;
-    }
-    group.push(entry);
+    const group = groups.get(family);
+    if (group === undefined) groups.set(family, [entry]);
+    else group.push(entry);
   }
   // Emitted in the order the first member appeared, so the block's reading order is the batch's own.
   for (const entry of shown) {
-    const receipt = entry.rendering.receipt;
-    if (entry.rendering.address === null || receipt === undefined) continue;
-    if (!receipt.succeeded || receipt.tile === null) continue;
-    const group = groups.get(`${receipt.label}|${receipt.reasonCode ?? ""}`);
+    if (entry.rendering.address === null) continue;
+    const family = entry.rendering.receipt?.family;
+    if (family === undefined || family === null) continue;
+    const group = groups.get(family);
     if (group === undefined || group[0] !== entry) continue;
     parts.push(group.length === 1 ? entry.rendering.address : aggregatedFamilyAddress(group));
   }
   return parts;
 }
 
-/** One family's address: its code, its exact count, every tile it worked, then one member's evidence verbatim. */
-function aggregatedFamilyAddress(group: readonly Readonly<{ fact: WorldFact; rendering: FactRendering }>[]): string {
+/**
+ * One family's address: its code, its exact count, every tile it worked, then one member's evidence verbatim.
+ *
+ * THE TILE LIST IS PRINTED ONLY WHEN EVERY MEMBER NAMES ONE. `till_soil` and `water_crop` name the tile they worked, and a
+ * later step aims at it; a `cut_grass` names an opaque tuft id the Mod hashed from the tile, which no argument takes, so
+ * its family is its count and the one member's evidence - a list of nineteen hashes would be nineteen fields a reader
+ * cannot use, which is the cost this whole rendering exists to stop.
+ */
+function aggregatedFamilyAddress(group: readonly WorldFactEntry[]): string {
   const first = group[0]?.rendering.receipt;
   if (first === undefined) return "";
-  const tiles = group.map((entry) => entry.rendering.receipt?.tile ?? "").filter((tile) => tile !== "");
-  const shownTiles = tiles.slice(0, MAX_AGGREGATED_FAMILY_TILES);
+  const tiles = group.map((entry) => entry.rendering.receipt?.tile ?? "");
+  const shownTiles = tiles.every((tile) => tile !== "") ? tiles.slice(0, MAX_AGGREGATED_FAMILY_TILES) : [];
   const omitted = tiles.length - shownTiles.length;
+  const everyTile =
+    shownTiles.length === 0 ? "" : `；tiles=${shownTiles.join(" ")}${omitted > 0 ? ` 等 ${String(omitted)} 格` : ""}`;
   const code = first.reasonCode === null ? "" : ` reasonCode=${first.reasonCode}`;
-  const rest = omitted > 0 ? ` 等 ${String(omitted)} 格` : "";
-  return (
-    `${first.label}${code} ×${String(group.length)}；tiles=${shownTiles.join(" ")}${rest}` +
-    `${first.detail === "" ? "" : `；${first.detail}`}`
-  );
+  return `${first.label}${code} ×${String(group.length)}${everyTile}${first.detail === "" ? "" : `；${first.detail}`}`;
 }
 
 /**
@@ -1443,13 +1566,24 @@ type FactRendering = Readonly<{
    * </p>
    */
   receipt?: Readonly<{
+    /** The clock the line opens with, so a counted family can state the stretch it covers. */
+    clock: string;
+    /** The action id on its own: the family's identity, and the one word an unseen action aggregates on. */
+    action: string;
+    /** The Mod's receipt state verbatim: the RESULT CLASS of the step. */
+    state: string;
     label: string;
     reasonCode: string | null;
     detail: string;
-    /** The tile the receipt's own evidence names, or null when this family names none. */
+    /** The tile the receipt's own evidence names, or null when this receipt names none. */
     tile: string | null;
-    /** Whether the step actually happened. A refusal is never aggregated: its address is what a retry copies. */
-    succeeded: boolean;
+    /**
+     * The family this receipt may be COUNTED with, or null when it must be stated on its own line.
+     *
+     * Both blocks read this one answer (`receiptFamilyOf`), so a receipt that is listed in the prose because it carries
+     * an anomaly is listed on the address line for the same reason - the two halves cannot disagree.
+     */
+    family: string | null;
   }>;
 }>;
 
@@ -1476,6 +1610,63 @@ function addressOf(label: string, reasonCode: string | null, detail: string): st
 }
 
 /**
+ * THE ONE STATE A BATCH MAY COUNT INSTEAD OF LISTING, typed as the wire's own union so it cannot name a non-state.
+ *
+ * `succeeded` is the only member of `EXECUTION_STATES` that says the step did what it was told and nothing else: every
+ * other member is a shortfall (`partially_succeeded`, `uncertain`, `rejected`, `failed`, `cancelled`), a stop before the
+ * step ran (`expired`, `invalidated`), or a state the step is passing through. A shortfall that reads as a count is the
+ * defect - the three tiles the day missed were three shortfalls nobody could see among sixty receipts.
+ */
+const COUNTED_SUCCESS_STATE: ExecutionState = "succeeded";
+
+/**
+ * The Mod's spelling for an item a step MOVED: `(O)313` weed, `(O)472` seed, `(BC)130` chest.
+ *
+ * A TOOL IS NOT AN ITEM THE STEP MOVED, and the one that reaches a receipt is the can - `water_crop`'s own evidence
+ * carries `can=(T)WateringCan`, the tool it used. Counting that as a moved item would keep every watered tile expanded
+ * for a fact about the tool that did not change, on the one family the whole change is for.
+ */
+const MOVED_ITEM_ID = /\((?!T\))[A-Z]{1,3}\)[A-Za-z0-9_]+/u;
+
+/**
+ * THE DERIVATION: which receipts a batch states ONCE for the whole family, and which it lists.
+ *
+ * <p>
+ * A receipt is counted only when it is a PURE SUCCESS of one action and one result class, which is decided from the
+ * receipt's own fields and from the two authorities that already answer the rest:
+ * </p>
+ *
+ * <ul>
+ *   <li>its `state` is `COUNTED_SUCCESS_STATE` - the result class;</li>
+ *   <li>it owes no remedy: the game's own table (`RefusalVocabulary.describeRemedy`, which `game-tools.ts` also reads)
+ *       answered nothing for its code;</li>
+ *   <li>it moved no item (`MOVED_ITEM_ID`): an item that entered or left the bag is a fact of its own, and its
+ *       `harvested_item=`/`slot=` is the field a later argument copies.</li>
+ * </ul>
+ *
+ * <p>
+ * THE KEY IS THE ACTION AND THE RESULT CLASS AND NOTHING ELSE, so an action this file has never heard of aggregates
+ * without a second table, and two result classes of one action never share a summary. Nothing here names an action, a
+ * field, or a count: `cut_grass ×19`, `till_soil ×54` and `water_crop ×36` are one rule applied three times.
+ * </p>
+ *
+ * <p>
+ * WHY AN OMITTED CLOCK. The clock is not part of the identity - the measured 54 `till_soil` receipts of one pass span
+ * forty in-game minutes - so including it would split precisely the family the block has to count. The stretch the
+ * family covers is stated once, as its first and last clock (`familyClock`), which is the same fact in one line.
+ * </p>
+ */
+function receiptFamilyOf(
+  action: string,
+  state: string,
+  carries: Readonly<{ owesRemedy: boolean; movedItems: boolean }>,
+): string | null {
+  if (state !== COUNTED_SUCCESS_STATE) return null;
+  if (carries.owesRemedy || carries.movedItems) return null;
+  return `${action}|${state}`;
+}
+
+/**
  * One action receipt.
  *
  * THE SENTENCE IS THE MODE AND THE REMEDY, and the code is not in it. `RECEIPT_STATE_ZH` says what the step did
@@ -1491,7 +1682,7 @@ function addressOf(label: string, reasonCode: string | null, detail: string): st
 function receiptLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary): FactRendering {
   const action = typeof fact.payload.actionId === "string" ? fact.payload.actionId : "动作";
   const state = typeof fact.payload.state === "string" ? fact.payload.state : "";
-  const words = RECEIPT_STATE_ZH[state] ?? state;
+  const words = receiptStateWords(state);
   const reasonCode = typeof fact.payload.reasonCode === "string" ? fact.payload.reasonCode : null;
   const detail = evidenceDetail(fact.payload);
   const remedy = vocabulary.describeRemedy(reasonCode, fact.payload.evidence);
@@ -1500,18 +1691,16 @@ function receiptLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary)
     narration: `- ${at}${action}${said}${remedy === null ? "" : `。${remedy.guidance}`}`,
     address: addressOf(`${at}${action}`, reasonCode, detail),
     receipt: {
+      clock: at,
+      action,
+      state,
       label: `${at}${action}`,
       reasonCode,
       detail,
-      tile: tileField(detail),
-      succeeded: state === "succeeded",
+      tile: tileNamedBy(detail),
+      family: receiptFamilyOf(action, state, { owesRemedy: remedy !== null, movedItems: MOVED_ITEM_ID.test(detail) }),
     },
   };
-}
-
-/** The tile a receipt's evidence names (`tile=57,24`), which is the one address a bulk family spends its line on. */
-function tileField(detail: string): string | null {
-  return /(?:^|;)tile=(-?\d+,-?\d+)(?:;|$)/u.exec(detail)?.[1] ?? null;
 }
 
 /** The Mod's own evidence detail for a receipt, bounded; never a Host paraphrase of it. */
@@ -1519,6 +1708,21 @@ function evidenceDetail(payload: Readonly<Record<string, unknown>>): string {
   const evidence = payload.evidence;
   if (evidence === null || typeof evidence !== "object") return "";
   return boundedField("evidence", (evidence as { detail?: unknown }).detail) ?? "";
+}
+
+/**
+ * The tile a step's own evidence names, in the two spellings the Mod writes for one: `target=55,18` for a tile the
+ * caller named (a hoe, a can, a scythe) and `tile=55,18` for a tile the action resolved itself.
+ *
+ * ONE READING FOR BOTH BLOCKS. A receipt's address and a settled node's proof both spend their line on the same tile, and
+ * a reader that answered `tile=` only lost the whole `till_soil` family: its evidence carries a `target=` and no
+ * `tile=`, so on the measured batch 54 tilled tiles were listed one by one while the 36 watered ones - whose evidence
+ * carries both - were counted.
+ */
+const EVIDENCE_TILE = /(?:^|;)(?:target|tile)=(-?\d+,-?\d+)(?:;|$)/u;
+
+function tileNamedBy(evidence: string): string | null {
+  return EVIDENCE_TILE.exec(evidence)?.[1] ?? null;
 }
 
 /**
@@ -2292,11 +2496,10 @@ function proofParts(succeeded: readonly SettledNode[]): string[] {
   return parts;
 }
 
-/** The tile a succeeded node's own evidence names (`target=55,18`, or `tile=55,18`). */
+/** The tile a succeeded node's own evidence names, read through `EVIDENCE_TILE` - the address line's one spelling. */
 function proofTile(node: SettledNode): string | null {
   if (typeof node.evidence !== "string") return null;
-  const match = /(?:^|;)(?:target|tile)=(-?\d+,-?\d+)(?:;|$)/u.exec(node.evidence);
-  return match?.[1] ?? null;
+  return tileNamedBy(node.evidence);
 }
 
 /** One proof family: its action, its exact count, every tile it worked, then one member's proof verbatim. */

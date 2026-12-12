@@ -4,6 +4,7 @@ import test from "node:test";
 import type { WorldFact } from "./event-pump.js";
 import { composeFactBrief } from "./fact-brief.js";
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
+import { STARDEW_REFUSAL_VOCABULARY } from "./games/stardew/stardew-action-remedy.js";
 
 /**
  * A SETTLEMENT'S PROOFS, BOUNDED BY POPULATION RATHER THAN BY ENTRY - the same defect the address line had
@@ -107,6 +108,11 @@ function composed(): string {
     snapshot: { snapshot: world, revision: 1205, ageTurns: 0, ageMs: 0, contentAgeMs: 0 },
     events: [settlement()],
     locale: "zh-CN",
+    // THE GAME'S OWN TABLE, because that is what the composition hands the pump
+    // (`attachRefusalVocabulary(STARDEW_REFUSAL_VOCABULARY)`). Without it the failed node reached this fixture as a
+    // code and a hint with no countermeasure - 673 characters instead of 902 - and the test named "keeps its own hint
+    // and its own remedy" was measuring a delivery that carried no remedy at all.
+    refusalVocabulary: STARDEW_REFUSAL_VOCABULARY,
   });
 }
 
@@ -135,14 +141,21 @@ test("the settlement still says how much of it worked", () => {
 test("every worked tile is still named", () => {
   const block = executionResult(composed());
   const lost = WORKED_TILES.filter((tile) => !block.includes(tile));
-  assert.deepEqual(lost, [], `worked tiles left the settlement, so no later step can be aimed at them: ${lost.join(", ")}`);
+  assert.deepEqual(
+    lost,
+    [],
+    `worked tiles left the settlement, so no later step can be aimed at them: ${lost.join(", ")}`,
+  );
 });
 
 test("the Mod's proof vocabulary is still stated verbatim once", () => {
   const block = executionResult(composed());
-  const lost = ["location=Farm", "tool_selected=hoe", "after=HoeDirt", "route_reentrant_terminal:state=Succeeded"].filter(
-    (field) => !block.includes(field),
-  );
+  const lost = [
+    "location=Farm",
+    "tool_selected=hoe",
+    "after=HoeDirt",
+    "route_reentrant_terminal:state=Succeeded",
+  ].filter((field) => !block.includes(field));
   assert.deepEqual(lost, [], `these proof fields are no longer spelled anywhere in the settlement: ${lost.join(", ")}`);
 });
 
@@ -150,4 +163,12 @@ test("a failed node keeps its own hint and its own remedy", () => {
   const block = executionResult(composed());
   assert.ok(block.includes("草挡着，先割掉再锄"), "the Mod's hint for the failed node left the settlement");
   assert.match(block, /soil_not_diggable:occupied:grass/u, "the failed node's code left the settlement");
+  // THE COUNTERMEASURE IS THE HALF THE HINT DOES NOT SAY: the hint is the Mod's note about this tile, and the remedy is
+  // the instruction `stardew-action-remedy.ts` owes the code. Asserting only the hint let the sentence leave the fixture's
+  // delivery in silence when the vocabulary stopped being handed over.
+  assert.match(
+    block,
+    /A grass stands on the tile the request named, and the hoe does not go through it\./u,
+    `the remedy the code owes left the settlement: ${block}`,
+  );
 });

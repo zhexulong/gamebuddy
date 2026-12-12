@@ -73,8 +73,7 @@ function wireFieldNames(pattern: RegExp): ReadonlySet<string> {
     const record = node as Record<string, unknown>;
     const properties = record.properties;
     if (properties !== null && typeof properties === "object" && !Array.isArray(properties))
-      for (const name of Object.keys(properties as Record<string, unknown>))
-        if (pattern.test(name)) names.add(name);
+      for (const name of Object.keys(properties as Record<string, unknown>)) if (pattern.test(name)) names.add(name);
     for (const entry of Object.values(record)) visit(entry);
   };
   visit(JSON.parse(readFileSync(SCHEMA_PATH, "utf8")) as unknown);
@@ -212,7 +211,10 @@ test("a_line_the_model_reads_is_not_a_machine_token: the two blocks state the wo
   const deferred = tokens.filter((entry) => entry.kind === "code");
   const fields = new Set(tokens.map((entry) => entry.field));
 
-  assert.ok(fields.size > 0, "the wire published no machine-valued field this delivery carries, so nothing was measured");
+  assert.ok(
+    fields.size > 0,
+    "the wire published no machine-valued field this delivery carries, so nothing was measured",
+  );
   assert.ok(prose > 0, "the delivery rendered no narration line at all, so nothing was measured");
   process.stdout.write(
     `fields examined ${String(fields.size)} · prose ${String(prose)} · machine-in-prose ${String(leaks.length)}` +
@@ -241,7 +243,11 @@ test("round78_replay: the pack sentence is prose and the address is a field in t
 
   const address = text.split("\n").filter((line) => MACHINE_FIELD_HEADS.some((head) => line.startsWith(head)));
   assert.equal(address.length, 1, `exactly one address field carries the rows: ${text}`);
-  assert.match(String(address[0]), /防风草种子 槽 2 \(O\)472/u, `and it carries the pair an argument takes: ${String(address[0])}`);
+  assert.match(
+    String(address[0]),
+    /防风草种子 槽 2 \(O\)472/u,
+    `and it carries the pair an argument takes: ${String(address[0])}`,
+  );
 });
 
 test("round78_replay: the provenance claim is Chinese and names no action id", () => {
@@ -302,14 +308,21 @@ test("reason_codes_no_longer_reach_her_as_tokens, and stay addressable in the de
   const events = [refusedReceipt()];
   const state = reading();
   const text = composeFactBrief({ inputs: [], snapshot: state, events, locale: "zh-CN" });
-  const codes = new Set(machineTokens(state, events).filter((entry) => entry.kind === "code").map((e) => e.token));
+  const codes = new Set(
+    machineTokens(state, events)
+      .filter((entry) => entry.kind === "code")
+      .map((e) => e.token),
+  );
   const reaching = [...codes].filter((code) => narrationLines(text).some((line) => line.includes(code)));
   const addresses = text
     .split("\n")
     .filter((line) => MACHINE_FIELD_HEADS.some((head) => line.startsWith(head)))
     .join("\n");
 
-  assert.ok(codes.size > 0, "the delivery carried no reason code, so the deferred count would be a zero it did not measure");
+  assert.ok(
+    codes.size > 0,
+    "the delivery carried no reason code, so the deferred count would be a zero it did not measure",
+  );
   assert.deepEqual(reaching, [], `no refusal code may stay in the prose she reads: ${reaching.join(", ")}`);
   for (const code of codes)
     assert.ok(
@@ -337,7 +350,13 @@ test("a settled failure reads as a sentence, and its code and detail stay addres
       counts: { succeeded: 1, failed: 1 },
       omitted: 0,
       nodes: [
-        { nodeId: "n01", actionId: "move_to_tile", state: "failed", reasonCode: "no_native_path", reasonDetail: "closest=34,6;closest_distance=6" },
+        {
+          nodeId: "n01",
+          actionId: "move_to_tile",
+          state: "failed",
+          reasonCode: "no_native_path",
+          reasonDetail: "closest=34,6;closest_distance=6",
+        },
       ],
     },
   } as never);
@@ -359,4 +378,52 @@ test("a settled failure reads as a sentence, and its code and detail stay addres
     addresses.some((line) => line.includes("n01 reasonCode=no_native_path；closest=34,6;closest_distance=6")),
     `the node's address names which node, which code, and the Mod's own detail verbatim: ${text}`,
   );
+});
+
+/**
+ * THE SUMMARY IS ALSO A LINE SHE READS, so the aggregation is measured by the same gate as every other sentence.
+ *
+ * A counted family is the one place a machine value could enter prose by construction: it prints a count and a clock
+ * instead of a receipt's whole sentence, so a renderer that reached for `state` - the union token - instead of
+ * `RECEIPT_STATE_ZH`'s words would put `succeeded` in front of her, in the block that says how a day went. The fixture is
+ * a batch of `cut_grass` steps plus the one refusal of the same batch: one counted line, one sentence, and the address
+ * line carrying both.
+ */
+test("a counted family of successes leaks no machine word into the sentence it replaces", () => {
+  const tufts = ["60,18", "60,19", "61,18"].map((_tile, index) =>
+    fact({
+      kind: "execution_receipt",
+      eventId: `receipt_cut_${String(index)}`,
+      executionId: `exec_cut_${String(index)}`,
+      payload: {
+        actionId: "cut_grass",
+        state: "succeeded",
+        reasonCode: "grass_cut",
+        evidence: {
+          detail: `target=grass_${(0x1f2e3d4c + index).toString(16)};type=grass;tool=scythe;slot=4;removed=true`,
+        },
+      },
+      gameTime: String(620 + index),
+    } as never),
+  );
+  const refused = fact({
+    kind: "execution_receipt",
+    eventId: "receipt_cut_refused",
+    payload: {
+      actionId: "cut_grass",
+      state: "rejected",
+      reasonCode: "grass_target_changed",
+      evidence: { detail: "target=61,19" },
+    },
+    gameTime: "623",
+  } as never);
+  const events = [...tufts, refused];
+  const state = reading();
+  const tokens = machineTokens(state, events);
+  const text = composeFactBrief({ inputs: [], snapshot: state, events, locale: "zh-CN" });
+  const { prose, leaks } = measure(text, tokens);
+
+  assert.ok(text.includes("×3"), `the fixture did not produce a counted family, so nothing was measured: ${text}`);
+  assert.ok(prose > 0, "the delivery rendered no narration line at all, so nothing was measured");
+  assert.deepEqual(leaks, [], `the counted line carries a machine token:\n${leaks.join("\n")}\n---\n${text}`);
 });
