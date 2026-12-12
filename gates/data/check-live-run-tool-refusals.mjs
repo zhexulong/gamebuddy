@@ -2,7 +2,9 @@
 // `partial` after dropping `plant_seed` steps whose `reasonCode` the model never saw, `2026-11-18T14-41-27-250Z-multiday_routine`
 // refuses `observation_selection_unknown_kind:warps` to a model asking what it can see, and 2,394 `stardew_search_interactions`
 // answers in the same tree carry `{actions: []}` - none of which the seven-string, consecutive-refusal gate that this file
-// replaced could see.
+// replaced could see. `multiplayer-loop-cf23f2ae` reads `tool_call_error 1` where Pi's own `validateToolArguments` had
+// refused `stardew_observe`'s `select.0.limit` before `execute`: no tool ran, so no tool threw, and the split below (and
+// its two `--self-check` directions) reads red on that record before it draws the line.
 // source-invariant: a run's own `sessions/*.jsonl` are read as the Host wrote them, and the friction in them is read by
 // `tools/lib/host-tool-friction.mjs` - the one parser the run summary, the blind eval and the offline miner also read. This
 // gate names no reason-code vocabulary of its own: it classifies every code by prefix and reports what does not fit.
@@ -20,6 +22,8 @@
  *   <li>a plan REFUSED by the compiler (`plan_script_empty_no_builder_call`, `plan_script_argument_not_canonical:...`);</li>
  *   <li>a plan settled PARTIAL, some steps dropped and the rest executed - the model is told its plan ran;</li>
  *   <li>a tool call that REFUSED (`observation_selection_unknown_kind:warps`, `active_plan_in_flight:...`);</li>
+ *   <li>a call the HARNESS refused on its schema, before any tool ran - the model put a legal argument in an illegal
+ *       place and read a validator report instead of the refusal sentence we wrote for that key;</li>
  *   <li>a discovery query answered with nothing;</li>
  *   <li>a call repeated with identical arguments after it already failed.</li>
  * </ul>
@@ -54,6 +58,7 @@ import {
   rankReasonCodes,
   summarizeHostToolFriction,
   summarizeHostToolFrictionFromEntries,
+  TOOL_ARGUMENTS_REJECTED_BY_SCHEMA,
   unionHostToolFriction,
 } from "../../tools/lib/host-tool-friction.mjs";
 
@@ -133,12 +138,29 @@ export const REASON_FAMILIES = Object.freeze([
       "invented family sends every later selection the same way.",
   }),
   Object.freeze({
+    id: TOOL_ARGUMENTS_REJECTED_BY_SCHEMA,
+    matches: new RegExp(`^${TOOL_ARGUMENTS_REJECTED_BY_SCHEMA}`, "u"),
+    why:
+      "the harness refused the call's ARGUMENTS before the tool ran: Pi validates every call against the tool's own closed " +
+      '`parameters` inside its agent loop and `execute` never starts, so the model is handed a validator report about the ' +
+      'shape of its JSON (`select.0.limit: schema is false`, `select.0: must not have additional properties`) instead of ' +
+      "an answer. MEASURED 2026-12-11 on `multiplayer-loop-cf23f2ae` (1 call, `stardew_observe`): `limit` was written " +
+      "inside a `select` item when it is a top-level argument of the call. `stardew_observe` HAS our own sentence for that " +
+      "exact key - `observation_selection_unknown_key:select.limit`, naming the keys a condition does accept - and this call " +
+      "never reached the reader that says it, because the schema spoke first. Zero, because this shape is not the tool throwing " +
+      "and not a refusal the model can act on either - nothing touched the world, a turn went by, and the correction we " +
+      "already wrote never arrived. The fix is a decision about where the argument legal to the model lives (or a schema " +
+      "that no longer refuses what our own reader would answer), which is why it is counted apart from both.",
+  }),
+  Object.freeze({
     id: "tool_call_error",
     matches: /^tool_call_error$/u,
     why:
       "the tool threw instead of answering, so the model received a failure with no decisive next step. Zero: an exception is a " +
       "defect in the tool rather than a mistake the model can learn from, and one is enough for the run to pay for a retry " +
-      "(28,195 in the ladder rounds on this checkout, the largest single family in the whole population).",
+      "(28,195 in the ladder rounds on this checkout, the largest single family in the whole population). A tool that answered " +
+      "`isError: true` with a bare text and no reason code of its own lands here too: Pi hands both back as the same result " +
+      "shape, so no reader can tell that arm from a throw.",
   }),
   Object.freeze({
     id: "plan_script",
@@ -417,6 +439,20 @@ export function formatAudit(reading) {
   return lines;
 }
 
+/**
+ * The exit code one audit's verdict earns: only a run this gate MEASURED and found nothing past its limits in is a pass.
+ *
+ * <p>
+ * `not_measured` exits non-zero on purpose. A run root with no session record, or one whose records carry no assistant
+ * turn, is a population this gate could not read - and a gate that answers "nothing to report" for it is indistinguishable
+ * from a green one in CI, which is the silence `not_measured` exists to break. A MEASURED run whose bill is zero is the
+ * other thing entirely: it prints `examined 0` beside `passed` and exits 0.
+ * </p>
+ */
+export function exitCodeForVerdict(verdict) {
+  return verdict === "passed" ? 0 : 1;
+}
+
 if (process.argv[1]?.endsWith("live-run-tool-refusals.mjs")) {
   if (process.argv.includes("--self-check")) {
     // THE GATE'S OWN DIRECTIONS, exercised without a run: each of the six shapes the seven-string gate could not see is
@@ -430,6 +466,19 @@ if (process.argv[1]?.endsWith("live-run-tool-refusals.mjs")) {
         toolName,
         details,
         content: [{ type: "text", text: JSON.stringify(details) }],
+      },
+    });
+    // A result the HARNESS produced rather than a tool: `isError`, no payload of its own and the failure text alone -
+    // the shape `createErrorToolResult` writes for a schema refusal and for a thrown `execute` alike.
+    const errorResult = (id, toolName, text) => ({
+      type: "message",
+      message: {
+        role: "toolResult",
+        toolCallId: id,
+        toolName,
+        details: {},
+        isError: true,
+        content: [{ type: "text", text }],
       },
     });
     // The directions are written as entries, so the reading they produce is the one a run root produces: same parser,
@@ -601,6 +650,43 @@ if (process.argv[1]?.endsWith("live-run-tool-refusals.mjs")) {
           "unclassified",
         ).observed === 1,
       ],
+      [
+        "an argument the harness's own schema refused is named as that, not as a thrown tool",
+        (() => {
+          const audit = auditOfEntries([
+            turn([
+              {
+                type: "toolCall",
+                id: "p9",
+                name: "stardew_observe",
+                arguments: { select: [{ limit: 64, x: { from: 48, to: 58 }, y: { from: 13, to: 34 } }] },
+              },
+            ]),
+            errorResult(
+              "p9",
+              "stardew_observe",
+              'Validation failed for tool "stardew_observe":\n  - select.0.limit: schema is false\n' +
+                '  - select.0: must not have additional properties\n\nReceived arguments:\n' +
+                '{\n  "select": [\n    {\n      "limit": 64\n    }\n  ]\n}',
+            ),
+          ]);
+          const rejected = audit.findings.find((finding) => finding.id === TOOL_ARGUMENTS_REJECTED_BY_SCHEMA);
+          const thrown = audit.findings.find((finding) => finding.id === "tool_call_error");
+          return rejected.observed === 1 && rejected.verdict === "failed" && thrown.observed === 0;
+        })(),
+      ],
+      [
+        "a tool that actually threw is still tool_call_error, and the schema class stays zero",
+        (() => {
+          const audit = auditOfEntries([
+            turn([{ type: "toolCall", id: "p10", name: "stardew_observe", arguments: { select: [] } }]),
+            errorResult("p10", "stardew_observe", "TypeError: Cannot read properties of undefined (reading 'length')"),
+          ]);
+          const thrown = audit.findings.find((finding) => finding.id === "tool_call_error");
+          const rejected = audit.findings.find((finding) => finding.id === TOOL_ARGUMENTS_REJECTED_BY_SCHEMA);
+          return thrown.observed === 1 && thrown.verdict === "failed" && rejected.observed === 0;
+        })(),
+      ],
     ];
     const failed = checks.filter(([, ok]) => !ok);
     for (const [name, ok] of checks) process.stdout.write(`  ${ok ? "ok" : "MISMATCH"} ${name}\n`);
@@ -621,5 +707,5 @@ if (process.argv[1]?.endsWith("live-run-tool-refusals.mjs")) {
   }
   const reading = auditToolRefusals({ root });
   for (const line of formatAudit(reading)) process.stdout.write(`${line}\n`);
-  process.exit(reading.verdict === "failed" ? 1 : 0);
+  process.exit(exitCodeForVerdict(reading.verdict));
 }

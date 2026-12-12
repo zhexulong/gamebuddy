@@ -4,7 +4,8 @@
  * Mod `receipts` alone miss every failure that stops inside the Host tool layer:
  * compiler refusals (`planStatus: "refused"`), submissions the Mod itself rejected (`accepted: false`, which
  * `planStatus` never contradicts), partial plan drops (`settled_partial_with_dropped_steps`),
- * discovery tools returning `count: 0`, tool refusals (`observation_selection_*`), and identical retries across turns.
+ * discovery tools returning `count: 0`, tool refusals (`observation_selection_*`), a call Pi's own schema refused
+ * before `execute` ran, and identical retries across turns.
  * Both single-player A/B and multiplayer paired live runs read the same Pi session JSONL format, so this module gives
  * both topologies one shared accounting and feeds `toHostSystemFindingEvents()` into `summarizeSystemFindings`.
  */
@@ -142,9 +143,63 @@ function discoveryQuery(part, payload) {
   return null;
 }
 
+/**
+ * The code a tool call the HARNESS refused carries, kept as one exported spelling because the gate sorts families by it.
+ *
+ * <p>
+ * Not `tool_call_error`: no tool ran. Pi validates a call's arguments against the tool's own closed `parameters` inside
+ * `prepareToolCall` and throws before `execute` (`validateToolArguments` in the bundled
+ * `@earendil-works/pi-coding-agent`), so the result is the harness's text rather than a tool's answer or a tool's crash.
+ * </p>
+ */
+export const TOOL_ARGUMENTS_REJECTED_BY_SCHEMA = "tool_arguments_rejected_by_schema";
+
+/** The text a `toolResult` carries, whichever of the two shapes the producer wrote it in. */
+function resultText(result) {
+  if (Array.isArray(result?.content)) {
+    return result.content.map((part) => (typeof part?.text === "string" ? part.text : "")).join("");
+  }
+  return typeof result?.content === "string" ? result.content : "";
+}
+
+/**
+ * Whether a `toolResult` is Pi's schema report on the call's arguments, i.e. the harness refused it before any tool ran.
+ *
+ * <p>
+ * BOTH ANCHORS COME FROM THE HARNESS'S OWN TEMPLATE, never from a list of tool names: `Validation failed for tool
+ * "<name>":`, one `  - <path>: <message>` row per violation, a blank line, then `Received arguments:` and the call's
+ * arguments. Nothing a tool can answer with carries both - a thrown tool hands back `error.message` alone and a tool
+ * that answers an error without a code hands back its own sentence - so the two anchors are what tell the three
+ * failures apart.
+ * </p>
+ *
+ * <p>
+ * MEASURED 2026-12-11 on `multiplayer-loop-cf23f2ae` (`stardew_observe`): a model wrote `limit` INSIDE a `select` item
+ * (`{select:[{limit:64, x:{...}, y:{...}}]}`) instead of at the top of the call, and got
+ * `select.0.limit: schema is false · select.0: must not have additional properties` - a report about the shape of the
+ * JSON, which the reading then called `tool_call_error`, i.e. blamed the tool for a call the tool never saw.
+ * </p>
+ */
+function isSchemaRejection(result) {
+  const text = resultText(result);
+  return /^Validation failed for tool "[^"]*":\n/u.test(text) && text.includes("\n\nReceived arguments:\n");
+}
+
+/**
+ * Which of the three failures one tool result is, read from the SHAPE the harness returned rather than from its tool.
+ *
+ * <p>
+ * A typed refusal of the tool's own (`reasonCode`) keeps that code; the harness's schema report is the arguments being
+ * refused before `execute`; everything else that answered `isError: true` is the tool itself failing - Pi hands back
+ * the message of an exception it threw, and a tool that answered an error with a bare text and no code of its own
+ * lands here too, because the artefact cannot tell that arm from a throw.
+ * </p>
+ */
 function toolRefusalReason(result, payload) {
   if (result?.isError === true) {
-    return typeof payload?.reasonCode === "string" ? payload.reasonCode : "tool_call_error";
+    if (typeof payload?.reasonCode === "string") return payload.reasonCode;
+    if (isSchemaRejection(result)) return TOOL_ARGUMENTS_REJECTED_BY_SCHEMA;
+    return "tool_call_error";
   }
   const code = typeof payload?.reasonCode === "string" ? payload.reasonCode : "";
   const refusedCode = code.startsWith("observation_selection_") || code.startsWith("bridge_capability_not_ready");

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { summarizeHostToolFriction, toHostSystemFindingEvents } from "./host-tool-friction.mjs";
+import { summarizeHostToolFriction, TOOL_ARGUMENTS_REJECTED_BY_SCHEMA, toHostSystemFindingEvents } from "./host-tool-friction.mjs";
 import { summarizeSystemFindings } from "./system-findings.mjs";
 
 function assistantToolCall(id, name, args) {
@@ -109,6 +109,76 @@ test("detects plan refusals, partial dropped steps, zero-match discovery, and re
     assert.equal(findings.reasonSummaries["plan_script_unknown_argument:water_crop.slot"], 1);
     assert.equal(findings.reasonSummaries["host_discovery_zero_match:stardew_search_interactions"], 1);
     assert.equal(findings.reasonSummaries["observation_selection_unknown_kind:toolSlots"], 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * THE THREE FAILURES `isError: true` CARRIES ARE THREE DIFFERENT FAILURES.
+ *
+ * MEASURED 2026-12-11 on `multiplayer-loop-cf23f2ae` (`stardew_observe`): the model wrote `limit` inside a `select` item
+ * (`{select:[{limit:64, x:{...}, y:{...}}]}`) instead of at the top of the call. Pi validates a call against the tool's
+ * closed `parameters` before `execute` and answered
+ * `select.0.limit: schema is false · select.0: must not have additional properties`, and this reader wrote
+ * `tool_call_error` - the same code a tool that THREW writes, whose fix is nothing like it. The split is read from the
+ * result shape each producer writes, never from a list of tool names: Pi's schema report carries two anchors from its own
+ * template, a typed refusal carries a `reasonCode`, and everything else that answered `isError` is the tool itself.
+ */
+test("a schema refusal, a typed refusal and a thrown tool are three codes, read from the result each producer writes", () => {
+  const errorResult = (id, toolName, text, details = {}) =>
+    JSON.stringify({
+      type: "message",
+      message: {
+        role: "toolResult",
+        toolCallId: id,
+        toolName,
+        details,
+        isError: true,
+        content: [{ type: "text", text }],
+      },
+    });
+  const dir = mkdtempSync(join(tmpdir(), "host-friction-shapes-"));
+  try {
+    const sessionPath = join(dir, "session.jsonl");
+    writeFileSync(
+      sessionPath,
+      [
+        assistantToolCall("c1", "stardew_observe", { select: [{ limit: 64 }] }),
+        errorResult(
+          "c1",
+          "stardew_observe",
+          'Validation failed for tool "stardew_observe":\n  - select.0.limit: schema is false\n' +
+            '  - select.0: must not have additional properties\n\nReceived arguments:\n{\n  "select": []\n}',
+        ),
+        assistantToolCall("c2", "stardew_observe", {}),
+        errorResult("c2", "stardew_observe", "TypeError: Cannot read properties of undefined (reading 'length')"),
+        assistantToolCall("c3", "stardew_observe", { select: [{ kinds: ["warps"] }] }),
+        errorResult("c3", "stardew_observe", "observation_selection_unknown_kind:warps", {
+          reasonCode: "observation_selection_unknown_kind:warps",
+          accepted: false,
+        }),
+        assistantToolCall("c4", "stardew_observe", {}),
+        errorResult("c4", "stardew_observe", 'Validation failed for tool "stardew_observe": the farm is asleep'),
+      ].join("\n"),
+    );
+
+    const friction = summarizeHostToolFriction(sessionPath);
+    assert.equal(friction.state, "measured");
+    assert.deepEqual(friction.toolRefusals.reasonCounts, {
+      [TOOL_ARGUMENTS_REJECTED_BY_SCHEMA]: 1,
+      tool_call_error: 2,
+      "observation_selection_unknown_kind:warps": 1,
+    });
+    // The count is every refused call, so naming the class apart never drops one.
+    assert.equal(friction.toolRefusals.count, 4);
+    // `tool_call_error` keeps the thrown tool AND the tool that answered an error with no code: Pi writes both as the same
+    // result, and nothing in the artefact can tell them apart. The halves of Pi's template CAN be told apart, and c4
+    // proves it: a sentence that merely opens with `Validation failed for tool` is not the report.
+    assert.deepEqual(
+      friction.events.filter((event) => event.reasonCode === TOOL_ARGUMENTS_REJECTED_BY_SCHEMA).length,
+      1,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
