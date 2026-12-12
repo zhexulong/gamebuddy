@@ -246,6 +246,9 @@ type Answer = Readonly<{
       verdict?: string;
       tiles?: { named?: number; withRows?: number; empty?: number; unreadable?: number };
       kinds?: readonly { kind: string; count: number; omitted: number; shown: readonly TileAreaRow[] }[];
+      // THE SHAPE THE RECTANGLE ANSWERS WITH, mirrored here so an arm can assert on it: a grid is present whenever the
+      // read covered the whole rectangle inside the compact bound (see `TileGrid` in game-world-vocabulary.ts).
+      grid?: { cells: readonly (readonly string[])[]; legend: readonly { symbol: string; label: string }[] } | null;
     } | null;
     reasonCode?: string;
     selectionRefusal?: string | null;
@@ -493,10 +496,25 @@ test("a 3x20 strip answers per tile, and its kind is the word the observation pu
   assert.equal(total, 60, "every named tile lands in exactly one kind's count");
   const rows = kinds.flatMap((kind) => kind.shown);
   assert.ok(rows.length > 0);
+  // AN EMPTY TILE IS STILL ANSWERED, and WHERE it is answered changed with the grid: `1d1b05d0`'s flat list had to print
+  // every free ground tile by coordinate, and now the rectangle is drawn and its cells carry those tiles' positions. Both
+  // are a reading of the same tile, so the arm follows whichever the answer actually carries - and still refuses a tile
+  // that is in the counts but nowhere in the text.
+  const grid = answer.details.selection?.grid ?? null;
+  assert.ok(
+    grid !== null || rows.some((row) => row.occupantKind === "none"),
+    "a strip of free ground is either drawn as a grid or listed by coordinate",
+  );
   for (const row of rows) {
-    if (row.occupantKind === "none")
-      assert.match(answer.text, new RegExp(`\\(${String(row.x)},${String(row.y)}\\)(?! none)`, "u"));
-    else
+    if (row.occupantKind === "none") {
+      if (grid !== null)
+        assert.equal(
+          grid.cells.length,
+          20,
+          "the grid is the rectangle's own twenty rows, so the free ground has a place in the answer",
+        );
+      else assert.match(answer.text, new RegExp(`\\(${String(row.x)},${String(row.y)}\\)(?! none)`, "u"));
+    } else
       assert.match(
         answer.text,
         new RegExp(`${row.occupantKind} \\d+ 格：[^\\n]*\\(${String(row.x)},${String(row.y)}\\)`, "u"),

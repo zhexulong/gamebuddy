@@ -243,7 +243,7 @@ async function round77Sequence(): Promise<readonly SiteDelivery[]> {
   const observeNow = async (snapshot: Snapshot): Promise<void> => {
     state.snapshot = snapshot;
     const answer = await observe.execute("gate", {}, new AbortController().signal, () => {}, {} as never);
-    record("game-tools.ts:composeObservationBody", answer.content[0]?.type === "text" ? answer.content[0].text : "");
+    record("games/stardew/tools/game-tools.ts:composeObservationBody", answer.content[0]?.type === "text" ? answer.content[0].text : "");
   };
 
   // PAIR 1. The turn opens on 110; the observation answers 111; the steer is composed from the 110 the pump holds.
@@ -426,7 +426,14 @@ test("a_prompt_states_an_older_world_than_it_knows: every composer site states t
 
   assert.deepEqual(
     sites,
-    ["event-pump.ts:takeBatch", "event-pump.ts:takeSteerableOnly", "game-tools.ts:composeObservationBody"],
+    [
+      "event-pump.ts:takeBatch",
+      "event-pump.ts:takeSteerableOnly",
+      // THE PATH IS THE SOURCE'S, not the one this list remembered: the composer moved to
+      // `games/stardew/tools/game-tools.ts` (`9429c32d1`) and the scan below has been reading it there ever since, so the
+      // literal named a file that no longer holds it. The scan is the authority; this list is what it must equal.
+      "games/stardew/tools/game-tools.ts:composeObservationBody",
+    ],
     "a NEW place composes a world-state block for a prompt; measure it here before it ships",
   );
   assert.ok(examined > 0, "zero sites is blocked, never green: the population is the sources' own composers");
