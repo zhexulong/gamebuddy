@@ -3451,6 +3451,10 @@ export async function runPairedLiveRun({
         lastWorldDaySeen = worldDayOfThisDay;
         observations.push(
           Object.freeze({
+            // THE HOUR THE READING WAS TAKEN, because a shop row is a reading and a reading has an hour: without this the
+            // supply fact was stamped @unknown in every run and the renderer could not say WHEN a counter was open
+            // (measured multiplayer-loop-8c2aa04d: the sentence named the two shops and no hour at all).
+            hhmm,
             location: reading?.location ?? null,
             soilTiles: reading?.soilTiles ?? null,
             cropTargets: Array.isArray(reading?.cropTargets) ? reading.cropTargets.length : null,
