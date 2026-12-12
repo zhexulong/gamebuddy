@@ -66,6 +66,46 @@ export function sampleGameThreads() {
   return `pid=${pid};threads=${threadCount};${census.slice(0, 400)}`;
 }
 
+/**
+ * The reading for EVERY game process the query answered, or `null` when the answer was empty and the caller should say why.
+ *
+ * <p>
+ * Its own exported function because the sum is the part that was wrong and the part a test can hold without a game: a paired
+ * round runs two instances, and `Select-Object -First 1` measured whichever Windows listed first. Exported so the arithmetic
+ * (two instances, one frozen, none at all) is asserted against text instead of against a live machine.
+ * </p>
+ */
+export function describeGameProcesses(text) {
+  const trimmed = String(text ?? "").trim();
+  if (trimmed === "") return null;
+  const parsed = JSON.parse(trimmed);
+  const all = (Array.isArray(parsed) ? parsed : [parsed]).filter(
+    (row) => row !== null && typeof row === "object",
+  );
+  if (all.length === 0) return null;
+  const sum = (key) =>
+    all.some((row) => typeof row[key] === "number")
+      ? all.reduce((total, row) => total + (typeof row[key] === "number" ? row[key] : 0), 0)
+      : null;
+  const workingSet = sum("WorkingSet64");
+  const privateBytes = sum("PrivateMemorySize64");
+  const cpu = sum("CPU");
+  return Object.freeze({
+    // EVERY instance answers, because one frozen instance beside a healthy one IS the freeze this sampler exists to catch;
+    // reading only the first would report the healthy one.
+    responding: all.every((row) => row.Responding === true),
+    instances: all.length,
+    cpuSeconds: cpu === null ? null : Math.round(cpu * 1000) / 1000,
+    // The game's own working set, summed over the instances. Without it a run that dies of memory exhaustion cannot say
+    // whose: the harness records system-wide free memory and the Host's RSS, and never the processes that own most of the
+    // machine. Measured 2026-11-09: `minFreeMb: 97` beside `hostRssMb: 934` on a machine whose rest state is 4.2 GB free
+    // of 31 - a 934 MB process cannot account for that, so the attribute had no owner in any artifact.
+    workingSetMb: workingSet === null ? null : Math.round(workingSet / (1024 * 1024)),
+    privateMb: privateBytes === null ? null : Math.round(privateBytes / (1024 * 1024)),
+    note: null,
+  });
+}
+
 export function sampleGameProcess() {
   /**
    * Three different answers, three different values.
@@ -81,29 +121,20 @@ export function sampleGameProcess() {
       [
         "-NoProfile",
         "-Command",
-        "Get-Process -Name StardewModdingAPI,Stardew* -ErrorAction SilentlyContinue | Select-Object -First 1 -Property Responding,CPU,WorkingSet64,PrivateMemorySize64 | ConvertTo-Json -Compress",
+        // EVERY INSTANCE, NOT THE FIRST ONE. A paired round runs TWO game processes (the MockPlayer's host and the AI
+        // client) and `-First 1` measured whichever Windows listed first: the reading then described one instance while
+        // the machine's commit was spent by two, which is why the attribute could not account for the pressure it was
+        // collected to explain. MEASURED 2026-12-12: a round's own commit demand was ~4.3 GiB with both instances and
+        // two Hosts running, and this sampler had been reporting a single process.
+        "Get-Process -Name StardewModdingAPI,Stardew* -ErrorAction SilentlyContinue | Select-Object -Property Id,Responding,CPU,WorkingSet64,PrivateMemorySize64 | ConvertTo-Json -Compress",
       ],
       { encoding: "utf8", timeout: 8_000 },
     );
+
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const rows = query();
-      const parsed = JSON.parse(rows.trim() === "" ? "null" : rows);
-      if (parsed === null) return Object.freeze({ responding: null, cpuSeconds: null, note: "no_game_process" });
-      return Object.freeze({
-        responding: parsed.Responding === true,
-        cpuSeconds: typeof parsed.CPU === "number" ? parsed.CPU : null,
-        // The game's own working set. Without it a run that dies of memory exhaustion cannot say whose: the harness
-        // records system-wide free memory and the Host's RSS, and never the process that owns most of the machine.
-        // Measured 2026-11-09: `minFreeMb: 97` beside `hostRssMb: 934` on a machine whose rest state is 4.2 GB free of
-        // 31 - a 934 MB process cannot account for that, so the attribute had no owner in any artifact.
-        workingSetMb: typeof parsed.WorkingSet64 === "number" ? Math.round(parsed.WorkingSet64 / (1024 * 1024)) : null,
-        privateMb:
-          typeof parsed.PrivateMemorySize64 === "number"
-            ? Math.round(parsed.PrivateMemorySize64 / (1024 * 1024))
-            : null,
-        note: null,
-      });
+      const described = describeGameProcesses(query());
+      if (described !== null) return described;
     } catch {
       // A failed query is not evidence; try once more, then say so.
     }

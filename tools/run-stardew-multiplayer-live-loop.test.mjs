@@ -666,7 +666,7 @@ test("the commit guard releases the build cache once before refusing", () => {
   assert.deepEqual(releases, [], "and the release is never called");
 
   assert.equal(
-    commitHeadroomVerdictAfterReleasingBuildServers({ read: sequence([5, 11]), release }),
+    commitHeadroomVerdictAfterReleasingBuildServers({ read: sequence([3, 11]), release }),
     null,
     "a machine that gains room after the release proceeds",
   );
@@ -674,8 +674,8 @@ test("the commit guard releases the build cache once before refusing", () => {
 
   releases.length = 0;
   assert.equal(
-    commitHeadroomVerdictAfterReleasingBuildServers({ read: sequence([5, 6]), release }),
-    "multiplayer_loop_commit_below_threshold:6.0",
+    commitHeadroomVerdictAfterReleasingBuildServers({ read: sequence([3, 4]), release }),
+    "multiplayer_loop_commit_below_threshold:4.0",
     "a machine that is still short is still refused, by its own number",
   );
   assert.deepEqual(releases, ["shutdown"], "and the release is not retried in a loop");
