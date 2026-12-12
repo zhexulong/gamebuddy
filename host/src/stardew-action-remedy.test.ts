@@ -386,7 +386,14 @@ test("the Mod's evidence is read in both the shapes it arrives in", () => {
  * compiled). Beside this file it read `dist-test/stardew-action-remedy.ts`, which only exists in the source layout, so
  * the gate answered ENOENT in every compiled run.
  */
-const REMEDY_SOURCE = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "games", "stardew", "stardew-action-remedy.ts");
+const REMEDY_SOURCE = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "src",
+  "games",
+  "stardew",
+  "stardew-action-remedy.ts",
+);
 
 /** The module's own string constants, so a route it names through one is resolved rather than guessed. */
 function moduleStringConstants(sourceFile: ts.SourceFile): Map<string, string> {
@@ -751,8 +758,8 @@ function judgeRefusalCoverage(codes: readonly string[], render: (code: string) =
   for (const code of codes) {
     const guidance = render(code);
     if (guidance !== null) {
-      if (!sentenceShape(guidance)) findings.push(`sentence_is_a_token:${code}`);
-      else rendered += 1;
+      if (sentenceShape(guidance)) rendered += 1;
+      else findings.push(`sentence_is_a_token:${code}`);
       continue;
     }
     const reason = MACHINE_ONLY_REFUSAL_CODES.get(code);
@@ -922,12 +929,60 @@ test("a swing at something the scythe does not own names the action that does", 
   const nothing = remedyForRefusal("sweep_target_not_scythe_work:none", null);
   assert.ok(nothing !== null, "an empty tile still has an answer");
   assert.match(nothing.guidance, /Nothing on this tile is work for a scythe/u);
-  assert.match(nothing.guidance, /till_soil, chop_tree, break_rock, break_resource_clump/u);
+  // THE RELATION, NOT A LIST OF VERBS: an empty tile tells her which occupant each verb answers for, from the one
+  // declaration both this table and the plan compiler read (`stardew-occupant-clearing.ts`).
+  assert.match(nothing.guidance, /twig -> remove_placed_item/u);
+  assert.match(nothing.guidance, /stone -> break_rock/u);
   assert.doesNotMatch(nothing.guidance, /re-issue the same request/u);
   const tree = remedyForRefusal("sweep_target_not_scythe_work:tree", "clears_with=chop_tree");
   assert.ok(tree !== null, "a tree is not left without a countermeasure");
   assert.match(tree.guidance, /holds tree/u);
   assert.match(tree.guidance, /chop_tree/u);
+});
+
+/**
+ * A SWING AT A TWIG NAMES THE ACTION THAT TAKES A TWIG, AND NOTHING ELSE.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-1d1b05d0`): she sent `sweep_scythe` at a twig and was refused four times in a row, each
+ * answer carrying `sweep_target_not_scythe_work:twig` beside `clears_with=remove_placed_item` - the right verb, printed
+ * once - and then a parenthetical list of the OTHER clearing verbs (`till_soil, chop_tree, break_rock,
+ * break_resource_clump`) that a twig is not in. The sentence named the answer and contradicted it in the same breath, so
+ * the four attempts were the model reading the list rather than the verb.
+ * </p>
+ * <p>
+ * WHAT REPLACES IT IS THE RELATION, DECLARED ONCE (`stardew-occupant-clearing.ts`) and read by both this sentence and the
+ * plan compiler's own hint: an occupant names what clears it. The Mod's live `clears_with` is preferred when the answer
+ * carries it, and the declaration answers when the evidence was withheld - which is the case a settled failure's bounded
+ * hint can put a caller in.
+ * </p>
+ */
+test("a swing at a twig names the action that clears a twig, from the relation rather than a list of verbs", () => {
+  // The refusal as the run published it: the occupant, its tile, the clearer the Mod's own catalogue answered.
+  const measured = remedyForRefusal(
+    "sweep_target_not_scythe_work:twig",
+    "blocker_occupant=twig@62,11;clears_with=remove_placed_item;blocked_by=terrain:twig",
+  );
+  assert.ok(measured !== null, "a twig under the scythe has an answer");
+  assert.match(measured.guidance, /remove_placed_item/u, "the step that takes a twig is named");
+  assert.doesNotMatch(
+    measured.guidance,
+    /till_soil|break_rock|break_resource_clump/u,
+    `a verb that does not clear a twig must not be named beside the one that does: ${measured.guidance}`,
+  );
+  // THE SAME ANSWER WHEN THE EVIDENCE NEVER ARRIVED: the relation is a declaration, so it does not depend on the wire.
+  const withheld = remedyForRefusal("sweep_target_not_scythe_work:twig", null);
+  assert.ok(withheld !== null, "a twig with no evidence still has an answer");
+  assert.match(
+    withheld.guidance,
+    /remove_placed_item/u,
+    `the occupant alone names its verb, so a refusal that lost its evidence still says what to do: ${withheld.guidance}`,
+  );
+  // AN OCCUPANT NOTHING PUBLISHED CLEARS says so instead of naming a step that would refuse.
+  const bush = remedyForRefusal("sweep_target_not_scythe_work:bush", null);
+  assert.ok(bush !== null, "a bush has an answer too");
+  assert.match(bush.guidance, /[Nn]othing published clears/u);
+  assert.doesNotMatch(bush.guidance, /Name that step in the plan/u);
 });
 
 test("a tile nothing published clears says to stop asking it", () => {

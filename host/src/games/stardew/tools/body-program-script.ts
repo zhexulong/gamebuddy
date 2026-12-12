@@ -1079,32 +1079,70 @@ const PLAN_ARGUMENT_TYPES: readonly string[] = Object.freeze(["integer", "string
 const DESTINATION_DISCOVERY_ACTION_ID = "find_destination";
 
 /**
- * The closed SHAPES a plan argument can be, spelled out where the caller reads them.
+ * The closed SHAPES a plan argument can be, each arm spelled as a caller writes it.
  *
- * A type NAME is not a shape. `stardew_plan_shape` answered `navigate_to_destination` with
+ * <p>
+ * A TYPE NAME IS NOT A SHAPE. `stardew_plan_shape` answered `navigate_to_destination` with
  * `{"name":"destination","type":"destination_selector","required":true}` and no description at all, while every refusal
  * spelled `destination_selector[one_of:label,ref]` - four words that never say `kind`. Measured `round75`: she answered it
  * three ways (a run handle, a bare label, the object `find_destination` had just handed her in `candidates[].destination`)
  * and read back `got:string(dr1_...)`, `got:string()` and `got:object`. None of the three says which keys go together.
- *
+ * </p>
+ * <p>
+ * AND A KEY LIST IS NOT A CALL. The next spelling was `destination[one_of:kind+label,kind+ref]`, a grammar of arms with no
+ * object in it; measured `multiplayer-loop-c0483a92` and `multiplayer-loop-e5a70509`, she wrote
+ * `builder.navigate_to_destination({ kind: 'label', label: 'Mine' })` flat and read that notation back. An arm is therefore
+ * declared as the OBJECT a caller writes - keys and worked values - and both doors that print the shape (the shape answer's
+ * description and the refusal's expectation) render this one table, so they cannot disagree about it.
+ * </p>
+ * <p>
  * The keys are the Host protocol's, read once by `readDestinationSelector`; the worked values printed here are checked
  * against that one reader by `body-program-argument-answer.test.ts`, because a description that drifted from the reader
  * would teach a shape the door refuses - worse than the bare name it replaces.
+ * </p>
  */
 type PlanClosedArgumentShape = Readonly<{
-  /** The keys each arm carries, in the order a refusal names them. */
-  arms: readonly (readonly string[])[];
+  /** Each arm as a caller writes it: key to the worked value, in the order the refusal prints them. */
+  arms: readonly Readonly<Record<string, string>>[];
   /** What the shape answer says: every arm as a caller writes it, and where a real one comes from. */
   description: string;
 }>;
 
+/**
+ * One arm as it is written in a call: `{"kind":"label","label":"Mine"}`, with the caller's own values where she supplied
+ * them.
+ *
+ * THE VALUE IS HERS WHEN SHE GAVE ONE. A refusal that answered her recorded `{ kind: 'ref', ref: 'dr1_puej...' }` with the
+ * table's worked handle would be teaching a call she did not make; the skeleton repeats what she wrote and only puts it
+ * where it belongs, so the resubmission is one edit and not a substitution.
+ */
+function closedArmSkeleton(
+  arm: Readonly<Record<string, string>>,
+  supplied?: Readonly<Record<string, unknown>>,
+): string {
+  const written: Record<string, string> = {};
+  for (const [key, worked] of Object.entries(arm)) {
+    const given = supplied?.[key];
+    // A WORKED VALUE IS ALREADY A VALUE, not a literal: `kind` holds `label`, not `"label"`, and the whole record is
+    // stringified once at the end. So the caller's own value replaces it as it stands, and anything that is not a string
+    // keeps the worked one rather than teaching a call she cannot write.
+    written[key] = typeof given === "string" && given.length > 0 ? given : worked;
+  }
+  return JSON.stringify(written);
+}
+
+const DESTINATION_SELECTOR_ARMS: readonly Readonly<Record<string, string>>[] = Object.freeze([
+  Object.freeze({ kind: "label", label: "Mine" }),
+  Object.freeze({ kind: "ref", ref: "dr1_AAAAAAAAAAAAAAAAAAAAAA" }),
+]);
+
 const PLAN_CLOSED_ARGUMENT_SHAPES: Readonly<Record<string, PlanClosedArgumentShape>> = Object.freeze({
   destination_selector: Object.freeze({
-    arms: Object.freeze([Object.freeze(["kind", "label"]), Object.freeze(["kind", "ref"])]),
+    arms: DESTINATION_SELECTOR_ARMS,
     description:
-      'One place, named one way: {"kind":"label","label":"Mine"} or ' +
-      `{"kind":"ref","ref":"dr1_AAAAAAAAAAAAAAAAAAAAAA"}. ${DESTINATION_DISCOVERY_ACTION_ID} answers both in ` +
-      "candidates[].destination, and the object it returns is accepted here as it comes.",
+      `One place, named one way: ${DESTINATION_SELECTOR_ARMS.map((arm) => closedArmSkeleton(arm)).join(" or ")}. ` +
+      `${DESTINATION_DISCOVERY_ACTION_ID} answers both in candidates[].destination, and the object it returns is ` +
+      "accepted here as it comes.",
   }),
 });
 
@@ -3089,10 +3127,12 @@ function planArgumentOwners(actions: readonly PublishedPlanAction[]): ReadonlyMa
  * Mod computes at execution.
  */
 function planArgumentExpectation(declaration: PlanArgumentShape): string {
-  // A closed shape names its ARMS, one key list per arm: `kind+label` is the arm she could not read out of
-  // `one_of:label,ref`, and it is the half of every refusal that says what to write.
+  // A CLOSED SHAPE IS PRINTED AS THE OBJECT A CALLER WRITES, after the type word that says which shape it is:
+  // `destination_selector={"kind":"label","label":"Mine"}|{"kind":"ref","ref":"dr1_..."}`. The type word stays because a
+  // refusal about a VALUE is also a statement about what kind of value it wanted, and the objects stay because they are the
+  // only half a caller can paste. BOTH ARMS, because this door has no supplied value to choose between them with.
   const closed = PLAN_CLOSED_ARGUMENT_SHAPES[declaration.type];
-  if (closed !== undefined) return `${declaration.type}[${closedShapeSpelling(closed.arms)}]`;
+  if (closed !== undefined) return `${declaration.type}=${closed.arms.map((arm) => closedArmSkeleton(arm)).join("|")}`;
   // A tile coordinate and a backpack index are both `integer` on the wire and both refuse a fractional value, which is
   // the fact `travel({ x: 12.5 })` needed and `argument_not_canonical` did not state. WHICH integers are legal belongs to
   // the action's own bounds, and those are checked where they are declared: the Mod's registry (`transitions declare the
@@ -3148,58 +3188,47 @@ function planArgumentRefusal(action: PublishedPlanAction, snapshot: Snapshot, de
 }
 
 /**
- * One closed shape's arms in the one spelling every refusal prints: `one_of:kind+label,kind+ref`.
+ * One entry of the `allowed` list: the argument's name, and - for a closed shape - THE OBJECT IT IS WRITTEN WITH.
  *
- * TWO DOORS PRINT THIS FACT - an argument of the wrong KIND (`planArgumentExpectation`) and an argument this action does
- * not declare at all (`planAllowedArgumentName`) - so the arm list is written once and both read it. The name in front
- * differs because the two refusals are about different subjects: the closed shape's type word, and the argument the
- * action really takes.
- */
-function closedShapeSpelling(arms: readonly (readonly string[])[]): string {
-  return `one_of:${arms.map((arm) => arm.join("+")).join(",")}`;
-}
-
-/**
- * One entry of the `allowed` list: the argument's name, and - for a closed shape - the keys it is written with.
- *
- * MEASURED, three times across the aggregated runs: a model wrote the nested destination object FLAT -
+ * <p>
+ * MEASURED, twice across the aggregated runs: a model wrote the nested destination object FLAT -
  * `builder.navigate_to_destination({ kind: 'label', label: 'Mine' })` - and read back
  * `plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination`. The name is honest and the allowed set
  * is honest, and neither says that `destination` is an object AT ALL: `kind` is not a name this action refuses, it is a
- * KEY of the one argument it takes. So the entry carries the shape's keys in the same spelling the kind refusal uses,
- * and `body-program-script.test.ts` replays the recorded call.
+ * KEY of the one argument it takes.
+ * </p>
+ * <p>
+ * THE OBJECT, NOT A NOTATION. The entry that answered it next spelled the shape `destination[one_of:kind+label,kind+ref]`,
+ * which is a grammar of arms and not a call: it names the keys and leaves the reader to assemble the object. What is printed
+ * now is the object itself, taken from the arm the caller's own values already spell out (`{kind:'ref', ref:'...'}` selects
+ * the ref arm) or from every arm when they spell none - so the edit it teaches is a line that compiles.
+ * </p>
  */
-function planAllowedArgumentName(argument: PlanArgumentShape): string {
+function planAllowedArgumentName(argument: PlanArgumentShape, supplied: Readonly<Record<string, unknown>>): string {
   const closed = PLAN_CLOSED_ARGUMENT_SHAPES[argument.type];
-  return closed === undefined ? argument.name : `${argument.name}[${closedShapeSpelling(closed.arms)}]`;
+  if (closed === undefined) return argument.name;
+  const spelled = closed.arms.filter((arm) => Object.keys(arm).every((key) => key in supplied));
+  if (spelled.length === 0) return `${argument.name}=${closed.arms.map((arm) => closedArmSkeleton(arm)).join("|")}`;
+  return `${argument.name}=${spelled.map((arm) => closedArmSkeleton(arm, supplied)).join("|")}`;
 }
 
 /**
- * The argument a refused name belongs INSIDE, and the arm of its closed shape the caller's own values already spell out.
+ * The argument a refused name belongs INSIDE.
  *
  * MEASURED (`multiplayer-loop-b7aa8017`, round 24 - day 1, 60 of 60 authored steps accepted, so every refusal in it was
  * friction): twice she wrote `builder.navigate_to_destination({ kind: 'ref', ref: 'dr1_...' })` and read back
- * `plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination[one_of:kind+label,kind+ref]:...:resend_without:kind`.
- * Every word of that is true, and the edit it names - delete `kind` - produces `{ ref: 'dr1_...' }`, which is refused for
- * `ref` on the next submission. `resend_without` is the wrong instruction for a name that belongs INSIDE another
- * argument, so the answer also says which argument that is.
+ * `...:resend_without:kind`. Every word of that is true, and the edit it names - delete `kind` - produces
+ * `{ ref: 'dr1_...' }`, which is refused for `ref` on the next submission. `resend_without` is the wrong instruction for a
+ * name that belongs INSIDE another argument, so the answer names that argument instead (`write_inside:<argument>`), and the
+ * `allowed` entry beside it shows the object the name goes into.
  */
-function planClosedShapeHolder(
-  action: PublishedPlanAction,
-  supplied: Readonly<Record<string, unknown>>,
-  name: string,
-): Readonly<{ argument: string; arm: readonly string[] }> | undefined {
+function planClosedShapeHolder(action: PublishedPlanAction, name: string): string | undefined {
   for (const argument of action.arguments) {
     const closed = PLAN_CLOSED_ARGUMENT_SHAPES[argument.type];
     if (closed === undefined) continue;
-    const holding = closed.arms.filter((arm) => arm.includes(name));
-    if (holding.length === 0) continue;
-    // THE ARM THE CALLER'S OWN VALUES SPELL OUT: `{kind, ref}` selects `kind+ref`, and a call that supplied only the key
-    // both arms share (`kind`) spells no arm - so nothing is moved into a shape the caller did not already write.
-    return {
-      argument: argument.name,
-      arm: holding.find((arm) => arm.every((key) => key in supplied)) ?? Object.freeze([]),
-    };
+    // ONE ARM NAMING THE KEY IS ENOUGH: `kind` belongs to both arms, and it is still a key of this argument rather than
+    // an argument of the call.
+    if (closed.arms.some((arm) => Object.keys(arm).includes(name))) return argument.name;
   }
   return undefined;
 }
@@ -3217,7 +3246,9 @@ function planClosedShapeHolder(
  * this code, from a loop threading the slot `builder.equipFor` had just answered into `water_crop` - a habit the surface
  * teaches, because the sibling tool actions DO declare `slot`. The answer already named the legal set and the actions
  * that declare the name, so what the author was missing was not a fact but the sentence that the argument is DROPPED and
- * the call has to be written again without it: `resend_without:<name>`, once per undeclared name.
+ * the call has to be written again without it: `resend_without:<name>`, once per undeclared name - and
+ * `write_inside:<argument>` for a name that is a key of one of this action's own closed shapes, because that name is not
+ * dropped, it moves.
  *
  * The argument is never accepted or silently dropped on the way through - the step is refused either way, and naming the
  * edit is what makes the resubmission one change instead of a guess.
@@ -3228,22 +3259,21 @@ function refuseUnknownArguments(
   state: PlanScriptState,
   requirement: PlanArgumentRequirement,
 ): void {
-  const allowed = action.arguments.length === 0 ? "none" : action.arguments.map(planAllowedArgumentName).join(",");
+  const allowed =
+    action.arguments.length === 0
+      ? "none"
+      : action.arguments.map((argument) => planAllowedArgumentName(argument, supplied)).join(",");
   for (const name of Object.keys(supplied)) {
     if (action.arguments.some((argument) => argument.name === name)) continue;
     const owners = (state.argumentOwners.get(name) ?? []).slice(0, PLAN_ARGUMENT_OWNERS_LISTED);
     const declaredBy = owners.length === 0 ? "none" : owners.join(",");
-    const holder = planClosedShapeHolder(action, supplied, name);
-    // THE EDIT IN WORDS, after the machine code and never instead of it: `resend_without` stays as it is for a name this
-    // action simply does not take, and for a name that belongs to a closed shape the answer says where it does go.
-    let inside = "";
-    if (holder !== undefined)
-      inside =
-        holder.arm.length === 0
-          ? `:${name}_must_be_written_inside_${holder.argument}`
-          : `:write_${holder.argument}_as_one_object_holding_${holder.arm.join("_and_")}`;
+    const holder = planClosedShapeHolder(action, name);
+    // THE EDIT, after the machine code and never instead of it. `resend_without` is right for a name this action simply
+    // does not take, and WRONG for a name that belongs inside another argument: deleting it does not fix the call, it
+    // leaves the key's sibling refused on the next submission. Such a name is answered with where it does go instead.
+    const edit = holder === undefined ? `resend_without:${name}` : `write_inside:${holder}`;
     rejectPlanCall(
-      `plan_script_unknown_argument:${action.actionId}.${name}:allowed:${allowed}:declared_by:${declaredBy}:resend_without:${name}${inside}`,
+      `plan_script_unknown_argument:${action.actionId}.${name}:allowed:${allowed}:declared_by:${declaredBy}:${edit}`,
       state,
       requirement,
     );

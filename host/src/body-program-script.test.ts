@@ -2759,15 +2759,17 @@ test("the measured item-id refusals point at the row field that actually carries
 test("an unknown argument names the allowed set, the actions that do declare it, and the edit that fixes the call", () => {
   const faults: string[] = [];
   for (const action of ACTIONS) {
-    // A CLOSED SHAPE IS PRINTED WITH ITS KEYS, mirrored here rather than imported: this is the text a caller reads, and a
-    // gate that asked the implementation what it should have said would agree with any spelling, including
-    // `allowed:destination` - the one that let a nested argument be written flat.
+    // A CLOSED SHAPE IS PRINTED AS THE VALUE A CALLER WRITES, mirrored here rather than imported: this is the text a
+    // caller reads, and a gate that asked the implementation what it should have said would agree with any spelling,
+    // including `allowed:destination` - the one that let a nested argument be written flat.
     const allowed =
       action.arguments.length === 0
         ? "none"
         : action.arguments
             .map((entry) =>
-              entry.type === "destination_selector" ? `${entry.name}[one_of:kind+label,kind+ref]` : entry.name,
+              entry.type === "destination_selector"
+                ? `${entry.name}={"kind":"label","label":"Mine"}|{"kind":"ref","ref":"dr1_AAAAAAAAAAAAAAAAAAAAAA"}`
+                : entry.name,
             )
             .join(",");
     const code = refusalOf(compile(callScript(action, { add: { notAnArgument: "1" } })));
@@ -2816,8 +2818,8 @@ test("a closed-shape argument's allowed entry names the keys it is written with,
   const flat = refusalOf(compile("builder.navigate_to_destination({ kind: 'label', label: 'Mine' });"));
   assert.equal(
     flat,
-    "plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination[one_of:kind+label,kind+ref]:declared_by:none:resend_without:kind:write_destination_as_one_object_holding_kind_and_label",
-    "the allowed set carries the keys, and the answer says in words which argument holds them",
+    'plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination={"kind":"label","label":"Mine"}:declared_by:none:write_inside:destination',
+    "the allowed entry is the argument as a caller writes it, and the edit says which argument holds the keys",
   );
   // THE RECORDED CALL, TWICE IN ONE RUN (`multiplayer-loop-b7aa8017`, round 24, day 1 at 60/60 accepted steps):
   // `builder.navigate_to_destination({ kind: 'ref', ref: 'dr1_puejSq6iGUkGXMOX7wFe3Q' })` - the object's own keys at the top
@@ -2826,17 +2828,22 @@ test("a closed-shape argument's allowed entry names the keys it is written with,
   // answer has to move them into.
   assert.equal(
     refusalOf(compile("builder.navigate_to_destination({ kind: 'ref', ref: 'dr1_puejSq6iGUkGXMOX7wFe3Q' });")),
-    "plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination[one_of:kind+label,kind+ref]:declared_by:none:resend_without:kind:write_destination_as_one_object_holding_kind_and_ref",
+    'plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination={"kind":"ref","ref":"dr1_puejSq6iGUkGXMOX7wFe3Q"}:declared_by:none:write_inside:destination',
   );
-  // A CALLER WHO SUPPLIED ONLY THE SHARED KEY SPELLS NO ARM, so the answer names the argument that holds the name instead
-  // of inventing one of the two shapes.
+  // A CALLER WHO SUPPLIED ONLY THE SHARED KEY SPELLS NO ARM, so the answer shows both objects the shape takes rather
+  // than inventing one of them - and it still names the argument that holds the keys.
   assert.equal(
     refusalOf(compile("builder.navigate_to_destination({ kind: 'ref' });")),
-    "plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination[one_of:kind+label,kind+ref]:declared_by:none:resend_without:kind:kind_must_be_written_inside_destination",
+    'plan_script_unknown_argument:navigate_to_destination.kind:allowed:destination={"kind":"label","label":"Mine"}|{"kind":"ref","ref":"dr1_AAAAAAAAAAAAAAAAAAAAAA"}:declared_by:none:write_inside:destination',
   );
   // The keys in the answer are the keys of the arm the reader really admits, so the correction it teaches compiles.
   for (const key of ["kind", "label"])
     assert.ok(flat.includes(key), `the refusal names the key \`${key}\` the flat call dropped: ${flat}`);
+  assert.doesNotMatch(
+    flat,
+    /one_of:/u,
+    `a notation is not an instruction: the answer shows the object a caller writes instead: ${flat}`,
+  );
   const nested = nodesOf(
     compile("builder.navigate_to_destination({ destination: { kind: 'label', label: 'Mine' } });"),
   );

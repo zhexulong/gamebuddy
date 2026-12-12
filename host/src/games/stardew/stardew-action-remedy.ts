@@ -5,6 +5,7 @@ import {
   type RefusalRemedy,
   type RefusalVocabulary,
 } from "../../refusal-vocabulary/index.js";
+import { clearingActionsOf, occupantClearingPairs } from "./stardew-occupant-clearing.js";
 
 /**
  * The countermeasure an Agent is told about when a Stardew action is refused.
@@ -853,23 +854,37 @@ function soilRefusalGuidance(reasonCode: string, detail: string | null): Stardew
 // A SWING AT SOMETHING THE SCYTHE DOES NOT OWN. The Mod refuses before swinging and names the occupant; the answer is
 // the action that owns that occupant, never another swing. Measured on `paired-verify-30`: thirty-nine swings at tiles
 // holding nothing a scythe can cut, each refused as `sweep_target_not_scythe_work:none`, and each re-issued.
+// AND MEASURED AGAIN on `multiplayer-loop-1d1b05d0`: `sweep_target_not_scythe_work:twig` four times in a row, every
+// answer naming `remove_placed_item` and then a parenthetical list of the other clearing verbs, which a twig is not in.
+// The verb is not authored here: `stardew-occupant-clearing.ts` declares which action clears which occupant and both this
+// table and the plan compiler read it, and an occupant the declaration does not know is answered by the Mod's own
+// `clears_with` rather than by a list of verbs.
 const SWEEP_NOT_SCYTHE_PREFIX = "sweep_target_not_scythe_work:";
 
 function prefixedRefusalFamily(reasonCode: string, detail: string | null): StardewActionRemedy | null {
   if (reasonCode.startsWith(SOIL_REFUSAL_PREFIX)) return soilRefusalGuidance(reasonCode, detail);
   if (reasonCode.startsWith(SWEEP_NOT_SCYTHE_PREFIX)) {
     const occupant = reasonCode.slice(SWEEP_NOT_SCYTHE_PREFIX.length);
-    const clears = evidenceField(detail, "clears_with");
     const nothing = occupant.length === 0 || occupant === "none";
+    if (nothing)
+      return {
+        action: "stardew_plan_work",
+        guidance:
+          "Nothing on this tile is work for a scythe, so the swing was refused before it happened. A tile's own occupant " +
+          `decides the step it admits: ${occupantClearingPairs()}. Name that step for a tile that really holds one, ` +
+          "instead of swinging again: a second swing cannot change what stands there.",
+      };
+    const clearer = clearingActionsOf(occupant).join(",") || clearsWithOf(detail);
     return {
       action: "stardew_plan_work",
       guidance:
-        (nothing
-          ? "Nothing on this tile is work for a scythe, so the swing was refused before it happened. "
-          : `This tile holds ${occupant}, which the scythe does not clear, so the swing was refused before it happened. `) +
-        (clears === null ? "" : `The Mod names ${clears} as the action that clears it. `) +
-        "Name that step in the plan (till_soil, chop_tree, break_rock, break_resource_clump) instead of swinging again: the " +
-        "tile's occupant decides which action is admitted, and a second swing cannot change it.",
+        `This tile holds ${occupant}, which the scythe does not clear, so the swing was refused before it happened. ` +
+        (clearer.length === 0
+          ? `Nothing published clears a ${occupant}, so no step can work this tile: work a different one, because ` +
+            "re-sending the swing cannot change it."
+          : `The action that clears a ${occupant} is ${clearer}: name that step in the plan you submit with ` +
+            "stardew_plan_work instead of swinging again - the tile's occupant decides which action is admitted, and a " +
+            "second swing cannot change it."),
     };
   }
   if (!reasonCode.startsWith("no_standing_tile:")) return null;
@@ -882,6 +897,21 @@ function prefixedRefusalFamily(reasonCode: string, detail: string | null): Stard
       `step of the plan you submit with stardew_plan_work, or name a target with ground beside it; re-issuing this ` +
       `request cannot change the answer.`,
   };
+}
+
+/**
+ * The clearer the Mod's own answer named, or an empty string when it named none.
+ *
+ * READ AFTER THE DECLARATION and not before it: an occupant this side has a row for is answered from the one declaration
+ * the plan compiler also reads, so the two readers cannot say different things about a twig. This is what answers an
+ * occupant the declaration has no row for - a clearer the Mod adds before this side learns it still reaches the reader by
+ * name. `clears_with` carries `no_published_action_clears:<occupant>` when the catalogue has no answer, which is an empty
+ * list and not a replacement name.
+ */
+function clearsWithOf(detail: string | null): string {
+  const clears = evidenceField(detail, "clears_with");
+  if (clears === null) return "";
+  return clears.startsWith(NO_PUBLISHED_CLEAR_PREFIX) ? "" : clears;
 }
 
 /**

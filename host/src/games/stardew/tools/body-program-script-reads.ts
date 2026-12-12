@@ -1,5 +1,6 @@
-import { type Snapshot, SNAPSHOT_FAMILY_RULES, SNAPSHOT_KEYS, type TileAreaRow } from "../bridge/protocol.js";
 import type { StardewTileObservation, StardewTileReading } from "../../../game-connection.js";
+import { SNAPSHOT_FAMILY_RULES, SNAPSHOT_KEYS, type Snapshot, type TileAreaRow } from "../bridge/protocol.js";
+import { occupantClearingPairs } from "../stardew-occupant-clearing.js";
 
 /**
  * The tiles one range of coordinates covers, on both axes: what the comparisons in the caller's own script name.
@@ -53,6 +54,17 @@ export type PlanSnapshotReads = Readonly<{
   region?: string;
   /** The names the script read that no snapshot publishes at all. */
   unpublishedFamilies?: readonly string[];
+  /**
+   * How many tiles the ONE rectangle read (`snapshot.observed`) holds, present only when the script's own comparisons name
+   * a region.
+   *
+   * <p>
+   * THE REGION IS THE CONDITION BECAUSE IT IS THE ONLY READER: the rectangle is what a BOX plan iterates, and it is the one
+   * reading that holds a tile outside every family's discovery radius (`boxNotCoveredWords`). A script that named no box
+   * reads nothing from this count, and a reading that carried it anyway would be a number nothing in the answer consumes.
+   * </p>
+   */
+  observedTiles?: number;
 }>;
 
 /** One row's tile, or `undefined` when the row carries no coordinate pair - a slot row, a fact row, a letter. */
@@ -195,6 +207,7 @@ export function buildPlanSnapshotReads({
   return Object.freeze({
     collections: Object.freeze(collections.slice(0, maxReadings)),
     collectionsCount: collections.length,
+    ...(region === undefined || observedRows.observed === 0 ? {} : { observedTiles: observedRows.observed }),
     ...(emptyReadings.length === 0 ? {} : { emptyReadings: Object.freeze(emptyReadings.slice(0, maxReadings)) }),
     ...(emptyWorkOnly.length === 0 ? {} : { emptyWorkOnly: Object.freeze(emptyWorkOnly.slice(0, maxReadings)) }),
     ...(availableCollections.length === 0
@@ -261,15 +274,50 @@ function planFamilyWords(reading: PlanFamilyReading): string {
 }
 
 /**
+ * What a family that published rows and none of them inside her box means, and the reading a box plan iterates instead.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-1d1b05d0`, twelve refusals, and `multiplayer-loop-c0483a92`, sixteen): she wrapped a
+ * six-radius family - `weedTargets`, `debrisTargets`, the clump and tree families - in a rectangle drawn past that radius,
+ * so every loop ran over rows that were real and none of them inside her box. The answer stated the in/out split and
+ * stopped there, and the split is not the repair: A TARGET FAMILY IS PUBLISHED ONLY FOR THE TILES ITS OWN DISCOVERY RADIUS
+ * REACHES, so a family with rows outside the box does not COVER the box. That is a different fact from a family with
+ * nothing in it, and its repair is neither re-reading that family nor widening the filter - it is the rectangle read,
+ * which is the only reading that holds a tile outside every family's radius.
+ * </p>
+ * <p>
+ * THE STEP EACH TILE ADMITS COMES FROM THE TILE. `occupantKind` names what stands there, and the relation between that word
+ * and the action that clears it is declared once (`stardew-occupant-clearing.ts`) and read here and by the refusal table -
+ * so this sentence does not grow a verb list of its own, and the reader who was taught `sweep_scythe` for a twig reads the
+ * pair that says otherwise.
+ * </p>
+ */
+function boxNotCoveredWords(reads: PlanSnapshotReads, unreached: readonly PlanFamilyReading[]): string {
+  const rows = unreached.reduce((total, reading) => total + reading.rows, 0);
+  const names = unreached.map((reading) => reading.family).join(", ");
+  const rectangle =
+    reads.observedTiles === undefined
+      ? "Iterate `snapshot.observed`, the one rectangle your own `stardew_observe` selected"
+      : `Iterate \`snapshot.observed\` (${String(reads.observedTiles)} tiles here), the rectangle your own \`stardew_observe\` selected`;
+  return (
+    `${names} published ${String(rows)} ${rows === 1 ? "row" : "rows"} and none inside ${reads.region ?? "your box"}: a ` +
+    "target family publishes only the tiles its own discovery radius reaches, so it does not cover a box past that " +
+    "radius - which is not the same as a box holding nothing. " +
+    `${rectangle}, taking each tile's step from that tile's \`occupantKind\`: ${occupantClearingPairs()}.`
+  );
+}
+
+/**
  * The sentence an empty plan owes her: what every name she read answered, and how those answers relate to the region her
  * own comparisons named.
  *
  * <p>
- * THREE SHAPES, AND THEY STAY THREE. When every read was empty and other collections on the live snapshot carry entries,
- * the world (or the name) is the answer. When the reads had entries, the guard is the answer. And in both cases the
- * family list says WHICH family had which: a name no snapshot publishes, a family that published nothing, and a family
- * whose rows all fell outside the region she selected are three different sentences, because they are three different
- * mistakes.
+ * FOUR SHAPES, AND THEY STAY FOUR. When every read was empty and other collections on the live snapshot carry entries,
+ * the world (or the name) is the answer. When the reads had entries, the guard is the answer - unless every one of those
+ * rows fell OUTSIDE the region her own comparisons name, in which case the family never reached the box she asked about
+ * and the rectangle reading is the answer (`boxNotCoveredWords`). And in all of them the family list says WHICH family
+ * had which: a name no snapshot publishes, a family that published nothing, and a family whose rows all fell outside the
+ * region she selected are three different sentences, because they are three different mistakes.
  * </p>
  */
 export function describeEmptyPlanHint(reads: PlanSnapshotReads | undefined): string | null {
@@ -283,6 +331,9 @@ export function describeEmptyPlanHint(reads: PlanSnapshotReads | undefined): str
       ? ""
       : `your own comparisons name the region ${reads.region}, so a row outside it was not the row you asked about. `;
   const familySentence = familyWords === "" ? "" : `Family by family: ${familyWords}. `;
+  // THE FAMILIES THAT DID NOT REACH THE BOX: they published rows, and not one of those rows is inside it. Only measurable
+  // where a region exists, which is exactly where the fact is about her own words.
+  const unreached = families.filter((reading) => reading.published && reading.rows > 0 && reading.inside === 0);
   if (populated.length === 0) {
     const available = reads.availableCollections ?? [];
     if (familyWords === "" && (empty.length === 0 || available.length === 0)) return null;
@@ -303,6 +354,14 @@ export function describeEmptyPlanHint(reads: PlanSnapshotReads | undefined): str
       (available.length === 0 ? "" : `Non-empty collections available on this snapshot: ${available.join(", ")}.`)
     ).trim();
   }
+  if (unreached.length > 0)
+    // THE REGION IS ALREADY NAMED by `boxNotCoveredWords`, so this branch does not repeat it: the sentence about a box that
+    // was never covered is where the reader meets the coordinates, and they are the ones her own comparisons wrote.
+    return (
+      `you composed no step, and ${boxNotCoveredWords(reads, unreached)} ` +
+      (empty.length === 0 ? "" : `(${empty.join(", ")} really were empty.) `) +
+      familySentence
+    ).trim();
   return (
     `you composed no step, and ${populated.join(", ")} each came back with entries — so the loop ran and its guard said ` +
     `false rather than the world being empty${empty.length === 0 ? "" : ` (${empty.join(", ")} really were empty)`}. ` +
@@ -328,7 +387,7 @@ function planTileBound(
   const strict = operator === ">" || operator === "<";
   const lower = coordinateOnLeft ? operator === ">" || operator === ">=" : operator === "<" || operator === "<=";
   const edge = lower ? ("lower" as const) : ("upper" as const);
-  const value = !strict ? literal : edge === "lower" ? literal + 1 : literal - 1;
+  const value = strict ? (edge === "lower" ? literal + 1 : literal - 1) : literal;
   return Object.freeze({ edge, value });
 }
 

@@ -413,10 +413,14 @@ function familyRow(x: number, y: number, extra: Readonly<Record<string, unknown>
   return Object.freeze({ targetId: `target_${String(x)}_${String(y)}`, location: "Farm", x, y, ...extra });
 }
 
-function compileHerScript(script: string, overrides: Readonly<Record<string, unknown>>): CompiledPlan {
+function compileHerScript(
+  script: string,
+  overrides: Readonly<Record<string, unknown>>,
+  tileWorkspace: StardewTileWorkspace | null = null,
+): CompiledPlan {
   return compilePlanScript(
     { script },
-    { snapshot: { ...BASE_SNAPSHOT, ...overrides } as unknown as Snapshot, actions: HER_ACTIONS, tileWorkspace: null },
+    { snapshot: { ...BASE_SNAPSHOT, ...overrides } as unknown as Snapshot, actions: HER_ACTIONS, tileWorkspace },
   );
 }
 
@@ -485,10 +489,14 @@ test("a_family_name_no_snapshot_publishes_is_named_rather_than_looped_over_silen
 
 test("her_round_27_script_is_told_which_of_its_six_families_had_rows_outside_its_own_box", () => {
   // HER MAP DRAWING, AS THE SNAPSHOT ANSWERED IT: one weed at `(45,8)` and nothing else this frame published.
-  const measured = compileHerScript(HER_ROUND_27_SCRIPT, {
-    weedTargets: [familyRow(45, 8, { health: 1 })],
-    grassTargets: [] as Snapshot["grassTargets"],
-  });
+  const measured = compileHerScript(
+    HER_ROUND_27_SCRIPT,
+    {
+      weedTargets: [familyRow(45, 8, { health: 1 })],
+      grassTargets: [] as Snapshot["grassTargets"],
+    },
+    readOfStrip(),
+  );
   assert.equal(
     refusalOf(measured),
     "plan_script_empty_no_builder_call:rows=weedTargets:1,grassTargets:0,debrisTargets:0,rockSourceTargets:0,treeChopSourceTargets:0,treeSaplingTargets:0",
@@ -540,6 +548,69 @@ test("her_round_27_script_is_told_which_of_its_six_families_had_rows_outside_its
 });
 
 /**
+ * A FAMILY THAT NEVER REACHED THE BOX IS NOT A BOX WITH NOTHING IN IT.
+ *
+ * <p>
+ * MEASURED (`multiplayer-loop-1d1b05d0`, 12 refusals, and `multiplayer-loop-c0483a92`, 16): she wrapped a six-radius
+ * family - `weedTargets`, `debrisTargets`, the clump and tree families - in a rectangle drawn past that radius, so every
+ * loop ran over rows that were real and none of them inside her box. The refusal named `rows=<family>:<n>` and the hint
+ * named the in/out split, and neither said the thing that decides the next move: a target family is published only for
+ * the tiles its own discovery radius reaches, so it does not COVER a box beyond that radius. "This family has nothing" and
+ * "this family was never about this box" are different facts, and the second one's repair is not to re-read the family or
+ * to widen a filter - it is to iterate the rectangle read, which is the only reading that holds a tile outside every
+ * family's radius.
+ * </p>
+ * <p>
+ * WHAT THE TWO READINGS MUST STAY APART ON, both from this one answer: `weedTargets` published a row and it fell outside
+ * the box (so the family does not reach the box), and `grassTargets` published none at all (so the family has nothing) -
+ * and the same sentence names `snapshot.observed`, with its own tile count, as what a box plan iterates. The step each
+ * tile admits is read from its `occupantKind`, so the relation is one clause and not a list of verbs.
+ * </p>
+ */
+test("a_box_past_a_family's_radius_is_told_which_family_never_covered_it_and_to_iterate_the_rectangle", () => {
+  // The same six-family loop and the same single weed at `(45,8)` the round-27 answer measured, plus the ONE thing that
+  // answer was missing: a rectangle this session had read (`compile` retains a 3x1 strip at `30,4`), so `snapshot.observed`
+  // exists and can be named.
+  const measured = compileHerScript(
+    HER_ROUND_27_SCRIPT,
+    {
+      weedTargets: [familyRow(45, 8, { health: 1 })],
+      grassTargets: [] as Snapshot["grassTargets"],
+    },
+    readOfStrip(),
+  );
+  assert.equal(
+    refusalOf(measured),
+    "plan_script_empty_no_builder_call:rows=weedTargets:1,grassTargets:0,debrisTargets:0,rockSourceTargets:0,treeChopSourceTargets:0,treeSaplingTargets:0",
+  );
+  const hint = describeEmptyPlanHint(readsOf(measured)) ?? "";
+  assert.notEqual(hint, "", "an empty plan owes her the sentence that says why");
+  // THE FAMILY THAT NEVER REACHED THE BOX, named as such - not as a count she has to interpret.
+  assert.match(
+    hint,
+    /weedTargets[^.]*none inside x51\.\.53,y17\.\.36[^.]*does not cover/u,
+    `the family whose only row fell outside her box is named as a family that does not reach it: ${hint}`,
+  );
+  // AND A FAMILY WITH NOTHING IS STILL ITS OWN FACT: the two must not be folded into one sentence.
+  assert.match(hint, /grassTargets no rows/u, `a family that published nothing still says so: ${hint}`);
+  // THE REPAIR: the rectangle read, with the count this session really holds (3 tiles, and no family covers them).
+  assert.match(
+    hint,
+    /`snapshot\.observed` \(3 tiles/u,
+    `and the repair is the rectangle read, named with its own tile count: ${hint}`,
+  );
+  // THE STEP EACH TILE ADMITS, from the tile's own `occupantKind`, written once rather than as a list of verbs.
+  assert.match(hint, /twig -> remove_placed_item/u, `the relation between an occupant and its verb is stated: ${hint}`);
+  assert.match(hint, /weed -> cut_weeds/u, `and it is the relation, not one worked example: ${hint}`);
+  // NOT A SENTENCE PER FAMILY: five of her six loops had no rows at all, and the hint names the box's families ONCE.
+  assert.equal(
+    hint.match(/does not cover/gu)?.length,
+    1,
+    `the relation is one sentence about the families, not one clause per family: ${hint}`,
+  );
+});
+
+/**
  * ROUND 28, THE BAREST ANSWER OF ALL: EVERY NAME SHE READ WAS PUBLISHED, SO THE CODE SAID NOTHING AT ALL.
  *
  * <p>
@@ -564,10 +635,14 @@ test("her_round_27_script_is_told_which_of_its_six_families_had_rows_outside_its
  */
 test("an_empty_plan_names_the_row_count_of_every_family_its_script_read", () => {
   // HER SIX LOOPS AS THE SNAPSHOT ANSWERED THEM: one weed, no grass, and four families this frame published nothing for.
-  const measured = compileHerScript(HER_ROUND_27_SCRIPT, {
-    weedTargets: [familyRow(45, 8, { health: 1 })],
-    grassTargets: [] as Snapshot["grassTargets"],
-  });
+  const measured = compileHerScript(
+    HER_ROUND_27_SCRIPT,
+    {
+      weedTargets: [familyRow(45, 8, { health: 1 })],
+      grassTargets: [] as Snapshot["grassTargets"],
+    },
+    readOfStrip(),
+  );
   const code = refusalOf(measured);
   assert.equal(
     code,
