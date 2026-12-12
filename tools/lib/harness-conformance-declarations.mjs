@@ -514,7 +514,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
   {
     gate: "check-live-run-report-consistency.mjs",
     reason:
-      "prints one line (`{\"gate\":\"live_run_report_consistency/v1\",\"status\":…,\"examined\":…}`). Falsifier: the finished run " +
+      'prints one line (`{"gate":"live_run_report_consistency/v1","status":…,"examined":…}`). Falsifier: the finished run ' +
       "`multiplayer-loop-b7aa8017` -> exit 1 naming `report_verdict_contradiction` (state blocked beside reasonCode " +
       "all_four_slices_passed), `report_reason_is_unmappable`, and two `cross_channel_fact_contradiction` rows (handed " +
       "passedOut=false beside `actor_passed_out` receipts); the same report with only those contradictions removed -> exit 0, " +
@@ -535,6 +535,16 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "renderer under --root (`git show d097daf88^:tools/run-stardew-native-local-player-paired-companion-live-run.mjs`) -> " +
       "exit 1 naming `unmapped_authority_fact:nothing_bought`, `:nothing_sown`, `:plot_short`, `:tile_proof_refused`; and a " +
       "builder that mints a kind the declaration omits -> `undeclared_authority_fact`. Measured 2026-12-11.",
+  },
+  {
+    gate: "check-agent-input-hygiene.mjs",
+    reason:
+      "prints its reading as lines (`agent_input_hygiene examined 9 kind(s) · rendered 12 · findings 0`) rather than a " +
+      "`checks[]` report, so the falsifier is named: HEAD's own bytes (`30ad89d0a`, where `seedLedgerLine` carried the item " +
+      "id and `renderShortfallFact` spoke it) read `machine_token_in_rendered_fact:seed_ledger` quoting " +
+      "`(O)433 的种子手里还有 7 颗没种下去`, and the same suite fails 8 of 9 there; run on the measured session " +
+      "`multiplayer-loop-460e2549` (`--run <run dir>`) it reads 28 `machine_token_in_run_text` findings, two of them on " +
+      "line 68. `gates/product/check-agent-input-hygiene.test.mjs` is those cases. Measured 2026-12-12.",
   },
   {
     gate: "check-oracle-isolation.mjs",
