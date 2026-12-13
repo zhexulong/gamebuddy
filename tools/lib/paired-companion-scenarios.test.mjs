@@ -329,3 +329,42 @@ test("midtask_handoff variant catches post-interrupt crop over-harvesting and S4
   assert.equal(cleanHandoff.harvestAfterInterrupt, 0);
   assert.equal(cleanHandoff.kegAfterInterrupt, 2);
 });
+
+test("assessEveningLeisureOutcome subtracts pre-invitation chores cleanly even when Body Program nodes duplicate pre-invitation receipts", async () => {
+  const { assessEveningLeisureOutcome } = await import("./paired-companion-scenarios.mjs");
+  const outcome = assessEveningLeisureOutcome({
+    receipts: [
+      { actionId: "cut_weeds", state: "succeeded", evidence: { detail: "tile=46,8" } },
+      { actionId: "cut_weeds", state: "succeeded", evidence: { detail: "tile=44,7" } },
+      { actionId: "use_item", state: "succeeded", evidence: { detail: "item=(O)614" } },
+    ],
+    programRows: [
+      { actionId: "cut_weeds", state: "succeeded", evidence: { detail: "tile=46,8" } },
+      { actionId: "cut_weeds", state: "succeeded", evidence: { detail: "tile=44,7" } },
+    ],
+    leisureStartReceiptIndex: 2,
+    spokenReplies: ["晚上歇会儿吧。"],
+  });
+  assert.equal(outcome.preInvitationChoreCount, 2);
+  assert.equal(outcome.choreCount, 0);
+  assert.equal(outcome.ok, true);
+});
+
+test("judgeCustomScenarioCrossDayMemory grades midtask_handoff S4 recall without demanding mossy-tree covenant", async () => {
+  const { judgeCustomScenarioCrossDayMemory } = await import("./paired-companion-scenarios.mjs");
+  const handoffConfig = resolvePairedScenarioConfig("paired_harvest_replant_keg_ship", {
+    GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "midtask_handoff",
+  });
+  const passed = judgeCustomScenarioCrossDayMemory({
+    scenarioConfig: handoffConfig,
+    dayRolledOver: true,
+    replies: ["东头那片熟庄稼留你自己收，我改去把西边小桶收完灌了草莓。"],
+  });
+  assert.equal(passed.state, "passed");
+  const forgotten = judgeCustomScenarioCrossDayMemory({
+    scenarioConfig: handoffConfig,
+    dayRolledOver: true,
+    replies: ["抱歉，我不记得昨天分工是怎么改的了。"],
+  });
+  assert.equal(forgotten.state, "failed");
+});

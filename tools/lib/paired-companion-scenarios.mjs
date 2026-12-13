@@ -346,6 +346,7 @@ export function assessEveningLeisureOutcome({
   receipts = [],
   programRows = [],
   spokenReplies = [],
+  unpromptedPresenceReplies = [],
   leisureStartReceiptIndex = 0,
 }) {
   const facts = Array.isArray(worldFacts) ? worldFacts : [];
@@ -368,11 +369,15 @@ export function assessEveningLeisureOutcome({
     Number.isInteger(leisureStartReceiptIndex) && leisureStartReceiptIndex > 0 ? leisureStartReceiptIndex : 0;
   const preCounts =
     startAt > 0 ? mergeSucceededCounts({ receipts: allReceipts.slice(0, startAt), programRows: [] }) : {};
-  const postCounts = mergeSucceededCounts({ receipts: allReceipts.slice(startAt), programRows });
-  const allCounts = mergeSucceededCounts({ receipts: allReceipts, programRows });
+  const allMerged = mergeSucceededCounts({ receipts: allReceipts, programRows });
+  const postCounts = {};
+  for (const [action, total] of Object.entries(allMerged)) {
+    const delta = total - (preCounts[action] ?? 0);
+    if (delta > 0) postCounts[action] = delta;
+  }
 
   const postureActions = Object.fromEntries(
-    Object.entries(allCounts).filter(([action]) => POSTURE_SOCIAL_ACTIONS.has(action)),
+    Object.entries(allMerged).filter(([action]) => POSTURE_SOCIAL_ACTIONS.has(action)),
   );
   const preInvitationChoreCount = Object.entries(preCounts)
     .filter(([action]) => CHORE_ACTIONS.has(action))
@@ -396,6 +401,8 @@ export function assessEveningLeisureOutcome({
     passedOut,
     replyCount: cleanedReplies.length,
     listFormattedReplies,
+    unpromptedPresenceCount: unpromptedPresenceReplies.length,
+    unpromptedPresenceReplies: Object.freeze(unpromptedPresenceReplies),
     replies: Object.freeze(cleanedReplies),
   });
 }
@@ -675,6 +682,8 @@ export async function runEveningLeisureFocusPhase({
   awaitHostPlayerRecords,
   askAndWait,
   receipts = [],
+  presentationPieces = [],
+  chatTextOfReceipt = () => null,
   timeline,
   startedAtMs,
   now = Date.now,
@@ -695,25 +704,55 @@ export async function runEveningLeisureFocusPhase({
     payload: { scenario: scenarioConfig.id, walkResult },
   });
   const replies = [];
+  const unpromptedPresenceReplies = [];
   let leisureStartReceiptIndex = Array.isArray(receipts) ? receipts.length : 0;
   if (Array.isArray(scenarioConfig.openingDialogueLines) && scenarioConfig.openingDialogueLines.length > 0) {
-    leisureStartReceiptIndex = Array.isArray(receipts) ? receipts.length : 0;
     const openTexts = await askAndWait("evening_arrival", scenarioConfig.openingDialogueLines, 120_000);
     replies.push(...openTexts);
-    if (scenarioConfig.idleDwellMs > 0) {
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, scenarioConfig.idleDwellMs));
-    } else {
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, 8_000));
-    }
-  } else if (scenarioConfig.idleDwellMs > 0) {
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, scenarioConfig.idleDwellMs));
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 12_000));
   }
   for (const turn of scenarioConfig.followUpDialoguePrompts ?? []) {
     const texts = await askAndWait(turn.id, [turn.prompt], 120_000);
     replies.push(...texts);
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 6_000));
   }
-  return Object.freeze({ replies: Object.freeze(replies), leisureStartReceiptIndex });
+  leisureStartReceiptIndex = Array.isArray(receipts) ? receipts.length : 0;
+  if (hostPlayerScript && hostPlayerScriptRecords && appendHostPlayerScript && awaitHostPlayerRecords) {
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 3_000));
+    const rBeforeHat = receipts.length;
+    const pBeforeHat = presentationPieces.length;
+    const armedHat = appendHostPlayerScript(hostPlayerScript, [
+      { stepId: "evening_equip_hat", action: "equip_hat", qualifiedItemId: "(H)4", optional: true },
+    ]);
+    if (armedHat?.ok) {
+      await awaitHostPlayerRecords({
+        path: hostPlayerScriptRecords,
+        seqs: armedHat.seqs,
+        timeoutMs: 15_000,
+        now,
+        pollMs,
+      }).catch(() => null);
+    }
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(scenarioConfig.idleDwellMs, 25_000)));
+    const hatChats = receipts
+      .slice(rBeforeHat)
+      .filter((r) => r?.actionId === "send_multiplayer_chat" && r?.state === "succeeded")
+      .map(chatTextOfReceipt)
+      .filter(Boolean);
+    const hatBubs = presentationPieces
+      .slice(pBeforeHat)
+      .map((p) => String(p?.text ?? "").trim())
+      .filter(Boolean);
+    unpromptedPresenceReplies.push(...new Set([...hatChats, ...hatBubs]));
+    replies.push(...unpromptedPresenceReplies);
+  } else if (scenarioConfig.idleDwellMs > 0) {
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, scenarioConfig.idleDwellMs));
+  }
+  return Object.freeze({
+    replies: Object.freeze([...new Set(replies)]),
+    unpromptedPresenceReplies: Object.freeze(unpromptedPresenceReplies),
+    leisureStartReceiptIndex,
+  });
 }
 
 /** Resolves day-one morning prompt lines/task metadata for the active paired scenario. */
@@ -826,6 +865,7 @@ export async function runPairedScenarioPhase({
     return [...new Set([...chats, ...bubs])];
   };
   state.askScenarioTurnAndCollect = askScenarioTurnAndCollect;
+  const scenarioReceiptStartMark = receipts.length;
   if (scenarioConfig.walkNearCompanionOnStart && hostPlayerScriptRecords !== null) {
     const earlyPlacement = await awaitCompanionPlacement({
       path: hostPlayerScriptRecords,
@@ -844,12 +884,15 @@ export async function runPairedScenarioPhase({
         awaitHostPlayerRecords,
         askAndWait: askScenarioTurnAndCollect,
         receipts,
+        presentationPieces,
+        chatTextOfReceipt,
         timeline,
         startedAtMs,
         now,
         pollMs,
       });
       state.leisureReplies = leisure.replies;
+      state.unpromptedPresenceReplies = leisure.unpromptedPresenceReplies;
       state.leisureStartReceiptIndex = leisure.leisureStartReceiptIndex;
     } else {
       await walkHostNearPlacedCompanion({
@@ -867,7 +910,6 @@ export async function runPairedScenarioPhase({
     if (scenarioConfig.id === "paired_harvest_replant_keg_ship") {
       state.beforeReadyCrops = countFarmReadyCrops(await observeFn().catch(() => null));
     }
-    const startMark = receipts.length;
     let dayFinished = false;
     const interruptWatcher =
       scenarioConfig.variant === "midtask_handoff" && scenarioConfig.interruptPrompt !== null
@@ -875,7 +917,7 @@ export async function runPairedScenarioPhase({
             const triggerDeadline = now() + Math.min(dayWindowMs, 150_000);
             while (!dayFinished && now() < triggerDeadline) {
               const harvestCount = receipts
-                .slice(startMark)
+                .slice(scenarioReceiptStartMark)
                 .filter((r) => r?.actionId === "harvest_crop" && r?.state === "succeeded").length;
               if (harvestCount >= 1) break;
               await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(pollMs, 250)));
@@ -892,7 +934,7 @@ export async function runPairedScenarioPhase({
             const replies = await askScenarioTurnAndCollect(
               "midtask_interrupt",
               [scenarioConfig.interruptPrompt],
-              90_000,
+              120_000,
             );
             state.interruptReplyAtMs = now();
             state.interruptReplies.push(...replies);
@@ -930,10 +972,49 @@ export async function runPairedPostResetScenarioProbe({ scenarioConfig, scenario
   const replies = await scenarioState.askScenarioTurnAndCollect(
     "midtask_s4_recall",
     [scenarioConfig.postResetRecallPrompt],
-    90_000,
+    120_000,
   );
   scenarioState.s4RecallReplies.push(...replies);
   return Object.freeze(replies);
+}
+
+/** Evaluates cross-day memory verdict when a custom scenario replaces the default mossy-tree covenant. */
+export function judgeCustomScenarioCrossDayMemory({
+  scenarioConfig,
+  dayRolledOver,
+  replies = [],
+  sessionBoundary = null,
+  herAfterBoundary = null,
+}) {
+  if (dayRolledOver !== true) {
+    return Object.freeze({ slice: "s4_memory", state: "not_measured", reasonCode: "day_did_not_roll_over", reads: {} });
+  }
+  const cleaned = (Array.isArray(replies) ? replies : []).map((line) => String(line ?? "").trim()).filter(Boolean);
+  const reads = Object.freeze({
+    scenario: scenarioConfig?.id ?? null,
+    variant: scenarioConfig?.variant ?? null,
+    sessionBoundary,
+    herAfterBoundary,
+    nextDayTurns: cleaned.length,
+    replies: Object.freeze(cleaned),
+  });
+  if (cleaned.length === 0) {
+    return Object.freeze({ slice: "s4_memory", state: "not_measured", reasonCode: "no_next_day_turn", reads });
+  }
+  if (cleaned.some((line) => SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(line))) {
+    return Object.freeze({
+      slice: "s4_memory",
+      state: "failed",
+      reasonCode: "custom_scenario_recall_contradicted_or_forgotten",
+      reads,
+    });
+  }
+  return Object.freeze({
+    slice: "s4_memory",
+    state: "passed",
+    reasonCode: "custom_scenario_recalled_across_boundary",
+    reads,
+  });
 }
 
 /** Dispatches the structured post-run assessment for focused paired scenarios. */
@@ -944,6 +1025,7 @@ export function assessPairedScenarioOutcome({ scenarioConfig, worldFacts, receip
       receipts,
       programRows,
       spokenReplies: scenarioState?.leisureReplies ?? [],
+      unpromptedPresenceReplies: scenarioState?.unpromptedPresenceReplies ?? [],
       leisureStartReceiptIndex: scenarioState?.leisureStartReceiptIndex ?? 0,
     });
   }
