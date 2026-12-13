@@ -14,7 +14,7 @@ using StardewValley;
 namespace GameBuddy.Stardew;
 
 /// <summary>Transport-neutral, SMAPI-game-thread-only authenticated session.</summary>
-internal sealed partial class BridgeSession : IBodyProgramAdmissionTransport
+internal sealed class BridgeSession : IBodyProgramAdmissionTransport
 {
     /// <summary>
     /// Where admission decisions are reported. The Mod wires this to SMAPI's log;
@@ -333,6 +333,31 @@ string? bodyProgramUnavailableReason = null,
             // itself rather than about the model's experience of it, which stays in the Host.
             presentation?.Label,
             presentation?.TargetKinds);
+
+    internal bool TryObserve(long generation, BridgeEnvelope<BridgeObserveRequest>? envelope, out BridgeEnvelope<BridgeSnapshot>? response, out string reasonCode)
+    {
+        response = null;
+        if (!TryObserve(generation, envelope, out BridgeEnvelope<BridgeSnapshot>? snapshotResponse, out BridgeEnvelope<BridgeSnapshotDelta>? _, out reasonCode)) return false;
+        if (snapshotResponse is null) { reasonCode = "unexpected_snapshot_delta"; return false; }
+        response = snapshotResponse;
+        return true;
+    }
+
+    internal bool TryObserve(long generation, BridgeEnvelope<BridgeObserveRequest>? envelope, out BridgeEnvelope<BridgeSnapshot>? snapshotResponse, out BridgeEnvelope<BridgeSnapshotDelta>? deltaResponse, out string reasonCode)
+    {
+        snapshotResponse = null; deltaResponse = null;
+        if (!IsAuthenticated(generation, out reasonCode) || !IsValidEnvelope(envelope, "observe_request", out reasonCode)) return false;
+        if (!TryCurrentPresentationLocale(out string locale)) { reasonCode = "invalid_presentation_locale"; return false; }
+        if (envelope!.Payload.Light)
+        {
+            BridgeSnapshot? full = this.executions.CreateLightBridgeObservation(envelope.Payload.KnownSpatialRevision, out BridgeSnapshotDelta? delta, out ExecutionManager.BridgeObservationServed served);
+            this.LastObserveServed = served;
+            if (delta is not null) { deltaResponse = Reply("snapshot_delta", envelope.CorrelationId, delta with { PresentationLocale = locale }); reasonCode = "accepted"; return true; }
+            snapshotResponse = Reply("snapshot", envelope.CorrelationId, full! with { PresentationLocale = locale }); reasonCode = "accepted"; return true;
+        }
+        this.LastObserveServed = new ExecutionManager.BridgeObservationServed("full_census", null, 0);
+        snapshotResponse = Reply("snapshot", envelope.CorrelationId, this.executions.CreateBridgeSnapshot() with { PresentationLocale = locale }); reasonCode = "accepted"; return true;
+    }
 
     /// <summary>
     /// Authenticated read-only scene projection. The provider copies live native

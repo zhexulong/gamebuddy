@@ -226,6 +226,12 @@ export const FRAMES_OWNED_ELSEWHERE = Object.freeze([
       "asserts every member of `BridgeSnapshot` against `SNAPSHOT_KEYS` and every family record against the predicate `SNAPSHOT_FAMILY_RULES` binds to it, both directions",
   }),
   Object.freeze({
+    frame: "snapshot_delta",
+    owner: "host/src/declaration-agreement.test.ts",
+    reason:
+      "asserts every member of `BridgeSnapshotDelta` against `SNAPSHOT_DELTA_KEYS` and the shared snapshot scalar/nested validators, both directions",
+  }),
+  Object.freeze({
     frame: "execution_receipt",
     owner: "gates/stardew/check-stardew-execution-receipt-field-parity.mjs",
     reason:

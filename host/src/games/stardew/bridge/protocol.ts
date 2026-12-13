@@ -3738,15 +3738,7 @@ function validateSnapshot(value: Record<string, unknown>): string | null {
 }
 
 function validateSnapshotDelta(value: Record<string, unknown>): string | null {
-  if (!hasOnlyKeys(value, SNAPSHOT_DELTA_KEYS)) return "invalid_snapshot_delta";
-  if (!isNonNegativeSafeInteger(value.spatialRevision)) return "invalid_snapshot_delta";
-  for (const rule of SNAPSHOT_FAMILY_RULES) {
-    if (!(SNAPSHOT_DELTA_KEYS as readonly string[]).includes(rule.field)) continue;
-    if (snapshotFamilyVerdict(value, rule) !== null) return "invalid_snapshot_delta";
-  }
-  if (acceptedDailyQuestVerdict(value) !== null) return "invalid_snapshot_delta";
-  if (mineLevelVerdict(value) !== null || deepestMineLevelVerdict(value) !== null) return "invalid_snapshot_delta";
-  return snapshotDecisionScalarsAccepted(value) ? null : "invalid_snapshot_delta";
+  return diagnoseSnapshotDelta(value) === "accepted" ? null : "invalid_snapshot_delta";
 }
 
 function diagnoseSnapshotDelta(value: Record<string, unknown>): string {

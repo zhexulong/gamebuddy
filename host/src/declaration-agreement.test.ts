@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { SNAPSHOT_BODY_DELTA_FIELDS, SNAPSHOT_DELTA_KEYS } from "./bridge-protocol/observation-snapshot.js";
+
 import {
   FACTS,
   hostFamilyRules,
@@ -662,4 +664,37 @@ test("a pass-through whose chain names no key list still fails by name, with the
     /isWaterTargetFact -> isMiddleFact -> isRowShapeFact/u,
     `the failure must name every hop it refused to follow: ${chainedFinding[0]}`,
   );
+});
+
+test("every BridgeSnapshotDelta member agrees bidirectionally with SNAPSHOT_DELTA_KEYS and its shared validators", () => {
+  const deltaFields = modRecords().get("BridgeSnapshotDelta");
+  assert.ok(deltaFields !== undefined && deltaFields.length > 0, "BridgeSnapshotDelta must be parsed from Models");
+  const modWireNames = new Set(deltaFields.map((field) => lowerFirst(field.name)));
+  const hostDeltaKeys = new Set<string>(SNAPSHOT_DELTA_KEYS);
+
+  const missingInHost = [...modWireNames].filter((name) => !hostDeltaKeys.has(name));
+  const extraInHost = [...hostDeltaKeys].filter((name) => !modWireNames.has(name));
+  assert.deepEqual(
+    missingInHost,
+    [],
+    `Mod BridgeSnapshotDelta fields missing from SNAPSHOT_DELTA_KEYS: ${missingInHost.join(", ")}`,
+  );
+  assert.deepEqual(
+    extraInHost,
+    [],
+    `Host SNAPSHOT_DELTA_KEYS missing from Mod BridgeSnapshotDelta: ${extraInHost.join(", ")}`,
+  );
+
+  const hostFullKeys = hostSnapshotKeys();
+  for (const field of SNAPSHOT_BODY_DELTA_FIELDS) {
+    assert.ok(hostFullKeys.has(field), `SNAPSHOT_BODY_DELTA_FIELDS entry ${field} must exist on SNAPSHOT_KEYS`);
+  }
+  const named = hostNamedMembers();
+  const rules = hostFamilyRules();
+  for (const name of hostDeltaKeys) {
+    assert.ok(
+      rules.has(name) || named.has(name),
+      `SNAPSHOT_DELTA_KEYS member \`${name}\` has no validator or family rule reading value.${name}`,
+    );
+  }
 });

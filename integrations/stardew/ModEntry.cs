@@ -2756,10 +2756,8 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
                     // `observe_request` cannot tell a body sync from a spatial census. Measured 2026-12-07: run
                     // `b82c0ee2` answered 922 asks for 34 looks, and the reading could not say how many of the 922 were
                     // the cheap kind the light path exists to serve.
-                    dispatchSpan?.SetTag("light", ObserveRequestsABodySync(inbound.Json) ? "true" : "false");
-        // WHO ASKED, on the same span as the look: the bill has to name a payer, and MEASURED 2026-12-07 (multiplayer-loop-6fac3d76)
-        // a run bought 760 censuses from six possible callers with nothing in the trace to say which one.
-        dispatchSpan?.SetTag("asker", ObserveAsker(inbound.Json));
+                    dispatchSpan?.SetTag("light", BridgeObserveTelemetry.RequestsBodySync(inbound.Json) ? "true" : "false");
+                    dispatchSpan?.SetTag("asker", BridgeObserveTelemetry.Asker(inbound.Json));
                     this.MonitorNativeChatIngress("navigation_observe_dequeued");
                 }
                 if (requestType == "observe_scene_request")
@@ -3172,48 +3170,6 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
     /// A frame this cannot parse answers false, and the handler that follows reports the parse failure it always did.
     /// </remarks>
     /// <summary>
-    /// The asker an observe frame names, or `undeclared` when it names none or names a word the contract does not have.
-    /// </summary>
-    /// <remarks>
-    /// Read from the frame itself, for the same reason the look is: a frame this cannot parse has no asker to report, and
-    /// `undeclared` is then a true reading rather than a missing one. An undeclared word is normalised, never refused -
-    /// killing a run's bridge over a billing label would cost more than the label is worth, and the label still travels.
-    /// </remarks>
-    private static string ObserveAsker(string json)
-    {
-        try
-        {
-            using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
-            if (!document.RootElement.TryGetProperty("payload", out System.Text.Json.JsonElement payload)
-                || payload.ValueKind != System.Text.Json.JsonValueKind.Object
-                || !payload.TryGetProperty("asker", out System.Text.Json.JsonElement asker)
-                || asker.ValueKind != System.Text.Json.JsonValueKind.String)
-                return "undeclared";
-            return new BridgeObserveRequest(Asker: asker.GetString()).AskerOrUndeclared();
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return "undeclared";
-        }
-    }
-
-    private static bool ObserveRequestsABodySync(string json)
-    {
-        try
-        {
-            using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
-            return document.RootElement.TryGetProperty("payload", out System.Text.Json.JsonElement payload)
-                && payload.ValueKind == System.Text.Json.JsonValueKind.Object
-                && payload.TryGetProperty("light", out System.Text.Json.JsonElement light)
-                && light.ValueKind == System.Text.Json.JsonValueKind.True;
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
     /// Answer one observe request and publish WHAT WAS SERVED on the dispatch span.
     /// </summary>
     /// <remarks>
@@ -3232,12 +3188,32 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
         if (state.BridgeSession is not null)
         {
             ExecutionManager.BridgeObservationServed served = state.BridgeSession.LastObserveServed;
-            dispatchSpan?.SetTag("requested", ObserveRequestsABodySync(json) ? "body" : "full");
+            dispatchSpan?.SetTag("requested", BridgeObserveTelemetry.RequestsBodySync(json) ? "body" : "full");
             dispatchSpan?.SetTag("served", served.Served);
             dispatchSpan?.SetTag("spatial_revision", served.SpatialRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
             if (served.FallbackReason is not null) dispatchSpan?.SetTag("fallback_reason", served.FallbackReason);
         }
         return response;
+    }
+
+    private string? HandleObserve(ScreenEmbodimentState state, long generation, string json)
+    {
+        if (!BridgeProtocol.TryDeserializeInboundOptional(json, "observe_request", out BridgeEnvelope<BridgeObserveRequest>? request, out _, "light", "asker", "knownSpatialRevision")
+            || request is null)
+            return this.SerializeError(state, null, "invalid_envelope");
+        if (!state.BridgeSession!.TryObserve(generation, request, out BridgeEnvelope<BridgeSnapshot>? snapshotReply, out BridgeEnvelope<BridgeSnapshotDelta>? deltaReply, out string reasonCode)
+            || (snapshotReply is null && deltaReply is null))
+            return this.SerializeError(state, request.CorrelationId, reasonCode);
+        return deltaReply is not null
+            ? this.TrySerializeEnvelope(state, request.CorrelationId, deltaReply)
+            : this.TrySerializeEnvelope(state, request.CorrelationId, snapshotReply!);
+    }
+
+    private string? TrySerializeEnvelope<TResponse>(ScreenEmbodimentState state, string? correlationId, BridgeEnvelope<TResponse> response)
+    {
+        if (BridgeProtocol.TrySerialize(response, out string json, out string serializeReason)) return json;
+        this.Monitor?.Log($"GameBuddy bridge response serialization failed: reason={serializeReason}; type={response.Type}; frameBytes={BridgeProtocol.LastFrameSizeBytes}", LogLevel.Error);
+        return this.SerializeError(state, correlationId, "response_serialization_failed");
     }
 
     private string? HandleObserveScene(ScreenEmbodimentState state, long generation, string json, string? correlationId)
