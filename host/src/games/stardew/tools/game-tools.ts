@@ -1,20 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { type Static, type TObject, type TSchema, Type } from "typebox";
-import {
-  type ActionPolicy,
-  getArgumentEnum,
-  getDescriptorArgument,
-  isModDescriptorComplete,
-  STARDEW_ACTION_TOOL_NAMES,
-  STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS,
-  type StardewActionId,
-  type StardewDescriptorDerivedActionId,
-  searchActionsWithMatch,
-  visibleActionsFromModCatalog,
-} from "./action-registry.js";
 import { MODEL_STOP_REASON_CODE } from "../../../event-pump.js";
-import { chargeFootprintSentence } from "./body-program-packing.js";
 import {
   type ExpressionTurnGate,
   MAX_SILENT_TURN_REFUSALS,
@@ -47,12 +34,15 @@ import {
   type SelectionRectangle,
   selectionDisagreements,
   selectionGateReport,
+  selectionRectangle,
   selectObservedRows,
   selectTileAreaRows,
   spatialQuery,
   TARGET_FAMILY_LABELS,
   tileSelectionDisagreements,
 } from "../../../game-world-vocabulary.js";
+import { PLAYER_RELATIONSHIP_CHANNEL } from "../../../player-state-policy.js";
+import { describeTraceFailure, RUN_SPAN_NAMES, type RunTrace } from "../../../run-trace.js";
 import {
   type ActionDescriptorArgument,
   type ActionRegistrationDescriptor,
@@ -62,16 +52,15 @@ import {
   type ExecutionRequest,
   executionRequestIntegerBounds,
   isValidObserveSceneResult,
+  OBSERVATION_LOOK,
   SNAPSHOT_KEYS,
   type Snapshot,
   type TileAreaQuery,
   type TileAreaResult,
-  OBSERVATION_LOOK,
   TOOL_SELECTOR_VALUES,
   validateExecutionRequest,
 } from "../bridge/protocol.js";
 import { validatePlayerSocialQueryRequest, validatePlayerSocialQueryResult } from "../bridge/protocol-player-social.js";
-import { PLAYER_RELATIONSHIP_CHANNEL } from "../../../player-state-policy.js";
 import {
   OPAQUE_ID_MAXIMUM_LENGTH,
   OPAQUE_ID_MINIMUM_LENGTH,
@@ -80,9 +69,21 @@ import {
   TOOL_SLOT_MAXIMUM,
   TOOL_SLOT_MINIMUM,
 } from "../bridge/protocol-target-facts.js";
-import { describeTraceFailure, RUN_SPAN_NAMES, type RunTrace } from "../../../run-trace.js";
 import { describeBodyHoldRefusal } from "../stardew-action-remedy.js";
 import { boundObservedSnapshot, type ObservationBudget } from "../stardew-observation-budget.js";
+import {
+  type ActionPolicy,
+  getArgumentEnum,
+  getDescriptorArgument,
+  isModDescriptorComplete,
+  STARDEW_ACTION_TOOL_NAMES,
+  STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS,
+  type StardewActionId,
+  type StardewDescriptorDerivedActionId,
+  searchActionsWithMatch,
+  visibleActionsFromModCatalog,
+} from "./action-registry.js";
+import { chargeFootprintSentence } from "./body-program-packing.js";
 
 type IntegrationDispatchAdmissionFactory = () => IntegrationDispatchAdmission;
 
@@ -894,6 +895,76 @@ async function readPoints(
  * run. `spatialQuery` is the ONE reading of which shape a selection is: the enumerated points take the SAME live channel
  * as the rectangle, because a coordinate the model wrote down is a tile the map can answer wherever it stands.
  */
+const MAX_AUGMENTED_SELECTION_RECTANGLES = 4;
+
+function selectionPredicateRectangles(
+  selection: ObservationSelection,
+): readonly Readonly<{ rectangle: SelectionRectangle; unfiltered: ObservationSelection }>[] {
+  if (
+    selection.tiles.length > 0 ||
+    selection.predicates.length === 0 ||
+    selection.predicates.length > MAX_AUGMENTED_SELECTION_RECTANGLES
+  ) {
+    return [];
+  }
+  const boxes: Readonly<{ rectangle: SelectionRectangle; unfiltered: ObservationSelection }>[] = [];
+  const seen = new Set<string>();
+  for (const predicate of selection.predicates) {
+    if (predicate.x === undefined || predicate.y === undefined) return [];
+    if (
+      (predicate.x.step !== undefined && predicate.x.step !== 1) ||
+      (predicate.y.step !== undefined && predicate.y.step !== 1)
+    ) {
+      return [];
+    }
+    const unfiltered: ObservationSelection = {
+      tiles: [],
+      predicates: [{ x: predicate.x, y: predicate.y }],
+    };
+    const rectangle = selectionRectangle(unfiltered);
+    if (rectangle === null) continue;
+    const key = `${rectangle.x},${rectangle.y},${rectangle.w},${rectangle.h}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    boxes.push({ rectangle, unfiltered });
+  }
+  return boxes;
+}
+
+async function augmentUnreadableRowsSelection(
+  integration: StardewBridgeConnection & Partial<NavigationReadIntegration>,
+  selection: ObservationSelection,
+  fromRows: Extract<SelectionAnswer, { rowType: "family" }>,
+  observed: Snapshot,
+  limit: number,
+  rowDisagreements: readonly string[],
+): Promise<Readonly<{ answer: SelectionAnswer; disagreements: readonly string[] }>> {
+  const boxes =
+    fromRows.tiles !== null &&
+    fromRows.tiles.unreadable > 0 &&
+    typeof (integration as Partial<TileAreaReadIntegration>).tileArea === "function"
+      ? selectionPredicateRectangles(selection)
+      : [];
+  if (boxes.length === 0) return { answer: fromRows, disagreements: rowDisagreements };
+  const tileTexts: string[] = [];
+  const disagreements = [...rowDisagreements];
+  for (const box of boxes) {
+    const augmented = await readRectangle(integration, box.rectangle);
+    if (!augmented.ok) continue;
+    const fromTiles = selectTileAreaRows(augmented.result, box.unfiltered, limit, observed.tile, observed);
+    tileTexts.push(fromTiles.text);
+    disagreements.push(...tileSelectionDisagreements(augmented.result, fromTiles));
+  }
+  if (tileTexts.length === 0) return { answer: fromRows, disagreements: rowDisagreements };
+  return {
+    answer: Object.freeze({
+      ...fromRows,
+      text: `${fromRows.text}\n\n逐格实测补充（已写入 snapshot.observed）：\n${tileTexts.join("\n\n")}`,
+    }),
+    disagreements,
+  };
+}
+
 async function answerSelection(
   integration: StardewBridgeConnection & Partial<NavigationReadIntegration>,
   selection: ObservationSelection,
@@ -920,8 +991,16 @@ async function answerSelection(
   let disagreements: readonly string[];
   if (read === null) {
     const fromRows = selectObservedRows(observed, selection, limit);
-    answer = fromRows;
-    disagreements = selectionDisagreements(observed, selection, fromRows);
+    const merged = await augmentUnreadableRowsSelection(
+      integration,
+      selection,
+      fromRows,
+      observed,
+      limit,
+      selectionDisagreements(observed, selection, fromRows),
+    );
+    answer = merged.answer;
+    disagreements = merged.disagreements;
   } else {
     // THE SNAPSHOT IS THE FIFTH ARGUMENT because a rectangle's grid is static ground only: the characters standing in
     // the rectangle ride this observation's own dynamic rows, under the grid, as `框内角色：`.

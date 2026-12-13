@@ -1,5 +1,17 @@
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
+import { type StardewTileObservation, type StardewTileWorkspace, tileObservationOf } from "../../../game-connection.js";
+import { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
+import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
+import {
+  type ActionEffectClass,
+  type ActionRegistration,
+  type BodyProgramCandidateRequest,
+  executionRequestIntegerBounds,
+  readDestinationSelector,
+  type Snapshot,
+} from "../bridge/protocol.js";
+import { isNonNegativeSafeInteger, isRecord, isTileCoordinate } from "../bridge/protocol-target-facts.js";
 import { isExpressionOnlyAction } from "./action-registry.js";
 import {
   planArgumentFieldWords,
@@ -15,22 +27,25 @@ import {
   TOOL_FOOTPRINT_TILES_BY_CHARGE,
   toolChargeCeilingForClaim,
 } from "./body-program-packing.js";
+import { planNearestOrder, planPathLength, planShortestOrder } from "./body-program-path-order.js";
+import { planSecondSowRefusal } from "./body-program-planting.js";
 import {
-  planCallAccount,
-  planCallTile,
-  planEmptyPlanCode,
-  planStepName,
   MAX_REPORTED_PLAN_CALLS,
   type PlanAcceptedStep,
   type PlanCallAccount,
   type PlanCallRejection,
+  planCallAccount,
+  planCallTile,
+  planEmptyPlanCode,
+  planStepName,
 } from "./body-program-script-account.js";
-import { planSecondSowRefusal } from "./body-program-planting.js";
-import { type PlanRefusalAnswer, planRefusalAnswer } from "./plan-refusal-shape.js";
-import { planWaterBudget as readWaterBudget } from "./plan-water-budget.js";
 import {
   buildPlanSnapshotReads,
   describeEmptyPlanHint,
+  type PlanObservedTile,
+  type PlanReadAfterClear,
+  type PlanScriptRegion,
+  type PlanSnapshotReads,
   planBindObserved,
   planNoObservationRefusal,
   planObservedMapTiles,
@@ -38,23 +53,9 @@ import {
   planScriptTileRegion,
   planSelectedReadRefusal,
   recordPlanSnapshotRead,
-  type PlanObservedTile,
-  type PlanReadAfterClear,
-  type PlanScriptRegion,
-  type PlanSnapshotReads,
 } from "./body-program-script-reads.js";
-import { tileObservationOf, type StardewTileObservation, type StardewTileWorkspace } from "../../../game-connection.js";
-import { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
-import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
-import {
-  type ActionEffectClass,
-  type ActionRegistration,
-  type BodyProgramCandidateRequest,
-  executionRequestIntegerBounds,
-  readDestinationSelector,
-  type Snapshot,
-} from "../bridge/protocol.js";
-import { isNonNegativeSafeInteger, isRecord, isTileCoordinate } from "../bridge/protocol-target-facts.js";
+import { type PlanRefusalAnswer, planRefusalAnswer } from "./plan-refusal-shape.js";
+import { planWaterBudget as readWaterBudget } from "./plan-water-budget.js";
 
 /**
  * Host-side plan script compiler (CARD-BODY-PROGRAM-SYNTHESIZER-BOUNDARY, as amended by the owner).
@@ -4813,9 +4814,6 @@ function planProducerNodeOnTile(state: PlanScriptState, tile: string): PlanNode 
  * it the order is nearest-first, which is not always the shortest. The guarantee the caller reads is NOT "the shortest":
  * it is `planPathOrderedProgram`'s own check, "never longer than the order the script wrote", which holds at both sizes.
  */
-const PLAN_PATH_EXACT_STEPS = 12;
-
-/** One node of the program, with the tile it names beside it - the only position the plan itself carries. */
 type PlanPathStep = Readonly<{
   node: PlanNode;
   /** The piece of world this step addresses, or `null` when it names none (`move_to_tile`, `dismiss_modal`). */
@@ -4826,84 +4824,6 @@ type PlanPathStep = Readonly<{
 
 /** The program's nodes in path order, and where each node id ended up after the renumbering a reorder needs. */
 type PlanPathOrder = Readonly<{ nodes: readonly PlanNode[]; renamed: ReadonlyMap<string, string> }>;
-
-/** The walk between two tiles: Manhattan, which is what a body with no obstacle in the way spends. */
-function planTileDistance(from: PlanTile, to: PlanTile): number {
-  return Math.abs(from.x - to.x) + Math.abs(from.y - to.y);
-}
-
-/** The length of walking the given tiles in the order given, starting from `from`. */
-function planPathLength(tiles: readonly PlanTile[], from: PlanTile): number {
-  let length = 0;
-  let standing = from;
-  for (const tile of tiles) {
-    length += planTileDistance(standing, tile);
-    standing = tile;
-  }
-  return length;
-}
-
-/**
- * The shortest order to visit every tile from where she stands: dynamic programming over the SET already visited.
- *
- * `best[mask][last]` is the shortest walk that starts at `from`, covers exactly `mask` and ends at `last` - Held-Karp,
- * exact, and `undefined` past `PLAN_PATH_EXACT_STEPS` because the table is 2^count long. Ties resolve to the earliest
- * step the script wrote, so the same batch always compiles to the same program.
- */
-function planShortestOrder(tiles: readonly PlanTile[], from: PlanTile): readonly number[] | undefined {
-  const count = tiles.length;
-  if (count === 0 || count > PLAN_PATH_EXACT_STEPS) return undefined;
-  const full = (1 << count) - 1;
-  const cell = (mask: number, last: number): number => mask * count + last;
-  const best = new Array<number>((full + 1) * count).fill(Number.POSITIVE_INFINITY);
-  const cameFrom = new Array<number>((full + 1) * count).fill(-1);
-  for (let index = 0; index < count; index += 1) best[cell(1 << index, index)] = planTileDistance(from, tiles[index]!);
-  for (let mask = 1; mask <= full; mask += 1) {
-    for (let last = 0; last < count; last += 1) {
-      const walked = best[cell(mask, last)]!;
-      if (walked === Number.POSITIVE_INFINITY) continue;
-      for (let next = 0; next < count; next += 1) {
-        if ((mask & (1 << next)) !== 0) continue;
-        const reached = walked + planTileDistance(tiles[last]!, tiles[next]!);
-        if (reached >= best[cell(mask | (1 << next), next)]!) continue;
-        best[cell(mask | (1 << next), next)] = reached;
-        cameFrom[cell(mask | (1 << next), next)] = last;
-      }
-    }
-  }
-  let last = 0;
-  for (let index = 1; index < count; index += 1) if (best[cell(full, index)]! < best[cell(full, last)]!) last = index;
-  const order: number[] = [];
-  let mask = full;
-  while (mask !== 0) {
-    order.push(last);
-    const previous = cameFrom[cell(mask, last)]!;
-    mask ^= 1 << last;
-    last = previous;
-  }
-  return order.reverse();
-}
-
-/**
- * Nearest-first from where she stands, ties broken by the order the script wrote: the order used past
- * `PLAN_PATH_EXACT_STEPS`, where a strip of sixty-four tiles is an ordinary plan.
- */
-function planNearestOrder(tiles: readonly PlanTile[], from: PlanTile): readonly number[] {
-  const remaining = tiles.map((_, index) => index);
-  const order: number[] = [];
-  let standing = from;
-  while (remaining.length > 0) {
-    let nearest = 0;
-    for (let index = 1; index < remaining.length; index += 1) {
-      const candidate = planTileDistance(standing, tiles[remaining[index]!]!);
-      if (candidate < planTileDistance(standing, tiles[remaining[nearest]!]!)) nearest = index;
-    }
-    const chosen = remaining.splice(nearest, 1)[0]!;
-    order.push(chosen);
-    standing = tiles[chosen]!;
-  }
-  return order;
-}
 
 /**
  * The tile the body stands on when the step at `index` begins: the last positioned step before it, else the tile the

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
 import { OBSERVATION_SELECTION_ROWS_LIMIT_MAX, TARGET_FAMILY_LABELS } from "./game-world-vocabulary.js";
 import {
   type ActionRegistration,
@@ -17,6 +16,11 @@ import {
 } from "./games/stardew/bridge/protocol.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
+import {
+  createStardewActionTools,
+  createStardewObservationTools,
+  type MoveCapableIntegration,
+} from "./games/stardew/tools/game-tools.js";
 import { createDeterministicBridgePair } from "./test-support/deterministic-bridge.js";
 import { GameConnectionTestClient } from "./test-support/game-connection-test-client.js";
 
@@ -2751,6 +2755,91 @@ test("the SHAPE is what sends a selection to the world; a kind filter reads no t
     "an enumerated tile without kinds is a live read too, of exactly the tile that was named",
   );
   assert.equal(enumerated.details.selection?.tiles?.named, 1);
+});
+
+test("stardew_observe rectangle query with kinds augments unreadable off-radius tiles via tileArea", async () => {
+  const reads: TileAreaQuery[] = [];
+  const offRadiusBox = { x: { from: 60, to: 62 }, y: { from: 21, to: 23 } };
+  const snapshot = {
+    ...selectionSnapshot(),
+    // Tiles y=21..23 sit outside both selectionSnapshot's weed rows (y=18..20) and observedOnThisMap.
+    observedOnThisMap: [],
+  };
+  const integration = {
+    state: { connected: true, snapshot, latestReasonCode: null, latestReceipt: null },
+    observe: async () => {},
+    tileArea: async (request: TileAreaQuery): Promise<TileAreaResult> => {
+      reads.push(request);
+      if ("tiles" in request || "cursor" in request) throw new Error("expected rectangle read");
+      return {
+        status: "answered",
+        detail: null,
+        location: "Farm",
+        revision: 383,
+        areaLimit: 100,
+        x: request.x,
+        y: request.y,
+        w: request.w,
+        h: request.h,
+        rows: Array.from({ length: request.w * request.h }, (_unused, index) => {
+          const x = request.x + (index % request.w);
+          const y = request.y + Math.floor(index / request.w);
+          const isReadyKeg = x === 62 && y === 22;
+          return {
+            x,
+            y,
+            tillable: false,
+            occupant: isReadyKeg ? "Keg (Ready: Coffee)" : "none",
+            occupantKind: (isReadyKeg ? "object" : "none") as "object" | "none",
+            hoed: false,
+            hoeDirt: false,
+            watered: false,
+            crop: false,
+            passable: !isReadyKeg,
+            surface: "dirt" as const,
+            treeSpecies: null,
+            treeGrowthStage: null,
+            treeMoss: null,
+            treeStump: null,
+            treeTapped: null,
+            detail: isReadyKeg ? "Ready: Coffee" : null,
+            observedAtRevision: 383,
+          };
+        }),
+        omitted: 0,
+      };
+    },
+  };
+  const tools = createStardewObservationTools(integration as never);
+  const { text, details } = await selectionExecute(tools, {
+    select: [{ ...offRadiusBox, kinds: ["machineTargets"] }],
+  });
+  assert.deepEqual(
+    reads,
+    [{ x: 60, y: 21, w: 3, h: 3 }],
+    "rectangle+kinds with unreadable tiles runs a single live tileArea read so off-radius Kegs/rocks cannot masquerade as missing",
+  );
+  assert.match(text, /Keg \(Ready: Coffee\)|62[,，]22/u, `real off-radius occupant must appear in answer: ${text}`);
+  assert.match(text, /逐格实测补充/u, `tileArea augmentation note must appear in answer: ${text}`);
+  assert.ok(details.selection !== null && details.selection !== undefined);
+
+  // Multi-predicate select (crops + machines) with unreadable off-radius tiles augments EVERY box in turn.
+  reads.length = 0;
+  const multi = await selectionExecute(tools, {
+    select: [
+      { x: { from: 60, to: 62 }, y: { from: 21, to: 23 }, kinds: ["machineTargets"] },
+      { x: { from: 68, to: 70 }, y: { from: 22, to: 23 }, kinds: ["cropTargets"] },
+    ],
+  });
+  assert.deepEqual(
+    reads,
+    [
+      { x: 60, y: 21, w: 3, h: 3 },
+      { x: 68, y: 22, w: 3, h: 2 },
+    ],
+    "multi-predicate select with unreadable tiles augments each spatial box via tileArea",
+  );
+  assert.match(multi.text, /逐格实测补充/u);
 });
 
 test("stardew_interaction_catalog and stardew_search_interactions return bounded JSON without per-row boilerplate", async () => {

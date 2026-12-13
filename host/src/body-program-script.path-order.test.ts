@@ -3,9 +3,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { footprintTiles, TOOL_FOOTPRINT_TILES_BY_CHARGE } from "./games/stardew/tools/body-program-packing.js";
-import { type CompiledPlan, compilePlanScript, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
 import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
+import { footprintTiles, TOOL_FOOTPRINT_TILES_BY_CHARGE } from "./games/stardew/tools/body-program-packing.js";
+import {
+  type CompiledPlan,
+  compilePlanScript,
+  planActionsFromRegistrations,
+} from "./games/stardew/tools/body-program-script.js";
 
 /**
  * GATE: A BATCH OF INDEPENDENT STEPS IS EMITTED AS A PATH, NOT IN THE ORDER THE SCRIPT WROTE THEM.
@@ -637,5 +641,52 @@ test("a packed run is ordered by the same pass, and the planting edge still name
   );
   console.log(
     `packed run: ${String(tiles.length)} authored steps -> ${String(uses.length)} uses, walk ${String(emitted)} as emitted, planting consumes ${producer.nodeId} covering ${String(covered.length)} tiles`,
+  );
+});
+
+/**
+ * Large (`> 12` tile) batches go through `planNearestOrder` instead of exhaustive Held-Karp. Pure greedy nearest
+ * neighbor can leave an adjacent tile unvisited on the way out and jump back across the patch at the end; 2-opt +
+ * 1-node relocation removes that detour deterministically.
+ */
+test("a batch larger than 12 tiles eliminates greedy cul-de-sac detours via 2-opt and node relocation", () => {
+  const fromHerTile = { x: 0, y: 0 };
+  const tiles = [
+    { x: 1, y: 0 },
+    { x: 2, y: 0 },
+    { x: 3, y: 0 },
+    { x: 4, y: 0 },
+    { x: 5, y: 0 },
+    { x: 5, y: 2 },
+    { x: 4, y: 2 },
+    { x: 3, y: 2 },
+    { x: 2, y: 2 },
+    { x: 1, y: 2 },
+    { x: 0, y: 2 },
+    { x: 3, y: 1 },
+    { x: 6, y: 2 },
+  ];
+  const greedyOnlyLength = 20;
+  const optimalUpperBound = 16;
+  const script = `for (const tile of ${JSON.stringify(tiles)}) builder.water_crop({ x: tile.x, y: tile.y, charge: 0 });`;
+  const plan = compilePlanScript(
+    { script },
+    {
+      snapshot: {
+        ...BASE_SNAPSHOT,
+        tile: fromHerTile,
+        enabledActionIds: ["water_crop"],
+      } as Snapshot,
+      actions: ACTIONS,
+    },
+  );
+  const watered = nodesOf(plan)
+    .filter((node) => node.actionId === "water_crop")
+    .map((node) => tileOf(node)!);
+  assert.equal(watered.length, tiles.length);
+  const emitted = walkLength(watered, fromHerTile);
+  assert.ok(
+    emitted <= optimalUpperBound && emitted < greedyOnlyLength,
+    `large >8 batch should eliminate greedy cul-de-sac (${String(greedyOnlyLength)}) to <= ${String(optimalUpperBound)}, got ${String(emitted)} (${watered.map((t) => `${t.x},${t.y}`).join("->")})`,
   );
 });
