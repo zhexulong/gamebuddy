@@ -39,6 +39,25 @@ async function emptyReadWitness(surface, { action, args, reasonCode, evidence })
   };
 }
 
+async function syntheticWitness(surface, action, args, reasonCode) {
+  const absent =
+    reasonCode === "plan_script_threw:TypeError" &&
+    /\bsnapshot\.(cropTargets|waterTargets|weedTargets|grassTargets|rockSourceTargets|debrisTargets)\s*\[0\]\.(x|y|watered|targetId)\b/.exec(
+      args.script,
+    );
+  const argument = /^plan_script_unknown_argument:([a-z_]+)\.([a-zA-Z]+):allowed:/.exec(reasonCode);
+  if (!absent && !argument) return null;
+  const script = absent
+    ? "snapshot." + absent[1] + "[0]." + absent[2] + ";"
+    : "builder." + argument[1] + "({" + argument[2] + ":1});";
+  const reduced = { intent: "replay", script };
+  const original = await surface.executeTool(action, { intent: "replay", script: args.script });
+  if (original.details.reasonCode !== reasonCode) return null;
+  const verified = await surface.executeTool(action, reduced);
+  if (verified.details.reasonCode !== reasonCode) return null;
+  return { status: "synthetic", action, args: reduced, reasonCode, snapshot: absent ? { [absent[1]]: [] } : {} };
+}
+
 export async function makeReproducer(surface, { action, args, reasonCode, evidence }) {
   const tool = surface.tools.find((t) => t.name === action);
   if (!tool || !args) return { status: "not_mounted" };
@@ -67,6 +86,8 @@ export async function makeReproducer(surface, { action, args, reasonCode, eviden
   if (typeof script !== "string" || script.length > 8192 || !script.trim()) return { status: "invalid_script" };
   if (reasonCode.startsWith("plan_script_empty_no_builder_call:rows="))
     return emptyReadWitness(surface, { action, args, reasonCode, evidence });
+  const synthetic = await syntheticWitness(surface, action, args, reasonCode);
+  if (synthetic) return synthetic;
   if (/\bsnapshot\b/.test(script)) return { status: "missing_snapshot" };
   if (reasonCode.includes(":")) return { status: "redaction_required" };
   if (!/^[\w\s;=()+.,{}:<>!-]+$/.test(script) || /--|\+\+/.test(script)) return { status: "redaction_required" };

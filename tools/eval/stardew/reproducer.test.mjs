@@ -54,3 +54,20 @@ test("observed empty collections reproduce only the exact rows-qualified refusal
   assert.equal((await make("snapshotReads=cropTargets[3]")).status, "missing_snapshot");
   assert.equal((await make(undefined)).status, "missing_snapshot");
 });
+
+test("synthetic inputs preserve the failing expression without asserting historical state", async () => {
+  const s = await buildBlindEvalToolSurface({ scenario: { rectangleRows: [] } });
+  const action = "stardew_plan_work";
+  for (const script of [
+    "const privateNote = snapshot.cropTargets[0].x;",
+    'builder.navigate_to_destination({kind:"private"});',
+  ]) {
+    const args = { intent: "private", script };
+    const reasonCode = (await s.executeTool(action, args)).details.reasonCode;
+    assert.match(reasonCode, /^plan_script_(threw:TypeError|unknown_argument:navigate_to_destination.kind)/);
+    const out = await makeReproducer(s, { args, action, reasonCode });
+    assert.equal(out.status, "synthetic");
+    assert.equal((await s.executeTool(action, out.args)).details.reasonCode, reasonCode);
+    assert.doesNotMatch(JSON.stringify(out), /private/);
+  }
+});
