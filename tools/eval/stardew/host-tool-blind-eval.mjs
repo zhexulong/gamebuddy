@@ -1033,15 +1033,17 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
     },
   });
 
-  const [gameTools, bodyProgramScript, gameConnection, programStatus, materializer] = await Promise.all([
-    loadHostTestModule("games/stardew/tools/game-tools.js"),
-    loadHostTestModule("games/stardew/tools/body-program-script.js"),
-    loadHostTestModule("game-connection.js"),
-    loadHostTestModule("program-status-wait.js"),
-    loadHostTestModule(
-      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
-    ),
-  ]);
+  const [gameTools, bodyProgramScript, bodyProgramScriptReads, gameConnection, programStatus, materializer] =
+    await Promise.all([
+      loadHostTestModule("games/stardew/tools/game-tools.js"),
+      loadHostTestModule("games/stardew/tools/body-program-script.js"),
+      loadHostTestModule("games/stardew/tools/body-program-script-reads.js"),
+      loadHostTestModule("game-connection.js"),
+      loadHostTestModule("program-status-wait.js"),
+      loadHostTestModule(
+        "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+      ),
+    ]);
   const planActions = bodyProgramScript.planActionsFromRegistrations(catalogRegistrations);
   /**
    * THE IN-FLIGHT PLAN IS THE HOST'S OWN LEDGER, not a flag this file invents.
@@ -1242,6 +1244,13 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
         acceptedStepsCount: compiled.acceptedStepsCount,
         dropped: compiled.dropped,
         droppedCount: compiled.droppedCount,
+        ...(compiled.regionOutsideDiscoveryRadius === undefined
+          ? {}
+          : {
+              partialRegionNote: bodyProgramScriptReads.describeRegionOutsideDiscoveryRadius(
+                compiled.regionOutsideDiscoveryRadius,
+              ),
+            }),
       };
       return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
     },

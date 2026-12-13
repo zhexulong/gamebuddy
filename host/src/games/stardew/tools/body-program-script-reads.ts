@@ -680,3 +680,83 @@ export function planReadCounts(
     .map(([name, rows]) => `${name}[${String(rows.length)}]`);
   return readCounts.length === 0 ? Object.freeze({}) : Object.freeze({ readCounts: Object.freeze(readCounts) });
 }
+
+/** A coordinate box in a compiled script that extended past the snapshot's tile discovery radius while reading only radius-bounded families. */
+export type RegionOutsideDiscoveryRadius = Readonly<{
+  families: readonly string[];
+  region: string;
+  discoveryExtent: string;
+  discoveryRadius: number;
+  observedTiles: number;
+}>;
+
+/**
+ * Detect when a script filtered spatial snapshot families using a coordinate box larger than the actor's
+ * discovery window without reading `snapshot.observed` or `snapshot.observedOnThisMap`.
+ */
+export function planRegionOutsideDiscoveryRadius(
+  state: Readonly<{
+    region: PlanScriptRegion | null;
+    readCollections: ReadonlyMap<string, readonly unknown[]>;
+    observation: Readonly<{ newestRead: readonly unknown[] }>;
+  }>,
+  snapshot: Readonly<{ tile?: Readonly<{ x: number; y: number }>; discoveryRadius?: unknown }>,
+  defaultRadius: number,
+): Readonly<{ regionOutsideDiscoveryRadius?: RegionOutsideDiscoveryRadius }> {
+  const { region, readCollections } = state;
+  const actorTile = snapshot.tile;
+  const observedTiles = state.observation.newestRead.length;
+  const discoveryRadius =
+    typeof snapshot.discoveryRadius === "number" &&
+    Number.isSafeInteger(snapshot.discoveryRadius) &&
+    snapshot.discoveryRadius > 0
+      ? snapshot.discoveryRadius
+      : defaultRadius;
+  if (region === null || actorTile === undefined) return {};
+  if (!Number.isSafeInteger(actorTile.x) || !Number.isSafeInteger(actorTile.y) || discoveryRadius < 1) return {};
+  if (readCollections.has("observed") || readCollections.has("observedOnThisMap")) return {};
+
+  const minX = actorTile.x - discoveryRadius;
+  const maxX = actorTile.x + discoveryRadius;
+  const minY = actorTile.y - discoveryRadius;
+  const maxY = actorTile.y + discoveryRadius;
+  if (region.x[0] >= minX && region.x[1] <= maxX && region.y[0] >= minY && region.y[1] <= maxY) return {};
+
+  const families: string[] = [];
+  for (const [family, entries] of readCollections) {
+    if (family === "observed" || family === "observedOnThisMap" || entries.length === 0) continue;
+    const tiles = entries.flatMap((entry) => {
+      const tile = planRowTile(entry);
+      return tile === undefined ? [] : [tile];
+    });
+    if (tiles.length !== entries.length) continue;
+    if (
+      tiles.every((tile) => Math.max(Math.abs(tile.x - actorTile.x), Math.abs(tile.y - actorTile.y)) <= discoveryRadius)
+    )
+      families.push(family);
+  }
+  if (families.length === 0) return {};
+
+  return Object.freeze({
+    regionOutsideDiscoveryRadius: Object.freeze({
+      families: Object.freeze(families),
+      region: planRegionText(region),
+      discoveryExtent: planRegionText({ x: [minX, maxX], y: [minY, maxY] }),
+      discoveryRadius,
+      observedTiles,
+    }),
+  });
+}
+
+/** Caller-facing guidance when a compiled/partial box plan missed tiles outside the snapshot's discovery radius. */
+export function describeRegionOutsideDiscoveryRadius(reading: RegionOutsideDiscoveryRadius): string {
+  const familyList = reading.families.join(", ");
+  const rectangle =
+    reading.observedTiles > 0
+      ? `Iterate \`snapshot.observed\` (${String(reading.observedTiles)} tiles here) or \`snapshot.observedOnThisMap\` instead, taking each tile's clearing step from \`occupantKind\`: ${occupantClearingPairs()}.`
+      : `Call \`stardew_observe({ select: [...] })\` over ${reading.region} and iterate \`snapshot.observed\` instead (clearing by \`occupantKind\`: ${occupantClearingPairs()}), or move closer.`;
+  return (
+    `${familyList} only publishes targets within ${String(reading.discoveryRadius)} tiles of you (${reading.discoveryExtent}), ` +
+    `so your filter ${reading.region} silently skipped every tile outside that radius. ${rectangle}`
+  );
+}

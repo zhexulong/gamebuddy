@@ -30,12 +30,12 @@ import { type PlanRefusalAnswer, planRefusalAnswer } from "./plan-refusal-shape.
 import { planWaterBudget as readWaterBudget } from "./plan-water-budget.js";
 import {
   buildPlanSnapshotReads,
-  describeEmptyPlanHint,
   planBindObserved,
   planNoObservationRefusal,
   planObservedMapTiles,
   planObservedSelectedTiles,
   planReadCounts,
+  planRegionOutsideDiscoveryRadius,
   planScriptTileRegion,
   planSelectedReadRefusal,
   recordPlanSnapshotRead,
@@ -605,6 +605,7 @@ type RunnablePlan = Readonly<{
    */
   snapshotReadsAfterClear: readonly string[];
   snapshotReadsAfterClearCount: number;
+  regionOutsideDiscoveryRadius?: ReturnType<typeof planRegionOutsideDiscoveryRadius>["regionOutsideDiscoveryRadius"];
 }> &
   PlanCallAccount;
 
@@ -2295,6 +2296,7 @@ export function compilePlanScript(
       readsAfterClear.slice(0, MAX_REPORTED_SNAPSHOT_READS_AFTER_CLEAR).map(planSnapshotReadAfterClearLine),
     ),
     snapshotReadsAfterClearCount: readsAfterClear.length,
+    ...planRegionOutsideDiscoveryRadius(state, snapshot, PLAN_SNAPSHOT_DISCOVERY_RADIUS),
     ...planCallAccount(state),
   };
   if (state.rejectedCount > 0)
@@ -2409,7 +2411,7 @@ function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScr
  * What a script that composed NOTHING actually read, in the three refusal codes that mean exactly that.
  * Re-exported from `./body-program-script-reads.js`, with the account it is published beside.
  */
-export { describeEmptyPlanHint };
+export { describeEmptyPlanHint } from "./body-program-script-reads.js";
 
 /**
  * THE READING THIS PLAN WAS JUDGED AGAINST, as the answer states it: the count, the revision spread, the bound.

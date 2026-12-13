@@ -36,6 +36,7 @@ import {
   planWorkDescription,
 } from "../../../games/stardew/tools/body-program-script.js";
 import { planRefusalAnswer as shapePlanRefusalAnswer } from "../../../games/stardew/tools/plan-refusal-shape.js";
+import { describeRegionOutsideDiscoveryRadius } from "../../../games/stardew/tools/body-program-script-reads.js";
 import { installStardewActionPolicyCatalogue } from "../stardew-action-policy-install.js";
 import type { CompanionInterruption } from "../../../companion-interruption.js";
 import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
@@ -1325,6 +1326,7 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
     ...layoutFactsNote(compiled),
     ...autoWalkNote(compiled),
     ...snapshotReadsAfterClearNote(compiled),
+    ...regionOutsideDiscoveryRadiusNote(compiled),
     ...input.beside,
   });
 }
@@ -1789,6 +1791,13 @@ function snapshotReadsAfterClearNote(compiled: CompiledPlan): Readonly<Record<st
       `${String(compiled.snapshotReadsAfterClearCount)} tile(s) and then read them again with no step of its own on ` +
       "them, so what it saw there is what was there BEFORE the clear - anything it left out on those tiles may be ready " +
       `now. Plan them in the next batch: ${PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT}.`,
+  });
+}
+
+function regionOutsideDiscoveryRadiusNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {
+  if (compiled.status === "refused" || compiled.regionOutsideDiscoveryRadius === undefined) return {};
+  return Object.freeze({
+    partialRegionNote: describeRegionOutsideDiscoveryRadius(compiled.regionOutsideDiscoveryRadius),
   });
 }
 

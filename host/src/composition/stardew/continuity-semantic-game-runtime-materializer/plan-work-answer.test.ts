@@ -619,3 +619,86 @@ test("a reading taken at the plan's own revision is stated as level with it, not
   assert.match(note, /revision 12\b/u, `the one revision it was read at is named: ${note}`);
   assert.doesNotMatch(note, /behind/u, `a reading level with its world must not read as a stale one: ${note}`);
 });
+
+test("a plan answer warns when a coordinate box filtered a radius-6 family and missed tiles outside that radius", () => {
+  const rows: TileAreaRow[] = [];
+  for (let y = 9; y <= 29; y += 1)
+    for (let x = 47; x <= 49; x += 1)
+      rows.push({
+        x,
+        y,
+        tillable: true,
+        occupantKind: "none",
+        occupant: "none",
+        hoed: false,
+        watered: false,
+        crop: false,
+        passable: true,
+        surface: "dirt",
+        treeSpecies: null,
+        treeGrowthStage: null,
+        treeMoss: null,
+        treeStump: null,
+        treeTapped: null,
+        detail: null,
+        observedAtRevision: 12,
+      });
+  const read = retainTileRead(
+    Object.freeze({
+      status: "answered" as const,
+      detail: null,
+      x: 47,
+      y: 9,
+      w: 3,
+      h: 21,
+      location: "Farm",
+      revision: 12,
+      areaLimit: 100,
+      rows: Object.freeze(rows),
+      omitted: 0,
+    }),
+    1,
+    1_700_000_000_000,
+  );
+  assert.ok(read !== null);
+  const workspace = retainTileReads(null, read);
+  const compiled = compilePlanScript(
+    {
+      script:
+        "const inR = t => t.x >= 47 && t.x <= 49 && t.y >= 9 && t.y <= 29;\n" +
+        "for (const s of (snapshot.soilTiles || []).filter(inR)) builder.till_soil({ x: s.x, y: s.y, charge: 0 });",
+    },
+    {
+      snapshot: world({
+        tile: { x: 48, y: 18 },
+        enabledActionIds: ["till_soil"],
+        soilTiles: [{ x: 48, y: 15, hoeDirt: false }],
+      }),
+      actions: PLAN_ACTIONS,
+      tileWorkspace: workspace,
+    },
+  );
+  if (compiled.status === "refused") assert.fail(`unexpected refusal: ${compiled.reasonCode}`);
+  const answer = planWorkAnswer({
+    compiled: compiled as Extract<typeof compiled, { status: "compiled" | "partial" }>,
+    programId: "plan_1_box",
+    submitted: "accepted",
+    accepted: true,
+    answer: planBatchAnswer(compiled.program.nodes, {
+      programId: "plan_1_box",
+      state: "succeeded",
+      catalogRevision: 1,
+      settled: true,
+      timedOut: false,
+      waitBound: "until_settled",
+    }),
+    beside: { waited: false },
+    world: { before: null, after: null },
+  });
+  const note = String(answer.partialRegionNote ?? "");
+  assert.match(note, /soilTiles/u);
+  assert.match(note, /x47\.\.49,y9\.\.29/u);
+  assert.match(note, /x42\.\.54,y12\.\.24/u);
+  assert.match(note, /snapshot\.observed/u);
+  assert.match(note, /twig -> remove_placed_item/u);
+});
