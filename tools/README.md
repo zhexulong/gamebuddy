@@ -15,5 +15,6 @@ Operational scripts, live-run drivers, benchmarks, fixtures, and shared gate/run
 
 ## Feedback loop
 
-- `pnpm verify --changed --dry-run` prints a local plan. Omit `--dry-run` to execute it. Fast runs changed Stardew eval tests; Focused follows local imports to their tests. Other inputs, missing coverage, structural changes, untracked files and an empty diff select Full (`pnpm prelive`). Never substitute a reduced run for integration or release checks.
+- `pnpm verify --changed --dry-run` prints a local plan. Without `--dry-run`, it runs that plan. A clean checkout compares with `HEAD^`; `--base <revision>` compares that revision with the working tree. Fast runs changed tests. Focused follows local Stardew eval imports or Host TypeScript imports. Core C# edits include Core tests and Host wire parity. Untracked files, structural changes, shared protocols and unclassified inputs select Full (`pnpm prelive`). Local plans never replace integration or release checks.
+- `node tools/live-action.mjs --action equip_tool --warm-equip --save-name <single-player-fixture> --dry-run` checks the plan. Omit `--dry-run` only on an idle isolated fixture. The first and second cycles share one boot. Both must equip, restore, and match fresh observations. A mismatch ends the run and requires a new cold launch; the worker never resumes the failed action.
 - [Stardew decision experiments and rejected hypotheses](eval/stardew/experiment-ledger.md)

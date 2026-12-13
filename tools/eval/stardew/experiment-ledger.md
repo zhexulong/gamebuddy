@@ -25,7 +25,6 @@ Mining is offline. Use an existing parent directory and a new filename. Two comp
 | Ground planning | Teach the model the judge's largest_rectangle answer in the prompt | 003a988f3 leaked the evaluator's own criterion. See gates/product/check-evaluation-spec-isolation.mjs and the missed band in 1d1b05d0. | A general observation derives from world facts alone and passes isolation plus held-out shapes. |
 | Script reduction | Replace all identifiers by one name | Two distinct const bindings collided, changing the refusal. See reproducer.test.mjs. | Binding identity and the exact compiler refusal both survive. |
 | Gate scheduling | Reuse every gate result across harness and L0 by path | tools/lib/gate-default-runs.mjs uses the gate directory; L0 uses repository root and a contained environment. | Inputs, arguments, working directory and environment agree in the same run. |
-
 | Context measurement | Cumulative input character count isolates the cost of a renderer | Follow-up tools changed total input in opposite directions on the measured and horizontal cases. | Compare initialInputChars at identical sample counts and report turns separately. |
 
 ## Matched pilot (1ff2ec368)
@@ -41,3 +40,7 @@ Provider: deepseek-v4.1-flash, two pairs per shape, order AB then BA. The first 
 Do not treat tool-call differences as renderer size. Measure initialInputChars on the first request of each sample; inputChars includes repeated history. No evidence here about execution-result aggregation or live game completion.
 
 The five latest measured runs in the baseline ending 2026-12-13T08:18:35Z produced 15 rising script refusal events. Rechecking the multiplayer window with a0f34c400 yielded four independently replayed empty-read witnesses (two distinct codes), nine missing inputs and two redaction gaps. A zero-length collection is evidence only with matching reads and exact refusal, never from the absence of a field.
+
+## Compiler witnesses (474b0ec9f)
+
+For the same 15 rising multiplayer refusals, four recorded empty reads reproduced. Five synthetic inputs reproduced the complete code. Five matched the refusal family only (including two older water diagnostics with no measured capacity). One required further redaction. All 14 exported cases replayed their own emitted code on fresh surfaces. Do not count the ten projections as historical replays. The diagnostic producer reports counts of selected accessed collections, never a copy of the world.
