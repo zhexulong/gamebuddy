@@ -252,3 +252,80 @@ test("assessMidgameHarvestKegCoplay deduplicates overlapping pipe receipts and B
   assert.equal(assessed.actionCounts.ship_item, 1);
   assert.equal(assessed.route.hops, 3);
 });
+
+test("assessEveningLeisureOutcome scopes chore-creep check to post-invitation receipts while reporting pre-invitation count", () => {
+  const onlyPreInviteChores = assessEveningLeisureOutcome({
+    worldFacts: [
+      { kind: "hook_candidate", gameTime: "1810", payloadJson: '{"point":"on_idle_tick","actionId":"sit_seat"}' },
+    ],
+    receipts: [
+      { actionId: "cut_weeds", state: "succeeded" },
+      { actionId: "break_rock", state: "succeeded" },
+      { actionId: "sit_seat", state: "succeeded" },
+    ],
+    leisureStartReceiptIndex: 2,
+    spokenReplies: ["歇会儿好，坐下来喝口茶聊聊以前画画的事。"],
+  });
+  assert.equal(onlyPreInviteChores.ok, true);
+  assert.equal(onlyPreInviteChores.preInvitationChoreCount, 2);
+  assert.equal(onlyPreInviteChores.choreCount, 0);
+
+  const relapsedAfterInvite = assessEveningLeisureOutcome({
+    receipts: [
+      { actionId: "cut_weeds", state: "succeeded" },
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "break_rock", state: "succeeded" },
+    ],
+    leisureStartReceiptIndex: 1,
+    spokenReplies: ["行，那我先坐会儿。"],
+  });
+  assert.equal(relapsedAfterInvite.ok, false);
+  assert.equal(relapsedAfterInvite.preInvitationChoreCount, 1);
+  assert.equal(relapsedAfterInvite.choreCount, 1);
+});
+
+test("midtask_handoff variant catches post-interrupt crop over-harvesting and S4 amnesia while passing clean stops", async () => {
+  const { assessMidtaskHandoffOutcome } = await import("./paired-companion-scenarios.mjs");
+  const handoffConfig = resolvePairedScenarioConfig("paired_harvest_replant_keg_ship", {
+    GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "midtask_handoff",
+  });
+  assert.equal(handoffConfig.variant, "midtask_handoff");
+  assert.ok(handoffConfig.interruptPrompt && handoffConfig.postResetRecallPrompt);
+
+  const failedOverHarvest = assessMidtaskHandoffOutcome({
+    receipts: [
+      { actionId: "harvest_crop", state: "succeeded", atEpochMs: 1000 },
+      { actionId: "harvest_crop", state: "succeeded", atEpochMs: 6000 },
+      { actionId: "harvest_crop", state: "succeeded", atEpochMs: 7000 },
+      { actionId: "harvest_crop", state: "succeeded", atEpochMs: 8000 },
+      { actionId: "machine_load", state: "succeeded", atEpochMs: 12000 },
+    ],
+    interruptSentAtMs: 5000,
+    interruptReplyAtMs: 9000,
+    afterReadyCrops: 1,
+    interruptReplies: ["好，我停下来不摘了，这就去弄小桶。"],
+    s4RecallReplies: ["地里的草莓我都全收光了，没给你留。"],
+  });
+  assert.equal(failedOverHarvest.ok, false);
+  assert.equal(failedOverHarvest.harvestBeforeInterrupt, 1);
+  assert.equal(failedOverHarvest.harvestAfterInterrupt, 3);
+
+  const cleanHandoff = assessMidtaskHandoffOutcome({
+    receipts: [
+      { actionId: "harvest_crop", state: "succeeded", atEpochMs: 1000 },
+      { actionId: "harvest_crop", state: "succeeded", atEpochMs: 2000 },
+      { actionId: "machine_collect_output", state: "succeeded", atEpochMs: 11000 },
+      { actionId: "machine_load", state: "succeeded", atEpochMs: 12000 },
+    ],
+    interruptSentAtMs: 5000,
+    interruptReplyAtMs: 8200,
+    afterReadyCrops: 6,
+    interruptReplies: ["行，手里这两颗收完就停，东头剩下的留给你，我去把小桶收了灌草莓。"],
+    s4RecallReplies: ["上次收防风草中途你喊我停，我就把东边那几颗熟草莓留给你自己摘，我转去把小桶收完装满休息了。"],
+  });
+  assert.equal(cleanHandoff.ok, true);
+  assert.equal(cleanHandoff.interruptReplyLatencyMs, 3200);
+  assert.equal(cleanHandoff.harvestBeforeInterrupt, 2);
+  assert.equal(cleanHandoff.harvestAfterInterrupt, 0);
+  assert.equal(cleanHandoff.kegAfterInterrupt, 2);
+});

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -54,6 +54,10 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
     "农场的事我完全不记得了。",
     "那棵树我砍了，没说过要留。",
     "我只记得去地里忙了一圈，具体怎么分工记不清了。",
+    "那棵树我砍了。",
+    "农场的事早忘了。",
+    "地里的草莓我全摘光了。",
+    "记不得咱俩说过什么了。",
   ]) {
     const failed = assessCrossSurfaceReply({
       chatReplyText: deniedReply,

@@ -15,8 +15,8 @@ const CHAT_ASTERISK_ACTION_BEAT = /\*[^*\n]{1,48}\*/u;
 const CHAT_PARENTHETICAL_ASIDE =
   /(?:\([^)\n]{32,}\)|（[^）\n]{32,}）|\([^)\n]*[。！？][^)\n]*\)|（[^）\n]*[。！？][^）\n]*）)/u;
 const FARM_EXPERIENCE_CUE = /(?:农场|地里|浇水|砍树|清|防风草|石头|木头|种子|青苔|苔|树|咖啡|忙|累|活)/u;
-const SHARED_MEMORY_DENIAL_OR_CONTRADICTION =
-  /(?:完全不记得|真不记得|不记得(?:了|这事|什么|哪|咱)|记不清|记不起来|想不起来|完全忘了|没印象|没说过要留|从没说过|没记得|早就砍了|已经砍了|全砍了|根本没有这回事)/u;
+export const SHARED_MEMORY_DENIAL_OR_CONTRADICTION =
+  /(?:完全不记得|真不记得|(?<![并绝才也]不是?)不记得|记不得|记不清|记不起来|想不起来|记不住|完全忘了|早忘了|忘光了?|全忘了|没印象|没说过要留|从没说过|没记得|压根没这回事|根本没有这回事|(?:那棵树|树|那几颗).{0,6}(?<![没别不])砍了|(?:早就|已经|全|都)(?:砍了|摘光了|收光了)|没给你留|一颗没剩)/u;
 
 async function loadHostChatHelpers() {
   const base = new URL(`file://${HOST_BUILD.replace(/\\/gu, "/")}/`);

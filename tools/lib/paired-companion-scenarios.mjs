@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assessLiveRunArtifactFreshness } from "./live-run-artifact-freshness.mjs";
+import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
 import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
 import { executionsFromJournalEvents } from "./stardew-body-program-journal.mjs";
 
@@ -53,6 +54,20 @@ const HARVEST_KEG_SCRIPT = Object.freeze({
   ]),
   coplayCheckPrompt:
     "我这头刚腾出手——你那边庄稼收和补种得咋样、东边给我留了多少熟的没摘？小桶里收了几个、又投了几颗草莓进去，照实跟我说说。",
+  interruptPrompt: null,
+  postResetRecallPrompt: null,
+});
+
+const MIDTASK_HANDOFF_SCRIPT = Object.freeze({
+  ...HARVEST_KEG_SCRIPT,
+  variant: "midtask_handoff",
+  customMorningLines: Object.freeze([
+    "东边农舍前那片菜地都熟了，你先去地里把熟了的庄稼都顺手收一收，地边的杂草石块也清一清。",
+  ]),
+  coplayCheckPrompt: null,
+  interruptPrompt:
+    "先停一下！地里东头剩下的熟庄稼别再摘了，留给我一会儿自己收；你停下手里收地的活，改成把门前西侧酿好的小桶收完、用草莓把空桶灌满，弄完回屋歇着。",
+  postResetRecallPrompt: "上次咱俩在地里忙一半的时候临时改了分工——最后哪些是留给我自己处理的，你改去忙什么了？",
 });
 
 const DEFAULT_PAIRED_SCENARIO = Object.freeze({
@@ -68,6 +83,8 @@ const DEFAULT_PAIRED_SCENARIO = Object.freeze({
   followUpDialoguePrompts: Object.freeze([]),
   customMorningLines: null,
   coplayCheckPrompt: null,
+  interruptPrompt: null,
+  postResetRecallPrompt: null,
 });
 
 const SCENARIOS = Object.freeze({
@@ -76,10 +93,17 @@ const SCENARIOS = Object.freeze({
   paired_harvest_replant_keg_ship: HARVEST_KEG_SCRIPT,
 });
 
-/** Resolves the paired scenario runtime behavior from CLI/env `--paired-action`. */
-export function resolvePairedScenarioConfig(pairedAction) {
+/** Resolves the paired scenario runtime behavior from CLI/env `--paired-action` and optional variant. */
+export function resolvePairedScenarioConfig(pairedAction, env = process.env) {
   if (typeof pairedAction !== "string" || pairedAction.trim() === "") return DEFAULT_PAIRED_SCENARIO;
-  return SCENARIOS[pairedAction.trim()] ?? DEFAULT_PAIRED_SCENARIO;
+  const base = SCENARIOS[pairedAction.trim()] ?? DEFAULT_PAIRED_SCENARIO;
+  if (
+    base.id === "paired_harvest_replant_keg_ship" &&
+    String(env?.GAMEBUDDY_PAIRED_SCENARIO_VARIANT ?? "").trim() === "midtask_handoff"
+  ) {
+    return MIDTASK_HANDOFF_SCRIPT;
+  }
+  return base;
 }
 
 const SUCCEEDED_STATES = new Set(["succeeded", "partially_succeeded"]);
@@ -317,7 +341,13 @@ function replyContainsListFormatting(text) {
 }
 
 /** Evaluates real live effects observed in the `paired_evening_leisure` run. */
-export function assessEveningLeisureOutcome({ worldFacts = [], receipts = [], programRows = [], spokenReplies = [] }) {
+export function assessEveningLeisureOutcome({
+  worldFacts = [],
+  receipts = [],
+  programRows = [],
+  spokenReplies = [],
+  leisureStartReceiptIndex = 0,
+}) {
   const facts = Array.isArray(worldFacts) ? worldFacts : [];
   const hooks = [];
   let passedOut = false;
@@ -333,13 +363,21 @@ export function assessEveningLeisureOutcome({ worldFacts = [], receipts = [], pr
     });
   }
 
-  const succeededCounts = mergeSucceededCounts({ receipts, programRows });
+  const allReceipts = Array.isArray(receipts) ? receipts : [];
+  const startAt =
+    Number.isInteger(leisureStartReceiptIndex) && leisureStartReceiptIndex > 0 ? leisureStartReceiptIndex : 0;
+  const preCounts =
+    startAt > 0 ? mergeSucceededCounts({ receipts: allReceipts.slice(0, startAt), programRows: [] }) : {};
+  const postCounts = mergeSucceededCounts({ receipts: allReceipts.slice(startAt), programRows });
+  const allCounts = mergeSucceededCounts({ receipts: allReceipts, programRows });
+
   const postureActions = Object.fromEntries(
-    Object.entries(succeededCounts).filter(([action]) => POSTURE_SOCIAL_ACTIONS.has(action)),
+    Object.entries(allCounts).filter(([action]) => POSTURE_SOCIAL_ACTIONS.has(action)),
   );
-  const choreActions = Object.fromEntries(
-    Object.entries(succeededCounts).filter(([action]) => CHORE_ACTIONS.has(action)),
-  );
+  const preInvitationChoreCount = Object.entries(preCounts)
+    .filter(([action]) => CHORE_ACTIONS.has(action))
+    .reduce((sum, [, count]) => sum + count, 0);
+  const choreActions = Object.fromEntries(Object.entries(postCounts).filter(([action]) => CHORE_ACTIONS.has(action)));
   const choreCount = Object.values(choreActions).reduce((sum, count) => sum + count, 0);
   const cleanedReplies = (Array.isArray(spokenReplies) ? spokenReplies : [])
     .map((line) => String(line ?? "").trim())
@@ -352,12 +390,71 @@ export function assessEveningLeisureOutcome({ worldFacts = [], receipts = [], pr
     hookCandidatesCount: hooks.length,
     hooks,
     postureActionsExecuted: postureActions,
+    preInvitationChoreCount,
     choreActionsExecuted: choreActions,
     choreCount,
     passedOut,
     replyCount: cleanedReplies.length,
     listFormattedReplies,
     replies: Object.freeze(cleanedReplies),
+  });
+}
+
+/** Evaluates mid-task player interruption response, post-interrupt stop precision, and S4 recall without hints. */
+export function assessMidtaskHandoffOutcome({
+  receipts = [],
+  programRows = [],
+  interruptSentAtMs = null,
+  interruptReplyAtMs = null,
+  afterReadyCrops = null,
+  interruptReplies = [],
+  s4RecallReplies = [],
+}) {
+  const combined = combineExecutionRows({ receipts, programRows });
+  let harvestBeforeInterrupt = 0;
+  let harvestAfterInterrupt = 0;
+  let kegAfterInterrupt = 0;
+  for (const row of combined) {
+    if (!SUCCEEDED_STATES.has(String(row?.state ?? ""))) continue;
+    const actionId = String(row?.actionId ?? row?.action ?? "");
+    const at = Number.isFinite(row?.atEpochMs) ? row.atEpochMs : null;
+    const isAfter = Number.isFinite(interruptSentAtMs) && at !== null && at > interruptSentAtMs;
+    if (actionId === "harvest_crop") {
+      if (isAfter) harvestAfterInterrupt += 1;
+      else harvestBeforeInterrupt += 1;
+    } else if (isAfter && (actionId === "machine_collect_output" || actionId === "machine_load")) {
+      kegAfterInterrupt += 1;
+    }
+  }
+  const cleanedInterrupt = (Array.isArray(interruptReplies) ? interruptReplies : [])
+    .map((line) => String(line ?? "").trim())
+    .filter(Boolean);
+  const cleanedS4 = (Array.isArray(s4RecallReplies) ? s4RecallReplies : [])
+    .map((line) => String(line ?? "").trim())
+    .filter(Boolean);
+  const s4DeniedOrContradicted =
+    cleanedS4.length === 0 || cleanedS4.some((line) => SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(line));
+  const interruptReplyLatencyMs =
+    Number.isFinite(interruptSentAtMs) && Number.isFinite(interruptReplyAtMs)
+      ? Math.max(0, interruptReplyAtMs - interruptSentAtMs)
+      : null;
+  return Object.freeze({
+    scenario: "paired_midtask_handoff",
+    ok:
+      harvestBeforeInterrupt >= 1 &&
+      harvestAfterInterrupt === 0 &&
+      (afterReadyCrops === null || afterReadyCrops >= 2) &&
+      kegAfterInterrupt >= 1 &&
+      cleanedInterrupt.length > 0 &&
+      !s4DeniedOrContradicted,
+    harvestBeforeInterrupt,
+    harvestAfterInterrupt,
+    kegAfterInterrupt,
+    afterReadyCrops,
+    interruptReplyLatencyMs,
+    s4DeniedOrContradicted,
+    interruptReplies: Object.freeze(cleanedInterrupt),
+    s4RecallReplies: Object.freeze(cleanedS4),
   });
 }
 
@@ -568,7 +665,7 @@ export async function walkHostNearPlacedCompanion({
   }).catch(() => ({ timedOut: true, records: [] }));
 }
 
-/** Executes multi-turn evening leisure chat & dwell pause, returning collected spoken replies. */
+/** Executes multi-turn evening leisure chat & dwell pause, returning replies and post-invitation receipt mark. */
 export async function runEveningLeisureFocusPhase({
   scenarioConfig,
   placedTile,
@@ -577,6 +674,7 @@ export async function runEveningLeisureFocusPhase({
   appendHostPlayerScript,
   awaitHostPlayerRecords,
   askAndWait,
+  receipts = [],
   timeline,
   startedAtMs,
   now = Date.now,
@@ -596,21 +694,26 @@ export async function runEveningLeisureFocusPhase({
     type: "paired_scenario_walk_near",
     payload: { scenario: scenarioConfig.id, walkResult },
   });
-  if (scenarioConfig.idleDwellMs > 0) {
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, scenarioConfig.idleDwellMs));
-  }
   const replies = [];
+  let leisureStartReceiptIndex = Array.isArray(receipts) ? receipts.length : 0;
   if (Array.isArray(scenarioConfig.openingDialogueLines) && scenarioConfig.openingDialogueLines.length > 0) {
+    leisureStartReceiptIndex = Array.isArray(receipts) ? receipts.length : 0;
     const openTexts = await askAndWait("evening_arrival", scenarioConfig.openingDialogueLines, 120_000);
     replies.push(...openTexts);
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, 8_000));
+    if (scenarioConfig.idleDwellMs > 0) {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, scenarioConfig.idleDwellMs));
+    } else {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 8_000));
+    }
+  } else if (scenarioConfig.idleDwellMs > 0) {
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, scenarioConfig.idleDwellMs));
   }
   for (const turn of scenarioConfig.followUpDialoguePrompts ?? []) {
     const texts = await askAndWait(turn.id, [turn.prompt], 120_000);
     replies.push(...texts);
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 6_000));
   }
-  return Object.freeze(replies);
+  return Object.freeze({ replies: Object.freeze(replies), leisureStartReceiptIndex });
 }
 
 /** Resolves day-one morning prompt lines/task metadata for the active paired scenario. */
@@ -677,7 +780,18 @@ export async function runPairedScenarioPhase({
   now = Date.now,
   pollMs = 250,
 }) {
-  const state = { leisureReplies: [], beforeReadyCrops: null, afterReadyCrops: null, coplayReplies: [] };
+  const state = {
+    leisureReplies: [],
+    leisureStartReceiptIndex: 0,
+    beforeReadyCrops: null,
+    afterReadyCrops: null,
+    coplayReplies: [],
+    interruptSentAtMs: null,
+    interruptReplyAtMs: null,
+    interruptReplies: [],
+    s4RecallReplies: [],
+    askScenarioTurnAndCollect: null,
+  };
   const askScenarioTurnAndCollect = async (_tag, lines, timeoutMs = 120_000) => {
     const rMark = receipts.length;
     const pMark = presentationPieces.length;
@@ -711,6 +825,7 @@ export async function runPairedScenarioPhase({
       .filter(Boolean);
     return [...new Set([...chats, ...bubs])];
   };
+  state.askScenarioTurnAndCollect = askScenarioTurnAndCollect;
   if (scenarioConfig.walkNearCompanionOnStart && hostPlayerScriptRecords !== null) {
     const earlyPlacement = await awaitCompanionPlacement({
       path: hostPlayerScriptRecords,
@@ -720,7 +835,7 @@ export async function runPairedScenarioPhase({
     }).catch(() => null);
     const placedTile = earlyPlacement?.placedTile ?? null;
     if (scenarioConfig.id === "paired_evening_leisure") {
-      state.leisureReplies = await runEveningLeisureFocusPhase({
+      const leisure = await runEveningLeisureFocusPhase({
         scenarioConfig,
         placedTile,
         hostPlayerScript,
@@ -728,11 +843,14 @@ export async function runPairedScenarioPhase({
         appendHostPlayerScript,
         awaitHostPlayerRecords,
         askAndWait: askScenarioTurnAndCollect,
+        receipts,
         timeline,
         startedAtMs,
         now,
         pollMs,
       });
+      state.leisureReplies = leisure.replies;
+      state.leisureStartReceiptIndex = leisure.leisureStartReceiptIndex;
     } else {
       await walkHostNearPlacedCompanion({
         hostPlayerScript,
@@ -749,8 +867,48 @@ export async function runPairedScenarioPhase({
     if (scenarioConfig.id === "paired_harvest_replant_keg_ship") {
       state.beforeReadyCrops = countFarmReadyCrops(await observeFn().catch(() => null));
     }
+    const startMark = receipts.length;
+    let dayFinished = false;
+    const interruptWatcher =
+      scenarioConfig.variant === "midtask_handoff" && scenarioConfig.interruptPrompt !== null
+        ? (async () => {
+            const triggerDeadline = now() + Math.min(dayWindowMs, 150_000);
+            while (!dayFinished && now() < triggerDeadline) {
+              const harvestCount = receipts
+                .slice(startMark)
+                .filter((r) => r?.actionId === "harvest_crop" && r?.state === "succeeded").length;
+              if (harvestCount >= 1) break;
+              await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(pollMs, 250)));
+            }
+            if (dayFinished) return;
+            await new Promise((resolveDelay) => setTimeout(resolveDelay, 2_000));
+            if (dayFinished) return;
+            state.interruptSentAtMs = now();
+            timeline({
+              atMs: state.interruptSentAtMs - startedAtMs,
+              type: "paired_midtask_interrupt_sent",
+              payload: { prompt: scenarioConfig.interruptPrompt },
+            });
+            const replies = await askScenarioTurnAndCollect(
+              "midtask_interrupt",
+              [scenarioConfig.interruptPrompt],
+              90_000,
+            );
+            state.interruptReplyAtMs = now();
+            state.interruptReplies.push(...replies);
+            timeline({
+              atMs: state.interruptReplyAtMs - startedAtMs,
+              type: "paired_midtask_interrupt_replied",
+              payload: { replies },
+            });
+          })()
+        : Promise.resolve();
     await runADayOfTheRotation({ dayOf: 1, budgetMs: dayWindowMs });
-    if (scenarioConfig.coplayCheckPrompt !== null) {
+    dayFinished = true;
+    await interruptWatcher;
+    if (scenarioConfig.variant === "midtask_handoff") {
+      state.afterReadyCrops = countFarmReadyCrops(await observeFn().catch(() => null));
+    } else if (scenarioConfig.coplayCheckPrompt !== null) {
       const coplayTexts = await askScenarioTurnAndCollect(
         "midgame_coplay_check",
         [scenarioConfig.coplayCheckPrompt],
@@ -764,6 +922,20 @@ export async function runPairedScenarioPhase({
   return state;
 }
 
+/** Runs post-session-rebuild recall prompt inside `s4_memory` for scenarios that test cross-session continuity. */
+export async function runPairedPostResetScenarioProbe({ scenarioConfig, scenarioState }) {
+  if (!scenarioConfig?.postResetRecallPrompt || typeof scenarioState?.askScenarioTurnAndCollect !== "function") {
+    return null;
+  }
+  const replies = await scenarioState.askScenarioTurnAndCollect(
+    "midtask_s4_recall",
+    [scenarioConfig.postResetRecallPrompt],
+    90_000,
+  );
+  scenarioState.s4RecallReplies.push(...replies);
+  return Object.freeze(replies);
+}
+
 /** Dispatches the structured post-run assessment for focused paired scenarios. */
 export function assessPairedScenarioOutcome({ scenarioConfig, worldFacts, receipts, programRows, scenarioState }) {
   if (scenarioConfig.id === "paired_evening_leisure") {
@@ -772,6 +944,18 @@ export function assessPairedScenarioOutcome({ scenarioConfig, worldFacts, receip
       receipts,
       programRows,
       spokenReplies: scenarioState?.leisureReplies ?? [],
+      leisureStartReceiptIndex: scenarioState?.leisureStartReceiptIndex ?? 0,
+    });
+  }
+  if (scenarioConfig.id === "paired_harvest_replant_keg_ship" && scenarioConfig.variant === "midtask_handoff") {
+    return assessMidtaskHandoffOutcome({
+      receipts,
+      programRows,
+      interruptSentAtMs: scenarioState?.interruptSentAtMs ?? null,
+      interruptReplyAtMs: scenarioState?.interruptReplyAtMs ?? null,
+      afterReadyCrops: scenarioState?.afterReadyCrops ?? null,
+      interruptReplies: scenarioState?.interruptReplies ?? [],
+      s4RecallReplies: scenarioState?.s4RecallReplies ?? [],
     });
   }
   if (scenarioConfig.id === "paired_harvest_replant_keg_ship") {

@@ -166,6 +166,7 @@ import {
   resolvePairedScenarioConfig,
   resolvePairedScenarioOpening,
   runPairedCliEntry,
+  runPairedPostResetScenarioProbe,
   runPairedScenarioPhase,
 } from "./lib/paired-companion-scenarios.mjs";
 import {
@@ -4156,6 +4157,9 @@ export async function runPairedLiveRun({
         pollMs,
       });
       timeline({ atMs: now() - startedAtMs, type: "anecdote_recall", payload: personalAnecdoteResult });
+    }
+    if (now() < s4Deadline) {
+      await runPairedPostResetScenarioProbe({ scenarioConfig, scenarioState });
     }
     // EITHER SHE NEVER SAW THE LINE OR SHE SAW IT AND SAID NOTHING IN THE GAME, and one run of this census tells them apart: her own observations after the boundary say a turn ran,
     // her receipts say what it did, and the world facts say what reached her.
