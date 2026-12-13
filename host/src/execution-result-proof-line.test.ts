@@ -163,9 +163,6 @@ test("the settlement block's longest line stays inside its own ceiling", () => {
 
 test("a batch node's own row table still travels verbatim, because the table is that node's answer", () => {
   const text = modelText();
-  assert.ok(
-    text.includes('"x":60,"y":18,"action":"till_soil"'),
-    `every row of the pass is still named under its own bytes: ${text.slice(0, 600)}`,
-  );
-  assert.ok(text.includes("for_each_pass:succeeded:decided=2"), "the pass's own verdict line is unchanged");
+  assert.equal(text.split(ROW_TABLE).length - 1, 1, "the complete ordered table appears exactly once");
+  assert.match(text, /for_each_pass:succeeded:decided=2:succeeded=2:failed=0:refused=0/u);
 });
