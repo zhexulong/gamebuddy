@@ -83,6 +83,7 @@ import {
 import { describeTraceFailure, RUN_SPAN_NAMES, type RunTrace } from "../../../run-trace.js";
 import { describeBodyHoldRefusal } from "../stardew-action-remedy.js";
 import { boundObservedSnapshot, type ObservationBudget } from "../stardew-observation-budget.js";
+import { occupantClearingPairs } from "../stardew-occupant-clearing.js";
 
 type IntegrationDispatchAdmissionFactory = () => IntegrationDispatchAdmission;
 
@@ -949,7 +950,14 @@ async function answerSelection(
   } else {
     // THE SNAPSHOT IS THE FIFTH ARGUMENT because a rectangle's grid is static ground only: the characters standing in
     // the rectangle ride this observation's own dynamic rows, under the grid, as `框内角色：`.
-    const fromTiles = selectTileAreaRows(read.result, selection, limit, observed.tile, observed);
+    const fromTiles = selectTileAreaRows(
+      read.result,
+      selection,
+      limit,
+      observed.tile,
+      observed,
+      occupantClearingPairs(),
+    );
     answer = fromTiles;
     disagreements = tileSelectionDisagreements(read.result, fromTiles);
   }

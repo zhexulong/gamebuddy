@@ -1177,7 +1177,9 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
       if (compiled.status === "refused") {
         let hint = null;
         if (!ablatePreFix || compiled.snapshotReads?.collections?.some((c) => !c.endsWith("[0]"))) {
-          hint = bodyProgramScript.describeEmptyPlanHint(compiled.snapshotReads);
+          hint =
+            bodyProgramScript.describeEmptyPlanHint(compiled.snapshotReads) ??
+            bodyProgramScriptReads.describeTileSownTwiceHint(compiled.reasonCode);
         }
         const payload = {
           planStatus: "refused",
@@ -1251,6 +1253,11 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
                 compiled.regionOutsideDiscoveryRadius,
               ),
             }),
+        ...(() => {
+          const hint =
+            compiled.status === "partial" ? bodyProgramScriptReads.describeTileSownTwiceHint(compiled) : null;
+          return hint === null ? {} : { hint };
+        })(),
       };
       return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
     },

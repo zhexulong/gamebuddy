@@ -760,3 +760,42 @@ export function describeRegionOutsideDiscoveryRadius(reading: RegionOutsideDisco
     `so your filter ${reading.region} silently skipped every tile outside that radius. ${rectangle}`
   );
 }
+
+const TILE_SOWN_TWICE_PREFIX = "plan_script_tile_sown_twice:";
+const ROWS_FOR_TILE_PATTERN = /:rows_for_tile=(\d+)/u;
+
+/**
+ * Explains WHY `plan_script_tile_sown_twice` fired on a partial or refused batch.
+ *
+ * <p>
+ * When `rows_for_tile >= 2`, `DiscoverSeedTargets` emitted one row per held seed stack, so iterating `seedTargets`
+ * without filtering `qualifiedItemId` or deduplicating `(x,y)` submits two `plant_seed` calls for the same tile.
+ * </p>
+ */
+export function describeTileSownTwiceHint(
+  source:
+    | string
+    | Readonly<{ reasonCode?: string; rejected?: readonly Readonly<{ reasonCode?: string }>[] }>
+    | undefined,
+): string | null {
+  const reasonCode =
+    typeof source === "string" || source === undefined
+      ? source
+      : [source.reasonCode, ...(source.rejected ?? []).map((entry) => entry.reasonCode)].find(
+          (code) => typeof code === "string" && code.startsWith(TILE_SOWN_TWICE_PREFIX),
+        );
+  if (reasonCode === undefined || !reasonCode.startsWith(TILE_SOWN_TWICE_PREFIX)) return null;
+  const match = ROWS_FOR_TILE_PATTERN.exec(reasonCode);
+  const rowsForTile = match === null ? null : Number(match[1]);
+  if (rowsForTile !== null && Number.isSafeInteger(rowsForTile) && rowsForTile >= 2) {
+    return (
+      `\`snapshot.seedTargets\` emits one row per held seed stack (this batch hit \`rows_for_tile=${String(rowsForTile)}\` on the same tile). ` +
+      "Filter `seedTargets` by `s.qualifiedItemId === '<id>'`, deduplicate by `(x,y)`, " +
+      "or iterate `snapshot.observed` tiles (`t.hoed && !t.crop`)."
+    );
+  }
+  return (
+    `The same tile received a second \`plant_seed\` call (\`${reasonCode}\`); ` +
+    "each tile only takes one crop—deduplicate by `(x,y)` in your script."
+  );
+}

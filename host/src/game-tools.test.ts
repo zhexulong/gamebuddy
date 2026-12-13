@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ExecutionCorrelationLedger } from "./execution-correlation-ledger.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
-import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
+import {
+  createStardewActionTools,
+  createStardewObservationTools,
+  type MoveCapableIntegration,
+} from "./games/stardew/tools/game-tools.js";
 import { OBSERVATION_SELECTION_ROWS_LIMIT_MAX, TARGET_FAMILY_LABELS } from "./game-world-vocabulary.js";
 import {
   type ActionRegistration,
@@ -2736,6 +2740,16 @@ test("the SHAPE is what sends a selection to the world; a kind filter reads no t
   // THE OBSERVATION'S OWN SNAPSHOT IS HANDED TO THE RENDERER: the actor stands inside this 3x3 box, and the note under
   // the grid is the only thing that can say so - the grid itself is static ground by design.
   assert.match(rectangle.text, /框内角色：/u, `the character in the box is noted under the grid: ${rectangle.text}`);
+  assert.match(
+    rectangle.text,
+    /以上全量 9 格已写入本次 snapshot\.observed[^\n]*twig -> remove_placed_item/u,
+    `the 2D rectangle answer must map occupantKind to its clearing action: ${rectangle.text}`,
+  );
+  assert.match(
+    rectangle.text,
+    /以上全量 9 格已写入本次 snapshot\.observed[^\n]*weed -> cut_weeds/u,
+    `the 2D rectangle answer must include weed -> cut_weeds from occupantClearingPairs: ${rectangle.text}`,
+  );
 
   const filtered = await selectionExecute(tools, {
     select: [{ x: { from: 60, to: 62 }, y: { from: 18, to: 20 }, kinds: ["weedTargets"] }],

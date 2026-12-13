@@ -3826,6 +3826,7 @@ export function selectTileAreaRows(
   limit: number,
   actor: Readonly<{ x: number; y: number }> | undefined,
   snapshot?: Snapshot,
+  clearingPairs?: string,
 ): TileSelectionAnswer {
   const named = namedSelectionTiles(selection);
   const readableActor = actor !== undefined && Number.isFinite(actor.x) && Number.isFinite(actor.y);
@@ -3903,7 +3904,10 @@ export function selectTileAreaRows(
       : null;
   const characters = snapshot === undefined ? [] : inFrameCharacters(snapshot, named);
   const withGrid = grid === null ? answer : Object.freeze({ ...answer, grid });
-  return Object.freeze({ ...withGrid, text: renderTileAnswer(withGrid, result, buckets, grid, characters) });
+  return Object.freeze({
+    ...withGrid,
+    text: renderTileAnswer(withGrid, result, buckets, grid, characters, clearingPairs),
+  });
 }
 
 /**
@@ -3918,6 +3922,7 @@ function renderTileAnswer(
   buckets: readonly TileClassBucket[],
   grid: TileGrid | null,
   characters: readonly string[],
+  clearingPairs?: string,
 ): string {
   const lines: string[] = [];
   lines.push(
@@ -3963,7 +3968,9 @@ function renderTileAnswer(
   const observedCount = rows.length;
   if (observedCount > 0)
     lines.push(
-      `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、chop_tree（含已伐树桩与幼树的阶段）、till_soil、plant_seed，不受 6 格半径限制）。`,
+      clearingPairs === undefined
+        ? `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、chop_tree（含已伐树桩与幼树的阶段）、till_soil、plant_seed，不受 6 格半径限制）。`
+        : `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed，不受 6 格半径限制；stardew_plan_work 按 occupantKind 清障映射：${clearingPairs}，空地再 till_soil / plant_seed）。`,
     );
   if (total === 0) lines.push(verdictSentence(answer));
   return lines.join("\n");

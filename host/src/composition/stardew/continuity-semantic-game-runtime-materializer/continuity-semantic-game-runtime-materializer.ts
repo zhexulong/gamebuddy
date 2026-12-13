@@ -36,7 +36,10 @@ import {
   planWorkDescription,
 } from "../../../games/stardew/tools/body-program-script.js";
 import { planRefusalAnswer as shapePlanRefusalAnswer } from "../../../games/stardew/tools/plan-refusal-shape.js";
-import { describeRegionOutsideDiscoveryRadius } from "../../../games/stardew/tools/body-program-script-reads.js";
+import {
+  describeRegionOutsideDiscoveryRadius,
+  describeTileSownTwiceHint,
+} from "../../../games/stardew/tools/body-program-script-reads.js";
 import { installStardewActionPolicyCatalogue } from "../stardew-action-policy-install.js";
 import type { CompanionInterruption } from "../../../companion-interruption.js";
 import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
@@ -1327,8 +1330,17 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
     ...autoWalkNote(compiled),
     ...snapshotReadsAfterClearNote(compiled),
     ...regionOutsideDiscoveryRadiusNote(compiled),
+    ...partialHintNote(compiled),
     ...input.beside,
   });
+}
+
+function partialHintNote(
+  compiled: Extract<CompiledPlan, { status: "compiled" | "partial" }>,
+): Readonly<{ hint?: string }> {
+  if (compiled.status !== "partial") return {};
+  const hint = describeTileSownTwiceHint(compiled);
+  return hint === null ? {} : Object.freeze({ hint });
 }
 
 /**
@@ -2258,6 +2270,12 @@ async function settleWaitExtras(
   return priorityFields;
 }
 
+function planRefusalHint(
+  compiled: Extract<ReturnType<typeof compilePlanScript>, { status: "refused" }>,
+): string | null {
+  return describeEmptyPlanHint(compiled.snapshotReads) ?? describeTileSownTwiceHint(compiled.reasonCode);
+}
+
 function planRefusalResponse(
   compiled: Extract<ReturnType<typeof compilePlanScript>, { status: "refused" }>,
   actions: readonly PublishedPlanAction[],
@@ -2289,9 +2307,7 @@ function planRefusalResponse(
     ...(compiled.readCounts === undefined ? {} : { readCounts: compiled.readCounts }),
     // AND, WHEN THE READS HAD ENTRIES, SAY WHAT THAT MEANS. Measured `multiplayer-loop-73b4a9ec`: eight refusals for adding no
     // node, every one after reading collections that were NOT empty - so the guard was false, not the world.
-    ...(describeEmptyPlanHint(compiled.snapshotReads) === null
-      ? {}
-      : { hint: describeEmptyPlanHint(compiled.snapshotReads) }),
+    ...(planRefusalHint(compiled) === null ? {} : { hint: planRefusalHint(compiled) }),
     ...(compiled.reasonCode.startsWith("plan_script_unknown_action:")
       ? { legalActionIds: legalPlanActionIds(actions) }
       : {}),

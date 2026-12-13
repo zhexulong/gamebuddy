@@ -702,3 +702,94 @@ test("a plan answer warns when a coordinate box filtered a radius-6 family and m
   assert.match(note, /snapshot\.observed/u);
   assert.match(note, /twig -> remove_placed_item/u);
 });
+
+test("a partial plan that dropped duplicate seedTargets rows explains why seedTargets repeated the tile", () => {
+  const twoStacksWorld = world({
+    tile: { x: 48, y: 15 },
+    enabledActionIds: ["plant_seed"],
+    inventoryItemFacts: [
+      { slot: 7, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds", stack: 10 },
+      { slot: 8, qualifiedItemId: "(O)433", displayName: "Coffee Bean", stack: 10 },
+    ],
+    seedTargets: [
+      { targetId: "hoe_48_15", x: 48, y: 15, slot: 7, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds" },
+      { targetId: "hoe_48_16", x: 48, y: 16, slot: 7, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds" },
+      { targetId: "hoe_48_15", x: 48, y: 15, slot: 8, qualifiedItemId: "(O)433", displayName: "Coffee Bean" },
+      { targetId: "hoe_48_16", x: 48, y: 16, slot: 8, qualifiedItemId: "(O)433", displayName: "Coffee Bean" },
+    ],
+  });
+  const compiled = compilePlanScript(
+    {
+      script:
+        "for (const s of (snapshot.seedTargets || [])) builder.plant_seed({ x: s.x, y: s.y, slot: 7, expectedQualifiedItemId: '(O)472', expectedTargetId: s.targetId });",
+    },
+    { snapshot: twoStacksWorld, actions: PLAN_ACTIONS },
+  );
+  assert.equal(compiled.status, "partial", `expected partial compile: ${JSON.stringify(compiled)}`);
+  const answer = planWorkAnswer({
+    compiled: compiled as Extract<typeof compiled, { status: "compiled" | "partial" }>,
+    programId: "plan_1_seed_stacks",
+    submitted: "accepted",
+    accepted: true,
+    answer: planBatchAnswer(compiled.program.nodes, {
+      programId: "plan_1_seed_stacks",
+      state: "succeeded",
+      catalogRevision: 1,
+      settled: true,
+      timedOut: false,
+      waitBound: "until_settled",
+    }),
+    beside: { waited: false },
+    world: { before: null, after: null },
+  });
+  const hint = String(answer.hint ?? "");
+  assert.match(hint, /seedTargets/u, `expected seedTargets in hint: ${JSON.stringify(answer)}`);
+  assert.match(hint, /rows_for_tile=2/u, `expected rows_for_tile=2 in hint: ${hint}`);
+  assert.match(hint, /qualifiedItemId/u, `expected qualifiedItemId filter guidance in hint: ${hint}`);
+  assert.match(hint, /snapshot\.observed/u, `expected snapshot.observed guidance in hint: ${hint}`);
+
+  // When seedTargets publishes only one row per tile (rows_for_tile=1), the author duplicated the call in the script.
+  const authorDup = compilePlanScript(
+    {
+      script:
+        "const s = snapshot.seedTargets[0];\n" +
+        "builder.plant_seed({ x: s.x, y: s.y, slot: 7, expectedQualifiedItemId: '(O)472', expectedTargetId: s.targetId });\n" +
+        "builder.plant_seed({ x: s.x, y: s.y, slot: 7, expectedQualifiedItemId: '(O)472', expectedTargetId: s.targetId });",
+    },
+    {
+      snapshot: world({
+        tile: { x: 48, y: 15 },
+        enabledActionIds: ["plant_seed"],
+        inventoryItemFacts: [{ slot: 7, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds", stack: 10 }],
+        seedTargets: [
+          { targetId: "hoe_48_15", x: 48, y: 15, slot: 7, qualifiedItemId: "(O)472", displayName: "Parsnip Seeds" },
+        ],
+      }),
+      actions: PLAN_ACTIONS,
+    },
+  );
+  assert.equal(authorDup.status, "partial", `expected partial compile: ${JSON.stringify(authorDup)}`);
+  const dupAnswer = planWorkAnswer({
+    compiled: authorDup as Extract<typeof authorDup, { status: "compiled" | "partial" }>,
+    programId: "plan_2_dup_call",
+    submitted: "accepted",
+    accepted: true,
+    answer: planBatchAnswer(authorDup.program.nodes, {
+      programId: "plan_2_dup_call",
+      state: "succeeded",
+      catalogRevision: 1,
+      settled: true,
+      timedOut: false,
+      waitBound: "until_settled",
+    }),
+    beside: { waited: false },
+    world: { before: null, after: null },
+  });
+  const dupHint = String(dupAnswer.hint ?? "");
+  assert.match(dupHint, /rows_for_tile=1/u, `expected rows_for_tile=1 in hint: ${dupHint}`);
+  assert.doesNotMatch(
+    dupHint,
+    /per held seed stack/u,
+    `author duplicate should not blame multi-stack seedTargets: ${dupHint}`,
+  );
+});
