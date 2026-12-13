@@ -3240,13 +3240,6 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
         return response;
     }
 
-    private string? HandleObserve(ScreenEmbodimentState state, long generation, string json) => this.SerializeBridgeResponse<BridgeObserveRequest, BridgeSnapshot>(state,
-        // EVERY MEMBER OF AN OBSERVE FRAME IS OPTIONAL, and both are named here: without this list the decoder requires an
-      // EMPTY payload, which is how `{light:true}` was refused as `invalid_envelope` on every body ask since it was added,
-      // and how `{asker}` killed a round on 2026-12-08 (multiplayer-loop-b7f5d9c5). Unnamed members still fail closed.
-      BridgeProtocol.TryDeserializeInboundOptional(json, "observe_request", out BridgeEnvelope<BridgeObserveRequest>? request, out _, "light", "asker") ? request : null,
-        (BridgeEnvelope<BridgeObserveRequest> request, out BridgeEnvelope<BridgeSnapshot>? response, out string reason) => state.BridgeSession!.TryObserve(generation, request, out response, out reason), out _);
-
     private string? HandleObserveScene(ScreenEmbodimentState state, long generation, string json, string? correlationId)
     {
         if (!BridgeProtocol.TryDeserializeObserveSceneRequest(json, out BridgeEnvelope<ObserveSceneRequestPayload>? request, out string parseReason) || request is null)
@@ -4033,12 +4026,7 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
             return this.SerializeError(state, null, reasonCode);
         if (!handler(request, out BridgeEnvelope<TResponse>? response, out reasonCode) || response is null)
             return this.SerializeError(state, request.CorrelationId, reasonCode);
-        if (BridgeProtocol.TrySerialize(response, out string json, out string serializeReason))
-            return json;
-        // The reason is what makes a live failure diagnosable; discarding it made every
-        // serialization fault look identical.
-        this.Monitor?.Log($"GameBuddy bridge response serialization failed: reason={serializeReason}; type={response.Type}; frameBytes={BridgeProtocol.LastFrameSizeBytes}", LogLevel.Error);
-        return this.SerializeError(state, request.CorrelationId, "response_serialization_failed");
+        return this.TrySerializeEnvelope(state, request.CorrelationId, response);
     }
 
     private SceneObservationInput? TryCreateSceneObservationInput()

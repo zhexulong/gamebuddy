@@ -3494,3 +3494,225 @@ test("a status frame carrying a row table on a failed node closes the pipe", asy
     },
   );
 });
+
+test("light observe sends knownSpatialRevision and merges snapshot_delta onto base spatial rows without stale carryover", async () => {
+  const pipeName = `gamebuddy_snapshot_delta_${process.pid}_${Date.now()}`;
+  const observedRequests: BridgeMessage[] = [];
+  let peer: Socket | undefined;
+  const server = createServer((socket: Socket) => {
+    peer = socket;
+    socket.on("error", () => undefined);
+    let buffer = Buffer.alloc(0);
+    socket.on("data", (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      while (buffer.byteLength >= 4) {
+        const length = buffer.readInt32LE(0);
+        if (buffer.byteLength < 4 + length) return;
+        const request = JSON.parse(buffer.subarray(4, 4 + length).toString("utf8")) as BridgeMessage;
+        buffer = buffer.subarray(4 + length);
+        observedRequests.push(request);
+        if (request.type === "hello") {
+          socket.write(
+            frame({
+              ...request,
+              messageId: "delta_hello_ack",
+              type: "hello_ack",
+              payload: {
+                sessionId: "delta_session",
+                capabilities: ["till_soil", "inspect_world_map"],
+                catalogRevision: 1,
+                policyIdentity: mockPolicyIdentity,
+                enabledActionIds: ["till_soil"],
+                presentationLocale: "en-US",
+                registrations: [
+                  {
+                    actionId: "till_soil",
+                    familyId: "farm_soil",
+                    identityVersion: 1,
+                    lifecycle: "published",
+                    kind: "execution",
+                  },
+                ],
+                runtimeRole: "native_local_fixture",
+                launchGeneration: null,
+              },
+            }),
+          );
+          continue;
+        }
+        if (request.type !== "observe_request") continue;
+        const payload = request.payload as { light?: boolean; knownSpatialRevision?: number };
+        if (payload.knownSpatialRevision === undefined) {
+          socket.write(
+            frame({
+              ...request,
+              messageId: "full_snap_7",
+              type: "snapshot",
+              payload: {
+                revision: 7,
+                location: "Farm",
+                discoveryRadius: 6,
+                tile: { x: 10, y: 12 },
+                stamina: 270,
+                exhausted: false,
+                health: 100,
+                currentTool: "(T)Hoe",
+                currentToolSlot: 0,
+                currentToolSlotItem: "(T)Hoe",
+                actionable: true,
+                capabilities: ["till_soil", "inspect_world_map"],
+                catalogRevision: 1,
+                enabledActionIds: ["till_soil"],
+                presentationLocale: "en-US",
+                activeExecution: {
+                  executionId: "exec_1",
+                  requestId: "req_1",
+                  action: "till_soil",
+                  state: "running",
+                  reasonCode: "accepted",
+                  evidence: null,
+                },
+                timeOfDay: 600,
+                dayOfMonth: 1,
+                seasonIndex: 0,
+                year: 1,
+                weather: "sunny",
+                soilTiles: [
+                  { x: 11, y: 12, surface: "dirt", surfaceOwner: null, blockX: 11, blockY: 12, blockW: 1, blockH: 1 },
+                ],
+                money: 500,
+              },
+            }),
+          );
+        } else {
+          // Return snapshot_delta with currentTool and activeExecution OMITTED (null in C#) -> must clear on merge.
+          socket.write(
+            frame({
+              ...request,
+              messageId: "delta_snap_10",
+              type: "snapshot_delta",
+              payload: {
+                revision: 10,
+                spatialRevision: payload.knownSpatialRevision,
+                location: "Farm",
+                discoveryRadius: 6,
+                tile: { x: 11, y: 12 },
+                stamina: 268,
+                exhausted: false,
+                health: 100,
+                actionable: true,
+                capabilities: ["till_soil", "inspect_world_map"],
+                catalogRevision: 1,
+                enabledActionIds: ["till_soil"],
+                presentationLocale: "en-US",
+                timeOfDay: 610,
+                dayOfMonth: 1,
+                seasonIndex: 0,
+                year: 1,
+                weather: "sunny",
+                money: 500,
+              },
+            }),
+          );
+        }
+      }
+    });
+  });
+  await factWithinDeadline(
+    new Promise<void>((resolvePromise, reject) =>
+      server.listen(`\\\\.\\pipe\\${pipeName}`, resolvePromise).once("error", reject),
+    ),
+    "delta_server_listen",
+  );
+  try {
+    const client = await LocalStardewBridgeClient.connect(scope, pipeName, token, testAdapter);
+    const factSnapshots: number[] = [];
+    client.onFact((fact) => {
+      if (fact.type === "snapshot") factSnapshots.push(fact.payload.revision);
+    });
+    // First light observe has no full base yet -> sends no knownSpatialRevision and receives full snapshot rev 7.
+    const first = await client.observe(OBSERVATION_LOOK.light, "launcher");
+    assert.equal(first.revision, 7);
+    assert.equal((observedRequests[1]!.payload as { knownSpatialRevision?: number }).knownSpatialRevision, undefined);
+    assert.equal(first.soilTiles?.length, 1);
+    assert.equal(first.currentTool, "(T)Hoe");
+
+    // Advance snapshot.revision via unsolicited receipt (like post-action revision bump): knownSpatialRevision MUST stay 7!
+    peer!.write(
+      frame({
+        protocolVersion: 1,
+        messageId: "receipt_rev_8",
+        correlationId: "receipt_rev_8",
+        timestampMs: Date.now(),
+        scope,
+        type: "execution_receipt",
+        payload: {
+          requestId: "req_1",
+          executionId: "exec_1",
+          actionId: "till_soil",
+          state: "succeeded",
+          reasonCode: "ok",
+          revision: 8,
+          evidence: { detail: "tilled" },
+          origin: { kind: "standalone" },
+          observation: null,
+        },
+      }),
+    );
+
+    const deltaMerged = await client.observe(OBSERVATION_LOOK.light, "launcher");
+    assert.equal((observedRequests[2]!.payload as { knownSpatialRevision?: number }).knownSpatialRevision, 7);
+    assert.equal(deltaMerged.revision, 10);
+    assert.deepEqual(deltaMerged.tile, { x: 11, y: 12 });
+    assert.equal(deltaMerged.timeOfDay, 610);
+    assert.equal(deltaMerged.soilTiles?.length, 1, "reused spatial rows from full base rev 7 must survive delta merge");
+    assert.equal(deltaMerged.currentTool, undefined, "null/omitted tool in delta must not retain stale base value");
+    assert.equal(deltaMerged.activeExecution, undefined, "null/omitted execution in delta must clear completed action");
+    assert.deepEqual(factSnapshots, [7, 10], "fact listeners receive standard snapshot facts after delta merge");
+
+    // Unsolicited snapshot_delta must close the bridge fail-closed.
+    const disconnected = factWithinDeadline(
+      new Promise<string>((resolvePromise) => {
+        client.onConnectionFact((fact) => {
+          if (fact.state === "disconnected") resolvePromise(fact.reasonCode);
+        });
+      }),
+      "unsolicited_delta_close",
+    );
+    peer!.write(
+      frame({
+        protocolVersion: 1,
+        messageId: "unsolicited_delta",
+        correlationId: "unsolicited_corr",
+        timestampMs: Date.now(),
+        scope,
+        type: "snapshot_delta",
+        payload: {
+          revision: 11,
+          spatialRevision: 7,
+          location: "Farm",
+          discoveryRadius: 6,
+          tile: { x: 11, y: 12 },
+          stamina: 268,
+          exhausted: false,
+          health: 100,
+          actionable: true,
+          capabilities: ["till_soil", "inspect_world_map"],
+          catalogRevision: 1,
+          enabledActionIds: ["till_soil"],
+          presentationLocale: "en-US",
+          timeOfDay: 610,
+          dayOfMonth: 1,
+          seasonIndex: 0,
+          year: 1,
+          weather: "sunny",
+        },
+      }),
+    );
+    assert.equal(await disconnected, "unexpected_snapshot_delta");
+    client.close();
+  } finally {
+    peer?.destroy();
+    await close(server);
+  }
+});

@@ -1552,3 +1552,46 @@ export const SNAPSHOT_KEYS = [
   "horseTargets",
   "mineEntranceTargets",
 ] as const;
+
+/** Body/clock/meta fields refreshed by `snapshot_delta` onto a cached full `Snapshot` base. */
+export const SNAPSHOT_BODY_DELTA_FIELDS = [
+  "revision",
+  "location",
+  "tile",
+  "discoveryRadius",
+  "stamina",
+  "money",
+  "exhausted",
+  "actorDispositionKind",
+  "actorDispositionDetail",
+  "actorDispositionActionOwned",
+  "health",
+  "currentTool",
+  "currentToolSlot",
+  "currentToolSlotItem",
+  "inventorySlots",
+  "actionable",
+  "sleepAdmitsHere",
+  "fishingAdmitsHere",
+  "capabilities",
+  "catalogRevision",
+  "pendingLevelUps",
+  "pendingLevelUpChoices",
+  "professions",
+  "enabledActionIds",
+  "presentationLocale",
+  "timeOfDay",
+  "dayOfMonth",
+  "seasonIndex",
+  "year",
+  "activeExecution",
+  "acceptedDailyQuest",
+  "mineLevel",
+  "deepestMineLevel",
+  "weather",
+] as const;
+
+export const SNAPSHOT_DELTA_KEYS = [...SNAPSHOT_BODY_DELTA_FIELDS, "spatialRevision"] as const;
+
+export type SnapshotDelta = Pick<Snapshot, (typeof SNAPSHOT_BODY_DELTA_FIELDS)[number]> &
+  Readonly<{ spatialRevision: number }>;

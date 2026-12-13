@@ -1551,32 +1551,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// target against live engine state on the game thread before it touches anything.
     /// </para>
     /// </summary>
-    internal BridgeSnapshot CreateLightBridgeSnapshot(out BridgeObservationServed served)
-    {
-        SpatialReading? reuse = this.fullObservation;
-        string? refusal = reuse is null ? "no_cached_observation" : this.SpatialReuseRefusal(reuse.Value);
-        if (reuse is null || refusal is not null)
-        {
-            // A BODY ASK THAT BECOMES A CENSUS SAYS SO. Until 2026-12-08 this path fell back silently and the trace kept
-            // `light=true`, which is why 17 of 17 censuses being over one frame could not be attributed to either a caller
-            // asking for the world or the reuse gate refusing it.
-            served = new BridgeObservationServed("full_fallback", refusal, 0);
-            return this.CreateBridgeSnapshot();
-        }
-        served = new BridgeObservationServed("body_reused", null, reuse.Value.Snapshot.Revision);
-        return this.CreateBridgeSnapshot(reuse.Value.Snapshot);
-    }
-
-    /// <summary>
-    /// What the last FULL observation read the map FOR: the snapshot whose spatial rows a light ask may reuse, and the
-    /// IDENTITY of the place those rows were cut to.
-    ///
-    /// <para>
-    /// TWO FACTS, TWO CARRIERS. The snapshot publishes the place's word (<see cref="LocationLabel"/>) because that is what
-    /// she reads; reuse may only be decided from the identity, because two instanced interiors of one type publish the
-    /// same word and are different maps - keying reuse on the label would serve cabin A's rows inside cabin B.
-    /// </para>
-    /// </summary>
     internal readonly record struct SpatialReading(BridgeSnapshot Snapshot, string? UniqueLocation);
 
     /// <summary>What one observation actually served, beside what was asked for.</summary>

@@ -206,12 +206,14 @@ import {
   MAX_BODY_PROGRAM_RECOVERY_DIAGNOSTIC_LENGTH,
   MAX_BODY_PROGRAM_REFUSAL_DETAIL_LENGTH,
   MAX_MESSAGE_BYTES,
+  SNAPSHOT_DELTA_KEYS,
   SNAPSHOT_KEYS,
   type ActiveExecution,
   type BodyProgramNodeState,
   type ExecutionOrigin,
   type ExecutionState,
   type Snapshot,
+  type SnapshotDelta,
 } from "../../../bridge-protocol/index.js";
 export * from "../../../bridge-protocol/index.js";
 
@@ -922,7 +924,11 @@ export type FarmhandBehaviourHooksRequest = Readonly<{ hooks: readonly FarmhandB
  * that needs it - a frame that cannot name its caller is a cost with no owner.
  * </p>
  */
-export type ObserveRequest = Readonly<{ light?: boolean; asker?: ObserveAsker }>;
+export type ObserveRequest = Readonly<{
+  light?: boolean;
+  asker?: ObserveAsker;
+  knownSpatialRevision?: number;
+}>;
 
 // THE VALIDATOR'S OWN BINDING: `export ... from` above re-exports without naming anything here, and the `observe_request`
 // arm judges `asker` against this list rather than restating its words.
@@ -972,6 +978,7 @@ export type BridgeMessage =
   | Envelope<"observe_scene_request", ObserveSceneRequest>
   | Envelope<"observe_scene_result", ObserveSceneResult>
   | Envelope<"snapshot", Snapshot>
+  | Envelope<"snapshot_delta", SnapshotDelta>
   | Envelope<
       "catalog_update",
       Readonly<{ catalogRevision: number; policyIdentity: FarmhandPolicyIdentity; enabledActionIds: readonly string[] }>
@@ -1023,6 +1030,7 @@ const BRIDGE_MESSAGE_TYPES = [
   "observe_scene_request",
   "observe_scene_result",
   "snapshot",
+  "snapshot_delta",
   "catalog_update",
   "execution_request",
   "body_node_admission_challenge",
@@ -1132,6 +1140,8 @@ export function diagnoseBridgeMessage(value: unknown, expectedScope: Scope, nowM
   const envelopeError = validateEnvelope(value, expectedScope, nowMs);
   if (envelopeError !== null) return envelopeError;
   if (isRecord(value) && value.type === "snapshot" && isRecord(value.payload)) return diagnoseSnapshot(value.payload);
+  if (isRecord(value) && value.type === "snapshot_delta" && isRecord(value.payload))
+    return diagnoseSnapshotDelta(value.payload);
   if (isRecord(value) && value.type === "hello_ack" && isRecord(value.payload)) {
     const faults = helloAckMemberFaults(value.payload);
     return faults.length === 0 ? null : `hello_ack_member:${faults[0]}`;
@@ -1269,8 +1279,13 @@ function isBehaviourHooksPayload(payload: Readonly<Record<string, unknown>>): bo
  * </p>
  */
 function validObserveRequest(payload: Readonly<Record<string, unknown>>): boolean {
-  if (!hasExactKeysOrOptional(payload, [], ["light", "asker"])) return false;
+  if (!hasExactKeysOrOptional(payload, [], ["light", "asker", "knownSpatialRevision"])) return false;
   if (payload.light !== undefined && typeof payload.light !== "boolean") return false;
+  if (
+    payload.knownSpatialRevision !== undefined &&
+    (payload.light !== true || !isNonNegativeSafeInteger(payload.knownSpatialRevision))
+  )
+    return false;
   if (payload.asker === undefined) return true;
   return typeof payload.asker === "string" && (OBSERVE_ASKERS as readonly string[]).includes(payload.asker);
 }
@@ -1329,6 +1344,8 @@ export function validateBridgeMessage(value: unknown, expectedScope: Scope, nowM
       return validateObserveSceneResult(payload);
     case "snapshot":
       return validateSnapshot(payload);
+    case "snapshot_delta":
+      return validateSnapshotDelta(payload);
     case "catalog_update":
       return hasExactKeys(payload, ["catalogRevision", "policyIdentity", "enabledActionIds"]) &&
         isNonNegativeSafeInteger(payload.catalogRevision) &&
@@ -3718,6 +3735,34 @@ function validateSnapshot(value: Record<string, unknown>): string | null {
   if (acceptedDailyQuestVerdict(value) !== null) return "invalid_snapshot";
   if (mineLevelVerdict(value) !== null || deepestMineLevelVerdict(value) !== null) return "invalid_snapshot";
   return snapshotDecisionScalarsAccepted(value) ? null : "invalid_snapshot";
+}
+
+function validateSnapshotDelta(value: Record<string, unknown>): string | null {
+  if (!hasOnlyKeys(value, SNAPSHOT_DELTA_KEYS)) return "invalid_snapshot_delta";
+  if (!isNonNegativeSafeInteger(value.spatialRevision)) return "invalid_snapshot_delta";
+  for (const rule of SNAPSHOT_FAMILY_RULES) {
+    if (!(SNAPSHOT_DELTA_KEYS as readonly string[]).includes(rule.field)) continue;
+    if (snapshotFamilyVerdict(value, rule) !== null) return "invalid_snapshot_delta";
+  }
+  if (acceptedDailyQuestVerdict(value) !== null) return "invalid_snapshot_delta";
+  if (mineLevelVerdict(value) !== null || deepestMineLevelVerdict(value) !== null) return "invalid_snapshot_delta";
+  return snapshotDecisionScalarsAccepted(value) ? null : "invalid_snapshot_delta";
+}
+
+function diagnoseSnapshotDelta(value: Record<string, unknown>): string {
+  if (!isNonNegativeSafeInteger(value.spatialRevision)) return "invalid_snapshot_delta:spatialRevision";
+  if (!hasOnlyKeys(value, SNAPSHOT_DELTA_KEYS)) {
+    const unexpected = Object.keys(value)
+      .filter((key) => !(SNAPSHOT_DELTA_KEYS as readonly string[]).includes(key))
+      .sort();
+    if (unexpected.length > 0) return `invalid_snapshot_delta:unexpected_keys:${unexpected.join(",")}`;
+    return "invalid_snapshot_delta:missing_required_key";
+  }
+  const { spatialRevision: _ignoredSpatialRevision, ...asSnapshotKeys } = value;
+  const bodyVerdict = diagnoseSnapshot(asSnapshotKeys);
+  return bodyVerdict === "accepted"
+    ? "accepted"
+    : bodyVerdict.replace(/^invalid_snapshot\b/u, "invalid_snapshot_delta");
 }
 
 /**

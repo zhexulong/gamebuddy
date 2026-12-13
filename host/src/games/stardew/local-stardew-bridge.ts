@@ -54,7 +54,9 @@ import {
   type PlayerSocialQueryResult,
   type Scope,
   serializeBounded,
+  SNAPSHOT_BODY_DELTA_FIELDS,
   type Snapshot,
+  type SnapshotDelta,
   type SystemNoticeRequest,
   type TileAreaPageResult,
   type TileAreaQuery,
@@ -304,6 +306,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
   #catalogRefresh: Promise<Snapshot> | undefined;
   #catalogRefreshGeneration = 0;
   #latestReceipt: LocalStardewBridgeState["latestReceipt"] = null;
+  #fullSnapshotBase: Snapshot | null = null;
   #latestReasonCode: string | null = null;
   /**
    * EVERY ANSWERED RECTANGLE this generation of the session has read, kept per map.
@@ -373,6 +376,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       this.#catalogRefresh = undefined;
       this.#catalogRefreshGeneration++;
       this.#snapshot = null;
+      this.#fullSnapshotBase = null;
       this.#latestReceipt = null;
       this.#latestReasonCode = reasonCode;
       this.#tileWorkspace = undefined;
@@ -511,17 +515,19 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     // NEITHER ARGUMENT HAS A DEFAULT, on purpose: `observe()` used to mean "the full census", and that default is how a
     // facade which swallowed its caller's look (`830a18dcf^`) and a loop that only read a clock (`62b045078^`) both bought
     // 78 `Discover*` walks without anyone writing it down. Naming the look and the asker is now the price of asking.
-    const response = await this.request(
-      "observe_request",
-      look === OBSERVATION_LOOK.light ? { light: true, asker } : { asker },
-    );
+    const payload =
+      look === OBSERVATION_LOOK.light
+        ? this.#fullSnapshotBase !== null
+          ? { light: true, asker, knownSpatialRevision: this.#fullSnapshotBase.revision }
+          : { light: true, asker }
+        : { asker };
+    const response = await this.request("observe_request", payload);
     if (response.type === "error") throw new Error(`bridge_rejected:${response.payload.reasonCode}`);
+    if (response.type === "snapshot_delta") {
+      if (this.#snapshot === null) throw new Error("unexpected_observe_response");
+      return this.#snapshot;
+    }
     if (response.type !== "snapshot") throw new Error("unexpected_observe_response");
-    // `receive()` admits the solicited snapshot before resolving this request.
-    // A snapshot that fails admission (publication-stale or unauthorized) is
-    // fail-closed and never resolved here; only an admitted current world is
-    // returned to the caller. Do not admit it a second time: that second pass
-    // would reject the same revision as stale and break every normal observe.
     return response.payload;
   }
 
@@ -1297,6 +1303,10 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       this.transport.close("unexpected_observe_scene_result");
       return;
     }
+    if (message.type === "snapshot_delta" && pending?.type !== "observe_request") {
+      this.transport.close("unexpected_snapshot_delta");
+      return;
+    }
     if (isBodyProgramResponse(message.type) && (pending === undefined || !isBodyProgramRequest(pending.type))) {
       // A reply to a request this client STOPPED WAITING FOR is late news, never a protocol violation. `request`'s own
       // deadline removed the correlation, so the peer's answer arrives with nothing to match it - and closing the
@@ -1409,6 +1419,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       // Catalog availability is immutable per publication. Do not rewrite an
       // old snapshot into the new revision; the next fresh observe must bind it.
       this.#snapshot = null;
+      this.#fullSnapshotBase = null;
       void this.refreshAfterCatalogUpdate().catch(() => undefined);
     } else if (message.type === "snapshot") {
       // A delayed or publication-stale snapshot is still the response to its
@@ -1416,6 +1427,9 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       // admitted state or tear down the bridge; a solicited one is rejected
       // fail-closed below so its caller can only chase the current generation.
       snapshotAdmitted = this.acceptSnapshot(message.payload);
+      if (snapshotAdmitted) this.#initialSnapshotReceived = true;
+    } else if (message.type === "snapshot_delta") {
+      snapshotAdmitted = this.acceptSnapshotDelta(message.payload);
       if (snapshotAdmitted) this.#initialSnapshotReceived = true;
     } else if (message.type === "execution_receipt" && !isSolicitedReceiptQueryResponse) {
       this.#latestReceipt = message.payload;
@@ -1439,30 +1453,22 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     } else if (message.type === "semantic_event" || message.type === "lifecycle") {
       this.#latestReasonCode = message.payload.reasonCode;
     }
-    if (
-      !isSolicitedReceiptAnswer &&
-      ((message.type === "snapshot" && snapshotAdmitted) ||
-        message.type === "execution_receipt" ||
-        message.type === "semantic_event" ||
-        message.type === "lifecycle" ||
-        message.type === "world_fact")
-    ) {
+    const inboundFact: LocalStardewBridgeFact | null =
+      message.type === "snapshot_delta" && snapshotAdmitted && this.#snapshot !== null
+        ? ({ ...message, type: "snapshot", payload: this.#snapshot } as LocalStardewBridgeFact)
+        : message.type === "snapshot" && snapshotAdmitted
+          ? message
+          : message.type === "execution_receipt" ||
+              message.type === "semantic_event" ||
+              message.type === "lifecycle" ||
+              message.type === "world_fact"
+            ? message
+            : null;
+    if (!isSolicitedReceiptAnswer && inboundFact !== null) {
       try {
-        for (const listener of this.#factListeners) listener(message);
+        for (const listener of this.#factListeners) listener(inboundFact);
       } catch (error) {
-        // A downstream fact listener (e.g. the CompanionEventPump) is not part
-        // of the authenticated transport and cannot keep the bridge
-        // authenticated after failure. Fail closed on a bounded reason through
-        // the existing close/state cleanup path: pending requests are rejected
-        // by onClose and no later inbound fact is accepted on this generation.
-        //
-        // WHICH listener failed, and why, is named in the reason itself: the fact that was being delivered, the id the
-        // Mod minted for it, and the error's own token. A bare `fact_listener_failed` made every one of these closes
-        // read as the same unattributable fault (measured 2026-10-17 and again 2026-11-17, twice on one night), and a
-        // reader could not tell a projection bug from the pump from a receipt fold. The report is bounded by the same
-        // function that composes every other listener-failure reason: protocol enums and opaque ids, never a frame,
-        // payload, or player text.
-        const reasonCode = factListenerFailureReasonCode(message, error);
+        const reasonCode = factListenerFailureReasonCode(inboundFact, error);
         for (const listener of this.#diagnosticListeners)
           listener({ stage: "native_chat_bridge_fact_listener_failed", reasonCode });
         this.transport.close(reasonCode);
@@ -1472,7 +1478,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     if (pending !== undefined) {
       this.#pending.delete(message.correlationId);
       clearTimeout(pending.timer);
-      if (message.type === "snapshot" && !snapshotAdmitted) {
+      if ((message.type === "snapshot" || message.type === "snapshot_delta") && !snapshotAdmitted) {
         // A solicited observe whose snapshot failed admission is fail-closed:
         // it must never surface an un-admitted projection to the caller.
         pending.reject(new Error("observe_snapshot_not_admitted"));
@@ -1522,10 +1528,42 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       (this.#snapshot !== null && snapshot.revision < this.#snapshot.revision)
     )
       return false;
-    this.#snapshot = Object.freeze({
+    const frozen = Object.freeze({
       ...snapshot,
       capabilities: Object.freeze([...snapshot.capabilities]),
       enabledActionIds: Object.freeze([...snapshot.enabledActionIds]),
+    });
+    this.#snapshot = frozen;
+    this.#fullSnapshotBase = frozen;
+    return true;
+  }
+
+  private acceptSnapshotDelta(delta: SnapshotDelta): boolean {
+    const base = this.#fullSnapshotBase;
+    if (
+      !this.#authenticated ||
+      base === null ||
+      delta.spatialRevision !== base.revision ||
+      delta.catalogRevision !== this.#catalogRevision ||
+      !sameActionIds(delta.enabledActionIds, this.#enabledActionIds ?? []) ||
+      (this.#snapshot !== null && delta.revision < this.#snapshot.revision)
+    )
+      return false;
+    const merged: Record<string, unknown> = { ...base };
+    for (const key of SNAPSHOT_BODY_DELTA_FIELDS) delete merged[key];
+    for (const key of SNAPSHOT_BODY_DELTA_FIELDS) {
+      const value = delta[key];
+      if (value !== undefined) merged[key] = value;
+    }
+    this.#snapshot = Object.freeze({
+      ...(merged as Snapshot),
+      capabilities: Object.freeze([...delta.capabilities]),
+      enabledActionIds: Object.freeze([...delta.enabledActionIds]),
+      ...(delta.pendingLevelUps === undefined ? {} : { pendingLevelUps: Object.freeze([...delta.pendingLevelUps]) }),
+      ...(delta.pendingLevelUpChoices === undefined
+        ? {}
+        : { pendingLevelUpChoices: Object.freeze([...delta.pendingLevelUpChoices]) }),
+      ...(delta.professions === undefined ? {} : { professions: Object.freeze([...delta.professions]) }),
     });
     return true;
   }
@@ -1556,7 +1594,7 @@ function isExpectedResponse(requestType: OutboundRequestType, responseType: Brid
     case "hello":
       return responseType === "hello_ack";
     case "observe_request":
-      return responseType === "snapshot";
+      return responseType === "snapshot" || responseType === "snapshot_delta";
     case "navigation_read_request":
       return responseType === "navigation_read_result";
     case "destination_index_request":

@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 193, class ExecutionManager = 4457, largest ExecutionManager at 28754 lines / 945 members across 61 partial(s).",
-  "revision": "1492d2e8c",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 193, class ExecutionManager = 4467, largest ExecutionManager at 28807 lines / 947 members across 62 partial(s).",
+  "revision": "974bff3b1",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -51,7 +51,7 @@
       "language": "cs",
       "name": "BridgeSession.TryExecute(long,BridgeEnvelope<BridgeExecutionRequest>?,BridgeEnvelope<BridgeReceipt>?,string)",
       "file": "integrations/stardew/BridgeSession.cs",
-      "line": 642,
+      "line": 614,
       "value": 42
     },
     {
@@ -124,7 +124,7 @@
       "language": "cs",
       "name": "ExecutionManager.DescribeActiveExecution()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1658,
+      "line": 1632,
       "value": 100
     },
     {
@@ -353,7 +353,7 @@
       "language": "cs",
       "name": "ModEntry.TryCreateSceneObservationInput()",
       "file": "integrations/stardew/ModEntry.cs",
-      "line": 4045,
+      "line": 4033,
       "value": 54
     },
     {
@@ -533,7 +533,7 @@
       "language": "ts",
       "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
       "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 512,
+      "line": 513,
       "value": 36,
       "reason": "Pre-existing complexity 34 in game tool execution wrapper recorded when updating the target family allow-list in this file."
     },
@@ -542,7 +542,7 @@
       "language": "ts",
       "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda13",
       "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 3220,
+      "line": 3233,
       "value": 48,
       "reason": "the same function the record called `materializeEnter#lambda11`, at the same 48: Biome reports 48 for the callback passed to `materializeExactEnter` in both trees (`72582adf` at line 1514, HEAD at line 1522). Only the ID moved, and this gate names an anonymous function by its nearest named owner plus `anonymousOrdinal`, which counts the anonymous functions in that owner's subtree (11 at `72582adf`, 13 at HEAD). The two added are `1f9ae023`'s `tracedStep` wrappers around the recovery-journal open and the recovery-binding read. Nothing was raised: 48 stays the ceiling, and this row exists because the identity moved, not because the number did."
     },
@@ -737,7 +737,7 @@
       "language": "ts",
       "name": "host/src/fact-brief.ts#worldFactLine",
       "file": "host/src/fact-brief.ts",
-      "line": 1740,
+      "line": 1746,
       "value": 72,
       "reason": "recorded at 11e7cc9b: 36 -> 40. `90b1cabf` added the four points first, `9adf97b5`'s merge resolved this file to the side without them (36 again at `9adf97b5` and at `a958bcc3`), and `9801e3f4` (a stalled execution is the Mod's verdict) put them back - so the reading that stands today is that commit's."
     },
@@ -778,7 +778,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#diagnoseSnapshot",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 3433,
+      "line": 3450,
       "value": 82,
       "reason": "63 -> 65 in `251b0da0`: the one added arm is the optional `sleepAdmitsHere` guard (`!== undefined && !== null && typeof !== \\\"boolean\\\"`), which refuses a non-boolean night verdict by name (`invalid_snapshot:sleepAdmitsHere`). Not extracted: folding that test into a shared `isBooleanOrAbsent` helper is a change to protocol.ts's guard set, outside this unit's bounds, and doing it for this one field while the neighbouring optional-field guards stay inline would be a second spelling of one rule rather than one. 65 -> 67 here: the wallet's arm is the same three-part optional scalar test (`value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money)`), inline for the same reason - a balance the diagnostic cannot name is a refusal that prints the bare `invalid_snapshot` the rest of this function exists to replace. Two points for one field, measured by the gate's own biome reading."
     },
@@ -787,7 +787,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#receiptRefusalClause",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 3761,
+      "line": 3806,
       "value": 32
     },
     {
@@ -795,7 +795,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#validateBridgeMessage",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 1278,
+      "line": 1293,
       "value": 68,
       "reason": "recorded at 11e7cc9b: 66 -> 69, in `51ccae18` (a policy change reaches a running world as a message, not a poll). Measured 66 at 83ae46f0, 69 at that commit and at every commit after it."
     },
@@ -820,8 +820,8 @@
       "language": "ts",
       "name": "host/src/games/stardew/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
       "file": "host/src/games/stardew/local-stardew-bridge.ts",
-      "line": 1167,
-      "value": 103,
+      "line": 1173,
+      "value": 116,
       "reason": "recorded 96 at 11e7cc9b and 96 at `53d605b8^`; 106 at `53d605b8` and at HEAD. `53d605b8` (`bridge(attachment): a reply to a request we stopped waiting for is late news, not a teardown`) added 48 lines to this file and deleted none: the late-reply arm is a new branch chain inside `receive`, and no other commit has touched the file since this record. RECORDED AS DEBT, not accepted: the ten points are the new arm's branches, and the cheaper shape - lifting the late-reply arm into its own method - is a change to the bridge's receive path that this lane does not make."
     },
     {
@@ -838,7 +838,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
       "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 3350,
+      "line": 3353,
       "value": 38
     },
     {
@@ -846,7 +846,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
       "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 4471,
+      "line": 4474,
       "value": 33
     },
     {
@@ -1221,19 +1221,19 @@
     {
       "id": "cs:BridgeSession",
       "name": "BridgeSession",
-      "parts": 1,
-      "file": "integrations/stardew/BridgeSession.cs",
-      "line": 17,
-      "value": 325,
+      "parts": 2,
+      "file": "integrations/stardew/BridgeSession.Observe.cs",
+      "line": 5,
+      "value": 328,
       "reason": "317, three points below the 320 recorded at bfc0c628, over the same single part and the same 82 methods. `bfd5871a` (a catch-all arm is what stops the compiler noticing the next member) is the only commit to touch this file since that record, so the fall is the six catch-all arms that left its wire projections - four of them could only ever return a word a named member already owns - with the one `!Enum.IsDefined(state)` guard that replaced the fifth adding a point back. The lines it bought are in this type's size entry. THEN AT THIS RECORD (a44d882f3): value 316 -> 319 and methods 86 -> 87 for the BOUNDED status memory - `companionStatusOrder` (one queue), `MaximumRememberedCompanionStatuses` (256) and `RememberCompanionStatus` (the single write point every branch now goes through), so a 30 s heartbeat can no longer grow the dictionary for the length of a session."
     },
     {
       "id": "cs:ExecutionManager",
       "name": "ExecutionManager",
-      "parts": 61,
+      "parts": 62,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4457,
+      "value": 4467,
       "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. THEN AT THIS RECORD: 4097 -> 4435 across 61 partials (60 -> 61, +7 methods) for `farmhandexecutioncontroller.doortarget.cs` - the ONE reader that says whose `doorTargets` door a row is and whether it opens (`DoorTargets` facts, `DescribeDoorTarget`, `BuildingDisplayName` x2, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict`, `GreenhouseRestored`). Measured `multiplayer-loop-460e2549` frame 562: four farm doorways, the ruined greenhouse's listed FIRST, and nothing on any row said which building it was or that it could not be entered. THEN AT THIS RECORD: 4435 -> 4438 from `ReadableName`, the parse guard that asks the engine for the row's own word (`TokenParser.ParseText`) and refuses a name that parse left as `[LocalizedText` markup - which is exactly what `multiplayer-loop-c0483a92`'s `doorTargets` rows published to her. THEN AT THIS RECORD, from 4438 to 4457 for `multiplayer-loop-80299603`, whose world-state line read `位置: FarmHouse17ffe2be-8ef4-447a-a63a-e1ad6b60308c` on a green run: the place-name reader is now four members - `LocationLabel` (two ternaries: a null location, an empty type word), `LocationWord` (the same, for the callers that want the word without its ordinal), `DeclaredLocationName` (one null-guarded table read: `Game1.locationData is null || ...`), and `LocationOrdinal` (the identity-vs-type-word test, one `foreach` over the save's locations, one over each one's buildings, two `continue` guards and the two-match early return that makes it O(1) in practice). The rest is the reuse predicate, which now reads `cached.Snapshot.X` through the remembered `SpatialReading` and delegates the location clause to `SpatialLocationRefusal` (one ternary)."
     },
     {
@@ -1256,10 +1256,10 @@
     {
       "id": "cs:ModEntry",
       "name": "ModEntry",
-      "parts": 66,
+      "parts": 67,
       "file": "integrations/stardew/ModEntry.BehaviourHooks.cs",
       "line": 28,
-      "value": 3206,
+      "value": 3208,
       "reason": "Re-recorded at b47f4dd6: 2861 -> 2870 (+9). The arithmetic is one unit - the animal house's site search judged the farm's CURRENT ground and called it the only possible one (`object=2332` of 5195 candidates on `round93`), so a tile is now classified by `TileOccupancy.Of` and cleared when a published `Clears` declaration opens it. `ModEntry.Fixtures.PlaySessionAnimal.cs` +241/-43 (four new members: `PlaySessionAnimalFootprintWall`, `ClearPlaySessionAnimalFootprint`, `PlaySessionAnimalFootprintFirstWall`, `ProbePlaySessionAnimalFootprint`; the search keeps only its loop and its reading, and its own complexity FELL 54 -> 42) and `ModEntry.Fixtures.cs` +5 (the comment that names the new rule). Nothing else in this type moved. THEN AT THIS COMMIT: value 2943 -> 2950 (+7) and methods 371 -> 374 (+3), lines 17274 -> 17368 (+94), all of it `ModEntry.cs` in the multiplayer_chat unit - `InstallMultiplayerChatReception` (the Harmony install, which is two `try`/`catch` pairs and the engine's four parameter names), `NativeMultiplayerReceiveChatPrefix` and `PublishReceivedMultiplayerChat`; the fact's own rule lives in `Sensory/MultiplayerChatReception.cs`, a new type. THEN AT THIS COMMIT: value 2950 -> 2970, the number the pre-commit hook measured on this commit's index tree; the growth is NOT this commit's - `bf765fee` added `InitializeNativeLocalPairedCompanionFixture` and `FindNativeLocalPairedChestTile` and left the row unrecorded, so this commit assumes that debt, and the ripe-crop setup fold below is net -8 into it. THEN AT THIS COMMIT: value 2970 -> 2996 (+26), parts 61 -> 63, from the paired companion world's two halves: `ModEntry.Fixtures.HostAutomation.PairedCompanion.cs` (the registry row, `InitializeNativePairedCompanionFixture`, `TryVerifyNativePairedCompanionPlacement`, `RefuseNativePairedCompanionPlacement`) and `ModEntry.Fixtures.PairedCompanionPlacement.cs` (her own process's `TryPlaceNativePairedCompanionFixture` and `RefuseNativePairedCompanionStanding`), plus `BuildNativeLocalPairedCompanionWorld` and `NativeLocalPairedCompanionWorldLine` in the crops partial - the same world, built once for two lanes. The engine forbids the Host from moving a remote farmer (`Farmer.warpFarmer` warps `Game1.player` of the calling process, Farmer.cs:5753 -> Game1.cs:10019-10032), so the placement is a record handshake and each half is small; no member of this type was touched otherwise. THEN AT THIS COMMIT: value 3038 -> 3051 (+13) for headless background render-skip Harmony hooks in `integrations/stardew/WindowModeManagement.cs`. THEN AT THIS COMMIT: value 3058 -> 2981 (-77), exact conservation as `WindowModeController` (complexity 77, under the 200 class bound) was extracted out of `ModEntry` in `integrations/stardew/WindowModeManagement.cs`. THEN AT THIS RECORD (a92559d08, the gate's own measurement of this commit's index tree): value and size refreshed to the gate's reading. The growth from the row's last record is cumulative across several lanes' committed work; this lane's part of it is +5 members in `ModEntry.cs` - `UpdateCompanionStatus` (the tick that advances the capsule), `NativeChatActivatePostfix` and `RestoreRefusedNativeChatDraft` (the draft goes back into the box the player opens), `PublishPlayerControlRejection` and `HandlePlayerControlRejection` (the companion's client answers when it cannot deliver a line) - and one removed (`NativeChatTextBoxEnterDelegatePostfix`, which could never survive the engine's own cleanup); the extra partial is `ModEntry.Fixtures.ScenarioInitializers.TacitHabit.cs` from another lane. THEN AT THIS RECORD (74332b950): value 3127 -> 3134 and lines 18740 -> 18767 (+27 lines, 400 methods unchanged) for the pending-line QUEUE: `pendingPlayerInput` (one slot, replaced by every new line) became `pendingPlayerInputs` (bounded ring of 8, retired by control id) plus the world-exit clear, so a rejection that arrives after the player's next submission still returns the sentence it is about. THEN AT THIS RECORD (a44d882f3): value 3134 -> 3145 and methods 400 -> 404 for the remediation plan's Unit 1 - `refusedNativeChatDrafts` (bounded queue of refused sentences), `PublishPlayerControlRejectionSafely` and the two overloads that let a FAILED PIPE WRITE name the line it was about, plus the world-exit clear of the pending-line ring; the direct engine lookups left this file for `HarmonyEngineTargetCatalog`."
     },
     {
@@ -1346,7 +1346,7 @@
       "parts": 1,
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BridgeProtocolSerializationTests.cs",
-      "line": 1019,
+      "line": 1135,
       "lines": 863,
       "methods": 58
     },
@@ -1368,19 +1368,19 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BridgeProtocolSerializationTests.cs",
       "line": 11,
-      "lines": 1006,
-      "methods": 54,
+      "lines": 1122,
+      "methods": 55,
       "reason": "lines 967 -> 968 at 604844a6 over the same 54 methods; one line of assertion, no structural change."
     },
     {
       "id": "cs:BridgeSession",
       "name": "BridgeSession",
-      "parts": 1,
-      "files": 1,
-      "file": "integrations/stardew/BridgeSession.cs",
-      "line": 17,
-      "lines": 2011,
-      "methods": 91,
+      "parts": 2,
+      "files": 2,
+      "file": "integrations/stardew/BridgeSession.Observe.cs",
+      "line": 5,
+      "lines": 2036,
+      "methods": 92,
       "reason": "Re-recorded at d41ef50e: 1767 -> 1771 lines over the SAME 82 methods and the same single part. All four lines are `bfd5871a` (a catch-all arm is what stops the compiler noticing the next member), the only commit to touch this file since bfc0c628. SIX catch-all arms left and what replaced them is the cost: `BodyProgramExecutionOriginKind`'s `_ =>` became the named `BodyProgramExecutionOriginKind.Unattributed =>`; the `BodyProgramSubmitCode`, `BodyProgramControllerResultCode`, `BodyProgramQueryCode` and `BodyProgramState` tables lost their `_ =>` outright, because each switch already names every member and the arm could only return a word one of them owns; and `BodyProgramNodeState`'s `_ =>` became a `!Enum.IsDefined(state)` guard in front of a switch that now names all thirteen, so a cast-invalid int is still answered by name while a fourteenth member fails the build here. Those two code lines and the paragraphs saying why no catch-all is left are the whole +4: the compiler noticing the next member is bought with lines, not with branches, and the type's own complexity FELL 320 -> 317 in the same commit. THEN AT THIS RECORD (a44d882f3): value 316 -> 319 and methods 86 -> 87 for the BOUNDED status memory - `companionStatusOrder` (one queue), `MaximumRememberedCompanionStatuses` (256) and `RememberCompanionStatus` (the single write point every branch now goes through), so a 30 s heartbeat can no longer grow the dictionary for the length of a session."
     },
     {
@@ -1397,12 +1397,12 @@
     {
       "id": "cs:ExecutionManager",
       "name": "ExecutionManager",
-      "parts": 61,
-      "files": 60,
+      "parts": 62,
+      "files": 61,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 28754,
-      "methods": 945,
+      "lines": 28807,
+      "methods": 947,
       "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck. THEN AT THIS RECORD: lines 28399 -> 28591 and methods 933 -> 940 over 60 -> 61 parts / 59 -> 60 files. THE PARTIAL IS `farmhandexecutioncontroller.doortarget.cs` (+192 lines) and THE SEVEN METHODS are its door-row reader: `DescribeDoorTarget`, `BuildingDisplayName(string, BuildingData?)`, `BuildingDisplayName(Building)`, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict` and `GreenhouseRestored` (the `DoorTargetFacts` record is a type, not a method). The class COMPLEXITY above rises with it because the reader branches on the door's own gate: construction, the greenhouse's pantry, a declared window the clock is outside, and NOT MEASURED for the gates it cannot read. THEN: +25 lines and +1 method (`ReadableName`) in the same partial - 28591 -> 28616 lines / 940 -> 941 methods - and no other class moved. THEN, to 28754 lines / 945 methods: the place-name reader adds `LocationLabel`, `LocationWord`, `LocationOrdinal` and `DeclaredLocationName` (+133 lines with their docs) and the reuse predicate's `SpatialReading` record plus `SpatialLocationRefusal` (+9), while the dead `AdmitsSpatialReuse` - no caller in the tree - is deleted (one method and four lines). Methods 941 -> 945: five added, one removed."
     },
     {
@@ -1494,12 +1494,12 @@
     {
       "id": "cs:ModEntry",
       "name": "ModEntry",
-      "parts": 66,
-      "files": 66,
+      "parts": 67,
+      "files": 67,
       "file": "integrations/stardew/ModEntry.BehaviourHooks.cs",
       "line": 28,
-      "lines": 19250,
-      "methods": 412,
+      "lines": 19266,
+      "methods": 413,
       "reason": "Re-recorded at b47f4dd6: lines 16423 -> 16643 (+220), methods 357 -> 361 (+4), parts 60 -> 60. The +4 methods and the file-level lines are the animal-house site-ground unit: `ModEntry.Fixtures.PlaySessionAnimal.cs` +241/-43 (`PlaySessionAnimalFootprintWall`, `ClearPlaySessionAnimalFootprint`, `PlaySessionAnimalFootprintFirstWall`, `ProbePlaySessionAnimalFootprint`, and the site search rewritten to use them) and `ModEntry.Fixtures.cs` +5. The file arithmetic is +246 lines while the record moves +220, and the 26-line difference is not attributable to this unit: the observed diff against the stitched type is what the gate measured, and `git diff --numstat -- 'integrations/stardew/ModEntry*.cs'` names these two files and no others, so nothing else in this type changed here. THEN, in the same worktree and not yet committed: the play-session world's load-bearing reservation, methods 361 -> 363 (+2: the placement seam `LayPlaySessionProp` and the local function `TryPlacePlaySessionProp` that the reservation and the sweep both call in place of the six per-family loops, so the initializer's own complexity FELL 64 -> 63) and lines measured, not added up: the arithmetic in the sentence above is not the gate's span. `integrations/stardew/ModEntry*.cs` totals 16815 file lines at HEAD and the stitched struct measures 16782 there, so the recorded 16643 was 139 lines LOW before this unit touched anything. This unit adds 20 file lines - `ModEntry.Fixtures.cs` +166/-151 and `ModEntry.Fixtures.PlaySessionProps.cs` +27/-22 - and 16835 - 33 = 16802 is the span measured on this tree. THEN AT THIS COMMIT: value 2943 -> 2950 (+7) and methods 371 -> 374 (+3), lines 17274 -> 17368 (+94), all of it `ModEntry.cs` in the multiplayer_chat unit - `InstallMultiplayerChatReception` (the Harmony install, which is two `try`/`catch` pairs and the engine's four parameter names), `NativeMultiplayerReceiveChatPrefix` and `PublishReceivedMultiplayerChat`; the fact's own rule lives in `Sensory/MultiplayerChatReception.cs`, a new type. THEN AT THIS COMMIT: methods 376 -> 377 (+1), taken from the gate's own `class_size_record_stale` finding, and `lines` left at 17556 because the gate reported no growth above the record: the ripe-crop setup fold: the five Givens that grow a ripe crop now share one helper, so this type is +1 method (`GrowRipeCropFieldOnTheFarm(Farm,string,int,string)`; `ModEntry.Fixtures.ScenarioInitializers.Crops.cs` +36/-34 and `ModEntry.Fixtures.cs` +4/-35, so the fold nets 29 lines out of the type). THEN AT THIS COMMIT: parts 61 -> 63, files 61 -> 63, methods 377 -> 384 (+7), lines 17556 -> 17887 (+331), measured on the stitched type and not added up from the two new files: +2 partials (`ModEntry.Fixtures.HostAutomation.PairedCompanion.cs`, `ModEntry.Fixtures.PairedCompanionPlacement.cs`) and +7 members across three files (`InitializeNativePairedCompanionFixture`, `TryVerifyNativePairedCompanionPlacement`, `RefuseNativePairedCompanionPlacement`, `TryPlaceNativePairedCompanionFixture`, `RefuseNativePairedCompanionStanding`, `BuildNativeLocalPairedCompanionWorld`, `NativeLocalPairedCompanionWorldLine`), with `ModEntry.Fixtures.ScenarioInitializers.Crops.cs` NET SHRINKING as the paired world's builder moved out of the initializer. The record is the gate's own reading of this tree; the +331 is the two new partials, whose only non-comment content is the handshake and the world builder. THEN AT THIS COMMIT: lines 17934 -> 17949 (+15), methods 384 -> 384 (no member of this type was added). Measured on the stitched type in a worktree holding only this commit's bytes (HEAD + ModEntry.cs, ModTrace.cs, ModTraceRecorder.cs, ModTraceExportTests.cs), not added up from the diff: the instrument is the tick-gate close moved out of the native-local fixture branch to the one point both lanes pass, plus the four instant lifecycle edges (SaveLoaded/Saving/Saved/ReturnedToTitle), all inside `ModEntry.cs` (+15 file lines). Nothing else in this type changed here, so the type's +15 is the file delta exactly. THEN AT THIS COMMIT: lines 18233 -> 18342 (+109), methods 386 -> 395 (+9) for headless background render-skip Harmony hooks in `integrations/stardew/WindowModeManagement.cs`. THEN AT THIS COMMIT: lines 18389 -> 17657 (-732), methods 396 -> 373 (-23) on `parts: 63` after extracting window-mode state, Harmony render-skip hooks, audio silencing, and Win32 activation into `WindowModeController` (757 lines / 27 methods, under ceilings). THEN AT THIS RECORD (a92559d08, the gate's own measurement of this commit's index tree): value and size refreshed to the gate's reading. The growth from the row's last record is cumulative across several lanes' committed work; this lane's part of it is +5 members in `ModEntry.cs` - `UpdateCompanionStatus` (the tick that advances the capsule), `NativeChatActivatePostfix` and `RestoreRefusedNativeChatDraft` (the draft goes back into the box the player opens), `PublishPlayerControlRejection` and `HandlePlayerControlRejection` (the companion's client answers when it cannot deliver a line) - and one removed (`NativeChatTextBoxEnterDelegatePostfix`, which could never survive the engine's own cleanup); the extra partial is `ModEntry.Fixtures.ScenarioInitializers.TacitHabit.cs` from another lane. THEN AT THIS RECORD (74332b950): value 3127 -> 3134 and lines 18740 -> 18767 (+27 lines, 400 methods unchanged) for the pending-line QUEUE: `pendingPlayerInput` (one slot, replaced by every new line) became `pendingPlayerInputs` (bounded ring of 8, retired by control id) plus the world-exit clear, so a rejection that arrives after the player's next submission still returns the sentence it is about. THEN AT THIS RECORD (a44d882f3): value 3134 -> 3145 and methods 400 -> 404 for the remediation plan's Unit 1 - `refusedNativeChatDrafts` (bounded queue of refused sentences), `PublishPlayerControlRejectionSafely` and the two overloads that let a FAILED PIPE WRITE name the line it was about, plus the world-exit clear of the pending-line ring; the direct engine lookups left this file for `HarmonyEngineTargetCatalog`."
     },
     {

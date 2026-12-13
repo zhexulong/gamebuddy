@@ -14,7 +14,7 @@ using StardewValley;
 namespace GameBuddy.Stardew;
 
 /// <summary>Transport-neutral, SMAPI-game-thread-only authenticated session.</summary>
-internal sealed class BridgeSession : IBodyProgramAdmissionTransport
+internal sealed partial class BridgeSession : IBodyProgramAdmissionTransport
 {
     /// <summary>
     /// Where admission decisions are reported. The Mod wires this to SMAPI's log;
@@ -333,34 +333,6 @@ string? bodyProgramUnavailableReason = null,
             // itself rather than about the model's experience of it, which stays in the Host.
             presentation?.Label,
             presentation?.TargetKinds);
-
-    internal bool TryObserve(long generation, BridgeEnvelope<BridgeObserveRequest>? envelope, out BridgeEnvelope<BridgeSnapshot>? response, out string reasonCode)
-    {
-        response = null;
-        if (!IsAuthenticated(generation, out reasonCode) || !IsValidEnvelope(envelope, "observe_request", out reasonCode)) return false;
-        if (!TryCurrentPresentationLocale(out string locale))
-        { reasonCode = "invalid_presentation_locale"; return false; }
-        // ONE decision, taken from the request: a light ask reuses the last full observation's spatial rows, and every
-        // other ask - the model's own `stardew_observe`, the execute path's stale-snapshot re-take - walks the map.
-        // WHAT WAS SERVED IS REMEMBERED beside the answer, so the dispatch span can publish it: a body ask that became a
-        // census used to fall back silently while the trace kept `light=true`.
-        BridgeSnapshot read;
-        if (envelope!.Payload.Light)
-        {
-            read = this.executions.CreateLightBridgeSnapshot(out ExecutionManager.BridgeObservationServed served);
-            this.LastObserveServed = served;
-        }
-        else
-        {
-            read = this.executions.CreateBridgeSnapshot();
-            this.LastObserveServed = new ExecutionManager.BridgeObservationServed("full_census", null, 0);
-        }
-
-        BridgeSnapshot snapshot = read with { PresentationLocale = locale };
-        response = Reply("snapshot", envelope!.CorrelationId, snapshot);
-        reasonCode = "accepted";
-        return true;
-    }
 
     /// <summary>
     /// Authenticated read-only scene projection. The provider copies live native
@@ -2078,7 +2050,8 @@ internal sealed record BridgeObserveRequest(
     // The vocabulary is closed by `protocol/bridge-v1.schema.json`; an undeclared word is normalised to `undeclared` rather
     // than refused, because refusing a frame over a billing label would cost the run its bridge while the label itself is
     // still worth recording.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Asker = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Asker = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? KnownSpatialRevision = null)
 {
     /// <summary>The askers the contract names. A value outside this set is reported as <c>undeclared</c>.</summary>
     internal static readonly System.Collections.Generic.IReadOnlySet<string> DeclaredAskers =
