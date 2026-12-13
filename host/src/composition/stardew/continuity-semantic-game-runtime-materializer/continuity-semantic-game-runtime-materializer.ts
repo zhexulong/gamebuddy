@@ -323,6 +323,16 @@ function createBodyProgramTools(
     hasPendingPlayerInput: () => false,
   },
 ): readonly ToolDefinition[] {
+  /**
+   * The census the last submission of this session bought, so the next one reads the world instead of re-reading it.
+   *
+   * <p>
+   * Held here rather than beside the connection because it is the PLAN TOOL'S reading: what it says is "this is the
+   * frame my own last submission compiled against", and no other caller of `observe` may answer for it. Two submissions
+   * of one turn therefore cost one census, and the account is still the tool's own (`PLAN_ENTRY_CENSUS_REUSE_MS`).
+   * </p>
+   */
+  let planEntryCensus: PlanEntryCensus | undefined;
   const withPort = async <TResult>(
     request: Record<string, unknown>,
     validateRequest: (value: Record<string, unknown>) => string | null,
@@ -506,8 +516,12 @@ function createBodyProgramTools(
           //
           // AND IT IS BOUGHT AT ENTRY (`readPlanEntrySnapshot`), because one submission is a question about the world as
           // it is now: the cache this line used to read was the event pump's aged look, so a plan written after her own
-          // batch had cleared a strip was compiled against the trees it had already felled (`2a38ff31`).
-          const before = await readPlanEntrySnapshot(connection);
+          // batch had cleared a strip was compiled against the trees it had already felled (`2a38ff31`). The census that
+          // reading leaves is handed to the next submission, which is what makes a resubmitted script cost one map read
+          // instead of two (`PLAN_ENTRY_CENSUS_REUSE_MS`).
+          const entry = await readPlanEntrySnapshot(connection, planEntryCensus);
+          planEntryCensus = entry.census;
+          const before = entry.snapshot;
           const compiled = compilePlanScript(readPlanScriptRequest(params), {
             snapshot: before,
             actions,
@@ -1046,21 +1060,85 @@ function readLiveSnapshot(connection: GameConnection): Snapshot | null {
  * </p>
  *
  * <p>
+ * ONE CENSUS PER TURN (`PLAN_ENTRY_CENSUS_REUSE_MS`), because the second submission of one turn's work asks a question
+ * the first one's census already answered: what a plan needs is rows newer than the BODY'S OWN WORK (`2a38ff31`), and a
+ * body that has recorded nothing since that census has not moved the world its rows describe. The census the last
+ * submission bought therefore travels with the session and is reused while the connection still holds that frame, no
+ * receipt is newer than it, and the reading is no older than one turn's tool-call gap. MEASURED
+ * `multiplayer-loop-80299603`: 38 submissions bought 38 censuses, and the model's own count read 61 against 18
+ * `stardew_observe` calls.
+ * </p>
+ *
+ * <p>
  * A FAILED REFRESH IS NOT THE WORLD. Compiling against the cache is the defect itself (`g43cross`: three 60-second
  * timeouts and revision 383 served as today's world), so the failure refuses by name and no plan is compiled. A
  * connection that publishes no `observe` at all is a different fact - an adapter without the route - and degrades
  * exactly as every plan did before this function existed: the cache is all there is.
  * </p>
  */
-export async function readPlanEntrySnapshot(connection: GameConnection): Promise<Snapshot | null> {
+export async function readPlanEntrySnapshot(
+  connection: GameConnection,
+  census?: PlanEntryCensus,
+): Promise<Readonly<{ snapshot: Snapshot | null; census: PlanEntryCensus | undefined }>> {
+  const held = (): Readonly<{ snapshot: Snapshot | null; census: PlanEntryCensus | undefined }> =>
+    Object.freeze({ snapshot: readLiveSnapshot(connection), census });
   const observe = (connection as StardewBridgeConnection).observe;
-  if (typeof observe !== "function") return readLiveSnapshot(connection);
+  if (typeof observe !== "function") return held();
+  if (census !== undefined && planEntryCensusIsTheWorld(connection, census)) return held();
   try {
     await observe.call(connection, OBSERVATION_LOOK.full, "model");
   } catch (error) {
     throw new Error(`plan_entry_observation_failed:${error instanceof Error ? error.message : String(error)}`);
   }
-  return readLiveSnapshot(connection);
+  const snapshot = readLiveSnapshot(connection);
+  return Object.freeze({
+    snapshot,
+    census: snapshot === null ? undefined : Object.freeze({ revision: snapshot.revision, atMs: Date.now() }),
+  });
+}
+
+/**
+ * WHAT ONE SUBMISSION'S CENSUS LEFT, and how long it answers the next submission: the revision its rows were cut at,
+ * and the moment that reading was admitted.
+ */
+export type PlanEntryCensus = Readonly<{ revision: number; atMs: number }>;
+
+/**
+ * ONE CENSUS PER TURN, NOT ONE PER SUBMISSION - how long the reading a submission bought stays the reading the next one
+ * compiles against.
+ *
+ * <p>
+ * MEASURED `multiplayer-loop-80299603`: 38 `stardew_plan_work` submissions bought a census each, and the model's own
+ * censuses plus the plan tool's read 61 against 18 `stardew_observe` calls - a submission arriving a moment after
+ * another, with nothing executing in between, paid a whole map read for an answer it already held.
+ * </p>
+ *
+ * <p>
+ * THE BOUND IS THE TURN, and it is the reading `g43cross` left behind: three 60-second provider timeouts served the same
+ * rows as "today's world". A plan submission waits on a model round-trip, and during that wait the game clock turns, crops
+ * change and another farmhand acts - none of which publishes a receipt to this body. Five seconds is one turn's
+ * tool-call gap: long enough for the resubmission it exists for, short enough that a reading from an older turn asks
+ * again.
+ * </p>
+ */
+export const PLAN_ENTRY_CENSUS_REUSE_MS = 5_000;
+
+/**
+ * Whether the census one submission bought is still this turn's reading of the world.
+ *
+ * <p>
+ * Three facts, each from its own owner: the connection still holds the frame that census admitted (the receive path is
+ * the one that replaces it), the Mod's own ledger has recorded no dispatch or receipt since (a receipt's `revision` is
+ * the world's revision at that moment, and it is the statement that this body's work may have moved the rows), and the
+ * reading is no older than `PLAN_ENTRY_CENSUS_REUSE_MS`. Anything else is a new question and asks the world.
+ * </p>
+ */
+function planEntryCensusIsTheWorld(connection: GameConnection, census: PlanEntryCensus): boolean {
+  if (Date.now() - census.atMs > PLAN_ENTRY_CENSUS_REUSE_MS) return false;
+  const snapshot = readLiveSnapshot(connection);
+  if (snapshot === null || snapshot.revision !== census.revision) return false;
+  const state = (connection as { state?: { latestReceipt?: { revision?: number } | null } }).state;
+  return (state?.latestReceipt?.revision ?? 0) <= census.revision;
 }
 
 /**
