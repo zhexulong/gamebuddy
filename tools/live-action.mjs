@@ -49,7 +49,7 @@ import { parseReceiptFields } from "./lib/stardew-receipt-evidence.mjs";
 import { killProcessTree, listStardewProcessIds } from "./lib/windows-process-tree.mjs";
 import { resolveStardewActionGateRunner } from "./resolve-stardew-action-gate-runner.mjs";
 import { pairedScenarioOf, runPairedLiveAction } from "./lib/stardew-live-action-paired.mjs";
-import { checkWarmPlan, warmSamples } from "./lib/warm-equip.mjs";
+import { checkWarmPlan, summarizeWarmSamples, warmSamples } from "./lib/warm-equip.mjs";
 import { runEquipToolSmoke } from "./run-stardew-native-local-player-equip-tool-smoke.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
@@ -78,7 +78,9 @@ export const USAGE = `usage: node tools/live-action.mjs --action <actionId> [opt
   --held-item <itemId>       declare a hand the fixture mints before attachment, e.g. (O)72;
                              refused together with --held (one hand per run)
   --target nearest|first     which published target row this run is pointed at (default: nearest)
-  --warm-equip               compare two isolated equip/reset cycles on an explicit single-player save
+  --warm-equip               compare isolated equip/reset cycles on an explicit single-player save
+  --warm-cycles <n>          number of cycles for --warm-equip, 2..10 (default: 2)
+  --warm-seed <n>            deterministic tool-pair permutation seed for --warm-equip
   --keep-log                 keep this run's SMAPI console log even when the run passes
   --dry-run                  resolve everything and refuse; print the plan; never spawn the game
   --fixture-root <dir>       fixture root (default: the lane's resolved stardew-fixtures root)
@@ -129,6 +131,8 @@ const VALUE_FLAGS = Object.freeze([
   "--window-mode",
   "--timeout-seconds",
   "--terminal-timeout-ms",
+  "--warm-cycles",
+  "--warm-seed",
 ]);
 
 /** Parse the CLI. Pure: every refusal here is an argument fact, so nothing is touched and no game is spawned. */
@@ -227,11 +231,19 @@ export function parseLiveActionArguments(argv) {
       case "--terminal-timeout-ms":
         options.terminalTimeoutMs = boundedInteger(value, 1_000, 600_000, "invalid_terminal_timeout_ms");
         break;
+      case "--warm-cycles":
+        options.warmCycles = boundedInteger(value, 2, 10, "warm_invalid_cycles");
+        break;
+      case "--warm-seed":
+        options.warmSeed = boundedInteger(value, 0, 2_147_483_647, "warm_invalid_seed");
+        break;
       default:
         throw refusal(`invalid_argument:${token}`);
     }
   }
   if (options.help) return Object.freeze(options);
+  if ((options.warmCycles !== undefined || options.warmSeed !== undefined) && !options.warmEquip)
+    throw refusal("warm_explicit_single_equip_required");
   if (
     options.warmEquip &&
     (options.recover ||
@@ -696,7 +708,13 @@ export async function planLiveAction(options, { env = process.env, roots = null,
     binding,
     stardewSaveRoot,
     clientConfigPath: join(modsPath, STARDEW_MOD_FOLDER, "config.json"),
-    ...(options.warmEquip ? { warmEquip: true } : {}),
+    ...(options.warmEquip
+      ? {
+          warmEquip: true,
+          ...(options.warmCycles !== undefined ? { warmCycles: options.warmCycles } : {}),
+          ...(options.warmSeed !== undefined ? { warmSeed: options.warmSeed } : {}),
+        }
+      : {}),
     backupName: `native-local-${options.action.replaceAll("_", "-")}-fixture-backup`,
     action: options.action,
     fixtureTopology: options.fixtureTopology,
@@ -724,7 +742,13 @@ export function describePlan(plan) {
     state: "planned",
     action: plan.action,
     fixtureScenario: plan.scenario,
-    ...(plan.warmEquip ? { warmEquip: true } : {}),
+    ...(plan.warmEquip
+      ? {
+          warmEquip: true,
+          ...(plan.warmCycles !== undefined ? { warmCycles: plan.warmCycles } : {}),
+          ...(plan.warmSeed !== undefined ? { warmSeed: plan.warmSeed } : {}),
+        }
+      : {}),
     fixtureActions: plan.actions,
     held:
       plan.held === null
@@ -1307,7 +1331,7 @@ function launchActionFixture(plan, config, stage, startedAt) {
 
 export async function runLiveAction(plan) {
   if (plan.warmEquip) checkWarmPlan(plan);
-  const reclaim = plan.warmEquip ? ({ handle }) => reclaimGame({ handle, kill: () => {} }) : reclaimGame;
+  const reclaim = reclaimGame;
   let samples = null;
   const startedAt = Date.now();
   const stage = {
@@ -1420,18 +1444,20 @@ export async function runLiveAction(plan) {
   // slice meets, whatever the action achieved inside this one.
   const ending = restoreEnding(restore);
   if (plan.warmEquip) {
+    const expectedCycles = plan.warmCycles ?? 2;
     const reasonCode =
       ending ??
       failure?.message ??
       restore.process.killError ??
       restore.problems[0] ??
-      (samples?.length === 2 ? null : "warm_samples_absent");
+      (samples?.length === expectedCycles ? null : "warm_samples_absent");
     return {
       block: {
         state: reasonCode === null ? "passed" : "blocked",
         action: plan.action,
         reasonCode,
         samples,
+        warmSummary: reasonCode === null ? summarizeWarmSamples(samples) : null,
         restore,
         durationMs: Date.now() - startedAt,
       },

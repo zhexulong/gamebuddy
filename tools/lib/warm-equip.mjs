@@ -1,5 +1,20 @@
 import { isDeepStrictEqual } from "node:util";
+
+function mulberry32(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function checkWarmPlan(plan) {
+  const validCycles =
+    plan.warmCycles === undefined ||
+    (Number.isInteger(plan.warmCycles) && plan.warmCycles >= 2 && plan.warmCycles <= 10);
+  const validSeed = plan.warmSeed === undefined || Number.isInteger(plan.warmSeed);
   if (
     plan.fixtureTopology !== "native-local" ||
     plan.action !== "equip_tool" ||
@@ -8,7 +23,9 @@ export function checkWarmPlan(plan) {
     plan.scenario !== "" ||
     !plan.saveName ||
     plan.actions?.length !== 1 ||
-    plan.actions[0] !== plan.action
+    plan.actions[0] !== plan.action ||
+    !validCycles ||
+    !validSeed
   )
     throw new Error("warm_unsupported_fixture");
 }
@@ -32,22 +49,58 @@ function ready(snapshot) {
   const { revision, observedTick, ...state } = snapshot;
   return state;
 }
+
+export function summarizeWarmSamples(samples) {
+  if (!Array.isArray(samples) || samples.length < 2) return null;
+  const coldMs = samples[0]?.ms ?? null;
+  const warmDurations = samples
+    .slice(1)
+    .map((row) => row.ms)
+    .filter((ms) => Number.isFinite(ms))
+    .sort((a, b) => a - b);
+  if (!Number.isFinite(coldMs) || !warmDurations.length) return null;
+  const mid = Math.floor(warmDurations.length / 2);
+  const warmMsMedian =
+    warmDurations.length % 2 === 1 ? warmDurations[mid] : Math.round((warmDurations[mid - 1] + warmDurations[mid]) / 2);
+  return {
+    cycles: samples.length,
+    coldMs,
+    warmMsMedian,
+    speedupRatio: warmMsMedian > 0 ? Number((coldMs / warmMsMedian).toFixed(2)) : null,
+  };
+}
+
 export async function runWarmEquip({ observe, equip, plan }) {
   checkWarmPlan(plan);
   const first = await observe();
   const baseline = structuredClone(ready(first));
   const slots = baseline.toolSlots;
   const original = slots.find((t) => t.slot === baseline.currentToolSlot);
-  const other = slots.find(
+  const alternatives = slots.filter(
     (t) => t.category !== original?.category && slots.filter((row) => row.category === t.category).length === 1,
   );
-  if (!original?.category || !other?.category || slots.filter((row) => row.category === original.category).length !== 1)
+  if (
+    !original?.category ||
+    !alternatives.length ||
+    slots.filter((row) => row.category === original.category).length !== 1
+  )
     throw new Error("warm_no_reversible_pair");
+  const orderedAlternatives = [...alternatives];
+  if (plan.warmSeed !== undefined && orderedAlternatives.length > 1) {
+    const nextRand = mulberry32(plan.warmSeed);
+    for (let i = orderedAlternatives.length - 1; i > 0; i--) {
+      const j = Math.floor(nextRand() * (i + 1));
+      [orderedAlternatives[i], orderedAlternatives[j]] = [orderedAlternatives[j], orderedAlternatives[i]];
+    }
+  }
+  const cycles = plan.warmCycles ?? 2;
   const executions = new Set(),
     requests = new Set();
   let revision = first.revision;
   const results = [];
-  for (const phase of ["cold", "warm"]) {
+  for (let cycle = 0; cycle < cycles; cycle++) {
+    const phase = cycle === 0 ? "cold" : "warm";
+    const other = orderedAlternatives[cycle % orderedAlternatives.length];
     const before = await observe();
     if (!isDeepStrictEqual(ready(before), baseline) || before.revision < revision)
       throw new Error("warm_baseline_changed");
@@ -81,7 +134,13 @@ export async function runWarmEquip({ observe, equip, plan }) {
       revision = after.revision;
       if (slot === original && !isDeepStrictEqual(restored, baseline)) throw new Error("warm_reset_mismatch");
     }
-    results.push({ phase, ms: Math.ceil(performance.now() - start), restored: true });
+    results.push({
+      phase,
+      cycle,
+      toolCategory: other.category,
+      ms: Math.ceil(performance.now() - start),
+      restored: true,
+    });
   }
   return results;
 }
