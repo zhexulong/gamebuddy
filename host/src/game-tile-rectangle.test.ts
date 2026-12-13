@@ -253,6 +253,38 @@ test("the rectangle is forwarded exactly as asked, and the Mod's rows reach the 
   assert.match(text, /revision 412/u, "the answer names the snapshot it describes");
 });
 
+/** The Mod's own refusal for a rectangle whose corner stands outside the map. */
+function offTheMap(x: number, y: number, w: number, h: number): TileAreaResult {
+  return {
+    status: "off_map",
+    detail: `inspect_tiles_off_map:${String(x + w)},${String(y)}:map=0..159,0..119`,
+    x,
+    y,
+    w,
+    h,
+    location: null,
+    revision: snapshot.revision,
+    areaLimit: 40000,
+    rows: null,
+    omitted: 0,
+  };
+}
+
+test("an off-map rectangle tells her where the map ends, in the Mod's own words", async () => {
+  const connection = integration(rectanglesOnly((request) => offTheMap(request.x, request.y, request.w, request.h)));
+
+  const { text } = await ask(connection, strip(200, 0, 8, 24));
+
+  // THE MAP'S OWN EXTENT, as the Mod already reported it in `detail` (`...:map=0..159,0..119`). Without it the refusal says
+  // "pick a rectangle that lands on this map" and leaves her to guess where that is - and the editor asked wider than the
+  // map, not larger than the area bound (MEASURED `multiplayer-loop-86c8e618`:
+  // `observation_rectangle_refused:off_map:192:40000`).
+  assert.match(text, /0\.\.159/u, `the map's own extent reaches her: ${text}`);
+  assert.match(text, /0\.\.119/u, `both sides of it: ${text}`);
+  assert.match(text, /208,0/u, `and the corner that stood outside is named: ${text}`);
+  assert.match(text, /收回/u, `the remedy is to bring the rectangle inside: ${text}`);
+});
+
 test("an over-area answer is the MOD's refusal, delivered with the limit and the size that was asked for", async () => {
   const asked: TileAreaRequest[] = [];
   const connection = integration(
