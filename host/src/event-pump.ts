@@ -46,7 +46,12 @@ import {
 // The Mod's evidence detail is one format with one reader (`key=value;...`), and the body-owner refusal puts the owner
 // it names inside it. Reusing that reader is what keeps the pump and the Agent's refusal guidance from disagreeing
 // about who holds the body.
-import { evidenceDetailOf, evidenceField, NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
+import {
+  evidenceDetailOf,
+  evidenceField,
+  NO_REFUSAL_VOCABULARY,
+  type RefusalVocabulary,
+} from "./refusal-vocabulary/index.js";
 import {
   CARRIED_BACKLOG_SEMANTIC_KIND,
   type DeliveryDisposition,
@@ -1807,13 +1812,8 @@ export type WorldStateRefreshPort = Readonly<{
   /**
    * Ask the integration for a fresh observation; what it published arrives as an ordinary snapshot fact.
    *
-   * THE LOOK IS THE CALLER'S, and it is the one word that decides how expensive this is (`OBSERVATION_LOOK`). Every ask
-   * this pump makes for "did her situation move" - the aged reading before a turn, the idle arm's look - passes
-   * `OBSERVATION_LOOK.light`, which answers with the same snapshot frame over the row families the last full observation
-   * read. The FIRST reading is the exception and says `full`: there are no rows to reuse yet, and a companion must not be
-   * handed an empty field. MEASURED `multiplayer-loop-a87fcb34` (2026-12-07): without this split, observe_request ran 3254
-   * times for 196.4 s of game main thread against 27 model looks - 80 full census rebuilds per look, on a look this pump
-   * takes every measured turn BY DESIGN.
+   * THE LOOK IS THE CALLER'S, and it is the one word that decides how expensive this is (`OBSERVATION_LOOK`): every ask
+   * this pump makes passes `light`, and `world-state-refresh.test.ts` holds why that is never a narrower reading.
    */
   observe(look: ObservationLook, asker: ObserveAsker): Promise<unknown>;
   /** Deliver one fact this pump minted, by the Host's own Host-minted-fact route. */
@@ -4999,9 +4999,9 @@ export class CompanionEventPump {
     this.#worldStateRefreshProbes += 1;
     const inFlight = (async (): Promise<void> => {
       try {
-        // FULL, and it is the only ask that is: nothing has read this world yet, so there are no rows to reuse and an
-        // empty field is the one answer a first reading must never give.
-        await port.observe(OBSERVATION_LOOK.full, "pump_opening");
+        // A BODY SYNC, like every other look this pump takes: the rows it reuses are the MOD's last census (the launch
+        // read bought one before this connection existed), and a Mod with none answers the census itself and names it.
+        await port.observe(OBSERVATION_LOOK.light, "pump_opening");
       } catch (error: unknown) {
         this.#autoObserveUnavailable[AUTO_OBSERVE_UNAVAILABLE.refused] += 1;
         if (this.#firstReadingRefusalPublished) return;

@@ -273,7 +273,11 @@ test("a_session_with_no_reading_asks_for_one_before_its_first_turn: once, and it
   await deliverPlayerTurn(pump, 1);
   await deliverPlayerTurn(pump, 2);
   assert.deepEqual(probes, [1], "one look, asked for before the first turn and never polled by later flushes");
-  assert.equal(pump.worldReadingAsk, "attempts_spent", "and the idle arm reads the same answer rather than a second opinion");
+  assert.equal(
+    pump.worldReadingAsk,
+    "attempts_spent",
+    "and the idle arm reads the same answer rather than a second opinion",
+  );
 
   // A FIRST READ THAT FAILS IS ONE NAMED FACT, not silence: the bridge refusing the look is the thing the next turn has to
   // know, or the companion spends it on the same empty world again.
@@ -295,16 +299,20 @@ test("a_session_with_no_reading_asks_for_one_before_its_first_turn: once, and it
   assert.equal(refused[0]?.semanticKind, "world_state_refresh_refused");
 });
 
-test("an aged reading is asked for as a LIGHT look, and the first reading is the full census", async () => {
+test("every look this pump takes is a body sync, the opening one included", async () => {
   // MEASURED `multiplayer-loop-a87fcb34` (2026-12-07): `observe_request` ran 3254 times for 196.4 s of game main thread
   // (max 697.6 ms) while the model itself made 27 looks - 80 census rebuilds per look, because this pump asks the world
   // EVERY measured turn, on purpose (`the_world_is_read_again_while_the_run_is_owed_it`). So the look is not made rarer
-  // here; it is made cheap. The word is the pump's own (`OBSERVATION_LOOK`): an aged reading is a "did her situation
-  // move", the first reading is a "what is in the world".
+  // here; it is made cheap. The word is the pump's own (`OBSERVATION_LOOK`).
   //
-  // The two are different asks and a pump that sent only one of them would pass half of this: a first look that reused
-  // rows nobody has read yet would hand her an empty field, and an aged look that re-read every radar family is the
-  // 196.4 s this unit exists to stop paying.
+  // AND THE OPENING LOOK IS THE SAME WORD. This pump used to say `full` exactly once, on the argument that "nothing has
+  // read this world yet, so there are no rows to reuse" - an argument true of the Host and false of the layer the reuse
+  // lives in: the rows a body sync reuses are the MOD's last census (`CreateLightBridgeSnapshot`), and the launch already
+  // bought one before this pump can have a turn (`stardew-integration-launcher-body-program.internal.ts` reads
+  // `OBSERVATION_LOOK.full` before it publishes the connection). A Mod with nothing to reuse answers a light ask with the
+  // whole census and NAMES it (`full_fallback:no_cached_observation`), so the cheap word is never a narrower reading - it
+  // is the same reading, cheap whenever there is something to reuse. MEASURED `multiplayer-loop-80299603`: the observe
+  // bill's one polling finding was `polling_asker_asked_for_the_census:pump_opening:2x`.
   const looks: ObservationLook[] = [];
   const pump = new CompanionEventPump();
   let revision = 352;
@@ -326,7 +334,11 @@ test("an aged reading is asked for as a LIGHT look, and the first reading is the
   );
 
   await deliverPlayerTurn(pump, 0);
-  assert.deepEqual(looks, [OBSERVATION_LOOK.full], "the first look is the census, because no rows have been read yet");
+  assert.deepEqual(
+    looks,
+    [OBSERVATION_LOOK.light],
+    "the opening look is a body sync too: the rows it reuses are the launch read's, and a Mod without rows answers the census itself",
+  );
 
   await replayFrozenWindow(pump);
   assert.ok(looks.length > 1, `the frozen window must ask again (asked ${String(looks.length)} time(s))`);

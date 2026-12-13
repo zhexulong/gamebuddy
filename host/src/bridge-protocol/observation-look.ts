@@ -13,9 +13,10 @@
  * <p>
  * `full` is the census: every `Discover*` family re-read from the live map. `light` is the body sync: the same snapshot
  * frame, its body and clock read live, its row families reused while the last full reading is still valid for this world.
- * The pump's ambient look asks `light` because it is asking "did her situation move"; the model's own `stardew_observe`
- * asks `full` because it is asking "what is in the world". The word is spelled once here so the port, the connection and
- * the wire flag cannot drift apart.
+ * The pump's looks ask `light` - every one of them, the opening reading included - because the rows they need are rows
+ * somebody else has already bought; the model's own `stardew_observe` and the plan's entry read ask `full` because they
+ * are asking "what is in the world". The word is spelled once here so the port, the connection and the wire flag cannot
+ * drift apart.
  * </p>
  */
 export const OBSERVATION_LOOK = Object.freeze({ full: "full", light: "light" } as const);

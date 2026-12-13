@@ -741,12 +741,12 @@ test("an observe request carries the asker the sender is billed under, and only 
   }
   assert.equal(
     validateBridgeMessage(
-      newEnvelope("observe_request", scope, { asker: "pump_opening" }, "correlation_opening", now),
+      newEnvelope("observe_request", scope, { asker: "model" }, "correlation_census", now),
       scope,
       now,
     ),
     null,
-    "the census carries its asker too: `pump_opening` is the one ask that says `full`",
+    "the census carries its asker too: the model's own read says `full` and names the payer it is billed to",
   );
   // ONE AUTHORITY, NOT A SECOND LIST: a word this build does not declare is refused by the same code as any other fault.
   assert.equal(
