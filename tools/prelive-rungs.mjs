@@ -22,6 +22,65 @@
  * declares where else it runs. It is in L0 because it costs milliseconds - and it must be, because a register nobody
  * runs is the defect it exists to catch.
  */
+export const READ_ONLY_L0 = Object.freeze([
+  Object.freeze([
+    "gates/data/check-report-verdict-single-authority.mjs",
+    "gates/product/check-exhaustive-fact-renderers.mjs",
+    // The same question one layer further out: that pair asks whether a declared fact kind has a sentence, and this asks
+    // whether the sentence it has carries a machine token. Population is the producer's own `SHORTFALL_*` declaration and
+    // the shapes its builders emit, each rendered through the runner's real renderer; `--run <dir>` reads a run's sessions
+    // the same way. Measured round 30 (`multiplayer-loop-460e2549`): the wake line she read said
+    // 「(O)433 的种子一颗不剩了」, and no gate could name it - only a case-level test of a different producer could.
+    "gates/product/check-agent-input-hygiene.mjs",
+    "gates/product/check-catalog-fact-ownership.mjs",
+  ]),
+  Object.freeze([
+    "gates/product/check-observation-selection-parity.mjs",
+    // TWO POPULATIONS, ONE QUESTION, and this one needs no engine: the sibling coverage gate derives its population from
+    // `ref/external/StardewValleyDecompiled` and reports `not_measured` on a checkout without it, so the half that asks whether
+    // a published row field ever reaches the text she reads was reachable only by hand - and it sat at 13 unrendered fields
+    // (`Tree.health`, `Grass.numberOfWeeds`, `FarmAnimal.friendshipTowardFarmer` among them): facts the companion paid for on
+    // the wire and could never see. Milliseconds, two file reads.
+    "gates/stardew/check-stardew-row-rendering.mjs",
+    "gates/product/check-observation-signal-value.mjs",
+  ]),
+  Object.freeze([
+    "gates/product/check-input-writer-authority.mjs",
+    // The other half of "one claim, one writer": the authority gate asks whether a writer may state a fact, this one asks
+    // whether two writers stated the SAME fact into one request. Its population is the request - the card's permanent
+    // fields, the durable world book and the preset each surface's own declaration names - so it reads what a session
+    // mounts rather than a file list, and it was adopted once the tree was clean (0 findings over 144 clauses).
+    "gates/product/check-prompt-input-duplication.mjs",
+    "gates/product/check-state-sentences.mjs",
+    // The half of the overfit that no gate watched: `run-scenarios.test.mjs` already refuses a step-spoiler in the frame
+    // she is read, and this one refuses the EVALUATION's own words in the product layer - a rotation task id, an extent a
+    // shape criterion declares, or a criterion field name. Measured: `003a988f3` handed the frame `连片最大的一块现在是
+    // 4x7 格` off `largestRectangle`, `mine_delve` stood in two Host comments, and `3x20` in thirteen more. The population
+    // is derived from the two authority modules and the scanned layer is `host/src` plus the shipped presets; comments are
+    // not exempt, because a comment that names the task id is how the next task-shaped rule gets written. ~1 s, one
+    // syntax-tree read.
+    "gates/product/check-evaluation-spec-isolation.mjs",
+    // The crop row's own gate: every field the engine's `Data/Crops` answer projects must be reachable from a snapshot
+    // crop row or carry a stated reason, and the four copies of the row contract (Mod record, Host type, Host validator,
+    // schema) must name the same keys. Milliseconds, source-only.
+    "gates/stardew/check-stardew-crop-row-derivation.mjs",
+    // NOT `audit-totality-head.mjs`: it is a module, not a command - it exports its classes and has no entry point,
+    // so as a rung it exited 0 having examined nothing, which is how four blocking findings stayed invisible. The
+    // module and its test still exist and are still exercised; the rung below runs the full audit, which has a CLI.
+    "gates/stardew/check-stardew-fixture-action-coverage.mjs",
+  ]),
+  Object.freeze([
+    "gates/stardew/check-stardew-task-action-coverage.mjs",
+    // The other half of the same question: the coverage gate asks whether a rotation task NAMES an action, this one asks
+    // whether the world that receives the day actually publishes the family the action addresses. Measured 2026-11-09:
+    // `tend_the_animals` was rotated into a world whose coop had been switched off, and every gate stayed green.
+    "gates/stardew/check-stardew-multiday-task-families.mjs",
+    "gates/product/check-game-context-pressure.mjs",
+    "gates/data/check-live-run-verdict-guards.mjs",
+    "gates/product/check-failure-reason-codes.mjs",
+  ]),
+]);
+
 export const L0_GATES = Object.freeze([
   // The seven decoupling rules of `design/tasks/active/stardew-tool-friction-and-eval-methodology-plan.md`, watched by the one
   // gate that owns them. They were a red-first suite (one case per wave, red until the wave closed it); graduating it here is
@@ -33,15 +92,7 @@ export const L0_GATES = Object.freeze([
   // renderer speaks. Measured red on the pre-fix bytes, green on this tree, and both findings they surfaced on the day they
   // were written were real (a fabricated `passedOut`, a smoke runner with two verdict chains, `seed_held_unplanted` with no
   // sentence).
-  "gates/data/check-report-verdict-single-authority.mjs",
-  "gates/product/check-exhaustive-fact-renderers.mjs",
-  // The same question one layer further out: that pair asks whether a declared fact kind has a sentence, and this asks
-  // whether the sentence it has carries a machine token. Population is the producer's own `SHORTFALL_*` declaration and
-  // the shapes its builders emit, each rendered through the runner's real renderer; `--run <dir>` reads a run's sessions
-  // the same way. Measured round 30 (`multiplayer-loop-460e2549`): the wake line she read said
-  // 「(O)433 的种子一颗不剩了」, and no gate could name it - only a case-level test of a different producer could.
-  "gates/product/check-agent-input-hygiene.mjs",
-  "gates/product/check-catalog-fact-ownership.mjs",
+  ...READ_ONLY_L0[0],
   "gates/meta/check-git-config-sane.mjs",
   // The other half of "this checkout is a checkout": a file's BYTES must hold the line ending `.gitattributes` declares,
   // because the `eol=lf` filter normalises on the way into the index and `git status` therefore calls a drifted file clean.
@@ -65,50 +116,14 @@ export const L0_GATES = Object.freeze([
   // `wateringCanFacts` was published with `water 36/40` in every observation of a run whose companion shook the can and
   // said `壶空了正好`, because no prose rendered the field and nothing asked whether one did. Milliseconds, five reads.
   "gates/product/check-snapshot-field-rendering.mjs",
-  "gates/product/check-observation-selection-parity.mjs",
-  // TWO POPULATIONS, ONE QUESTION, and this one needs no engine: the sibling coverage gate derives its population from
-  // `ref/external/StardewValleyDecompiled` and reports `not_measured` on a checkout without it, so the half that asks whether
-  // a published row field ever reaches the text she reads was reachable only by hand - and it sat at 13 unrendered fields
-  // (`Tree.health`, `Grass.numberOfWeeds`, `FarmAnimal.friendshipTowardFarmer` among them): facts the companion paid for on
-  // the wire and could never see. Milliseconds, two file reads.
-  "gates/stardew/check-stardew-row-rendering.mjs",
-  "gates/product/check-observation-signal-value.mjs",
+  ...READ_ONLY_L0[1],
   // The refusal layer: every reject site the reader can follow names its action, its failing values and its remedy,
   // and the sites it cannot follow are bounded by a printed ceiling. It is milliseconds, and it is the gate that keeps a
   // caller from learning only that something was wrong.
   "gates/product/check-refusal-informativeness.mjs",
-  "gates/product/check-input-writer-authority.mjs",
-  // The other half of "one claim, one writer": the authority gate asks whether a writer may state a fact, this one asks
-  // whether two writers stated the SAME fact into one request. Its population is the request - the card's permanent
-  // fields, the durable world book and the preset each surface's own declaration names - so it reads what a session
-  // mounts rather than a file list, and it was adopted once the tree was clean (0 findings over 144 clauses).
-  "gates/product/check-prompt-input-duplication.mjs",
-  "gates/product/check-state-sentences.mjs",
-  // The half of the overfit that no gate watched: `run-scenarios.test.mjs` already refuses a step-spoiler in the frame
-  // she is read, and this one refuses the EVALUATION's own words in the product layer - a rotation task id, an extent a
-  // shape criterion declares, or a criterion field name. Measured: `003a988f3` handed the frame `连片最大的一块现在是
-  // 4x7 格` off `largestRectangle`, `mine_delve` stood in two Host comments, and `3x20` in thirteen more. The population
-  // is derived from the two authority modules and the scanned layer is `host/src` plus the shipped presets; comments are
-  // not exempt, because a comment that names the task id is how the next task-shaped rule gets written. ~1 s, one
-  // syntax-tree read.
-  "gates/product/check-evaluation-spec-isolation.mjs",
-  // The crop row's own gate: every field the engine's `Data/Crops` answer projects must be reachable from a snapshot
-  // crop row or carry a stated reason, and the four copies of the row contract (Mod record, Host type, Host validator,
-  // schema) must name the same keys. Milliseconds, source-only.
-  "gates/stardew/check-stardew-crop-row-derivation.mjs",
-  // NOT `audit-totality-head.mjs`: it is a module, not a command - it exports its classes and has no entry point,
-  // so as a rung it exited 0 having examined nothing, which is how four blocking findings stayed invisible. The
-  // module and its test still exist and are still exercised; the rung below runs the full audit, which has a CLI.
-  "gates/stardew/check-stardew-fixture-action-coverage.mjs",
+  ...READ_ONLY_L0[2],
   "gates/meta/check-harness-conformance.mjs",
-  "gates/stardew/check-stardew-task-action-coverage.mjs",
-  // The other half of the same question: the coverage gate asks whether a rotation task NAMES an action, this one asks
-  // whether the world that receives the day actually publishes the family the action addresses. Measured 2026-11-09:
-  // `tend_the_animals` was rotated into a world whose coop had been switched off, and every gate stayed green.
-  "gates/stardew/check-stardew-multiday-task-families.mjs",
-  "gates/product/check-game-context-pressure.mjs",
-  "gates/data/check-live-run-verdict-guards.mjs",
-  "gates/product/check-failure-reason-codes.mjs",
+  ...READ_ONLY_L0[3],
   // The receipt's own provenance: every field whose name claims a physical transition (before/after/*_removed/delta)
   // must be computed from a value read in that execution, never a literal. Measured 2026-11-10: `till_soil` wrote
   // `before = "none"` without reading the tile, and `pickup_item` reported a chunk removal it had disproved.

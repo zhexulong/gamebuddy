@@ -17,15 +17,7 @@
  *                             re-derives from five files: a lane editing a handler otherwise pays a ~300 s compile for a
  *                             gate that then prints `not_re_derived:inputs_unchanged`. See `modExportBuildPreparation`.
  *                             `dotnet` absent is UNAVAILABLE here and the gate names what it could not run.
- *   L0  contract triad      - measured 2026-11-13 at 449f0fb0: 52.7 s over 38 gates, one child process each, every
- *                             exit code reported by name. The "5.3 s" this line carried was two orders of magnitude
- *                             stale, and the reason is visible in the same run: `check-harness-conformance` alone is
- *                             27.9 s (it spawns every gate whose default run prints a report) and `audit-totality`
- *                             8.9 s, so the rung's cost is two members rather than its thirty-eight. It ends with
- *                             `gates/meta/check-prelive-gate-registry.mjs`, which
- *                             derives the population of every gate in the tree and fails when one of them neither runs
- *                             here nor names where else it runs - so a gate added to this list, or left out of it, is a
- *                             fact this rung states rather than a habit someone remembers.
+ *   L0  contract checks    - Only declared read-only groups overlap. The registry verifies schedule coverage.
  *   L0b action tree         - measured 2026-11-05: 37.8 s + 29.4 s = 67 s under a concurrent Host build, ~40 s on an
  *                             idle box. The two members that recompute the Stardew action inventory from
  *                             `ref/external/StardewValleyDecompiled` and `design/`: the inventory reconciliation suite and
@@ -103,6 +95,7 @@
  *   all -> `baseline_shrink_refused`, both members named, the baseline byte-identical (tools/prelive.test.mjs)
  */
 import { spawnSync } from "node:child_process";
+import { collectGateRuns } from "./lib/prelive-parallel.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -389,14 +382,7 @@ export function modExportBuildRung({ prepare = modExportBuildPreparation, build 
 }
 
 /**
- * Run one gate rung and report each exit code by name with its own wall time. All of them run (a gate that is red
- * must not hide the three that are also red), and the rung verdict is red when any is.
- *
- * The command is the member's own path - `node <path>` - and nothing else: `readSchedule` has already refused a rung
- * whose path is not on disk, so there is no "it has moved, run something with a similar name" fallback to get wrong. One
- * such fallback existed and it discovered a `package.json` script by topic, which is how a moved gate could be replaced
- * by a different gate's verdict.
- *
+ * Report every exit in schedule order, using only the exact path checked by readSchedule.
  * `not_measured` has TWO dialects and they are the same fact: exit 0 with a `*_skipped:` marker (a gate that returns
  * quietly), or exit 2 with one, because 2 is this repository's blocked code for "I could not measure this"
  * (`tools/lib/blocked-input-report.mjs`, `check-stardew-actor-admissibility`, `check-stardew-invented-gates`). Accepting
@@ -424,7 +410,7 @@ export function runGateRung({
       gate,
       command,
       exitCode,
-      ms: Date.now() - startedAt,
+      ms: outcome.ms ?? Date.now() - startedAt,
       stdout,
       stderr: outcome.stderr ?? "",
       outcome:
@@ -441,6 +427,11 @@ export function runGateRung({
   const red = results.filter((entry) => entry.outcome === "failed");
   const unavailable = results.filter((entry) => entry.outcome === "not_measured");
   return { id, status: red.length === 0 ? "passed" : "failed", gates: results, red, unavailable };
+}
+
+export async function runParallelGates({ gates = L0_GATES, ...options } = {}) {
+  const results = await collectGateRuns({ gates, ...options });
+  return runGateRung({ gates, run: (command) => results.get(command.slice(5)) });
 }
 
 /** The first line of what a gate printed, so a green rung still says what it measured. Capped: some gates print JSON. */
@@ -1368,13 +1359,16 @@ export function parseArgs(argv) {
  */
 export function runLadder({ rungs, stopOnFirstRed = true }) {
   const ran = [];
-  for (const rung of rungs) {
-    const report = rung();
-    ran.push(report);
-    if (stopOnFirstRed && report.status !== "passed") break;
+  function advance(report) {
+    if (report) ran.push(report);
+    if (ran.length < rungs.length && (!report || !stopOnFirstRed || report.status === "passed")) {
+      const next = rungs[ran.length]();
+      return next instanceof Promise ? next.then(advance) : advance(next);
+    }
+    const firstRed = ran.find((entry) => entry.status !== "passed") ?? null;
+    return { status: firstRed === null ? "passed" : "failed", rungs: ran, firstRed };
   }
-  const firstRed = ran.find((report) => report.status !== "passed") ?? null;
-  return { status: firstRed === null ? "passed" : "failed", rungs: ran, firstRed };
+  return advance();
 }
 
 async function main(argv) {
@@ -1420,8 +1414,11 @@ async function main(argv) {
     ["l2b", () => committedBuildRung({ skipCompile: options.skipCompile })],
     ["l3", () => shapeRung()],
   ]);
-  for (const rung of PRELUDE_RUNGS) runners.set(rung.id, () => runGateRung({ id: rung.id, gates: rung.gates }));
-  const ladder = runLadder({
+  for (const rung of PRELUDE_RUNGS)
+    runners.set(rung.id, () =>
+      rung.id === "l0" ? runParallelGates({ gates: rung.gates }) : runGateRung({ id: rung.id, gates: rung.gates }),
+    );
+  const ladder = await runLadder({
     rungs: [
       ...LADDER_RUNGS.map((id) => {
         const runner = runners.get(id);

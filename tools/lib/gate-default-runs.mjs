@@ -87,6 +87,7 @@ function runGateDefault(path, { timeoutMs = GATE_RUN_TIMEOUT_MS } = {}) {
 export async function runGateDefaults({
   paths,
   concurrency = GATE_RUN_CONCURRENCY,
+  run = runGateDefault,
   timeoutMs = GATE_RUN_TIMEOUT_MS,
 } = {}) {
   // Seeded in the caller's order and filled as runs finish, so the key order is the population's and not the
@@ -97,7 +98,7 @@ export async function runGateDefaults({
     while (claimed < paths.length) {
       const path = paths[claimed];
       claimed += 1;
-      runs.set(path, await runGateDefault(path, { timeoutMs }));
+      runs.set(path, await run(path, { timeoutMs }));
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, paths.length) }, () => worker()));
