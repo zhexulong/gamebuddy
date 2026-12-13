@@ -100,3 +100,30 @@ test("a clean checkout checks the commit; explicit base takes precedence and str
   );
   assert.throws(() => verificationDiff(["--changed", "--base", "--help"], run));
 });
+
+test("tracks tools/lib, cross-language Mod integration C#, and Host->Tools loadHostTestModule edges", () => {
+  const friction = selectVerification(["tools/lib/host-tool-friction.mjs"]);
+  assert.equal(friction.tier, "Focused");
+  assert.match(JSON.stringify(friction), /host-tool-friction\.test\.mjs/);
+
+  const modFile = selectVerification(["integrations/stardew/TileAreaQuery.cs"]);
+  assert.equal(modFile.tier, "Focused");
+  assert.match(JSON.stringify(modFile), /GameBuddy\.Stardew\.Integration\.Tests\.csproj/);
+
+  const modTest = selectVerification([
+    "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WarpArrivalPostconditionTests.cs",
+  ]);
+  assert.equal(modTest.tier, "Fast");
+  assert.match(JSON.stringify(modTest), /WarpArrivalPostconditionTests/);
+
+  const mixedCrossLayer = selectVerification([
+    "host/src/games/stardew/tools/body-program-script.ts",
+    "tools/eval/stardew/reproducer.mjs",
+  ]);
+  assert.equal(mixedCrossLayer.tier, "Focused");
+  assert.match(JSON.stringify(mixedCrossLayer), /reproducer\.test\.mjs/);
+  assert.match(JSON.stringify(mixedCrossLayer), /body-program-script\.test/);
+
+  assert.equal(selectVerification(["integrations/stardew/ModEntry.Fixtures.cs"]).tier, "Full");
+  assert.equal(selectVerification(["tools/lib/host-test-module.mjs"]).tier, "Full");
+});
