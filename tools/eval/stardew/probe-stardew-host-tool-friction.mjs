@@ -126,6 +126,7 @@ import { pairedGroundEval } from "./paired-ground-eval.mjs";
 
 function parseCli(argv) {
   let pairs = null;
+  let exportPath = null;
   let scenario = "all";
   let runtimeRoot = defaultRuntimeRoot();
   let ablatePreFix = false;
@@ -134,7 +135,10 @@ function parseCli(argv) {
   let latest = null;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--pairs") {
+    if (arg === "--export-repros") {
+      exportPath = argv[++i];
+      if (!exportPath || exportPath.startsWith("--")) throw new Error("export_path_required");
+    } else if (arg === "--pairs") {
       pairs = Number(argv[++i]);
       if (!Number.isSafeInteger(pairs) || pairs < 1) throw new Error("positive_pairs_required");
     } else if (arg === "--scenario") scenario = argv[++i];
@@ -175,7 +179,8 @@ function parseCli(argv) {
     scenarios = scenarios.filter((item) => item.ground);
     if (!scenarios.length) throw new Error("ground_scenario_required");
   }
-  return { scenarios, runtimeRoot, ablatePreFix, failOnFriction, mineSessions, latest, pairs };
+  if (exportPath && (!mineSessions || !latest)) throw new Error("export_requires_mine_and_latest");
+  return { exportPath, scenarios, runtimeRoot, ablatePreFix, failOnFriction, mineSessions, latest, pairs };
 }
 
 function summarizeToolTrace(entries) {
@@ -454,6 +459,7 @@ export function mineSessions(dir, { write = (line) => process.stdout.write(`${li
     }
     runs.push(
       Object.freeze({
+        root: run.root,
         label: run.archiveLabel,
         startedAtMs: run.startedAtMs,
         turns: reading.examinedTurns,
@@ -558,7 +564,7 @@ function windowVerdict(latestCount, beforeCount) {
  * calm).
  * </p>
  */
-export function latestWindowLines({ runs, latest, examined }) {
+export function latestWindowLines({ runs, latest, examined, onDelta }) {
   const recency = (run) => (Number.isFinite(run.startedAtMs) ? run.startedAtMs : 0);
   const iso = (at) => (Number.isFinite(at) && at > 0 ? new Date(at).toISOString() : "(no start time recorded)");
   const ordered = [...runs].sort(
@@ -623,6 +629,7 @@ export function latestWindowLines({ runs, latest, examined }) {
           right.before - left.before ||
           left.code.localeCompare(right.code),
       );
+    onDelta?.({ head, rows });
     if (rows.length === 0) {
       lines.push(
         `  (no such reason code: examined ${String(head.length + tail.length)} run(s) in both windows and neither published one)`,
@@ -679,6 +686,7 @@ async function main() {
     ablatePreFix,
     failOnFriction,
     pairs,
+    exportPath,
     mineSessions: mineDir,
     latest,
   } = parseCli(process.argv.slice(2));
@@ -704,7 +712,22 @@ async function main() {
     // THE WINDOW IS ONE READING OVER EVERY ARCHIVE, like the coverage below it: the newest runs are not in the archive with
     // the most of them, and a per-archive window would answer a question about a lane rather than about the probe's subject.
     if (latest !== null) {
-      for (const line of latestWindowLines({ runs, latest, examined })) process.stdout.write(`${line}\n`);
+      let delta;
+      const summary = latestWindowLines({
+        runs,
+        latest,
+        examined,
+        onDelta: (reading) => {
+          delta = reading;
+        },
+      });
+      for (const line of summary) process.stdout.write(line + "\n");
+      if (exportPath) {
+        if (!delta) throw new Error("export_baseline_not_measured");
+        const { exportReproducers } = await import("./reproducer.mjs");
+        const report = await exportReproducers({ ...delta, sessionFiles, exportPath });
+        console.log(JSON.stringify(report));
+      }
     }
     const ranking = Object.entries(totals)
       .map(([family, value]) => Object.freeze({ family, count: value.count, top: rankReasonCodes(value.codes, 2) }))

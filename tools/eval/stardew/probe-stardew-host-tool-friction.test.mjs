@@ -57,7 +57,7 @@ async function writeRun(corpus, name, startedAtMs, codes) {
   codes.forEach((code, index) => {
     const id = `call_${String(index)}`;
     entries.push(
-      turn(id, { intent: "fixture", script: "x" }),
+      turn(id, { intent: "fixture", script: "const x = 1;" }),
       answer(id, { planStatus: "refused", accepted: false, reasonCode: code }),
     );
   });
@@ -212,4 +212,17 @@ test("every blocked family is one the reason-code table knows", () => {
       "the catch-all cannot be a blocked family: it would block every unknown code",
     );
   }
+});
+
+test("export only rising codes, without replacing an existing result", async () => {
+  const corpus = await corpusOf([{ codes: ["plan_script_gone"] }, { codes: ["plan_script_empty_no_builder_call"] }]);
+  const path = join(corpus, "out.json");
+  const run = () =>
+    spawnSync(process.execPath, [PROBE, "--mine-sessions", corpus, "--latest", "1", "--export-repros", path], {
+      encoding: "utf8",
+    });
+  const first = run();
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /"exported":1/);
+  assert.notEqual(run().status, 0);
 });
