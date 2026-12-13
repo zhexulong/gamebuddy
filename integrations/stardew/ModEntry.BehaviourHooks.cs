@@ -133,7 +133,7 @@ public sealed partial class ModEntry
             HostileMonsterNearby: monsterNearby,
             TimeOfDay: Game1.timeOfDay,
             PlayerNearby: playerNearby,
-            IdleTick: HookSafetyEnvelope.IsIdleTick(settled, disposition),
+            IdleTick: this.behaviourHookScan.StabilizeIdleTick(HookSafetyEnvelope.IsIdleTick(settled, disposition), actor.currentLocation?.NameOrUniqueName),
             WeatherRain: Game1.isRaining,
             NearFacility: false);
     }

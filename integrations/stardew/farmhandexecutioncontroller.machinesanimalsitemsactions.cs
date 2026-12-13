@@ -252,15 +252,15 @@ internal sealed partial class ExecutionManager
         if (!Game1.player.couldInventoryAcceptThisItem(output))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_output_inventory_full", $"target={expectedTargetId};output={output.QualifiedItemId}");
         int outputBefore = CountCarried(Game1.player, output.QualifiedItemId);
+        int outputStackBefore = output.Stack;
         bool nativeHandled = location.checkAction(new xTile.Dimensions.Location(targetX, targetY), Game1.viewport, Game1.player);
-
         int outputAfter = CountCarried(Game1.player, output.QualifiedItemId);
         bool succeeded = nativeHandled
             && machine.heldObject.Value is null
             && !machine.readyForHarvest.Value
             && machine.MinutesUntilReady <= 0
-            && outputAfter == outputBefore + output.Stack;
-        string evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};machine={machine.QualifiedItemId};output={output.QualifiedItemId};output_stack={output.Stack};input={(machine.lastInputItem.Value?.QualifiedItemId ?? "none")};ready_before=true;minutes_until_ready_before=0;inventory_output_before={outputBefore};inventory_output_after={outputAfter};held_after={(machine.heldObject.Value?.QualifiedItemId ?? "none")};ready_after={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};native_check_action={nativeHandled.ToString().ToLowerInvariant()}";
+            && outputAfter == outputBefore + outputStackBefore;
+        string evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};machine={machine.QualifiedItemId};output={output.QualifiedItemId};output_stack={outputStackBefore};input={(machine.lastInputItem.Value?.QualifiedItemId ?? "none")};ready_before=true;minutes_until_ready_before=0;inventory_output_before={outputBefore};inventory_output_after={outputAfter};held_after={(machine.heldObject.Value?.QualifiedItemId ?? "none")};ready_after={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};native_check_action={nativeHandled.ToString().ToLowerInvariant()}";
         return this.SettlePostcondition(requestId, executionId, succeeded, "machine_output_collected", "machine_collect_postcondition_unavailable", evidence);
     }
 

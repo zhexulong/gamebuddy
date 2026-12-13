@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Objects;
 using StardewValley.Tools;
 
 namespace GameBuddy.Stardew;
@@ -14,7 +15,8 @@ internal sealed record PairedCompanionScenarioSpec(
     int MinimumGold,
     int EmptyKegCount,
     int ReadyKegCount,
-    int ReadyCropClusterCount);
+    int ReadyCropClusterCount,
+    bool PlacePorchChair = false);
 
 /// <summary>
 /// Stages the companion's full multi-pillar starter kit (mine pickaxe/weapon + keg coffee brewing + furnace smelting)
@@ -40,7 +42,8 @@ internal static class PairedCompanionWorkshopSetup
                 MinimumGold: 4500,
                 EmptyKegCount: 2,
                 ReadyKegCount: 1,
-                ReadyCropClusterCount: 0),
+                ReadyCropClusterCount: 0,
+                PlacePorchChair: true),
             ["native_paired_harvest_replant_keg_ship_v1"] = new(
                 "native_paired_harvest_replant_keg_ship_v1",
                 StartTimeOfDay: 700,
@@ -116,10 +119,10 @@ internal static class PairedCompanionWorkshopSetup
         {
             if (!HasObjectStack(actor, "(O)745", 12))
                 give("strawberry_seeds", ItemRegistry.Create<StardewValley.Object>("(O)745", 12));
-            if (!HasObjectStack(actor, "(O)400", 6))
-                give("strawberry", ItemRegistry.Create<StardewValley.Object>("(O)400", 6));
-            if (!HasObjectStack(actor, "(O)465", 10))
-                give("speed_gro", ItemRegistry.Create<StardewValley.Object>("(O)465", 10));
+            if (!HasObjectStack(actor, "(O)400", 12))
+                give("strawberry", ItemRegistry.Create<StardewValley.Object>("(O)400", 12));
+            if (!HasObjectStack(actor, "(O)465", 12))
+                give("speed_gro", ItemRegistry.Create<StardewValley.Object>("(O)465", 12));
         }
     }
 
@@ -133,54 +136,135 @@ internal static class PairedCompanionWorkshopSetup
         int neededEmptyKegs = Math.Max(0, spec.EmptyKegCount - existingEmptyKegs);
         int neededReadyKegs = Math.Max(0, spec.ReadyKegCount - existingReadyKegs);
         int neededFurnaces = Math.Max(0, 1 - existingFurnaces);
-        if (neededEmptyKegs == 0 && neededReadyKegs == 0 && neededFurnaces == 0)
-            return;
-
-        List<(string ItemId, bool ReadyKeg)> queue = new();
-        for (int i = 0; i < neededEmptyKegs; i++) queue.Add(("(BC)12", false));
-        for (int i = 0; i < neededReadyKegs; i++) queue.Add(("(BC)12", true));
-        for (int i = 0; i < neededFurnaces; i++) queue.Add(("(BC)13", false));
-
         Point door = farm.GetMainFarmHouseEntry();
         HashSet<Point> reserved = ReservedDayOneStrip(door);
-        PlaceQueueNearDoor(farm, door, reserved, queue);
+        if (neededEmptyKegs > 0 || neededReadyKegs > 0 || neededFurnaces > 0)
+        {
+            List<(string ItemId, bool ReadyKeg)> queue = new();
+            for (int i = 0; i < neededEmptyKegs; i++) queue.Add(("(BC)12", false));
+            for (int i = 0; i < neededReadyKegs; i++) queue.Add(("(BC)12", true));
+            for (int i = 0; i < neededFurnaces; i++) queue.Add(("(BC)13", false));
+            PlaceQueueNearDoor(farm, door, reserved, queue, contiguousPorchCluster: spec.ReadyCropClusterCount > 0);
+        }
+    }
+
+    private static void PlacePorchChairNearAnchor(StardewValley.Farm farm, Vector2 anchorTile)
+    {
+        Point anchor = new((int)anchorTile.X, (int)anchorTile.Y);
+        bool hasSeatNearAnchor = farm.furniture.Any(piece =>
+            piece.GetSeatPositions().Count > 0
+            && Math.Abs(piece.TileLocation.X - anchor.X) <= 5
+            && Math.Abs(piece.TileLocation.Y - anchor.Y) <= 5);
+        if (hasSeatNearAnchor)
+            return;
+
+        for (int radius = 1; radius <= 5; radius++)
+        {
+            for (int dy = -radius; dy <= radius; dy++)
+            {
+                for (int dx = -radius; dx <= radius; dx++)
+                {
+                    Vector2 tile = new(anchor.X + dx, anchor.Y + dy);
+                    if (!CanPlaceMachineAt(farm, tile))
+                        continue;
+                    if (ItemRegistry.Create("(F)0", 1) is not Furniture chair || chair.GetSeatPositions().Count == 0)
+                        return;
+                    chair.TileLocation = tile;
+                    chair.updateDrawPosition();
+                    farm.furniture.Add(chair);
+                    return;
+                }
+            }
+        }
     }
 
     internal static void ApplyScenarioWorldSetup(
         StardewValley.Farm farm,
-        Vector2 primaryCropTile,
-        int separationMaximum,
+        FixtureRecordStream.PlacementAnchors anchors,
         PairedCompanionScenarioSpec spec)
     {
         Game1.timeOfDay = spec.StartTimeOfDay;
+        if (spec.PlacePorchChair)
+            PlacePorchChairNearAnchor(farm, anchors.Machine?.Tile ?? anchors.Crop.Tile);
         if (spec.ReadyCropClusterCount <= 0)
             return;
+
+        Vector2 primaryCropTile = anchors.Crop.Tile;
+        int separationMaximum = anchors.SeparationMaximum;
 
         Point door = farm.GetMainFarmHouseEntry();
         int width = farm.map.Layers[0].LayerWidth;
         int height = farm.map.Layers[0].LayerHeight;
         int planted = 0;
+        // Stage a clean contiguous 4x3 midgame crop block on open Farm dirt (dx=4..7, dy=7..9 from porch door):
+        // west 8 crops are single-harvest Parsnips ("472") so harvesting vacates tilled HoeDirt for Speed-Gro +
+        // Strawberry Seed replanting, and east 4 crops are ripe Strawberries ("745") for the player's co-op share.
+        int parsnipTargetCount = Math.Max(0, spec.ReadyCropClusterCount - 4);
+        for (int dx = 4; dx <= 7 && planted < spec.ReadyCropClusterCount; dx++)
+        {
+            for (int dy = 7; dy <= 9 && planted < spec.ReadyCropClusterCount; dy++)
+            {
+                Vector2 tile = new(door.X + dx, door.Y + dy);
+                if (!CanStageContiguousPlotTile(farm, tile, primaryCropTile, separationMaximum, width, height))
+                    continue;
+                ClearRemovableYardDebris(farm, tile);
+                if (!CanPlantCleanCropAt(farm, tile))
+                    continue;
+                string seedId = planted < parsnipTargetCount ? "472" : "745";
+                FixtureGround.PlantSingleReadyGrabCrop(farm, tile, seedId);
+                planted++;
+            }
+        }
         for (int dy = 4; dy <= 12 && planted < spec.ReadyCropClusterCount; dy++)
         {
             for (int dx = -8; dx <= 8 && planted < spec.ReadyCropClusterCount; dx++)
             {
-                int x = door.X + dx;
-                int y = door.Y + dy;
-                if (x <= 1 || y <= 1 || x >= width - 2 || y >= height - 2)
+                Vector2 tile = new(door.X + dx, door.Y + dy);
+                if (!CanStageContiguousPlotTile(farm, tile, primaryCropTile, separationMaximum, width, height)
+                    || !CanPlantCleanCropAt(farm, tile))
                     continue;
-                Vector2 tile = new(x, y);
-                if (Math.Abs(tile.X - primaryCropTile.X) <= separationMaximum
-                    && Math.Abs(tile.Y - primaryCropTile.Y) <= separationMaximum)
-                    continue;
-                if (farm.objects.ContainsKey(tile)
-                    || farm.terrainFeatures.ContainsKey(tile)
-                    || farm.warps.Any(warp => warp.X == x && warp.Y == y)
-                    || FixtureGround.DescribePaving(farm, x, y) is not null
-                    || !ExecutionManager.IsTillableTile(farm, x, y))
-                    continue;
-                FixtureGround.PlantSingleReadyGrabCrop(farm, tile, "745");
+                string seedId = planted < parsnipTargetCount ? "472" : "745";
+                FixtureGround.PlantSingleReadyGrabCrop(farm, tile, seedId);
                 planted++;
             }
+        }
+    }
+
+    private static bool CanStageContiguousPlotTile(
+        StardewValley.Farm farm,
+        Vector2 tile,
+        Vector2 primaryCropTile,
+        int separationMaximum,
+        int width,
+        int height)
+    {
+        int x = (int)tile.X;
+        int y = (int)tile.Y;
+        if (x <= 1 || y <= 1 || x >= width - 2 || y >= height - 2)
+            return false;
+        if (Math.Abs(x - primaryCropTile.X) <= separationMaximum
+            && Math.Abs(y - primaryCropTile.Y) <= separationMaximum)
+            return false;
+        return !farm.warps.Any(warp => warp.X == x && warp.Y == y)
+            && FixtureGround.DescribePaving(farm, x, y) is null;
+    }
+
+    private static bool CanPlantCleanCropAt(StardewValley.Farm farm, Vector2 tile) =>
+        !farm.objects.ContainsKey(tile)
+        && !farm.terrainFeatures.ContainsKey(tile)
+        && ExecutionManager.IsTillableTile(farm, (int)tile.X, (int)tile.Y);
+
+    private static void ClearRemovableYardDebris(StardewValley.Farm farm, Vector2 tile)
+    {
+        if (farm.objects.TryGetValue(tile, out StardewValley.Object? obj)
+            && (obj.IsBreakableStone() || obj.IsTwig() || obj.IsWeeds()))
+        {
+            farm.objects.Remove(tile);
+        }
+        if (farm.terrainFeatures.TryGetValue(tile, out StardewValley.TerrainFeatures.TerrainFeature? feature)
+            && feature is StardewValley.TerrainFeatures.Grass)
+        {
+            farm.terrainFeatures.Remove(tile);
         }
     }
 
@@ -188,9 +272,28 @@ internal static class PairedCompanionWorkshopSetup
         StardewValley.Farm farm,
         Point door,
         HashSet<Point> reserved,
-        List<(string ItemId, bool ReadyKeg)> queue)
+        List<(string ItemId, bool ReadyKeg)> queue,
+        bool contiguousPorchCluster = false)
     {
         int placedIndex = 0;
+        if (contiguousPorchCluster)
+        {
+            for (int dy = 4; dy <= 5 && placedIndex < queue.Count; dy++)
+            {
+                for (int dx = -5; dx <= -1 && placedIndex < queue.Count; dx++)
+                {
+                    Point candidate = new(door.X + dx, door.Y + dy);
+                    if (reserved.Contains(candidate))
+                        continue;
+                    Vector2 tile = new(candidate.X, candidate.Y);
+                    ClearRemovableYardDebris(farm, tile);
+                    if (!CanPlaceMachineAt(farm, tile))
+                        continue;
+                    PlaceMachineEntry(farm, tile, queue[placedIndex]);
+                    placedIndex++;
+                }
+            }
+        }
         for (int radius = 2; radius <= 12 && placedIndex < queue.Count; radius++)
         {
             for (int dy = -3; dy <= 6 && placedIndex < queue.Count; dy++)
@@ -203,19 +306,24 @@ internal static class PairedCompanionWorkshopSetup
                     Vector2 tile = new(candidate.X, candidate.Y);
                     if (!CanPlaceMachineAt(farm, tile))
                         continue;
-                    (string itemId, bool readyKeg) = queue[placedIndex];
-                    StardewValley.Object machine = ItemRegistry.Create<StardewValley.Object>(itemId, 1);
-                    if (readyKeg)
-                    {
-                        machine.heldObject.Value = ItemRegistry.Create<StardewValley.Object>("(O)395", 1);
-                        machine.MinutesUntilReady = 0;
-                        machine.readyForHarvest.Value = true;
-                    }
-                    farm.objects.Add(tile, machine);
+                    PlaceMachineEntry(farm, tile, queue[placedIndex]);
                     placedIndex++;
                 }
             }
         }
+    }
+
+    private static void PlaceMachineEntry(StardewValley.Farm farm, Vector2 tile, (string ItemId, bool ReadyKeg) entry)
+    {
+        StardewValley.Object machine = ItemRegistry.Create<StardewValley.Object>(entry.ItemId, 1);
+        if (entry.ReadyKeg)
+        {
+            machine.heldObject.Value = ItemRegistry.Create<StardewValley.Object>("(O)395", 1);
+            machine.MinutesUntilReady = 0;
+            machine.readyForHarvest.Value = true;
+        }
+        machine.TileLocation = tile;
+        farm.objects.Add(tile, machine);
     }
 
     /// <summary>

@@ -28,6 +28,10 @@ internal sealed class CompanionHookScan
     // level's memory lives. Cleared with the rule set, because a card that changed its hooks asked for a different world.
     private readonly HookSafetyEnvelope.HookEdgeTracker edges = new();
 
+    private const int IdleDwellScansRequired = 15;
+    private int consecutiveIdleScans;
+    private string? lastIdleLocation;
+
     /// <summary>Whether this world carries any rule at all. A world with none skips the scan entirely.</summary>
     internal bool HasRules => this.rules.Count > 0;
 
@@ -40,10 +44,25 @@ internal sealed class CompanionHookScan
     /// </summary>
     internal void Apply(IReadOnlyList<HookRule> next)
     {
+        this.consecutiveIdleScans = 0;
+        this.lastIdleLocation = null;
         this.rules.Clear();
         this.lastLaunchedMs.Clear();
         this.edges.Reset();
         this.rules.AddRange(next);
+    }
+
+    internal bool StabilizeIdleTick(bool rawIdle, string? locationName)
+    {
+        if (!rawIdle || !string.Equals(locationName, this.lastIdleLocation, StringComparison.Ordinal))
+        {
+            this.consecutiveIdleScans = 0;
+            this.lastIdleLocation = locationName;
+            return false;
+        }
+        if (this.consecutiveIdleScans < IdleDwellScansRequired)
+            this.consecutiveIdleScans++;
+        return this.consecutiveIdleScans >= IdleDwellScansRequired;
     }
 
     /// <summary>

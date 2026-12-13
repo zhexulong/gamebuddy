@@ -221,7 +221,7 @@ public sealed partial class ModEntry
         PairedCompanionWorkshopSetup.EnsureMinimumGold(null, scenarioSpec);
         PairedCompanionWorkshopSetup.PlaceFarmMachines(farm, scenarioSpec);
         NativeLocalPairedCompanionWorld world = this.BuildNativeLocalPairedCompanionWorld(farmhand, farm, arrival);
-        PairedCompanionWorkshopSetup.ApplyScenarioWorldSetup(farm, world.Anchors.Crop.Tile, world.Anchors.SeparationMaximum, scenarioSpec);
+        PairedCompanionWorkshopSetup.ApplyScenarioWorldSetup(farm, world.Anchors, scenarioSpec);
         string generation = Guid.NewGuid().ToString("N");
         if (!FixtureRecordStream.TryAppendRecord(recordsPath, FixtureRecordStream.PlacementRecordDocument("published", "paired_companion_placement_published", farm.NameOrUniqueName, world.Standing, world.Standing, generation, world.Anchors, activeScenario)))
         {
