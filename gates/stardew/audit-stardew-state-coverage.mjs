@@ -232,7 +232,7 @@ export const STATE_COVERAGE = Object.freeze([
     state: "currentLocation",
     observable: true,
     member: "player.currentLocation",
-    wired: [{ file: SNAPSHOT_FILE, fragment: 'LocationLabel(player.currentLocation),' }],
+    wired: [{ file: SNAPSHOT_FILE, fragment: "LocationLabel(player.currentLocation)," }],
     read: [
       { file: SNAPSHOT_FILE, fragment: '"move_location_changed"' },
       { file: SNAPSHOT_FILE, fragment: 'string reasonCode = !sameLocation ? "item_pickup_location_changed"' },
