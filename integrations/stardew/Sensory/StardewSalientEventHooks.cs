@@ -57,6 +57,7 @@ internal sealed class StardewSalientEventHooks : IDisposable
 
     /// <summary>The critter channel: one fact per game day per species and map, and none at all for today's second frog.</summary>
     private readonly NoticedCritters noticedCritters;
+    private readonly PartnerPresenceObserver partnerPresenceObserver = new();
 
     /// <summary>
     /// Publishes `night_ended_pass_out` when the clock reaches the engine's pass-out threshold, and backfills
@@ -64,6 +65,7 @@ internal sealed class StardewSalientEventHooks : IDisposable
     /// </summary>
     public void OnUpdateTicked(int totalDays, int timeOfDay, long observedTick, string gameTime)
     {
+        this.partnerPresenceObserver.Advance(observedTick, timeOfDay, this.sessionProvider(), this.monitor);
         if (totalDays > 0 && totalDays != this.lastEmittedTotalDays && this.sessionProvider() is not null)
         {
             this.lastEmittedTotalDays = totalDays;

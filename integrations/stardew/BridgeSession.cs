@@ -347,7 +347,7 @@ string? bodyProgramUnavailableReason = null,
         BridgeSnapshot read;
         if (envelope!.Payload.Light)
         {
-            read = this.executions.CreateLightBridgeSnapshot(out ExecutionManager.BridgeObservationServed served);
+            read = Sensory.PartnerPresenceObserver.WithLiveOtherFarmers(this.executions.CreateLightBridgeSnapshot(out ExecutionManager.BridgeObservationServed served));
             this.LastObserveServed = served;
         }
         else

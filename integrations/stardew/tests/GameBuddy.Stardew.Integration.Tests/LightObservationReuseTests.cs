@@ -128,6 +128,55 @@ public class LightObservationReuseTests
         }
     }
 
+    [Fact]
+    public void LightObservationRefreshesOtherFarmersLive_RatherThanReusingFrozenTeammateOutfitAndExertion()
+    {
+        string observeBody = MethodBody(WithoutComments(Read("integrations/stardew/BridgeSession.cs")), "internal bool TryObserve(");
+        observeBody.Should().Contain(
+            "PartnerPresenceObserver.WithLiveOtherFarmers",
+            "light body sync must delegate teammate presence/outfit/stamina refresh to PartnerPresenceObserver.WithLiveOtherFarmers");
+        string helperBody = MethodBody(WithoutComments(Read("integrations/stardew/Sensory/PartnerPresenceObserver.cs")), "internal static BridgeSnapshot WithLiveOtherFarmers(");
+        helperBody.Should().Contain(
+            "DiscoverOtherFarmers",
+            "WithLiveOtherFarmers must read live otherFarmers rows");
+        helperBody.Should().Contain(
+            "OtherFarmersOmitted =",
+            "light body sync must keep omitted teammate count paired with the live OtherFarmers rows");
+    }
+
+    [Fact]
+    public void PartnerPresenceSignatureDetectsOutfitExertionAndWitnessChangesWithoutMovementNoise()
+    {
+        var baseline = new[]
+        {
+            new BridgeOtherFarmerTarget(
+                "player_1",
+                "Farm",
+                44,
+                9,
+                "MockPlayer",
+                "up",
+                "(T)Axe",
+                "Axe",
+                "idle",
+                Emote: "none",
+                HatDisplayName: "none",
+                ShirtDisplayName: "Classic Overalls",
+                PantsDisplayName: "Farmer Pants",
+                BootsDisplayName: "none",
+                StaminaBand: "normal",
+                WitnessedNpcEvents: Array.Empty<BridgeOtherFarmerNpcEvent>())
+        };
+        var movedOnly = new[] { baseline[0] with { X = 46, Y = 11 } };
+        var hatEquipped = new[] { baseline[0] with { HatDisplayName = "草帽" } };
+        var tired = new[] { baseline[0] with { StaminaBand = "low" } };
+
+        string s0 = GameBuddy.Stardew.Sensory.PartnerPresenceObserver.BuildOtherFarmersPresenceSignature(baseline, 0);
+        GameBuddy.Stardew.Sensory.PartnerPresenceObserver.BuildOtherFarmersPresenceSignature(movedOnly, 0).Should().Be(s0, "tile drift without presence edge stays quiet");
+        GameBuddy.Stardew.Sensory.PartnerPresenceObserver.BuildOtherFarmersPresenceSignature(hatEquipped, 0).Should().NotBe(s0, "equipping a hat must change signature");
+        GameBuddy.Stardew.Sensory.PartnerPresenceObserver.BuildOtherFarmersPresenceSignature(tired, 0).Should().NotBe(s0, "crossing stamina band must change signature");
+    }
+
     // ---- helpers -------------------------------------------------------------
 
     private static string Read(string relative) =>

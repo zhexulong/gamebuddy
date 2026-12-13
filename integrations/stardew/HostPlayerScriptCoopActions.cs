@@ -60,6 +60,21 @@ internal static class HostPlayerScriptCoopActions
             reason = string.Empty;
             return true;
         }
+        if (action == "equip_hat")
+        {
+            step = new HostPlayerScriptStep(
+                seq,
+                stepId,
+                HostPlayerScriptStepKind.EquipHat,
+                string.Empty,
+                0,
+                0,
+                false,
+                stringOf(entry, "qualifiedItemId") ?? "(H)4",
+                optional);
+            reason = string.Empty;
+            return true;
+        }
         reason = string.Empty;
         return false;
     }
@@ -75,9 +90,12 @@ internal static class HostPlayerScriptCoopActions
             noteWait(waitReason);
             return null;
         }
-        (string? refusal, string? settledReason) = step.Kind == HostPlayerScriptStepKind.ClearTile
-            ? TryClearTile(step)
-            : TryDepositToChest(step);
+        (string? refusal, string? settledReason) = step.Kind switch
+        {
+            HostPlayerScriptStepKind.ClearTile => TryClearTile(step),
+            HostPlayerScriptStepKind.EquipHat => TryEquipHat(step),
+            _ => TryDepositToChest(step),
+        };
         if (refusal is not null)
             return refusal;
         settle(step, settledReason!);
@@ -158,6 +176,22 @@ internal static class HostPlayerScriptCoopActions
         {
             chest.GetMutex().ReleaseLock();
         }
+    }
+
+    internal static (string? Refusal, string? SettledReason) TryEquipHat(HostPlayerScriptStep step)
+    {
+        if (Game1.player is null)
+            return ("equip_hat_no_player", null);
+        string requestedId = ItemRegistry.QualifyItemId(string.IsNullOrWhiteSpace(step.Argument) ? "(H)4" : step.Argument);
+        string targetId = string.Equals(Game1.player.hat.Value?.QualifiedItemId, requestedId, StringComparison.Ordinal)
+            ? "(H)0"
+            : requestedId;
+        if (ItemRegistry.Create(targetId, 1) is not Hat hat)
+            return ($"equip_hat_invalid:{targetId}", null);
+        Hat? previous = Game1.player.Equip(hat, Game1.player.hat);
+        if (previous is not null)
+            Game1.player.addItemToInventory(previous);
+        return (null, $"hat_equipped:{targetId}");
     }
 
     internal static int ChebyshevDistance(int x, int y, int otherX, int otherY) =>

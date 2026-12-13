@@ -566,14 +566,15 @@ public sealed class HostPlayerScriptChannelTests
         bool parsed = ScriptDocumentParser.Parse(
             Script(
                 "{\"seq\":1,\"stepId\":\"clear_1\",\"action\":\"clear_tile\",\"location\":\"Farm\",\"x\":52,\"y\":18,\"optional\":true}",
-                "{\"seq\":2,\"stepId\":\"put_1\",\"action\":\"chest_put\",\"targetRef\":\"chest_Farm_43_11\",\"expectedQualifiedItemId\":\"(O)388\",\"optional\":true}"),
+                "{\"seq\":2,\"stepId\":\"put_1\",\"action\":\"chest_put\",\"targetRef\":\"chest_Farm_43_11\",\"expectedQualifiedItemId\":\"(O)388\",\"optional\":true}",
+                "{\"seq\":3,\"stepId\":\"hat_1\",\"action\":\"equip_hat\",\"qualifiedItemId\":\"(H)4\",\"optional\":true}"),
             out HostPlayerScriptDocument document,
             out string reasonCode,
             out string detail);
 
         parsed.Should().BeTrue(detail);
         reasonCode.Should().BeEmpty();
-        document.Steps.Should().HaveCount(2);
+        document.Steps.Should().HaveCount(3);
         document.Steps[0].Kind.Should().Be(HostPlayerScriptStepKind.ClearTile);
         document.Steps[0].Location.Should().Be("Farm");
         (document.Steps[0].X, document.Steps[0].Y).Should().Be((52, 18));
@@ -581,6 +582,9 @@ public sealed class HostPlayerScriptChannelTests
         document.Steps[1].Kind.Should().Be(HostPlayerScriptStepKind.ChestPut);
         document.Steps[1].Argument.Should().Be("chest_Farm_43_11|(O)388");
         document.Steps[1].Optional.Should().BeTrue();
+        document.Steps[2].Kind.Should().Be(HostPlayerScriptStepKind.EquipHat);
+        document.Steps[2].Argument.Should().Be("(H)4");
+        document.Steps[2].Optional.Should().BeTrue();
     }
 
     [Fact]
