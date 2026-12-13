@@ -1488,7 +1488,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     }
   }
 
-  private acceptSnapshot(snapshot: Snapshot): boolean {
+  private acceptSnapshot(snapshot: Snapshot, updateFullBase = true): boolean {
     // A snapshot is always the response to a solicited observe: the protocol has
     // no unsolicited snapshot push, so the caller asked for the world as it is
     // now and is entitled to receive it.
@@ -1528,44 +1528,33 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       (this.#snapshot !== null && snapshot.revision < this.#snapshot.revision)
     )
       return false;
-    const frozen = Object.freeze({
+    this.#snapshot = Object.freeze({
       ...snapshot,
       capabilities: Object.freeze([...snapshot.capabilities]),
       enabledActionIds: Object.freeze([...snapshot.enabledActionIds]),
     });
-    this.#snapshot = frozen;
-    this.#fullSnapshotBase = frozen;
+    if (updateFullBase) this.#fullSnapshotBase = this.#snapshot;
     return true;
   }
 
   private acceptSnapshotDelta(delta: SnapshotDelta): boolean {
     const base = this.#fullSnapshotBase;
-    if (
-      !this.#authenticated ||
-      base === null ||
-      delta.spatialRevision !== base.revision ||
-      delta.catalogRevision !== this.#catalogRevision ||
-      !sameActionIds(delta.enabledActionIds, this.#enabledActionIds ?? []) ||
-      (this.#snapshot !== null && delta.revision < this.#snapshot.revision)
-    )
-      return false;
+    if (!this.#authenticated || base === null || delta.spatialRevision !== base.revision) return false;
     const merged: Record<string, unknown> = { ...base };
     for (const key of SNAPSHOT_BODY_DELTA_FIELDS) delete merged[key];
     for (const key of SNAPSHOT_BODY_DELTA_FIELDS) {
       const value = delta[key];
       if (value !== undefined) merged[key] = value;
     }
-    this.#snapshot = Object.freeze({
+    const mergedSnapshot: Snapshot = {
       ...(merged as Snapshot),
-      capabilities: Object.freeze([...delta.capabilities]),
-      enabledActionIds: Object.freeze([...delta.enabledActionIds]),
       ...(delta.pendingLevelUps === undefined ? {} : { pendingLevelUps: Object.freeze([...delta.pendingLevelUps]) }),
       ...(delta.pendingLevelUpChoices === undefined
         ? {}
         : { pendingLevelUpChoices: Object.freeze([...delta.pendingLevelUpChoices]) }),
       ...(delta.professions === undefined ? {} : { professions: Object.freeze([...delta.professions]) }),
-    });
-    return true;
+    };
+    return this.acceptSnapshot(mergedSnapshot, false);
   }
 
   private requireAuthenticated(): void {
