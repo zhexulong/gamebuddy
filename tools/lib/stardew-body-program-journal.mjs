@@ -251,3 +251,64 @@ export function createBodyProgramJournalFallback({ dataPath, scope, readFile = r
     },
   });
 }
+
+function argCoordinateValue(raw) {
+  const value = raw && typeof raw === "object" ? raw.canonicalValue : raw;
+  return typeof value === "number" || typeof value === "string" ? String(value) : null;
+}
+
+/** Projects settled Body Program nodes and their tile coordinates from a BodyProgramJournal document. */
+export function nodeReceiptsFromJournalDocument(document, programIds = null) {
+  const scopeIds = programIds instanceof Set ? programIds : null;
+  const rows = [];
+  for (const entry of Array.isArray(document?.programs) ? document.programs : []) {
+    const programId = entry?.program?.programId;
+    if (typeof programId !== "string" || programId.length === 0) continue;
+    if (scopeIds !== null && !scopeIds.has(programId)) continue;
+    const defById = new Map();
+    for (const def of Array.isArray(entry?.program?.nodes) ? entry.program.nodes : []) {
+      if (typeof def?.nodeId === "string") defById.set(def.nodeId, def);
+    }
+    for (const node of Array.isArray(entry?.nodes) ? entry.nodes : []) {
+      const nodeId = typeof node?.nodeId === "string" ? node.nodeId : null;
+      const def = nodeId === null ? null : defById.get(nodeId);
+      const actionId = typeof def?.actionId === "string" ? def.actionId : null;
+      const state =
+        typeof node?.state === "number"
+          ? nodeStateName(node.state)
+          : typeof node?.state === "string"
+            ? node.state
+            : null;
+      if (actionId === null || state === null) continue;
+      const args = def?.canonicalArguments ?? def?.arguments ?? node?.canonicalBoundArguments ?? {};
+      const x = argCoordinateValue(args?.x);
+      const y = argCoordinateValue(args?.y);
+      const tileDetail = x !== null && y !== null ? `tile=${x},${y}` : null;
+      const rawEvidence = typeof node?.evidence === "string" && node.evidence.length > 0 ? node.evidence : null;
+      const detail =
+        rawEvidence !== null && tileDetail !== null && !/(?:tile|target)=/u.test(rawEvidence)
+          ? `${tileDetail};${rawEvidence}`
+          : (rawEvidence ?? tileDetail);
+      const postMatch =
+        typeof node?.postconditionVerification === "string"
+          ? /\brequest=([A-Za-z0-9_-]+)/u.exec(node.postconditionVerification)
+          : null;
+      const requestId =
+        typeof node?.executionBinding?.requestId === "string" && node.executionBinding.requestId.length > 0
+          ? node.executionBinding.requestId
+          : (postMatch?.[1] ?? null);
+      rows.push(
+        Object.freeze({
+          programId,
+          nodeId,
+          actionId,
+          state,
+          ...(requestId ? { requestId } : {}),
+          reasonCode: node?.rejectionCode ?? node?.failureCode ?? null,
+          evidence: detail === null ? null : Object.freeze({ detail }),
+        }),
+      );
+    }
+  }
+  return Object.freeze(rows);
+}

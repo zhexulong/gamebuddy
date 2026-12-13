@@ -28,6 +28,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditGameThreadCost } from "../gates/data/check-live-run-game-thread-cost.mjs";
 import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
+import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
 import { diskSpace, MIN_FREE_BYTES } from "./lib/disk-space.mjs";
 import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
@@ -35,7 +36,6 @@ import { commitVerdictFrom, MIN_FREE_COMMIT_BYTES, readCommitCharge } from "./li
 import { collectModTraces } from "./lib/mod-trace-collection.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
 import { readRunLiveness } from "./lib/run-liveness.mjs";
-import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { preparePairedHostPlayerChannel } from "./lib/stardew-host-player-script.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { armGateProfiles, parseDriverResult } from "./run-stardew-multiplayer-gate.mjs";
@@ -682,6 +682,7 @@ export async function main(argv) {
   if (request.plan !== null) childEnv.GAMEBUDDY_LOOP_PLAN = request.plan;
   if (request.slices !== null) childEnv.GAMEBUDDY_PAIRED_SLICES = request.slices;
   if (request.days !== null) childEnv.GAMEBUDDY_PAIRED_DAYS = String(request.days);
+  if (request.pairedAction !== null) childEnv.GAMEBUDDY_PAIRED_ACTION = request.pairedAction;
   // ONE RUNTIME ROOT PER RUN, because the runtime pins the identity it was provisioned for and refuses to be reused for another
   // (`runtime_root_principal_mismatch`, measured 2026-11-27: a run with a freshly minted farmhand id died in 28 s inside a root that
   // still remembered the previous save). A caller that names one still wins; otherwise this run owns a root under its own run root.

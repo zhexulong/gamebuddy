@@ -379,3 +379,62 @@ test("a day's window opens where its task was dispatched, not where the delivery
   // A refused delivery still carries the mark: the day is judged on what its sentence set off, not on whether she answered it.
   assert.equal(dayWindowStart({ spoken: false, mark: 12, reason: "armed_but_no_turn_arrived" }, 30), 12);
 });
+
+test("crossCoopNight recovers companion sleep from program status / day_started rollover when BridgeSession suppresses programme sleep receipts", async () => {
+  const { readCompanionNightRecord, readHostNightFromSleepRecord } = await import(
+    "../run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const receipts = [];
+  const worldFacts = [
+    { kind: "modal_presented", semanticKind: "modal_presented", payloadJson: '{"menu":"ReadyCheckDialog"}' },
+  ];
+  const hostRecords = [
+    {
+      seq: 1,
+      stepId: "sleep",
+      action: "sleep",
+      state: "succeeded",
+      reasonCode: "sleeping",
+      dayOfMonth: 4,
+      timeOfDay: 2100,
+    },
+  ];
+  let clockTick = 0;
+  const night = await crossCoopNight({
+    budgetMs: 250,
+    askCompanion: async () => {},
+    sleepPromptLines: ["go to sleep"],
+    hostPlayerScript: "fake.json",
+    hostPlayerScriptRecords: "fake.jsonl",
+    appendHostPlayerScript: () => ({ ok: true, seqs: [1] }),
+    planHostNightScript: () => [{ stepId: "sleep", action: "sleep" }],
+    awaitHostPlayerRecords: async () => ({ records: hostRecords, timedOut: false }),
+    readHostPlayerRecords: () => hostRecords,
+    readHostNightFromSleepRecord,
+    waitForCompanionBedtime: async () => ({ ready: true, seenBy: "world_fact" }),
+    shouldArmHostNightAfterBedtime: () => true,
+    readCompanionNightRecord,
+    sleepSettlementReceipts: () => receipts.filter((r) => r.actionId === "sleep"),
+    receipts,
+    worldFacts,
+    observeFn: async () => ({ dayOfMonth: 5, timeOfDay: 600 }),
+    clockOf: (s) => ({ dayOfMonth: s.dayOfMonth, tGameMs: s.timeOfDay }),
+    gameClockHhmmFromMs: (ms) => ms,
+    withBudget: (p) => p,
+    now: () => (clockTick += 10),
+    pollMs: 5,
+    silenceWaitMs: 5,
+    bedtimeWaitMs: 5,
+    readProgramSleepReceipts: async () => [
+      {
+        actionId: "sleep",
+        state: "succeeded",
+        reasonCode: "day_advanced",
+        evidence: { detail: "state=passed;reason=day_advanced;day_before=4;day_after=5;bed_time=2100" },
+      },
+    ],
+  });
+  assert.equal(night.outcome, "crossed", `expected crossed night, got ${JSON.stringify(night)}`);
+  assert.equal(night.companionNight?.day, 4);
+  assert.equal(night.companionNight?.bedTime, 2100);
+});

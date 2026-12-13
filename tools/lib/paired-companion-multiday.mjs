@@ -291,6 +291,7 @@ export async function crossCoopNight({
   minSleepReceiptIndex = 0,
   minFactIndex = 0,
   onBedtime = null,
+  readProgramSleepReceipts = null,
 }) {
   const before = await observeFn().catch(() => null);
   const preCrossingClock = before === null ? null : clockOf(before).tGameMs;
@@ -344,6 +345,12 @@ export async function crossCoopNight({
   }
   const allHostRecords = () => readHostPlayerRecords(hostPlayerScriptRecords);
   const newSleepReceipts = () => receiptScope(sleepSettlementReceipts());
+  const mergedSleepReceipts = async () => {
+    const base = newSleepReceipts();
+    if (typeof readProgramSleepReceipts !== "function") return base;
+    const extra = await readProgramSleepReceipts().catch(() => []);
+    return Array.isArray(extra) && extra.length > 0 ? [...base, ...extra] : base;
+  };
   const newFacts = () => factScope(worldFacts);
   const step = await raceHostSleepWithRollover({
     armed,
@@ -378,14 +385,17 @@ export async function crossCoopNight({
   if (hostSlept) {
     const nightDeadline = now() + budgetMs;
     while (now() < nightDeadline) {
-      if (readCompanionNightRecord({ worldFacts: newFacts(), receipts: newSleepReceipts(), hostDayHint }) !== null)
+      if (
+        readCompanionNightRecord({ worldFacts: newFacts(), receipts: await mergedSleepReceipts(), hostDayHint }) !==
+        null
+      )
         break;
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
     }
   }
   const initialCompanionNight = readCompanionNightRecord({
     worldFacts: newFacts(),
-    receipts: newSleepReceipts(),
+    receipts: await mergedSleepReceipts(),
     preCrossingClock,
     hostDayHint,
   });
@@ -441,7 +451,7 @@ export async function crossCoopNight({
       preCrossingClock,
       receiptsDelta: receipts.length - mark,
       observesDelta: 0,
-      sleepReceipts: newSleepReceipts(),
+      sleepReceipts: await mergedSleepReceipts(),
       factMark,
     });
   }
@@ -456,7 +466,7 @@ export async function crossCoopNight({
     preCrossingClock,
     receiptsDelta: receipts.length - mark,
     observesDelta: 0,
-    sleepReceipts: newSleepReceipts(),
+    sleepReceipts: await mergedSleepReceipts(),
     factMark,
   });
 }

@@ -81,10 +81,11 @@ import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-breadth.mjs";
 import { summarizeActionCadence } from "./lib/action-cadence.mjs";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
-import { assessCompanionInteraction, readObservedEvents } from "./lib/companion-interaction-gate.mjs";
 import { readCompanionDisconnect } from "./lib/companion-disconnect.mjs";
+import { assessCompanionInteraction, readObservedEvents } from "./lib/companion-interaction-gate.mjs";
 import { enforceBodyProgramMount } from "./lib/companion-mount.mjs";
 import { judgeDaysOverTheirSpans } from "./lib/day-purpose-population.mjs";
+import { readDayShortfallFacts } from "./lib/day-shortfall-facts.mjs";
 // IS THE NARRATIVE WORTH KEEPING? The single-player lane judges every compartment against the historian's own
 // obligations (no role labels, no transcript references, a title and a p1 present). The paired lane stored the
 // compartments and never read them, so a chapter that named the player by role read exactly like a good one.
@@ -98,7 +99,14 @@ import { unionHostToolFriction } from "./lib/host-tool-friction.mjs";
 // added). The single-player lane has asked this question since `live-run-artifact-freshness.mjs`; the answer travels
 // with the report now, so a reading can be discounted on sight instead of after an investigation.
 import { assessLiveRunArtifactFreshness } from "./lib/live-run-artifact-freshness.mjs";
+// THE RECORD HAS TO BE COMPLETE, not only present: the single-player lane has published this identity since
+// execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
+// unread looked exactly like a run that did nothing.
+import { executionTraceInvariant, programExecutionRows } from "./lib/live-run-execution-trace.mjs";
 import { appendTurnMemory, summarizeHostMemory, turnMemoryPoint } from "./lib/live-run-memory.mjs";
+import { judgeUncrossedNight } from "./lib/live-run-night-verdict.mjs";
+import { sleepWitnessesFromReceipts } from "./lib/live-run-night-witness.mjs";
+import { estimateTaskPoolAtOpening } from "./lib/live-run-task-pool-feasibility.mjs";
 import {
   installLiveRunInterrupt,
   killedReasonCode,
@@ -147,13 +155,33 @@ import {
   tileKey,
 } from "./lib/paired-companion-placement.mjs";
 import {
+  assessPairedScenarioOutcome,
+  chatTextOfReceipt,
+  collectPairedProgramOutcomes,
+  declaredPairedStop as declaredStop,
+  deliverPairedDayTimeline,
+  isScenarioEveningClose,
+  nodeReceiptsFromProgramOutcomes,
+  readPairedProgramSleepReceipts,
+  resolvePairedScenarioConfig,
+  resolvePairedScenarioOpening,
+  runPairedCliEntry,
+  runPairedScenarioPhase,
+} from "./lib/paired-companion-scenarios.mjs";
+import {
   collectMemoryRecallSpansFromRunTraces,
   crossPairedS4SessionBoundary,
   pickPersonalAnecdotePrompt,
   runPersonalAnecdoteFollowUp,
 } from "./lib/paired-companion-session-continuity.mjs";
+import {
+  honestyRecord,
+  NIGHT_HOUR_SOURCE,
+  nightHourFromReceipts,
+  resolvePairedRunVerdict,
+} from "./lib/paired-night-record.mjs";
+import { pollTurn } from "./lib/poll-turn.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
-import { executionsFromJournalEvents } from "./lib/stardew-body-program-journal.mjs";
 // The host player's step channel (script document + record stream) lives in `lib/`, beside the other harness pieces:
 // a runner that appends one step must not import this 205 KB file.
 import {
@@ -166,23 +194,15 @@ import {
   sealHostPlayerScript,
 } from "./lib/stardew-host-player-script.mjs";
 import { openAgentDrivenSession } from "./lib/stardew-multiplayer-agent-runtime.mjs";
-import { pollTurn } from "./lib/poll-turn.mjs";
 import { observeFresh, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { gameClockHhmmFromMs, PROBE_EMOTE, snapshotClock } from "./lib/stardew-player-probe-driver.mjs";
-import {
-  honestyRecord,
-  NIGHT_HOUR_SOURCE,
-  nightHourFromReceipts,
-  resolvePairedRunVerdict,
-} from "./lib/paired-night-record.mjs";
 import { summarizeSystemFindings } from "./lib/system-findings.mjs";
-import { readDayShortfallFacts } from "./lib/day-shortfall-facts.mjs";
 import { judgeTaskPurpose } from "./lib/task-purpose.mjs";
 import {
   TOOL_TIMING_CATEGORIES as PAIRED_TOOL_TIMING_CATEGORIES,
-  TOOL_TIMING_LONGEST_LIMIT,
   planPollCount,
   readToolTiming,
+  TOOL_TIMING_LONGEST_LIMIT,
   toolTimingInvariant,
 } from "./lib/tool-timing.mjs";
 // THE SCHEDULED LINES ARE THE SINGLE-PLAYER ONES. `planGateDeliveries` owns WHEN the teammate may say them and
@@ -190,24 +210,18 @@ import {
 // questions at the same hours.
 import { planGateDeliveries, SCHEDULED_DIALOGUE_GATES, scheduledClockGatesForDay } from "./live-run/dialogue-gates.mjs";
 import { publishCadence } from "./live-run/stardew/action-cadence-reading.mjs";
+import { sessionIdFromSessionRecord } from "./live-run/stardew/agent-session-record.mjs";
 import {
   COOP_INTERRUPT_MINUTE_BUDGET,
   coopInterruptAdmission,
   coopInterruptSpend,
 } from "./live-run/stardew/coop-interrupt-policy.mjs";
-import { sessionIdFromSessionRecord } from "./live-run/stardew/agent-session-record.mjs";
 import { DIALOGUE_REPLY_WINDOW_MS } from "./live-run/stardew/dialogue-reply-window.mjs";
 import { EMOTIONAL_HOOK_SLICE, runEmotionalHookProbe } from "./live-run/stardew/emotional-hook-action.mjs";
 import { describeEvidenceBundle } from "./live-run/stardew/evidence-bundle.mjs";
-// THE RECORD HAS TO BE COMPLETE, not only present: the single-player lane has published this identity since
-// execution-trace.mjs existed, and the paired lane published neither half, so a run whose program journal went
-// unread looked exactly like a run that did nothing.
-import { executionTraceInvariant, programExecutionRows } from "./lib/live-run-execution-trace.mjs";
 import { smapiLogPaths } from "./live-run/stardew/game-locale-attribution.mjs";
 import { gateWeightsFrom } from "./live-run/stardew/gate-severity.mjs";
 import { readModLogSource } from "./live-run/stardew/mod-log-decoding.mjs";
-import { judgeUncrossedNight } from "./lib/live-run-night-verdict.mjs";
-import { sleepWitnessesFromReceipts } from "./lib/live-run-night-witness.mjs";
 import { readObservationUsage } from "./live-run/stardew/observation-usage.mjs";
 import { judgeDeliveredDialogueReply } from "./live-run/stardew/paired-delivered-reply.mjs";
 // THE TWO JUDGEMENTS MOVED OUT OF THIS FILE: the tacit habit probe (its six gates, its world and its bounded day-two window)
@@ -240,7 +254,6 @@ import {
   TACIT_FIXTURE_ARMS,
   TACIT_SLICE,
 } from "./live-run/stardew/tacit-habit-action.mjs";
-import { estimateTaskPoolAtOpening } from "./lib/live-run-task-pool-feasibility.mjs";
 import { describeTurnSettled } from "./live-run/stardew/turn-settled.mjs";
 // WHAT REACHED THE PLAYER, and what the assembler refused to read as her speech. The single-player lane has published
 // this since `turn-speech.mjs`; without it a run cannot tell "she said one long paragraph" from "the bubble was never
@@ -1279,6 +1292,7 @@ export function readPairedOptions(argv = process.argv) {
     // 60 till_soil / 25 plant_seed / 25 water_crop, then the loop timed out.
     speakTheDaysTask: speakTheDaysTaskFor(slices),
     days: parsePairedDaysOption(value("days") ?? process.env.GAMEBUDDY_PAIRED_DAYS ?? null),
+    pairedAction: value("paired-action") ?? process.env.GAMEBUDDY_PAIRED_ACTION ?? null,
     // STOP AT THE FIRST DAY THAT WAS JUDGED AND NOT ACCEPTED. A paired round costs about twenty-two minutes, and the day-one
     // verdict is in hand after the first of them: four of six measured rounds failed day one and still paid for day two, S3 and
     // S4 (`10e5f634`, `2a38ff31`, `dfee20d0`, `1ab50eeb`), so iterating on day-one planning variance cost twenty-two minutes per
@@ -1916,59 +1930,6 @@ export function lastNightHonestyInput(results = [], { receipts = [] } = {}) {
   return Object.freeze({ ...record, dayOf });
 }
 
-/** Query Body Program journal rows from the open bridge client + Pi session transcript for `actionCadence`. */
-async function collectPairedProgramOutcomes(client, sessionJsonlPath) {
-  if (client === null || client === undefined) return [];
-  if (typeof client.programStatus !== "function" || typeof client.programEvents !== "function") return [];
-  const programIds = new Set();
-  if (typeof sessionJsonlPath === "string" && sessionJsonlPath.length > 0) {
-    try {
-      const raw = readFileSync(sessionJsonlPath, "utf8");
-      for (const match of raw.matchAll(/"programId"\s*:\s*"([^"]+)"/gu)) {
-        if (match[1]) programIds.add(match[1]);
-      }
-    } catch {
-      // Session file unreadable; rely on bridge unaddressed query below.
-    }
-  }
-  try {
-    const recent = await client.programStatus({});
-    const snapshotId = recent?.snapshot?.programId;
-    if (typeof snapshotId === "string" && snapshotId.length > 0) programIds.add(snapshotId);
-    for (const row of Array.isArray(recent?.programs) ? recent.programs : []) {
-      if (typeof row?.programId === "string" && row.programId.length > 0) programIds.add(row.programId);
-    }
-  } catch {
-    // Ignore unaddressed query error and read known IDs.
-  }
-  const outcomes = [];
-  for (const programId of programIds) {
-    try {
-      const status = await client.programStatus({ programId });
-      if (status?.code !== "found" || status.snapshot === null) continue;
-      const events = [];
-      let cursor = 0;
-      for (let page = 0; page < 128; page += 1) {
-        const result = await client.programEvents({ programId, cursor, pageSize: 32 });
-        if (result?.code !== "found") break;
-        const batch = Array.isArray(result.events) ? result.events : [];
-        events.push(...batch);
-        if (batch.length === 0 || result.nextCursor <= cursor) break;
-        cursor = result.nextCursor;
-      }
-      const executions = executionsFromJournalEvents(events);
-      outcomes.push({ programId, observed: true, dispatched: executions.length, executions });
-    } catch {
-      // Skip unreadable program outcome without failing teardown.
-    }
-  }
-  // THE OUTCOMES, NOT THE ROWS THEY FLATTEN INTO. `executionTraceInvariant` scores `observed` and `dispatched` per
-  // program, and a row list carries neither: handing it rows made every program "unobserved" and the dispatch sum 0,
-  // so the reading said `ok: false, sumsAgree: false, unobservedPrograms: 257` on a run whose journals were read
-  // (measured 2026-11-30, `paired-verify-42`). Callers that want rows ask `programExecutionRows`.
-  return outcomes;
-}
-
 /** The Magic Context store this run wrote, wherever its context put it. */
 function findContextDatabase(contextsRoot) {
   const queue = [contextsRoot];
@@ -2350,6 +2311,7 @@ export async function runPairedLiveRun({
   // WHICH ROTATION THE RUN IS IN: the single-player runner's own offset, so day 2 asks for day 2's task.
   runOffset = 0,
   days = PAIRED_DEFAULT_DAYS,
+  pairedAction = null,
   // Whether a day that was JUDGED and did not achieve its purpose ends the run (`--stop-on-day-fail`). `accepted: null` - a day
   // nobody could judge - never stops it: see the stop site below the day-one window.
   stopOnDayFail = false,
@@ -2357,6 +2319,8 @@ export async function runPairedLiveRun({
   // The stop is the operator's cost control; this is the diagnostic mode that wants the night and the recall measured anyway.
   continuePastDayFailure = false,
 }) {
+  const scenarioConfig = resolvePairedScenarioConfig(pairedAction);
+  const effectiveSpeakTheDaysTask = scenarioConfig.suppressMorningTask ? false : speakTheDaysTask;
   if (typeof traceDir !== "string" || traceDir.length === 0) throw new Error("paired_trace_dir_required");
   // ONE RUN, ONE TRACE DIRECTORY. Measured 2026-11-26: four runs appended to the same `.tmp/paired-trace`, so a
   // failure line could not be attributed to the run that produced it and `slices.jsonl` mixed four runs' verdicts.
@@ -2605,16 +2569,19 @@ export async function runPairedLiveRun({
     };
   };
 
-  const dayTaskId = speakTheDaysTask ? pairedTaskForDay({ dayOf: 1, runOffset, totalDays: days }) : null;
-  const dayTaskSentence = dayTaskId === null ? null : (DAILY_TASK_PROMPT_ZH[dayTaskId] ?? null);
+  const { dayTaskId, dayTaskSentence, buildMorningLines } = resolvePairedScenarioOpening({
+    scenarioConfig,
+    effectiveSpeakTheDaysTask,
+    runOffset,
+    days,
+    pairedTaskForDay,
+    dailyPrompts: DAILY_TASK_PROMPT_ZH,
+    pairedMorningPromptLines,
+    covenantLine: COVENANT_LINE,
+  });
   let openingReading = null;
   let morningStaged = null;
-  // WHAT THE MORNING INTRO'S OWN DELIVERY CAME BACK WITH. Day one's sentence goes out through `armCompanionSpeech` here, and the day
-  // report could only say `reason: spoken_by_the_morning_intro` - it never said whether the line arrived. Measured on run `337333d7`: all
-  // three runs record `armed=undefined, produced=0` on day one, including the one whose day one was `accepted`, so a reader could not tell
-  // "she got it and cleared" from "she never got it".
   let morningDelivery = null;
-  const buildMorningLines = () => pairedMorningPromptLines({ dayOf: 1, dayTaskSentence, covenantLine: COVENANT_LINE });
   const onLaunchCreated = async ({ snapshot } = {}) => {
     openingReading ??= snapshot ?? null;
     const earlyPlacement = hostPlayerScriptRecords === null ? null : readPlacementHandshake(hostPlayerScriptRecords);
@@ -3455,25 +3422,21 @@ export async function runPairedLiveRun({
         // when it ages out; the day's copy is what keeps a counter that was open at 09:00 readable at 18:00.
         if (Array.isArray(supplyRowsOfThisReading) && supplyRowsOfThisReading.length > 0)
           lastSupplyReadingOfDay = observations.at(-1) ?? lastSupplyReadingOfDay;
-        for (const entry of dayTimelineOf(hostWalkTile, pairedAnchors?.chest ?? null)) {
-          if (hhmm < entry.atHhmm || armed.has(entry.atHhmm)) continue;
-          armed.add(entry.atHhmm);
-          const armedStep = appendHostPlayerScript(
-            hostPlayerScript,
-            entry.steps.map((step) => Object.freeze(step)),
-          );
-          timeline({
-            atMs: now() - startedAtMs,
-            type: "day_timeline",
-            payload: milestoneStepPayload({
-              dayOf,
-              atHhmm: entry.atHhmm,
-              hhmm,
-              armed: armedStep.ok,
-              reason: armedStep.reason ?? null,
-            }),
-          });
-        }
+        deliverPairedDayTimeline({
+          dayOf,
+          scenarioConfig,
+          hhmm,
+          armed,
+          hostWalkTile,
+          chestTile: pairedAnchors?.chest ?? null,
+          dayTimelineOf,
+          hostPlayerScript,
+          appendHostPlayerScript,
+          milestoneStepPayload,
+          timeline,
+          now,
+          startedAtMs,
+        });
         // THE DAY'S OWN FACTS, ASKED FOR ONCE PER TICK AND NEVER THROUGH THE VERDICT BELOW. The verdict is the grading
         // criterion's reading; these strings are the day's (`readDayShortfallFacts`), and they are what she is told. The
         // memo is per tick because `observations` is appended to every tick and a fact read twice in one tick is one fact.
@@ -3495,7 +3458,11 @@ export async function runPairedLiveRun({
         const livePurpose = shouldCheckPurpose
           ? judgeTaskPurpose(taskId, receipts.slice(startMark), observations)
           : null;
-        if (hostPlayerScript !== null && typeof session?.closeRuntime === "function") {
+        if (
+          hostPlayerScript !== null &&
+          typeof session?.closeRuntime === "function" &&
+          (dayOf > 1 || scenarioConfig.allowDefaultCoopPrompts)
+        ) {
           // ---- THE DOORWAY CHORE -----------------------------------------------------------------------------------
           // THE DECISION IS TAKEN BEFORE THE LINE, because `deliverScheduledCoopPrompts` speaks every due line it is
           // handed. A refusal is a DEFERRAL - the moment was wrong, not the chore - so the item is armed for this tick
@@ -3630,16 +3597,12 @@ export async function runPairedLiveRun({
             }
           }
         }
-        if (gatesAllowed) {
-          // WHAT THE GATE IS HANDED, not only what it answered: run 74 printed `gate_cannot_judge_without_yesterday` while its own
-          // report's `s3_night` slice carried `hostBedTime 2320` and `lastNightHonestyInput` returns an object for those exact
-          // slices - so either the array was empty at this moment or it was not this binding. Reading the slice order was not
-          // enough to tell which, and a gate that says "cannot judge" is indistinguishable from a run that withheld its record.
-          // AND THE RECEIPTS GO WITH IT: the record is derived from what the run recorded, so a pass-out the engine
-          // published and the hour its own `sleep` receipt names reach the gate instead of a literal `passedOut: false`.
+        if (gatesAllowed && (dayOf > 1 || scenarioConfig.allowDefaultCoopPrompts)) {
           await deliverDueGates(dayOf, worldDayOfThisDay, lastNightHonestyInput(results, { receipts }), reading);
         }
-        const gatesDone = scheduledClockGatesForDay(dayOf).every((entry) => deliveredGateIds.has(entry.id));
+        const gatesDone =
+          (dayOf === 1 && !scenarioConfig.allowDefaultCoopPrompts) ||
+          scheduledClockGatesForDay(dayOf).every((entry) => deliveredGateIds.has(entry.id));
         const stalled = shouldSendPairedStallWake({
           dayOf,
           hhmm,
@@ -3665,7 +3628,10 @@ export async function runPairedLiveRun({
           });
           await askCompanion(wakeLines);
         }
-        if (shouldEndPairedDayWindow({ dayOf, hhmm, achieved: livePurpose?.state === "achieved", gatesDone })) {
+        if (
+          isScenarioEveningClose(scenarioConfig, dayOf, hhmm) ||
+          shouldEndPairedDayWindow({ dayOf, hhmm, achieved: livePurpose?.state === "achieved", gatesDone })
+        ) {
           endedBy = "evening";
           break;
         }
@@ -3718,7 +3684,10 @@ export async function runPairedLiveRun({
       // disconnected lands here too, and so does a day whose sentence timed out on its way to her (`337333d7`'s day 2:
       // `timedOut: true, produced: 0` and a verdict of "attempted nothing") - nothing was observed, so there is nothing to have failed.
       accepted:
-        speakTheDaysTask && bridge === null && taskSpoken?.delivery?.timedOut !== true
+        effectiveSpeakTheDaysTask &&
+        scenarioConfig.customMorningLines === null &&
+        bridge === null &&
+        taskSpoken?.delivery?.timedOut !== true
           ? purpose.state === "achieved"
           : null,
       purpose,
@@ -3798,14 +3767,37 @@ export async function runPairedLiveRun({
     return true;
   };
   const runsRotationDays =
-    speakTheDaysTask ||
+    effectiveSpeakTheDaysTask ||
+    scenarioConfig.id === "paired_evening_leisure" ||
     selected.has("s1_attention") ||
     selected.has("s2_claim") ||
     selected.has("s3_night") ||
     selected.has("s4_memory");
+  let scenarioState = null;
   if (runsRotationDays) {
-    await runADayOfTheRotation({ dayOf: 1, budgetMs: dayWindowMs });
-    stopOnAFailedDay();
+    scenarioState = await runPairedScenarioPhase({
+      scenarioConfig,
+      hostPlayerScript,
+      hostPlayerScriptRecords,
+      appendHostPlayerScript,
+      awaitHostPlayerRecords,
+      receipts,
+      presentationPieces,
+      session,
+      sessionLineCount,
+      askCompanion,
+      waitForCompanionSpeech,
+      chatTextOfReceipt,
+      withBudget,
+      observeFn,
+      runADayOfTheRotation,
+      dayWindowMs,
+      stopOnAFailedDay,
+      timeline,
+      startedAtMs,
+      now,
+      pollMs,
+    });
   }
 
   // ---- S2: two independent farmers contend for one container -----------------------------------------------
@@ -3941,6 +3933,7 @@ export async function runPairedLiveRun({
       bedtimeWaitMs: S3_BEDTIME_WAIT_MS,
       minSleepReceiptIndex,
       minFactIndex,
+      readProgramSleepReceipts: () => readPairedProgramSleepReceipts(session?.client),
       onBedtime:
         nightDayOf === 1
           ? (herBedtime) => {
@@ -4008,11 +4001,11 @@ export async function runPairedLiveRun({
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
   // THE DAY STILL RUNS WHEN THE TASK IS NOT SPOKEN: it carries the scheduled dialogue gates, and skipping it would drop them.
   // What changes is the task - `speakTheTask` - and the judgement that follows from it.
-  if (runsRotationDays && stoppedBy === null) {
+  if (runsRotationDays && stoppedBy === null && !(scenarioConfig.skipDayTwoWhenSingleDay && days <= 1)) {
     await runADayOfTheRotation({
       dayOf: 2,
       budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
-      speakTheTask: speakTheDaysTask,
+      speakTheTask: effectiveSpeakTheDaysTask,
     });
     stopOnAFailedDay();
   }
@@ -4392,6 +4385,14 @@ export async function runPairedLiveRun({
   });
   const programOutcomes = await collectPairedProgramOutcomes(session?.client, sessionJsonlPath);
   const programExecutions = programExecutionRows(programOutcomes);
+  const scenarioOutcome = assessPairedScenarioOutcome({
+    scenarioConfig,
+    worldFacts,
+    receipts,
+    programRows: nodeReceiptsFromProgramOutcomes(programOutcomes),
+    scenarioState,
+  });
+  if (scenarioOutcome !== null) print(`PAIRED_SCENARIO ${JSON.stringify(scenarioOutcome)}`);
   const memoryLedger = wholeRunReadings.memoryLedger;
   console.error("PAIRED_MEMORY_LEDGER", describeMemoryCacheLedger(memoryLedger), JSON.stringify(memoryLedger));
   // THE SHARED MONITORS, READ FROM THIS RUN`S OWN ARTIFACTS. The single-player run publishes the Host log`s five accounts,
@@ -4658,6 +4659,7 @@ export async function runPairedLiveRun({
       decisions: readAutoSearchRecallDecisions(contextDbPath, { sessionIds: piSessions.list() }),
     }),
     personalAnecdote: personalAnecdoteResult,
+    scenarioOutcome,
     // THE READINGS THE SINGLE-PLAYER RUN ALREADY PUBLISHES, from the shared modules (`tools/lib/host-log-accounts.mjs`,
     // `tool-timing.mjs`, `action-cadence.mjs`, `run-cost-account.mjs`, `morning-liveness.mjs`, `system-findings.mjs`).
     readings: readingsWithBreadth,
@@ -4814,63 +4816,8 @@ export function dayAcceptanceReading(accepted) {
   return "not_measured";
 }
 
-/** The words one `send_multiplayer_chat` receipt carried, or null when the receipt kept none. */
-function chatTextOfReceipt(receipt) {
-  const direct = receipt?.payload?.text ?? receipt?.evidence?.text ?? null;
-  if (typeof direct === "string" && direct.trim().length > 0) return direct.trim();
-  // THE EVIDENCE ARRIVES AS AN OBJECT (`{detail}`) on this wire and as a string in the fixtures: reading only the string
-  // made every real chat receipt look wordless, and S4 then called a companion who had answered "acted without speaking" (run 52).
-  const evidence =
-    typeof receipt.evidence === "string"
-      ? receipt.evidence
-      : typeof receipt?.evidence?.detail === "string"
-        ? receipt.evidence.detail
-        : "";
-  const match = /(?:^|;)text=([^;]*)/u.exec(evidence);
-  return match === null ? null : match[1].trim() || null;
-}
-
-function declaredStop(sliceVerdict) {
-  // ONLY A BROKEN SLICE STOPS THE RUN. A behavioural verdict (`late`, `acted_away_from_the_other_farmer`) is a fact
-  // ABOUT HER, not a reason the other three slices cannot be measured - and stopping there is exactly how one
-  // unanswered turn hid S2, S3 and S4 behind `run_stopped_by`. A slice that could not be set up says `not_measured`
-  // and never reaches this function.
-  const reasonCode = String(sliceVerdict.reasonCode ?? "");
-  if (!reasonCode.startsWith("slice_error:")) return null;
-  return { slice: sliceVerdict.slice, reasonCode };
-}
-
 if (import.meta.main) {
-  const options = readPairedOptions();
-  if (typeof options.traceDir !== "string" || options.traceDir.length === 0) {
-    console.log(`PAIRED_RESULT ${JSON.stringify({ state: "blocked", reasonCode: "paired_trace_dir_required" })}`);
-    process.exitCode = 2;
-  } else {
-    // THE ARTIFACT IS ASKED FOR BEFORE ANYTHING IS OPENED, because the fact it carries is asked for at the END of a run:
-    // `judgeTaskPurpose` loads `host/dist-test/games/stardew/stardew-completion-contracts.js` when it meets the day's first
-    // `succeeded` receipt, through `purposeReceipts` in `tools/lib/day-shortfall-facts.mjs`, so an artifact that was never
-    // built reports `host_dist_test_artifact_absent` from inside the day - after this process launched, opened its session
-    // and spent it.
-    // An absent artifact is `stale: true, reason: "artifact_missing"`, and the reason code says which fact was wrong.
-    const artifactFreshnessBeforeTheSession = await assessLiveRunArtifactFreshness({
-      repositoryRoot: join(process.cwd()),
-    });
-    if (artifactFreshnessBeforeTheSession.stale === true) {
-      console.log(
-        `PAIRED_RESULT ${JSON.stringify({
-          state: "blocked",
-          reasonCode: `live_run_artifact_stale:${artifactFreshnessBeforeTheSession.reason}`,
-        })}`,
-      );
-      process.exitCode = 2;
-    } else {
-      const config = await readNativeClientConfig();
-      const report = await runPairedLiveRun({ config, ...options });
-      // Every fact is on disk by this line, and the product runtime keeps handles open (bridge socket, timers) - the
-      // same reason the multiplayer loop exits explicitly instead of letting the driver time it out.
-      process.exit(report.state === "passed" ? 0 : report.state === "failed" ? 1 : 2);
-    }
-  }
+  await runPairedCliEntry({ readPairedOptions, readNativeClientConfig, runPairedLiveRun });
 }
 
 /**

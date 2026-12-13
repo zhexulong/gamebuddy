@@ -3,21 +3,31 @@
 //   `observeCalls 0` not 3, delivery `turns 2 / accounted 2 / unaccounted 3 / delivery_account_unaccounted_pieces` not
 //   `5 / 5 / 0 / null`, and `cache_read_share 0.5258` with `cache_read_share_below_threshold` not `0.93132` measured.
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  fixtureActions,
+  fixtureScenario,
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
+import { collectMemoryCacheLedger } from "./lib/memory-cache-ledger.mjs";
 import { parseReceiptEvidence } from "./lib/multiday-baseline.mjs";
 import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
-import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
 // THE DOORWAY CHORE'S OWN RULES: what a scheduled interruption may cost the day, and what one may cost at all.
 import {
   coopInterruptSkipReason,
   deliverScheduledCoopPrompts,
   midDayCoopPromptsForDay,
 } from "./lib/paired-companion-coop-interaction.mjs";
+import { readPlacementHandshake } from "./lib/paired-companion-placement.mjs";
+// THE PRECONDITION THIS MACHINE CANNOT GIVE, as a reason code rather than a date: the reader lives beside the suite it serves.
+import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
+import { TURN_DELIVERY_PREFIX } from "./lib/presentation-delivery-account.mjs";
+import { readToolTiming, TOOL_TIMING_CATEGORIES } from "./lib/tool-timing.mjs";
 import {
   COOP_INTERRUPT_MINUTE_BUDGET,
   COOP_INTERRUPT_RETURN_MINUTES,
@@ -25,21 +35,7 @@ import {
   coopInterruptLastHandoverHhmm,
   coopInterruptSpend,
 } from "./live-run/stardew/coop-interrupt-policy.mjs";
-// THE PRECONDITION THIS MACHINE CANNOT GIVE, as a reason code rather than a date: the reader lives beside the suite it serves.
-import { s1StagingGap } from "./lib/paired-run-staging-gap.mjs";
-import { readToolTiming, TOOL_TIMING_CATEGORIES } from "./lib/tool-timing.mjs";
-import { collectMemoryCacheLedger } from "./lib/memory-cache-ledger.mjs";
-import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
-import { TURN_DELIVERY_PREFIX } from "./lib/presentation-delivery-account.mjs";
 import { readObservationUsage } from "./live-run/stardew/observation-usage.mjs";
-import {
-  collectPairedSharedReadings,
-  collectPairedWholeRunReadings,
-} from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
-import {
-  fixtureActions,
-  fixtureScenario,
-} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import {
   COVENANT_LINE,
   COVENANT_PROMISE_TOKENS,
@@ -56,6 +52,10 @@ import {
   TACIT_HABIT,
   tacitAntiLeakageReading,
 } from "./live-run/stardew/tacit-habit-action.mjs";
+import {
+  collectPairedSharedReadings,
+  collectPairedWholeRunReadings,
+} from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
 
 // ---- the emote vocabulary the day timeline speaks ------------------------------------------
 test("every emote the day timeline arms is a word this Mod's own table carries", () => {
@@ -80,6 +80,13 @@ test("every emote the day timeline arms is a word this Mod's own table carries",
 });
 
 import {
+  appendHostPlayerScript,
+  awaitHostPlayerRecords,
+  HOST_PLAYER_SCRIPT_SCHEMA,
+  readHostPlayerRecords,
+  sealHostPlayerScript,
+} from "./lib/stardew-host-player-script.mjs";
+import {
   gameClockHhmmFromMs,
   gameClockMs,
   gameClockMsFromInGameTime,
@@ -90,6 +97,8 @@ import {
   allocationLeaksTile,
   attentionStaging,
   budgetExhausted,
+  coopInterruptHandbackLines,
+  crossSurfaceGateEntry,
   DAILY_PAIRED_SLICES,
   fixtureGapLine,
   gameMinutesBetween,
@@ -104,21 +113,12 @@ import {
   readHostNightFromSleepRecord,
   readPairedOptions,
   renderSliceLine,
-  coopInterruptHandbackLines,
-  crossSurfaceGateEntry,
   reportGateWeights,
   runPairedLiveRun,
   S1_INTERACTION_RADIUS_TILES,
   sliceAllocation,
   topologyFacts,
 } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
-import {
-  appendHostPlayerScript,
-  awaitHostPlayerRecords,
-  HOST_PLAYER_SCRIPT_SCHEMA,
-  readHostPlayerRecords,
-  sealHostPlayerScript,
-} from "./lib/stardew-host-player-script.mjs";
 
 // needsHostArtifact: this file drives `runPairedLiveRun`, which reaches `judgeTaskPurpose`, and that module loads
 // `host/dist-test/games/stardew/stardew-completion-contracts.js` on purpose, lazily. `gates/arch/check-head-build.mjs` runs a
@@ -3102,15 +3102,15 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
     "./run-stardew-native-local-player-paired-companion-live-run.mjs"
   );
 
-  const prev = {
-    slices: process.env.GAMEBUDDY_PAIRED_SLICES,
-    days: process.env.GAMEBUDDY_PAIRED_DAYS,
-    continuePastDayFailure: process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL,
-  };
+  const envKeys = [
+    "GAMEBUDDY_PAIRED_SLICES",
+    "GAMEBUDDY_PAIRED_DAYS",
+    "GAMEBUDDY_PAIRED_ACTION",
+    "GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL",
+  ];
+  const prev = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
   try {
-    delete process.env.GAMEBUDDY_PAIRED_SLICES;
-    delete process.env.GAMEBUDDY_PAIRED_DAYS;
-    delete process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL;
+    for (const k of envKeys) delete process.env[k];
     assert.deepEqual(readPairedOptions(["node", "runner.mjs"]), {
       traceDir: null,
       hostPlayerScript: null,
@@ -3120,6 +3120,7 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
       slices: DAILY_PAIRED_SLICES,
       speakTheDaysTask: true,
       days: 4,
+      pairedAction: null,
       stopOnDayFail: false,
       continuePastDayFailure: false,
     });
@@ -3134,12 +3135,10 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
       /invalid_paired_slices:unknown_slice/u,
     );
   } finally {
-    if (prev.slices === undefined) delete process.env.GAMEBUDDY_PAIRED_SLICES;
-    else process.env.GAMEBUDDY_PAIRED_SLICES = prev.slices;
-    if (prev.days === undefined) delete process.env.GAMEBUDDY_PAIRED_DAYS;
-    else process.env.GAMEBUDDY_PAIRED_DAYS = prev.days;
-    if (prev.continuePastDayFailure === undefined) delete process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL;
-    else process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL = prev.continuePastDayFailure;
+    for (const k of envKeys) {
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
   }
 });
 
