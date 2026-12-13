@@ -94,6 +94,8 @@ public sealed partial class ModEntry
         "native_feed_animal_v1",
         "native_animal_product_v2",
         "native_paired_companion_v1",
+        "native_paired_evening_leisure_v1",
+        "native_paired_harvest_replant_keg_ship_v1",
     };
 
     private static HostAutomationFixtureRegistration? ResolveHostAutomationFixtureRegistration(string FixtureScenario)
@@ -140,11 +142,8 @@ public sealed partial class ModEntry
         // phase driver is the same one every other farmhand scenario arms in. The companion's BODY is not this
         // process's to place - see ModEntry.Fixtures.HostAutomation.PairedCompanion.cs - so this row publishes the tile
         // and verifies the report instead.
-        if (FixtureScenario == "native_paired_companion_v1")
-            // THE PAIRED WORLD ARMS AFTER THE NATIVE LAN SERVER: its fixture resolves the Farmhand that JOINS, so it
-        // cannot be the thing the server waits for. Without this the readiness marker and the fixture each waited for
-        // the other, and every paired run stopped before the second process existed.
-        return new(HostAutomationFixturePhase.AfterSharedValidation, static (mod, farm, _) => mod.InitializeNativePairedCompanionFixture(farm), ArmsAfterNativeLanServer: true);
+        if (HostAutomationConfig.IsPairedCompanionScenario(FixtureScenario))
+            return new(HostAutomationFixturePhase.AfterSharedValidation, static (mod, farm, _) => mod.InitializeNativePairedCompanionFixture(farm), ArmsAfterNativeLanServer: true);
 
         return null;
     }
@@ -204,7 +203,8 @@ public sealed partial class ModEntry
             // building at (36, 11)` and a whole list of them) - which the player sees as a white screen and an empty map, and which took
             // the paired run away from the single-player world it is supposed to share (measured 2026-11-27). The paired companion
             // fixture builds its world from the single-player Givens instead, so it opts out of this command by name.
-            if (!string.Equals(automation.FixtureScenario, "native_paired_companion_v1", StringComparison.Ordinal))
+            bool isPairedCompanion = HostAutomationConfig.IsPairedCompanionScenario(automation.FixtureScenario);
+            if (!isPairedCompanion)
             {
                 GameLocation? previousLocation = Game1.currentLocation;
                 try
@@ -232,11 +232,7 @@ public sealed partial class ModEntry
                 .Select(building => building.GetIndoors())
                 .OfType<AnimalHouse>()
                 .ToArray();
-            // THE PAIRED WORLD HAS NO ANIMAL HOUSE BY DESIGN. Its building comes from the single-player Givens, and the paired fixture
-            // never consumes a house - it builds a crop, a chest and a standing tile. Demanding one here refused the whole fixture
-            // (`fixture_native_animal_house_missing`) on a save whose farm is the fresh template`s (measured 2026-11-27), which is a
-            // requirement of a scenario this is not.
-            if (houses.Length == 0 && !string.Equals(automation.FixtureScenario, "native_paired_companion_v1", StringComparison.Ordinal))
+            if (houses.Length == 0 && !isPairedCompanion)
                 throw new InvalidOperationException("fixture_native_animal_house_missing");
             if (!farm.buildings.Any(building => building.GetIndoors() is StardewValley.Locations.Cabin))
                 throw new InvalidOperationException("fixture_cabin_missing_after_native_setup");

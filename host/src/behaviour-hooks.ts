@@ -106,9 +106,7 @@ export function withCardBehaviourHooks<T extends object>(
         ? (existingScope as Record<string, unknown>)
         : {}),
       [game]: Object.freeze({
-        ...(typeof existingGame === "object" && existingGame !== null
-          ? (existingGame as Record<string, unknown>)
-          : {}),
+        ...(typeof existingGame === "object" && existingGame !== null ? (existingGame as Record<string, unknown>) : {}),
         [CARD_BEHAVIOUR_HOOKS_KEY]: Object.freeze(hooks.map((hook) => Object.freeze({ ...hook }))),
       }),
     }),
@@ -188,6 +186,25 @@ export function describeBehaviourHook(hook: BehaviourHook): string | null {
 }
 
 /**
+ * Formats one wire-level hook candidate from the Mod (`point`, `actionId`, optional `edge`) using the same closed
+ * sentence tables as the habit list, or `null` when either word falls outside them.
+ */
+export function describeHookPointAndAction(
+  point: string | undefined,
+  actionId: string | undefined,
+  edge: BehaviourHookEdge = "enter",
+): string | null {
+  if (point === undefined || actionId === undefined) return null;
+  if (!(BEHAVIOUR_HOOK_POINTS as readonly string[]).includes(point)) return null;
+  return describeBehaviourHook({
+    point: point as BehaviourHookPoint,
+    actionId,
+    edge,
+    debounceMs: BEHAVIOUR_HOOK_LIMITS.minDebounceMs,
+  });
+}
+
+/**
  * The habit list a management surface shows, in the card's own order.
  *
  * <p>
@@ -195,10 +212,7 @@ export function describeBehaviourHook(hook: BehaviourHook): string | null {
  * that dropped the row would leave the player no way to switch it back on.
  * </p>
  */
-export function listBehaviourHabits(
-  hooks: BehaviourHooks,
-  disabledIds: readonly string[],
-): readonly BehaviourHabit[] {
+export function listBehaviourHabits(hooks: BehaviourHooks, disabledIds: readonly string[]): readonly BehaviourHabit[] {
   const disabled = new Set(disabledIds);
   const habits: BehaviourHabit[] = [];
   for (const hook of hooks) {
@@ -234,9 +248,6 @@ export function effectiveBehaviourHooks(
 export type BehaviourHooksRefusal = Readonly<{ ok: false; findings: readonly string[] }>;
 export type BehaviourHooksAcceptance = Readonly<{ ok: true; hooks: BehaviourHooks }>;
 
-
-
-
 /**
  * The same population, derived at RUNTIME from the Host's own adapters.
  *
@@ -270,11 +281,14 @@ export function validateBehaviourHooks(
   options: Readonly<{ cancelSafeActionIds: ReadonlySet<string> }>,
 ): BehaviourHooksAcceptance | BehaviourHooksRefusal {
   if (value === undefined || value === null) return Object.freeze({ ok: true, hooks: Object.freeze([]) });
-  if (!Array.isArray(value)) return Object.freeze({ ok: false, findings: Object.freeze(["behaviour_hooks_not_an_array"]) });
+  if (!Array.isArray(value))
+    return Object.freeze({ ok: false, findings: Object.freeze(["behaviour_hooks_not_an_array"]) });
   if (value.length > BEHAVIOUR_HOOK_LIMITS.maxHooks)
     return Object.freeze({
       ok: false,
-      findings: Object.freeze([`behaviour_hooks_limit_exceeded:${String(value.length)}>${String(BEHAVIOUR_HOOK_LIMITS.maxHooks)}`]),
+      findings: Object.freeze([
+        `behaviour_hooks_limit_exceeded:${String(value.length)}>${String(BEHAVIOUR_HOOK_LIMITS.maxHooks)}`,
+      ]),
     });
 
   const findings: string[] = [];
@@ -329,7 +343,14 @@ export function validateBehaviourHooks(
       return;
     }
     seen.add(key);
-    hooks.push(Object.freeze({ point: point as BehaviourHookPoint, actionId, edge: edge as BehaviourHookEdge, debounceMs: debounce }));
+    hooks.push(
+      Object.freeze({
+        point: point as BehaviourHookPoint,
+        actionId,
+        edge: edge as BehaviourHookEdge,
+        debounceMs: debounce,
+      }),
+    );
   });
 
   return findings.length > 0

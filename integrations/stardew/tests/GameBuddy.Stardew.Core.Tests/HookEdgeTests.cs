@@ -150,4 +150,22 @@ public class HookEdgeTests
 
         Assert.True(HookSafetyEnvelope.Decide(Facts(rain: true), new[] { first, second }, NothingFired(), 10_000, crossed).Launches);
     }
+
+    [Fact]
+    public void Idle_tick_crosses_enter_when_work_settles_into_idle()
+    {
+        HookSafetyEnvelope.HookEdgeTracker tracker = new();
+        Assert.Empty(tracker.Observe(new Dictionary<string, bool>
+        {
+            ["on_idle_tick"] = HookSafetyEnvelope.IsIdleTick(settled: false, disposition: "walking"),
+        }));
+
+        IReadOnlyDictionary<string, HookEdge> crossed = tracker.Observe(new Dictionary<string, bool>
+        {
+            ["on_idle_tick"] = HookSafetyEnvelope.IsIdleTick(settled: true, disposition: "idle"),
+        });
+
+        Assert.Equal(HookEdge.Enter, crossed["on_idle_tick"]);
+        Assert.False(HookSafetyEnvelope.IsIdleTick(settled: true, disposition: "cutscene"));
+    }
 }

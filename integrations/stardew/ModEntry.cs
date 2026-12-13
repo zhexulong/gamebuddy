@@ -2536,21 +2536,6 @@ public sealed partial class ModEntry : Mod
         this.Monitor.Log($"GameBuddy cleared local embodiment state for screen {Context.ScreenId}.", LogLevel.Trace);
     }
 
-    private void StatusCommand(string command, string[] args)
-    {
-        if (!this.RequireAiWorld(out ScreenEmbodimentState state))
-            return;
-        this.Monitor.Log(System.Text.Json.JsonSerializer.Serialize(state.Executions!.CreateSnapshot(), BridgeProtocol.JsonOptions), LogLevel.Info);
-    }
-
-    private void CancelCommand(string command, string[] args)
-    {
-        if (!this.RequireNativeLocalPlayerFixture(out ScreenEmbodimentState state))
-            return;
-        LocalExecutionReceipt receipt = state.Executions!.CancelActiveExecution("local_console_cancel");
-        this.Monitor.Log(System.Text.Json.JsonSerializer.Serialize(receipt), LogLevel.Info);
-    }
-
     /// <summary>
     /// One pushed action policy. The Host sends the same two denial keys `config.json` carries, so a
     /// player's settings save reaches a RUNNING world as a message on the authenticated bridge rather
@@ -2579,68 +2564,6 @@ public sealed partial class ModEntry : Mod
             this.Monitor.Log("GameBuddy refused a pushed Farmhand action policy that names something the catalogue does not declare.", LogLevel.Warn);
             return this.SerializeError(state, correlationId, "invalid_farmhand_action_policy");
         }
-        return null;
-    }
-
-        /// <summary>
-        /// One pushed hook table. The Host judged the vocabulary before sending it (`host/src/behaviour-hooks.ts`), so this
-        /// handler applies it verbatim and answers nothing: an empty list is a statement that the card has no hooks, not an
-        /// absent frame, and the scan stops with it.
-        /// </summary>
-        /// <summary>
-    /// The wire's edge word as the envelope's own type, or false when it is not one of the two crossings.
-    ///
-    /// <para>
-    /// REFUSED RATHER THAN DEFAULTED: a rule whose edge the scan cannot name is a wire disagreement, and treating it as "either
-    /// edge" would silently turn a card's `enter` back into "every scan" - which is the behaviour this field exists to remove.
-    /// </para>
-    /// </summary>
-    private static bool TryParseHookEdge(string? word, out HookEdge edge)
-    {
-        switch (word)
-        {
-            case "enter":
-                edge = HookEdge.Enter;
-                return true;
-            case "leave":
-                edge = HookEdge.Leave;
-                return true;
-            default:
-                edge = HookEdge.Enter;
-                return false;
-        }
-    }
-
-private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string json, string? correlationId)
-    {
-        if (!BridgeProtocol.TryDeserializeInbound(json, "farmhand_behaviour_hooks_request", out BridgeEnvelope<FarmhandBehaviourHooks>? envelope, out string parseReason)
-            || envelope?.Payload is null)
-        {
-            this.Monitor.Log($"GameBuddy rejected a malformed Farmhand behaviour-hooks push: {parseReason}.", LogLevel.Warn);
-            return this.SerializeError(state, correlationId, parseReason);
-        }
-
-        List<HookRule> rules = new();
-        foreach (FarmhandBehaviourHook hook in envelope.Payload.Hooks)
-        {
-            // THE MOD REFUSES BY NAME WHAT IT CANNOT ACT ON: an unknown point would never hold, and an action outside the
-            // posture family would be a launch this scan has no way to describe. The Host's own validator already refuses
-            // both, so reaching here with one is a wire disagreement rather than a card mistake - and it fails closed.
-            if (!HookSafetyEnvelope.IsKnownPoint(hook.Point))
-                return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_point");
-            if (!FarmhandActionCatalog.IsPostureAction(hook.ActionId))
-                return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_action");
-            // THE EDGE TRAVELS WITH THE RULE. Dropping it here is what made every rule a level question, so a condition that stayed
-            // true (rain, a player beside her, an idle tick) re-fired once per debounce window and opened a model turn each time. An
-            // edge the scan cannot name is refused rather than defaulted to "either", because a default silently turns a card's
-            // `enter` into "every scan" - the defect, spelled as leniency.
-            if (!TryParseHookEdge(hook.Edge, out HookEdge edge))
-                return this.SerializeError(state, correlationId, "invalid_farmhand_behaviour_hook_edge");
-            rules.Add(new HookRule(hook.Point, hook.ActionId, hook.DebounceMs, edge));
-        }
-
-        this.behaviourHookScan.Apply(rules);
-        this.Monitor.Log($"GameBuddy applied {rules.Count} behaviour hook(s) from the Host.", LogLevel.Trace);
         return null;
     }
 

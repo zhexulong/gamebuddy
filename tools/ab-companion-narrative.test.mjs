@@ -4,8 +4,10 @@ import {
   buildArmMessages,
   buildBlindReviewMarkdown,
   extractReasoningAndText,
+  LEISURE_CHAT_SCENES,
   loadShippedPersonaAssets,
   REAL_PAIRED_SCENES,
+  scenesForSuite,
   scoreSingleSample,
 } from "./ab-companion-narrative.mjs";
 import { PAIRWISE_COMPANION_CRITERIA, reconcilePairwisePick } from "./grade-historian-voice.mjs";
@@ -121,4 +123,23 @@ test("sample scorer captures Chinese thinking, open hooks, Chekhov payoffs, and 
   ]);
   assert.ok(blind.markdown.includes("方案一"));
   assert.ok(!blind.markdown.includes("Arm A"));
+});
+
+test("leisure suite scans multi-turn history and activates companion backstory worldbook entries", () => {
+  const shipped = loadShippedPersonaAssets();
+  assert.equal(scenesForSuite("paired").length, REAL_PAIRED_SCENES.length);
+  assert.equal(scenesForSuite("leisure").length, LEISURE_CHAT_SCENES.length);
+  assert.equal(scenesForSuite("all").length, REAL_PAIRED_SCENES.length + LEISURE_CHAT_SCENES.length);
+
+  const mugFollowup = LEISURE_CHAT_SCENES.find((scene) => scene.id === "l2_mug_and_resignation_followup");
+  assert.ok(mugFollowup && mugFollowup.history.length === 2);
+  const built = buildArmMessages("A", mugFollowup, shipped);
+  assert.equal(built.history.length, 2);
+  assert.ok(built.system.includes("大学美院熬夜与腰间旧咖啡杯"));
+  assert.ok(built.system.includes("写字楼四年与双双辞职的雨夜"));
+
+  const villagerChat = LEISURE_CHAT_SCENES.find((scene) => scene.id === "l3_snack_and_villagers_chat");
+  const builtVillager = buildArmMessages("B", villagerChat, shipped);
+  assert.ok(builtVillager.system.includes("私心零嘴、黑莓甜点与日常穿戴"));
+  assert.ok(builtVillager.system.includes("鹈鹕镇街坊与邻里眼缘"));
 });

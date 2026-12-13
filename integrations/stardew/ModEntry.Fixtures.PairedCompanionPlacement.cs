@@ -59,6 +59,7 @@ public sealed partial class ModEntry
     private string nativePairedCompanionPlacementGeneration = string.Empty;
     private string nativePairedCompanionPlacementFarm = string.Empty;
     private Vector2 nativePairedCompanionPlacementTile;
+    private string nativePairedCompanionPlacementScenario = "native_paired_companion_v1";
 
     /// <summary>
     /// One tick of her half: find the newest publication, stand on it through the engine's own warp, then report the
@@ -108,6 +109,9 @@ public sealed partial class ModEntry
             this.nativePairedCompanionPlacementGeneration = published.Generation;
             this.nativePairedCompanionPlacementFarm = farm.NameOrUniqueName;
             this.nativePairedCompanionPlacementTile = published.Tile;
+            this.nativePairedCompanionPlacementScenario = string.IsNullOrWhiteSpace(published.Scenario)
+                ? "native_paired_companion_v1"
+                : published.Scenario;
             this.nativePairedCompanionPlacementPhase = NativePairedCompanionPlacementPhase.Requested;
             companion.warpFarmer(new StardewValley.Warp(
                 0, 0, farm.NameOrUniqueName, (int)published.Tile.X, (int)published.Tile.Y, false));
@@ -125,7 +129,7 @@ public sealed partial class ModEntry
         if (!string.Equals(companion.currentLocation?.NameOrUniqueName, this.nativePairedCompanionPlacementFarm, StringComparison.Ordinal))
             return;
         // Grant the Farmhand's own kit on her own peer before reporting placement so Turn #1 sees 36 slots, seeds, rod, and wearables immediately.
-        this.GrantPairedCompanionDayKitItems(companion);
+        this.GrantPairedCompanionDayKitItems(companion, this.nativePairedCompanionPlacementScenario);
         var report = FixtureRecordStream.PlacementRecordDocument(
             "placed",
             "paired_companion_placement_reported",

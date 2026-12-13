@@ -111,6 +111,10 @@ public static class HookSafetyEnvelope
     /// <summary>Whether this word is one of the closed hook points.</summary>
     public static bool IsKnownPoint(string point) => PointPriority.ContainsKey(point);
 
+    /// <summary>Whether the companion is settled in an idle disposition so <c>on_idle_tick</c> holds.</summary>
+    public static bool IsIdleTick(bool settled, string? disposition) =>
+        settled && string.Equals(disposition, "idle", StringComparison.Ordinal);
+
     /// <summary>Whether one rule's own condition holds in these facts.</summary>
     public static bool ConditionHolds(string point, HookEnvelopeFacts facts) =>
         point switch

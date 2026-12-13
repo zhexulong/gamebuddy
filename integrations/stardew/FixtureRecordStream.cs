@@ -109,7 +109,8 @@ internal static class FixtureRecordStream
         string Generation,
         string State,
         string ReasonCode,
-        PlacementAnchors? Anchors);
+        PlacementAnchors? Anchors,
+        string Scenario = "");
 
     /// <summary>
     /// The record a placement step writes. Both sides write the same fields so one reader serves both: the tile the
@@ -125,7 +126,8 @@ internal static class FixtureRecordStream
         Vector2 tile,
         Vector2 requestedTile,
         string generation,
-        PlacementAnchors? anchors = null)
+        PlacementAnchors? anchors = null,
+        string scenario = "")
     {
         Dictionary<string, object?> record = new()
         {
@@ -145,6 +147,8 @@ internal static class FixtureRecordStream
             ["detail"] = $"generation={generation}",
             ["atUnixMs"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
         };
+        if (!string.IsNullOrWhiteSpace(scenario))
+            record["scenario"] = scenario;
         if (anchors is not null)
         {
             record["cropX"] = (int)anchors.Crop.Tile.X;
@@ -241,7 +245,8 @@ internal static class FixtureRecordStream
                 ReadGeneration(StringField(root, "detail")),
                 StringField(root, "state"),
                 StringField(root, "reasonCode"),
-                ReadAnchors(root));
+                ReadAnchors(root),
+                StringField(root, "scenario"));
         }
         catch (JsonException)
         {

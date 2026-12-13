@@ -26,17 +26,23 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </summary>
 public sealed class PairedCompanionFixtureRegistrationTests
 {
-    private const string Scenario = "native_paired_companion_v1";
-
     private static object? Registration(string scenario) =>
         typeof(ModEntry)
             .GetMethod("ResolveHostAutomationFixtureRegistration", BindingFlags.NonPublic | BindingFlags.Static)!
             .Invoke(null, new object[] { scenario });
 
-    [Fact]
-    public void TheHostAutomationDispatcherArmsThePairedWorld()
+    [Theory]
+    [InlineData("native_paired_companion_v1", 600, 2, 0, 0)]
+    [InlineData("native_paired_evening_leisure_v1", 1730, 2, 1, 0)]
+    [InlineData("native_paired_harvest_replant_keg_ship_v1", 700, 5, 3, 12)]
+    public void TheHostAutomationDispatcherArmsThePairedWorld(
+        string scenario,
+        int expectedTimeOfDay,
+        int expectedEmptyKegs,
+        int expectedReadyKegs,
+        int expectedReadyCrops)
     {
-        object? registration = Registration(Scenario);
+        object? registration = Registration(scenario);
 
         registration.Should().NotBeNull(
             "a null registration leaves `hostAutomationFixtureInitialized` false for a paired launch, so the Host never starts its LAN server and the run ends in an endless fixture wait");
@@ -45,6 +51,11 @@ public sealed class PairedCompanionFixtureRegistrationTests
             "the crop, the container and the bound farmhand's Cabin only all exist on the Farm the shared validation has already read");
         registration.GetType().GetProperty("Initialize")!.GetValue(registration).Should().NotBeNull(
             "the row must name the initializer that builds the world, not just a phase");
+        PairedCompanionScenarioSpec spec = PairedCompanionWorkshopSetup.ResolveScenarioSpec(scenario);
+        spec.StartTimeOfDay.Should().Be(expectedTimeOfDay);
+        spec.EmptyKegCount.Should().Be(expectedEmptyKegs);
+        spec.ReadyKegCount.Should().Be(expectedReadyKegs);
+        spec.ReadyCropClusterCount.Should().Be(expectedReadyCrops);
     }
 
     /// <summary>

@@ -64,12 +64,19 @@ async function loadHostBuild() {
     { resolveRuntimePaths, identityKey },
     { bindWindowsStaleLockReclaimer },
     { createBuildWindowsStaleLockReclaimer },
+    { readIdentityProfile },
+    { STARDEW_ACTION_ADAPTERS },
+    { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, validateBehaviourHooks },
   ] = await Promise.all([
     loadHostTestModule("games/stardew/local-stardew-bridge.js"),
     loadHostTestModule("games/stardew/stardew-game-integration-adapter.js"),
     loadHostTestModule("composition/stardew/stardew-integration-launcher.js"),
-    loadHostTestModule("composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js"),
-    loadHostTestModule("composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js"),
+    loadHostTestModule(
+      "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js",
+    ),
+    loadHostTestModule(
+      "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js",
+    ),
     loadHostTestModule(
       "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
     ),
@@ -77,6 +84,9 @@ async function loadHostBuild() {
     loadHostTestModule("runtime-identity.js"),
     loadHostTestModule("path-lock.js"),
     loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
+    loadHostTestModule("identity-profile.js"),
+    loadHostTestModule("games/stardew/tools/action-registry.js"),
+    loadHostTestModule("behaviour-hooks.js"),
   ]);
   return Object.freeze({
     LocalStardewBridgeClient,
@@ -92,6 +102,11 @@ async function loadHostBuild() {
     identityKey,
     bindWindowsStaleLockReclaimer,
     createBuildWindowsStaleLockReclaimer,
+    readIdentityProfile,
+    STARDEW_ACTION_ADAPTERS,
+    cancelSafeHookActionIdsFromAdapters,
+    effectiveBehaviourHooks,
+    validateBehaviourHooks,
   });
 }
 
@@ -520,6 +535,21 @@ async function materializeGameRuntime({
   const connectedRuntime =
     runtime.connected === undefined && runtime.runtime?.connected !== undefined ? runtime.runtime : runtime;
   if (connectedRuntime.connected === undefined) throw new Error("agent_runtime_not_connected");
+  if (typeof client?.pushBehaviourHooks === "function") {
+    let hooks = [];
+    try {
+      const profile = await host.readIdentityProfile(runtimePaths.identityProfilePath);
+      const verdict = host.validateBehaviourHooks(profile.behaviourHooks, {
+        cancelSafeActionIds: host.cancelSafeHookActionIdsFromAdapters(host.STARDEW_ACTION_ADAPTERS),
+      });
+      if (verdict.ok) {
+        hooks = host.effectiveBehaviourHooks(verdict.hooks, profile.disabledBehaviourHooks ?? []).hooks;
+      }
+    } catch {
+      // Absent or unreadable profile pushes an empty table, matching production coordinator behavior.
+    }
+    client.pushBehaviourHooks({ hooks: hooks.map((hook) => ({ ...hook })) });
+  }
   return Object.freeze({ runtime: connectedRuntime, envelope: runtime, binding, gameSessionId, launch });
 }
 

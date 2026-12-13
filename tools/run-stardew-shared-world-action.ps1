@@ -57,10 +57,12 @@ param(
     [ValidatePattern('^(zh-CN|en-US)?$')][string]$RequireFixtureLiveLocale = "zh-CN",
 
     # THE SHAPE THE GAME WINDOW HAS, applied by the Mod itself on the game thread from `GAMEBUDDY_WINDOW_MODE`
-    # (`WindowModeManagement`; the vocabulary is `contracts/live-run-window-modes.v1.json`). It used to be whatever
-    # the player's own config said, so a harness run took the FOREGROUND and stole focus from whoever was working.
-    # The action runner already defaults to `background` for exactly this reason, and this driver now does too.
-    [ValidateSet("visible", "foreground", "minimized", "background")][string]$WindowMode = "background",
+    # (`WindowModeManagement`; the vocabulary is `contracts/live-run-window-modes.v1.json`). The Host provisions its
+    # Farmhand through the engine's own `SaveGameMenu` save cycle before publishing the join manifest; `background` skips
+    # GPU rendering (`WindowModeController.ShouldSkipRender`), stalling that cycle and making the AI client fail closed
+    # with `session_advertisement_mismatch` (measured on `accompany_player` and `paired-01`). `minimized` still renders
+    # without raising or focusing the window.
+    [ValidateSet("visible", "foreground", "minimized", "background")][string]$WindowMode = "minimized",
     [switch]$AttachOnly,
     # One-time binding provision: attach into the world's EMPTY cabin, let the Host persist the binding through
     # its own native save, and stop at the manifest that save produced. The AI client is not started: nothing
@@ -145,6 +147,8 @@ $ACTION_SETUP = @{
     harvest_crop    = @{ scenario = "native_harvest_crop_v1" }
     sweep_scythe    = @{ scenario = "native_cut_weeds_v1" }
     paired_companion = @{ scenario = "native_paired_companion_v1" }
+    paired_evening_leisure = @{ scenario = "native_paired_evening_leisure_v1" }
+    paired_harvest_replant_keg_ship = @{ scenario = "native_paired_harvest_replant_keg_ship_v1" }
     offer_gift_to_player = @{ scenario = "native_paired_companion_v1"; extraCandidates = @("chest_retrieve") }
     accompany_player = @{ scenario = "native_paired_companion_v1" }
     sleep_lifecycle = @{ scenario = "" }

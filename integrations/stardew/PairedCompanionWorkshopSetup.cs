@@ -7,13 +7,88 @@ using StardewValley.Tools;
 
 namespace GameBuddy.Stardew;
 
+/// <summary>Declarative scenario spec for multiplayer paired worlds staged onto clean base templates.</summary>
+internal sealed record PairedCompanionScenarioSpec(
+    string ScenarioId,
+    int StartTimeOfDay,
+    int MinimumGold,
+    int EmptyKegCount,
+    int ReadyKegCount,
+    int ReadyCropClusterCount);
+
 /// <summary>
 /// Stages the companion's full multi-pillar starter kit (mine pickaxe/weapon + keg coffee brewing + furnace smelting)
 /// and places farm Kegs &amp; Furnace near the FarmHouse outside the Day-1 farming strip.
 /// </summary>
 internal static class PairedCompanionWorkshopSetup
 {
-    internal static void GrantAdditionalDayKitItems(Farmer actor, Action<string, Item> give)
+    private static readonly PairedCompanionScenarioSpec DefaultSpec = new(
+        "native_paired_companion_v1",
+        StartTimeOfDay: 600,
+        MinimumGold: 2000,
+        EmptyKegCount: 2,
+        ReadyKegCount: 0,
+        ReadyCropClusterCount: 0);
+
+    private static readonly IReadOnlyDictionary<string, PairedCompanionScenarioSpec> ScenarioSpecs =
+        new Dictionary<string, PairedCompanionScenarioSpec>(StringComparer.Ordinal)
+        {
+            [DefaultSpec.ScenarioId] = DefaultSpec,
+            ["native_paired_evening_leisure_v1"] = new(
+                "native_paired_evening_leisure_v1",
+                StartTimeOfDay: 1730,
+                MinimumGold: 4500,
+                EmptyKegCount: 2,
+                ReadyKegCount: 1,
+                ReadyCropClusterCount: 0),
+            ["native_paired_harvest_replant_keg_ship_v1"] = new(
+                "native_paired_harvest_replant_keg_ship_v1",
+                StartTimeOfDay: 700,
+                MinimumGold: 6000,
+                EmptyKegCount: 5,
+                ReadyKegCount: 3,
+                ReadyCropClusterCount: 12),
+        };
+
+    internal static PairedCompanionScenarioSpec ResolveScenarioSpec(string? scenario) =>
+        !string.IsNullOrWhiteSpace(scenario) && ScenarioSpecs.TryGetValue(scenario, out PairedCompanionScenarioSpec? spec)
+            ? spec
+            : DefaultSpec;
+
+    internal static void EnsureMinimumGold(Farmer? farmhand, PairedCompanionScenarioSpec spec)
+    {
+        if (Game1.player.team.useSeparateWallets.Value)
+        {
+            if (farmhand is not null && Game1.player.team.GetIndividualMoney(farmhand) < spec.MinimumGold)
+                Game1.player.team.SetIndividualMoney(farmhand, spec.MinimumGold);
+            return;
+        }
+        if (Game1.player.Money < spec.MinimumGold)
+            Game1.player.Money = spec.MinimumGold;
+    }
+
+    internal static void GrantAllPairedCompanionKitItems(
+        Farmer actor,
+        Action<string, Item> give,
+        string scenario = "native_paired_companion_v1")
+    {
+        if (!actor.Items.OfType<Hoe>().Any()) give("hoe", new Hoe());
+        if (!actor.Items.OfType<WateringCan>().Any()) give("watering_can", new WateringCan());
+        if (!actor.Items.OfType<StardewValley.Tool>().Any(t => t.QualifiedItemId == "(W)47")) give("scythe", ItemRegistry.Create("(W)47", 1));
+        if (!actor.Items.OfType<FishingRod>().Any()) give("fishing_rod", ItemRegistry.Create("(T)BambooPole", 1));
+        if (!HasObjectStack(actor, "(O)390", 25))
+            give("stone", ItemRegistry.Create<StardewValley.Object>("(O)390", 25));
+        if (!HasObjectStack(actor, "(O)472", 15))
+            give("parsnip_seeds", ItemRegistry.Create<StardewValley.Object>("(O)472", 15));
+        if (!HasObjectStack(actor, "(O)178", 5))
+            give("hay", ItemRegistry.Create<StardewValley.Object>("(O)178", 5));
+        GrantAdditionalDayKitItems(actor, give, scenario);
+    }
+
+    internal static void GrantAdditionalDayKitItems(
+        Farmer actor,
+        Action<string, Item> give,
+        string scenario = "native_paired_companion_v1")
     {
         if (!actor.Items.OfType<Pickaxe>().Any())
             give("pickaxe", new Pickaxe());
@@ -29,27 +104,96 @@ internal static class PairedCompanionWorkshopSetup
             give("coal", ItemRegistry.Create<StardewValley.Object>("(O)382", 5));
         if (!HasObjectStack(actor, "(O)433", 10))
             give("coffee_bean", ItemRegistry.Create<StardewValley.Object>("(O)433", 10));
+
+        if (string.Equals(scenario, "native_paired_evening_leisure_v1", StringComparison.Ordinal))
+        {
+            if (!HasObjectStack(actor, "(O)614", 2))
+                give("green_tea", ItemRegistry.Create<StardewValley.Object>("(O)614", 2));
+            if (!HasObjectStack(actor, "(O)611", 1))
+                give("blackberry_cobbler", ItemRegistry.Create<StardewValley.Object>("(O)611", 1));
+        }
+        else if (string.Equals(scenario, "native_paired_harvest_replant_keg_ship_v1", StringComparison.Ordinal))
+        {
+            if (!HasObjectStack(actor, "(O)745", 12))
+                give("strawberry_seeds", ItemRegistry.Create<StardewValley.Object>("(O)745", 12));
+            if (!HasObjectStack(actor, "(O)400", 6))
+                give("strawberry", ItemRegistry.Create<StardewValley.Object>("(O)400", 6));
+            if (!HasObjectStack(actor, "(O)465", 10))
+                give("speed_gro", ItemRegistry.Create<StardewValley.Object>("(O)465", 10));
+        }
     }
 
-    internal static void PlaceFarmMachines(StardewValley.Farm farm)
+    internal static void PlaceFarmMachines(StardewValley.Farm farm) => PlaceFarmMachines(farm, DefaultSpec);
+
+    internal static void PlaceFarmMachines(StardewValley.Farm farm, PairedCompanionScenarioSpec spec)
     {
-        int existingKegs = farm.objects.Values.Count(item => item?.QualifiedItemId == "(BC)12");
+        int existingEmptyKegs = farm.objects.Values.Count(item => item?.QualifiedItemId == "(BC)12" && item.heldObject.Value is null);
+        int existingReadyKegs = farm.objects.Values.Count(item => item?.QualifiedItemId == "(BC)12" && item.readyForHarvest.Value);
         int existingFurnaces = farm.objects.Values.Count(item => item?.QualifiedItemId == "(BC)13");
-        int neededKegs = Math.Max(0, 2 - existingKegs);
+        int neededEmptyKegs = Math.Max(0, spec.EmptyKegCount - existingEmptyKegs);
+        int neededReadyKegs = Math.Max(0, spec.ReadyKegCount - existingReadyKegs);
         int neededFurnaces = Math.Max(0, 1 - existingFurnaces);
-        if (neededKegs == 0 && neededFurnaces == 0)
+        if (neededEmptyKegs == 0 && neededReadyKegs == 0 && neededFurnaces == 0)
             return;
 
-        List<string> queue = new();
-        for (int i = 0; i < neededKegs; i++) queue.Add("(BC)12");
-        for (int i = 0; i < neededFurnaces; i++) queue.Add("(BC)13");
+        List<(string ItemId, bool ReadyKeg)> queue = new();
+        for (int i = 0; i < neededEmptyKegs; i++) queue.Add(("(BC)12", false));
+        for (int i = 0; i < neededReadyKegs; i++) queue.Add(("(BC)12", true));
+        for (int i = 0; i < neededFurnaces; i++) queue.Add(("(BC)13", false));
 
         Point door = farm.GetMainFarmHouseEntry();
         HashSet<Point> reserved = ReservedDayOneStrip(door);
-        int placedIndex = 0;
-        for (int radius = 2; radius <= 10 && placedIndex < queue.Count; radius++)
+        PlaceQueueNearDoor(farm, door, reserved, queue);
+    }
+
+    internal static void ApplyScenarioWorldSetup(
+        StardewValley.Farm farm,
+        Vector2 primaryCropTile,
+        int separationMaximum,
+        PairedCompanionScenarioSpec spec)
+    {
+        Game1.timeOfDay = spec.StartTimeOfDay;
+        if (spec.ReadyCropClusterCount <= 0)
+            return;
+
+        Point door = farm.GetMainFarmHouseEntry();
+        int width = farm.map.Layers[0].LayerWidth;
+        int height = farm.map.Layers[0].LayerHeight;
+        int planted = 0;
+        for (int dy = 4; dy <= 12 && planted < spec.ReadyCropClusterCount; dy++)
         {
-            for (int dy = -3; dy <= 5 && placedIndex < queue.Count; dy++)
+            for (int dx = -8; dx <= 8 && planted < spec.ReadyCropClusterCount; dx++)
+            {
+                int x = door.X + dx;
+                int y = door.Y + dy;
+                if (x <= 1 || y <= 1 || x >= width - 2 || y >= height - 2)
+                    continue;
+                Vector2 tile = new(x, y);
+                if (Math.Abs(tile.X - primaryCropTile.X) <= separationMaximum
+                    && Math.Abs(tile.Y - primaryCropTile.Y) <= separationMaximum)
+                    continue;
+                if (farm.objects.ContainsKey(tile)
+                    || farm.terrainFeatures.ContainsKey(tile)
+                    || farm.warps.Any(warp => warp.X == x && warp.Y == y)
+                    || FixtureGround.DescribePaving(farm, x, y) is not null
+                    || !ExecutionManager.IsTillableTile(farm, x, y))
+                    continue;
+                FixtureGround.PlantSingleReadyGrabCrop(farm, tile, "745");
+                planted++;
+            }
+        }
+    }
+
+    private static void PlaceQueueNearDoor(
+        StardewValley.Farm farm,
+        Point door,
+        HashSet<Point> reserved,
+        List<(string ItemId, bool ReadyKeg)> queue)
+    {
+        int placedIndex = 0;
+        for (int radius = 2; radius <= 12 && placedIndex < queue.Count; radius++)
+        {
+            for (int dy = -3; dy <= 6 && placedIndex < queue.Count; dy++)
             {
                 for (int dx = -radius; dx <= radius && placedIndex < queue.Count; dx++)
                 {
@@ -59,7 +203,14 @@ internal static class PairedCompanionWorkshopSetup
                     Vector2 tile = new(candidate.X, candidate.Y);
                     if (!CanPlaceMachineAt(farm, tile))
                         continue;
-                    StardewValley.Object machine = ItemRegistry.Create<StardewValley.Object>(queue[placedIndex], 1);
+                    (string itemId, bool readyKeg) = queue[placedIndex];
+                    StardewValley.Object machine = ItemRegistry.Create<StardewValley.Object>(itemId, 1);
+                    if (readyKeg)
+                    {
+                        machine.heldObject.Value = ItemRegistry.Create<StardewValley.Object>("(O)395", 1);
+                        machine.MinutesUntilReady = 0;
+                        machine.readyForHarvest.Value = true;
+                    }
                     farm.objects.Add(tile, machine);
                     placedIndex++;
                 }

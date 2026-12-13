@@ -77,6 +77,37 @@ test("a noticed critter names the species and where it jumped out", () => {
   assert.match(text, /割草/u);
 });
 
+test("a hook_candidate tells the model which habit matched and which tool implements it", () => {
+  const idleSit = brief(
+    worldFact("hook_candidate", {
+      point: "on_idle_tick",
+      actionId: "sit_seat",
+      evidence: "point=on_idle_tick;priority=1;candidates=1;scan_hz=5",
+    }),
+  );
+  assert.match(idleSit, /闲下来的时候会找张椅子坐下歇歇/u);
+  assert.match(idleSit, /\bstardew_sit_seat\b/u);
+
+  const nearbyFace = brief(
+    worldFact("hook_candidate", {
+      point: "on_player_nearby",
+      actionId: "face_direction",
+      evidence: "point=on_player_nearby;priority=4;candidates=2;scan_hz=5",
+    }),
+  );
+  assert.match(nearbyFace, /你在旁边的时候会朝那边转过身/u);
+  assert.match(nearbyFace, /\bstardew_face_direction\b/u);
+
+  const unknownAction = brief(
+    worldFact("hook_candidate", {
+      point: "on_idle_tick",
+      actionId: "invented_action",
+      evidence: "point=on_idle_tick;priority=1",
+    }),
+  );
+  assert.equal(/\bstardew_invented_action\b/u.test(unknownAction), false);
+});
+
 test("both kinds are in the names table, so a reader is never shown a bare protocol word", () => {
   // RESOLVED FROM THIS FILE, not from the caller's cwd: a path relative to `host/` works only when the suite is run from
   // there, and MEASURED 2026-12-07 the same test passed under `host/` and threw ENOENT from the repo root.

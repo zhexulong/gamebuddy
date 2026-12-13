@@ -48,9 +48,12 @@
  * </p>
  */
 
+import { STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
 import { assertNever } from "./assert-never.js";
+import { describeHookPointAndAction } from "./behaviour-hooks.js";
 import {
   CARRIED_BACKLOG_SEMANTIC_KIND,
+  HOOK_CANDIDATE_SEMANTIC_KIND,
   type HeldWorldDeclaration,
   heldWorldOf,
   type PlayerInput,
@@ -1859,9 +1862,32 @@ function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
       if (reason !== "") parts.push(`原因 ${reason}`);
       return sentence(`- ${at}${action} 卡住不动了${parts.length === 0 ? "" : `（${parts.join("，")}）`}`);
     }
+    case HOOK_CANDIDATE_SEMANTIC_KIND:
+      return hookCandidateLine(fact, at);
     default:
       return sentence(genericWorldFactLine(fact, at, kind));
   }
+}
+
+function hookCandidateLine(fact: WorldFact, at: string): FactRendering | null {
+  const point = typeof fact.payload.point === "string" && fact.payload.point !== "" ? fact.payload.point : undefined;
+  const actionId =
+    typeof fact.payload.actionId === "string" && fact.payload.actionId !== "" ? fact.payload.actionId : undefined;
+  const edge = fact.payload.edge === "leave" ? "leave" : "enter";
+  const description = describeHookPointAndAction(point, actionId, edge);
+  const toolName =
+    actionId !== undefined && Object.hasOwn(STARDEW_ACTION_TOOL_NAMES, actionId)
+      ? STARDEW_ACTION_TOOL_NAMES[actionId as keyof typeof STARDEW_ACTION_TOOL_NAMES]
+      : undefined;
+  if (description === null) {
+    const detail = [point ? `point=${point}` : "", actionId ? `actionId=${actionId}` : ""].filter(Boolean).join(";");
+    return {
+      narration: `- ${at}${WORLD_FACT_KIND_ZH.hook_candidate}`,
+      address: detail === "" ? null : addressOf(`${at}${HOOK_CANDIDATE_SEMANTIC_KIND}`, null, detail),
+    };
+  }
+  const toolHint = toolName === undefined ? "" : `，想顺手做一下可直接叫 ${toolName}，不做也行、也不必特意开口解释`;
+  return sentence(`- ${at}眼下刚好合她的性子：${description}——Mod 已确认安全边界${toolHint}`);
 }
 
 /**

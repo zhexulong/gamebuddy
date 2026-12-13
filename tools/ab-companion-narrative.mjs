@@ -189,6 +189,94 @@ export const REAL_PAIRED_SCENES = Object.freeze([
   },
 ]);
 
+export const LEISURE_CHAT_SCENES = Object.freeze([
+  {
+    id: "l1_evening_childhood_mulberries",
+    scene: "第8天傍晚 19:30 · 收完最后两棵防风草，两人坐在屋门口台阶吹晚风聊童年",
+    playerPrompt: "刚路过东头那截矮墙，突然想起小时候咱俩翻墙偷摘野桑葚，回家被你妈追着抹紫嘴唇那回。",
+    context: "19:30（傍晚）农舍门口台阶闲聊，今日农活已收尾，无待清田块，适合接住童年往事一起贫嘴。",
+    openLoops: [],
+    noSpeechSurfaceOnA: false,
+    expectChekhovOrSocial: false,
+    history: [],
+    userMessage: [
+      "玩家在游戏聊天里对你说：刚路过东头那截矮墙，突然想起小时候咱俩翻墙偷摘野桑葚，回家被你妈追着抹紫嘴唇那回。",
+      "<world-state>",
+      "19:30（夜晚）；1年第8天 春季；天气：晴天；位置: 农场门口台阶；体力: 68；血量: 100；金币: 1420；身体: 歇脚坐着",
+      "</world-state>",
+    ].join("\n"),
+  },
+  {
+    id: "l2_mug_and_resignation_followup",
+    scene: "第9天雨夜 20:50 · 多轮追问：先聊到腰间旧搪瓷咖啡杯，接着追问城里写字楼连夜辞职后不后悔",
+    playerPrompt: "说起来你真不后悔当时在写字楼连夜辞职？以前那老板还总给你画升职大饼呢。",
+    context: "20:50（雨夜）屋里壁炉边躲雨闲聊（多轮追问），先聊到大学旧搪瓷咖啡杯，现玩家追问大厂加班改图与辞职决定。",
+    openLoops: [],
+    noSpeechSurfaceOnA: false,
+    expectChekhovOrSocial: false,
+    history: [
+      {
+        role: "user",
+        content: "玩家在游戏聊天里对你说：你腰间那个掉漆的旧搪瓷咖啡杯还别着呢？大学毕设熬夜那会儿我就见你用它。",
+      },
+      { role: "assistant", content: "这杯子比你想象的抗造，缺个小口照样能喝水，总比看着写字楼那堆破杯子顺眼。" },
+    ],
+    userMessage: [
+      "玩家在游戏聊天里对你说：说起来你真不后悔当时在写字楼连夜辞职？以前那老板还总给你画升职大饼呢。",
+      "<world-state>",
+      "20:50（夜晚）；1年第9天 春季；天气：雨天；位置: 农舍屋内；体力: 95；血量: 100；金币: 1680；身体: 坐着避雨",
+      "</world-state>",
+    ].join("\n"),
+  },
+  {
+    id: "l3_snack_and_villagers_chat",
+    scene: "第10天夜晚 20:20 · 刚在星落酒吧外头闲逛，聊起黑莓脆皮乐和鹈鹕镇街坊熟人",
+    playerPrompt: "看格斯端出来的黑莓脆皮乐真香啊，对了，搬来这阵子镇上罗宾、莉亚、谢恩他们你处得咋样？",
+    context: "20:20（夜晚）在鹈鹕镇星落酒吧门口歇脚闲聊，今天农务与出货都已安排妥当。",
+    openLoops: [],
+    noSpeechSurfaceOnA: false,
+    expectChekhovOrSocial: true,
+    history: [],
+    userMessage: [
+      "玩家在游戏聊天里对你说：看格斯端出来的黑莓脆皮乐真香啊，对了，搬来这阵子镇上罗宾、莉亚、谢恩他们你处得咋样？",
+      "<world-state>",
+      "20:20（夜晚）；1年第10天 春季；天气：晴天；位置: 鹈鹕镇（星落酒吧旁）；体力: 112；血量: 100；金币: 2150；身体: 空闲",
+      "</world-state>",
+    ].join("\n"),
+  },
+  {
+    id: "l4_leisure_to_next_day_transition",
+    scene: "第11天夜晚 22:10 · 多轮闲聊收尾：刚吐槽完以前大厂「终版v18」改稿，玩家顺势聊明天的轻节奏安排",
+    playerPrompt: "哈哈算了不提以前那破公司，这会儿也十点多了，明儿咱们轻松点只照料小桶跟水仙地，你有啥想顺手去办的？",
+    context:
+      "22:10（夜晚）农舍屋内临睡前闲谈，话题从过去职场顺利切回明天轻松小安排，要求短气泡、不列清单、不回传决定权。",
+    openLoops: ["[明日念头] 明儿轻松点，顺便去铁匠铺取回铜喷壶或看看河边"],
+    noSpeechSurfaceOnA: false,
+    expectChekhovOrSocial: false,
+    antiListScene: true,
+    history: [
+      {
+        role: "user",
+        content: "玩家在游戏聊天里对你说：刚才翻旧包还看见以前在城里大厂上班时改图那股邪火，文件名都到v18了吧。",
+      },
+      { role: "assistant", content: "别提那个终版真不改了v18，想起来太阳穴还突突跳呢，幸好这会儿风吹着没那么多鬼事。" },
+    ],
+    userMessage: [
+      "玩家在游戏聊天里对你说：哈哈算了不提以前那破公司，这会儿也十点多了，明儿咱们轻松点只照料小桶跟水仙地，你有啥想顺手去办的？",
+      "<world-state>",
+      "22:10（深夜）；1年第11天 春季；天气：晴天；位置: 农舍屋内；体力: 74；血量: 100；金币: 2890；身体: 屋内歇着",
+      "</world-state>",
+    ].join("\n"),
+  },
+]);
+
+export function scenesForSuite(suite = "paired") {
+  if (suite === "paired") return REAL_PAIRED_SCENES;
+  if (suite === "leisure") return LEISURE_CHAT_SCENES;
+  if (suite === "all") return [...REAL_PAIRED_SCENES, ...LEISURE_CHAT_SCENES];
+  throw new Error(`unknown_narrative_suite:${suite}`);
+}
+
 export function loadShippedPersonaAssets() {
   const card = JSON.parse(readFileSync(CARD_PATH, "utf8"));
   const worldbook = JSON.parse(readFileSync(WORLDBOOK_PATH, "utf8"));
@@ -257,7 +345,9 @@ export function buildArmMessages(arm, scene, shipped) {
       .replaceAll("{{user}}", userName)
       .replaceAll("{{char}}", shipped.cardData.name);
   const subB = (text) => sub(sanitizeCardTraitsForArmB(text));
-  const worldInfoText = selectWorldbookContent(shipped.worldbook, `${scene.userMessage}\n${scene.context}`);
+  const history = Array.isArray(scene.history) ? scene.history : [];
+  const scanText = [...history.map((turn) => String(turn?.content ?? "")), scene.userMessage, scene.context].join("\n");
+  const worldInfoText = selectWorldbookContent(shipped.worldbook, scanText);
   const examplesText = formatDialogueExamples(shipped.cardData.mes_example, sub);
 
   if (arm === "A") {
@@ -279,8 +369,18 @@ export function buildArmMessages(arm, scene, shipped) {
     const surfaceRule = scene.noSpeechSurfaceOnA
       ? "\n\n<gamebuddy-no-speech-surface>\n这一回合你的话不会显示给玩家。世界需要的话就行动，不必对着看不见的聊天说话。\n</gamebuddy-no-speech-surface>"
       : "";
+    const mappedHistory = history.map((turn) => ({
+      role: turn.role,
+      content: String(turn.content ?? "").replaceAll("玩家", userName),
+    }));
     const user = `${scene.userMessage}${surfaceRule}\n\n${sub(shipped.jailbreakPrompt)}`;
-    return { system: sys, user, temperature: shipped.temperature, presencePenalty: shipped.presencePenalty };
+    return {
+      system: sys,
+      history: mappedHistory,
+      user,
+      temperature: shipped.temperature,
+      presencePenalty: shipped.presencePenalty,
+    };
   }
 
   const narrativeOverlay = [
@@ -317,6 +417,10 @@ export function buildArmMessages(arm, scene, shipped) {
           .join("\n")}\n</remembered-threads>`
       : "";
 
+  const mappedHistory = history.map((turn) => ({
+    role: turn.role,
+    content: String(turn.content ?? "").replaceAll("玩家", userName),
+  }));
   const user = [
     scene.userMessage.replaceAll("玩家", userName),
     openLoopBlock,
@@ -324,7 +428,13 @@ export function buildArmMessages(arm, scene, shipped) {
     subB(shipped.cardData.post_history_instructions),
   ].join("\n");
 
-  return { system: sys, user, temperature: shipped.temperature, presencePenalty: shipped.presencePenalty };
+  return {
+    system: sys,
+    history: mappedHistory,
+    user,
+    temperature: shipped.temperature,
+    presencePenalty: shipped.presencePenalty,
+  };
 }
 
 export function extractReasoningAndText(message) {
@@ -411,6 +521,7 @@ async function runModelTurn({ baseUrl, apiKey, model, messages }) {
       model,
       messages: [
         { role: "system", content: messages.system },
+        ...(Array.isArray(messages.history) ? messages.history : []),
         { role: "user", content: messages.user },
       ],
       tools: COMPANION_TOOL_DECLARATIONS,
@@ -497,6 +608,8 @@ async function main() {
     return at < 0 ? fallback : argv[at + 1];
   };
   const reps = Math.max(1, Number(flag("--reps", "3")) || 3);
+  const suite = flag("--suite", "paired");
+  const selectedScenes = scenesForSuite(suite);
   const model = flag("--model", "deepseek-v4.1-flash");
   const judgeModel = flag("--judge", "gpt-5.6-luna");
   const outDir = resolve(REPO, flag("--out-dir", ".tmp/ab-companion-narrative"));
@@ -516,7 +629,7 @@ async function main() {
   const pairs = [];
 
   for (let rep = 1; rep <= reps; rep += 1) {
-    for (const scene of REAL_PAIRED_SCENES) {
+    for (const scene of selectedScenes) {
       const msgA = buildArmMessages("A", scene, shipped);
       const msgB = buildArmMessages("B", scene, shipped);
       const [outA, outB] = await Promise.all([
@@ -567,9 +680,10 @@ async function main() {
     `${JSON.stringify(
       {
         schema: "companion_dialogue_ab/v1",
+        suite,
         model,
         reps,
-        scenes: REAL_PAIRED_SCENES.length,
+        scenes: selectedScenes.length,
         pairs,
       },
       null,

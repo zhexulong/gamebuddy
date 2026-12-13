@@ -524,7 +524,9 @@ export type RuntimeSession = Readonly<{
    * port and admits receipts into the private coordinator. This is never
    * invoked by a disconnect and never reissues an action request.
    */
-  recoverStardewExecutionReceipts?: (port: ReceiptRecoveryPort<ExecutionReceipt>) => Promise<readonly ReceiptRecoveryOutcome[]>;
+  recoverStardewExecutionReceipts?: (
+    port: ReceiptRecoveryPort<ExecutionReceipt>,
+  ) => Promise<readonly ReceiptRecoveryOutcome[]>;
   /** Removes the one-shot Tavern provider marker binding before Pi disposal. */
   clearTavernNarrativeGateMarker?: () => void;
   /**
@@ -1006,6 +1008,61 @@ function installMemoryRecallObserverForTrace(
 }
 
 /**
+ * Reads the continuity's pinned relationship tone (and proposal) ONCE at Game mount.
+ * Returns `null` on Chat or when the continuity has no bound id.
+ */
+async function readGameRelationshipTone(
+  runtimeSurface: "chat" | "game",
+  continuityId: string | undefined,
+  runtimeCwd: string,
+  identityProfilePath: string,
+): Promise<Readonly<{ tone: string | null; proposal: string | null }> | null> {
+  if (runtimeSurface !== "game" || continuityId === undefined) return null;
+  return await readSessionRelationshipTone({
+    runtimeRoot: runtimeCwd,
+    continuityId,
+    identityProfilePath,
+  });
+}
+
+function assembleSurfaceCompanionSystemPrompt(
+  input: Readonly<{
+    runtimeSurface: "chat" | "game";
+    profile: IdentityProfile;
+    locale: string;
+    omitPresetMarkerFields: boolean;
+    chatSurface: ChatSurfaceConstructionFacts | undefined;
+    gamePromptAddition: import("./settings/player-preference-store.js").GamePromptAddition | undefined;
+    gameRelationshipTone: Readonly<{ tone: string | null; proposal: string | null }> | null;
+    gameSessionPreset: GameSessionPreset | null;
+  }>,
+): string {
+  if (input.runtimeSurface === "chat") {
+    return buildChatCompanionSystemPrompt(input.profile, input.locale, {
+      omitPresetMarkerFields: input.omitPresetMarkerFields,
+      ...(input.chatSurface?.relationshipTone === undefined
+        ? {}
+        : { relationshipTone: input.chatSurface.relationshipTone }),
+      ...(input.chatSurface?.relationshipToneProposal === undefined
+        ? {}
+        : { relationshipToneProposal: input.chatSurface.relationshipToneProposal }),
+    });
+  }
+  return withPresetMain(
+    buildGameCompanionSystemPrompt(
+      input.profile,
+      input.locale,
+      input.gamePromptAddition,
+      // THE SAME TWO VALUES THE CHAT BRANCH PASSES, for the same reason: her manner belongs to the continuity,
+      // and the surface she speaks on is not what decides whether she has one.
+      input.gameRelationshipTone?.tone ?? undefined,
+      input.gameRelationshipTone?.proposal ?? undefined,
+    ),
+    input.gameSessionPreset,
+  );
+}
+
+/**
  * Create a Pi SDK session without coding-agent discovery. Only the installed,
  * pinned Magic Context extension can load; built-ins, project/user extensions,
  * skills, templates, context files, and coding prompts are excluded.
@@ -1387,14 +1444,12 @@ export async function createRuntimeWithFixedToolsCore(
   // the CONTINUITY, so a player who pinned a tone after last night's argument hears it in the next Game session as well as
   // in Chat. One read at mount, because the prompt is built once and the KV prefix must stay byte-identical for the
   // session's life; `null` means this continuity has no tone, which is the state every card starts in and not a failure.
-  const gameRelationshipTone =
-    runtimeSurface === "game" && identity.continuityId !== undefined
-      ? await readSessionRelationshipTone({
-          runtimeRoot: paths.runtimeCwd,
-          continuityId: identity.continuityId,
-          identityProfilePath: paths.identityProfilePath,
-        })
-      : null;
+  const gameRelationshipTone = await readGameRelationshipTone(
+    runtimeSurface,
+    identity.continuityId,
+    paths.runtimeCwd,
+    paths.identityProfilePath,
+  );
   // The generation preset this runtime cwd was provisioned with (`tavern/preset-game-session.ts`). Chat reads none:
   // the ruling is about the Game surface, and a Chat mount that started honouring a preset file would change how
   // every stored conversation is assembled without anyone asking it to.
@@ -1456,26 +1511,16 @@ export async function createRuntimeWithFixedToolsCore(
   // One string, built here rather than inline below, because it is the whole of what the two surfaces install as their
   // system prompt and both guards that used to read it are gone with the substring mechanism they guarded.
   const buildCompanionSystemPrompt = (): string =>
-    runtimeSurface === "chat"
-      ? buildChatCompanionSystemPrompt(profile, companionLocale, {
-          omitPresetMarkerFields: chatPresetSampling !== null,
-          ...(chatSurface?.relationshipTone === undefined ? {} : { relationshipTone: chatSurface.relationshipTone }),
-          ...(chatSurface?.relationshipToneProposal === undefined
-            ? {}
-            : { relationshipToneProposal: chatSurface.relationshipToneProposal }),
-        })
-      : withPresetMain(
-          buildGameCompanionSystemPrompt(
-            profile,
-            companionLocale,
-            gamePromptAddition,
-            // THE SAME TWO VALUES THE CHAT BRANCH PASSES, for the same reason: her manner belongs to the continuity,
-            // and the surface she speaks on is not what decides whether she has one.
-            gameRelationshipTone?.tone ?? undefined,
-            gameRelationshipTone?.proposal ?? undefined,
-          ),
-          gameSessionPreset,
-        );
+    assembleSurfaceCompanionSystemPrompt({
+      runtimeSurface,
+      profile,
+      locale: companionLocale,
+      omitPresetMarkerFields: chatPresetSampling !== null,
+      chatSurface,
+      gamePromptAddition,
+      gameRelationshipTone,
+      gameSessionPreset,
+    });
   const companionSystemPrompt = tracedStep(
     runTrace,
     RUN_SPAN_NAMES.promptSystem,

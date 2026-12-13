@@ -66,6 +66,11 @@ const DEFAULT_PAIRED_TEMPLATE_DIR = join(
 /** The runners that need the paired world, and therefore the driver action that arms it. */
 const PAIRED_RUNNERS = Object.freeze([PAIRED_COMPANION_RUNNER, "run-stardew-paired-channel-smoke.mjs"]);
 const PAIRED_DRIVER_ACTION = "paired_companion";
+const PAIRED_DRIVER_ACTIONS = Object.freeze([
+  PAIRED_DRIVER_ACTION,
+  "paired_evening_leisure",
+  "paired_harvest_replant_keg_ship",
+]);
 /**
  * Where the two runners put their own record, and what shape it has. `paired-report.json` carries the four slice
  * verdicts; `loop-report.json` carries the tail instrumentation. A run writes exactly one of them.
@@ -107,6 +112,7 @@ const OPTIONAL_ARGUMENTS = Object.freeze([
   "--timeout-seconds",
   "--slices",
   "--days",
+  "--paired-action",
   // OPTIONAL BECAUSE A FRESH WORLD HAS NOBODY TO NAME YET: the id is minted by the first join (`-ProvisionNewBinding`), and every later run
   // passes the id that minting reported. Left out of this list it became an unknown argument and the loop refused the exact value it had
   // just been asked to produce (measured 2026-11-27).
@@ -168,6 +174,11 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
   // honoured and was not is refused by name instead.
   if (isPairedRunner(runner) && scenario.length > 0)
     throw new Error("multiplayer_loop_paired_scenario_comes_from_the_driver_table");
+  const pairedAction = values.get("--paired-action") ?? (isPairedRunner(runner) ? PAIRED_DRIVER_ACTION : null);
+  if (pairedAction !== null && !isPairedRunner(runner))
+    throw new Error(`invalid_multiplayer_loop_paired_action_non_paired_runner:${pairedAction}`);
+  if (pairedAction !== null && !PAIRED_DRIVER_ACTIONS.includes(pairedAction))
+    throw new Error(`invalid_multiplayer_loop_paired_action:${pairedAction}`);
 
   return Object.freeze({
     gamePath,
@@ -176,6 +187,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     plan,
     durationSeconds,
     scenario,
+    pairedAction,
     runner,
     releaseDir,
     profileRoot: values.get("--profile-root") ?? null,
@@ -710,7 +722,7 @@ export async function main(argv) {
     // driver arm `native_paired_companion_v1` from its own `$ACTION_SETUP` row (and keeps the scenario out of this
     // entry's hands - `--scenario` is refused for this runner). The table also carries that row's policy opt-in, which
     // for this run is "none": every action it dispatches is published or live-verified.
-    ...(paired ? ["-Action", PAIRED_DRIVER_ACTION] : []),
+    ...(paired ? ["-Action", request.pairedAction ?? PAIRED_DRIVER_ACTION] : []),
     // The two-body lane. Without these S1 and S2 have no Host player to walk, wave or speak, and the paired world's
     // placement handshake has no record stream - the run would arm a world and measure an empty world.
     ...(paired ? ["-HostPlayerScript", hostPlayerScript, "-HostPlayerScriptRecords", hostPlayerScriptRecords] : []),

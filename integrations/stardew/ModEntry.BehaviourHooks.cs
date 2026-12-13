@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
+using GameBuddy.Stardew.Core.Protocol;
 using Microsoft.Xna.Framework;
 using StardewModdingAPI;
 using StardewValley;
@@ -131,8 +133,33 @@ public sealed partial class ModEntry
             HostileMonsterNearby: monsterNearby,
             TimeOfDay: Game1.timeOfDay,
             PlayerNearby: playerNearby,
-            IdleTick: true,
+            IdleTick: HookSafetyEnvelope.IsIdleTick(settled, disposition),
             WeatherRain: Game1.isRaining,
             NearFacility: false);
+    }
+
+    /// <summary>
+    /// One pushed hook table. The Host judged the vocabulary before sending it (`host/src/behaviour-hooks.ts`), so this
+    /// handler applies it verbatim and answers nothing: an empty list is a statement that the card has no hooks, not an
+    /// absent frame, and the scan stops with it.
+    /// </summary>
+    private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string json, string? correlationId)
+    {
+        if (!BridgeProtocol.TryDeserializeFarmhandBehaviourHooks(json, out BridgeEnvelope<FarmhandBehaviourHooks>? envelope, out string parseReason)
+            || envelope?.Payload is null)
+        {
+            this.Monitor.Log($"GameBuddy rejected a malformed Farmhand behaviour-hooks push: {parseReason}.", LogLevel.Warn);
+            return this.SerializeError(state, correlationId, parseReason);
+        }
+
+        if (!BridgeProtocol.TryBuildBehaviourHookRules(envelope.Payload, out List<HookRule> rules, out string? refusalCode))
+        {
+            this.Monitor.Log($"GameBuddy refused Farmhand behaviour-hooks push: {refusalCode}.", LogLevel.Warn);
+            return this.SerializeError(state, correlationId, refusalCode ?? "invalid_farmhand_behaviour_hooks");
+        }
+
+        this.behaviourHookScan.Apply(rules);
+        this.Monitor.Log($"GameBuddy applied {rules.Count} behaviour hook(s) from the Host.", LogLevel.Info);
+        return null;
     }
 }

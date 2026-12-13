@@ -73,7 +73,8 @@ public sealed partial class ModEntry
         Vector2 Chest,
         Vector2 Standing,
         int Radius,
-        string RecordsPath);
+        string RecordsPath,
+        string Scenario = "native_paired_companion_v1");
 
     private NativePairedCompanionPlacement? nativePairedCompanionPlacement;
 
@@ -215,23 +216,14 @@ public sealed partial class ModEntry
                 LogLevel.Info);
         }
 
-        const int PairedCompanionMinimumGold = 2000;
-        if (!Game1.player.team.useSeparateWallets.Value && Game1.player.Money < PairedCompanionMinimumGold)
-            Game1.player.Money = PairedCompanionMinimumGold;
-
-        PairedCompanionWorkshopSetup.PlaceFarmMachines(farm);
+        string activeScenario = this.config.HostAutomation?.FixtureScenario ?? "native_paired_companion_v1";
+        PairedCompanionScenarioSpec scenarioSpec = PairedCompanionWorkshopSetup.ResolveScenarioSpec(activeScenario);
+        PairedCompanionWorkshopSetup.EnsureMinimumGold(null, scenarioSpec);
+        PairedCompanionWorkshopSetup.PlaceFarmMachines(farm, scenarioSpec);
         NativeLocalPairedCompanionWorld world = this.BuildNativeLocalPairedCompanionWorld(farmhand, farm, arrival);
+        PairedCompanionWorkshopSetup.ApplyScenarioWorldSetup(farm, world.Anchors.Crop.Tile, world.Anchors.SeparationMaximum, scenarioSpec);
         string generation = Guid.NewGuid().ToString("N");
-        if (!FixtureRecordStream.TryAppendRecord(
-                recordsPath,
-                FixtureRecordStream.PlacementRecordDocument(
-                    "published",
-                    "paired_companion_placement_published",
-                    farm.NameOrUniqueName,
-                    world.Standing,
-                    world.Standing,
-                    generation,
-                    world.Anchors)))
+        if (!FixtureRecordStream.TryAppendRecord(recordsPath, FixtureRecordStream.PlacementRecordDocument("published", "paired_companion_placement_published", farm.NameOrUniqueName, world.Standing, world.Standing, generation, world.Anchors, activeScenario)))
         {
             RefuseNativePairedCompanionPlacement("paired_companion_records_unavailable", "the placement publication could not be written to the fixture's record stream");
             return;
@@ -245,7 +237,8 @@ public sealed partial class ModEntry
             world.Anchors.Chest.Tile,
             world.Standing,
             world.Radius,
-            recordsPath);
+            recordsPath,
+            activeScenario);
         this.hostAutomationFixtureInitialized = true;
         this.Monitor.Log(
             "GameBuddy HostAutomation initialized the paired companion world before attachment: "
@@ -357,7 +350,7 @@ public sealed partial class ModEntry
                 + $"published_tile={(int)placement.Standing.X},{(int)placement.Standing.Y};generation={placement.Generation};"
                 + "the report is hers, written by the process whose body moved.",
             LogLevel.Info);
-        this.GivePairedCompanionTheDaysKit(placement.FarmhandId);
+        this.GivePairedCompanionTheDaysKit(placement.FarmhandId, placement.Scenario);
     }
 
     /// <summary>
@@ -372,7 +365,7 @@ public sealed partial class ModEntry
     /// A bag that cannot take an item is a NAMED reading rather than a refusal: the world is already running, and
     /// "her bag was full" is what the slice should see, not a fixture that falls over it.
     /// </summary>
-    internal void GrantPairedCompanionDayKitItems(Farmer actor)
+    internal void GrantPairedCompanionDayKitItems(Farmer actor, string scenario = "native_paired_companion_v1")
     {
         if (actor.MaxItems < 36)
             actor.increaseBackpackSize(36 - actor.MaxItems);
@@ -387,17 +380,7 @@ public sealed partial class ModEntry
                 refused.Add(name);
         }
 
-        if (!actor.Items.OfType<Hoe>().Any()) Give("hoe", new Hoe());
-        if (!actor.Items.OfType<WateringCan>().Any()) Give("watering_can", new WateringCan());
-        if (!actor.Items.OfType<StardewValley.Tool>().Any(t => t.QualifiedItemId == "(W)47")) Give("scythe", ItemRegistry.Create("(W)47", 1));
-        if (!actor.Items.OfType<FishingRod>().Any()) Give("fishing_rod", ItemRegistry.Create("(T)BambooPole", 1));
-        if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)390" && i.Stack >= 25))
-            Give("stone", ItemRegistry.Create<StardewValley.Object>("(O)390", 25));
-        if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)472" && i.Stack >= 15))
-            Give("parsnip_seeds", ItemRegistry.Create<StardewValley.Object>("(O)472", 15));
-        if (!actor.Items.OfType<StardewValley.Object>().Any(i => i.QualifiedItemId == "(O)178" && i.Stack >= 5))
-            Give("hay", ItemRegistry.Create<StardewValley.Object>("(O)178", 5));
-        PairedCompanionWorkshopSetup.GrantAdditionalDayKitItems(actor, Give);
+        PairedCompanionWorkshopSetup.GrantAllPairedCompanionKitItems(actor, Give, scenario);
         this.InstallNativeLocalPlaySessionWardrobeGiven(actor);
         this.Monitor.Log(
             "GameBuddy paired companion kit granted on farmer owner process: "
@@ -405,7 +388,7 @@ public sealed partial class ModEntry
             refused.Count == 0 ? LogLevel.Info : LogLevel.Warn);
     }
 
-    private void GivePairedCompanionTheDaysKit(long farmhandId)
+    private void GivePairedCompanionTheDaysKit(long farmhandId, string scenario = "native_paired_companion_v1")
     {
         Farmer? farmhand = Game1.getAllFarmers().FirstOrDefault(farmer => farmer.UniqueMultiplayerID == farmhandId);
         if (farmhand is null)
@@ -417,16 +400,7 @@ public sealed partial class ModEntry
         }
 
         // Stardew throws on remote farmer.Money setter; update via team wallet on master.
-        const int PairedCompanionMinimumGold = 2000;
-        if (Game1.player.team.useSeparateWallets.Value)
-        {
-            if (Game1.player.team.GetIndividualMoney(farmhand) < PairedCompanionMinimumGold)
-                Game1.player.team.SetIndividualMoney(farmhand, PairedCompanionMinimumGold);
-        }
-        else if (Game1.player.Money < PairedCompanionMinimumGold)
-        {
-            Game1.player.Money = PairedCompanionMinimumGold;
-        }
+        PairedCompanionWorkshopSetup.EnsureMinimumGold(farmhand, PairedCompanionWorkshopSetup.ResolveScenarioSpec(scenario));
 
         this.Monitor.Log(
             "GameBuddy paired companion purse prepared on Host: "

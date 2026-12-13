@@ -445,4 +445,19 @@ private long nativeLocalPlayerFixtureLastHeartbeatUnixMs;
     {
         return this.TryGetAiState(out ScreenEmbodimentState state) && state.BridgeSession is not null;
     }
+
+    private void StatusCommand(string command, string[] args)
+    {
+        if (!this.RequireAiWorld(out ScreenEmbodimentState state))
+            return;
+        this.Monitor.Log(System.Text.Json.JsonSerializer.Serialize(state.Executions!.CreateSnapshot(), BridgeProtocol.JsonOptions), LogLevel.Info);
+    }
+
+    private void CancelCommand(string command, string[] args)
+    {
+        if (!this.RequireNativeLocalPlayerFixture(out ScreenEmbodimentState state))
+            return;
+        LocalExecutionReceipt receipt = state.Executions!.CancelActiveExecution("local_console_cancel");
+        this.Monitor.Log(System.Text.Json.JsonSerializer.Serialize(receipt), LogLevel.Info);
+    }
 }

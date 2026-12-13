@@ -211,9 +211,15 @@ test("the paired run names a driver-table row that exists, and that row opts not
       { scenario: match[2] },
     ]),
   );
-  const paired = rows.get("paired_companion");
-  assert.ok(paired !== undefined, `the driver table has no paired_companion row: ${JSON.stringify([...rows.keys()])}`);
-  assert.equal(paired.scenario, "native_paired_companion_v1");
+  for (const [actionName, expectedScenario] of [
+    ["paired_companion", "native_paired_companion_v1"],
+    ["paired_evening_leisure", "native_paired_evening_leisure_v1"],
+    ["paired_harvest_replant_keg_ship", "native_paired_harvest_replant_keg_ship_v1"],
+  ]) {
+    const row = rows.get(actionName);
+    assert.ok(row !== undefined, `the driver table has no ${actionName} row: ${JSON.stringify([...rows.keys()])}`);
+    assert.equal(row.scenario, expectedScenario);
+  }
   assert.match(script, /action-surface\.v1\.json/u, "driver resolves experimental actions from action-surface.v1.json");
 });
 
@@ -343,7 +349,38 @@ test("the paired runner is recognised by file name, and its world is refused fro
     "s1_attention,s2_claim,s3_night,s4_memory",
   ]);
   assert.equal(paired.scenario, "");
+  assert.equal(paired.pairedAction, "paired_companion");
   assert.equal(paired.slices, "s1_attention,s2_claim,s3_night,s4_memory");
+  const evening = parseLoopArgs([
+    ...BASE,
+    "--runner",
+    "run-stardew-native-local-player-paired-companion-live-run.mjs",
+    "--paired-action",
+    "paired_evening_leisure",
+  ]);
+  assert.equal(evening.pairedAction, "paired_evening_leisure");
+  assert.throws(
+    () =>
+      parseLoopArgs([
+        ...BASE,
+        "--runner",
+        "run-stardew-native-local-player-paired-companion-live-run.mjs",
+        "--paired-action",
+        "paired_no_such_action",
+      ]),
+    /invalid_multiplayer_loop_paired_action/u,
+  );
+  assert.throws(
+    () =>
+      parseLoopArgs([
+        ...BASE,
+        "--runner",
+        "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs",
+        "--paired-action",
+        "paired_evening_leisure",
+      ]),
+    /invalid_multiplayer_loop_paired_action_non_paired_runner/u,
+  );
   // The loop's own runner still takes a scenario, because it has no driver-table row.
   assert.equal(parseLoopArgs([...BASE, "--scenario", "native_harvest_crop_v1"]).scenario, "native_harvest_crop_v1");
 });

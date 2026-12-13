@@ -155,6 +155,7 @@ const EXIT_FOR_STATUS = Object.freeze({ passed: EXIT.agree, failed: EXIT.drift, 
 
 const UNACCEPTED = "wire_field_unaccepted";
 const UNKNOWN_TO_MOD = "wire_field_unknown_to_mod";
+const INBOUND_PROPERTY_OMITTED = "wire_inbound_property_omitted";
 const STALE_EXEMPTION = "stale_wire_exemption";
 
 /**
@@ -646,7 +647,42 @@ const normalisedType = (name) => name.replace(/^Bridge/u, "").replace(/(?:Payloa
 const DECODERS = new Set(["TryReadInboundPayload", "TryDeserializeInbound"]);
 
 /**
- * The payload a decoder names IN ITS OWN CALL: `TryDeserializeInbound(json, "farmhand_action_policy_request", out
+ * Exact payload property keys admitted by `TryDeserializeInbound` / `TryDeserializeInboundOptional` call sites.
+ *
+ * `HasExactProperties` / `HasOnlyAllowedProperties` in `BridgeProtocol.cs` reject any inbound JSON payload key absent
+ * from the `params string[] payloadProperties` argument with `invalid_envelope`. Omitting a key at the call site leaves
+ * the C# record declaration matching Host's TypeScript type while silently rejecting every live frame at runtime.
+ */
+export function modInboundAdmittedProperties(source, hostFrames) {
+  const tokens = tokenize(source);
+  const admitted = new Map();
+  for (let index = 0; index < tokens.length; index += 1) {
+    const fn = tokens[index].value;
+    if ((fn !== "TryDeserializeInbound" && fn !== "TryDeserializeInboundOptional") || tokens[index + 1]?.value !== "(")
+      continue;
+    const close = balanced(tokens, index + 1);
+    if (close < 0) continue;
+    const args = splitTopLevel(tokens.slice(index + 2, close), ",");
+    if (args.length < 4 || args[1].length !== 1 || args[1][0].type !== "string") continue;
+    const frame = args[1][0].value;
+    if (!hostFrames.has(frame)) continue;
+    const propertyArgs = args.slice(4);
+    const keys = new Set();
+    let allStringLiterals = true;
+    for (const arg of propertyArgs) {
+      if (arg.length === 1 && arg[0].type === "string") keys.add(arg[0].value);
+      else allStringLiterals = false;
+    }
+    if (!allStringLiterals) continue;
+    const existing = admitted.get(frame);
+    if (existing === undefined) admitted.set(frame, keys);
+    else for (const key of keys) existing.add(key);
+  }
+  return admitted;
+}
+
+/**
+ * Exact payload a decoder names IN ITS OWN CALL: `TryDeserializeInbound(json, "farmhand_action_policy_request", out
  * BridgeEnvelope<FarmhandActionPolicy>? request, ...)`, as `ModEntry` writes it.
  *
  * The Mod states an inbound payload two ways, and they are not the same evidence. The wire models use the member's
@@ -1385,7 +1421,10 @@ export function checkCrossLanguageWireParity({
     });
   }
 
-  // Direction 2: on a frame the HOST writes, its declared payload type must be readable by the Mod's own record.
+  const inboundAdmitted = modInboundAdmittedProperties(framing, new Set(arms.keys()));
+
+  // Direction 2: on a frame the HOST writes, its declared payload type must be readable by the Mod's own record
+  // AND admitted by `TryDeserializeInbound*` (`payloadProperties`).
   for (const [frame, hostType] of [...hostTypes].sort((left, right) => left[0].localeCompare(right[0]))) {
     const pair = paired.pairs.get(frame);
     if (pair === undefined || pair.inbound === undefined) continue;
@@ -1410,7 +1449,8 @@ export function checkCrossLanguageWireParity({
       for (const child of [...(derivations.get(typeName) ?? new Set())].sort()) collect(child, depth + 1);
     };
     collect(pair.inbound, 0);
-    for (const property of properties)
+    const admittedKeys = inboundAdmitted.get(frame);
+    for (const property of properties) {
       if (!fields.has(property))
         violations.push({
           code: `${UNKNOWN_TO_MOD}:${frame}:${property}`,
@@ -1419,6 +1459,15 @@ export function checkCrossLanguageWireParity({
           csharpType: hostType,
           detail: `the Host's \`${hostType}\` declares \`${property}\` on \`${frame}\` and the Mod's \`${pair.inbound}\` declares no such field, so the Host writes a key the decoder cannot read`,
         });
+      else if (admittedKeys !== undefined && !admittedKeys.has(property))
+        violations.push({
+          code: `${INBOUND_PROPERTY_OMITTED}:${frame}:${property}`,
+          frame,
+          field: property,
+          csharpType: pair.inbound,
+          detail: `the Host declares \`${property}\` on \`${frame}\` and \`${pair.inbound}\` declares it, but \`TryDeserializeInbound*\` omits \`${property}\` from its \`payloadProperties\` list so live frames fail closed with \`invalid_envelope\``,
+        });
+    }
   }
 
   // THE POPULATION IS A VERDICT, NOT A TRAILING SENTENCE. A frame the Host dispatches on that this gate could not pair

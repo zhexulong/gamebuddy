@@ -11,6 +11,8 @@
  *   frame and BLOCKS; a `redProofProbe` field added to the real `BridgeDestinationIndexRequest` ->
  *   `stale_wire_exemption:destination_index_request` naming the field; the same field declared on the Host's
  *   `DestinationIndexRequest` -> `wire_field_unknown_to_mod:destination_index_request:redProofProbe`
+ * red-proof: inject  `"hooks"` deleted from the real `TryDeserializeInbound` call for `farmhand_behaviour_hooks_request` ->
+ *   `wire_inbound_property_omitted:farmhand_behaviour_hooks_request:hooks`
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -43,6 +45,7 @@ const GATE = join(REPOSITORY_ROOT, "gates/product/check-cross-language-wire-pari
 
 const MODELS_FILE = `${MODELS_DIRECTORY}/BridgeProtocolModels.cs`;
 const PROTOCOL_FILE = `${MOD_PROTOCOL_DIRECTORY}/BridgeProtocol.cs`;
+const PROTOCOL_BEHAVIOUR_HOOKS_FILE = `${MOD_PROTOCOL_DIRECTORY}/BridgeProtocol.BehaviourHooks.cs`;
 const SESSION_FILE = MOD_SESSION_PATH;
 const HOST_BODY_PROGRAM_PATH = "host/src/games/stardew/bridge/protocol-body-program.ts";
 const HOST_OBSERVE_NAV_PATH = "host/src/games/stardew/bridge/protocol-observe-navigation.ts";
@@ -494,4 +497,22 @@ test("the records the gate reads are the records the Mod declares", () => {
   );
   // Frame population comes from the Host's own dispatch, so a new frame joins without an edit here.
   assert.ok(hostFrameArms(realHostProtocol()).has("execution_request"));
+});
+
+test("red proof: omitting an inbound payload property from TryDeserializeInbound* fails with wire_inbound_property_omitted", () => {
+  const realProtocol = real(PROTOCOL_BEHAVIOUR_HOOKS_FILE);
+  const mutated = realProtocol.replace(
+    'TryDeserializeInbound(json, "farmhand_behaviour_hooks_request", out envelope, out reasonCode, "hooks")',
+    'TryDeserializeInbound(json, "farmhand_behaviour_hooks_request", out envelope, out reasonCode)',
+  );
+  assert.notEqual(mutated, realProtocol, "injection anchor must exist in BridgeProtocol.BehaviourHooks.cs");
+
+  const report = checkCrossLanguageWireParity({
+    overrides: { [PROTOCOL_BEHAVIOUR_HOOKS_FILE]: mutated },
+  });
+  assert.equal(report.status, "failed");
+  assert.ok(
+    codes(report).includes("wire_inbound_property_omitted:farmhand_behaviour_hooks_request:hooks"),
+    `expected wire_inbound_property_omitted on farmhand_behaviour_hooks_request:hooks, got ${codes(report).join(", ")}`,
+  );
 });
