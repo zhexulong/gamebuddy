@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-
+import { CHAT_SURFACE_FRAME, COMPANION_ACTION_SYNTAX } from "./chat-surface-block.js";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
+import { buildChatCompanionSystemPrompt, renderIdentityProfile } from "./companion-prompt-assembly.js";
 import { dehydrateCompanionSpeech, isEmptyAfterDehydration } from "./companion-speech-dehydration.js";
 import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
 import { DEFAULT_IDENTITY_PROFILE, validateIdentityProfile } from "./identity-profile.js";
-import { buildChatCompanionSystemPrompt, renderIdentityProfile } from "./companion-prompt-assembly.js";
-import { CHAT_SURFACE_FRAME, COMPANION_ACTION_SYNTAX } from "./chat-surface-block.js";
 import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 
 /**
@@ -348,4 +347,18 @@ test("the preset's examples reach the system prompt under a labelled dialogue bl
   assert.match(rendered, /\[Dialogue Examples\]/);
   for (const example of presetExamples)
     assert.ok(rendered.includes(example.companion), "every example must be rendered, not silently dropped");
+});
+
+test("the shipped preset drops stamina-drain compulsion and separates shipping bin from gifting", () => {
+  const rendered = renderIdentityProfile(DEFAULT_COMPANION_PRESET.profile, "zh-CN");
+  const directive = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "";
+  const tail = DEFAULT_COMPANION_PRESET.postHistoryInstructions ?? "";
+  for (const legacyWhip of [/等同于把金币扔水里/u, /体力和时间能榨则榨/u, /白白烂在体里的富余体力/u]) {
+    assert.doesNotMatch(`${rendered}\n${directive}\n${tail}`, legacyWhip);
+  }
+  assert.match(directive, /出货箱/u);
+  assert.match(directive, /当面递过去|普通储物木箱/u);
+  const shippingEntry = DEFAULT_COMPANION_PRESET.worldBook.entries.find((entry) => entry.entryId === "wb-entry-10");
+  assert.ok(shippingEntry !== undefined);
+  assert.match(shippingEntry.content, /只用于售卖|不可当作共享储物箱/u);
 });

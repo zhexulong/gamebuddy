@@ -20,10 +20,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-
+import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
 import { STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
 import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
-import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
 
 type PromptFloorRow = Readonly<{
   name: string;
@@ -246,6 +245,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
       "ONE CLAIM, ONE WRITER: the card's `personality` stopped restating the identity nouns its own `description` owns (`24岁嘴硬心软的青梅竹马发小，前视觉设计师。` -> `24岁嘴硬心软：`, -14 chars in the rendered prompt; `conductBlock.chars` unchanged at 162 because the edit is card prose and not the header), moving `systemChars` 4,316 -> 4,302 and `charShareOfSystemPrompt` to 162 / 4,302 = 0.0377. The same unit also trimmed the card's `scenario` of the backstory its `description` narrates (-55 chars), which is NOT in this reading's columns because the scenario reaches a Game session as the stable scenario source rather than through `buildGameCompanionSystemPrompt`. envelopeChars/envelopeBytes follow the system string by its own measured JSON delta (-14 chars: 24,268 -> 24,254; -42 UTF-8 bytes, the removed text is 15 CJK/fullwidth characters and the replacement is one: 35,457 -> 35,415); tokens remain unchanged under `remeasured_2026_11_05`.",
     remeasured_2026_12_08:
       "Added resting-listener phase contrast to DEFAULT_COMPANION_PRESET (`card-source.json` -> `card.json` `system_prompt` / `characterVoice`: +114 raw chars / +115 JSON-escaped chars / +335 JSON UTF-8 bytes in the rendered prompt vs HEAD `1bdc5df60`; `conductBlock.chars` unchanged at 162), moving `systemChars` 4,302 -> 4,416 and `charShareOfSystemPrompt` to 162 / 4,416 = 0.0367. The initial `behaviour_hooks` array on the same card lives in `extensions.gamebuddy.stardew.behaviour_hooks` and is pushed to the Mod rather than rendered into `buildGameCompanionSystemPrompt`. envelopeChars/envelopeBytes follow the rendered prompt's measured JSON delta (+115 chars: 24,254 -> 24,369; +335 UTF-8 bytes: 35,415 -> 35,750); tokens remain unchanged under `remeasured_2026_11_05`.",
+    remeasured_2026_12_14:
+      "Relaxed stamina/time drain compulsion across `DEFAULT_COMPANION_PRESET` (`card-source.json` -> `card.json` `description`, `personality`, `system_prompt`), explicitly separated Shipping Bin from shared Chest / `offer_gift_to_player`, and enriched low-threshold `behaviour_hooks` (+58 raw & JSON chars / +162 UTF-8 bytes in the rendered prompt vs HEAD; `conductBlock.chars` unchanged at 162), moving `systemChars` 4,416 -> 4,474 and `charShareOfSystemPrompt` to 162 / 4,474 = 0.0362. envelopeChars/envelopeBytes follow the measured JSON delta (24,369 -> 24,427; 35,750 -> 35,912); tokens remain unchanged under `remeasured_2026_11_05`.",
   }),
   floor: Object.freeze({
     // The plan-builder-only measurement: 13 tools. The surface a Game session is handed now carries 15, because the two
@@ -261,18 +262,19 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // joins with; 4,026 -> 4,284), then 4,315 after the same rule named bulleted and numbered lists as one more
     // shape a bubble cannot show (+31; 4,284 -> 4,315), then 4,316 after de-labeling card traits (-5 vs HEAD +6 drift).
     // then 4,302 after the card's `personality` stopped restating the identity nouns its `description` owns (-14),
-    // then 4,416 after the card's `characterVoice` added resting-listener phase contrast (+114).
+    // then 4,416 after the card's `characterVoice` added resting-listener phase contrast (+114),
+    // then 4,474 after relaxing grind pressure, separating Shipping Bin vs Chest, and enriching co-op play (+58).
     // Measured against `buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, 'zh-CN')`, not summed by hand.
     // The INPUT HEADER the conduct column measures is untouched, so that column stays 162 and its share is re-derived:
-    // 162 / 4,416 = 0.0367.
-    systemChars: 4416,
+    // 162 / 4,474 = 0.0362.
+    systemChars: 4474,
     systemTokens: 5119,
     toolsTokens: 3552,
-    // The recorded envelope plus this change's measured JSON-escaped delta (+115 chars vs remeasured_2026_12_03): the tool
+    // The recorded envelope plus this change's measured JSON-escaped delta (+58 chars vs remeasured_2026_12_08): the tool
     // array and the empty message list are unchanged. Not re-measured - see `remeasured_2026_11_19_c`.
-    envelopeChars: 24369,
-    // Same change in UTF-8 JSON bytes: 35,415 + 335 (measured on the JSON-encoded prompt strings).
-    envelopeBytes: 35750,
+    envelopeChars: 24427,
+    // Same change in UTF-8 JSON bytes: 35,750 + 162 (measured on the JSON-encoded prompt strings).
+    envelopeBytes: 35912,
     envelopeTokens: 8787,
   }),
   conductBlock: Object.freeze({
@@ -280,8 +282,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // list; the name is kept because the pair-budget gate reads this column, and what it measures is stated here.
     chars: 162,
     tokens: 1227,
-    // The measured slice over the measured prompt: 162 / 4,416.
-    charShareOfSystemPrompt: 0.0367,
+    // The measured slice over the measured prompt: 162 / 4,474.
+    charShareOfSystemPrompt: 0.0362,
     tokenShareOfSystemPrompt: 0.24,
   }),
   denominator: Object.freeze([

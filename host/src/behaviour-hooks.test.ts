@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
 import { resolve } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-
-import { cancelSafeHookActionIds } from "./test-support/behaviour-hook-artifact.test-support.js";
 import {
   BEHAVIOUR_HOOK_LIMITS,
   BEHAVIOUR_HOOK_POINTS,
-  behaviourHookId,
   type BehaviourHook,
+  behaviourHookId,
   cancelSafeHookActionIdsFromAdapters,
   effectiveBehaviourHooks,
   listBehaviourHabits,
   validateBehaviourHooks,
 } from "./behaviour-hooks.js";
+import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
+import { cancelSafeHookActionIds } from "./test-support/behaviour-hook-artifact.test-support.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const ARTIFACT = resolve(
@@ -69,9 +69,7 @@ test("a destructive action is refused at load by name", () => {
   // loads, not discovered by the explosion.
   const verdict = validateBehaviourHooks([hook({ actionId: "use_bomb" })], { cancelSafeActionIds: CANCEL_SAFE });
   assert.equal(verdict.ok, false);
-  assert.deepEqual(verdict.ok === false ? verdict.findings : [], [
-    "behaviour_hook_action_not_cancel_safe:0:use_bomb",
-  ]);
+  assert.deepEqual(verdict.ok === false ? verdict.findings : [], ["behaviour_hook_action_not_cancel_safe:0:use_bomb"]);
 });
 
 test("every destructive family the plan names is refused, and the six are accepted", () => {
@@ -79,19 +77,24 @@ test("every destructive family the plan names is refused, and the six are accept
     const verdict = validateBehaviourHooks([hook({ actionId })], { cancelSafeActionIds: CANCEL_SAFE });
     assert.equal(verdict.ok, false, `${actionId} must not be hookable`);
   }
-  for (const actionId of ["express_emote", "face_direction", "sit_seat", "stand_up", "hold_up_item", "accompany_player"]) {
+  for (const actionId of [
+    "express_emote",
+    "face_direction",
+    "sit_seat",
+    "stand_up",
+    "hold_up_item",
+    "accompany_player",
+  ]) {
     const verdict = validateBehaviourHooks([hook({ actionId })], { cancelSafeActionIds: CANCEL_SAFE });
     assert.equal(verdict.ok, true, `${actionId} is body language and must be hookable`);
   }
 });
 
 test("a hook point outside the closed set is refused, and the set is the four the plan names", () => {
-  assert.deepEqual([...BEHAVIOUR_HOOK_POINTS], [
-    "on_player_nearby",
-    "on_idle_tick",
-    "on_weather_rain",
-    "on_near_facility",
-  ]);
+  assert.deepEqual(
+    [...BEHAVIOUR_HOOK_POINTS],
+    ["on_player_nearby", "on_idle_tick", "on_weather_rain", "on_near_facility"],
+  );
   const verdict = validateBehaviourHooks([hook({ point: "on_every_frame" })], { cancelSafeActionIds: CANCEL_SAFE });
   assert.equal(verdict.ok, false);
   assert.deepEqual(verdict.ok === false ? verdict.findings : [], ["behaviour_hook_point_unknown:0:on_every_frame"]);
@@ -105,16 +108,15 @@ test("a rule must name its edge, because a bare condition is a rule that fires o
 
 test("a debounce under the ping-pong floor is refused, and the bounds are the scan period's own", () => {
   const tooFast = validateBehaviourHooks([hook({ debounceMs: 50 })], { cancelSafeActionIds: CANCEL_SAFE });
-  assert.deepEqual(tooFast.ok === false ? tooFast.findings : [], [
-    `behaviour_hook_debounce_out_of_bounds:0:50`,
-  ]);
-  const tooSlow = validateBehaviourHooks(
-    [hook({ debounceMs: BEHAVIOUR_HOOK_LIMITS.maxDebounceMs + 1 })],
-    { cancelSafeActionIds: CANCEL_SAFE },
-  );
+  assert.deepEqual(tooFast.ok === false ? tooFast.findings : [], [`behaviour_hook_debounce_out_of_bounds:0:50`]);
+  const tooSlow = validateBehaviourHooks([hook({ debounceMs: BEHAVIOUR_HOOK_LIMITS.maxDebounceMs + 1 })], {
+    cancelSafeActionIds: CANCEL_SAFE,
+  });
   assert.equal(tooSlow.ok, false);
   const fractional = validateBehaviourHooks([hook({ debounceMs: 5_000.5 })], { cancelSafeActionIds: CANCEL_SAFE });
-  assert.deepEqual(fractional.ok === false ? fractional.findings : [], ["behaviour_hook_debounce_out_of_bounds:0:5000.5"]);
+  assert.deepEqual(fractional.ok === false ? fractional.findings : [], [
+    "behaviour_hook_debounce_out_of_bounds:0:5000.5",
+  ]);
 });
 
 test("two rules for one point and action are refused, which is the oscillation the arbitration prevents", () => {
@@ -188,16 +190,13 @@ test("the two opposite personalities the plan names produce different rule sets 
     ],
     { cancelSafeActionIds: CANCEL_SAFE },
   );
-  assert.equal(clingy.ok, true, clingy.ok === false ? clingy.findings.join(', ') : '');
-  assert.equal(reserved.ok, true, reserved.ok === false ? reserved.findings.join(', ') : '');
+  assert.equal(clingy.ok, true, clingy.ok === false ? clingy.findings.join(", ") : "");
+  assert.equal(reserved.ok, true, reserved.ok === false ? reserved.findings.join(", ") : "");
   if (clingy.ok !== true || reserved.ok !== true) return;
   assert.equal(clingy.hooks.length, 3);
   assert.equal(reserved.hooks.length, 2);
   // The outgoing card answers a person and shows things; the shy one keeps to herself on her own beat.
-  assert.deepEqual(
-    [...new Set(clingy.hooks.map((hook) => hook.point))].sort(),
-    ["on_idle_tick", "on_player_nearby"],
-  );
+  assert.deepEqual([...new Set(clingy.hooks.map((hook) => hook.point))].sort(), ["on_idle_tick", "on_player_nearby"]);
   assert.deepEqual([...new Set(reserved.hooks.map((hook) => hook.point))].sort(), ["on_idle_tick", "on_weather_rain"]);
   assert.equal(
     clingy.hooks.some((hook) => hook.actionId === reserved.hooks[0]!.actionId),
@@ -275,4 +274,17 @@ test("the effective table drops the switched-off rules, and reports an id that n
 
   // "Restore card defaults" is the same call with an empty list: there is no second store to clear.
   assert.equal(effectiveBehaviourHooks(hooks, []).hooks.length, 2);
+});
+
+test("shipped preset behaviour hooks are non-empty, cancel-safe, and include low-threshold habits", () => {
+  const rawHooks = DEFAULT_COMPANION_PRESET.profile.behaviourHooks;
+  assert.ok(Array.isArray(rawHooks) && rawHooks.length >= 5);
+  const verdict = validateBehaviourHooks(rawHooks, { cancelSafeActionIds: CANCEL_SAFE });
+  assert.equal(verdict.ok, true);
+  if (verdict.ok) {
+    const ids = new Set(verdict.hooks.map((hook) => behaviourHookId(hook)));
+    assert.ok(ids.has("on_player_nearby:express_emote:enter"));
+    assert.ok(ids.has("on_near_facility:hold_up_item:enter"));
+    assert.ok(ids.has("on_idle_tick:sit_seat:enter"));
+  }
 });
