@@ -2689,5 +2689,7 @@ test("fishingAdmitsHere=false explains map-wide non-fishability instead of listi
     },
   });
   assert.match(withheld, /钓鱼:\s*这张图有 881 个可下竿水面/u);
+  assert.doesNotMatch(withheld, /先走到岸边再下竿/u);
+  assert.match(withheld, /去别的地图水域/u);
   assert.doesNotMatch(withheld, /这一带没有：[^\n]*可下竿的水面/u);
 });

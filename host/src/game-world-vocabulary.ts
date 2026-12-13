@@ -844,13 +844,19 @@ export function formatBodyState(
   const detail = source.actorDispositionDetail;
   const holder = typeof detail === "string" && detail.length > 0 ? `${named}/${detail}` : named;
   // A KIND THIS TABLE HAS NOT MET: the kind is named, and the half that cannot answer says so.
+  const holdNote =
+    hold !== undefined && named === "modal" && detail === "ReadyCheckDialog"
+      ? zh
+        ? "（多人睡觉确认：正等对方农夫确认，不要调 answer_dialogue / dismiss_modal，也别停掉睡眠程序）"
+        : " (multiplayer sleep confirmation: waiting for the other farmer; do not call answer_dialogue / dismiss_modal or cancel your sleep program)"
+      : "";
   const why =
     hold === undefined
       ? zh
         ? `（这张表还没有 ${named} 这个持有者的出口）`
         : ` (this table has no way out for ${named})`
       : undefined;
-  return bodyHoldLine(hold ?? BODY_HOLD_UNKNOWN, holder, zh, why);
+  return bodyHoldLine(hold ?? BODY_HOLD_UNKNOWN, holder, zh, why, holdNote);
 }
 
 /**
@@ -935,7 +941,7 @@ function bodyExecutingLine(
 }
 
 /** The line a hold renders as, so each of its three halves is spelled once. */
-function bodyHoldLine(hold: BodyHold, holder: string, zh: boolean, unknownWhy = ""): string {
+function bodyHoldLine(hold: BodyHold, holder: string, zh: boolean, unknownWhy = "", holdNote = ""): string {
   const takeover =
     hold.takeover === undefined
       ? `${zh ? BODY_WAY_FORWARD_ZH.unknown : BODY_WAY_FORWARD_EN.unknown}${unknownWhy}`
@@ -948,8 +954,8 @@ function bodyHoldLine(hold: BodyHold, holder: string, zh: boolean, unknownWhy = 
           : "no";
   const next = (zh ? BODY_WAY_FORWARD_ZH : BODY_WAY_FORWARD_EN)[hold.next];
   return zh
-    ? `身体: 忙 · 持有: ${holder} · 可由指令接管: ${takeover} · 下一步: ${next}`
-    : `body: busy · held by: ${holder} · command can take over: ${takeover} · next: ${next}`;
+    ? `身体: 忙 · 持有: ${holder} · 可由指令接管: ${takeover} · 下一步: ${next}${holdNote}`
+    : `body: busy · held by: ${holder} · command can take over: ${takeover} · next: ${next}${holdNote}`;
 }
 
 /**

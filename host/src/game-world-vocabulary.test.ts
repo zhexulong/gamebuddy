@@ -274,6 +274,25 @@ test("body_state_names_a_way_out: clearable modals state takeover yes and never 
   }
 });
 
+test("body_state_names_a_way_out: ReadyCheckDialog explains multiplayer sleep wait in world-state", () => {
+  const zhLine = formatBodyState(
+    { actionable: false, actorDispositionKind: "modal", actorDispositionDetail: "ReadyCheckDialog" },
+    true,
+  );
+  assert.ok(zhLine.includes("持有: modal/ReadyCheckDialog"), zhLine);
+  assert.ok(zhLine.includes("可由指令接管: 否"), zhLine);
+  assert.match(zhLine, /等对方.*确认/u);
+  assert.match(zhLine, /不要调\s*answer_dialogue/u);
+
+  const enLine = formatBodyState(
+    { actionable: false, actorDispositionKind: "modal", actorDispositionDetail: "ReadyCheckDialog" },
+    false,
+  );
+  assert.ok(enLine.includes("held by: modal/ReadyCheckDialog"), enLine);
+  assert.ok(enLine.includes("command can take over: no"), enLine);
+  assert.match(enLine, /waiting for the other farmer/iu);
+});
+
 test("body_state_names_a_way_out: a kind this table has not met stays unknown instead of invented", () => {
   // The population is the wire's enum, so this is about a FUTURE member: the Mod adds a kind, the schema carries it,
   // and this line must say it cannot tell rather than guess a hold the Mod never stated.

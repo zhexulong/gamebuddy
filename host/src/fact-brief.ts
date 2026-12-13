@@ -1156,13 +1156,14 @@ function composeNearbyTargets(world: Snapshot, freshness: TargetFreshness = NO_T
   const fishingDisallowed = world.fishingAdmitsHere === false;
   if (fishingDisallowed)
     lines.push("钓鱼: 当前地图不允许钓鱼（这里的水域不能下竿，fish_here 在这张图上不会有可下竿的水面）");
-  // The map admits a rod and still shows no castable tile: the withheld count is the only thing that separates "no water
-  // here" from "water everywhere and no shore you can stand on", and the second one is a walk, not an impossible task.
+  // The map admits a rod and still shows no castable tile: `DiscoverWaterTargets` already scanned the whole
+  // walkable component of this location, so when none has a standable shore (e.g. a cliff-edged pond), tell her the
+  // shore is blocked/unreachable rather than falsely promising that walking closer here will open one.
   const waterWithheld = world.waterTargetsOmitted ?? 0;
   const waterUnreachable = !fishingDisallowed && waterWithheld > 0 && (world.waterTargets?.length ?? 0) === 0;
   if (waterUnreachable)
     lines.push(
-      `钓鱼: 这张图有 ${waterWithheld} 个可下竿水面，但没有一个旁边有你能站住并走过去的格子——先走到岸边再下竿，别把这当成没水`,
+      `钓鱼: 这张图有 ${waterWithheld} 个可下竿水面，但目前没有一个旁边有你从当前位置能站住并走过去的岸边——若岸边无路或被地形挡住，就去别的地图水域下竿，别把这当成没水`,
     );
   const empty = families
     .filter((family) => family.total === 0 && family.rendered === undefined)
