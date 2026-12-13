@@ -1201,21 +1201,12 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
       // the caller replacing it, and the branch below then settles the programme it replaced, exactly as the tool does.
       const inFlight = materializer.activePlanInFlightRefusal(params, programId);
       if (inFlight !== null) {
-        const payload = {
-          planStatus: "refused",
-          accepted: false,
-          reasonCode: inFlight,
+        return materializer.activePlanInFlightResponse(
+          inFlight,
           programId,
-          snapshotRevision: compiled.snapshotRevision,
-          acceptedSteps: [],
-          acceptedStepsCount: compiled.program.nodes.length,
-          acceptedStepsOmitted: compiled.program.nodes.length,
-          dropped: [],
-          droppedCount: 0,
-          rejected: [],
-          rejectedCount: 0,
-        };
-        return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
+          compiled.snapshotRevision,
+          compiled.program.nodes.length,
+        );
       }
       settleInFlightProgramme();
       // AN ACCEPTED PLAN IS RUNNING, WHICH IS THE FACT THE FAKE SURFACE USED TO HIDE. It answered `settled_terminal` and left

@@ -4,7 +4,11 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { compilePlanScript, lookaheadIneligibility, planActionsFromRegistrations } from "../../../games/stardew/tools/body-program-script.js";
+import {
+  compilePlanScript,
+  lookaheadIneligibility,
+  planActionsFromRegistrations,
+} from "../../../games/stardew/tools/body-program-script.js";
 import type {
   ActionRegistration,
   BodyProgramStopRequest,
@@ -434,8 +438,8 @@ test("a_plan_that_replaces_an_in_flight_one_is_not_refused_by_the_plan_it_replac
     // remedy in the same breath.
     assert.equal(
       activePlanInFlightRefusal({}, "plan_replacement"),
-      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:pass_stopActive_true_to_replace`,
-      "a submission beside an unsettled plan is still refused by name, with the remedy it needs",
+      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:pass_stopActive_true_to_replace:remaining=2`,
+      "a submission beside an unsettled plan is still refused by name, with its remaining steps and replacement remedy",
     );
     assert.equal(
       activePlanInFlightRefusal({ stopActive: true }, "plan_replacement"),
@@ -483,8 +487,8 @@ test("a_plan_that_replaces_an_in_flight_one: a stop the journal did NOT settle l
     );
     assert.equal(
       activePlanInFlightRefusal({}, "plan_replacement"),
-      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:pass_stopActive_true_to_replace`,
-      "and a submission beside it is still refused by the programme's name",
+      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:pass_stopActive_true_to_replace:remaining=2`,
+      "and a submission beside it is still refused by the programme's name and remaining steps",
     );
     assert.deepEqual(
       lookaheadCodes(planNodes("builder.sleep({});")),

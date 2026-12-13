@@ -35,6 +35,7 @@ import {
   planShape,
   planWorkDescription,
 } from "../../../games/stardew/tools/body-program-script.js";
+import { planRefusalAnswer as shapePlanRefusalAnswer } from "../../../games/stardew/tools/plan-refusal-shape.js";
 import { installStardewActionPolicyCatalogue } from "../stardew-action-policy-install.js";
 import type { CompanionInterruption } from "../../../companion-interruption.js";
 import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
@@ -551,22 +552,7 @@ function createBodyProgramTools(
           const inFlight = activePlanInFlightRefusal(params, programId);
           if (inFlight !== null) {
             span.end({ reasonCode: "active_plan_in_flight" });
-            return planDetails({
-              planStatus: "refused",
-              accepted: false,
-              reasonCode: inFlight,
-              programId,
-              snapshotRevision: compiled.snapshotRevision,
-              acceptedSteps: [],
-              acceptedStepsCount: nodes.length,
-              acceptedStepsOmitted: nodes.length,
-              dropped: [],
-              droppedCount: 0,
-              droppedOmitted: 0,
-              rejected: [],
-              rejectedCount: 0,
-              rejectedOmitted: 0,
-            });
+            return activePlanInFlightResponse(inFlight, programId, compiled.snapshotRevision, nodes.length);
           }
           const effectivePriority = resolveSubmittedPriority(params, waitControl, programId, nodes.length);
           try {
@@ -2157,15 +2143,15 @@ export function shouldAutoDemotePlanToBackground(submittedPriority: BodyProgramP
  * while their rows interleaved in `<world-facts>` - two plans, neither running, and a model reading both.
  * </p>
  */
-function unsettledActivePlanId(): string | null {
-  const running = programStatusProgress
-    .inFlight()
-    .programmes.filter((programme) => programme.remaining > 0)
-    .map((programme) => programme.programId);
+function unsettledActivePlan(): Readonly<{ programId: string; remaining: number }> | null {
+  const running = programStatusProgress.inFlight().programmes.filter((programme) => programme.remaining > 0);
   if (running.length === 0) return null;
-  return lastAcceptedProgramId !== null && running.includes(lastAcceptedProgramId)
-    ? lastAcceptedProgramId
-    : running[0]!;
+  const preferred =
+    lastAcceptedProgramId !== null
+      ? running.find((programme) => programme.programId === lastAcceptedProgramId)
+      : undefined;
+  const target = preferred ?? running[0]!;
+  return Object.freeze({ programId: target.programId, remaining: target.remaining });
 }
 
 /**
@@ -2176,14 +2162,40 @@ function unsettledActivePlanId(): string | null {
  */
 export function activePlanInFlightRefusal(params: unknown, candidateProgramId: string): string | null {
   if (isRecord(params) && params.stopActive === true) return null;
-  const programId = unsettledActivePlanId();
-  if (programId === null) return null;
+  const active = unsettledActivePlan();
+  if (active === null) return null;
   // THE SAME PROGRAMME RE-SUBMITTED IS NOT A SECOND ONE. The id is derived from the session, the snapshot revision and the
   // nodes, so an identical script compiles to an identical id - and the Mod answers that submission `idempotent` with the
   // journal it already has. Refusing it here would hide that answer behind a different code, and a caller reading only
   // `accepted` would submit the same work again.
-  if (programId === candidateProgramId) return null;
-  return `active_plan_in_flight:${programId}:pass_stopActive_true_to_replace`;
+  if (active.programId === candidateProgramId) return null;
+  return `active_plan_in_flight:${active.programId}:pass_stopActive_true_to_replace:remaining=${String(active.remaining)}`;
+}
+
+/** Emit an `active_plan_in_flight` refusal envelope carrying the single `plan-refusal-shape` structure. */
+export function activePlanInFlightResponse(
+  reasonCode: string,
+  programId: string,
+  snapshotRevision: number,
+  acceptedStepsCount: number,
+) {
+  return planDetails({
+    planStatus: "refused",
+    accepted: false,
+    reasonCode,
+    refusal: shapePlanRefusalAnswer(reasonCode),
+    programId,
+    snapshotRevision,
+    acceptedSteps: [],
+    acceptedStepsCount,
+    acceptedStepsOmitted: acceptedStepsCount,
+    dropped: [],
+    droppedCount: 0,
+    droppedOmitted: 0,
+    rejected: [],
+    rejectedCount: 0,
+    rejectedOmitted: 0,
+  });
 }
 
 function activePlanProgramCount(excludingProgramId: string): number {

@@ -198,9 +198,16 @@ test("in-flight plan: the recorded plain submission is refused and stopActive re
   assert.equal(plain.details.planStatus, "refused");
   assert.equal(
     plain.details.reasonCode,
-    "active_plan_in_flight:plan_watering_the_east_four:pass_stopActive_true_to_replace",
-    "the code names the running programme and the argument that replaces it",
+    "active_plan_in_flight:plan_watering_the_east_four:pass_stopActive_true_to_replace:remaining=3",
+    "the code names the running programme, how to replace it, and the remaining node count",
   );
+  assert.deepEqual(plain.details.refusal, {
+    code: "active_plan_in_flight",
+    subject: "plan_watering_the_east_four:pass_stopActive_true_to_replace",
+    have: "3",
+    want: "0",
+    remedy: { token: "wait_for", data: "stardew_action_program_status" },
+  });
 
   const replacement = await surface.executeTool("stardew_plan_work", {
     intent: "cut the doorway weeds",
