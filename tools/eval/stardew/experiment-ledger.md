@@ -25,3 +25,19 @@ Mining is offline. Use an existing parent directory and a new filename. Two comp
 | Ground planning | Teach the model the judge's largest_rectangle answer in the prompt | 003a988f3 leaked the evaluator's own criterion. See gates/product/check-evaluation-spec-isolation.mjs and the missed band in 1d1b05d0. | A general observation derives from world facts alone and passes isolation plus held-out shapes. |
 | Script reduction | Replace all identifiers by one name | Two distinct const bindings collided, changing the refusal. See reproducer.test.mjs. | Binding identity and the exact compiler refusal both survive. |
 | Gate scheduling | Reuse every gate result across harness and L0 by path | tools/lib/gate-default-runs.mjs uses the gate directory; L0 uses repository root and a contained environment. | Inputs, arguments, working directory and environment agree in the same run. |
+
+| Context measurement | Cumulative input character count isolates the cost of a renderer | Follow-up tools changed total input in opposite directions on the measured and horizontal cases. | Compare initialInputChars at identical sample counts and report turns separately. |
+
+## Matched pilot (1ff2ec368)
+
+Provider: deepseek-v4.1-flash, two pairs per shape, order AB then BA. The first case uses measured geometry, the second is a synthetic edge proxy, the third a horizontal holdout. No historical conversation or native actions. Run each ID with --scenario and --pairs 2. Each cell: first-plan successes / pairs / tool calls / local schema rejections / empty plans / cumulative input characters.
+
+| Scenario | Coordinate list | Host grid |
+| --- | --- | --- |
+| ground_band_3x20_in_3x21_measured | 2/2 / 6 / 0 / 0 / 18038 | 2/2 / 7 / 0 / 0 / 34178 |
+| ground_c0483a92_edge_proxy | 1/2 / 5 / 0 / 0 / 31417 | 1/2 / 5 / 0 / 0 / 18349 |
+| ground_horizontal_holdout | 2/2 / 4 / 0 / 0 / 12229 | 2/2 / 2 / 0 / 0 / 2510 |
+
+Do not treat tool-call differences as renderer size. Measure initialInputChars on the first request of each sample; inputChars includes repeated history. No evidence here about execution-result aggregation or live game completion.
+
+The five latest measured runs in the baseline ending 2026-12-13T08:18:35Z produced 15 rising script refusal events. Rechecking the multiplayer window with a0f34c400 yielded four independently replayed empty-read witnesses (two distinct codes), nine missing inputs and two redaction gaps. A zero-length collection is evidence only with matching reads and exact refusal, never from the absence of a field.

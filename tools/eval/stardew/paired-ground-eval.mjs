@@ -10,6 +10,8 @@ function summarize(samples) {
     planCalls,
     emptyPlans,
     emptyRate: planCalls ? emptyPlans / planCalls : null,
+    turns: sum("turns"),
+    initialInputChars: sum("initialInputChars"),
     inputChars: sum("inputChars"),
     toolCalls: sum("toolCalls"),
     argumentRejections: sum("rejected"),
@@ -59,7 +61,9 @@ async function sample({ scenario, completeTurn, history, arm }) {
     surface.initialWorldStateText,
     arm === "flat" ? coordinates(grid) : grid,
   ].join("\n");
-  let inputChars = 0,
+  let turns = 0,
+    initialInputChars = 0,
+    inputChars = 0,
     rejected = 0;
   const diagnose = argumentCheck(surface.tools);
   const executeTool = async (name, args) => {
@@ -84,7 +88,10 @@ async function sample({ scenario, completeTurn, history, arm }) {
     scenario,
     surface: { ...surface, initialWorldStateText, executeTool },
     completeTurn: (turn) => {
-      inputChars += JSON.stringify(turn.messages).length;
+      const chars = JSON.stringify(turn.messages).length;
+      if (turns === 0) initialInputChars = chars;
+      turns++;
+      inputChars += chars;
       return completeTurn(turn);
     },
   });
@@ -92,6 +99,8 @@ async function sample({ scenario, completeTurn, history, arm }) {
   const first = plans[0]?.planStatus === "compiled" && scenario.judge({ compiledPlans: plans.slice(0, 1) }).passed;
   return {
     first: Number(first),
+    turns,
+    initialInputChars,
     rejected,
     inputChars,
     planCalls: plans.length,

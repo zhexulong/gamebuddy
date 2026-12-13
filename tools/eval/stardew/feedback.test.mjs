@@ -24,7 +24,11 @@ test("a matched pair scores the first plan not later recovery and preserves the 
   assert.equal(report.current.firstPlanRate, 1);
   assert.equal(report.flat.emptyPlans, 1);
   assert.equal(report.flat.planCalls, 3);
-  assert.ok(report.current.inputChars > 0);
+  assert.ok(report.current.initialInputChars > 0);
+  assert.equal(report.current.inputChars, report.current.initialInputChars);
+  assert.ok(report.flat.inputChars > report.flat.initialInputChars);
+  assert.equal(report.flat.turns, 3);
+  assert.equal(report.current.turns, 2);
   assert.equal(report.currentOnly, 1);
   await assert.rejects(pairedGroundEval({ scenario, pairs: 0, completeTurn }), /pairs/);
 });
