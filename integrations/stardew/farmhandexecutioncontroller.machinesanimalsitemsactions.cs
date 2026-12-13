@@ -51,9 +51,13 @@ internal sealed partial class ExecutionManager
         string slots = $"slot={liveSlot};named_slot={namedSlot}";
         GameLocation location = Game1.player.currentLocation;
         Vector2 tile = new(targetX, targetY);
-        if (!location.objects.TryGetValue(tile, out StardewValley.Object? machine)
-            || !string.Equals(BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId), expectedTargetId, StringComparison.Ordinal))
+        if (!location.objects.TryGetValue(tile, out StardewValley.Object? machine))
             return ("machine_load_target_changed", $"target={targetX},{targetY};{slots}");
+        // A CALLER'S ID IS COMPARED WHEN THERE IS ONE, AND AN ABSENT ONE IS THE BODY'S OWN (see
+        // `ResolvesMachineTargetAtExecution`): the tile names the machine, and a supplied id that disagrees is still refused
+        // with both sides printed rather than silently accepted.
+        if (!MachineTargetAgrees(location, targetX, targetY, machine, expectedTargetId))
+            return ("machine_load_target_changed", $"target={targetX},{targetY};expected={expectedTargetId};found={BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId)};{slots}");
         if (machine.GetMachineData() is null || !IsMachineInteractionObject(machine))
             return ("machine_load_unsupported_machine", $"machine={machine.QualifiedItemId};accepts={UnavailableAcceptedInputs};{slots}");
         if (machine.heldObject.Value is not null || machine.readyForHarvest.Value || machine.MinutesUntilReady > 0)
@@ -227,8 +231,8 @@ internal sealed partial class ExecutionManager
         GameLocation location = Game1.player.currentLocation;
         Vector2 tile = new(targetX, targetY);
         if (!location.objects.TryGetValue(tile, out StardewValley.Object? machine)
-            || !string.Equals(BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId), expectedTargetId, StringComparison.Ordinal))
-            return ("machine_collect_target_changed", $"target={targetX},{targetY}");
+            || !MachineTargetAgrees(location, targetX, targetY, machine, expectedTargetId))
+            return ("machine_collect_target_changed", $"target={targetX},{targetY};expected={expectedTargetId};found={(machine is null ? "none" : BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId))}");
         if (machine.GetMachineData() is not MachineData machineData || !IsMachineInteractionObject(machine))
             return ("machine_collect_unsupported_machine", $"machine={machine.QualifiedItemId}");
         if (machine.heldObject.Value is not StardewValley.Object heldObject || !machine.readyForHarvest.Value || machine.MinutesUntilReady != 0)
@@ -291,10 +295,30 @@ internal sealed partial class ExecutionManager
         machine = placed;
         if (machine.GetMachineData() is null)
             return new TileTargetRefusal("machine_target_changed", $"{tile};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.NotAMachine}");
-        return string.Equals(BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId), expectedTargetId, StringComparison.Ordinal)
+        return MachineTargetAgrees(location, targetX, targetY, machine, expectedTargetId)
             ? null
             : new TileTargetRefusal("machine_target_changed", $"{tile};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.TargetIdChanged}");
     }
+
+    /// <summary>
+    /// Whether the machine on this tile is the one a caller named - or whether there was no name to compare.
+    ///
+    /// <p>
+    /// SHE NAMES THE TILE, THE EXECUTOR NAMES THE OBJECT. `machine_load`, `machine_collect_output` and `machine_inspect`
+    /// declare `expectedTargetId` as `ResolvedAtExecution` (`FarmhandActionDefinitions.MachineLoad` and siblings), which
+    /// makes the argument optional in a plan node: the identity is a pure function of `(location, x, y, qualifiedItemId)`
+    /// (<see cref="BuildMachineTargetId"/>), so the body answers it on the game thread from the tile the request carried.
+    /// An id that WAS sent is still a claim about which machine stands there, and a tile that now holds a different one
+    /// stays refused - that refusal is the reading a caller acts on by re-observing.
+    /// </p>
+    /// <p>
+    /// MEASURED `multiplayer-loop-de5fe8ed`: she read the tills with `stardew_observe({ tiles })`, which publishes
+    /// `x`/`y` and no `machineTargets` id, so a script that had to carry the id compiled to nothing and the turn ended
+    /// in `plan_script_empty_no_builder_call` after ninety seconds.
+    /// </p>
+    /// </summary>
+    private static bool MachineTargetAgrees(GameLocation location, int targetX, int targetY, StardewValley.Object machine, string expectedTargetId) =>
+        expectedTargetId.Length == 0 || string.Equals(BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId), expectedTargetId, StringComparison.Ordinal);
 
     private LocalExecutionReceipt ExecuteMachineInspect(string executionId, string requestId, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
     {
