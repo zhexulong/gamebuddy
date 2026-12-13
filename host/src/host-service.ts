@@ -21,6 +21,12 @@ import {
   type WorldFact,
   type WorldReadingAsk,
 } from "./event-pump.js";
+import type {
+  CompanionStatusReason,
+  CompanionStatusRequest,
+  CompanionStatusState,
+  ExecutionReceipt,
+} from "./games/stardew/bridge/protocol.js";
 import type { IntegrationEventSource, IntegrationLifecycleEvent } from "./integration-launcher.js";
 import { NativeNoticeLedger } from "./native-notice-fact.js";
 import type {
@@ -29,8 +35,6 @@ import type {
   HostPresentationAdmissionProvider,
 } from "./presentation.js";
 import { IDLE_WAIT_REASON, type IdleWaitReason, idleWaitReading } from "./program-status-wait.js";
-import type { ExecutionReceipt } from "./games/stardew/bridge/protocol.js";
-import type { CompanionStatusReason, CompanionStatusRequest, CompanionStatusState } from "./games/stardew/bridge/protocol.js";
 import {
   boundProviderFailureLine,
   classifyProviderFailure,
@@ -531,6 +535,7 @@ export class CompanionHostService {
   #idleIntentionTimer: ReturnType<typeof setTimeout> | undefined;
   /** How long the armed timer was set for, published so a reader can tell "armed for 3 minutes" from "armed for 3 ms". */
   #idleIntentionArmedForMs: number | undefined;
+  #partnerPresenceTimer: ReturnType<typeof setTimeout> | undefined;
   /**
    * The one look the last delivered empty turn is owed, and the wait it was taken for (`#takeNamedWaitLook`).
    *
@@ -1585,8 +1590,10 @@ export class CompanionHostService {
   #handleConcurrentFlush(): void {
     this.#concurrentFlushSignal += 1;
     const pump = this.loop.pump;
-    if (!(pump.hasExpiringFact || pump.hasPreemptingFact)) return;
-    if (pump.hasPreemptingFact) this.detachPlanWaits?.();
+    const hasPendingPlayerInput = pump.hasPendingPlayerInput === true;
+    if (!(hasPendingPlayerInput || pump.hasExpiringFact || pump.hasPreemptingFact)) return;
+    if (hasPendingPlayerInput) this.loop.notePlayerSteer();
+    if (hasPendingPlayerInput || pump.hasPreemptingFact) this.detachPlanWaits?.();
     void this.#steer().catch(() => undefined);
   }
 
@@ -1704,6 +1711,7 @@ export class CompanionHostService {
           // THE ONE TURN NOBODY ELSE WILL ASK FOR: facts are held and the world has stopped talking. The pump owns the bound
           // (`CARRIED_BACKLOG_BOUND_MS`); a turn is created by `flush`, and `flush` is this layer's to call.
           this.#armBacklogWake();
+          this.#armPartnerPresenceWake();
           // AND THE ONE MOMENT THAT IS NOBODY ELSE'S: a stretch with nothing pending is the only place her own choice can
           // start, because every other turn exists for a fact. Armed after the backlog arm, so a run that owes a turn for a
           // held fact gets that turn first and the reading defers itself once it exists.
@@ -2144,6 +2152,7 @@ export class CompanionHostService {
     // The free-time offer is armed BY an idle and belongs to it, so the flush that ends the idle spends it: a timer that
     // outlived its own silence would mint an intention for a stretch that is no longer quiet.
     this.#disarmIdleIntention();
+    this.#disarmPartnerPresenceWake();
     // The named wait's look is spent by the flush that reaches here: either it WAS the look, or another turn has taken the
     // place of the one the wait belonged to.
     this.#disarmNamedWaitLook();
@@ -2248,6 +2257,32 @@ export class CompanionHostService {
     const fact = this.loop.pump.takeIdleIntentionFact();
     if (fact === undefined) return;
     this.acceptHostMintedFact(fact, FACT_PRODUCER.idleIntention);
+  }
+
+  #armPartnerPresenceWake(): void {
+    if (this.#closed || this.#partnerPresenceTimer !== undefined) return;
+    const dueInMs = this.loop.pump.partnerPresenceWake.dueInMs;
+    if (dueInMs === undefined) return;
+    if (dueInMs === 0) {
+      this.#mintPartnerPresenceWake();
+      return;
+    }
+    this.#partnerPresenceTimer = setTimeout(() => {
+      this.#partnerPresenceTimer = undefined;
+      this.#mintPartnerPresenceWake();
+    }, dueInMs);
+  }
+
+  #mintPartnerPresenceWake(): void {
+    const fact = this.loop.pump.takePartnerPresenceEdgeFact();
+    if (fact === undefined) return;
+    this.acceptHostMintedFact(fact, FACT_PRODUCER.partnerPresenceEdge);
+  }
+
+  #disarmPartnerPresenceWake(): void {
+    if (this.#partnerPresenceTimer === undefined) return;
+    clearTimeout(this.#partnerPresenceTimer);
+    this.#partnerPresenceTimer = undefined;
   }
 
   /** The free-time offer is spent by the flush that ended the idle, or by `close`. */

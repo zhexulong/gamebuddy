@@ -33,7 +33,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { activePlanInFlightRefusal } from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import {
+  activePlanInFlightRefusal,
+  stopBodyProgramTargets,
+} from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import { programStatusProgress } from "./program-status-wait.js";
 
 /** One `body_program_status` frame, in the shape `readPlanProgressSource` reads. */
@@ -75,19 +78,52 @@ test("a submission beside an unsettled plan is refused BY NAME, and the plan it 
 });
 
 test("a settled plan stops blocking: the ledger is the authority, not a flag set at submission", () => {
-  assert.notEqual(activePlanInFlightRefusal({}, "plan_next"), null, "the programme from the previous case is still unsettled");
+  assert.notEqual(
+    activePlanInFlightRefusal({}, "plan_next"),
+    null,
+    "the programme from the previous case is still unsettled",
+  );
   // THE SAME PROGRAMME, READ AGAIN with every node settled: the ledger counts what the journal has seen settle, so the
   // plan stops blocking without anyone clearing a flag.
   programStatusProgress.observe(statusFrame("plan_running", ["succeeded", "succeeded", "succeeded"]));
   process.stderr.write(`settled reading · running programmes ${String(runningProgrammes())}\n`);
-  assert.equal(activePlanInFlightRefusal({}, "plan_next"), null, "a plan whose every node settled does not block the next one");
+  assert.equal(
+    activePlanInFlightRefusal({}, "plan_next"),
+    null,
+    "a plan whose every node settled does not block the next one",
+  );
 });
 
 test("stopActive:true is the caller replacing the plan, so the same submission is not refused", () => {
   programStatusProgress.observe(statusFrame("plan_second", ["running", "queued"]));
   assert.notEqual(activePlanInFlightRefusal({}, "plan_next"), null, "a plan with nodes left blocks a plain submission");
-  assert.equal(activePlanInFlightRefusal({ stopActive: true }, "plan_next"), null, "a caller that said replace is not refused");
+  assert.equal(
+    activePlanInFlightRefusal({ stopActive: true }, "plan_next"),
+    null,
+    "a caller that said replace is not refused",
+  );
   // The submission that follows stops the running plan and submits the replacement, which is one plan in the journal.
   programStatusProgress.observe(statusFrame("plan_second", ["cancelled", "cancelled"]));
-  assert.equal(activePlanInFlightRefusal({}, "plan_next"), null, "and once the old plan is stopped nothing blocks the new one");
+  assert.equal(
+    activePlanInFlightRefusal({}, "plan_next"),
+    null,
+    "and once the old plan is stopped nothing blocks the new one",
+  );
+});
+
+test("explicit stop via stopBodyProgramTargets retires the stopped plan immediately", async () => {
+  programStatusProgress.observe(statusFrame("plan_stopped_explicitly", ["succeeded", "running", "queued"]));
+  assert.notEqual(activePlanInFlightRefusal({}, "plan_after_stop"), null);
+  await stopBodyProgramTargets(
+    {
+      stop: async ({ programId }: { programId: string }) => ({ code: "succeeded", programId }),
+    } as never,
+    ["plan_stopped_explicitly"],
+    () => 42,
+  );
+  assert.equal(
+    activePlanInFlightRefusal({}, "plan_after_stop"),
+    null,
+    "a succeeded explicit stop must retire the plan so subsequent work is not refused active_plan_in_flight",
+  );
 });

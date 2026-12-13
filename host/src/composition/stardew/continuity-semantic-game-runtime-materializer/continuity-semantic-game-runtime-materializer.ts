@@ -1,5 +1,4 @@
 import { dirname, join } from "node:path";
-import { assertNever } from "../../../assert-never.js";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import {
@@ -7,6 +6,63 @@ import {
   HostNodeAdmissionService,
   type HostNodeAdmissionValidator,
 } from "../../../action-execution-coordinator.internal.js";
+import { assertNever } from "../../../assert-never.js";
+import type { CompanionInterruption } from "../../../companion-interruption.js";
+import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
+import { CompanionLoop, type CompanionTurnVolatileContext } from "../../../companion-loop.js";
+import {
+  createEnvironmentFactsRecord,
+  type EnvironmentFactsRecordPort,
+  environmentFactsRecordPath,
+} from "../../../environment-facts-record.js";
+import { FACT_PRODUCER, type FactProducer, type WorldFact } from "../../../event-pump.js";
+import type { ExpressionTurnGate } from "../../../expression-turn-gate.js";
+import type { GameConnection, StardewBridgeConnection, StardewTileWorkspace } from "../../../game-connection.js";
+import type {
+  GameIntegrationAdapter,
+  IntegrationActionPolicy,
+  IntegrationActionRegistration,
+  IntegrationStateView,
+} from "../../../game-integration-adapter.js";
+import { MY_WORK_NODE_BUCKETS } from "../../../game-lookup.js";
+import { createGameOperationalGateEvidenceProjection } from "../../../game-operational-gate-evidence.js";
+import { createMaterializedGameCompanionRuntime } from "../../../game-runtime-fixed-tools.internal.js";
+import type { HostGameLifecycleSnapshot } from "../../../game-status/game-status.js";
+import { formatGameEnvironmentFacts } from "../../../game-world-vocabulary.js";
+import {
+  type ActionRegistration,
+  type BodyNodeAdmissionChallenge,
+  type BodyNodeAdmissionResult,
+  type BodyProgramCandidateRequest,
+  type BodyProgramEventsRequest,
+  type BodyProgramPriority,
+  type BodyProgramStatusRequest,
+  type BodyProgramStatusResult,
+  type BodyProgramSubmitResult,
+  bodyProgramNodeStateVerdict,
+  type FarmhandPolicyIdentity,
+  OBSERVATION_LOOK,
+  type Snapshot,
+  validateBodyProgramCandidateRequest,
+  validateBodyProgramEventsResult,
+  validateBodyProgramStatusResult,
+  validateBodyProgramStopResult,
+  validateBodyProgramSubmitResult,
+} from "../../../games/stardew/bridge/protocol.js";
+import {
+  createFarmhandCompanionPresentationPort,
+  createFarmhandCompanionStatusPresenter,
+  createFarmhandPresentationEpochAdmission,
+  createFarmhandSystemNoticePresenter,
+  type FarmhandPresentationBridge,
+} from "../../../games/stardew/farmhand-companion-presentation.js";
+import {
+  describeRefusalRemedy,
+  type RefusalBlockerClass,
+  refusalBlockerClass,
+  STARDEW_REFUSAL_VOCABULARY,
+} from "../../../games/stardew/stardew-action-remedy.js";
+import { StardewLogicalActionRecoveryJournal } from "../../../games/stardew/stardew-logical-action-recovery-journal.js";
 import {
   type BodyProgramNodeCatalogue,
   type BodyProgramRefusal,
@@ -17,8 +73,8 @@ import {
 import {
   type CompiledPlan,
   compilePlanScript,
-  legalPlanActionIds,
   describeEmptyPlanHint,
+  legalPlanActionIds,
   lookaheadIneligibility,
   MAX_PLAN_NODES,
   PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
@@ -35,41 +91,6 @@ import {
   planShape,
   planWorkDescription,
 } from "../../../games/stardew/tools/body-program-script.js";
-import { installStardewActionPolicyCatalogue } from "../stardew-action-policy-install.js";
-import type { CompanionInterruption } from "../../../companion-interruption.js";
-import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
-import { CompanionLoop, type CompanionTurnVolatileContext } from "../../../companion-loop.js";
-import {
-  createStableGameRuntimeBindingIdentity,
-  createStardewRecoveryBindingContext,
-  readStardewRecoveryBindingContext,
-} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
-import {
-  createEnvironmentFactsRecord,
-  type EnvironmentFactsRecordPort,
-  environmentFactsRecordPath,
-} from "../../../environment-facts-record.js";
-import { FACT_PRODUCER, type FactProducer, type WorldFact } from "../../../event-pump.js";
-import type { ExpressionTurnGate } from "../../../expression-turn-gate.js";
-import {
-  createFarmhandCompanionPresentationPort,
-  createFarmhandCompanionStatusPresenter,
-  createFarmhandPresentationEpochAdmission,
-  createFarmhandSystemNoticePresenter,
-  type FarmhandPresentationBridge,
-} from "../../../games/stardew/farmhand-companion-presentation.js";
-import type { GameConnection, StardewBridgeConnection, StardewTileWorkspace } from "../../../game-connection.js";
-import type {
-  GameIntegrationAdapter,
-  IntegrationActionPolicy,
-  IntegrationActionRegistration,
-  IntegrationStateView,
-} from "../../../game-integration-adapter.js";
-import { MY_WORK_NODE_BUCKETS } from "../../../game-lookup.js";
-import { createGameOperationalGateEvidenceProjection } from "../../../game-operational-gate-evidence.js";
-import { createMaterializedGameCompanionRuntime } from "../../../game-runtime-fixed-tools.internal.js";
-import type { HostGameLifecycleSnapshot } from "../../../game-status/game-status.js";
-import { formatGameEnvironmentFacts } from "../../../game-world-vocabulary.js";
 import {
   CompanionHostService,
   createGamePresentationAdmissionProvider,
@@ -100,26 +121,6 @@ import {
   withProgramStatusWaitSignal,
 } from "../../../program-status-wait.js";
 import {
-  type ActionRegistration,
-  bodyProgramNodeStateVerdict,
-  type BodyNodeAdmissionChallenge,
-  type BodyNodeAdmissionResult,
-  type BodyProgramCandidateRequest,
-  type BodyProgramEventsRequest,
-  type BodyProgramPriority,
-  type BodyProgramStatusRequest,
-  type BodyProgramStatusResult,
-  type BodyProgramSubmitResult,
-  type FarmhandPolicyIdentity,
-  OBSERVATION_LOOK,
-  type Snapshot,
-  validateBodyProgramCandidateRequest,
-  validateBodyProgramEventsResult,
-  validateBodyProgramStatusResult,
-  validateBodyProgramStopResult,
-  validateBodyProgramSubmitResult,
-} from "../../../games/stardew/bridge/protocol.js";
-import {
   createRunTrace,
   describeTraceFailure,
   RUN_SPAN_NAMES,
@@ -131,20 +132,19 @@ import {
 import type { RuntimeSession } from "../../../runtime.js";
 import { resolveRuntimePaths } from "../../../runtime-identity.js";
 import { type CompanionLocale, resolveCompanionLocale } from "../../../settings/player-preference-store.js";
-import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
-import {
-  describeRefusalRemedy,
-  refusalBlockerClass,
-  STARDEW_REFUSAL_VOCABULARY,
-  type RefusalBlockerClass,
-} from "../../../games/stardew/stardew-action-remedy.js";
-import { StardewLogicalActionRecoveryJournal } from "../../../games/stardew/stardew-logical-action-recovery-journal.js";
 import { buildGameSurfaceAuthoredCatalog } from "../../../tavern/catalog-service.js";
 import type { ChatVoiceSpeechPublisher } from "../../../voice.js";
 import {
   consumeGameVoicePresentationAttachment,
   type GameVoicePresentationAttachment,
 } from "../../../voice-gateway-client.js";
+import {
+  createStableGameRuntimeBindingIdentity,
+  createStardewRecoveryBindingContext,
+  readStardewRecoveryBindingContext,
+} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
+import { installStardewActionPolicyCatalogue } from "../stardew-action-policy-install.js";
+import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
 import {
   type GameRuntimeMaterializer,
   type MaterializedGameRuntime,
@@ -1008,15 +1008,15 @@ function createBodyProgramTools(
                   ]),
                 ]
               : [params.programId];
-          const stopped: unknown[] = [];
-          for (const targetId of targetIds) {
-            nextLocalProgramStopEpoch += 1;
-            const res = await record.port.stop({ programId: targetId, stopEpoch: nextLocalProgramStopEpoch });
-            if (!isRecord(res) || validateBodyProgramStopResult(res) !== null)
-              throw new Error("body_program_protocol_invalid");
-            activeSubmittedProgramIds.delete(targetId);
-            stopped.push(res);
-          }
+          const stopped = await stopBodyProgramTargets(
+            record.port,
+            targetIds,
+            () => {
+              nextLocalProgramStopEpoch += 1;
+              return nextLocalProgramStopEpoch;
+            },
+            { validateProtocol: true },
+          );
           return toolResult(Object.freeze({ stoppedCount: stopped.length, results: stopped }), null);
         },
       }),
@@ -2434,6 +2434,27 @@ function isBodyProgramEventsRequest(value: unknown): value is BodyProgramEventsR
  * inside `createBodyProgramTools` and the STOP hook is built where the Host service is constructed - and at most one is
  * mounted per runtime, so a caller that has none has nothing to cancel.
  */
+export async function stopBodyProgramTargets(
+  port: Pick<BodyProgramPort, "stop">,
+  targetIds: readonly string[],
+  nextEpoch: () => number,
+  options: Readonly<{ validateProtocol?: boolean }> = {},
+): Promise<readonly unknown[]> {
+  const results: unknown[] = [];
+  for (const programId of targetIds) {
+    const res = await port.stop({ programId, stopEpoch: nextEpoch() });
+    if (options.validateProtocol === true && (!isRecord(res) || validateBodyProgramStopResult(res) !== null)) {
+      throw new Error("body_program_protocol_invalid");
+    }
+    activeSubmittedProgramIds.delete(programId);
+    if (isRecord(res) && (res.code === "succeeded" || res.code === "not_found")) {
+      programStatusProgress.retire(programId);
+    }
+    results.push(res);
+  }
+  return Object.freeze(results);
+}
+
 export async function stopBodyPrograms(
   port: Pick<BodyProgramPort, "stop"> | undefined,
   stopEpoch: number,
@@ -2448,16 +2469,7 @@ export async function stopBodyPrograms(
   ];
   const effectiveEpoch = Math.max(stopEpoch, nextLocalProgramStopEpoch + 1);
   nextLocalProgramStopEpoch = effectiveEpoch;
-  for (const programId of targetIds) {
-    const res = await port.stop({ programId, stopEpoch: effectiveEpoch });
-    activeSubmittedProgramIds.delete(programId);
-    // THE LEDGER FOLLOWS THE JOURNAL'S ANSWER, so a replacement is not refused by the plan it replaces. A `succeeded`
-    // stop settles the programme and cancels every node it had not finished (`OpenBodyProgramJournalAuthority.TryStop`),
-    // and `not_found` says there is no such programme - either way nothing of it is left to be composed ahead of. Any
-    // other answer settled nothing, so the row stays and the next submission is still refused by name.
-    if (isRecord(res) && (res.code === "succeeded" || res.code === "not_found"))
-      programStatusProgress.retire(programId);
-  }
+  await stopBodyProgramTargets(port, targetIds, () => effectiveEpoch);
 }
 
 function bodyProgramToolParameters(name: string) {

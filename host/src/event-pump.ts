@@ -8,28 +8,6 @@ import {
 } from "./event-pump-reading-identity.js";
 export { factContentIdentity, readingClockOrdinal, readingContentIdentity, readingIsOlderThan };
 
-import type { EnvironmentFactsRecordPort } from "./environment-facts-record.js";
-import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
-import { COMPANION_ARRIVAL_SEMANTIC_KIND } from "./companion-arrival-fact.js";
-import {
-  composeFactBrief,
-  type WorldStateReading,
-  worldStateStaleCode,
-  worldStateStaleThreshold,
-} from "./fact-brief.js";
-import { type GameEnvironmentFactsRender, renderGameEnvironmentFactsObservation } from "./game-world-vocabulary.js";
-import { createObservationCompressor, type ObservationCompressor } from "./observation-compressor.js";
-import { NATIVE_NOTICE_SEMANTIC_KIND } from "./native-notice-fact.js";
-import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND, settledProgramOk } from "./program-settlement-digest.js";
-// The programme's own state is one of the two authorities that decide whether her work is alive
-// (`ExecutionLivenessReading`); it is a READ of the journal ledger the submit echo, the settlement watch and every status
-// call already write, so the pump asks it rather than keeping a second account of what is running.
-import {
-  type InFlightProgramme,
-  type InFlightProgrammeReading,
-  inFlightTargets,
-  readInFlightProgrammes,
-} from "./program-status-wait.js";
 // THE KERNEL SPEAKS THE WIRE, NOT ONE GAME'S SCHEMA. These nine names are generic - execution states, the look vocabulary,
 // the snapshot's shape - and they live in `bridge-protocol/` so the pump does not depend on `games/stardew/bridge/protocol.ts`.
 import {
@@ -43,6 +21,54 @@ import {
   type ObserveAsker,
   type Snapshot,
 } from "./bridge-protocol/index.js";
+import { COMPANION_ARRIVAL_SEMANTIC_KIND } from "./companion-arrival-fact.js";
+import type { EnvironmentFactsRecordPort } from "./environment-facts-record.js";
+import {
+  CARRIED_BACKLOG_SEMANTIC_KIND,
+  type DeliveryDisposition,
+  HELD_WORLD_DECLARATIONS,
+  type HeldWorldDeclaration,
+  HOOK_CANDIDATE_SEMANTIC_KIND,
+  HOST_MINTED_FACT_SOURCE,
+  heldWorldOf,
+  IDLE_INTENTION_SEMANTIC_KIND,
+  MAX_BATCH_BYTES,
+  MEASURED_TURN_CADENCE_MS,
+  PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
+  PARTNER_PRESENCE_PING_SEMANTIC_KIND,
+  type PlayerInput,
+  playerInputFromLobbyLine,
+  type WorldFact,
+  withoutWorldStateBlock,
+} from "./event-pump-contracts.js";
+import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
+import {
+  composeFactBrief,
+  type WorldStateReading,
+  worldStateStaleCode,
+  worldStateStaleThreshold,
+} from "./fact-brief.js";
+import { type GameEnvironmentFactsRender, renderGameEnvironmentFactsObservation } from "./game-world-vocabulary.js";
+import { NATIVE_NOTICE_SEMANTIC_KIND } from "./native-notice-fact.js";
+import { createObservationCompressor, type ObservationCompressor } from "./observation-compressor.js";
+import {
+  computePartnerPresenceWakeReading,
+  isPartnerPresencePingFact,
+  PARTNER_PRESENCE_LATEST_TIME,
+  type PartnerPresenceState,
+  type PartnerPresenceWakeReading,
+  takePartnerPresenceWakeFact,
+} from "./partner-presence-wake.js";
+import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND, settledProgramOk } from "./program-settlement-digest.js";
+// The programme's own state is one of the two authorities that decide whether her work is alive
+// (`ExecutionLivenessReading`); it is a READ of the journal ledger the submit echo, the settlement watch and every status
+// call already write, so the pump asks it rather than keeping a second account of what is running.
+import {
+  type InFlightProgramme,
+  type InFlightProgrammeReading,
+  inFlightTargets,
+  readInFlightProgrammes,
+} from "./program-status-wait.js";
 // The Mod's evidence detail is one format with one reader (`key=value;...`), and the body-owner refusal puts the owner
 // it names inside it. Reusing that reader is what keeps the pump and the Agent's refusal guidance from disagreeing
 // about who holds the body.
@@ -52,18 +78,6 @@ import {
   NO_REFUSAL_VOCABULARY,
   type RefusalVocabulary,
 } from "./refusal-vocabulary/index.js";
-import {
-  CARRIED_BACKLOG_SEMANTIC_KIND,
-  type DeliveryDisposition,
-  HELD_WORLD_DECLARATIONS,
-  type HeldWorldDeclaration,
-  heldWorldOf,
-  HOOK_CANDIDATE_SEMANTIC_KIND,
-  IDLE_INTENTION_SEMANTIC_KIND,
-  MAX_BATCH_BYTES,
-  type PlayerInput,
-  type WorldFact,
-} from "./event-pump-contracts.js";
 export type { FactKind };
 export type { DeliveryDisposition, HeldWorldDeclaration, PlayerInput, WorldFact } from "./event-pump-contracts.js";
 export {
@@ -73,63 +87,14 @@ export {
   FACT_BATCH_SHARE_OF_CHUNK,
   HELD_WORLD_DECLARATIONS,
   HISTORIAN_CHUNK_FALLBACK_TOKENS,
+  HOST_MINTED_FACT_SOURCE,
   heldWorldOf,
   IDLE_INTENTION_SEMANTIC_KIND,
   MAX_BATCH_BYTES,
+  MEASURED_TURN_CADENCE_MS,
+  PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
+  playerInputFromLobbyLine,
 } from "./event-pump-contracts.js";
-
-/** The Mod's own word for a speaker the engine could not name (`MultiplayerChatPayload.SpeakerNotMeasured`). */
-const CHAT_SPEAKER_NOT_MEASURED = "not_measured";
-
-/** The Mod's semantic kind for a line another player typed into the lobby chat. */
-const LOBBY_LINE_KIND = "multiplayer_chat";
-
-/** A run of whitespace, including the line breaks a chat text may carry. */
-const LOBBY_LINE_BREAK_RUN = /\s+/gu;
-
-/**
- * A LOBBY LINE IS A PERSON TALKING TO HER, so it enters as player input (steer) and not only as a world fact.
- *
- * <p>
- * The teammate standing beside her types into the game's own chat box; the Mod publishes the reception as
- * `multiplayer_chat`, and this pump filed it in the world-fact window - where it became one more line of scenery in her
- * prompt. Measured 2026-11-26: the Host's own `say` reached her prompt as a fact, and she answered with an emote, because
- * nothing had ever spoken TO her. A fact is something she may read; a line addressed to her is something she answers.
- * </p>
- *
- * <p>
- * THE SPEAKER IS NAMED IN THE TEXT because the input has no other field for it, and an unmeasured speaker is `有人`
- * rather than the machine's `not_measured` - the same reading the fact block gives the same payload.
- * </p>
- */
-export function playerInputFromLobbyLine(fact: WorldFact, timestampMs: number): PlayerInput | null {
-  if (fact.kind !== "world_fact" || fact.semanticKind !== LOBBY_LINE_KIND) return null;
-  const rawText =
-    typeof fact.payload.text === "string" ? fact.payload.text.replace(LOBBY_LINE_BREAK_RUN, " ").trim() : "";
-  if (rawText.length === 0) return null;
-  const named =
-    typeof fact.payload.speaker === "string" &&
-    fact.payload.speaker !== "" &&
-    fact.payload.speaker !== CHAT_SPEAKER_NOT_MEASURED
-      ? fact.payload.speaker
-      : null;
-  const idSource = fact.eventId ?? fact.sourceEventId ?? fact.correlationId;
-  // The pump's own vocabulary bounds an input id to `[A-Za-z0-9_-]{1,128}`; a Mod event id is a hash and is already in
-  // that alphabet. A producer that published something else is remapped rather than silently dropped, because the line
-  // is the fact that matters.
-  const inputId = idSource.replace(/[^A-Za-z0-9_-]/gu, "-").slice(0, 128);
-  if (inputId.length === 0) return null;
-  return Object.freeze({
-    source: "player_text" as const,
-    inputId,
-    eventId: inputId,
-    // THE MEDIUM IS PART OF THE FACT: the Player reads the lobby's chat box, so a reply typed there is the only reply the Player can hear - her emotes are visible and silent. That is a
-    // statement about the channel, not about what to answer (measured 2026-11-26, run 51: asked twice, she emoted twice and the Player heard nothing).
-    text: named === null ? `有人对你说：${rawText}` : `玩家「${named}」在游戏聊天里对你说：${rawText}`,
-    locale: "zh-CN",
-    timestampMs,
-  });
-}
 
 /**
  * How one delivered turn ENDED, as observed by whoever ran it.
@@ -325,6 +290,8 @@ export const FACT_PRODUCER = Object.freeze({
    * wake and enqueued through `acceptHostMintedFact`, exactly as a stale reading or a narration run is.
    */
   idleIntention: "idle_intention",
+  /** `HostService.#armPartnerPresenceWake`: unprompted salient partner appearance, exertion, or social-witness cues during calm idle. */
+  partnerPresenceEdge: "partner_presence_edge",
 });
 
 export const FACT_PRODUCERS = Object.freeze(Object.values(FACT_PRODUCER));
@@ -1555,10 +1522,6 @@ export const DAY_BOUNDARY_SEMANTIC_KINDS: ReadonlySet<string> = Object.freeze(
  */
 export const EXECUTION_STALL_SEMANTIC_KIND = "execution_stalled";
 
-/** The same Host-minted source label the arrival, notice, settled-plan, world-stale, refresh-refused and narration
- * facts carry. */
-export const HOST_MINTED_FACT_SOURCE = "host_game_session";
-
 /**
  * The semantic kind of the fact the Host mints when the world reading it re-states has outlived its bound.
  *
@@ -1925,15 +1888,6 @@ export const WAKE_RULE = Object.freeze({
 export const WAKE_RULES = Object.freeze(Object.values(WAKE_RULE));
 
 export type WakeRule = (typeof WAKE_RULES)[number];
-
-/**
- * One delivered turn, at the cadence this product measured.
- *
- * `round45` delivered 62 turns across 2,624,081 ms (its own `result.json`), which is 42,324 ms per turn; `round43`
- * measured ~9.4 s per turn (`body-program-script.ts` `planSettlementNote`). The slower of the two is the one used,
- * because a bound derived from the fast one would name a provider that is merely thinking.
- */
-export const MEASURED_TURN_CADENCE_MS = 42_324;
 
 /**
  * How long a carried fact may wait for the turn that will consume it before it is named LOST.
@@ -2607,6 +2561,8 @@ export class CompanionEventPump {
   /** Free-time facts this pump minted, and the game-clock minute before which it will not mint another. */
   #idleIntentionAsked = 0;
   #idleIntentionNotBeforeMinute = 0;
+  #partnerPresence: PartnerPresenceState = { asked: 0, notBeforeMs: 0 };
+  #partnerPresenceRefreshInFlight = false;
   /** The carried facts nobody took, by the shape that could not present (`factShapeName`). */
   readonly #carryLostByShape: Record<string, number> = {};
   /** Bubbles a delivered turn committed to the player, and the text no projection ever saw, by reason. */
@@ -2914,6 +2870,7 @@ export class CompanionEventPump {
    * `factWindow` worth extracting.
    */
   #windowOf(fact: WorldFact): Map<string, WorldFact> | undefined {
+    if (isPartnerPresencePingFact(fact)) return undefined;
     const window = factWindow(fact);
     switch (window) {
       case "receipts":
@@ -3022,6 +2979,8 @@ export class CompanionEventPump {
     this.#carriedBacklogNamed = 0;
     this.#idleIntentionAsked = 0;
     this.#idleIntentionNotBeforeMinute = 0;
+    this.#partnerPresence = { asked: 0, notBeforeMs: 0 };
+    this.#partnerPresenceRefreshInFlight = false;
     this.#lastActivityAtMs = this.#now();
     for (const shape of Object.keys(this.#carryLostByShape)) delete this.#carryLostByShape[shape];
     for (const declaration of HELD_WORLD_DECLARATIONS) this.#heldWorldOpened[declaration] = 0;
@@ -4158,27 +4117,68 @@ export class CompanionEventPump {
    * the menu it is in. So the answer is "not yet" and the next flush asks again - a deferral never consumes the stretch, and
    * nothing here can turn into a dropped fact.
    */
-  #idleIntentionDeferral(): IdleIntentionDeferral | undefined {
+  #calmTurnDeferral(
+    latestTimeOfDay: number = IDLE_INTENTION_WINDOW.latest,
+  ): Exclude<IdleIntentionDeferral, "already_asked"> | undefined {
     const reading = this.#lastSnapshot;
     if (reading === undefined) return IDLE_INTENTION_DEFERRALS.noReading;
     const payload = reading.payload;
     const disposition = typeof payload.actorDispositionKind === "string" ? payload.actorDispositionKind : undefined;
-    // A MENU, A CUTSCENE OR A PASS-OUT IS NOT FREE TIME. `undefined` is not this pump's business to refuse (older readings
-    // stated no disposition at all), so only a STATED non-idle disposition defers - which is every live reading of this Mod.
     if (disposition !== undefined && disposition !== "idle") return IDLE_INTENTION_DEFERRALS.actorBusy;
     const timeOfDay = typeof payload.timeOfDay === "number" ? payload.timeOfDay : 0;
-    if (timeOfDay < IDLE_INTENTION_WINDOW.earliest || timeOfDay >= IDLE_INTENTION_WINDOW.latest)
+    if (timeOfDay < IDLE_INTENTION_WINDOW.earliest || timeOfDay >= latestTimeOfDay)
       return IDLE_INTENTION_DEFERRALS.nightWindow;
     if (this.#inputs.length > 0) return IDLE_INTENTION_DEFERRALS.playerWaiting;
     if (this.hasExecutionInFlight) return IDLE_INTENTION_DEFERRALS.bodyBusy;
     if (this.#workLeftToPlan() > 0) return IDLE_INTENTION_DEFERRALS.planRunning;
-    // ANYTHING QUEUED IS ALREADY THE REASON FOR THE NEXT TURN: a fact, an answer or a held fact means the turn she is about
-    // to have has something to read, and her own time is what is left when nothing does. THE READING SLOT DOES NOT COUNT:
-    // a snapshot is standing state (`#lastSnapshot` is never consumed), and "the only thing the pump holds is a reading" IS
-    // the free stretch - counting it would make the wake unreachable on the one state it exists for.
     if (this.#queuedEvents() > 0 || this.#carryHeld.size > 0) return IDLE_INTENTION_DEFERRALS.factsPending;
-    if (timeOfDay < this.#idleIntentionNotBeforeMinute) return IDLE_INTENTION_DEFERRALS.alreadyAsked;
     return undefined;
+  }
+
+  #idleIntentionDeferral(): IdleIntentionDeferral | undefined {
+    const blocked = this.#calmTurnDeferral();
+    if (blocked !== undefined) return blocked;
+    if (this.#gameClockOfLastReading() < this.#idleIntentionNotBeforeMinute)
+      return IDLE_INTENTION_DEFERRALS.alreadyAsked;
+    return undefined;
+  }
+
+  #triggerPartnerPresenceRefresh(fact: WorldFact): void {
+    if (!isPartnerPresencePingFact(fact)) return;
+    const port = this.#worldStateRefreshPort;
+    if (port === undefined || this.#partnerPresenceRefreshInFlight) return;
+    this.#partnerPresenceRefreshInFlight = true;
+    void port
+      .observe(OBSERVATION_LOOK.light, "pump_aged")
+      .catch(() => undefined)
+      .finally(() => {
+        this.#partnerPresenceRefreshInFlight = false;
+      });
+  }
+
+  public get partnerPresenceWake(): PartnerPresenceWakeReading {
+    const nowMs = this.#now();
+    return computePartnerPresenceWakeReading({
+      edges: this.#observationCompressor.pendingEdges(nowMs),
+      nowMs,
+      notBeforeMs: this.#partnerPresence.notBeforeMs,
+      asked: this.#partnerPresence.asked,
+      calmDeferral: this.#calmTurnDeferral(PARTNER_PRESENCE_LATEST_TIME),
+    });
+  }
+
+  /** Mints a partner-presence wake fact if settle delay & calm gates clear, else returns `undefined`. */
+  public takePartnerPresenceEdgeFact(): WorldFact | undefined {
+    const nowMs = this.#now();
+    const fact = takePartnerPresenceWakeFact({
+      reading: this.partnerPresenceWake,
+      state: this.#partnerPresence,
+      timeOfDay: this.#gameClockOfLastReading(),
+      nowMs,
+      revision: this.#lastSnapshot?.revision ?? 0,
+    });
+    if (fact !== undefined) this.#lastActivityAtMs = nowMs;
+    return fact;
   }
 
   /**
@@ -5671,6 +5671,7 @@ export class CompanionEventPump {
    * </p>
    */
   #observeWorldChange(fact: WorldFact): void {
+    this.#triggerPartnerPresenceRefresh(fact);
     const change = describeWorldChange(fact, this.#readingLocation());
     if (change === undefined) return;
     this.#worldChangesSinceReading += 1;
@@ -5785,6 +5786,8 @@ export const HOST_MINTED_WAKE_KINDS: Readonly<Record<string, string>> = Object.f
     "the Host reads wakeReason when a flush settles, and when it answers narration_without_work it mints the fact with takeNarrationWithoutWorkFact and hands it to acceptHostMintedFact, which enqueues it and flushes a turn",
   [IDLE_INTENTION_SEMANTIC_KIND]:
     "HostService.#armIdleIntention arms ONE timer when a flush settles with nothing owed and the pump's own idleIntention reading says a quiet stretch has passed; the timer calls takeIdleIntentionFact and hands it to acceptHostMintedFact, which enqueues it and flushes the turn that belongs to her own time",
+  [PARTNER_PRESENCE_EDGE_SEMANTIC_KIND]:
+    "HostService.#armPartnerPresenceWake arms ONE timer after high-salience partner outfit, exertion, or social-witness edges settle in calm idle; the timer calls takePartnerPresenceEdgeFact and hands it to acceptHostMintedFact",
 });
 
 /**
@@ -5807,6 +5810,8 @@ export const MOD_VERDICT_WAKE_KINDS: Readonly<Record<string, string>> = Object.f
     " (`hook_candidate` in `ModEntry.BehaviourHooks.cs`), and the scan never executes the action itself",
   [EXECUTION_STALL_SEMANTIC_KIND]:
     "the body controller states `stalled_waiting` on the execution's own receipt (reason=..., stalled_ticks=...), the Host asks takeStallFact after admitting it, and the fact that mints travels acceptHostMintedFact, which enqueues it and flushes a turn immediately",
+  [PARTNER_PRESENCE_PING_SEMANTIC_KIND]:
+    "StardewSalientEventHooks.OnUpdateTicked publishes partner_presence_changed via PartnerPresenceObserver when teammate outfit/exertion/social witness changes; EventPump.#observeWorldChange pulls a light snapshot via WorldStateRefreshPort and HostService.#armPartnerPresenceWake opens partner_presence_edge",
 });
 
 /**
@@ -6595,28 +6600,6 @@ function factSlotKey(fact: WorldFact): string {
   if (fact.kind === "world_fact") return worldFactKey(fact);
   if (isProgressSemanticEvent(fact)) return progressSemanticEventKey(fact);
   return fact.correlationId;
-}
-
-/**
- * A delivery's text with its `<world-state>` block removed, for the one delivery that must not state a reading.
- *
- * <p>
- * ONE CALLER. `takeSteerableOnly` drops the block of every steer it hands over, because a steer is read at a moment the
- * pump does not choose (`round77`: composed at `04:48:46.391`, appended at `04:48:48.691`, with a fresh observation of a
- * newer revision answered in between). The block is a paragraph inside the composed text, so the text is composed by the
- * product's one composer and the block is taken out by its own markup. That is a strip, which this repository generally
- * refuses - and it is here because the alternatives were worse: passing `snapshot: undefined` makes the composer print
- * "世界：尚未收到观察", which is a claim about the Host rather than about the world, and a steer is the last place that
- * lie should appear.
- * </p>
- * <p>
- * The block is the only part removed. Speech, `<world-facts>` and `<execution-result>` are the steer's own content and stay
- * byte-identical, and a withheld block leaves no revision in the text at all rather than a smaller one - which is what
- * lets `a_prompt_states_an_older_world_than_it_knows` read the verdict off the text the model actually receives.
- * </p>
- */
-function withoutWorldStateBlock(text: string): string {
-  return text.replace(/<world-state>\n?[\s\S]*?<\/world-state>\n?/gu, "").trimEnd();
 }
 
 /**

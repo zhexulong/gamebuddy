@@ -134,6 +134,7 @@ export type ObservationEdge = Readonly<{
 export interface ObservationCompressor {
   observeSnapshot(snapshot: Snapshot, nowMs?: number): void;
   markTurnDelivered(nowMs?: number): void;
+  pendingEdges(nowMs?: number): readonly ObservationEdge[];
   formatDigest(nowMs?: number): string;
   readonly spanCount: number;
   readonly pendingEdgeCount: number;
@@ -248,6 +249,27 @@ function observedEvents(row: OtherFarmerRow): string[] {
   return keys;
 }
 
+function otherFarmersSignature(rows: readonly OtherFarmerRow[]): string {
+  if (rows.length === 0) return "";
+  return rows
+    .map((row) =>
+      [
+        row.name.trim(),
+        row.location,
+        String(row.x),
+        String(row.y),
+        row.doing,
+        row.emote ?? "none",
+        ...EDGE_FIELD_GROUPS.flatMap((group) =>
+          group.mode === "transition"
+            ? group.fields.map((f) => String((row as Record<string, unknown>)[f.field] ?? ""))
+            : [observedEvents(row).join(",")],
+        ),
+      ].join("|"),
+    )
+    .join(";");
+}
+
 export function createObservationCompressor(
   options: Readonly<{
     maxSpans?: number;
@@ -270,6 +292,7 @@ export function createObservationCompressor(
   const lastByActor = new Map<string, ActorSnapshotState>();
   const pendingEdges: ObservationEdge[] = [];
   let lastRevision = -1;
+  let lastRowsSignature: string | undefined;
   let observationSamples = 0;
 
   const pushEdge = (edge: ObservationEdge, nowMs: number): void => {
@@ -433,15 +456,12 @@ export function createObservationCompressor(
       if (snapshot === null || typeof snapshot !== "object") return;
       const revision = typeof snapshot.revision === "number" ? snapshot.revision : undefined;
       if (revision !== undefined && revision < lastRevision) return;
-      // THE SAME REVISION IS THE SAME OBSERVATION, and re-reading it must not extend anything. `endMs` is printed as the
-      // span's DURATION, so a poll that hands back the snapshot it already read would otherwise measure the poll rate:
-      // a span observed every 10 s for a minute printed "1m" while nothing in the world had changed. Only a new revision
-      // is a new sample; a label-only snapshot (no revision) keeps the old behaviour because nothing can be deduped there.
-      if (revision !== undefined && revision === lastRevision) return;
-      if (revision !== undefined) lastRevision = revision;
-
       const rows = snapshot.otherFarmers;
       if (rows === undefined) return;
+      const rowsSignature = otherFarmersSignature(rows);
+      if (revision !== undefined && revision === lastRevision && rowsSignature === lastRowsSignature) return;
+      if (revision !== undefined) lastRevision = revision;
+      lastRowsSignature = rowsSignature;
       observationSamples += 1;
 
       const seenNow = new Set<string>();
@@ -468,6 +488,12 @@ export function createObservationCompressor(
 
     markTurnDelivered(): void {
       pendingEdges.length = 0;
+    },
+
+    pendingEdges(nowMs: number = Date.now()): readonly ObservationEdge[] {
+      const cutoff = nowMs - edgeTtlMs;
+      while (pendingEdges.length > 0 && pendingEdges[0]!.atMs < cutoff) pendingEdges.shift();
+      return Object.freeze([...pendingEdges]);
     },
 
     formatDigest(nowMs: number = Date.now()): string {

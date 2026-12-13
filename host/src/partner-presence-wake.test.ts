@@ -1,0 +1,294 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { CompanionLoop } from "./companion-loop.js";
+import { type CompanionEventPump, FACT_PRODUCER } from "./event-pump.js";
+import { CompanionHostService } from "./host-service.js";
+import {
+  PARTNER_PRESENCE_COOLDOWN_MS,
+  PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
+  PARTNER_PRESENCE_SETTLE_MS,
+} from "./partner-presence-wake.js";
+
+const BASE_MS = 1_700_000_000_000;
+
+async function settle(): Promise<void> {
+  for (let index = 0; index < 16; index += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+function eventHarness() {
+  let factListener: ((fact: Parameters<CompanionEventPump["enqueueFact"]>[0]) => void) | undefined;
+  return {
+    events: {
+      onFact(next: (fact: never) => void) {
+        factListener = next as unknown as (fact: Parameters<CompanionEventPump["enqueueFact"]>[0]) => void;
+        return () => {
+          factListener = undefined;
+        };
+      },
+      onLifecycle() {
+        return () => undefined;
+      },
+    },
+    emit(fact: Parameters<CompanionEventPump["enqueueFact"]>[0]) {
+      factListener?.(fact);
+    },
+  };
+}
+
+function scriptedSession() {
+  const listeners = new Set<(event: unknown) => void>();
+  const prompts: string[] = [];
+  const emit = (event: unknown): void => {
+    for (const listener of [...listeners]) listener(event);
+  };
+  return {
+    prompts,
+    session: {
+      subscribe(listener: (event: unknown) => void) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      async sendUserMessage(batch: string) {
+        prompts.push(batch);
+        emit({ type: "message_start", message: { role: "user", content: [{ type: "text", text: batch }] } });
+        emit({ type: "message_start", message: { role: "assistant", content: [], provider: "cpa-oai" } });
+        emit({
+          type: "message_end",
+          message: { role: "assistant", content: [{ type: "text", text: "哟，换顶新草帽？" }], stopReason: "stop" },
+        });
+        emit({ type: "agent_settled", aborted: false });
+      },
+      async abort() {},
+      clearQueue() {},
+      async waitForIdle() {},
+    },
+  };
+}
+
+function snapshotWithFarmer(
+  revision: number,
+  overrides: Readonly<Record<string, unknown>> = {},
+  topOverrides: Readonly<Record<string, unknown>> = {},
+) {
+  return {
+    source: "stardew_mod",
+    kind: "snapshot" as const,
+    eventId: `snapshot_${String(revision)}`,
+    occurredAtMs: BASE_MS,
+    correlationId: `snapshot_${String(revision)}`,
+    revision,
+    payload: {
+      revision,
+      presentationLocale: "zh-CN",
+      timeOfDay: 1000,
+      dayOfMonth: 4,
+      seasonIndex: 0,
+      year: 1,
+      weather: "sunny",
+      location: "Farm",
+      actorDispositionKind: "idle",
+      otherFarmers: [
+        {
+          playerId: "p1",
+          name: "MockPlayer",
+          location: "Farm",
+          x: 64,
+          y: 17,
+          facing: "down",
+          heldQualifiedItemId: "none",
+          heldDisplayName: "none",
+          doing: "idle",
+          emote: "none",
+          hatDisplayName: "none",
+          shirtDisplayName: "经典背带衫",
+          pantsDisplayName: "农夫裤",
+          bootsDisplayName: "none",
+          staminaBand: "normal",
+          witnessedNpcEvents: [],
+          ...overrides,
+        },
+      ],
+      ...topOverrides,
+    },
+  };
+}
+
+function host() {
+  const adapter = eventHarness();
+  const scripted = scriptedSession();
+  const loop = new CompanionLoop(scripted.session as never);
+  const service = new CompanionHostService(loop, adapter.events as never);
+  service.acceptInitialFacts([]);
+  return { adapter, scripted, loop, service };
+}
+
+test("partner_presence_wake: baseline and spatial churn stay silent, while outfit/exertion/social_witness wake calmly after settle delay", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, scripted, loop, service } = host();
+
+  // First arrival snapshot establishes baseline without waking on outfit/stamina/witness.
+  adapter.emit(snapshotWithFarmer(1));
+  await settle();
+  const initialCount = scripted.prompts.length;
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS * 2);
+  await settle();
+  assert.equal(scripted.prompts.length, initialCount, "baseline snapshot never triggers outfit/presence wake");
+
+  // Pure walking in the yard produces no living-person salience wake.
+  adapter.emit(snapshotWithFarmer(2, { x: 67, y: 18 }));
+  await settle();
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS * 2);
+  await settle();
+  assert.equal(scripted.prompts.length, initialCount, "pure coordinate drift stays quiet");
+
+  // Swapping garments in two steps coalesces into ONE turn after PARTNER_PRESENCE_SETTLE_MS.
+  adapter.emit(snapshotWithFarmer(3, { hatDisplayName: "草帽" }));
+  await settle();
+  assert.equal(loop.pump.partnerPresenceWake.deferred, undefined);
+  assert.equal(loop.pump.partnerPresenceWake.dueInMs, PARTNER_PRESENCE_SETTLE_MS);
+  t.mock.timers.tick(500);
+  adapter.emit(snapshotWithFarmer(4, { hatDisplayName: "草帽", shirtDisplayName: "条纹衬衫" }));
+  await settle();
+  assert.equal(scripted.prompts.length, initialCount, "coalesces before full settle window passes");
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+
+  assert.equal(scripted.prompts.length, initialCount + 1, "composite outfit change opens ONE unprompted turn");
+  assert.match(scripted.prompts.at(-1) ?? "", /草帽/u);
+  assert.match(scripted.prompts.at(-1) ?? "", /条纹衬衫/u);
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge],
+    1,
+    "turn is attributed to partnerPresenceEdge producer",
+  );
+  assert.equal(
+    loop.pump.partnerPresenceWake.deferred,
+    "no_edge",
+    "markTurnDelivered consumed pendingEdges so the edge cannot repeat",
+  );
+
+  // Cooldown prevents flooding, then exertion crisis wakes after cooldown passes.
+  adapter.emit(
+    snapshotWithFarmer(5, { hatDisplayName: "草帽", shirtDisplayName: "条纹衬衫", staminaBand: "exhausted" }),
+  );
+  await settle();
+  assert.equal(loop.pump.partnerPresenceWake.deferred, "cooldown");
+  t.mock.timers.tick(PARTNER_PRESENCE_COOLDOWN_MS);
+  await settle();
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge],
+    2,
+    "exhausted stamina edge opens second partner_presence_edge turn after cooldown",
+  );
+  assert.ok(scripted.prompts.some((prompt) => /exhausted/u.test(prompt)));
+
+  service.close();
+});
+
+test("partner_presence_wake: defers cleanly during menus, night curfew, or active work without dropping the edge", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, scripted, loop, service } = host();
+
+  adapter.emit(snapshotWithFarmer(1));
+  await settle();
+  const initialCount = scripted.prompts.length;
+
+  // Busy in NPC dialogue modal defers wake.
+  adapter.emit(
+    snapshotWithFarmer(
+      2,
+      { witnessedNpcEvents: [{ kind: "GiftsToday", npcName: "Penny" }] },
+      { actorDispositionKind: "modal" },
+    ),
+  );
+  await settle();
+  assert.equal(loop.pump.partnerPresenceWake.deferred, "actor_busy");
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS * 3);
+  await settle();
+  assert.equal(scripted.prompts.length, initialCount, "does not interrupt while in dialogue modal");
+
+  // Once returning to idle, the preserved social_witness edge wakes after settle delay.
+  adapter.emit(
+    snapshotWithFarmer(
+      3,
+      { witnessedNpcEvents: [{ kind: "GiftsToday", npcName: "Penny" }] },
+      { actorDispositionKind: "idle" },
+    ),
+  );
+  await settle();
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(scripted.prompts.length, initialCount + 1, "social_witness wakes once free");
+  assert.match(scripted.prompts.at(-1) ?? "", /Penny/u);
+  assert.equal(PARTNER_PRESENCE_EDGE_SEMANTIC_KIND, "partner_presence_edge");
+
+  service.close();
+});
+
+test("partner_presence_wake: partner_presence semantic_event triggers a light observe and wakes at same action revision", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, scripted, loop, service } = host();
+
+  const observedCalls: Array<{ look: string; asker: string }> = [];
+  loop.pump.attachWorldStateRefresh({
+    observe: async (look, asker) => {
+      observedCalls.push({ look, asker });
+      adapter.emit(snapshotWithFarmer(1, { hatDisplayName: "草帽" }));
+      return snapshotWithFarmer(1, { hatDisplayName: "草帽" }).payload;
+    },
+    publish: (fact) => {
+      loop.pump.enqueueFact(fact, FACT_PRODUCER.worldStateStale);
+    },
+  });
+
+  adapter.emit(snapshotWithFarmer(1, { hatDisplayName: "none" }));
+  await settle();
+  const initialCount = scripted.prompts.length;
+
+  adapter.emit({
+    source: "stardew_mod",
+    kind: "semantic_event",
+    revision: 1,
+    occurredAtMs: BASE_MS + 1_000,
+    eventId: "snapshot_changed_partner_presence_1",
+    sourceEventId: "snapshot_changed_partner_presence_1",
+    correlationId: "snapshot_changed_partner_presence_1",
+    payload: { kind: "snapshot_changed", reasonCode: "partner_presence" },
+  });
+  await settle();
+
+  assert.deepEqual(observedCalls, [{ look: "light", asker: "pump_aged" }]);
+  assert.equal(loop.pump.partnerPresenceWake.dueInMs, PARTNER_PRESENCE_SETTLE_MS);
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+
+  assert.equal(
+    scripted.prompts.length,
+    initialCount + 1,
+    "partner_presence wakes without waiting for a clock milestone",
+  );
+  assert.match(scripted.prompts.at(-1) ?? "", /hat none->草帽/u);
+
+  service.close();
+});
+
+test("partner_presence_wake: late evening presence (22:40) still wakes until midnight 24:00 curfew", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, scripted, loop, service } = host();
+
+  adapter.emit(snapshotWithFarmer(1, { hatDisplayName: "none" }, { timeOfDay: 2240 }));
+  await settle();
+  const initialCount = scripted.prompts.length;
+
+  adapter.emit(snapshotWithFarmer(1, { hatDisplayName: "草帽" }, { timeOfDay: 2240 }));
+  await settle();
+  assert.equal(loop.pump.partnerPresenceWake.dueInMs, PARTNER_PRESENCE_SETTLE_MS);
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(scripted.prompts.length, initialCount + 1, "wakes at 22:40 evening hangout");
+
+  service.close();
+});

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "./games/stardew/tools/body-program-script.js";
 import { CompanionLoop } from "./companion-loop.js";
 import {
   PLAN_SELF_WAIT_REASON,
@@ -13,6 +12,7 @@ import {
   shouldTerminateAsyncPlanTurn,
 } from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import type { WorldFact } from "./event-pump.js";
+import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "./games/stardew/tools/body-program-script.js";
 import { CompanionHostService } from "./host-service.js";
 import {
   MAX_PROGRAM_STATUS_WAIT_MS,
@@ -773,5 +773,86 @@ test("detached interruption terminates the current plan turn and yields finishTu
 
   assert.equal(turn1InnerLoopContinued, false, "finishTurn must end the autonomous turn while player input waits");
   assert.equal(turn2WasPlayerInterruption, true);
+  service.close();
+});
+
+test("multiplayer_chat arriving while a flush is in flight detaches blocking plan waits immediately", async () => {
+  let turn1StartedResolve!: () => void;
+  const turn1Started = new Promise<void>((resolve) => {
+    turn1StartedResolve = resolve;
+  });
+  let releaseToolResolve!: () => void;
+  const releaseTool = new Promise<void>((resolve) => {
+    releaseToolResolve = resolve;
+  });
+  let detachCount = 0;
+
+  const loop = new CompanionLoop({
+    subscribe: () => () => undefined,
+    async sendUserMessage() {
+      turn1StartedResolve();
+      await releaseTool;
+    },
+    abort: async () => undefined,
+    clearQueue: () => undefined,
+    waitForIdle: async () => undefined,
+  } as never);
+
+  let factListener: ((fact: WorldFact) => void) | undefined;
+  const service = new CompanionHostService(
+    loop,
+    {
+      onFact(next) {
+        factListener = next;
+        return () => {
+          factListener = undefined;
+        };
+      },
+      onLifecycle() {
+        return () => undefined;
+      },
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      detachCount += 1;
+    },
+  );
+
+  factListener?.({
+    source: "stardew_mod",
+    kind: "world_fact",
+    revision: 1,
+    occurredAtMs: Date.now(),
+    eventId: "milestone_1500",
+    sourceEventId: "milestone_1500",
+    correlationId: "milestone_1500",
+    semanticKind: "time_milestone",
+    payload: { kind: "time_milestone", milestone: "1500" },
+  });
+  await turn1Started;
+
+  factListener?.({
+    source: "stardew_mod",
+    kind: "world_fact",
+    revision: 1,
+    occurredAtMs: Date.now(),
+    eventId: "multiplayer_chat_interrupt_1",
+    sourceEventId: "multiplayer_chat_interrupt_1",
+    correlationId: "multiplayer_chat_interrupt_1",
+    semanticKind: "multiplayer_chat",
+    payload: { kind: "multiplayer_chat", speaker: "MockPlayer", text: "先停一下！" },
+  });
+
+  assert.equal(detachCount, 1, "multiplayer_chat must detach any active plan wait immediately");
+  assert.equal(loop.pump.hasPendingPlayerInput, true);
+  releaseToolResolve();
   service.close();
 });

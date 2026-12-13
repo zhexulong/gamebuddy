@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CompanionEventPump, FACT_PRODUCER, type PendingBatch, type WorldFact } from "./event-pump.js";
+import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import {
   createObservationCompressor,
   MAX_OBSERVATION_DIGEST_BYTES,
@@ -9,7 +10,6 @@ import {
   simplifyWaypointsSquish,
 } from "./observation-compressor.js";
 import { readInFlightProgrammes } from "./program-status-wait.js";
-import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 function farmerSnapshot(
   revision: number,
@@ -362,4 +362,15 @@ test("a witnessed gift is one edge, and the same counter held at one never re-re
   // nothing: the pair of name and kind is the event's identity.
   compressor.observeSnapshot(farmerSnapshot(3, [farmerRow({ witnessedNpcEvents: [gift] })]), 3_000);
   assert.equal(compressor.pendingEdgeCount, 0, "a repeated event list is not a second moment");
+});
+
+test("otherFarmers outfit/presence changes are observed even when action revision did not advance", () => {
+  const compressor = createObservationCompressor();
+  compressor.observeSnapshot(farmerSnapshot(15, [farmerRow({ hatDisplayName: "none" })]), 1_000);
+  assert.equal(compressor.pendingEdgeCount, 0);
+
+  // Companion stood idle so action revision remained 15, while the partner put on a Straw Hat.
+  compressor.observeSnapshot(farmerSnapshot(15, [farmerRow({ hatDisplayName: "草帽" })]), 3_000);
+  assert.equal(compressor.pendingEdgeCount, 1, "partner outfit change at same action revision must not be dropped");
+  assert.ok(compressor.formatDigest(3_000).includes("hat none->草帽"), compressor.formatDigest(3_000));
 });

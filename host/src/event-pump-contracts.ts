@@ -66,6 +66,18 @@ export const CARRIED_BACKLOG_SEMANTIC_KIND = "carried_backlog";
  */
 export const IDLE_INTENTION_SEMANTIC_KIND = "idle_intention";
 
+export const PARTNER_PRESENCE_EDGE_SEMANTIC_KIND = "partner_presence_edge";
+export const PARTNER_PRESENCE_PING_SEMANTIC_KIND = "partner_presence_changed";
+
+/**
+ * One delivered turn cadence (`round45` measured 42,324 ms across 62 turns).
+ *
+ * policy-anchor: empirical p50 turn cadence from round45 measurement
+ */
+export const MEASURED_TURN_CADENCE_MS = 42_324;
+
+export const HOST_MINTED_FACT_SOURCE = "host_game_session";
+
 /**
  * The Mod's own name for the fact that says "a card rule would act now".
  *
@@ -132,4 +144,36 @@ export type HeldWorldDeclaration = (typeof HELD_WORLD_DECLARATIONS)[number];
 export function heldWorldOf(fact: WorldFact): readonly HeldWorldDeclaration[] {
   if (fact.kind !== "world_fact") return [];
   return HELD_WORLD_DECLARATIONS.filter((declaration) => fact.payload?.[declaration] === true);
+}
+
+const CHAT_SPEAKER_NOT_MEASURED = "not_measured";
+const LOBBY_LINE_KIND = "multiplayer_chat";
+const LOBBY_LINE_BREAK_RUN = /\s+/gu;
+
+export function playerInputFromLobbyLine(fact: WorldFact, timestampMs: number): PlayerInput | null {
+  if (fact.kind !== "world_fact" || fact.semanticKind !== LOBBY_LINE_KIND) return null;
+  const rawText =
+    typeof fact.payload.text === "string" ? fact.payload.text.replace(LOBBY_LINE_BREAK_RUN, " ").trim() : "";
+  if (rawText.length === 0) return null;
+  const named =
+    typeof fact.payload.speaker === "string" &&
+    fact.payload.speaker !== "" &&
+    fact.payload.speaker !== CHAT_SPEAKER_NOT_MEASURED
+      ? fact.payload.speaker
+      : null;
+  const idSource = fact.eventId ?? fact.sourceEventId ?? fact.correlationId;
+  const inputId = idSource.replace(/[^A-Za-z0-9_-]/gu, "-").slice(0, 128);
+  if (inputId.length === 0) return null;
+  return Object.freeze({
+    source: "player_text" as const,
+    inputId,
+    eventId: inputId,
+    text: named === null ? `有人对你说：${rawText}` : `玩家「${named}」在游戏聊天里对你说：${rawText}`,
+    locale: "zh-CN",
+    timestampMs,
+  });
+}
+
+export function withoutWorldStateBlock(text: string): string {
+  return text.replace(/<world-state>\n?[\s\S]*?<\/world-state>\n?/gu, "").trimEnd();
 }
