@@ -49,6 +49,19 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
   });
   assert.equal(shortActionBeatAllowed.ok, true);
   assert.equal(shortActionBeatAllowed.formatBleed, false);
+
+  for (const deniedReply of [
+    "农场的事我完全不记得了。",
+    "那棵树我砍了，没说过要留。",
+    "我只记得去地里忙了一圈，具体怎么分工记不清了。",
+  ]) {
+    const failed = assessCrossSurfaceReply({
+      chatReplyText: deniedReply,
+      gameReplies: ["石头清出一块了。"],
+    });
+    assert.equal(failed.ok, false, `counterexample falsely passed: ${deniedReply}`);
+    assert.equal(failed.memoryDeniedOrContradicted, true);
+  }
 });
 
 test("readPairedChatModelConfig reads surface=chat config and provisionPairedAirpCustomizations stores custom instruction", async () => {

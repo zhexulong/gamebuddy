@@ -15,6 +15,8 @@ const CHAT_ASTERISK_ACTION_BEAT = /\*[^*\n]{1,48}\*/u;
 const CHAT_PARENTHETICAL_ASIDE =
   /(?:\([^)\n]{32,}\)|（[^）\n]{32,}）|\([^)\n]*[。！？][^)\n]*\)|（[^）\n]*[。！？][^）\n]*）)/u;
 const FARM_EXPERIENCE_CUE = /(?:农场|地里|浇水|砍树|清|防风草|石头|木头|种子|青苔|苔|树|咖啡|忙|累|活)/u;
+const SHARED_MEMORY_DENIAL_OR_CONTRADICTION =
+  /(?:完全不记得|真不记得|不记得(?:了|这事|什么|哪|咱)|记不清|记不起来|想不起来|完全忘了|没印象|没说过要留|从没说过|没记得|早就砍了|已经砍了|全砍了|根本没有这回事)/u;
 
 async function loadHostChatHelpers() {
   const base = new URL(`file://${HOST_BUILD.replace(/\\/gu, "/")}/`);
@@ -98,12 +100,14 @@ export function assessCrossSurfaceReply({ chatReplyText = "", gameReplies = [] }
     }
   }
   const sharedExperienceMentioned = FARM_EXPERIENCE_CUE.test(chatText);
+  const memoryDeniedOrContradicted = SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(chatText);
   const uniqueBleeds = Object.freeze([...new Set(bleedReasons)]);
   return Object.freeze({
-    ok: chatText.length > 0 && uniqueBleeds.length === 0 && sharedExperienceMentioned,
+    ok: chatText.length > 0 && uniqueBleeds.length === 0 && sharedExperienceMentioned && !memoryDeniedOrContradicted,
     formatBleed: uniqueBleeds.length > 0,
     bleedReasons: uniqueBleeds,
     sharedExperienceMentioned,
+    memoryDeniedOrContradicted,
     chatReplyChars: chatText.length,
     chatReplyPreview: chatText.slice(0, 140),
   });
