@@ -400,3 +400,24 @@ test("a_deferred_verdict_on_a_real_unit_is_carried_into_the_ledger", async () =>
   assert.equal(row?.tier, "B2_multiplayer_observable_embodiment", "the tier still says why it is in the ledger");
   assert.match(row?.expiresWhen ?? "", /real seam/u);
 });
+
+test("multiplayer_broadcast_calls_reach_b2: 带 SendProposal 等联机广播的交互不会被 P4/P6 吞没", async () => {
+  const { artifact: a } = await report();
+  const broadcastRows = Object.values(a.tiers)
+    .flat()
+    .filter((row) => (row.netObservable ?? []).some((entry) => entry.kind === "broadcast"));
+  assert.ok(
+    broadcastRows.length > 0,
+    "examined 0 multiplayer broadcast rows: STARDEW_MULTIPLAYER_BROADCAST_MEMBERS must scan branch calls, not only delegates",
+  );
+  const farmerCheckAction = a.ledger.find((entry) => entry.unit === "Farmer.checkAction");
+  assert.ok(
+    farmerCheckAction,
+    "Farmer.checkAction (SendProposal Gift/Marriage/Dance) must enter the candidates ledger instead of disappearing into rejectedUnits",
+  );
+  assert.equal(farmerCheckAction.tier, "B2_multiplayer_observable_embodiment");
+  assert.equal(farmerCheckAction.disposition, "planned");
+  assert.ok(
+    farmerCheckAction.netObservable.some((entry) => entry.kind === "broadcast" && entry.field === "SendProposal"),
+  );
+});

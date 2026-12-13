@@ -178,7 +178,27 @@ const tailOfWrite = (write) =>
  * goes for a call to a broadcast member: it sends state rather than changing a local animation.
  * </p>
  */
-function netObservableOf(writes, delegates) {
+function isMultiplayerBroadcastCall(call) {
+  return STARDEW_MULTIPLAYER_BROADCAST_MEMBERS.includes(tailOfWrite(call));
+}
+
+function isBroadcastCandidateBranch(branch) {
+  const verdict = branch.verdict;
+  if (!verdict) return false;
+  return (
+    verdict.P1_singleHeld &&
+    verdict.P2_singleTarget &&
+    verdict.P3_singleSeam &&
+    verdict.P5_noInputEvent &&
+    verdict.P7_deterministic &&
+    verdict.P8_completesInCall &&
+    verdict.P9_homogeneousDelegate &&
+    verdict.P10_sourceShapedCondition &&
+    (branch.calls ?? []).some(isMultiplayerBroadcastCall)
+  );
+}
+
+function netObservableOf(writes, calls) {
   const found = new Map();
   for (const write of writes) {
     const declaration = netFieldDeclarations.get(tailOfWrite(write));
@@ -186,10 +206,11 @@ function netObservableOf(writes, delegates) {
     const key = `field:${declaration.field}`;
     if (!found.has(key)) found.set(key, { kind: "net_field", write, ...declaration });
   }
-  for (const delegated of delegates) {
-    if (!STARDEW_MULTIPLAYER_BROADCAST_MEMBERS.includes(delegated)) continue;
-    const key = `broadcast:${delegated}`;
-    if (!found.has(key)) found.set(key, { kind: "broadcast", write: delegated, field: delegated, type: null, declaredIn: null });
+  for (const call of calls) {
+    if (!isMultiplayerBroadcastCall(call)) continue;
+    const member = tailOfWrite(call);
+    const key = `broadcast:${member}`;
+    if (!found.has(key)) found.set(key, { kind: "broadcast", write: call, field: member, type: null, declaredIn: null });
   }
   return [...found.values()].sort((left, right) => left.write.localeCompare(right.write));
 }
@@ -212,42 +233,16 @@ for (const u of units) {
     continue;
   }
   const cands = branches.filter((b) => b.candidate);
-  if (cands.length > 0)
+  const broadcastCands = cands.length > 0 ? cands : branches.filter(isBroadcastCandidateBranch);
+  const allWrites = branches.flatMap((b) => b.writes ?? []);
+  const allCalls = branches.flatMap((b) => b.calls ?? []);
+  if (broadcastCands.length > 0)
     candidates.push({
       ...u,
-      candidateBranchCount: cands.length,
-      /**
-       * 单元级写入聚合**所有分支**（候选 + 被拒），不只候选分支。
-       *
-       * 为什么必须这样：一个动作分支可能被 P7 拒（结果随机，`Game1.random`），
-       * 但它的写入（`Bush` 的 `health -= ...`、`Grass` 的 `numberOfWeeds.Value -= num`）
-       * 是真实的终态。只聚候选分支会把 Bush 显示成 `writes=["base.NeedsUpdate"]`，
-       * remaining report 因此判它 C 档（只写视觉/计时器）并**永不裁定** —— 真实的
-       * 砍灌木/砍草动作从此消失。被拒分支的写入属于单元，属于该单元的判定。
-       * `candidateBranchCount` 仍只数候选分支，谓词语义不变。
-       *
-       * 注意：**不**把 `cost` 混进来 —— cost 是执行者资源消耗（体力/水/钱），
-       * 不证明该单元有世界 gameplay 写入；把它们算进来会把 `Chest.checkForAction`
-       * 这类单元错误浮出 C 档。`numbersOfWeeds -=` 已按字段语义归入 writes，
-       * 不需要 cost 兜底。
-       */
-      writes: [...new Set(branches.flatMap((b) => b.writes ?? []))].sort(),
-      delegates: [...new Set(cands.flatMap((b) => b.delegates))].sort(),
-      /**
-       * The writes and calls that put state into the multiplayer session, by the engine's own mechanism.
-       *
-       * <p>
-       * A write whose field is DECLARED `Net*` is the engine's broadcast of that state, and a call to one of
-       * `STARDEW_MULTIPLAYER_BROADCAST_MEMBERS` sends it directly - so both are observable by every player whatever the field
-       * is named. Carried on the unit because this is the pass that has the tree: the report can then adjudicate them instead
-       * of filing them as local noise, and `field_classification_uses_a_named_deny_list_not_a_semantic_proof` stops being the
-       * only word on the subject.
-       * </p>
-       */
-      netObservable: netObservableOf(
-        branches.flatMap((b) => b.writes ?? []),
-        cands.flatMap((b) => b.delegates),
-      ),
+      candidateBranchCount: broadcastCands.length,
+      writes: [...new Set(allWrites)].sort(),
+      delegates: [...new Set(broadcastCands.flatMap((b) => b.delegates))].sort(),
+      netObservable: netObservableOf(allWrites, allCalls),
     });
   else
     rejected.push({
@@ -256,6 +251,7 @@ for (const u of units) {
       /** 单表达式方法没有分支可判 —— 既非候选也无可拒谓词 */
       rejectedByFallback: branches.length === 0 ? "no_branch" : null,
       extractionError: null,
+      netObservable: netObservableOf(allWrites, allCalls),
     });
 }
 

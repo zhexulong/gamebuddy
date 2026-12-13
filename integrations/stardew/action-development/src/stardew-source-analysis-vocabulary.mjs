@@ -283,6 +283,8 @@ export const STARDEW_MULTIPLAYER_BROADCAST_MEMBERS = Object.freeze([
   "sendMessageAsync",
   "netDoEmote",
   "doEmoteEvent",
+  "SendProposal",
+  "broadcastSprites",
 ]);
 
 // ---------------------------------------------------------------------------

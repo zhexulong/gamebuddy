@@ -172,7 +172,9 @@ const rows = candidates.unmatchedCandidates.map((c) => {
    * and the reconciliation refuses to pass until somebody writes a verdict for it.
    */
   let tier;
-  if (intents.length > 0 && gameplayWrites.length > 0) tier = "A_catalog_intent_exists";
+  const hasMultiplayerBroadcast = netObservable.some((entry) => entry.kind === "broadcast");
+  if (hasMultiplayerBroadcast) tier = "B2_multiplayer_observable_embodiment";
+  else if (intents.length > 0 && gameplayWrites.length > 0) tier = "A_catalog_intent_exists";
   else if (gameplayWrites.length > 0) tier = "B1_no_catalog_intent";
   else if (netObservable.length > 0) tier = "B2_multiplayer_observable_embodiment";
   else tier = "C_non_gameplay_writes";
