@@ -36,3 +36,21 @@ test("reducing invalid plan arguments must preserve the original schema keyword 
   assert.ok(record.args.intent);
   assert.equal(record.diagnostic, "/script:type");
 });
+
+test("observed empty collections reproduce only the exact rows-qualified refusal", async () => {
+  const surface = await buildBlindEvalToolSurface({ scenario: { rectangleRows: [] } });
+  const args = {
+    intent: "read",
+    script: "for (const row of snapshot.cropTargets) { builder.harvest_crop({x:row.x,y:row.y}); }",
+  };
+  const action = "stardew_plan_work";
+  const reasonCode = (await surface.executeTool(action, args)).details.reasonCode;
+  assert.equal(reasonCode, "plan_script_empty_no_builder_call:rows=cropTargets:0");
+  const make = (evidence) => makeReproducer(surface, { action, args, reasonCode, evidence });
+  const result = await make("snapshotReads=cropTargets[0]");
+  assert.equal(result.status, "reproduced");
+  assert.deepEqual(result.snapshot, { cropTargets: [] });
+  assert.equal((await surface.executeTool(action, result.args)).details.reasonCode, reasonCode);
+  assert.equal((await make("snapshotReads=cropTargets[3]")).status, "missing_snapshot");
+  assert.equal((await make(undefined)).status, "missing_snapshot");
+});

@@ -16,7 +16,30 @@ function scrub(value, schema, depth = 0) {
   );
 }
 
-export async function makeReproducer(surface, { action, args, reasonCode }) {
+async function emptyReadWitness(surface, { action, args, reasonCode, evidence }) {
+  const match = /^plan_script_empty_no_builder_call:rows=([a-zA-Z]+Targets):0$/.exec(reasonCode);
+  if (!match || evidence !== "snapshotReads=" + match[1] + "[0]") return { status: "missing_snapshot" };
+  const field = match[1];
+  const script = "for (const row of snapshot." + field + ") {}";
+  const reduced = { intent: "replay", script };
+  const start = performance.now();
+  for (const input of [{ intent: "replay", script: args.script }, reduced]) {
+    const { details } = await surface.executeTool(action, input);
+    if (details.reasonCode !== reasonCode) return { status: "not_reproduced" };
+  }
+  const elapsedMs = Math.ceil(performance.now() - start);
+  return {
+    status: "reproduced",
+    action,
+    args: reduced,
+    reasonCode,
+    snapshot: { [field]: [] },
+    elapsedMs,
+    withinSecond: elapsedMs <= 1000,
+  };
+}
+
+export async function makeReproducer(surface, { action, args, reasonCode, evidence }) {
   const tool = surface.tools.find((t) => t.name === action);
   if (!tool || !args) return { status: "not_mounted" };
   if (reasonCode === TOOL_ARGUMENTS_REJECTED_BY_SCHEMA) {
@@ -38,10 +61,14 @@ export async function makeReproducer(surface, { action, args, reasonCode }) {
       reasonCode,
     };
   }
-  if (action !== "stardew_plan_work" || !/^plan_script_[a-z_]+$/.test(reasonCode)) return { status: "unsupported" };
+  if (action !== "stardew_plan_work" || !/^plan_script_[a-z_]+(?:$|:)/.test(reasonCode))
+    return { status: "unsupported" };
   const script = args.script;
   if (typeof script !== "string" || script.length > 8192 || !script.trim()) return { status: "invalid_script" };
+  if (reasonCode.startsWith("plan_script_empty_no_builder_call:rows="))
+    return emptyReadWitness(surface, { action, args, reasonCode, evidence });
   if (/\bsnapshot\b/.test(script)) return { status: "missing_snapshot" };
+  if (reasonCode.includes(":")) return { status: "redaction_required" };
   if (!/^[\w\s;=()+.,{}:<>!-]+$/.test(script) || /--|\+\+/.test(script)) return { status: "redaction_required" };
   const names = new Map();
   const safe = script.replace(/[a-zA-Z_]\w*|\d+/g, (word) =>
