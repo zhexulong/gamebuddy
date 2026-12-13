@@ -253,10 +253,12 @@ private long nativeLocalPlayerFixtureLastHeartbeatUnixMs;
     /// token, message body, or exception data.
     /// </summary>
     private void MonitorNativeChatIngress(string stage) =>
-        // These fixed redacted stages are the live diagnosis boundary. Debug is
-        // retained in the default SMAPI log; Trace is not, which made the
-        // previous no-reply run observationally inconclusive.
-        this.Monitor.Log($"GameBuddy native chat ingress stage={stage}.", LogLevel.Debug);
+        // Failure, lifecycle, and execution ingress stages stay at Debug (retained on stdout/console),
+        // while the 4 routine per-poll observe stages write at Trace (SMAPI file log only) so
+        // 700+ observe polls per run do not hit synchronous SMAPI console flushes (~37 ms/stall).
+        this.Monitor.Log(
+            $"GameBuddy native chat ingress stage={stage}.",
+            BridgeObserveTelemetry.IngressLogLevel(stage));
 
     private static Vector2? FindNativeLocalMoveStallAnchor(GameLocation location)
     {

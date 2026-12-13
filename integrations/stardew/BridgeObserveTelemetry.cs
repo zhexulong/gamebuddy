@@ -2,11 +2,23 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using GameBuddy.Stardew.Core.Models;
+using StardewModdingAPI;
 
 namespace GameBuddy.Stardew;
 
 internal static class BridgeObserveTelemetry
 {
+    private static readonly HashSet<string> RoutineObserveStages = new(StringComparer.Ordinal)
+    {
+        "navigation_observe_dequeued",
+        "navigation_observe_response_created",
+        "navigation_observe_response_queued",
+        "navigation_observe_response_flushed",
+    };
+
+    internal static LogLevel IngressLogLevel(string stage) =>
+        RoutineObserveStages.Contains(stage) ? LogLevel.Trace : LogLevel.Debug;
+
     internal static long Timestamp() => Stopwatch.GetTimestamp();
 
     internal static void SetElapsedTag(Activity? span, string key, long startTicks)

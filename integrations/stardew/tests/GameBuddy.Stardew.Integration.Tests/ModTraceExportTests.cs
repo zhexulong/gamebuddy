@@ -3,6 +3,7 @@ using System.Text.Json;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Diagnostics;
 using GameBuddy.Stardew.Core.Models;
+using StardewModdingAPI;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -197,6 +198,41 @@ public sealed class ModTraceExportTests
                 nameof(ModTrace.ReturnedToTitleSpanName),
             })
             modEntry.Should().Contain($"ModTrace.NoteLifecycleEdge(ModTrace.{member});", $"{member} has no handler emitting it");
+    }
+
+    [Fact]
+    public void RoutineObserveIngressStagesLogAtTraceWhileFailuresStayAtDebug()
+    {
+        foreach (
+            string routine in new[]
+            {
+                "navigation_observe_dequeued",
+                "navigation_observe_response_created",
+                "navigation_observe_response_queued",
+                "navigation_observe_response_flushed",
+            })
+        {
+            BridgeObserveTelemetry.IngressLogLevel(routine).Should().Be(
+                LogLevel.Trace,
+                $"{routine} runs on every poll (~700x/run) and must not stall the game thread on SMAPI console stdout");
+        }
+
+        foreach (
+            string alert in new[]
+            {
+                "navigation_observe_response_missing",
+                "navigation_observe_response_enqueue_failed",
+                "navigation_observe_response_write_failed",
+                "navigation_observe_response_flush_unconfirmed",
+                "navigation_observe_response_delivery_untracked",
+                "navigation_execution_dequeued",
+                "ai_player_control_pipe_reader_ended:EndOfStreamException",
+            })
+        {
+            BridgeObserveTelemetry.IngressLogLevel(alert).Should().Be(
+                LogLevel.Debug,
+                $"{alert} is a failure or rare lifecycle stage that stdout logs must still retain");
+        }
     }
 
     private static JsonElement[] ReadEvents(string path)
