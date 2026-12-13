@@ -6,8 +6,13 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import { validateIdentityProfile } from "../identity-profile.js";
 import { candidateToIdentityProfile, previewStCard } from "../st-card-import.js";
-import { validateWorldBook } from "../worldbook.js";
-import { boundedVisibleTail, DEFAULT_WORLDBOOK_SCAN_DEPTH } from "./chat-thread-store.js";
+import { validateWorldBook, worldBookMetadata } from "../worldbook.js";
+import { buildGameSurfaceAuthoredCatalog } from "./catalog-service.js";
+import {
+  boundedVisibleTail,
+  DEFAULT_WORLDBOOK_SCAN_DEPTH,
+  selectAuthoredContextVolatileSourceRefs,
+} from "./chat-thread-store.js";
 import { ST_CARD_DECODER_LIMITS_V1 } from "./compatibility-manifest.v1.js";
 import { DEFAULT_COMPANION_PRESET } from "./default-companion-preset.js";
 
@@ -302,4 +307,61 @@ test("a book without a declared scan depth still falls back to the documented de
   // A declared depth of 1 narrows the window to exactly the newest message;
   // a book declaring 2 widens it by exactly its declared amount.
   assert.equal(boundedVisibleTail(messages, 1), "三");
+});
+
+test("personal backstory worldbook entries stay off the always-on prefix and activate only on matching chat keywords", () => {
+  const backstoryIds = ["wb-entry-13", "wb-entry-14", "wb-entry-15", "wb-entry-16", "wb-entry-17", "wb-entry-18"];
+  const book = DEFAULT_COMPANION_PRESET.worldBook;
+  for (const entryId of backstoryIds) {
+    const entry = book.entries.find((item) => item.entryId === entryId);
+    assert.ok(entry !== undefined, `missing backstory entry ${entryId}`);
+    assert.notEqual(entry.constant, true, `${entryId} must stay keyword-gated (constant: false)`);
+    assert.equal(entry.scope, "companion", `${entryId} belongs to companion backstory scope`);
+    assert.ok((entry.keys?.length ?? 0) > 0, `${entryId} must declare trigger keys`);
+  }
+
+  const catalog = buildGameSurfaceAuthoredCatalog(
+    {
+      continuityId: "continuity-backstory-test",
+      sessionId: "session-backstory-test",
+      surface: "game",
+      threadId: "thread-backstory-test",
+      profile: { profileId: "profile-backstory-test", revision: 1, canonicalHash: "a".repeat(64) },
+    },
+    { book, metadata: worldBookMetadata(book) },
+    { char: DEFAULT_COMPANION_PRESET.profile.identity.name },
+  );
+
+  // None of the personal backstory entries leak into stable (always-on) context.
+  const stableText = catalog.stableSources.map((source) => source.content).join("\n");
+  for (const entryId of backstoryIds) {
+    const entry = book.entries.find((item) => item.entryId === entryId)!;
+    assert.equal(stableText.includes(entry.title), false, `${entryId} leaked into stableSources`);
+  }
+
+  const keywordEntries = book.entries.filter((entry) => entry.constant !== true);
+  const selectedIdsFor = (playerText: string): readonly string[] => {
+    const picked = selectAuthoredContextVolatileSourceRefs(playerText, "", catalog.volatileSources).refs;
+    const pickedOrderKeys = new Set(picked.map((ref) => ref.totalOrderKey));
+    return keywordEntries
+      .filter((entry) => {
+        const candidate = catalog.volatileSources.find((item) => item.content.includes(entry.content));
+        return candidate !== undefined && pickedOrderKeys.has(candidate.totalOrderKey);
+      })
+      .map((entry) => entry.entryId);
+  };
+
+  // Routine Stardew farm turn must trigger zero personal backstory entries.
+  const farmTurnIds = selectedIdsFor("我先把南边这些石头敲了，再给防风草浇水，顺手收进木头");
+  for (const entryId of backstoryIds) {
+    assert.equal(farmTurnIds.includes(entryId), false, `routine farm turn falsely triggered ${entryId}`);
+  }
+
+  // Conversational backstory turns activate their exact corresponding entry.
+  assert.ok(selectedIdsFor("还记得小时候我们翻墙偷摘野桑葚吗").includes("wb-entry-13"));
+  assert.ok(selectedIdsFor("你腰间那个旧搪瓷咖啡杯还是大学那会儿留着的？").includes("wb-entry-14"));
+  assert.ok(selectedIdsFor("想起以前在写字楼天天加班改图真像上辈子").includes("wb-entry-15"));
+  assert.ok(selectedIdsFor("刚搬来接手爷爷这片地时你后悔过吗").includes("wb-entry-16"));
+  assert.ok(selectedIdsFor("改天给你烤份黑莓脆皮乐配绿茶吧").includes("wb-entry-17"));
+  assert.ok(selectedIdsFor("镇上的人和莉亚、格斯平时处得怎么样").includes("wb-entry-18"));
 });
