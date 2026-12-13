@@ -1,20 +1,32 @@
 // red-proof: history  the real run `multiplayer-loop-cf5a22e4`, whose own Mod trace holds 2,103 `observe_request`
-//   dispatches costing 151,858 ms of the game's main thread (p90 129.1 ms, worst 700.7 ms = 42 frames dropped at 60 fps
-//   in one dispatch) while its sessions hold 33 `stardew_observe` calls against 67 submitted plans - so this gate exits 1
-//   on both ceilings, printing `examined 2103 observe calls · total 151858ms · p90 129.1ms · max 700.7ms ·
-//   observe-per-plan 0.49` where that run's own report said nothing about what Observe cost her.
+//   dispatches costing 151,858 ms of the game's main thread while its sessions hold 33 `stardew_observe` calls against 67
+//   submitted plans. Its trace predates the Mod labelling an ask as a body sync, so every dispatch reads as a census; this
+//   gate exits 1 on the family total and on the pump's ratio, printing `examined 2103 observe calls · total 151858ms · p90
+//   not_measured · max not_measured · observe-per-plan 0.49` (the loaded map's census is 700.7 ms = 42 frames dropped at
+//   60 fps, the largest ordinary one 411.5 ms) where that run's own report said nothing about what Observe cost her.
 // red-proof: history  the run `multiplayer-loop-d766136f`'s trace `gamebuddy-trace-20261207-230125.json`: 110 asks,
 //   3,419 ms, worst 632.8 ms - and that worst was the FIRST ask, 2.3 s after the trace's `mod.lifecycle.save_loaded`,
 //   against a 59.9 ms median census and a 52.8 ms next one. Before the loaded map's census had a reading of its own this
 //   gate printed it as `observe_dispatch_over_one_frame: max=632.8ms of 16.7ms (37.9 frames)`.
-// red-proof: inject  a synthetic run whose trace holds one 700 ms observe dispatch -> `failed` naming
-//   `observe_dispatch_over_one_frame`; 5,000 dispatches of 15 ms -> `failed` naming the 60 s family total alone; dispatches
-//   inside both ceilings -> `passed`; a run root with no trace and no session file -> `not_measured` twice over, exit 2; a
-//   trace with no session file -> the cost printed and the ratio `not_measured` saying why; a trace written before this
-//   run's window -> `not_measured` naming the directory it refused; sessions with observe calls and no plan ->
-//   `observing_without_a_plan`; six observes over two plans -> `observe_per_plan_over_the_ceiling`; a first census after
-//   `mod.lifecycle.save_loaded` -> `census_after_map_change` printed as its own reading, carved out of the frame ceiling and
-//   kept in the family total; the same trace with no such edge -> that census graded like any other
+// red-proof: history  the run `multiplayer-loop-80299603` is the one that exposed the rule: 929 dispatches, of which 849
+//   are `served=body_reused` polls, 67 are censuses (`light` false - a map-size fact at a 52.8 ms median, which no frame
+//   ceiling can be met by) and 11 are `served=full_fallback` body asks the reuse gate refused (85.2-110.3 ms, the five
+//   most expensive dispatches of the whole trace). Grading all 929 against one frame printed
+//   `observe_dispatch_over_one_frame: max=110.3ms` - the largest FALLBACK, not the polling path the ceiling exists for,
+//   and a run with a census in it could never be green. Grading the 851 on the reuse path prints
+//   `max=49.7ms of 16.7ms (3.0 frames)` with 404 of them over a frame - the polling path itself - and counts the other 78
+//   as readings in the family total.
+// red-proof: inject  a synthetic run whose trace holds one 700 ms dispatch ON THE REUSE PATH (`served=body_reused`)
+//   -> `failed` naming `observe_dispatch_over_one_frame`; 5,000 reuse-path dispatches of 15 ms -> `failed` naming the 60 s
+//   family total alone; dispatches inside both ceilings -> `passed`; the SAME 700 ms labelled `served=full_fallback`
+//   -> `passed` on the frame ceiling with the asker bill still naming the refused body ask; a run root with no trace and no
+//   session file -> `not_measured` twice over, exit 2; a trace with no session file -> the cost printed and the ratio
+//   `not_measured` saying why; a trace whose every dispatch was a census -> `p90`/`max` printed as `not_measured` rather
+//   than 0.0ms, with `no_dispatch_on_the_reuse_path` saying why; a trace written before this run's window -> `not_measured`
+//   naming the directory it refused; sessions with observe calls and no plan -> `observing_without_a_plan`; six observes
+//   over two plans -> `observe_per_plan_over_the_ceiling`; a first census after `mod.lifecycle.save_loaded` ->
+//   `census_after_map_change` printed as its own reading, carved out of the frame ceiling and kept in the family total;
+//   the same trace with no such edge -> no ask carved out, and the reuse path graded as it always was
 //   (gates/data/check-live-run-observe-bill.test.mjs)
 // source-invariant: the two bills are read from the artifacts the run itself wrote - the Mod's Chrome trace
 //   (`traceEvents[]` of `{name, ph, dur, args}`, `dur` in MICROSECONDS, the dispatch family in `args.type`, the world-load
@@ -59,9 +71,11 @@
  * <p>
  * THREE ZEROES, TOLD APART. No trace for this run (none archived in the run root, and none the run wrote inside its own
  * window) is `not_measured`; a trace that was read and holds no `observe_request` dispatch is a genuine zero and prints
- * `examined 0`; a run whose sessions hold no `stardew_plan_work` call but do hold observe calls is
- * `observing_without_a_plan` - a failure, not a missing denominator. A trace or session record that will not parse is
- * `unreadable`, never `not_measured`.
+ * `examined 0`; a trace whose every dispatch rebuilt the picture has no population for the frame ceiling, so `p90` and
+ * `max` print `not_measured` with `no_dispatch_on_the_reuse_path` saying why - never `0.0ms`, which reads like a reading the
+ * gate took. A run whose sessions hold no `stardew_plan_work` call but do hold observe calls is `observing_without_a_plan`
+ * - a failure, not a missing denominator. A trace or session record that will not parse is `unreadable`, never
+ * `not_measured`.
  *
  * <p>
  * Usage:
@@ -123,6 +137,30 @@ export const WORLD_LOAD_SPAN = "mod.lifecycle.save_loaded";
 
 /** The reading a loaded map's first census gets, instead of being billed to the ordinary frame ceiling. */
 export const CENSUS_AFTER_MAP_CHANGE = "census_after_map_change";
+/**
+ * A DISPATCH THAT REBUILT THE PICTURE, so it is READ rather than graded against one frame.
+ *
+ * <p>
+ * MEASURED on `multiplayer-loop-80299603`: `light=false` dispatches (the censuses) run at a 52.8 ms median and
+ * `light=true served=full_fallback` ones at 85-110 ms, while the reuse path sits at 12.7 ms median / 45.5 ms p99. The gate
+ * used to grade all 929 against 16.7 ms, so a run with any census in it could never be green - and the one finding it
+ * printed named the largest fallback, not the polling path the ceiling exists for. The ceiling is about the REUSE seam
+ * (`light=true served=body_reused`); everything else is counted here, stays in the family total, and is read on the asker
+ * bill where "how many" belongs.
+ * </p>
+ */
+export const CENSUS_REBUILDS_THE_MAP = "a_census_rebuilds_the_map";
+/** What the Mod labels a body sync that reused the last spatial reading - the only path the frame ceiling grades. */
+export const SERVED_BODY_REUSED = "body_reused";
+/**
+ * Why the frame ceiling measured NOTHING on a trace whose every dispatch rebuilt the picture.
+ *
+ * <p>
+ * The ceiling is about the reuse path, so a run that never took it has no population to grade - `not_measured`, not a 0.0
+ * that reads like a passing measurement and not a failure invented from a census nobody asked to be cheap.
+ * </p>
+ */
+export const NO_REUSE_PATH_DISPATCH = "no_dispatch_on_the_reuse_path";
 
 /** The tools that answer a question about the world without re-reading it - what re-observing wastes. */
 export const ALTERNATIVE_TOOLS = Object.freeze([
@@ -232,7 +270,12 @@ export function modTraces({ root, traceDirectory = null }) {
     });
   const directory = traceDirectory ?? traceDirectoryOf(root);
   if (directory === null)
-    return Object.freeze({ directory: null, files: Object.freeze([]), refused: Object.freeze([]), reason: NO_TRACE_NAMED });
+    return Object.freeze({
+      directory: null,
+      files: Object.freeze([]),
+      refused: Object.freeze([]),
+      reason: NO_TRACE_NAMED,
+    });
   let names;
   try {
     names = readdirSync(directory);
@@ -273,15 +316,17 @@ export function modTraces({ root, traceDirectory = null }) {
 }
 
 /**
- * One `observe_request` dispatch family in milliseconds, pooled across the traces this run wrote, with the loaded map's
- * first census held out.
+ * One `observe_request` dispatch family in milliseconds, pooled across the traces this run wrote, with every dispatch that
+ * rebuilt the picture held out.
  *
  * <p>
- * `durations` is what the ordinary ceilings grade; `excluded` is what they do not, each with the reason and the edge it
- * was read from; `durations.length + excluded.length` is every ask the traces hold. The excluded ms is still the run's
- * (the family total keeps it) - the carve-out is only about which ceiling grades it. A trace with no `WORLD_LOAD_SPAN`
- * instant excludes nothing, so a trace written before the Mod published lifecycle edges bills its cold start like every
- * other ask.
+ * `durations` is what the ordinary frame ceiling grades - the REUSE path, `light` with no fallback - and `excluded` is what
+ * it does not: the loaded map's census (`census_after_map_change`) and every dispatch that rebuilt a map instead of reusing
+ * a reading (`a_census_rebuilds_the_map`), each with the reason and, for the loaded census, the edge it was read from;
+ * `durations.length + excluded.length` is every ask the traces hold. The excluded ms is still the run's (the family total
+ * keeps it) - the carve-out is only about which ceiling grades it. A trace with no `WORLD_LOAD_SPAN` instant excludes no
+ * loaded census, but a trace whose asks carry no reuse path is still all censuses: the ceiling has no population it can
+ * grade, and `gradeObserveDurations` says `not_measured` rather than inventing one.
  * </p>
  */
 export function observeDurations(traces) {
@@ -338,6 +383,27 @@ export function observeDurations(traces) {
         );
         continue;
       }
+      // THE CEILING IS ABOUT THE REUSE PATH. A dispatch that rebuilt the picture is a census by its own label (`light`
+      // false, or a body ask the reuse gate refused and answered in full), and a census's cost is a map-size fact, not a
+      // dropped frame - the frame ceiling cannot be satisfied by one, so grading it there made the gate permanently red.
+      const served = typeof ask.args?.served === "string" ? ask.args.served : null;
+      const isBody = light === "true" || light === true;
+      // A LIGHT ASK IS THE REUSE PATH UNLESS IT SAYS IT FELL BACK. Traces written before `served` existed carry `light`
+      // alone and are graded on it, which is what that label always meant; today's `full_fallback` says in its own word
+      // that the reuse gate refused and a census was paid, so it is a reading rather than a graded frame.
+      const fellBack = served === "full_fallback" || served === "full_census";
+      if (!isBody || fellBack) {
+        excluded.push(
+          Object.freeze({
+            reason: CENSUS_REBUILDS_THE_MAP,
+            ms: milliseconds,
+            trace: trace.name,
+            served,
+            light: light ?? null,
+          }),
+        );
+        continue;
+      }
       durations.push(milliseconds);
     }
     sources.push(
@@ -362,9 +428,12 @@ export function framesOf(milliseconds) {
  * </p>
  *
  * <p>
- * `excluded` are the asks this run paid and the frame ceiling does not grade (today only `census_after_map_change`). They
- * are counted in `examined` and in `totalMs`, because the game thread spent them; `maxMs`, `p90Ms`, `meanMs` and
- * `overFrame` describe only what was graded. The reason names the count and the reading, so a carve-out is never silent.
+ * `excluded` are the asks this run paid and the frame ceiling does not grade: the loaded map's census
+ * (`census_after_map_change`) and every dispatch that rebuilt the picture instead of reusing it
+ * (`a_census_rebuilds_the_map`). They are counted in `examined` and in `totalMs`, because the game thread spent them;
+ * `maxMs`, `p90Ms`, `meanMs` and `overFrame` describe only what was graded, and are `null` when nothing was - a run that
+ * only ever rebuilt the map has no frame reading to print. The reason names the count and the reading, so a carve-out is
+ * never silent.
  * </p>
  */
 export function gradeObserveDurations({
@@ -379,9 +448,9 @@ export function gradeObserveDurations({
   const excludedMs = excluded.reduce((sum, entry) => sum + entry.ms, 0);
   const gradedMs = durations.reduce((sum, value) => sum + value, 0);
   const totalMs = gradedMs + excludedMs;
-  const maxMs = graded === 0 ? 0 : Math.max(...durations);
+  const maxMs = graded === 0 ? null : Math.max(...durations);
   const over = [];
-  if (graded > 0 && maxMs > frameCeilingMs)
+  if (maxMs !== null && maxMs > frameCeilingMs)
     over.push(
       `observe_dispatch_over_one_frame: max=${maxMs.toFixed(1)}ms of ${String(frameCeilingMs)}ms (${framesOf(maxMs).toFixed(1)} frames)`,
     );
@@ -390,6 +459,13 @@ export function gradeObserveDurations({
       `observe_family_over_the_run_budget: total=${String(Math.round(totalMs))}ms of ${String(familyBudgetMs)}ms`,
     );
   const carved = excludedClause(excluded);
+  // NOTHING ON THE REUSE PATH IS `not_measured`, NOT 0.0ms. Every dispatch this run paid was a census, so the frame ceiling
+  // graded no population at all: its percentile, its max and its mean are absent, and the sentence says which absence it is
+  // instead of printing a reading nobody took beside the family total that was taken.
+  const ungraded =
+    graded === 0 && examined > 0
+      ? `${NO_REUSE_PATH_DISPATCH}: ${String(examined)} census dispatch(es) read, the frame ceiling grades the reuse path`
+      : "";
   return Object.freeze({
     examined,
     graded,
@@ -397,29 +473,36 @@ export function gradeObserveDurations({
     gradedMs,
     excludedMs,
     excluded: Object.freeze([...excluded]),
-    p90Ms: percentile(durations, 0.9),
+    p90Ms: graded === 0 ? null : percentile(durations, 0.9),
     maxMs,
-    meanMs: graded === 0 ? 0 : gradedMs / graded,
+    meanMs: graded === 0 ? null : gradedMs / graded,
     overFrame: durations.filter((value) => value > frameCeilingMs).length,
     sources: Object.freeze([...sources]),
     verdict: over.length === 0 ? "passed" : "failed",
     reason:
       over.length > 0
-        ? over.join(" · ") + carved
+        ? [over.join(" · "), ungraded].filter(Boolean).join(" · ") + carved
         : examined === 0
           ? "no_observe_dispatch_in_this_run_s_trace"
-          : `every dispatch inside ${String(frameCeilingMs)} ms and the family inside ${String(familyBudgetMs)} ms${carved}`,
+          : graded === 0
+            ? `${ungraded} · the family total ${String(Math.round(totalMs))}ms of ${String(familyBudgetMs)}ms${carved}`
+            : `every dispatch inside ${String(frameCeilingMs)} ms and the family inside ${String(familyBudgetMs)} ms${carved}`,
   });
 }
 
 /** What a reader is told was carved out of the frame ceiling: how many, which reading, and how much it cost. */
 export function excludedClause(excluded) {
   if (excluded.length === 0) return "";
-  const names = [...new Set(excluded.map((entry) => entry.reason))].join(", ");
-  const milliseconds = Math.max(...excluded.map((entry) => entry.ms));
+  const byReason = new Map();
+  for (const entry of excluded) {
+    const seen = byReason.get(entry.reason) ?? { count: 0, ms: 0 };
+    byReason.set(entry.reason, { count: seen.count + 1, ms: Math.max(seen.ms, entry.ms) });
+  }
+  const parts = [...byReason].map(([reason, seen]) => `${reason} ${String(seen.count)}x ${seen.ms.toFixed(1)}ms`);
+  const total = excluded.length;
   return (
-    ` · ${String(excluded.length)} dispatch${excluded.length === 1 ? "" : "es"} excluded as ${names}` +
-    ` (${milliseconds.toFixed(1)}ms, kept in the family total)`
+    ` · ${String(total)} dispatch${total === 1 ? "" : "es"} excluded as ${parts.join(" · ")}` +
+    " (kept in the family total)"
   );
 }
 
@@ -494,7 +577,11 @@ export function sessionToolCalls(files) {
  */
 export function observePerPlan({ observe, plan, ceiling = OBSERVE_PER_PLAN_CEILING }) {
   if (plan === 0 && observe === 0)
-    return Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NOTHING_ASKED}: 0 observe calls, 0 plans submitted` });
+    return Object.freeze({
+      verdict: "not_measured",
+      ratio: null,
+      reason: `${NOTHING_ASKED}: 0 observe calls, 0 plans submitted`,
+    });
   if (plan === 0)
     return Object.freeze({
       verdict: "failed",
@@ -531,7 +618,11 @@ export function rebuildsPerLook({
   bodySyncs = 0,
 }) {
   if (dispatches === null)
-    return Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NO_TRACE_NAMED}: no dispatch count to divide` });
+    return Object.freeze({
+      verdict: "not_measured",
+      ratio: null,
+      reason: `${NO_TRACE_NAMED}: no dispatch count to divide`,
+    });
   // NO SESSION FILE IS NOT "NOBODY LOOKED": the run may have looked and not recorded it, and a failure invented from a
   // missing record is the same lie as a pass invented from one.
   if (!sessionsRead)
@@ -570,7 +661,11 @@ export function auditObserveBill({ root, traceDirectory = null }) {
   const plan = asked.counts.get(PLAN_TOOL) ?? 0;
   const ratio =
     files.length === 0
-      ? Object.freeze({ verdict: "not_measured", ratio: null, reason: `${NO_SESSION_FILE}: nothing asked, nothing planned` })
+      ? Object.freeze({
+          verdict: "not_measured",
+          ratio: null,
+          reason: `${NO_SESSION_FILE}: nothing asked, nothing planned`,
+        })
       : observePerPlan({ observe, plan });
   const bill = askerBill(traced.files);
   const halves = [
@@ -596,7 +691,13 @@ export function auditObserveBill({ root, traceDirectory = null }) {
   const unmeasured = halves.filter(([name, half]) => half.verdict === "not_measured" && name !== "asker_bill");
   const billUnmeasured = halves.find(([name, half]) => name === "asker_bill" && half.verdict === "not_measured");
   const verdict =
-    failed.length > 0 ? "failed" : unreadable.length > 0 ? "unreadable" : unmeasured.length > 0 ? "not_measured" : "passed";
+    failed.length > 0
+      ? "failed"
+      : unreadable.length > 0
+        ? "unreadable"
+        : unmeasured.length > 0
+          ? "not_measured"
+          : "passed";
   return Object.freeze({
     verdict,
     cost,
@@ -632,12 +733,19 @@ export function readingLine(reading) {
       : reading.plans === 0 && reading.observeCalls > 0
         ? "no-plan-submitted"
         : "not_measured";
-  // THE LOADED MAP'S CENSUS IS PRINTED WHERE THE CEILINGS ARE, not in a footnote: a reader who sees a max of 160.7 ms on
-  // a trace whose worst span is 632.8 ms is owed the number that was carved out, in the same line.
-  const carved =
-    reading.cost.excluded.length === 0
-      ? ""
-      : ` · census_after_map_change ${Math.max(...reading.cost.excluded.map((entry) => entry.ms)).toFixed(1)}ms`;
+  // THE CARVE-OUTS ARE PRINTED WHERE THE CEILINGS ARE, not in a footnote: a reader who sees a max of 160.7 ms on a trace
+  // whose worst span is 632.8 ms is owed the number that was carved out, in the same line - and each carve-out is named by
+  // its OWN reason, so a fallback's 110.3 ms can never be read as the loaded map's census.
+  const carvedParts = [];
+  for (const reason of [CENSUS_AFTER_MAP_CHANGE, CENSUS_REBUILDS_THE_MAP]) {
+    const entries = reading.cost.excluded.filter((entry) => entry.reason === reason);
+    if (entries.length === 0) continue;
+    const worst = Math.max(...entries.map((entry) => entry.ms)).toFixed(1);
+    carvedParts.push(
+      reason === CENSUS_REBUILDS_THE_MAP ? `${reason} ${String(entries.length)}x ${worst}ms` : `${reason} ${worst}ms`,
+    );
+  }
+  const carved = carvedParts.length === 0 ? "" : ` · ${carvedParts.join(" · ")}`;
   return (
     `${reading.verdict} · examined ${measured ? String(reading.cost.examined) : "not_measured"} observe calls` +
     ` · total ${measured ? `${String(Math.round(reading.cost.totalMs))}ms` : "not_measured"}` +
@@ -742,7 +850,8 @@ export function askerBill(traces) {
       servedLabelled,
       asks,
       findings: Object.freeze([]),
-      reason: asks === 0 ? "no_observe_call_to_bill" : `${ASKER_NOT_LABELLED}: ${String(asks)} ask(s), none named a payer`,
+      reason:
+        asks === 0 ? "no_observe_call_to_bill" : `${ASKER_NOT_LABELLED}: ${String(asks)} ask(s), none named a payer`,
     });
   }
   const frozen = [...groups.values()].map((group) =>
@@ -753,7 +862,9 @@ export function askerBill(traces) {
       count: group.count,
       totalMs: group.totalMs,
       maxMs: group.maxMs,
-      fallbackReasons: Object.freeze([...group.fallbackReasons.entries()].map(([reason, count]) => Object.freeze({ reason, count }))),
+      fallbackReasons: Object.freeze(
+        [...group.fallbackReasons.entries()].map(([reason, count]) => Object.freeze({ reason, count })),
+      ),
     }),
   );
   // A POLLING ASKER THAT ASKED FOR THE CENSUS IS THE DEFECT ITSELF, named by asker and by count.
@@ -769,7 +880,9 @@ export function askerBill(traces) {
       .filter((other) => other.asker === group.asker && other.requested === "body")
       .reduce((sum, other) => sum + other.count, 0);
     if (bodyAsks === 0 || group.count / bodyAsks <= FALLBACK_SHARE_CEILING) continue;
-    const reason = group.fallbackReasons.map((entry) => `${entry.reason}:${String(entry.count)}x`).join("+") || "no_reason_published";
+    const reason =
+      group.fallbackReasons.map((entry) => `${entry.reason}:${String(entry.count)}x`).join("+") ||
+      "no_reason_published";
     findings.push(`${BODY_ASK_BECAME_A_CENSUS}:${group.asker}:${reason}`);
   }
   return Object.freeze({
@@ -780,9 +893,9 @@ export function askerBill(traces) {
     asks,
     findings: Object.freeze(findings),
     reason:
-      findings.join(" · ") ||
-      servedLabelled === 0
-        ? findings.join(" · ") || `${SERVED_NOT_LABELLED}: ${String(asks)} ask(s), ${String(labelled)} named a payer and none named an answer`
+      findings.join(" · ") || servedLabelled === 0
+        ? findings.join(" · ") ||
+          `${SERVED_NOT_LABELLED}: ${String(asks)} ask(s), ${String(labelled)} named a payer and none named an answer`
         : `every ask named its payer and its answer`,
   });
 }
@@ -792,7 +905,8 @@ export function askerClause(bill, shown = 4) {
   if (bill.groups === undefined || bill.groups.length === 0) return " · asker bill not_measured";
   const ranked = [...bill.groups].sort((left, right) => right.totalMs - left.totalMs).slice(0, shown);
   const parts = ranked.map(
-    (group) => `${group.asker}/${group.requested}->${group.served} ${String(group.count)}x ${Math.round(group.totalMs)}ms`,
+    (group) =>
+      `${group.asker}/${group.requested}->${group.served} ${String(group.count)}x ${Math.round(group.totalMs)}ms`,
   );
   return ` · asker bill ${parts.join(" · ")}`;
 }
@@ -800,6 +914,10 @@ export function askerClause(bill, shown = 4) {
 /** A finished run's bill as the lines a reader gets, so what a test asserts is what a reader is handed. */
 export function describeBill(reading) {
   const lines = [readingLine(reading), `  ${reading.reason}`];
+  // THE THREE READINGS ARE ABSENT TOGETHER: when nothing on the reuse path was graded, a mean or a p90 printed as 0.0 would
+  // be a reading nobody took, so each is `not_measured` beside the frame ceiling that says the same.
+  const readingOf = (value, unit) =>
+    value === null ? `${unit} not_measured` : `${unit} ${value.toFixed(1)}ms = ${frames(value)}`;
   if (reading.cost.examined !== null)
     lines.push(
       `  observe_request: ${String(reading.cost.examined)} dispatch(es) · ${String(Math.round(reading.cost.totalMs))}ms total` +
@@ -807,12 +925,15 @@ export function describeBill(reading) {
           ? ""
           : ` · ${String(reading.cost.graded)} graded, ${String(reading.cost.excluded.length)} excluded` +
             ` (${reading.cost.excludedMs.toFixed(1)}ms = ${frames(reading.cost.excludedMs)})`) +
-        ` · mean ${reading.cost.meanMs.toFixed(1)}ms = ${frames(reading.cost.meanMs)}` +
-        ` · p90 ${reading.cost.p90Ms.toFixed(1)}ms = ${frames(reading.cost.p90Ms)}` +
-        ` · max ${reading.cost.maxMs.toFixed(1)}ms = ${frames(reading.cost.maxMs)}` +
-        ` · ${String(reading.cost.overFrame)} of them over one frame`,
+        ` · ${readingOf(reading.cost.meanMs, "mean")}` +
+        ` · ${readingOf(reading.cost.p90Ms, "p90")}` +
+        ` · ${readingOf(reading.cost.maxMs, "max")}` +
+        (reading.cost.graded === 0
+          ? ` · frame ceiling not_measured: ${NO_REUSE_PATH_DISPATCH}`
+          : ` · ${String(reading.cost.overFrame)} of them over one frame`),
     );
-  for (const entry of reading.cost.excluded)
+  for (const entry of reading.cost.excluded) {
+    if (entry.reason !== CENSUS_AFTER_MAP_CHANGE) continue;
     lines.push(
       `  census_after_map_change: ${entry.ms.toFixed(1)}ms = ${frames(entry.ms)}` +
         `, at t+${entry.secondsAfterLoad.toFixed(1)}s of ${entry.trace} after ${WORLD_LOAD_SPAN}` +
@@ -820,8 +941,22 @@ export function describeBill(reading) {
         " - the first census a freshly loaded map pays, before any full observation exists to reuse;" +
         " its milliseconds stay in the total above",
     );
+  }
+  // THE CENSUSES THAT REBUILT THE PICTURE, as one line: there is one per poll, so a line each would be a wall, and the fact a
+  // reader needs is how many and the largest - the ceiling they are excused from is the one this line explains.
+  const rebuilt = reading.cost.excluded.filter((entry) => entry.reason === CENSUS_REBUILDS_THE_MAP);
+  if (rebuilt.length > 0)
+    lines.push(
+      `  a_census_rebuilds_the_map: ${String(rebuilt.length)} dispatch(es), largest ` +
+        `${Math.max(...rebuilt.map((entry) => entry.ms)).toFixed(1)}ms = ${frames(Math.max(...rebuilt.map((entry) => entry.ms)))}` +
+        " - not on the reuse path (`light` unset or false, or the reuse gate answered `full_fallback`/`full_census`)," +
+        " so a map was rebuilt rather than a reading reused; their milliseconds stay in the total above",
+    );
   if (reading.cost.examined !== null && reading.cost.loadEdges === 0)
-    lines.push(`  no ${WORLD_LOAD_SPAN} in these traces: every ask is graded against the frame, a cold start included`);
+    lines.push(
+      `  no ${WORLD_LOAD_SPAN} in these traces: no ask is carved out as ${CENSUS_AFTER_MAP_CHANGE},` +
+        " and a cold start is graded like any other ask that did not reuse a reading",
+    );
   lines.push(
     `  model side: ${String(reading.observeCalls)} ${OBSERVE_TOOL} call(s) · ${String(reading.plans)} ${PLAN_TOOL} submitted` +
       ` · ${ALTERNATIVE_TOOLS.map((tool) => `${tool} ${String(reading.alternatives[tool])}`).join(" · ")}`,
@@ -856,6 +991,12 @@ if (process.argv[1]?.endsWith("check-live-run-observe-bill.mjs")) {
       durations: dispatches(4_000, 15),
       excluded: [{ reason: CENSUS_AFTER_MAP_CHANGE, ms: 632.8 }],
     });
+    // THE FRAME CEILING'S OWN ZERO: every dispatch rebuilt the picture, so the ceiling graded no population and its p90 and
+    // max are ABSENT rather than 0.0 - a zero reads like a reading the gate took. The family total is still measured.
+    const onlyCensuses = gradeObserveDurations({
+      durations: [],
+      excluded: [{ reason: CENSUS_REBUILDS_THE_MAP, ms: 52.8 }],
+    });
     const withoutAPlan = observePerPlan({ observe: 6, plan: 0 });
     const tooOften = observePerPlan({ observe: 6, plan: 2 });
     const prepared = observePerPlan({ observe: 2, plan: 4 });
@@ -871,7 +1012,10 @@ if (process.argv[1]?.endsWith("check-live-run-observe-bill.mjs")) {
         "eighty rebuilds per look is red, and it names the pump",
         pumpPays.verdict === "failed" && pumpPays.reason.startsWith("rebuilds_per_look_over_the_ceiling"),
       ],
-      ["one rebuild per look is inside the ceiling", oneLookOneRebuild.verdict === "passed" && oneLookOneRebuild.ratio === 1],
+      [
+        "one rebuild per look is inside the ceiling",
+        oneLookOneRebuild.verdict === "passed" && oneLookOneRebuild.ratio === 1,
+      ],
       [
         "rebuilds with no look at all name who pays",
         forNobody.verdict === "failed" && forNobody.reason.startsWith("rebuilding_for_nobody"),
@@ -903,6 +1047,16 @@ if (process.argv[1]?.endsWith("check-live-run-observe-bill.mjs")) {
         loadedMapStillInTheFamily.verdict === "failed" &&
           loadedMapStillInTheFamily.reason.includes("total=60633ms") &&
           loadedMapStillInTheFamily.reason.includes("1 dispatch excluded as census_after_map_change"),
+      ],
+      [
+        "a trace with nothing on the reuse path has no frame reading to print, and says which zero it is",
+        onlyCensuses.graded === 0 &&
+          onlyCensuses.examined === 1 &&
+          onlyCensuses.p90Ms === null &&
+          onlyCensuses.maxMs === null &&
+          onlyCensuses.meanMs === null &&
+          Math.round(onlyCensuses.totalMs) === 53 &&
+          onlyCensuses.reason.startsWith("no_dispatch_on_the_reuse_path: 1 census dispatch(es) read"),
       ],
       ["dispatches inside both ceilings are green", inside.verdict === "passed" && inside.overFrame === 0],
       [

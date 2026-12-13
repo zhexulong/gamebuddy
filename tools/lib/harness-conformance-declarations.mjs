@@ -765,14 +765,17 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
     reason:
       "reads a FINISHED run's own artifacts - the Mod trace found through the SMAPI log directory its " +
       "`trace/mod-log-sources.json` names, and its `sessions/*.jsonl` - a directory the default conformance run does not have, " +
-      "and prints one line (`examined N observe calls · total Xms · p90 Yms · max Zms · observe-per-plan R`) rather than a " +
+      "and prints one line (`examined N observe calls · total Xms · p90 Yms|not_measured · max Zms|not_measured · " +
+      "observe-per-plan R`) rather than a " +
       "`{gate, checks[]}` report. Its falsifier is `gates/data/check-live-run-observe-bill.test.mjs` " +
-      "(`test:live-run-observe-bill`): one 700 ms observe dispatch is red naming the frames it cost, 5,000 dispatches of " +
-      "15 ms are red on the 60 s family total alone, dispatches inside both ceilings are green, a trace with no session " +
-      "record prints its cost while the ratio answers `not_measured`, a run root with neither is `not_measured` twice over " +
-      "with two reasons, a trace another launch wrote is refused by name, an unparsable trace is `unreadable`, and the ratio " +
-      "fails both as more looks than plans and as looks with no plan - the shape `multiplayer-loop-cf5a22e4` printed: 2,103 " +
-      "observe dispatches, 151.9 s of main thread, and 33 observe calls the run's report never mentioned",
+      "(`test:live-run-observe-bill`): one 700 ms dispatch on the reuse path is red naming the frames it cost, the same 700 ms " +
+      "labelled `full_fallback` passes the frame ceiling while the asker bill still names the refused body ask, 5,000 reuse-path " +
+      "dispatches of 15 ms are red on the 60 s family total alone, a trace whose every dispatch was a census prints its p90 " +
+      "and max as `not_measured` with `no_dispatch_on_the_reuse_path`, dispatches inside both ceilings are green, a trace with " +
+      "no session record prints its cost while the ratio answers `not_measured`, a run root with neither is `not_measured` " +
+      "twice over with two reasons, a trace another launch wrote is refused by name, an unparsable trace is `unreadable`, and " +
+      "the ratio fails both as more looks than plans and as looks with no plan - the shape `multiplayer-loop-cf5a22e4` " +
+      "printed: 2,103 observe dispatches, 151.9 s of main thread, and 33 observe calls the run's report never mentioned",
   },
   {
     gate: "check-stardew-catalog-references.mjs",

@@ -1,14 +1,20 @@
 // red-proof: history the run `multiplayer-loop-cf5a22e4`'s own trace (2,103 `observe_request` dispatches, 151,858 ms,
-// p90 129.1 ms, worst 700.7 ms = 42 dropped frames) beside its sessions (33 `stardew_observe` calls over 67 plans) ->
-// exit 1 on both ceilings, printing `examined 2103 observe calls · total 151858ms · p90 129.1ms · max 700.7ms ·
-// observe-per-plan 0.49`; and the directions below: a 700 ms dispatch red, 5,000 ordinary dispatches red on the family
-// total alone, both halves measured green, no trace and no session file `not_measured` twice over, a cost measured while
-// the ratio is unmeasured, a trace from another launch refused by name, observing with no plan a failure.
+// worst census 411.5 ms, loaded-map census 700.7 ms = 42 dropped frames) beside its sessions (33 `stardew_observe` calls
+// over 67 plans) -> exit 1 on the family total and the pump ratio, printing `examined 2103 observe calls · total 151858ms ·
+// p90 not_measured · max not_measured · observe-per-plan 0.49`; and the run `multiplayer-loop-80299603` (849 reuse-path
+// polls, 67 censuses, 11 refused body asks) -> the frame ceiling names `max=49.7ms` on the polling path where the old rule
+// named `max=110.3ms`, a full fallback no frame ceiling can be met by; and the directions below: a 700 ms reuse-path
+// dispatch red, 5,000 ordinary dispatches red on the family total alone, both halves measured green, no trace and no
+// session file `not_measured` twice over, a cost measured while the ratio is unmeasured, a trace from another launch
+// refused by name, observing with no plan a failure.
 // red-proof: inject the suite below writes each violating input and asserts the code the gate then prints: a trace whose
-// one dispatch costs 700 ms -> `observe_dispatch_over_one_frame`; 5,000 dispatches of 15 ms ->
-// `observe_family_over_the_run_budget`; 27 observe calls and no plan -> `observing_without_a_plan`; six over two plans ->
-// `observe_per_plan_over_the_ceiling`; a trace another launch wrote -> `no_trace_started_inside_this_run_s_window`;
-// a run root with neither artifact -> `not_measured` on both halves, with two reasons
+// one reuse-path dispatch costs 700 ms -> `observe_dispatch_over_one_frame`; the same 700 ms labelled `full_fallback` ->
+// passed on the frame ceiling, counted in `examined` and `totalMs`, and still named by the asker bill's own ceiling;
+// 5,000 reuse-path dispatches of 15 ms -> `observe_family_over_the_run_budget`; a trace whose every dispatch was a census ->
+// `p90`/`max` printed as `not_measured` with `no_dispatch_on_the_reuse_path`; 27 observe calls and no plan ->
+// `observing_without_a_plan`; six over two plans -> `observe_per_plan_over_the_ceiling`; a trace another launch wrote ->
+// `no_trace_started_inside_this_run_s_window`; a run root with neither artifact -> `not_measured` on both halves, with two
+// reasons
 // source-invariant: the fixture traces are written in the Mod's own Chrome-trace shape (`traceEvents[]`, `dur` in
 // microseconds, `args.type` naming the dispatch family) and the fixture sessions in the Host's own JSONL shape (one
 // record per line, `{type: "message", message: {role, content[]}}`), so what this test drives is the shape each producer
@@ -26,9 +32,12 @@ import {
   ASKER_NOT_LABELLED,
   askerBill,
   auditObserveBill,
+  BODY_ASK_BECAME_A_CENSUS,
   CENSUS_AFTER_MAP_CHANGE,
+  CENSUS_REBUILDS_THE_MAP,
   describeBill,
   gradeObserveDurations,
+  NO_REUSE_PATH_DISPATCH,
   observeDurations,
   POLLING_ASKER_WANTED_THE_CENSUS,
   rebuildsPerLook,
@@ -37,6 +46,7 @@ import {
   observePerPlan,
   readingLine,
   runWindow,
+  SERVED_BODY_REUSED,
   sessionToolCalls,
   WORLD_LOAD_SPAN,
 } from "./check-live-run-observe-bill.mjs";
@@ -44,20 +54,28 @@ import {
 /** A ts in the Mod's own microseconds, so a fixture ask can sit before or after a world-load instant. */
 const LOADED_AT = 1_796_655_688_871_000;
 
+/**
+ * A trace in the Mod's own shape. An entry is either a number of milliseconds - a span that carries no `light`, which the
+ * gate reads as a census, the way every dispatch of a trace written before the label existed reads - or
+ * `{ ms, args }`, where `args` names what the Mod publishes on that span (`light`, `served`, `asker`, `requested`).
+ */
 const trace = (dispatches) =>
   JSON.stringify({
     displayTimeUnit: "ms",
     otherData: { source: "GameBuddy.Stardew.Mod", runId: "fixture" },
-    traceEvents: dispatches.map((milliseconds, index) => ({
-      name: "mod.dispatch",
-      ph: "X",
-      ts: 1_796_552_587_000_000 + index,
-      dur: Math.round(milliseconds * 1000),
-      pid: 13_976,
-      tid: 1,
-      cat: "mod",
-      args: { type: OBSERVE_DISPATCH, correlationId: `call-${String(index)}` },
-    })),
+    traceEvents: dispatches.map((dispatch, index) => {
+      const ask = typeof dispatch === "number" ? { ms: dispatch } : dispatch;
+      return {
+        name: "mod.dispatch",
+        ph: "X",
+        ts: 1_796_552_587_000_000 + index,
+        dur: Math.round(ask.ms * 1000),
+        pid: 13_976,
+        tid: 1,
+        cat: "mod",
+        args: { type: OBSERVE_DISPATCH, correlationId: `call-${String(index)}`, ...(ask.args ?? {}) },
+      };
+    }),
   });
 
 /** A trace name in the Mod's own rule, for a launch at `at`, so the gate can attribute it to this run's window. */
@@ -101,7 +119,8 @@ function runRoot({
     writeFileSync(join(traceDirectory, traceName(new Date(startedAtMs + index * 1000))), body);
   for (const body of refusedTraces) writeFileSync(join(traceDirectory, body.name), body.body);
   mkdirSync(join(root, "trace"), { recursive: true });
-  if (archivedTrace !== null) writeFileSync(join(root, "trace", traceName(new Date("2026-11-21T22:09:35"))), archivedTrace);
+  if (archivedTrace !== null)
+    writeFileSync(join(root, "trace", traceName(new Date("2026-11-21T22:09:35"))), archivedTrace);
   if (namesATraceDirectory) {
     const sources = join(root, "trace", "mod-log-sources.json");
     writeFileSync(
@@ -152,7 +171,11 @@ test("the game-thread bill names the frames the asks cost, one ceiling at a time
   assert.equal(inside.verdict, "passed");
   assert.equal(inside.maxMs, 12);
   assert.equal(inside.overFrame, 0);
-  assert.equal(gradeObserveDurations({ durations: [] }).examined, 0, "a read trace with no dispatch is a measured zero");
+  assert.equal(
+    gradeObserveDurations({ durations: [] }).examined,
+    0,
+    "a read trace with no dispatch is a measured zero",
+  );
 });
 
 test("the ratio fails both ways: more looks than plans, and looks with no plan at all", () => {
@@ -173,19 +196,34 @@ test("the ratio fails both ways: more looks than plans, and looks with no plan a
 
 test("a run whose trace is read and whose sessions are counted prints both bills in its own numbers", () => {
   const { root } = fixture({
-    traces: [trace([700.7, 60, 60, 60])],
-    toolCalls: ["stardew_observe", "stardew_observe", "stardew_plan_work", "stardew_look_up", "stardew_interaction_catalog"],
+    // TWO ASKS ON THE REUSE PATH AND TWO CENSUSES: the 700.7 ms dispatch is what the frame ceiling exists for, the censuses
+    // are dispatched by the same run and must be counted (examined, total) without being graded against a frame.
+    traces: [trace([{ ms: 700.7, args: { light: "true" } }, 60, 60, { ms: 60, args: { light: "true" } }])],
+    toolCalls: [
+      "stardew_observe",
+      "stardew_observe",
+      "stardew_plan_work",
+      "stardew_look_up",
+      "stardew_interaction_catalog",
+    ],
   });
   const reading = auditObserveBill({ root });
   assert.equal(reading.verdict, "failed");
-  assert.equal(reading.cost.examined, 4);
+  assert.equal(reading.cost.examined, 4, "both censuses are still examined");
+  assert.equal(reading.cost.graded, 2, "only the two reuse-path polls are graded against the frame");
+  assert.equal(Math.round(reading.cost.totalMs), 881, "and the censuses' milliseconds are still the run's total");
+  assert.match(
+    reading.reason,
+    /2 dispatches excluded as a_census_rebuilds_the_map 2x 60\.0ms/u,
+    "the censuses are named",
+  );
   assert.equal(reading.observeCalls, 2);
   assert.equal(reading.plans, 1);
   assert.equal(
     readingLine(reading),
-    "failed · examined 4 observe calls · total 881ms · p90 700.7ms · max 700.7ms · observe-per-plan 2.00 · rebuilds-per-look 2.0 · asker bill not_measured",
+    "failed · examined 4 observe calls · total 881ms · p90 700.7ms · max 700.7ms · observe-per-plan 2.00 · rebuilds-per-look 1.0 · a_census_rebuilds_the_map 2x 60.0ms · asker bill not_measured",
   );
-  assert.equal(reading.rebuilds.verdict, "passed", "two rebuilds per look is inside the pump's ceiling");
+  assert.equal(reading.rebuilds.verdict, "passed", "one rebuild per look is inside the pump's ceiling");
   assert.deepEqual(reading.alternatives, {
     stardew_look_up: 1,
     stardew_interaction_catalog: 1,
@@ -201,11 +239,17 @@ test("a run whose trace is read and whose sessions are counted prints both bills
   );
 
   const green = auditObserveBill({
-    root: fixture({ traces: [trace([4, 8, 12])], toolCalls: ["stardew_observe", "stardew_plan_work", "stardew_plan_work"] })
-      .root,
+    root: fixture({
+      traces: [trace([4, 8, 12].map((ms) => ({ ms, args: { light: "true" } })))],
+      toolCalls: ["stardew_observe", "stardew_plan_work", "stardew_plan_work"],
+    }).root,
   });
   assert.equal(green.verdict, "passed");
-  assert.match(describeBill(green).join("\n"), /2 of them over one frame|0 of them over one frame/u);
+  assert.match(
+    describeBill(green).join("\n"),
+    /0 of them over one frame/u,
+    "every graded dispatch is inside the frame",
+  );
 });
 
 test("the three zeroes are told apart, and a measured half is still printed beside an unmeasured one", () => {
@@ -222,16 +266,24 @@ test("the three zeroes are told apart, and a measured half is still printed besi
   assert.equal(namedButEmpty.cost.verdict, "not_measured");
   assert.match(namedButEmpty.reason, /observe_cost:no_trace_started_inside_this_run_s_window/u);
 
-  // A trace and no session record: the cost is read and printed, and the ratio says it was not measured.
+  // A trace and no session record: the cost is read and printed, and the ratio says it was not measured. Both asks here are
+  // censuses, so the frame ceiling has no population: its p90 and max are `not_measured` rather than 0.0ms, and the line says
+  // which zero that is instead of passing off an untaken reading as a small one.
   const costOnly = auditObserveBill({ root: fixture({ traces: [trace([4, 8])] }).root });
   assert.equal(costOnly.verdict, "not_measured");
-  assert.equal(costOnly.cost.verdict, "passed");
+  assert.equal(costOnly.cost.verdict, "passed", "the family total was measured and is inside 60 s");
   assert.match(readingLine(costOnly), /^not_measured · examined 2 observe calls · total 12ms/u);
+  assert.match(readingLine(costOnly), / · p90 not_measured · max not_measured · observe-per-plan not_measured/u);
+  assert.ok(
+    costOnly.cost.reason.startsWith(`${NO_REUSE_PATH_DISPATCH}: 2 census dispatch(es) read`),
+    `expected the absence to name itself, got ${costOnly.cost.reason}`,
+  );
   assert.match(
     readingLine(costOnly),
-    /observe-per-plan not_measured · rebuilds-per-look no_session_file_under_this_run_root · asker bill not_measured$/u,
-    "no session record is not \"nobody looked\" - who looked is unknown",
+    /observe-per-plan not_measured · rebuilds-per-look no_session_file_under_this_run_root/u,
+    'no session record is not "nobody looked" - who looked is unknown',
   );
+  assert.match(readingLine(costOnly), /a_census_rebuilds_the_map 2x 8\.0ms · asker bill not_measured$/u);
 
   // Sessions and no trace at all: the ratio is graded and the cost says nothing was measured.
   const ratioOnly = auditObserveBill({
@@ -239,7 +291,10 @@ test("the three zeroes are told apart, and a measured half is still printed besi
   });
   assert.equal(ratioOnly.verdict, "not_measured");
   assert.equal(ratioOnly.ratio.verdict, "passed");
-  assert.match(readingLine(ratioOnly), /observe-per-plan 1\.00 · rebuilds-per-look no_mod_trace_this_run_named · asker bill not_measured$/u);
+  assert.match(
+    readingLine(ratioOnly),
+    /observe-per-plan 1\.00 · rebuilds-per-look no_mod_trace_this_run_named · asker bill not_measured$/u,
+  );
 });
 
 test("a trace another launch wrote is refused by name rather than charged to this run", () => {
@@ -250,7 +305,10 @@ test("a trace another launch wrote is refused by name rather than charged to thi
   const built = fixture({ refusedTraces: [older], toolCalls: ["stardew_observe", "stardew_plan_work"] });
   const reading = auditObserveBill({ root: built.root });
   assert.equal(reading.cost.verdict, "not_measured");
-  assert.deepEqual(reading.refusedTraces.map((refused) => refused.name), [older.name]);
+  assert.deepEqual(
+    reading.refusedTraces.map((refused) => refused.name),
+    [older.name],
+  );
   assert.match(reading.refusedTraces[0].why, /^started_outside_this_run:/u);
   assert.match(reading.reason, /no_trace_started_inside_this_run_s_window/u);
 
@@ -290,7 +348,6 @@ test("a session file is read once per line, and a `toolCall` of one tool is one 
   assert.equal(read.unreadable, 0, "a half-written last line is skipped, never counted as an unreadable record");
 });
 
-
 /**
  * THE CEILING COUNTS CENSUSES, NOT ASKS.
  *
@@ -310,13 +367,30 @@ test("a labelled trace bills only the censuses, and names the body syncs it did 
   const root = mkdtempSync(join(tmpdir(), "observe-bill-light-"));
   made.push(root);
   const file = join(root, "trace.json");
-  writeFileSync(file, JSON.stringify({ traceEvents: [observeSpan("true"), observeSpan("true"), observeSpan("false")] }));
+  writeFileSync(
+    file,
+    JSON.stringify({ traceEvents: [observeSpan("true"), observeSpan("true"), observeSpan("false")] }),
+  );
   const read = observeDurations([{ file, name: "trace.json" }]);
-  assert.equal(read.durations.length, 3, "all three asks cost time");
+  const graded = gradeObserveDurations({ durations: read.durations, excluded: read.excluded });
+  assert.equal(graded.examined, 3, "all three asks cost time");
+  assert.equal(graded.graded, 2, "the two body syncs are the reuse path the frame ceiling grades");
+  assert.equal(Math.round(graded.totalMs), 150, "and all three milliseconds stay in the family total");
+  assert.deepEqual(
+    read.excluded.map((entry) => entry.reason),
+    [CENSUS_REBUILDS_THE_MAP],
+    "the census is read rather than graded, and the reason says which carve-out it is",
+  );
+  assert.match(graded.reason, /1 dispatch excluded as a_census_rebuilds_the_map 1x 50\.0ms/u);
   assert.equal(read.fullDurations.length, 1, "one of them is a census");
   assert.equal(read.bodySyncs, 2, "two are body syncs");
   assert.equal(read.modeLabelled, true);
-  const bill = rebuildsPerLook({ dispatches: read.fullDurations.length, observe: 1, modeLabelled: true, bodySyncs: read.bodySyncs });
+  const bill = rebuildsPerLook({
+    dispatches: read.fullDurations.length,
+    observe: 1,
+    modeLabelled: true,
+    bodySyncs: read.bodySyncs,
+  });
   assert.equal(bill.ratio, 1);
   assert.equal(bill.verdict, "passed");
   assert.match(bill.reason, /censuses only, 2 body sync\(s\) not billed/u);
@@ -347,17 +421,19 @@ test("an unlabelled trace counts every ask as a census and says the mode was unl
  * `census_after_map_change` and carved out - while its milliseconds stay in the family total, because the game thread paid
  * them.
  *
- * A trace with no `mod.lifecycle.save_loaded` (written before the Mod published lifecycle instants) keeps billing every
- * ask, cold start included: an absence is never a carve-out.
+ * A trace with no `mod.lifecycle.save_loaded` (written before the Mod published lifecycle instants) carves out no
+ * `census_after_map_change`, and its reuse-path asks are graded as they always were: an absence is never a carve-out.
  */
 test("the first census after the world load is its own reading, not a frame the ask spent", () => {
   const { root } = fixture({
     traces: [
       loadedTrace([
         { ts: LOADED_AT + 2_300_000, milliseconds: 632.8, light: "false" },
-        { ts: LOADED_AT + 8_000_000, milliseconds: 8 },
-        { ts: LOADED_AT + 9_000_000, milliseconds: 9 },
-        { ts: LOADED_AT + 12_000_000, milliseconds: 12 },
+        // THE THREE POLLS AFTER IT ARE THE REUSE PATH: the loaded map's census is the one ask carved out, and it is carved
+        // out by its own reason even though the census reason would apply to it too.
+        { ts: LOADED_AT + 8_000_000, milliseconds: 8, light: "true" },
+        { ts: LOADED_AT + 9_000_000, milliseconds: 9, light: "true" },
+        { ts: LOADED_AT + 12_000_000, milliseconds: 12, light: "true" },
       ]),
     ],
     toolCalls: ["stardew_observe", "stardew_plan_work"],
@@ -407,10 +483,82 @@ test("the excluded census stays in the family total, so the carve-out cannot hid
   );
 });
 
-test("a trace with no world-load edge bills its first ask like every other", () => {
-  const { root } = fixture({ traces: [trace([700, 8, 9])], toolCalls: ["stardew_observe", "stardew_plan_work"] });
+/**
+ * THE FRAME CEILING GRADES THE REUSE PATH, AND ONLY THE REUSE PATH.
+ *
+ * MEASURED (`multiplayer-loop-80299603`): the five most expensive dispatches of that run's trace were all
+ * `served=full_fallback` (85.2-110.3 ms), its 67 censuses ran at a 52.8 ms median - a map-size fact no frame ceiling can be
+ * met by - and its reuse path sat at a 12.7 ms median. Grading all 929 against one frame named the largest FALLBACK, which
+ * is why these two cases are the rule: the same 700 ms is a dropped frame when it reused a reading, and a reading of its own
+ * when the reuse gate refused and a census was paid.
+ */
+test("a dispatch that took 700 ms on the reuse path is the frame finding the ceiling exists for", () => {
+  const { root } = fixture({
+    traces: [
+      trace([
+        { ms: 700, args: { light: "true" } },
+        { ms: 8, args: { light: "true" } },
+      ]),
+    ],
+    toolCalls: ["stardew_observe", "stardew_plan_work"],
+  });
+  const reading = auditObserveBill({ root });
+  assert.equal(reading.cost.verdict, "failed");
+  assert.match(reading.cost.reason, /^observe_dispatch_over_one_frame: max=700\.0ms of 16\.7ms \(41\.9 frames\)/u);
+  assert.equal(reading.cost.excluded.length, 0, "nothing was carved out: this ask reused a reading");
+  assert.equal(reading.verdict, "failed");
+});
+
+test("the same 700 ms is a reading, not a dropped frame, when the reuse gate refused the ask", () => {
+  const { root } = fixture({
+    traces: [
+      trace([
+        {
+          ms: 700,
+          args: {
+            light: "true",
+            served: "full_fallback",
+            asker: "pump_aged",
+            requested: "body",
+            fallback_reason: "revision_moved",
+          },
+        },
+      ]),
+    ],
+    toolCalls: ["stardew_observe", "stardew_plan_work"],
+  });
+  const reading = auditObserveBill({ root });
+  assert.equal(reading.cost.verdict, "passed", "the frame ceiling grades the reuse path, and this ask never took it");
+  assert.equal(reading.cost.examined, 1, "the fallback is still one of the asks examined");
+  assert.equal(Math.round(reading.cost.totalMs), 700, "and its milliseconds are still the run's family total");
+  assert.doesNotMatch(reading.cost.reason, /observe_dispatch_over_one_frame/u);
+  assert.match(reading.cost.reason, /1 dispatch excluded as a_census_rebuilds_the_map 1x 700\.0ms/u);
+  // WHO REFUSED IT BELONGS TO THE ASKER BILL, on its own ceiling: the fallback share is named there, and the frame ceiling
+  // does not get to double-count it as a dropped frame.
+  assert.equal(reading.bill.verdict, "failed");
+  assert.ok(
+    reading.bill.findings.some((finding) =>
+      finding.startsWith(`${BODY_ASK_BECAME_A_CENSUS}:pump_aged:revision_moved:1x`),
+    ),
+    `expected the refused body ask to be named, got ${reading.bill.findings.join(" · ")}`,
+  );
+  assert.equal(reading.verdict, "failed", "the run is still red, on the finding that names the refused body ask");
+});
+
+test("a trace with no world-load edge carves nothing out, and grades its reuse path like every other run", () => {
+  const { root } = fixture({
+    traces: [
+      trace([
+        { ms: 700, args: { light: "true", served: SERVED_BODY_REUSED } },
+        { ms: 8, args: { light: "true", served: SERVED_BODY_REUSED } },
+        { ms: 9, args: { light: "true" } },
+      ]),
+    ],
+    toolCalls: ["stardew_observe", "stardew_plan_work"],
+  });
   const reading = auditObserveBill({ root });
   assert.equal(reading.cost.excluded.length, 0, "an absent edge is not a carve-out");
+  assert.equal(reading.cost.graded, 3, "every ask reused a reading, so every ask is graded");
   assert.equal(reading.cost.maxMs, 700);
   assert.equal(reading.verdict, "failed");
   assert.doesNotMatch(readingLine(reading), /census_after_map_change/u);
@@ -421,8 +569,8 @@ test("the carve-out is the first ask AFTER the edge, not the first ask in the fi
   const { root } = fixture({
     traces: [
       loadedTrace([
-        { ts: LOADED_AT - 1_000_000, milliseconds: 700 },
-        { ts: LOADED_AT + 1_000_000, milliseconds: 8 },
+        { ts: LOADED_AT - 1_000_000, milliseconds: 700, light: "true" },
+        { ts: LOADED_AT + 1_000_000, milliseconds: 8, light: "true" },
       ]),
     ],
     toolCalls: ["stardew_observe", "stardew_plan_work"],
@@ -455,6 +603,7 @@ function loadedTrace(asks) {
           type: OBSERVE_DISPATCH,
           correlationId: `call-${String(index)}`,
           ...(ask.light === undefined ? {} : { light: ask.light }),
+          ...(ask.served === undefined ? {} : { served: ask.served }),
         },
       })),
     ],
@@ -505,8 +654,14 @@ test("a polling asker that asked for the census is named by asker, not averaged 
 test("a body ask that became a census names the clause that refused it", () => {
   const bill = askerBill([
     askTraceFile([
-      { ms: 70, args: { asker: "pump_aged", requested: "body", served: "full_fallback", fallback_reason: "revision_moved" } },
-      { ms: 71, args: { asker: "pump_aged", requested: "body", served: "full_fallback", fallback_reason: "revision_moved" } },
+      {
+        ms: 70,
+        args: { asker: "pump_aged", requested: "body", served: "full_fallback", fallback_reason: "revision_moved" },
+      },
+      {
+        ms: 71,
+        args: { asker: "pump_aged", requested: "body", served: "full_fallback", fallback_reason: "revision_moved" },
+      },
       { ms: 3, args: { asker: "pump_aged", requested: "body", served: "body_reused", spatial_revision: "12" } },
     ]),
   ]);
