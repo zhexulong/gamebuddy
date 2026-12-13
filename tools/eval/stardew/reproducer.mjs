@@ -39,6 +39,80 @@ async function emptyReadWitness(surface, { action, args, reasonCode, evidence })
   };
 }
 
+function collectionInput(reasonCode, evidence) {
+  const entries = reasonCode.slice(reasonCode.indexOf("rows=") + 5).split(",");
+  if (entries.length > 8) return null;
+  const snapshot = {};
+  const names = [];
+  for (const entry of entries) {
+    const match = /^([a-zA-Z]{1,32}Targets):(\d{1,2})$/.exec(entry);
+    if (!match || Object.hasOwn(snapshot, match[1])) return null;
+    const name = match[1];
+    const count = Number(match[2]);
+    names.push(name + "[" + count + "]");
+    snapshot[name] = Array.from({ length: count }, (_, i) => ({ x: i, y: 1 }));
+  }
+  if (evidence !== "snapshotReads=" + names.join(",")) return null;
+  return {
+    snapshot,
+    script: Object.keys(snapshot)
+      .map((key) => "for(const row of snapshot." + key + "){}")
+      .join(" "),
+  };
+}
+function caseInput(code, evidence) {
+  if (code.startsWith("plan_script_empty_no_builder_call:rows=")) return collectionInput(code, evidence);
+  const water = /^plan_script_not_enough_water:planned=(\d{1,2}):held=(\d{1,3})(?::can_max=(\d{1,3}))?$/.exec(code);
+  if (water) {
+    const planned = Number(water[1]),
+      held = Number(water[2]);
+    const max = Number(water[3] ?? Math.max(held, planned));
+    if (held >= planned || held > max) return null;
+    return {
+      snapshot: {
+        toolSlots: [{ slot: 4, label: "Watering Can", category: "watering_can", upgradeLevel: 0 }],
+        wateringCanFacts: [
+          {
+            slot: 4,
+            water: held,
+            max,
+            qualifiedItemId: "(T)WateringCan",
+            displayName: "Watering Can",
+            label: "Watering Can",
+          },
+        ],
+      },
+      script: "for(let x=0;x<" + planned + ";x+=1) builder.water_crop({x,y:18,charge:0});",
+      match: water[3] ? undefined : code + ":can_max=",
+    };
+  }
+  const wrong =
+    /^plan_script_argument_not_canonical:([a-z_]+)\.([a-zA-Z]+):resolvedAtExecution:omit_this_argument:got:/.exec(code);
+  if (wrong)
+    return { snapshot: {}, script: "builder." + wrong[1] + "({x:44,y:8," + wrong[2] + ":1});", match: wrong[0] };
+  const navigation = /^plan_script_unknown_argument:navigate_to_destination.kind:allowed:/.exec(code);
+  if (navigation) return { snapshot: {}, script: "builder.navigate_to_destination({kind:1});", match: navigation[0] };
+  return null;
+}
+async function verifyCase(action, code, input) {
+  const { snapshot, script, match } = input;
+  const fresh = await buildBlindEvalToolSurface({ scenario: { rectangleRows: [], snapshotOverrides: snapshot } });
+  const args = { intent: "replay", script };
+  const { details } = await fresh.executeTool(action, args);
+  if (
+    details.planStatus !== "refused" ||
+    !(match ? details.reasonCode?.startsWith(match) : details.reasonCode === code)
+  )
+    return { status: "not_reproduced" };
+  return {
+    status: details.reasonCode === code ? "synthetic" : "family_only",
+    action,
+    args,
+    snapshot,
+    reasonCode: details.reasonCode,
+  };
+}
+
 async function syntheticWitness(surface, action, args, reasonCode) {
   const absent =
     reasonCode === "plan_script_threw:TypeError" &&
@@ -84,8 +158,10 @@ export async function makeReproducer(surface, { action, args, reasonCode, eviden
     return { status: "unsupported" };
   const script = args.script;
   if (typeof script !== "string" || script.length > 8192 || !script.trim()) return { status: "invalid_script" };
-  if (reasonCode.startsWith("plan_script_empty_no_builder_call:rows="))
+  if (/^plan_script_empty_no_builder_call:rows=[a-zA-Z]+Targets:0$/.test(reasonCode))
     return emptyReadWitness(surface, { action, args, reasonCode, evidence });
+  const inputCase = caseInput(reasonCode, evidence);
+  if (inputCase) return verifyCase(action, reasonCode, inputCase);
   const synthetic = await syntheticWitness(surface, action, args, reasonCode);
   if (synthetic) return synthetic;
   if (/\bsnapshot\b/.test(script)) return { status: "missing_snapshot" };

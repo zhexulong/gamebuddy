@@ -71,3 +71,36 @@ test("synthetic inputs preserve the failing expression without asserting histori
     assert.doesNotMatch(JSON.stringify(out), /private/);
   }
 });
+
+test("synthetic resource and collection cases keep exact counts and never claim the original state", async () => {
+  const surface = await buildBlindEvalToolSurface({ scenario: { rectangleRows: [] } });
+  const make = (reasonCode, evidence) =>
+    makeReproducer(surface, {
+      action: "stardew_plan_work",
+      args: { script: "for (const row of snapshot.cropTargets) builder.water_crop({x:row.x,y:row.y});" },
+      reasonCode,
+      evidence,
+    });
+  for (const [code, evidence] of [
+    ["plan_script_not_enough_water:planned=20:held=0:can_max=40", undefined],
+    [
+      "plan_script_empty_no_builder_call:rows=weedTargets:2,grassTargets:0",
+      "snapshotReads=weedTargets[2],grassTargets[0]",
+    ],
+  ]) {
+    const result = await make(code, evidence);
+    assert.equal(result.status, "synthetic");
+    const s = await buildBlindEvalToolSurface({ scenario: { rectangleRows: [], snapshotOverrides: result.snapshot } });
+    assert.equal((await s.executeTool(result.action, result.args)).details.reasonCode, code);
+  }
+  assert.equal(
+    (await make("plan_script_empty_no_builder_call:rows=weedTargets:2", "snapshotReads=weedTargets[3]")).status,
+    "missing_snapshot",
+  );
+  assert.equal((await make("plan_script_not_enough_water:planned=20:held=0")).status, "family_only");
+  const bad = await make(
+    "plan_script_argument_not_canonical:cut_weeds.expectedTargetId:resolvedAtExecution:omit_this_argument:got:private",
+  );
+  assert.equal(bad.status, "family_only");
+  assert.doesNotMatch(JSON.stringify(bad), /private/);
+});
