@@ -191,6 +191,21 @@ export function selfCheck() {
  * the model's reply was to abandon the loop and hand-write coordinates - which is the blind spot Task 1 exists to close. A
  * refusal is allowed to exist; a run is not allowed to be refused for it.
  */
+const EMPTY_PLAN_REFUSAL_CODE = /plan_script_empty_no_(?:builder_call|node_added)/u;
+
+function lineCountsAsEmptyPlanRefusal(rawLine) {
+  if (!EMPTY_PLAN_REFUSAL_CODE.test(rawLine)) return false;
+  try {
+    const parsed = JSON.parse(rawLine);
+    if (parsed && typeof parsed === "object" && typeof parsed.message?.role === "string") {
+      return parsed.message.role === "toolResult";
+    }
+  } catch {
+    return true;
+  }
+  return true;
+}
+
 export function countPlanRefusals(runDir) {
   const root = `${runDir}/runtime-root`;
   if (!existsSync(root)) return null;
@@ -208,14 +223,11 @@ export function countPlanRefusals(runDir) {
       }
       if (!entry.name.endsWith(".jsonl")) continue;
       files += 1;
-      const text = readFileSync(path, "utf8");
-      const unanswered = text.split("plan_script_empty_no_builder_call").length - 1;
-      const matched = text.split("plan_script_empty_no_node_added").length - 1;
-      refusals += unanswered + matched;
-      // WHAT THE SCRIPT READ arrives in the same answer as the reason, so a refusal that names no collection is a refusal
-      // that dropped the field. Counted by subtracting, because the answer is one JSON text inside a line of another.
-      const answered = text.split("snapshotReads").length - 1;
-      withoutReads += Math.max(0, unanswered + matched - answered);
+      for (const rawLine of readFileSync(path, "utf8").split("\n")) {
+        if (!lineCountsAsEmptyPlanRefusal(rawLine)) continue;
+        refusals += 1;
+        if (!rawLine.includes("snapshotReads")) withoutReads += 1;
+      }
     }
   }
   return Object.freeze({ files, refusals, withoutReads });
@@ -382,8 +394,8 @@ export function readDayReports(runDir) {
           return match === null ? null : { sown: Number(match[1]), declared: Number(match[2]) };
         })(),
         unsown: (() => {
-          const entry = (event.payload?.purpose?.limitingFactors ?? []).find((factor) =>
-            typeof factor === "string" && factor.startsWith("tilled_not_sown:"),
+          const entry = (event.payload?.purpose?.limitingFactors ?? []).find(
+            (factor) => typeof factor === "string" && factor.startsWith("tilled_not_sown:"),
           );
           return entry === undefined ? null : Number(entry.slice("tilled_not_sown:".length));
         })(),
@@ -492,7 +504,8 @@ export function boughtAndStillRanOutCheck(reports) {
       id,
       status: "not_measured",
       reading: "no day ended with an empty bag after filling it, while prepared ground stayed bare",
-      detail: "a day that never bought is the zero-purchase gate's finding, and a day that still holds seed is the seed-in-hand gate's",
+      detail:
+        "a day that never bought is the zero-purchase gate's finding, and a day that still holds seed is the seed-in-hand gate's",
     });
   return Object.freeze({
     id,
@@ -516,7 +529,8 @@ export function boughtAndStillRanOutCheck(reports) {
 
 export function seedStillInHandCheck(reports) {
   const id = "a_day_that_ends_with_seed_in_hand_and_ground_ready";
-  if (reports === null) return Object.freeze({ id, status: "not_measured", reading: "no day_report", detail: "no report to ask" });
+  if (reports === null)
+    return Object.freeze({ id, status: "not_measured", reading: "no day_report", detail: "no report to ask" });
   // TWO SHAPES OF "STOPPED WITH SEED IN THE BAG", because they are two readings of one day and a reader acting on them does
   // different work: ground ALREADY TILLED and never sown (`tilled_not_sown`, the original finding) and a day that stopped short
   // of its own WINDOW with seed left (`multiplayer-loop-a87fcb34` day 1: 56 of 60, sowed 56, tilled 56, `left=4`) - the second
@@ -538,7 +552,9 @@ export function seedStillInHandCheck(reports) {
       reading: "no day left tilled ground unsown, and no day stopped short of its window holding seed",
       detail: "no day can be asked",
     });
-  const holding = relevant.filter((report) => typeof report.seedLedgersLeftHeld === "number" && report.seedLedgersLeftHeld > 0);
+  const holding = relevant.filter(
+    (report) => typeof report.seedLedgersLeftHeld === "number" && report.seedLedgersLeftHeld > 0,
+  );
   if (holding.length === 0)
     return Object.freeze({
       id,
@@ -618,7 +634,12 @@ export function spreadRefusalCheck(receipts) {
 
 export function ranOutOfSeedCheck(reports, receipts) {
   if (reports === null)
-    return Object.freeze({ id: "a_day_that_ran_out_of_seed_bought_some", status: "not_measured", reading: "no day_report", detail: "this run wrote no day_report" });
+    return Object.freeze({
+      id: "a_day_that_ran_out_of_seed_bought_some",
+      status: "not_measured",
+      reading: "no day_report",
+      detail: "this run wrote no day_report",
+    });
   const bought = (receipts ?? []).filter((receipt) => receipt.actionId === "shop_purchase").length;
   const stuck = reports.filter(
     (report) =>
@@ -697,10 +718,19 @@ export function ranOutOfSeedCheck(reports, receipts) {
  */
 export function boughtSeedAndSowedNothingCheck(reports) {
   const id = "a_day_that_bought_seed_sowed_some";
-  if (reports === null) return Object.freeze({ id, status: "not_measured", reading: "no day_report", detail: "this run wrote no day_report" });
+  if (reports === null)
+    return Object.freeze({
+      id,
+      status: "not_measured",
+      reading: "no day_report",
+      detail: "this run wrote no day_report",
+    });
   const relevant = reports.filter(
     (report) =>
-      report.accepted !== true && typeof report.unsown === "number" && report.unsown > 0 && (report.seedLedgersBought ?? 0) > 0,
+      report.accepted !== true &&
+      typeof report.unsown === "number" &&
+      report.unsown > 0 &&
+      (report.seedLedgersBought ?? 0) > 0,
   );
   if (relevant.length === 0)
     return Object.freeze({
@@ -711,7 +741,12 @@ export function boughtSeedAndSowedNothingCheck(reports) {
     });
   const empty = relevant.filter((report) => report.sown === 0);
   if (empty.length === 0)
-    return Object.freeze({ id, status: "passed", reading: `days ${String(relevant.length)}`, detail: "every day that bought seed sowed some of it" });
+    return Object.freeze({
+      id,
+      status: "passed",
+      reading: `days ${String(relevant.length)}`,
+      detail: "every day that bought seed sowed some of it",
+    });
   const worst = empty[0];
   return Object.freeze({
     id,
