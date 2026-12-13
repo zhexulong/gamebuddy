@@ -1182,6 +1182,7 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
           accepted: false,
           reasonCode: compiled.reasonCode,
           ...(compiled.snapshotReads === undefined ? {} : { snapshotReads: compiled.snapshotReads }),
+          ...(compiled.readCounts === undefined ? {} : { readCounts: compiled.readCounts }),
           ...(hint === null ? {} : { hint }),
           dropped: compiled.dropped,
           droppedCount: compiled.droppedCount,

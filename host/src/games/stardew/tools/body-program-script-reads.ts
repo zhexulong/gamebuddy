@@ -659,3 +659,24 @@ export function planSelectedReadRefusal(observation: StardewTileObservation, sna
     return `plan_observed_is_from_another_map:${observation.readLocations[0] ?? "unstated"}:${snapshot.location}:next_step=observe_here`;
   return "plan_reads_an_empty_observation";
 }
+
+/**
+ * Count-only summary of world/target/tool snapshot collections accessed during a refused script
+ * when full `snapshotReads` is absent, never copying private row payloads.
+ */
+export function planReadCounts(
+  readCollections: ReadonlyMap<string, readonly unknown[]> | undefined,
+  snapshotReads: PlanSnapshotReads | undefined,
+  maxReadings: number,
+): Readonly<{ readCounts?: readonly string[] }> {
+  if (readCollections === undefined || snapshotReads !== undefined) return Object.freeze({});
+  const readCounts = [...readCollections]
+    .filter(([name]) =>
+      /^(?:[a-zA-Z]{1,48}Targets|observed|observedOnThisMap|soilTiles|chests|wateringCanFacts|toolSlots|panSites|lanternSlots|warps)$/.test(
+        name,
+      ),
+    )
+    .slice(0, maxReadings)
+    .map(([name, rows]) => `${name}[${String(rows.length)}]`);
+  return readCounts.length === 0 ? Object.freeze({}) : Object.freeze({ readCounts: Object.freeze(readCounts) });
+}

@@ -35,6 +35,7 @@ import {
   planNoObservationRefusal,
   planObservedMapTiles,
   planObservedSelectedTiles,
+  planReadCounts,
   planScriptTileRegion,
   planSelectedReadRefusal,
   recordPlanSnapshotRead,
@@ -379,6 +380,7 @@ export type CompiledPlan =
          * absent on every other refusal (there a name and a line answer it).
          */
         snapshotReads?: PlanSnapshotReads;
+        readCounts?: readonly string[];
       } & PlanCallAccount
     >;
 
@@ -2702,6 +2704,7 @@ function refused(
 ): CompiledPlan {
   return Object.freeze({
     status: "refused" as const,
+    ...planReadCounts(state?.readCollections, snapshotReads, MAX_REPORTED_PLAN_READINGS),
     scriptSource,
     snapshotRevision,
     reasonCode,

@@ -2268,6 +2268,7 @@ function planRefusalResponse(
     // nothing about what the loop had looked at, so her note reads "maybe snapshot has none of those arrays?" - a guess
     // the compiler had already answered.
     ...(compiled.snapshotReads === undefined ? {} : { snapshotReads: compiled.snapshotReads }),
+    ...(compiled.readCounts === undefined ? {} : { readCounts: compiled.readCounts }),
     // AND, WHEN THE READS HAD ENTRIES, SAY WHAT THAT MEANS. Measured `multiplayer-loop-73b4a9ec`: eight refusals for adding no
     // node, every one after reading collections that were NOT empty - so the guard was false, not the world.
     ...(describeEmptyPlanHint(compiled.snapshotReads) === null

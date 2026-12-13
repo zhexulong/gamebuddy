@@ -104,3 +104,59 @@ test("synthetic resource and collection cases keep exact counts and never claim 
   assert.equal(bad.status, "family_only");
   assert.doesNotMatch(JSON.stringify(bad), /private/);
 });
+
+test("refusal diagnostics count only accessed families and never copy row contents", async () => {
+  const surface = await buildBlindEvalToolSurface({
+    scenario: {
+      rectangleRows: [],
+      snapshotOverrides: {
+        cropTargets: [{ x: 2, y: 1, targetId: "private-id" }],
+        weedTargets: [{ x: 3, y: 2, targetId: "unread" }],
+      },
+    },
+  });
+  const { details } = await surface.executeTool("stardew_plan_work", {
+    intent: "test",
+    script: "const count=snapshot.cropTargets.length; throw new TypeError();",
+  });
+  assert.equal(details.reasonCode, "plan_script_threw:TypeError");
+  assert.deepEqual(details.readCounts, ["cropTargets[1]"]);
+  assert.doesNotMatch(JSON.stringify(details.readCounts), /private|unread|weedTargets/);
+});
+
+test("count-matched synthetic witnesses reproduce empty filtered loops, frozen-array sort TypeErrors, and retired equip calls", async () => {
+  const surface = await buildBlindEvalToolSurface({ scenario: { rectangleRows: [] } });
+  const emptyObserved = await makeReproducer(surface, {
+    action: "stardew_plan_work",
+    args: {
+      intent: "private",
+      script: "for (const t of snapshot.observed) { if (t.hoed) builder.plant_seed({x:t.x,y:t.y}); }",
+    },
+    reasonCode: "plan_script_empty_no_builder_call",
+    evidence: "snapshotReads=observed[60]",
+  });
+  assert.equal(emptyObserved.status, "synthetic");
+  assert.equal(emptyObserved.snapshot.observed.length, 60);
+  assert.doesNotMatch(JSON.stringify(emptyObserved), /private/);
+
+  const frozenSort = await makeReproducer(surface, {
+    action: "stardew_plan_work",
+    args: {
+      intent: "private",
+      script: "const w = snapshot.waterTargets || []; if (w.length) w.sort((a,b) => a.x - b.x);",
+    },
+    reasonCode: "plan_script_threw:TypeError",
+    evidence: "snapshotReads=waterTargets[3]",
+  });
+  assert.equal(frozenSort.status, "synthetic");
+  assert.equal(frozenSort.snapshot.waterTargets.length, 3);
+  assert.equal(frozenSort.reasonCode, "plan_script_threw:TypeError");
+
+  const retiredEquip = await makeReproducer(surface, {
+    action: "stardew_plan_work",
+    args: { intent: "private", script: "builder.equip_tool();" },
+    reasonCode: "plan_script_equip_undone_by_the_step_it_precedes:equip_tool",
+  });
+  assert.equal(retiredEquip.status, "synthetic");
+  assert.equal(retiredEquip.reasonCode, "plan_script_equip_undone_by_the_step_it_precedes:equip_tool");
+});

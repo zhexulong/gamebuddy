@@ -251,7 +251,7 @@ function recordPlanRefusal(acc, part, payload) {
     if (typeof collection === "string")
       acc.emptyReadCollections[collection] = (acc.emptyReadCollections[collection] ?? 0) + 1;
   }
-  const cols = payload.snapshotReads?.collections;
+  const cols = payload.snapshotReads?.collections ?? payload.readCounts;
   const evidence = Array.isArray(cols) && cols.length > 0 ? `snapshotReads=${cols.join(",")}` : undefined;
   for (const code of codes)
     acc.events.push({ action: part.name, args: part.arguments ?? null, state: "rejected", reasonCode: code, evidence });

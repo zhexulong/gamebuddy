@@ -39,6 +39,23 @@ async function emptyReadWitness(surface, { action, args, reasonCode, evidence })
   };
 }
 
+function parsedSnapshotReads(evidence) {
+  if (typeof evidence !== "string" || !evidence.startsWith("snapshotReads=")) return null;
+  const entries = evidence.slice("snapshotReads=".length).split(",");
+  if (entries.length === 0 || entries.length > 8) return null;
+  const parsed = [];
+  for (const entry of entries) {
+    const match =
+      /^([a-zA-Z]{1,48}(?:Targets|Tiles|Facts|Slots)|observed|observedOnThisMap|chests|warps|panSites)\[(\d{1,4})\]$/.exec(
+        entry,
+      );
+    const count = match ? Number(match[2]) : NaN;
+    if (!match || !Number.isSafeInteger(count) || count < 0 || count > 500) return null;
+    if (parsed.some((item) => item.name === match[1])) return null;
+    parsed.push({ name: match[1], count });
+  }
+  return parsed;
+}
 function collectionInput(reasonCode, evidence) {
   const entries = reasonCode.slice(reasonCode.indexOf("rows=") + 5).split(",");
   if (entries.length > 8) return null;
@@ -60,8 +77,59 @@ function collectionInput(reasonCode, evidence) {
       .join(" "),
   };
 }
-function caseInput(code, evidence) {
+function readsSnapshotInput(code, args, evidence) {
+  const reads = parsedSnapshotReads(evidence);
+  if (!reads) return null;
+  const rectangleRead = reads.find((r) => r.name === "observed" || r.name === "observedOnThisMap");
+  const rectangleRows = rectangleRead
+    ? Array.from({ length: rectangleRead.count }, (_, i) => ({
+        x: i,
+        y: 0,
+        surface: "dirt",
+        tillable: false,
+        hoed: false,
+        watered: false,
+        occupant: "none",
+        occupantKind: "none",
+        passable: true,
+        crop: null,
+      }))
+    : [];
+  const snapshotOverrides = Object.fromEntries(
+    reads
+      .filter((r) => r.name !== "observed" && r.name !== "observedOnThisMap")
+      .map(({ name, count }) => [name, Array.from({ length: count }, (_, i) => ({ x: i, y: 1 }))]),
+  );
+  const snapshot = { ...snapshotOverrides, ...(rectangleRead ? { [rectangleRead.name]: rectangleRows } : {}) };
+  if (code === "plan_script_empty_no_builder_call") {
+    return {
+      snapshot,
+      snapshotOverrides,
+      rectangleRows,
+      script: reads.map(({ name }) => "for(const row of snapshot." + name + "){}").join(" "),
+      expectedReads: reads.map(({ name, count }) => `${name}[${count}]`),
+    };
+  }
+  if (code === "plan_script_threw:TypeError" && /\.(?:sort|reverse|splice|push|pop)\s*\(/.test(args?.script ?? "")) {
+    const nonEmpty = reads.find(({ count }) => count > 0);
+    if (nonEmpty) {
+      return {
+        snapshot,
+        snapshotOverrides,
+        rectangleRows,
+        script: "snapshot." + nonEmpty.name + ".sort();",
+        expectedReads: [nonEmpty.name + "[" + nonEmpty.count + "]"],
+      };
+    }
+  }
+  return null;
+}
+function caseInput(code, evidence, args) {
   if (code.startsWith("plan_script_empty_no_builder_call:rows=")) return collectionInput(code, evidence);
+  const readDriven = readsSnapshotInput(code, args, evidence);
+  if (readDriven) return readDriven;
+  const equipUndone = /^plan_script_equip_undone_by_the_step_it_precedes:([a-z_]+)$/.exec(code);
+  if (equipUndone) return { snapshot: {}, script: "builder." + equipUndone[1] + "();", match: code };
   const water = /^plan_script_not_enough_water:planned=(\d{1,2}):held=(\d{1,3})(?::can_max=(\d{1,3}))?$/.exec(code);
   if (water) {
     const planned = Number(water[1]),
@@ -95,8 +163,13 @@ function caseInput(code, evidence) {
   return null;
 }
 async function verifyCase(action, code, input) {
-  const { snapshot, script, match } = input;
-  const fresh = await buildBlindEvalToolSurface({ scenario: { rectangleRows: [], snapshotOverrides: snapshot } });
+  const { snapshot, snapshotOverrides = snapshot, rectangleRows = [], script, match, expectedReads } = input;
+  const fresh = await buildBlindEvalToolSurface({ scenario: { rectangleRows, snapshotOverrides } });
+  if (rectangleRows.length > 0) {
+    await fresh.executeTool("stardew_observe", {
+      select: [{ x: { from: 0, to: rectangleRows.length - 1 }, y: { from: 0, to: 0 } }],
+    });
+  }
   const args = { intent: "replay", script };
   const { details } = await fresh.executeTool(action, args);
   if (
@@ -104,6 +177,10 @@ async function verifyCase(action, code, input) {
     !(match ? details.reasonCode?.startsWith(match) : details.reasonCode === code)
   )
     return { status: "not_reproduced" };
+  if (expectedReads) {
+    const actualReads = details.snapshotReads?.collections ?? details.readCounts ?? [];
+    if (actualReads.join(",") !== expectedReads.join(",")) return { status: "not_reproduced" };
+  }
   return {
     status: details.reasonCode === code ? "synthetic" : "family_only",
     action,
@@ -160,7 +237,7 @@ export async function makeReproducer(surface, { action, args, reasonCode, eviden
   if (typeof script !== "string" || script.length > 8192 || !script.trim()) return { status: "invalid_script" };
   if (/^plan_script_empty_no_builder_call:rows=[a-zA-Z]+Targets:0$/.test(reasonCode))
     return emptyReadWitness(surface, { action, args, reasonCode, evidence });
-  const inputCase = caseInput(reasonCode, evidence);
+  const inputCase = caseInput(reasonCode, evidence, args);
   if (inputCase) return verifyCase(action, reasonCode, inputCase);
   const synthetic = await syntheticWitness(surface, action, args, reasonCode);
   if (synthetic) return synthetic;
