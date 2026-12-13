@@ -2749,6 +2749,7 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
                 // handler call (and the execute/publish spans under it) and the response enqueue. It is created
                 // before the mailbox answers as well, because those are dispatch outcomes too.
                 using Activity? dispatchSpan = ModTrace.StartBridgeDispatch(requestType, correlationId);
+                long obsLogTicks = 0;
                 if (requestType == "observe_request")
                 {
                     // THE MODE IS PART OF THE READING, not a detail of the handler: the Host's own acceptance for this
@@ -2758,7 +2759,9 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
                     // the cheap kind the light path exists to serve.
                     dispatchSpan?.SetTag("light", BridgeObserveTelemetry.RequestsBodySync(inbound.Json) ? "true" : "false");
                     dispatchSpan?.SetTag("asker", BridgeObserveTelemetry.Asker(inbound.Json));
+                    long logStart = BridgeObserveTelemetry.Timestamp();
                     this.MonitorNativeChatIngress("navigation_observe_dequeued");
+                    obsLogTicks += BridgeObserveTelemetry.Timestamp() - logStart;
                 }
                 if (requestType == "observe_scene_request")
                     this.MonitorNativeChatIngress("scene_observe_dequeued");
@@ -2816,8 +2819,13 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
 
                 if (requestType == "observe_request")
                 {
+                    long logStart = BridgeObserveTelemetry.Timestamp();
                     this.MonitorNativeChatIngress("navigation_observe_response_created");
+                    obsLogTicks += BridgeObserveTelemetry.Timestamp() - logStart;
+                    long enqueueStart = BridgeObserveTelemetry.Timestamp();
                     bool enqueued = state.LocalPipeBridge.TryEnqueueOutbound(inbound.Generation, response, out PipeOutboundCompletion completion);
+                    BridgeObserveTelemetry.SetElapsedTag(dispatchSpan, "enqueue_ms", enqueueStart);
+                    logStart = BridgeObserveTelemetry.Timestamp();
                     if (enqueued)
                     {
                         this.MonitorNativeChatIngress("navigation_observe_response_queued");
@@ -2827,6 +2835,8 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
                     {
                         this.MonitorNativeChatIngress("navigation_observe_response_enqueue_failed");
                     }
+                    obsLogTicks += BridgeObserveTelemetry.Timestamp() - logStart;
+                    BridgeObserveTelemetry.RecordMsValue(dispatchSpan, "log_ms", obsLogTicks);
                     continue;
                 }
 
@@ -3184,7 +3194,9 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
         string json,
         System.Diagnostics.Activity? dispatchSpan)
     {
-        string? response = this.HandleObserve(state, generation, json);
+        long handlerStart = BridgeObserveTelemetry.Timestamp();
+        string? response = this.HandleObserve(state, generation, json, dispatchSpan);
+        BridgeObserveTelemetry.SetElapsedTag(dispatchSpan, "handler_ms", handlerStart);
         if (state.BridgeSession is not null)
         {
             ExecutionManager.BridgeObservationServed served = state.BridgeSession.LastObserveServed;
@@ -3196,17 +3208,23 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
         return response;
     }
 
-    private string? HandleObserve(ScreenEmbodimentState state, long generation, string json)
+    private string? HandleObserve(ScreenEmbodimentState state, long generation, string json, System.Diagnostics.Activity? dispatchSpan = null)
     {
         if (!BridgeProtocol.TryDeserializeInboundOptional(json, "observe_request", out BridgeEnvelope<BridgeObserveRequest>? request, out _, "light", "asker", "knownSpatialRevision")
             || request is null)
             return this.SerializeError(state, null, "invalid_envelope");
+        long buildStart = BridgeObserveTelemetry.Timestamp();
         if (!state.BridgeSession!.TryObserve(generation, request, out BridgeEnvelope<BridgeSnapshot>? snapshotReply, out BridgeEnvelope<BridgeSnapshotDelta>? deltaReply, out string reasonCode)
             || (snapshotReply is null && deltaReply is null))
             return this.SerializeError(state, request.CorrelationId, reasonCode);
-        return deltaReply is not null
+        BridgeObserveTelemetry.SetElapsedTag(dispatchSpan, "build_ms", buildStart);
+        BridgeObserveTelemetry.SetDeltaTag(dispatchSpan, deltaReply is not null);
+        long serializeStart = BridgeObserveTelemetry.Timestamp();
+        string? jsonReply = deltaReply is not null
             ? this.TrySerializeEnvelope(state, request.CorrelationId, deltaReply)
             : this.TrySerializeEnvelope(state, request.CorrelationId, snapshotReply!);
+        BridgeObserveTelemetry.SetElapsedTag(dispatchSpan, "serialize_ms", serializeStart);
+        return jsonReply;
     }
 
     private string? TrySerializeEnvelope<TResponse>(ScreenEmbodimentState state, string? correlationId, BridgeEnvelope<TResponse> response)

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
 using GameBuddy.Stardew.Core.Models;
 
@@ -5,6 +7,26 @@ namespace GameBuddy.Stardew;
 
 internal static class BridgeObserveTelemetry
 {
+    internal static long Timestamp() => Stopwatch.GetTimestamp();
+
+    internal static void SetElapsedTag(Activity? span, string key, long startTicks)
+    {
+        if (span is null) return;
+        double ms = (Stopwatch.GetTimestamp() - startTicks) * 1000.0 / Stopwatch.Frequency;
+        span.SetTag(key, ms.ToString("0.00", CultureInfo.InvariantCulture));
+    }
+
+    internal static void SetDeltaTag(Activity? span, bool isDelta)
+    {
+        span?.SetTag("delta", isDelta ? "1" : "0");
+    }
+
+    internal static void RecordMsValue(Activity? span, string key, long ticks)
+    {
+        if (span is null) return;
+        double ms = ticks * 1000.0 / Stopwatch.Frequency;
+        span.SetTag(key, ms.ToString("0.00", CultureInfo.InvariantCulture));
+    }
     /// <summary>
     /// The asker an observe frame names, or `undeclared` when it names none or names a word the contract does not have.
     /// </summary>
