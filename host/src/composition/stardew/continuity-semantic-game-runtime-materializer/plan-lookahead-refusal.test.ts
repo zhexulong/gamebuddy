@@ -23,6 +23,7 @@ import {
   planLookaheadRefusalForSubmission,
   planRefusalAnswer,
   stopBodyPrograms,
+  stopSingleBodyProgram,
 } from "./continuity-semantic-game-runtime-materializer.js";
 
 /**
@@ -518,6 +519,56 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: modal-clearing acti
       planLookaheadRefusalForSubmission(heldConnection, planNodes("builder.sleep({});"))?.verification.diagnostics[0]
         ?.code,
       "plan_action_not_composable_ahead:sleep:world_lifecycle",
+    );
+  } finally {
+    forgetProgramme();
+  }
+});
+
+test("stardew_action_program_stop tool shares the stop ledger retirement helper with stopBodyPrograms", () => {
+  const source = readFileSync(
+    join(
+      hostRoot,
+      "src",
+      "composition",
+      "stardew",
+      "continuity-semantic-game-runtime-materializer",
+      "continuity-semantic-game-runtime-materializer.ts",
+    ),
+    "utf8",
+  );
+  const stopToolStart = source.indexOf('name: "stardew_action_program_stop"');
+  assert.ok(stopToolStart > 0);
+  const stopToolSlice = source.slice(stopToolStart, stopToolStart + 1800);
+  assert.match(
+    stopToolSlice,
+    /stopSingleBodyProgram\(/u,
+    "stardew_action_program_stop must go through stopSingleBodyProgram so programStatusProgress retires a stopped plan just like stopActive",
+  );
+});
+
+test("stopSingleBodyProgram retires a succeeded/not_found stop from activePlanInFlightRefusal and leaves persistence failures active", async () => {
+  programStatusProgress.reset();
+  try {
+    readLedgerAfter(27, 13);
+    assert.equal(
+      activePlanInFlightRefusal({}, "plan_next"),
+      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:pass_stopActive_true_to_replace:remaining=13`,
+    );
+
+    await stopSingleBodyProgram(stopPort("persistence_write_failed"), PROGRAMME_IN_FLIGHT, 1, true);
+    assert.equal(
+      activePlanInFlightRefusal({}, "plan_next"),
+      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:pass_stopActive_true_to_replace:remaining=13`,
+      "a failed stop leaves the programme in flight",
+    );
+
+    await stopSingleBodyProgram(stopPort("succeeded"), PROGRAMME_IN_FLIGHT, 2, true);
+    assert.equal(readInFlightProgrammes().programmes.length, 0);
+    assert.equal(
+      activePlanInFlightRefusal({}, "plan_next"),
+      null,
+      "after a succeeded stop the stopped programme must no longer refuse a subsequent plan",
     );
   } finally {
     forgetProgramme();

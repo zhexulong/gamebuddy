@@ -997,10 +997,7 @@ function createBodyProgramTools(
           const stopped: unknown[] = [];
           for (const targetId of targetIds) {
             nextLocalProgramStopEpoch += 1;
-            const res = await record.port.stop({ programId: targetId, stopEpoch: nextLocalProgramStopEpoch });
-            if (!isRecord(res) || validateBodyProgramStopResult(res) !== null)
-              throw new Error("body_program_protocol_invalid");
-            activeSubmittedProgramIds.delete(targetId);
+            const res = await stopSingleBodyProgram(record.port, targetId, nextLocalProgramStopEpoch, true);
             stopped.push(res);
           }
           return toolResult(Object.freeze({ stoppedCount: stopped.length, results: stopped }), null);
@@ -2382,7 +2379,7 @@ function planToolParameters() {
       script: Type.String({
         minLength: 1,
         maxLength: 8192,
-        description: `One synchronous script body, called once with \`snapshot\` (the frozen live observation) and \`builder\`; call builder.<actionId>({...}) with exactly the argument names that action declares; builder.equipFor(<actionId>, <target>) writes NO step and only answers the pack slot an action's own \`slot\` argument names. THREE GROUPS OF ARGUMENTS, and nothing else to guess: (1) YOUR OWN READERS - \`stardew_plan_shape\` for one action's declared arguments, its tool category, any minimum upgrade level and what its \`slot\` holds; \`stardew_look_up\` for a thing you half recognise; \`stardew_observe\` for the world. (2) A CONSUMABLE SLOT - \`slot\` is a \`snapshot.toolSlots\` number (\`{ slot, label, upgradeLevel }\`), never a guess from tool order; \`builder.equipFor(<actionId>, <target>)\` answers it from the target's own \`toolKind\`/\`slot\` and the pack, and answers it ONLY for an action that declares \`slot\`: an action that declares none (\`water_crop\` takes x,y,expectedTargetId,charge) equips its own declared tool when it runs and refuses the call by name, since its call has nowhere to put a number. (3) \`navigate_to_destination\`'S DESTINATION - one place named one way, \`{"kind":"label","label":"Mine"}\` or \`{"kind":"ref","ref":"dr1_AAAAAAAAAAAAAAAAAAAAAA"}\`, and the object \`stardew_find_destination\` returns in \`candidates[].destination\` is accepted as it comes. \`snapshot.tile\` is your own \`{ x, y }\` and one array exists per target family: ${PLAN_TARGET_FAMILIES.join(", ")}; every entry carries \`targetId\` except these, which carry only their own fields: ${PLAN_UNIDENTIFIED_FAMILIES.join(", ")}; and every entry carries \`x\` and \`y\` except ${PLAN_TILELESS_FAMILIES.join(", ")}. doorTargets names its source tile as \`sourceX\`/\`sourceY\` and its arrival map as \`targetLocation\`; chests carries \`chestId\`, \`displayName\`, \`isFridge\` and its own \`items\` array of \`{ slot, qualifiedItemId, displayName, stack }\` - every item the container holds, which is never truncated. \`snapshot.currentTool\` is the qualified id of the tool the farmer holds, \`snapshot.currentToolSlot\` is the slot it is in, and \`snapshot.toolSlots\` lists \`{ slot, label, upgradeLevel }\` for every tool in the pack. builder.nodeCount and builder.isFull() are live: a plan holds at most ${String(MAX_PLAN_NODES)} nodes; await, require, import, fetch and timers do not exist here and are refused by name. \`Math\` does exist, as its ten pure members only - abs, ceil, floor, max, min, pow, round, sign, sqrt, trunc - so arithmetic on a row's coordinates is one expression; \`Math.random\` is refused by name like every other member it does not carry.`,
+        description: `One synchronous script body, called once with \`snapshot\` (the frozen live observation) and \`builder\`; call builder.<actionId>({...}) with exactly the argument names that action declares; builder.equipFor(<actionId>, <target>) writes NO step and only answers the pack slot an action's own \`slot\` argument names. THREE GROUPS OF ARGUMENTS, and nothing else to guess: (1) YOUR OWN READERS - \`stardew_plan_shape\` for one action's declared arguments, its tool category, any minimum upgrade level and what its \`slot\` holds; \`stardew_look_up\` for a thing you half recognise; \`stardew_observe\` for the world. (2) A CONSUMABLE SLOT - \`slot\` is a \`snapshot.toolSlots\` number (\`{ slot, label, upgradeLevel }\`), never a guess from tool order; \`builder.equipFor(<actionId>, <target>)\` answers it from the target's own \`toolKind\`/\`slot\` and the pack, and answers it ONLY for an action that declares \`slot\`: an action that declares none (\`water_crop\` takes x,y,expectedTargetId,charge) equips its own declared tool when it runs and refuses the call by name, since its call has nowhere to put a number. (3) \`navigate_to_destination\`'S DESTINATION - pass the selector under the \`destination\` key: \`builder.navigate_to_destination({ destination: {"kind":"label","label":"Mine"} })\` or \`builder.navigate_to_destination({ destination: {"kind":"ref","ref":"dr1_AAAAAAAAAAAAAAAAAAAAAA"} })\` (wrap \`candidates[].destination\` returned by \`stardew_find_destination\` inside \`{ destination: ... }\`). \`snapshot.tile\` is your own \`{ x, y }\` and one array exists per target family: ${PLAN_TARGET_FAMILIES.join(", ")}; every entry carries \`targetId\` except these, which carry only their own fields: ${PLAN_UNIDENTIFIED_FAMILIES.join(", ")}; and every entry carries \`x\` and \`y\` except ${PLAN_TILELESS_FAMILIES.join(", ")}. doorTargets names its source tile as \`sourceX\`/\`sourceY\` and its arrival map as \`targetLocation\`; chests carries \`chestId\`, \`displayName\`, \`isFridge\` and its own \`items\` array of \`{ slot, qualifiedItemId, displayName, stack }\` - every item the container holds, which is never truncated. \`snapshot.currentTool\` is the qualified id of the tool the farmer holds, \`snapshot.currentToolSlot\` is the slot it is in, and \`snapshot.toolSlots\` lists \`{ slot, label, upgradeLevel }\` for every tool in the pack. builder.nodeCount and builder.isFull() are live: a plan holds at most ${String(MAX_PLAN_NODES)} nodes; await, require, import, fetch and timers do not exist here and are refused by name. \`Math\` does exist, as its ten pure members only - abs, ceil, floor, max, min, pow, round, sign, sqrt, trunc - so arithmetic on a row's coordinates is one expression; \`Math.random\` is refused by name like every other member it does not carry.`,
       }),
       intent: Type.Optional(
         Type.String({
@@ -2447,6 +2444,27 @@ function isBodyProgramEventsRequest(value: unknown): value is BodyProgramEventsR
  * inside `createBodyProgramTools` and the STOP hook is built where the Host service is constructed - and at most one is
  * mounted per runtime, so a caller that has none has nothing to cancel.
  */
+/**
+ * Stop one programme on the Mod's port and retire it from this Host's in-flight ledger once the journal settles it.
+ * Shared by both `stardew_action_program_stop` and `stopBodyPrograms` (`stopActive: true` / STOP).
+ */
+export async function stopSingleBodyProgram(
+  port: Pick<BodyProgramPort, "stop">,
+  programId: string,
+  stopEpoch: number,
+  validateResult = false,
+): Promise<unknown> {
+  const res = await port.stop({ programId, stopEpoch });
+  if (validateResult && (!isRecord(res) || validateBodyProgramStopResult(res) !== null))
+    throw new Error("body_program_protocol_invalid");
+  activeSubmittedProgramIds.delete(programId);
+  // THE LEDGER FOLLOWS THE JOURNAL'S ANSWER, so a following plan is not refused by a programme the caller already stopped.
+  // A `succeeded` stop settles the programme and cancels every unfinished node (`OpenBodyProgramJournalAuthority.TryStop`),
+  // and `not_found` says there is no such programme - either way nothing of it is left to compose ahead of.
+  if (isRecord(res) && (res.code === "succeeded" || res.code === "not_found")) programStatusProgress.retire(programId);
+  return res;
+}
+
 export async function stopBodyPrograms(
   port: Pick<BodyProgramPort, "stop"> | undefined,
   stopEpoch: number,
@@ -2462,14 +2480,7 @@ export async function stopBodyPrograms(
   const effectiveEpoch = Math.max(stopEpoch, nextLocalProgramStopEpoch + 1);
   nextLocalProgramStopEpoch = effectiveEpoch;
   for (const programId of targetIds) {
-    const res = await port.stop({ programId, stopEpoch: effectiveEpoch });
-    activeSubmittedProgramIds.delete(programId);
-    // THE LEDGER FOLLOWS THE JOURNAL'S ANSWER, so a replacement is not refused by the plan it replaces. A `succeeded`
-    // stop settles the programme and cancels every node it had not finished (`OpenBodyProgramJournalAuthority.TryStop`),
-    // and `not_found` says there is no such programme - either way nothing of it is left to be composed ahead of. Any
-    // other answer settled nothing, so the row stays and the next submission is still refused by name.
-    if (isRecord(res) && (res.code === "succeeded" || res.code === "not_found"))
-      programStatusProgress.retire(programId);
+    await stopSingleBodyProgram(port, programId, effectiveEpoch, false);
   }
 }
 
