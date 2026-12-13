@@ -23,3 +23,16 @@ test("shrink only when the same refusal survives; omit private or world-dependen
   assert.equal(bad.status, "schema_mismatch");
   assert.doesNotMatch(JSON.stringify(bad), /private/);
 });
+
+test("reducing invalid plan arguments must preserve the original schema keyword and path", async () => {
+  const surface = await buildBlindEvalToolSurface({ scenario: GROUND_WORK_VARIANTS[0] });
+  const record = await makeReproducer(surface, {
+    action: "stardew_plan_work",
+    args: { intent: "private", script: 123 },
+    reasonCode: "tool_arguments_rejected_by_schema",
+  });
+  assert.equal(record.status, "schema_mismatch");
+  assert.equal(typeof record.args.script, "number");
+  assert.ok(record.args.intent);
+  assert.equal(record.diagnostic, "/script:type");
+});

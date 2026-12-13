@@ -41,3 +41,22 @@ test("schema rejection is measured separately from an empty plan", async () => {
   assert.equal(result.current.firstPlanRate, 0);
   assert.equal(result.current.emptyPlans, 0);
 });
+
+test("paired controls preserve the Host instructions and all non-grid information", async () => {
+  const seen = [];
+  await pairedGroundEval({
+    scenario,
+    pairs: 1,
+    completeTurn: async ({ messages }) => {
+      seen.push(messages.at(-1).content);
+      return { toolCalls: [] };
+    },
+  });
+  assert.equal(seen.length, 2);
+  for (const content of seen) {
+    assert.match(content, /矩形（revision/);
+    assert.match(content, /snapshot\.observed/);
+  }
+  assert.doesNotMatch(seen[0], /图例：/);
+  assert.match(seen[1], /图例：/);
+});

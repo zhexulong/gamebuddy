@@ -20,15 +20,23 @@ export async function makeReproducer(surface, { action, args, reasonCode }) {
   const tool = surface.tools.find((t) => t.name === action);
   if (!tool || !args) return { status: "not_mounted" };
   if (reasonCode === TOOL_ARGUMENTS_REJECTED_BY_SCHEMA) {
-    const valid = argumentCheck([tool]);
+    const diagnose = argumentCheck([tool]);
+    const diagnostic = diagnose(action, args);
     const cleaned = scrub(args, tool.parameters);
-    if (valid(action, args) || valid(action, cleaned)) return { status: "not_reproduced" };
+    if (!diagnostic || diagnose(action, cleaned) !== diagnostic) return { status: "not_reproduced" };
     for (const key of Object.keys(cleaned ?? {})) {
       const reduced = { ...cleaned };
       delete reduced[key];
-      if (!valid(action, reduced)) delete cleaned[key];
+      if (diagnose(action, reduced) === diagnostic) delete cleaned[key];
     }
-    return { status: "schema_mismatch", validator: "ajv_surface_not_pi", action, args: cleaned, reasonCode };
+    return {
+      status: "schema_mismatch",
+      diagnostic,
+      validator: "ajv_surface_not_pi",
+      action,
+      args: cleaned,
+      reasonCode,
+    };
   }
   if (action !== "stardew_plan_work" || !/^plan_script_[a-z_]+$/.test(reasonCode)) return { status: "unsupported" };
   const script = args.script;

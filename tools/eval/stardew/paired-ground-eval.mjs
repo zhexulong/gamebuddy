@@ -18,6 +18,34 @@ function summarize(samples) {
   };
 }
 
+function coordinates(text) {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("图例："));
+  if (start < 0) return text;
+  const xs = lines[start + 1].trim().split(/\s+/);
+  if (!xs.every((x) => /^-?\d+$/.test(x))) throw new Error("invalid_grid_columns");
+  const grouped = new Map();
+  let end = start + 2;
+  for (; end < lines.length; end++) {
+    const row = /^\s*(-?\d+):\s+(.+)$/.exec(lines[end]);
+    if (!row) break;
+    const cells = row[2].trim().split(/\s+/);
+    if (cells.length !== xs.length) throw new Error("invalid_grid_row");
+    for (const [i, symbol] of cells.entries()) {
+      if (!grouped.has(symbol)) grouped.set(symbol, []);
+      grouped.get(symbol).push("(" + xs[i] + "," + row[1] + ")");
+    }
+  }
+  if (!grouped.size) throw new Error("flat_rectangle_not_measured");
+  lines.splice(
+    start,
+    end - start,
+    lines[start].replace("图例：", "符号："),
+    ...[...grouped].map(([symbol, positions]) => symbol + " " + positions.join(" ")),
+  );
+  return lines.join("\n").replace("网格逐格给出位置", "列表逐格给出位置");
+}
+
 async function sample({ scenario, completeTurn, history, arm }) {
   const surface = await buildBlindEvalToolSurface({ scenario });
   const { x, y, w, h } = scenario.ground.rect;
@@ -26,18 +54,16 @@ async function sample({ scenario, completeTurn, history, arm }) {
   });
   const grid = observed.content.map((part) => part.text).join("");
   if (!grid.includes("图例：") || observed.details?.selectionRefusal) throw new Error("rectangle_not_measured");
-  const renderFlat = (rows) =>
-    rows.map((row) => "(" + row.x + "," + row.y + ") " + (row.tillable ? "tillable" : row.occupantKind)).join(" ");
   const initialWorldStateText = [
     history,
     surface.initialWorldStateText,
-    arm === "flat" ? renderFlat(scenario.rectangleRows) : grid,
+    arm === "flat" ? coordinates(grid) : grid,
   ].join("\n");
   let inputChars = 0,
     rejected = 0;
-  const valid = argumentCheck(surface.tools);
+  const diagnose = argumentCheck(surface.tools);
   const executeTool = async (name, args) => {
-    if (valid(name, args) === false) {
+    if (diagnose(name, args)) {
       rejected++;
       return {
         content: [{ type: "text", text: "schema_mismatch" }],
@@ -45,15 +71,13 @@ async function sample({ scenario, completeTurn, history, arm }) {
       };
     }
     const answer = await surface.executeTool(name, args);
-    if (arm === "flat" && name === "stardew_observe" && answer.content.some((part) => part.text?.includes("图例："))) {
-      const cells = args.select.flatMap(({ x, y }) =>
-        scenario.rectangleRows.filter(
-          (row) => row.x >= x?.from && row.x <= x?.to && row.y >= y?.from && row.y <= y?.to,
+    if (arm === "flat" && name === "stardew_observe")
+      return {
+        ...answer,
+        content: answer.content.map((part) =>
+          typeof part.text === "string" ? { ...part, text: coordinates(part.text) } : part,
         ),
-      );
-      if (!cells.length) throw new Error("flat_rectangle_not_measured");
-      return { ...answer, content: [{ type: "text", text: renderFlat(cells) }] };
-    }
+      };
     return answer;
   };
   const result = await runBlindEvalLoop({
@@ -76,7 +100,13 @@ async function sample({ scenario, completeTurn, history, arm }) {
   };
 }
 
-export async function pairedGroundEval({ scenario, pairs, completeTurn, history = "" }) {
+export async function pairedGroundEval({
+  scenario,
+  pairs,
+  completeTurn,
+  createCompleter = () => completeTurn,
+  history = "",
+}) {
   if (!Number.isSafeInteger(pairs) || pairs < 1) throw new Error("positive_pairs_required");
   if (!scenario.ground || !scenario.rectangleRows.length) throw new Error("ground_scenario_required");
   const results = { flat: [], current: [] };
@@ -84,7 +114,7 @@ export async function pairedGroundEval({ scenario, pairs, completeTurn, history 
     flatOnly = 0;
   for (let i = 0; i < pairs; i++) {
     for (const arm of i % 2 === 0 ? ["flat", "current"] : ["current", "flat"]) {
-      results[arm].push(await sample({ scenario, completeTurn, history, arm }));
+      results[arm].push(await sample({ scenario, completeTurn: createCompleter(), history, arm }));
     }
     const difference = results.current[i].first - results.flat[i].first;
     if (difference > 0) currentOnly++;
