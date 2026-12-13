@@ -464,15 +464,12 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int?",
     accepts: "[0, int.MaxValue+)",
-    count: 1,
+    count: 2,
     reason:
-      "a tool's UPGRADE LEVEL, and the nullable declared type is the point: `BridgeToolSlot.UpgradeLevel` is `int?` " +
-      "because the Mod publishes `tool.UpgradeLevel >= 0 ? tool.UpgradeLevel : null` " +
-      "(farmhandexecutioncontroller.cs:4370). The engine gives a non-upgradable tool `-1` (`new MilkPail().UpgradeLevel " +
-      '== -1`), and the Host reads a level as a tier, so absence means "this tool does not upgrade" rather than a ' +
-      "number. The Host's `Number.isInteger(...) && >= 0` has no top end and the producer's `int` fits under it, so the " +
-      "only bound is the floor the Mod already applies - this signature exists because an `int?` field cannot hide in " +
-      "the `int [0, int.MaxValue+)` entry below, whose count fell by exactly this member.",
+      "a tool's UPGRADE LEVEL and CHARGE CEILING (`BridgeToolSlot.UpgradeLevel`, `BridgeToolSlot.ChargeCeiling`), both `int?` " +
+      "with `WhenWritingNull`: `tool.UpgradeLevel >= 0 ? tool.UpgradeLevel : null` (farmhandexecutioncontroller.cs:4370) and " +
+      "nullable `ChargeCeiling` (BridgeProtocolModels.cs:489). Non-upgradable / non-chargeable tools omit them rather than " +
+      "sending -1, so absence means not applicable rather than a negative number.",
   },
   {
     declaredType: "int",
@@ -488,14 +485,11 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, int.MaxValue+)",
-    count: 6,
+    count: 5,
     reason:
       "an unbounded count floored at 0 by the Host and by no engine fact: a minecart price, a shop stock count, a fish " +
-      "pond's occupants, a building's cost and its build days, and a TOOL'S CHARGE CEILING. `toolSlots.upgradeLevel` used " +
-      "to be the sixth member and left when `BridgeToolSlot.UpgradeLevel` became `int?` - it is declared under its own " +
-      "signature above, because an `int?` field's narrowing is a different reading from an `int` field's. " +
-      "`chargeCeiling` joined when the tool row published its engine ladder (`ToolChargeCeiling`, 0..4 - a tool that " +
-      "cannot be charged publishes 0), which is why the count is 6 again.",
+      "pond's occupants, a building's cost and its build days (`toolSlots.upgradeLevel` and `toolSlots.chargeCeiling` both " +
+      "moved to the nullable `int?` signature above when `BridgeToolSlot` declared them `int?`).",
   },
   {
     declaredType: "int?",

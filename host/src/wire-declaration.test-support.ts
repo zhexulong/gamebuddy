@@ -366,8 +366,62 @@ export function hostValidators(source: string = ALL_TS): Map<string, HostValidat
   return validators;
 }
 
+/** `const NAME = Object.freeze([...])` string-array declarations in `source`, with one-hop `...SPREAD` resolved. */
+function readKeyConstants(source: string): Map<string, readonly string[]> {
+  const raw = new Map<string, string>();
+  for (const match of source.matchAll(/const\s+(\w+)\s*=\s*Object\.freeze\(/gu)) {
+    const name = captured(match, 1, "a key-list constant name");
+    const open = source.indexOf("[", match.index + match[0].length);
+    if (open < 0) continue;
+    raw.set(name, bracketed(source, open, name));
+  }
+  const resolved = new Map<string, readonly string[]>();
+  const resolve = (name: string, seen = new Set<string>()): readonly string[] => {
+    const cached = resolved.get(name);
+    if (cached !== undefined) return cached;
+    const content = raw.get(name);
+    if (content === undefined || seen.has(name)) return [];
+    seen.add(name);
+    const cleaned = withoutComments(content);
+    const keys: string[] = [];
+    for (const part of splitTopLevel(cleaned)) {
+      const trimmed = part.trim();
+      const spread = /^\.\.\.(\w+)$/u.exec(trimmed);
+      if (spread !== null) {
+        keys.push(...resolve(captured(spread, 1, `spread inside \`${name}\``), seen));
+        continue;
+      }
+      keys.push(...quotedLiterals(trimmed));
+    }
+    resolved.set(name, keys);
+    return keys;
+  };
+  for (const name of raw.keys()) resolve(name);
+  return resolved;
+}
+
+/** Helpers that accept an `allowedKeys` list and hand it straight to `hasOnlyKeys`/`hasExactKeys`: name -> body. */
+function keyCheckingHelperBodies(source: string): Map<string, string> {
+  const helpers = new Map<string, string>();
+  for (const match of source.matchAll(/function\s+(\w+)\s*\(([^)]*)\)[^{]*\{([\s\S]*?)\n\}/gu)) {
+    const name = captured(match, 1, "a helper function name");
+    const params = splitTopLevel(captured(match, 2, `\`${name}\` parameter list`))
+      .map((param) => /^(\w+)/u.exec(param.trim())?.[1] ?? "")
+      .filter((param) => param.length > 0);
+    const secondParam = params[1];
+    if (secondParam === undefined) continue;
+    const rawBody = captured(match, 3, `\`${name}\` body`);
+    const body = withoutComments(rawBody);
+    if (new RegExp(`has(?:Exact|Only)Keys(?:OrOptional)?\\(\\s*\\w+\\s*,\\s*${secondParam}\\b`, "u").test(body))
+      helpers.set(name, rawBody);
+  }
+  return helpers;
+}
+
 /** Every `is*` predicate in the source, as its own body declares it. */
 function readPredicates(source: string): Map<string, PredicateReading> {
+  const keyConstants = readKeyConstants(source);
+  const keyHelpers = keyCheckingHelperBodies(source);
   const readings = new Map<string, PredicateReading>();
   for (const match of source.matchAll(/function (is\w+)\([^)]*\): boolean \{([\s\S]*?)\n\}/g)) {
     const name = captured(match, 1, "a Host snapshot validator name");
@@ -382,13 +436,32 @@ function readPredicates(source: string): Map<string, PredicateReading> {
     // matched raw text saw the required list and never the tolerated one - which reported every optional member as a wire
     // break the other way, in this file's own words, for five families at once (`debrisTargets`, `worldObjectTargets` and
     // `farmBuildingTargets` each publish `w`/`h` that way).
+    const stripped = withoutComments(body);
     const keys = /has(?:Exact|Only)Keys(?:OrOptional)?\(\s*\w+\s*,\s*\[([\s\S]*?)\](?:\s*,\s*\[([\s\S]*?)\])?/u.exec(
-      withoutComments(body),
+      stripped,
     );
-    const named = keys === null ? "" : `${captured(keys, 1, `the \`${name}\` key list`)} ${keys[2] ?? ""}`;
+    let ownKeys: readonly string[] = [];
+    let resolvedBody = body;
+    if (keys !== null) {
+      const named = `${captured(keys, 1, `the \`${name}\` key list`)} ${keys[2] ?? ""}`;
+      ownKeys = [...named.matchAll(/"([^"]+)"/g)].map((entry) => captured(entry, 1, `a \`${name}\` key`));
+    } else {
+      for (const call of stripped.matchAll(/\b(\w+)\(\s*\w+\s*,\s*(\w+)\s*\)/gu)) {
+        const helperName = captured(call, 1, `helper call in \`${name}\``);
+        const argName = captured(call, 2, `key-list argument in \`${name}\``);
+        const helperBody = keyHelpers.get(helperName);
+        if (helperBody === undefined) continue;
+        const resolved = keyConstants.get(argName);
+        if (resolved !== undefined && resolved.length > 0) {
+          ownKeys = resolved;
+          resolvedBody = `${body}\n${helperBody}`;
+          break;
+        }
+      }
+    }
     readings.set(name, {
-      body,
-      ownKeys: [...named.matchAll(/"([^"]+)"/g)].map((entry) => captured(entry, 1, `a \`${name}\` key`)),
+      body: resolvedBody,
+      ownKeys,
       handsTo: PASS_THROUGH_BODY.exec(body)?.[1] ?? null,
     });
   }
@@ -437,7 +510,9 @@ export function hostNamedMembers(source: string = ALL_TS): Set<string> {
 export function hostSnapshotKeys(source: string = SNAPSHOT_VOCABULARY): Set<string> {
   const declaration = source.indexOf("const SNAPSHOT_KEYS");
   if (declaration < 0)
-    throw new Error("SNAPSHOT_KEYS is not declared in bridge-protocol/observation-snapshot.ts: this gate reads it by name");
+    throw new Error(
+      "SNAPSHOT_KEYS is not declared in bridge-protocol/observation-snapshot.ts: this gate reads it by name",
+    );
   const open = source.indexOf("[", declaration);
   if (open < 0) throw new Error("SNAPSHOT_KEYS has no array: the declaration is not the shape this reads");
   const keys = new Set<string>(quotedLiterals(bracketed(source, open, "SNAPSHOT_KEYS")));
