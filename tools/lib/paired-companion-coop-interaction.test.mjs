@@ -218,7 +218,11 @@ test("a scaffold line nobody answers is named on the timeline, and does not end 
   const missed = events.filter((event) => event.type === "coop_prompt_missed");
   assert.equal(missed.length, 1, "one missed reading, and no throw");
   assert.equal(missed[0].payload.id, "coop_live_interrupt_d1");
-  assert.equal(events.filter((event) => event.payload?.arrived === false).length, 1, "the ask itself is still recorded as unanswered");
+  assert.equal(
+    events.filter((event) => event.payload?.arrived === false).length,
+    1,
+    "the ask itself is still recorded as unanswered",
+  );
 
   const answered = [];
   const ok = await deliverScheduledCoopPrompts({
@@ -300,7 +304,10 @@ test("an interrupt nobody should hear right now is skipped by name, not spoken",
     "a farmer standing on her own farm is exactly who this line is for",
   );
   // THE CASUAL CHAT IS NOT AN INTERRUPT and is not skipped: nothing in it orders her anywhere.
-  assert.equal(coopInterruptSkipReason({ interruptive: false, hhmm: 1_420, reading: { location: "Town" }, receipts: [] }), null);
+  assert.equal(
+    coopInterruptSkipReason({ interruptive: false, hhmm: 1_420, reading: { location: "Town" }, receipts: [] }),
+    null,
+  );
   // A WORLD THAT PUBLISHED NO LOCATION IS NOT EVIDENCE OF AN ERRAND: the interrupt still speaks rather than the run losing
   // the experiment it was armed for.
   assert.equal(coopInterruptSkipReason({ ...interrupt, hhmm: 1_420, reading: { location: null }, receipts: [] }), null);
@@ -335,7 +342,11 @@ test("a skipped interrupt says why on the timeline and arms nothing, and a farm-
   assert.equal(skipEvents.length, 1, "the artifact says it chose not to speak, in one entry");
   assert.equal(skipEvents[0].payload.reasonCode, "coop_interrupt_skipped_off_farm");
   assert.equal(skipEvents[0].payload.location, "SeedShop");
-  assert.equal(skipEvents[0].payload.gameTime, 1_420, "the hour the decision was taken, not the hour it was scheduled for");
+  assert.equal(
+    skipEvents[0].payload.gameTime,
+    1_420,
+    "the hour the decision was taken, not the hour it was scheduled for",
+  );
   assert.equal(skipEvents[0].payload.atHhmm, 1_345);
   assert.equal(events.filter((event) => event.type === "coop_live_interrupt").length, 0);
   assert.ok(armedSet.has("coop_live_interrupt_d1"), "the decision is once for this day, not every tick of it");
@@ -407,4 +418,11 @@ test("a coop line that was refused says why, and one that produced nothing says 
     null,
     "the ask succeeded and produced no turn: that is a silence, not a refusal, and the field says which",
   );
+});
+
+test("stallWakeCooldownElapsedMs respects the most recent player prompt so stall wake cannot fire 1ms after coop chat", async () => {
+  const { stallWakeCooldownElapsedMs } = await import("./paired-companion-coop-interaction.mjs");
+  assert.equal(stallWakeCooldownElapsedMs(251_292, -90_000, 251_291), 1);
+  assert.equal(stallWakeCooldownElapsedMs(400_000, 390_000, 251_291), 10_000);
+  assert.equal(stallWakeCooldownElapsedMs(120_000, 20_000, null), 100_000);
 });

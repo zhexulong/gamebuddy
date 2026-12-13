@@ -552,3 +552,28 @@ export async function deliverScheduledCoopPrompts({
     refusal: scaffoldDeliveryRefusal({ droppedSteps: dropped }),
   });
 }
+
+export const STALL_WAKE_IDLE_MS = 45_000;
+export const STALL_WAKE_COOLDOWN_MS = 90_000;
+export const PAIRED_DAY_CLOSE_HHMM = 2_300;
+
+/** Elapsed ms since either the last stall wake OR the last player speech turn, so a stall wake cannot collide 1 ms after a prompt. */
+export function stallWakeCooldownElapsedMs(nowMs, lastStallWakeAtMs, lastPlayerSpokeAtMs = null) {
+  const sinceWake = Number.isFinite(lastStallWakeAtMs) ? nowMs - lastStallWakeAtMs : Number.POSITIVE_INFINITY;
+  const sinceSpeech =
+    typeof lastPlayerSpokeAtMs === "number" && Number.isFinite(lastPlayerSpokeAtMs)
+      ? nowMs - lastPlayerSpokeAtMs
+      : Number.POSITIVE_INFINITY;
+  return Math.min(sinceWake, sinceSpeech);
+}
+
+export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, cooldownElapsedMs, wakeCount, reading }) {
+  void dayOf;
+  void wakeCount;
+  if (achieved === true) return false;
+  if (!Number.isFinite(hhmm) || hhmm >= PAIRED_DAY_CLOSE_HHMM) return false;
+  if (!Number.isFinite(idleMs) || idleMs < STALL_WAKE_IDLE_MS) return false;
+  if (!Number.isFinite(cooldownElapsedMs) || cooldownElapsedMs < STALL_WAKE_COOLDOWN_MS) return false;
+  if (reading?.activeExecution != null) return false;
+  return (reading?.actorDispositionKind ?? "idle") === "idle";
+}
