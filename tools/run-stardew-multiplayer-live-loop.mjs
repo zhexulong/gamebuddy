@@ -24,9 +24,9 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { auditGameThreadCost } from "../gates/data/check-live-run-game-thread-cost.mjs";
+import { auditGameThreadCost, traceFiles } from "../gates/data/check-live-run-game-thread-cost.mjs";
 import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
 import { diskSpace, MIN_FREE_BYTES } from "./lib/disk-space.mjs";
@@ -661,6 +661,7 @@ export async function main(argv) {
   const childEnv = {
     ...process.env,
     GAMEBUDDY_LOOP_TRACE_DIR: traceRoot,
+    GAMEBUDDY_MOD_TRACE_DIR: traceRoot,
     GAMEBUDDY_LOOP_HOST_LOG: hostLog,
     GAMEBUDDY_LOOP_AI_LOG: aiLog,
   };
@@ -732,11 +733,19 @@ export async function main(argv) {
   // THE MOD WRITES ITS SPANS INTO THE MACHINE'S ErrorLogs, not into the run root, so both gates that read them answered
   // `not_measured` on a run whose trace was on disk all along (`multiplayer-loop-8767855b`). The run's own start bounds the
   // population: a trace written before it belongs to a sibling launch, not to this run.
-  const modTraces = collectModTraces({
-    errorLogsDir: join(process.env.APPDATA ?? "", "StardewValley", "ErrorLogs"),
-    runStartedAtMs: runRootStartedAtMs(runRoot),
-    destinationDir: traceRoot,
-  });
+  const perRunTraces = traceFiles(traceRoot);
+  const modTraces =
+    perRunTraces.length > 0
+      ? Object.freeze({
+          examined: perRunTraces.length,
+          copied: Object.freeze(perRunTraces.map((file) => basename(file))),
+          skipped: Object.freeze([]),
+        })
+      : collectModTraces({
+          errorLogsDir: join(process.env.APPDATA ?? "", "StardewValley", "ErrorLogs"),
+          runStartedAtMs: runRootStartedAtMs(runRoot),
+          destinationDir: traceRoot,
+        });
   const driverResult = readDriverResult({ resultFile, stdout: run.stdout });
   // THE RUNNER'S RECORD, read from its file first and its shape named - see `readRunnerReport` for why the pipeline is
   // shared and the verdicts are not. Measured: a real session's record could not be parsed out of the driver's stdout at

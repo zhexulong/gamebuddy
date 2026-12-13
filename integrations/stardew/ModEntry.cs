@@ -224,7 +224,10 @@ public sealed partial class ModEntry : Mod
         // One Perfetto trace per run, next to the SMAPI log. Created before anything else so the first span of a
         // run is not missing, and owned by a timer thread that keeps flushing even when the tick stops returning.
         this.traceRecorder = new ModTraceRecorder(
-            Constants.LogDir,
+            BridgeObserveTelemetry.TraceDirectory(
+                Environment.GetEnvironmentVariable("GAMEBUDDY_MOD_TRACE_DIR"),
+                Constants.LogDir,
+                Environment.ProcessId),
             DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture),
             this.Monitor);
         this.Monitor.Log($"GameBuddy is writing its span trace to {this.traceRecorder.FilePath}.", LogLevel.Info);

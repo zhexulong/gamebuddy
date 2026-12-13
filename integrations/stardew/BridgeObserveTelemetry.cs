@@ -16,8 +16,15 @@ internal static class BridgeObserveTelemetry
         "navigation_observe_response_flushed",
     };
 
-    internal static LogLevel IngressLogLevel(string stage) =>
-        RoutineObserveStages.Contains(stage) ? LogLevel.Trace : LogLevel.Debug;
+    internal static LogLevel? IngressLogLevel(string stage) =>
+        RoutineObserveStages.Contains(stage) ? null : LogLevel.Debug;
+
+    internal static string TraceDirectory(string? configuredDirectory, string fallbackDirectory, int processId)
+    {
+        if (string.IsNullOrWhiteSpace(configuredDirectory))
+            return fallbackDirectory;
+        return Path.Combine(configuredDirectory.Trim(), $"mod-{processId.ToString(CultureInfo.InvariantCulture)}");
+    }
 
     internal static long Timestamp() => Stopwatch.GetTimestamp();
 

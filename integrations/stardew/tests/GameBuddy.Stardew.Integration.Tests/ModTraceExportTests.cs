@@ -201,7 +201,7 @@ public sealed class ModTraceExportTests
     }
 
     [Fact]
-    public void RoutineObserveIngressStagesLogAtTraceWhileFailuresStayAtDebug()
+    public void RoutineObserveIngressStagesSkipSynchronousMonitorLogsWhileFailuresStayAtDebug()
     {
         foreach (
             string routine in new[]
@@ -212,9 +212,8 @@ public sealed class ModTraceExportTests
                 "navigation_observe_response_flushed",
             })
         {
-            BridgeObserveTelemetry.IngressLogLevel(routine).Should().Be(
-                LogLevel.Trace,
-                $"{routine} runs on every poll (~700x/run) and must not stall the game thread on SMAPI console stdout");
+            BridgeObserveTelemetry.IngressLogLevel(routine).Should().BeNull(
+                $"{routine} runs on every poll (~700x/run), is already recorded in mod.dispatch, and even LogLevel.Trace hit 17-35ms file-lock stalls on 0.9% of polls");
         }
 
         foreach (
@@ -233,6 +232,19 @@ public sealed class ModTraceExportTests
                 LogLevel.Debug,
                 $"{alert} is a failure or rare lifecycle stage that stdout logs must still retain");
         }
+    }
+
+    [Fact]
+    public void TraceDirectoryIsolatesConfiguredPerRunFolderByProcessAndFallsBackWhenUnset()
+    {
+        string fallback = System.IO.Path.Combine("fallback", "ErrorLogs");
+        BridgeObserveTelemetry.TraceDirectory(null, fallback, 42).Should().Be(fallback);
+        BridgeObserveTelemetry.TraceDirectory("   ", fallback, 42).Should().Be(fallback);
+
+        string configured = System.IO.Path.Combine("runs", "r42", "trace");
+        BridgeObserveTelemetry.TraceDirectory(configured, fallback, 9876)
+            .Should()
+            .Be(System.IO.Path.Combine(configured, "mod-9876"));
     }
 
     private static JsonElement[] ReadEvents(string path)
