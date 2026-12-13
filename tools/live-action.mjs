@@ -1,112 +1,5 @@
 #!/usr/bin/env node
-/**
- * One action, live: prepare the fixture, launch the game, attach, run exactly that action, capture the receipt,
- * restore everything. Seconds of setup per subject instead of a whole launcher run.
- *
- * WHY. Every single-action live check in this tree was stranded behind a multi-day launcher: `prelive.mjs` has the
- * right shape at the STATIC level (one action id in, one verdict out, no game), but the LIVE level only existed inside
- * long runs. Measured 2026-11-09: `node tools/run-stardew-native-local-player-pet-animal-smoke.mjs` refuses with
- * `invalid_native_client_config` (it is a contract, not a driver), and `tools/live-run/stardew/run-single-step.mjs` needs a
- * recorded day plus a copy of its client config — so verifying one action cost a 48-minute run instead of 40 seconds.
- *
- * IT OWNS NO MECHANISM OF ITS OWN. Five pieces already exist and are used here as they are:
- *   - `lib/stardew-native-local-player-fixture.mjs` — the fixture transaction (profile, policy, bundle deploy, restore);
- *   - `lib/stardew-live-run.mjs` — the SMAPI launch, the pipe wait, the fresh-artifact refusal and the lane log;
- *   - `lib/stardew-native-smoke-harness-v1.mjs` — one connected session, the receipt buffer and the fresh re-read;
- *   - the action's own gate runner (resolved from the published/experimental registry), invoked in-process through the
- *     same `run<X>Smoke(client, receipts, config)` convention its CLI drives;
- *   - `lib/live-run-teardown.mjs` + `lib/windows-process-tree.mjs` — the restore a killed run owes, and the exact-PID kill.
- *
- * THE RECEIPT BLOCK is one bounded JSON object on stdout: the executor's `state`/`reasonCode`, the target this run was
- * pointed at, the hand before and after, the Mod's own evidence words, the engine's fresh RE-READ (a projection taken
- * after the receipt, never the receipt's claim), the held-state perturbation's answer, and what the teardown actually
- * managed. Progress and paths go to stderr, so stdout stays one parseable object.
- *
- * A RUN THAT MEASURED NOTHING MUST NOT LOOK LIKE ONE. Measured 2026-11-08: 98 seconds and one game launch ended with
- * `target: { count: 0 }` — and no observation had happened at all. The held-tool perturbation was refused first
- * (`equip_tool` answered `tool_not_found`), so `target` was still null and the block printed the count of nothing. What
- * this tool owes for that is a block that cannot say `count: 0` about a family nobody read (`target.measured` is false
- * and the count is null), and one line printed BEFORE the launch that names what the run will exercise.
- *
- * AND A LEFT-OVER WORLD REFUSES THE LAUNCH. A working save an earlier run could not clean is a world that has already
- * been played, and a day-scoped family answers differently in it: a `pet_animal` whose pet was petted today publishes an
- * EMPTY `petTargets`, because the Mod filters `PettedToday`. So the plan refuses
- * `live_action_working_save_present:<path>` before any mutation, carrying the save's own mtime, game id and calendar so
- * a reader can see which world it is instead of taking "dirty" on faith.
- *
- * AND THE TARGET QUESTION IS ANSWERED BY NAME, FROM ONE OBSERVATION. Four outcomes are four different facts, and a
- * run that cannot tell them apart costs a whole game launch to re-learn: `live_action_action_not_advertised:<action>`
- * (this world never published the action), `live_action_family_absent:<family>` (it did, and the snapshot does not
- * carry the family at all), `live_action_family_empty:<family>` (the family is there with no rows), and
- * `live_action_target_chosen:<targetId>` (there is a row, and this run carries it forward). Measured 2026-11-09:
- * `--action feed_animal` refused `native_snapshot_not_actionable` with `target.count: null` and could not say whether
- * the fixture had armed a trough, because the target question was never asked. The snapshot revision travels beside
- * every one of them.
- *
- * AND THE FIRST OBSERVATION IS TAKEN WHEN THE WORLD CAN ACT. The bridge opens while the fixture's own `warpFarmer`
- * fade is still in flight, so the snapshot that arrives first reports `actionable: false` — the same fact every
- * native-local runner already waits out (`waitForActionable`, measured on the geode and pet-farm-animal lanes at
- * ~300 ms). A transition in flight is not a world that cannot act, and it must not be mistaken for a missing family.
- * *
- * HELD-STATE PERTURBATION (`--held <tool>`). `integrations/stardew/tests/.../HeldStatePerturbationTests.cs` states the
- * rule this repeats: with the wrong thing in hand an action must still END IN AN ANSWER — it selects what it needs and
- * succeeds, or it refuses BY NAME. Silence is the failure. A hand can only be filled on the wire by the published
- * `equip_tool` action, so `--held` drives that action first (its own gate runner; the accepted words are `equip_tool`'s
- * own argument enum from the generated action surface) and the fixture publishes it beside the action under test.
- *
- * THE DECLARED HAND (`--held-item <qualifiedItemId>`) is the other half, and it is a FIXTURE Given rather than an action:
- * `NativeLocalPlayerFixture.HeldItemQualifiedId` makes the Mod mint the id into a free slot and select it before bridge
- * attachment, which is the only way a run can start with an ORDINARY item in hand — `equip_tool` selects tools only. That
- * is the world the old blanket `hands_not_empty` guard refused: `Pet.checkAction` branches only on a `Hat` and on
- * `(O)ButterflyPowder` and pets through everything else. Because the Mod's own initializer can refuse (`_unknown`,
- * `_no_room`), the tool does not take the config's word for it: the FIRST snapshot is checked for the declared id and a
- * world that disagrees is `live_action_held_item_not_in_hand:<id>` rather than a receipt that describes some other hand.
- *
- * The two flags are mutually exclusive (`live_action_held_conflict`): one puts a tool there through an action, the other
- * declares a fixture Given, and a run that asked for both would have no single hand to report.
- *
- * AND THE RUN IS JUDGED ON THE RECEIPT ITS EXECUTOR NAMED. A runner may dispatch the same action twice on purpose:
- * `pet_farm_animal` re-attempts its own pet from a fresh observation to prove the engine refuses the second one BY NAME,
- * and that refusal is a FALSIFIER, not a vote. Judging "the last terminal for this action" therefore read a passing run
- * as `blocked` / `receipt_state:rejected` (measured 2026-11-09). The executor's own reason code says which execution the
- * run was, so the terminal carrying it is the answer; a run whose executor names something no terminal carries is
- * `no_terminal_receipt_matching_executor:<reason>` beside `terminals:<reason:state,...>`, and every terminal is printed
- * in the block either way so a reader sees the probe next to the execution it was judged on.
- *
- * THE TEARDOWN IS MEASURED, NOT ASSUMED. The game is stopped by the EXACT pid the launcher created, and the survivors are
- * read back until the budget is spent; a process that is still alive is the run's ending
- * (`live_action_process_still_running:<pids>`), not a line in a list of problems, and nothing is restored while it runs.
- * The restore of the fixture transaction checks its child's exit status, so `fixtureRestored: true` cannot be printed for
- * a restore that refused, and a working save that could not be cleaned is `live_action_working_save_not_restored` — a
- * blocked ending, because the next slice reads that save.
- *
- * USAGE
- *   node tools/live-action.mjs --action <actionId> [--held <tool>] [--target nearest|first] [--keep-log]
- *   node tools/live-action.mjs --action <actionId> --dry-run     # resolve and refuse; never spawns the game
- *   node tools/live-action.mjs --help
- *
- * REFUSES before any mutation, each naming its own fact:
- *   live_action_transaction_live:<backupName>:<ownerId>   another fixture transaction holds this root; never deleted here
- *   live_action_game_already_running:<pids>               a Stardew/SMAPI process would share the one bridge pipe name
- *   live_action_working_save_present:<path>               an earlier run left this save behind; the game would load it
- *   live_action_binding_missing / _binding_ambiguous      the observed save slot cannot be derived from the root
- *   live_action_template_missing:<path>                   the read-only save template the working save is copied from
- *   live_action_no_fixture_scenario:<action>              no fixture scenario arms this action
- *   live_action_held_conflict                             `--held` and `--held-item` name two different hands
- *   live_action_fixture_root_invalid / _mods_path_invalid / _release_dir_invalid / _game_path_invalid
- *   target_policy_unavailable:<action>                    `--target` was given for an action with no declared target
- *   invalid_held_selector:<value>                         not a tool category `equip_tool` can select
- *   invalid_held_item:<value>                             not a qualified item id (`(O)72`, `(H)0`, ...)
- *
- * ENDINGS that are blocked rather than passed, because the world or the process would otherwise be left dirty:
- *   live_action_action_not_advertised:<action>            this world never published the action under test
- *   live_action_family_absent:<family>                    it did, and the snapshot carries no such family
- *   live_action_family_empty:<family>                     the family is published with no rows in it
- *   live_action_world_not_actionable:<action>             a target exists, and the actor still cannot act
- *   live_action_held_item_not_in_hand:<id>                the fixture declared a hand the world did not show
- *   live_action_process_still_running:<pids>              a Stardew process this run started is still alive
- *   live_action_fixture_not_restored / live_action_working_save_not_restored   the unwind could not finish
- */
+/** Single-action smoke harness. Fixture admission, execution, fresh proof and teardown share a single run. */
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -131,7 +24,10 @@ import {
 export { describeHeldState, describeRecovery, refusalNote };
 import { evidenceDetail } from "./lib/level-up-evidence.mjs";
 import { installLiveRunInterrupt, restoreFixtureTransaction } from "./lib/live-run-teardown.mjs";
-import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import {
+  announceStardewFixtureRoots,
+  resolveStardewFixtureRoots,
+} from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
 import { launchStardewLiveRun, LIVE_RUN_WINDOW_MODES, normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
 import { STARDEW_MOD_FOLDER } from "../packages/stardew-tooling/src/stardew-mod-folder.mjs";
@@ -153,6 +49,7 @@ import { parseReceiptFields } from "./lib/stardew-receipt-evidence.mjs";
 import { killProcessTree, listStardewProcessIds } from "./lib/windows-process-tree.mjs";
 import { resolveStardewActionGateRunner } from "./resolve-stardew-action-gate-runner.mjs";
 import { pairedScenarioOf, runPairedLiveAction } from "./lib/stardew-live-action-paired.mjs";
+import { checkWarmPlan, warmSamples } from "./lib/warm-equip.mjs";
 import { runEquipToolSmoke } from "./run-stardew-native-local-player-equip-tool-smoke.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
@@ -181,6 +78,7 @@ export const USAGE = `usage: node tools/live-action.mjs --action <actionId> [opt
   --held-item <itemId>       declare a hand the fixture mints before attachment, e.g. (O)72;
                              refused together with --held (one hand per run)
   --target nearest|first     which published target row this run is pointed at (default: nearest)
+  --warm-equip               compare two isolated equip/reset cycles on an explicit single-player save
   --keep-log                 keep this run's SMAPI console log even when the run passes
   --dry-run                  resolve everything and refuse; print the plan; never spawn the game
   --fixture-root <dir>       fixture root (default: the lane's resolved stardew-fixtures root)
@@ -215,7 +113,7 @@ export function refusal(code, cause, detail) {
 /** A qualified item id (`(O)72`, `(H)0`, ...): something the hand cannot be filled with here. */
 const QUALIFIED_ITEM_ID = /^\([A-Z]{1,3}\)[A-Za-z0-9_]+$/u;
 
-const FLAGS = Object.freeze(["--help", "-h", "--keep-log", "--dry-run", "--recover"]);
+const FLAGS = Object.freeze(["--help", "-h", "--keep-log", "--dry-run", "--recover", "--warm-equip"]);
 const VALUE_FLAGS = Object.freeze([
   "--action",
   "--held",
@@ -267,6 +165,7 @@ export function parseLiveActionArguments(argv) {
       if (seen.has(token)) throw refusal(`duplicated_argument:${token}`);
       seen.add(token);
       if (token === "-h" || token === "--help") options.help = true;
+      else if (token === "--warm-equip") options.warmEquip = true;
       else if (token === "--keep-log") options.keepLog = true;
       else if (token === "--recover") options.recover = true;
       else options.dryRun = true;
@@ -333,6 +232,16 @@ export function parseLiveActionArguments(argv) {
     }
   }
   if (options.help) return Object.freeze(options);
+  if (
+    options.warmEquip &&
+    (options.recover ||
+      !options.saveName ||
+      options.fixtureTopology !== "native-local" ||
+      options.action !== HELD_ACTION ||
+      options.held ||
+      options.heldItem)
+  )
+    throw refusal("warm_explicit_single_equip_required");
   // One hand per run: `--held` puts a tool there through an action, `--held-item` declares a fixture Given. A run that
   // asked for both would have two answers to "what was in the hand" and only one slot to put them in.
   if (options.held !== null && options.heldItem !== null) throw refusal("live_action_held_conflict");
@@ -616,6 +525,7 @@ export async function resolveActionExecutor(actionId, { toolsRoot = TOOLS } = {}
   } catch (error) {
     throw refusal(String(error?.message ?? error), error);
   }
+  if (runnerFile === null) throw refusal("stardew_action_gate_route_is_contract:" + actionId);
   const module = await import(pathToFileURL(join(toolsRoot, runnerFile)).href);
   const candidates = Object.entries(module).filter(
     ([name, value]) => /^run[A-Za-z0-9]*Smoke$/u.test(name) && typeof value === "function",
@@ -729,6 +639,7 @@ export async function planLiveAction(options, { env = process.env, roots = null,
   // its template save is the paired one. Asking the single-player table here refused `accompany_player` with
   // `live_action_no_fixture_scenario` - a true statement about the wrong table.
   const paired = options.fixtureTopology === "paired";
+  const executor = await resolveActionExecutor(options.action);
   let declared = [];
   if (!paired) {
     try {
@@ -772,9 +683,6 @@ export async function planLiveAction(options, { env = process.env, roots = null,
   // that table for `accompany_player` refused it with `invalid_native_local_fixture_action`.
   const actions = paired ? [options.action] : fixtureActionSet({ action: options.action, extraActions: heldExtra });
 
-  // THE EXECUTOR IS RESOLVED FOR BOTH TOPOLOGIES, and before either path runs: it is what refuses an action id no
-  // authority publishes, which is a fact about the action rather than about the world it needs.
-  const executor = await resolveActionExecutor(options.action);
   return Object.freeze({
     fixtureRoot,
     modsPath,
@@ -788,6 +696,7 @@ export async function planLiveAction(options, { env = process.env, roots = null,
     binding,
     stardewSaveRoot,
     clientConfigPath: join(modsPath, STARDEW_MOD_FOLDER, "config.json"),
+    ...(options.warmEquip ? { warmEquip: true } : {}),
     backupName: `native-local-${options.action.replaceAll("_", "-")}-fixture-backup`,
     action: options.action,
     fixtureTopology: options.fixtureTopology,
@@ -815,6 +724,7 @@ export function describePlan(plan) {
     state: "planned",
     action: plan.action,
     fixtureScenario: plan.scenario,
+    ...(plan.warmEquip ? { warmEquip: true } : {}),
     fixtureActions: plan.actions,
     held:
       plan.held === null
@@ -1188,6 +1098,7 @@ export async function reclaimGame({
   let survivors = listPids();
   for (let attempt = 1; survivors.length > 0 && attempt <= attempts; attempt += 1) {
     for (const pid of survivors) {
+      if (pid !== facts.pid) continue;
       try {
         kill(pid);
       } catch (error) {
@@ -1382,11 +1293,22 @@ export async function runOneAction({ plan, session, config }) {
   return { snapshotBefore, snapshotReread, heldBefore, heldItem, target, executorResult, perturbation };
 }
 
-/**
- * The whole live transaction. A run-time failure does not throw: it still owes its teardown and its block, and
- * `restore` says what the teardown actually managed.
- */
+function launchActionFixture(plan, config, stage, startedAt) {
+  stage.logPath = join(plan.fixtureRoot, "logs", `live-action-${plan.action}-${startedAt}.log`);
+  return launchStardewLiveRun({
+    gamePath: plan.gamePath,
+    modsPath: plan.modsPath,
+    windowMode: plan.windowMode,
+    pipeName: config.PipeName,
+    logPath: stage.logPath,
+    timeoutMs: plan.timeoutSeconds * 1_000,
+  });
+}
+
 export async function runLiveAction(plan) {
+  if (plan.warmEquip) checkWarmPlan(plan);
+  const reclaim = plan.warmEquip ? ({ handle }) => reclaimGame({ handle, kill: () => {} }) : reclaimGame;
+  let samples = null;
   const startedAt = Date.now();
   const stage = {
     prepared: false,
@@ -1456,19 +1378,12 @@ export async function runLiveAction(plan) {
     stage.saveRestored = true;
 
     const config = JSON.parse(await readFile(plan.clientConfigPath, "utf8"));
-    stage.logPath = join(plan.fixtureRoot, "logs", `live-action-${plan.action}-${startedAt}.log`);
-    stage.handle = await launchStardewLiveRun({
-      gamePath: plan.gamePath,
-      modsPath: plan.modsPath,
-      windowMode: plan.windowMode,
-      pipeName: config.PipeName,
-      logPath: stage.logPath,
-      timeoutMs: plan.timeoutSeconds * 1_000,
-    });
+    stage.handle = await launchActionFixture(plan, config, stage, startedAt);
     trap = installLiveRunInterrupt({
       onInterrupt: async () => {
         await closeSession(stage);
-        await reclaimGame({ handle: stage.handle });
+        const closed = await reclaim({ handle: stage.handle });
+        if (closed.stillRunning.length) return;
         stage.handle = null;
         if (stage.prepared) {
           try {
@@ -1483,24 +1398,46 @@ export async function runLiveAction(plan) {
     stage.session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
     receipts = stage.session.receipts;
 
-    const outcome = await runOneAction({ plan, session: stage.session, config });
-    snapshotBefore = outcome.snapshotBefore;
-    snapshotReread = outcome.snapshotReread;
-    heldBefore = outcome.heldBefore;
-    heldItem = outcome.heldItem;
-    target = outcome.target;
-    executorResult = outcome.executorResult;
-    perturbation = outcome.perturbation;
+    if (plan.warmEquip) samples = await warmSamples(plan, stage.session, config, describeBlockers, runEquipToolSmoke);
+    else {
+      const outcome = await runOneAction({ plan, session: stage.session, config });
+      snapshotBefore = outcome.snapshotBefore;
+      snapshotReread = outcome.snapshotReread;
+      heldBefore = outcome.heldBefore;
+      heldItem = outcome.heldItem;
+      target = outcome.target;
+      executorResult = outcome.executorResult;
+      perturbation = outcome.perturbation;
+    }
   } catch (error) {
     failure = error;
   } finally {
-    restore = await teardown({ plan, stage, trap });
+    restore = await teardown({ plan, stage, trap, reclaim });
   }
 
   const held = { before: heldBefore, after: snapshotReread === null ? null : describeHeldState(snapshotReread) };
   // A teardown that could not finish OUTRANKS the action's own verdict: a live process or a dirty save is what the next
   // slice meets, whatever the action achieved inside this one.
   const ending = restoreEnding(restore);
+  if (plan.warmEquip) {
+    const reasonCode =
+      ending ??
+      failure?.message ??
+      restore.process.killError ??
+      restore.problems[0] ??
+      (samples?.length === 2 ? null : "warm_samples_absent");
+    return {
+      block: {
+        state: reasonCode === null ? "passed" : "blocked",
+        action: plan.action,
+        reasonCode,
+        samples,
+        restore,
+        durationMs: Date.now() - startedAt,
+      },
+      failure,
+    };
+  }
   if (failure !== null) {
     const block = buildBlock({
       plan,

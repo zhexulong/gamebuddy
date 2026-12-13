@@ -20,6 +20,8 @@
  * here. The transaction gate builds a real lock directory and asserts both the refusal code and that the lock survives.
  */
 import assert from "node:assert/strict";
+import { CONTRACT_ROUTE, resolveStardewActionGateRoute } from "./lib/stardew-action-gate-route.mjs";
+import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import {
   existsSync,
   mkdirSync,
@@ -682,6 +684,12 @@ test("the executor population is the registry's, and every member either resolve
   const unavailable = {};
   let executable = 0;
   for (const actionId of [...population].sort()) {
+    if (resolveStardewActionGateRoute(actionId).route === CONTRACT_ROUTE) {
+      await assert.rejects(resolveActionExecutor(actionId), {
+        message: "stardew_action_gate_route_is_contract:" + actionId,
+      });
+      continue;
+    }
     try {
       const executor = await resolveActionExecutor(actionId);
       executable += 1;
@@ -1301,7 +1309,7 @@ function stubBridgeSession({
   });
   const receipts = [];
   const client = {
-    state: { snapshot: null },
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot: null },
     async observe() {
       const value = snapshot();
       client.state.snapshot = value;
@@ -1348,3 +1356,16 @@ async function refusalOfAsync(action) {
   }
   return null;
 }
+
+test("reclamation never targets another game instance while waiting for exit", async () => {
+  const targets = [];
+  const result = await reclaimGame({
+    handle: { pid: 10040, close: async () => ({ outcome: "killed" }) },
+    listPids: () => [10041],
+    kill: (pid) => targets.push(pid),
+    sleep: async () => {},
+    attempts: 1,
+  });
+  assert.deepEqual(targets, []);
+  assert.deepEqual(result.stillRunning, [10041]);
+});
