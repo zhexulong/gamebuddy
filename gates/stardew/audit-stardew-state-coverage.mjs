@@ -536,8 +536,16 @@ function readPublicationSurface(root) {
   const facts = ["NpcDialoguePager.cs", "StardewSalientEventHooks.cs"].map((name) =>
     withoutComments(readFileSync(path.join(root, WORLD_FACT_DIR, name), "utf8")),
   );
-  const inSnapshot = (fragment) => code.includes(fragment);
-  const inWorldFact = (fragment) => facts.some((text) => text.includes(fragment));
+  // A FRAGMENT NAMES THE PUBLICATION, NOT THE PUNCTUATION AFTER IT. `Money: player.Money,` stopped matching when
+  // `Money` became the last member of the initializer (the comma is only legal between members), and the gate read that
+  // formatting move as `publication_missing: money` - a claim that the companion went blind when nothing changed. Keying on
+  // the trailing comma is keying on POSITION, which the state-coverage rule forbids everywhere else: the fragment is
+  // matched with and without it. MEASURED `75f60f265`: `publication_missing: money is marked observable but
+  // `Money: player.Money,` is not in public BridgeSnapshot CreateBridgeSnapshot('s body` while line 1505 published it.
+  const withoutTrailingComma = (fragment) => fragment.replace(/,\s*$/u, "");
+  const inSnapshot = (fragment) => code.includes(fragment) || code.includes(withoutTrailingComma(fragment));
+  const inWorldFact = (fragment) =>
+    facts.some((text) => text.includes(fragment) || text.includes(withoutTrailingComma(fragment)));
   return { inSnapshot, inWorldFact, publishedAnywhere: (fragment) => inSnapshot(fragment) || inWorldFact(fragment) };
 }
 
