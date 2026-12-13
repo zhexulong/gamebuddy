@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 194, class ExecutionManager = 4438, largest ExecutionManager at 28616 lines / 941 members across 61 partial(s).",
-  "revision": "de5232776",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 193, class ExecutionManager = 4457, largest ExecutionManager at 28754 lines / 945 members across 61 partial(s).",
+  "revision": "1492d2e8c",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -92,7 +92,7 @@
       "language": "cs",
       "name": "ExecutionManager.Cancel(string,string,string)",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 796,
+      "line": 798,
       "value": 35
     },
     {
@@ -108,15 +108,15 @@
       "language": "cs",
       "name": "ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?)",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1202,
-      "value": 194
+      "line": 1204,
+      "value": 193
     },
     {
       "id": "cs:ExecutionManager.CreateSnapshot()",
       "language": "cs",
       "name": "ExecutionManager.CreateSnapshot()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1111,
+      "line": 1113,
       "value": 34
     },
     {
@@ -124,7 +124,7 @@
       "language": "cs",
       "name": "ExecutionManager.DescribeActiveExecution()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1636,
+      "line": 1658,
       "value": 100
     },
     {
@@ -215,7 +215,7 @@
       "language": "cs",
       "name": "FarmhandTargetDiscovery.DiscoverHarvestWhereabouts(DiscoveryExclusionRecorder)",
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
-      "line": 1509,
+      "line": 1514,
       "value": 32
     },
     {
@@ -223,7 +223,7 @@
       "language": "cs",
       "name": "FarmhandTargetDiscovery.DiscoverWorldObjectTargets(Farmer,int)",
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
-      "line": 2816,
+      "line": 2823,
       "value": 59
     },
     {
@@ -240,7 +240,7 @@
       "language": "cs",
       "name": "LightObservationReuseTests.WithoutComments(string)",
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/LightObservationReuseTests.cs",
-      "line": 151,
+      "line": 158,
       "value": 32
     },
     {
@@ -533,7 +533,7 @@
       "language": "ts",
       "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
       "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 502,
+      "line": 512,
       "value": 36,
       "reason": "Pre-existing complexity 34 in game tool execution wrapper recorded when updating the target family allow-list in this file."
     },
@@ -542,7 +542,7 @@
       "language": "ts",
       "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda13",
       "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 3136,
+      "line": 3220,
       "value": 48,
       "reason": "the same function the record called `materializeEnter#lambda11`, at the same 48: Biome reports 48 for the callback passed to `materializeExactEnter` in both trees (`72582adf` at line 1514, HEAD at line 1522). Only the ID moved, and this gate names an anonymous function by its nearest named owner plus `anonymousOrdinal`, which counts the anonymous functions in that owner's subtree (11 at `72582adf`, 13 at HEAD). The two added are `1f9ae023`'s `tracedStep` wrappers around the recovery-journal open and the recovery-binding read. Nothing was raised: 48 stays the ceiling, and this row exists because the identity moved, not because the number did."
     },
@@ -737,7 +737,7 @@
       "language": "ts",
       "name": "host/src/fact-brief.ts#worldFactLine",
       "file": "host/src/fact-brief.ts",
-      "line": 1536,
+      "line": 1740,
       "value": 72,
       "reason": "recorded at 11e7cc9b: 36 -> 40. `90b1cabf` added the four points first, `9adf97b5`'s merge resolved this file to the side without them (36 again at `9adf97b5` and at `a958bcc3`), and `9801e3f4` (a stalled execution is the Mod's verdict) put them back - so the reading that stands today is that commit's."
     },
@@ -778,7 +778,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#diagnoseSnapshot",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 3412,
+      "line": 3433,
       "value": 82,
       "reason": "63 -> 65 in `251b0da0`: the one added arm is the optional `sleepAdmitsHere` guard (`!== undefined && !== null && typeof !== \\\"boolean\\\"`), which refuses a non-boolean night verdict by name (`invalid_snapshot:sleepAdmitsHere`). Not extracted: folding that test into a shared `isBooleanOrAbsent` helper is a change to protocol.ts's guard set, outside this unit's bounds, and doing it for this one field while the neighbouring optional-field guards stay inline would be a second spelling of one rule rather than one. 65 -> 67 here: the wallet's arm is the same three-part optional scalar test (`value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money)`), inline for the same reason - a balance the diagnostic cannot name is a refusal that prints the bare `invalid_snapshot` the rest of this function exists to replace. Two points for one field, measured by the gate's own biome reading."
     },
@@ -787,7 +787,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#receiptRefusalClause",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 3740,
+      "line": 3761,
       "value": 32
     },
     {
@@ -795,8 +795,8 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#validateBridgeMessage",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 1251,
-      "value": 70,
+      "line": 1278,
+      "value": 68,
       "reason": "recorded at 11e7cc9b: 66 -> 69, in `51ccae18` (a policy change reaches a running world as a message, not a poll). Measured 66 at 83ae46f0, 69 at that commit and at every commit after it."
     },
     {
@@ -838,7 +838,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
       "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 3325,
+      "line": 3350,
       "value": 38
     },
     {
@@ -846,7 +846,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
       "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 4446,
+      "line": 4471,
       "value": 33
     },
     {
@@ -1233,8 +1233,8 @@
       "parts": 61,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4438,
-      "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. THEN AT THIS RECORD: 4097 -> 4435 across 61 partials (60 -> 61, +7 methods) for `farmhandexecutioncontroller.doortarget.cs` - the ONE reader that says whose `doorTargets` door a row is and whether it opens (`DoorTargets` facts, `DescribeDoorTarget`, `BuildingDisplayName` x2, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict`, `GreenhouseRestored`). Measured `multiplayer-loop-460e2549` frame 562: four farm doorways, the ruined greenhouse's listed FIRST, and nothing on any row said which building it was or that it could not be entered. THEN AT THIS RECORD: 4435 -> 4438 from `ReadableName`, the parse guard that asks the engine for the row's own word (`TokenParser.ParseText`) and refuses a name that parse left as `[LocalizedText` markup - which is exactly what `multiplayer-loop-c0483a92`'s `doorTargets` rows published to her."
+      "value": 4457,
+      "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. THEN AT THIS RECORD: 4097 -> 4435 across 61 partials (60 -> 61, +7 methods) for `farmhandexecutioncontroller.doortarget.cs` - the ONE reader that says whose `doorTargets` door a row is and whether it opens (`DoorTargets` facts, `DescribeDoorTarget`, `BuildingDisplayName` x2, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict`, `GreenhouseRestored`). Measured `multiplayer-loop-460e2549` frame 562: four farm doorways, the ruined greenhouse's listed FIRST, and nothing on any row said which building it was or that it could not be entered. THEN AT THIS RECORD: 4435 -> 4438 from `ReadableName`, the parse guard that asks the engine for the row's own word (`TokenParser.ParseText`) and refuses a name that parse left as `[LocalizedText` markup - which is exactly what `multiplayer-loop-c0483a92`'s `doorTargets` rows published to her. THEN AT THIS RECORD, from 4438 to 4457 for `multiplayer-loop-80299603`, whose world-state line read `位置: FarmHouse17ffe2be-8ef4-447a-a63a-e1ad6b60308c` on a green run: the place-name reader is now four members - `LocationLabel` (two ternaries: a null location, an empty type word), `LocationWord` (the same, for the callers that want the word without its ordinal), `DeclaredLocationName` (one null-guarded table read: `Game1.locationData is null || ...`), and `LocationOrdinal` (the identity-vs-type-word test, one `foreach` over the save's locations, one over each one's buildings, two `continue` guards and the two-match early return that makes it O(1) in practice). The rest is the reuse predicate, which now reads `cached.Snapshot.X` through the remembered `SpatialReading` and delegates the location clause to `SpatialLocationRefusal` (one ternary)."
     },
     {
       "id": "cs:FarmhandBodyProgramController",
@@ -1401,9 +1401,9 @@
       "files": 60,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 28616,
-      "methods": 941,
-      "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck. THEN AT THIS RECORD: lines 28399 -> 28591 and methods 933 -> 940 over 60 -> 61 parts / 59 -> 60 files. THE PARTIAL IS `farmhandexecutioncontroller.doortarget.cs` (+192 lines) and THE SEVEN METHODS are its door-row reader: `DescribeDoorTarget`, `BuildingDisplayName(string, BuildingData?)`, `BuildingDisplayName(Building)`, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict` and `GreenhouseRestored` (the `DoorTargetFacts` record is a type, not a method). The class COMPLEXITY above rises with it because the reader branches on the door's own gate: construction, the greenhouse's pantry, a declared window the clock is outside, and NOT MEASURED for the gates it cannot read. THEN: +25 lines and +1 method (`ReadableName`) in the same partial - 28591 -> 28616 lines / 940 -> 941 methods - and no other class moved."
+      "lines": 28754,
+      "methods": 945,
+      "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck. THEN AT THIS RECORD: lines 28399 -> 28591 and methods 933 -> 940 over 60 -> 61 parts / 59 -> 60 files. THE PARTIAL IS `farmhandexecutioncontroller.doortarget.cs` (+192 lines) and THE SEVEN METHODS are its door-row reader: `DescribeDoorTarget`, `BuildingDisplayName(string, BuildingData?)`, `BuildingDisplayName(Building)`, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict` and `GreenhouseRestored` (the `DoorTargetFacts` record is a type, not a method). The class COMPLEXITY above rises with it because the reader branches on the door's own gate: construction, the greenhouse's pantry, a declared window the clock is outside, and NOT MEASURED for the gates it cannot read. THEN: +25 lines and +1 method (`ReadableName`) in the same partial - 28591 -> 28616 lines / 940 -> 941 methods - and no other class moved. THEN, to 28754 lines / 945 methods: the place-name reader adds `LocationLabel`, `LocationWord`, `LocationOrdinal` and `DeclaredLocationName` (+133 lines with their docs) and the reuse predicate's `SpatialReading` record plus `SpatialLocationRefusal` (+9), while the dead `AdmitsSpatialReuse` - no caller in the tree - is deleted (one method and four lines). Methods 941 -> 945: five added, one removed."
     },
     {
       "id": "cs:FarmhandActionCatalog",
@@ -1444,9 +1444,9 @@
       "files": 1,
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
       "line": 25,
-      "lines": 3011,
+      "lines": 3018,
       "methods": 99,
-      "reason": "The one tree family: `farmhandtargetdiscovery.treesaplingmoss.cs` is deleted with the four families it held, so this type is 2 parts -> 1 and 96 methods -> 93 (`DiscoverWildTreeSaplingTargets`, `DiscoverMossyTreeTargets`, `DiscoverShakeTreeTargets`). Its lines are unchanged at the record's own 2816 because the surviving partial absorbed the two tree predicates; every other member's value in this file is untouched by this commit."
+      "reason": "The one tree family: `farmhandtargetdiscovery.treesaplingmoss.cs` is deleted with the four families it held, so this type is 2 parts -> 1 and 96 methods -> 93 (`DiscoverWildTreeSaplingTargets`, `DiscoverMossyTreeTargets`, `DiscoverShakeTreeTargets`). Its lines are unchanged at the record's own 2816 because the surviving partial absorbed the two tree predicates; every other member's value in this file is untouched by this commit. THEN: lines 3011 -> 3018 and methods 99 -> 99: the color row, the four `worldObjectTargets` rows and the two whereabouts rows publish `ExecutionManager.LocationLabel(location)` instead of `location.NameOrUniqueName`, which is SIX one-line swaps, and `sameMap` in both whereabouts readers keeps the identity with the two comments that say why (the seven lines are those comments: three at the color row, two at each `sameMap`)."
     },
     {
       "id": "cs:FishingActionTests",

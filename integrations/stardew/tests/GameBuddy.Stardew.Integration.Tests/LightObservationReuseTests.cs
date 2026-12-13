@@ -86,23 +86,30 @@ public class LightObservationReuseTests
 
         foreach ((string clause, string why) in new[]
                  {
-                     ("cached.Location", "another map publishes a different row set"),
-                     // `cached.Tile.X` and `cached.Revision` used to be clauses and are now deliberately NOT: a body sync
-                     // promises her body and the clock beside the last full reading's rows, and she moves constantly while
-                     // every dispatch and receipt advances the revision - refusing on either turned the cheap path into a
-                     // census almost every time (MEASURED 2026-12-08 multiplayer-loop-d766136f: 17 of 17 censuses over one
-                     // frame). The reused reading is named (`spatial_revision`) instead of guessed, which is what makes
-                     // dropping these two clauses safe rather than silent.
-                     ("cached.DayOfMonth", "the day rollover changes crops, weeds, debris and crows with no receipt"),
-                     ("cached.SeasonIndex", "the season decides which crops exist at all"),
-                     ("cached.Year", "and so does the year"),
-                     ("cached.CatalogRevision", "a new publication can change which families are gated in"),
-                     ("cached.DiscoveryRadius", "the window the rows were cut to must still be the window in force"),
-                     ("cached.Capabilities", "the advertised capability set is what the family gates were evaluated against"),
+                     ("cached.UniqueLocation", "another map publishes a different row set, and the IDENTITY is what says so: " +
+                         "two cabins share the published word (`LocationLabel`) and are different maps"),
+                     // `cached.Snapshot.Location` is DELIBERATELY not a clause, and neither are `cached.Tile.X` and
+                     // `cached.Revision`: the published word is what she reads (and so carries no GUID), so comparing it
+                     // against the live identity refused every ask inside an instanced interior - the census storm
+                     // `af493597b` removed, in exactly the places she sleeps. Her tile and the revision are not refusals for
+                     // the reason recorded at 2026-12-08 (multiplayer-loop-d766136f: 17 of 17 censuses over one frame)
+                     // either; the reused reading is named (`spatial_revision`) instead of guessed.
+                     ("cached.Snapshot.DayOfMonth", "the day rollover changes crops, weeds, debris and crows with no receipt"),
+                     ("cached.Snapshot.SeasonIndex", "the season decides which crops exist at all"),
+                     ("cached.Snapshot.Year", "and so does the year"),
+                     ("cached.Snapshot.CatalogRevision", "a new publication can change which families are gated in"),
+                     ("cached.Snapshot.DiscoveryRadius", "the window the rows were cut to must still be the window in force"),
+                     ("cached.Snapshot.Capabilities", "the advertised capability set is what the family gates were evaluated against"),
                  })
         {
             predicate.Should().Contain(clause, $"the validity rule must keep comparing {clause}: {why}");
         }
+
+        // THE NEGATIVE THAT KEEPS THE FIX: the published word may not decide reuse. A predicate that compares it again
+        // answers `location_changed` on every ask inside a cabin while every value assertion above stays green.
+        predicate.Should().NotContain(
+            "cached.Snapshot.Location",
+            "reuse is decided by the remembered `NameOrUniqueName`, never by the word the snapshot publishes");
     }
 
     [Fact]

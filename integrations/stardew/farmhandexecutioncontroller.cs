@@ -114,8 +114,10 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     private long artifactSpotResultRevision;
     private int artifactSpotResultDay;
     private long revision;
-    // The last observation that READ the map, and therefore the rows a light observation may reuse.
-    private BridgeSnapshot? fullObservation;
+    // The last observation that READ the map, and therefore the rows a light observation may reuse - carried with the
+    // IDENTITY of the place those rows were cut to, because the snapshot's own `Location` is the WORD she reads
+    // (`LocationLabel`) and two instanced interiors of one type share it.
+    private SpatialReading? fullObservation;
     private int tick;
     private Func<NavigationRuntimeSnapshot?>? navigationRuntimeFactory;
     private LocalNavigateSpec? activeNavigate => this.slots.Navigate.Peek();
@@ -1291,7 +1293,10 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             WorldModel.AskingLevelUpMenu(Game1.activeClickableMenu));
         BridgeSnapshot snapshot = new BridgeSnapshot(
             this.revision,
-            player.currentLocation?.NameOrUniqueName ?? "unknown",
+            // THE PLACE WORD, NOT THE INSTANCE'S HANDLE. An instanced interior is named `<type><guid>` in `uniqueName`
+            // (Building.cs:1916), and publishing that put the GUID in the line she reads (`位置: FarmHouse17ffe2be-…`,
+            // MEASURED `multiplayer-loop-80299603`). See `LocationLabel` for the one reader of a place's name.
+            LocationLabel(player.currentLocation),
             new BridgeTile(player.Tile.X, player.Tile.Y),
             player.Stamina,
             player.exhausted.Value,
@@ -1503,7 +1508,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         // number about nothing. `TilesMeasured` counts every tile any family asked about, cache hits included.
         if (groundSurface.TilesMeasured > 0)
             this.monitor.Log(groundSurface.CostLine(), LogLevel.Trace);
-        if (!exclusionFamilyAdvertised) return this.RememberFullObservation(snapshot, spatialFamilies);
+        if (!exclusionFamilyAdvertised) return this.RememberFullObservation(snapshot, spatialFamilies, player);
         int discoveryExclusionsOmitted = spatialFamilies?.DiscoveryExclusionsOmitted ?? 0;
         IReadOnlyList<BridgeDiscoveryExclusion>? exclusionRows = spatialFamilies?.DiscoveryExclusions
             ?? discoveryExclusions.Publish(out discoveryExclusionsOmitted);
@@ -1513,7 +1518,8 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
                 DiscoveryExclusions = exclusionRows,
                 DiscoveryExclusionsOmitted = discoveryExclusionsOmitted,
             },
-            spatialFamilies);
+            spatialFamilies,
+            player);
     }
 
     /// <summary>
@@ -1547,8 +1553,8 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// </summary>
     internal BridgeSnapshot CreateLightBridgeSnapshot(out BridgeObservationServed served)
     {
-        BridgeSnapshot? reuse = this.fullObservation;
-        string? refusal = reuse is null ? "no_cached_observation" : this.SpatialReuseRefusal(reuse);
+        SpatialReading? reuse = this.fullObservation;
+        string? refusal = reuse is null ? "no_cached_observation" : this.SpatialReuseRefusal(reuse.Value);
         if (reuse is null || refusal is not null)
         {
             // A BODY ASK THAT BECOMES A CENSUS SAYS SO. Until 2026-12-08 this path fell back silently and the trace kept
@@ -1557,24 +1563,24 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             served = new BridgeObservationServed("full_fallback", refusal, 0);
             return this.CreateBridgeSnapshot();
         }
-        served = new BridgeObservationServed("body_reused", null, reuse.Revision);
-        return this.CreateBridgeSnapshot(reuse);
+        served = new BridgeObservationServed("body_reused", null, reuse.Value.Snapshot.Revision);
+        return this.CreateBridgeSnapshot(reuse.Value.Snapshot);
     }
+
+    /// <summary>
+    /// What the last FULL observation read the map FOR: the snapshot whose spatial rows a light ask may reuse, and the
+    /// IDENTITY of the place those rows were cut to.
+    ///
+    /// <para>
+    /// TWO FACTS, TWO CARRIERS. The snapshot publishes the place's word (<see cref="LocationLabel"/>) because that is what
+    /// she reads; reuse may only be decided from the identity, because two instanced interiors of one type publish the
+    /// same word and are different maps - keying reuse on the label would serve cabin A's rows inside cabin B.
+    /// </para>
+    /// </summary>
+    internal readonly record struct SpatialReading(BridgeSnapshot Snapshot, string? UniqueLocation);
 
     /// <summary>What one observation actually served, beside what was asked for.</summary>
     internal readonly record struct BridgeObservationServed(string Served, string? FallbackReason, long SpatialRevision);
-
-    /// <summary>
-    /// Whether the spatial families of <paramref name="cached"/> are still this world's, in the terms
-    /// <see cref="CreateLightBridgeSnapshot"/> states.
-    ///
-    /// <para>
-    /// ONE PREDICATE, and one copy of the list: the location and the tile are the window the families were cut to, the
-    /// revision is the body's own action ledger, `Game1.Date` is the day rollover, and the catalog revision plus the
-    /// advertised capability set are the publication the family gates were evaluated against.
-    /// </para>
-    /// </summary>
-    private bool AdmitsSpatialReuse(BridgeSnapshot cached) => this.SpatialReuseRefusal(cached) is null;
 
     /// <summary>
     /// WHY the cached spatial families cannot be reused, or null when they can.
@@ -1585,7 +1591,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// exceeded one frame, and the trace could not say whether that was a light ask falling back or a caller asking for the
     /// census on purpose. A boolean cannot be billed; a clause name can.
     /// </remarks>
-    private string? SpatialReuseRefusal(BridgeSnapshot cached)
+    private string? SpatialReuseRefusal(SpatialReading cached)
     {
         Farmer? player = Game1.player;
         if (player is null || player.currentLocation is null) return "no_actor";
@@ -1596,22 +1602,38 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         // The reused reading is NAMED instead (`spatial_revision` on the dispatch span), so "the tiles she saw" and "the
         // tiles as they are now" stay two facts rather than one guess. A map change, a new day, a new catalog, a changed
         // discovery radius or a changed capability set still force the census: those are the rows themselves moving.
-        if (!string.Equals(cached.Location, player.currentLocation.NameOrUniqueName ?? "unknown", StringComparison.Ordinal)) return "location_changed";
-        if (cached.DayOfMonth != (Game1.Date?.DayOfMonth ?? 0) || cached.SeasonIndex != (Game1.Date?.SeasonIndex ?? 0) || cached.Year != (Game1.Date?.Year ?? 0)) return "day_rolled";
-        if (cached.CatalogRevision != FarmhandActionSurfacePublication.CatalogRevision) return "catalog_moved";
-        if (cached.DiscoveryRadius != TargetDiscoveryRadius) return "radius_changed";
-        return cached.Capabilities.SequenceEqual(this.capabilityPublicationProvider().CapabilitySet.AdvertisedCapabilityIds)
+        if (SpatialLocationRefusal(cached.UniqueLocation, player.currentLocation.NameOrUniqueName) is { } moved) return moved;
+        if (cached.Snapshot.DayOfMonth != (Game1.Date?.DayOfMonth ?? 0) || cached.Snapshot.SeasonIndex != (Game1.Date?.SeasonIndex ?? 0) || cached.Snapshot.Year != (Game1.Date?.Year ?? 0)) return "day_rolled";
+        if (cached.Snapshot.CatalogRevision != FarmhandActionSurfacePublication.CatalogRevision) return "catalog_moved";
+        if (cached.Snapshot.DiscoveryRadius != TargetDiscoveryRadius) return "radius_changed";
+        return cached.Snapshot.Capabilities.SequenceEqual(this.capabilityPublicationProvider().CapabilitySet.AdvertisedCapabilityIds)
             ? null
             : "capabilities_changed";
     }
+
+    /// <summary>
+    /// Whether the rows a cached reading holds were cut for the map the body is on now, or `location_changed`.
+    ///
+    /// <para>
+    /// THE IDENTITY DECIDES, NEVER THE LABEL. `BridgeSnapshot.Location` is the place's WORD - `Cabin`, `FarmHouse`,
+    /// `Shed` - because that is what reaches her; an instanced interior's identity is that word plus the GUID
+    /// `Building.createIndoors` minted (Building.cs:1916), and two cabins share the word and are different maps. Comparing
+    /// the published word against the live identity is a refusal that never lifts: MEASURED as a defect of its own on the
+    /// fix's first bytes, where every ask inside a cabin answered `full_fallback:location_changed` - the census storm
+    /// `af493597b` removed, in exactly the places she sleeps.
+    /// </para>
+    /// </summary>
+    internal static string? SpatialLocationRefusal(string? cachedUniqueLocation, string? currentUniqueLocation) =>
+        string.Equals(cachedUniqueLocation, currentUniqueLocation, StringComparison.Ordinal) ? null : "location_changed";
 
     /// <summary>The clauses the old boolean spelled out, kept for the readers that only need the answer.</summary>
     /// <summary>
     /// Keep the observation the spatial families can be reused from - only when this one READ them from the map.
     /// </summary>
-    private BridgeSnapshot RememberFullObservation(BridgeSnapshot snapshot, BridgeSnapshot? spatialFamilies)
+    private BridgeSnapshot RememberFullObservation(BridgeSnapshot snapshot, BridgeSnapshot? spatialFamilies, Farmer player)
     {
-        if (spatialFamilies is null) this.fullObservation = snapshot;
+        if (spatialFamilies is null)
+            this.fullObservation = new SpatialReading(snapshot, player.currentLocation?.NameOrUniqueName);
         return snapshot;
     }
 

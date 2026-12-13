@@ -198,6 +198,29 @@ test("a loop over an observation read on another map is refused, and the refusal
   assert.equal(FARM_STONES.map((tile) => `${tile.x},${tile.y}`).join(" "), "43,8 42,9 43,10");
 });
 
+test("a loop over a read on the OTHER cabin of the same kind is refused, because the published word tells them apart", () => {
+  // THE WORD IS LOAD-BEARING. The Mod publishes a place's word plus an ordinal when its type has more than one instance
+  // (`ExecutionManager.LocationLabel`: `Cabin 1`, `Cabin 2`), because two cabins are two maps with two sets of tiles. One
+  // word for both would make this refusal unreachable - her plan would iterate cabin A's rows while she stood in cabin B,
+  // and nothing would say "that was another map". MEASURED `multiplayer-loop-80299603`: the wire published the interior's
+  // `NameOrUniqueName` (`FarmHouse17ffe2be-…`), which was unique but unreadable; the fix keeps it readable AND unique.
+  const cabinOne = workspaceOf(
+    "Cabin 1",
+    FARM_STONES.map((tile) => tileAreaRow(tile.x, tile.y, "stone", 11)),
+  );
+  assert.equal(
+    refusalOf(compile(OBSERVED_LOOP, cabinOne, { location: "Cabin 2" })),
+    "plan_observed_is_from_another_map:Cabin 1:Cabin 2:next_step=observe_here",
+    "the refusal names both words, and they are two maps only because the publication kept them apart",
+  );
+  // AND ON ITS OWN MAP THE SAME READ IS THE PROGRAM: the ordinal is a name, not a barrier.
+  assert.deepEqual(
+    tilesOf(compile(OBSERVED_LOOP, cabinOne, { location: "Cabin 1" })),
+    ["43,8", "42,9", "43,10"],
+    "the cabin's own rows compile where they were read",
+  );
+});
+
 test("a plan that never reads the observation compiles the same nodes on either map's read", () => {
   // THE NEGATIVE THE BINDING MUST KEEP: the map of the LAST rectangle read is not a fact about a plan that loops a
   // published family instead. Same script, same crop rows, and only the snapshot's own location differs - the nodes are

@@ -321,7 +321,10 @@ internal static class TileAreaQuery
                 question.Y,
                 question.W,
                 question.H,
-                location.NameOrUniqueName,
+                // The place WORD, the same value `snapshot.location` carries: the Host merges a read rectangle into the
+                // map it names and withdraws stale tiles against that window (`tileObservationOf`), so an instanced
+                // interior's identity here would answer "no reading for this map" beside a worksheet that has one.
+                ExecutionManager.LocationLabel(location),
                 revision,
                 MaximumAreaTiles,
                 rows.GetRange(0, count),

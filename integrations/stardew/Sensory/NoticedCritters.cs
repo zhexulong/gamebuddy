@@ -76,7 +76,10 @@ internal sealed class NoticedCritters
     {
         if (!ReferenceEquals(actor.currentLocation, location)) return null;
         if (!ExecutionManager.IsTileWithinChebyshevRadius(actor, tileX, tileY, ExecutionManager.TargetDiscoveryRadius)) return null;
-        return new NoticedCritter(day, species, location.NameOrUniqueName, tileX, tileY, disturbedBy);
+        // The place WORD, for the same reason the snapshot carries it: this string is spoken to her (`（农舍 3,4）`) and
+        // the Host reads it as the map the fact happened on, so an instanced interior's GUID would be both a leaked
+        // identity and a place the reading cannot match. The day's one-fact rule narrows to that word with it.
+        return new NoticedCritter(day, species, ExecutionManager.LocationLabel(location), tileX, tileY, disturbedBy);
     }
 
     /// <summary>

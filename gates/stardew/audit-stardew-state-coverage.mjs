@@ -232,12 +232,12 @@ export const STATE_COVERAGE = Object.freeze([
     state: "currentLocation",
     observable: true,
     member: "player.currentLocation",
-    wired: [{ file: SNAPSHOT_FILE, fragment: 'player.currentLocation?.NameOrUniqueName ?? "unknown",' }],
+    wired: [{ file: SNAPSHOT_FILE, fragment: 'LocationLabel(player.currentLocation),' }],
     read: [
       { file: SNAPSHOT_FILE, fragment: '"move_location_changed"' },
       { file: SNAPSHOT_FILE, fragment: 'string reasonCode = !sameLocation ? "item_pickup_location_changed"' },
     ],
-    note: "`location` is published every snapshot, and a plain move released by the engine's own warp settles with `move_location_changed` (NavigationWarpLifecycle -> InvalidateLocalMoveAfterLocationChange), so a reader can compare a fresh `location` against the location an in-flight execution captured. Travel and navigation keep ownership through their own postconditions instead.",
+    note: "`location` is published every snapshot, and a plain move released by the engine's own warp settles with `move_location_changed` (NavigationWarpLifecycle -> InvalidateLocalMoveAfterLocationChange), so a reader can compare a fresh `location` against the location an in-flight execution captured. Travel and navigation keep ownership through their own postconditions instead. THE PUBLISHED VALUE IS THE PLACE WORD (`ExecutionManager.LocationLabel`), not `NameOrUniqueName`: an instanced interior's identity is `<type><guid>` (Building.cs:1916) and publishing it put the GUID in the line she reads (`位置: FarmHouse17ffe2be-…`, MEASURED `multiplayer-loop-80299603`).",
   },
   {
     state: "weather",

@@ -339,7 +339,10 @@ internal sealed partial class FarmhandTargetDiscovery
                 continue;
             result.Add(new BridgeColorTarget(
                 ExecutionManager.BuildColorTargetId(location, (int)tile.X, (int)tile.Y, chest!),
-                location.NameOrUniqueName,
+                // The place WORD, so this row answers the same name `snapshot.location` does: the Host counts the chests
+                // of ONE place by comparing the two (`observationChestTiles`), and an instanced interior's identity
+                // (`<type><guid>`) would both miss that comparison and speak the GUID to her.
+                ExecutionManager.LocationLabel(location),
                 (int)tile.X,
                 (int)tile.Y,
                 ExecutionManager.FormatColor(chest!.playerChoiceColor.Value)));
@@ -1103,7 +1106,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 ExecutionManager.BuildNpcRelationshipTargetId(location, villager.Name),
                 villager.Name,
                 string.IsNullOrWhiteSpace(villager.displayName) ? villager.Name : villager.displayName,
-                location.NameOrUniqueName,
+                ExecutionManager.LocationLabel(location),
                 (int)villager.Tile.X,
                 (int)villager.Tile.Y,
                 ReferenceEquals(location, Game1.currentLocation)));
@@ -1466,6 +1469,8 @@ internal sealed partial class FarmhandTargetDiscovery
             int needsWaterCount = 0;
             Vector2? nearest = null;
             float nearestDistance = float.MaxValue;
+            // SAME MAP IS THE IDENTITY, not the published word: two instanced interiors of one type share the label the
+            // row carries below, while only `NameOrUniqueName` says whether THIS one is where she stands.
             bool sameMap = string.Equals(
                 location.NameOrUniqueName,
                 Game1.player?.currentLocation?.NameOrUniqueName,
@@ -1494,7 +1499,7 @@ internal sealed partial class FarmhandTargetDiscovery
             if (needsWaterCount > 0)
             {
                 result.Add(new BridgeWateringWhereabouts(
-                    location.NameOrUniqueName,
+                    ExecutionManager.LocationLabel(location),
                     needsWaterCount,
                     nearest is null ? null : (int)nearest.Value.X,
                     nearest is null ? null : (int)nearest.Value.Y));
@@ -1516,6 +1521,8 @@ internal sealed partial class FarmhandTargetDiscovery
             float nearestDistance = float.MaxValue;
             Farmer? actor = Game1.player;
             Vector2 playerTile = actor?.Tile ?? Vector2.Zero;
+            // The identity, for the reason `DiscoverWateringWhereabouts` states beside its own pair: the label is what a
+            // row publishes, never what decides whether the row is about the map she stands in.
             bool sameMap = string.Equals(
                 location.NameOrUniqueName,
                 actor?.currentLocation?.NameOrUniqueName,
@@ -1553,7 +1560,7 @@ internal sealed partial class FarmhandTargetDiscovery
             if (readyCount > 0)
             {
                 result.Add(new BridgeHarvestWhereabouts(
-                    location.NameOrUniqueName,
+                    ExecutionManager.LocationLabel(location),
                     readyCount,
                     nearest is null ? null : (int)nearest.Value.X,
                     nearest is null ? null : (int)nearest.Value.Y));
@@ -2844,7 +2851,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 placements.Add(new BridgeWorldObjectTarget(
                     placementTargetId,
                     "placement_candidate",
-                    location.NameOrUniqueName,
+                    ExecutionManager.LocationLabel(location),
                     x,
                     y,
                     slot,
@@ -2915,7 +2922,7 @@ internal sealed partial class FarmhandTargetDiscovery
             objectCandidates.Add(new BridgeWorldObjectTarget(
                 targetId,
                 container ? "breakable_container" : removable ? "removable_object" : "non_removable_object",
-                location.NameOrUniqueName,
+                ExecutionManager.LocationLabel(location),
                 (int)tile.X,
                 (int)tile.Y,
                 ExecutionManager.LaneRemovalToolSlot(player, container, placed),
@@ -2976,7 +2983,7 @@ internal sealed partial class FarmhandTargetDiscovery
             result.Add(new BridgeWorldObjectTarget(
                 targetId,
                 "placed_furniture",
-                location.NameOrUniqueName,
+                ExecutionManager.LocationLabel(location),
                 (int)tile.X,
                 (int)tile.Y,
                 -1,
@@ -3010,7 +3017,7 @@ internal sealed partial class FarmhandTargetDiscovery
             result.Add(new BridgeWorldObjectTarget(
                 targetId,
                 "empty_pedestal",
-                location.NameOrUniqueName,
+                ExecutionManager.LocationLabel(location),
                 (int)tile.X,
                 (int)tile.Y,
                 -1,
