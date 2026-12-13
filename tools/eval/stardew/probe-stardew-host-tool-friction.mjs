@@ -122,7 +122,10 @@ function makeOpenAiCompleter({ baseUrl, apiKey, modelId, headers = {} }) {
   };
 }
 
+import { pairedGroundEval } from "./paired-ground-eval.mjs";
+
 function parseCli(argv) {
+  let pairs = null;
   let scenario = "all";
   let runtimeRoot = defaultRuntimeRoot();
   let ablatePreFix = false;
@@ -131,7 +134,10 @@ function parseCli(argv) {
   let latest = null;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--scenario") scenario = argv[++i];
+    if (arg === "--pairs") {
+      pairs = Number(argv[++i]);
+      if (!Number.isSafeInteger(pairs) || pairs < 1) throw new Error("positive_pairs_required");
+    } else if (arg === "--scenario") scenario = argv[++i];
     else if (arg === "--runtime-root") runtimeRoot = resolve(argv[++i]);
     else if (arg === "--ablate-pre-fix") ablatePreFix = true;
     else if (arg === "--fail-on-friction") failOnFriction = true;
@@ -164,7 +170,12 @@ function parseCli(argv) {
   } else {
     throw new Error(`unknown_scenario:${scenario}`);
   }
-  return { scenarios, runtimeRoot, ablatePreFix, failOnFriction, mineSessions, latest };
+  if (pairs !== null) {
+    if (ablatePreFix || mineSessions || failOnFriction) throw new Error("paired_mode_conflict");
+    scenarios = scenarios.filter((item) => item.ground);
+    if (!scenarios.length) throw new Error("ground_scenario_required");
+  }
+  return { scenarios, runtimeRoot, ablatePreFix, failOnFriction, mineSessions, latest, pairs };
 }
 
 function summarizeToolTrace(entries) {
@@ -667,6 +678,7 @@ async function main() {
     runtimeRoot,
     ablatePreFix,
     failOnFriction,
+    pairs,
     mineSessions: mineDir,
     latest,
   } = parseCli(process.argv.slice(2));
@@ -712,6 +724,10 @@ async function main() {
   const results = [];
 
   for (const scenario of scenarios) {
+    if (pairs !== null) {
+      results.push(await pairedGroundEval({ scenario, pairs, completeTurn }));
+      continue;
+    }
     const surface = await buildBlindEvalToolSurface({ scenario, ablatePreFix });
     const outcome = await runBlindEvalLoop({ surface, scenario, completeTurn });
     results.push({
