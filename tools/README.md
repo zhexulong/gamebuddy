@@ -12,3 +12,8 @@ Operational scripts, live-run drivers, benchmarks, fixtures, and shared gate/run
 - `prelive.mjs`, `live-action.mjs`, `live-program.mjs` — Primary pre-live and single-slice entrypoints.
 
 > Note: Domain gates (`check-*.mjs`, `audit-*.mjs`) belong in [`gates/`](../gates/README.md) rather than `tools/`.
+
+## Feedback loop
+
+- `pnpm verify --changed --dry-run` prints a local plan. Omit `--dry-run` to execute it. Fast runs changed Stardew eval tests; Focused follows local imports to their tests. Other inputs, missing coverage, structural changes, untracked files and an empty diff select Full (`pnpm prelive`). Never substitute a reduced run for integration or release checks.
+- [Stardew decision experiments and rejected hypotheses](eval/stardew/experiment-ledger.md)
