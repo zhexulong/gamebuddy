@@ -328,60 +328,26 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "sit_seat",
     "Sit on a seat",
-    "Sit the Farmhand down on one already-placed seat (a chair, bench or stool), through the engine's own Farmer.BeginSitting. x, y and expectedTargetId must be copied exactly from the `worldObjectTargets` entry of the MOST RECENT observe result: the Mod re-resolves the piece from the location's own furniture collection and proves it is the one you saw. A piece that is not a seat is refused by name (`sit_seat_not_a_seat`) and a full bench is refused by name (`sit_seat_occupied`) - both read before the native call, because Farmer.BeginSitting returns void and has five early returns. Success is `seated`, proved by reading the actor's own IsSitting() and its seat back; sitting writes only `[XmlIgnore]` body state, so nothing is saved. Free the body with stardew_stand_up before any action that needs it to move.",
+    "Sit the Farmhand down on an already-placed seat at (x, y) via Farmer.BeginSitting. Copy x and y from worldObjectTargets in <world-state> or a recent observe result; omit expectedTargetId to resolve the live seat at execution (or copy it if provided). The Mod handles walking into reach and sitting in one step, and can run inline with speech or before replying inside the same bubble. A non-seat refuses `sit_seat_not_a_seat`, an occupied seat refuses `sit_seat_occupied`, and `stardew_stand_up` frees the body again.",
     ["world_object", "character_posture"],
-    {
-      reason:
-        "its descriptor is complete - the tile, the opaque seat target, `effect: write`, postcondition `seated` and the " +
-        "engine member `Farmer.BeginSitting` - so the Host mounts a working posture tool. A live run DID return `seated` " +
-        "on 2026-12-08 (`seated_before=false;seated_after=true`, after a walk to the tile beside the farmhouse bed), so " +
-        "what this declaration still names is the registration: the Mod publishes the action as `experimental` and " +
-        "nothing has promoted it on that receipt.",
-      deleteWhen:
-        "a live run returns `seated` and its Mod registration reaches `live_verified`, which admits it on its own proof and " +
-        "makes this declaration dead",
-    },
   ),
   actionAdapter(
     "stand_up",
     "Stand up",
     "Stand the Farmhand up off the seat it is on, through the engine's own Farmer.StopSitting(animate: false). It takes no arguments - the subject is the body - and a body that is not sitting is refused by name (`stand_up_not_sitting`) rather than answered with a success that changed nothing. Success is `stood_up`, proved by reading IsSitting() back after the call.",
     ["character_posture"],
-    {
-      reason:
-        "its descriptor is complete - no arguments, `effect: write`, postcondition `stood_up` and the engine member " +
-        "`Farmer.StopSitting` - so the Host mounts it. A live run DID return `stood_up` on 2026-12-08, in the same " +
-        "session as the seat it stood up from; the registration is still `experimental`, which is the fact left.",
-      deleteWhen:
-        "a live run returns `stood_up` and its Mod registration reaches `live_verified`, which admits it on its own proof",
-    },
   ),
   actionAdapter(
     "hold_up_item",
     "Hold up an item",
     "Raise the item the Farmhand is holding over her head, through the engine's own Farmer.showCarrying. It takes no arguments - the subject is what the body already holds. Every early return showCarrying makes (a cutscene, a horse, sitting, bathing clothes, a bridge, a mid-animation body) is read here first and refused by name, because the call returns void: success is `item_held_up`, proved by reading the sprite's own mostRecentlyGrabbedItem back. Nothing is saved and nothing moves.",
     ["character_posture"],
-    {
-      reason:
-        "its descriptor is complete - no arguments, `effect: write`, postcondition `item_held_up` and the engine member " +
-        "`Farmer.showCarrying` - so the Host mounts it. A live run DID return `item_held_up` on 2026-12-08, lifting the " +
-        "object a fixture-held hand carried; the registration is still `experimental`, which is the fact left.",
-      deleteWhen:
-        "a live run returns `item_held_up` and its Mod registration reaches `live_verified`, which admits it on its own proof",
-    },
   ),
   actionAdapter(
     "accompany_player",
     "Walk over to them once",
-    "Walk to a standable tile beside ANOTHER PLAYER and stand there once. This is NOT a follower: it does not keep tracking them, and calling it again is what following means. x and y must be copied exactly from that player's tile in the MOST RECENT observe result's `otherFarmers` rows - the Mod resolves which farmer is standing on the tile you named, remembers them by identity and re-reads them after the walk, so a player who stepped away reads as 'not adjacent' rather than as a success nobody could see; a tile no other player stands on is refused by name as `accompany_player_no_farmer_at_tile`, which is the honest answer in a one-player world: the Mod picks the nearest standable neighbour itself - through the engine's own placement predicate rather than a distance rule invented in this tool - and walks you there along the same walk leg every other action uses. A player you cannot reach is refused by name, and the arrival is judged against the player's LIVE tile, so a player who stepped away during the walk reads as 'not adjacent' rather than as a success nobody could see.",
+    "Walk to a standable tile beside ANOTHER PLAYER and stand there once. This is NOT a follower: it does not keep tracking them, and calling it again is what following means. x and y must be copied from that player's tile in <world-state> or a recent observe result's `otherFarmers` rows - the Mod resolves which farmer is standing on the tile you named, remembers them by identity and re-reads them after the walk, picks the nearest standable neighbour itself through the engine's own placement predicate, and walks you there in one step. A tile no other player stands on refuses `accompany_player_no_farmer_at_tile`, and arrival is judged against the player's LIVE tile.",
     ["character_posture"],
-    {
-      reason:
-        "its descriptor is complete - the player's tile, `effect: write`, postcondition `beside_player` and the walk's own " +
-        "`StardewBodyController` - so the Host mounts it, while no run on the target version has ever returned `beside_player`",
-      deleteWhen:
-        "a live run returns `beside_player` and its Mod registration reaches `live_verified`, which admits it on its own proof",
-    },
   ),
   actionAdapter(
     "interact_npc_with_item",
