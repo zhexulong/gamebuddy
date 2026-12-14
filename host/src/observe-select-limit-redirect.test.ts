@@ -114,3 +114,21 @@ test("a point set written inside a condition is told where it belongs, by name",
   assert.match(text, /顶层参数/u, `the refusal says which level a point set belongs to: ${text}`);
   assert.match(text, /`tiles`/u, `and names the argument: ${text}`);
 });
+
+test("a stride written as a condition key is told which range it belongs inside", async () => {
+  // MEASURED `multiplayer-loop-31b68cae`: `select: [{ step: 2, x: {...}, y: {...} }]` - every piece legal except the level,
+  // and `step` is a RANGE member (`{ from, to, step }`), not a condition key.
+  const observe = observeTool();
+  const args = structuredClone({
+    select: [{ step: 2, x: { from: 50, to: 54 }, y: { from: 20, to: 24 } }],
+  }) as Record<string, unknown>;
+  Convert(observe.parameters, args);
+  assert.deepEqual(Compile(observe.parameters).Errors(args), [], "the validator admits it so this reader answers");
+  const result = await observe.execute("t", args, new AbortController().signal, () => {}, {});
+  const text = result.content[0]?.text ?? "";
+  assert.equal(
+    (result.details as { reasonCode?: string }).reasonCode,
+    "observation_selection_unknown_key:select.step",
+  );
+  assert.match(text, /from, to, step/u, `the refusal says where the stride goes: ${text}`);
+});
