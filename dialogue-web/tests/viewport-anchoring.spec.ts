@@ -33,7 +33,7 @@
  */
 import { expect, test, type Page } from "./frontend-coverage";
 import { VIEWPORT_SIZES } from "./viewport-policy";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const handle = "B".repeat(42) + "A";
@@ -61,12 +61,7 @@ function transcriptTexts(count: number): string[] {
 
 function composedRoot() {
   return {
-    apiVersion: 1,
-    build: {
-      browserContract: "composed_reference_game_browser_api/v1",
-      profileId: "gamebuddy.composed.reference-game",
-    },
-    platform: { ...platform },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: {

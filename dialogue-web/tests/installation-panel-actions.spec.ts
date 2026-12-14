@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "./frontend-coverage";
 import { messages } from "../src/i18n";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /** The labels the mounted shell reads, in the locale `playwright.config.ts` pins. */
 const labels = messages("en");
@@ -36,12 +36,7 @@ const candidateId = "Q".repeat(22);
 
 /** The roots the shell reads; the Game surface's own blocks are irrelevant here. */
 const root = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
-  platform: { ...platform },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The card-import review is a list of player sentences, and every card field it
@@ -36,12 +36,7 @@ const REFUSED = ["regex_scripts", "alternate_greetings"] as const;
 const IDENTIFIERS = [...KEPT, ...REFUSED, "character_book", "worldbook_entry_1"] as const;
 
 const composedRoot = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
-  platform: { ...platform },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

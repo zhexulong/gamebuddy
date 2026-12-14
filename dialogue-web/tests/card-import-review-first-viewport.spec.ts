@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The card-import review's decision row must be in the first viewport.
@@ -55,12 +55,7 @@ const KEPT = [
 const REFUSED = Array.from({ length: 40 }, (_, index) => `unsupported_extension_${String(index + 1).padStart(2, "0")}`);
 
 const composedRoot = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
-  platform: { ...platform },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

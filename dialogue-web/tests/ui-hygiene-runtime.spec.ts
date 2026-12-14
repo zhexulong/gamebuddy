@@ -18,7 +18,7 @@
  */
 import { expect, test, type Locator, type Page } from "./frontend-coverage";
 import { LAYOUT_PAIR } from "./viewport-policy";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const handle = "B".repeat(42) + "A";
@@ -73,12 +73,7 @@ const game = {
 
 /** A live turn whose cancel is offered: this is what renders the stop control. */
 const runningRoot = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
-  platform: { ...platform },
+  ...composedRootFixture(),
   chat: {
     ...chat,
     operations: [

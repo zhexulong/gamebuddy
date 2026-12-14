@@ -37,7 +37,7 @@ import { deriveLauncherPlan } from "../src/game-launcher-plan";
 import { deriveGameLifecycleControlAvailability } from "../src/game-lifecycle-controls";
 import { messages } from "../src/i18n";
 import { expect, test, type Page } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const chatHandle = "B".repeat(42) + "A";
@@ -108,12 +108,7 @@ function hintOf(action: string): string {
 /** The composed root around one Game projection: the Chat half the shell needs, then the Game half. */
 function composedRoot(phase: Phase): unknown {
   return {
-    apiVersion: 1,
-    build: {
-      browserContract: "composed_reference_game_browser_api/v1",
-      profileId: "gamebuddy.composed.reference-game",
-    },
-    platform: { ...platform },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },
