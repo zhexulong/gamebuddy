@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * A chapter correction that cannot be honoured says WHAT is missing, instead of greying the control
@@ -31,8 +32,7 @@ const chapterHandle = "V".repeat(42) + "A";
 const SENTINEL_CHAPTER = "SENTINEL_CHAPTER we spent the first weeks putting the farm in order.";
 
 const composedRoot = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

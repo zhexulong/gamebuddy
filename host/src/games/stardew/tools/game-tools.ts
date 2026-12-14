@@ -71,6 +71,7 @@ import {
 } from "../bridge/protocol-target-facts.js";
 import { describeBodyHoldRefusal } from "../stardew-action-remedy.js";
 import { boundObservedSnapshot, type ObservationBudget } from "../stardew-observation-budget.js";
+import { occupantClearingPairs } from "../stardew-occupant-clearing.js";
 import {
   type ActionPolicy,
   getArgumentEnum,
@@ -473,6 +474,16 @@ function readSelectionAxes(
 function unknownSelectionConditionKeyHint(key: string): string {
   const shape = "一个条件只认 x（区间）、y（区间）和 kinds（族名）：形状是这三样，别的都不是行里有的东西。";
   if (key === "limit") return `${shape}\`limit\` 是 \`select\` 的兄弟参数：写在 \`select\` 旁边，不在条件里。`;
+  // A POINT SET IS A TOP-LEVEL ARGUMENT, and saying that is the whole difference between a refusal she can act on and a
+  // refusal that reads as "that word does not exist". Measured `multiplayer-loop-de5fe8ed`: she wrote the coordinates into
+  // the condition, and the answer named neither `tiles` nor where it belongs.
+  // A RANGE HAS A THIRD MEMBER, and it is not a condition. MEASURED `multiplayer-loop-31b68cae`: she wrote
+  // `select: [{ step: 2, x: { from, to }, y: { from, to } }]` - every piece of that call is legal except the level - and the
+  // answer listed what a condition takes without saying where `step` belongs.
+  if (key === "step")
+    return `${shape}\`step\` 是区间里的第三项：写在 \`x\` 或 \`y\` 的 { from, to, step } 里面，不在条件里。`;
+  if (key === "tiles" || key === "points")
+    return `${shape}点集写在 \`stardew_observe\` 的**顶层参数** \`tiles\` 里，不在 \`select\` 的条件里：要哪几格就直接列那几个坐标。`;
   return shape;
 }
 
@@ -817,6 +828,12 @@ async function readRectangle(
   }
   if (result.status === "answered") return { ok: true, result };
   const size = result.w * result.h;
+  // THE MAP'S OWN EXTENT, when the Mod already said it. `off_map` carries the corners that stood outside and the map's
+  // size in its own `detail` (`inspect_tiles_off_map:208,0:map=0..159,0..119`), and this hint used to drop it - telling her
+  // to "pick a rectangle that lands on this map" while nothing in the answer said where the map ends. MEASURED
+  // `multiplayer-loop-86c8e618`: `observation_rectangle_refused:off_map:192:40000`, a 8x24 rectangle placed past the
+  // edge. The bounds are the Mod's words, not a second measurement.
+  const offMap = result.status === "off_map" ? offMapExtent(result.detail) : null;
   return {
     ok: false,
     code: `observation_rectangle_refused:${result.status}:${String(size)}:${String(result.areaLimit)}`,
@@ -829,9 +846,27 @@ async function readRectangle(
           ? `${String(result.w)}×${String(result.h)} 共 ${String(
               size,
             )} 格这一帧装不下（${String(result.detail ?? "answer_too_large")}）：格数在上限内但字节超了，把矩形收小、分几次问。`
-          : `Mod 拒绝了这个 ${String(result.w)}×${String(result.h)} 的矩形（${result.status}）：换一个落在这张地图上、有世界状态的矩形再问。`,
+          : offMap === null
+            ? `Mod 拒绝了这个 ${String(result.w)}×${String(result.h)} 的矩形（${result.status}）：换一个落在这张地图上、有世界状态的矩形再问。`
+            : `这个 ${String(result.w)}×${String(result.h)} 的矩形有一角落在图外（${offMap.corners}）：这张地图只有 ${offMap.map} 这么大，把 x/y 收回这个范围里再问；那块地在别的图上就先走过去。`,
     detail: result.detail,
   };
+}
+
+/**
+ * The map's own extent and the corner that stood outside, as the Mod's `off_map` detail spells them.
+ *
+ * <p>
+ * `<code>:<corners>:map=<bounds>` is the producer's own format (`TileAreaQuery.OutsideCorners`), so this reads it rather
+ * than measuring anything: a `detail` in any other shape answers `null` and the caller falls back to the sentence it had.
+ * </p>
+ */
+function offMapExtent(detail: string | null | undefined): Readonly<{ corners: string; map: string }> | null {
+  if (typeof detail !== "string") return null;
+  const parts = detail.split(":");
+  const bounds = parts.find((part) => part.startsWith("map="))?.slice("map=".length) ?? "";
+  const corners = parts[1] ?? "";
+  return bounds === "" || corners === "" ? null : { corners, map: bounds };
 }
 
 /**
@@ -1004,7 +1039,14 @@ async function answerSelection(
   } else {
     // THE SNAPSHOT IS THE FIFTH ARGUMENT because a rectangle's grid is static ground only: the characters standing in
     // the rectangle ride this observation's own dynamic rows, under the grid, as `框内角色：`.
-    const fromTiles = selectTileAreaRows(read.result, selection, limit, observed.tile, observed);
+    const fromTiles = selectTileAreaRows(
+      read.result,
+      selection,
+      limit,
+      observed.tile,
+      observed,
+      occupantClearingPairs(),
+    );
     answer = fromTiles;
     disagreements = tileSelectionDisagreements(read.result, fromTiles);
   }
@@ -1570,7 +1612,7 @@ export function createStardewObservationTools(
       name: "stardew_yield_turn",
       label: "Yield Stardew Turn",
       description:
-        "End this turn silently when there is nothing to say and no work left in hand: waiting for a plan to settle, watching the world change, or simply having no line worth a bubble. Call it instead of a gesture used as a placeholder - `stardew_express_emote` is for an emotion the body should really show, not for keeping quiet. It takes no arguments, touches no game state, sends nothing to the game, and the turn ends as soon as it returns; the next turn still starts by itself when a fact or the player asks for one.",
+        "End this turn silently when there is nothing to say and no work left in hand: waiting for a plan to settle, watching the world change, or simply having no line worth a bubble. Call it instead of a gesture used as a placeholder - `stardew_express_emote` is for an emotion the body should really show, not for keeping quiet. It takes no arguments, touches no game state, sends nothing to the game, and the turn ends as soon as it returns; the next turn still starts by itself when a fact or the player asks for one. ONE CASE IT DOES NOT COVER: a turn the player opened and you have not answered - that turn owes them a line, so answer in plain text instead, and until you do this call is refused `silent_turn_owes_the_player`.",
       parameters: Type.Object({}, { additionalProperties: false }),
       execute: async () => {
         // THE OPENER DECIDES, and the answer says which case this is: measured 396fd97f, this returned `terminate: true` on

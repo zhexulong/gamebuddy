@@ -1,4 +1,5 @@
 import { expect, test } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * A rewind truncates the transcript, and the composer must not offer to add to it while it does.
@@ -59,8 +60,7 @@ const chat = {
 };
 
 const root = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat,
   game: null,
 };

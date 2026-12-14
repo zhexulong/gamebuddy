@@ -844,13 +844,19 @@ export function formatBodyState(
   const detail = source.actorDispositionDetail;
   const holder = typeof detail === "string" && detail.length > 0 ? `${named}/${detail}` : named;
   // A KIND THIS TABLE HAS NOT MET: the kind is named, and the half that cannot answer says so.
+  const holdNote =
+    hold !== undefined && named === "modal" && detail === "ReadyCheckDialog"
+      ? zh
+        ? "（多人睡觉确认：正等对方农夫确认，不要调 answer_dialogue / dismiss_modal，也别停掉睡眠程序）"
+        : " (multiplayer sleep confirmation: waiting for the other farmer; do not call answer_dialogue / dismiss_modal or cancel your sleep program)"
+      : "";
   const why =
     hold === undefined
       ? zh
         ? `（这张表还没有 ${named} 这个持有者的出口）`
         : ` (this table has no way out for ${named})`
       : undefined;
-  return bodyHoldLine(hold ?? BODY_HOLD_UNKNOWN, holder, zh, why);
+  return bodyHoldLine(hold ?? BODY_HOLD_UNKNOWN, holder, zh, why, holdNote);
 }
 
 /**
@@ -935,7 +941,7 @@ function bodyExecutingLine(
 }
 
 /** The line a hold renders as, so each of its three halves is spelled once. */
-function bodyHoldLine(hold: BodyHold, holder: string, zh: boolean, unknownWhy = ""): string {
+function bodyHoldLine(hold: BodyHold, holder: string, zh: boolean, unknownWhy = "", holdNote = ""): string {
   const takeover =
     hold.takeover === undefined
       ? `${zh ? BODY_WAY_FORWARD_ZH.unknown : BODY_WAY_FORWARD_EN.unknown}${unknownWhy}`
@@ -948,8 +954,8 @@ function bodyHoldLine(hold: BodyHold, holder: string, zh: boolean, unknownWhy = 
           : "no";
   const next = (zh ? BODY_WAY_FORWARD_ZH : BODY_WAY_FORWARD_EN)[hold.next];
   return zh
-    ? `身体: 忙 · 持有: ${holder} · 可由指令接管: ${takeover} · 下一步: ${next}`
-    : `body: busy · held by: ${holder} · command can take over: ${takeover} · next: ${next}`;
+    ? `身体: 忙 · 持有: ${holder} · 可由指令接管: ${takeover} · 下一步: ${next}${holdNote}`
+    : `body: busy · held by: ${holder} · command can take over: ${takeover} · next: ${next}${holdNote}`;
 }
 
 /**
@@ -2054,7 +2060,7 @@ export function nearbyTargetFamilies(
     const radius = bounds?.radius?.(snapshot);
     const local = radius === undefined ? tiles : tiles.filter((tile) => distance(tile) <= radius);
     const distant = tiles.length - local.length;
-    const shown = local.slice(0, MAX_TARGET_TILES_SHOWN);
+    const shown = selectDistinctShownRows(local, MAX_TARGET_TILES_SHOWN);
     const omitted = standing.length - shown.length - distant;
     const nearest = shown[0] === undefined ? undefined : { x: shown[0].x, y: shown[0].y, distance: distance(shown[0]) };
     const proved: TargetLineProof = Object.freeze({ removed, inFlight, ageTurns: freshness.ageTurns });
@@ -2083,6 +2089,23 @@ export function nearbyTargetFamilies(
     );
   }
   return Object.freeze(families);
+}
+
+/**
+ * Pick up to `limit` nearest entries while avoiding spending multiple display slots on identical `(x, y, kindWord, name)` rows
+ * (e.g. `seedTargets` emitting one row per held seed stack on the same tilled tile).
+ */
+function selectDistinctShownRows(rows: readonly PlacedRow[], limit: number): readonly PlacedRow[] {
+  const shown: PlacedRow[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const key = `${String(row.x)},${String(row.y)},${row.kindWord},${row.name ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    shown.push(row);
+    if (shown.length >= limit) break;
+  }
+  return Object.freeze(shown);
 }
 
 /** One row this line can place, in the shape `renderTargetFamily` prints. */
@@ -3207,7 +3230,10 @@ function renderSelectionAnswer(
   // `59 格未覆盖`; the honest zero alone left her with nothing to act on.
   if (answer.tiles.unreadable > 0)
     lines.push(
-      "未覆盖的格这次没有看过，不等于空：去掉 kinds 重问这块（矩形只给 x、y，或直接列 `tiles`），Mod 会逐格重读。",
+      // THE TWO WAYS ARE NAMED AT THE LEVEL THEY LIVE AT: a rectangle is a `select` condition (`x` + `y`), while a point
+      // set is the TOP-LEVEL `tiles` argument - writing coordinates into a condition is refused, so a sentence that says
+      // only "列表 `tiles`" leaves the reader to guess which level it belongs to.
+      "未覆盖的格这次没有看过，不等于空：去掉 kinds 重问这块（矩形只给 x、y，Mod 会逐格重读；要单独几格就写在 `stardew_observe` 的顶层 `tiles` 参数里，不是 `select` 的条件里）。",
     );
   const measured = answer.kinds.filter((kind) => kind.count > 0);
   const totalRows = measured.reduce((total, kind) => total + kind.count, 0);
@@ -3820,6 +3846,7 @@ export function selectTileAreaRows(
   limit: number,
   actor: Readonly<{ x: number; y: number }> | undefined,
   snapshot?: Snapshot,
+  clearingPairs?: string,
 ): TileSelectionAnswer {
   const named = namedSelectionTiles(selection);
   const readableActor = actor !== undefined && Number.isFinite(actor.x) && Number.isFinite(actor.y);
@@ -3897,7 +3924,10 @@ export function selectTileAreaRows(
       : null;
   const characters = snapshot === undefined ? [] : inFrameCharacters(snapshot, named);
   const withGrid = grid === null ? answer : Object.freeze({ ...answer, grid });
-  return Object.freeze({ ...withGrid, text: renderTileAnswer(withGrid, result, buckets, grid, characters) });
+  return Object.freeze({
+    ...withGrid,
+    text: renderTileAnswer(withGrid, result, buckets, grid, characters, clearingPairs),
+  });
 }
 
 /**
@@ -3912,6 +3942,7 @@ function renderTileAnswer(
   buckets: readonly TileClassBucket[],
   grid: TileGrid | null,
   characters: readonly string[],
+  clearingPairs?: string,
 ): string {
   const lines: string[] = [];
   lines.push(
@@ -3957,7 +3988,9 @@ function renderTileAnswer(
   const observedCount = rows.length;
   if (observedCount > 0)
     lines.push(
-      `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、chop_tree（含已伐树桩与幼树的阶段）、till_soil、plant_seed，不受 6 格半径限制）。`,
+      clearingPairs === undefined
+        ? `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、chop_tree（含已伐树桩与幼树的阶段）、till_soil、plant_seed，不受 6 格半径限制）。`
+        : `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed，不受 6 格半径限制；stardew_plan_work 按 occupantKind 清障映射：${clearingPairs}，空地再 till_soil / plant_seed）。`,
     );
   if (total === 0) lines.push(verdictSentence(answer));
   return lines.join("\n");

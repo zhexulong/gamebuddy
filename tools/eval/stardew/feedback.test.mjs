@@ -24,7 +24,11 @@ test("a matched pair scores the first plan not later recovery and preserves the 
   assert.equal(report.current.firstPlanRate, 1);
   assert.equal(report.flat.emptyPlans, 1);
   assert.equal(report.flat.planCalls, 3);
-  assert.ok(report.current.inputChars > 0);
+  assert.ok(report.current.initialInputChars > 0);
+  assert.equal(report.current.inputChars, report.current.initialInputChars);
+  assert.ok(report.flat.inputChars > report.flat.initialInputChars);
+  assert.equal(report.flat.turns, 3);
+  assert.equal(report.current.turns, 2);
   assert.equal(report.currentOnly, 1);
   await assert.rejects(pairedGroundEval({ scenario, pairs: 0, completeTurn }), /pairs/);
 });
@@ -40,4 +44,23 @@ test("schema rejection is measured separately from an empty plan", async () => {
   assert.equal(result.current.argumentRejectionRate, 1);
   assert.equal(result.current.firstPlanRate, 0);
   assert.equal(result.current.emptyPlans, 0);
+});
+
+test("paired controls preserve the Host instructions and all non-grid information", async () => {
+  const seen = [];
+  await pairedGroundEval({
+    scenario,
+    pairs: 1,
+    completeTurn: async ({ messages }) => {
+      seen.push(messages.at(-1).content);
+      return { toolCalls: [] };
+    },
+  });
+  assert.equal(seen.length, 2);
+  for (const content of seen) {
+    assert.match(content, /矩形（revision/);
+    assert.match(content, /snapshot\.observed/);
+  }
+  assert.doesNotMatch(seen[0], /图例：/);
+  assert.match(seen[1], /图例：/);
 });

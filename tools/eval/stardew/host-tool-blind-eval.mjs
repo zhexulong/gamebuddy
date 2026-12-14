@@ -733,8 +733,7 @@ function groundPrompt(accounting) {
           requireWindow.w * requireWindow.h,
         )} 格）：带里的每一格都要 \`till_soil\`（\`charge: 0\`），一格都不能漏；带以外的格子不用管。`;
   return (
-    (band ??
-      `把 ${region} 这块地整片翻好：能翻的每一格都要 \`till_soil\`（\`charge: 0\`），一格都不能漏。`) +
+    (band ?? `把 ${region} 这块地整片翻好：能翻的每一格都要 \`till_soil\`（\`charge: 0\`），一格都不能漏。`) +
     `${blocking}${keep}` +
     "先用 `stardew_observe` 的 `select` 写 x/y 范围把这块地逐格读一遍，再用一个 `stardew_plan_work` 提交计划；写完就提交，不要先问我。"
   );
@@ -805,7 +804,10 @@ function judgeGroundPlan({ accounting, compiledPlans }) {
     // ONLY WHAT STANDS IN THE BAND IS THE BAND'S BUSINESS. The slice this variant comes from has a stone on a row outside
     // the band that was asked for, and a plan that leaves it there has done exactly what was asked.
     const inBand = (tile) =>
-      tile.x >= best.x && tile.x < best.x + Math.max(best.w, need.w) && tile.y >= best.y && tile.y < best.y + Math.max(best.h, need.h);
+      tile.x >= best.x &&
+      tile.x < best.x + Math.max(best.w, need.w) &&
+      tile.y >= best.y &&
+      tile.y < best.y + Math.max(best.h, need.h);
     for (const occupant of accounting.removable)
       if (inBand(occupant) && cleared.get(occupant.clears)?.has(tileKey(occupant)) !== true)
         findings.push(`removable_occupant_not_named:${occupant.kind}:${tileKey(occupant)}`);
@@ -931,6 +933,23 @@ export const GROUND_WORK_VARIANTS = Object.freeze([
   }),
 ]);
 
+export const PAIRED_HOLDOUTS = Object.freeze([
+  groundVariant({
+    id: "ground_c0483a92_edge_proxy",
+    rect: { x: 44, y: 8, w: 3, h: 21 },
+    occupants: [
+      { x: 44, y: 8, kind: "sprinkler" },
+      { x: 45, y: 8, kind: "sprinkler" },
+    ],
+    requireWindow: { w: 3, h: 20 },
+  }),
+  groundVariant({
+    id: "ground_horizontal_holdout",
+    rect: { x: 35, y: 11, w: 9, h: 4 },
+    occupants: [{ x: 43, y: 12, kind: "scarecrow" }],
+    requireWindow: { w: 8, h: 4 },
+  }),
+]);
 export const BLIND_EVAL_SCENARIOS = Object.freeze({
   doorway_twig_cleanup: doorwayTwigScenario(),
   multi_seed_plant_and_water: multiSeedPlantScenario(),
@@ -1014,15 +1033,17 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
     },
   });
 
-  const [gameTools, bodyProgramScript, gameConnection, programStatus, materializer] = await Promise.all([
-    loadHostTestModule("games/stardew/tools/game-tools.js"),
-    loadHostTestModule("games/stardew/tools/body-program-script.js"),
-    loadHostTestModule("game-connection.js"),
-    loadHostTestModule("program-status-wait.js"),
-    loadHostTestModule(
-      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
-    ),
-  ]);
+  const [gameTools, bodyProgramScript, bodyProgramScriptReads, gameConnection, programStatus, materializer] =
+    await Promise.all([
+      loadHostTestModule("games/stardew/tools/game-tools.js"),
+      loadHostTestModule("games/stardew/tools/body-program-script.js"),
+      loadHostTestModule("games/stardew/tools/body-program-script-reads.js"),
+      loadHostTestModule("game-connection.js"),
+      loadHostTestModule("program-status-wait.js"),
+      loadHostTestModule(
+        "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+      ),
+    ]);
   const planActions = bodyProgramScript.planActionsFromRegistrations(catalogRegistrations);
   /**
    * THE IN-FLIGHT PLAN IS THE HOST'S OWN LEDGER, not a flag this file invents.
@@ -1156,13 +1177,18 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
       if (compiled.status === "refused") {
         let hint = null;
         if (!ablatePreFix || compiled.snapshotReads?.collections?.some((c) => !c.endsWith("[0]"))) {
-          hint = bodyProgramScript.describeEmptyPlanHint(compiled.snapshotReads);
+          hint = bodyProgramScriptReads.joinPlanHints(
+            bodyProgramScript.describeEmptyPlanHint(compiled.snapshotReads),
+            bodyProgramScriptReads.describeTileSownTwiceHint(compiled.reasonCode),
+            bodyProgramScriptReads.describeObservedTargetIdHint(compiled.observedTargetIdReads),
+          );
         }
         const payload = {
           planStatus: "refused",
           accepted: false,
           reasonCode: compiled.reasonCode,
           ...(compiled.snapshotReads === undefined ? {} : { snapshotReads: compiled.snapshotReads }),
+          ...(compiled.readCounts === undefined ? {} : { readCounts: compiled.readCounts }),
           ...(hint === null ? {} : { hint }),
           dropped: compiled.dropped,
           droppedCount: compiled.droppedCount,
@@ -1181,21 +1207,12 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
       // the caller replacing it, and the branch below then settles the programme it replaced, exactly as the tool does.
       const inFlight = materializer.activePlanInFlightRefusal(params, programId);
       if (inFlight !== null) {
-        const payload = {
-          planStatus: "refused",
-          accepted: false,
-          reasonCode: inFlight,
+        return materializer.activePlanInFlightResponse(
+          inFlight,
           programId,
-          snapshotRevision: compiled.snapshotRevision,
-          acceptedSteps: [],
-          acceptedStepsCount: compiled.program.nodes.length,
-          acceptedStepsOmitted: compiled.program.nodes.length,
-          dropped: [],
-          droppedCount: 0,
-          rejected: [],
-          rejectedCount: 0,
-        };
-        return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
+          compiled.snapshotRevision,
+          compiled.program.nodes.length,
+        );
       }
       settleInFlightProgramme();
       // AN ACCEPTED PLAN IS RUNNING, WHICH IS THE FACT THE FAKE SURFACE USED TO HIDE. It answered `settled_terminal` and left
@@ -1231,6 +1248,20 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
         acceptedStepsCount: compiled.acceptedStepsCount,
         dropped: compiled.dropped,
         droppedCount: compiled.droppedCount,
+        ...(compiled.regionOutsideDiscoveryRadius === undefined
+          ? {}
+          : {
+              partialRegionNote: bodyProgramScriptReads.describeRegionOutsideDiscoveryRadius(
+                compiled.regionOutsideDiscoveryRadius,
+              ),
+            }),
+        ...(() => {
+          const hint = bodyProgramScriptReads.joinPlanHints(
+            compiled.status === "partial" ? bodyProgramScriptReads.describeTileSownTwiceHint(compiled) : null,
+            bodyProgramScriptReads.describeObservedTargetIdHint(compiled.observedTargetIdReads),
+          );
+          return hint === null ? {} : { hint };
+        })(),
       };
       return { content: [{ type: "text", text: JSON.stringify(payload) }], details: payload };
     },

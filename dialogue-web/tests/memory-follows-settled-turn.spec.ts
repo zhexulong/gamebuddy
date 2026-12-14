@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The Memory notebook follows the conversation that writes into it.
@@ -34,8 +35,7 @@ const jsonOk = (body: unknown) => ({ status: 200, contentType: "application/json
 /** The composed root over one committed Chat state: `turnDone` is the settlement this pins. */
 function composedRoot(options: Readonly<{ submitted: boolean; turnDone: boolean }>) {
   return {
-    apiVersion: 1,
-    build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

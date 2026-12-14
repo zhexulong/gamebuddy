@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "./frontend-coverage";
 import { hitAreaViolations, readHitArea } from "./hit-area";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The conversation-rendering defects, each asserted through a value the browser
@@ -43,11 +44,7 @@ type Message = Readonly<{
 function composedRoot(options: Readonly<{ transcript?: readonly Message[]; title?: string | null }> = {}) {
   const transcript = options.transcript ?? [];
   return {
-    apiVersion: 1,
-    build: {
-      browserContract: "composed_reference_game_browser_api/v1",
-      profileId: "gamebuddy.composed.reference-game",
-    },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

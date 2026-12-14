@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./frontend-coverage";
 import { hitAreaViolations, readHitArea } from "./hit-area";
 
 import { messages } from "../src/i18n";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * Copying one message.
@@ -69,8 +70,7 @@ const HIS_LINE = TRANSCRIPT[3]!.text;
 
 function composedRoot(transcript: readonly Entry[]) {
   return {
-    apiVersion: 1,
-    build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

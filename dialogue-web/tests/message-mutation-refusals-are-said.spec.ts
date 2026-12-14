@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * A message mutation the Host refuses is SAID, not swallowed.
@@ -64,8 +65,7 @@ const chat = {
 };
 
 const root = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat,
   game: null,
 };

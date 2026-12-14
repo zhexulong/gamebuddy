@@ -1159,13 +1159,14 @@ function composeNearbyTargets(world: Snapshot, freshness: TargetFreshness = NO_T
   const fishingDisallowed = world.fishingAdmitsHere === false;
   if (fishingDisallowed)
     lines.push("钓鱼: 当前地图不允许钓鱼（这里的水域不能下竿，fish_here 在这张图上不会有可下竿的水面）");
-  // The map admits a rod and still shows no castable tile: the withheld count is the only thing that separates "no water
-  // here" from "water everywhere and no shore you can stand on", and the second one is a walk, not an impossible task.
+  // The map admits a rod and still shows no castable tile: `DiscoverWaterTargets` already scanned the whole
+  // walkable component of this location, so when none has a standable shore (e.g. a cliff-edged pond), tell her the
+  // shore is blocked/unreachable rather than falsely promising that walking closer here will open one.
   const waterWithheld = world.waterTargetsOmitted ?? 0;
   const waterUnreachable = !fishingDisallowed && waterWithheld > 0 && (world.waterTargets?.length ?? 0) === 0;
   if (waterUnreachable)
     lines.push(
-      `钓鱼: 这张图有 ${waterWithheld} 个可下竿水面，但没有一个旁边有你能站住并走过去的格子——先走到岸边再下竿，别把这当成没水`,
+      `钓鱼: 这张图有 ${waterWithheld} 个可下竿水面，但目前没有一个旁边有你从当前位置能站住并走过去的岸边——若岸边无路或被地形挡住，就去别的地图水域下竿，别把这当成没水`,
     );
   const empty = families
     .filter((family) => family.total === 0 && family.rendered === undefined)
@@ -1723,8 +1724,14 @@ function evidenceDetail(payload: Readonly<Record<string, unknown>>): string {
  * a reader that answered `tile=` only lost the whole `till_soil` family: its evidence carries a `target=` and no
  * `tile=`, so on the measured batch 54 tilled tiles were listed one by one while the 36 watered ones - whose evidence
  * carries both - were counted.
+ *
+ * A TILE NAMED INSIDE A NESTED SEGMENT IS STILL NAMED. Both spellings of a tile live in this field, and the second one sits
+ * inside the transport account: `…;folded=accepted@location=Farm,target=,tile=53,17,distance=25` names the tile after a
+ * comma, so a reader bounded by `;` alone found nothing there and a settled step reported no place at all. MEASURED
+ * `multiplayer-loop-86c8e618`: every `break_rock`/`cut_weeds` step's evidence carries its tile that way. The boundary is
+ * therefore `;` or `,`, and a `target=` whose value is not a coordinate (`target=rock_source_<id>`) still matches nothing.
  */
-const EVIDENCE_TILE = /(?:^|;)(?:target|tile)=(-?\d+,-?\d+)(?:;|$)/u;
+const EVIDENCE_TILE = /(?:^|[;,])(?:target|tile)=(-?\d+,-?\d+)(?=[;,]|$)/u;
 
 function tileNamedBy(evidence: string): string | null {
   return EVIDENCE_TILE.exec(evidence)?.[1] ?? null;
@@ -2544,10 +2551,38 @@ function aggregatedProofAddress(group: readonly SettledNode[]): string {
 }
 
 function proofLine(node: SettledNode): string {
-  const words = proofTail(node);
-  if (words === undefined) return "";
   const action = typeof node.actionId === "string" ? node.actionId : (node.nodeId ?? "一步");
-  return `${action} ${words}`;
+  // A BATCH NODE'S PROOF IS ITS ROW TABLE, so the whole field travels: the table IS that node's answer (sixty rows for
+  // one node), and `batch-outcome-carry.test.ts` derives its population from the frame to keep every row reaching her.
+  if (isRowTable(node.evidence)) {
+    const words = proofTail(node);
+    return words === undefined ? "" : `${action} ${words}`;
+  }
+  // A SINGLE STEP'S PROOF IS ITS TILE, NOT ITS RECEIPT DIARY. MEASURED `multiplayer-loop-86c8e618` (both days achieved):
+  // printing this node's own fields verbatim put a **13,687-character** row in her block -
+  // `break_rock route_reentrant_terminal:state=Succeeded:request=<32 hex>:revision=7｜target=rock_source_<16 hex>;tool=…;
+  // folded=accepted@location=Farm,…` - which is the transport account of how the body got to the tile, plus a machine
+  // target id. What the step proved is which tile: the receipt families in `<world-facts>` (`2b514a395`) carry what
+  // happened there, and `stardew_action_program_status` still answers this node's whole detail on demand.
+  const tile = proofTile(node) ?? tileOf(node);
+  if (tile !== null) return `${action} (${tile})`;
+  // NO TILE TO NAME: the step is not about a place (`equip_tool`, an inventory call), so its own fields are all there is
+  // and they stay - the ceiling above is about per-tile diaries, not about every sentence.
+  const words = proofTail(node);
+  return words === undefined ? "" : `${action} ${words}`;
+}
+
+/** Whether a node's `evidence` is a pass's own row table rather than one receipt's detail. */
+function isRowTable(evidence: string | undefined): boolean {
+  if (evidence === undefined) return false;
+  const first = evidence.trimStart().charAt(0);
+  return first === "{" || first === "[";
+}
+
+/** The tile the step's own `tile` field names, as the block spells a place. */
+function tileOf(node: SettledNode): string | null {
+  const tile = node.tile;
+  return tile === undefined ? null : `${String(tile.x)},${String(tile.y)}`;
 }
 
 /**

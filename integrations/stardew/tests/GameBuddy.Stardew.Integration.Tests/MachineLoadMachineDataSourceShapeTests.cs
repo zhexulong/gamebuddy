@@ -34,7 +34,7 @@ public sealed class MachineLoadMachineDataSourceShapeTests
     [Fact]
     public void TheLoadAdmissionIsTheMachinesOwnProbeRatherThanThisSourcesItemRule()
     {
-        string refusal = MethodBody(Read(MachineActions), "private static (string ReasonCode, string Detail)? MachineLoadRefusal(");
+        string refusal = MethodBody(Read(MachineActions), "private static (string ReasonCode, string Detail)? DescribeMachineLoadRefusal(");
 
         refusal.Should().Contain(
             "machine.performObjectDropInAction(input, probe: true, Game1.player)",
@@ -85,7 +85,7 @@ public sealed class MachineLoadMachineDataSourceShapeTests
             "ReadMachineInputAcceptance(machine)",
             "a refusal names the same derived set the machine's published row carries, never a second walk of the rows");
 
-        string refusal = MethodBody(source, "private static (string ReasonCode, string Detail)? MachineLoadRefusal(");
+        string refusal = MethodBody(source, "private static (string ReasonCode, string Detail)? DescribeMachineLoadRefusal(");
         refusal.Should().Contain(
             "accepts={DescribeAcceptedMachineInputs(machine)}",
             "a refusal that says only 'unsupported input' leaves the caller guessing which machine rule it stands in "

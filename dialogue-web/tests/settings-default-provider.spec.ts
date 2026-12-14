@@ -30,6 +30,7 @@
  * channel, which is a claim that the product already has one.
  */
 import { type Page, expect, test } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -80,8 +81,7 @@ const composedGame = {
 };
 
 const composedRoot = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat: composedChat,
   game: composedGame,
 };

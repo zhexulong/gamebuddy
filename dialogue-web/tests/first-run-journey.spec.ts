@@ -74,6 +74,7 @@ import { modelProviderEntry } from "../../host/src/tavern/pi-provider-store.ts";
 import { resolveSurfaceModelSelection } from "../../host/src/settings/model-selection.ts";
 import { createBuildWindowsStaleLockReclaimer } from "../../host/src/windows-stale-lock-reclaimer/index.ts";
 import { type Page, expect, test } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -124,8 +125,7 @@ const composedGame = {
 };
 
 const composedRoot = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat: composedChat,
   game: composedGame,
 };

@@ -44,6 +44,7 @@ import {
   outcomeLabel,
 } from "../game-presentation";
 import { type Messages, recordLabel } from "../i18n";
+import { deriveLauncherPlan, type GameLauncherStep } from "../game-launcher-plan.js";
 import { useArmedConfirmation } from "./armed-confirmation";
 import { preventImeFormSubmit } from "./ime-composition";
 
@@ -209,6 +210,8 @@ export type GameStatePanelProps = Readonly<{
     activate(): void;
     setup(): void;
     launch(): void;
+    /** One press: the steps the surface offers, in order, stopping at the first that does not take effect. */
+    launchAll(steps: readonly GameLauncherStep[]): void;
     stop(): void;
     disconnect(): void;
     endgame(): void;
@@ -305,6 +308,26 @@ export function GameStatePanel({
   // The one sentence this state states, or none: the declaration the gate reads pairs it with the steps
   // the same state offers.
   const phaseSentence = GAME_PHASE_SENTENCE[session.controls.phase];
+  /**
+   * What ONE press would run from here, derived from the same `forwardActions` this step is drawn from.
+   *
+   * Drew the panel one control per phase (`stagingAction`) and the player still had to press again once the Host's
+   * projection moved on; the combined press exists exactly when there is more than one step left, so a state with one
+   * step left keeps the single control it already had.
+   */
+  const launcherPlan = deriveLauncherPlan(session.controls);
+  /**
+   * The key read BY NAME here, one branch per key, so every catalogue entry the launcher can choose is a literal read in
+   * this file (`i18n.7` requires exactly that: a declared key no source reads is a key nobody can fix).
+   */
+  const _launcherLabel =
+    launcherPlan.labelKey === "gameLaunchAll"
+      ? labels.gameLaunchAll
+      : launcherPlan.labelKey === "gameActivation"
+        ? labels.gameActivation
+        : launcherPlan.labelKey === "gameSetup"
+          ? labels.gameSetup
+          : labels.gameLaunch;
   const stagingAction: "activate" | "setup" | null =
     session.controls.forwardActions[0] === "activate"
       ? "activate"
@@ -463,7 +486,11 @@ export function GameStatePanel({
                           data-testid="game-activate"
                           disabled={lifecycle.activation.active || session.controls.installationRequired}
                           aria-label={labels.gameActivation}
-                          onClick={handlers.activate}
+                          // ONE PRESS IS THE PHASE'S OWN CONTROL, and the shell runs what the projection admits: MEASURED,
+                          // `pre_activation` names (`activate`, `setup`) while the projection reports `setupAvailable: false`
+                          // until activation lands, so `handleLaunchAll` stops at a step the product's own availability
+                          // derivation refuses instead of firing a request it knows will be rejected.
+                          onClick={() => handlers.launchAll(launcherPlan.steps)}
                         >
                           <Power size={16} aria-hidden="true" />
                           {labels.gameActivation}

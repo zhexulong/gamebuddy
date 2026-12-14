@@ -3,6 +3,7 @@ using System.Text.Json;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Diagnostics;
 using GameBuddy.Stardew.Core.Models;
+using StardewModdingAPI;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -197,6 +198,53 @@ public sealed class ModTraceExportTests
                 nameof(ModTrace.ReturnedToTitleSpanName),
             })
             modEntry.Should().Contain($"ModTrace.NoteLifecycleEdge(ModTrace.{member});", $"{member} has no handler emitting it");
+    }
+
+    [Fact]
+    public void RoutineObserveIngressStagesSkipSynchronousMonitorLogsWhileFailuresStayAtDebug()
+    {
+        foreach (
+            string routine in new[]
+            {
+                "navigation_observe_dequeued",
+                "navigation_observe_response_created",
+                "navigation_observe_response_queued",
+                "navigation_observe_response_flushed",
+            })
+        {
+            BridgeObserveTelemetry.IngressLogLevel(routine).Should().BeNull(
+                $"{routine} runs on every poll (~700x/run), is already recorded in mod.dispatch, and even LogLevel.Trace hit 17-35ms file-lock stalls on 0.9% of polls");
+        }
+
+        foreach (
+            string alert in new[]
+            {
+                "navigation_observe_response_missing",
+                "navigation_observe_response_enqueue_failed",
+                "navigation_observe_response_write_failed",
+                "navigation_observe_response_flush_unconfirmed",
+                "navigation_observe_response_delivery_untracked",
+                "navigation_execution_dequeued",
+                "ai_player_control_pipe_reader_ended:EndOfStreamException",
+            })
+        {
+            BridgeObserveTelemetry.IngressLogLevel(alert).Should().Be(
+                LogLevel.Debug,
+                $"{alert} is a failure or rare lifecycle stage that stdout logs must still retain");
+        }
+    }
+
+    [Fact]
+    public void TraceDirectoryIsolatesConfiguredPerRunFolderByProcessAndFallsBackWhenUnset()
+    {
+        string fallback = System.IO.Path.Combine("fallback", "ErrorLogs");
+        BridgeObserveTelemetry.TraceDirectory(null, fallback, 42).Should().Be(fallback);
+        BridgeObserveTelemetry.TraceDirectory("   ", fallback, 42).Should().Be(fallback);
+
+        string configured = System.IO.Path.Combine("runs", "r42", "trace");
+        BridgeObserveTelemetry.TraceDirectory(configured, fallback, 9876)
+            .Should()
+            .Be(System.IO.Path.Combine(configured, "mod-9876"));
     }
 
     private static JsonElement[] ReadEvents(string path)

@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "./frontend-coverage";
 import { characterLabels } from "../src/components/character-domain-labels";
 import { hostWorldBookReply } from "./host-world-book-reply";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * Removing a companion from the inspector - the one irreversible control on this surface.
@@ -38,11 +39,7 @@ const csrfToken = "C".repeat(42) + "A";
 const expiresAtMs = 1_900_000_000_000;
 
 const composedRoot = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

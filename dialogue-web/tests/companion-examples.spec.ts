@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * Her example dialogues, from the player's side.
@@ -27,11 +28,7 @@ const currentHandle = "B".repeat(42) + "A";
 const CHAT_HANDLE = "E".repeat(42) + "A";
 
 const root = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

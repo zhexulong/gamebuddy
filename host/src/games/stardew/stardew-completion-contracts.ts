@@ -19,6 +19,7 @@ import {
 } from "./stardew-completion-evidence-primitives.js";
 import { hasDayAdvancedCompletionEvidence as hasDayAdvancedSleepEvidence } from "./stardew-completion-sleep-contract.js";
 import { GONE_SOURCE_SETTLEMENT_KEYS } from "./stardew-completion-evidence-primitives.js";
+import { hasAlreadyBesideEvidence, hasBesidePlayerEvidence } from "./stardew-beside-player-contracts.js";
 import { isHarvestTreeMossClaim, isTreeSaplingSettledClaim } from "./stardew-completion-tree-contracts.js";
 
 /**
@@ -625,48 +626,6 @@ let undeclaredEvidenceInJudgement: readonly string[] = [];
  */
 const SEATED_EVIDENCE_KEYS = Object.freeze(["target", "tile", "location", "sitting_direction"]);
 const ALREADY_SEATED_EVIDENCE_KEYS = Object.freeze(["target", "already_seated"]);
-
-/**
- * The accompaniment's two shapes: the walk's own arrival (`player_tile`/`actor_tile`/`requested_tile`/`distance`) and the
- * already-adjacent repeat, which took no step and therefore has no requested tile.
- */
-const BESIDE_PLAYER_EVIDENCE_KEYS = Object.freeze([
-  "player_tile",
-  "actor_tile",
-  "requested_tile",
-  "requested_player_tile",
-  "distance",
-]);
-const ALREADY_BESIDE_EVIDENCE_KEYS = Object.freeze(["player_tile", "actor_tile", "distance", "already_beside"]);
-
-function hasBesidePlayerEvidence(detail: string): boolean {
-  const evidence = evidenceFields(detail);
-  if (evidence === null) return false;
-  if (!hasOnlyDeclaredEvidenceFields(evidence, [...BESIDE_PLAYER_EVIDENCE_KEYS, "stale_reading_accepted_by"]))
-    return false;
-  return (
-    BESIDE_PLAYER_EVIDENCE_KEYS.every((key) => key in evidence) &&
-    hasTileEvidenceValue(evidence.player_tile) &&
-    hasTileEvidenceValue(evidence.actor_tile) &&
-    hasTileEvidenceValue(evidence.requested_tile) &&
-    hasTileEvidenceValue(evidence.requested_player_tile) &&
-    evidence.distance === "1"
-  );
-}
-
-function hasAlreadyBesideEvidence(detail: string): boolean {
-  const evidence = evidenceFields(detail);
-  if (evidence === null) return false;
-  if (!hasOnlyDeclaredEvidenceFields(evidence, [...ALREADY_BESIDE_EVIDENCE_KEYS, "stale_reading_accepted_by"]))
-    return false;
-  return (
-    ALREADY_BESIDE_EVIDENCE_KEYS.every((key) => key in evidence) &&
-    hasTileEvidenceValue(evidence.player_tile) &&
-    hasTileEvidenceValue(evidence.actor_tile) &&
-    evidence.distance === "1" &&
-    evidence.already_beside === "true"
-  );
-}
 
 function hasSeatedCompletionEvidence(detail: string): boolean {
   const evidence = evidenceFields(detail);
@@ -3741,12 +3700,12 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // radius both of them are bounded by.
     return claim.reasonCode === "target_reached" && hasMoveToTileCompletionEvidence(claim.detail);
   },
-  enter_exit: (claim) => {
+  enter_exit: (claim) =>
     // ONE id, TWO TERMINALS: the tile a caller names is the map's own DOOR or a plain warp, and the Mod mints
     // `enter_exit_completed` for the first and `travel_completed` for the second. Both are the same Warped
     // postcondition, so one shape reads both - and a receipt carrying the other half's terminal is still this action's.
-    return claim.reasonCode === "enter_exit_completed" && hasDoorTransitionCompletionEvidence(claim.detail);
-  },
+    (claim.reasonCode === "enter_exit_completed" || claim.reasonCode === "travel_completed") &&
+    hasDoorTransitionCompletionEvidence(claim.detail),
   ride_minecart: (claim) => {
     return claim.reasonCode === "minecart_ride_completed" && hasMinecartRideCompletionEvidence(claim.detail);
   },
@@ -4047,9 +4006,10 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   accompany_player: (claim) => {
     // TWO SHAPES, and the second is the already-satisfied repeat the posture pair also has: `RequestLocalAccompanyPlayer`
     // answers `beside_player` with `already_beside=true` without walking anywhere, which is a completion and not a no-op.
+    const parser = { evidenceFields, hasOnlyDeclaredEvidenceFields };
     return (
       claim.reasonCode === "beside_player" &&
-      (hasBesidePlayerEvidence(claim.detail) || hasAlreadyBesideEvidence(claim.detail))
+      (hasBesidePlayerEvidence(claim.detail, parser) || hasAlreadyBesideEvidence(claim.detail, parser))
     );
   },
   interact_npc_with_item: (claim) => {

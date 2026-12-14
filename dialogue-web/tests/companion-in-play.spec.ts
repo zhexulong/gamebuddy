@@ -1,5 +1,6 @@
 import { expect, test } from "./frontend-coverage";
 import { characterLabels } from "../src/components/character-domain-labels";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * A companion an imported card created is in the library, not in play - and the
@@ -42,11 +43,7 @@ const csrfToken = "C".repeat(42) + "A";
 const expiresAtMs = 1_900_000_000_000;
 
 const composedRoot = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

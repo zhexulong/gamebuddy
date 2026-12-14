@@ -223,7 +223,13 @@ public sealed class FarmhandBodyProgramCatalogProjectionTests
         FarmhandBodyProgramCatalogProjectionResult result = FarmhandBodyProgramCatalogProjection.Create();
 
         result.Catalog!.TryGetAction("machine_load", out BodyProgramActionDescriptor? load).Should().BeTrue();
-        load!.Arguments.Should().Contain(new BodyProgramArgumentDescriptor("expectedTargetId", BodyProgramArgumentKind.String));
+        // THE ARGUMENT IS STILL DECLARED, AND THE BODY NAMES IT. It was a value she had to copy off a `machineTargets` row;
+        // the identity is a pure function of `(location, x, y, qualifiedItemId)`, so `machine_load` and
+        // `machine_collect_output` now declare it `ResolvedAtExecution` - she names the tile, the executor names the object
+        // (`FarmhandActionDefinitions.MachineLoad`, `MachineTargetAgrees`). MEASURED `multiplayer-loop-de5fe8ed`: she read
+        // the tills with `stardew_observe({ tiles })`, which publishes coordinates and no machine id, and a script that had
+        // to carry one compiled to nothing.
+        load!.Arguments.Should().Contain(new BodyProgramArgumentDescriptor("expectedTargetId", BodyProgramArgumentKind.String, ResolvedAtExecution: true));
         load.OutputFacts.Should().BeEmpty();
     }
 

@@ -1,4 +1,5 @@
 import { expect, test } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The optimistic player line is shown by the position the turn was submitted at, not by the text.
@@ -65,8 +66,7 @@ const chat = {
 };
 
 const root = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat,
   game: null,
 };

@@ -14,6 +14,7 @@
  * a reload.
  */
 import { type Page, expect, test } from "./frontend-coverage";
+import { rootWithPlatformPreference } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = "C".repeat(42) + "A";
@@ -21,8 +22,7 @@ const chatHandle = "B".repeat(42) + "A";
 const expiresAtMs = 1_900_000_000_000;
 
 const composedRoot = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...rootWithPlatformPreference({ appearance: "system", locale: "en", revision: 1 }),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },
@@ -43,14 +43,6 @@ const composedRoot = {
     eventStream: null,
   },
   game: null,
-  platform: {
-    apiVersion: 1,
-    // The same session the Chat half publishes: one root is one browser session.
-    csrfToken,
-    browserSession: { expiresAtMs },
-    preference: { revision: 1, appearance: "system", locale: "en" },
-    connection: "available",
-  },
 };
 
 const profilesBody = {

@@ -47,6 +47,7 @@
         "player_social_query_request",
         "player_social_query_result",
         "snapshot",
+        "snapshot_delta",
         "catalog_update",
         "execution_request",
         "body_node_admission_challenge",
@@ -374,6 +375,22 @@
         "properties": {
           "payload": {
             "$ref": "#/$defs/snapshot"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "snapshot_delta"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/snapshotDelta"
           }
         }
       }
@@ -1086,6 +1103,10 @@
             "launcher"
           ],
           "description": "WHO ASKED, from a closed vocabulary, so a bill can name a payer instead of guessing. MEASURED 2026-12-07 (multiplayer-loop-6fac3d76): 1,049 observations from six possible callers and nothing in the frame could say which one. Declared before any sender used it: the one time a sender got ahead of the Mod (262a35377, reverted by eb26c41aa) the strict inbound validator refused the frame and the bridge died with ai_player_control_pipe_reader_ended. A word outside this set is reported as undeclared, never refused."
+        },
+        "knownSpatialRevision": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -2920,6 +2941,103 @@
         },
         "isDrink": {
           "type": "boolean"
+        }
+      }
+    },
+    "snapshotDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "revision",
+        "spatialRevision",
+        "location",
+        "tile",
+        "stamina",
+        "exhausted",
+        "health",
+        "actionable",
+        "capabilities",
+        "catalogRevision",
+        "enabledActionIds",
+        "presentationLocale",
+        "timeOfDay",
+        "dayOfMonth",
+        "seasonIndex",
+        "year",
+        "weather",
+        "discoveryRadius"
+      ],
+      "properties": {
+        "revision": { "type": "integer" },
+        "spatialRevision": { "type": "integer", "minimum": 0 },
+        "location": { "type": "string" },
+        "tile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          }
+        },
+        "discoveryRadius": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "stamina": { "type": "number" },
+        "money": { "type": "integer", "minimum": 0 },
+        "exhausted": { "type": "boolean" },
+        "actorDispositionKind": {
+          "type": "string",
+          "enum": ["idle", "modal", "event", "pass_out", "transient"]
+        },
+        "actorDispositionDetail": { "type": ["string", "null"] },
+        "actorDispositionActionOwned": { "type": "boolean" },
+        "health": { "type": "number" },
+        "currentTool": { "type": ["string", "null"] },
+        "currentToolSlot": { "type": ["integer", "null"], "minimum": 0 },
+        "currentToolSlotItem": { "type": ["string", "null"] },
+        "inventorySlots": { "type": "integer", "minimum": 0, "maximum": 36 },
+        "actionable": { "type": "boolean" },
+        "sleepAdmitsHere": { "type": ["boolean", "null"] },
+        "fishingAdmitsHere": { "type": ["boolean", "null"] },
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 128 },
+          "maxItems": 128
+        },
+        "catalogRevision": { "type": "integer", "minimum": 0 },
+        "enabledActionIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/opaqueId" },
+          "maxItems": 128
+        },
+        "presentationLocale": { "$ref": "#/$defs/bcp47Locale" },
+        "timeOfDay": { "type": "integer", "minimum": 0, "maximum": 2600 },
+        "dayOfMonth": { "type": "integer", "minimum": 0, "maximum": 28 },
+        "seasonIndex": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "year": { "type": "integer", "minimum": 0 },
+        "weather": {
+          "enum": ["sunny", "rain", "snow", "lightning", "debris", "unknown"]
+        },
+        "activeExecution": {
+          "anyOf": [{ "$ref": "#/$defs/activeExecution" }, { "type": "null" }]
+        },
+        "acceptedDailyQuest": { "type": "boolean" },
+        "mineLevel": { "type": ["integer", "null"], "minimum": 1 },
+        "deepestMineLevel": { "type": ["integer", "null"], "minimum": 0 },
+        "pendingLevelUps": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[0-9]+@[0-9]+$" },
+          "maxItems": 8
+        },
+        "pendingLevelUpChoices": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/levelUpChoice" },
+          "maxItems": 8
+        },
+        "professions": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 },
+          "maxItems": 16
         }
       }
     },

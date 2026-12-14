@@ -35,8 +35,10 @@ import test from "node:test";
 
 import {
   activePlanInFlightRefusal,
-  stopBodyProgramTargets,
+  activePlanInFlightResponse,
+  stopSingleBodyProgram,
 } from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
+import { PLAN_REFUSAL_SHAPES, planRefusalAnswer } from "./games/stardew/tools/plan-refusal-shape.js";
 import { programStatusProgress } from "./program-status-wait.js";
 
 /** One `body_program_status` frame, in the shape `readPlanProgressSource` reads. */
@@ -66,14 +68,26 @@ test("nothing running is nothing refused, so the mutex cannot pass by refusing e
   assert.equal(activePlanInFlightRefusal({}, "plan_next"), null);
 });
 
-test("a submission beside an unsettled plan is refused BY NAME, and the plan it names is the running one", () => {
+test("a submission beside an unsettled plan is refused BY NAME, and the repair it names comes from the declaration", () => {
   programStatusProgress.observe(statusFrame("plan_running", ["succeeded", "running", "queued"]));
   const refusal = activePlanInFlightRefusal({}, "plan_next");
   process.stderr.write(`running programmes ${String(runningProgrammes())} · refusal ${String(refusal)}\n`);
-  assert.equal(
-    refusal,
-    "active_plan_in_flight:plan_running:pass_stopActive_true_to_replace",
-    "the refusal names the programme, not the new script, and says how to replace it",
+  assert.ok(refusal !== null, "a plan with unsettled nodes refuses the submission beside it");
+  // THE SHAPE, NOT THE SPELLING. The code carries the programme and the count the entry was refused over; the repair is
+  // read from the one declaration, so the answer cannot state a second one beside it.
+  const declared = PLAN_REFUSAL_SHAPES.active_plan_in_flight;
+  assert.deepEqual(planRefusalAnswer(refusal), {
+    code: "active_plan_in_flight",
+    subject: "plan_running",
+    have: "2",
+    want: "0",
+    remedy: { token: declared.token, data: declared.data },
+  });
+  const response = activePlanInFlightResponse(refusal, "plan_next", 42, 3);
+  assert.deepEqual(
+    response.details.refusal,
+    planRefusalAnswer(refusal),
+    "the answer the model reads carries the same shape the refusal code resolves to",
   );
 });
 
@@ -111,15 +125,15 @@ test("stopActive:true is the caller replacing the plan, so the same submission i
   );
 });
 
-test("explicit stop via stopBodyProgramTargets retires the stopped plan immediately", async () => {
+test("explicit stop via stopSingleBodyProgram retires the stopped plan immediately", async () => {
   programStatusProgress.observe(statusFrame("plan_stopped_explicitly", ["succeeded", "running", "queued"]));
   assert.notEqual(activePlanInFlightRefusal({}, "plan_after_stop"), null);
-  await stopBodyProgramTargets(
+  await stopSingleBodyProgram(
     {
       stop: async ({ programId }: { programId: string }) => ({ code: "succeeded", programId }),
     } as never,
-    ["plan_stopped_explicitly"],
-    () => 42,
+    "plan_stopped_explicitly",
+    42,
   );
   assert.equal(
     activePlanInFlightRefusal({}, "plan_after_stop"),

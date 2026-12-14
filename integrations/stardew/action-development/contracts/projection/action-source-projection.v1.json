@@ -1040,6 +1040,8 @@
             },
             "expectedTargetId": {
               "type": "string",
+              "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+              "resolvedAtExecution": true,
               "minLength": 1,
               "maxLength": 128
             }
@@ -1096,6 +1098,8 @@
             },
             "expectedTargetId": {
               "type": "string",
+              "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+              "resolvedAtExecution": true,
               "minLength": 1,
               "maxLength": 128
             }
@@ -7082,6 +7086,7 @@
       "observe_scene_request",
       "observe_scene_result",
       "snapshot",
+      "snapshot_delta",
       "catalog_update",
       "execution_request",
       "body_node_admission_challenge",
@@ -7148,6 +7153,7 @@
       "player_social_query_request",
       "player_social_query_result",
       "snapshot",
+      "snapshot_delta",
       "catalog_update",
       "execution_request",
       "body_node_admission_challenge",

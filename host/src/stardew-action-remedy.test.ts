@@ -1177,3 +1177,34 @@ test("a craft refused for missing ingredients says which line is short", async (
     "an answer with no missing= field still says which recipe",
   );
 });
+
+test("a tile with nowhere to stand names the swing that opens it, and never claims the walk will", () => {
+  // MEASURED `multiplayer-loop-de5fe8ed` (279.69s): one stone at `(59,21)` left the tills at `(60,20)` and `(61,20)`
+  // answering `no_reachable_approach` for the rest of the day. The receipt carried the step that opens the route
+  // (`clear_step=stone@59,21`, `clears_with=break_rock(...)`); this module had no sentence for that family at all, so the
+  // model saw a bare code and a machine it could not reach.
+  const remedy = remedyForRefusal(
+    "no_reachable_approach:60:20",
+    "tile=60,20;standable_neighbour=unreachable;clear_step=stone@59,21;clears_with=break_rock",
+  );
+  const guidance = String(remedy?.guidance ?? "");
+  assert.equal(remedy?.action, "stardew_plan_work", "the step that opens the route is a plan step of its own");
+  assert.match(guidance, /59,21/u, "the blocking tile travels: it is the one to swing at");
+  assert.match(guidance, /break_rock/u, "and the action that clears a stone is named, not implied");
+  assert.match(guidance, /60,20/u, "the tile she asked about is what the sentence is about");
+  assert.doesNotMatch(
+    guidance,
+    /let the walk clear it/u,
+    "a stone is not the walk's own clearing: the sentence never promises the walk will take it down",
+  );
+
+  // THE OTHER HALF: when nothing she can dispatch clears what stands in the way, the answer says so instead of naming a
+  // swing that would be refused.
+  const walled = remedyForRefusal(
+    "no_reachable_approach:46:17",
+    "tile=46,17;standable_neighbour=unreachable;clear_step=building@45,17;clears_with=no_published_action_clears:building",
+  );
+  const walledGuidance = String(walled?.guidance ?? "");
+  assert.match(walledGuidance, /no_published_action_clears:building/u, "the producer's own verdict is read out");
+  assert.doesNotMatch(walledGuidance, /dispatch break_rock/u, "a swing nothing publishes is not promised");
+});

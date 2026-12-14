@@ -36,7 +36,7 @@
 import { messages } from "../src/i18n";
 import { GAME_SESSION_INPUTS, GAME_SESSION_PHASES } from "../src/game-lifecycle-controls";
 import { type Locator, type Page, expect, test } from "./frontend-coverage";
-import { chat, csrfToken, expiresAtMs, jsonOk, token } from "./composed-reference-game-fixtures";
+import { chat, composedRootFixture, csrfToken, expiresAtMs, jsonOk, token } from "./composed-reference-game-fixtures";
 
 const labels = messages("en");
 
@@ -97,11 +97,7 @@ async function mountProjection(
 ): Promise<void> {
   const envelope = gameEnvelope(projection);
   const root = {
-    apiVersion: 1,
-    build: {
-      browserContract: "composed_reference_game_browser_api/v1",
-      profileId: "gamebuddy.composed.reference-game",
-    },
+    ...composedRootFixture(),
     chat,
     game: envelope,
   };

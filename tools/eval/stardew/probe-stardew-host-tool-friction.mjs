@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 
 import { auditToolRefusals, REASON_FAMILIES, sessionFiles } from "../../../gates/data/check-live-run-tool-refusals.mjs";
 import {
+  PAIRED_HOLDOUTS,
   BLIND_EVAL_BLOCKED_FAMILIES,
   BLIND_EVAL_SCENARIOS,
   buildBlindEvalToolSurface,
@@ -102,11 +103,12 @@ function makeOpenAiCompleter({ baseUrl, apiKey, modelId, headers = {} }) {
       }),
     });
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      throw new Error(`blind_eval_provider_http_${response.status}:${body.slice(0, 200)}`);
+      await response.body?.cancel();
+      throw new Error(`blind_eval_provider_http_${response.status}`);
     }
     const data = await response.json();
-    const message = data?.choices?.[0]?.message ?? {};
+    const message = data?.choices?.[0]?.message;
+    if (!message) throw new Error("blind_eval_provider_missing_message");
     const toolCalls = Array.isArray(message.tool_calls)
       ? message.tool_calls.map((tc) => ({
           id: tc.id,
@@ -167,7 +169,9 @@ function parseCli(argv) {
   if (latest !== null && mineSessions === null)
     throw new Error("--latest_labels_the_mined_runs_only_add_--mine-sessions");
   let scenarios;
-  if (scenario === "all") {
+  const holdout = PAIRED_HOLDOUTS.find((item) => item.id === scenario);
+  if (pairs !== null && holdout) scenarios = [holdout];
+  else if (scenario === "all") {
     scenarios = Object.values(BLIND_EVAL_SCENARIOS);
   } else if (BLIND_EVAL_SCENARIOS[scenario]) {
     scenarios = [BLIND_EVAL_SCENARIOS[scenario]];
@@ -748,7 +752,7 @@ async function main() {
 
   for (const scenario of scenarios) {
     if (pairs !== null) {
-      results.push(await pairedGroundEval({ scenario, pairs, completeTurn }));
+      results.push(await pairedGroundEval({ scenario, pairs, createCompleter: () => makeOpenAiCompleter(provider) }));
       continue;
     }
     const surface = await buildBlindEvalToolSurface({ scenario, ablatePreFix });

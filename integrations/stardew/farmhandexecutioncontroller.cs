@@ -870,6 +870,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             return petReceipt;
         }
 
+        if (this.TryCancelPendingLevelUp(requestId, executionId, reasonCode) is { } cancelledPendingLevelUp) return cancelledPendingLevelUp;
         if (this.activeMountTransport is not null)
         {
             LocalMountTransportSpec mountSpec = this.activeMountTransport;
@@ -955,6 +956,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
 
     public LocalExecutionReceipt CancelActiveExecution(string reasonCode)
     {
+        if (this.pendingLevelUpMounts.Peek() is { } pendingLevelUp) return this.Cancel(pendingLevelUp.Request.RequestId, pendingLevelUp.ExecutionId, reasonCode);
         if (this.activeNavigate is not null)
             return this.Cancel(this.activeNavigate.RequestId, this.activeNavigate.ExecutionId, reasonCode);
         if (this.activeMountTransport is not null)
@@ -1013,6 +1015,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     public void InvalidateForLifecycle(string reasonCode)
     {
         this.admission.Close();
+        this.InvalidatePendingLevelUp(reasonCode);
         this.InvalidateWoodFenceResult();
         this.InvalidateCrabPotResult();
         this.InvalidateBaitCrabPotResult();
@@ -1549,32 +1552,6 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// unchanged (another farmhand harvesting a crop in front of her). Those rows stay as the last full observation read
     /// them until the next explicit observe, receipt or day. No action relies on them: every action re-validates its
     /// target against live engine state on the game thread before it touches anything.
-    /// </para>
-    /// </summary>
-    internal BridgeSnapshot CreateLightBridgeSnapshot(out BridgeObservationServed served)
-    {
-        SpatialReading? reuse = this.fullObservation;
-        string? refusal = reuse is null ? "no_cached_observation" : this.SpatialReuseRefusal(reuse.Value);
-        if (reuse is null || refusal is not null)
-        {
-            // A BODY ASK THAT BECOMES A CENSUS SAYS SO. Until 2026-12-08 this path fell back silently and the trace kept
-            // `light=true`, which is why 17 of 17 censuses being over one frame could not be attributed to either a caller
-            // asking for the world or the reuse gate refusing it.
-            served = new BridgeObservationServed("full_fallback", refusal, 0);
-            return this.CreateBridgeSnapshot();
-        }
-        served = new BridgeObservationServed("body_reused", null, reuse.Value.Snapshot.Revision);
-        return this.CreateBridgeSnapshot(reuse.Value.Snapshot);
-    }
-
-    /// <summary>
-    /// What the last FULL observation read the map FOR: the snapshot whose spatial rows a light ask may reuse, and the
-    /// IDENTITY of the place those rows were cut to.
-    ///
-    /// <para>
-    /// TWO FACTS, TWO CARRIERS. The snapshot publishes the place's word (<see cref="LocationLabel"/>) because that is what
-    /// she reads; reuse may only be decided from the identity, because two instanced interiors of one type publish the
-    /// same word and are different maps - keying reuse on the label would serve cabin A's rows inside cabin B.
     /// </para>
     /// </summary>
     internal readonly record struct SpatialReading(BridgeSnapshot Snapshot, string? UniqueLocation);

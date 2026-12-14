@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "./frontend-coverage";
 import { hostWorldBookReply } from "./host-world-book-reply";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The read-only companion inspector: what a roster companion carries, and what she
@@ -32,11 +33,7 @@ const csrfToken = "C".repeat(42) + "A";
 const expiresAtMs = 1_900_000_000_000;
 
 const composedRoot = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   // The platform member the shell paints the session, the appearance and the interface language from; without it the
   // page states that it and the GameBuddy answering it do not agree on what a root is.
   platform: {

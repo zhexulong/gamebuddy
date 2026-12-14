@@ -31,6 +31,19 @@ internal sealed class PartnerPresenceObserver
         };
     }
 
+    internal static bool HasPresenceChangedSince(BridgeSnapshot snapshot)
+    {
+        Farmer? liveActor = Game1.player;
+        if (liveActor is null || liveActor.currentLocation is null) return false;
+        IReadOnlyList<BridgeOtherFarmerTarget> liveRows =
+            FarmhandTargetDiscovery.DiscoverOtherFarmers(liveActor, out int liveOmitted);
+        string liveSignature = BuildOtherFarmersPresenceSignature(liveRows, liveOmitted);
+        string cachedSignature = BuildOtherFarmersPresenceSignature(
+            snapshot.OtherFarmers ?? Array.Empty<BridgeOtherFarmerTarget>(),
+            snapshot.OtherFarmersOmitted ?? 0);
+        return !string.Equals(liveSignature, cachedSignature, StringComparison.Ordinal);
+    }
+
     internal void Advance(long observedTick, int timeOfDay, BridgeSession? session, IMonitor? monitor)
     {
         if (observedTick % ScanIntervalTicks != 0) return;

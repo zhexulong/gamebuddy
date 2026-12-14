@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The P1/P2 tail of the three-reviewer UI audit: the items the earlier polish
@@ -43,11 +44,7 @@ type RootOptions = Readonly<{
 function composedRoot(options: RootOptions = {}) {
   const turn = options.turn ?? null;
   return {
-    apiVersion: 1,
-    build: {
-      browserContract: "composed_reference_game_browser_api/v1",
-      profileId: "gamebuddy.composed.reference-game",
-    },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

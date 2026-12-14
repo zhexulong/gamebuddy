@@ -38,6 +38,9 @@ public sealed class ToolApproachClearStepTests
     private const int BlockerX = 4;
     private const int WeedX = 7;
 
+    /// <summary>The weed the blocked-approach cases ask for: two tiles past the stone, and a tile she cannot stand on.</summary>
+    private const int BlockedWeedX = 6;
+
     /// <summary>
     /// THE CASE THE PLAN WAS OPENED FOR. The weed's ring is free and unwalkable-to, and one priced stone stands between
     /// the actor and it - so the request walks to the stone's <c>stand_at</c> tile instead of refusing where she stands.
@@ -129,6 +132,87 @@ public sealed class ToolApproachClearStepTests
         settled.Evidence.Should().Contain(
             $"stand_at={BlockerX - 1},{CorridorRow}",
             "and the tile to swing from, so the next plan does not have to re-derive it");
+    }
+
+    /// <summary>
+    /// A standing blocker BETWEEN her and the requested tile, with no clear-approach walk left to take because she is
+    /// already beside it: the placement's own refusal - <c>no_reachable_approach:&lt;x&gt;:&lt;y&gt;</c> - must say WHAT
+    /// stands in the way, WHICH action clears it, and where to swing from.
+    ///
+    /// <para>
+    /// The four fields are the producer's own: <c>clear_step</c> (the clearing search's first step, from
+    /// <c>ClearingEvidence.DescribeFirstStep</c>), <c>blocker_occupant</c> and <c>clears_with</c> (what the engine stores
+    /// there and the actions whose own <c>Clears</c> declaration removes it), and <c>stand_at</c>. A refusal that named
+    /// only the distance was measured as a dead end (`round43`: 59 of them on one <c>cut_grass</c>), so the code names the
+    /// placement and the evidence names the repair.
+    /// </para>
+    ///
+    /// <para>
+    /// THE WORLD IS THE CORRIDOR the arrival cases already use: the actor is three tiles from the weed she asked for and
+    /// the stone at <c>(4, 3)</c> is the corridor's only other tile. She is beside that stone, so the walk the leg would
+    /// otherwise dispatch is a zero-length one (<c>clear_step_walk=none;already_in_reach=true</c>) and the leg answers the
+    /// placement instead of pretending it can walk.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AStandingBlockerBetweenHerAndTheTargetIsNamedWithItsStepAndTheActionThatClearsIt()
+    {
+        using CorridorWorld corridor = CorridorWorld.Create();
+        corridor.World.PlaceRock(BlockerX, CorridorRow, durability: 1);
+        corridor.World.PlaceWeed(BlockedWeedX, CorridorRow);
+        corridor.World.StandAt(ActorX + 1, CorridorRow);
+
+        LocalExecutionReceipt receipt = Request(
+            corridor.World.NewExecutionManager("cut_weeds"),
+            "tool_blocked_approach",
+            "cut_weeds",
+            BlockedWeedX,
+            CorridorRow,
+            ExecutionManager.PublishedBlockerTargetId(corridor.World.Actor, "weed", BlockedWeedX, CorridorRow)!);
+
+        receipt.State.Should().Be(ExecutionState.Rejected, $"the stone is in the way and there is nowhere to stand: {receipt.Evidence}");
+        receipt.ReasonCode.Should().Be(
+            $"no_reachable_approach:{BlockedWeedX}:{CorridorRow}",
+            "the code names the PLACEMENT that has no approach, and it is unchanged by what stands in the way");
+        receipt.Evidence.Should().Contain(
+            $"clear_step=stone@{BlockerX},{CorridorRow}",
+            "the clearing search's own first step, in the words `clear_step_blocked` uses");
+        receipt.Evidence.Should().Contain(
+            $"blocker_occupant=stone@{BlockerX},{CorridorRow}",
+            "and the engine's name for what stands there");
+        receipt.Evidence.Should().Contain(
+            "clears_with=break_rock(",
+            "the action whose own `Clears` declaration removes a stone, with its price - so the caller can dispatch it without another read");
+        receipt.Evidence.Should().Contain(
+            $"stand_at={ActorX + 1},{CorridorRow}",
+            "and where she must stand to swing, which is where she already is");
+        receipt.Hint.Should().NotBeNull("a settled failure keeps the hint, so the repair has to reach it");
+        receipt.Hint!.Should().Contain(
+            $"blocker_occupant=stone@{BlockerX},{CorridorRow}",
+            "including the same two facts, so the channel that outlives the refusal is not silent about the blocker");
+    }
+
+    /// <summary>
+    /// THE NEGATIVE DIRECTION: with nothing between her and the weed, the same request is ADMITTED and no refusal code,
+    /// no <c>clear_step</c> and no <c>clears_with</c> is produced. A producer that always answered
+    /// <c>no_reachable_approach</c> would pass the fact above and fail here.
+    /// </summary>
+    [Fact]
+    public void AClearPathToTheTargetIsAdmittedAndNotNamedAsAnUnreachableApproach()
+    {
+        using CorridorWorld corridor = CorridorWorld.Create();
+        corridor.World.PlaceWeed(BlockedWeedX, CorridorRow);
+        corridor.World.StandAt(ActorX + 1, CorridorRow);
+        string weedTargetId = ExecutionManager.PublishedBlockerTargetId(corridor.World.Actor, "weed", BlockedWeedX, CorridorRow)!;
+
+        LocalExecutionReceipt receipt = Request(
+            corridor.World.NewExecutionManager("cut_weeds"), "tool_clear_path", "cut_weeds", BlockedWeedX, CorridorRow, weedTargetId);
+
+        receipt.State.Should().Be(ExecutionState.Accepted, $"nothing is in the way, so the leg walks: {receipt.ReasonCode};{receipt.Evidence}");
+        receipt.ReasonCode.Should().Be("accepted");
+        receipt.Evidence.Should().NotContain("no_reachable_approach", "a reachable target has no approach problem to report");
+        receipt.Evidence.Should().NotContain("clear_step=", "and nothing has to be cleared, so no step may be named");
+        receipt.Evidence.Should().NotContain("clears_with=", "and no clearing action is offered");
     }
 
     /// <summary>

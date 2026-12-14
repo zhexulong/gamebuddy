@@ -578,6 +578,122 @@ public sealed class BridgeProtocolSerializationTests
         WriteSnapshotWireParityFixture(outputPath, json);
     }
 
+    [Fact]
+    public void TrySerialize_SnapshotDeltaWireParityFixture_WritesHostWireParityFixtureWhenRequested()
+    {
+        var scope = new BridgeScope("stardew", "save_01", "world_01", "player_01", "companion_01");
+        var delta = BridgeSnapshotDelta.FromSnapshot(
+            new BridgeSnapshot(
+                Revision: 9,
+                Location: "Farm",
+                Tile: new BridgeTile(12f, 18f),
+                Stamina: 240f,
+                Exhausted: false,
+                Health: 100,
+                CurrentTool: "(T)Hoe",
+                InventorySlots: 12,
+                Actionable: true,
+                Capabilities: new[] { "till_soil", "inspect_world_map" },
+                CatalogRevision: 1,
+                EnabledActionIds: new[] { "till_soil" },
+                ActiveExecution: null,
+                Warps: null,
+                DoorTargets: null,
+                SoilTiles: null,
+                ToolSlots: null,
+                WateringCanFacts: null,
+                RefillWateringCanTargets: null,
+                ItemTargets: null,
+                CropTargets: null,
+                PetBowlTargets: null,
+                SlimeHutchTroughTargets: null,
+                SeedTargets: null,
+                FertilizerTargets: null,
+                WoodFenceTargets: null,
+                WoodFenceResultTargets: null,
+                CrabPotPlacementTargets: null,
+                CrabPotResultTargets: null,
+                CrabPotTargets: null,
+                BaitCrabPotResultTargets: null,
+                DebrisTargets: null,
+                RockSourceTargets: null,
+                HoeDirtTargets: null,
+                ArtifactSpotTargets: null,
+                ArtifactSpotResultTargets: null,
+                ArtifactSpotFarmSourceCount: null,
+                MachineTargets: null,
+                TreeChopSourceTargets: null,
+                TreeChopResultTargets: null,
+                TreeSaplingTargets: null,
+                WeedTargets: null,
+                GrassTargets: null,
+                CaskTargets: null,
+                MannequinTargets: null,
+                SignTargets: null,
+                SiloTargets: null,
+                LanternSlots: null,
+                NpcRelationshipTargets: null,
+                VillagerWhereabouts: null,
+                HarvestWhereabouts: null,
+                WateringWhereabouts: null,
+                PetTargets: null,
+                AnimalProductTargets: null,
+                FeedTroughTargets: null,
+                Chests: null,
+                ChestsSummary: null,
+                InventoryItemFacts: null,
+                FoodTargets: null,
+                ShippingBinTargets: null,
+                CraftingRecipeTargets: null,
+                CookingRecipeTargets: null,
+                CookingStationTargets: null,
+                MinecartTargets: null,
+                MineElevatorFloorTargets: null,
+                ShopTargets: null,
+                BushTargets: null,
+                FruitTreeTargets: null,
+                PedestalTargets: null,
+                FenceGateTargets: null,
+                TimeOfDay: 710,
+                DayOfMonth: 1,
+                SeasonIndex: 0,
+                Year: 1,
+                MineLevel: null,
+                DeepestMineLevel: 0,
+                Weather: "sunny",
+                PresentationLocale: "en-US",
+                DiscoveryRadius: 6,
+                CurrentToolSlot: 0,
+                CurrentToolSlotItem: "(T)Hoe",
+                SleepAdmitsHere: false,
+                FishingAdmitsHere: true,
+                Money: 500),
+            spatialRevision: 7);
+        var envelope = new BridgeEnvelope<BridgeSnapshotDelta>(
+            BridgeProtocol.Version,
+            "snapshot_delta_wire_parity_message",
+            "snapshot_delta_wire_parity_correlation",
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            scope,
+            "snapshot_delta",
+            delta);
+
+        BridgeProtocol.TrySerialize(envelope, out string json, out string reason).Should().BeTrue(reason);
+        using (JsonDocument document = JsonDocument.Parse(json))
+        {
+            document.RootElement.GetProperty("type").GetString().Should().Be("snapshot_delta");
+            document.RootElement.GetProperty("payload").GetProperty("spatialRevision").GetInt64().Should().Be(7);
+            document.RootElement.GetProperty("payload").TryGetProperty("soilTiles", out _).Should().BeFalse();
+        }
+
+        string? outputPath = Environment.GetEnvironmentVariable("GAMEBUDDY_SNAPSHOT_DELTA_WIRE_OUTPUT");
+        if (outputPath is null)
+            return;
+
+        Path.IsPathFullyQualified(outputPath).Should().BeTrue("the Host parity test must own an absolute private output path");
+        WriteSnapshotWireParityFixture(outputPath, json);
+    }
+
     private static void WriteSnapshotWireParityFixture(string outputPath, string json)
     {
         using var stream = new FileStream(outputPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);

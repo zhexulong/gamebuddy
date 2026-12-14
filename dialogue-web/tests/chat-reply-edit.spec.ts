@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * Editing HER reply, mounted, with its own measurements.
@@ -391,11 +392,7 @@ const game = {
 };
 
 const root = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   chat,
   game,
 };

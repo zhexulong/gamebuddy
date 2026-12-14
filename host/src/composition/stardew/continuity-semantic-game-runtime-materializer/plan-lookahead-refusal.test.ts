@@ -4,7 +4,11 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { compilePlanScript, lookaheadIneligibility, planActionsFromRegistrations } from "../../../games/stardew/tools/body-program-script.js";
+import {
+  compilePlanScript,
+  lookaheadIneligibility,
+  planActionsFromRegistrations,
+} from "../../../games/stardew/tools/body-program-script.js";
 import type {
   ActionRegistration,
   BodyProgramStopRequest,
@@ -19,6 +23,7 @@ import {
   planLookaheadRefusalForSubmission,
   planRefusalAnswer,
   stopBodyPrograms,
+  stopSingleBodyProgram,
 } from "./continuity-semantic-game-runtime-materializer.js";
 
 /**
@@ -434,8 +439,8 @@ test("a_plan_that_replaces_an_in_flight_one_is_not_refused_by_the_plan_it_replac
     // remedy in the same breath.
     assert.equal(
       activePlanInFlightRefusal({}, "plan_replacement"),
-      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:pass_stopActive_true_to_replace`,
-      "a submission beside an unsettled plan is still refused by name, with the remedy it needs",
+      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:remaining=2`,
+      "a submission beside an unsettled plan is still refused by name, with its remaining steps",
     );
     assert.equal(
       activePlanInFlightRefusal({ stopActive: true }, "plan_replacement"),
@@ -483,8 +488,8 @@ test("a_plan_that_replaces_an_in_flight_one: a stop the journal did NOT settle l
     );
     assert.equal(
       activePlanInFlightRefusal({}, "plan_replacement"),
-      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:pass_stopActive_true_to_replace`,
-      "and a submission beside it is still refused by the programme's name",
+      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:remaining=2`,
+      "and a submission beside it is still refused by the programme's name and remaining steps",
     );
     assert.deepEqual(
       lookaheadCodes(planNodes("builder.sleep({});")),
@@ -514,6 +519,108 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: modal-clearing acti
       planLookaheadRefusalForSubmission(heldConnection, planNodes("builder.sleep({});"))?.verification.diagnostics[0]
         ?.code,
       "plan_action_not_composable_ahead:sleep:world_lifecycle",
+    );
+  } finally {
+    forgetProgramme();
+  }
+});
+
+test("plan_action_blocked_by_open_modal: non-modal plans refuse before queueing behind an unowned modal", () => {
+  const moveNodes = Object.freeze([Object.freeze({ nodeId: "n01", actionId: "move_to_tile" })]);
+  const levelUpConnection = Object.freeze({
+    ...CONNECTION_STATE,
+    snapshot: {
+      ...SNAPSHOT,
+      actionable: false,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "LevelUpMenu",
+      actorDispositionActionOwned: false,
+    },
+  });
+  const blockedByLevelUp = planLookaheadRefusalForSubmission(levelUpConnection, moveNodes);
+  assert.equal(blockedByLevelUp?.code, "rejected");
+  assert.match(
+    String(blockedByLevelUp?.verification.diagnostics[0]?.code ?? ""),
+    /^plan_action_blocked_by_open_modal:move_to_tile:LevelUpMenu:.*respond_level_up/u,
+  );
+  // A dismiss_modal cannot resolve LevelUpMenu; only respond_level_up may submit first.
+  const wrongModal = planLookaheadRefusalForSubmission(levelUpConnection, planNodes("builder.dismiss_modal({});"));
+  assert.equal(wrongModal?.code, "rejected");
+  assert.match(
+    String(wrongModal?.verification.diagnostics[0]?.code ?? ""),
+    /^plan_action_blocked_by_open_modal:dismiss_modal:LevelUpMenu:.*respond_level_up/u,
+  );
+  assert.equal(
+    planLookaheadRefusalForSubmission(
+      levelUpConnection,
+      planNodes('builder.respond_level_up({ choice: "confirm", expectedSkill: 3, expectedLevel: 2 });'),
+    ),
+    null,
+  );
+
+  const dialogueConnection = Object.freeze({
+    ...CONNECTION_STATE,
+    snapshot: {
+      ...SNAPSHOT,
+      actionable: false,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "DialogueBox",
+      actorDispositionActionOwned: false,
+    },
+  });
+  const blockedByDialogue = planLookaheadRefusalForSubmission(dialogueConnection, moveNodes);
+  assert.equal(blockedByDialogue?.code, "rejected");
+  assert.match(
+    String(blockedByDialogue?.verification.diagnostics[0]?.code ?? ""),
+    /^plan_action_blocked_by_open_modal:move_to_tile:DialogueBox:.*dismiss_modal/u,
+  );
+  assert.equal(planLookaheadRefusalForSubmission(dialogueConnection, planNodes("builder.dismiss_modal({});")), null);
+});
+
+test("stardew_action_program_stop tool shares the stop ledger retirement helper with stopBodyPrograms", () => {
+  const source = readFileSync(
+    join(
+      hostRoot,
+      "src",
+      "composition",
+      "stardew",
+      "continuity-semantic-game-runtime-materializer",
+      "continuity-semantic-game-runtime-materializer.ts",
+    ),
+    "utf8",
+  );
+  const stopToolStart = source.indexOf('name: "stardew_action_program_stop"');
+  assert.ok(stopToolStart > 0);
+  const stopToolSlice = source.slice(stopToolStart, stopToolStart + 1800);
+  assert.match(
+    stopToolSlice,
+    /stopSingleBodyProgram\(/u,
+    "stardew_action_program_stop must go through stopSingleBodyProgram so programStatusProgress retires a stopped plan just like stopActive",
+  );
+});
+
+test("stopSingleBodyProgram retires a succeeded/not_found stop from activePlanInFlightRefusal and leaves persistence failures active", async () => {
+  programStatusProgress.reset();
+  try {
+    readLedgerAfter(27, 13);
+    assert.equal(
+      activePlanInFlightRefusal({}, "plan_next"),
+      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:remaining=13`,
+    );
+
+    await stopSingleBodyProgram(stopPort("persistence_write_failed"), PROGRAMME_IN_FLIGHT, 1, true);
+    assert.equal(
+      activePlanInFlightRefusal({}, "plan_next"),
+      `active_plan_in_flight:${PROGRAMME_IN_FLIGHT}:remaining=13`,
+      "a failed stop leaves the programme in flight",
+    );
+
+    await stopSingleBodyProgram(stopPort("succeeded"), PROGRAMME_IN_FLIGHT, 2, true);
+    assert.equal(readInFlightProgrammes().programmes.length, 0);
+    assert.equal(
+      activePlanInFlightRefusal({}, "plan_next"),
+      null,
+      "after a succeeded stop the stopped programme must no longer refuse a subsequent plan",
     );
   } finally {
     forgetProgramme();

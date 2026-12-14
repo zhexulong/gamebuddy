@@ -131,7 +131,9 @@ public class LightObservationReuseTests
     [Fact]
     public void LightObservationRefreshesOtherFarmersLive_RatherThanReusingFrozenTeammateOutfitAndExertion()
     {
-        string observeBody = MethodBody(WithoutComments(Read("integrations/stardew/BridgeSession.cs")), "internal bool TryObserve(");
+        string observeBody = MethodBody(
+            WithoutComments(Read("integrations/stardew/BridgeSession.cs")),
+            "out BridgeEnvelope<BridgeSnapshot>? snapshotResponse, out BridgeEnvelope<BridgeSnapshotDelta>? deltaResponse");
         observeBody.Should().Contain(
             "PartnerPresenceObserver.WithLiveOtherFarmers",
             "light body sync must delegate teammate presence/outfit/stamina refresh to PartnerPresenceObserver.WithLiveOtherFarmers");

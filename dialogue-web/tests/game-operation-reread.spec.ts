@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * A Game operation's authoritative reread is not the conversation's turn to settle.
@@ -48,8 +49,7 @@ type HostState = Readonly<{
 function composedRoot(state: HostState) {
   const connected = state.connectionStatus === "connected_idle" || state.connectionStatus === "active";
   return {
-    apiVersion: 1,
-    build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

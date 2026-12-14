@@ -23,6 +23,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Page, expect, test } from "./frontend-coverage";
 import { openSettingsTab, SETTINGS_TAB } from "./settings-tabs";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -105,11 +106,7 @@ type StoredAppearance = { revision: number; appearance: "system" | "light" | "da
  * of the same fact.
  */
 const composedRoot = (record: StoredAppearance) => ({
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   platform: {
     apiVersion: 1,
     csrfToken: composedChat.csrfToken,

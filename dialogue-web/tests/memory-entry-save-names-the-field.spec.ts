@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * A memory whose field is empty says so when the press is made, instead of the press being withheld.
@@ -31,8 +32,7 @@ const rowHandle = "R".repeat(42) + "A";
 const SENTINEL_MEMORY = "SENTINEL_MEMORY the spare watering can lives by the cabin door.";
 
 const composedRoot = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

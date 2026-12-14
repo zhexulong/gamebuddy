@@ -1055,3 +1055,57 @@ test("an ordinary close says nothing about the reason and a deliberate disconnec
     await disconnected.broker.close();
   }
 });
+
+function* settlementOrders(events: readonly string[]): Generator<readonly string[]> {
+  if (events.length === 0) yield [];
+  for (const event of events) {
+    if (event === "close" && events.includes("detach")) continue;
+    for (const tail of settlementOrders(events.filter((other) => other !== event))) yield [event, ...tail];
+  }
+}
+
+test("generated STOP settlement orders never release the bridge early or terminate the player", async () => {
+  const orders = [...settlementOrders(["settle", "detach", "close"])];
+  assert.equal(orders.length, 3);
+  for (const events of orders) {
+    const gate = deferredVoid();
+    const fixture = await prepareCabinCoordinator(Date.now() + 5 * 60_000, { gameStopSettled: gate.promise });
+    const label = events.join(" > ");
+    try {
+      await confirmFirstCabin(fixture);
+      const { activationOwner, attachmentReader } = fixture.coordinator;
+      const command = { apiVersion: 1 as const, expectedAttachmentGeneration: 1, idempotencyKey: "order-test-stop" };
+      const stop = activationOwner.stopGame(fixture.broker.issue("game_stop"), command);
+      assert.equal(activationOwner.stopGame(fixture.broker.issue("game_stop"), command), stop, label);
+      const pending: Promise<unknown>[] = [stop];
+      let settled = false;
+      for (const event of events) {
+        if (event === "settle") {
+          gate.resolve();
+          await stop;
+          settled = true;
+        }
+        if (event === "detach")
+          pending.push(
+            activationOwner.disconnectGame(fixture.broker.issue("game_disconnect"), {
+              ...command,
+              idempotencyKey: "order-test-detach",
+            }),
+          );
+        if (event === "close") pending.push(fixture.coordinator.close());
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        assert.deepEqual(fixture.playerKillCalls, [], label);
+        if (!settled) assert.deepEqual(fixture.bridgeCloseCalls, [], label);
+      }
+      await Promise.all(pending);
+      assert.equal(fixture.gameStopCalls.length, 1, label);
+      assert.deepEqual(fixture.bridgeCloseCalls, ["bridge"], label);
+      assert.deepEqual(fixture.playerKillCalls, [], label);
+      assert.equal(attachmentReader.readAttachmentView().generation, 0, label);
+    } finally {
+      gate.resolve();
+      await fixture.coordinator.close();
+      await fixture.broker.close();
+    }
+  }
+});

@@ -28,6 +28,7 @@ import { PRESET_SAMPLING_KEYS, presetSamplingParams } from "../../host/src/taver
 import { type Messages, messages } from "../src/i18n";
 import { validatePresetAssemblyRead } from "../src/preset-assembly-surface";
 import { type Page, expect, test } from "./frontend-coverage";
+import { composedRootFixture, platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -215,8 +216,7 @@ const SURFACE_SAMPLING_ROWS: readonly PresetSamplingRowV1[] = (() => {
 
 /** The composed root the shell reads; every management surface needs the same four reads to mount. */
 const composedRoot = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

@@ -224,7 +224,10 @@ public sealed partial class ModEntry : Mod
         // One Perfetto trace per run, next to the SMAPI log. Created before anything else so the first span of a
         // run is not missing, and owned by a timer thread that keeps flushing even when the tick stops returning.
         this.traceRecorder = new ModTraceRecorder(
-            Constants.LogDir,
+            BridgeObserveTelemetry.TraceDirectory(
+                Environment.GetEnvironmentVariable("GAMEBUDDY_MOD_TRACE_DIR"),
+                Constants.LogDir,
+                Environment.ProcessId),
             DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture),
             this.Monitor);
         this.Monitor.Log($"GameBuddy is writing its span trace to {this.traceRecorder.FilePath}.", LogLevel.Info);
@@ -2672,6 +2675,7 @@ public sealed partial class ModEntry : Mod
                 // handler call (and the execute/publish spans under it) and the response enqueue. It is created
                 // before the mailbox answers as well, because those are dispatch outcomes too.
                 using Activity? dispatchSpan = ModTrace.StartBridgeDispatch(requestType, correlationId);
+                long obsLogTicks = 0;
                 if (requestType == "observe_request")
                 {
                     // THE MODE IS PART OF THE READING, not a detail of the handler: the Host's own acceptance for this
@@ -2679,11 +2683,11 @@ public sealed partial class ModEntry : Mod
                     // `observe_request` cannot tell a body sync from a spatial census. Measured 2026-12-07: run
                     // `b82c0ee2` answered 922 asks for 34 looks, and the reading could not say how many of the 922 were
                     // the cheap kind the light path exists to serve.
-                    dispatchSpan?.SetTag("light", ObserveRequestsABodySync(inbound.Json) ? "true" : "false");
-        // WHO ASKED, on the same span as the look: the bill has to name a payer, and MEASURED 2026-12-07 (multiplayer-loop-6fac3d76)
-        // a run bought 760 censuses from six possible callers with nothing in the trace to say which one.
-        dispatchSpan?.SetTag("asker", ObserveAsker(inbound.Json));
+                    dispatchSpan?.SetTag("light", BridgeObserveTelemetry.RequestsBodySync(inbound.Json) ? "true" : "false");
+                    dispatchSpan?.SetTag("asker", BridgeObserveTelemetry.Asker(inbound.Json));
+                    long logStart = BridgeObserveTelemetry.Timestamp();
                     this.MonitorNativeChatIngress("navigation_observe_dequeued");
+                    obsLogTicks += BridgeObserveTelemetry.Timestamp() - logStart;
                 }
                 if (requestType == "observe_scene_request")
                     this.MonitorNativeChatIngress("scene_observe_dequeued");
@@ -2741,8 +2745,13 @@ public sealed partial class ModEntry : Mod
 
                 if (requestType == "observe_request")
                 {
+                    long logStart = BridgeObserveTelemetry.Timestamp();
                     this.MonitorNativeChatIngress("navigation_observe_response_created");
+                    obsLogTicks += BridgeObserveTelemetry.Timestamp() - logStart;
+                    long enqueueStart = BridgeObserveTelemetry.Timestamp();
                     bool enqueued = state.LocalPipeBridge.TryEnqueueOutbound(inbound.Generation, response, out PipeOutboundCompletion completion);
+                    BridgeObserveTelemetry.SetElapsedTag(dispatchSpan, "enqueue_ms", enqueueStart);
+                    logStart = BridgeObserveTelemetry.Timestamp();
                     if (enqueued)
                     {
                         this.MonitorNativeChatIngress("navigation_observe_response_queued");
@@ -2752,6 +2761,8 @@ public sealed partial class ModEntry : Mod
                     {
                         this.MonitorNativeChatIngress("navigation_observe_response_enqueue_failed");
                     }
+                    obsLogTicks += BridgeObserveTelemetry.Timestamp() - logStart;
+                    BridgeObserveTelemetry.RecordMsValue(dispatchSpan, "log_ms", obsLogTicks);
                     continue;
                 }
 
@@ -3095,48 +3106,6 @@ public sealed partial class ModEntry : Mod
     /// A frame this cannot parse answers false, and the handler that follows reports the parse failure it always did.
     /// </remarks>
     /// <summary>
-    /// The asker an observe frame names, or `undeclared` when it names none or names a word the contract does not have.
-    /// </summary>
-    /// <remarks>
-    /// Read from the frame itself, for the same reason the look is: a frame this cannot parse has no asker to report, and
-    /// `undeclared` is then a true reading rather than a missing one. An undeclared word is normalised, never refused -
-    /// killing a run's bridge over a billing label would cost more than the label is worth, and the label still travels.
-    /// </remarks>
-    private static string ObserveAsker(string json)
-    {
-        try
-        {
-            using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
-            if (!document.RootElement.TryGetProperty("payload", out System.Text.Json.JsonElement payload)
-                || payload.ValueKind != System.Text.Json.JsonValueKind.Object
-                || !payload.TryGetProperty("asker", out System.Text.Json.JsonElement asker)
-                || asker.ValueKind != System.Text.Json.JsonValueKind.String)
-                return "undeclared";
-            return new BridgeObserveRequest(Asker: asker.GetString()).AskerOrUndeclared();
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return "undeclared";
-        }
-    }
-
-    private static bool ObserveRequestsABodySync(string json)
-    {
-        try
-        {
-            using System.Text.Json.JsonDocument document = System.Text.Json.JsonDocument.Parse(json);
-            return document.RootElement.TryGetProperty("payload", out System.Text.Json.JsonElement payload)
-                && payload.ValueKind == System.Text.Json.JsonValueKind.Object
-                && payload.TryGetProperty("light", out System.Text.Json.JsonElement light)
-                && light.ValueKind == System.Text.Json.JsonValueKind.True;
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>
     /// Answer one observe request and publish WHAT WAS SERVED on the dispatch span.
     /// </summary>
     /// <remarks>
@@ -3151,11 +3120,13 @@ public sealed partial class ModEntry : Mod
         string json,
         System.Diagnostics.Activity? dispatchSpan)
     {
-        string? response = this.HandleObserve(state, generation, json);
+        long handlerStart = BridgeObserveTelemetry.Timestamp();
+        string? response = this.HandleObserve(state, generation, json, dispatchSpan);
+        BridgeObserveTelemetry.SetElapsedTag(dispatchSpan, "handler_ms", handlerStart);
         if (state.BridgeSession is not null)
         {
             ExecutionManager.BridgeObservationServed served = state.BridgeSession.LastObserveServed;
-            dispatchSpan?.SetTag("requested", ObserveRequestsABodySync(json) ? "body" : "full");
+            dispatchSpan?.SetTag("requested", BridgeObserveTelemetry.RequestsBodySync(json) ? "body" : "full");
             dispatchSpan?.SetTag("served", served.Served);
             dispatchSpan?.SetTag("spatial_revision", served.SpatialRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
             if (served.FallbackReason is not null) dispatchSpan?.SetTag("fallback_reason", served.FallbackReason);
@@ -3163,12 +3134,31 @@ public sealed partial class ModEntry : Mod
         return response;
     }
 
-    private string? HandleObserve(ScreenEmbodimentState state, long generation, string json) => this.SerializeBridgeResponse<BridgeObserveRequest, BridgeSnapshot>(state,
-        // EVERY MEMBER OF AN OBSERVE FRAME IS OPTIONAL, and both are named here: without this list the decoder requires an
-      // EMPTY payload, which is how `{light:true}` was refused as `invalid_envelope` on every body ask since it was added,
-      // and how `{asker}` killed a round on 2026-12-08 (multiplayer-loop-b7f5d9c5). Unnamed members still fail closed.
-      BridgeProtocol.TryDeserializeInboundOptional(json, "observe_request", out BridgeEnvelope<BridgeObserveRequest>? request, out _, "light", "asker") ? request : null,
-        (BridgeEnvelope<BridgeObserveRequest> request, out BridgeEnvelope<BridgeSnapshot>? response, out string reason) => state.BridgeSession!.TryObserve(generation, request, out response, out reason), out _);
+    private string? HandleObserve(ScreenEmbodimentState state, long generation, string json, System.Diagnostics.Activity? dispatchSpan = null)
+    {
+        if (!BridgeProtocol.TryDeserializeInboundOptional(json, "observe_request", out BridgeEnvelope<BridgeObserveRequest>? request, out _, "light", "asker", "knownSpatialRevision")
+            || request is null)
+            return this.SerializeError(state, null, "invalid_envelope");
+        long buildStart = BridgeObserveTelemetry.Timestamp();
+        if (!state.BridgeSession!.TryObserve(generation, request, out BridgeEnvelope<BridgeSnapshot>? snapshotReply, out BridgeEnvelope<BridgeSnapshotDelta>? deltaReply, out string reasonCode)
+            || (snapshotReply is null && deltaReply is null))
+            return this.SerializeError(state, request.CorrelationId, reasonCode);
+        BridgeObserveTelemetry.SetElapsedTag(dispatchSpan, "build_ms", buildStart);
+        BridgeObserveTelemetry.SetDeltaTag(dispatchSpan, deltaReply is not null);
+        long serializeStart = BridgeObserveTelemetry.Timestamp();
+        string? jsonReply = deltaReply is not null
+            ? this.TrySerializeEnvelope(state, request.CorrelationId, deltaReply)
+            : this.TrySerializeEnvelope(state, request.CorrelationId, snapshotReply!);
+        BridgeObserveTelemetry.SetElapsedTag(dispatchSpan, "serialize_ms", serializeStart);
+        return jsonReply;
+    }
+
+    private string? TrySerializeEnvelope<TResponse>(ScreenEmbodimentState state, string? correlationId, BridgeEnvelope<TResponse> response)
+    {
+        if (BridgeProtocol.TrySerialize(response, out string json, out string serializeReason)) return json;
+        this.Monitor?.Log($"GameBuddy bridge response serialization failed: reason={serializeReason}; type={response.Type}; frameBytes={BridgeProtocol.LastFrameSizeBytes}", LogLevel.Error);
+        return this.SerializeError(state, correlationId, "response_serialization_failed");
+    }
 
     private string? HandleObserveScene(ScreenEmbodimentState state, long generation, string json, string? correlationId)
     {
@@ -3956,12 +3946,7 @@ public sealed partial class ModEntry : Mod
             return this.SerializeError(state, null, reasonCode);
         if (!handler(request, out BridgeEnvelope<TResponse>? response, out reasonCode) || response is null)
             return this.SerializeError(state, request.CorrelationId, reasonCode);
-        if (BridgeProtocol.TrySerialize(response, out string json, out string serializeReason))
-            return json;
-        // The reason is what makes a live failure diagnosable; discarding it made every
-        // serialization fault look identical.
-        this.Monitor?.Log($"GameBuddy bridge response serialization failed: reason={serializeReason}; type={response.Type}; frameBytes={BridgeProtocol.LastFrameSizeBytes}", LogLevel.Error);
-        return this.SerializeError(state, request.CorrelationId, "response_serialization_failed");
+        return this.TrySerializeEnvelope(state, request.CorrelationId, response);
     }
 
     private SceneObservationInput? TryCreateSceneObservationInput()

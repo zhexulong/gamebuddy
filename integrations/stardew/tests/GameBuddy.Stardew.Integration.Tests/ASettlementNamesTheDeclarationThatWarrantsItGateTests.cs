@@ -202,9 +202,9 @@ public sealed class ASettlementNamesTheDeclarationThatWarrantsItGateTests
     [Fact]
     public void TheGateIsRedOnASettlementForAnActionWhoseWorkLeavesTheRow()
     {
-        const string shipped = "                return MachineLoadRefusal(targetX, targetY, expectedTargetId, slot, held.Slot, input) is { } machineRefusal";
+        const string shipped = "                return MachineLoadRefusal(targetX, targetY, expectedTargetId, slot, held.Slot, input, resolvedAtExecution) is { } machineRefusal";
         const string recorded =
-            "                if (MachineLoadRefusal(targetX, targetY, expectedTargetId, slot, held.Slot, input) is not null)\n"
+            "                if (MachineLoadRefusal(targetX, targetY, expectedTargetId, slot, held.Slot, input, resolvedAtExecution) is not null)\n"
             + "                    _ = TileTargetGate.SettledIfConsumed(\n"
             + "                        \"machine_load\",\n"
             + "                        ExecutionState.Succeeded,\n"

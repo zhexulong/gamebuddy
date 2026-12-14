@@ -134,11 +134,17 @@ import {
   createSpeechDeliveryLedger,
   deliverScheduledCoopPrompts,
   midDayCoopPromptsForDay,
+  PAIRED_DAY_CLOSE_HHMM,
   renameWithWindowsRetry,
   runS1CompanionTurnWithSampling,
+  shouldSendPairedStallWake,
+  STALL_WAKE_COOLDOWN_MS,
+  STALL_WAKE_IDLE_MS,
+  stallWakeCooldownElapsedMs,
   summarizeSpeechDelivery,
   waitForOtherFarmerObservation,
 } from "./lib/paired-companion-coop-interaction.mjs";
+export { PAIRED_DAY_CLOSE_HHMM, shouldSendPairedStallWake };
 import { lastAssistantTurnOf, morningSilenceCause, waitForMorningDispatch } from "./lib/paired-companion-morning.mjs";
 import {
   crossCoopNight,
@@ -1821,8 +1827,6 @@ export function pairedDayTimelineOf(anchor, sharedChest = null) {
 }
 
 const MORNING_LAUNCH_DELIVERY_WAIT_MS = 10_000;
-const STALL_WAKE_IDLE_MS = 45_000;
-const STALL_WAKE_COOLDOWN_MS = 90_000;
 
 /**
  * WHEN THE PAIRED DAY STOPS BEING THE COMPANION'S TO WORK.
@@ -1843,8 +1847,6 @@ const STALL_WAKE_COOLDOWN_MS = 90_000;
  */
 /** The location a mid-day chore belongs to: the farm, where the farmhouse door is. */
 const COOP_CHORE_LOCATION = "Farm";
-
-export const PAIRED_DAY_CLOSE_HHMM = 2_300;
 
 /**
  * ONE `day_timeline` ENTRY'S PAYLOAD, and the reason it carries the lag.
@@ -1877,30 +1879,6 @@ export function shouldEndPairedDayWindow({ dayOf, hhmm, achieved, gatesDone = fa
   if (!Number.isFinite(hhmm)) return false;
   if (dayOf === 1) return hhmm >= PAIRED_DAY_CLOSE_HHMM || (hhmm >= 1_800 && achieved === true);
   return hhmm >= PAIRED_DAY_CLOSE_HHMM || (hhmm >= 1_200 && achieved === true && gatesDone === true);
-}
-
-export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, cooldownElapsedMs, wakeCount, reading }) {
-  // EVERY DAY, NOT ONLY THE FIRST. This rule used to read `dayOf !== 1` and that made a day-2 stall unreachable: measured
-  // `multiplayer-loop-59547c67` day 2, 272 snapshots over three minutes, every one `actorDispositionKind: idle` with no
-  // `activeExecution`, the loop ticking every 30-42 s, and **zero** wakes - the check could not run on that day at all. Days
-  // two and three carry their own task (`a_fish_from_the_water`, `mine_ladder_to_depth`), so a companion that stops on one of
-  // them has the same zero-forward-path problem day one had.
-  if (achieved === true) return false;
-  // THE LAST HOUR OF THE DAY IS STILL THE DAY. This used to stop nudging an hour before the close and jump straight to it, and
-  // MEASURED `multiplayer-loop-a87fcb34` day 1 (which then closed at 21:00) shows what that leaves: one wake at 18:10
-  // (`idleMs 45741`), `wakeCount 1`, then 265 consecutive snapshots all `actorDispositionKind: idle` with no `activeExecution`
-  // until its report - with 4 of the window's 60 tiles still owed and 4 seeds in the bag. Two game hours in which nothing could
-  // reach her, because the clock alone had crossed a line the task had not. The cooldown below is what keeps this from becoming
-  // noise; the day's own close is the only clock this rule should answer to.
-  if (!Number.isFinite(hhmm) || hhmm >= PAIRED_DAY_CLOSE_HHMM) return false;
-  if (!Number.isFinite(idleMs) || idleMs < STALL_WAKE_IDLE_MS) return false;
-  if (!Number.isFinite(cooldownElapsedMs) || cooldownElapsedMs < STALL_WAKE_COOLDOWN_MS) return false;
-  // NO CAP ON HOW MANY TIMES THE WORLD MAY CALL HER BACK. The old rule was "two per day", and `b0d2d714` measured
-  // what that costs: after the second wake she idled 135 s with an unfinished day and nothing left able to reach her.
-  // A budget on nudges is a budget on the task, which the product rules forbid; the cooldown above is what keeps
-  // this from becoming noise.
-  if (reading?.activeExecution != null) return false;
-  return (reading?.actorDispositionKind ?? "idle") === "idle";
 }
 
 /**
@@ -3610,7 +3588,7 @@ export async function runPairedLiveRun({
           hhmm,
           achieved: livePurpose?.state === "achieved",
           idleMs: now() - lastProgressAtMs,
-          cooldownElapsedMs: now() - lastStallWakeAtMs,
+          cooldownElapsedMs: stallWakeCooldownElapsedMs(now(), lastStallWakeAtMs, lastTurnStartedAtMs),
           wakeCount: stallWakeCount,
           reading,
         });

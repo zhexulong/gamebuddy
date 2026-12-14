@@ -33,8 +33,11 @@
  * phase whose first action this spec has no control for fails by name instead of skipping the case.
  */
 import { GAME_SESSION_INPUTS, deriveGameSessionControls } from "../src/game-lifecycle-controls";
+import { deriveLauncherPlan } from "../src/game-launcher-plan";
+import { deriveGameLifecycleControlAvailability } from "../src/game-lifecycle-controls";
 import { messages } from "../src/i18n";
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const chatHandle = "B".repeat(42) + "A";
@@ -105,11 +108,7 @@ function hintOf(action: string): string {
 /** The composed root around one Game projection: the Chat half the shell needs, then the Game half. */
 function composedRoot(phase: Phase): unknown {
   return {
-    apiVersion: 1,
-    build: {
-      browserContract: "composed_reference_game_browser_api/v1",
-      profileId: "gamebuddy.composed.reference-game",
-    },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },
@@ -397,4 +396,42 @@ test("zh-CN: the same step in the other catalogue, with no string left in Englis
   expect(reading.summary).toBe(zh.gameGuideStepOneAlternate);
   expect(reading.hint).toBe(zh.gameActivationHint);
   await expect(page.getByTestId(controlOf(action))).toHaveText(zh.gameActivation);
+});
+
+/**
+ * The first step's ONE press is the whole way in, not the first of two presses.
+ *
+ * `pre_activation`'s projection declares two staging actions (`activate`, then `setup`), and the guide shows exactly one
+ * primary control - the phase's own first action. Before this, that press only activated, so the player who read the guide
+ * still had to press again to set the game up. The population is the product's own derivation
+ * (`deriveLauncherPlan(deriveGameSessionControls(...))`); this asserts the two routes the press must reach, in order, from a
+ * single click at 400x800.
+ */
+test("staging / 400x800: the one primary press reaches the steps the projection admits, and no other", async ({
+  page,
+}) => {
+  const reached: string[] = [];
+  await page.route("**/api/composed-reference-game/v1/lifecycle/activate", (route) => {
+    reached.push("activate");
+    return route.fulfill({ status: 204, body: "" });
+  });
+  await page.route("**/api/composed-reference-game/v1/game/prerequisites/setup", (route) => {
+    reached.push("setup");
+    return route.fulfill({ status: 204, body: "" });
+  });
+  await mountGame(page, "pre_activation", "en", VIEWPORTS[0]!);
+
+  const controls = deriveGameSessionControls(GAME_SESSION_INPUTS.pre_activation);
+  const plan = deriveLauncherPlan(controls);
+  expect(plan.steps.length, "this phase declares more than one launcher step").toBeGreaterThan(1);
+
+  // The projection answers `setupAvailable: false` until activation lands, so `setup` is NOT a step this press may take: a
+  // chain that fired it anyway would be a request the product's own availability derivation refuses.
+  const setupAvailable = deriveGameLifecycleControlAvailability({ ready: true, game: null }).setupAvailable;
+  expect(setupAvailable, "with no activated attempt the projection refuses setup").toBe(false);
+
+  await page.getByTestId("game-activate").click();
+  await expect
+    .poll(() => reached, { message: "one press reaches the admitted step and never the refused one" })
+    .toEqual(["activate"]);
 });

@@ -211,6 +211,7 @@ export class GameConnectionTestClient {
       case "player_social_query_result":
       case "observe_scene_request":
       case "observe_scene_result":
+      case "snapshot_delta":
       case "execution_request":
       case "body_node_admission_challenge":
       case "body_node_admission_grant":
@@ -221,7 +222,7 @@ export class GameConnectionTestClient {
       case "system_notice_request":
       case "companion_status_request":
       case "farmhand_action_policy_request":
-    case "farmhand_behaviour_hooks_request":
+      case "farmhand_behaviour_hooks_request":
       case "system_notice_receipt":
       case "companion_presentation_receipt":
       case "player_control_receipt":

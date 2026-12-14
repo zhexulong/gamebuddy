@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "./frontend-coverage";
 import { hostWorldBookReply } from "./host-world-book-reply";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * Expanding a world-book entry moves no line above it out of the scroller.
@@ -34,11 +35,7 @@ const expiresAtMs = 1_900_000_000_000;
 const jsonOk = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 
 const composedRoot = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

@@ -91,6 +91,14 @@ import {
   planShape,
   planWorkDescription,
 } from "../../../games/stardew/tools/body-program-script.js";
+import { ACTION_CLEARABLE_MODAL_TYPES, DISMISSIBLE_MODAL_TYPES } from "../../../game-world-vocabulary.js";
+import {
+  describeObservedTargetIdHint,
+  describeRegionOutsideDiscoveryRadius,
+  describeTileSownTwiceHint,
+  joinPlanHints,
+} from "../../../games/stardew/tools/body-program-script-reads.js";
+import { planRefusalAnswer as shapePlanRefusalAnswer } from "../../../games/stardew/tools/plan-refusal-shape.js";
 import {
   CompanionHostService,
   createGamePresentationAdmissionProvider,
@@ -551,22 +559,7 @@ function createBodyProgramTools(
           const inFlight = activePlanInFlightRefusal(params, programId);
           if (inFlight !== null) {
             span.end({ reasonCode: "active_plan_in_flight" });
-            return planDetails({
-              planStatus: "refused",
-              accepted: false,
-              reasonCode: inFlight,
-              programId,
-              snapshotRevision: compiled.snapshotRevision,
-              acceptedSteps: [],
-              acceptedStepsCount: nodes.length,
-              acceptedStepsOmitted: nodes.length,
-              dropped: [],
-              droppedCount: 0,
-              droppedOmitted: 0,
-              rejected: [],
-              rejectedCount: 0,
-              rejectedOmitted: 0,
-            });
+            return activePlanInFlightResponse(inFlight, programId, compiled.snapshotRevision, nodes.length);
           }
           const effectivePriority = resolveSubmittedPriority(params, waitControl, programId, nodes.length);
           try {
@@ -1008,15 +1001,12 @@ function createBodyProgramTools(
                   ]),
                 ]
               : [params.programId];
-          const stopped = await stopBodyProgramTargets(
-            record.port,
-            targetIds,
-            () => {
-              nextLocalProgramStopEpoch += 1;
-              return nextLocalProgramStopEpoch;
-            },
-            { validateProtocol: true },
-          );
+          const stopped: unknown[] = [];
+          for (const targetId of targetIds) {
+            nextLocalProgramStopEpoch += 1;
+            const res = await stopSingleBodyProgram(record.port, targetId, nextLocalProgramStopEpoch, true);
+            stopped.push(res);
+          }
           return toolResult(Object.freeze({ stoppedCount: stopped.length, results: stopped }), null);
         },
       }),
@@ -1342,8 +1332,20 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
     ...layoutFactsNote(compiled),
     ...autoWalkNote(compiled),
     ...snapshotReadsAfterClearNote(compiled),
+    ...regionOutsideDiscoveryRadiusNote(compiled),
+    ...partialHintNote(compiled),
     ...input.beside,
   });
+}
+
+function partialHintNote(
+  compiled: Extract<CompiledPlan, { status: "compiled" | "partial" }>,
+): Readonly<{ hint?: string }> {
+  const hint = joinPlanHints(
+    compiled.status === "partial" ? describeTileSownTwiceHint(compiled) : null,
+    describeObservedTargetIdHint(compiled.observedTargetIdReads),
+  );
+  return hint === null ? {} : Object.freeze({ hint });
 }
 
 /**
@@ -1809,6 +1811,13 @@ function snapshotReadsAfterClearNote(compiled: CompiledPlan): Readonly<Record<st
   });
 }
 
+function regionOutsideDiscoveryRadiusNote(compiled: CompiledPlan): Readonly<Record<string, unknown>> {
+  if (compiled.status === "refused" || compiled.regionOutsideDiscoveryRadius === undefined) return {};
+  return Object.freeze({
+    partialRegionNote: describeRegionOutsideDiscoveryRadius(compiled.regionOutsideDiscoveryRadius),
+  });
+}
+
 /**
  * THE WALK THE COMPILER COULD NOT WRITE, named beside the program instead of becoming a node.
  *
@@ -2157,15 +2166,15 @@ export function shouldAutoDemotePlanToBackground(submittedPriority: BodyProgramP
  * while their rows interleaved in `<world-facts>` - two plans, neither running, and a model reading both.
  * </p>
  */
-function unsettledActivePlanId(): string | null {
-  const running = programStatusProgress
-    .inFlight()
-    .programmes.filter((programme) => programme.remaining > 0)
-    .map((programme) => programme.programId);
+function unsettledActivePlan(): Readonly<{ programId: string; remaining: number }> | null {
+  const running = programStatusProgress.inFlight().programmes.filter((programme) => programme.remaining > 0);
   if (running.length === 0) return null;
-  return lastAcceptedProgramId !== null && running.includes(lastAcceptedProgramId)
-    ? lastAcceptedProgramId
-    : running[0]!;
+  const preferred =
+    lastAcceptedProgramId !== null
+      ? running.find((programme) => programme.programId === lastAcceptedProgramId)
+      : undefined;
+  const target = preferred ?? running[0]!;
+  return Object.freeze({ programId: target.programId, remaining: target.remaining });
 }
 
 /**
@@ -2176,14 +2185,42 @@ function unsettledActivePlanId(): string | null {
  */
 export function activePlanInFlightRefusal(params: unknown, candidateProgramId: string): string | null {
   if (isRecord(params) && params.stopActive === true) return null;
-  const programId = unsettledActivePlanId();
-  if (programId === null) return null;
+  const active = unsettledActivePlan();
+  if (active === null) return null;
   // THE SAME PROGRAMME RE-SUBMITTED IS NOT A SECOND ONE. The id is derived from the session, the snapshot revision and the
   // nodes, so an identical script compiles to an identical id - and the Mod answers that submission `idempotent` with the
   // journal it already has. Refusing it here would hide that answer behind a different code, and a caller reading only
   // `accepted` would submit the same work again.
-  if (programId === candidateProgramId) return null;
-  return `active_plan_in_flight:${programId}:pass_stopActive_true_to_replace`;
+  if (active.programId === candidateProgramId) return null;
+  // THE CODE NAMES THE PROGRAMME AND THE COUNT, and nothing about the repair: the remedy is declared once, in
+  // `plan-refusal-shape.ts`, and a second spelling here would be the answer telling her two different things to do.
+  return `active_plan_in_flight:${active.programId}:remaining=${String(active.remaining)}`;
+}
+
+/** Emit an `active_plan_in_flight` refusal envelope carrying the single `plan-refusal-shape` structure. */
+export function activePlanInFlightResponse(
+  reasonCode: string,
+  programId: string,
+  snapshotRevision: number,
+  acceptedStepsCount: number,
+) {
+  return planDetails({
+    planStatus: "refused",
+    accepted: false,
+    reasonCode,
+    refusal: shapePlanRefusalAnswer(reasonCode),
+    programId,
+    snapshotRevision,
+    acceptedSteps: [],
+    acceptedStepsCount,
+    acceptedStepsOmitted: acceptedStepsCount,
+    dropped: [],
+    droppedCount: 0,
+    droppedOmitted: 0,
+    rejected: [],
+    rejectedCount: 0,
+    rejectedOmitted: 0,
+  });
 }
 
 function activePlanProgramCount(excludingProgramId: string): number {
@@ -2240,6 +2277,16 @@ async function settleWaitExtras(
   return priorityFields;
 }
 
+function planRefusalHint(
+  compiled: Extract<ReturnType<typeof compilePlanScript>, { status: "refused" }>,
+): string | null {
+  return joinPlanHints(
+    describeEmptyPlanHint(compiled.snapshotReads),
+    describeTileSownTwiceHint(compiled.reasonCode),
+    describeObservedTargetIdHint(compiled.observedTargetIdReads),
+  );
+}
+
 function planRefusalResponse(
   compiled: Extract<ReturnType<typeof compilePlanScript>, { status: "refused" }>,
   actions: readonly PublishedPlanAction[],
@@ -2268,11 +2315,10 @@ function planRefusalResponse(
     // nothing about what the loop had looked at, so her note reads "maybe snapshot has none of those arrays?" - a guess
     // the compiler had already answered.
     ...(compiled.snapshotReads === undefined ? {} : { snapshotReads: compiled.snapshotReads }),
+    ...(compiled.readCounts === undefined ? {} : { readCounts: compiled.readCounts }),
     // AND, WHEN THE READS HAD ENTRIES, SAY WHAT THAT MEANS. Measured `multiplayer-loop-73b4a9ec`: eight refusals for adding no
     // node, every one after reading collections that were NOT empty - so the guard was false, not the world.
-    ...(describeEmptyPlanHint(compiled.snapshotReads) === null
-      ? {}
-      : { hint: describeEmptyPlanHint(compiled.snapshotReads) }),
+    ...(planRefusalHint(compiled) === null ? {} : { hint: planRefusalHint(compiled) }),
     ...(compiled.reasonCode.startsWith("plan_script_unknown_action:")
       ? { legalActionIds: legalPlanActionIds(actions) }
       : {}),
@@ -2369,7 +2415,7 @@ function planToolParameters() {
       script: Type.String({
         minLength: 1,
         maxLength: 8192,
-        description: `One synchronous script body, called once with \`snapshot\` (the frozen live observation) and \`builder\`; call builder.<actionId>({...}) with exactly the argument names that action declares; builder.equipFor(<actionId>, <target>) writes NO step and only answers the pack slot an action's own \`slot\` argument names. THREE GROUPS OF ARGUMENTS, and nothing else to guess: (1) YOUR OWN READERS - \`stardew_plan_shape\` for one action's declared arguments, its tool category, any minimum upgrade level and what its \`slot\` holds; \`stardew_look_up\` for a thing you half recognise; \`stardew_observe\` for the world. (2) A CONSUMABLE SLOT - \`slot\` is a \`snapshot.toolSlots\` number (\`{ slot, label, upgradeLevel }\`), never a guess from tool order; \`builder.equipFor(<actionId>, <target>)\` answers it from the target's own \`toolKind\`/\`slot\` and the pack, and answers it ONLY for an action that declares \`slot\`: an action that declares none (\`water_crop\` takes x,y,expectedTargetId,charge) equips its own declared tool when it runs and refuses the call by name, since its call has nowhere to put a number. (3) \`navigate_to_destination\`'S DESTINATION - one place named one way, \`{"kind":"label","label":"Mine"}\` or \`{"kind":"ref","ref":"dr1_AAAAAAAAAAAAAAAAAAAAAA"}\`, and the object \`stardew_find_destination\` returns in \`candidates[].destination\` is accepted as it comes. \`snapshot.tile\` is your own \`{ x, y }\` and one array exists per target family: ${PLAN_TARGET_FAMILIES.join(", ")}; every entry carries \`targetId\` except these, which carry only their own fields: ${PLAN_UNIDENTIFIED_FAMILIES.join(", ")}; and every entry carries \`x\` and \`y\` except ${PLAN_TILELESS_FAMILIES.join(", ")}. doorTargets names its source tile as \`sourceX\`/\`sourceY\` and its arrival map as \`targetLocation\`; chests carries \`chestId\`, \`displayName\`, \`isFridge\` and its own \`items\` array of \`{ slot, qualifiedItemId, displayName, stack }\` - every item the container holds, which is never truncated. \`snapshot.currentTool\` is the qualified id of the tool the farmer holds, \`snapshot.currentToolSlot\` is the slot it is in, and \`snapshot.toolSlots\` lists \`{ slot, label, upgradeLevel }\` for every tool in the pack. builder.nodeCount and builder.isFull() are live: a plan holds at most ${String(MAX_PLAN_NODES)} nodes; await, require, import, fetch and timers do not exist here and are refused by name. \`Math\` does exist, as its ten pure members only - abs, ceil, floor, max, min, pow, round, sign, sqrt, trunc - so arithmetic on a row's coordinates is one expression; \`Math.random\` is refused by name like every other member it does not carry.`,
+        description: `One synchronous script body, called once with \`snapshot\` (the frozen live observation) and \`builder\`; call builder.<actionId>({...}) with exactly the argument names that action declares; builder.equipFor(<actionId>, <target>) writes NO step and only answers the pack slot an action's own \`slot\` argument names. THREE GROUPS OF ARGUMENTS, and nothing else to guess: (1) YOUR OWN READERS - \`stardew_plan_shape\` for one action's declared arguments, its tool category, any minimum upgrade level and what its \`slot\` holds; \`stardew_look_up\` for a thing you half recognise; \`stardew_observe\` for the world. (2) A CONSUMABLE SLOT - \`slot\` is a \`snapshot.toolSlots\` number (\`{ slot, label, upgradeLevel }\`), never a guess from tool order; \`builder.equipFor(<actionId>, <target>)\` answers it from the target's own \`toolKind\`/\`slot\` and the pack, and answers it ONLY for an action that declares \`slot\`: an action that declares none (\`water_crop\` takes x,y,expectedTargetId,charge) equips its own declared tool when it runs and refuses the call by name, since its call has nowhere to put a number. (3) \`navigate_to_destination\`'S DESTINATION - pass the selector under the \`destination\` key: \`builder.navigate_to_destination({ destination: {"kind":"label","label":"Mine"} })\` or \`builder.navigate_to_destination({ destination: {"kind":"ref","ref":"dr1_AAAAAAAAAAAAAAAAAAAAAA"} })\` (wrap \`candidates[].destination\` returned by \`stardew_find_destination\` inside \`{ destination: ... }\`). \`snapshot.tile\` is your own \`{ x, y }\` and one array exists per target family: ${PLAN_TARGET_FAMILIES.join(", ")}; every entry carries \`targetId\` except these, which carry only their own fields: ${PLAN_UNIDENTIFIED_FAMILIES.join(", ")}; and every entry carries \`x\` and \`y\` except ${PLAN_TILELESS_FAMILIES.join(", ")}. doorTargets names its source tile as \`sourceX\`/\`sourceY\` and its arrival map as \`targetLocation\`; chests carries \`chestId\`, \`displayName\`, \`isFridge\` and its own \`items\` array of \`{ slot, qualifiedItemId, displayName, stack }\` - every item the container holds, which is never truncated. \`snapshot.currentTool\` is the qualified id of the tool the farmer holds, \`snapshot.currentToolSlot\` is the slot it is in, and \`snapshot.toolSlots\` lists \`{ slot, label, upgradeLevel }\` for every tool in the pack. builder.nodeCount and builder.isFull() are live: a plan holds at most ${String(MAX_PLAN_NODES)} nodes; await, require, import, fetch and timers do not exist here and are refused by name. \`Math\` does exist, as its ten pure members only - abs, ceil, floor, max, min, pow, round, sign, sqrt, trunc - so arithmetic on a row's coordinates is one expression; \`Math.random\` is refused by name like every other member it does not carry.`,
       }),
       intent: Type.Optional(
         Type.String({
@@ -2434,25 +2480,21 @@ function isBodyProgramEventsRequest(value: unknown): value is BodyProgramEventsR
  * inside `createBodyProgramTools` and the STOP hook is built where the Host service is constructed - and at most one is
  * mounted per runtime, so a caller that has none has nothing to cancel.
  */
-export async function stopBodyProgramTargets(
+export async function stopSingleBodyProgram(
   port: Pick<BodyProgramPort, "stop">,
-  targetIds: readonly string[],
-  nextEpoch: () => number,
-  options: Readonly<{ validateProtocol?: boolean }> = {},
-): Promise<readonly unknown[]> {
-  const results: unknown[] = [];
-  for (const programId of targetIds) {
-    const res = await port.stop({ programId, stopEpoch: nextEpoch() });
-    if (options.validateProtocol === true && (!isRecord(res) || validateBodyProgramStopResult(res) !== null)) {
-      throw new Error("body_program_protocol_invalid");
-    }
-    activeSubmittedProgramIds.delete(programId);
-    if (isRecord(res) && (res.code === "succeeded" || res.code === "not_found")) {
-      programStatusProgress.retire(programId);
-    }
-    results.push(res);
-  }
-  return Object.freeze(results);
+  programId: string,
+  stopEpoch: number,
+  validateResult = false,
+): Promise<unknown> {
+  const res = await port.stop({ programId, stopEpoch });
+  if (validateResult && (!isRecord(res) || validateBodyProgramStopResult(res) !== null))
+    throw new Error("body_program_protocol_invalid");
+  activeSubmittedProgramIds.delete(programId);
+  // THE LEDGER FOLLOWS THE JOURNAL'S ANSWER, so a following plan is not refused by a programme the caller already stopped.
+  // A `succeeded` stop settles the programme and cancels every unfinished node (`OpenBodyProgramJournalAuthority.TryStop`),
+  // and `not_found` says there is no such programme - either way nothing of it is left to compose ahead of.
+  if (isRecord(res) && (res.code === "succeeded" || res.code === "not_found")) programStatusProgress.retire(programId);
+  return res;
 }
 
 export async function stopBodyPrograms(
@@ -2469,7 +2511,9 @@ export async function stopBodyPrograms(
   ];
   const effectiveEpoch = Math.max(stopEpoch, nextLocalProgramStopEpoch + 1);
   nextLocalProgramStopEpoch = effectiveEpoch;
-  await stopBodyProgramTargets(port, targetIds, () => effectiveEpoch);
+  for (const programId of targetIds) {
+    await stopSingleBodyProgram(port, programId, effectiveEpoch, false);
+  }
 }
 
 function bodyProgramToolParameters(name: string) {
@@ -2740,6 +2784,49 @@ export function planLookaheadRefusalResult(
  * to run - the programme the Mod would queue this one behind.
  * </p>
  */
+function allowedActionsForOpenModal(detail: string): readonly string[] | null {
+  if (!ACTION_CLEARABLE_MODAL_TYPES.has(detail)) return null;
+  if (detail === "LevelUpMenu") return Object.freeze(["respond_level_up"]);
+  if (detail === "ShopMenu") return Object.freeze(["shop_purchase", "dismiss_modal"]);
+  if (detail === "DialogueBox") return Object.freeze(["dismiss_modal", "answer_dialogue"]);
+  if (DISMISSIBLE_MODAL_TYPES.has(detail)) return Object.freeze(["dismiss_modal"]);
+  return null;
+}
+
+function openModalSubmissionRefusal(
+  snapshot: unknown,
+  nodes: readonly Readonly<{ nodeId: string; actionId: string }>[],
+  catalogRevision: number,
+): BodyProgramSubmitResult | null {
+  const firstNode = nodes[0];
+  if (firstNode === undefined) return null;
+  const reading = snapshot as
+    | { actorDispositionKind?: unknown; actorDispositionDetail?: unknown; actorDispositionActionOwned?: unknown }
+    | null
+    | undefined;
+  if (reading?.actorDispositionKind !== "modal" || reading.actorDispositionActionOwned === true) return null;
+  const detail = typeof reading.actorDispositionDetail === "string" ? reading.actorDispositionDetail : "";
+  const allowedActions = allowedActionsForOpenModal(detail);
+  if (allowedActions === null || allowedActions.includes(firstNode.actionId)) return null;
+  return Object.freeze({
+    code: "rejected",
+    verification: Object.freeze({
+      accepted: false,
+      catalogRevision,
+      diagnostics: Object.freeze([
+        Object.freeze({
+          severity: "error",
+          code: `plan_action_blocked_by_open_modal:${firstNode.actionId}:${detail}:clear_first=${allowedActions[0]}`,
+          nodeId: firstNode.nodeId,
+          path: "",
+          message: `An open ${detail} holds the body, so ${firstNode.actionId} cannot run yet; submit ${allowedActions.join(" or ")} first.`,
+        }),
+      ]),
+    }),
+    snapshot: null,
+  });
+}
+
 export function planLookaheadRefusalForSubmission(
   connectionState: unknown,
   nodes: readonly Readonly<{ nodeId: string; actionId: string }>[],
@@ -2760,14 +2847,16 @@ export function planLookaheadRefusalForSubmission(
         ),
     );
   const refusals = planLookaheadRefusals(nodes, catalogue.registrations, inFlight, modalHeldWithoutActiveExecution);
-  if (refusals.length === 0) return null;
-  const blockingProgramIds = inFlight.programmes
-    .filter(
-      (programme) =>
-        programme.remaining > 0 && typeof programme.programId === "string" && programme.programId.length > 0,
-    )
-    .map((programme) => programme.programId);
-  return planLookaheadRefusalResult(refusals, catalogue.catalogRevision, blockingProgramIds);
+  if (refusals.length > 0) {
+    const blockingProgramIds = inFlight.programmes
+      .filter(
+        (programme) =>
+          programme.remaining > 0 && typeof programme.programId === "string" && programme.programId.length > 0,
+      )
+      .map((programme) => programme.programId);
+    return planLookaheadRefusalResult(refusals, catalogue.catalogRevision, blockingProgramIds);
+  }
+  return openModalSubmissionRefusal(snapshot, nodes, catalogue.catalogRevision);
 }
 
 /**

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * A Game-driven authoritative read commits the Game projection and nothing else.
@@ -116,8 +117,7 @@ const game = {
 };
 
 const composedRoot = (state: HostState) => ({
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat: chatOf(state),
   game,
 });

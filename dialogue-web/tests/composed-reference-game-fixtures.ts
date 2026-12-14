@@ -109,6 +109,18 @@ export const root = {
 };
 
 /**
+ * The composed root a journey mounts, with only the halves it MEANS to change.
+ *
+ * Every journey that hand-writes this object is a copy of one protocol contract, so a member the shell starts requiring (the
+ * `platform` member was one: 86 hand-rolled roots lost the whole mounted zone when the shell began rendering its
+ * page/Host-mismatch card for a root without it) has to be added once per copy. This builder is the single producer: a journey
+ * passes `chat` and/or `game` and inherits the rest - `apiVersion`, `build` and `platform` - from here.
+ */
+export function composedRootFixture(overrides: Readonly<{ chat?: unknown; game?: unknown }> = {}) {
+  return { ...root, ...overrides };
+}
+
+/**
  * The panel's progress line for an in-flight Game operation.
  *
  * The panel renders one `role="status"` line per fact it has to state, and several of them

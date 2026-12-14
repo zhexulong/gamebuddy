@@ -1,4 +1,5 @@
 import { expect, test } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * An authoritative reread must be applied to the state that is current when it LANDS, not to the one
@@ -51,8 +52,7 @@ const chat = {
 };
 
 const root = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat,
   // The Game half, so the surface the journey switches through is the real one.
   game: {

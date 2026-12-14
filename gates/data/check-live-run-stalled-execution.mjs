@@ -52,6 +52,19 @@ export function heldExecutions(text, { heldMs = HELD_EXECUTION_MS, silentForMs =
   let receipts = 0;
   const stretches = [];
   let open = null;
+  let openModal = null;
+  const closeOpenExecution = () => {
+    if (open !== null) {
+      stretches.push(close(open, heldMs));
+      open = null;
+    }
+  };
+  const closeOpenModal = () => {
+    if (openModal !== null) {
+      stretches.push(close(openModal, heldMs));
+      openModal = null;
+    }
+  };
   for (const line of text.split(/\r?\n/u)) {
     if (line.trim().length === 0) continue;
     let event;
@@ -62,10 +75,8 @@ export function heldExecutions(text, { heldMs = HELD_EXECUTION_MS, silentForMs =
     }
     if (event.type === "execution_receipt") {
       receipts += 1;
-      if (open !== null) {
-        stretches.push(close(open, heldMs));
-        open = null;
-      }
+      closeOpenExecution();
+      closeOpenModal();
       continue;
     }
     if (event.type !== "snapshot") continue;
@@ -73,13 +84,36 @@ export function heldExecutions(text, { heldMs = HELD_EXECUTION_MS, silentForMs =
     if (at === null) continue;
     if (first === null) first = at;
     last = at;
+
+    const modalDetail =
+      typeof event.payload?.actorDispositionDetail === "string" ? event.payload.actorDispositionDetail : "modal";
+    const modalDay = typeof event.payload?.dayOfMonth === "number" ? event.payload.dayOfMonth : null;
+    const unownedModalHeld =
+      event.payload?.actorDispositionKind === "modal" &&
+      event.payload?.actorDispositionActionOwned !== true &&
+      modalDetail !== "ReadyCheckDialog";
+    if (!unownedModalHeld) {
+      closeOpenModal();
+    } else if (openModal !== null && openModal.action === modalDetail && openModal.dayOfMonth === modalDay) {
+      openModal.lastMs = at;
+      openModal.snapshots += 1;
+    } else {
+      closeOpenModal();
+      openModal = {
+        executionId: "modal",
+        action: modalDetail,
+        ownerKind: "modal_hold",
+        dayOfMonth: modalDay,
+        firstMs: at,
+        lastMs: at,
+        snapshots: 1,
+      };
+    }
+
     const active = event.payload?.activeExecution ?? null;
     const id = typeof active?.executionId === "string" ? active.executionId : null;
     if (id === null) {
-      if (open !== null) {
-        stretches.push(close(open, heldMs));
-        open = null;
-      }
+      closeOpenExecution();
       continue;
     }
     if (open !== null && open.executionId === id) {
@@ -87,7 +121,7 @@ export function heldExecutions(text, { heldMs = HELD_EXECUTION_MS, silentForMs =
       open.snapshots += 1;
       continue;
     }
-    if (open !== null) stretches.push(close(open, heldMs));
+    closeOpenExecution();
     open = {
       executionId: id,
       action: typeof active?.action === "string" ? active.action : null,
@@ -97,18 +131,20 @@ export function heldExecutions(text, { heldMs = HELD_EXECUTION_MS, silentForMs =
       snapshots: 1,
     };
   }
-  if (open !== null) stretches.push(close(open, heldMs));
+  closeOpenExecution();
+  closeOpenModal();
   if (first === null) return null;
   // THE RUN ENDED STILL HOLDING ONE. MEASURED `multiplayer-loop-2c047365`: the last snapshot (133 225 ms) named
   // `move_to_tile`/`799650d2…` and no receipt ever followed it, because the timeline simply stopped - the twelve silent minutes
   // have no snapshots at all, so a "same execution across consecutive snapshots" reading sees nothing. Holding an execution when
   // the world stops answering IS the failure, whatever the last stretch measured.
-  const finalStretch = stretches.at(-1) ?? null;
+  const lastStretch = stretches.at(-1) ?? null;
   const heldAtEnd =
-    finalStretch !== null &&
-    finalStretch.executionId !== undefined &&
-    finalStretch.lastMs === last &&
-    finalStretch.snapshots >= 1 &&
+    lastStretch !== null &&
+    lastStretch.ownerKind !== "modal_hold" &&
+    lastStretch.executionId !== undefined &&
+    lastStretch.lastMs === last &&
+    lastStretch.snapshots >= 1 &&
     silentForMs >= heldMs;
   return Object.freeze({ firstMs: first, lastMs: last, receipts, stretches: Object.freeze(stretches), heldAtEnd });
 }
@@ -163,16 +199,78 @@ if (isMain) {
   const runDir = runIndex >= 0 ? args[runIndex + 1] : undefined;
   if (selfCheck) {
     const stalled = [
-      JSON.stringify({ atMs: 1_000, type: "snapshot", payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } } }),
-      JSON.stringify({ atMs: 200_000, type: "snapshot", payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } } }),
+      JSON.stringify({
+        atMs: 1_000,
+        type: "snapshot",
+        payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } },
+      }),
+      JSON.stringify({
+        atMs: 200_000,
+        type: "snapshot",
+        payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } },
+      }),
     ].join("\n");
     const moving = [
-      JSON.stringify({ atMs: 1_000, type: "snapshot", payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } } }),
+      JSON.stringify({
+        atMs: 1_000,
+        type: "snapshot",
+        payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } },
+      }),
       JSON.stringify({ atMs: 5_000, type: "execution_receipt", payload: { actionId: "move_to_tile" } }),
       JSON.stringify({ atMs: 200_000, type: "snapshot", payload: { activeExecution: null } }),
     ].join("\n");
+    const modalStalled = [
+      JSON.stringify({
+        atMs: 1_000,
+        type: "snapshot",
+        payload: {
+          activeExecution: null,
+          dayOfMonth: 6,
+          actorDispositionKind: "modal",
+          actorDispositionDetail: "LevelUpMenu",
+          actorDispositionActionOwned: false,
+        },
+      }),
+      JSON.stringify({
+        atMs: 200_000,
+        type: "snapshot",
+        payload: {
+          activeExecution: null,
+          dayOfMonth: 6,
+          actorDispositionKind: "modal",
+          actorDispositionDetail: "LevelUpMenu",
+          actorDispositionActionOwned: false,
+        },
+      }),
+    ].join("\n");
+    const readyCheck = [
+      JSON.stringify({
+        atMs: 1_000,
+        type: "snapshot",
+        payload: {
+          activeExecution: null,
+          dayOfMonth: 7,
+          actorDispositionKind: "modal",
+          actorDispositionDetail: "ReadyCheckDialog",
+          actorDispositionActionOwned: false,
+        },
+      }),
+      JSON.stringify({
+        atMs: 200_000,
+        type: "snapshot",
+        payload: {
+          activeExecution: null,
+          dayOfMonth: 7,
+          actorDispositionKind: "modal",
+          actorDispositionDetail: "ReadyCheckDialog",
+          actorDispositionActionOwned: false,
+        },
+      }),
+    ].join("\n");
     const cases = [
       ["stalled", heldExecutions(stalled)?.stretches.filter((s) => s.held).length === 1],
+      ["modal_stalled", heldExecutions(modalStalled)?.stretches.filter((s) => s.held).length === 1],
+      ["ready_check_exempt", heldExecutions(readyCheck)?.stretches.filter((s) => s.held).length === 0],
       ["moving", heldExecutions(moving)?.stretches.filter((s) => s.held).length === 0],
       ["empty", heldExecutions("") === null],
     ];
@@ -188,10 +286,7 @@ if (isMain) {
     process.stdout.write(`not_measured (no timeline at ${path})\n`);
     process.exit(0);
   }
-  const reading = heldExecutions(
-    readFileSync(path, "utf8"),
-    { silentForMs: Date.now() - statSync(path).mtimeMs },
-  );
+  const reading = heldExecutions(readFileSync(path, "utf8"), { silentForMs: Date.now() - statSync(path).mtimeMs });
   const line = describeHeldExecutions(runDir, reading, { silentForMs: Date.now() - statSync(path).mtimeMs });
   process.stdout.write(`${line}\n`);
   process.exit(line.startsWith("failed") ? 1 : 0);

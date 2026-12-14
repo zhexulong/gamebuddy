@@ -219,6 +219,42 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
     },
   }),
   Object.freeze({
+    codes: Object.freeze(["no_reachable_approach"]),
+    blocker: "path",
+    action: "stardew_plan_work",
+    guidance: (detail: string | null) => {
+      // NOWHERE TO STAND BESIDE THE TILE, and the step that opens it lives in the receipt. MEASURED
+      // `multiplayer-loop-de5fe8ed` (279.69s): one stone at `(59,21)` held the tills at `(60,20)`/`(61,20)` unreachable for
+      // the rest of the day, the receipt named `clear_step=stone@59,21` and `clears_with=break_rock`, and this module had
+      // no sentence for the family at all - so the model got a bare code.
+      const tile = tileOf(evidenceField(detail, "tile")) ?? tileOf(evidenceField(detail, "target"));
+      const clearStep = evidenceField(detail, "clear_step");
+      const clearsWith = evidenceField(detail, "clears_with");
+      const takesAHand =
+        clearsWith !== null &&
+        (clearsWith.startsWith(NO_PUBLISHED_CLEAR_PREFIX) || clearsWith.startsWith(NO_SAFE_CLEAR_PREFIX));
+      const about = tile === null ? "the tile that request named" : tile;
+      if (clearStep === null)
+        return (
+          `There is nowhere to stand beside ${about}: every neighbouring tile is held or walled in, and the refusal names ` +
+          `no step that would open one. Name a different tile of the same kind, or read the world again and pick one the ` +
+          `world block says is standable. Re-issuing ${about} answers the same refusal.`
+        );
+      if (takesAHand)
+        return (
+          `There is nowhere to stand beside ${about}, and the step standing in the way is ${clearStep} - ${clearsWith}: ` +
+          `nothing this body can dispatch takes it down, so the swing it would need is not a step she can take. Name a ` +
+          `different tile of the same kind instead. Re-issuing ${about} answers the same refusal.`
+        );
+      return (
+        `There is nowhere to stand beside ${about}: ${clearStep} holds the only free side, so the body walks up to it ` +
+        `and stops. That block is ONE step of its own - dispatch ${clearsWith === null ? "the action the refusal names" : clearsWith} ` +
+        `on ${clearStep} with stardew_plan_work, and the tile becomes reachable. It costs the tool and the stamina a swing ` +
+        `costs, which is why the walk does not clear it by itself: \`move_to_tile\` carries \`clearPathWeeds\` for weeds only.`
+      );
+    },
+  }),
+  Object.freeze({
     // Retired at the mint site (`farmhandexecutioncontroller.movementactions.cs`: a flat expression does not need the body
     // to be still), and kept because a receipt minted before that change can still be replayed into a turn - `round78`
     // read one - and a replayed code must not be a dead end.
@@ -689,8 +725,13 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
  * count rather than by a fall-through nobody reads.
  */
 function answeredRefusal(reasonCode: string, detail: string | null): StardewActionRemedy | null {
+  // A FAMILY'S CODE IS ITS NAME, AND THE MOD APPENDS THE TILE AFTER A COLON. `no_reachable_approach:60:20` is the family
+  // `no_reachable_approach` with the tile that answered it, and comparing the whole string meant that family never
+  // matched: MEASURED `multiplayer-loop-de5fe8ed`, a stone at `(59,21)` held two tills unreachable and the code arrived
+  // with no sentence at all. The tile is read out of the evidence, so the answer is the same answer for every tile.
   for (const answer of REFUSAL_ANSWERS)
-    if (answer.codes.includes(reasonCode)) return { action: answer.action, guidance: answer.guidance(detail) };
+    if (answer.codes.some((code) => reasonCode === code || reasonCode.startsWith(`${code}:`)))
+      return { action: answer.action, guidance: answer.guidance(detail) };
   return null;
 }
 

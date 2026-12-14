@@ -521,6 +521,7 @@ export type PlanReadAfterClear = Readonly<{ tile: string; clearedBy: string; cal
 export type PlanObservedReadRecorder = Readonly<{
   clearedTiles: ReadonlyMap<string, string>;
   snapshotReadsAfterClear: PlanReadAfterClear[];
+  observedTargetIdTiles: Set<string>;
   builderCalls: number;
 }>;
 
@@ -585,7 +586,11 @@ function planObservedTileOf(reading: StardewTileReading, read: PlanObservedReadR
 function planReadRecordingObservedTile(tile: PlanObservedTile, read: PlanObservedReadRecorder): PlanObservedTile {
   return new Proxy(tile, {
     get(target, property, receiver) {
-      if (typeof property === "string") recordReadAfterClear(read, `${String(target.x)},${String(target.y)}`);
+      if (typeof property === "string") {
+        if (property === "targetId" && !(property in target))
+          read.observedTargetIdTiles.add(`${String(target.x)},${String(target.y)}`);
+        recordReadAfterClear(read, `${String(target.x)},${String(target.y)}`);
+      }
       return Reflect.get(target, property, receiver);
     },
   }) as PlanObservedTile;
@@ -658,4 +663,159 @@ export function planSelectedReadRefusal(observation: StardewTileObservation, sna
   if (observation.readLocations.length > 0)
     return `plan_observed_is_from_another_map:${observation.readLocations[0] ?? "unstated"}:${snapshot.location}:next_step=observe_here`;
   return "plan_reads_an_empty_observation";
+}
+
+/**
+ * Count-only summary of world/target/tool snapshot collections accessed during a refused script
+ * when full `snapshotReads` is absent, never copying private row payloads.
+ */
+export function planReadCounts(
+  readCollections: ReadonlyMap<string, readonly unknown[]> | undefined,
+  snapshotReads: PlanSnapshotReads | undefined,
+  maxReadings: number,
+): Readonly<{ readCounts?: readonly string[] }> {
+  if (readCollections === undefined || snapshotReads !== undefined) return Object.freeze({});
+  const readCounts = [...readCollections]
+    .filter(([name]) =>
+      /^(?:[a-zA-Z]{1,48}Targets|observed|observedOnThisMap|soilTiles|chests|wateringCanFacts|toolSlots|panSites|lanternSlots|warps)$/.test(
+        name,
+      ),
+    )
+    .slice(0, maxReadings)
+    .map(([name, rows]) => `${name}[${String(rows.length)}]`);
+  return readCounts.length === 0 ? Object.freeze({}) : Object.freeze({ readCounts: Object.freeze(readCounts) });
+}
+
+/** A coordinate box in a compiled script that extended past the snapshot's tile discovery radius while reading only radius-bounded families. */
+export type RegionOutsideDiscoveryRadius = Readonly<{
+  families: readonly string[];
+  region: string;
+  discoveryExtent: string;
+  discoveryRadius: number;
+  observedTiles: number;
+}>;
+
+/**
+ * Detect when a script filtered spatial snapshot families using a coordinate box larger than the actor's
+ * discovery window without reading `snapshot.observed` or `snapshot.observedOnThisMap`.
+ */
+export function planRegionOutsideDiscoveryRadius(
+  state: Readonly<{
+    region: PlanScriptRegion | null;
+    readCollections: ReadonlyMap<string, readonly unknown[]>;
+    observation: Readonly<{ newestRead: readonly unknown[] }>;
+  }>,
+  snapshot: Readonly<{ tile?: Readonly<{ x: number; y: number }>; discoveryRadius?: unknown }>,
+  defaultRadius: number,
+): Readonly<{ regionOutsideDiscoveryRadius?: RegionOutsideDiscoveryRadius }> {
+  const { region, readCollections } = state;
+  const actorTile = snapshot.tile;
+  const observedTiles = state.observation.newestRead.length;
+  const discoveryRadius =
+    typeof snapshot.discoveryRadius === "number" &&
+    Number.isSafeInteger(snapshot.discoveryRadius) &&
+    snapshot.discoveryRadius > 0
+      ? snapshot.discoveryRadius
+      : defaultRadius;
+  if (region === null || actorTile === undefined) return {};
+  if (!Number.isSafeInteger(actorTile.x) || !Number.isSafeInteger(actorTile.y) || discoveryRadius < 1) return {};
+  if (readCollections.has("observed") || readCollections.has("observedOnThisMap")) return {};
+
+  const minX = actorTile.x - discoveryRadius;
+  const maxX = actorTile.x + discoveryRadius;
+  const minY = actorTile.y - discoveryRadius;
+  const maxY = actorTile.y + discoveryRadius;
+  if (region.x[0] >= minX && region.x[1] <= maxX && region.y[0] >= minY && region.y[1] <= maxY) return {};
+
+  const families: string[] = [];
+  for (const [family, entries] of readCollections) {
+    if (family === "observed" || family === "observedOnThisMap" || entries.length === 0) continue;
+    const tiles = entries.flatMap((entry) => {
+      const tile = planRowTile(entry);
+      return tile === undefined ? [] : [tile];
+    });
+    if (tiles.length !== entries.length) continue;
+    if (
+      tiles.every((tile) => Math.max(Math.abs(tile.x - actorTile.x), Math.abs(tile.y - actorTile.y)) <= discoveryRadius)
+    )
+      families.push(family);
+  }
+  if (families.length === 0) return {};
+
+  return Object.freeze({
+    regionOutsideDiscoveryRadius: Object.freeze({
+      families: Object.freeze(families),
+      region: planRegionText(region),
+      discoveryExtent: planRegionText({ x: [minX, maxX], y: [minY, maxY] }),
+      discoveryRadius,
+      observedTiles,
+    }),
+  });
+}
+
+/** Caller-facing guidance when a compiled/partial box plan missed tiles outside the snapshot's discovery radius. */
+export function describeRegionOutsideDiscoveryRadius(reading: RegionOutsideDiscoveryRadius): string {
+  const familyList = reading.families.join(", ");
+  const rectangle =
+    reading.observedTiles > 0
+      ? `Iterate \`snapshot.observed\` (${String(reading.observedTiles)} tiles here) or \`snapshot.observedOnThisMap\` instead, taking each tile's clearing step from \`occupantKind\`: ${occupantClearingPairs()}.`
+      : `Call \`stardew_observe({ select: [...] })\` over ${reading.region} and iterate \`snapshot.observed\` instead (clearing by \`occupantKind\`: ${occupantClearingPairs()}), or move closer.`;
+  return (
+    `${familyList} only publishes targets within ${String(reading.discoveryRadius)} tiles of you (${reading.discoveryExtent}), ` +
+    `so your filter ${reading.region} silently skipped every tile outside that radius. ${rectangle}`
+  );
+}
+
+const TILE_SOWN_TWICE_PREFIX = "plan_script_tile_sown_twice:";
+const ROWS_FOR_TILE_PATTERN = /:rows_for_tile=(\d+)/u;
+
+/**
+ * Explains WHY `plan_script_tile_sown_twice` fired on a partial or refused batch.
+ *
+ * <p>
+ * When `rows_for_tile >= 2`, `DiscoverSeedTargets` emitted one row per held seed stack, so iterating `seedTargets`
+ * without filtering `qualifiedItemId` or deduplicating `(x,y)` submits two `plant_seed` calls for the same tile.
+ * </p>
+ */
+export function describeTileSownTwiceHint(
+  source:
+    | string
+    | Readonly<{ reasonCode?: string; rejected?: readonly Readonly<{ reasonCode?: string }>[] }>
+    | undefined,
+): string | null {
+  const reasonCode =
+    typeof source === "string" || source === undefined
+      ? source
+      : [source.reasonCode, ...(source.rejected ?? []).map((entry) => entry.reasonCode)].find(
+          (code) => typeof code === "string" && code.startsWith(TILE_SOWN_TWICE_PREFIX),
+        );
+  if (reasonCode === undefined || !reasonCode.startsWith(TILE_SOWN_TWICE_PREFIX)) return null;
+  const match = ROWS_FOR_TILE_PATTERN.exec(reasonCode);
+  const rowsForTile = match === null ? null : Number(match[1]);
+  if (rowsForTile !== null && Number.isSafeInteger(rowsForTile) && rowsForTile >= 2) {
+    return (
+      `\`snapshot.seedTargets\` emits one row per held seed stack (this batch hit \`rows_for_tile=${String(rowsForTile)}\` on the same tile). ` +
+      "Filter `seedTargets` by `s.qualifiedItemId === '<id>'`, deduplicate by `(x,y)`, " +
+      "or iterate `snapshot.observed` tiles (`t.hoed && !t.crop`)."
+    );
+  }
+  return (
+    `The same tile received a second \`plant_seed\` call (\`${reasonCode}\`); ` +
+    "each tile only takes one crop—deduplicate by `(x,y)` in your script."
+  );
+}
+
+/** Explains why `t.targetId` guards on `snapshot.observed` / `snapshot.observedOnThisMap` silently skip clearing steps. */
+export function describeObservedTargetIdHint(observedTargetIdReads: number | undefined): string | null {
+  if (observedTargetIdReads === undefined || observedTargetIdReads <= 0) return null;
+  return (
+    `\`snapshot.observed\` / \`snapshot.observedOnThisMap\` rows carry no \`targetId\` (this script read missing \`t.targetId\` on ${String(observedTargetIdReads)} tile(s), getting \`undefined\`). ` +
+    "Remove `t.targetId` checks and omit `expectedTargetId` when iterating `observed`; clearing, tilling, and planting actions resolve targets by `(x,y)` at execution."
+  );
+}
+
+/** Joins independent plan hints without letting one overwrite another. */
+export function joinPlanHints(...parts: readonly (string | null | undefined)[]): string | null {
+  const nonEmpty = parts.filter((part): part is string => typeof part === "string" && part.length > 0);
+  return nonEmpty.length === 0 ? null : nonEmpty.join(" ");
 }

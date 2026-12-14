@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * U-02: the app-bar status stays a named badge on the companion, not a dot
@@ -41,11 +42,7 @@ const expiresAtMs = 1_900_000_000_000;
  * that "the name is whole" can fail.
  */
 const composedRoot = (companionName: string) => ({
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

@@ -446,7 +446,7 @@ test("the family is not vacuous: the frames the incidents lived on are examined"
   // The frames an existing gate already owns are excluded BY NAME, with the owner printed.
   assert.deepEqual(
     report.frames.ownedElsewhere.map((entry) => entry.frame),
-    ["snapshot", "execution_receipt"],
+    ["snapshot", "snapshot_delta", "execution_receipt"],
   );
   const bodies = report.frames.ownedElsewhere.map((entry) => entry.owner);
   assert.ok(bodies.includes("host/src/declaration-agreement.test.ts"));

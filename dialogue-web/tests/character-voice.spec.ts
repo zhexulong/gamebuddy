@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The third law of the owner's `system_prompt` ruling, from the player's side.
@@ -29,11 +30,7 @@ const importIdHandle = "D".repeat(42) + "A";
 const CHAT_HANDLE = "E".repeat(42) + "A";
 
 const root = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: {

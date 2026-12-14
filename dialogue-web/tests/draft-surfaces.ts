@@ -20,6 +20,8 @@
  */
 import { type Locator, type Page, expect } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 export const token = "A".repeat(43);
 export const csrfToken = `${"C".repeat(42)}A`;
@@ -40,8 +42,7 @@ export const TYPED_LANGUAGE = "ja-JP";
 export const STORED_ADDITION = "Old words the Host already holds.";
 
 export const composedRoot = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

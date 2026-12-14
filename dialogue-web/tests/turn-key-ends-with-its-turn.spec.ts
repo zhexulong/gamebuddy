@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 import {
   emitStreamEvent,
   failStream,
@@ -104,8 +105,7 @@ async function mountShell(page: Page): Promise<ChatHost> {
     eventStream: { epoch: streamEpoch, cursor: streamCursor },
   });
   const root = () => ({
-    apiVersion: 1,
-    build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    ...composedRootFixture(),
     chat: chat(),
     game: null,
   });

@@ -78,8 +78,21 @@ public sealed class ObserveEnvelopeMembersTests
         string json = Serialize(new BridgeObserveRequest(Asker: "not_a_declared_asker"));
         Assert.True(
             BridgeProtocol.TryDeserializeInboundOptional(
-                json, "observe_request", out BridgeEnvelope<BridgeObserveRequest>? request, out string reason, "light", "asker"),
+                json, "observe_request", out BridgeEnvelope<BridgeObserveRequest>? request, out string reason, "light", "asker", "knownSpatialRevision"),
             reason);
         Assert.Equal("undeclared", request!.Payload.AskerOrUndeclared());
+    }
+
+    [Fact]
+    public void KnownSpatialRevisionTravelsWithLightObserveRequest()
+    {
+        string json = Serialize(new BridgeObserveRequest(Light: true, Asker: "launcher", KnownSpatialRevision: 17));
+        Assert.True(
+            BridgeProtocol.TryDeserializeInboundOptional(
+                json, "observe_request", out BridgeEnvelope<BridgeObserveRequest>? request, out string reason, "light", "asker", "knownSpatialRevision"),
+            reason);
+        Assert.True(request!.Payload.Light);
+        Assert.Equal("launcher", request.Payload.Asker);
+        Assert.Equal(17L, request.Payload.KnownSpatialRevision);
     }
 }

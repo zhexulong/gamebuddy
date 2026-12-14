@@ -2940,3 +2940,31 @@ test("a tool action that keeps the tool in her hand is still complete, and a res
   assert.equal(disagreed.accepted, false, "a restore that names another tool is refused");
   assert.match(disagreed.refusal ?? "", /evidence_does_not_hold/u);
 });
+
+test("enter_exit admits both door (enter_exit_completed) and map-edge warp (travel_completed) arrivals", () => {
+  const detail = "expected=Forest:68,0;actual=Forest:68,0;steps=1;folded=accepted@source=Farm:41,65,target=Forest:68,0";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("enter_exit", {
+      state: "succeeded",
+      reasonCode: "travel_completed",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("enter_exit", {
+      state: "succeeded",
+      reasonCode: "enter_exit_completed",
+      evidence: { detail: "expected=Farm:64,15;actual=Farm:64,15;steps=1" },
+    }).accepted,
+    true,
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("enter_exit", {
+      state: "succeeded",
+      reasonCode: "travel_completed",
+      evidence: { detail: "expected=Forest:68,0;actual=Farm:41,65" },
+    }).accepted,
+    false,
+  );
+});

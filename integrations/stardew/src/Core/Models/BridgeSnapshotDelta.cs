@@ -1,0 +1,83 @@
+using System.Text.Json.Serialization;
+
+namespace GameBuddy.Stardew.Core.Models;
+
+/// <summary>
+/// Body-only observation reply for <c>observe_request(light=true, knownSpatialRevision)</c> when Mod reuse matches the Host's cached base snapshot.
+/// </summary>
+public sealed record BridgeSnapshotDelta(
+    long Revision,
+    long SpatialRevision,
+    string Location,
+    BridgeTile Tile,
+    float Stamina,
+    bool Exhausted,
+    int Health,
+    string? CurrentTool,
+    int InventorySlots,
+    bool Actionable,
+    IReadOnlyList<string> Capabilities,
+    long CatalogRevision,
+    IReadOnlyList<string> EnabledActionIds,
+    BridgeActiveExecution? ActiveExecution,
+    int TimeOfDay,
+    int DayOfMonth,
+    int SeasonIndex,
+    int Year,
+    int? MineLevel,
+    int? DeepestMineLevel,
+    string Weather,
+    string PresentationLocale,
+    int DiscoveryRadius,
+    string ActorDispositionKind = "idle",
+    string? ActorDispositionDetail = null,
+    bool ActorDispositionActionOwned = false,
+    bool? AcceptedDailyQuest = null,
+    IReadOnlyList<string>? PendingLevelUps = null,
+    IReadOnlyList<BridgeLevelUpChoice>? PendingLevelUpChoices = null,
+    IReadOnlyList<int>? Professions = null,
+    int? CurrentToolSlot = null,
+    string? CurrentToolSlotItem = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SleepAdmitsHere = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Money = null)
+{
+    /// <summary>Project a full snapshot to its body/clock/meta delta bound to <paramref name="spatialRevision"/>.</summary>
+    public static BridgeSnapshotDelta FromSnapshot(BridgeSnapshot snapshot, long spatialRevision) =>
+        new(
+            Revision: snapshot.Revision,
+            SpatialRevision: spatialRevision,
+            Location: snapshot.Location,
+            Tile: snapshot.Tile,
+            Stamina: snapshot.Stamina,
+            Exhausted: snapshot.Exhausted,
+            Health: snapshot.Health,
+            CurrentTool: snapshot.CurrentTool,
+            InventorySlots: snapshot.InventorySlots,
+            Actionable: snapshot.Actionable,
+            Capabilities: snapshot.Capabilities,
+            CatalogRevision: snapshot.CatalogRevision,
+            EnabledActionIds: snapshot.EnabledActionIds,
+            ActiveExecution: snapshot.ActiveExecution,
+            TimeOfDay: snapshot.TimeOfDay,
+            DayOfMonth: snapshot.DayOfMonth,
+            SeasonIndex: snapshot.SeasonIndex,
+            Year: snapshot.Year,
+            MineLevel: snapshot.MineLevel,
+            DeepestMineLevel: snapshot.DeepestMineLevel,
+            Weather: snapshot.Weather,
+            PresentationLocale: snapshot.PresentationLocale,
+            DiscoveryRadius: snapshot.DiscoveryRadius,
+            ActorDispositionKind: snapshot.ActorDispositionKind,
+            ActorDispositionDetail: snapshot.ActorDispositionDetail,
+            ActorDispositionActionOwned: snapshot.ActorDispositionActionOwned,
+            AcceptedDailyQuest: snapshot.AcceptedDailyQuest,
+            PendingLevelUps: snapshot.PendingLevelUps,
+            PendingLevelUpChoices: snapshot.PendingLevelUpChoices,
+            Professions: snapshot.Professions,
+            CurrentToolSlot: snapshot.CurrentToolSlot,
+            CurrentToolSlotItem: snapshot.CurrentToolSlotItem,
+            SleepAdmitsHere: snapshot.SleepAdmitsHere,
+            FishingAdmitsHere: snapshot.FishingAdmitsHere,
+            Money: snapshot.Money);
+}

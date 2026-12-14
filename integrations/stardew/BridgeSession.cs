@@ -337,29 +337,26 @@ string? bodyProgramUnavailableReason = null,
     internal bool TryObserve(long generation, BridgeEnvelope<BridgeObserveRequest>? envelope, out BridgeEnvelope<BridgeSnapshot>? response, out string reasonCode)
     {
         response = null;
+        if (!TryObserve(generation, envelope, out BridgeEnvelope<BridgeSnapshot>? snapshotResponse, out BridgeEnvelope<BridgeSnapshotDelta>? _, out reasonCode)) return false;
+        if (snapshotResponse is null) { reasonCode = "unexpected_snapshot_delta"; return false; }
+        response = snapshotResponse;
+        return true;
+    }
+
+    internal bool TryObserve(long generation, BridgeEnvelope<BridgeObserveRequest>? envelope, out BridgeEnvelope<BridgeSnapshot>? snapshotResponse, out BridgeEnvelope<BridgeSnapshotDelta>? deltaResponse, out string reasonCode)
+    {
+        snapshotResponse = null; deltaResponse = null;
         if (!IsAuthenticated(generation, out reasonCode) || !IsValidEnvelope(envelope, "observe_request", out reasonCode)) return false;
-        if (!TryCurrentPresentationLocale(out string locale))
-        { reasonCode = "invalid_presentation_locale"; return false; }
-        // ONE decision, taken from the request: a light ask reuses the last full observation's spatial rows, and every
-        // other ask - the model's own `stardew_observe`, the execute path's stale-snapshot re-take - walks the map.
-        // WHAT WAS SERVED IS REMEMBERED beside the answer, so the dispatch span can publish it: a body ask that became a
-        // census used to fall back silently while the trace kept `light=true`.
-        BridgeSnapshot read;
+        if (!TryCurrentPresentationLocale(out string locale)) { reasonCode = "invalid_presentation_locale"; return false; }
         if (envelope!.Payload.Light)
         {
-            read = Sensory.PartnerPresenceObserver.WithLiveOtherFarmers(this.executions.CreateLightBridgeSnapshot(out ExecutionManager.BridgeObservationServed served));
+            BridgeSnapshot? full = this.executions.CreateLightBridgeObservation(envelope.Payload.KnownSpatialRevision, out BridgeSnapshotDelta? delta, out ExecutionManager.BridgeObservationServed served);
             this.LastObserveServed = served;
+            if (delta is not null) { deltaResponse = Reply("snapshot_delta", envelope.CorrelationId, delta with { PresentationLocale = locale }); reasonCode = "accepted"; return true; }
+            snapshotResponse = Reply("snapshot", envelope.CorrelationId, Sensory.PartnerPresenceObserver.WithLiveOtherFarmers(full!) with { PresentationLocale = locale }); reasonCode = "accepted"; return true;
         }
-        else
-        {
-            read = this.executions.CreateBridgeSnapshot();
-            this.LastObserveServed = new ExecutionManager.BridgeObservationServed("full_census", null, 0);
-        }
-
-        BridgeSnapshot snapshot = read with { PresentationLocale = locale };
-        response = Reply("snapshot", envelope!.CorrelationId, snapshot);
-        reasonCode = "accepted";
-        return true;
+        this.LastObserveServed = new ExecutionManager.BridgeObservationServed("full_census", null, 0);
+        snapshotResponse = Reply("snapshot", envelope.CorrelationId, this.executions.CreateBridgeSnapshot() with { PresentationLocale = locale }); reasonCode = "accepted"; return true;
     }
 
     /// <summary>
@@ -2078,7 +2075,8 @@ internal sealed record BridgeObserveRequest(
     // The vocabulary is closed by `protocol/bridge-v1.schema.json`; an undeclared word is normalised to `undeclared` rather
     // than refused, because refusing a frame over a billing label would cost the run its bridge while the label itself is
     // still worth recording.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Asker = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Asker = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? KnownSpatialRevision = null)
 {
     /// <summary>The askers the contract names. A value outside this set is reported as <c>undeclared</c>.</summary>
     internal static readonly System.Collections.Generic.IReadOnlySet<string> DeclaredAskers =

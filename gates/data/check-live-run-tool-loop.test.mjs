@@ -113,6 +113,45 @@ test("the refusal count walks the run's own runtime-root and counts both spellin
   }
 });
 
+test("one toolResult repeating the refusal code in reasonCode, refusal.code, details and thinking counts as ONE refusal", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tool-loop-plan-dedupe-"));
+  try {
+    mkdirSync(join(dir, "runtime-root", "contexts", "a", "sessions"), { recursive: true });
+    const refusalPayload = {
+      planStatus: "refused",
+      accepted: false,
+      reasonCode: "plan_script_empty_no_builder_call:rows=waterTargets:0",
+      refusal: { code: "plan_script_empty_no_builder_call", subject: "rows=waterTargets:0" },
+      snapshotReads: { collections: ["waterTargets[0]"] },
+    };
+    const toolResultLine = JSON.stringify({
+      type: "message",
+      message: {
+        role: "toolResult",
+        toolName: "stardew_plan_work",
+        content: [{ type: "text", text: JSON.stringify(refusalPayload) }],
+        details: { result: refusalPayload },
+      },
+    });
+    const assistantQuoteLine = JSON.stringify({
+      type: "message",
+      message: {
+        role: "assistant",
+        content: [{ type: "thinking", thinking: "刚才被 plan_script_empty_no_builder_call 拒了一次" }],
+      },
+    });
+    writeFileSync(
+      join(dir, "runtime-root", "contexts", "a", "sessions", "s.jsonl"),
+      `${toolResultLine}\n${assistantQuoteLine}\n`,
+      "utf8",
+    );
+    const counted = countPlanRefusals(dir);
+    assert.deepEqual({ ...counted }, { files: 1, refusals: 1, withoutReads: 0 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a streak reports the distinct causes its own details name", () => {
   // MEASURED 2026-12-04 (multiplayer-loop-daac2b6a): twelve consecutive water_crop refusals under
   // crop_target_unavailable, every one of them reason=crop_already_watered - so the reading has to name the cause, or a
@@ -208,7 +247,10 @@ test("a day whose task was never begun is named, and a day that put one of its a
     ["fish_here"],
     ["move_to_tile", "enter_exit", "water_crop", "refill_watering_can"],
   );
-  const failed = dayTaskStartedCheck([report("clear_and_plant_long_patch", ["till_soil"], ["till_soil", "plant_seed"]), fishingDay]);
+  const failed = dayTaskStartedCheck([
+    report("clear_and_plant_long_patch", ["till_soil"], ["till_soil", "plant_seed"]),
+    fishingDay,
+  ]);
   assert.equal(failed.status, "failed");
   assert.match(failed.detail, /a_fish_from_the_water: expected=fish_here/u);
   assert.match(failed.detail, /attempted=move_to_tile/u);
@@ -263,7 +305,10 @@ test("a_day_that_ran_out_of_seed_and_bought_none_is_named_by_its_own_arithmetic"
       begun: true,
     },
   ];
-  const withNoPurchase = ranOutOfSeedCheck(stuck(), [receipt("till_soil", "succeeded"), receipt("plant_seed", "succeeded")]);
+  const withNoPurchase = ranOutOfSeedCheck(stuck(), [
+    receipt("till_soil", "succeeded"),
+    receipt("plant_seed", "succeeded"),
+  ]);
   assert.equal(withNoPurchase.status, "failed");
   assert.match(withNoPurchase.reading, /day 1 · unsown 35 · seed ledgers at zero 2 · shop_purchase 0/u);
   // SAYS WHAT WOULD HAVE BEEN DIFFERENT: the shop is published, so this is a stop and not a shortage.
@@ -273,7 +318,18 @@ test("a_day_that_ran_out_of_seed_and_bought_none_is_named_by_its_own_arithmetic"
   assert.equal(bought.status, "passed");
   // A day that never tilled ground (a fishing day) has no such arithmetic and is not a pass.
   const noArithmetic = ranOutOfSeedCheck(
-    [{ dayOf: 2, accepted: false, unsown: null, seedLedgersLeftZero: 0, expected: [], attempted: [], neverAttempted: [], begun: false }],
+    [
+      {
+        dayOf: 2,
+        accepted: false,
+        unsown: null,
+        seedLedgersLeftZero: 0,
+        expected: [],
+        attempted: [],
+        neverAttempted: [],
+        begun: false,
+      },
+    ],
     [],
   );
   assert.equal(noArithmetic.status, "not_measured");
@@ -304,13 +360,20 @@ test("a day that bought seed and sowed none is red, and it names what she held",
 });
 
 test("a day that bought seed and sowed some of it took the step", () => {
-  assert.equal(boughtSeedAndSowedNothingCheck([dayReport({ dayOf: 1, unsown: 4, sown: 56, bought: 35, held: 0 })]).status, "passed");
+  assert.equal(
+    boughtSeedAndSowedNothingCheck([dayReport({ dayOf: 1, unsown: 4, sown: 56, bought: 35, held: 0 })]).status,
+    "passed",
+  );
 });
 
 test("a day that bought nothing is the other question's, and an achieved day is nobody's", () => {
-  assert.equal(boughtSeedAndSowedNothingCheck([dayReport({ dayOf: 1, unsown: 35, sown: 25, bought: 0, held: 0 })]).status, "not_measured");
   assert.equal(
-    boughtSeedAndSowedNothingCheck([dayReport({ dayOf: 1, unsown: 0, sown: 60, bought: 35, held: 0, accepted: true })]).status,
+    boughtSeedAndSowedNothingCheck([dayReport({ dayOf: 1, unsown: 35, sown: 25, bought: 0, held: 0 })]).status,
+    "not_measured",
+  );
+  assert.equal(
+    boughtSeedAndSowedNothingCheck([dayReport({ dayOf: 1, unsown: 0, sown: 60, bought: 35, held: 0, accepted: true })])
+      .status,
     "not_measured",
   );
   assert.equal(boughtSeedAndSowedNothingCheck(null).status, "not_measured");
@@ -330,14 +393,25 @@ test("the structured action list beats the prose when the prose has no attempted
         accepted: false,
         expectedActions: ["till_soil", "plant_seed", "fish_here"],
         actions: ["till_soil", "plant_seed"],
-        purpose: { taskId: "clear_and_plant_long_patch", detail: "48/60 tiles in the window tilled and sown (sown 48, tilled 53 …)" },
+        purpose: {
+          taskId: "clear_and_plant_long_patch",
+          detail: "48/60 tiles in the window tilled and sown (sown 48, tilled 53 …)",
+        },
       },
     };
     writeFileSync(join(root, "trace", "timeline.jsonl"), `${JSON.stringify(report)}\n`);
     const [read] = readDayReports(root);
     assert.deepEqual([...read.attempted], ["till_soil", "plant_seed"]);
-    assert.deepEqual([...read.neverAttempted], ["fish_here"], "never attempted is expected minus taken, not a prose clause");
-    assert.equal(dayTaskStartedCheck([read]).status, "passed", "the task was begun: two of its actions reached the world");
+    assert.deepEqual(
+      [...read.neverAttempted],
+      ["fish_here"],
+      "never attempted is expected minus taken, not a prose clause",
+    );
+    assert.equal(
+      dayTaskStartedCheck([read]).status,
+      "passed",
+      "the task was begun: two of its actions reached the world",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -354,7 +428,10 @@ test("a report with no actions array still reads its prose", () => {
         dayOf: 2,
         accepted: false,
         expectedActions: ["fish_here"],
-        purpose: { taskId: "a_fish_from_the_water", detail: "attempted move_to_tile, water_crop · never attempted fish_here" },
+        purpose: {
+          taskId: "a_fish_from_the_water",
+          detail: "attempted move_to_tile, water_crop · never attempted fish_here",
+        },
       },
     };
     writeFileSync(join(root, "trace", "timeline.jsonl"), `${JSON.stringify(report)}\n`);
@@ -376,7 +453,9 @@ test("a day that ended holding seed with ground ready is named, with the clock b
 });
 
 test("a day whose bag was empty is a supply question, not this gate's", () => {
-  const reading = seedStillInHandCheck([Object.freeze({ dayOf: 1, accepted: false, unsown: 35, seedLedgersLeftHeld: 0 })]);
+  const reading = seedStillInHandCheck([
+    Object.freeze({ dayOf: 1, accepted: false, unsown: 35, seedLedgersLeftHeld: 0 }),
+  ]);
   assert.equal(reading.status, "passed");
 });
 
@@ -412,8 +491,14 @@ test("a day with no unsown ground is not measured, and neither is a run without 
     "not_measured",
     "a day that met its window is not a seed shortfall",
   );
-  assert.equal(seedStillInHandCheck([Object.freeze({ dayOf: 1, accepted: true, unsown: 0, seedLedgersLeftHeld: 9 })]).status, "not_measured");
-  assert.equal(seedStillInHandCheck([Object.freeze({ dayOf: 2, accepted: false, unsown: 0, seedLedgersLeftHeld: 9 })]).status, "not_measured");
+  assert.equal(
+    seedStillInHandCheck([Object.freeze({ dayOf: 1, accepted: true, unsown: 0, seedLedgersLeftHeld: 9 })]).status,
+    "not_measured",
+  );
+  assert.equal(
+    seedStillInHandCheck([Object.freeze({ dayOf: 2, accepted: false, unsown: 0, seedLedgersLeftHeld: 9 })]).status,
+    "not_measured",
+  );
   assert.equal(seedStillInHandCheck(null).status, "not_measured");
 });
 
@@ -452,7 +537,11 @@ test("one refusal spread over several plans is named, and a single plan grinding
   assert.equal(spreadRefusalCheck(spread).status, "failed");
   assert.match(spreadRefusalCheck(spread).reading, /x5 across 5 request\(s\)/u);
   assert.equal(spreadRefusalCheck(onePlan).status, "passed", "one plan carrying them all is the per-plan check's job");
-  assert.equal(spreadRefusalCheck(short).status, "passed", "under the ceiling a reader may still call it trying a few ways");
+  assert.equal(
+    spreadRefusalCheck(short).status,
+    "passed",
+    "under the ceiling a reader may still call it trying a few ways",
+  );
   assert.equal(spreadRefusalCheck(null).status, "not_measured");
 });
 

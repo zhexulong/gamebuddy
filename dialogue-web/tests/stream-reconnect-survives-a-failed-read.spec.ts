@@ -1,6 +1,6 @@
 import { expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
-import { tavernRefusal } from "./composed-reference-game-fixtures";
+import { composedRootFixture, tavernRefusal } from "./composed-reference-game-fixtures";
 
 /**
  * A reconnect whose read fails once must not end reconnection for the session.
@@ -63,8 +63,7 @@ const chat = {
 };
 
 const root = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat,
   game: null,
 };

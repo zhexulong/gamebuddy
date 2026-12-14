@@ -123,6 +123,7 @@ const en = {
   gameCreateUnavailable: "Your game could not be set up right now. Reload the page or try again.",
   gameSyncing: "Syncing the game connection...",
   gameLaunch: "Start the game",
+  gameLaunchAll: "Start Stardew Valley and come with me",
   gameLaunchFailed:
     "The game launch result is uncertain. What this page shows is the last state it read from the game.",
   // The two states whose step is not a control on this page. Both name what the player can see - a
@@ -1762,6 +1763,7 @@ const zh: Messages = {
   gameCreateUnavailable: "目前无法准备游戏。请重新加载页面，或稍后重试。",
   gameSyncing: "正在同步游戏连接...",
   gameLaunch: "启动游戏",
+  gameLaunchAll: "启动游戏并让她一起进",
   gameLaunchFailed: "游戏启动结果不确定；这里显示的是最近一次从游戏读到的状态。",
   gameLaunchQuarantined:
     "这次启动失败了。GameBuddy 会一直留着那次尝试，直到它重新打开，所以刷新这一页也不会改变这一点：往前的路是重新打开 GameBuddy。如果《星露谷物语》还在运行，请先关掉它，然后从系统托盘退出 GameBuddy 本身（Quit GameBuddy），再重新打开。重新打开之后，游戏就能正常启动。只有这次启动需要这样做，因为 GameBuddy 没看到它有没有进到游戏里。游戏如果是在 GameBuddy 看着的时候结束的，那是另一种情况：GameBuddy 手里有这个结局，所以再按一次就能开始下一局，不用退出 GameBuddy。",

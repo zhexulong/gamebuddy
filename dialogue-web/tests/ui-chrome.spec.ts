@@ -12,6 +12,7 @@
  */
 import { expect, test, type Page } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const handle = "B".repeat(42) + "A";
@@ -79,11 +80,7 @@ const game = {
 /** The additive v1 voice field lives on the envelope, not on the nested chat. */
 function composed(voice: "unavailable" | "ready" | "speaking" | null = null) {
   return {
-    apiVersion: 1,
-    build: {
-      browserContract: "composed_reference_game_browser_api/v1",
-      profileId: "gamebuddy.composed.reference-game",
-    },
+    ...composedRootFixture(),
     chat: voice === null ? chat : { ...chat, voice: { state: voice } },
     game,
   };

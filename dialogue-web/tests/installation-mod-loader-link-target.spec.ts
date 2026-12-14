@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * A control a thumb has to hit is 44 px in the direction it is hit, whatever it draws.
@@ -35,11 +36,7 @@ const chatHandle = `${"B".repeat(42)}A`;
 const candidateId = `${"Q".repeat(21)}A`;
 
 const root = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

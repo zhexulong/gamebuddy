@@ -66,6 +66,7 @@ import { GAME_SESSION_INPUTS, GAME_SESSION_PHASES, deriveGameSessionControls } f
 import { PROBLEM_CODES } from "../src/reference-pipeline-api";
 import * as surfaceRoute from "../src/composed-surface-route";
 import { type Page, type Route, expect, test } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 const TESTS_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = resolve(TESTS_DIRECTORY, "..");
@@ -280,8 +281,7 @@ function chatSnapshot(fixture: StateFixture): unknown {
 
 function composedRoot(fixture: StateFixture): unknown {
   return {
-    apiVersion: 1,
-    build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    ...composedRootFixture(),
     chat: chatSnapshot(fixture),
     game: gameEnvelope(fixture.game),
   };

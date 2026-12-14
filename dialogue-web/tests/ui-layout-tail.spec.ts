@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { hitAreaViolations, readHitArea } from "./hit-area";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The layout tail: four surfaces where the shell's own geometry, not its
@@ -25,11 +26,7 @@ const jsonOk = (body: unknown) => ({ status: 200, contentType: "application/json
 
 /** The mounted Chat's transcript carries one companion turn for the pager items. */
 const composedRoot = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

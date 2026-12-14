@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The collapsed menu is a keyboard closed loop (item 25).
@@ -37,11 +38,7 @@ const expiresAtMs = 1_900_000_000_000;
 const catalogue = messages("en");
 
 const composedRoot = {
-  apiVersion: 1,
-  build: {
-    browserContract: "composed_reference_game_browser_api/v1",
-    profileId: "gamebuddy.composed.reference-game",
-  },
+  ...composedRootFixture(),
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

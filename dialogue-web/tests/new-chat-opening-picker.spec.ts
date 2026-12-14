@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * Choosing the opening when a Chat is created, mounted.
@@ -127,8 +128,7 @@ function chatOf(handle: string, generation: number, title: string | null, messag
 }
 
 const root = (chat: ReturnType<typeof chatOf>) => ({
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat,
   game,
 });
