@@ -60,6 +60,7 @@ export const READ_ONLY_L0 = Object.freeze([
     // not exempt, because a comment that names the task id is how the next task-shaped rule gets written. ~1 s, one
     // syntax-tree read.
     "gates/product/check-evaluation-spec-isolation.mjs",
+    "gates/product/check-scenario-overfit.mjs",
     // The crop row's own gate: every field the engine's `Data/Crops` answer projects must be reachable from a snapshot
     // crop row or carry a stated reason, and the four copies of the row contract (Mod record, Host type, Host validator,
     // schema) must name the same keys. Milliseconds, source-only.
