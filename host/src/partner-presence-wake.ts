@@ -17,7 +17,7 @@ export function isPartnerPresencePingFact(fact: WorldFact): boolean {
   );
 }
 
-import type { EdgeFieldGroupKind, ObservationEdge } from "./observation-compressor.js";
+import { EDGE_FIELD_GROUPS, type EdgeFieldGroupKind, type ObservationEdge } from "./observation-compressor.js";
 
 /**
  * Brief settle delay after a partner outfits/exertion/social edge before opening a calm turn,
@@ -41,11 +41,9 @@ export const PARTNER_PRESENCE_LATEST_TIME = 2400;
  */
 export const PARTNER_PRESENCE_COOLDOWN_MS = MEASURED_TURN_CADENCE_MS;
 
-export const PARTNER_PRESENCE_WAKE_KINDS: ReadonlySet<EdgeFieldGroupKind> = new Set([
-  "outfit",
-  "exertion",
-  "social_witness",
-]);
+export const PARTNER_PRESENCE_WAKE_KINDS: ReadonlySet<EdgeFieldGroupKind> = new Set(
+  EDGE_FIELD_GROUPS.map((group) => group.kind),
+);
 
 /**
  * Decides whether a Track-C edge merits an unprompted presence check: rare outfit/exertion/witness shifts, plus

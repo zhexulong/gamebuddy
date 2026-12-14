@@ -6,6 +6,7 @@ import {
   type RefusalVocabulary,
 } from "../../refusal-vocabulary/index.js";
 import { clearingActionsOf, occupantClearingPairs } from "./stardew-occupant-clearing.js";
+import { STARDEW_ACTION_TOOL_NAMES } from "./tools/action-registry.js";
 
 /**
  * The countermeasure an Agent is told about when a Stardew action is refused.
@@ -1378,4 +1379,8 @@ export const describeBodyHoldRefusal = describeRefusalRemedy;
 export const STARDEW_REFUSAL_VOCABULARY: RefusalVocabulary = Object.freeze({
   describeRemedy: describeRefusalRemedy,
   blockerClass: refusalBlockerClass,
+  actionToolName: (actionId) =>
+    Object.hasOwn(STARDEW_ACTION_TOOL_NAMES, actionId)
+      ? STARDEW_ACTION_TOOL_NAMES[actionId as keyof typeof STARDEW_ACTION_TOOL_NAMES]
+      : undefined,
 });

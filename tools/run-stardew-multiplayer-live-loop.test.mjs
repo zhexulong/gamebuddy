@@ -20,6 +20,7 @@ import {
   readRuntimeAuthority,
   restoreCleanPairedFixtureSave,
 } from "./run-stardew-multiplayer-live-loop.mjs";
+import { readPairedOptions } from "./run-stardew-native-local-player-paired-companion-live-run.mjs";
 
 const GAME = "D:\\Steam\\steamapps\\common\\Stardew Valley";
 const BASE = [
@@ -716,4 +717,11 @@ test("the commit guard releases the build cache once before refusing", () => {
     "a machine that is still short is still refused, by its own number",
   );
   assert.deepEqual(releases, ["shutdown"], "and the release is not retried in a loop");
+});
+
+test("readPairedOptions accepts --paired-action for scenario selection", () => {
+  assert.equal(
+    readPairedOptions(["node", "runner.mjs", "--paired-action", "paired_evening_leisure"]).pairedAction,
+    "paired_evening_leisure",
+  );
 });

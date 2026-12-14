@@ -37,6 +37,10 @@ export type RefusalVocabulary = Readonly<{
    * code" as "this code is harmless".
    */
   blockerClass(reasonCode: string | null): RefusalBlockerClass | null;
+  /**
+   * Optional action-id -> mounted-tool-name lookup supplied by the selected game for host fact rendering.
+   */
+  actionToolName?(actionId: string): string | undefined;
 }>;
 
 /**
@@ -48,6 +52,7 @@ export type RefusalVocabulary = Readonly<{
 export const NO_REFUSAL_VOCABULARY: RefusalVocabulary = Object.freeze({
   describeRemedy: () => null,
   blockerClass: () => null,
+  actionToolName: () => undefined,
 });
 
 /** The Mod's evidence travels as `{ detail: "key=value;..." }`. */

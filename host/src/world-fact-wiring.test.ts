@@ -4,6 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { composeFactBrief } from "./fact-brief.js";
+import { STARDEW_REFUSAL_VOCABULARY } from "./games/stardew/stardew-action-remedy.js";
 
 /**
  * THE TWO FACTS THE MOD PUBLISHED AND NOBODY READ, RENDERED.
@@ -37,7 +38,14 @@ const worldFact = (semanticKind: string, payload: Readonly<Record<string, unknow
 });
 
 const brief = (...events: readonly unknown[]) =>
-  composeFactBrief({ events, snapshot: undefined, inputs: [], inFlightTiles: undefined, locale: "zh-CN" } as never);
+  composeFactBrief({
+    events,
+    snapshot: undefined,
+    inputs: [],
+    inFlightTiles: undefined,
+    locale: "zh-CN",
+    refusalVocabulary: STARDEW_REFUSAL_VOCABULARY,
+  } as never);
 
 test("a crop field ledger says how many plants the field lost, and to what", () => {
   const text = brief(

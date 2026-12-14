@@ -94,7 +94,16 @@ internal static class HostPlayerScriptCoopActions
         {
             HostPlayerScriptStepKind.ClearTile => TryClearTile(step),
             HostPlayerScriptStepKind.EquipHat => TryEquipHat(step),
-            _ => TryDepositToChest(step),
+            HostPlayerScriptStepKind.ChestPut => TryDepositToChest(step),
+            HostPlayerScriptStepKind.WalkToTile
+                or HostPlayerScriptStepKind.Emote
+                or HostPlayerScriptStepKind.ChestTake
+                or HostPlayerScriptStepKind.AnswerQuestionYes
+                or HostPlayerScriptStepKind.Say
+                or HostPlayerScriptStepKind.ChatEnter
+                or HostPlayerScriptStepKind.ChatOpen
+                or HostPlayerScriptStepKind.Sleep => ($"unsupported_coop_step:{step.Kind}", null),
+            _ => throw new InvalidOperationException($"Unsupported HostPlayerScriptStepKind: {step.Kind}"),
         };
         if (refusal is not null)
             return refusal;

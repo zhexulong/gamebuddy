@@ -76,7 +76,6 @@ import {
   WORLD_STATE_EMPTY_SUMMARY_FAMILIES,
 } from "./game-world-vocabulary.js";
 import type { ExecutionState, Snapshot } from "./games/stardew/bridge/protocol.js";
-import { STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import { NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
@@ -1548,7 +1547,7 @@ function factLine(fact: WorldFact, vocabulary: RefusalVocabulary): FactRendering
       return sentence(`- ${at}${state}${reason}`);
     }
     case "world_fact":
-      return worldFactLine(fact, at);
+      return worldFactLine(fact, at, vocabulary);
     default:
       return assertNever(fact.kind);
   }
@@ -1750,7 +1749,7 @@ function tileNamedBy(evidence: string): string | null {
  * nullable and `composeWorldFacts` drops the null, so the absence is stated where it is produced instead of a rendering
  * being invented here for a fact that has no words.
  */
-function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
+function worldFactLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary): FactRendering | null {
   const kind = fact.semanticKind ?? "";
   switch (kind) {
     // THE FROG SHE CUT THE GRASS FOR. `7dbd15c43` publishes one `noticed_critter` per game day per species per map; until
@@ -1873,22 +1872,19 @@ function worldFactLine(fact: WorldFact, at: string): FactRendering | null {
       return sentence(`- ${at}${action} 卡住不动了${parts.length === 0 ? "" : `（${parts.join("，")}）`}`);
     }
     case HOOK_CANDIDATE_SEMANTIC_KIND:
-      return hookCandidateLine(fact, at);
+      return hookCandidateLine(fact, at, vocabulary);
     default:
       return sentence(genericWorldFactLine(fact, at, kind));
   }
 }
 
-function hookCandidateLine(fact: WorldFact, at: string): FactRendering | null {
+function hookCandidateLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary): FactRendering | null {
   const point = typeof fact.payload.point === "string" && fact.payload.point !== "" ? fact.payload.point : undefined;
   const actionId =
     typeof fact.payload.actionId === "string" && fact.payload.actionId !== "" ? fact.payload.actionId : undefined;
   const edge = fact.payload.edge === "leave" ? "leave" : "enter";
   const description = describeHookPointAndAction(point, actionId, edge);
-  const toolName =
-    actionId !== undefined && Object.hasOwn(STARDEW_ACTION_TOOL_NAMES, actionId)
-      ? STARDEW_ACTION_TOOL_NAMES[actionId as keyof typeof STARDEW_ACTION_TOOL_NAMES]
-      : undefined;
+  const toolName = actionId === undefined ? undefined : vocabulary.actionToolName?.(actionId);
   if (description === null) {
     const detail = [point ? `point=${point}` : "", actionId ? `actionId=${actionId}` : ""].filter(Boolean).join(";");
     return {

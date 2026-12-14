@@ -952,9 +952,10 @@ function selectionPredicateRectangles(
     ) {
       return [];
     }
+    const { kinds: _kinds, ...withoutKinds } = predicate;
     const unfiltered: ObservationSelection = {
       tiles: [],
-      predicates: [{ x: predicate.x, y: predicate.y }],
+      predicates: [withoutKinds],
     };
     const rectangle = selectionRectangle(unfiltered);
     if (rectangle === null) continue;

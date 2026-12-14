@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readPairedOptions } from "../run-stardew-native-local-player-paired-companion-live-run.mjs";
 import {
   assessEveningLeisureOutcome,
   assessMidgameHarvestKegCoplay,
@@ -44,10 +43,6 @@ test("resolvePairedScenarioConfig separates evening leisure and harvest/keg midg
   assert.equal(midgame.skipDayTwoWhenSingleDay, true);
   assert.ok(Array.isArray(midgame.customMorningLines) && midgame.customMorningLines.length >= 2);
   assert.ok(typeof midgame.coplayCheckPrompt === "string" && midgame.coplayCheckPrompt.includes("小桶"));
-  assert.equal(
-    readPairedOptions(["node", "runner.mjs", "--paired-action", "paired_evening_leisure"]).pairedAction,
-    "paired_evening_leisure",
-  );
 });
 
 test("assessEveningLeisureOutcome rejects daytime chore creep and records hook/posture evidence", () => {
