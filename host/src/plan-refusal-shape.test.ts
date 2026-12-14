@@ -319,3 +319,13 @@ test("the compiler's own refusals arrive with the shape, never with the bare cod
   process.stderr.write(`plan-refusal corpus examined ${String(examined)} refusals\n`);
   assert.deepEqual(findings, [], findings.join("\n"));
 });
+
+test("an_off_map_door_sends_her_on_the_walk_it_takes_not_back_to_the_same_read", () => {
+  // MEASURED `multiplayer-loop-8cdbf1bc`: indoors, `enter_exit` to the farmhouse door at `(64,14)` answered
+  // `plan_script_door_not_on_this_map` and the remedy told her to observe again - a world she had read correctly. The
+  // missing step is the walk to the place the door belongs to, and that is what the shape now names.
+  const answer = planRefusalAnswer("plan_script_door_not_on_this_map");
+  assert.equal(answer.remedy.token, "plan_the_step_first", "the door is real; the step before it is what is missing");
+  assert.equal(answer.remedy.data, "navigate_to_destination", "and the action that takes that step is named");
+  assert.notEqual(answer.remedy.token, "observe_again", "re-reading cannot put her on the other map");
+});

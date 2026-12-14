@@ -255,7 +255,15 @@ export const PLAN_REFUSAL_SHAPES: Readonly<Record<PlanRefusalCode, PlanRefusalDe
     data: "stardew_observe",
     comparison: "none",
   }),
-  plan_script_door_not_on_this_map: Object.freeze({ token: "observe_again", data: "stardew_observe", comparison: "none" }),
+  // A DOOR OF ANOTHER PLACE IS AN ORDERING FACT, not a reading you took wrong. `observe_again` sent her back to look at a
+  // world she had already read correctly: the door is real, it is just on the map she has to walk to first. MEASURED
+  // `multiplayer-loop-8cdbf1bc`: indoors, she sent `enter_exit` to the farmhouse door at `(64,14)` and was told to observe
+  // again, which tells her nothing about the walk that is missing.
+  plan_script_door_not_on_this_map: Object.freeze({
+    token: "plan_the_step_first",
+    data: "navigate_to_destination",
+    comparison: "none",
+  }),
   plan_script_exit_belongs_to_another_action: Object.freeze({
     token: "use_a_different_action",
     data: "",
