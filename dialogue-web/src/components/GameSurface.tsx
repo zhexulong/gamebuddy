@@ -980,12 +980,11 @@ export function GameSurface({
     if (launchingAllRef.current) return;
     launchingAllRef.current = true;
     try {
-      // A step is dispatched only while the PROJECTION still says it is a step to take: activation is what makes the setup
-      // available (`deriveGameLifecycleControlAvailability` reads `setupAvailable` off the projection), so the list computed
-      // before the first press is a plan, not a promise. `runLauncherSequence` stops at the first step that answers no.
-      const available = new Set(steps);
+      // A step is dispatched only if ITS OWN HANDLER says it can run, and each handler derives that from the projection AT THE
+      // MOMENT IT RUNS (`deriveGameLifecycleControlAvailability` reads `setupAvailable` off the current projection). That is the
+      // single authority: activation is what makes the setup available, so the list computed before the first press is a plan,
+      // not a promise - `runLauncherSequence` stops at the first step whose handler answers no.
       await runLauncherSequence(steps, async (step) => {
-        if (!available.has(step)) return { ok: false, reason: step };
         const took =
           step === "activate"
             ? await handleLifecycleActivate()
