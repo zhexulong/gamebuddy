@@ -2060,7 +2060,7 @@ export function nearbyTargetFamilies(
     const radius = bounds?.radius?.(snapshot);
     const local = radius === undefined ? tiles : tiles.filter((tile) => distance(tile) <= radius);
     const distant = tiles.length - local.length;
-    const shown = local.slice(0, MAX_TARGET_TILES_SHOWN);
+    const shown = selectDistinctShownRows(local, MAX_TARGET_TILES_SHOWN);
     const omitted = standing.length - shown.length - distant;
     const nearest = shown[0] === undefined ? undefined : { x: shown[0].x, y: shown[0].y, distance: distance(shown[0]) };
     const proved: TargetLineProof = Object.freeze({ removed, inFlight, ageTurns: freshness.ageTurns });
@@ -2089,6 +2089,23 @@ export function nearbyTargetFamilies(
     );
   }
   return Object.freeze(families);
+}
+
+/**
+ * Pick up to `limit` nearest entries while avoiding spending multiple display slots on identical `(x, y, kindWord, name)` rows
+ * (e.g. `seedTargets` emitting one row per held seed stack on the same tilled tile).
+ */
+function selectDistinctShownRows(rows: readonly PlacedRow[], limit: number): readonly PlacedRow[] {
+  const shown: PlacedRow[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const key = `${String(row.x)},${String(row.y)},${row.kindWord},${row.name ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    shown.push(row);
+    if (shown.length >= limit) break;
+  }
+  return Object.freeze(shown);
 }
 
 /** One row this line can place, in the shape `renderTargetFamily` prints. */

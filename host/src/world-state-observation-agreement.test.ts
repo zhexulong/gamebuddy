@@ -393,3 +393,42 @@ test("a_field_contradicts_its_own_observation: the seed family is named for what
   assert.match(block, /可播种的地 \(65,20\)/u, `the family reaches the block under its own name: ${block}`);
   assert.equal(block.includes("已播种"), false, `no line claims a sowing this observation denies: ${block}`);
 });
+
+test("nearbyTargetFamilies shows distinct coordinates instead of repeating one multi-stack tile in <world-state>", () => {
+  const base = freshlyTilledFarm();
+  const row = (x: number, y: number, slot: number, qualifiedItemId: string, displayName: string) =>
+    Object.freeze({
+      targetId: `soil_${String(x)}_${String(y)}`,
+      slot,
+      x,
+      y,
+      qualifiedItemId,
+      displayName,
+      canPlantThisSeedHere: true,
+      crop: false,
+    });
+  // Six held seed stacks on the nearest tile (65,20) plus distinct farther tiles (65,19) and (66,19):
+  // without coordinate deduplication, all six slots are burned on (65,20) and the other tiles vanish from <world-state>.
+  const block = blockOf({
+    ...base,
+    seedTargets: [
+      row(65, 20, 7, "(O)472", "防风草种子"),
+      row(65, 20, 8, "(O)473", "青豆种子"),
+      row(65, 20, 9, "(O)474", "花椰菜种子"),
+      row(65, 20, 10, "(O)433", "咖啡豆"),
+      row(65, 20, 11, "(O)770", "混合种子"),
+      row(65, 20, 12, "(O)476", "大蒜种子"),
+      row(65, 19, 7, "(O)472", "防风草种子"),
+      row(66, 19, 7, "(O)472", "防风草种子"),
+    ],
+  } as unknown as Snapshot);
+  const seedLine = block.split(/\r?\n/u).find((line) => line.startsWith("可播种的地 ")) ?? "";
+  assert.match(seedLine, /\(65,20\)/u, seedLine);
+  assert.match(seedLine, /\(65,19\)/u, `distinct tile (65,19) must not be crowded out by (65,20) stacks: ${seedLine}`);
+  assert.match(seedLine, /\(66,19\)/u, `distinct tile (66,19) must not be crowded out by (65,20) stacks: ${seedLine}`);
+  assert.equal(
+    (seedLine.match(/\(65,20\)/gu) ?? []).length,
+    1,
+    `(65,20) should appear at most once on 可播种的地: ${seedLine}`,
+  );
+});
