@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The end-or-recover half of the Game surface, driven the way a player drives it.
@@ -80,6 +81,7 @@ function composedRoot(facts: GameFacts) {
   return {
     apiVersion: 1,
     build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    platform: { ...platform },
     chat,
     game: gameProjection(facts),
   };

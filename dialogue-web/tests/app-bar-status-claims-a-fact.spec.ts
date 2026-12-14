@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The app bar claims "online" only when this shell knows a reply can reach a model.
@@ -75,6 +76,7 @@ const chat = {
 const root = {
   apiVersion: 1,
   build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  platform: { ...platform },
   chat,
   game: null,
 };
