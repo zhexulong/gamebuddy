@@ -61,6 +61,47 @@ import {
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 
+const FROZEN_FALLBACK_LOCATION_KEYS: readonly string[] = Object.freeze([
+  "Farm",
+  "FarmHouse",
+  "Town",
+  "Beach",
+  "Forest",
+  "Mountain",
+  "Backwoods",
+  "BusStop",
+  "Mine",
+  "UndergroundMine",
+  "SeedShop",
+  "JoshHouse",
+  "Hospital",
+  "Saloon",
+  "ArchaeologyHouse",
+  "Blacksmith",
+  "AnimalShop",
+  "FishShop",
+  "ManorHouse",
+  "CommunityCenter",
+  "JojaMart",
+  "Railroad",
+  "Desert",
+  "Greenhouse",
+  "Cellar",
+  "Barn",
+  "BigBarn",
+  "DeluxeBarn",
+  "Coop",
+  "BigCoop",
+  "DeluxeCoop",
+  "Shed",
+  "Cabins",
+  "IslandWest",
+  "IslandEast",
+  "IslandSouth",
+  "IslandNorth",
+  "IslandFarmHouse",
+]);
+
 /** The tile the fixture's one row stands on, spelled as the block spells it so the word beside it can be found. */
 const ROW_TILE = "(3,9)";
 
@@ -376,9 +417,9 @@ test("an unlisted map with an engine display name renders its own name, not the 
     false,
     "an unlisted map's raw key is not printed when the engine gave its display name",
   );
-  assert.equal(
-    Object.keys(LOCATION_NAMES_ZH).length,
-    38,
+  assert.deepEqual(
+    new Set(Object.keys(LOCATION_NAMES_ZH)),
+    new Set(FROZEN_FALLBACK_LOCATION_KEYS),
     "the closed fallback table is a ceiling: a new map arrives through snapshot.locationDisplayName, not a new row",
   );
 });

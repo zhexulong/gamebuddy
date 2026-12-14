@@ -55,6 +55,9 @@ export const ACTION_SURFACE_OPTIONAL_ACTION_KEYS = Object.freeze([
   // action is not among them, because that is prose the Host owns (`game-tools.ts`).
   "label",
   "targetKinds",
+  // The occupant words the action's own clearing declaration names; the Host derives the occupant->verb relation
+  // from this artifact instead of keeping a second hand-written table.
+  "clears",
 ]);
 export const ACTION_SURFACE_MAX_REGISTRATIONS = 128;
 export const ACTION_SURFACE_MAX_IDENTIFIER_LENGTH = 128;
@@ -666,6 +669,14 @@ function validateAction(value, seenActionIds) {
 
   if (value.effects !== undefined) validateEffects(value.effects);
 
+  if (value.clears !== undefined) {
+    const clears = value.clears;
+    if (!isArray(clears) || clears.length === 0 || clears.length > 16) fail("invalid_action_clears");
+    for (const occupant of clears)
+      if (typeof occupant !== "string" || !TARGET_KIND.test(occupant) || occupant.length > MAX_TARGET_KIND_LENGTH)
+        fail("invalid_action_clears");
+  }
+
   if (value.label !== undefined || value.targetKinds !== undefined) {
     // The two FACT members travel TOGETHER or not at all: a kinds list with no label is a fact about an action nothing
     // can name. Absence on both is the statement that the action publishes none (§ ACTION_SURFACE_OPTIONAL_ACTION_KEYS),
@@ -680,7 +691,7 @@ function validateAction(value, seenActionIds) {
     }
   }
 
-  return Object.freeze({ actionId, identityVersion, lifecycle, kind, argumentSchema, outputFacts, resourceTemplate, effect, postcondition, ...(value.sceneTarget === undefined ? {} : { sceneTarget: value.sceneTarget }), ...(value.targetFamily === undefined ? {} : { targetFamily: value.targetFamily }), ...(value.nativeBinding === undefined ? {} : { nativeBinding: value.nativeBinding }), ...(value.synthetic === undefined ? {} : { synthetic: value.synthetic }), ...(value.effects === undefined ? {} : { effects: value.effects }), ...(value.label === undefined ? {} : { label: value.label, targetKinds: value.targetKinds }) });
+  return Object.freeze({ actionId, identityVersion, lifecycle, kind, argumentSchema, outputFacts, resourceTemplate, effect, postcondition, ...(value.sceneTarget === undefined ? {} : { sceneTarget: value.sceneTarget }), ...(value.targetFamily === undefined ? {} : { targetFamily: value.targetFamily }), ...(value.nativeBinding === undefined ? {} : { nativeBinding: value.nativeBinding }), ...(value.synthetic === undefined ? {} : { synthetic: value.synthetic }), ...(value.effects === undefined ? {} : { effects: value.effects }), ...(value.label === undefined ? {} : { label: value.label, targetKinds: value.targetKinds }), ...(value.clears === undefined ? {} : { clears: value.clears }) });
 }
 
 /**

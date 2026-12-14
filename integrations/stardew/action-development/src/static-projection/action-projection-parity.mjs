@@ -49,7 +49,7 @@ const PROJECTION_PARITY_ACTION_REQUIRED_KEYS = Object.freeze([
  * watched by `action-projection-parity-drift.test.mjs`, which CAN import both and asserts the two lists
  * are equal.
  */
-const PROJECTION_PARITY_ACTION_OPTIONAL_KEYS = Object.freeze(["approach", "targetFamily", "nativeBinding", "synthetic", "effects", "label", "targetKinds"]);
+const PROJECTION_PARITY_ACTION_OPTIONAL_KEYS = Object.freeze(["approach", "targetFamily", "nativeBinding", "synthetic", "effects", "label", "targetKinds", "clears"]);
 const PROJECTION_PARITY_LIFECYCLE_KEYS = Object.freeze([
   "admittedLifecycles",
   "executableActionIds",
