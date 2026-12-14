@@ -50,6 +50,7 @@
  * 无论从哪个名字进来，值都必须是 remaining report，形状检查一视同仁。
  */
 
+import { B2_METHOD_VERDICTS } from "./stardew-b2-method-verdicts.mjs";
 import { REJECTED_LAYER_VERDICTS } from "./stardew-rejected-layer-verdicts.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -717,16 +718,7 @@ export const METHOD_VERDICTS = Object.freeze({
       "Two callers, and the unit does not say which one owns it: the torch's own off-branch (Torch.cs:107, inside `checkForAction`, whose unit the nine predicates reject with P4/P6 so it is never a candidate) and the object-removal paths (GameLocation.cs:7739-7741 and Pickaxe.cs:171, which is `remove_placed_item`'s postcondition). What it writes is the placed torch's own light switch - `isOn.Value = false` plus the tile's ambient sound - so a companion is handed the switch and no way to read it: the schema's `isOn` belongs to `lanternSlot`, the HELD lantern, a different subject. Two readings and no evidence in the tree to choose between them: a placed torch's light is a target extension of `toggle_tool_light` (the pattern the fridge, island-bin and pet-bowl extensions already set), or a placed torch's light is scenery the companion never needs to report. Reading it as `remove_placed_item` alone would be a false coverage claim, because the torch-off branch never leaves the world.",
       "Torch.cs:184-190",
     ),
-  // A B2 unit: the ONLY multiplayer-observable state it writes is `Chest.frameCounter` (a `NetInt` declared at Chest.cs:46
-  // and listed in `NetFields` at :197) - the lid animation every player in the session sees. The interaction itself (open a
-  // placed chest, move items) is what `chest_store`/`chest_retrieve` already do through the native container path without a
-  // menu, and the branch also writes `Game1.player.freezePause` because the native menu holds the actor. So the automated
-  // tier is B2 (a Net write may never be filed as noise), and this verdict says the CAPABILITY is covered - which is exactly
-  // the adjudication B2 exists to demand.
-  "Chest.checkForAction@758": implemented(
-    "open and move a placed chest's items: chest_store and chest_retrieve drive the same native container transaction without a menu. The multiplayer-observable write here is Chest.frameCounter (NetInt, Chest.cs:46/:197) - the lid animation - not a separate capability, and freezePause is the native menu holding the actor",
-    "Chest.cs:758-796 (frameCounter.Value = 5 at :787), Chest.cs:46/:197 (NetInt in NetFields)",
-  ),
+  ...B2_METHOD_VERDICTS,
 
 });
 
