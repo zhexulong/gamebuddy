@@ -36,6 +36,7 @@ import {
   planWorkDescription,
 } from "../../../games/stardew/tools/body-program-script.js";
 import { planRefusalAnswer as shapePlanRefusalAnswer } from "../../../games/stardew/tools/plan-refusal-shape.js";
+import { ACTION_CLEARABLE_MODAL_TYPES, DISMISSIBLE_MODAL_TYPES } from "../../../game-world-vocabulary.js";
 import {
   describeObservedTargetIdHint,
   describeRegionOutsideDiscoveryRadius,
@@ -2785,6 +2786,49 @@ export function planLookaheadRefusalResult(
  * to run - the programme the Mod would queue this one behind.
  * </p>
  */
+function allowedActionsForOpenModal(detail: string): readonly string[] | null {
+  if (!ACTION_CLEARABLE_MODAL_TYPES.has(detail)) return null;
+  if (detail === "LevelUpMenu") return Object.freeze(["respond_level_up"]);
+  if (detail === "ShopMenu") return Object.freeze(["shop_purchase", "dismiss_modal"]);
+  if (detail === "DialogueBox") return Object.freeze(["dismiss_modal", "answer_dialogue"]);
+  if (DISMISSIBLE_MODAL_TYPES.has(detail)) return Object.freeze(["dismiss_modal"]);
+  return null;
+}
+
+function openModalSubmissionRefusal(
+  snapshot: unknown,
+  nodes: readonly Readonly<{ nodeId: string; actionId: string }>[],
+  catalogRevision: number,
+): BodyProgramSubmitResult | null {
+  const firstNode = nodes[0];
+  if (firstNode === undefined) return null;
+  const reading = snapshot as
+    | { actorDispositionKind?: unknown; actorDispositionDetail?: unknown; actorDispositionActionOwned?: unknown }
+    | null
+    | undefined;
+  if (reading?.actorDispositionKind !== "modal" || reading.actorDispositionActionOwned === true) return null;
+  const detail = typeof reading.actorDispositionDetail === "string" ? reading.actorDispositionDetail : "";
+  const allowedActions = allowedActionsForOpenModal(detail);
+  if (allowedActions === null || allowedActions.includes(firstNode.actionId)) return null;
+  return Object.freeze({
+    code: "rejected",
+    verification: Object.freeze({
+      accepted: false,
+      catalogRevision,
+      diagnostics: Object.freeze([
+        Object.freeze({
+          severity: "error",
+          code: `plan_action_blocked_by_open_modal:${firstNode.actionId}:${detail}:clear_first=${allowedActions[0]}`,
+          nodeId: firstNode.nodeId,
+          path: "",
+          message: `An open ${detail} holds the body, so ${firstNode.actionId} cannot run yet; submit ${allowedActions.join(" or ")} first.`,
+        }),
+      ]),
+    }),
+    snapshot: null,
+  });
+}
+
 export function planLookaheadRefusalForSubmission(
   connectionState: unknown,
   nodes: readonly Readonly<{ nodeId: string; actionId: string }>[],
@@ -2805,14 +2849,16 @@ export function planLookaheadRefusalForSubmission(
         ),
     );
   const refusals = planLookaheadRefusals(nodes, catalogue.registrations, inFlight, modalHeldWithoutActiveExecution);
-  if (refusals.length === 0) return null;
-  const blockingProgramIds = inFlight.programmes
-    .filter(
-      (programme) =>
-        programme.remaining > 0 && typeof programme.programId === "string" && programme.programId.length > 0,
-    )
-    .map((programme) => programme.programId);
-  return planLookaheadRefusalResult(refusals, catalogue.catalogRevision, blockingProgramIds);
+  if (refusals.length > 0) {
+    const blockingProgramIds = inFlight.programmes
+      .filter(
+        (programme) =>
+          programme.remaining > 0 && typeof programme.programId === "string" && programme.programId.length > 0,
+      )
+      .map((programme) => programme.programId);
+    return planLookaheadRefusalResult(refusals, catalogue.catalogRevision, blockingProgramIds);
+  }
+  return openModalSubmissionRefusal(snapshot, nodes, catalogue.catalogRevision);
 }
 
 /**

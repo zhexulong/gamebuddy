@@ -525,6 +525,58 @@ test("a_plan_is_not_composed_ahead_of_a_programme_in_flight: modal-clearing acti
   }
 });
 
+test("plan_action_blocked_by_open_modal: non-modal plans refuse before queueing behind an unowned modal", () => {
+  const moveNodes = Object.freeze([Object.freeze({ nodeId: "n01", actionId: "move_to_tile" })]);
+  const levelUpConnection = Object.freeze({
+    ...CONNECTION_STATE,
+    snapshot: {
+      ...SNAPSHOT,
+      actionable: false,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "LevelUpMenu",
+      actorDispositionActionOwned: false,
+    },
+  });
+  const blockedByLevelUp = planLookaheadRefusalForSubmission(levelUpConnection, moveNodes);
+  assert.equal(blockedByLevelUp?.code, "rejected");
+  assert.match(
+    String(blockedByLevelUp?.verification.diagnostics[0]?.code ?? ""),
+    /^plan_action_blocked_by_open_modal:move_to_tile:LevelUpMenu:.*respond_level_up/u,
+  );
+  // A dismiss_modal cannot resolve LevelUpMenu; only respond_level_up may submit first.
+  const wrongModal = planLookaheadRefusalForSubmission(levelUpConnection, planNodes("builder.dismiss_modal({});"));
+  assert.equal(wrongModal?.code, "rejected");
+  assert.match(
+    String(wrongModal?.verification.diagnostics[0]?.code ?? ""),
+    /^plan_action_blocked_by_open_modal:dismiss_modal:LevelUpMenu:.*respond_level_up/u,
+  );
+  assert.equal(
+    planLookaheadRefusalForSubmission(
+      levelUpConnection,
+      planNodes('builder.respond_level_up({ choice: "confirm", expectedSkill: 3, expectedLevel: 2 });'),
+    ),
+    null,
+  );
+
+  const dialogueConnection = Object.freeze({
+    ...CONNECTION_STATE,
+    snapshot: {
+      ...SNAPSHOT,
+      actionable: false,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "DialogueBox",
+      actorDispositionActionOwned: false,
+    },
+  });
+  const blockedByDialogue = planLookaheadRefusalForSubmission(dialogueConnection, moveNodes);
+  assert.equal(blockedByDialogue?.code, "rejected");
+  assert.match(
+    String(blockedByDialogue?.verification.diagnostics[0]?.code ?? ""),
+    /^plan_action_blocked_by_open_modal:move_to_tile:DialogueBox:.*dismiss_modal/u,
+  );
+  assert.equal(planLookaheadRefusalForSubmission(dialogueConnection, planNodes("builder.dismiss_modal({});")), null);
+});
+
 test("stardew_action_program_stop tool shares the stop ledger retirement helper with stopBodyPrograms", () => {
   const source = readFileSync(
     join(

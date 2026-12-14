@@ -23,9 +23,13 @@ const snapshot = (atMs, executionId) =>
   JSON.stringify({
     atMs,
     type: "snapshot",
-    payload: executionId === null ? { activeExecution: null } : { activeExecution: { executionId, action: "move_to_tile", ownerKind: "body_owned_by_movement" } },
+    payload:
+      executionId === null
+        ? { activeExecution: null }
+        : { activeExecution: { executionId, action: "move_to_tile", ownerKind: "body_owned_by_movement" } },
   });
-const receipt = (atMs) => JSON.stringify({ atMs, type: "execution_receipt", payload: { actionId: "move_to_tile", state: "succeeded" } });
+const receipt = (atMs) =>
+  JSON.stringify({ atMs, type: "execution_receipt", payload: { actionId: "move_to_tile", state: "succeeded" } });
 
 test("the run that ended holding a move is red, and the line names the execution", () => {
   // THE SHAPE THE RUN ACTUALLY HAD: the last snapshot names it, nothing followed, and the hold is short because the timeline
@@ -75,4 +79,40 @@ test("a timeline still being written is not holding anything, whatever its last 
   const stopped = heldExecutions(walking, { silentForMs: HELD_EXECUTION_MS });
   assert.equal(stopped.heldAtEnd, true, "the same timeline, once nothing has written for the ceiling");
   assert.match(describeHeldExecutions("/runs/r", stopped, { silentForMs: HELD_EXECUTION_MS }), /^failed · /u);
+});
+
+const modalSnapshot = (atMs, detail, { dayOfMonth = 6, actionOwned = false } = {}) =>
+  JSON.stringify({
+    atMs,
+    type: "snapshot",
+    payload: {
+      activeExecution: null,
+      dayOfMonth,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: detail,
+      actorDispositionActionOwned: actionOwned,
+    },
+  });
+
+test("an unowned actionable modal left unanswered with no receipts past the hold ceiling is red", () => {
+  // Round 44 Day 2 (`619c5541`): `plan_753` parked behind `LevelUpMenu` while `activeExecution` stayed null for 803 s.
+  const modalStall = [
+    modalSnapshot(843_219, "LevelUpMenu"),
+    modalSnapshot(843_219 + HELD_EXECUTION_MS, "LevelUpMenu"),
+  ].join("\n");
+  const reading = heldExecutions(modalStall);
+  assert.equal(reading.stretches.filter((stretch) => stretch.held).length, 1);
+  const line = describeHeldExecutions("/runs/r", reading);
+  assert.match(line, /^failed · /u);
+  assert.match(line, /LevelUpMenu.*modal_hold/u);
+});
+
+test("a multiplayer ReadyCheckDialog overnight vote does not trip the modal-hold stall verdict", () => {
+  const readyCheck = [
+    modalSnapshot(100_000, "ReadyCheckDialog", { dayOfMonth: 7 }),
+    modalSnapshot(100_000 + HELD_EXECUTION_MS + 10_000, "ReadyCheckDialog", { dayOfMonth: 7 }),
+  ].join("\n");
+  const reading = heldExecutions(readyCheck);
+  assert.equal(reading.stretches.filter((stretch) => stretch.held).length, 0);
+  assert.match(describeHeldExecutions("/runs/r", reading), /^passed · /u);
 });
