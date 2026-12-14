@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { deriveLauncherPlan } from "../src/game-launcher-plan.js";
+import { deriveLauncherPlan, runLauncherSequence } from "../src/game-launcher-plan.js";
 
 const LAUNCHER_STEPS = Object.freeze(["activate", "setup", "launch"]);
 
@@ -86,4 +86,36 @@ test("a_state_with_nothing_left_to_press_offers_no_press_and_does_not_pretend_to
   const plan = deriveLauncherPlan(controlsOf(["terminal"], { waitingForGame: true }));
   assert.deepEqual(plan.steps, [], "nothing is pressed while the game starts");
   assert.equal(plan.blockedBy, null, "and nothing blocks it: the game is what happens next");
+});
+
+test("one_press_runs_the_steps_in_order_and_stops_at_the_first_that_fails", async () => {
+  // THE SEQUENCE IS THE POINT: a player presses once, and what the surface must never do is run a later step on top of a
+  // failure (that is how a player ends up holding a launched game whose setup never happened).
+  const ran = [];
+  const allOk = await runLauncherSequence(["activate", "setup", "launch"], async (step) => {
+    ran.push(step);
+    return { ok: true };
+  });
+  assert.deepEqual(ran, ["activate", "setup", "launch"], "every step runs, in the declared order");
+  assert.deepEqual(allOk.pressed, ["activate", "setup", "launch"]);
+  assert.equal(allOk.failed, null);
+
+  const stoppedAt = [];
+  const setupFails = await runLauncherSequence(["activate", "setup", "launch"], async (step) => {
+    stoppedAt.push(step);
+    return step === "setup" ? { ok: false, reason: "房间还没准备好" } : { ok: true };
+  });
+  assert.deepEqual(stoppedAt, ["activate", "setup"], "the launch is never attempted after a failed setup");
+  assert.deepEqual(setupFails.pressed, ["activate"], "and the answer says only what really ran");
+  assert.deepEqual(setupFails.failed, { step: "setup", reason: "房间还没准备好" });
+});
+
+test("a_press_that_throws_is_a_named_failure_and_not_a_success", async () => {
+  // A rejection is the worst case to swallow: the player would be told the sequence ran.
+  const result = await runLauncherSequence(["activate", "setup"], async (step) => {
+    if (step === "activate") throw new Error("bridge closed");
+    return { ok: true };
+  });
+  assert.deepEqual(result.pressed, []);
+  assert.deepEqual(result.failed, { step: "activate", reason: "bridge closed" });
 });

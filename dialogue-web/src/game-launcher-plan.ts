@@ -81,3 +81,41 @@ function labelOf(step: GameLauncherStep): string {
       return "启动星露谷";
   }
 }
+
+/**
+ * One press, dispatched step by step, stopping at the first press that fails.
+ *
+ * THE SHELL OWNS THE CALLS (`handlers.activate`/`setup`/`launch` each return void and their outcome arrives as a
+ * projection), so this takes the calls as an argument and answers what happened:
+ *
+ * - `pressed` is the steps that really ran, in the order they ran;
+ * - `failed` is the first step that answered no, with its reason, and NOTHING after it runs.
+ *
+ * A THROW IS A FAILURE AND IT IS NAMED. A press that rejects is the one case where continuing would be worst - the
+ * player would be told the sequence ran - so the error's message becomes the reason instead of being swallowed by a
+ * `catch {}` that reads as success.
+ */
+export async function runLauncherSequence(
+  steps: readonly GameLauncherStep[],
+  press: (step: GameLauncherStep) => Promise<Readonly<{ ok: boolean; reason?: string }>>,
+): Promise<Readonly<{ pressed: readonly GameLauncherStep[]; failed: Readonly<{ step: GameLauncherStep; reason: string }> | null }>> {
+  const pressed: GameLauncherStep[] = [];
+  for (const step of steps) {
+    let outcome: Readonly<{ ok: boolean; reason?: string }>;
+    try {
+      outcome = await press(step);
+    } catch (error) {
+      return Object.freeze({
+        pressed: Object.freeze([...pressed]),
+        failed: Object.freeze({ step, reason: error instanceof Error ? error.message : String(error) }),
+      });
+    }
+    if (!outcome.ok)
+      return Object.freeze({
+        pressed: Object.freeze([...pressed]),
+        failed: Object.freeze({ step, reason: outcome.reason ?? "没有说明原因" }),
+      });
+    pressed.push(step);
+  }
+  return Object.freeze({ pressed: Object.freeze([...pressed]), failed: null });
+}
