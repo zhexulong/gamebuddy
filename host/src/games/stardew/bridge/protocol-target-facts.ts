@@ -1884,7 +1884,7 @@ export function isWorldObjectTargetFact(value: unknown): boolean {
       ["targetId", "kind", "location", "x", "y", "slot", "qualifiedItemId", "displayName", "rotation", "rotations"],
       // The footprint, with `x`/`y` its left-top origin. Optional for the same reason the two fields above are: a Mod
       // older than the projection publishes neither, and one tile is what a bare coordinate meant.
-      ["w", "h"],
+      ["w", "h", "isChest"],
     ) &&
     typeof value.targetId === "string" &&
     isOpaqueId(value.targetId) &&
@@ -1924,7 +1924,8 @@ export function isWorldObjectTargetFact(value: unknown): boolean {
     (value.kind !== "placed_furniture" || (value.rotation !== null && value.rotations !== null)) &&
     (value.kind === "placed_furniture" || (value.rotation === null && value.rotations === null)) &&
     optionalExtent(value.w) &&
-    optionalExtent(value.h)
+    optionalExtent(value.h) &&
+    (value.isChest === undefined || typeof value.isChest === "boolean")
   );
 }
 /** `Furniture.currentRotation`: one quarter-turn of the engine's own cycle, or the explicit `null`. */

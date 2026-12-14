@@ -390,7 +390,7 @@ internal sealed partial class FarmhandTargetDiscovery
         foreach (KeyValuePair<Vector2, StardewValley.Object> pair in location.objects.Pairs)
         {
             if (result.Count >= 16) break;
-            if (pair.Value.QualifiedItemId != "(BC)278") continue;
+            if (!ExecutionManager.IsCookoutKit(pair.Value)) continue;
             result.Add(new BridgeCookingStationTarget(ExecutionManager.BuildCookingStationTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, "cookout_kit"), location.NameOrUniqueName, (int)pair.Key.X, (int)pair.Key.Y, "cookout_kit"));
         }
         return result;
@@ -2405,7 +2405,6 @@ internal sealed partial class FarmhandTargetDiscovery
             if (result.Count >= 16) break;
             Vector2 tile = pair.Key;
             if (pair.Value is not StardewValley.Objects.CrabPot crabPot
-                || crabPot.QualifiedItemId != "(O)710"
                 || crabPot.owner.Value != player.UniqueMultiplayerID
                 || !IsPublishedTargetTileInRadius(player, (int)tile.X, (int)tile.Y, ExecutionManager.TargetDiscoveryRadius))
                 continue;
@@ -2419,8 +2418,8 @@ internal sealed partial class FarmhandTargetDiscovery
                 location.NameOrUniqueName,
                 (int)tile.X,
                 (int)tile.Y,
-                "(O)710",
-                ExecutionManager.RequireDisplayName("(O)710"),
+                crabPot.QualifiedItemId,
+                ExecutionManager.RequireDisplayName(crabPot.QualifiedItemId),
                 crabPot.owner.Value,
                 readyToCollect,
                 output?.QualifiedItemId,
@@ -2934,7 +2933,8 @@ internal sealed partial class FarmhandTargetDiscovery
                 // container and placement predicates read one tile - so this branch states 1x1 rather than omitting
                 // the pair.
                 1,
-                1));
+                1,
+                IsChest: ExecutionManager.TryDescribePlacedChest(placed, out _) ? true : null));
         }
         // ORDER FIRST, THEN TRIM, AND STATE THE CUT: the map walk reaches tiles in the dictionary's own order, so
         // truncating while it walks published whichever object it happened to meet first. Distance from the actor

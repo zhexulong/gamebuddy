@@ -395,7 +395,7 @@ internal sealed partial class ExecutionManager
                 }
                 if (cookoutKitX < 0
                     && location.objects.TryGetValue(new Vector2(x, y), out StardewValley.Object? placed)
-                    && placed.QualifiedItemId == "(BC)278")
+                    && IsCookoutKit(placed))
                 {
                     cookoutKitX = x;
                     cookoutKitY = y;

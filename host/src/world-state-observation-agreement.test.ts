@@ -52,6 +52,7 @@ function chestRow(targetId: string, x: number, y: number): Readonly<Record<strin
     y,
     slot: 0,
     qualifiedItemId: "(BC)130",
+    isChest: true,
     displayName: "宝箱",
     rotation: null,
     rotations: null,

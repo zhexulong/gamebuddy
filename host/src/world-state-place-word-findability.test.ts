@@ -361,3 +361,24 @@ test("a_place_word_is_a_key_only_where_a_name_is_asked_for: an instruction that 
     `the book that says where the mine is asks the search for nothing: ${mineEntry.content.slice(0, 60)}`,
   );
 });
+
+test("an unlisted map with an engine display name renders its own name, not the Host's closed table", () => {
+  const base = observing("Farm", "mineEntranceTargets");
+  const synthetic = {
+    ...base,
+    location: "ModRegion_MysticGrove",
+    locationDisplayName: "神秘林地",
+  } as Snapshot;
+  const block = blockOf(synthetic);
+  assert.match(block, /位置: 神秘林地/u, `the engine's display name reaches the world-state line: ${block}`);
+  assert.equal(
+    block.includes("ModRegion_MysticGrove"),
+    false,
+    "an unlisted map's raw key is not printed when the engine gave its display name",
+  );
+  assert.equal(
+    Object.keys(LOCATION_NAMES_ZH).length,
+    38,
+    "the closed fallback table is a ceiling: a new map arrives through snapshot.locationDisplayName, not a new row",
+  );
+});

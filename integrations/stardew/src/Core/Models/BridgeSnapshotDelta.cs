@@ -40,7 +40,8 @@ public sealed record BridgeSnapshotDelta(
     string? CurrentToolSlotItem = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? SleepAdmitsHere = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Money = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Money = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null)
 {
     /// <summary>Project a full snapshot to its body/clock/meta delta bound to <paramref name="spatialRevision"/>.</summary>
     public static BridgeSnapshotDelta FromSnapshot(BridgeSnapshot snapshot, long spatialRevision) =>
@@ -78,6 +79,7 @@ public sealed record BridgeSnapshotDelta(
             CurrentToolSlot: snapshot.CurrentToolSlot,
             CurrentToolSlotItem: snapshot.CurrentToolSlotItem,
             SleepAdmitsHere: snapshot.SleepAdmitsHere,
+            LocationDisplayName: snapshot.LocationDisplayName,
             FishingAdmitsHere: snapshot.FishingAdmitsHere,
             Money: snapshot.Money);
 }

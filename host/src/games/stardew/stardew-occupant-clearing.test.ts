@@ -9,7 +9,12 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { clearingActionsOf, OCCUPANT_CLEARING_ACTIONS, occupantClearingPairs } from "./stardew-occupant-clearing.js";
+import {
+  clearingActionsOf,
+  OCCUPANT_CLEARING_ACTIONS,
+  occupantClearingFromSurface,
+  occupantClearingPairs,
+} from "./stardew-occupant-clearing.js";
 
 /**
  * THE OCCUPANT-TO-VERB RELATION IS ONE DECLARATION, AND IT IS HELD TO THE TWO THINGS IT NAMES.
@@ -67,6 +72,25 @@ function publishedActionIds(): readonly string[] {
     .filter((action) => action.kind !== "read_only" && action.lifecycle !== "draft")
     .map((action) => action.actionId);
 }
+
+test("the relation is derived from the generated action-surface contract, and a synthetic clearing declaration works without an edit here", () => {
+  const surface = JSON.parse(
+    readRepository("integrations/stardew/action-development/contracts/generated/action-surface.v1.json"),
+  ) as { actions: readonly Readonly<{ actionId: string; clears?: readonly string[] }>[] };
+  assert.deepEqual(
+    OCCUPANT_CLEARING_ACTIONS,
+    occupantClearingFromSurface(surface.actions),
+    "the loaded relation must be the artifact's own `clears` projection, not a second table",
+  );
+  const synthetic = occupantClearingFromSurface([
+    { actionId: "cut_weeds", clears: ["mystic_moss"] },
+    { actionId: "chop_tree", clears: ["mystic_moss", "tree"] },
+  ]);
+  assert.deepEqual(synthetic, [
+    { occupant: "mystic_moss", actions: ["cut_weeds", "chop_tree"] },
+    { occupant: "tree", actions: ["chop_tree"] },
+  ]);
+});
 
 test("every occupant the relation names is one the Mod publishes, and every verb is a published plan step", () => {
   const words = new Set(publishedOccupantWords(readRepository("integrations/stardew/src/Core/TileOccupantKind.cs")));

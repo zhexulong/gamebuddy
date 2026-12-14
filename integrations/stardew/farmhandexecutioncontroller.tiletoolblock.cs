@@ -101,4 +101,12 @@ internal sealed partial class ExecutionManager
             return new BridgeTileToolBlock(toolWord, requiredUpgrade, "not_owned", null);
         return new BridgeTileToolBlock(toolWord, requiredUpgrade, "not_owned", null);
     }
+
+    /// <summary>
+    /// The portable cooking kit, by its data tag when the item data is loaded and by its engine id as the fallback for a
+    /// fixture object with no content row. The Stardew 1.6 object data gives the kit no tag of its own in every content
+    /// table a fixture loads, so `(BC)278` is the explicit engine exemption this one helper owns.
+    /// </summary>
+    internal static bool IsCookoutKit(StardewValley.Object placed) =>
+        placed is not null && (placed.QualifiedItemId == "(BC)278" || placed.HasContextTag("cookout_kit"));
 }

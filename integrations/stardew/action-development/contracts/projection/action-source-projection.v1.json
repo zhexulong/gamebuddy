@@ -1378,7 +1378,10 @@
           "effects": {
             "declared": [],
             "none": "resource_unproven_by_the_receipt:crop_produce"
-          }
+          },
+          "clears": [
+            "crop"
+          ]
         },
         "handlerGroup": null
       },
@@ -1784,6 +1787,9 @@
           "label": "Remove a placed object",
           "targetKinds": [
             "world_object"
+          ],
+          "clears": [
+            "twig"
           ]
         },
         "handlerGroup": null
@@ -2250,6 +2256,11 @@
             "tree_stump",
             "tree_sapling",
             "tool"
+          ],
+          "clears": [
+            "tree",
+            "tree_stump",
+            "tree_sapling"
           ]
         },
         "handlerGroup": null
@@ -2389,6 +2400,9 @@
           "targetKinds": [
             "rock_source",
             "tool"
+          ],
+          "clears": [
+            "stone"
           ]
         },
         "handlerGroup": null
@@ -2769,6 +2783,17 @@
           "targetKinds": [
             "debris",
             "tool"
+          ],
+          "clears": [
+            "stump",
+            "hollow_log",
+            "meteorite",
+            "boulder",
+            "quarry_boulder",
+            "mine_rock_1",
+            "mine_rock_2",
+            "mine_rock_3",
+            "mine_rock_4"
           ]
         },
         "handlerGroup": null
@@ -3741,6 +3766,9 @@
           "targetKinds": [
             "weed",
             "tool"
+          ],
+          "clears": [
+            "weed"
           ]
         },
         "handlerGroup": null
@@ -3810,6 +3838,9 @@
           "targetKinds": [
             "grass",
             "tool"
+          ],
+          "clears": [
+            "grass"
           ]
         },
         "handlerGroup": null

@@ -189,6 +189,7 @@ export type TileAreaPageResult = Readonly<{
   w: number;
   h: number;
   location: string | null;
+  locationDisplayName?: string | null;
   revision: number;
   areaLimit: number;
   omitted: number;
@@ -246,6 +247,7 @@ export type TileAreaResult = Readonly<{
   w: number;
   h: number;
   location: string | null;
+  locationDisplayName?: string | null;
   revision: number;
   areaLimit: number;
   rows: readonly TileAreaRow[] | null;
@@ -554,22 +556,23 @@ export function validateTileAreaRequest(value: Record<string, unknown>): string 
 }
 
 export function validateTileAreaResult(value: Record<string, unknown>): string | null {
-  if (
-    !hasExactKeys(value, [
-      "status",
-      "detail",
-      "x",
-      "y",
-      "w",
-      "h",
-      "location",
-      "revision",
-      "areaLimit",
-      "omitted",
-      "page",
-      "grid",
-    ])
-  )
+  const baseKeys = [
+    "status",
+    "detail",
+    "x",
+    "y",
+    "w",
+    "h",
+    "location",
+    "revision",
+    "areaLimit",
+    "omitted",
+    "page",
+    "grid",
+  ] as const;
+  const withDisplayName = hasExactKeys(value, [...baseKeys, "locationDisplayName"]);
+  if (!withDisplayName && !hasExactKeys(value, baseKeys)) return "invalid_tile_area_result";
+  if (withDisplayName && value.locationDisplayName !== null && !boundedSceneText(value.locationDisplayName, 128))
     return "invalid_tile_area_result";
   if (!["x", "y", "w", "h"].every((key) => Number.isSafeInteger(value[key]))) return "invalid_tile_area_result";
   if (!(isNonNegativeSafeInteger(value.revision) && isPositiveSafeInteger(value.areaLimit)))

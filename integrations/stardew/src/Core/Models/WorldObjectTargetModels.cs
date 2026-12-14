@@ -84,4 +84,8 @@ public sealed record BridgeWorldObjectTarget(
     // publishes 1/1 rather than omitting the pair: an absent extent would be a second way to say "one tile" and the
     // renderer could not tell "this is one tile" from "the Mod did not measure it".
     int W,
-    int H);
+    int H,
+    // EXPLICIT SEMANTICS instead of a Host item id comparison: the Mod's own `TryDescribePlacedChest` answers "is this
+    // world object a chest" once, so big chests, stone chests and third-party chest subclasses arrive as chests and no
+    // Host table has to guess the engine's `(BC)130`. Omitted when false so every other row keeps its wire shape.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsChest = null);

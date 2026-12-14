@@ -445,9 +445,7 @@ public sealed record BridgeTileAreaQueryResult(
     // `[JsonIgnore]` as exactly this statement.
     [property: JsonIgnore] IReadOnlyList<BridgeTileAreaRow>? Rows,
     int Omitted,
-    BridgeTileAreaPage? Page = null
-);
-
+    BridgeTileAreaPage? Page = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null);
 /// <summary>
 /// One inventory slot that holds a tool: a slot a tool action may name, the tool's own item identity, and its upgrade
 /// level. The level is a fact, not advice: which owned tool satisfies an action's `tool:&lt;category&gt;` claim is decided
@@ -1501,7 +1499,8 @@ public sealed record BridgeSnapshot(
     // on this map and is published - so this count is the row budget and the location bound, and nothing else. Null when
     // the family was not measured, an empty array's count being the measured zero.
     int? OtherFarmersOmitted = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null);
 
 public sealed record BridgeActiveExecution(
     string ExecutionId,

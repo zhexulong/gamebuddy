@@ -97,6 +97,7 @@ function toResult(
     w: page.w,
     h: page.h,
     location: page.location,
+    locationDisplayName: page.locationDisplayName ?? null,
     revision,
     areaLimit: page.areaLimit,
     rows: page.status === "answered" ? Object.freeze(rows) : null,

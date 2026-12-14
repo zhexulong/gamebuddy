@@ -84,10 +84,22 @@ export const LOCATION_NAMES_ZH: Readonly<Record<string, string>> = Object.freeze
   IslandFarmHouse: "海岛小屋",
 });
 
-/** The spoken name of a map, falling back to the engine's own for a place this table has not met yet. */
-export function formatGameLocation(location: string | undefined, zh: boolean): string {
-  if (location === undefined || location.length === 0) return "";
-  const name = zh ? (LOCATION_NAMES_ZH[location] ?? location) : location;
+/** The spoken name of a map, preferring the engine's own display name when the observation carries one. */
+export function formatGameLocation(
+  location: string | undefined,
+  zh: boolean,
+  locationDisplayName?: string | null,
+): string {
+  if ((location === undefined || location.length === 0) && (locationDisplayName ?? "").length === 0) return "";
+  const engineName = locationDisplayName?.trim();
+  const name =
+    engineName !== undefined && engineName.length > 0
+      ? engineName
+      : location === undefined
+        ? ""
+        : zh
+          ? (LOCATION_NAMES_ZH[location] ?? location)
+          : location;
   return zh ? `位置: ${name}` : `location: ${name}`;
 }
 
@@ -97,7 +109,13 @@ export function seasonName(seasonIndex: number): string {
 }
 
 /** The map's spoken name alone, for a sentence that already says where it is speaking about. */
-export function gameLocationName(location: string | undefined, zh: boolean): string {
+export function gameLocationName(
+  location: string | undefined,
+  zh: boolean,
+  locationDisplayName?: string | null,
+): string {
+  const engineName = locationDisplayName?.trim();
+  if (engineName !== undefined && engineName.length > 0) return engineName;
   if (location === undefined || location.length === 0) return "";
   return zh ? (LOCATION_NAMES_ZH[location] ?? location) : location;
 }
@@ -269,6 +287,7 @@ export type GameEnvironmentFactsSource = Pick<
   | "year"
   | "weather"
   | "location"
+  | "locationDisplayName"
   | "tile"
   | "currentTool"
   | "currentToolSlot"
@@ -586,15 +605,6 @@ function formatChestsSummary(source: GameEnvironmentFactsSource, zh: boolean): s
 export const CHEST_COUNT_FIELD_ZH = "本图箱子";
 
 /**
- * The game's own identity for a Chest big craftable: what a placed chest IS on the wire (`qualifiedItemId`).
- *
- * A name would be the wrong key twice over: `displayName` is the game's localized string, and `worldObjectTargets`
- * carries furniture of every kind - so the only thing that tells the room's chests from its bed in that family is the
- * item the row stands for.
- */
-const CHEST_QUALIFIED_ITEM_ID = "(BC)130";
-
-/**
  * The chests THIS observation named, as tiles: the population the agreement gate holds the count line to.
  *
  * <p>
@@ -622,7 +632,7 @@ export function observationChestTiles(
   // `chests` rows describe `snapshot.location` by construction and carry no `location` of their own.
   for (const row of source.chests ?? []) add(row);
   for (const row of source.colorTargets ?? []) add(row);
-  for (const row of source.worldObjectTargets ?? []) if (row.qualifiedItemId === CHEST_QUALIFIED_ITEM_ID) add(row);
+  for (const row of source.worldObjectTargets ?? []) if (row.isChest === true) add(row);
   return Object.freeze([...tiles.values()]);
 }
 
@@ -1089,7 +1099,7 @@ export function composeGameEnvironmentFacts(
     worldFact(formatGameClock(source.timeOfDay, zh)),
     worldFact(formatGameDate(source.dayOfMonth, source.seasonIndex, source.year, zh)),
     worldFact(formatGameWeather(source.weather, zh)),
-    worldFact(`${formatGameLocation(source.location, zh)}`),
+    worldFact(`${formatGameLocation(source.location, zh, source.locationDisplayName ?? undefined)}`),
     worldFact(formatGameTile(source.tile, zh)),
     worldFact(formatMineDepth(source, zh)),
     worldFact(formatKitchen(source, zh)),
@@ -3973,7 +3983,7 @@ function renderTileAnswer(
   lines.push(
     `矩形（revision ${String(result.revision)}）：${String(result.w)}×${String(result.h)} = ${String(
       result.w * result.h,
-    )} 格，一次读取，位置 ${result.location ?? "未命名"}。这些格是 Mod 逐格读出来的，不是已发布行拼出来的。`,
+    )} 格，一次读取，位置 ${result.locationDisplayName ?? result.location ?? "未命名"}。这些格是 Mod 逐格读出来的，不是已发布行拼出来的。`,
   );
   lines.push(
     `格子：${String(answer.tiles.withRows)} 格有东西 · ${String(answer.tiles.empty)} 格测过是空的 · ${String(

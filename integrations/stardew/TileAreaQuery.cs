@@ -335,7 +335,8 @@ internal static class TileAreaQuery
                     question.Total,
                     hasMore,
                     hasMore ? TileAreaCursor.Mint(question, end) : null,
-                    question.Points is null ? null : question.Points.Skip(start).Take(count).ToList()));
+                    question.Points is null ? null : question.Points.Skip(start).Take(count).ToList()),
+                LocationDisplayName: ExecutionManager.DeclaredLocationName(location));
             if (BridgeProtocol.TrySerialize(answer, out _, out string sizeRefusal) || sizeRefusal != "message_too_large")
                 return answer;
             // The page is measured against the FRAME, so a page that does not fit is shrunk rather than refused: halving

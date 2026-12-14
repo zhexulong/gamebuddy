@@ -1505,7 +1505,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             SleepAdmitsHere: SleepAndAdvanceDayLifecycle.HomeOf(player.currentLocation) is not null, FishingAdmitsHere: player.currentLocation?.canFishHere(),
             // The wallet every price on this wire is denominated in, read where the other native player facts above are
             // read. One field, one reader: nothing derives a balance from receipts or from the pack.
-            Money: player.Money
+            Money: player.Money, LocationDisplayName: DeclaredLocationName(player.currentLocation)
         );
         // ONE LINE PER OBSERVATION, and only when the ground was actually asked: the price of a lookup nobody used is a
         // number about nothing. `TilesMeasured` counts every tile any family asked about, cache hits included.

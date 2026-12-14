@@ -2971,6 +2971,7 @@
         "revision": { "type": "integer" },
         "spatialRevision": { "type": "integer", "minimum": 0 },
         "location": { "type": "string" },
+        "locationDisplayName": { "type": ["string", "null"], "maxLength": 128 },
         "tile": {
           "type": "object",
           "additionalProperties": false,
@@ -3069,6 +3070,14 @@
         },
         "location": {
           "type": "string"
+        },
+        "locationDisplayName": {
+          "description": "The engine's own display name for `location` in the running game's language (`GameLocation.GetDisplayName` from `Data/Locations`); absent when the game declares none.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
         },
         "tile": {
           "type": "object",
@@ -6923,6 +6932,14 @@
           ],
           "maxLength": 128
         },
+        "locationDisplayName": {
+          "description": "The engine's own display name for `location` in the running game's language, or null when the game declares none.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
         "revision": {
           "type": "integer",
           "minimum": 0
@@ -9819,6 +9836,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 64
+        },
+        "isChest": {
+          "description": "True when the Mod's own `TryDescribePlacedChest` says this world object is a player-facing chest (big chests, stone chests and third-party chest subclasses included); absent when it is not. The Host counts chests from this semantic instead of comparing a hard-coded `(BC)130` id.",
+          "type": "boolean"
         }
       },
       "allOf": [

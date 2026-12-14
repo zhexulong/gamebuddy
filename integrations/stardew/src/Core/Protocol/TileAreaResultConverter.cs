@@ -39,6 +39,8 @@ internal sealed class TileAreaResultConverter : JsonConverter<BridgeTileAreaQuer
         writer.WriteNumber("w", value.W);
         writer.WriteNumber("h", value.H);
         writer.WriteString("location", value.Location);
+        if (value.LocationDisplayName is null) writer.WriteNull("locationDisplayName");
+        else writer.WriteString("locationDisplayName", value.LocationDisplayName);
         writer.WriteNumber("revision", value.Revision);
         writer.WriteNumber("areaLimit", value.AreaLimit);
         writer.WriteNumber("omitted", value.Omitted);

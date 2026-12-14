@@ -3739,6 +3739,12 @@ function snapshotDecisionScalarsAccepted(value: Record<string, unknown>): boolea
  */
 function validateSnapshot(value: Record<string, unknown>): string | null {
   if (!hasOnlyKeys(value, SNAPSHOT_KEYS)) return "invalid_snapshot";
+  if (
+    value.locationDisplayName !== undefined &&
+    value.locationDisplayName !== null &&
+    typeof value.locationDisplayName !== "string"
+  )
+    return "invalid_snapshot";
   if (firstSnapshotFamilyVerdict(value) !== null) return "invalid_snapshot";
   if (acceptedDailyQuestVerdict(value) !== null) return "invalid_snapshot";
   if (mineLevelVerdict(value) !== null || deepestMineLevelVerdict(value) !== null) return "invalid_snapshot";
@@ -3751,6 +3757,12 @@ function validateSnapshotDelta(value: Record<string, unknown>): string | null {
 
 function diagnoseSnapshotDelta(value: Record<string, unknown>): string {
   if (!isNonNegativeSafeInteger(value.spatialRevision)) return "invalid_snapshot_delta:spatialRevision";
+  if (
+    value.locationDisplayName !== undefined &&
+    value.locationDisplayName !== null &&
+    typeof value.locationDisplayName !== "string"
+  )
+    return "invalid_snapshot_delta:locationDisplayName";
   if (!hasOnlyKeys(value, SNAPSHOT_DELTA_KEYS)) {
     const unexpected = Object.keys(value)
       .filter((key) => !(SNAPSHOT_DELTA_KEYS as readonly string[]).includes(key))
