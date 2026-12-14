@@ -406,13 +406,14 @@ internal static class TileAreaQuery
             TreeMoss: tree?.hasMoss.Value,
             TreeStump: tree?.stump.Value,
             TreeTapped: tree?.tapped.Value,
-            Detail: DescribeTileDetail(location, x, y, tile, soil));
+            Detail: DescribeTileDetail(location, actor, x, y, tile, soil));
     }
 
-    internal static string? DescribeTileDetail(GameLocation location, int x, int y, Vector2 tile, HoeDirt? soil)
+    internal static string? DescribeTileDetail(GameLocation location, Farmer? actor, int x, int y, Vector2 tile, HoeDirt? soil)
     {
         List<string> parts = new();
         AddCropDetail(soil, parts);
+        AddResourceClumpDetail(location, actor, x, y, parts);
         if (location.objects.TryGetValue(tile, out StardewValley.Object? obj) && obj is not null
             && DescribeObjectDetail(obj) is string objDetail)
             parts.Add(objDetail);
@@ -480,6 +481,50 @@ internal static class TileAreaQuery
                 : string.Empty;
             parts.Add($"{name}{doorTag}{buildTag}");
         }
+    }
+
+    private static void AddResourceClumpDetail(GameLocation location, Farmer? actor, int x, int y, List<string> parts)
+    {
+        foreach (ResourceClump clump in location.resourceClumps)
+        {
+            if (clump is null || !clump.occupiesTile(x, y))
+                continue;
+            if (!ExecutionManager.TryGetDebrisToolRequirement(clump, out string toolKind, out int requiredUpgrade))
+                return;
+
+            string toolLabel = FormatDebrisToolRequirement(toolKind, requiredUpgrade);
+            bool clearable = ActorHasValidDebrisTool(actor, clump);
+            parts.Add(clearable ? $"需{toolLabel}，当前工具可清" : $"需{toolLabel}，当前工具不可清");
+            return;
+        }
+    }
+
+    private static bool ActorHasValidDebrisTool(Farmer? actor, ResourceClump clump)
+    {
+        if (actor?.Items is null)
+            return false;
+        foreach (Item? item in actor.Items)
+            if (item is Tool candidate && ExecutionManager.IsValidDebrisTool(clump, candidate, out _, out _))
+                return true;
+        return false;
+    }
+
+    private static string FormatDebrisToolRequirement(string toolKind, int requiredUpgrade)
+    {
+        string baseName = toolKind == "axe" ? "斧" : "镐";
+        if (requiredUpgrade <= 0)
+            return toolKind == "axe" ? "斧头" : "十字镐";
+        string tier = requiredUpgrade switch
+        {
+            1 => "铜",
+            2 => "钢",
+            3 => "金",
+            4 => "铱",
+            _ => string.Empty,
+        };
+        return string.IsNullOrEmpty(tier)
+            ? $"{baseName}({requiredUpgrade}级)"
+            : $"{tier}{baseName}({requiredUpgrade}级)";
     }
 
     private static string? DescribeObjectDetail(StardewValley.Object obj)

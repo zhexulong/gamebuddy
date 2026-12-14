@@ -708,6 +708,65 @@ public sealed class TileAreaQueryTests
                 $"{w}x{h} is a rectangle a plan asks for and it must fit one message");
         }
     }
+
+    /// <summary>
+    /// A <see cref="StardewValley.TerrainFeatures.ResourceClump"/> carries the native tool-tier requirement and
+    /// pack clearability read from <see cref="ExecutionManager.TryGetDebrisToolRequirement"/> and
+    /// <see cref="ExecutionManager.IsValidDebrisTool"/>, while a felled wild tree (<c>tree_stump</c>) carries no
+    /// upgrade lock.
+    /// </summary>
+    [Fact]
+    public void ResourceClumpDetailReportsToolRequirementAndPackClearabilityDistinctFromTreeStump()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create();
+        harness.Location.resourceClumps.Add(
+            new StardewValley.TerrainFeatures.ResourceClump(StardewValley.TerrainFeatures.ResourceClump.stumpIndex, 2, 2, new Vector2(10, 5)));
+        harness.Location.resourceClumps.Add(
+            new StardewValley.TerrainFeatures.ResourceClump(StardewValley.TerrainFeatures.ResourceClump.boulderIndex, 2, 2, new Vector2(14, 5)));
+        var felledTree = new StardewValley.TerrainFeatures.Tree("1", StardewValley.TerrainFeatures.Tree.treeStage);
+        felledTree.stump.Value = true;
+        harness.Location.terrainFeatures[new Vector2(12, 5)] = felledTree;
+
+        Game1.player.Items.Clear();
+        Game1.player.Items.Add(SeedTool<StardewValley.Tools.Axe>("(T)Axe", 0));
+        Game1.player.Items.Add(SeedTool<StardewValley.Tools.Pickaxe>("(T)Pickaxe", 1));
+
+        BridgeTileAreaQueryResult locked = TileAreaQuery.Answer(Game1.player, 10, 5, 6, 2, Revision);
+        BridgeTileAreaRow stumpOrigin = locked.Rows!.Single(row => row.X == 10 && row.Y == 5);
+        stumpOrigin.OccupantKind.Should().Be("stump");
+        stumpOrigin.Detail.Should().Contain("铜斧(1级)").And.Contain("当前工具不可清");
+
+        BridgeTileAreaRow stumpCovered = locked.Rows!.Single(row => row.X == 11 && row.Y == 6);
+        stumpCovered.Detail.Should().Contain("铜斧(1级)").And.Contain("当前工具不可清");
+
+        BridgeTileAreaRow boulderOrigin = locked.Rows!.Single(row => row.X == 14 && row.Y == 5);
+        boulderOrigin.OccupantKind.Should().Be("boulder");
+        boulderOrigin.Detail.Should().Contain("钢镐(2级)").And.Contain("当前工具不可清");
+
+        BridgeTileAreaRow treeStump = locked.Rows!.Single(row => row.X == 12 && row.Y == 5);
+        treeStump.OccupantKind.Should().Be("tree_stump");
+        treeStump.TreeStump.Should().BeTrue();
+        (treeStump.Detail ?? string.Empty).Should().NotContain("当前工具不可清").And.NotContain("铜斧");
+
+        Game1.player.Items.Clear();
+        Game1.player.Items.Add(SeedTool<StardewValley.Tools.Axe>("(T)Axe", 1));
+        Game1.player.Items.Add(SeedTool<StardewValley.Tools.Pickaxe>("(T)Pickaxe", 2));
+
+        BridgeTileAreaQueryResult clearable = TileAreaQuery.Answer(Game1.player, 10, 5, 6, 1, Revision);
+        clearable.Rows!.Single(row => row.X == 10 && row.Y == 5).Detail.Should().Contain("铜斧(1级)").And.Contain("当前工具可清");
+        clearable.Rows!.Single(row => row.X == 14 && row.Y == 5).Detail.Should().Contain("钢镐(2级)").And.Contain("当前工具可清");
+    }
+
+    private static T SeedTool<T>(string qualifiedItemId, int upgradeLevel)
+        where T : StardewValley.Tool
+    {
+        var tool = (T)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(T));
+        typeof(Item).GetField("_qualifiedItemId", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!
+            .SetValue(tool, qualifiedItemId);
+        typeof(StardewValley.Tool).GetField("upgradeLevel", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!
+            .SetValue(tool, new NetInt(upgradeLevel));
+        return tool;
+    }
 }
 
 /// <summary>
