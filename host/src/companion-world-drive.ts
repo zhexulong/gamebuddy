@@ -1,0 +1,327 @@
+import {
+  IDLE_INTENTION_SEMANTIC_KIND,
+  PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
+  type WorldFact,
+} from "./event-pump-contracts.js";
+
+export type WorldDriveDeltaKind =
+  | "none"
+  | "path_friction_cleared"
+  | "exertion_resting"
+  | "dusk_settling"
+  | "rain_started"
+  | "quiet_company";
+
+export type WorldDriveTraitWeights = Readonly<{
+  /** Scales company accumulation from shared presence (default 1, clamped [0.4, 1.8]). */
+  sociability?: number;
+  /** Scales physical exertion sensitivity (default 1, clamped [0.4, 1.8]). */
+  diligence?: number;
+  /** Scales weather/dusk/friction sensitivity (default 1, clamped [0.4, 1.8]). */
+  sensitivity?: number;
+}>;
+
+export type WorldDriveProvenanceReason =
+  | "blocker_encountered"
+  | "physical_work_settled"
+  | "stamina_low"
+  | "rest_settled"
+  | "shared_presence"
+  | "dusk_transition"
+  | "weather_rain"
+  | "day_reset";
+
+export type WorldDriveReading = Readonly<{
+  exertion: number;
+  friction: number;
+  company: number;
+  pendingDelta: WorldDriveDeltaKind;
+  recentCauses: readonly WorldDriveProvenanceReason[];
+}>;
+
+export type IdleDriveCueDecision = Readonly<{
+  deltaKind: WorldDriveDeltaKind;
+  hasInformationIncrement: boolean;
+  cueTextZh: string;
+}>;
+
+/** Minimum interval before the same calm cue category may surface again without fresh friction/weather change. */
+export const WORLD_DRIVE_REFRACTORY_MS = 3 * 60_000;
+const HALF_LIFE_MS = 4 * 60_000;
+const MAX_RECENT_CAUSES = 8;
+
+const WORK_ACTIONS = new Set([
+  "till_soil",
+  "plant_seed",
+  "water_crop",
+  "harvest_crop",
+  "chop_tree",
+  "break_rock",
+  "break_resource_clump",
+  "cut_weeds",
+  "cut_grass",
+  "machine_load",
+  "machine_collect_output",
+]);
+
+const CUE_PROSE_ZH: Readonly<Record<WorldDriveDeltaKind, string>> = Object.freeze({
+  none: "四周跟刚才没什么新变化；没必要刻意搭话或找活干，保持安静歇着就好",
+  path_friction_cleared: "刚才绕开或碰上了脚边小阻碍；觉得顺口就简短提半句，不说话也行",
+  exertion_resting: "刚忙完手头活计有点沉，顺便找处椅凳歇口气，不必写成汇报",
+  dusk_settling: "天色渐渐沉下来了；忙完这阵适合收心陪着待会儿，不想开口就保持安静",
+  rain_started: "外头雨落下来了，顺眼留意一下就行；觉得自然再轻声搭半句",
+  quiet_company: "身旁这阵有人一块待着，按当下分寸顺其自然相处就好",
+});
+
+function clampUnit(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(1, value));
+}
+
+function clampWeight(raw: number | undefined): number {
+  if (raw === undefined || !Number.isFinite(raw)) return 1;
+  return Math.max(0.4, Math.min(1.8, raw));
+}
+
+function applyExponentialDecay(value: number, elapsedMs: number, rateMultiplier = 1): number {
+  if (elapsedMs <= 0 || value <= 0) return value;
+  const factor = 0.5 ** ((elapsedMs * rateMultiplier) / HALF_LIFE_MS);
+  const next = value * factor;
+  return next < 0.01 ? 0 : next;
+}
+
+function strField(record: Readonly<Record<string, unknown>>, key: string): string | undefined {
+  const value = record[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function dispatchOutcomePayload(
+  payload: Readonly<Record<string, unknown>>,
+  observeOutcome: (actionId: string | undefined, state: string | undefined, reasonCode: string | undefined) => void,
+): void {
+  observeOutcome(strField(payload, "actionId"), strField(payload, "state"), strField(payload, "reasonCode"));
+}
+
+function observeProgramNodeList(
+  rawNodes: unknown,
+  observeOutcome: (actionId: string | undefined, state: string | undefined, reasonCode: string | undefined) => void,
+): void {
+  if (!Array.isArray(rawNodes)) return;
+  for (const node of rawNodes) {
+    if (typeof node !== "object" || node === null) continue;
+    dispatchOutcomePayload(node as Readonly<Record<string, unknown>>, observeOutcome);
+  }
+}
+
+export interface CompanionWorldDriveTracker {
+  observeFact(fact: WorldFact, nowMs: number): void;
+  consumeIdleCue(nowMs: number): IdleDriveCueDecision;
+  reading(nowMs: number): WorldDriveReading;
+  reset(): void;
+}
+
+/**
+ * Maintains bounded `[0, 1]` world-touched internal drives for a companion session and gates
+ * idle micro-reactions on genuine world information increments (anti-KPI chatter).
+ */
+export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights = {}): CompanionWorldDriveTracker {
+  const sociability = clampWeight(weights.sociability);
+  const diligence = clampWeight(weights.diligence);
+  const sensitivity = clampWeight(weights.sensitivity);
+
+  let exertion = 0;
+  let friction = 0;
+  let company = 0;
+  let lastUpdatedAtMs: number | undefined;
+  let lastCueAtMs: number | undefined;
+  let lastCueKind: WorldDriveDeltaKind = "none";
+  let lastDuskDayKey: string | undefined;
+  let lastWeather: string | undefined;
+  let pendingDelta: WorldDriveDeltaKind = "none";
+  const recentCauses: WorldDriveProvenanceReason[] = [];
+
+  const pushCause = (cause: WorldDriveProvenanceReason): void => {
+    if (recentCauses[recentCauses.length - 1] === cause) return;
+    recentCauses.push(cause);
+    while (recentCauses.length > MAX_RECENT_CAUSES) recentCauses.shift();
+  };
+
+  const decayTo = (nowMs: number): void => {
+    if (lastUpdatedAtMs === undefined) {
+      lastUpdatedAtMs = nowMs;
+      return;
+    }
+    const elapsedMs = Math.max(0, nowMs - lastUpdatedAtMs);
+    lastUpdatedAtMs = nowMs;
+    if (elapsedMs === 0) return;
+    exertion = applyExponentialDecay(exertion, elapsedMs, 1);
+    friction = applyExponentialDecay(friction, elapsedMs, 1.6);
+    company = applyExponentialDecay(company, elapsedMs, 0.75);
+  };
+
+  const markPending = (candidate: Exclude<WorldDriveDeltaKind, "none">): void => {
+    const priority: readonly WorldDriveDeltaKind[] = [
+      "path_friction_cleared",
+      "rain_started",
+      "dusk_settling",
+      "exertion_resting",
+      "quiet_company",
+      "none",
+    ];
+    if (priority.indexOf(candidate) < priority.indexOf(pendingDelta)) {
+      pendingDelta = candidate;
+    }
+  };
+
+  const observeSnapshotPayload = (payload: Readonly<Record<string, unknown>>): void => {
+    const day = typeof payload.dayOfMonth === "number" ? payload.dayOfMonth : 0;
+    const season = typeof payload.seasonIndex === "number" ? payload.seasonIndex : 0;
+    const year = typeof payload.year === "number" ? payload.year : 1;
+    const dayKey = `${String(year)}-${String(season)}-${String(day)}`;
+    const timeOfDay = typeof payload.timeOfDay === "number" ? payload.timeOfDay : 0;
+    if (timeOfDay >= 1800 && lastDuskDayKey !== dayKey) {
+      lastDuskDayKey = dayKey;
+      pushCause("dusk_transition");
+      markPending("dusk_settling");
+    }
+
+    const weather = typeof payload.weather === "string" ? payload.weather.toLowerCase() : undefined;
+    if (weather !== undefined) {
+      const rainy = weather.includes("rain") || weather.includes("storm");
+      const wasRainy = lastWeather !== undefined && (lastWeather.includes("rain") || lastWeather.includes("storm"));
+      if (rainy && !wasRainy) {
+        pushCause("weather_rain");
+        markPending("rain_started");
+      }
+      lastWeather = weather;
+    }
+
+    const stamina = typeof payload.stamina === "number" ? payload.stamina : undefined;
+    if (stamina !== undefined && stamina < 90) {
+      exertion = clampUnit(Math.max(exertion, 0.55 * sensitivity));
+      pushCause("stamina_low");
+      markPending("exertion_resting");
+    }
+  };
+
+  const observeOutcome = (
+    actionId: string | undefined,
+    state: string | undefined,
+    reasonCode: string | undefined,
+  ): void => {
+    if (reasonCode === "clear_step_blocked") {
+      friction = clampUnit(friction + 0.45 * sensitivity);
+      pushCause("blocker_encountered");
+      markPending("path_friction_cleared");
+      return;
+    }
+    if (state !== "succeeded" || actionId === undefined) return;
+    if (actionId === "sit_seat") {
+      exertion = clampUnit(exertion * 0.55);
+      friction = clampUnit(friction * 0.5);
+      company = clampUnit(company + 0.2 * sociability);
+      pushCause("rest_settled");
+      return;
+    }
+    if (actionId === "accompany_player") {
+      company = clampUnit(company + 0.25 * sociability);
+      pushCause("shared_presence");
+      markPending("quiet_company");
+      return;
+    }
+    if (WORK_ACTIONS.has(actionId)) {
+      exertion = clampUnit(exertion + 0.14 * diligence);
+      friction = clampUnit(friction * 0.85);
+      pushCause("physical_work_settled");
+      if (exertion >= 0.42) markPending("exertion_resting");
+    }
+  };
+
+  const observeFact = (fact: WorldFact, nowMs: number): void => {
+    decayTo(nowMs);
+    if (fact.kind === "snapshot") {
+      observeSnapshotPayload(fact.payload);
+      return;
+    }
+    const semanticKind = typeof fact.semanticKind === "string" ? fact.semanticKind : "";
+    if (semanticKind === "day_started") {
+      exertion = 0;
+      friction = 0;
+      company = clampUnit(company * 0.4);
+      pendingDelta = "none";
+      pushCause("day_reset");
+      return;
+    }
+    if (semanticKind === PARTNER_PRESENCE_EDGE_SEMANTIC_KIND) {
+      company = clampUnit(company + 0.3 * sociability);
+      pushCause("shared_presence");
+      markPending("quiet_company");
+      return;
+    }
+    if (fact.kind === "execution_receipt") {
+      dispatchOutcomePayload(fact.payload, observeOutcome);
+      return;
+    }
+    if (semanticKind === "program_settled") {
+      observeProgramNodeList(fact.payload.nodes, observeOutcome);
+    }
+  };
+
+  const consumeIdleCue = (nowMs: number): IdleDriveCueDecision => {
+    decayTo(nowMs);
+    const candidate = pendingDelta;
+    if (candidate === "none") {
+      return Object.freeze({
+        deltaKind: "none",
+        hasInformationIncrement: false,
+        cueTextZh: CUE_PROSE_ZH.none,
+      });
+    }
+    const inRefractory =
+      lastCueAtMs !== undefined && nowMs - lastCueAtMs < WORLD_DRIVE_REFRACTORY_MS && candidate === lastCueKind;
+    if (inRefractory) {
+      pendingDelta = "none";
+      return Object.freeze({
+        deltaKind: "none",
+        hasInformationIncrement: false,
+        cueTextZh: CUE_PROSE_ZH.none,
+      });
+    }
+    pendingDelta = "none";
+    lastCueAtMs = nowMs;
+    lastCueKind = candidate;
+    return Object.freeze({
+      deltaKind: candidate,
+      hasInformationIncrement: true,
+      cueTextZh: CUE_PROSE_ZH[candidate],
+    });
+  };
+
+  const reading = (nowMs: number): WorldDriveReading => {
+    decayTo(nowMs);
+    return Object.freeze({
+      exertion,
+      friction,
+      company,
+      pendingDelta,
+      recentCauses: Object.freeze([...recentCauses]),
+    });
+  };
+
+  const reset = (): void => {
+    exertion = 0;
+    friction = 0;
+    company = 0;
+    lastUpdatedAtMs = undefined;
+    lastCueAtMs = undefined;
+    lastCueKind = "none";
+    lastDuskDayKey = undefined;
+    lastWeather = undefined;
+    pendingDelta = "none";
+    recentCauses.length = 0;
+  };
+
+  return Object.freeze({ observeFact, consumeIdleCue, reading, reset });
+}
+
+export { IDLE_INTENTION_SEMANTIC_KIND };

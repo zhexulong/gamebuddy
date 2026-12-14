@@ -2056,11 +2056,17 @@ function countedTotal(counted: Readonly<Record<string, number>>): string {
  * Mod's `program_settled`, the pump's own narration count) prints its verbatim kind as it always has.
  * </p>
  */
+function worldDriveCueSuffix(kind: string, payload: Readonly<Record<string, unknown>>): string {
+  if (kind !== "idle_intention") return "";
+  const cue = payload.worldDriveCue;
+  return typeof cue === "string" && cue.length > 0 ? `（${cue}）` : "";
+}
+
 function genericWorldFactLine(fact: WorldFact, at: string, kind: string): string {
   const words = WORLD_FACT_KIND_ZH[kind];
   if (words === undefined) return `- ${at}${kind === "" ? "世界消息" : kind}`;
   const code = typeof fact.payload.code === "string" && fact.payload.code !== "" ? `：${fact.payload.code}` : "";
-  return `- ${at}${words}${code}`;
+  return `- ${at}${words}${code}${worldDriveCueSuffix(kind, fact.payload)}`;
 }
 
 /** `<execution-result>`: what a submitted programme did, in sentences, one per settlement, and one line of addresses. */

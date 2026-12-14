@@ -22,6 +22,7 @@ import {
   type Snapshot,
 } from "./bridge-protocol/index.js";
 import { COMPANION_ARRIVAL_SEMANTIC_KIND } from "./companion-arrival-fact.js";
+import { createCompanionWorldDriveTracker, type WorldDriveReading } from "./companion-world-drive.js";
 import type { EnvironmentFactsRecordPort } from "./environment-facts-record.js";
 import {
   CARRIED_BACKLOG_SEMANTIC_KIND,
@@ -2563,6 +2564,7 @@ export class CompanionEventPump {
   #idleIntentionNotBeforeMinute = 0;
   #partnerPresence: PartnerPresenceState = { asked: 0, notBeforeMs: 0 };
   #partnerPresenceRefreshInFlight = false;
+  readonly #worldDrive = createCompanionWorldDriveTracker();
   /** The carried facts nobody took, by the shape that could not present (`factShapeName`). */
   readonly #carryLostByShape: Record<string, number> = {};
   /** Bubbles a delivered turn committed to the player, and the text no projection ever saw, by reason. */
@@ -2695,6 +2697,7 @@ export class CompanionEventPump {
       throw new Error("invalid_local_transport_fact");
     const frozen = Object.freeze({ ...fact });
     this.#observeWorldTransition(frozen);
+    this.#worldDrive.observeFact(frozen, this.#now());
     this.#observeExecutionLiveness(frozen);
     this.#observeExecutionProvenance(frozen);
     // A BODY TRACE IS COUNTED AS ONE, not as a fact that arrived: `tile_advanced` and `route_progress` are the same step
@@ -2981,6 +2984,7 @@ export class CompanionEventPump {
     this.#idleIntentionNotBeforeMinute = 0;
     this.#partnerPresence = { asked: 0, notBeforeMs: 0 };
     this.#partnerPresenceRefreshInFlight = false;
+    this.#worldDrive.reset();
     this.#lastActivityAtMs = this.#now();
     for (const shape of Object.keys(this.#carryLostByShape)) delete this.#carryLostByShape[shape];
     for (const declaration of HELD_WORLD_DECLARATIONS) this.#heldWorldOpened[declaration] = 0;
@@ -4169,6 +4173,11 @@ export class CompanionEventPump {
     });
   }
 
+  /** Bounded in-session world-touched drive state reading (never persisted as arbitrary numeric points). */
+  public get worldDrive(): WorldDriveReading {
+    return this.#worldDrive.reading(this.#now());
+  }
+
   /** Mints a partner-presence wake fact if settle delay & calm gates clear, else returns `undefined`. */
   public takePartnerPresenceEdgeFact(): WorldFact | undefined {
     const nowMs = this.#now();
@@ -4211,6 +4220,7 @@ export class CompanionEventPump {
     // and chooses to do nothing has not thereby asked to be asked again in four seconds.
     this.#idleIntentionNotBeforeMinute = Math.floor(timeOfDay / 100) * 100 + 100;
     this.#lastActivityAtMs = this.#now();
+    const driveDecision = this.#worldDrive.consumeIdleCue(this.#now());
     const eventId = `${IDLE_INTENTION_SEMANTIC_KIND}_${String(this.#idleIntentionAsked)}`;
     return Object.freeze({
       source: HOST_MINTED_FACT_SOURCE,
@@ -4227,6 +4237,8 @@ export class CompanionEventPump {
         quietMs,
         gapMs: IDLE_INTENTION_GAP_MS,
         asked: this.#idleIntentionAsked,
+        worldDelta: driveDecision.deltaKind,
+        worldDriveCue: driveDecision.cueTextZh,
       }),
     });
   }
