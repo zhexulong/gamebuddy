@@ -83,7 +83,6 @@ import {
 import { describeTraceFailure, RUN_SPAN_NAMES, type RunTrace } from "../../../run-trace.js";
 import { describeBodyHoldRefusal } from "../stardew-action-remedy.js";
 import { boundObservedSnapshot, type ObservationBudget } from "../stardew-observation-budget.js";
-import { occupantClearingPairs } from "../stardew-occupant-clearing.js";
 
 type IntegrationDispatchAdmissionFactory = () => IntegrationDispatchAdmission;
 
@@ -479,7 +478,8 @@ function unknownSelectionConditionKeyHint(key: string): string {
   // A RANGE HAS A THIRD MEMBER, and it is not a condition. MEASURED `multiplayer-loop-31b68cae`: she wrote
   // `select: [{ step: 2, x: { from, to }, y: { from, to } }]` - every piece of that call is legal except the level - and the
   // answer listed what a condition takes without saying where `step` belongs.
-  if (key === "step") return `${shape}\`step\` 是区间里的第三项：写在 \`x\` 或 \`y\` 的 { from, to, step } 里面，不在条件里。`;
+  if (key === "step")
+    return `${shape}\`step\` 是区间里的第三项：写在 \`x\` 或 \`y\` 的 { from, to, step } 里面，不在条件里。`;
   if (key === "tiles" || key === "points")
     return `${shape}点集写在 \`stardew_observe\` 的**顶层参数** \`tiles\` 里，不在 \`select\` 的条件里：要哪几格就直接列那几个坐标。`;
   return shape;
@@ -959,14 +959,7 @@ async function answerSelection(
   } else {
     // THE SNAPSHOT IS THE FIFTH ARGUMENT because a rectangle's grid is static ground only: the characters standing in
     // the rectangle ride this observation's own dynamic rows, under the grid, as `框内角色：`.
-    const fromTiles = selectTileAreaRows(
-      read.result,
-      selection,
-      limit,
-      observed.tile,
-      observed,
-      occupantClearingPairs(),
-    );
+    const fromTiles = selectTileAreaRows(read.result, selection, limit, observed.tile, observed);
     answer = fromTiles;
     disagreements = tileSelectionDisagreements(read.result, fromTiles);
   }
