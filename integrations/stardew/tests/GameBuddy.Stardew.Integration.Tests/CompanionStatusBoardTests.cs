@@ -26,7 +26,7 @@ public sealed class CompanionStatusBoardTests
         board.SetConnection(CompanionConnection.Connected, T0);
         board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Thinking), T0, out _).Should().BeTrue();
         board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
-        board.Displayed.Should().Be(CompanionDisplay.Busy, "a turn is running");
+        board.Displayed.Should().Be(CompanionDisplay.Thinking, "a thinking turn is running");
 
         board.SetConnection(CompanionConnection.Disconnected, T0 + 1_000);
         board.Displayed.Should().Be(CompanionDisplay.Attention);
@@ -224,16 +224,20 @@ public sealed class CompanionStatusBoardTests
         board.SetConnection(CompanionConnection.Connected, T0);
         board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Thinking), T0, out _);
         board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
-        board.Displayed.Should().Be(CompanionDisplay.Busy);
+        board.Displayed.Should().Be(CompanionDisplay.Thinking);
         long busySince = T0 + CompanionStatusProtocol.StateDebounceMs;
 
-        board.TryApplySemantic(Healthy(1, 2, CompanionStatusProtocol.Idle), busySince, out _);
-        board.Tick(busySince + CompanionStatusProtocol.MinimumBusyDwellMs - 1);
-        board.Displayed.Should().Be(
-            CompanionDisplay.Busy,
-            "thinking and acting alternate many times inside one turn, and a dot that changes with them is worse than silence");
+        board.TryApplySemantic(Healthy(1, 2, CompanionStatusProtocol.Acting), busySince, out _);
+        board.Tick(busySince + CompanionStatusProtocol.StateDebounceMs);
+        board.Displayed.Should().Be(CompanionDisplay.Acting);
 
+        board.TryApplySemantic(Healthy(1, 3, CompanionStatusProtocol.Idle), busySince + CompanionStatusProtocol.StateDebounceMs, out _);
         board.Tick(busySince + CompanionStatusProtocol.MinimumBusyDwellMs);
+        board.Displayed.Should().Be(
+            CompanionDisplay.Acting,
+            "an in-progress state keeps its minimum dwell before dropping back to idle");
+
+        board.Tick(busySince + CompanionStatusProtocol.StateDebounceMs + CompanionStatusProtocol.MinimumBusyDwellMs);
         board.Displayed.Should().Be(CompanionDisplay.Idle);
     }
 
@@ -244,7 +248,7 @@ public sealed class CompanionStatusBoardTests
         board.SetConnection(CompanionConnection.Connected, T0);
         board.TryApplySemantic(Healthy(1, 1, CompanionStatusProtocol.Thinking), T0, out _);
         board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
-        board.Displayed.Should().Be(CompanionDisplay.Busy);
+        board.Displayed.Should().Be(CompanionDisplay.Thinking);
 
         board.Tick(T0 + CompanionStatusProtocol.DefaultStateLifetimeMs + CompanionStatusProtocol.StateDebounceMs);
         board.Displayed.Should().Be(CompanionDisplay.Attention);
@@ -304,11 +308,11 @@ public sealed class CompanionStatusBoardTests
             T0,
             out _);
         board.Tick(T0 + CompanionStatusProtocol.StateDebounceMs);
-        board.Displayed.Should().Be(CompanionDisplay.Busy);
+        board.Displayed.Should().Be(CompanionDisplay.Thinking);
 
         board.Tick(T0 + 3_000);
         board.Displayed.Should().Be(
-            CompanionDisplay.Busy,
+            CompanionDisplay.Thinking,
             "the state is a fact up to and including its own lifetime");
         board.Tick(T0 + 3_001);
         board.Displayed.Should().Be(CompanionDisplay.Attention, "past it, the capsule stops claiming to know");

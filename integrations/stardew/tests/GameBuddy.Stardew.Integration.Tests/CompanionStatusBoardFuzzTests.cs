@@ -199,7 +199,7 @@ public sealed class CompanionStatusBoardFuzzTests
         board.SetConnection(CompanionConnection.Connected, 0);
         board.TryApplySemantic(Message(7, 1, Primitive.SemanticThinking), 0, out _).Should().BeTrue();
         board.Tick(CompanionStatusProtocol.StateDebounceMs);
-        board.Displayed.Should().Be(CompanionDisplay.Busy);
+        board.Displayed.Should().Be(CompanionDisplay.Thinking);
 
         board.Tick(CompanionStatusProtocol.MaximumTtlMs + CompanionStatusProtocol.StateDebounceMs);
         board.Displayed.Should().Be(CompanionDisplay.Attention, "an unrefreshed claim is not work, it is silence");

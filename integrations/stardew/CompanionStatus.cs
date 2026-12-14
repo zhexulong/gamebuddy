@@ -183,7 +183,7 @@ internal enum CompanionConnection
     Disconnected,
 }
 
-/// <summary>The five states a player is ever shown; every wire state folds into one of them.</summary>
+/// <summary>The six states a player is ever shown; every wire state folds into one of them.</summary>
 internal enum CompanionDisplay
 {
     /// <summary>Yellow: joining, or waiting for a bound Farmhand.</summary>
@@ -195,8 +195,11 @@ internal enum CompanionDisplay
     /// <summary>Green: online and ready.</summary>
     Idle,
 
-    /// <summary>Pulsing: a turn is being produced or run.</summary>
-    Busy,
+    /// <summary>Blue: waiting on the model to think/compose a turn.</summary>
+    Thinking,
+
+    /// <summary>Teal: actively executing a movement or world action.</summary>
+    Acting,
 
     /// <summary>Red: offline, refused, ended, or no longer answering.</summary>
     Attention,
@@ -375,7 +378,8 @@ internal sealed class CompanionStatusBoard : IClockedGameState, IEpochOrderedRec
         if (!immediate)
         {
             if (nowMs - this.requestedSinceMs < CompanionStatusProtocol.StateDebounceMs) return;
-            if (this.displayed == CompanionDisplay.Busy
+            if ((this.displayed is CompanionDisplay.Thinking or CompanionDisplay.Acting)
+                && target == CompanionDisplay.Idle
                 && nowMs - this.displayedSinceMs < CompanionStatusProtocol.MinimumBusyDwellMs) return;
         }
         this.displayed = target;
@@ -422,7 +426,8 @@ internal sealed class CompanionStatusBoard : IClockedGameState, IEpochOrderedRec
         return this.semanticState switch
         {
             CompanionStatusProtocol.WaitingModel => (CompanionDisplay.WaitingModel, string.Empty),
-            _ => (CompanionDisplay.Busy, string.Empty),
+            CompanionStatusProtocol.Acting => (CompanionDisplay.Acting, string.Empty),
+            _ => (CompanionDisplay.Thinking, string.Empty),
         };
     }
 }
@@ -452,7 +457,8 @@ internal static class CompanionStatusCopy
         CompanionDisplay.Connecting => "connecting",
         CompanionDisplay.WaitingModel => "waiting_model",
         CompanionDisplay.Idle => "idle",
-        CompanionDisplay.Busy => "busy",
+        CompanionDisplay.Thinking => "thinking",
+        CompanionDisplay.Acting => "acting",
         CompanionDisplay.Attention => "attention",
         _ => throw new ArgumentOutOfRangeException(nameof(display), display, null),
     };
@@ -477,7 +483,8 @@ internal static class CompanionStatusCopy
             (CompanionDisplay.Connecting, _) => ("正在接入农场…", "Joining the farm…"),
             (CompanionDisplay.WaitingModel, _) => ("已连上，等待模型…", "Connected. Waiting for the model…"),
             (CompanionDisplay.Idle, _) => ($"{name} · 在线", $"{name} · online"),
-            (CompanionDisplay.Busy, _) => ($"{name} · 思考/行动中…", $"{name} · thinking…"),
+            (CompanionDisplay.Thinking, _) => ($"{name} · 思考中…", $"{name} · thinking…"),
+            (CompanionDisplay.Acting, _) => ($"{name} · 行动中…", $"{name} · acting…"),
             (CompanionDisplay.Attention, _) => AttentionRow(reason, zh, name),
             _ => throw new ArgumentOutOfRangeException(nameof(display), display, null),
         };
@@ -508,7 +515,8 @@ internal static class CompanionStatusCopy
         CompanionDisplay.Connecting => new Microsoft.Xna.Framework.Color(226, 198, 92),
         CompanionDisplay.WaitingModel => new Microsoft.Xna.Framework.Color(226, 168, 52),
         CompanionDisplay.Idle => new Microsoft.Xna.Framework.Color(104, 190, 96),
-        CompanionDisplay.Busy => new Microsoft.Xna.Framework.Color(120, 190, 235),
+        CompanionDisplay.Thinking => new Microsoft.Xna.Framework.Color(120, 190, 235),
+        CompanionDisplay.Acting => new Microsoft.Xna.Framework.Color(92, 196, 172),
         CompanionDisplay.Attention => new Microsoft.Xna.Framework.Color(214, 88, 78),
         _ => throw new ArgumentOutOfRangeException(nameof(display), display, null),
     };

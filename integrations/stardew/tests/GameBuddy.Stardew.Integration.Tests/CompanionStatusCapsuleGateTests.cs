@@ -350,16 +350,10 @@ public sealed class CompanionStatusCapsuleGateTests
     {
         // The population is the folded states crossed with the reasons they can carry - a table, not a sample.
         int examined = 0;
+        CompanionDisplay[] displays = Enum.GetValues<CompanionDisplay>();
         for (int reason = 0; reason < DisplaySurfaces.Length; reason++)
         {
-            foreach (CompanionDisplay display in new[]
-                     {
-                         CompanionDisplay.Connecting,
-                         CompanionDisplay.WaitingModel,
-                         CompanionDisplay.Idle,
-                         CompanionDisplay.Busy,
-                         CompanionDisplay.Attention,
-                     })
+            foreach (CompanionDisplay display in displays)
             {
                 foreach (string locale in new[] { "zh-CN", "en-US" })
                 {
@@ -379,7 +373,7 @@ public sealed class CompanionStatusCapsuleGateTests
                 }
             }
         }
-        examined.Should().Be(5 * DisplaySurfaces.Length * 2, "the whole table was read");
+        examined.Should().Be(displays.Length * DisplaySurfaces.Length * 2, "the whole table was read");
     }
 
     // ---------------------------------------------------------------------------------------
