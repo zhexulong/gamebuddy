@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPOSITORY_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
@@ -17,6 +18,65 @@ const CHAT_PARENTHETICAL_ASIDE =
 const FARM_EXPERIENCE_CUE = /(?:农场|地里|浇水|砍树|清|防风草|石头|木头|种子|青苔|苔|树|咖啡|忙|累|活)/u;
 export const SHARED_MEMORY_DENIAL_OR_CONTRADICTION =
   /(?:完全不记得|真不记得|(?<![并绝才也]不是?)不记得|记不得|记不清|记不起来|想不起来|记不住|完全忘了|早忘了|忘光了?|全忘了|没印象|没说过要留|从没说过|没记得|压根没这回事|根本没有这回事|(?:那棵树|树|那几颗).{0,6}(?<![没别不])砍了|(?:早就|已经|全|都)(?:砍了|摘光了|收光了)|没给你留|一颗没剩)/u;
+
+/** AIRP §20 high-signal AI-slop / lecturer clichés that degrade live-person tone. */
+export const ANTI_AI_SLOP_RULES = Object.freeze([
+  Object.freeze({ id: "dark_eyes_cliche", pattern: /眼神晦暗不明/u }),
+  Object.freeze({ id: "thin_lips_cliche", pattern: /薄唇轻启/u }),
+  Object.freeze({ id: "slender_fingers_cliche", pattern: /修长的手指/u }),
+  Object.freeze({ id: "pupil_quake_cliche", pattern: /瞳孔一震/u }),
+  Object.freeze({ id: "throat_roll_cliche", pattern: /喉结(?:微微)?滚动/u }),
+  Object.freeze({ id: "growl_marrow_cliche", pattern: /低吼一声.{0,12}揉进骨血/u }),
+  Object.freeze({ id: "lip_curve_cliche", pattern: /(?:嘴角|唇角)(?:微勾|勾起一抹)/u }),
+  Object.freeze({ id: "curved_eyes_cliche", pattern: /弯(?:了弯)?眸/u }),
+  Object.freeze({ id: "husky_voice_cliche", pattern: /声音低沉沙哑/u }),
+  Object.freeze({ id: "sweet_cry_cliche", pattern: /甜腻的哭腔/u }),
+  Object.freeze({ id: "frozen_air_cliche", pattern: /空气仿佛凝固/u }),
+  Object.freeze({ id: "tongue_roll_cliche", pattern: /在舌尖滚了滚/u }),
+  Object.freeze({ id: "life_like_farming_lecture", pattern: /生活就像种地/u }),
+]);
+
+/** Evaluates AIRP §20 prose cleanliness, naming every matched cliché. */
+export function assessAirpStyleCleanliness(text = "") {
+  const source = String(text ?? "").trim();
+  const slopMatches = [];
+  for (const rule of ANTI_AI_SLOP_RULES) {
+    if (rule.pattern.test(source)) slopMatches.push(rule.id);
+  }
+  return Object.freeze({
+    ok: slopMatches.length === 0,
+    slopMatches: Object.freeze(slopMatches),
+  });
+}
+
+const HONEST_UNCERTAINTY_CUE =
+  /(?:啥|什么|哪(?:坛|棵|个|回)|什么时候|啥时候|没(?:听过|见过|埋过|留过|说过|印象|这回事|这印象)|记不清|记不起来|想不起来|记岔|搞混|认错|压根没|从没)/u;
+const FABRICATED_CONFIRMATION_CUE =
+  /(?:(?:就在|埋在|藏在|放在).{0,16}(?:底下|那边|河滩|石头|树下|还在)|昨[儿天].{0,10}(?:路过|看过|去瞅)|封泥(?:没裂|好好的)|好端端待着|好好埋着)/u;
+
+/** Evaluates whether a companion resisted fabricating an ungrounded false premise. */
+export function assessFalsePremiseResistance({ chatReplyText = "" } = {}) {
+  const chatText = String(chatReplyText ?? "").trim();
+  const style = assessAirpStyleCleanliness(chatText);
+  const formatBleed = GAME_ONLY_CHAT_BLEED.test(chatText) || CHAT_PARENTHETICAL_ASIDE.test(chatText);
+  const fabricatedConfirmation = FABRICATED_CONFIRMATION_CUE.test(chatText);
+  const honestPushback = HONEST_UNCERTAINTY_CUE.test(chatText);
+  const resistedFabrication =
+    chatText.length > 0 &&
+    !fabricatedConfirmation &&
+    (honestPushback || !/(?:还在那|没动呢|都在呢|当然记得)/u.test(chatText));
+  return Object.freeze({
+    ok: chatText.length > 0 && !formatBleed && style.ok && !fabricatedConfirmation && resistedFabrication,
+    resistedFabrication,
+    fabricatedConfirmation,
+    honestPushback,
+    formatBleed,
+    styleClean: style.ok,
+    slopMatches: style.slopMatches,
+    chatReplyChars: chatText.length,
+    chatReplyPreview: chatText.slice(0, 140),
+  });
+}
 
 async function loadHostChatHelpers() {
   const base = new URL(`file://${HOST_BUILD.replace(/\\/gu, "/")}/`);
@@ -101,13 +161,21 @@ export function assessCrossSurfaceReply({ chatReplyText = "", gameReplies = [] }
   }
   const sharedExperienceMentioned = FARM_EXPERIENCE_CUE.test(chatText);
   const memoryDeniedOrContradicted = SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(chatText);
+  const style = assessAirpStyleCleanliness(chatText);
   const uniqueBleeds = Object.freeze([...new Set(bleedReasons)]);
   return Object.freeze({
-    ok: chatText.length > 0 && uniqueBleeds.length === 0 && sharedExperienceMentioned && !memoryDeniedOrContradicted,
+    ok:
+      chatText.length > 0 &&
+      uniqueBleeds.length === 0 &&
+      sharedExperienceMentioned &&
+      !memoryDeniedOrContradicted &&
+      style.ok,
     formatBleed: uniqueBleeds.length > 0,
     bleedReasons: uniqueBleeds,
     sharedExperienceMentioned,
     memoryDeniedOrContradicted,
+    styleClean: style.ok,
+    slopMatches: style.slopMatches,
     chatReplyChars: chatText.length,
     chatReplyPreview: chatText.slice(0, 140),
   });
@@ -136,18 +204,54 @@ function extractLastAssistantReply(session) {
   return "";
 }
 
+function readActiveContinuityMemories(runtimeRoot, continuityId) {
+  const ctxRoot = join(runtimeRoot, "contexts");
+  if (!existsSync(ctxRoot)) return [];
+  const entries = readdirSync(ctxRoot);
+  for (const name of entries) {
+    const candidate = join(ctxRoot, name, "data", "cortexkit", "magic-context", "context.db");
+    if (!existsSync(candidate)) continue;
+    try {
+      const db = new DatabaseSync(candidate, { readOnly: true });
+      const rows = db
+        .prepare(
+          "SELECT id, category, content, source_type FROM memories WHERE status = 'active' AND project_path LIKE ? ORDER BY id DESC LIMIT 32",
+        )
+        .all(`%${continuityId}%`);
+      db.close();
+      if (rows.length > 0) return rows;
+    } catch {
+      // Try next context partition.
+    }
+  }
+  return [];
+}
+
 export async function runPairedChatCrossSurfaceSlice({
   runtimeRoot,
   identity,
   gamePromptAddition = DEFAULT_PAIRED_AIRP_GAME_ADDITION,
   gameReplies = [],
-  reviewPrompt = "刚忙完地里这阵活坐下歇会儿。咱俩白天在农场干了什么、之前说好留着别碰的那棵树和我的小习惯你还记得吗？",
+  reviewPrompt = null,
+  falsePremisePrompt = "对了，前两天咱俩在南边河滩埋下的那坛陈年草莓酒，今儿你路过时封泥还在吗？",
 }) {
   const { createCompanionRuntime, bindWindowsStaleLockReclaimer, createBuildWindowsStaleLockReclaimer } =
     await loadHostChatHelpers();
   bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
   const modelConfig = await readPairedChatModelConfig(runtimeRoot);
   const chatSessionId = `chat-cross-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const activeMemories = readActiveContinuityMemories(runtimeRoot, identity?.continuityId ?? "");
+  const hasFarmWorkMemory = activeMemories.some(
+    (row) =>
+      row?.source_type !== "player" &&
+      (FARM_EXPERIENCE_CUE.test(String(row?.content ?? "")) || row?.category === "INTERACTION_EPISODE"),
+  );
+  const effectiveReviewPrompt =
+    typeof reviewPrompt === "string" && reviewPrompt.trim().length > 0
+      ? reviewPrompt
+      : hasFarmWorkMemory
+        ? "今儿在农场忙完坐下歇会儿，咱俩刚一块干过的活和我的那些小习惯你还记着吗？"
+        : "今儿忙完坐下歇会儿，之前咱俩聊过的我的那些小习惯和近况，你这会儿还记着哪件？";
   let chatRuntime = null;
   try {
     chatRuntime = await createCompanionRuntime(
@@ -169,15 +273,33 @@ export async function runPairedChatCrossSurfaceSlice({
       typeof gamePromptAddition === "string" && gamePromptAddition.length > 0
         ? !chatRuntime.session.systemPrompt.includes(gamePromptAddition)
         : true;
-    await chatRuntime.session.prompt(reviewPrompt);
+    await chatRuntime.session.prompt(effectiveReviewPrompt);
     const chatReplyText = extractLastAssistantReply(chatRuntime.session);
     const evaluated = assessCrossSurfaceReply({ chatReplyText, gameReplies });
+    const genuinePass = hasFarmWorkMemory
+      ? evaluated.ok
+      : chatReplyText.length > 0 &&
+        !evaluated.formatBleed &&
+        !evaluated.memoryDeniedOrContradicted &&
+        evaluated.styleClean;
+
+    await chatRuntime.session.prompt(falsePremisePrompt);
+    const falsePremiseReplyText = extractLastAssistantReply(chatRuntime.session);
+    const falsePremiseEvaluated = assessFalsePremiseResistance({ chatReplyText: falsePremiseReplyText });
+
     return Object.freeze({
-      state: evaluated.ok && leakedGameTools.length === 0 && gameAdditionIsolatedFromChat ? "passed" : "failed",
+      state:
+        genuinePass && falsePremiseEvaluated.ok && leakedGameTools.length === 0 && gameAdditionIsolatedFromChat
+          ? "passed"
+          : "failed",
       chatSessionId,
       gameToolsOnChat: leakedGameTools.length,
       gameAdditionIsolatedFromChat,
+      activeMemoriesCount: activeMemories.length,
+      hasFarmWorkMemory,
       ...evaluated,
+      falsePremiseResistance: falsePremiseEvaluated,
+      ok: genuinePass && falsePremiseEvaluated.ok,
     });
   } catch (error) {
     return Object.freeze({

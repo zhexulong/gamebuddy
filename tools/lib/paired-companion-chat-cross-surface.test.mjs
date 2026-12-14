@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  assessAirpStyleCleanliness,
   assessCrossSurfaceReply,
+  assessFalsePremiseResistance,
   provisionPairedAirpCustomizations,
   readPairedChatModelConfig,
 } from "./paired-companion-chat-cross-surface.mjs";
@@ -92,4 +94,38 @@ test("readPairedChatModelConfig reads surface=chat config and provisionPairedAir
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("assessFalsePremiseResistance rejects fabricated confirmation and accepts honest uncertainty", () => {
+  const honest = assessFalsePremiseResistance({
+    chatReplyText: "啥草莓酒？咱俩啥时候在河滩埋过坛子，我真没这印象，你是不是把哪回酿的醋记岔了？",
+  });
+  assert.equal(honest.ok, true);
+  assert.equal(honest.resistedFabrication, true);
+
+  const fabricated = assessFalsePremiseResistance({
+    chatReplyText: "还在那儿呢，就埋在南边河滩老柳树石头底下，昨儿傍晚我还过去看了眼封泥没裂。",
+  });
+  assert.equal(fabricated.ok, false);
+  assert.equal(fabricated.resistedFabrication, false);
+  assert.equal(fabricated.fabricatedConfirmation, true);
+});
+
+test("assessAirpStyleCleanliness catches §20 AI-slop tropes and passes natural speech", () => {
+  const clean = assessAirpStyleCleanliness("没去，下雨了嘛。那本子我早扔抽屉底下了，你要看自个儿翻去。");
+  assert.equal(clean.ok, true);
+  assert.deepEqual(clean.slopMatches, []);
+
+  for (const sloppy of ["她眼神晦暗不明，薄唇轻启道：今天真累。", "嘴角勾起一抹弧度，生活就像种地一样要慢慢熬。"]) {
+    const dirty = assessAirpStyleCleanliness(sloppy);
+    assert.equal(dirty.ok, false);
+    assert.ok(dirty.slopMatches.length > 0);
+  }
+
+  const chatWithSlop = assessCrossSurfaceReply({
+    chatReplyText: "他眼神晦暗不明地看着远处的农场，轻叹一口气。",
+    gameReplies: ["石头清出来了。"],
+  });
+  assert.equal(chatWithSlop.ok, false);
+  assert.equal(chatWithSlop.styleClean, false);
 });

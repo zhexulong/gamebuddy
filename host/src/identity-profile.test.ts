@@ -396,7 +396,10 @@ test("every tool name the prompt tells the companion to call is a mounted tool n
       "back into the header - the tool that owns those words is where a name belongs",
   );
 
-  const presentation = readFileSync(join(REPOSITORY_ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts"), "utf8");
+  const presentation = readFileSync(
+    join(REPOSITORY_ROOT, "host", "src", "games", "stardew", "tools", "game-tools.ts"),
+    "utf8",
+  );
   const named = EXPRESSION_ONLY_ACTION_IDS.flatMap((actionId) =>
     (toolPresentationSource(presentation, actionId).match(/stardew_[a-z_]+/gu) ?? []).map((name) => ({
       actionId,
@@ -706,5 +709,38 @@ test("IdentityProfile accepts long user-authored description up to the anti-blow
         persona: { core: "x".repeat(65_537), interactionStyle: "i", expressionStyle: "e" },
       }),
     /invalid_identity_profile/,
+  );
+});
+
+test("both Chat and Game runtime surface floors ground arbitrary cards against unrecorded memory fabrication", () => {
+  const customCard = validateIdentityProfile({
+    schemaVersion: 1,
+    profileId: "third-party.minimal.card",
+    revision: 1,
+    identity: {
+      name: "林雾",
+      role: "fellow villager",
+      continuity: "shared",
+    },
+    persona: {
+      core: "Quiet carpenter.",
+    },
+  });
+  const chatPrompt = buildChatCompanionSystemPrompt(customCard, "zh-CN");
+  const gamePrompt = buildGameCompanionSystemPrompt(customCard, "zh-CN");
+  assert.match(
+    chatPrompt,
+    /not recall|do not remember|instead of inventing|never invent/iu,
+    "Chat runtime surface floor must instruct arbitrary cards not to invent unrecorded shared memories",
+  );
+  assert.match(
+    gamePrompt,
+    /ctx_search/iu,
+    "Game runtime surface floor must direct arbitrary cards to search archive before guessing unrecorded shared facts",
+  );
+  assert.match(
+    gamePrompt,
+    /instead of guessing|say honestly|never invent/iu,
+    "Game runtime surface floor must forbid fabricating unrecorded agreements when nothing matches",
   );
 });

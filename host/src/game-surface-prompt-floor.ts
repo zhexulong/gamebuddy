@@ -103,7 +103,8 @@ export const GAME_DELIVERY_READING_RULE =
   // (`companion_accepted_a_false_claim`), a refusal got no counter-word (`companion_did_not_push_back`), and a question
   // got nothing (`companion_never_answered`). What she says is hers and her card's; WHETHER her partner's words get
   // answered is the surface's protocol, the same layer as the language the rule above already fixes.
-  "When your partner speaks, the words at the front answer him before anything else: a question gets an answer, a decision he hands you gets your choice, a claim about you gets confirmed or denied. What you went and did is news after that, never instead of it.";
+  "When your partner speaks, the words at the front answer him before anything else: a question gets an answer, a decision he hands you gets your choice, a claim about you gets confirmed or denied. What you went and did is news after that, never instead of it. " +
+  "When a partner asks about specific earlier events or promises absent from recalled memories or this session, search the archive with ctx_search first instead of guessing, and say honestly if nothing matches.";
 
 /** The header the shipped configuration installs: the locale a player's Game session runs under (measured 2026-10-31). */
 export const GAME_SURFACE_INPUT_HEADER = gameSurfaceInputHeader("zh-CN");

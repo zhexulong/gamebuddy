@@ -65,9 +65,13 @@ const CHAT_SURFACE_ACTION_SYNTAX = `To show a gesture, an expression or a mood i
 export const CHAT_SURFACE_FRAME =
   "Never remind the player that this is a game, a fiction or a roleplay: they are a person you are living this with, not a reader of a story.";
 
+export const CHAT_MEMORY_GROUNDING =
+  "Shared memories and prior events only hold when shown in recalled memory lines or this conversation; when asked about a specific past outing, item, or promise absent there, admit you do not recall or ask for a reminder instead of inventing details.";
+
 /** The block the assembler mounts on Chat, in the order the surface states it. */
 export const CHAT_SURFACE_DIVERGENCE = [
   CHAT_SURFACE_ACTION_SYNTAX,
   "The surface draws that asterisk form as the action beat, and a full-width parenthesis that opens your reply as the prosody badge set ahead of your words; a parenthesis inside a sentence stays prose, where you put it.",
   CHAT_SURFACE_FRAME,
+  CHAT_MEMORY_GROUNDING,
 ].join(" ");
