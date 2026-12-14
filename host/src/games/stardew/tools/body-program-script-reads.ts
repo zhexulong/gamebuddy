@@ -521,6 +521,7 @@ export type PlanReadAfterClear = Readonly<{ tile: string; clearedBy: string; cal
 export type PlanObservedReadRecorder = Readonly<{
   clearedTiles: ReadonlyMap<string, string>;
   snapshotReadsAfterClear: PlanReadAfterClear[];
+  observedTargetIdTiles: Set<string>;
   builderCalls: number;
 }>;
 
@@ -585,7 +586,11 @@ function planObservedTileOf(reading: StardewTileReading, read: PlanObservedReadR
 function planReadRecordingObservedTile(tile: PlanObservedTile, read: PlanObservedReadRecorder): PlanObservedTile {
   return new Proxy(tile, {
     get(target, property, receiver) {
-      if (typeof property === "string") recordReadAfterClear(read, `${String(target.x)},${String(target.y)}`);
+      if (typeof property === "string") {
+        if (property === "targetId" && !(property in target))
+          read.observedTargetIdTiles.add(`${String(target.x)},${String(target.y)}`);
+        recordReadAfterClear(read, `${String(target.x)},${String(target.y)}`);
+      }
       return Reflect.get(target, property, receiver);
     },
   }) as PlanObservedTile;
@@ -798,4 +803,19 @@ export function describeTileSownTwiceHint(
     `The same tile received a second \`plant_seed\` call (\`${reasonCode}\`); ` +
     "each tile only takes one crop—deduplicate by `(x,y)` in your script."
   );
+}
+
+/** Explains why `t.targetId` guards on `snapshot.observed` / `snapshot.observedOnThisMap` silently skip clearing steps. */
+export function describeObservedTargetIdHint(observedTargetIdReads: number | undefined): string | null {
+  if (observedTargetIdReads === undefined || observedTargetIdReads <= 0) return null;
+  return (
+    `\`snapshot.observed\` / \`snapshot.observedOnThisMap\` rows carry no \`targetId\` (this script read missing \`t.targetId\` on ${String(observedTargetIdReads)} tile(s), getting \`undefined\`). ` +
+    "Remove `t.targetId` checks and omit `expectedTargetId` when iterating `observed`; clearing, tilling, and planting actions resolve targets by `(x,y)` at execution."
+  );
+}
+
+/** Joins independent plan hints without letting one overwrite another. */
+export function joinPlanHints(...parts: readonly (string | null | undefined)[]): string | null {
+  const nonEmpty = parts.filter((part): part is string => typeof part === "string" && part.length > 0);
+  return nonEmpty.length === 0 ? null : nonEmpty.join(" ");
 }

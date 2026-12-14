@@ -793,3 +793,106 @@ test("a partial plan that dropped duplicate seedTargets rows explains why seedTa
     `author duplicate should not blame multi-stack seedTargets: ${dupHint}`,
   );
 });
+
+test("a compiled plan that gated on t.targetId over snapshot.observed warns that observed rows have no targetId", () => {
+  const rows: TileAreaRow[] = [
+    {
+      x: 48,
+      y: 15,
+      tillable: true,
+      occupantKind: "weed",
+      occupant: "weed",
+      hoed: false,
+      watered: false,
+      crop: false,
+      passable: true,
+      surface: "dirt",
+      treeSpecies: null,
+      treeGrowthStage: null,
+      treeMoss: null,
+      treeStump: null,
+      treeTapped: null,
+      detail: null,
+      observedAtRevision: 12,
+    },
+    {
+      x: 48,
+      y: 16,
+      tillable: true,
+      occupantKind: "none",
+      occupant: "none",
+      hoed: false,
+      watered: false,
+      crop: false,
+      passable: true,
+      surface: "dirt",
+      treeSpecies: null,
+      treeGrowthStage: null,
+      treeMoss: null,
+      treeStump: null,
+      treeTapped: null,
+      detail: null,
+      observedAtRevision: 12,
+    },
+  ];
+  const read = retainTileRead(
+    Object.freeze({
+      status: "answered" as const,
+      detail: null,
+      x: 48,
+      y: 15,
+      w: 1,
+      h: 2,
+      location: "Farm",
+      revision: 12,
+      areaLimit: 100,
+      rows: Object.freeze(rows),
+      omitted: 0,
+    }),
+    1,
+    1_700_000_000_000,
+  );
+  assert.ok(read !== null);
+  const workspace = retainTileReads(null, read);
+  const compiled = compilePlanScript(
+    {
+      script:
+        "for (const t of (snapshot.observedOnThisMap || [])) {\n" +
+        "  if (t.occupantKind === 'weed' && t.targetId) builder.cut_weeds({ x: t.x, y: t.y, slot: 0 });\n" +
+        "  if (t.occupantKind === 'none' && t.tillable && !t.hoed) builder.till_soil({ x: t.x, y: t.y, charge: 0 });\n" +
+        "}",
+    },
+    {
+      snapshot: world({
+        tile: { x: 48, y: 15 },
+        enabledActionIds: ["cut_weeds", "till_soil"],
+        toolSlots: [
+          { slot: 0, label: "Scythe", upgradeLevel: 0 },
+          { slot: 1, label: "Hoe", upgradeLevel: 0 },
+        ],
+      }),
+      actions: PLAN_ACTIONS,
+      tileWorkspace: workspace,
+    },
+  );
+  if (compiled.status === "refused") assert.fail(`unexpected refusal: ${compiled.reasonCode}`);
+  const answer = planWorkAnswer({
+    compiled: compiled as Extract<typeof compiled, { status: "compiled" | "partial" }>,
+    programId: "plan_1_observed_target_id",
+    submitted: "accepted",
+    accepted: true,
+    answer: planBatchAnswer(compiled.program.nodes, {
+      programId: "plan_1_observed_target_id",
+      state: "succeeded",
+      catalogRevision: 1,
+      settled: true,
+      timedOut: false,
+      waitBound: "until_settled",
+    }),
+    beside: { waited: false },
+    world: { before: null, after: null },
+  });
+  const hint = String(answer.hint ?? "");
+  assert.match(hint, /targetId/u, `expected targetId explanation in answer.hint: ${JSON.stringify(answer)}`);
+  assert.match(hint, /observed/u, `expected observed row mention in answer.hint: ${hint}`);
+});

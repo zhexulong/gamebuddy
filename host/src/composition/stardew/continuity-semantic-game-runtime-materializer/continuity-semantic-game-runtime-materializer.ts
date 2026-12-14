@@ -37,8 +37,10 @@ import {
 } from "../../../games/stardew/tools/body-program-script.js";
 import { planRefusalAnswer as shapePlanRefusalAnswer } from "../../../games/stardew/tools/plan-refusal-shape.js";
 import {
+  describeObservedTargetIdHint,
   describeRegionOutsideDiscoveryRadius,
   describeTileSownTwiceHint,
+  joinPlanHints,
 } from "../../../games/stardew/tools/body-program-script-reads.js";
 import { installStardewActionPolicyCatalogue } from "../stardew-action-policy-install.js";
 import type { CompanionInterruption } from "../../../companion-interruption.js";
@@ -1338,8 +1340,10 @@ export function planWorkAnswer(input: PlanWorkAnswerInput): Readonly<Record<stri
 function partialHintNote(
   compiled: Extract<CompiledPlan, { status: "compiled" | "partial" }>,
 ): Readonly<{ hint?: string }> {
-  if (compiled.status !== "partial") return {};
-  const hint = describeTileSownTwiceHint(compiled);
+  const hint = joinPlanHints(
+    compiled.status === "partial" ? describeTileSownTwiceHint(compiled) : null,
+    describeObservedTargetIdHint(compiled.observedTargetIdReads),
+  );
   return hint === null ? {} : Object.freeze({ hint });
 }
 
@@ -2273,7 +2277,11 @@ async function settleWaitExtras(
 function planRefusalHint(
   compiled: Extract<ReturnType<typeof compilePlanScript>, { status: "refused" }>,
 ): string | null {
-  return describeEmptyPlanHint(compiled.snapshotReads) ?? describeTileSownTwiceHint(compiled.reasonCode);
+  return joinPlanHints(
+    describeEmptyPlanHint(compiled.snapshotReads),
+    describeTileSownTwiceHint(compiled.reasonCode),
+    describeObservedTargetIdHint(compiled.observedTargetIdReads),
+  );
 }
 
 function planRefusalResponse(

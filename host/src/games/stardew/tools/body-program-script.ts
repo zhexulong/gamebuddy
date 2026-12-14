@@ -381,6 +381,7 @@ export type CompiledPlan =
          */
         snapshotReads?: PlanSnapshotReads;
         readCounts?: readonly string[];
+        observedTargetIdReads: number;
       } & PlanCallAccount
     >;
 
@@ -605,6 +606,7 @@ type RunnablePlan = Readonly<{
    */
   snapshotReadsAfterClear: readonly string[];
   snapshotReadsAfterClearCount: number;
+  observedTargetIdReads: number;
   regionOutsideDiscoveryRadius?: ReturnType<typeof planRegionOutsideDiscoveryRadius>["regionOutsideDiscoveryRadius"];
 }> &
   PlanCallAccount;
@@ -2296,6 +2298,7 @@ export function compilePlanScript(
       readsAfterClear.slice(0, MAX_REPORTED_SNAPSHOT_READS_AFTER_CLEAR).map(planSnapshotReadAfterClearLine),
     ),
     snapshotReadsAfterClearCount: readsAfterClear.length,
+    observedTargetIdReads: state.observedTargetIdTiles.size,
     ...planRegionOutsideDiscoveryRadius(state, snapshot, PLAN_SNAPSHOT_DISCOVERY_RADIUS),
     ...planCallAccount(state),
   };
@@ -2407,10 +2410,6 @@ function planScriptSnapshot(snapshot: Snapshot, state: PlanScriptState): PlanScr
   return Object.freeze(clone) as PlanScriptSnapshot;
 }
 
-/**
- * What a script that composed NOTHING actually read, in the three refusal codes that mean exactly that.
- * Re-exported from `./body-program-script-reads.js`, with the account it is published beside.
- */
 export { describeEmptyPlanHint } from "./body-program-script-reads.js";
 
 /**
@@ -2602,6 +2601,7 @@ function newPlanScriptState(
     movesActorActionIds: planMovedActorActionIds(actions),
     clearedTiles: new Map(),
     snapshotReadsAfterClear: [],
+    observedTargetIdTiles: new Set(),
   };
 }
 
@@ -2717,6 +2717,7 @@ function refused(
     ...(snapshotReads === undefined ? {} : { snapshotReads }),
     rejected: Object.freeze(state === undefined ? [] : state.rejected.slice(0, MAX_REPORTED_PLAN_CALLS)),
     rejectedCount: state?.rejectedCount ?? 0,
+    observedTargetIdReads: state?.observedTargetIdTiles.size ?? 0,
     ...planCallAccount(state),
   });
 }
@@ -2908,9 +2909,8 @@ type PlanScriptState = {
    * complete (`snapshotReadsAfterClear`).
    */
   snapshotReadsAfterClear: PlanReadAfterClear[];
+  observedTargetIdTiles: Set<string>;
 };
-
-/** One read of a cleared tile: which tile, what cleared it, and how many of her calls had been written when it was read. */
 /**
  * The script's only writing hand: one method per published action, named exactly as the action, taking
  * exactly the arguments that action declares, plus `equipFor`. Methods are generated from the registration

@@ -855,3 +855,100 @@ test("a_compiled_plan_whose_box_extends_past_discovery_radius_names_the_missed_c
     undefined,
   );
 });
+
+test("a script guarding on t.targetId over snapshot.observed records missing targetId reads on compiled and refused plans", () => {
+  const rows: TileAreaRow[] = [tileAreaRow(48, 15, "weed"), tileAreaRow(48, 16, "none")];
+  const read = retainTileRead(
+    Object.freeze({
+      status: "answered" as const,
+      detail: null,
+      x: 48,
+      y: 15,
+      w: 1,
+      h: 2,
+      location: "Farm",
+      revision: 11,
+      areaLimit: 100,
+      rows: Object.freeze(rows),
+      omitted: 0,
+    }),
+    1,
+    1_700_000_000_000,
+  );
+  assert.ok(read !== null);
+  const workspace = retainTileReads(null, read);
+  const snapshot = {
+    revision: 11,
+    location: "Farm",
+    discoveryRadius: 6,
+    tile: { x: 48, y: 15 },
+    capabilities: ["cut_weeds", "till_soil"],
+    enabledActionIds: ["cut_weeds", "till_soil"],
+    toolSlots: [
+      { slot: 0, label: "Scythe", upgradeLevel: 0 },
+      { slot: 1, label: "Hoe", upgradeLevel: 0 },
+    ],
+  } as unknown as Snapshot;
+
+  const actionsWithTill = planActionsFromRegistrations([
+    ...REGISTRATIONS,
+    Object.freeze({
+      actionId: "till_soil",
+      familyId: "fixture_family",
+      identityVersion: 1,
+      lifecycle: "published" as const,
+      kind: "execution" as const,
+      descriptor: Object.freeze({
+        arguments: Object.freeze([
+          Object.freeze({ name: "x", type: "integer" }),
+          Object.freeze({ name: "y", type: "integer" }),
+          Object.freeze({ name: "charge", type: "integer" }),
+        ]),
+        outputFacts: Object.freeze({}),
+        resourceTemplate: Object.freeze({
+          claims: Object.freeze([Object.freeze({ key: "tool:hoe", value: "AnyUpgrade" })]),
+        }),
+      }),
+    }),
+  ]);
+
+  // Compiled shape (round 44 #9): obstacle branch gated by `t.targetId` silently skips every weed while empty tile still tills.
+  const compiledSkipped = compilePlanScript(
+    {
+      script:
+        "for (const t of (snapshot.observedOnThisMap || [])) {\n" +
+        "  if (t.occupantKind === 'weed' && t.targetId) builder.cut_weeds({ x: t.x, y: t.y, slot: 0, expectedTargetId: t.targetId });\n" +
+        "  if (t.occupantKind === 'none' && t.tillable && !t.hoed) builder.till_soil({ x: t.x, y: t.y, charge: 0 });\n" +
+        "}",
+    },
+    { snapshot, actions: actionsWithTill, tileWorkspace: workspace },
+  );
+  assert.equal(compiledSkipped.status, "compiled");
+  assert.equal(
+    (compiledSkipped as { observedTargetIdReads?: number }).observedTargetIdReads,
+    1,
+    "reading t.targetId on observed rows must be recorded instead of silently letting the guard drop clearing steps",
+  );
+
+  // Refused shape: only clearing calls, every one skipped because t.targetId is undefined.
+  const refusedSkipped = compilePlanScript(
+    {
+      script:
+        "for (const t of (snapshot.observed || [])) if (t.occupantKind === 'weed' && t.targetId) builder.cut_weeds({ x: t.x, y: t.y, slot: 0 });",
+    },
+    { snapshot, actions: ACTIONS, tileWorkspace: workspace },
+  );
+  assert.equal(refusedSkipped.status, "refused");
+  assert.equal((refusedSkipped as { observedTargetIdReads?: number }).observedTargetIdReads, 1);
+
+  // Clean script without touching t.targetId records zero missing targetId reads.
+  const clean = compilePlanScript(
+    {
+      script:
+        "for (const t of (snapshot.observed || [])) if (t.occupantKind === 'weed') builder.cut_weeds({ x: t.x, y: t.y, slot: 0 });",
+    },
+    { snapshot, actions: ACTIONS, tileWorkspace: workspace },
+  );
+  assert.equal(clean.status, "compiled");
+  assert.equal((clean as { observedTargetIdReads?: number }).observedTargetIdReads, 0);
+});

@@ -1177,9 +1177,11 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
       if (compiled.status === "refused") {
         let hint = null;
         if (!ablatePreFix || compiled.snapshotReads?.collections?.some((c) => !c.endsWith("[0]"))) {
-          hint =
-            bodyProgramScript.describeEmptyPlanHint(compiled.snapshotReads) ??
-            bodyProgramScriptReads.describeTileSownTwiceHint(compiled.reasonCode);
+          hint = bodyProgramScriptReads.joinPlanHints(
+            bodyProgramScript.describeEmptyPlanHint(compiled.snapshotReads),
+            bodyProgramScriptReads.describeTileSownTwiceHint(compiled.reasonCode),
+            bodyProgramScriptReads.describeObservedTargetIdHint(compiled.observedTargetIdReads),
+          );
         }
         const payload = {
           planStatus: "refused",
@@ -1254,8 +1256,10 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
               ),
             }),
         ...(() => {
-          const hint =
-            compiled.status === "partial" ? bodyProgramScriptReads.describeTileSownTwiceHint(compiled) : null;
+          const hint = bodyProgramScriptReads.joinPlanHints(
+            compiled.status === "partial" ? bodyProgramScriptReads.describeTileSownTwiceHint(compiled) : null,
+            bodyProgramScriptReads.describeObservedTargetIdHint(compiled.observedTargetIdReads),
+          );
           return hint === null ? {} : { hint };
         })(),
       };
