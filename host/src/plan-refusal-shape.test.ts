@@ -268,9 +268,9 @@ test("a code the declaration does not state throws, so nothing can answer with a
  * "wait" is a fact a reader can check rather than a hope.
  */
 test("an in-flight refusal names the programme and the steps it still has, against the zero wanted", () => {
-  assert.deepEqual(planRefusalAnswer("active_plan_in_flight:plan_534:pass_stopActive_true_to_replace:remaining=37"), {
+  assert.deepEqual(planRefusalAnswer("active_plan_in_flight:plan_534:remaining=37"), {
     code: "active_plan_in_flight",
-    subject: "plan_534:pass_stopActive_true_to_replace",
+    subject: "plan_534",
     have: "37",
     want: "0",
     remedy: { token: "wait_for", data: "stardew_action_program_status" },

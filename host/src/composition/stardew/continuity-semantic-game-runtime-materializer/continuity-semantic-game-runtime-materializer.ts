@@ -2192,7 +2192,9 @@ export function activePlanInFlightRefusal(params: unknown, candidateProgramId: s
   // journal it already has. Refusing it here would hide that answer behind a different code, and a caller reading only
   // `accepted` would submit the same work again.
   if (active.programId === candidateProgramId) return null;
-  return `active_plan_in_flight:${active.programId}:pass_stopActive_true_to_replace:remaining=${String(active.remaining)}`;
+  // THE CODE NAMES THE PROGRAMME AND THE COUNT, and nothing about the repair: the remedy is declared once, in
+  // `plan-refusal-shape.ts`, and a second spelling here would be the answer telling her two different things to do.
+  return `active_plan_in_flight:${active.programId}:remaining=${String(active.remaining)}`;
 }
 
 /** Emit an `active_plan_in_flight` refusal envelope carrying the single `plan-refusal-shape` structure. */
