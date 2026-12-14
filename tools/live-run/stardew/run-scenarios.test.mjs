@@ -574,7 +574,7 @@ test("the note checker is red on every shape it forbids", () => {
  */
 const SECOND_JOB_WORDS = Object.freeze(["收拾", "照看", "打理", "打扫", "归你"]);
 
-/** The most days a paired run can be configured for (`PAIRED_MAX_DAYS` in `lib/paired-companion-multiday.mjs`). */
+/** Days 2–7 cover the full paired multi-day rotation (`pairedTaskForDay`). */
 const PAIRED_LAST_DAY = 7;
 
 test("a later day's brief hands over that day, not a second job standing beside it", async () => {

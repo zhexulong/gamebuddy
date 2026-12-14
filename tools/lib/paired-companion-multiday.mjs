@@ -7,13 +7,11 @@ import { sleepWitnessesFromReceipts } from "./live-run-night-witness.mjs";
 import { dayTaskSchedule } from "./multiday-daily-tasks.mjs";
 
 export const PAIRED_DEFAULT_DAYS = 4;
-const PAIRED_MAX_DAYS = 7;
 
 export function parsePairedDaysOption(raw) {
   if (raw === null || raw === undefined || String(raw).trim() === "") return PAIRED_DEFAULT_DAYS;
   const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > PAIRED_MAX_DAYS)
-    throw new Error(`invalid_paired_days:${String(raw)}`);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) throw new Error(`invalid_paired_days:${String(raw)}`);
   return parsed;
 }
 

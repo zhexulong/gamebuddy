@@ -9,12 +9,15 @@ import {
   parsePairedDaysOption,
 } from "./paired-companion-multiday.mjs";
 
-test("parsePairedDaysOption defaults to 4 days and refuses out-of-range inputs", () => {
+test("parsePairedDaysOption defaults to 4 days and accepts any positive safe integer", () => {
   assert.equal(parsePairedDaysOption(null), PAIRED_DEFAULT_DAYS);
   assert.equal(parsePairedDaysOption(undefined), 4);
   assert.equal(parsePairedDaysOption("3"), 3);
+  assert.equal(parsePairedDaysOption("9"), 9);
+  assert.equal(parsePairedDaysOption("14"), 14);
   assert.throws(() => parsePairedDaysOption("0"), /invalid_paired_days:0/u);
-  assert.throws(() => parsePairedDaysOption("9"), /invalid_paired_days:9/u);
+  assert.throws(() => parsePairedDaysOption("-2"), /invalid_paired_days:-2/u);
+  assert.throws(() => parsePairedDaysOption("1.5"), /invalid_paired_days:1\.5/u);
 });
 
 test("readPairedOptions parses --days and GAMEBUDDY_PAIRED_DAYS", async () => {
