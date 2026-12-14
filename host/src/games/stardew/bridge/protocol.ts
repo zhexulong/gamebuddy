@@ -2614,12 +2614,20 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   // the slot nor the pair is a Host-side question: `MachineLoadRefusal` answers from the live machine and names the inputs
   // it does take (`machine_load_unsupported_input`).
   machine_load: [
-    exactArgs(["slot", "x", "y", "expectedQualifiedItemId", "expectedTargetId"], "invalid_args"),
-    ...toolTileItemAndTarget("invalid_machine_load_target", qualifiedItemRow("invalid_machine_load_target")),
+    exactArgsExceptResolved(
+      ["slot", "x", "y", "expectedQualifiedItemId", "expectedTargetId"],
+      ExecutorResolvesTargetIdentity,
+      "invalid_args",
+    ),
+    ...toolTileItemAndTarget(
+      "invalid_machine_load_target",
+      qualifiedItemRow("invalid_machine_load_target"),
+      ExecutorResolvesTargetIdentity,
+    ),
   ],
   machine_collect_output: [
-    exactArgs(["x", "y", "expectedTargetId"], "invalid_args"),
-    ...tileAndTarget("invalid_machine_collect_target"),
+    exactArgsExceptResolved(["x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
+    ...tileAndTarget("invalid_machine_collect_target", ExecutorResolvesTargetIdentity),
   ],
   npc_relationship: [
     exactArgs(["x", "y", "expectedTargetId"], "invalid_args"),

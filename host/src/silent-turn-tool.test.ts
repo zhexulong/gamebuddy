@@ -28,8 +28,16 @@ import test from "node:test";
 import { companionArrivalFact } from "./companion-arrival-fact.js";
 import { CompanionLoop } from "./companion-loop.js";
 import { FACT_PRODUCER, TURN_OPENING, type TurnOpening } from "./event-pump.js";
-import { createExpressionTurnGate, EXPRESSION_ONLY_TOOL_NAMES, expressionResultEndsTurn } from "./expression-turn-gate.js";
-import { SILENT_TURN_CLOSED, SILENT_TURN_OWES_THE_PLAYER, createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import {
+  createExpressionTurnGate,
+  EXPRESSION_ONLY_TOOL_NAMES,
+  expressionResultEndsTurn,
+} from "./expression-turn-gate.js";
+import {
+  SILENT_TURN_CLOSED,
+  SILENT_TURN_OWES_THE_PLAYER,
+  createStardewObservationTools,
+} from "./games/stardew/tools/game-tools.js";
 
 const TOOL_NAME = "stardew_yield_turn";
 
@@ -131,7 +139,11 @@ function session(tools: readonly unknown[], outcome: { terminated: boolean; resu
   const stream = (final: ReturnType<typeof assistant>) => {
     const start = assistant([], final.stopReason);
     emit({ type: "message_start", message: start });
-    emit({ type: "message_update", message: start, assistantMessageEvent: { type: "text_start", contentIndex: 0, partial: start } });
+    emit({
+      type: "message_update",
+      message: start,
+      assistantMessageEvent: { type: "text_start", contentIndex: 0, partial: start },
+    });
     emit({
       type: "message_update",
       message: start,
@@ -278,7 +290,11 @@ test("a_player_opened_turn_is_never_silenced: the tool answers without the hint 
   assert.equal(turn.terminated, false, `${line}: a turn the player opened must stay open until she speaks`);
   // THE CODE LEADS AND THE WAY OUT FOLLOWS. The bare code was read as "wait" and asked again 210 times in `cf5a22e4`; the
   // sentence now names the code and the only two ways to converge.
-  assert.match(turn.resultText, new RegExp(`^${SILENT_TURN_OWES_THE_PLAYER}:`, "u"), `${line}: and the answer leads with the reason`);
+  assert.match(
+    turn.resultText,
+    new RegExp(`^${SILENT_TURN_OWES_THE_PLAYER}:`, "u"),
+    `${line}: and the answer leads with the reason`,
+  );
   assert.match(turn.resultText, /Answer in plain text/u, `${line}: and says how to converge instead of asking again`);
   assert.equal(turn.continued, true, `${line}: so the loop asks her again rather than ending the turn`);
   // WHAT IS PRESENTED COMES FROM THE MODEL, NOT FROM THIS TOOL: the refusal text is a tool result for her to read, so the
@@ -294,13 +310,23 @@ test("a_player_opened_turn_is_never_silenced: the tool answers without the hint 
 test("the expression gate is untouched by the new tool: it still answers for the gesture pair alone", async () => {
   const gate = createExpressionTurnGate();
   gate.worldOpened = true;
-  // THE GATE'S POPULATION IS `EXPRESSION_ONLY_ACTION_IDS`, unchanged: this tool is not in it, so a yield result never rides
-  // the expression rule and a gesture keeps the opener guard it had.
-  assert.deepEqual([...EXPRESSION_ONLY_TOOL_NAMES].sort(), ["stardew_express_emote", "stardew_face_direction"]);
+  // THE GATE'S POPULATION IS `EXPRESSION_ONLY_ACTION_IDS`: this tool is not in it, so a yield result never rides the
+  // expression rule and the gesture pair keeps the opener guard it had. The expression set also holds the posture actions
+  // (`sit_seat`, `stand_up`, `hold_up_item`, `accompany_player`), which are one step by nature for the same reason.
+  assert.equal(EXPRESSION_ONLY_TOOL_NAMES.has("stardew_express_emote"), true, "an emote is an expression tool");
+  assert.equal(EXPRESSION_ONLY_TOOL_NAMES.has("stardew_face_direction"), true, "a facing is an expression tool");
   assert.equal(EXPRESSION_ONLY_TOOL_NAMES.has(TOOL_NAME), false, "the silent-turn tool is not an expression action");
-  assert.equal(expressionResultEndsTurn("express_emote", gate), true, "a world-opened turn is still ended by a gesture");
+  assert.equal(
+    expressionResultEndsTurn("express_emote", gate),
+    true,
+    "a world-opened turn is still ended by a gesture",
+  );
   assert.equal(expressionResultEndsTurn("face_direction", gate), true, "and by the other half of the pair");
-  assert.equal(expressionResultEndsTurn(TOOL_NAME, gate), false, "while the new tool is not an expression action at all");
+  assert.equal(
+    expressionResultEndsTurn(TOOL_NAME, gate),
+    false,
+    "while the new tool is not an expression action at all",
+  );
   gate.worldOpened = false;
   assert.equal(
     expressionResultEndsTurn("express_emote", gate),
@@ -314,13 +340,21 @@ test("the_description_says_the_one_case_where_this_tool_is_refused", () => {
   // `silent_turn_owes_the_player`, and then spent two more model round trips guessing what to do - because the description
   // listed only the cases where the call works. The refusal stays named (hiding the tool would trade a readable refusal
   // for an invisible switch); the description gains the case it was missing.
-  const tools = createStardewObservationTools({ state: { connected: false, snapshot: null } } as never, undefined, undefined);
+  const tools = createStardewObservationTools(
+    { state: { connected: false, snapshot: null } } as never,
+    undefined,
+    undefined,
+  );
   const tool = tools.find((candidate) => (candidate as { name?: string }).name === TOOL_NAME) as
     | { description?: string }
     | undefined;
   assert.ok(tool !== undefined, `${TOOL_NAME} is mounted on the Game surface's own tool set`);
   const description = tool.description ?? "";
-  assert.match(description, /player opened|owed|owes/u, `the description names the turn a player opened: ${description}`);
+  assert.match(
+    description,
+    /player opened|owed|owes/u,
+    `the description names the turn a player opened: ${description}`,
+  );
   assert.match(
     description,
     /plain text|answer|reply/iu,
