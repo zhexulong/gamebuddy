@@ -12,6 +12,7 @@
  */
 import { expect, test, type Page } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const handle = "B".repeat(42) + "A";
@@ -84,6 +85,7 @@ function composed(voice: "unavailable" | "ready" | "speaking" | null = null) {
       browserContract: "composed_reference_game_browser_api/v1",
       profileId: "gamebuddy.composed.reference-game",
     },
+    platform: { ...platform },
     chat: voice === null ? chat : { ...chat, voice: { state: voice } },
     game,
   };

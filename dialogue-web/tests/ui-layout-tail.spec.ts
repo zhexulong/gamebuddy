@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { hitAreaViolations, readHitArea } from "./hit-area";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The layout tail: four surfaces where the shell's own geometry, not its
@@ -30,6 +31,7 @@ const composedRoot = {
     browserContract: "composed_reference_game_browser_api/v1",
     profileId: "gamebuddy.composed.reference-game",
   },
+  platform: { ...platform },
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

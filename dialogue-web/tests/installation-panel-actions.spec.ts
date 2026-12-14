@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { platform } from "./composed-reference-game-fixtures";
 
 /** The labels the mounted shell reads, in the locale `playwright.config.ts` pins. */
 const labels = messages("en");
@@ -40,6 +41,7 @@ const root = {
     browserContract: "composed_reference_game_browser_api/v1",
     profileId: "gamebuddy.composed.reference-game",
   },
+  platform: { ...platform },
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

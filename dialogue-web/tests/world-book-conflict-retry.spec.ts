@@ -1,6 +1,7 @@
 import { type Locator, type Page, expect, test } from "./frontend-coverage";
 import { characterLabels } from "../src/components/character-domain-labels";
 import { hostWorldBookReply } from "./host-world-book-reply";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A save her own world book refuses must leave the editor able to save again, with her words
@@ -44,6 +45,7 @@ const composedRoot = {
     browserContract: "composed_reference_game_browser_api/v1",
     profileId: "gamebuddy.composed.reference-game",
   },
+  platform: { ...platform },
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

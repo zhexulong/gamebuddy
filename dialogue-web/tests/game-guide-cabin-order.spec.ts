@@ -38,6 +38,7 @@
  * sentences state rather than about matching upstream copy.
  */
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = "C".repeat(42) + "A";
@@ -58,6 +59,7 @@ function composedRoot() {
       browserContract: "composed_reference_game_browser_api/v1",
       profileId: "gamebuddy.composed.reference-game",
     },
+    platform: { ...platform },
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

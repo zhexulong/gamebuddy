@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A press on one of her profile forms says WHAT is missing, instead of greying the control out.
@@ -34,6 +35,7 @@ const composedRoot = {
     browserContract: "composed_reference_game_browser_api/v1",
     profileId: "gamebuddy.composed.reference-game",
   },
+  platform: { ...platform },
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

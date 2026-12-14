@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * U-02: the app-bar status stays a named badge on the companion, not a dot
@@ -46,6 +47,10 @@ const composedRoot = (companionName: string) => ({
     browserContract: "composed_reference_game_browser_api/v1",
     profileId: "gamebuddy.composed.reference-game",
   },
+  // The root carries the page's own session member; a shell handed a root without `platform` has nothing any peer can
+  // act under and renders the page/Host mismatch card instead of a surface (MEASURED: every journey stubbing this route
+  // by hand failed at `chat-surface` with that card).
+  platform: { ...platform },
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

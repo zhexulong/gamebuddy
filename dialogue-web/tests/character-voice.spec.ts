@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The third law of the owner's `system_prompt` ruling, from the player's side.
@@ -34,6 +35,7 @@ const root = {
     browserContract: "composed_reference_game_browser_api/v1",
     profileId: "gamebuddy.composed.reference-game",
   },
+  platform: { ...platform },
   chat: {
     apiVersion: 1,
     build: {

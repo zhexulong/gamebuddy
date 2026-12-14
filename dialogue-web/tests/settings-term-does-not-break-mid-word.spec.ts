@@ -1,4 +1,5 @@
 import { type Page, expect, test } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A read-back term is a word, and a word does not break inside itself.
@@ -35,6 +36,7 @@ const composedRoot = {
     browserContract: "composed_reference_game_browser_api/v1",
     profileId: "gamebuddy.composed.reference-game",
   },
+  platform: { ...platform },
   chat: {
     apiVersion: 1,
     build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

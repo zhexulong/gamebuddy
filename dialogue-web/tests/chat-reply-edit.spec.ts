@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * Editing HER reply, mounted, with its own measurements.
@@ -396,6 +397,7 @@ const root = {
     browserContract: "composed_reference_game_browser_api/v1",
     profileId: "gamebuddy.composed.reference-game",
   },
+  platform: { ...platform },
   chat,
   game,
 };

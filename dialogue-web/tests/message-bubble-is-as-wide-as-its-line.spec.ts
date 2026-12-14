@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A message's bubble is as wide as its own text, and wraps only when the column is narrower.
@@ -55,6 +56,7 @@ function composedRoot() {
       browserContract: "composed_reference_game_browser_api/v1",
       profileId: "gamebuddy.composed.reference-game",
     },
+    platform: { ...platform },
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },

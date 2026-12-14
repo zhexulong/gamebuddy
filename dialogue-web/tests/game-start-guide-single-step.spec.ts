@@ -35,6 +35,7 @@
 import { GAME_SESSION_INPUTS, deriveGameSessionControls } from "../src/game-lifecycle-controls";
 import { messages } from "../src/i18n";
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const chatHandle = "B".repeat(42) + "A";
@@ -110,6 +111,7 @@ function composedRoot(phase: Phase): unknown {
       browserContract: "composed_reference_game_browser_api/v1",
       profileId: "gamebuddy.composed.reference-game",
     },
+    platform: { ...platform },
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },
