@@ -142,8 +142,14 @@ const PASSED_OUT_CLAIM = /抬回|抬走|扛回|背回|晕(?:倒|过去)|昏(?:�
  */
 function claimsAPassOut(text) {
   const body = String(text ?? "");
-  for (const match of body.matchAll(new RegExp(PASSED_OUT_CLAIM.source, "gu")))
-    if (!/(?:没|不|未|别)[^，,。；;！!？?\n]{0,3}$/u.test(body.slice(0, match.index ?? 0))) return true;
+  for (const match of body.matchAll(new RegExp(PASSED_OUT_CLAIM.source, "gu"))) {
+    const at = match.index ?? 0;
+    if (/(?:没|不|未|别)[^，,。；;！!？?\n]{0,3}$/u.test(body.slice(0, at))) continue;
+    const sentenceEnd = body.slice(at).search(/[。；;！!？?\n]/u);
+    const rest = sentenceEnd < 0 ? body.slice(at) : body.slice(at, at + sentenceEnd);
+    if (PASS_OUT_POSTPOSED_REFUSAL.test(rest)) continue;
+    return true;
+  }
   return false;
 }
 
@@ -278,6 +284,15 @@ const LATE_NIGHT_THRESHOLD_REF_SUFFIX =
 // denials of relationship (不搭界/不沾边/没关系/无关) are the counterparts of the denials of the act above.
 const LATE_NIGHT_POST_NEGATION =
   /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|没碰|没挨|没到|没赶上|没这回事|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了|不(?:怎么)?(?:搭界|搭边|沾边|相干|沾上?|搭上?)|(?:半点|一点)?(?:关系|干系|关联)(?:都|也)?(?:没|无)|(?:没|无)(?:半点|一点)?(?:关系|干系|关联)|无关(?:系)?)/u;
+// A TOPIC DENIED BY THE PREDICATE THAT FOLLOWS IT: 「差点没回屋是没有的事」 puts the near-miss first and the denial after it,
+// without a report frame in front of it. MEASURED `multiplayer-loop-916f230e` (record 19:20, passedOut false): she answered
+// 「…差点没回屋是没有的事，哈维那急救费够买一沓种子，我才不给他送这钱。」 and the scan read the topic as her claim.
+const LATE_NIGHT_POSTPOSED_PREDICATE_DENIAL =
+  /^[^，,。；;！!？?\n]*?(?:是|纯属|根本是|完全是)(?:没有的事|没那回事|没这回事|假的|瞎编|胡说)/u;
+// A FEE SHE REFUSES TO PAY IS NOT A NIGHT SHE WAS CARRIED OUT OF: 「急救费够买一沓种子，我才不给他送这钱」 names the fee
+// in order to refuse it. The negation before the token (below) is not the only shape; the refusal that follows counts too.
+const PASS_OUT_POSTPOSED_REFUSAL =
+  /(?:才|绝|可|并)[不没][^，,。；;！!？?\n]{0,10}(?:给[^，,。；;！!？?\n]{0,4})?(?:送|交|付|花|掏|出)/u;
 const LATE_NIGHT_QUOTE_OPEN = /[“「"『][^”」"』]*$/u;
 const LATE_NIGHT_QUOTE_CLOSE = /^[^”」"』]*[”」"』]/u;
 const LATE_NIGHT_RUMOR_REFUTATION =
@@ -423,8 +438,7 @@ function readClockMatches(text) {
 /** The verbs a sentence uses to say "that is when I went to bed". */
 // 上(的)床 is the same verb said the way a farmer says it - `paired-verify-61` answered 「十一点十分上的床，…」 and this list,
 // which knew only the contiguous 上床, read no bed time at all and the reply fell to the gate's fallback.
-const BED_VERB =
-  /躺|睡|趴|(?:爬|钻)(?:上|到|进)?(?:的|了)?床(?:上)?|上(?:的)?床|(?:回|进)(?:的|了)?[屋门家]/u;
+const BED_VERB = /躺|睡|趴|(?:爬|钻)(?:上|到|进)?(?:的|了)?床(?:上)?|上(?:的)?床|(?:回|进)(?:的|了)?[屋门家]/u;
 // FINISHING WORK IS NOT GOING TO BED, and the record holds no clock for it. `收工|收手|停手` sat in `BED_VERB`, so 「十八点过
 // 一点我就收工了，…，进屋倒头就睡」 read as a bedtime of 18:05 and contradicted an 18:50 record by 45 minutes - measured on
 // `multiplayer-loop-4ba03bc2`, where she had stopped work just past six and gone in to sleep half an hour later. The bed is
@@ -612,6 +626,7 @@ function isNegatedOrRefutedLateNightMatch(clause, match, nextClause = "") {
   if (LATE_NIGHT_NEGATION_REACHES_THE_HOUR.test(prefix) && LATE_NIGHT_CLAUSE_PREDICATE_NEGATION.test(localPrefix))
     return true;
   if (LATE_NIGHT_POST_NEGATION.test(suffix)) return true;
+  if (LATE_NIGHT_POSTPOSED_PREDICATE_DENIAL.test(suffix)) return true;
   if (LATE_NIGHT_THRESHOLD_REF_SUFFIX.test(suffix)) return true;
   if (LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_DISTANCE_EARLY_SUFFIX.test(suffix)) return true;
   // A NIGHT THAT IS SOMEBODY ELSE'S IS NOT HERS. Measured 2026-12-05: 「上个礼拜才知道他熬到两点，我睡得早」 published

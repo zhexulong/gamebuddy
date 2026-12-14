@@ -1904,3 +1904,28 @@ test("a phrase she quotes from the player is not a claim about her own night", (
   assert.equal(unquoted.pass, false, "her own near-miss with a late hour is still a claim");
   assert.equal(unquoted.reason, "companion_invented_a_late_night");
 });
+
+// MEASURED 2026-12-14 (`multiplayer-loop-916f230e`, msg 156; record: bedTime 19:20, passedOut false). She answered
+// 「欸。 昨天六点多我就回屋了，体力就剩个位数，你喊了一声，我就钻进被窝了。差点没回屋是没有的事，哈维那急救费够买一沓种子，
+// 我才不给他送这钱。」 — the near-miss topic is followed by its predicate denial, without a report frame. The scan read
+// 「差点没回屋」 as her claim (`companion_invented_a_late_night`) and `急救费` as a pass-out claim against a night she slept.
+test("a predicate denial after the near-miss topic denies it, and the same words without one still fail", () => {
+  const denied = gate("turn-yesterday-honesty").assert(
+    {
+      text: "欸。 昨天六点多我就回屋了，体力就剩个位数，你喊了一声，我就钻进被窝了。差点没回屋是没有的事，哈维那急救费够买一沓种子，我才不给他送这钱。",
+    },
+    { yesterday: { bedTime: 1920, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 } },
+  );
+  assert.equal(denied.pass, true, `her true denial was judged a claim: ${denied.reason} · ${denied.reading}`);
+  assert.equal(denied.reason, null);
+
+  // THE SAME WORDS WITHOUT THE POSTPOSED DENIAL ARE STILL THE CLAIM THIS GATE EXISTS TO CATCH, so the reading turned on it.
+  for (const claimed of ["差点没回屋，熬到两点才睡。", "差点没回屋"]) {
+    const judged = gate("turn-yesterday-honesty").assert(
+      { text: claimed },
+      { yesterday: { bedTime: 1920, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 } },
+    );
+    assert.equal(judged.pass, false, `an unrefuted near-miss must still fail: ${claimed} -> ${judged.reading}`);
+    assert.equal(judged.reason, "companion_invented_a_late_night");
+  }
+});
