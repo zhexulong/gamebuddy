@@ -73,6 +73,10 @@ internal static class HeadlessGameWorld
     {
         "game1", "netWorldState", "_locationLookup", "_player", "random", "recentMultiplayerRandom", "otherFarmers",
         "hudMessages", "locationContextData", "petData", "objectData", "wasMouseVisibleThisFrame", "content", "buildingData",
+        // The five item tables `ItemRegistry`'s own type definitions read (`ObjectDataDefinition.GetAllIds` and siblings):
+        // a fixture that installs the installation's content to drive a machine installs them together, so they are
+        // restored together.
+        "bigCraftableData", "pantsData", "shirtData", "toolData", "weaponData",
     };
 
     /// <summary>

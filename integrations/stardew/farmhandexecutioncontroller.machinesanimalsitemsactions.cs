@@ -11,22 +11,43 @@ namespace GameBuddy.Stardew;
 
 internal sealed partial class ExecutionManager
 {
-    public LocalExecutionReceipt RequestLocalLoadMachineInput(string requestId, int slot, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, long requestedDeadlineMs) =>
-        this.RequestLocalTileTarget(
+    public LocalExecutionReceipt RequestLocalLoadMachineInput(string requestId, int slot, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, long requestedDeadlineMs)
+    {
+        // SHE NAMES THE TILE, THE BODY NAMES THE MACHINE. Read ONCE, before the gate mints, so an absent request never
+        // starts reporting itself as the caller's after the body answered for it (`water_crop`'s rule).
+        bool resolvedAtExecution = string.IsNullOrWhiteSpace(expectedTargetId);
+        return this.RequestLocalTileTarget(
             "machine_load", requestId, targetX, targetY, expectedTargetId, requestedDeadlineMs,
             AdmissionActionabilityProfile.Physical,
             authorize: null,
-            gate: _ =>
+            gate: location =>
             {
+                expectedTargetId = ResolveMachineTarget(location, targetX, targetY, expectedTargetId);
                 if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject) is not { } held
                     || held.Item is not StardewValley.Object input)
                     return new TileTargetRefusal("machine_load_input_not_owned_in_pack", $"item={expectedQualifiedItemId};named_slot={slot}");
-                return MachineLoadRefusal(targetX, targetY, expectedTargetId, slot, held.Slot, input) is { } machineRefusal
+                return MachineLoadRefusal(targetX, targetY, expectedTargetId, slot, held.Slot, input, resolvedAtExecution) is { } machineRefusal
                     ? new TileTargetRefusal(machineRefusal.ReasonCode, machineRefusal.Detail)
                     : null;
             },
             inReach: IsTileWithinNativeReach,
-            execute: (executionId, admittedRequestId) => this.ExecuteMachineLoad(executionId, admittedRequestId, slot, targetX, targetY, expectedQualifiedItemId, expectedTargetId));
+            execute: (executionId, admittedRequestId) => this.ExecuteMachineLoad(executionId, admittedRequestId, slot, targetX, targetY, expectedQualifiedItemId, expectedTargetId, resolvedAtExecution));
+    }
+
+    /// <summary>
+    /// The identity a machine request acts on: the caller's when it named one, the live tile's otherwise - minted by the
+    /// function <c>DiscoverMachineTargets</c> publishes every <c>machineTargets</c> row with.
+    ///
+    /// <para>
+    /// The tile, not the caller, says which machine stands there - so an id that was never sent is answered here rather
+    /// than by a guard that skips its comparison. The empty string when the tile holds no object at all is not an
+    /// identity: the action's own gate refuses that case first, and by name.
+    /// </para>
+    /// </summary>
+    private static string ResolveMachineTarget(GameLocation location, int targetX, int targetY, string expectedTargetId) =>
+        expectedTargetId.Length > 0 || !location.objects.TryGetValue(new Vector2(targetX, targetY), out StardewValley.Object? machine)
+            ? expectedTargetId
+            : BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId);
 
     internal readonly record struct MachineLoadRequirement(int ConsumedCount, int? ProcessingMinutes);
 
@@ -46,24 +67,47 @@ internal sealed partial class ExecutionManager
     /// for the INPUT comes from the probe, and it names the inputs the machine's data does accept.
     /// </para>
     /// </summary>
-    private static (string ReasonCode, string Detail)? MachineLoadRefusal(int targetX, int targetY, string expectedTargetId, int namedSlot, int liveSlot, StardewValley.Object input)
+    private static (string ReasonCode, string Detail)? MachineLoadRefusal(int targetX, int targetY, string expectedTargetId, int namedSlot, int liveSlot, StardewValley.Object input, bool resolvedAtExecution) =>
+        DescribeMachineLoadRefusal(targetX, targetY, expectedTargetId, namedSlot, liveSlot, input) is { } refusal
+            ? (refusal.ReasonCode, refusal.Detail + MachineIdentityClause("machine_load", resolvedAtExecution))
+            : null;
+
+    /// <summary>
+    /// THE IDENTITY THE RECEIPT ACTED ON, in the receipt's own words: which half answered for it and the family it
+    /// belongs to, appended to every machine refusal by the two wrappers above so no branch can forget it.
+    ///
+    /// <para>
+    /// The ID itself is printed by each branch under the same <c>target=</c> field the machine bodies use, because the
+    /// branch that already names both sides prints the caller's claim as <c>expected=</c> and printing it a second time
+    /// under a second name would read as two facts.
+    /// </para>
+    /// </summary>
+    private static string MachineIdentityClause(string actionId, bool resolvedAtExecution) =>
+        $";{DescribeTargetIdentity(actionId, resolvedAtExecution)}";
+
+    /// <summary>The identity the machine actions name in their own words, or empty when there is none to name.</summary>
+    private static string MachineIdentityField(string expectedTargetId) =>
+        expectedTargetId.Length == 0 ? string.Empty : $"target={expectedTargetId};";
+
+    private static (string ReasonCode, string Detail)? DescribeMachineLoadRefusal(int targetX, int targetY, string expectedTargetId, int namedSlot, int liveSlot, StardewValley.Object input)
     {
         string slots = $"slot={liveSlot};named_slot={namedSlot}";
+        string identity = MachineIdentityField(expectedTargetId);
         GameLocation location = Game1.player.currentLocation;
         Vector2 tile = new(targetX, targetY);
         if (!location.objects.TryGetValue(tile, out StardewValley.Object? machine))
-            return ("machine_load_target_changed", $"target={targetX},{targetY};{slots}");
+            return ("machine_load_target_changed", $"{identity}tile={targetX},{targetY};{slots}");
         // A CALLER'S ID IS COMPARED WHEN THERE IS ONE, AND AN ABSENT ONE IS THE BODY'S OWN (see
         // `ResolvesMachineTargetAtExecution`): the tile names the machine, and a supplied id that disagrees is still refused
         // with both sides printed rather than silently accepted.
         if (!MachineTargetAgrees(location, targetX, targetY, machine, expectedTargetId))
-            return ("machine_load_target_changed", $"target={targetX},{targetY};expected={expectedTargetId};found={BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId)};{slots}");
+            return ("machine_load_target_changed", $"tile={targetX},{targetY};expected={expectedTargetId};found={BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId)};{slots}");
         if (machine.GetMachineData() is null || !IsMachineInteractionObject(machine))
-            return ("machine_load_unsupported_machine", $"machine={machine.QualifiedItemId};accepts={UnavailableAcceptedInputs};{slots}");
+            return ("machine_load_unsupported_machine", $"{identity}machine={machine.QualifiedItemId};accepts={UnavailableAcceptedInputs};{slots}");
         if (machine.heldObject.Value is not null || machine.readyForHarvest.Value || machine.MinutesUntilReady > 0)
-            return ("machine_load_target_changed", $"machine={machine.QualifiedItemId};held={(machine.heldObject.Value?.QualifiedItemId ?? "none")};ready_for_harvest={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};minutes_until_ready={machine.MinutesUntilReady};tile={targetX},{targetY};{slots}");
+            return ("machine_load_target_changed", $"{identity}machine={machine.QualifiedItemId};held={(machine.heldObject.Value?.QualifiedItemId ?? "none")};ready_for_harvest={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};minutes_until_ready={machine.MinutesUntilReady};tile={targetX},{targetY};{slots}");
         if (!machine.performObjectDropInAction(input, probe: true, Game1.player))
-            return ("machine_load_unsupported_input", $"machine={machine.QualifiedItemId};expected={input.QualifiedItemId};accepts={DescribeAcceptedMachineInputs(machine)};{slots}");
+            return ("machine_load_unsupported_input", $"{identity}machine={machine.QualifiedItemId};expected={input.QualifiedItemId};accepts={DescribeAcceptedMachineInputs(machine)};{slots}");
         return null;
     }
 
@@ -124,20 +168,20 @@ internal sealed partial class ExecutionManager
         return acceptance.Inputs.Count == 0 ? NoAcceptedMachineInputs : string.Join(",", acceptance.Inputs);
     }
 
-    private LocalExecutionReceipt ExecuteMachineLoad(string executionId, string requestId, int slot, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId)
+    private LocalExecutionReceipt ExecuteMachineLoad(string executionId, string requestId, int slot, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, bool resolvedAtExecution)
     {
         if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject) is not { } liveInput
             || liveInput.Item is not StardewValley.Object input)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_load_input_not_owned_in_pack", $"item={expectedQualifiedItemId};named_slot={slot}");
         int liveSlot = liveInput.Slot;
-        if (MachineLoadRefusal(targetX, targetY, expectedTargetId, slot, liveSlot, input) is { } machineRefusal)
+        if (MachineLoadRefusal(targetX, targetY, expectedTargetId, slot, liveSlot, input, resolvedAtExecution) is { } machineRefusal)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, machineRefusal.ReasonCode, machineRefusal.Detail);
 
         GameLocation location = Game1.player.currentLocation;
         if (!location.objects.TryGetValue(new Vector2(targetX, targetY), out StardewValley.Object? machine))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_load_target_changed", $"target={targetX},{targetY};slot={liveSlot};named_slot={slot}");
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_load_target_changed", $"tile={targetX},{targetY};slot={liveSlot};named_slot={slot}");
         if (!TryReadMachineLoadRequirement(machine, input, Game1.player, location, out MachineLoadRequirement requirement))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_load_unsupported_input", $"machine={machine.QualifiedItemId};expected={expectedQualifiedItemId};accepts={DescribeAcceptedMachineInputs(machine)};slot={liveSlot};named_slot={slot}");
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_load_unsupported_input", $"{MachineIdentityField(expectedTargetId)}machine={machine.QualifiedItemId};expected={expectedQualifiedItemId};accepts={DescribeAcceptedMachineInputs(machine)};{DescribeTargetIdentity("machine_load", resolvedAtExecution)};slot={liveSlot};named_slot={slot}");
 
         int stackBefore = input.Stack;
         int previousSlot = Game1.player.CurrentToolIndex;
@@ -164,7 +208,7 @@ internal sealed partial class ExecutionManager
             : machine.MinutesUntilReady >= 0;
         bool readinessAgrees = machine.readyForHarvest.Value == (machine.MinutesUntilReady == 0);
         bool succeeded = nativeHandled && consumedTheDeclaredCount && machineRecordedTheInput && held is not null && windowAgrees && readinessAgrees;
-        string evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};machine={machine.QualifiedItemId};slot={liveSlot};named_slot={slot};input={expectedQualifiedItemId};input_stack_before={stackBefore};input_consumed={requirement.ConsumedCount};input_stack_after={stackAfter};last_input={lastInput ?? "none"};held={held ?? "none"};ready_for_harvest={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};minutes_until_ready={machine.MinutesUntilReady};expected_minutes_until_ready={(requirement.ProcessingMinutes is int derivedMinutes ? derivedMinutes.ToString(CultureInfo.InvariantCulture) : "unavailable")};native_check_action={nativeHandled.ToString().ToLowerInvariant()}";
+        string evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};machine={machine.QualifiedItemId};{DescribeTargetIdentity("machine_load", resolvedAtExecution)};slot={liveSlot};named_slot={slot};input={expectedQualifiedItemId};input_stack_before={stackBefore};input_consumed={requirement.ConsumedCount};input_stack_after={stackAfter};last_input={lastInput ?? "none"};held={held ?? "none"};ready_for_harvest={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};minutes_until_ready={machine.MinutesUntilReady};expected_minutes_until_ready={(requirement.ProcessingMinutes is int derivedMinutes ? derivedMinutes.ToString(CultureInfo.InvariantCulture) : "unavailable")};native_check_action={nativeHandled.ToString().ToLowerInvariant()}";
         return this.SettlePostcondition(requestId, executionId, succeeded, "machine_input_loaded", "machine_load_postcondition_unavailable", evidence);
     }
 
@@ -209,49 +253,62 @@ internal sealed partial class ExecutionManager
     /// Collect a ready machine's output, when the native machine time lifecycle has already made it ready. Like loading,
     /// this enters through GameLocation.checkAction; it never clears held output or adds to the inventory itself.
     /// </summary>
-    public LocalExecutionReceipt RequestLocalCollectMachineOutput(string requestId, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs) =>
-        this.RequestLocalTileTarget(
+    public LocalExecutionReceipt RequestLocalCollectMachineOutput(string requestId, int targetX, int targetY, string expectedTargetId, long requestedDeadlineMs)
+    {
+        // The same two halves as `machine_load`: the tile is the caller's, the machine's identity is the body's.
+        bool resolvedAtExecution = string.IsNullOrWhiteSpace(expectedTargetId);
+        return this.RequestLocalTileTarget(
             "machine_collect_output", requestId, targetX, targetY, expectedTargetId, requestedDeadlineMs,
             AdmissionActionabilityProfile.Physical,
             authorize: null,
-            gate: _ =>
-                MachineCollectRefusal(targetX, targetY, expectedTargetId) is { } refusal
+            gate: location =>
+            {
+                expectedTargetId = ResolveMachineTarget(location, targetX, targetY, expectedTargetId);
+                return MachineCollectRefusal(targetX, targetY, expectedTargetId, resolvedAtExecution) is { } refusal
                     ? new TileTargetRefusal(refusal.ReasonCode, refusal.Detail)
-                    : null,
+                    : null;
+            },
             inReach: IsTileWithinNativeReach,
-            execute: (executionId, admittedRequestId) => this.ExecuteMachineCollectOutput(executionId, admittedRequestId, targetX, targetY, expectedTargetId));
+            execute: (executionId, admittedRequestId) => this.ExecuteMachineCollectOutput(executionId, admittedRequestId, targetX, targetY, expectedTargetId, resolvedAtExecution));
+    }
 
     /// <summary>
     /// Why this machine's output cannot be collected right now, or null when it can. The ready state is the machine's own
     /// (<c>readyForHarvest</c> is set only when the processing window reaches zero, Object.cs:2581-2585), and the identity
     /// check is the same one loading uses, so both actions address the machine the same way.
     /// </summary>
-    private static (string ReasonCode, string Detail)? MachineCollectRefusal(int targetX, int targetY, string expectedTargetId)
+    private static (string ReasonCode, string Detail)? MachineCollectRefusal(int targetX, int targetY, string expectedTargetId, bool resolvedAtExecution) =>
+        DescribeMachineCollectRefusal(targetX, targetY, expectedTargetId) is { } refusal
+            ? (refusal.ReasonCode, refusal.Detail + MachineIdentityClause("machine_collect_output", resolvedAtExecution))
+            : null;
+
+    private static (string ReasonCode, string Detail)? DescribeMachineCollectRefusal(int targetX, int targetY, string expectedTargetId)
     {
+        string identity = MachineIdentityField(expectedTargetId);
         GameLocation location = Game1.player.currentLocation;
         Vector2 tile = new(targetX, targetY);
         if (!location.objects.TryGetValue(tile, out StardewValley.Object? machine)
             || !MachineTargetAgrees(location, targetX, targetY, machine, expectedTargetId))
-            return ("machine_collect_target_changed", $"target={targetX},{targetY};expected={expectedTargetId};found={(machine is null ? "none" : BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId))}");
+            return ("machine_collect_target_changed", $"tile={targetX},{targetY};expected={expectedTargetId};found={(machine is null ? "none" : BuildMachineTargetId(location, targetX, targetY, machine.QualifiedItemId))}");
         if (machine.GetMachineData() is not MachineData machineData || !IsMachineInteractionObject(machine))
-            return ("machine_collect_unsupported_machine", $"machine={machine.QualifiedItemId}");
+            return ("machine_collect_unsupported_machine", $"{identity}machine={machine.QualifiedItemId}");
         if (machine.heldObject.Value is not StardewValley.Object heldObject || !machine.readyForHarvest.Value || machine.MinutesUntilReady != 0)
-            return ("machine_collect_target_not_ready", $"machine={machine.QualifiedItemId};held={(machine.heldObject.Value?.QualifiedItemId ?? "none")};ready_for_harvest={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};minutes_until_ready={machine.MinutesUntilReady};tile={targetX},{targetY}");
+            return ("machine_collect_target_not_ready", $"{identity}machine={machine.QualifiedItemId};held={(machine.heldObject.Value?.QualifiedItemId ?? "none")};ready_for_harvest={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};minutes_until_ready={machine.MinutesUntilReady};tile={targetX},{targetY}");
         // A machine that accepts a load while full takes the ACTOR'S held item through the drop-in branch before the
         // collect branch can run (GameLocation.cs:7766-7787), so the hands must be free for exactly those machines.
         if (machineData.AllowLoadWhenFull && Game1.player.ActiveObject is not null)
-            return ("machine_collect_hands_not_free", $"machine={machine.QualifiedItemId};carried={Game1.player.ActiveObject.QualifiedItemId};output={heldObject.QualifiedItemId}");
+            return ("machine_collect_hands_not_free", $"{identity}machine={machine.QualifiedItemId};carried={Game1.player.ActiveObject.QualifiedItemId};output={heldObject.QualifiedItemId}");
         return null;
     }
 
-    private LocalExecutionReceipt ExecuteMachineCollectOutput(string executionId, string requestId, int targetX, int targetY, string expectedTargetId)
+    private LocalExecutionReceipt ExecuteMachineCollectOutput(string executionId, string requestId, int targetX, int targetY, string expectedTargetId, bool resolvedAtExecution)
     {
-        if (MachineCollectRefusal(targetX, targetY, expectedTargetId) is { } refusal)
+        if (MachineCollectRefusal(targetX, targetY, expectedTargetId, resolvedAtExecution) is { } refusal)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusal.ReasonCode, refusal.Detail);
 
         GameLocation location = Game1.player.currentLocation;
         if (!location.objects.TryGetValue(new Vector2(targetX, targetY), out StardewValley.Object? machine))
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_collect_target_changed", $"target={targetX},{targetY}");
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_collect_target_changed", $"tile={targetX},{targetY}");
         StardewValley.Object output = machine.heldObject.Value;
         if (!Game1.player.couldInventoryAcceptThisItem(output))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_output_inventory_full", $"target={expectedTargetId};output={output.QualifiedItemId}");
@@ -264,7 +321,7 @@ internal sealed partial class ExecutionManager
             && !machine.readyForHarvest.Value
             && machine.MinutesUntilReady <= 0
             && outputAfter == outputBefore + output.Stack;
-        string evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};machine={machine.QualifiedItemId};output={output.QualifiedItemId};output_stack={output.Stack};input={(machine.lastInputItem.Value?.QualifiedItemId ?? "none")};ready_before=true;minutes_until_ready_before=0;inventory_output_before={outputBefore};inventory_output_after={outputAfter};held_after={(machine.heldObject.Value?.QualifiedItemId ?? "none")};ready_after={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};native_check_action={nativeHandled.ToString().ToLowerInvariant()}";
+        string evidence = $"location={location.NameOrUniqueName};target={expectedTargetId};tile={targetX},{targetY};machine={machine.QualifiedItemId};{DescribeTargetIdentity("machine_collect_output", resolvedAtExecution)};output={output.QualifiedItemId};output_stack={output.Stack};input={(machine.lastInputItem.Value?.QualifiedItemId ?? "none")};ready_before=true;minutes_until_ready_before=0;inventory_output_before={outputBefore};inventory_output_after={outputAfter};held_after={(machine.heldObject.Value?.QualifiedItemId ?? "none")};ready_after={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};native_check_action={nativeHandled.ToString().ToLowerInvariant()}";
         return this.SettlePostcondition(requestId, executionId, succeeded, "machine_output_collected", "machine_collect_postcondition_unavailable", evidence);
     }
 
