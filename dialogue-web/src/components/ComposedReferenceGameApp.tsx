@@ -3,9 +3,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { chatHalfPair, chatSnapshotPairFromRoot, readChatSnapshotPair, withChatHalf } from "../chat-snapshot-pair";
 import {
   declaredProblemSentence,
-  composedProblemView as problemView,
   platformProblemView,
   problemStepPresentation,
+  composedProblemView as problemView,
 } from "../composed-problem-view";
 import type { ComposedReferenceGameBrowserRootV1 } from "../composed-reference-game-browser-api";
 import {
@@ -25,10 +25,11 @@ import { createReferencePipelineSession, ReferencePipelineSessionError } from ".
 import { type WorldInfoBindingSource, worldInfoBindingSource } from "../world-info-binding-source";
 import { AppBar } from "./AppBar";
 import { CharactersSurface } from "./CharactersSurface";
-import { type ChatArmedAction, deriveChatUIState, isTurnInFlight } from "./chat-ui-state";
-import { ChatSurface } from "./ChatSurface";
 import { ChatDrawerContext } from "./ChatDrawerContext";
+import { ChatSurface } from "./ChatSurface";
 import { ChatsSurface } from "./ChatsSurface";
+import { ContextDrawer } from "./ContextDrawer";
+import { type ChatArmedAction, deriveChatUIState, isTurnInFlight } from "./chat-ui-state";
 import {
   appBarGameStatus,
   appBarStatus,
@@ -40,24 +41,23 @@ import {
   submitAvailable,
   terminalTurnNotice,
 } from "./composed-chat-shell-state";
-import { ContextDrawer } from "./ContextDrawer";
 import { newIdempotencyKey } from "./composed-reference-game-view";
 import { createDraftMutation, type DraftNotice } from "./draft-mutation";
 import { GameSurface } from "./GameSurface";
 import { MemorySurface } from "./MemorySurface";
 import { createManagementPipelineApi } from "./management-surface-panels";
 import { type ChatMutationKind, createMessageMutation, type MessageMutationOutcome } from "./message-mutation";
-import { ProblemView } from "./ProblemView";
 import { PresetAssemblySurface } from "./PresetAssemblySurface";
+import { ProblemView } from "./ProblemView";
 import { SettingsSurface } from "./SettingsSurface";
 import { SkipLink } from "./SkipLink";
-import { LEADING_SURFACE_COUNT, surfaceBarEntries } from "./surface-bar-entries";
 import { SurfaceModelSettings } from "./SurfaceModelSettings";
+import { LEADING_SURFACE_COUNT, surfaceBarEntries } from "./surface-bar-entries";
 import { SurfaceDrafts } from "./surface-drafts";
 import { createTurnMutation } from "./turn-mutation";
 import { markTurn } from "./turn-timings";
-import { useArrivalReread } from "./use-arrival-reread";
 import { useAppearance } from "./use-appearance";
+import { useArrivalReread } from "./use-arrival-reread";
 import { useChatEventStream } from "./use-chat-event-stream";
 import { type ComposedPreviewV1, readShellRoot, terminalTurn, useComposedBootstrap } from "./use-composed-bootstrap";
 
@@ -1501,6 +1501,7 @@ export function ComposedReferenceGameApp() {
                   game={view.root.game ?? null}
                   csrfToken={shellCsrfToken}
                   labels={labels()}
+                  locale={view.locale}
                   companionHandle={mountedChat?.companion.handle ?? null}
                   companionName={mountedChat?.companion.name ?? ""}
                   companionDigest={mountedChat === null ? undefined : avatarDigests[mountedChat.companion.handle]}

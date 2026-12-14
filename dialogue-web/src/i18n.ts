@@ -1496,6 +1496,7 @@ const en = {
   // (`game.state.read`), read-only, and the panel says so rather than showing an
   // empty box.
   gameDiagnostics: "Game data and diagnostics",
+  gameCompanionPreferences: "Daily habits & companion rules",
   gameDiagnosticsPublished: "Read-only diagnostics for this run.",
   gameDiagnosticsJson: "The game and this run of it, as published",
   gameDiagnosticsUnavailable: "No game data is published for this profile, so there is nothing to show.",
@@ -2700,6 +2701,7 @@ const zh: Messages = {
   gameInstallationHintPathHidden: "路径已隐藏",
 
   gameDiagnostics: "游戏数据与诊断",
+  gameCompanionPreferences: "日常习性与伴侣约定",
   gameDiagnosticsPublished: "本次运行的只读诊断信息。",
   gameDiagnosticsJson: "按发布内容呈现的游戏与它这次运行",
   gameDiagnosticsUnavailable: "该档案未发布游戏数据，因此没有可显示的内容。",

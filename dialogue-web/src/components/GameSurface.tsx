@@ -1,11 +1,15 @@
+import { STARDEW_NAMED_CODES } from "@gamebuddy/stardew-problem-vocabulary";
 import { Gamepad2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { Messages } from "../i18n";
-import { runLauncherSequence, type GameLauncherStep } from "../game-launcher-plan.js";
-import type { ManagementPipelineApi } from "../management-pipeline-api";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
-  ComposedReferenceGameProblemError,
+  composedProblemView,
+  type GameOperationFailure,
+  gameOperationFailure,
+  observedProblemCode,
+} from "../composed-problem-view";
+import {
   type ComposedReferenceGameBrowserApi,
+  ComposedReferenceGameProblemError,
   type GameBrowserStateV1,
   type GameCreateRequestV1,
   type GameCreateResultV1,
@@ -14,34 +18,17 @@ import {
   type StardewCabinChoiceV1,
   type StardewCabinOccupancyAnswerV1,
 } from "../composed-reference-game-browser-api";
+import { type GameLauncherStep, runLauncherSequence } from "../game-launcher-plan.js";
 import {
+  type CabinLaunchWaitState,
   deriveGameLifecycleControlAvailability,
   deriveGameSessionControls,
-  setupStagedNothing,
-  type CabinLaunchWaitState,
   type GameSessionPhase,
+  setupStagedNothing,
 } from "../game-lifecycle-controls";
-import {
-  composedProblemView,
-  gameOperationFailure,
-  observedProblemCode,
-  type GameOperationFailure,
-} from "../composed-problem-view";
-import {
-  type GameAttachmentEvent,
-  type GameAttachmentOperation,
-  type GameAttachmentState,
-  GAME_ATTACHMENT_ATTACHED,
-  gameAttachmentRows,
-  reduceGameAttachment,
-} from "./game-app-state";
+import type { Locale, Messages } from "../i18n";
+import type { ManagementPipelineApi } from "../management-pipeline-api";
 import { CompanionAvatar } from "./CompanionAvatar";
-import { GameDiagnosticsDisclosure } from "./GameDiagnosticsDisclosure";
-import { GamePlayerSettings } from "./GamePlayerSettings";
-import { GameStatePanel, type CabinViewState } from "./GameStatePanel";
-import { StardewInstallationDiscovery } from "./StardewInstallationDiscovery";
-import { SurfaceModelSettings } from "./SurfaceModelSettings";
-import { SurfaceView } from "./SurfaceView";
 import {
   CABIN_REREAD_INTERVAL_MS,
   CABIN_REREAD_MAX_ATTEMPTS,
@@ -54,7 +41,21 @@ import {
   STARDEW_GAME_INTEGRATION_ID,
   type ViewState,
 } from "./composed-reference-game-view";
-import { STARDEW_NAMED_CODES } from "@gamebuddy/stardew-problem-vocabulary";
+import { GameCompanionPreferences } from "./GameCompanionPreferences";
+import { GameDiagnosticsDisclosure } from "./GameDiagnosticsDisclosure";
+import { GamePlayerSettings } from "./GamePlayerSettings";
+import { type CabinViewState, GameStatePanel } from "./GameStatePanel";
+import {
+  GAME_ATTACHMENT_ATTACHED,
+  type GameAttachmentEvent,
+  type GameAttachmentOperation,
+  type GameAttachmentState,
+  gameAttachmentRows,
+  reduceGameAttachment,
+} from "./game-app-state";
+import { StardewInstallationDiscovery } from "./StardewInstallationDiscovery";
+import { SurfaceModelSettings } from "./SurfaceModelSettings";
+import { SurfaceView } from "./SurfaceView";
 
 /**
  * Who asked for the cabin read, which decides how the panel reports it.
@@ -112,6 +113,7 @@ export function GameSurface({
   game,
   csrfToken,
   labels,
+  locale = "zh-CN",
   companionHandle,
   companionName,
   companionDigest,
@@ -128,6 +130,7 @@ export function GameSurface({
   game: GameBrowserStateV1 | null;
   csrfToken: string;
   labels: Messages;
+  locale?: Locale;
   /**
    * The mounted companion the situation card draws - the same handle the AppBar and the
    * transcript draw her with.
@@ -358,7 +361,7 @@ export function GameSurface({
    */
   const cabinsReadRef = useRef(false);
   useEffect(() => {
-    if (!ready || !selected || cabinsReadRef.current) return;
+    if (!(ready && selected) || cabinsReadRef.current) return;
     cabinsReadRef.current = true;
     void readCabins("surface_ready");
   }, [ready, selected, readCabins]);
@@ -1739,6 +1742,13 @@ export function GameSurface({
           section of the Game surface itself rather than something behind a
           disclosure. */}
       <GamePlayerSettings api={composedApi} labels={labels} />
+      <GameCompanionPreferences
+        api={managementApi}
+        csrfToken={csrfToken}
+        labels={labels}
+        locale={locale}
+        companionHandle={companionHandle}
+      />
       {/* Read-only Host data at the bottom of the Game surface: the
           instance and session projection the composed state route
           publishes, and the honest fact that this Host mounts no
