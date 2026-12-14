@@ -2,6 +2,7 @@
 // from; `GameSessionControls.forwardActions` is the only list of steps a phase offers.
 // source-expiry: when `forwardActions` stops being the phase's single declaration of its own steps.
 import type { GameSessionControls, InSystemAction } from "./game-lifecycle-controls.js";
+import { assertNever } from "./assert-never.js";
 
 /**
  * The three presses that take a player from "the game is installed" to "she is in the world".
@@ -86,6 +87,9 @@ function labelKeyOf(step: GameLauncherStep): GameLauncherLabelKey {
       return "gameSetup";
     case "launch":
       return "gameLaunch";
+    default:
+      // A new launcher step must not compile until it names the catalogue key it presses.
+      return assertNever(step);
   }
 }
 
