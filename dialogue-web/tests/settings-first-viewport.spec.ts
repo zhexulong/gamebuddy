@@ -24,7 +24,6 @@
  * what the player sees.
  */
 import { type Page, expect, test } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -120,7 +119,6 @@ const OPERATOR = {
       allowedThinkingLevels: ["low", "high"],
       defaultThinkingLevel: "high",
     },
-    platform: { ...platform },
   ],
   escapeHatch: false,
   environmentManaged: true,

@@ -30,7 +30,6 @@
  * channel, which is a claim that the product already has one.
  */
 import { type Page, expect, test } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -107,7 +106,6 @@ const DEEPSEEK = {
       allowedThinkingLevels: ["low", "high", "max"],
       defaultThinkingLevel: "high",
     },
-    platform: { ...platform },
   ],
   escapeHatch: false,
   environmentManaged: false,

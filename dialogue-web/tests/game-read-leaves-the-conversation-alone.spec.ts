@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A Game-driven authoritative read commits the Game projection and nothing else.
@@ -176,7 +175,6 @@ async function emitDelta(page: Page, delta: string): Promise<void> {
       }),
       id: `${"H".repeat(42)}A`,
     },
-    platform: { ...platform },
   );
 }
 

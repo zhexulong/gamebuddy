@@ -1,5 +1,4 @@
 import { expect, test } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A send the Host never answered is not a send the Host refused.
@@ -81,7 +80,6 @@ test("a send whose answer never arrived is held open, not handed back as a refus
               availability: settled ? "available" : "busy",
               routeId: "chat.submit",
             },
-            platform: { ...platform },
           ]
         : chat.operations,
       chat: {

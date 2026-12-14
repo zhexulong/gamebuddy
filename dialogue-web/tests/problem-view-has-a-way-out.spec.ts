@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The problem screen has a way out, and the way out is a real call.
@@ -108,7 +107,6 @@ const readProblemCard = (page: Page) =>
           inViewport: box.top >= -1 && box.bottom <= window.innerHeight + 1 && box.left >= -1,
         };
       },
-      platform: { ...platform },
     );
     return {
       present: view !== null,

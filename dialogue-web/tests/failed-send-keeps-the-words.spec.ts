@@ -1,5 +1,4 @@
 import { expect, test } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A send the Host REFUSES costs the attempt, never the paragraph.
@@ -73,7 +72,6 @@ test.describe("a send the Host does not accept", () => {
       reply: { kind: "problem", status: 413, title: "Payload too large", code: "payload_too_large", retryable: false },
       sentence: "The request could not be taken as it was sent",
     },
-    platform: { ...platform },
     {
       name: "refused by an outage that retrying can cure",
       reply: { kind: "problem", status: 503, title: "Storage unavailable", code: "storage_unavailable", retryable: true },

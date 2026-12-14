@@ -30,7 +30,6 @@
  * Both catalogues are read, from their own sentences rather than from one translated string.
  */
 import { type Page, expect, test } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -101,7 +100,6 @@ const DEEPSEEK = {
       allowedThinkingLevels: ["low", "high"],
       defaultThinkingLevel: "high",
     },
-    platform: { ...platform },
   ],
   escapeHatch: false,
   environmentManaged: false,

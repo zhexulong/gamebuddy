@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A message mutation the Host refuses is SAID, not swallowed.
@@ -84,7 +83,6 @@ const REFUSALS = [
     code: "chat_rewind_turn_active",
     sentence: "Stop the reply that is in flight, then rewind.",
   },
-  platform: { ...platform },
   {
     name: "delete",
     route: "**/api/tavern/v1/messages/delete",
