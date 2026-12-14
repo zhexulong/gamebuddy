@@ -331,6 +331,7 @@ test("every answered rectangle is kept, and a refusal is not a read", async () =
                           treeMoss: null,
                           treeStump: null,
                           treeTapped: null,
+                          toolBlock: null,
                         },
                       ],
                       details: [],

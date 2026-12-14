@@ -49,7 +49,8 @@ public static class TileAreaGridEncoding
         row.TreeGrowthStage,
         row.TreeMoss,
         row.TreeStump,
-        row.TreeTapped);
+        row.TreeTapped,
+        row.ToolBlock);
 
     /// <summary>The characters one cell needs for a legend of this size: 1 up to 64 entries, then 2, then 3.</summary>
     internal static int CellWidthFor(int legendCount)
@@ -73,6 +74,7 @@ public static class TileAreaGridEncoding
     /// </summary>
     internal static int EstimateCellBytes(BridgeTileAreaCell cell) =>
         320
+        + (cell.ToolBlock is null ? 0 : 160)
         + Encoding.UTF8.GetByteCount(cell.Occupant)
         + Encoding.UTF8.GetByteCount(cell.OccupantKind)
         + Encoding.UTF8.GetByteCount(cell.Surface)

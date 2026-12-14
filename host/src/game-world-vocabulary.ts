@@ -3554,7 +3554,34 @@ function tileRowWords(row: TileAreaRow, includeSurface: boolean): readonly strin
   const tree = treePresenceWords(row);
   if (tree !== null) words.push(...tree);
   if (typeof row.detail === "string" && row.detail.trim().length > 0) words.push(row.detail.trim());
+  const toolBlock = tileToolBlockWord(row);
+  if (toolBlock !== null) words.push(toolBlock);
   return words;
+}
+
+const TOOL_TIER_WORDS_ZH: readonly string[] = Object.freeze(["", "铜", "钢", "金", "铱"]);
+
+/**
+ * One tile's structured tool block in words, or null under baseline silence.
+ *
+ * <p>
+ * The Mod publishes the fact (the tool category its own `tool:` claim or the clump's native switch demands, the minimum
+ * tier, and why the pack cannot answer it); the tool names come from `TOOL_NAMES_ZH`, the one vocabulary every other
+ * tool sentence reads. A tile the player can clear says nothing here.
+ * </p>
+ */
+function tileToolBlockWord(row: TileAreaRow): string | null {
+  const block = row.toolBlock;
+  if (block === null || block === undefined) return null;
+  const name = TOOL_NAMES_ZH[block.toolWord] ?? block.toolWord;
+  const tier = block.requiredUpgrade > 0 ? (TOOL_TIER_WORDS_ZH[block.requiredUpgrade] ?? "") : "";
+  const required = tier.length > 0 ? `${tier}${name}(${String(block.requiredUpgrade)}级)` : name;
+  if (block.state === "being_upgraded")
+    return block.daysLeft !== null && block.daysLeft > 0
+      ? `需${required}，正在铁匠铺升级（还剩${String(block.daysLeft)}天）`
+      : `需${required}，正在铁匠铺升级（可取回了）`;
+  if (block.state === "upgrade_insufficient") return `需${required}，当前工具等级不够`;
+  return `需${required}，当前没有`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

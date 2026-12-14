@@ -31,7 +31,8 @@ public sealed record BridgeTileAreaCell(
     int? TreeGrowthStage,
     bool? TreeMoss,
     bool? TreeStump,
-    bool? TreeTapped);
+    bool? TreeTapped,
+    BridgeTileToolBlock? ToolBlock);
 
 /// <summary>One tile's <c>detail</c>, addressed by its index inside the grid's cells.</summary>
 public sealed record BridgeTileAreaDetail(int Index, string Text);

@@ -50,5 +50,23 @@ public sealed record BridgeTileAreaRow(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool? TreeMoss,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool? TreeStump,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool? TreeTapped,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Detail
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Detail,
+    // BASELINE SILENCE: null when some applicable action can be executed from the pack, or when the occupant declares no
+    // tool at all. Present only when every applicable tool action is blocked by the pack (missing, tier, or at Clint's).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] BridgeTileToolBlock? ToolBlock
+);
+
+/// <summary>
+/// One tile's structured tool block: the tool word, its required upgrade tier, and why the pack cannot answer it.
+/// <para>
+/// Language-neutral on purpose: the Mod publishes facts, the Host renders them with its one tool vocabulary.
+/// <c>State</c> is one of <c>not_owned</c>, <c>upgrade_insufficient</c>, <c>being_upgraded</c>; <c>DaysLeft</c> is present
+/// only for <c>being_upgraded</c> (0 when the tool is ready at Clint's).
+/// </para>
+/// </summary>
+public sealed record BridgeTileToolBlock(
+    string ToolWord,
+    int RequiredUpgrade,
+    string State,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] int? DaysLeft
 );

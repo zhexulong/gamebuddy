@@ -82,6 +82,7 @@ function cell(overrides: Partial<TileAreaCell> = {}): TileAreaCell {
     treeMoss: null,
     treeStump: null,
     treeTapped: null,
+    toolBlock: null,
     ...overrides,
   };
 }
@@ -156,6 +157,7 @@ function assertSameTile(row: TileAreaRow | undefined, expected: FixtureTile, rev
       treeMoss: row.treeMoss,
       treeStump: row.treeStump,
       treeTapped: row.treeTapped,
+      toolBlock: row.toolBlock ?? null,
       detail: row.detail,
     },
     { ...expected },
@@ -222,7 +224,11 @@ test("the Mod's own encoding of a 3x20 strip is admitted by the Host and rebuild
   const tiles = rectangle(44, 12, 3, 20);
   const raw = encodeByTheMod(pageOf(tiles, { x: 44, y: 12, w: 3, h: 20 }));
   const rows = accept(raw);
-  assert.equal(rows.length, tiles.length, "every tile the Mod was given comes back: 3 x 20 is 60, and 60 is the strip a run asks for");
+  assert.equal(
+    rows.length,
+    tiles.length,
+    "every tile the Mod was given comes back: 3 x 20 is 60, and 60 is the strip a run asks for",
+  );
   rows.forEach((row, at) => assertSameTile(row, tiles[at] as FixtureTile, 412));
 });
 
@@ -259,12 +265,21 @@ test("a page that starts late decodes to ITS OWN tiles, so a page set reassemble
 
 test("a point page carries its coordinates, because a scatter has no arithmetic that recovers them", () => {
   const named: FixtureTile[] = [
-    { ...cell({ tillable: false, occupant: "weed", occupantKind: "weed", passable: false }), x: 18, y: 18, detail: null },
+    {
+      ...cell({ tillable: false, occupant: "weed", occupantKind: "weed", passable: false }),
+      x: 18,
+      y: 18,
+      detail: null,
+    },
     { ...cell({ surface: "water", tillable: false, passable: false }), x: 17, y: 18, detail: null },
     { ...HOED_SOIL, x: 18, y: 1, detail: "草莓 可收" },
   ];
   const raw = encodeByTheMod(
-    pageOf(named, { x: 18, y: 18, w: named.length, h: 1 }, { points: true, pointsList: named.map(({ x, y }) => ({ x, y })) }),
+    pageOf(
+      named,
+      { x: 18, y: 18, w: named.length, h: 1 },
+      { points: true, pointsList: named.map(({ x, y }) => ({ x, y })) },
+    ),
   );
   const rows = accept(raw);
   assert.equal(rows.length, named.length);

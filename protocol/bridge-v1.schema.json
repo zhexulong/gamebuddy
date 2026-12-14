@@ -6629,7 +6629,8 @@
         "treeGrowthStage",
         "treeMoss",
         "treeStump",
-        "treeTapped"
+        "treeTapped",
+        "toolBlock"
       ],
       "properties": {
         "tillable": {
@@ -6687,6 +6688,58 @@
           "minLength": 1,
           "maxLength": 96,
           "description": "Concrete ground surface classification from `GroundSurface` (`soil`, `dirt`, `grass`, `stone`, `wood`, `path`, `water`, or `not_measured:<x>,<y>:<why>`), shared with `soilTiles[].surface`."
+        },
+        "toolBlock": {
+          "description": "BASELINE SILENCE: null when at least one applicable clearing action can be executed from the pack, and null when the occupant declares no tool at all. Present only when EVERY applicable tool action is blocked by the pack (missing, insufficient tier, or at Clint's). Language-neutral; the Host renders it with its one tool vocabulary.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/tileAreaToolBlock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "tileAreaToolBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "toolWord",
+        "requiredUpgrade",
+        "state",
+        "daysLeft"
+      ],
+      "properties": {
+        "toolWord": {
+          "description": "The tool category the action's own `tool:` claim or the clump's native switch demands (`axe`, `pickaxe`, `scythe`, `hoe`, ...).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "requiredUpgrade": {
+          "description": "The minimum upgrade tier the tool needs: 0 for any upgrade, 1 copper and above, and so on.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "state": {
+          "description": "Why the pack cannot answer: `not_owned` (no such tool), `upgrade_insufficient` (best owned tier is below `requiredUpgrade`), or `being_upgraded` (the tool is at Clint's; `daysLeft` carries the counter).",
+          "type": "string",
+          "enum": [
+            "not_owned",
+            "upgrade_insufficient",
+            "being_upgraded"
+          ]
+        },
+        "daysLeft": {
+          "description": "Days left at Clint's for `being_upgraded` (0 when ready to collect), null otherwise.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
         }
       }
     },
@@ -6735,7 +6788,7 @@
           "maxLength": 120000
         },
         "legend": {
-          "description": "Every DISTINCT reading of the ground this page carries, written once. The 13 facts are every fact a tile row had besides its position, its detail and its revision, so the compact form drops nothing a plan loops on.",
+          "description": "Every DISTINCT reading of the ground this page carries, written once. The 14 facts are every fact a tile row had besides its position, its detail and its revision, so the compact form drops nothing a plan loops on.",
           "type": "array",
           "minItems": 1,
           "maxItems": 262144,

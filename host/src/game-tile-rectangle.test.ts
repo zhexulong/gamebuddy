@@ -92,6 +92,7 @@ function answered(x: number, y: number, w: number, h: number): TileAreaResult {
         treeMoss: tree ? tileX % 2 === 0 : null,
         treeStump: tree ? false : null,
         treeTapped: tree ? false : null,
+        toolBlock: null,
         detail: null,
         observedAtRevision: snapshot.revision,
       });
@@ -144,7 +145,8 @@ function wire(answer: TileAreaResult): Record<string, unknown> {
   const details: { index: number; text: string }[] = [];
   let cells = "";
   rows.forEach((row, at) => {
-    const { x: _x, y: _y, detail, observedAtRevision: _revision, ...cell } = row;
+    const { x: _x, y: _y, detail, observedAtRevision: _revision, toolBlock, ...rest } = row;
+    const cell = { ...rest, toolBlock: toolBlock ?? null };
     const key = JSON.stringify(cell);
     let slot = index.get(key);
     if (slot === undefined) {
@@ -346,7 +348,11 @@ test("a page whose cells do not cover its own question is refused by the Host va
   const now = Date.now();
   const full = wire(answered(44, 12, 3, 20));
   const grid = full.grid as { cellWidth: number; cells: string };
-  const truncated = { ...full, grid: { ...grid, cells: grid.cells.slice(0, 59) }, page: { ...(full.page as object), total: 60 } };
+  const truncated = {
+    ...full,
+    grid: { ...grid, cells: grid.cells.slice(0, 59) },
+    page: { ...(full.page as object), total: 60 },
+  };
 
   assert.equal(
     validateBridgeMessage(newEnvelope("tile_area_result", scope, truncated as never, "corr_01", now), scope, now),
@@ -407,6 +413,7 @@ function pointsAnswered(points: readonly Readonly<{ x: number; y: number }>[]): 
         treeMoss: tree ? true : null,
         treeStump: tree ? false : null,
         treeTapped: tree ? false : null,
+        toolBlock: null,
         detail: null,
         observedAtRevision: snapshot.revision,
       };
@@ -540,10 +547,12 @@ test("the Mod's point answer is admitted by the Host validator, and one whose co
   // would refuse a legitimate answer as `invalid_tile_area_result` and close the bridge - the failure this vocabulary
   // cost once already, when `answer_too_large` was the word it did not know.
   const now = Date.now();
-  const answer = wire(pointsAnswered([
-    { x: 44, y: 12 },
-    { x: FAR.x, y: FAR.y },
-  ]));
+  const answer = wire(
+    pointsAnswered([
+      { x: 44, y: 12 },
+      { x: FAR.x, y: FAR.y },
+    ]),
+  );
   assert.equal(
     validateBridgeMessage(newEnvelope("tile_area_result", scope, answer as never, "corr_01", now), scope, now),
     null,
