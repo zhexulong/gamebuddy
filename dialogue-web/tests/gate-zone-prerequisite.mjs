@@ -163,6 +163,27 @@ function mountLockOwner() {
   }
 }
 
+/**
+ * Whether the holder recorded in a lock no longer exists.
+ *
+ * THE LOCK IS A DIRECTORY, so a holder that dies without running its `exit` hook leaves it behind forever: measured
+ * 2026-12-14, `mount-4173.lock` named pid 21180 with a start time 1.28 million seconds old, that pid was gone, nothing was
+ * listening on the port, and every mounted run refused `mounted_port_lock_timeout` for five minutes and then gave up. A
+ * lock whose holder is dead cannot be racing anyone, so it is removed exactly like the unreadable-owner case above.
+ *
+ * Liveness is asked of the OS, not of the file: `process.kill(pid, 0)` succeeds for a live process and throws ESRCH for a
+ * dead one (EPERM means alive but not ours, which is still alive).
+ */
+function mountLockHolderIsGone(owner) {
+  if (owner.pid === process.pid) return false;
+  try {
+    process.kill(owner.pid, 0);
+    return false;
+  } catch (error) {
+    return error?.code === "ESRCH";
+  }
+}
+
 function writeMountLockOwner() {
   writeFileSync(MOUNT_LOCK_OWNER, `${JSON.stringify({ pid: process.pid, startedAtMs: Date.now() })}\n`, "utf8");
 }
@@ -194,6 +215,18 @@ async function holdMountedLock() {
       return;
     } catch {
       const owner = mountLockOwner();
+      if (owner !== null && mountLockHolderIsGone(owner)) {
+        process.stderr.write(
+          `[zone:mounted] reclaiming mount-${mountedPort}.lock from pid ${owner.pid}, which is no longer running
+`,
+        );
+        try {
+          rmSync(MOUNT_LOCK_DIR, { recursive: true, force: true });
+        } catch {
+          /* another holder is removing it; the loop retries */
+        }
+        continue;
+      }
       if (owner === null) {
         // The directory exists but holds no readable owner: a stale lock whose
         // holder died without cleanup. Removal is safe here - we have not bound
