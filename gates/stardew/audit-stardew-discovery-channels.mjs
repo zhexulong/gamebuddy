@@ -785,7 +785,9 @@ function recordParameters(source, recordName) {
     .split(",")
     .map((parameter) => parameter.trim())
     .filter((parameter) => parameter.length > 0)
-    .map((parameter) => /([A-Za-z_]\w*)\s*$/u.exec(parameter)?.[1] ?? null)
+    // A parameter default (`ToolBlock = null`) is not the parameter's name: the last identifier of the
+    // declaration with a default would read as a member called `null` and hide the member it defaulted.
+    .map((parameter) => /([A-Za-z_]\w*)\s*$/u.exec(parameter.split("=", 1)[0])?.[1] ?? null)
     .filter((name) => name !== null);
   return parameters.length === 0 ? null : parameters.map(lower);
 }
@@ -849,7 +851,8 @@ export function tileAreaFacts(query, schema, modSources) {
   // the rest are the detail it files (`Encode`) or the position the page's own arithmetic supplies.
   const encoded = gridSource === null ? null : [...gridSource.matchAll(/\b(?:row|rows\[at\])\.([A-Za-z_]\w*)/gu)];
   const encodedFacts = encoded === null ? null : [...new Set(encoded.map((match) => lower(match[1])))];
-  const detailFacts = encodedFacts === null || legend === null ? null : encodedFacts.filter((fact) => !legend.includes(fact));
+  const detailFacts =
+    encodedFacts === null || legend === null ? null : encodedFacts.filter((fact) => !legend.includes(fact));
   const wire = tileAreaWire(schema);
   const facts = population ?? [];
   const rows = facts.map((fact) => {
