@@ -528,39 +528,143 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     /// order, onto `endOfNightMenus` (`Game1.cs:9130-9133`) - so two independent readings must agree before anything
     /// is written.
     /// </summary>
-    public LocalExecutionReceipt RequestLocalRespondLevelUp(BridgeExecutionRequest request, IExecutionLedger ledger)
+    private const int LevelUpMountWaitMaxTicks = 60;
+    private readonly PendingLevelUpMountTracker pendingLevelUpMounts = new();
+    private string? resumingLevelUpMountRequestId;
+
+    private static bool IsLevelUpTargetPending(Farmer actor, BridgeExecutionRequest request) =>
+        actor.newLevels is not null
+        && (request.Args.ExpectedSkill is int skill && request.Args.ExpectedLevel is int level
+            ? actor.newLevels.Contains(new Point(skill, level))
+            : actor.newLevels.Count > 0);
+
+    private void InvalidatePendingLevelUp(string reasonCode)
     {
-        if (this.OpenDispatchEnvelope(request, ledger, out string executionId) is DispatchEnvelope.Answered alreadyAnswered)
-            return alreadyAnswered.Receipt;
+        if (this.pendingLevelUpMounts.TakeAll() is not { } pending)
+            return;
+        this.revision++;
+        this.RememberTerminal(
+            pending.Request.RequestId,
+            pending.ExecutionId,
+            ExecutionState.Invalidated,
+            reasonCode,
+            "modal=none;awaiting_level_up_menu=true");
+    }
+
+    private LocalExecutionReceipt? TryCancelPendingLevelUp(string requestId, string executionId, string reasonCode)
+    {
+        if (this.pendingLevelUpMounts.TakeMatching(requestId, executionId) is not { } pending)
+            return null;
+        this.revision++;
+        return this.RememberTerminal(
+            pending.Request.RequestId,
+            pending.ExecutionId,
+            ExecutionState.Cancelled,
+            reasonCode,
+            "modal=none;awaiting_level_up_menu=true");
+    }
+
+    private void UpdatePendingLevelUp()
+    {
+        if (this.pendingLevelUpMounts.Peek() is not { } pending)
+            return;
+
+        PendingLevelUpMountResolution resolution = PendingLevelUpMountTracker.Evaluate(
+            pending,
+            Game1.activeClickableMenu,
+            () => this.TryGetBoundActor(out Farmer? actor, out string guardReason) ? (actor, guardReason) : (null, guardReason),
+            IsLevelUpTargetPending,
+            this.tick,
+            LevelUpMountWaitMaxTicks,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        if (resolution.Action == PendingLevelUpAction.ContinueWaiting)
+            return;
+
+        this.pendingLevelUpMounts.Clear();
+        if (resolution.Action == PendingLevelUpAction.ResumeMount)
+        {
+            this.resumingLevelUpMountRequestId = pending.Request.RequestId;
+            try
+            {
+                this.RequestLocalRespondLevelUp(pending.Request, this);
+            }
+            finally
+            {
+                this.resumingLevelUpMountRequestId = null;
+            }
+            return;
+        }
 
         this.revision++;
+        this.RememberTerminal(
+            pending.Request.RequestId,
+            pending.ExecutionId,
+            resolution.State,
+            resolution.ReasonCode!,
+            resolution.Evidence);
+    }
 
-        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (this.AdmitExecution(request.RequestId, executionId, request.DeadlineMs, nowMs, AdmissionActionabilityProfile.Modal) is LocalExecutionReceipt admissionRejection)
-            return admissionRejection;
+    private LocalExecutionReceipt HandleAbsentLevelUpMenu(
+        BridgeExecutionRequest request,
+        string executionId,
+        bool isResumedMount)
+    {
+        if (!isResumedMount
+            && this.TryGetBoundActor(out Farmer? pendingActor, out _)
+            && pendingActor is not null
+            && IsLevelUpTargetPending(pendingActor, request))
+        {
+            if (this.pendingLevelUpMounts.Peek() is { } alreadyWaiting)
+            {
+                string clashEvidence = $"pending_request_id={alreadyWaiting.Request.RequestId};remaining_new_levels={pendingActor.newLevels.Count}";
+                return this.RememberTerminal(
+                    request.RequestId,
+                    executionId,
+                    ExecutionState.Rejected,
+                    "level_up_mount_already_pending",
+                    clashEvidence);
+            }
+
+            this.pendingLevelUpMounts.Start(request, executionId, this.tick);
+            string waitEvidence = $"remaining_new_levels={pendingActor.newLevels.Count}";
+            return this.RememberTerminal(
+                request.RequestId,
+                executionId,
+                ExecutionState.Running,
+                "awaiting_level_up_menu",
+                waitEvidence);
+        }
+
+        if (isResumedMount)
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "level_up_menu_not_mounted", "modal=none");
+        return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Succeeded, "nothing_to_answer", "modal=none");
+    }
+
+    public LocalExecutionReceipt RequestLocalRespondLevelUp(BridgeExecutionRequest request, IExecutionLedger ledger)
+    {
+        bool isResumedMount = false;
+        string executionId;
+        if (this.resumingLevelUpMountRequestId == request.RequestId
+            && this.receiptsByRequestId.TryGetValue(request.RequestId, out LocalExecutionReceipt? existingReceipt))
+        {
+            isResumedMount = true;
+            executionId = existingReceipt.ExecutionId;
+            this.revision++;
+        }
+        else
+        {
+            if (this.OpenDispatchEnvelope(request, ledger, out executionId) is DispatchEnvelope.Answered alreadyAnswered)
+                return alreadyAnswered.Receipt;
+            this.revision++;
+            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (this.AdmitExecution(request.RequestId, executionId, request.DeadlineMs, nowMs, AdmissionActionabilityProfile.Modal) is LocalExecutionReceipt admissionRejection)
+                return admissionRejection;
+        }
 
         if (Game1.activeClickableMenu is not LevelUpMenu menu)
         {
-            // NOTHING IS ASKING A QUESTION, SO THERE IS NOTHING TO ANSWER - and that is the outcome, not a failure.
-            //
-            // Measured `round77` (timeline 278): `plan_393` dispatched `respond_level_up` after an earlier settlement
-            // had already closed the `LevelUpMenu`, `modal_type=none`, and the node failed `modal_not_level_up` for a
-            // level-up that was already settled. The absence of a menu is a fact about the WORLD, and a request for
-            // "settle the level-up that is being shown" is already where it asked to be when none is being shown; the
-            // sibling `dismiss_modal` answers the same shape with `nothing_to_dismiss` (`Succeeded`, `modal=none` plus
-            // the settlement warrant that says which engine field makes the absence the outcome).
-            //
-            // THE NAME IS THE SIBLING'S WORD, not `already_answered`: this receipt cannot see whether an answer was
-            // already given (a `respond_level_up` that arrives before the menu is raised reads exactly the same), and
-            // claiming a settlement this body did not perform - and cannot observe - is exactly what a receipt must not
-            // do. `nothing_to_answer` states the one fact that was read.
-            //
-            // WHAT IT CANNOT BE CONFUSED WITH: `modal_not_level_up` stays the failure for a DIFFERENT box holding the
-            // body (a `DialogueBox`, the end-of-night settlement summary), and after this change that code always
-            // carries `modal_type=<name>` - never `none` - so the two terminals differ in state AND in evidence, and a
-            // reader that sees `modal_type=none` cannot be looking at the refusal.
             if (Game1.activeClickableMenu is null)
-                return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Succeeded, "nothing_to_answer", "modal=none");
+                return this.HandleAbsentLevelUpMenu(request, executionId, isResumedMount);
             return this.RememberTerminal(
                 request.RequestId,
                 executionId,
@@ -572,57 +676,15 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
         if (!this.TryGetBoundActor(out Farmer? actor, out string guardReason) || actor is null)
             return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, guardReason, null);
 
-        int? expectedSkill = request.Args.ExpectedSkill;
-        int? expectedLevel = request.Args.ExpectedLevel;
-        string choice = request.Args.Choice ?? string.Empty;
-        if (expectedSkill is not int expectedSkillValue || expectedLevel is not int expectedLevelValue)
-            return this.RememberTerminal(
-                request.RequestId,
-                executionId,
-                ExecutionState.Rejected,
-                "level_up_expected_pair_mismatch",
-                "expected_skill=missing;expected_level=missing");
-
-        if (ReadLevelUpMenuPair(menu) is not { } menuPair)
-            return this.RememberTerminal(
-                request.RequestId,
-                executionId,
-                ExecutionState.Rejected,
-                "level_up_menu_pair_unreadable",
-                "modal_type=LevelUpMenu;pair_readable=false");
-
-        Point? pendingHead = actor.newLevels.Count > 0 ? actor.newLevels[0] : null;
-        if (pendingHead is not Point head || head.X != menuPair.Skill || head.Y != menuPair.Level)
-            return this.RememberTerminal(
-                request.RequestId,
-                executionId,
-                ExecutionState.Rejected,
-                "level_up_pair_readings_disagree",
-                $"menu_skill={menuPair.Skill};menu_level={menuPair.Level};new_levels_head={(pendingHead is Point pending ? $"skill={pending.X};level={pending.Y}" : "none")}");
-
-        if (menuPair.Skill != expectedSkillValue || menuPair.Level != expectedLevelValue)
-            return this.RememberTerminal(
-                request.RequestId,
-                executionId,
-                ExecutionState.Rejected,
-                "level_up_expected_pair_mismatch",
-                $"menu_skill={menuPair.Skill};menu_level={menuPair.Level};expected_skill={expectedSkillValue};expected_level={expectedLevelValue}");
-
-        bool isProfession = menu.isProfessionChooser;
-        if (isProfession && choice == "confirm")
-            return this.RememberTerminal(
-                request.RequestId,
-                executionId,
-                ExecutionState.Rejected,
-                "profession_choice_required",
-                $"skill={menuPair.Skill};level={menuPair.Level}");
-        if (!isProfession && choice != "confirm")
-            return this.RememberTerminal(
-                request.RequestId,
-                executionId,
-                ExecutionState.Rejected,
-                "invalid_choice_for_ordinary_level",
-                $"skill={menuPair.Skill};level={menuPair.Level};choice={choice}");
+        if (PendingLevelUpMountTracker.ValidateMenuSelection(
+            menu,
+            actor,
+            request,
+            ReadLevelUpMenuPair,
+            out var menuPair,
+            out string choice,
+            out bool isProfession) is { } validationFailure)
+            return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, validationFailure.ReasonCode, validationFailure.Evidence);
 
         int chosenProfession = -1;
         int otherProfession = -1;
@@ -709,5 +771,125 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
             "level_up_postcondition_unavailable",
             evidence,
             this.TryCreateLocalObservation(actor));
+    }
+}
+
+internal enum PendingLevelUpAction
+{
+    ContinueWaiting,
+    ResumeMount,
+    Settle,
+}
+
+internal sealed record PendingLevelUpMount(BridgeExecutionRequest Request, string ExecutionId, long StartedAtTick);
+
+internal sealed record PendingLevelUpMountResolution(
+    PendingLevelUpAction Action,
+    ExecutionState State = ExecutionState.Running,
+    string? ReasonCode = null,
+    string? Evidence = null);
+
+/// <summary>
+/// Parks a back-to-back `respond_level_up` briefly across the 1-tick gap while Stardew mounts the next `LevelUpMenu`.
+/// </summary>
+internal sealed class PendingLevelUpMountTracker
+{
+    private PendingLevelUpMount? pending;
+
+    internal PendingLevelUpMount? Peek() => this.pending;
+
+    internal void Clear() => this.pending = null;
+
+    internal void Start(BridgeExecutionRequest request, string executionId, long tick) =>
+        this.pending = new PendingLevelUpMount(request, executionId, tick);
+
+    internal PendingLevelUpMount? TakeAll()
+    {
+        PendingLevelUpMount? current = this.pending;
+        this.pending = null;
+        return current;
+    }
+
+    internal PendingLevelUpMount? TakeMatching(string requestId, string executionId)
+    {
+        if (this.pending is not { } current || current.Request.RequestId != requestId || current.ExecutionId != executionId)
+            return null;
+        this.pending = null;
+        return current;
+    }
+
+    internal static PendingLevelUpMountResolution Evaluate(
+        PendingLevelUpMount current,
+        IClickableMenu? activeMenu,
+        Func<(Farmer? Actor, string GuardReason)> readActor,
+        Func<Farmer, BridgeExecutionRequest, bool> isPairPending,
+        long currentTick,
+        int maxWaitTicks,
+        long nowMs)
+    {
+        if (activeMenu is LevelUpMenu)
+            return new PendingLevelUpMountResolution(PendingLevelUpAction.ResumeMount);
+
+        if (activeMenu is IClickableMenu otherMenu)
+            return new PendingLevelUpMountResolution(
+                PendingLevelUpAction.Settle,
+                ExecutionState.Rejected,
+                "modal_not_level_up",
+                $"modal_type={otherMenu.GetType().Name}");
+
+        (Farmer? actor, string guardReason) = readActor();
+        if (actor is null)
+            return new PendingLevelUpMountResolution(PendingLevelUpAction.Settle, ExecutionState.Rejected, guardReason, "modal=none");
+
+        if (!isPairPending(actor, current.Request))
+            return new PendingLevelUpMountResolution(PendingLevelUpAction.Settle, ExecutionState.Succeeded, "nothing_to_answer", "modal=none");
+
+        if (currentTick - current.StartedAtTick < maxWaitTicks && nowMs <= current.Request.DeadlineMs)
+            return new PendingLevelUpMountResolution(PendingLevelUpAction.ContinueWaiting);
+
+        return new PendingLevelUpMountResolution(
+            PendingLevelUpAction.Settle,
+            ExecutionState.Rejected,
+            "level_up_menu_not_mounted",
+            $"modal=none;remaining_new_levels={actor.newLevels.Count}");
+    }
+
+    internal static (string ReasonCode, string Evidence)? ValidateMenuSelection(
+        LevelUpMenu menu,
+        Farmer actor,
+        BridgeExecutionRequest request,
+        Func<LevelUpMenu, (int Skill, int Level)?> readMenuPair,
+        out (int Skill, int Level) menuPair,
+        out string choice,
+        out bool isProfession)
+    {
+        menuPair = default;
+        choice = request.Args.Choice ?? string.Empty;
+        isProfession = menu.isProfessionChooser;
+
+        if (request.Args.ExpectedSkill is not int expectedSkillValue || request.Args.ExpectedLevel is not int expectedLevelValue)
+            return ("level_up_expected_pair_mismatch", "expected_skill=missing;expected_level=missing");
+
+        if (readMenuPair(menu) is not { } parsedPair)
+            return ("level_up_menu_pair_unreadable", "modal_type=LevelUpMenu;pair_readable=false");
+
+        menuPair = parsedPair;
+        Point? pendingHead = actor.newLevels.Count > 0 ? actor.newLevels[0] : null;
+        if (pendingHead is not Point head || head.X != menuPair.Skill || head.Y != menuPair.Level)
+            return (
+                "level_up_pair_readings_disagree",
+                $"menu_skill={menuPair.Skill};menu_level={menuPair.Level};new_levels_head={(pendingHead is Point pending ? $"skill={pending.X};level={pending.Y}" : "none")}");
+
+        if (menuPair.Skill != expectedSkillValue || menuPair.Level != expectedLevelValue)
+            return (
+                "level_up_expected_pair_mismatch",
+                $"menu_skill={menuPair.Skill};menu_level={menuPair.Level};expected_skill={expectedSkillValue};expected_level={expectedLevelValue}");
+
+        if (isProfession && choice == "confirm")
+            return ("profession_choice_required", $"skill={menuPair.Skill};level={menuPair.Level}");
+        if (!isProfession && choice != "confirm")
+            return ("invalid_choice_for_ordinary_level", $"skill={menuPair.Skill};level={menuPair.Level};choice={choice}");
+
+        return null;
     }
 }

@@ -40,6 +40,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 // MIXED SHAPE AND BEHAVIOUR: the pins here assert on repository source text because the native seam they cover cannot load in a headless runner, while the rest of the class constructs and calls product code for real; keeping both in one file keeps each pin beside the behaviour it protects.
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class LevelUpMilestoneChoiceTests
 {
     private const string ScopePlayerId = "1001";
@@ -329,15 +330,79 @@ public sealed class LevelUpMilestoneChoiceTests
     {
         RunWithNoMenu(() =>
         {
-            // The pair is still pending on the actor: the menu is what left, not the level-up. That is the shape the
-            // run recorded, and it is why a refusal here told the caller nothing it could act on.
-            ExecutionManager manager = CreateManager(CreateActor(1001, new Point(3, 1)));
+            // Once the earlier settlement removed `(3, 1)` from `actor.newLevels`, nothing for `(3, 1)` is pending
+            // even if another queued entry like `(3, 2)` has not opened its menu yet.
+            ExecutionManager manager = CreateManager(CreateActor(1001, new Point(3, 2)));
 
             LocalExecutionReceipt receipt = InvokeRespondLevelUp(manager, "req_already_settled", 3, 1, "confirm");
 
-            receipt.State.Should().Be(ExecutionState.Succeeded, "there is nothing to answer, so the request has nothing left to do");
+            receipt.State.Should().Be(ExecutionState.Succeeded, "there is nothing to answer for (3, 1), so the request has nothing left to do");
             receipt.ReasonCode.Should().Be("nothing_to_answer");
             receipt.Evidence.Should().Be("modal=none");
+        });
+    }
+
+    [Fact]
+    public void WhenMenuIsAbsentButRequestedPairIsStillInNewLevels_RespondWaitsInsteadOfAnsweringNothing()
+    {
+        // Round 44 (`plan_751`): node 1 closed `(3, 1)` and left `(3, 2)` in `actor.newLevels`, then node 2 arrived in
+        // the 1-tick gap (`activeClickableMenu == null`) 28 ms before Stardew mounted `LevelUpMenu(3, 2)`. Returning
+        // `nothing_to_answer` lied about a still-pending level-up and stranded the whole Day 2 behind `LevelUpMenu`.
+        RunWithNoMenu(() =>
+        {
+            ExecutionManager manager = CreateManager(CreateActor(1001, new Point(3, 2)));
+
+            LocalExecutionReceipt receipt = InvokeRespondLevelUp(manager, "req_wait_mount", 3, 2, "confirm");
+
+            receipt.State.Should().Be(ExecutionState.Running, "the requested pair is still pending on actor.newLevels so the action must wait for the menu to mount");
+            receipt.ReasonCode.Should().Be("awaiting_level_up_menu");
+        });
+    }
+
+    [Fact]
+    public void WhenMenuMountsOnNextTick_PendingRespondLevelUpResumesAndLeavesNothingToAnswerFalse()
+    {
+        // When `LevelUpMenu(3, 2)` mounts on the next tick, `Update()` resumes the waiting request rather than leaving
+        // it stuck in `Running` or falsely succeeding with `nothing_to_answer`.
+        RunWithNoMenu(() =>
+        {
+            Farmer actor = CreateActor(1001, new Point(3, 2));
+            ExecutionManager manager = CreateManager(actor);
+
+            LocalExecutionReceipt initial = InvokeRespondLevelUp(manager, "req_mount_next_tick", 3, 2, "confirm");
+            initial.State.Should().Be(ExecutionState.Running);
+
+            // Simulate the game mounting the second `LevelUpMenu` on the following tick and the choice resolving it.
+            // (Ordinary `LevelUpMenu.okButtonClicked()` calls native audio/Game1 globals headless, so once the menu
+            // mounts on-screen, `Update()` either settles cleanly or surfaces `respond_level_up_native_exception` — never
+            // `awaiting_level_up_menu` or `nothing_to_answer`.)
+            FieldInfo menuField = typeof(Game1).GetField("_activeClickableMenu", BindingFlags.NonPublic | BindingFlags.Static)!;
+            menuField.SetValue(null, CreateLevelUpMenu(skill: 3, level: 2, isProfessionChooser: false));
+            manager.Update();
+
+            LocalExecutionReceipt settled = InvokeRespondLevelUp(manager, "req_mount_next_tick", 3, 2, "confirm");
+            settled.State.Should().NotBe(ExecutionState.Running);
+            settled.ReasonCode.Should().NotBe("nothing_to_answer");
+            settled.ReasonCode.Should().NotBe("awaiting_level_up_menu");
+        });
+    }
+
+    [Fact]
+    public void WhenMenuNeverMountsWithinBudget_PendingRespondLevelUpRefusesAfterWait()
+    {
+        RunWithNoMenu(() =>
+        {
+            ExecutionManager manager = CreateManager(CreateActor(1001, new Point(3, 2)));
+
+            LocalExecutionReceipt initial = InvokeRespondLevelUp(manager, "req_mount_timeout", 3, 2, "confirm");
+            initial.State.Should().Be(ExecutionState.Running);
+
+            for (int i = 0; i < 65; i++)
+                manager.Update();
+
+            LocalExecutionReceipt timedOut = InvokeRespondLevelUp(manager, "req_mount_timeout", 3, 2, "confirm");
+            timedOut.State.Should().Be(ExecutionState.Rejected);
+            timedOut.ReasonCode.Should().Be("level_up_menu_not_mounted");
         });
     }
 

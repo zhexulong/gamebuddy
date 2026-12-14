@@ -870,6 +870,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             return petReceipt;
         }
 
+        if (this.TryCancelPendingLevelUp(requestId, executionId, reasonCode) is { } cancelledPendingLevelUp) return cancelledPendingLevelUp;
         if (this.activeMountTransport is not null)
         {
             LocalMountTransportSpec mountSpec = this.activeMountTransport;
@@ -955,6 +956,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
 
     public LocalExecutionReceipt CancelActiveExecution(string reasonCode)
     {
+        if (this.pendingLevelUpMounts.Peek() is { } pendingLevelUp) return this.Cancel(pendingLevelUp.Request.RequestId, pendingLevelUp.ExecutionId, reasonCode);
         if (this.activeNavigate is not null)
             return this.Cancel(this.activeNavigate.RequestId, this.activeNavigate.ExecutionId, reasonCode);
         if (this.activeMountTransport is not null)
@@ -1013,6 +1015,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     public void InvalidateForLifecycle(string reasonCode)
     {
         this.admission.Close();
+        this.InvalidatePendingLevelUp(reasonCode);
         this.InvalidateWoodFenceResult();
         this.InvalidateCrabPotResult();
         this.InvalidateBaitCrabPotResult();
