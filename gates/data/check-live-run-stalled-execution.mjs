@@ -85,8 +85,7 @@ export function heldExecutions(text, { heldMs = HELD_EXECUTION_MS, silentForMs =
     if (first === null) first = at;
     last = at;
 
-    const modalDetail =
-      typeof event.payload?.actorDispositionDetail === "string" ? event.payload.actorDispositionDetail : "modal";
+    const modalDetail = typeof event.payload?.actorDispositionDetail === "string" ? event.payload.actorDispositionDetail : "modal";
     const modalDay = typeof event.payload?.dayOfMonth === "number" ? event.payload.dayOfMonth : null;
     const unownedModalHeld =
       event.payload?.actorDispositionKind === "modal" &&
@@ -199,23 +198,11 @@ if (isMain) {
   const runDir = runIndex >= 0 ? args[runIndex + 1] : undefined;
   if (selfCheck) {
     const stalled = [
-      JSON.stringify({
-        atMs: 1_000,
-        type: "snapshot",
-        payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } },
-      }),
-      JSON.stringify({
-        atMs: 200_000,
-        type: "snapshot",
-        payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } },
-      }),
+      JSON.stringify({ atMs: 1_000, type: "snapshot", payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } } }),
+      JSON.stringify({ atMs: 200_000, type: "snapshot", payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } } }),
     ].join("\n");
     const moving = [
-      JSON.stringify({
-        atMs: 1_000,
-        type: "snapshot",
-        payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } },
-      }),
+      JSON.stringify({ atMs: 1_000, type: "snapshot", payload: { activeExecution: { executionId: "e1", action: "move_to_tile" } } }),
       JSON.stringify({ atMs: 5_000, type: "execution_receipt", payload: { actionId: "move_to_tile" } }),
       JSON.stringify({ atMs: 200_000, type: "snapshot", payload: { activeExecution: null } }),
     ].join("\n");
@@ -223,48 +210,24 @@ if (isMain) {
       JSON.stringify({
         atMs: 1_000,
         type: "snapshot",
-        payload: {
-          activeExecution: null,
-          dayOfMonth: 6,
-          actorDispositionKind: "modal",
-          actorDispositionDetail: "LevelUpMenu",
-          actorDispositionActionOwned: false,
-        },
+        payload: { activeExecution: null, dayOfMonth: 6, actorDispositionKind: "modal", actorDispositionDetail: "LevelUpMenu", actorDispositionActionOwned: false },
       }),
       JSON.stringify({
         atMs: 200_000,
         type: "snapshot",
-        payload: {
-          activeExecution: null,
-          dayOfMonth: 6,
-          actorDispositionKind: "modal",
-          actorDispositionDetail: "LevelUpMenu",
-          actorDispositionActionOwned: false,
-        },
+        payload: { activeExecution: null, dayOfMonth: 6, actorDispositionKind: "modal", actorDispositionDetail: "LevelUpMenu", actorDispositionActionOwned: false },
       }),
     ].join("\n");
     const readyCheck = [
       JSON.stringify({
         atMs: 1_000,
         type: "snapshot",
-        payload: {
-          activeExecution: null,
-          dayOfMonth: 7,
-          actorDispositionKind: "modal",
-          actorDispositionDetail: "ReadyCheckDialog",
-          actorDispositionActionOwned: false,
-        },
+        payload: { activeExecution: null, dayOfMonth: 7, actorDispositionKind: "modal", actorDispositionDetail: "ReadyCheckDialog", actorDispositionActionOwned: false },
       }),
       JSON.stringify({
         atMs: 200_000,
         type: "snapshot",
-        payload: {
-          activeExecution: null,
-          dayOfMonth: 7,
-          actorDispositionKind: "modal",
-          actorDispositionDetail: "ReadyCheckDialog",
-          actorDispositionActionOwned: false,
-        },
+        payload: { activeExecution: null, dayOfMonth: 7, actorDispositionKind: "modal", actorDispositionDetail: "ReadyCheckDialog", actorDispositionActionOwned: false },
       }),
     ].join("\n");
     const cases = [
@@ -286,7 +249,10 @@ if (isMain) {
     process.stdout.write(`not_measured (no timeline at ${path})\n`);
     process.exit(0);
   }
-  const reading = heldExecutions(readFileSync(path, "utf8"), { silentForMs: Date.now() - statSync(path).mtimeMs });
+  const reading = heldExecutions(
+    readFileSync(path, "utf8"),
+    { silentForMs: Date.now() - statSync(path).mtimeMs },
+  );
   const line = describeHeldExecutions(runDir, reading, { silentForMs: Date.now() - statSync(path).mtimeMs });
   process.stdout.write(`${line}\n`);
   process.exit(line.startsWith("failed") ? 1 : 0);

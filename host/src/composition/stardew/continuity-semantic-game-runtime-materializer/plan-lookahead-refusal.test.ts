@@ -574,7 +574,10 @@ test("plan_action_blocked_by_open_modal: non-modal plans refuse before queueing 
     String(blockedByDialogue?.verification.diagnostics[0]?.code ?? ""),
     /^plan_action_blocked_by_open_modal:move_to_tile:DialogueBox:.*dismiss_modal/u,
   );
-  assert.equal(planLookaheadRefusalForSubmission(dialogueConnection, planNodes("builder.dismiss_modal({});")), null);
+  assert.equal(
+    planLookaheadRefusalForSubmission(dialogueConnection, planNodes("builder.dismiss_modal({});")),
+    null,
+  );
 });
 
 test("stardew_action_program_stop tool shares the stop ledger retirement helper with stopBodyPrograms", () => {

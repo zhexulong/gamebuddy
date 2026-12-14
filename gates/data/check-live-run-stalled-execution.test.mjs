@@ -23,13 +23,9 @@ const snapshot = (atMs, executionId) =>
   JSON.stringify({
     atMs,
     type: "snapshot",
-    payload:
-      executionId === null
-        ? { activeExecution: null }
-        : { activeExecution: { executionId, action: "move_to_tile", ownerKind: "body_owned_by_movement" } },
+    payload: executionId === null ? { activeExecution: null } : { activeExecution: { executionId, action: "move_to_tile", ownerKind: "body_owned_by_movement" } },
   });
-const receipt = (atMs) =>
-  JSON.stringify({ atMs, type: "execution_receipt", payload: { actionId: "move_to_tile", state: "succeeded" } });
+const receipt = (atMs) => JSON.stringify({ atMs, type: "execution_receipt", payload: { actionId: "move_to_tile", state: "succeeded" } });
 
 test("the run that ended holding a move is red, and the line names the execution", () => {
   // THE SHAPE THE RUN ACTUALLY HAD: the last snapshot names it, nothing followed, and the hold is short because the timeline

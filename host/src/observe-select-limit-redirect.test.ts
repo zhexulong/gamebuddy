@@ -89,3 +89,28 @@ test("her_call_reaches_the_reader_that_names_the_fix_instead_of_the_sdk_that_ref
   assert.match(text, /一个条件只认/u, `the refusal names what a condition does take: ${text}`);
   assert.match(text, /`limit`[^。]*`select`/u, `and where \`limit\` is written instead: ${text}`);
 });
+
+test("a point set written inside a condition is told where it belongs, by name", async () => {
+  const observe = observeTool();
+  // THE SECOND SHAPE OF THE SAME MISTAKE: coordinates written into a condition instead of the top-level `tiles`
+  // argument. It is a plausible guess - a condition already takes `x` and `y` - and the answer has to say where a point
+  // set lives, not only that the word is unknown.
+  const args = structuredClone({
+    select: [{ tiles: [[50, 20]], x: { from: 50, to: 51 }, y: { from: 20, to: 21 } }],
+  }) as Record<string, unknown>;
+  Convert(observe.parameters, args);
+  const errors = Compile(observe.parameters).Errors(args);
+  assert.deepEqual(
+    errors.map((error) => `${String(error.instancePath)}: ${String(error.message)}`),
+    [],
+    "the SDK's validator must admit the call, so the reader below is the one that answers",
+  );
+  const result = await observe.execute("t", args, new AbortController().signal, () => {}, {});
+  const text = result.content[0]?.text ?? "";
+  assert.equal(
+    (result.details as { reasonCode?: string }).reasonCode,
+    "observation_selection_unknown_key:select.tiles",
+  );
+  assert.match(text, /顶层参数/u, `the refusal says which level a point set belongs to: ${text}`);
+  assert.match(text, /`tiles`/u, `and names the argument: ${text}`);
+});

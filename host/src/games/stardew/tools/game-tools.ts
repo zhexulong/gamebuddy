@@ -473,6 +473,11 @@ function readSelectionAxes(
 function unknownSelectionConditionKeyHint(key: string): string {
   const shape = "一个条件只认 x（区间）、y（区间）和 kinds（族名）：形状是这三样，别的都不是行里有的东西。";
   if (key === "limit") return `${shape}\`limit\` 是 \`select\` 的兄弟参数：写在 \`select\` 旁边，不在条件里。`;
+  // A POINT SET IS A TOP-LEVEL ARGUMENT, and saying that is the whole difference between a refusal she can act on and a
+  // refusal that reads as "that word does not exist". Measured `multiplayer-loop-de5fe8ed`: she wrote the coordinates into
+  // the condition, and the answer named neither `tiles` nor where it belongs.
+  if (key === "tiles" || key === "points")
+    return `${shape}点集写在 \`stardew_observe\` 的**顶层参数** \`tiles\` 里，不在 \`select\` 的条件里：要哪几格就直接列那几个坐标。`;
   return shape;
 }
 
