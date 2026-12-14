@@ -69,6 +69,7 @@ const TILE_AREA_QUERY_FILE = "TileAreaQuery.cs";
 const TILE_AREA_ROW_FILE = "BridgeTileAreaRow.cs";
 const TILE_AREA_GRID_FILE = "TileAreaGridEncoding.cs";
 const PLAN_SCRIPT = "host/src/games/stardew/tools/body-program-script.ts";
+const PLAN_LIFECYCLE_DECLARATIONS = "host/src/plan-lifecycles/plan-action-lifecycles.ts";
 
 /**
  * The snapshot field each action's opaque target is published under.
@@ -250,7 +251,9 @@ const NON_SNAPSHOT_TARGET_ACTIONS = Object.freeze([
  */
 export function planVocabularyDeclaration(source) {
   const read = (name) => {
-    const match = String(source).match(new RegExp(`${name}[^=]*=\\s*Object\\.freeze\\(\\[([^\\]]*)\\]`, "u"));
+    const match = String(source).match(
+      new RegExp(`\\b(?:const|let|var)\\s+${name}\\b[^=]*=\\s*Object\\.freeze\\(\\[([^\\]]*)\\]`, "u"),
+    );
     if (match === null) return null;
     const values = [...match[1].matchAll(/"([a-z_]+)"/gu)].map((entry) => entry[1]);
     return values.length === 0 ? null : values;
@@ -1042,7 +1045,8 @@ export function auditDiscoveryChannels({
   schema = JSON.parse(read(SCHEMA)),
   schemaText = read(SCHEMA),
   gameTools = read(TOOLS),
-  planScript = read(PLAN_SCRIPT),
+  planScript = `${read(PLAN_SCRIPT)}
+${read(PLAN_LIFECYCLE_DECLARATIONS)}`,
   actionRegistry = read(ACTION_REGISTRY),
   // Null means "not measured". A caller injecting a synthetic action surface must not be handed gaps about the real
   // Mod's content tables; the CLI and the committed-tree test pass the real sources, which is where these hops live.
