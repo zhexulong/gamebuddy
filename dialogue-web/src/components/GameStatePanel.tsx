@@ -486,12 +486,11 @@ export function GameStatePanel({
                           data-testid="game-activate"
                           disabled={lifecycle.activation.active || session.controls.installationRequired}
                           aria-label={labels.gameActivation}
-                          // ONE PRESS, THE WHOLE WAY IN: the control is still the action the phase names (the gate that
-                          // reads `forwardActions[0]` is unchanged), and the click runs every launcher step left. A phase
-                          // with one step left dispatches that one step.
-                          onClick={() =>
-                            launcherPlan.steps.length > 1 ? handlers.launchAll(launcherPlan.steps) : handlers.activate()
-                          }
+                          // ONE PRESS IS THE PHASE'S OWN CONTROL, and the shell runs what the projection admits: MEASURED,
+                          // `pre_activation` names (`activate`, `setup`) while the projection reports `setupAvailable: false`
+                          // until activation lands, so `handleLaunchAll` stops at a step the product's own availability
+                          // derivation refuses instead of firing a request it knows will be rejected.
+                          onClick={() => handlers.launchAll(launcherPlan.steps)}
                         >
                           <Power size={16} aria-hidden="true" />
                           {labels.gameActivation}
