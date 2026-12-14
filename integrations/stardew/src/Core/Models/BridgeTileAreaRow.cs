@@ -53,7 +53,7 @@ public sealed record BridgeTileAreaRow(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Detail,
     // BASELINE SILENCE: null when some applicable action can be executed from the pack, or when the occupant declares no
     // tool at all. Present only when every applicable tool action is blocked by the pack (missing, tier, or at Clint's).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] BridgeTileToolBlock? ToolBlock
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] BridgeTileToolBlock? ToolBlock = null
 );
 
 /// <summary>
