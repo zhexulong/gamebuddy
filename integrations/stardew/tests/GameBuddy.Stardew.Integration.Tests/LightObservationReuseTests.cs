@@ -172,11 +172,15 @@ public class LightObservationReuseTests
         var movedOnly = new[] { baseline[0] with { X = 46, Y = 11 } };
         var hatEquipped = new[] { baseline[0] with { HatDisplayName = "草帽" } };
         var tired = new[] { baseline[0] with { StaminaBand = "low" } };
+        var sitting = new[] { baseline[0] with { Doing = "sitting" } };
+        var usingTool = new[] { baseline[0] with { Doing = "using_tool" } };
 
         string s0 = GameBuddy.Stardew.Sensory.PartnerPresenceObserver.BuildOtherFarmersPresenceSignature(baseline, 0);
         GameBuddy.Stardew.Sensory.PartnerPresenceObserver.BuildOtherFarmersPresenceSignature(movedOnly, 0).Should().Be(s0, "tile drift without presence edge stays quiet");
         GameBuddy.Stardew.Sensory.PartnerPresenceObserver.BuildOtherFarmersPresenceSignature(hatEquipped, 0).Should().NotBe(s0, "equipping a hat must change signature");
         GameBuddy.Stardew.Sensory.PartnerPresenceObserver.BuildOtherFarmersPresenceSignature(tired, 0).Should().NotBe(s0, "crossing stamina band must change signature");
+        GameBuddy.Stardew.Sensory.PartnerPresenceObserver.BuildOtherFarmersPresenceSignature(sitting, 0).Should().NotBe(s0, "sitting down for a breather must change signature");
+        GameBuddy.Stardew.Sensory.PartnerPresenceObserver.BuildOtherFarmersPresenceSignature(usingTool, 0).Should().Be(s0, "tool swings without posture rest stay quiet");
     }
 
     // ---- helpers -------------------------------------------------------------

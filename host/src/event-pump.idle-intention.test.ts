@@ -343,6 +343,10 @@ test("the_free_time_fact_claims_no_world_change_and_is_classified_by_its_own_tab
   // THE BOUNDS ARE THE DESIGN. A gap no longer than one delivered turn would be a turn every turn; a window that admitted
   // the night would send her off to do something of her own while the day was ending.
   assert.ok(IDLE_INTENTION_GAP_MS > MEASURED_TURN_CADENCE_MS, "a free stretch is longer than one delivered turn");
+  assert.ok(
+    IDLE_INTENTION_GAP_MS <= MEASURED_TURN_CADENCE_MS * 2,
+    "a free stretch fits ordinary 10-minute co-play rather than forcing ~3 minutes of silence",
+  );
   assert.ok(IDLE_INTENTION_WINDOW.latest <= 2_200, "and the offer stops at the night curve");
   assert.ok(IDLE_INTENTION_WINDOW.earliest >= 600, "and it does not start before the day does");
 });

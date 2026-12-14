@@ -1968,7 +1968,7 @@ const MAX_CARRIED_BACKLOG_FAMILIES = 4;
  * ASK her what she would like to do - and the answer can be "nothing".
  * </p>
  */
-export const IDLE_INTENTION_GAP_MS = MEASURED_TURN_CADENCE_MS * 4;
+export const IDLE_INTENTION_GAP_MS = Math.round(MEASURED_TURN_CADENCE_MS * 1.5);
 
 /**
  * The game-clock window a free stretch is offered in: `600` is when a Stardew day starts and `2_200` is the night curve.
@@ -4164,6 +4164,8 @@ export class CompanionEventPump {
       notBeforeMs: this.#partnerPresence.notBeforeMs,
       asked: this.#partnerPresence.asked,
       calmDeferral: this.#calmTurnDeferral(PARTNER_PRESENCE_LATEST_TIME),
+      companionLocation:
+        typeof this.#lastSnapshot?.payload?.location === "string" ? this.#lastSnapshot.payload.location : undefined,
     });
   }
 

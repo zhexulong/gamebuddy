@@ -47,6 +47,23 @@ export const PARTNER_PRESENCE_WAKE_KINDS: ReadonlySet<EdgeFieldGroupKind> = new 
   "social_witness",
 ]);
 
+/**
+ * Decides whether a Track-C edge merits an unprompted presence check: rare outfit/exertion/witness shifts, plus
+ * everyday co-living moments (stepping onto the companion's map or sitting down for a breather).
+ */
+export function isPartnerPresenceWakeEdge(edge: ObservationEdge, companionLocation?: string | undefined): boolean {
+  if (PARTNER_PRESENCE_WAKE_KINDS.has(edge.kind as EdgeFieldGroupKind)) return true;
+  if (edge.kind === "appeared") return true;
+  if (edge.kind === "location") {
+    return (
+      companionLocation !== undefined &&
+      companionLocation.length > 0 &&
+      edge.detail.startsWith(`->${companionLocation}(`)
+    );
+  }
+  return edge.kind === "doing" && edge.detail.startsWith("sitting@");
+}
+
 export const PARTNER_PRESENCE_DEFERRALS = Object.freeze({
   noReading: "no_reading",
   noEdge: "no_edge",
@@ -78,9 +95,10 @@ export function computePartnerPresenceWakeReading(
     notBeforeMs: number;
     asked: number;
     calmDeferral: Exclude<PartnerPresenceDeferral, "no_edge" | "cooldown"> | undefined;
+    companionLocation?: string | undefined;
   }>,
 ): PartnerPresenceWakeReading {
-  const salientEdges = input.edges.filter((edge) => PARTNER_PRESENCE_WAKE_KINDS.has(edge.kind as EdgeFieldGroupKind));
+  const salientEdges = input.edges.filter((edge) => isPartnerPresenceWakeEdge(edge, input.companionLocation));
   if (salientEdges.length === 0) {
     return Object.freeze({
       edges: Object.freeze([]),

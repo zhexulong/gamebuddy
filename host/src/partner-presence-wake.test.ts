@@ -292,3 +292,60 @@ test("partner_presence_wake: late evening presence (22:40) still wakes until mid
 
   service.close();
 });
+
+test("partner_presence_wake: everyday arrival to companion's map and sitting breather wake while off-map walks and tool swings stay quiet", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, scripted, loop, service } = host();
+
+  // Baseline: companion at Farm, teammate in Town doing idle work.
+  adapter.emit(snapshotWithFarmer(1, { location: "Town", doing: "idle" }, { location: "Farm" }));
+  await settle();
+  const initialCount = scripted.prompts.length;
+
+  // Off-map move (Town -> Beach) while companion is at Farm must NOT wake.
+  adapter.emit(snapshotWithFarmer(2, { location: "Beach", doing: "idle" }, { location: "Farm" }));
+  await settle();
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(scripted.prompts.length, initialCount, "off-map move stays quiet");
+
+  // Everyday arrival into companion's current map (Beach -> Farm) MUST wake.
+  adapter.emit(snapshotWithFarmer(3, { location: "Farm", doing: "idle" }, { location: "Farm" }));
+  await settle();
+  assert.equal(loop.pump.partnerPresenceWake.dueInMs, PARTNER_PRESENCE_SETTLE_MS);
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+    1,
+    "arriving at companion's map wakes once via partnerPresenceEdge",
+  );
+
+  t.mock.timers.tick(PARTNER_PRESENCE_COOLDOWN_MS);
+  await settle();
+
+  // Ordinary tool swings stay quiet.
+  adapter.emit(snapshotWithFarmer(4, { location: "Farm", doing: "using_tool" }, { location: "Farm" }));
+  await settle();
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+    1,
+    "ordinary tool swings stay quiet",
+  );
+
+  // Sitting down for a breather wakes calmly.
+  adapter.emit(snapshotWithFarmer(5, { location: "Farm", doing: "sitting" }, { location: "Farm" }));
+  await settle();
+  assert.equal(loop.pump.partnerPresenceWake.dueInMs, PARTNER_PRESENCE_SETTLE_MS);
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+    2,
+    "sitting down for a breather wakes via partnerPresenceEdge",
+  );
+
+  service.close();
+});

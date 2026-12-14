@@ -103,6 +103,7 @@ internal sealed class PartnerPresenceObserver
                 row.PantsDisplayName ?? string.Empty,
                 row.BootsDisplayName ?? string.Empty,
                 row.StaminaBand ?? string.Empty,
+                string.Equals(row.Doing, "sitting", StringComparison.Ordinal) ? "sitting" : string.Empty,
                 witnesses);
         }
         return $"{omitted}:{string.Join(";", parts)}";

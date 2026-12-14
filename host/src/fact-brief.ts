@@ -1249,7 +1249,7 @@ const WORLD_FACT_KIND_ZH: Readonly<Record<string, string>> = Object.freeze({
   world_state_refresh_refused: "世界观察刷新被拒绝",
   idle_intention: "眼下没人等你回话；想挑件自己的小事做就去做，想歇着就歇着，也不必报备",
   partner_presence_edge:
-    "你刚顺眼留意到同伴换了装扮、累着了或当面同镇民搭话送礼（见下方[同伴动态]）；觉得自然就轻声搭一句或点个头，不想说话静默结束即可",
+    "你刚顺眼留意到同伴过来了、坐下歇脚了、显出疲态或换了装扮（见下方[同伴动态]）；觉得自然就顺口搭半句或点个头，不想说话静默结束即可",
   // The Mod already judged the four boundaries and the debounce before this fact existed, so the sentence tells the model
   // what it MAY do rather than what it must check: a candidate is an opportunity, not an obligation.
   hook_candidate: "她自己想动一动：这个场合刚好合她的性子（什么时候动、动到哪一步，Mod 已经按安全边界挑过了）",
