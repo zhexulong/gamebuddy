@@ -3334,7 +3334,8 @@
             },
             "expectedTargetId": {
               "type": "string",
-              "description": "The opaque `placed_furniture` target id of the seat standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the piece, so it is also what proves the seat is still the one you saw; a piece that is not a seat is refused by name rather than reported as a failed animation.",
+              "description": "The opaque `placed_furniture` target id of the seat standing on this tile. OMIT IT: the body resolves the live seat at `(x, y)` on the game thread (`resolvedAtExecution`) and states `targetId_source=resolved_at_execution` in the receipt. Sent anyway, it is compared against what stands there and a different piece refuses `sit_seat_target_changed`.",
+              "resolvedAtExecution": true,
               "minLength": 1,
               "maxLength": 128
             }

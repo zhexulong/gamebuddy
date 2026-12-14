@@ -1,11 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Core.Protocol;
+using Microsoft.Xna.Framework;
+using Netcode;
 using StardewValley;
+using StardewValley.Objects;
 using StardewValley.Tools;
 using Xunit;
 using static GameBuddy.Stardew.Integration.Tests.TargetFamilyCompletenessTests;
@@ -230,6 +234,66 @@ public sealed class WorldObjectRowExistenceTests
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000);
         unnamedGift.State.Should().Be(ExecutionState.Rejected, unnamedGift.Evidence);
         unnamedGift.ReasonCode.Should().Be("remove_placed_item_target_not_removable");
+    }
+
+    [Fact]
+    public void AnUnnamedSitSeatResolvesAtExecutionAcrossChairRugAndStaleRefusal()
+    {
+        FarmhandActionDescriptor descriptor = FarmhandActionCatalog.Registrations
+            .Single(registration => string.Equals(registration.ActionId, "sit_seat", StringComparison.Ordinal))
+            .Descriptor!;
+        FarmhandExecutionAcceptance.TryValidate(descriptor, new BridgeExecutionArgs { X = 8, Y = 7 }, out string validationReason)
+            .Should().BeTrue($"sit_seat resolves target at execution, so omitting expectedTargetId must be accepted (answered {validationReason})");
+
+        long deadlineMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000;
+        LocalExecutionReceipt RunCase(bool withRug, string? expectedTargetId)
+        {
+            using TargetFamilyWorld world = TargetFamilyWorld.Create();
+            // Seed empty LocationContextData before populating weather so Furniture.OnAdded -> IsRainingHere does not reach temporaryContent.
+            Game1.locationContextData = new Dictionary<string, StardewValley.GameData.LocationContexts.LocationContextData>(StringComparer.Ordinal);
+            Game1.netWorldState.Value.GetWeatherForLocation("Default");
+            Game1.locationContextData["Default"] = new StardewValley.GameData.LocationContexts.LocationContextData();
+            world.StandAt(8, 8);
+            if (withRug) world.Farm.furniture.Add(CreatePlacedFurniture(8, 7, "(F)1126", furnitureType: Furniture.rug));
+            world.Farm.furniture.Add(CreatePlacedFurniture(8, 7, "(F)1308", furnitureType: Furniture.chair));
+            var manager = world.NewExecutionManager("sit_seat");
+            return manager.RequestLocalSitSeat(
+                new BridgeExecutionRequest("sit_case", "sit_case", "sit_seat", new BridgeExecutionArgs { X = 8, Y = 7, ExpectedTargetId = expectedTargetId }, 1, deadlineMs),
+                manager);
+        }
+
+        LocalExecutionReceipt unnamedChair = RunCase(withRug: false, expectedTargetId: null);
+        unnamedChair.State.Should().Be(ExecutionState.Succeeded, unnamedChair.Evidence);
+        unnamedChair.ReasonCode.Should().Be("seated");
+        unnamedChair.Evidence.Should().Contain("targetId_source=resolved_at_execution");
+
+        LocalExecutionReceipt unnamedChairOverRug = RunCase(withRug: true, expectedTargetId: null);
+        unnamedChairOverRug.State.Should().Be(ExecutionState.Succeeded, unnamedChairOverRug.Evidence);
+        unnamedChairOverRug.ReasonCode.Should().Be("seated");
+
+        LocalExecutionReceipt staleSeat = RunCase(withRug: false, expectedTargetId: "stale_wrong_seat_id");
+        staleSeat.State.Should().Be(ExecutionState.Rejected, staleSeat.Evidence);
+        staleSeat.ReasonCode.Should().Be("sit_seat_target_changed");
+        staleSeat.Evidence.Should().Contain("expected=stale_wrong_seat_id");
+        staleSeat.Evidence.Should().Contain("found=");
+    }
+
+    private static Furniture CreatePlacedFurniture(int x, int y, string qualifiedItemId, int furnitureType)
+    {
+        var piece = new Furniture { ItemId = qualifiedItemId[3..] };
+        typeof(Item).GetField("_qualifiedItemId", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
+            .SetValue(piece, qualifiedItemId);
+        piece.furniture_type.Value = furnitureType;
+        piece.bigCraftable.Value = furnitureType != Furniture.rug;
+        typeof(Item).GetField("_contextTags", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(piece, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        typeof(Item).GetField("_contextTagsDirty", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(piece, false);
+        typeof(Furniture).GetField("tileLocation", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
+            .SetValue(piece, new NetVector2 { Value = new Vector2(x, y) });
+        piece.boundingBox.Value = new Rectangle(x * 64, y * 64, 64, 64);
+        piece.HasBeenInInventory = true;
+        return piece;
     }
 
     private static int Distance(BridgeWorldObjectTarget row) => Math.Max(Math.Abs(row.X - 8), Math.Abs(row.Y - 8));

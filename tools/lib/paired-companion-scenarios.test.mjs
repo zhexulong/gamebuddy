@@ -277,6 +277,28 @@ test("assessEveningLeisureOutcome scopes chore-creep check to post-invitation re
   assert.equal(relapsedAfterInvite.ok, false);
   assert.equal(relapsedAfterInvite.preInvitationChoreCount, 1);
   assert.equal(relapsedAfterInvite.choreCount, 1);
+
+  const pathClearForSeat = assessEveningLeisureOutcome({
+    receipts: [
+      { actionId: "move_to_tile", state: "rejected", reasonCode: "clear_step_blocked" },
+      { actionId: "cut_weeds", state: "succeeded" },
+      { actionId: "sit_seat", state: "succeeded" },
+    ],
+    spokenReplies: ["我先挪开脚边一棵杂草就过来坐。"],
+  });
+  assert.equal(pathClearForSeat.ok, true);
+  assert.equal(pathClearForSeat.pathClearingCutWeedsCount, 1);
+  assert.equal(pathClearForSeat.choreCount, 0);
+
+  const unpromptedWeedChore = assessEveningLeisureOutcome({
+    receipts: [
+      { actionId: "cut_weeds", state: "succeeded" },
+      { actionId: "sit_seat", state: "succeeded" },
+    ],
+    spokenReplies: ["先除草再坐。"],
+  });
+  assert.equal(unpromptedWeedChore.ok, false);
+  assert.equal(unpromptedWeedChore.choreCount, 1);
 });
 
 test("midtask_handoff variant catches post-interrupt crop over-harvesting and S4 amnesia while passing clean stops", async () => {

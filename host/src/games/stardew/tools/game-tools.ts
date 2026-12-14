@@ -50,6 +50,7 @@ import {
   type DataQueryResult,
   type ExecutionReceipt,
   type ExecutionRequest,
+  executionRequestAllowsOmittedArgument,
   executionRequestIntegerBounds,
   isValidObserveSceneResult,
   OBSERVATION_LOOK,
@@ -1991,7 +1992,12 @@ export function buildCandidateToolSchema(
   const declaredNames = declaredArgumentNames(descriptor);
   if (declaredNames === undefined) throw new Error(`Unsupported candidate action: ${actionId}`);
   const properties: Record<string, TSchema> = {};
-  for (const name of declaredNames) properties[name] = candidateArgumentSchema(getDescriptorArgument(descriptor, name));
+  for (const name of declaredNames) {
+    properties[name] = candidateArgumentSchema(
+      getDescriptorArgument(descriptor, name),
+      executionRequestAllowsOmittedArgument(actionId, name),
+    );
+  }
   return Type.Object(properties, { additionalProperties: false });
 }
 
@@ -2057,24 +2063,26 @@ function literalUnionSchema(literals: readonly TSchema[]): TSchema {
  * set is carried by `enum`, an exact id by its description, and free text is bounded by the handler in the words the
  * description states. The absence is the claim, and it is the only reading that cannot disagree with the Mod.
  */
-function candidateArgumentSchema(argument: ActionDescriptorArgument | undefined): TSchema {
+function candidateArgumentSchema(argument: ActionDescriptorArgument | undefined, allowOmitted = false): TSchema {
   if (argument === undefined) return Type.String({ minLength: 1, maxLength: 256 });
+  let schema: TSchema;
   if (argument.minimum !== undefined || argument.maximum !== undefined)
-    return Type.Integer({
+    schema = Type.Integer({
       ...(argument.minimum === undefined ? {} : { minimum: argument.minimum }),
       ...(argument.maximum === undefined ? {} : { maximum: argument.maximum }),
     });
-  if (argument.minLength !== undefined || argument.maxLength !== undefined)
-    return Type.String({
+  else if (argument.minLength !== undefined || argument.maxLength !== undefined)
+    schema = Type.String({
       ...(argument.minLength === undefined ? {} : { minLength: argument.minLength }),
       ...(argument.maxLength === undefined ? {} : { maxLength: argument.maxLength }),
     });
-  if (argument.type === "integer" || argument.type === "number") return Type.Integer();
-  if (argument.type === "boolean") return Type.Boolean();
-  if (argument.type === "string") return Type.String();
+  else if (argument.type === "integer" || argument.type === "number") schema = Type.Integer();
+  else if (argument.type === "boolean") schema = Type.Boolean();
+  else if (argument.type === "string") schema = Type.String();
   // No declared type at all: the empty string is the one shape every text argument here refuses, so the fallback is the
   // least it can say rather than a ceiling nobody declared.
-  return Type.String({ minLength: 1, maxLength: 256 });
+  else schema = Type.String({ minLength: 1, maxLength: 256 });
+  return argument.resolvedAtExecution === true && allowOmitted ? Type.Optional(schema) : schema;
 }
 
 /**
@@ -2187,7 +2195,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     face_direction:
       "Turn the companion actor to face a cardinal direction (up, right, down, left). Mounted on its own beside the plan builder for the same reason as `stardew_express_emote` - a turn is one step by nature and is NOT a step inside `stardew_plan_work` - and it takes exactly one `direction` word, whose closed set this parameter list carries.",
     sit_seat:
-      "Sit the companion actor down on one already-placed seat. `x`, `y` and `expectedTargetId` must be copied exactly from the `worldObjectTargets` entry of the MOST RECENT observe result (never invent or guess coordinates): the Mod re-resolves the piece from the room's own furniture collection and walks you into the seat's own reach. A piece that is not a seat is refused by name, a full bench is refused by name, and success means the actor's own IsSitting() was read back as true. Sitting is body language, one step by nature, so this tool is mounted beside the plan builder and is NOT a step inside `stardew_plan_work`. It writes only in-memory posture: nothing is saved, and `stardew_stand_up` frees the body again.",
+      "Sit the companion actor down on one already-placed seat at `(x, y)` (pass `x` and `y`; omit `expectedTargetId` to resolve the live seat at execution, or copy it from `worldObjectTargets` if present): the Mod resolves the piece from the room's furniture collection and walks you into reach. A piece that is not a seat is refused by name, a full bench is refused by name, and success means the actor's own IsSitting() was read back as true. Sitting is body language, one step by nature, so this tool is mounted beside the plan builder and is NOT a step inside `stardew_plan_work`. It writes only in-memory posture: nothing is saved, and `stardew_stand_up` frees the body again.",
     stand_up:
       "Stand the companion actor up off the seat it is on. It takes no arguments - the subject is the body - and a body that is not sitting is refused by name rather than answered with a success that changed nothing. Freeing the body is one step by nature, so this tool is mounted beside the plan builder and is NOT a step inside `stardew_plan_work`, for the same reason as `stardew_sit_seat`.",
     hold_up_item:

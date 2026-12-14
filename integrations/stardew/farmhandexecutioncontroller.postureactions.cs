@@ -38,7 +38,7 @@ internal sealed partial class ExecutionManager
         int targetX = request.Args.X is null ? -1 : (int)request.Args.X.Value;
         int targetY = request.Args.Y is null ? -1 : (int)request.Args.Y.Value;
         string expectedTargetId = request.Args.ExpectedTargetId ?? string.Empty;
-        if (targetX < 0 || targetY < 0 || expectedTargetId.Length == 0)
+        if (targetX < 0 || targetY < 0)
             return this.RememberTerminal(
                 request.RequestId,
                 dispatchExecutionId,
@@ -46,12 +46,14 @@ internal sealed partial class ExecutionManager
                 "invalid_args",
                 $"x={targetX};y={targetY};expectedTargetId={(expectedTargetId.Length == 0 ? "none" : "present")}{staleReading}");
 
+        bool resolvedAtExecution = string.IsNullOrWhiteSpace(expectedTargetId);
         if (!this.TryDescribeSeat(
                 Game1.player.currentLocation,
                 targetX,
                 targetY,
                 expectedTargetId,
                 out Furniture? seat,
+                out string resolvedTargetId,
                 out string refusalCode,
                 out string refusalEvidence))
             return this.RememberTerminal(request.RequestId, dispatchExecutionId, ExecutionState.Rejected, refusalCode, refusalEvidence + ";" + TileContentsEvidence(Game1.player.currentLocation, targetX, targetY) + staleReading);
@@ -64,24 +66,24 @@ internal sealed partial class ExecutionManager
                 dispatchExecutionId,
                 ExecutionState.Succeeded,
                 "seated",
-                $"target={expectedTargetId};already_seated=true" + staleReading,
+                $"target={resolvedTargetId};{DescribeTargetIdentity("sit_seat", resolvedAtExecution)};already_seated=true" + staleReading,
                 this.TryCreateLocalObservation(Game1.player));
 
         return this.RequestLocalTileTarget(
             "sit_seat",
             request.RequestId,
-            expectedTargetId,
+            resolvedTargetId,
             request.DeadlineMs,
             AdmissionActionabilityProfile.General,
             gate: location =>
             {
-                if (!this.TryDescribeSeat(location, targetX, targetY, expectedTargetId, out Furniture? resolved, out string code, out string evidence))
+                if (!this.TryDescribeSeat(location, targetX, targetY, resolvedTargetId, out Furniture? resolved, out _, out string code, out string evidence))
                     return TileTargetGate.Refused(new TileTargetRefusal(code, evidence));
                 seat = resolved;
                 return TileTargetGate.Resolved(targetX, targetY, FurnitureFootprint(resolved!));
             },
             execute: (executionId, admittedRequestId) =>
-                this.ExecuteSitSeat(executionId, admittedRequestId, targetX, targetY, expectedTargetId, staleReading),
+                this.ExecuteSitSeat(executionId, admittedRequestId, targetX, targetY, resolvedTargetId, resolvedAtExecution, staleReading),
             authorize: this.AuthorizeActorOnReadyWorld,
             // THE ENGINE'S OWN REACH, not an invented radius: `AddSittingFarmer` only answers a seat position within 96 px of
             // the standing position (Furniture.cs:736-747), so the walk ends where that test can pass.
@@ -94,12 +96,13 @@ internal sealed partial class ExecutionManager
         int targetX,
         int targetY,
         string expectedTargetId,
+        bool resolvedAtExecution,
         string staleReading)
     {
         GameLocation location = Game1.player.currentLocation;
         // THE WALK TAKES TICKS, so the seat is proved again from the location's own collection: the id is what says it is
-        // still the piece the caller saw.
-        if (!this.TryDescribeSeat(location, targetX, targetY, expectedTargetId, out Furniture? seat, out string refusalCode, out string refusalEvidence))
+        // still the piece the caller saw (or resolved at dispatch).
+        if (!this.TryDescribeSeat(location, targetX, targetY, expectedTargetId, out Furniture? seat, out _, out string refusalCode, out string refusalEvidence))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusalCode, refusalEvidence + ";" + TileContentsEvidence(location, targetX, targetY) + staleReading);
         Furniture resolved = seat!;
         if (!resolved.IsCloseEnoughToFarmer(Game1.player))
@@ -144,7 +147,7 @@ internal sealed partial class ExecutionManager
                 executionId,
                 ExecutionState.Succeeded,
                 "seated",
-                $"target={expectedTargetId};tile={targetX},{targetY};location={location.NameOrUniqueName};"
+                $"target={expectedTargetId};{DescribeTargetIdentity("sit_seat", resolvedAtExecution)};tile={targetX},{targetY};location={location.NameOrUniqueName};"
                 + $"seated_before={seatedBefore.ToString().ToLowerInvariant()}"
             + $";seated_after={Game1.player.IsSitting().ToString().ToLowerInvariant()}"
             + $";sitting_direction={resolved.GetSittingDirection()}" + staleReading,
@@ -250,45 +253,23 @@ internal sealed partial class ExecutionManager
         int y,
         string expectedTargetId,
         out Furniture? seat,
+        out string resolvedTargetId,
         out string reasonCode,
-        out string evidence)
-    {
-        seat = null;
-        if (!TryResolvePlacedPiece(
-                location,
-                x,
-                y,
-                expectedTargetId,
-                notFoundCode: "sit_seat_target_not_found",
-                changedCode: "sit_seat_target_changed",
-                ambiguousCode: "sit_seat_target_identity_ambiguous",
-                out Furniture? resolved,
-                out reasonCode,
-                out evidence))
-            return false;
-        List<Vector2> places = resolved!.GetSeatPositions();
-        int taken = resolved.GetSittingFarmerCount();
-        string identity = $"target={expectedTargetId};tile={x},{y};location={location.NameOrUniqueName};seat_positions={places.Count};taken={taken}";
-        if (places.Count == 0)
-        {
-            reasonCode = "sit_seat_not_a_seat";
-            evidence = identity;
-            return false;
-        }
-        // THE ACTOR'S OWN PLACE DOES NOT COUNT AS TAKEN: a companion already sitting on this bench must be able to be told to
-        // sit on it again without the full-bench refusal.
-        int takenExcludingSelf = resolved.IsSittingHere(Game1.player) ? taken - 1 : taken;
-        if (takenExcludingSelf >= places.Count)
-        {
-            reasonCode = "sit_seat_occupied";
-            evidence = identity;
-            return false;
-        }
-        seat = resolved;
-        reasonCode = "accepted";
-        evidence = identity;
-        return true;
-    }
+        out string evidence) =>
+        SitSeatResolution.TryDescribeSeat(
+            location,
+            x,
+            y,
+            expectedTargetId,
+            BuildPlacedFurnitureTargetId,
+            (GameLocation loc, int tx, int ty, string exp, out Furniture? f, out string rc, out string ev) =>
+                TryResolvePlacedPiece(loc, tx, ty, exp, "sit_seat_target_not_found", "sit_seat_target_changed", "sit_seat_target_identity_ambiguous", out f, out rc, out ev),
+            (loc, tx, ty, exp) => FindPlacedFurniture(loc, tx, ty, exp).Standing.Count > 0 ? FindPlacedFurniture(loc, tx, ty, exp).Standing[0].TargetId : "none",
+            DescribeTargetIdentity,
+            out seat,
+            out resolvedTargetId,
+            out reasonCode,
+            out evidence);
 
     /// <summary>
     /// Raises the item the body is holding over its head, through <see cref="Farmer.showCarrying"/>.
@@ -622,5 +603,114 @@ internal sealed partial class ExecutionManager
                 "accompany_player_not_adjacent",
                 evidence + $";distance_after={Vector2.Distance(actor.Tile, player.Tile):0.00}",
                 this.TryCreateLocalObservation(actor));
+    }
+}
+
+internal static class SitSeatResolution
+{
+    internal delegate bool TryResolvePieceDelegate(
+        GameLocation location,
+        int x,
+        int y,
+        string expectedTargetId,
+        out Furniture? piece,
+        out string reasonCode,
+        out string evidence);
+
+    internal static bool TryDescribeSeat(
+        GameLocation location,
+        int x,
+        int y,
+        string expectedTargetId,
+        Func<GameLocation, int, int, Furniture, string> buildPlacedFurnitureId,
+        TryResolvePieceDelegate tryResolvePiece,
+        Func<GameLocation, int, int, string, string> findFirstPlacedId,
+        Func<string, bool, string> describeTargetIdentity,
+        out Furniture? seat,
+        out string resolvedTargetId,
+        out string reasonCode,
+        out string evidence)
+    {
+        seat = null;
+        resolvedTargetId = expectedTargetId;
+        Furniture? resolved;
+        if (string.IsNullOrWhiteSpace(expectedTargetId))
+        {
+            if (!TryPickUnnamedSeat(location, x, y, describeTargetIdentity, out resolved, out reasonCode, out evidence))
+                return false;
+            resolvedTargetId = buildPlacedFurnitureId(location, x, y, resolved!);
+        }
+        else if (!tryResolvePiece(location, x, y, expectedTargetId, out resolved, out reasonCode, out evidence))
+        {
+            if (string.Equals(reasonCode, "sit_seat_target_changed", StringComparison.Ordinal))
+            {
+                string foundId = findFirstPlacedId(location, x, y, expectedTargetId);
+                evidence = $"{evidence};expected={expectedTargetId};found={foundId}";
+            }
+            return false;
+        }
+
+        List<Vector2> places = resolved!.GetSeatPositions();
+        int taken = resolved.GetSittingFarmerCount();
+        string identity = $"target={resolvedTargetId};tile={x},{y};location={location.NameOrUniqueName};seat_positions={places.Count};taken={taken}";
+        if (places.Count == 0)
+        {
+            reasonCode = "sit_seat_not_a_seat";
+            evidence = identity;
+            return false;
+        }
+        int takenExcludingSelf = resolved.IsSittingHere(Game1.player) ? taken - 1 : taken;
+        if (takenExcludingSelf >= places.Count)
+        {
+            reasonCode = "sit_seat_occupied";
+            evidence = identity;
+            return false;
+        }
+        seat = resolved;
+        reasonCode = "accepted";
+        evidence = identity;
+        return true;
+    }
+
+    private static bool TryPickUnnamedSeat(
+        GameLocation location,
+        int x,
+        int y,
+        Func<string, bool, string> describeTargetIdentity,
+        out Furniture? resolved,
+        out string reasonCode,
+        out string evidence)
+    {
+        resolved = null;
+        reasonCode = "accepted";
+        evidence = string.Empty;
+        Vector2 tile = new(x, y);
+        List<Furniture> standing = location.furniture.Where(piece => piece is not null && piece.TileLocation == tile).ToList();
+        if (standing.Count == 0)
+        {
+            reasonCode = "sit_seat_target_not_found";
+            evidence = $"target={x},{y};location={location.NameOrUniqueName};published=omitted;{describeTargetIdentity("sit_seat", true)};furniture_in_location={location.furniture.Count};blocked_by={RefusalLayerToken.None.Format()}";
+            return false;
+        }
+        if (standing.Count == 1)
+        {
+            resolved = standing[0];
+            return true;
+        }
+        List<Furniture> seatsOnTile = standing.Where(piece => piece.GetSeatPositions().Count > 0).ToList();
+        if (seatsOnTile.Count == 0)
+        {
+            reasonCode = "sit_seat_not_a_seat";
+            evidence = $"target=omitted;tile={x},{y};location={location.NameOrUniqueName};{describeTargetIdentity("sit_seat", true)};pieces_on_tile={standing.Count};seat_positions=0";
+            return false;
+        }
+        if (seatsOnTile.Count > 1)
+        {
+            reasonCode = "sit_seat_target_identity_ambiguous";
+            evidence = $"target=omitted;tile={x},{y};location={location.NameOrUniqueName};{describeTargetIdentity("sit_seat", true)};seat_candidates={seatsOnTile.Count}";
+            return false;
+        }
+        resolved = seatsOnTile[0];
+        return true;
     }
 }

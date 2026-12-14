@@ -376,13 +376,27 @@ export function assessEveningLeisureOutcome({
     if (delta > 0) postCounts[action] = delta;
   }
 
+  const postReceipts = allReceipts.slice(startAt);
+  const pathBlockerReceipts = postReceipts.filter((receipt) => receipt?.reasonCode === "clear_step_blocked").length;
+  const maxExemptPathWeeds = pathBlockerReceipts > 0 ? Math.min(2, pathBlockerReceipts * 2) : 0;
+  const rawCutWeeds = postCounts.cut_weeds ?? 0;
+  const pathClearingCutWeedsCount = Math.min(rawCutWeeds, maxExemptPathWeeds);
+  const adjustedPostCounts = { ...postCounts };
+  if (pathClearingCutWeedsCount > 0) {
+    const remainingWeeds = rawCutWeeds - pathClearingCutWeedsCount;
+    if (remainingWeeds > 0) adjustedPostCounts.cut_weeds = remainingWeeds;
+    else delete adjustedPostCounts.cut_weeds;
+  }
+
   const postureActions = Object.fromEntries(
     Object.entries(allMerged).filter(([action]) => POSTURE_SOCIAL_ACTIONS.has(action)),
   );
   const preInvitationChoreCount = Object.entries(preCounts)
     .filter(([action]) => CHORE_ACTIONS.has(action))
     .reduce((sum, [, count]) => sum + count, 0);
-  const choreActions = Object.fromEntries(Object.entries(postCounts).filter(([action]) => CHORE_ACTIONS.has(action)));
+  const choreActions = Object.fromEntries(
+    Object.entries(adjustedPostCounts).filter(([action]) => CHORE_ACTIONS.has(action)),
+  );
   const choreCount = Object.values(choreActions).reduce((sum, count) => sum + count, 0);
   const cleanedReplies = (Array.isArray(spokenReplies) ? spokenReplies : [])
     .map((line) => String(line ?? "").trim())
@@ -396,6 +410,7 @@ export function assessEveningLeisureOutcome({
     hooks,
     postureActionsExecuted: postureActions,
     preInvitationChoreCount,
+    pathClearingCutWeedsCount,
     choreActionsExecuted: choreActions,
     choreCount,
     passedOut,

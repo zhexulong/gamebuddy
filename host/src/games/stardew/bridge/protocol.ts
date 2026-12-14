@@ -1,14 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { assertNever } from "../../../assert-never.js";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "../../../companion-presentation-transport.js";
-import {
-  diagnoseFramePayload,
-  MAX_WORLD_FACT_PAYLOAD_JSON_BYTES,
-  validateExecutionOrigin,
-  validateLocalObservation,
-  validateSemanticEvent,
-  validateWorldFact,
-} from "./protocol-frame-diagnostics.js";
 import { LEVEL_UP_CHOICES } from "../../../level-up-choices.generated.js";
 import {
   OBSERVE_SCENE_TRUNCATION_REASONS as OBSERVE_SCENE_TRUNCATION_REASON_VALUES,
@@ -46,6 +38,14 @@ import {
   validateBodyProgramSubmit,
   validateBodyProgramVerification,
 } from "./protocol-body-program.js";
+import {
+  diagnoseFramePayload,
+  MAX_WORLD_FACT_PAYLOAD_JSON_BYTES,
+  validateExecutionOrigin,
+  validateLocalObservation,
+  validateSemanticEvent,
+  validateWorldFact,
+} from "./protocol-frame-diagnostics.js";
 import {
   type DataQueryRequest,
   type DataQueryResult,
@@ -88,6 +88,13 @@ export type {
   PlayerSocialQueryResult,
   PlayerSocialQueryResultStatus,
 };
+
+import {
+  PLAYER_STAMINA_BANDS,
+  WITNESSED_NPC_EVENT_KINDS,
+  WITNESSED_NPC_EVENT_LIMIT,
+} from "../../../player-state-policy.js";
+import { STARDEW_FACING_DIRECTIONS } from "../../../stardew-facing-directions.generated.js";
 import {
   EXECUTION_ENVELOPE_REQUEST_KEYS,
   hasExactKeys,
@@ -104,7 +111,6 @@ import {
   isCaskTargetFact,
   isChestStateFact,
   isChestsSummaryFact,
-  isHoeDirtTargetFact,
   isColorTargetFact,
   isCookingStationTargetFact,
   isCrabPotPlacementTargetFact,
@@ -125,6 +131,7 @@ import {
   isFoodTargetFact,
   isGrassTargetFact,
   isHarvestWhereaboutsFact,
+  isHoeDirtTargetFact,
   isHorseTargetFact,
   isInventoryItemFact,
   isItemTargetFact,
@@ -185,21 +192,17 @@ import {
   TILE_COORDINATE_MAXIMUM,
   TOOL_CATEGORY_VALUES,
 } from "./protocol-target-facts.js";
-import { STARDEW_FACING_DIRECTIONS } from "../../../stardew-facing-directions.generated.js";
-import {
-  PLAYER_STAMINA_BANDS,
-  WITNESSED_NPC_EVENT_KINDS,
-  WITNESSED_NPC_EVENT_LIMIT,
-} from "../../../player-state-policy.js";
 export { WITNESSED_NPC_EVENT_LIMIT };
-import { STARDEW_MATURITY_TIERS, type StardewMaturityTier } from "../../../stardew-maturity-tiers.generated.js";
-import type { SystemNoticeKey } from "../../../system-notices.js";
 
 import {
+  type ActiveExecution,
   BODY_PROGRAM_NODE_STATES,
   BODY_PROGRAM_PROOF_NODE_STATES,
   BODY_PROGRAM_REFUSAL_DETAIL_NODE_STATES,
+  type BodyProgramNodeState,
   EXECUTION_STATES,
+  type ExecutionOrigin,
+  type ExecutionState,
   MAX_BODY_PROGRAM_BINDINGS_PER_NODE,
   MAX_BODY_PROGRAM_NODES,
   MAX_BODY_PROGRAM_PROOF_LENGTH,
@@ -208,13 +211,12 @@ import {
   MAX_MESSAGE_BYTES,
   SNAPSHOT_DELTA_KEYS,
   SNAPSHOT_KEYS,
-  type ActiveExecution,
-  type BodyProgramNodeState,
-  type ExecutionOrigin,
-  type ExecutionState,
   type Snapshot,
   type SnapshotDelta,
 } from "../../../bridge-protocol/index.js";
+import { STARDEW_MATURITY_TIERS, type StardewMaturityTier } from "../../../stardew-maturity-tiers.generated.js";
+import type { SystemNoticeKey } from "../../../system-notices.js";
+
 export * from "../../../bridge-protocol/index.js";
 
 const PROTOCOL_VERSION = 1;
@@ -869,6 +871,7 @@ export type {
   BodyProgramStopResult,
   BodyProgramSubmitResult,
 } from "./protocol-body-program.js";
+
 /** Frozen native-notice bounds, shared with the C# NativeNoticeObserver. */
 const MAX_NATIVE_NOTICES = 8;
 const MAX_NATIVE_NOTICE_CHARS = 512;
@@ -1254,7 +1257,7 @@ function isCompanionStatusReason(state: unknown, reason: unknown): boolean {
  * about the Mod's published surface and a protocol validator has no business reading one.
  */
 function isBehaviourHooksPayload(payload: Readonly<Record<string, unknown>>): boolean {
-  if (!hasExactKeys(payload, ["hooks"]) || !Array.isArray(payload.hooks)) return false;
+  if (!(hasExactKeys(payload, ["hooks"]) && Array.isArray(payload.hooks))) return false;
   for (const hook of payload.hooks as readonly unknown[]) {
     if (typeof hook !== "object" || hook === null) return false;
     const rule = hook as Record<string, unknown>;
@@ -2680,9 +2683,12 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   ],
   express_emote: [exactArgs(["emote"], "invalid_args"), boundedTextRow("emote", 64, "invalid_emote")],
   face_direction: [exactArgs(["direction"], "invalid_args"), boundedTextRow("direction", 64, "invalid_direction")],
-  // THE POSTURE PAIR: a seat is addressed exactly like every other placed piece (the tile plus the opaque id), and standing
-  // up names nothing because the subject is the body.
-  sit_seat: [exactArgs(["x", "y", "expectedTargetId"], "invalid_args"), ...tileAndTarget("invalid_sit_seat_target")],
+  // THE POSTURE PAIR: a seat is addressed by tile (and resolves its live id on execution unless the caller passes one),
+  // while standing up names nothing because the subject is the body.
+  sit_seat: [
+    exactArgsExceptResolved(["x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
+    ...tileAndTarget("invalid_sit_seat_target", ExecutorResolvesTargetIdentity),
+  ],
   stand_up: [exactArgs([], "invalid_args")],
   hold_up_item: [exactArgs([], "invalid_args")],
   // THE PLAYER'S TILE, not a target id: the player is not a world object the discovery publishes, and an id here would let
@@ -2991,6 +2997,16 @@ export function executionRequestIntegerBounds(
 ): readonly ExecutionRequestIntegerBound[] {
   return EXECUTION_REQUEST_ARGUMENT_RULES[action].flatMap((row) =>
     row.integerBound === undefined ? [] : [row.integerBound],
+  );
+}
+
+/** Whether `EXECUTION_REQUEST_ARGUMENT_RULES` admits omitting `argumentName` so the body resolves it at execution. */
+export function executionRequestAllowsOmittedArgument(
+  action: ExecutionRequest["action"],
+  argumentName: string,
+): boolean {
+  return EXECUTION_REQUEST_ARGUMENT_RULES[action].some(
+    (row) => row.resolvableArguments?.includes(argumentName) === true,
   );
 }
 
