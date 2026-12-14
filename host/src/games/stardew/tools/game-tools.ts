@@ -1528,7 +1528,7 @@ export function createStardewObservationTools(
       name: "stardew_yield_turn",
       label: "Yield Stardew Turn",
       description:
-        "End this turn silently when there is nothing to say and no work left in hand: waiting for a plan to settle, watching the world change, or simply having no line worth a bubble. Call it instead of a gesture used as a placeholder - `stardew_express_emote` is for an emotion the body should really show, not for keeping quiet. It takes no arguments, touches no game state, sends nothing to the game, and the turn ends as soon as it returns; the next turn still starts by itself when a fact or the player asks for one.",
+        "End this turn silently when there is nothing to say and no work left in hand: waiting for a plan to settle, watching the world change, or simply having no line worth a bubble. Call it instead of a gesture used as a placeholder - `stardew_express_emote` is for an emotion the body should really show, not for keeping quiet. It takes no arguments, touches no game state, sends nothing to the game, and the turn ends as soon as it returns; the next turn still starts by itself when a fact or the player asks for one. ONE CASE IT DOES NOT COVER: a turn the player opened and you have not answered - that turn owes them a line, so answer in plain text instead, and until you do this call is refused `silent_turn_owes_the_player`.",
       parameters: Type.Object({}, { additionalProperties: false }),
       execute: async () => {
         // THE OPENER DECIDES, and the answer says which case this is: measured 396fd97f, this returned `terminate: true` on

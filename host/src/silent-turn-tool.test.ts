@@ -308,3 +308,22 @@ test("the expression gate is untouched by the new tool: it still answers for the
     "and a player-opened turn still owes its line to the gesture path",
   );
 });
+
+test("the_description_says_the_one_case_where_this_tool_is_refused", () => {
+  // THE CASE THAT COST A WHOLE RUN: `de5fe8ed` had an unanswered `voice_2` and called this tool, was refused
+  // `silent_turn_owes_the_player`, and then spent two more model round trips guessing what to do - because the description
+  // listed only the cases where the call works. The refusal stays named (hiding the tool would trade a readable refusal
+  // for an invisible switch); the description gains the case it was missing.
+  const tools = createStardewObservationTools({ state: { connected: false, snapshot: null } } as never, undefined, undefined);
+  const tool = tools.find((candidate) => (candidate as { name?: string }).name === TOOL_NAME) as
+    | { description?: string }
+    | undefined;
+  assert.ok(tool !== undefined, `${TOOL_NAME} is mounted on the Game surface's own tool set`);
+  const description = tool.description ?? "";
+  assert.match(description, /player opened|owed|owes/u, `the description names the turn a player opened: ${description}`);
+  assert.match(
+    description,
+    /plain text|answer|reply/iu,
+    `and says what to do instead of calling this tool: ${description}`,
+  );
+});
