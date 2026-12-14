@@ -33,7 +33,7 @@ function reading(snapshot: Snapshot, ageTurns = 0): WorldStateReading {
 /** A reading with the three families the cues come from, and nothing else. */
 function scene(rows: {
   crops?: readonly Readonly<{ displayName: string; readyForHarvest?: boolean }>[];
-  machines?: readonly Readonly<{ displayName: string; loadInputSlot?: number | null }>[];
+  machines?: readonly Readonly<{ displayName: string; loadInputSlot?: number | null; readyForHarvest?: boolean }>[];
   carried?: readonly Readonly<{ qualifiedItemId: string; displayName: string }>[];
   tools?: readonly string[];
 }): Snapshot {
@@ -72,7 +72,7 @@ function scene(rows: {
       y: 16,
       qualifiedItemId: "(BC)12",
       displayName: row.displayName,
-      readyForHarvest: false,
+      readyForHarvest: row.readyForHarvest ?? false,
       minutesUntilReady: 0,
       loadInputSlot: row.loadInputSlot ?? null,
     })),
@@ -102,15 +102,16 @@ test("scene_cues_name_what_the_snapshot_says_is_actionable: a ripe crop, a machi
     ],
     machines: [
       { displayName: "量子发酵罐", loadInputSlot: 3 },
+      { displayName: "酿好的小桶", loadInputSlot: null, readyForHarvest: true },
       { displayName: "满着的罐子", loadInputSlot: null },
     ],
     carried: [{ qualifiedItemId: "(O)348", displayName: "木头" }],
   });
 
-  assert.deepEqual(sceneCuesOf(world), ["星辰浆果", "量子发酵罐", "木头"]);
+  assert.deepEqual(sceneCuesOf(world), ["星辰浆果", "量子发酵罐", "酿好的小桶", "木头"]);
 
   const text = composeWorldState(reading(world));
-  assert.equal(cueLineOf(text), "场景名词：星辰浆果；量子发酵罐；木头");
+  assert.equal(cueLineOf(text), "场景名词：星辰浆果；量子发酵罐；酿好的小桶；木头");
   process.stdout.write(`scene_cue_line: ${String(cueLineOf(text))}\n---\n${text}\n`);
 });
 

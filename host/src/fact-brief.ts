@@ -580,7 +580,8 @@ function sceneCueCandidates(world: Snapshot): readonly string[] {
   for (const row of Array.isArray(world.cropTargets) ? world.cropTargets : [])
     if (row?.readyForHarvest === true) names.push(rowDisplayName(row.displayName));
   for (const row of Array.isArray(world.machineTargets) ? world.machineTargets : [])
-    if (typeof row?.loadInputSlot === "number") names.push(rowDisplayName(row.displayName));
+    if (row?.readyForHarvest === true || typeof row?.loadInputSlot === "number")
+      names.push(rowDisplayName(row.displayName));
   const pack = Array.isArray(world.inventoryItemFacts) ? world.inventoryItemFacts : [];
   for (const row of prioritizeActionableInventoryRows(pack, world.machineTargets))
     if (!isStaticCarriedGear(row?.qualifiedItemId)) names.push(rowDisplayName(row?.displayName));
