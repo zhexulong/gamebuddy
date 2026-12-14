@@ -635,14 +635,42 @@ const BESIDE_PLAYER_EVIDENCE_KEYS = Object.freeze([
   "actor_tile",
   "requested_tile",
   "requested_player_tile",
-  "distance",
+  "beside_player_after",
+  "distance_now",
+  "distance_after",
 ]);
-const ALREADY_BESIDE_EVIDENCE_KEYS = Object.freeze(["player_tile", "actor_tile", "distance", "already_beside"]);
+const ALREADY_BESIDE_EVIDENCE_KEYS = Object.freeze(["player_tile", "actor_tile", "distance_now", "already_beside"]);
+
+/**
+ * Everything the accompaniment's producer appends beside those keys, or the controller adds to every walked receipt.
+ *
+ * <p>
+ * READ OFF THE PRODUCER (`farmhandexecutioncontroller.postureactions.cs:437` for the already-beside arm, `:603-616` for the
+ * walk): `player_name`, `beside_player_before`, `already_beside`, `stale_reading_accepted_by`, and the approach folding
+ * (`steps`, `folded`) that every walked action carries. Naming them here is not a tolerance — each one is a word the
+ * producer really writes.
+ * </p>
+ */
+const BESIDE_PLAYER_EXTRA_KEYS = Object.freeze([
+  "player_name",
+  "beside_player_before",
+  "already_beside",
+  "stale_reading_accepted_by",
+  "steps",
+  "folded",
+]);
+
+/** A measurement the producer writes as `0.00`, read as the number it is; null when it is not one. */
+function distanceEvidenceValue(raw: string | undefined): number | null {
+  if (raw === undefined) return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
 
 function hasBesidePlayerEvidence(detail: string): boolean {
   const evidence = evidenceFields(detail);
   if (evidence === null) return false;
-  if (!hasOnlyDeclaredEvidenceFields(evidence, [...BESIDE_PLAYER_EVIDENCE_KEYS, "stale_reading_accepted_by"]))
+  if (!hasOnlyDeclaredEvidenceFields(evidence, [...BESIDE_PLAYER_EVIDENCE_KEYS, ...BESIDE_PLAYER_EXTRA_KEYS]))
     return false;
   return (
     BESIDE_PLAYER_EVIDENCE_KEYS.every((key) => key in evidence) &&
@@ -650,7 +678,13 @@ function hasBesidePlayerEvidence(detail: string): boolean {
     hasTileEvidenceValue(evidence.actor_tile) &&
     hasTileEvidenceValue(evidence.requested_tile) &&
     hasTileEvidenceValue(evidence.requested_player_tile) &&
-    evidence.distance === "1"
+    // THE POSTCONDITION IS THE LIVE PAIR THE PRODUCER MEASURED: `beside_player_after=true` and both distances are the
+    // adjacent one. `distance` was this reader's own older spelling and the producer has written `distance_now`/
+    // `distance_after` since the walk started carrying both sides - which is why `multiplayer-loop-8cdbf1bc` refused a
+    // receipt whose evidence said `beside_player_after=true;distance_now=1.00;distance_after=1.00`.
+    evidence.beside_player_after === "true" &&
+    distanceEvidenceValue(evidence.distance_now) === 1 &&
+    distanceEvidenceValue(evidence.distance_after) === 1
   );
 }
 
@@ -663,7 +697,7 @@ function hasAlreadyBesideEvidence(detail: string): boolean {
     ALREADY_BESIDE_EVIDENCE_KEYS.every((key) => key in evidence) &&
     hasTileEvidenceValue(evidence.player_tile) &&
     hasTileEvidenceValue(evidence.actor_tile) &&
-    evidence.distance === "1" &&
+    distanceEvidenceValue(evidence.distance_now) === 1 &&
     evidence.already_beside === "true"
   );
 }

@@ -250,6 +250,25 @@ const ROUND90_MINE_DAY: readonly MintedShape[] = [
   answers: answers as MintedShape["answers"],
 }));
 
+const ROUND134_ACCOMPANY: readonly MintedShape[] = [
+  // THE WALK'S OWN RECEIPT, verbatim, from `multiplayer-loop-8cdbf1bc` (day 2): the run filed it as
+  // `succeeded_receipt_without_its_own_postcondition` because this table asked for a key called `distance` and the
+  // producer had been writing `distance_now`/`distance_after` since the walk started carrying both sides. The
+  // `steps`/`folded` tail is the approach every walked action appends, so the row has to allow it.
+  [
+    "accompany_player",
+    "beside_player",
+    "player_name=MockPlayer;player_tile=52,12;actor_tile=53,12;requested_tile=52,12;requested_player_tile=52,12;beside_player_before=false;beside_player_after=true;distance_now=1.00;distance_after=1.00;steps=2;folded=accepted@location=Farm,target=-8336851270163361313,tile=52,12,distance=26,reach=1,approach=adjacent,stand_at=53,12|tool_approach_completed@tile=53,12,target=53,12,arrival=exact,path=stardew_native",
+    0,
+  ],
+].map(([actionId, reasonCode, detail, index]) => ({
+  actionId: actionId as string,
+  reasonCode: reasonCode as string,
+  detail: detail as string,
+  from: `multiplayer-loop-8cdbf1bc timeline index ${String(index)}`,
+  answers: "completion" as const,
+}));
+
 /** Whether the Host's row for this action calls this receipt a completion. */
 function reads(row: string, shape: MintedShape): boolean {
   return hasStardewCompletionEvidence(row, {
@@ -273,9 +292,13 @@ function evidenceKeys(detail: string): string[] {
 
 test("a_completion_contract_names_what_the_action_answers:<action>", () => {
   const rows = Object.keys(STARDEW_COMPLETION_CONTRACTS);
-  const witnesses = [...recordedCorpus(), ...ROUND77_DAY_TWO, ...ROUND81_SETTLEMENTS, ...ROUND90_MINE_DAY].sort(
-    (left, right) => left.actionId.localeCompare(right.actionId),
-  );
+  const witnesses = [
+    ...recordedCorpus(),
+    ...ROUND77_DAY_TWO,
+    ...ROUND81_SETTLEMENTS,
+    ...ROUND90_MINE_DAY,
+    ...ROUND134_ACCOMPANY,
+  ].sort((left, right) => left.actionId.localeCompare(right.actionId));
 
   const findings: string[] = [];
   let mintable = 0;
