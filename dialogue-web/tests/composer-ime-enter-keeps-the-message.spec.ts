@@ -1,5 +1,5 @@
 import { expect, test } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The Enter that confirms a Chinese, Japanese or Korean candidate must not send the message.
@@ -61,8 +61,7 @@ const chat = {
 };
 
 const root = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat,
   game: null,
 };
@@ -90,7 +89,6 @@ test("a composing Enter keeps the message and a plain Enter still sends it", asy
             ? null
             : { handle: turnHandle, state: "running", projectionRevision: 1, canCancel: true },
       },
-      platform: { ...platform },
     },
   });
 

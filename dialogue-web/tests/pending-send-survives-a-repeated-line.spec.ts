@@ -1,5 +1,5 @@
 import { expect, test } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The optimistic player line is shown by the position the turn was submitted at, not by the text.
@@ -66,8 +66,7 @@ const chat = {
 };
 
 const root = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat,
   game: null,
 };
@@ -92,7 +91,6 @@ test("a send of a phrase already in the transcript keeps its pending line until 
           : chat.chat.transcript,
         turn: submitted ? { handle: turnHandle, state: "running", projectionRevision: 1, canCancel: true } : null,
       },
-      platform: { ...platform },
     },
   });
 

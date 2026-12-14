@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { messages } from "../src/i18n";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * Arriving at the conversation shows the Host's state as it is *now*, not as it was when the
@@ -39,8 +39,7 @@ type HostState = Readonly<{
 
 function composedRoot(state: HostState) {
   return {
-    apiVersion: 1,
-    build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },
@@ -66,7 +65,6 @@ function composedRoot(state: HostState) {
         turn: null,
         worldInfo: null,
       },
-      platform: { ...platform },
       memory: { readAvailable: true, mutationAvailable: true, projectionRevision: `${"E".repeat(42)}A` },
       eventStream: null,
       voice: { state: state.voice },

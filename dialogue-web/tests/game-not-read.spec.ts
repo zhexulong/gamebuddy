@@ -2,7 +2,7 @@ import { ComposedReferenceGameProtocolError } from "../src/composed-reference-ga
 import { composedProblemView } from "../src/composed-problem-view";
 import { messages } from "../src/i18n";
 import { expect, test, type Page } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The state whose step is the read itself, driven over the real shell.
@@ -77,8 +77,7 @@ const UNREAD_GAME = {
 
 function composedRoot(gameFacts: unknown) {
   return {
-    apiVersion: 1,
-    build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    ...composedRootFixture(),
     chat,
     game: {
       apiVersion: 1,
@@ -87,7 +86,6 @@ function composedRoot(gameFacts: unknown) {
       browserSession: { expiresAtMs },
       game: gameFacts,
     },
-    platform: { ...platform },
   };
 }
 

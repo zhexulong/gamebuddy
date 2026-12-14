@@ -16,7 +16,7 @@
  * conversation the Host really holds, and that is what the Chat surface must show.
  */
 import { expect, test } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -73,8 +73,7 @@ const composedGame = {
 };
 
 const composedRoot = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat: composedChat,
   game: composedGame,
 };
@@ -121,7 +120,6 @@ test("a shell read that names no survivor still leaves the authority's conversat
                 { handle: survivorRowHandle, role: "companion", text: SURVIVOR_TEXT, locale: "und", order: 0, revision: 1 },
               ],
             },
-            platform: { ...platform },
           },
         }
       : composedRoot;

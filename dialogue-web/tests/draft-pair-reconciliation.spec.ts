@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The shell reads the composed root and the durable draft it carries as ONE snapshot.
@@ -32,8 +32,7 @@ function composedRoot(options: Readonly<{
   transcript: readonly { role: "player" | "companion"; text: string }[];
 }>) {
   return {
-    apiVersion: 1,
-    build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },
@@ -60,7 +59,6 @@ function composedRoot(options: Readonly<{
               turn: null,
               worldInfo: null,
             },
-            platform: { ...platform },
       memory: { readAvailable: false, mutationAvailable: false, projectionRevision: null },
       eventStream: null,
     },

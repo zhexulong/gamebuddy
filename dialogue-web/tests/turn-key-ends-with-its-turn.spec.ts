@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 import {
   emitStreamEvent,
   failStream,
@@ -105,8 +105,7 @@ async function mountShell(page: Page): Promise<ChatHost> {
     eventStream: { epoch: streamEpoch, cursor: streamCursor },
   });
   const root = () => ({
-    apiVersion: 1,
-    build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    ...composedRootFixture(),
     chat: chat(),
     game: null,
   });
@@ -152,7 +151,6 @@ async function mountShell(page: Page): Promise<ChatHost> {
     turn: (next: unknown) => {
       turn = next;
     },
-    platform: { ...platform },
     commitReply: (committed: boolean) => {
       replyCommitted = committed;
     },

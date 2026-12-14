@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture } from "./composed-reference-game-fixtures";
 
 /**
  * The Game drawer's columns, measured rather than assumed.
@@ -37,8 +37,7 @@ const TRANSCRIPT: readonly Entry[] = [
 
 function composedRoot(published: boolean) {
   return {
-    apiVersion: 1,
-    build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+    ...composedRootFixture(),
     chat: {
       apiVersion: 1,
       build: { browserContract: "tavern_browser_api/v1", profileId: "gamebuddy.chat-core.reference-pipeline" },
@@ -72,7 +71,6 @@ function composedRoot(published: boolean) {
                   hasPrevious: entry.swipes.index > 0,
                   hasNext: entry.swipes.index < entry.swipes.total - 1,
                 },
-                platform: { ...platform },
               }),
         })),
         draft: { revision: 0, present: false },

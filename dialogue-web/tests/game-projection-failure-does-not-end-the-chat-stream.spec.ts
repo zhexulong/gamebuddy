@@ -17,7 +17,7 @@
  */
 import { expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
-import { game, tavernRefusal } from "./composed-reference-game-fixtures";
+import { composedRootFixture, game, tavernRefusal } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const chatHandle = `${"B".repeat(42)}A`;
@@ -54,8 +54,7 @@ const chat = {
 };
 
 const root = {
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   chat,
   game,
 };

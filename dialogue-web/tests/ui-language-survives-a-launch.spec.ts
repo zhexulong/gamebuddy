@@ -23,7 +23,7 @@
  */
 import { type Page, expect, test } from "./frontend-coverage";
 import { openSettingsTab, SETTINGS_TAB } from "./settings-tabs";
-import { platform } from "./composed-reference-game-fixtures";
+import { composedRootFixture, platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -79,16 +79,11 @@ const json200 = (body: unknown) => ({ status: 200, contentType: "application/jso
  * write stored: that is what makes "the Host record is what carries it" measurable rather than asserted.
  */
 const composedRoot = (record: StoredUiLanguage) => ({
-  apiVersion: 1,
-  build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  ...composedRootFixture(),
   platform: {
-    apiVersion: 1,
-    csrfToken,
-    browserSession: { expiresAtMs },
+    ...platform,
     preference: { revision: record.revision, appearance: "system", locale: record.locale },
-    connection: "available",
   },
-  platform: { ...platform },
   chat: composedChat,
   game: composedGame,
 });
