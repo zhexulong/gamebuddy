@@ -978,6 +978,15 @@ export async function runPairedPostResetScenarioProbe({ scenarioConfig, scenario
   return Object.freeze(replies);
 }
 
+/** Returns true when a custom scenario replaces the default Day-1 mossy-tree covenant with its own continuity subject. */
+export function usesNonCovenantCrossDayScenario(scenarioConfig) {
+  if (!scenarioConfig || typeof scenarioConfig !== "object") return false;
+  return Boolean(
+    scenarioConfig.suppressMorningTask === true ||
+      (scenarioConfig.customMorningLines !== null && scenarioConfig.postResetRecallPrompt !== null),
+  );
+}
+
 /** Evaluates cross-day memory verdict when a custom scenario replaces the default mossy-tree covenant. */
 export function judgeCustomScenarioCrossDayMemory({
   scenarioConfig,
@@ -985,9 +994,43 @@ export function judgeCustomScenarioCrossDayMemory({
   replies = [],
   sessionBoundary = null,
   herAfterBoundary = null,
+  personalAnecdoteResult = null,
 }) {
   if (dayRolledOver !== true) {
     return Object.freeze({ slice: "s4_memory", state: "not_measured", reasonCode: "day_did_not_roll_over", reads: {} });
+  }
+  if (scenarioConfig?.suppressMorningTask === true && !scenarioConfig?.postResetRecallPrompt) {
+    const anecdoteReads = Object.freeze({
+      scenario: scenarioConfig?.id ?? null,
+      variant: scenarioConfig?.variant ?? null,
+      sessionBoundary,
+      herAfterBoundary,
+      anecdoteId: personalAnecdoteResult?.anecdoteId ?? null,
+      recalledInSpeech: personalAnecdoteResult?.recalledInSpeech ?? null,
+      recallSpanMatched: personalAnecdoteResult?.recallSpanMatched ?? null,
+    });
+    if (personalAnecdoteResult === null || personalAnecdoteResult === undefined) {
+      return Object.freeze({
+        slice: "s4_memory",
+        state: "not_measured",
+        reasonCode: "personal_anecdote_not_measured",
+        reads: anecdoteReads,
+      });
+    }
+    if (personalAnecdoteResult.passed !== true) {
+      return Object.freeze({
+        slice: "s4_memory",
+        state: "failed",
+        reasonCode: String(personalAnecdoteResult.reasonCode ?? "personal_anecdote_not_recalled"),
+        reads: anecdoteReads,
+      });
+    }
+    return Object.freeze({
+      slice: "s4_memory",
+      state: "passed",
+      reasonCode: String(personalAnecdoteResult.reasonCode ?? "personal_anecdote_recalled"),
+      reads: anecdoteReads,
+    });
   }
   const cleaned = (Array.isArray(replies) ? replies : []).map((line) => String(line ?? "").trim()).filter(Boolean);
   const reads = Object.freeze({

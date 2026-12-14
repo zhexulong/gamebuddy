@@ -175,6 +175,7 @@ import {
   runPairedCliEntry,
   runPairedPostResetScenarioProbe,
   runPairedScenarioPhase,
+  usesNonCovenantCrossDayScenario,
 } from "./lib/paired-companion-scenarios.mjs";
 import {
   collectMemoryRecallSpansFromRunTraces,
@@ -4059,8 +4060,7 @@ export async function runPairedLiveRun({
       typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
     const s4SessionLineIndex = sessionLineCount(s4SessionPath);
     const s4Deadline = now() + budgetMs;
-    const usesCustomScenarioRecall =
-      scenarioConfig.customMorningLines !== null && scenarioConfig.postResetRecallPrompt !== null;
+    const usesCustomScenarioRecall = usesNonCovenantCrossDayScenario(scenarioConfig);
     let nextDayTurns = [];
     if (!usesCustomScenarioRecall) {
       await withBudget(askCompanion([s4Prompt]), budgetMs);
@@ -4161,6 +4161,7 @@ export async function runPairedLiveRun({
         replies: customProbeReplies ?? [],
         sessionBoundary,
         herAfterBoundary,
+        personalAnecdoteResult,
       });
     }
     return judgeCrossDayMemory({

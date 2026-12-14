@@ -11,7 +11,7 @@
 
 import { seconds, shareToATenth } from "../../lib/action-cadence.mjs";
 import { readRunProgressFile } from "../../lib/live-run-progress.mjs";
-import { readThinkGap } from "../game/action-cadence-reading.mjs";
+import { readThinkGap } from "../stardew/action-cadence-reading.mjs";
 
 /**
  * WHAT SHE SAID, counted by the two records that describe it.
@@ -42,7 +42,8 @@ export function speechRecordReading({ runDir, result }) {
             (Array.isArray(turn?.spokenLines) ? turn.spokenLines.length : 0) +
             (Array.isArray(turn?.refusedBubbles) ? turn.refusedBubbles.length : 0),
         );
-  const refused = turns === null ? [] : turns.flatMap((turn) => (Array.isArray(turn?.refusedBubbles) ? turn.refusedBubbles : []));
+  const refused =
+    turns === null ? [] : turns.flatMap((turn) => (Array.isArray(turn?.refusedBubbles) ? turn.refusedBubbles : []));
   const progress = readRunProgressFile({ dir: runDir });
   const presented = progress === null ? null : progress.presented;
   const pieceCount = Number.isInteger(result.presentation?.pieceCount) ? result.presentation.pieceCount : null;

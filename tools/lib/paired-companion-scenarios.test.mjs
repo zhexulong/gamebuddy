@@ -363,3 +363,39 @@ test("judgeCustomScenarioCrossDayMemory grades midtask_handoff S4 recall without
   });
   assert.equal(forgotten.state, "failed");
 });
+
+test("usesNonCovenantCrossDayScenario and judgeCustomScenarioCrossDayMemory grade paired_evening_leisure via personal anecdote recall", async () => {
+  const { judgeCustomScenarioCrossDayMemory, usesNonCovenantCrossDayScenario } = await import(
+    "./paired-companion-scenarios.mjs"
+  );
+  const leisureConfig = resolvePairedScenarioConfig("paired_evening_leisure");
+  assert.equal(typeof usesNonCovenantCrossDayScenario, "function");
+  assert.equal(usesNonCovenantCrossDayScenario(leisureConfig), true);
+  assert.equal(usesNonCovenantCrossDayScenario(resolvePairedScenarioConfig(null)), false);
+
+  const passed = judgeCustomScenarioCrossDayMemory({
+    scenarioConfig: leisureConfig,
+    dayRolledOver: true,
+    personalAnecdoteResult: { passed: true, reasonCode: "personal_anecdote_recalled", anecdoteId: "rainy_day_tea" },
+  });
+  assert.equal(passed.state, "passed");
+  assert.equal(passed.reasonCode, "personal_anecdote_recalled");
+
+  const missed = judgeCustomScenarioCrossDayMemory({
+    scenarioConfig: leisureConfig,
+    dayRolledOver: true,
+    personalAnecdoteResult: {
+      passed: false,
+      reasonCode: "personal_anecdote_not_recalled",
+      anecdoteId: "rainy_day_tea",
+    },
+  });
+  assert.equal(missed.state, "failed");
+
+  const unmeasured = judgeCustomScenarioCrossDayMemory({
+    scenarioConfig: leisureConfig,
+    dayRolledOver: true,
+    personalAnecdoteResult: null,
+  });
+  assert.equal(unmeasured.state, "not_measured");
+});

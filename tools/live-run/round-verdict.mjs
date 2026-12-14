@@ -40,7 +40,7 @@ import { bodyHoldLeakLines, summarizeBodyHoldLeak } from "../lib/body-hold-leak.
 // The two self-record readings: what she said (the turn record against the run's own progress record) and what
 // `actionCadence.thinkMs` can answer. Their refutation lives beside this tool rather than inside it.
 import { selfRecordLines } from "./analysis/self-record.mjs";
-import { readDeliveredBubbles } from "./game/turn-speech.mjs";
+import { readDeliveredBubbles } from "./stardew/turn-speech.mjs";
 
 const LADDER = ".live-runs/game-ladder";
 
