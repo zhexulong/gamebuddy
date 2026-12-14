@@ -1,0 +1,83 @@
+// source-invariant: `InSystemAction` in `game-lifecycle-controls.ts` is the closed union this file's step type is derived
+// from; `GameSessionControls.forwardActions` is the only list of steps a phase offers.
+// source-expiry: when `forwardActions` stops being the phase's single declaration of its own steps.
+import type { GameSessionControls, InSystemAction } from "./game-lifecycle-controls.js";
+
+/**
+ * The three presses that take a player from "the game is installed" to "she is in the world".
+ *
+ * DERIVED FROM THE PHASE, not listed here: they are the members of `InSystemAction` this surface's
+ * `forwardActions` already names, and the sequence below is the order in which those declarations
+ * appear. A step the state does not offer is never in it, so the launcher cannot promise a press the
+ * panel withholds.
+ */
+export type GameLauncherStep = Extract<InSystemAction, "activate" | "setup" | "launch">;
+
+export type GameLauncherPlan = Readonly<{
+  /**
+   * What the one primary control says. It names the whole sequence when there is more than one press,
+   * because the point of the control is that the player presses once.
+   */
+  label: string;
+  /** The presses one click dispatches, in order, stopping at the first one that fails. */
+  steps: readonly GameLauncherStep[];
+  /**
+   * The single step the player must take before the sequence can run at all, or null when there is
+   * none. Never a list: the defect this replaces was a panel that offered every unfinished step at
+   * once and left the player to work out which one was blocking.
+   */
+  blockedBy: Readonly<{ step: GameLauncherStep; reason: string }> | null;
+}>;
+
+/** The members of `InSystemAction` the launcher runs, in the order they are pressed. */
+const LAUNCHER_SEQUENCE: readonly GameLauncherStep[] = Object.freeze(["activate", "setup", "launch"]);
+
+function isLauncherStep(action: GameSessionControls["forwardActions"][number]): action is GameLauncherStep {
+  return (LAUNCHER_SEQUENCE as readonly string[]).includes(action);
+}
+
+/**
+ * One press, all the way in.
+ *
+ * MEASURED (`design/tasks/active/stardew-onboarding-and-turn-latency.md` §一 根因 A): getting in took
+ * three separate presses - enable the companion, initialise the configuration, start the game - with
+ * the internal lifecycle words exposed at each stop, and a player who stopped half way held an activated
+ * attempt with nothing on screen that said what was left.
+ *
+ * WHAT THIS DOES NOT DO: it does not invent a step the state does not offer, and it does not reorder.
+ * `steps` is exactly the launcher actions this phase's own `forwardActions` names, in the declared
+ * sequence; a phase that offers none (launching, running, restart-required) has no press at all.
+ */
+export function deriveLauncherPlan(controls: GameSessionControls): GameLauncherPlan {
+  // THE ONE BLOCKING FACT THIS SURFACE ALREADY KNOWS ABOUT, said as the step it blocks. `installationRequired`
+  // is the panel's own flag for "the game folder is not registered", and registration is what `activate`
+  // waits on, so the press that cannot run is `activate` and nothing else.
+  if (controls.installationRequired)
+    return Object.freeze({
+      label: "选择星露谷文件夹后一起玩",
+      steps: Object.freeze([]),
+      blockedBy: Object.freeze({ step: "activate" as const, reason: "还没有找到星露谷装在哪个文件夹" }),
+    });
+
+  const steps = controls.forwardActions.filter(isLauncherStep);
+  if (steps.length === 0)
+    return Object.freeze({ label: "启动星露谷并一起玩", steps: Object.freeze([]), blockedBy: null });
+
+  return Object.freeze({
+    // ONE PRESS NAMES THE WHOLE WAY IN; a single remaining press names itself.
+    label: steps.length === 1 ? labelOf(steps[0]!) : "启动星露谷并一起玩",
+    steps: Object.freeze(steps),
+    blockedBy: null,
+  });
+}
+
+function labelOf(step: GameLauncherStep): string {
+  switch (step) {
+    case "activate":
+      return "让她进农场";
+    case "setup":
+      return "准备好她的房间";
+    case "launch":
+      return "启动星露谷";
+  }
+}
