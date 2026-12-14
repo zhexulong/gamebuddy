@@ -2091,3 +2091,94 @@ test("the body line names a position, never the program handle", () => {
   assert.match(line, /清门口3x20长地杂物/u, "her own description of the work still travels");
   assert.match(line, /15\/22/u, "and so does the step count that says how much is left");
 });
+
+test("nearbyTargetFamilies surfaces placed_furniture seats ahead of farm weeds and stones in worldObjectTargets", () => {
+  const families = nearbyTargetFamilies({
+    tile: { x: 45, y: 9 },
+    location: "Farm",
+    worldObjectTargets: [
+      {
+        targetId: "weed_1",
+        kind: "non_removable_object",
+        location: "Farm",
+        x: 45,
+        y: 8,
+        slot: -1,
+        displayName: "杂草",
+        w: 1,
+        h: 1,
+      },
+      {
+        targetId: "weed_2",
+        kind: "non_removable_object",
+        location: "Farm",
+        x: 46,
+        y: 8,
+        slot: -1,
+        displayName: "杂草",
+        w: 1,
+        h: 1,
+      },
+      {
+        targetId: "rock_1",
+        kind: "removable_object",
+        location: "Farm",
+        x: 46,
+        y: 9,
+        slot: 2,
+        displayName: "Diamond Stone",
+        w: 1,
+        h: 1,
+      },
+      {
+        targetId: "rock_2",
+        kind: "removable_object",
+        location: "Farm",
+        x: 46,
+        y: 10,
+        slot: 2,
+        displayName: "Diamond Stone",
+        w: 1,
+        h: 1,
+      },
+      {
+        targetId: "rock_3",
+        kind: "removable_object",
+        location: "Farm",
+        x: 43,
+        y: 8,
+        slot: 2,
+        displayName: "石头",
+        w: 1,
+        h: 1,
+      },
+      {
+        targetId: "rock_4",
+        kind: "removable_object",
+        location: "Farm",
+        x: 43,
+        y: 10,
+        slot: 2,
+        displayName: "石头",
+        w: 1,
+        h: 1,
+      },
+      {
+        targetId: "chair_1",
+        kind: "placed_furniture",
+        location: "Farm",
+        x: 50,
+        y: 11,
+        slot: -1,
+        qualifiedItemId: "(F)0",
+        displayName: "橡木椅子",
+        rotation: 0,
+        rotations: 4,
+        w: 1,
+        h: 1,
+      },
+    ],
+  } as unknown as Snapshot);
+  const rendered = families.find((entry) => entry.family === "worldObjectTargets")?.rendered ?? "";
+  assert.match(rendered, /可交互的物件.*橡木椅子 \(50,11\)/u);
+});

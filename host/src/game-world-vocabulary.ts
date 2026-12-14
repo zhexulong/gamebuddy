@@ -2040,6 +2040,18 @@ export type NearbyTargetFamily = Readonly<{
  * so those rows were on neither line and said nothing. A row this line cannot place is an OMISSION, and an omission is
  * counted.
  */
+function worldObjectDisplayTier(row: PlacedRow): number {
+  if (
+    row.kind === "placed_furniture" ||
+    row.kind === "furniture" ||
+    row.kind === "empty_pedestal" ||
+    row.kind === "breakable_container"
+  ) {
+    return 0;
+  }
+  return row.kind === "placement_candidate" ? 2 : 1;
+}
+
 export function nearbyTargetFamilies(
   snapshot: Snapshot,
   freshness: TargetFreshness = NO_TARGET_FRESHNESS,
@@ -2053,7 +2065,13 @@ export function nearbyTargetFamilies(
     const { standing, removed, inFlight } = splitFreshRows(value, freshness);
     const tiles = placedTargetTiles(standing, ROW_STATE_FIELDS[family], ROW_KIND_WORDS[family], family);
     const distance = (tile: PlacedRow): number => (readable ? footprintDistance(actor, tile) : 0);
-    tiles.sort((left, right) => distance(left) - distance(right) || left.x - right.x || left.y - right.y);
+    tiles.sort((left, right) => {
+      if (family === "worldObjectTargets") {
+        const tierDelta = worldObjectDisplayTier(left) - worldObjectDisplayTier(right);
+        if (tierDelta !== 0) return tierDelta;
+      }
+      return distance(left) - distance(right) || left.x - right.x || left.y - right.y;
+    });
     // THE MOD'S OWN ENVELOPE, where the family does not have one of its own: a row past it is a place she cannot see
     // from here, counted on the line rather than printed as if it were beside her.
     const bounds = FAMILY_LOCAL_BOUNDS[family];
