@@ -567,9 +567,19 @@ export function stallWakeCooldownElapsedMs(nowMs, lastStallWakeAtMs, lastPlayerS
   return Math.min(sinceWake, sinceSpeech);
 }
 
-export function shouldSendPairedStallWake({ dayOf, hhmm, achieved, idleMs, cooldownElapsedMs, wakeCount, reading }) {
+export function shouldSendPairedStallWake({
+  dayOf,
+  hhmm,
+  achieved,
+  idleMs,
+  cooldownElapsedMs,
+  wakeCount,
+  reading,
+  allowStallWake = true,
+}) {
   void dayOf;
   void wakeCount;
+  if (allowStallWake === false) return false;
   if (achieved === true) return false;
   if (!Number.isFinite(hhmm) || hhmm >= PAIRED_DAY_CLOSE_HHMM) return false;
   if (!Number.isFinite(idleMs) || idleMs < STALL_WAKE_IDLE_MS) return false;

@@ -3592,6 +3592,7 @@ export async function runPairedLiveRun({
           cooldownElapsedMs: stallWakeCooldownElapsedMs(now(), lastStallWakeAtMs, lastTurnStartedAtMs),
           wakeCount: stallWakeCount,
           reading,
+          allowStallWake: dayOf > 1 || scenarioConfig.allowDefaultCoopPrompts,
         });
         if (stalled) {
           lastStallWakeAtMs = now();

@@ -2673,6 +2673,7 @@ test("shouldSendPairedStallWake wakes only when idle with no recent receipts or 
   assert.equal(shouldSendPairedStallWake({ ...base, dayOf: 2 }), true, "a stalled second day is woken too");
   assert.equal(shouldSendPairedStallWake({ ...base, dayOf: 3 }), true);
   assert.equal(shouldSendPairedStallWake({ ...base, dayOf: 2, achieved: true }), false);
+  assert.equal(shouldSendPairedStallWake({ ...base, allowStallWake: false }), false);
 });
 test("the last hour of the day is still the day, so a nudge may still reach her", async () => {
   const { shouldSendPairedStallWake } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
