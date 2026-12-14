@@ -176,3 +176,62 @@ test("CompanionEventPump idle_intention surfaces world-touched cue on dusk/block
   assert.equal(flatIdle.payload.worldDelta, "none");
   assert.match(String(flatIdle.payload.worldDriveCue ?? ""), /保持安静歇着就好/u);
 });
+
+test("socialFriction rises on blockers/refusals, recovers on warm company or chat, cools overnight, and stays KPI-free", () => {
+  const drive = createCompanionWorldDriveTracker({ sociability: 1.2, sensitivity: 1.2 });
+  let now = 1_700_020_000_000;
+
+  // Repeated blockers raise socialFriction above zero and keep bounded [0, 1]
+  for (let i = 1; i <= 5; i += 1) {
+    drive.observeFact(receiptFact(200 + i, "move_to_tile", "rejected", "clear_step_blocked", now), now);
+    now += 2_000;
+  }
+  const tense = drive.reading(now);
+  assert.ok(
+    tense.socialFriction > 0.3 && tense.socialFriction <= 1,
+    `expected socialFriction > 0.3, got ${String(tense.socialFriction)}`,
+  );
+
+  // Warm multiplayer chat / shared sit eases socialFriction and grows warmth
+  now += WORLD_DRIVE_REFRACTORY_MS;
+  drive.observeFact(
+    {
+      source: "stardew_mod",
+      kind: "world_fact",
+      eventId: "mc_1",
+      sourceEventId: "mc_1",
+      correlationId: "mc_1",
+      revision: 40,
+      occurredAtMs: now,
+      semanticKind: "multiplayer_chat",
+      payload: { speaker: "HostPlayer", text: "忙半天了，来喝口茶歇会儿吧", addressedToThisPlayer: true, day: 5 },
+    },
+    now,
+  );
+  drive.observeFact(receiptFact(210, "sit_seat", "succeeded", "settled", now + 1000), now + 1000);
+  const eased = drive.reading(now + 2000);
+  assert.ok(eased.socialFriction < tense.socialFriction, "expected warm chat + sit_seat to ease socialFriction");
+  assert.ok(eased.warmth > 0 && eased.warmth <= 1, `expected warmth > 0, got ${String(eased.warmth)}`);
+  const cue = drive.consumeIdleCue(now + 2000);
+  assert.equal(cue.hasInformationIncrement, true);
+  assert.doesNotMatch(cue.cueTextZh, /\d|好感度|KPI/u);
+
+  // Overnight day_started cools lingering socialFriction partially rather than hard-locking or erasing warm history abruptly
+  drive.observeFact(
+    {
+      source: "stardew_mod",
+      kind: "world_fact",
+      eventId: "day_next",
+      sourceEventId: "day_next",
+      correlationId: "day_next",
+      revision: 41,
+      occurredAtMs: now + 5000,
+      semanticKind: "day_started",
+      payload: { kind: "day_started" },
+    },
+    now + 5000,
+  );
+  const nextDay = drive.reading(now + 5000);
+  assert.ok(nextDay.socialFriction < eased.socialFriction, "expected day_started to cool overnight socialFriction");
+  assert.ok(nextDay.warmth >= 0 && nextDay.warmth < eased.warmth, "expected day_started to decay warmth gently");
+});
