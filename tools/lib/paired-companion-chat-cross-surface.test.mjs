@@ -52,6 +52,13 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
   assert.equal(shortActionBeatAllowed.ok, true);
   assert.equal(shortActionBeatAllowed.formatBleed, false);
 
+  const rhetoricalAffirmation = assessCrossSurfaceReply({
+    chatReplyText: "这还能不记得？农场里那点杂草石头清得顺手，热姜茶我也记着呢。",
+    gameReplies: ["草清掉了。"],
+  });
+  assert.equal(rhetoricalAffirmation.memoryDeniedOrContradicted, false);
+  assert.equal(rhetoricalAffirmation.ok, true);
+
   for (const deniedReply of [
     "农场的事我完全不记得了。",
     "那棵树我砍了，没说过要留。",
