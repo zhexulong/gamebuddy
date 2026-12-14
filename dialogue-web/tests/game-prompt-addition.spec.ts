@@ -23,6 +23,7 @@ import { type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
 import { openSettingsRegion, openSettingsTab } from "./settings-tabs";
 import { MAX_GAME_PROMPT_ADDITION_CHARS } from "../src/management-pipeline-api";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -76,6 +77,7 @@ const composedGame = {
 const composedRoot = {
   apiVersion: 1,
   build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  platform: { ...platform },
   chat: composedChat,
   game: composedGame,
 };

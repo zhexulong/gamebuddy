@@ -1,4 +1,5 @@
 import { expect, test } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A send the Host REFUSES costs the attempt, never the paragraph.
@@ -58,6 +59,7 @@ const chat = {
 const root = {
   apiVersion: 1,
   build: { browserContract: "composed_reference_game_browser_api/v1", profileId: "gamebuddy.composed.reference-game" },
+  platform: { ...platform },
   chat,
   game: null,
 };
