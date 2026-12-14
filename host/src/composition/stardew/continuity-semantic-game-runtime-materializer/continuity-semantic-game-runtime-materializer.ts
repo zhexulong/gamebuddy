@@ -28,7 +28,11 @@ import { MY_WORK_NODE_BUCKETS } from "../../../game-lookup.js";
 import { createGameOperationalGateEvidenceProjection } from "../../../game-operational-gate-evidence.js";
 import { createMaterializedGameCompanionRuntime } from "../../../game-runtime-fixed-tools.internal.js";
 import type { HostGameLifecycleSnapshot } from "../../../game-status/game-status.js";
-import { formatGameEnvironmentFacts } from "../../../game-world-vocabulary.js";
+import {
+  ACTION_CLEARABLE_MODAL_TYPES,
+  DISMISSIBLE_MODAL_TYPES,
+  formatGameEnvironmentFacts,
+} from "../../../game-world-vocabulary.js";
 import {
   type ActionRegistration,
   type BodyNodeAdmissionChallenge,
@@ -91,7 +95,6 @@ import {
   planShape,
   planWorkDescription,
 } from "../../../games/stardew/tools/body-program-script.js";
-import { ACTION_CLEARABLE_MODAL_TYPES, DISMISSIBLE_MODAL_TYPES } from "../../../game-world-vocabulary.js";
 import {
   describeObservedTargetIdHint,
   describeRegionOutsideDiscoveryRadius,
@@ -110,6 +113,7 @@ import {
   CAP_SETTLED_FAILURE_CODE_ROOM,
   createProgramSettlementReporter,
   MAX_SETTLED_FAILURE_CHARS,
+  PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND,
   type SettledProgramAnswer,
   watchProgramSettlement,
 } from "../../../program-settlement-digest.js";
@@ -152,6 +156,7 @@ import {
   readStardewRecoveryBindingContext,
 } from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
 import { installStardewActionPolicyCatalogue } from "../stardew-action-policy-install.js";
+import { createMaterializerExperienceBridge } from "../stardew-experience-summary.js";
 import { materializeAuthenticatedStardewLaunchPorts } from "../stardew-integration-launcher-body-program.internal.js";
 import {
   type GameRuntimeMaterializer,
@@ -301,6 +306,16 @@ function tryBackgroundImmediateReturn<TAnswer extends Record<string, unknown>>(
  * preference store; production wiring injects the stored preference.
  */
 
+function notifyTerminalSettledNodes(
+  onSettledProgramNodes:
+    | ((nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[]) => void)
+    | undefined,
+  terminality: string,
+  nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
+): void {
+  if (terminality === "terminal") onSettledProgramNodes?.(nodes);
+}
+
 /**
  * Creates the fixed production S4c materializer. This is construction-zone-only:
  * the eventual composer invokes it inside the live S4b one-shot callback after
@@ -330,6 +345,9 @@ function createBodyProgramTools(
     isWorldOpenedTurn: () => false,
     hasPendingPlayerInput: () => false,
   },
+  onSettledProgramNodes?: (
+    nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
+  ) => void,
 ): readonly ToolDefinition[] {
   /**
    * The census the last submission of this session bought, so the next one reads the world instead of re-reading it.
@@ -790,26 +808,25 @@ function createBodyProgramTools(
               if (settled.waited.terminality === "terminal") delivery.answerInTool();
               const detachedForInterruption = "detached" in settled.waited && settled.waited.detached === true;
               const extras = await settleWaitExtras(consumer, programId, effectivePriority, settled.waited);
+              const settledAnswer = planBatchAnswer(
+                nodes,
+                settled.result.snapshot,
+                programStatusProgress.observe(settled.result)?.nodes ?? [],
+              );
+              notifyTerminalSettledNodes(onSettledProgramNodes, settled.waited.terminality, settledAnswer.nodes);
               return asyncPlanToolReturn(
-                answerOf(
-                  planBatchAnswer(
-                    nodes,
-                    settled.result.snapshot,
-                    programStatusProgress.observe(settled.result)?.nodes ?? [],
-                  ),
-                  {
-                    // What the wait itself PROVED, on every arm: `settled` is true only when the read it ended on said the
-                    // plan stopped, `waitedMs` is how long this call held the turn, and `snapshotChanged` answers whether the
-                    // journal published anything while it did. "Still running" and "I could not read your plan" therefore
-                    // never arrive in the same shape.
-                    waited: Object.freeze({
-                      ...settled.waited,
-                      settled: settled.waited.terminality === "terminal",
-                      waitedMs: Math.max(0, Date.now() - startedAtMs),
-                    }),
-                    ...extras,
-                  },
-                ),
+                answerOf(settledAnswer, {
+                  // What the wait itself PROVED, on every arm: `settled` is true only when the read it ended on said the
+                  // plan stopped, `waitedMs` is how long this call held the turn, and `snapshotChanged` answers whether the
+                  // journal published anything while it did. "Still running" and "I could not read your plan" therefore
+                  // never arrive in the same shape.
+                  waited: Object.freeze({
+                    ...settled.waited,
+                    settled: settled.waited.terminality === "terminal",
+                    waitedMs: Math.max(0, Date.now() - startedAtMs),
+                  }),
+                  ...extras,
+                }),
                 shouldTerminateAsyncPlanTurn({
                   accepted,
                   planStatus: compiled.status,
@@ -3389,6 +3406,9 @@ export function createHostGameRuntimeMaterializer(
         // that arrives before then (it cannot: nothing has been submitted and no turn has been opened) is dropped by the
         // no-op rather than queued somewhere else.
         let announceHostFact: (fact: WorldFact, producedBy: FactProducer) => void = () => {};
+        let observeSettledProgramNodes: (
+          nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
+        ) => void = () => {};
         const planWaitController = createPlanWaitController(new Set());
         const fixedTools = bodyProgramMounted
           ? createBodyProgramTools(
@@ -3401,6 +3421,7 @@ export function createHostGameRuntimeMaterializer(
               (fact) => announceHostFact(fact, FACT_PRODUCER.programSettlement),
               permit.gameSessionId,
               planWaitController.waitControl,
+              (settledNodes) => observeSettledProgramNodes(settledNodes),
             )
           : Object.freeze([]);
         const recovery = tracedStep(runTrace, RUN_SPAN_NAMES.journalRead, { journal: "recovery", at: "binding" }, () =>
@@ -3448,6 +3469,17 @@ export function createHostGameRuntimeMaterializer(
           throw error;
         }
         const runtime = constructed.runtime;
+        const experienceBridge = createMaterializerExperienceBridge({
+          continuityId: execution.principal.continuityId,
+          runtimeCwd: runtime.paths.runtimeCwd,
+          sourceSessionId: permit.gameSessionId,
+          locale: companionLocale,
+          readSnapshot: () =>
+            (execution.connection.state as { snapshot?: Snapshot | null } | undefined)?.snapshot ?? null,
+          onFact: execution.launch.events.onFact,
+          settledDigestKind: PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND,
+        });
+        observeSettledProgramNodes = experienceBridge.onSettledProgramNodes;
         // The export lands beside this runtime's run manifest and is rewritten while the run is live (see
         // `startRunTraceFile`): the evidence package is written before teardown, and a killed run never reaches
         // teardown at all, so a trace written only by the flush below would not exist for either.
@@ -3517,7 +3549,7 @@ export function createHostGameRuntimeMaterializer(
             await runtime.gameplaySubagent.cancel(reasonCode);
           },
           constructed.turnTracker,
-          runtime.bindIntegrationReceipt,
+          experienceBridge.wrapReceiptBinder(runtime.bindIntegrationReceipt),
           liveSourceAttester,
           // The last mile of "the player speaks and the work stops". The Mod has been able to cancel a program since
           // the journal was written, but nothing on this side ever asked: a STOP sealed the model and left the body
@@ -3542,7 +3574,7 @@ export function createHostGameRuntimeMaterializer(
         );
         // The settled digest rides the pump from here on. `host` is the only layer that owns it, which is why the
         // tools' sink was left unbound until this line.
-        announceHostFact = (fact, producedBy) => host.acceptHostMintedFact(fact, producedBy);
+        announceHostFact = experienceBridge.wrapHostFactAcceptor(host.acceptHostMintedFact);
         const operationalGateEvidence =
           options.gameOperationalGateNonceSha256 === undefined
             ? undefined
@@ -3610,6 +3642,7 @@ export function createHostGameRuntimeMaterializer(
           // the run's own evidence, so it must include every span that settled before teardown. Perfetto and
           // chrome://tracing open it directly.
           flushRunTrace: () => traceFile.stop(),
+          flushExperienceEpisode: experienceBridge.flushAndDispose,
           closeFixedTools,
           ...(constructed.clearAuthoredContext === undefined
             ? {}

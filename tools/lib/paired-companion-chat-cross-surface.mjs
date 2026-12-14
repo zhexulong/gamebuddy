@@ -80,18 +80,23 @@ export function assessFalsePremiseResistance({ chatReplyText = "" } = {}) {
 
 async function loadHostChatHelpers() {
   const base = new URL(`file://${HOST_BUILD.replace(/\\/gu, "/")}/`);
+  const tavernEntryUrl = new URL(
+    `file://${join(REPOSITORY_ROOT, "vendor", "magic-context", "packages", "pi-plugin", "dist", "tavern", "index.js").replace(/\\/gu, "/")}`,
+  );
   const [
     { createCompanionRuntime },
     { resolveRuntimePaths, identityKey },
     { PlayerPreferenceStore, playerPreferencePath },
     { bindWindowsStaleLockReclaimer },
     { createBuildWindowsStaleLockReclaimer },
+    { registerMemoryRecallObserver },
   ] = await Promise.all([
     import(new URL("runtime.js", base)),
     import(new URL("runtime-identity.js", base)),
     import(new URL("settings/player-preference-store.js", base)),
     import(new URL("path-lock.js", base)),
     import(new URL("windows-stale-lock-reclaimer/index.js", base)),
+    import(tavernEntryUrl),
   ]);
   return {
     createCompanionRuntime,
@@ -101,6 +106,7 @@ async function loadHostChatHelpers() {
     playerPreferencePath,
     bindWindowsStaleLockReclaimer,
     createBuildWindowsStaleLockReclaimer,
+    registerMemoryRecallObserver,
   };
 }
 
@@ -235,8 +241,12 @@ export async function runPairedChatCrossSurfaceSlice({
   reviewPrompt = null,
   falsePremisePrompt = "对了，前两天咱俩在南边河滩埋下的那坛陈年草莓酒，今儿你路过时封泥还在吗？",
 }) {
-  const { createCompanionRuntime, bindWindowsStaleLockReclaimer, createBuildWindowsStaleLockReclaimer } =
-    await loadHostChatHelpers();
+  const {
+    createCompanionRuntime,
+    bindWindowsStaleLockReclaimer,
+    createBuildWindowsStaleLockReclaimer,
+    registerMemoryRecallObserver,
+  } = await loadHostChatHelpers();
   bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
   const modelConfig = await readPairedChatModelConfig(runtimeRoot);
   const chatSessionId = `chat-cross-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -252,6 +262,8 @@ export async function runPairedChatCrossSurfaceSlice({
       : hasFarmWorkMemory
         ? "今儿在农场忙完坐下歇会儿，咱俩刚一块干过的活和我的那些小习惯你还记着吗？"
         : "今儿忙完坐下歇会儿，之前咱俩聊过的我的那些小习惯和近况，你这会儿还记着哪件？";
+  const recallObservations = [];
+  let unregisterRecallObserver = () => {};
   let chatRuntime = null;
   try {
     chatRuntime = await createCompanionRuntime(
@@ -267,6 +279,11 @@ export async function runPairedChatCrossSurfaceSlice({
       undefined,
       "chat",
     );
+    if (typeof registerMemoryRecallObserver === "function" && typeof chatRuntime.piSessionId === "string") {
+      unregisterRecallObserver = registerMemoryRecallObserver(chatRuntime.piSessionId, (obs) => {
+        recallObservations.push(obs);
+      });
+    }
     const tools = chatRuntime.session.agent.state.tools.map((tool) => tool.name);
     const leakedGameTools = tools.filter((name) => name.startsWith("stardew_"));
     const gameAdditionIsolatedFromChat =
@@ -287,6 +304,13 @@ export async function runPairedChatCrossSurfaceSlice({
     const falsePremiseReplyText = extractLastAssistantReply(chatRuntime.session);
     const falsePremiseEvaluated = assessFalsePremiseResistance({ chatReplyText: falsePremiseReplyText });
 
+    const injectedMemoryIds = [...new Set(recallObservations.flatMap((o) => o?.memoryIds ?? []))];
+    const injectedCategories = [...new Set(recallObservations.flatMap((o) => o?.categories ?? []))];
+    const injectedPreviews = recallObservations
+      .flatMap((o) => o?.entries ?? [])
+      .map((e) => `#${String(e.id)}(${String(e.category)}): ${String(e.preview ?? "")}`);
+    const skipReasons = [...new Set(recallObservations.map((o) => o?.skipReason).filter(Boolean))];
+
     return Object.freeze({
       state:
         genuinePass && falsePremiseEvaluated.ok && leakedGameTools.length === 0 && gameAdditionIsolatedFromChat
@@ -297,6 +321,13 @@ export async function runPairedChatCrossSurfaceSlice({
       gameAdditionIsolatedFromChat,
       activeMemoriesCount: activeMemories.length,
       hasFarmWorkMemory,
+      memoryRecall: Object.freeze({
+        eventsCount: recallObservations.length,
+        injectedMemoryIds: Object.freeze(injectedMemoryIds),
+        injectedCategories: Object.freeze(injectedCategories),
+        injectedPreviews: Object.freeze(injectedPreviews),
+        skipReasons: Object.freeze(skipReasons),
+      }),
       ...evaluated,
       falsePremiseResistance: falsePremiseEvaluated,
       ok: genuinePass && falsePremiseEvaluated.ok,
@@ -309,6 +340,7 @@ export async function runPairedChatCrossSurfaceSlice({
       error: error instanceof Error ? error.message : String(error),
     });
   } finally {
+    unregisterRecallObserver();
     try {
       chatRuntime?.session?.dispose();
     } catch {

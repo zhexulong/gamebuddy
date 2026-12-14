@@ -1,0 +1,310 @@
+import type { WorldFact } from "../../event-pump.js";
+import type { Snapshot } from "../../games/stardew/bridge/protocol.js";
+
+export type ExperienceEpisodeRecorder = (
+  input: Readonly<{
+    continuityId: string;
+    runtimeCwd: string;
+    content: string;
+    sourceSessionId?: string;
+    maxRetainedEpisodes?: number;
+  }>,
+) => Promise<Readonly<{ recorded: boolean; stateToken: string; archivedCount: number }>>;
+
+export type StardewExperienceSummaryOptions = Readonly<{
+  continuityId: string;
+  runtimeCwd: string;
+  sourceSessionId?: string;
+  locale?: string;
+  recorder?: ExperienceEpisodeRecorder;
+}>;
+
+export type StardewExperienceSummaryTracker = Readonly<{
+  observeProgramNodes(
+    nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
+    snapshot?: Snapshot | null,
+  ): void;
+  observeActionOutcome(actionId: string, state: string, reasonCode?: string, snapshot?: Snapshot | null): void;
+  observeWorldFact(fact: WorldFact, snapshot?: Snapshot | null): Promise<void>;
+  flush(): Promise<boolean>;
+}>;
+
+const SEASON_LABELS_ZH = ["春", "夏", "秋", "冬"] as const;
+const SEASON_LABELS_EN = ["Spring", "Summer", "Fall", "Winter"] as const;
+
+const WEATHER_LABELS_ZH: Readonly<Record<string, string>> = Object.freeze({
+  sunny: "晴",
+  rain: "雨",
+  storm: "雷雨",
+  snow: "雪",
+  wind: "微风",
+  green_rain: "绿雨",
+});
+
+const ACTION_ACTIVITY_BUCKETS: readonly Readonly<{
+  actions: readonly string[];
+  zh: string;
+  en: string;
+}>[] = Object.freeze([
+  {
+    actions: ["cut_weeds", "cut_grass", "break_rock", "remove_placed_item", "break_resource_clump", "chop_tree"],
+    zh: "清理地里杂草与石块",
+    en: "cleared farm debris and weeds",
+  },
+  {
+    actions: [
+      "harvest_crop",
+      "water_crop",
+      "plant_seed",
+      "fertilize_tile",
+      "till_soil",
+      "harvest_bush",
+      "harvest_fruit_tree",
+    ],
+    zh: "照料并收种作物",
+    en: "tended and harvested crops",
+  },
+  {
+    actions: ["machine_load", "machine_collect_output", "clear_cask"],
+    zh: "使用小桶或加工机器",
+    en: "worked farm machines and kegs",
+  },
+  {
+    actions: ["chest_store", "chest_retrieve", "ship_item"],
+    zh: "整理箱子或出货",
+    en: "sorted chests or shipped produce",
+  },
+  {
+    actions: ["feed_animal", "pet_animal", "collect_animal_product"],
+    zh: "照料农场动物",
+    en: "tended farm animals",
+  },
+  {
+    actions: ["sit_seat", "stand_up", "accompany_player", "hold_up_item"],
+    zh: "坐在椅凳旁歇脚",
+    en: "rested on a seat together",
+  },
+  {
+    actions: ["fish_here"],
+    zh: "在岸边钓鱼",
+    en: "fished by the water",
+  },
+  {
+    actions: ["enter_mine", "use_mine_ladder"],
+    zh: "下矿探索",
+    en: "explored the mines",
+  },
+]);
+
+const ACTION_PHRASE_BY_ID = new Map<string, Readonly<{ zh: string; en: string }>>();
+for (const bucket of ACTION_ACTIVITY_BUCKETS) {
+  for (const action of bucket.actions) {
+    ACTION_PHRASE_BY_ID.set(action, Object.freeze({ zh: bucket.zh, en: bucket.en }));
+  }
+}
+
+const SUCCEEDED_STATES = new Set(["succeeded", "partially_succeeded"]);
+
+type DayHeader = Readonly<{
+  year: number;
+  seasonIndex: number;
+  dayOfMonth: number;
+  weather: string;
+}>;
+
+function readDayHeader(snapshot: Snapshot | null | undefined, current: DayHeader | null): DayHeader | null {
+  if (!snapshot) return current;
+  const year =
+    typeof snapshot.year === "number" && Number.isFinite(snapshot.year) ? snapshot.year : (current?.year ?? 1);
+  const seasonIndex =
+    typeof snapshot.seasonIndex === "number" && Number.isFinite(snapshot.seasonIndex)
+      ? snapshot.seasonIndex
+      : (current?.seasonIndex ?? 0);
+  const dayOfMonth =
+    typeof snapshot.dayOfMonth === "number" && Number.isFinite(snapshot.dayOfMonth)
+      ? snapshot.dayOfMonth
+      : (current?.dayOfMonth ?? 1);
+  const weather =
+    typeof snapshot.weather === "string" && snapshot.weather.length > 0
+      ? snapshot.weather
+      : (current?.weather ?? "sunny");
+  return Object.freeze({ year, seasonIndex, dayOfMonth, weather });
+}
+
+function dayKeyOf(header: DayHeader | null): string {
+  if (!header) return "session";
+  return `${String(header.year)}-${String(header.seasonIndex)}-${String(header.dayOfMonth)}`;
+}
+
+async function defaultEpisodeRecorder(
+  input: Parameters<ExperienceEpisodeRecorder>[0],
+): Promise<Awaited<ReturnType<ExperienceEpisodeRecorder>>> {
+  const { recordGameBuddyInteractionEpisode } = await import("@cortexkit/pi-magic-context/memory");
+  return recordGameBuddyInteractionEpisode(input);
+}
+
+/**
+ * Accumulates settled game actions and day/night world events into one neutral
+ * factual `INTERACTION_EPISODE` per experienced day, without inventing emotion.
+ */
+export function createStardewExperienceSummaryTracker(
+  options: StardewExperienceSummaryOptions,
+): StardewExperienceSummaryTracker {
+  const zh = typeof options.locale === "string" ? options.locale.toLowerCase().startsWith("zh") : true;
+  const recorder = options.recorder ?? defaultEpisodeRecorder;
+  let activeDay: DayHeader | null = null;
+  const activityLabels = new Set<string>();
+  const notableEvents = new Set<string>();
+  const flushedSignatures = new Set<string>();
+
+  const resetDayCounters = (): void => {
+    activityLabels.clear();
+    notableEvents.clear();
+  };
+
+  const observeActionOutcome = (
+    actionId: string,
+    state: string,
+    reasonCode?: string,
+    snapshot?: Snapshot | null,
+  ): void => {
+    activeDay = readDayHeader(snapshot, activeDay);
+    if (reasonCode === "clear_step_blocked") {
+      notableEvents.add(zh ? "途中被杂草路障挡过路" : "ran into a path blocker");
+    }
+    if (!SUCCEEDED_STATES.has(state)) return;
+    const phrase = ACTION_PHRASE_BY_ID.get(actionId);
+    if (phrase !== undefined) activityLabels.add(zh ? phrase.zh : phrase.en);
+  };
+
+  const observeProgramNodes = (
+    nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
+    snapshot?: Snapshot | null,
+  ): void => {
+    for (const node of nodes) {
+      if (typeof node.actionId !== "string" || typeof node.state !== "string") continue;
+      observeActionOutcome(node.actionId, node.state, node.reasonCode, snapshot);
+    }
+  };
+
+  const buildNeutralSummary = (): string | null => {
+    if (activityLabels.size === 0 && notableEvents.size === 0) return null;
+    const parts = [...activityLabels, ...notableEvents];
+    if (activeDay === null) {
+      return zh ? `游戏中一起${parts.join("、")}。` : `In the game, ${parts.join(", ")}.`;
+    }
+    const season = zh
+      ? (SEASON_LABELS_ZH[activeDay.seasonIndex] ?? "春")
+      : (SEASON_LABELS_EN[activeDay.seasonIndex] ?? "Spring");
+    const weather = zh ? (WEATHER_LABELS_ZH[activeDay.weather] ?? activeDay.weather) : activeDay.weather;
+    return zh
+      ? `游戏第${String(activeDay.year)}年${season}第${String(activeDay.dayOfMonth)}天（${weather}）：${parts.join("、")}。`
+      : `Game Year ${String(activeDay.year)} ${season} ${String(activeDay.dayOfMonth)} (${weather}): ${parts.join(", ")}.`;
+  };
+
+  const flush = async (): Promise<boolean> => {
+    const content = buildNeutralSummary();
+    if (content === null) return false;
+    const signature = `${dayKeyOf(activeDay)}::${content}`;
+    if (flushedSignatures.has(signature)) return false;
+    try {
+      const outcome = await recorder({
+        continuityId: options.continuityId,
+        runtimeCwd: options.runtimeCwd,
+        content,
+        ...(options.sourceSessionId === undefined ? {} : { sourceSessionId: options.sourceSessionId }),
+      });
+      if (outcome.recorded) {
+        flushedSignatures.add(signature);
+        resetDayCounters();
+      }
+      return outcome.recorded;
+    } catch {
+      return false;
+    }
+  };
+
+  const observeWorldFact = async (fact: WorldFact, snapshot?: Snapshot | null): Promise<void> => {
+    const kind = String(fact?.semanticKind ?? fact?.kind ?? "");
+    const nextDay = readDayHeader(snapshot, activeDay);
+    if (kind === "day_started" && activeDay !== null && nextDay !== null && dayKeyOf(nextDay) !== dayKeyOf(activeDay)) {
+      await flush();
+      activeDay = nextDay;
+      return;
+    }
+    activeDay = nextDay;
+    if (kind === "night_ended_pass_out") {
+      notableEvents.add(zh ? "熬太晚在野外晕倒" : "passed out late outdoors");
+    }
+  };
+
+  return Object.freeze({
+    observeProgramNodes,
+    observeActionOutcome,
+    observeWorldFact,
+    flush,
+  });
+}
+
+export interface MaterializerExperienceBridge {
+  onSettledProgramNodes: (
+    nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
+  ) => void;
+  wrapReceiptBinder: <T extends Readonly<{ actionId: string; state: string; reasonCode?: string }>>(
+    inner: ((receipt: T) => void) | undefined,
+  ) => (receipt: T) => void;
+  wrapHostFactAcceptor: <P>(
+    inner: (fact: WorldFact, producedBy: P) => void,
+  ) => (fact: WorldFact, producedBy: P) => void;
+  flushAndDispose: () => Promise<void>;
+}
+
+/**
+ * Connects `createStardewExperienceSummaryTracker` to a Game runtime without inflating control-flow nesting inside the materializer.
+ */
+export function createMaterializerExperienceBridge(
+  args: Readonly<{
+    continuityId: string;
+    runtimeCwd: string;
+    sourceSessionId: string;
+    locale: string | undefined;
+    readSnapshot: () => Snapshot | null;
+    onFact: (listener: (fact: WorldFact) => void) => () => void;
+    settledDigestKind: string;
+  }>,
+): MaterializerExperienceBridge {
+  const tracker = createStardewExperienceSummaryTracker({
+    continuityId: args.continuityId,
+    runtimeCwd: args.runtimeCwd,
+    sourceSessionId: args.sourceSessionId,
+    ...(args.locale === undefined ? {} : { locale: args.locale }),
+  });
+  const unsubscribe = args.onFact((fact) => {
+    void tracker.observeWorldFact(fact, args.readSnapshot());
+  });
+  const bridge: MaterializerExperienceBridge = Object.freeze<MaterializerExperienceBridge>({
+    onSettledProgramNodes: (nodes) => {
+      tracker.observeProgramNodes(nodes, args.readSnapshot());
+    },
+    wrapReceiptBinder: (inner) => (receipt) => {
+      tracker.observeActionOutcome(receipt.actionId, receipt.state, receipt.reasonCode, args.readSnapshot());
+      inner?.(receipt);
+    },
+    wrapHostFactAcceptor: (inner) => (fact, producedBy) => {
+      if (fact.semanticKind === args.settledDigestKind) {
+        const nodes = Array.isArray(fact.payload?.nodes)
+          ? (fact.payload.nodes as readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[])
+          : [];
+        tracker.observeProgramNodes(nodes, args.readSnapshot());
+      } else {
+        void tracker.observeWorldFact(fact, args.readSnapshot());
+      }
+      inner(fact, producedBy);
+    },
+    flushAndDispose: async () => {
+      unsubscribe();
+      await tracker.flush();
+    },
+  });
+  return bridge;
+}

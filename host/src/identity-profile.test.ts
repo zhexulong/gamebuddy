@@ -4,12 +4,13 @@ import { readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
-import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
 import { presentationSentence } from "./action-tool-sentence.test-support.js";
+import { CHAT_SURFACE_DIVERGENCE, COMPANION_ACTION_SYNTAX } from "./chat-surface-block.js";
 import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
+import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
 import { buildGameCompanionSystemPrompt, gameSurfaceInputHeader } from "./game-surface-prompt-floor.js";
 import { MOUNTED_GAME_SURFACE_TOOL_NAMES } from "./game-surface-prompt-floor.test-support.js";
+import { EXPRESSION_ONLY_ACTION_IDS, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
 import {
   createIdentityProfileBinding,
   DEFAULT_IDENTITY_PROFILE,
@@ -17,8 +18,6 @@ import {
   validateIdentityProfile,
   writeIdentityProfile,
 } from "./identity-profile.js";
-import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
-import { CHAT_SURFACE_DIVERGENCE, COMPANION_ACTION_SYNTAX } from "./chat-surface-block.js";
 import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 

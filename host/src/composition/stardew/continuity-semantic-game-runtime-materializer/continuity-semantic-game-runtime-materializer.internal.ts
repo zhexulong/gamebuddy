@@ -1,9 +1,3 @@
-import {
-  consumeReservedGameRuntimeMaterialization,
-  type GameRuntimeBindingExecution,
-  type ReservedGameRuntimeMaterialization,
-  releaseReservedGameRuntimeMaterialization,
-} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
 import type {
   ProductionGamePermit,
   ProductionGameTerminalReceipt,
@@ -14,6 +8,12 @@ import type {
 } from "../../../game-operational-gate-evidence.js";
 import type { HostGameLifecycleSnapshot } from "../../../game-status/game-status.js";
 import type { CompanionHostService } from "../../../host-service.js";
+import {
+  consumeReservedGameRuntimeMaterialization,
+  type GameRuntimeBindingExecution,
+  type ReservedGameRuntimeMaterialization,
+  releaseReservedGameRuntimeMaterialization,
+} from "../continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.internal.js";
 
 /**
  * The connected Host surface retained by the exact Game runtime. It deliberately
@@ -53,6 +53,8 @@ export type RuntimeDisposal = Readonly<{
   closeRecoveryJournal?: () => Promise<void>;
   /** Writes the run's span export after every other stage has settled or been torn down. */
   flushRunTrace?: () => Promise<void>;
+  /** Flushes any remaining settled in-game experience episode into Memory before session teardown. */
+  flushExperienceEpisode?: () => Promise<void>;
   /** Construction-private fixed-tool revocation/drain, before Pi disposal. */
   closeFixedTools?: () => Promise<void>;
   /** Clears the Game-surface authored m[0] materialization before Pi disposal. */
@@ -306,6 +308,11 @@ async function closeMaterializedRuntime(runtime: RuntimeDisposal): Promise<void>
   attempt(() => runtime.operationalGateEvidence?.close());
   attempt(() => runtime.clearGameOperationalGateMarker?.());
   try {
+    await runtime.flushExperienceEpisode?.();
+  } catch (error) {
+    errors.push(error);
+  }
+  try {
     await runtime.clearAuthoredContext?.();
   } catch (error) {
     errors.push(error);
@@ -331,8 +338,9 @@ function assertRuntimeDisposal(value: unknown): asserts value is RuntimeDisposal
     !isObject((value as RuntimeDisposal).session) ||
     typeof (value as RuntimeDisposal).session.dispose !== "function" ||
     ((value as RuntimeDisposal).connected !== undefined &&
-      (!isObject((value as RuntimeDisposal).connected) ||
-        !((value as RuntimeDisposal).connected!.host instanceof Object) ||
+      (!(
+        isObject((value as RuntimeDisposal).connected) && (value as RuntimeDisposal).connected!.host instanceof Object
+      ) ||
         typeof (value as RuntimeDisposal).connected!.host.close !== "function" ||
         typeof (value as RuntimeDisposal).connected!.lifecycleSnapshot !== "function" ||
         typeof (value as RuntimeDisposal).connected!.markClosing !== "function")) ||
@@ -358,11 +366,13 @@ function assertRuntimeDisposal(value: unknown): asserts value is RuntimeDisposal
 
 function assertExecution(value: unknown): asserts value is GameRuntimeBindingExecution {
   if (
-    !isPlainDataObject(value) ||
-    !isPlainDataObject(value.principal) ||
-    !isPlainDataObject(value.world) ||
-    !isPlainDataObject(value.bindingFacts) ||
-    !isPlainDataObject(value.bindingFacts.owner) ||
+    !(
+      isPlainDataObject(value) &&
+      isPlainDataObject(value.principal) &&
+      isPlainDataObject(value.world) &&
+      isPlainDataObject(value.bindingFacts) &&
+      isPlainDataObject(value.bindingFacts.owner)
+    ) ||
     typeof value.runtimeRoot !== "string" ||
     value.runtimeRoot.length === 0 ||
     !identifier(value.principal.continuityId) ||
@@ -488,7 +498,7 @@ function isGameVector(value: unknown): boolean {
   );
 }
 function exactRecord(value: unknown, keys: readonly string[]): value is Record<string, any> {
-  if (!isPlainDataObject(value) || !Object.isFrozen(value)) return false;
+  if (!(isPlainDataObject(value) && Object.isFrozen(value))) return false;
   const names = Object.getOwnPropertyNames(value);
   return names.length === keys.length && keys.every((key) => names.includes(key));
 }

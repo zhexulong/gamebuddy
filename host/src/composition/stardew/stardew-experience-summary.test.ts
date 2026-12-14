@@ -1,0 +1,343 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { resolveGameBuddyMemoryProjectPath, setDeclaredProjectIdentity } from "@cortexkit/pi-magic-context/memory";
+import { registerMemoryRecallObserver } from "@cortexkit/pi-magic-context/tavern";
+import type { Snapshot } from "../../games/stardew/bridge/protocol.js";
+import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
+import { createCompanionRuntime } from "../../runtime.js";
+import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
+import { createBuildWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.js";
+import { createStardewExperienceSummaryTracker } from "./stardew-experience-summary.js";
+
+function sampleSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
+  return {
+    revision: 1,
+    location: "Farm",
+    discoveryRadius: 6,
+    tile: { x: 50, y: 12 },
+    stamina: 240,
+    health: 100,
+    actionable: true,
+    capabilities: [],
+    catalogRevision: 1,
+    enabledActionIds: [],
+    presentationLocale: "zh-CN",
+    exhausted: false,
+    timeOfDay: 1920,
+    dayOfMonth: 5,
+    seasonIndex: 0,
+    year: 1,
+    weather: "sunny",
+    currentTool: "(T)Scythe",
+    currentToolSlot: 0,
+    toolSlots: [],
+    inventoryItemFacts: [],
+    cropTargets: [],
+    ...overrides,
+  } as unknown as Snapshot;
+}
+
+test("createStardewExperienceSummaryTracker records neutral factual activities, flushes on day change, and stays idempotent", async () => {
+  const written: Array<{ continuityId: string; runtimeCwd: string; content: string; sourceSessionId?: string }> = [];
+  const tracker = createStardewExperienceSummaryTracker({
+    continuityId: "cont_1",
+    runtimeCwd: "C:/tmp/runtime-1",
+    sourceSessionId: "game-1",
+    locale: "zh-CN",
+    recorder: async (entry) => {
+      written.push(entry);
+      return { recorded: true, stateToken: `tok_${written.length}`, archivedCount: 0 };
+    },
+  });
+
+  // Empty session records nothing.
+  assert.equal(await tracker.flush(), false);
+  assert.equal(written.length, 0);
+
+  const day5 = sampleSnapshot({ dayOfMonth: 5, seasonIndex: 0, weather: "sunny" });
+  tracker.observeProgramNodes(
+    [
+      { actionId: "cut_weeds", state: "succeeded" },
+      { actionId: "harvest_crop", state: "succeeded" },
+      { actionId: "machine_load", state: "succeeded" },
+    ],
+    day5,
+  );
+  tracker.observeActionOutcome("sit_seat", "succeeded", undefined, day5);
+
+  // Day advances to day 6: flushes day 5 automatically and resets counters for day 6.
+  const day6 = sampleSnapshot({ dayOfMonth: 6, seasonIndex: 0, weather: "rain" });
+  await tracker.observeWorldFact(
+    {
+      source: "stardew_mod",
+      kind: "world_fact",
+      semanticKind: "day_started",
+      eventId: "day_6",
+      sourceEventId: "day_6",
+      correlationId: "day_6",
+      revision: 10,
+      observedTick: 10,
+      occurredAtMs: 1000,
+      payload: { kind: "day_started" },
+    },
+    day6,
+  );
+
+  assert.equal(written.length, 1);
+  assert.match(written[0]!.content, /第1年春第5天/u);
+  assert.match(written[0]!.content, /晴/u);
+  assert.match(written[0]!.content, /清理地里杂草与石块/u);
+  assert.match(written[0]!.content, /照料并收种作物/u);
+  assert.match(written[0]!.content, /使用小桶或加工机器/u);
+  assert.match(written[0]!.content, /坐在椅凳旁歇脚/u);
+  assert.doesNotMatch(
+    written[0]!.content,
+    /开心|难过|生气|亲近|喜欢/u,
+    "must emit purely neutral facts without emotion bias",
+  );
+
+  // Flushing again with no new day-6 work emits nothing.
+  assert.equal(await tracker.flush(), false);
+  assert.equal(written.length, 1);
+
+  // Day-6 rain pass-out records neutrally and flushes once on teardown.
+  await tracker.observeWorldFact(
+    {
+      source: "stardew_mod",
+      kind: "world_fact",
+      semanticKind: "night_ended_pass_out",
+      eventId: "pass_out_6",
+      sourceEventId: "pass_out_6",
+      correlationId: "pass_out_6",
+      revision: 20,
+      observedTick: 20,
+      occurredAtMs: 2000,
+      payload: { kind: "night_ended_pass_out" },
+    },
+    day6,
+  );
+  assert.equal(await tracker.flush(), true);
+  assert.equal(await tracker.flush(), false, "duplicate close flush must be idempotent");
+  assert.equal(written.length, 2);
+  assert.match(written[1]!.content, /第1年春第6天（雨）/u);
+  assert.match(written[1]!.content, /熬太晚在野外晕倒/u);
+});
+
+test("flushed game experience episode is recalled in Chat <memory-recall> via CJK FTS5 and observed by recall tracer", async () => {
+  const root = await canonicalTestRoot("stardew-exp-recall-");
+  const continuityId = "continuity_exp_recall_01";
+  const identity = Object.freeze({
+    continuityId,
+    playerId: "player_exp_01",
+    saveId: "save_exp_01",
+    worldId: "world_exp_01",
+    companionId: "companion_exp_01",
+  });
+  let gameRuntime: Awaited<ReturnType<typeof createCompanionRuntime>> | undefined;
+  let chatRuntime: Awaited<ReturnType<typeof createCompanionRuntime>> | undefined;
+  bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
+  try {
+    gameRuntime = await createCompanionRuntime(
+      identity,
+      root,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      "game_exp_01",
+      undefined,
+      "game",
+    );
+    const savedRuntimeCwd = gameRuntime.paths.runtimeCwd;
+    const tracker = createStardewExperienceSummaryTracker({
+      continuityId,
+      runtimeCwd: savedRuntimeCwd,
+      sourceSessionId: "game_exp_01",
+      locale: "zh-CN",
+    });
+    const day5 = sampleSnapshot({ dayOfMonth: 5, seasonIndex: 0, weather: "sunny" });
+    tracker.observeProgramNodes(
+      [
+        { actionId: "cut_weeds", state: "succeeded" },
+        { actionId: "machine_load", state: "succeeded" },
+      ],
+      day5,
+    );
+    tracker.observeActionOutcome("sit_seat", "succeeded", undefined, day5);
+    assert.equal(await tracker.flush(), true);
+    gameRuntime.session.dispose();
+    gameRuntime = undefined;
+
+    chatRuntime = await createCompanionRuntime(
+      identity,
+      root,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      "chat_exp_01",
+      undefined,
+      "chat",
+    );
+    const observed: Array<{ mode: string; memoryIds: readonly number[]; previewText: string }> = [];
+    const unregister = registerMemoryRecallObserver(chatRuntime.piSessionId, (obs) => {
+      observed.push({
+        mode: obs.mode,
+        memoryIds: obs.memoryIds,
+        previewText: obs.entries.map((entry) => entry.preview).join(" | "),
+      });
+    });
+    try {
+      const prompt = "今天白天我们在农场照看小桶、清杂草和坐下歇脚的事，你还记得吗？";
+      chatRuntime.sessionManager.appendMessage({
+        role: "user",
+        content: [{ type: "text", text: prompt }],
+        timestamp: 1_700_030_001_000,
+      });
+      const out = await chatRuntime.session.extensionRunner.emitContext(
+        chatRuntime.sessionManager.buildSessionContext().messages,
+      );
+      const textOfMsg = (msg: unknown): string => {
+        const content = (msg as { content?: unknown } | undefined)?.content;
+        if (typeof content === "string") return content;
+        if (!Array.isArray(content)) return "";
+        return content
+          .filter(
+            (p: unknown): p is { type: "text"; text: string } =>
+              typeof p === "object" &&
+              p !== null &&
+              (p as { type?: unknown }).type === "text" &&
+              typeof (p as { text?: unknown }).text === "string",
+          )
+          .map((p) => p.text)
+          .join("\n");
+      };
+      // 1) When <= m[0] budget, the flushed Game episode is directly mounted inside Chat's <project-memory> prefix!
+      const headText = textOfMsg(out[0]);
+      assert.match(headText, /<project-memory>/u);
+      assert.match(headText, /使用小桶或加工机器/u);
+    } finally {
+      unregister();
+      chatRuntime.session.dispose();
+      chatRuntime = undefined;
+    }
+
+    // 2) Push the flushed Game episode out of m[0]'s top-importance prefix budget with higher-importance semantic entries,
+    // then verify a fresh Chat session recalls the long-tail episode via CJK FTS5 (<memory-recall>) and reports it via registerMemoryRecallObserver.
+    const findContextDbPath = (dir: string): string => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          const hit = findContextDbPath(fullPath);
+          if (hit) return hit;
+        } else if (entry.name === "context.db") {
+          return fullPath;
+        }
+      }
+      return "";
+    };
+    const contextDbPath = findContextDbPath(savedRuntimeCwd);
+    assert.ok(contextDbPath.length > 0, "expected context.db inside runtime root");
+    const db = new DatabaseSync(contextDbPath);
+    try {
+      const projectPath = resolveGameBuddyMemoryProjectPath(savedRuntimeCwd, continuityId);
+      const now = Date.now() + 10_000;
+      const insertStmt = db.prepare(
+        `INSERT INTO memories (
+          project_path, category, content, normalized_hash, source_type,
+          seen_count, retrieval_count, first_seen_at, created_at, updated_at, last_seen_at,
+          status, verification_status, importance
+        ) VALUES (?, 'SEMANTIC_MEMORY', ?, ?, 'historian', 1, 0, ?, ?, ?, ?, 'active', 'verified', 95)`,
+      );
+      // Insert 700 tiny high-importance memories (~12 tokens each) so greedy packing leaves <15 tokens,
+      // guaranteeing a small (~40-token) long-tail episode is genuinely evicted from m[0] <project-memory>.
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        for (let i = 0; i < 700; i += 1) {
+          const content = `Sprinkler #${i}: ok.`;
+          const hash = createHash("sha256").update(`${i}:${content}`).digest("hex");
+          insertStmt.run(projectPath, content, hash, now + i, now + i, now + i, now + i);
+        }
+        db.exec("COMMIT");
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    } finally {
+      db.close();
+    }
+
+    chatRuntime = await createCompanionRuntime(
+      identity,
+      root,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      "chat_exp_02",
+      undefined,
+      "chat",
+    );
+    const tailObserved: Array<{ mode: string; memoryIds: readonly number[]; previewText: string }> = [];
+    const unregisterTail = registerMemoryRecallObserver(chatRuntime.piSessionId, (obs) => {
+      tailObserved.push({
+        mode: obs.mode,
+        memoryIds: obs.memoryIds,
+        previewText: obs.entries.map((entry) => entry.preview).join(" | "),
+      });
+    });
+    try {
+      const prompt = "今天白天我们在农场照看小桶、清杂草和坐下歇脚的事，你还记得吗？";
+      chatRuntime.sessionManager.appendMessage({
+        role: "user",
+        content: [{ type: "text", text: prompt }],
+        timestamp: 1_700_030_100_000,
+      });
+      const out2 = await chatRuntime.session.extensionRunner.emitContext(
+        chatRuntime.sessionManager.buildSessionContext().messages,
+      );
+      const textOfMsg2 = (msg: unknown): string => {
+        const content = (msg as { content?: unknown } | undefined)?.content;
+        if (typeof content === "string") return content;
+        if (!Array.isArray(content)) return "";
+        return content
+          .filter(
+            (p: unknown): p is { type: "text"; text: string } =>
+              typeof p === "object" &&
+              p !== null &&
+              (p as { type?: unknown }).type === "text" &&
+              typeof (p as { text?: unknown }).text === "string",
+          )
+          .map((p) => p.text)
+          .join("\n");
+      };
+      const headText2 = textOfMsg2(out2[0]);
+      const tailText2 = textOfMsg2(out2[out2.length - 1]);
+      assert.doesNotMatch(headText2, /使用小桶或加工机器/u, "long-tail episode should be evicted from m[0]");
+      assert.match(tailText2, /<memory-recall>/u, "Chat turn should receive <memory-recall>");
+      assert.match(tailText2, /使用小桶或加工机器/u, "CJK FTS5 should recall the long-tail Game experience episode");
+      assert.ok(
+        tailObserved.some((obs) => obs.mode === "ongoing_fts5" && /使用小桶或加工机器/u.test(obs.previewText)),
+        `expected ongoing_fts5 recall observation referencing episode, got ${JSON.stringify(tailObserved)}`,
+      );
+    } finally {
+      unregisterTail();
+    }
+  } finally {
+    gameRuntime?.session.dispose();
+    chatRuntime?.session.dispose();
+    setDeclaredProjectIdentity(undefined);
+    await rm(root, { recursive: true, force: true }).catch(() => undefined);
+  }
+});
