@@ -72,14 +72,14 @@ test("an_installed_activated_attempt_is_one_press_and_its_label_is_not_a_lifecyc
   const plan = deriveLauncherPlan(controlsOf(["setup", "launch"]));
   assert.deepEqual(plan.steps, ["setup", "launch"], "one press runs the rest of the way in");
   assert.equal(plan.blockedBy, null, "nothing blocks a state whose folder is registered");
-  assert.doesNotMatch(plan.label, /activate|setup|launch|staging|attestation/iu, `not a lifecycle verb: ${plan.label}`);
+  // THE TEXT IS THE CATALOGUE'S, so this module can only be wrong about WHICH key: the combined press has its own.
+  assert.equal(plan.labelKey, "gameLaunchAll", "one press that runs two steps is the combined press");
 });
 
 test("an_unregistered_folder_names_the_one_step_before_the_launcher_runs", () => {
   const plan = deriveLauncherPlan(controlsOf(["activate", "setup", "launch"], { installationRequired: true }));
   assert.deepEqual(plan.steps, [], "the sequence cannot start");
   assert.equal(plan.blockedBy?.step, "activate", "registration is what the first press waits on");
-  assert.match(plan.blockedBy?.reason ?? "", /文件夹/u, `the player's own word for it: ${plan.blockedBy?.reason}`);
 });
 
 test("a_state_with_nothing_left_to_press_offers_no_press_and_does_not_pretend_to_be_blocked", () => {

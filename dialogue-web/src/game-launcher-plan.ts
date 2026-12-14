@@ -15,10 +15,12 @@ export type GameLauncherStep = Extract<InSystemAction, "activate" | "setup" | "l
 
 export type GameLauncherPlan = Readonly<{
   /**
-   * What the one primary control says. It names the whole sequence when there is more than one press,
-   * because the point of the control is that the player presses once.
+   * The catalogue key the one primary control's text comes from - never a sentence of its own.
+   *
+   * The panel renders `labels[labelKey]`, so this module holds no user-facing prose: the same reason `no-raw-user-text-gate`
+   * exists, and the reason a queued press cannot be shipped in one language only.
    */
-  label: string;
+  labelKey: GameLauncherLabelKey;
   /** The presses one click dispatches, in order, stopping at the first one that fails. */
   steps: readonly GameLauncherStep[];
   /**
@@ -26,8 +28,11 @@ export type GameLauncherPlan = Readonly<{
    * none. Never a list: the defect this replaces was a panel that offered every unfinished step at
    * once and left the player to work out which one was blocking.
    */
-  blockedBy: Readonly<{ step: GameLauncherStep; reason: string }> | null;
+  blockedBy: Readonly<{ step: GameLauncherStep }> | null;
 }>;
+
+/** The catalogue keys one press can take its text from. */
+export type GameLauncherLabelKey = "gameActivation" | "gameSetup" | "gameLaunch" | "gameLaunchAll";
 
 /** The members of `InSystemAction` the launcher runs, in the order they are pressed. */
 const LAUNCHER_SEQUENCE: readonly GameLauncherStep[] = Object.freeze(["activate", "setup", "launch"]);
@@ -54,31 +59,33 @@ export function deriveLauncherPlan(controls: GameSessionControls): GameLauncherP
   // waits on, so the press that cannot run is `activate` and nothing else.
   if (controls.installationRequired)
     return Object.freeze({
-      label: "选择星露谷文件夹后一起玩",
+      labelKey: "gameLaunchAll" as const,
       steps: Object.freeze([]),
-      blockedBy: Object.freeze({ step: "activate" as const, reason: "还没有找到星露谷装在哪个文件夹" }),
+      // THE SENTENCE THAT EXPLAINS IT IS THE PANEL'S OWN (`labels.gameInstallationRequired`, already drawn under this step
+      // for exactly this fact). Naming the blocked step is this module's whole answer.
+      blockedBy: Object.freeze({ step: "activate" as const }),
     });
 
   const steps = controls.forwardActions.filter(isLauncherStep);
   if (steps.length === 0)
-    return Object.freeze({ label: "启动星露谷并一起玩", steps: Object.freeze([]), blockedBy: null });
+    return Object.freeze({ labelKey: "gameLaunchAll" as const, steps: Object.freeze([]), blockedBy: null });
 
   return Object.freeze({
     // ONE PRESS NAMES THE WHOLE WAY IN; a single remaining press names itself.
-    label: steps.length === 1 ? labelOf(steps[0]!) : "启动星露谷并一起玩",
+    labelKey: steps.length === 1 ? labelKeyOf(steps[0]!) : ("gameLaunchAll" as const),
     steps: Object.freeze(steps),
     blockedBy: null,
   });
 }
 
-function labelOf(step: GameLauncherStep): string {
+function labelKeyOf(step: GameLauncherStep): GameLauncherLabelKey {
   switch (step) {
     case "activate":
-      return "让她进农场";
+      return "gameActivation";
     case "setup":
-      return "准备好她的房间";
+      return "gameSetup";
     case "launch":
-      return "启动星露谷";
+      return "gameLaunch";
   }
 }
 
@@ -113,7 +120,7 @@ export async function runLauncherSequence(
     if (!outcome.ok)
       return Object.freeze({
         pressed: Object.freeze([...pressed]),
-        failed: Object.freeze({ step, reason: outcome.reason ?? "没有说明原因" }),
+        failed: Object.freeze({ step, reason: outcome.reason ?? "unspecified" }),
       });
     pressed.push(step);
   }

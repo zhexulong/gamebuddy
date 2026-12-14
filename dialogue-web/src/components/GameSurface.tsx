@@ -1,6 +1,7 @@
 import { Gamepad2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { Messages } from "../i18n";
+import { deriveLauncherPlan, runLauncherSequence, type GameLauncherStep } from "../game-launcher-plan.js";
 import type { ManagementPipelineApi } from "../management-pipeline-api";
 import {
   ComposedReferenceGameProblemError,
@@ -180,6 +181,8 @@ export function GameSurface({
   const [gameSetupNotStaged, setGameSetupNotStaged] = useState(false);
   const gameStopKeysRef = useRef(new Map<number, string>());
   const gameLaunchKeysRef = useRef(new Map<number, string>());
+  /** Whether one press is already walking the steps, so a second click cannot start it twice. */
+  const launchingAllRef = useRef(false);
   const disconnectKeysRef = useRef(new Map<number, string>());
   /**
    * The attachment's own state - launch, stop and disconnect - in one value (`./game-app-state`).
@@ -770,21 +773,23 @@ export function GameSurface({
    * that shape's pre-image and the coordinator's own refusal is the only other
    * signal the client has. It sends no body; the route refuses one with 409.
    */
-  const handleLifecycleActivate = async (): Promise<void> => {
+  const handleLifecycleActivate = async (): Promise<boolean> => {
     const current = readView();
-    if (gameActivationActiveRef.current || current.kind !== "ready") return;
+    if (gameActivationActiveRef.current || current.kind !== "ready") return false;
     // The click-time re-check is the same derivation the control is offered
     // from, so a control can never be offered in a state its own handler refuses.
     if (!deriveGameLifecycleControlAvailability({ ready: true, game: current.root.game ?? null }).activationAvailable)
-      return;
+      return false;
     gameActivationActiveRef.current = true;
     setGameActivationActive(true);
     setGameActivationFailure(null);
     setGameActivationNotConfigured(false);
     setGameActivationUnavailable(false);
+    let stagedNow = false;
     try {
       await composedApi.activateLifecycle();
       await rereadGame();
+      stagedNow = true;
     } catch (error) {
       let rereadSucceeded = false;
       try {
@@ -802,6 +807,7 @@ export function GameSurface({
         fresh.kind === "ready" &&
         fresh.root.game != null &&
         fresh.root.game.game.instance.generation >= 1;
+      stagedNow = staged;
       if (!staged) {
         if (error instanceof ComposedReferenceGameProblemError && error.code === "not_found")
           setGameActivationUnavailable(true);
@@ -812,22 +818,25 @@ export function GameSurface({
       gameActivationActiveRef.current = false;
       setGameActivationActive(false);
     }
+    return stagedNow;
   };
 
-  const handleGameSetup = async (): Promise<void> => {
+  const handleGameSetup = async (): Promise<boolean> => {
     const current = readView();
-    if (gameSetupActiveRef.current || current.kind !== "ready") return;
+    if (gameSetupActiveRef.current || current.kind !== "ready") return false;
     if (!deriveGameLifecycleControlAvailability({ ready: true, game: current.root.game ?? null }).setupAvailable)
-      return;
+      return false;
     const idempotencyKey = gameSetupKeyRef.current ?? newIdempotencyKey();
     gameSetupKeyRef.current = idempotencyKey;
     gameSetupActiveRef.current = true;
     setGameSetupActive(true);
     setGameSetupFailure(null);
     setGameSetupNotStaged(false);
+    let setupTook = false;
     try {
       await composedApi.setupGame({ apiVersion: 1, idempotencyKey });
       await rereadGame();
+      setupTook = true;
       const afterSetup = readView();
       if (afterSetup.kind === "ready" && afterSetup.root.game?.game.prerequisites.status === "unknown")
         gameSetupKeyRef.current = undefined;
@@ -858,6 +867,7 @@ export function GameSurface({
       gameSetupActiveRef.current = false;
       setGameSetupActive(false);
     }
+    return setupTook;
   };
 
   const handleGameStop = async (): Promise<void> => {
@@ -905,11 +915,11 @@ export function GameSurface({
     }
   };
 
-  const handleGameLaunch = async (): Promise<void> => {
+  const handleGameLaunch = async (): Promise<boolean> => {
     const current = readView();
-    if (current.kind !== "ready") return;
+    if (current.kind !== "ready") return false;
     const controls = deriveGameLifecycleControlAvailability({ ready: true, game: current.root.game ?? null });
-    if (!controls.launchAvailable || controls.launchGeneration === null || !admitAttachment("launch")) return;
+    if (!controls.launchAvailable || controls.launchGeneration === null || !admitAttachment("launch")) return false;
     const generation = controls.launchGeneration;
     const existingKey = gameLaunchKeysRef.current.get(generation);
     const idempotencyKey = existingKey ?? newIdempotencyKey();
@@ -954,6 +964,34 @@ export function GameSurface({
     // forward path except the cabin handoff below step 2. So this surface keeps asking for it while
     // the answer is still on the other side, instead of waiting for the player to find the refresh.
     if (launched) await keepAskingForCabin();
+    return launched;
+  };
+
+  /**
+   * ONE PRESS, ALL THE WAY IN: the steps the surface offers, dispatched in order, stopping at the first that does not take
+   * effect.
+   *
+   * The steps come from the caller (`deriveLauncherPlan(session.controls).steps`) rather than being read here, because the
+   * phase's own `forwardActions` is what `GameStatePanel` drives its control from - computing a second list in the shell is
+   * how two places end up disagreeing about what is left. Each step's handler already publishes its own failure sentence,
+   * so this handler only decides what runs NEXT: nothing, once a step answers no.
+   */
+  const handleLaunchAll = async (steps: readonly GameLauncherStep[]): Promise<void> => {
+    if (launchingAllRef.current) return;
+    launchingAllRef.current = true;
+    try {
+      await runLauncherSequence(steps, async (step) => {
+        const took =
+          step === "activate"
+            ? await handleLifecycleActivate()
+            : step === "setup"
+              ? await handleGameSetup()
+              : await handleGameLaunch();
+        return took ? { ok: true } : { ok: false, reason: step };
+      });
+    } finally {
+      launchingAllRef.current = false;
+    }
   };
 
   const handleDisconnect = async (): Promise<void> => {
@@ -1559,6 +1597,7 @@ export function GameSurface({
         activate: () => void handleLifecycleActivate(),
         setup: () => void handleGameSetup(),
         launch: () => void handleGameLaunch(),
+        launchAll: (steps) => void handleLaunchAll(steps),
         stop: () => void handleGameStop(),
         disconnect: () => void handleDisconnect(),
         endgame: () => void handleGameEndgame(),
