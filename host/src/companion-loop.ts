@@ -172,6 +172,81 @@ export type CompanionTurnVolatileContext = Readonly<{
  */
 export type CompanionTurnModelReload = () => Promise<void>;
 
+export const DEFAULT_PROVIDER_IDLE_TIMEOUT_MS = 90_000;
+const DEFAULT_ABORT_SETTLE_GRACE_MS = 2_000;
+
+export type CompanionLoopTimeoutOptions = Readonly<{
+  providerIdleTimeoutMs?: number;
+  abortSettleGraceMs?: number;
+}>;
+
+type ProviderIdleWatchdog = Readonly<{
+  noteProviderActivity: () => void;
+  noteSessionEvent: (eventType: string) => void;
+  dispose: () => void;
+}>;
+
+function createProviderIdleWatchdog(
+  idleTimeoutMs: number,
+  abortGraceMs: number,
+  onTimeout: () => void,
+  onForceSettle: () => void,
+): ProviderIdleWatchdog {
+  let disposed = false;
+  let activeTools = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const clearIdle = (): void => {
+    if (idleTimer !== undefined) {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+    }
+  };
+
+  const arm = (): void => {
+    clearIdle();
+    if (disposed || activeTools > 0 || !Number.isFinite(idleTimeoutMs) || idleTimeoutMs <= 0) return;
+    idleTimer = setTimeout(() => {
+      idleTimer = undefined;
+      if (disposed || activeTools > 0) return;
+      onTimeout();
+      if (!disposed) {
+        graceTimer = setTimeout(
+          () => {
+            graceTimer = undefined;
+            if (!disposed) onForceSettle();
+          },
+          Math.max(10, abortGraceMs),
+        );
+      }
+    }, idleTimeoutMs);
+  };
+
+  return {
+    noteProviderActivity: () => arm(),
+    noteSessionEvent: (eventType: string) => {
+      if (eventType === "tool_execution_start") {
+        activeTools += 1;
+        clearIdle();
+      } else if (eventType === "tool_execution_end") {
+        activeTools = Math.max(0, activeTools - 1);
+        if (activeTools === 0) arm();
+      } else if (eventType !== "agent_settled") {
+        arm();
+      }
+    },
+    dispose: () => {
+      disposed = true;
+      clearIdle();
+      if (graceTimer !== undefined) {
+        clearTimeout(graceTimer);
+        graceTimer = undefined;
+      }
+    },
+  };
+}
+
 /**
  * Thin Host orchestration: a labelled batch becomes one explicitly classified Pi turn.
  * It intentionally has no goals, planner state, or game-success inference.
@@ -204,6 +279,8 @@ export class CompanionLoop {
   #inFlight: Promise<CompanionTurnOutcome> | undefined;
   #cancelQueuedDelivery: (() => void) | undefined;
   #queuedPlayerDelivery = false;
+  readonly #providerIdleTimeoutMs: number;
+  readonly #abortSettleGraceMs: number;
   public constructor(
     private readonly session: CompanionPiSession,
     turnObserver?: CompanionTurnObserver,
@@ -222,7 +299,10 @@ export class CompanionLoop {
      * </p>
      */
     private readonly runTrace?: RunTrace,
+    timeoutOptions?: CompanionLoopTimeoutOptions,
   ) {
+    this.#providerIdleTimeoutMs = timeoutOptions?.providerIdleTimeoutMs ?? DEFAULT_PROVIDER_IDLE_TIMEOUT_MS;
+    this.#abortSettleGraceMs = timeoutOptions?.abortSettleGraceMs ?? DEFAULT_ABORT_SETTLE_GRACE_MS;
     this.#turnObserver = turnObserver;
     const sessionWithAgent = this.session as {
       agent?: {
@@ -652,6 +732,7 @@ export class CompanionLoop {
       batchSpanAttributes,
     );
     let tailSpan: RunTraceSpanHandle | undefined;
+    let watchdog: ProviderIdleWatchdog | undefined;
     // TURN CREATED. A batch became a turn, so she is thinking about it from this moment - published before anything
     // below can fail, because a turn that dies in the next statement is exactly the silence the player has to be able
     // to read as an ending rather than as a crash.
@@ -887,6 +968,7 @@ export class CompanionLoop {
        * Pi settled this turn: record how it ended, name it on the evidence sink, and release the turn's wait.
        */
       const settleTurn = (aborted: boolean): void => {
+        watchdog?.dispose();
         settled = true;
         tailSpan?.end(aborted ? { aborted: true } : undefined);
         tailSpan = undefined;
@@ -900,7 +982,19 @@ export class CompanionLoop {
           this.#emitLiveEvidence((sink) => sink.piTurnSettled({ batchId, sourceEventId: causeEventId, disposition }));
         resolveCompleted();
       };
+      watchdog = createProviderIdleWatchdog(
+        this.#providerIdleTimeoutMs,
+        this.#abortSettleGraceMs,
+        () => {
+          recordOutcome("error");
+          void Promise.resolve(this.session.abort?.()).catch(() => {});
+        },
+        () => {
+          if (!settled) settleTurn(false);
+        },
+      );
       unsubscribe = this.session.subscribe((event: AgentSessionEvent) => {
+        if (accepted && !settled) watchdog?.noteSessionEvent(event.type);
         // Any tool execution in this batch is work: the model chose an action rather than only speaking. Read from the raw
         // event stream because this is the only layer that sees it - the pump sees batches, and `turnOutcome` collapses
         // "acted" and "spoke" into `completed`. `tool_execution_start` is the one event type that fires for every tool a
@@ -933,12 +1027,15 @@ export class CompanionLoop {
           this.#queuedPlayerDelivery = false;
           openTurnPresentation();
           if (causeEventId !== undefined)
-            this.#emitLiveEvidence((sink) => sink.piTurnAccepted({ batchId, sourceEventId: causeEventId, disposition }));
+            this.#emitLiveEvidence((sink) =>
+              sink.piTurnAccepted({ batchId, sourceEventId: causeEventId, disposition }),
+            );
           // PROVIDER WAITING. Pi has consumed this exact batch, so the request is out and nothing has come back yet.
           // Same state as the turn's own start, published separately because the two answer different questions: the
           // first says a turn exists, this one dates the request - and a run whose first answer took 902 s
           // (`round39`) is only explainable against the moment the provider was actually asked.
           this.#activity.transition("thinking");
+          watchdog?.noteProviderActivity();
           resolveStarted();
           return;
         }
@@ -1064,6 +1161,7 @@ export class CompanionLoop {
       // the turn completed. `unobserved` is impossible here — reaching this point means the turn ran.
       return turnOutcome ?? "completed";
     } finally {
+      watchdog?.dispose();
       this.#activeOpener = undefined;
       this.#steeredByPlayerThisTurn = false;
       // The gate answers for ONE turn, so it closes with it: a tool that runs while no turn is in flight (a steer, an

@@ -2924,3 +2924,104 @@ test("acting_turn_settled_silent_is_unreachable: the same act WITH a word is not
     "the per-assistant-turn tally agrees with the batch counter exactly where the batch COULD see the turn",
   );
 });
+
+test("provider idle watchdog aborts hung HTTP streams as error while pausing during slow tool execution", async () => {
+  const listeners = new Set<(event: unknown) => void>();
+  const emit = (event: unknown): void => {
+    for (const listener of [...listeners]) listener(event);
+  };
+  let aborts = 0;
+  const hungSession = {
+    async sendUserMessage(text: string) {
+      emit({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } });
+      emit({ type: "message_start", message: { role: "assistant", content: [] } });
+      // Hangs forever unless aborted by the watchdog
+    },
+    async abort() {
+      aborts += 1;
+      emit({ type: "agent_settled", aborted: true });
+    },
+    clearQueue() {},
+    async waitForIdle() {},
+    subscribe(next: (event: unknown) => void) {
+      listeners.add(next);
+      return () => listeners.delete(next);
+    },
+  };
+  const hungLoop = new CompanionLoop(
+    hungSession as never,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { providerIdleTimeoutMs: 40, abortSettleGraceMs: 40 },
+  );
+  hungLoop.pump.enqueuePlayerInput({
+    source: "player_text",
+    inputId: "hung_http_turn",
+    eventId: "hung_http_turn",
+    text: "还在吗",
+    locale: "zh-CN",
+    timestampMs: Date.now(),
+  });
+  const outcome = await hungLoop.flush();
+  assert.equal(outcome, "error");
+  assert.equal(aborts, 1);
+
+  // Slow in-world tool execution must pause the provider watchdog rather than tripping it
+  const listeners2 = new Set<(event: unknown) => void>();
+  const emit2 = (event: unknown): void => {
+    for (const listener of [...listeners2]) listener(event);
+  };
+  let toolAborts = 0;
+  const slowToolSession = {
+    async sendUserMessage(text: string) {
+      emit2({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } });
+      emit2({
+        type: "message_start",
+        message: { role: "assistant", content: [{ type: "toolCall", name: "stardew_water_crop" }] },
+      });
+      emit2({ type: "tool_execution_start", toolName: "stardew_water_crop" });
+      await new Promise((resolve) => setTimeout(resolve, 75));
+      emit2({ type: "tool_execution_end", toolName: "stardew_water_crop" });
+      emit2({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "浇好啦" }] } });
+      emit2({ type: "agent_settled", aborted: false });
+    },
+    async abort() {
+      toolAborts += 1;
+    },
+    clearQueue() {},
+    async waitForIdle() {},
+    subscribe(next: (event: unknown) => void) {
+      listeners2.add(next);
+      return () => listeners2.delete(next);
+    },
+  };
+  const slowToolLoop = new CompanionLoop(
+    slowToolSession as never,
+    {
+      beginPlayerBatch() {},
+      endBatch() {},
+      async presentNativeAssistantContent() {},
+    } as never,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { providerIdleTimeoutMs: 40, abortSettleGraceMs: 40 },
+  );
+  slowToolLoop.pump.enqueuePlayerInput({
+    source: "player_text",
+    inputId: "slow_tool_turn",
+    eventId: "slow_tool_turn",
+    text: "顺手浇下水",
+    locale: "zh-CN",
+    timestampMs: Date.now(),
+  });
+  const slowOutcome = await slowToolLoop.flush();
+  assert.equal(slowOutcome, "completed");
+  assert.equal(toolAborts, 0);
+});
