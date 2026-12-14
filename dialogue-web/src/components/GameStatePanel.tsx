@@ -479,32 +479,25 @@ export function GameStatePanel({
                         and the panel that supplies it, so the disabled control is a stated reason
                         rather than a grey button. */}
                     <div className="game-actions">
-                      {launcherPlan.steps.length > 1 && (
-                        <button
-                          type="button"
-                          className="game-action primary"
-                          data-testid="game-launch-all"
-                          disabled={lifecycle.activation.active || lifecycle.setup.active}
-                          onClick={() => handlers.launchAll(launcherPlan.steps)}
-                        >
-                          <Power size={16} aria-hidden="true" />
-                          {launcherLabel}
-                        </button>
-                      )}
-                      {launcherPlan.steps.length <= 1 && stagingAction === "activate" && (
+                      {stagingAction === "activate" && (
                         <button
                           type="button"
                           className="game-action primary"
                           data-testid="game-activate"
                           disabled={lifecycle.activation.active || session.controls.installationRequired}
                           aria-label={labels.gameActivation}
-                          onClick={handlers.activate}
+                          // ONE PRESS, THE WHOLE WAY IN: the control is still the action the phase names (the gate that
+                          // reads `forwardActions[0]` is unchanged), and the click runs every launcher step left. A phase
+                          // with one step left dispatches that one step.
+                          onClick={() =>
+                            launcherPlan.steps.length > 1 ? handlers.launchAll(launcherPlan.steps) : handlers.activate()
+                          }
                         >
                           <Power size={16} aria-hidden="true" />
                           {labels.gameActivation}
                         </button>
                       )}
-                      {launcherPlan.steps.length <= 1 && stagingAction === "setup" && (
+                      {stagingAction === "setup" && (
                         <button
                           type="button"
                           className="game-action primary"
