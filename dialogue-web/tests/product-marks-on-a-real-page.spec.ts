@@ -20,6 +20,7 @@
  * why the mark it produces is the product's, not this file's.
  */
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -76,6 +77,7 @@ function composedRoot(state: HostState) {
             : { handle: turnHandle, state: state.turnState, projectionRevision: 1, canCancel: false },
         worldInfo: null,
       },
+      platform: { ...platform },
       memory: { readAvailable: false, mutationAvailable: false, projectionRevision: null },
       // The stream the shell opens. The marks this journey reads are recorded on its events, so the
       // projection has to publish one for the turn half to exist at all.

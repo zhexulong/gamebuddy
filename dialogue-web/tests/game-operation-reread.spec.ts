@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A Game operation's authoritative reread is not the conversation's turn to settle.
@@ -71,6 +72,7 @@ function composedRoot(state: HostState) {
             : { handle: turnHandle, state: state.turnState, projectionRevision: 1, canCancel: true },
         worldInfo: null,
       },
+      platform: { ...platform },
       memory: { readAvailable: true, mutationAvailable: true, projectionRevision: null },
       eventStream: { epoch: streamEpoch, cursor: streamCursor },
     },

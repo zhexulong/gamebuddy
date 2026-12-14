@@ -23,6 +23,7 @@ import { type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
 import { openSettingsRegion, openSettingsTab } from "./settings-tabs";
 import { MAX_GAME_PROMPT_ADDITION_CHARS } from "../src/management-pipeline-api";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -235,7 +236,8 @@ test.describe("the player can edit the Game companion's prompt addition", () => 
       const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
       setter?.call(node, value);
       node.dispatchEvent(new Event("input", { bubbles: true }));
-    }, overlong);
+    },
+    platform: { ...platform }, overlong);
 
     await expect(field(page)).toHaveValue("x".repeat(MAX_GAME_PROMPT_ADDITION_CHARS));
     await expect(counter(page)).toHaveText(

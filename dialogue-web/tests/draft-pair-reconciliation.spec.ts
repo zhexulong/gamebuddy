@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The shell reads the composed root and the durable draft it carries as ONE snapshot.
@@ -59,6 +60,7 @@ function composedRoot(options: Readonly<{
               turn: null,
               worldInfo: null,
             },
+            platform: { ...platform },
       memory: { readAvailable: false, mutationAvailable: false, projectionRevision: null },
       eventStream: null,
     },

@@ -20,6 +20,7 @@
  */
 import { type Locator, type Page, expect } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { platform } from "./composed-reference-game-fixtures";
 
 export const token = "A".repeat(43);
 export const csrfToken = `${"C".repeat(42)}A`;
@@ -67,6 +68,7 @@ export const composedRoot = {
       // walking a surface whose library it never reached.
       worldInfo: { state: "none", revision: chatHandle, items: [] },
     },
+    platform: { ...platform },
     memory: { readAvailable: true, mutationAvailable: true, projectionRevision },
     eventStream: null,
   },

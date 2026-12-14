@@ -16,6 +16,7 @@
  * conversation the Host really holds, and that is what the Chat surface must show.
  */
 import { expect, test } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -120,6 +121,7 @@ test("a shell read that names no survivor still leaves the authority's conversat
                 { handle: survivorRowHandle, role: "companion", text: SURVIVOR_TEXT, locale: "und", order: 0, revision: 1 },
               ],
             },
+            platform: { ...platform },
           },
         }
       : composedRoot;

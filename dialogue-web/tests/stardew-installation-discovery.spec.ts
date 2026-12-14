@@ -1,5 +1,6 @@
 import { expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = "C".repeat(42) + "A";
@@ -269,6 +270,7 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
             ? { status: "met", detectedGame: "Stardew Valley" }
             : root.game.game.prerequisites,
         },
+        platform: { ...platform },
       },
     });
     await page.route("**/api/composed-reference-game/v1/state", (route) => {

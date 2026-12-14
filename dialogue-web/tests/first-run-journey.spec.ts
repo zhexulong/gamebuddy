@@ -74,6 +74,7 @@ import { modelProviderEntry } from "../../host/src/tavern/pi-provider-store.ts";
 import { resolveSurfaceModelSelection } from "../../host/src/settings/model-selection.ts";
 import { createBuildWindowsStaleLockReclaimer } from "../../host/src/windows-stale-lock-reclaimer/index.ts";
 import { type Page, expect, test } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -561,6 +562,7 @@ async function startRefusalEndpoint(statuses: readonly number[]) {
       server.closeAllConnections();
       await new Promise((closed) => server.close(() => closed(undefined)));
     },
+    platform: { ...platform },
   };
 }
 

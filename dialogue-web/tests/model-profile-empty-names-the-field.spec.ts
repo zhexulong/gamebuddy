@@ -20,6 +20,7 @@
  */
 import { type Locator, type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = "C".repeat(42) + "A";
@@ -45,6 +46,7 @@ const composedRoot = {
       turn: null,
       worldInfo: null,
     },
+    platform: { ...platform },
     memory: { readAvailable: false, mutationAvailable: false, projectionRevision: null },
     eventStream: null,
   },

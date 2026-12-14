@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The Memory notebook follows the conversation that writes into it.
@@ -48,6 +49,7 @@ function composedRoot(options: Readonly<{ submitted: boolean; turnDone: boolean 
           availability: options.submitted && !options.turnDone ? "busy" : "available",
           routeId: "chat.submit",
         },
+        platform: { ...platform },
       ],
       navigation: [{ itemId: "chat", labelKey: "tavern.nav.chat", availability: "available" }],
       selection: { chatHandle, generation: 1, stateRevision: chatHandle },

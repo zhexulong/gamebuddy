@@ -2,6 +2,7 @@ import { ComposedReferenceGameProtocolError } from "../src/composed-reference-ga
 import { composedProblemView } from "../src/composed-problem-view";
 import { messages } from "../src/i18n";
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The state whose step is the read itself, driven over the real shell.
@@ -86,6 +87,7 @@ function composedRoot(gameFacts: unknown) {
       browserSession: { expiresAtMs },
       game: gameFacts,
     },
+    platform: { ...platform },
   };
 }
 

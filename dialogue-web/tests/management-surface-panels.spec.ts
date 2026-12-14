@@ -15,6 +15,7 @@
  */
 import { type Locator, type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -243,6 +244,7 @@ test("the Chats rename editor saves on Enter and dismisses on Escape, and each g
             updatedAtMs: 1_760_000_000_000,
             preview: "The parsnips took. All of them, by the look of it.",
           },
+          platform: { ...platform },
         ],
       }),
     ),

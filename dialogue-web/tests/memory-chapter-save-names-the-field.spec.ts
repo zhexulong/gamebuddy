@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * A chapter correction that cannot be honoured says WHAT is missing, instead of greying the control
@@ -52,6 +53,7 @@ const composedRoot = {
       turn: null,
       worldInfo: null,
     },
+    platform: { ...platform },
     memory: { readAvailable: true, mutationAvailable: true, projectionRevision },
     eventStream: null,
   },

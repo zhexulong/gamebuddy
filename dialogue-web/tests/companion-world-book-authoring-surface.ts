@@ -1,5 +1,6 @@
 import { type Locator, type Page, expect } from "@playwright/test";
 import { hostWorldBookReply } from "./host-world-book-reply";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The Characters surface around her own world book, and the save route it writes through.
@@ -38,6 +39,7 @@ const composedRoot = {
       turn: null,
       worldInfo: { state: "none", revision: companionWorldBookHandle, items: [] },
     },
+    platform: { ...platform },
     memory: { readAvailable: false, mutationAvailable: false, projectionRevision: null },
     eventStream: null,
   },

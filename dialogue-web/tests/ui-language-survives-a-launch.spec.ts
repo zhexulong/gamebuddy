@@ -23,6 +23,7 @@
  */
 import { type Page, expect, test } from "./frontend-coverage";
 import { openSettingsTab, SETTINGS_TAB } from "./settings-tabs";
+import { platform } from "./composed-reference-game-fixtures";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -87,6 +88,7 @@ const composedRoot = (record: StoredUiLanguage) => ({
     preference: { revision: record.revision, appearance: "system", locale: record.locale },
     connection: "available",
   },
+  platform: { ...platform },
   chat: composedChat,
   game: composedGame,
 });

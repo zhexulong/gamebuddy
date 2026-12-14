@@ -1,4 +1,5 @@
 import { expect, test } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The Enter that confirms a Chinese, Japanese or Korean candidate must not send the message.
@@ -89,6 +90,7 @@ test("a composing Enter keeps the message and a plain Enter still sends it", asy
             ? null
             : { handle: turnHandle, state: "running", projectionRevision: 1, canCancel: true },
       },
+      platform: { ...platform },
     },
   });
 

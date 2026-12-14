@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * The Game drawer's columns, measured rather than assumed.
@@ -71,6 +72,7 @@ function composedRoot(published: boolean) {
                   hasPrevious: entry.swipes.index > 0,
                   hasNext: entry.swipes.index < entry.swipes.total - 1,
                 },
+                platform: { ...platform },
               }),
         })),
         draft: { revision: 0, present: false },

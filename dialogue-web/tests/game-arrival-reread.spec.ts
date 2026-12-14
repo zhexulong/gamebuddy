@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * Arriving at the Game surface shows the Host's Game projection as it is *now*, not as it was when
@@ -86,6 +87,7 @@ function composedRoot(state: HostState) {
             : { handle: turnHandle, state: state.turnState, projectionRevision: 1, canCancel: true },
         worldInfo: null,
       },
+      platform: { ...platform },
       memory: { readAvailable: true, mutationAvailable: true, projectionRevision: null },
       eventStream: state.stream ? { epoch: streamEpoch, cursor: streamCursor } : null,
     },

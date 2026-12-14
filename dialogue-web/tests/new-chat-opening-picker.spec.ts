@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * Choosing the opening when a Chat is created, mounted.
@@ -243,6 +244,7 @@ async function mountHost(page: Page, options: Readonly<{ openings?: readonly { l
           label: variant!.label,
           locked: false,
         },
+        platform: { ...platform },
       }),
     );
   });

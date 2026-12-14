@@ -66,6 +66,7 @@ import { GAME_SESSION_INPUTS, GAME_SESSION_PHASES, deriveGameSessionControls } f
 import { PROBLEM_CODES } from "../src/reference-pipeline-api";
 import * as surfaceRoute from "../src/composed-surface-route";
 import { type Page, type Route, expect, test } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 const TESTS_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = resolve(TESTS_DIRECTORY, "..");
@@ -333,6 +334,7 @@ async function stubRoutes(page: Page, fixture: StateFixture): Promise<void> {
           windowMode: "next_world_load",
           deniedActions: "within_seconds",
         },
+        platform: { ...platform },
       }),
     ),
   );

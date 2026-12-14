@@ -1,4 +1,5 @@
 import { expect, test } from "./frontend-coverage";
+import { platform } from "./composed-reference-game-fixtures";
 
 /**
  * An authoritative reread must be applied to the state that is current when it LANDS, not to the one
@@ -74,6 +75,7 @@ const root = {
       capabilitySummary: { status: "not_measured", reason: "no_attached_runtime" },
       latestOutcome: "none",
     },
+    platform: { ...platform },
   },
 };
 
