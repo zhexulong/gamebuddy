@@ -673,7 +673,6 @@ function namesOnlySomebodyElsesNight(text) {
     late.length > 0 && late.every((clause) => LATE_NIGHT_SOMEONE_ELSE.test(clause) && !LATE_NIGHT_HERS.test(clause))
   );
 }
-
 function countLateNightClaims(text) {
   let count = 0;
   for (const sentence of String(text ?? "").split(/[。；;！!？?\n]+/u)) {
@@ -692,6 +691,7 @@ function countLateNightClaims(text) {
         // it as her own venting, and `差点` inside those quotes was counted as her claim of a late night.
         // The quote frames are already declared below; the counter is what never consulted them.
         if (LATE_NIGHT_QUOTE_OPEN.test(clause.slice(0, match.index))) continue;
+        if (match[0] === "差点" && !/(?:没回屋|回不来|回不去|没命|睡着|急诊|倒下)/u.test(clause)) continue;
         if (isNegatedOrRefutedLateNightMatch(clause, match, nextClause)) continue;
         count++;
       }
