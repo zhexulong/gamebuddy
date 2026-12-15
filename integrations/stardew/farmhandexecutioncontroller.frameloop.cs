@@ -23,6 +23,7 @@ internal sealed partial class ExecutionManager
         Farmer? swinging = Game1.player;
         if (swinging is null || !swinging.UsingTool) ReleaseManagedToolSwing();
         this.disposition = WorldModel.ComputeDisposition(Game1.player);
+        this.UpdateEventHoldDiagnostic();
         this.UpdateActiveDayAdvance();
         this.UpdateBusRide();
         this.UpdateBombFuse();
