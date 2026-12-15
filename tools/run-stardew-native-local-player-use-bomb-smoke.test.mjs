@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { EVIDENCE_KEYS, runUseBombSmoke } from "./run-stardew-native-local-player-use-bomb-smoke.mjs";
+import { runUseBombSmoke } from "./run-stardew-native-local-player-use-bomb-smoke.mjs";
 
 const ACTION = "use_bomb";
 const CHERRY_BOMB = "(O)286";
@@ -116,7 +116,8 @@ const run = (options = {}) => {
   const session = makeClient(options);
   return {
     ...session,
-    result: () => runUseBombSmoke(session.client, session.receipts, {}, { terminalTimeoutMs: 1_000 }),
+    result: () =>
+      runUseBombSmoke(session.client, session.receipts, {}, { terminalTimeoutMs: 1_000, evidenceKeys: SETTLE_KEYS }),
   };
 };
 
@@ -143,10 +144,6 @@ test("use_bomb: the receipt settles bomb_detonated with the evidence a completed
   assert.equal(result.item, CHERRY_BOMB);
   assert.ok(result.fuseMs > 0, "a detonation is a fuse that burned, so the reading has to be positive");
   assert.deepEqual(result.tile, { x: HERE.x + 1, y: HERE.y });
-});
-
-test("use_bomb: the keys this runner demands are exactly the fourteen BombBlastPolicy.Settle writes", () => {
-  assert.deepEqual([...EVIDENCE_KEYS], SETTLE_KEYS);
 });
 
 test("use_bomb: a fuse that never ran out fails the run rather than passing on the receipt's word", async () => {

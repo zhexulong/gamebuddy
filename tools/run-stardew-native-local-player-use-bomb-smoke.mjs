@@ -35,26 +35,15 @@ const BOMB_ITEM_IDS = ["(O)286", "(O)287", "(O)288"];
 const BLAST_RADIUS_TILES = Object.freeze({ "(O)286": 3, "(O)287": 5, "(O)288": 7 });
 
 /**
- * The fourteen keys `BombBlastPolicy.Settle` builds for every outcome, success included (`BombBlastPolicy.cs:Settle`).
- * Exported because it is the receipt contract this runner asserts, and a reader should be able to compare it with the
- * producer without running a game.
+ * The settlement evidence keys are owned by the Host completion contract (`USE_BOMB_EVIDENCE_KEYS`): the live run reads
+ * them from the compiled contract instead of keeping a second literal list that can drift from `BombBlastPolicy.Settle`.
  */
-export const EVIDENCE_KEYS = Object.freeze([
-  "location",
-  "tile",
-  "qualified_item_id",
-  "fuse_ms",
-  "blast_radius_tiles",
-  "destroyed_objects",
-  "stamina_before",
-  "stamina_after",
-  "health_before",
-  "health_after",
-  "escape_blocked",
-  "stop_requested_during_fuse",
-  "other_farmer_entered_during_fuse",
-  "settled_by",
-]);
+export async function useBombEvidenceKeys(loadModule = loadHostTestModule) {
+  const contracts = await loadModule("games/stardew/stardew-completion-contracts.js");
+  if (!Array.isArray(contracts.USE_BOMB_EVIDENCE_KEYS) || contracts.USE_BOMB_EVIDENCE_KEYS.length === 0)
+    throw new Error("use_bomb_smoke_evidence_contract_missing");
+  return contracts.USE_BOMB_EVIDENCE_KEYS;
+}
 
 /**
  * use_bomb live contract.
@@ -69,7 +58,12 @@ export const EVIDENCE_KEYS = Object.freeze([
  *   4. a slot holding something that is not a bomb is refused BY NAME, so the lane cannot silently place a parsnip
  *      and report an explosion.
  */
-export async function runUseBombSmoke(client, receipts, _config, { terminalTimeoutMs = 12_000 } = {}) {
+export async function runUseBombSmoke(
+  client,
+  receipts,
+  _config,
+  { terminalTimeoutMs = 12_000, evidenceKeys = null } = {},
+) {
   const trace = [];
   try {
     const first = await observeFresh(client, { actionable: true });
@@ -95,7 +89,8 @@ export async function runUseBombSmoke(client, receipts, _config, { terminalTimeo
       throw new Error(`use_bomb_smoke_wrong_postcondition:${terminal.reasonCode ?? "none"}`);
 
     const evidence = parseEvidence(terminal.evidence);
-    for (const key of EVIDENCE_KEYS)
+    const requiredKeys = evidenceKeys ?? (await useBombEvidenceKeys());
+    for (const key of requiredKeys)
       if (evidence[key] === undefined || evidence[key] === "")
         throw new Error(`use_bomb_smoke_evidence_missing:${key}`);
     if (evidence.qualified_item_id !== bomb.qualifiedItemId)

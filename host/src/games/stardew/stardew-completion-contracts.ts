@@ -2742,6 +2742,23 @@ function hasShopToolUpgradeCompletionEvidence(detail: string): boolean {
  * `satisfies` is the completeness gate at authoring time; `tools/check-stardew-postcondition-delta.mjs` is the same
  * population at run time, read as the receipt schema for each action. Neither is a list maintained by hand.
  */
+export const USE_BOMB_EVIDENCE_KEYS: readonly string[] = Object.freeze([
+  "location",
+  "tile",
+  "qualified_item_id",
+  "fuse_ms",
+  "blast_radius_tiles",
+  "destroyed_objects",
+  "stamina_before",
+  "stamina_after",
+  "health_before",
+  "health_after",
+  "escape_blocked",
+  "stop_requested_during_fuse",
+  "other_farmer_entered_during_fuse",
+  "settled_by",
+]);
+
 export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   place_owned_object: (claim) => {
     // Evidence literal: farmhandexecutioncontroller.worldobjectactions.cs ExecutePlaceOwnedObject —
@@ -2782,11 +2799,8 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     );
   },
   use_bomb: (claim) => {
-    // Evidence literal: BombBlastPolicy.Settle (integrations/stardew/src/Core/BombBlastPolicy.cs) -
-    // location;tile;qualified_item_id;fuse_ms;blast_radius_tiles;destroyed_objects;stamina_before;stamina_after;
-    // health_before;health_after;escape_blocked;stop_requested_during_fuse;other_farmer_entered_during_fuse;settled_by.
-    // The Mod builds those keys in ONE place for all of its fuse outcomes (completed, interrupted, unobserved), so the
-    // set below cannot drift from the producer and no extra key can be invented on the way past.
+    // THE KEYS ARE BombBlastPolicy.Settle's own (`integrations/stardew/src/Core/BombBlastPolicy.cs`): one list in
+    // USE_BOMB_EVIDENCE_KEYS, read by the Mod's smoke runner as well, so no extra key can drift in on the way past.
     //
     // A BOMB IS NOT `place_owned_object` WITH BOMB IN THE PACK (FarmhandActionDefinitions.cs says so at the row itself).
     // A placed object is proved by reading the object back out of the collection it landed in; a bomb lands in NO
@@ -2805,22 +2819,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
       claim.reasonCode === "bomb_detonated" &&
       declaredCompletionEvidence(
         claim.detail,
-        [
-          "location",
-          "tile",
-          "qualified_item_id",
-          "fuse_ms",
-          "blast_radius_tiles",
-          "destroyed_objects",
-          "stamina_before",
-          "stamina_after",
-          "health_before",
-          "health_after",
-          "escape_blocked",
-          "stop_requested_during_fuse",
-          "other_farmer_entered_during_fuse",
-          "settled_by",
-        ],
+        USE_BOMB_EVIDENCE_KEYS,
         (e) =>
           hasBoundedNonemptyEvidenceValue(e.location) &&
           hasTileEvidenceValue(e.tile) &&
