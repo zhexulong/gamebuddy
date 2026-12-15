@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EVIDENCE_KEYS, runUseBombSmoke } from "./run-stardew-native-local-player-use-bomb-smoke.mjs";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
+import { EVIDENCE_KEYS, runUseBombSmoke } from "./run-stardew-native-local-player-use-bomb-smoke.mjs";
 
 const ACTION = "use_bomb";
 const CHERRY_BOMB = "(O)286";
@@ -18,6 +18,11 @@ const SETTLE_KEYS = [
   "destroyed_objects",
   "stamina_before",
   "stamina_after",
+  "health_before",
+  "health_after",
+  "escape_blocked",
+  "stop_requested_during_fuse",
+  "other_farmer_entered_during_fuse",
   "settled_by",
 ];
 
@@ -87,7 +92,9 @@ function makeClient({ otherFarmers = [], farmBuildingTargets = [], settle = (rec
           evidence: {
             detail:
               `location=Farm;tile=${x},${y};qualified_item_id=${CHERRY_BOMB};fuse_ms=2413;blast_radius_tiles=3` +
-              `;destroyed_objects=2;stamina_before=270;stamina_after=270;settled_by=engine_flag:bomb_sprite_fuse_completed`,
+              `;destroyed_objects=2;stamina_before=270;stamina_after=270;health_before=100;health_after=100` +
+              `;escape_blocked=false;stop_requested_during_fuse=false;other_farmer_entered_during_fuse=false` +
+              `;settled_by=engine_flag:bomb_sprite_fuse_completed`,
           },
         }),
       );
@@ -138,7 +145,7 @@ test("use_bomb: the receipt settles bomb_detonated with the evidence a completed
   assert.deepEqual(result.tile, { x: HERE.x + 1, y: HERE.y });
 });
 
-test("use_bomb: the keys this runner demands are exactly the nine BombBlastPolicy.Settle writes", () => {
+test("use_bomb: the keys this runner demands are exactly the fourteen BombBlastPolicy.Settle writes", () => {
   assert.deepEqual([...EVIDENCE_KEYS], SETTLE_KEYS);
 });
 

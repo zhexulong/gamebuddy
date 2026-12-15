@@ -8,6 +8,8 @@
 // thread and waits for the engine's sprite to run out, which is the only evidence that counts as
 // `bomb_detonated` (BombBlastPolicy.cs:Settle).
 
+import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 import {
   assertRequiredCapabilities,
   connectNativeLocalClient,
@@ -17,8 +19,6 @@ import {
   summarizeReceipt,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 
 const ACTION = "use_bomb";
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", ACTION];
@@ -35,7 +35,7 @@ const BOMB_ITEM_IDS = ["(O)286", "(O)287", "(O)288"];
 const BLAST_RADIUS_TILES = Object.freeze({ "(O)286": 3, "(O)287": 5, "(O)288": 7 });
 
 /**
- * The nine keys `BombBlastPolicy.Settle` builds for every outcome, success included (`BombBlastPolicy.cs:Settle`).
+ * The fourteen keys `BombBlastPolicy.Settle` builds for every outcome, success included (`BombBlastPolicy.cs:Settle`).
  * Exported because it is the receipt contract this runner asserts, and a reader should be able to compare it with the
  * producer without running a game.
  */
@@ -48,6 +48,11 @@ export const EVIDENCE_KEYS = Object.freeze([
   "destroyed_objects",
   "stamina_before",
   "stamina_after",
+  "health_before",
+  "health_after",
+  "escape_blocked",
+  "stop_requested_during_fuse",
+  "other_farmer_entered_during_fuse",
   "settled_by",
 ]);
 
@@ -59,7 +64,7 @@ export const EVIDENCE_KEYS = Object.freeze([
  *   1. the bomb comes from the Mod's own inventory projection (a real slot, a real id);
  *   2. the tile she lights it on holds no other farmer, no building and no placed thing, so the blast the Mod refuses
  *      to place cannot be one the run asked for;
- *   3. the receipt settles `succeeded` with `bomb_detonated` and all nine evidence keys, and `fuse_ms` is a positive
+ *   3. the receipt settles `succeeded` with `bomb_detonated` and all fourteen evidence keys, and `fuse_ms` is a positive
  *      reading rather than a placeholder;
  *   4. a slot holding something that is not a bomb is refused BY NAME, so the lane cannot silently place a parsnip
  *      and report an explosion.
@@ -245,7 +250,7 @@ function isBlastClear(snapshot, x, y, radius) {
     Number.isFinite(cx) && Number.isFinite(cy) && Math.abs(cx - x) <= radius && Math.abs(cy - y) <= radius;
   for (const farmer of snapshot.otherFarmers ?? []) if (inside(farmer?.x, farmer?.y)) return false;
   for (const building of snapshot.farmBuildingTargets ?? []) {
-    if (!Number.isFinite(building?.x) || !Number.isFinite(building?.y)) continue;
+    if (!(Number.isFinite(building?.x) && Number.isFinite(building?.y))) continue;
     const width = Number.isSafeInteger(building.w) ? building.w : 1;
     const height = Number.isSafeInteger(building.h) ? building.h : 1;
     for (let bx = building.x; bx < building.x + width; bx += 1)
