@@ -46,6 +46,8 @@ public sealed class MachineTargetResolvedAtExecutionTests
 {
     private const string KegItemId = "(BC)12";
 
+    private const string FurnaceItemId = "(BC)13";
+
     private const string CoffeeBeanItemId = "(O)433";
 
     private const string CopperOreItemId = "(O)378";
@@ -227,11 +229,14 @@ public sealed class MachineTargetResolvedAtExecutionTests
         /// <summary>The same Keg with nothing in it, which is the state the machine's own data answers about an input.</summary>
         internal static MachineWorld CreateIdle() => Build(readyToCollect: false);
 
-        private static MachineWorld Build(bool readyToCollect)
+        /// <summary>An idle Furnace, whose Data/Machines row also consumes coal beside the copper ore trigger.</summary>
+        internal static MachineWorld CreateFurnace() => Build(readyToCollect: false, machineId: FurnaceItemId, parentSheetIndex: 13);
+
+        private static MachineWorld Build(bool readyToCollect, string machineId = KegItemId, int parentSheetIndex = 12)
         {
             TargetFamilyWorld world = TargetFamilyWorld.Create();
             LocalizedContentManager content = InstallContent();
-            StardewValley.Object keg = PlaceKeg(world);
+            StardewValley.Object keg = PlaceMachine(world, machineId, parentSheetIndex);
             if (readyToCollect)
             {
                 keg.heldObject.Value = ObjectOf(WineItemId, bigCraftable: false);
@@ -323,11 +328,11 @@ public sealed class MachineTargetResolvedAtExecutionTests
         /// id and the big-craftable flag, so `QualifiedItemId` is `(BC)12` rather than a string this test typed.
         /// </para>
         /// </summary>
-        private static StardewValley.Object PlaceKeg(TargetFamilyWorld world)
+        private static StardewValley.Object PlaceMachine(TargetFamilyWorld world, string machineId, int parentSheetIndex)
         {
-            StardewValley.Object keg = ObjectOf(KegItemId, bigCraftable: true);
+            StardewValley.Object keg = ObjectOf(machineId, bigCraftable: true);
             keg.Type = "Crafting";
-            keg.ParentSheetIndex = 12;
+            keg.ParentSheetIndex = parentSheetIndex;
             world.Farm.objects[new Vector2(MachineX, MachineY)] = keg;
             return keg;
         }
@@ -357,6 +362,23 @@ public sealed class MachineTargetResolvedAtExecutionTests
         {
             public object? GetService(Type serviceType) => null;
         }
+    }
+
+    [Fact]
+    public void AFurnaceRefusingCopperForWantOfCoalNamesTheCoalItAlsoNeeds()
+    {
+        using MachineWorld world = MachineWorld.CreateFurnace();
+        world.PutInPack(CopperOreItemId, 5);
+
+        LocalExecutionReceipt receipt = world.Manager("machine_load")
+            .RequestLocalLoadMachineInput("machine_load_no_coal", 0, MachineX, MachineY, CopperOreItemId, string.Empty, world.Deadline());
+
+        receipt.State.Should().Be(ExecutionState.Rejected);
+        receipt.ReasonCode.Should().Be("machine_load_unsupported_input");
+        receipt.Evidence.Should().Contain("accepts=", "the trigger input is still named");
+        receipt.Evidence.Should().Contain("additional=", "the machine's own AdditionalConsumedItems are named beside the trigger input");
+        receipt.Evidence.Should().Contain("382", "and the missing extra is the coal this furnace also consumes");
+        receipt.Evidence.Should().Contain("missing=", "so the refusal names what the pack is short of");
     }
 
     private const string GamePathMetadataKey = "StardewGamePath";
