@@ -230,7 +230,9 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       const tile = tileOf(evidenceField(detail, "tile")) ?? tileOf(evidenceField(detail, "target"));
       const clearStep = evidenceField(detail, "clear_step");
       const clearsWith = evidenceField(detail, "clears_with");
-      const takesAHand = clearsWith !== null && (clearsWith.startsWith(NO_PUBLISHED_CLEAR_PREFIX) || clearsWith.startsWith(NO_SAFE_CLEAR_PREFIX));
+      const takesAHand =
+        clearsWith !== null &&
+        (clearsWith.startsWith(NO_PUBLISHED_CLEAR_PREFIX) || clearsWith.startsWith(NO_SAFE_CLEAR_PREFIX));
       const about = tile === null ? "the tile that request named" : tile;
       if (clearStep === null)
         return (
@@ -1062,6 +1064,13 @@ export function remedyForRefusal(reasonCode: string | null, detail: string | nul
           "and pick a target the world actually offered; the same request has no writer to land on.",
       };
 
+    case "bomb_no_escape_path":
+      return {
+        action: "stardew_plan_work",
+        guidance:
+          "The bomb was not lit: no reachable tile outside its blast square exists from where the farmhand stands. " +
+          "Move to open ground (or use a smaller explosive), then re-issue the placement; the bomb is still in the pack.",
+      };
     case "cutscene_active": {
       const dialogueBox = evidenceField(detail, "dialogue_box");
       const isQuestion = evidenceField(detail, "is_question");
@@ -1081,6 +1090,14 @@ export function remedyForRefusal(reasonCode: string | null, detail: string | nul
             "A cutscene is holding the farmhand and its dialogue box is on screen. Advancing it is an action in " +
             `the plan you submit with stardew_plan_work: submit 'dismiss_modal'; if the box is asking a question that ` +
             "step is refused with the offered response keys, which is what 'answer_dialogue' needs.",
+        };
+      const eventMenu = evidenceField(detail, "modal_type");
+      if (eventMenu !== null)
+        return {
+          action: "stardew_plan_work",
+          guidance:
+            `A cutscene is holding the farmhand and its ${eventMenu} screen is up. Advancing it is an action in ` +
+            "the plan you submit with stardew_plan_work: submit 'dismiss_modal' once; its close advances the event.",
         };
       return {
         action: null,

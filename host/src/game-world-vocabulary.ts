@@ -721,6 +721,7 @@ type BodyHold = Readonly<{ takeover: boolean | undefined; next: BodyWayForward }
 
 export const DISMISSIBLE_MODAL_TYPES: ReadonlySet<string> = new Set([
   "DialogueBox",
+  "ItemListMenu",
   "ItemGrabMenu",
   "GameMenu",
   "MineElevatorMenu",
@@ -803,6 +804,12 @@ function resolveBodyHold(
   named: string,
   source: Partial<Pick<Snapshot, "actorDispositionDetail" | "actorDispositionActionOwned">>,
 ): BodyHold | undefined {
+  if (named === "event") {
+    return typeof source.actorDispositionDetail === "string" &&
+      ACTION_CLEARABLE_MODAL_TYPES.has(source.actorDispositionDetail)
+      ? MODAL_CLEARABLE_BY_ACTION
+      : BODY_HOLDS.event;
+  }
   if (named !== "modal") return BODY_HOLDS[named];
   if (source.actorDispositionActionOwned === true) return MODAL_OWNED_BY_ACTION;
   if (

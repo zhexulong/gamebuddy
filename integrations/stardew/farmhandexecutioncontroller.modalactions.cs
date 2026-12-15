@@ -200,6 +200,8 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                     $"modal_type={modalType};dismissed=true;{closedModal};clearing=true;close_effect={closeEffect}{modalTextDetail}",
                     this.TryCreateLocalObservation(actor));
             }
+            else if (close.Path is ModalFamily.ClosePath.EventAdvancingMenu)
+                modal.exitThisMenu(playSound: false);
             else
                 Game1.exitActiveMenu();
         }

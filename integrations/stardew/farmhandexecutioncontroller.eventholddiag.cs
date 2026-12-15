@@ -15,7 +15,8 @@ internal sealed partial class ExecutionManager
 
     private void UpdateEventHoldDiagnostic()
     {
-        var currentEvent = Game1.CurrentEvent;
+        GameLocation? currentLocation = Game1.game1 is null ? null : Game1.currentLocation;
+        Event? currentEvent = currentLocation?.currentEvent;
         bool held = Game1.eventUp || currentEvent is not null || ProjectDispositionKind(this.disposition.Kind) == LocalDispositionKind.Event;
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (!held)

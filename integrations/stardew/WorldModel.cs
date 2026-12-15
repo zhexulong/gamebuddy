@@ -1061,6 +1061,35 @@ internal static class WorldModel
     /// list cannot name an action the handler would refuse. `next_step` states the one option that is left when there is
     /// no box at all, which is what a run needs in order to stop retrying.
     /// </summary>
+    internal static (string ReasonCode, string Evidence) DescribeCutsceneHold(Farmer actor)
+    {
+        string? menuType = MountedMenuName(Game1.activeClickableMenu);
+        bool? modalIsQuestion = Game1.activeClickableMenu is DialogueBox dialogue ? dialogue.isQuestion : null;
+        var facts = new ActorWorldFacts(
+            EventUp: true,
+            MenuType: menuType,
+            DialogueUp: Game1.dialogueUp,
+            TimeOfDay: 0,
+            Stamina: 0f,
+            FreezePaused: false,
+            Eating: false,
+            UsingTool: false,
+            ToolCharged: false,
+            SelfAnimation: false,
+            Warping: false,
+            DayTransition: false,
+            ControlsFrozen: false,
+            Minigame: false,
+            ScreenFade: false);
+        string code = HoldReasonCode(ActorDispositionKind.Event);
+        return (code, $"held_by={code};{DescribeEventHold(facts, actor.CanMove, modalIsQuestion)}");
+    }
+
+    internal static string? PublishedDetail(ActorDisposition disposition) =>
+        disposition.Kind == ActorDispositionKind.Event && Game1.eventUp && Game1.activeClickableMenu is ItemListMenu
+            ? nameof(ItemListMenu)
+            : disposition.ModalType ?? disposition.TransientKind;
+
     private static string DescribeEventHold(in ActorWorldFacts facts, bool canMove, bool? modalIsQuestion)
     {
         string canMoveText = Bool(canMove);
@@ -1068,6 +1097,8 @@ internal static class WorldModel
         // `event_up=true` about a bus ride was a fact that is not true. Read from the facts by the same ladder
         // `Classify` walks (`EventHoldDriver`), so the word cannot describe a different cause than the one that matched.
         string driver = $"driver={EventHoldDriver(facts)};event_up={Bool(facts.EventUp)}";
+        if (facts.EventUp && facts.MenuType == nameof(ItemListMenu))
+            return $"{driver};modal_type={facts.MenuType};dialogue_box=false;admissible_actions=dismiss_modal;can_move={canMoveText}";
         if (!HasDialogueBox(facts))
             return $"{driver};dialogue_box=false;admissible_actions=none"
                 + $";next_step={WaitForEventToAdvanceStep};can_move={canMoveText}";

@@ -71,7 +71,7 @@ internal sealed partial class ExecutionManager
             PresentationLocale: string.Empty,
             DiscoveryRadius: TargetDiscoveryRadius,
             ActorDispositionKind: WorldModel.KindForWire(this.disposition.Kind),
-            ActorDispositionDetail: this.disposition.ModalType ?? this.disposition.TransientKind,
+            ActorDispositionDetail: WorldModel.PublishedDetail(this.disposition),
             ActorDispositionActionOwned: this.disposition.ModalActionOwned,
             AcceptedDailyQuest: advertisedCapabilities.Contains("accept_daily_quest", StringComparer.Ordinal) ? Game1.player.acceptedDailyQuest.Value : null,
             PendingLevelUps: DescribePendingLevelUps(pendingLevelUpPairs),

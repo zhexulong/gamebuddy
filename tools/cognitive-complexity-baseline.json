@@ -742,20 +742,20 @@
       "reason": "recorded at 11e7cc9b: 36 -> 40. `90b1cabf` added the four points first, `9adf97b5`'s merge resolved this file to the side without them (36 again at `9adf97b5` and at `a958bcc3`), and `9801e3f4` (a stalled execution is the Mod's verdict) put them back - so the reading that stands today is that commit's."
     },
     {
-      "id": "ts:host/src/gameplay-task-subagent.ts#execute",
-      "language": "ts",
-      "name": "host/src/gameplay-task-subagent.ts#execute",
-      "file": "host/src/gameplay-task-subagent.ts",
-      "line": 957,
-      "value": 42
-    },
-    {
       "id": "ts:host/src/gameplay-task-subagent.ts#GameplayTaskSubagent.runTask",
       "language": "ts",
       "name": "host/src/gameplay-task-subagent.ts#GameplayTaskSubagent.runTask",
       "file": "host/src/gameplay-task-subagent.ts",
       "line": 293,
       "value": 33
+    },
+    {
+      "id": "ts:host/src/gameplay-task-subagent.ts#execute",
+      "language": "ts",
+      "name": "host/src/gameplay-task-subagent.ts#execute",
+      "file": "host/src/gameplay-task-subagent.ts",
+      "line": 957,
+      "value": 42
     },
     {
       "id": "ts:host/src/games/stardew/bridge/protocol-observe-navigation.ts#isTileAreaGrid",
@@ -823,6 +823,14 @@
       "line": 1173,
       "value": 116,
       "reason": "recorded 96 at 11e7cc9b and 96 at `53d605b8^`; 106 at `53d605b8` and at HEAD. `53d605b8` (`bridge(attachment): a reply to a request we stopped waiting for is late news, not a teardown`) added 48 lines to this file and deleted none: the late-reply arm is a new branch chain inside `receive`, and no other commit has touched the file since this record. RECORDED AS DEBT, not accepted: the ten points are the new arm's branches, and the cheaper shape - lifting the late-reply arm into its own method - is a change to the bridge's receive path that this lane does not make."
+    },
+    {
+      "id": "ts:host/src/games/stardew/stardew-action-remedy.ts#remedyForRefusal",
+      "language": "ts",
+      "name": "host/src/games/stardew/stardew-action-remedy.ts#remedyForRefusal",
+      "file": "host/src/games/stardew/stardew-action-remedy.ts",
+      "line": 962,
+      "value": 32
     },
     {
       "id": "ts:host/src/games/stardew/tools/body-program-packing.ts#tileAtCharge",
@@ -1233,7 +1241,7 @@
       "parts": 64,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4557,
+      "value": 4558,
       "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. THEN AT THIS RECORD: 4097 -> 4435 across 61 partials (60 -> 61, +7 methods) for `farmhandexecutioncontroller.doortarget.cs` - the ONE reader that says whose `doorTargets` door a row is and whether it opens (`DoorTargets` facts, `DescribeDoorTarget`, `BuildingDisplayName` x2, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict`, `GreenhouseRestored`). Measured `multiplayer-loop-460e2549` frame 562: four farm doorways, the ruined greenhouse's listed FIRST, and nothing on any row said which building it was or that it could not be entered. THEN AT THIS RECORD: 4435 -> 4438 from `ReadableName`, the parse guard that asks the engine for the row's own word (`TokenParser.ParseText`) and refuses a name that parse left as `[LocalizedText` markup - which is exactly what `multiplayer-loop-c0483a92`'s `doorTargets` rows published to her. THEN AT THIS RECORD, from 4438 to 4457 for `multiplayer-loop-80299603`, whose world-state line read `位置: FarmHouse17ffe2be-8ef4-447a-a63a-e1ad6b60308c` on a green run: the place-name reader is now four members - `LocationLabel` (two ternaries: a null location, an empty type word), `LocationWord` (the same, for the callers that want the word without its ordinal), `DeclaredLocationName` (one null-guarded table read: `Game1.locationData is null || ...`), and `LocationOrdinal` (the identity-vs-type-word test, one `foreach` over the save's locations, one over each one's buildings, two `continue` guards and the two-match early return that makes it O(1) in practice). The rest is the reuse predicate, which now reads `cached.Snapshot.X` through the remembered `SpatialReading` and delegates the location clause to `SpatialLocationRefusal` (one ternary)."
     },
     {
@@ -1401,7 +1409,7 @@
       "files": 63,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 29301,
+      "lines": 29306,
       "methods": 967,
       "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck. THEN AT THIS RECORD: lines 28399 -> 28591 and methods 933 -> 940 over 60 -> 61 parts / 59 -> 60 files. THE PARTIAL IS `farmhandexecutioncontroller.doortarget.cs` (+192 lines) and THE SEVEN METHODS are its door-row reader: `DescribeDoorTarget`, `BuildingDisplayName(string, BuildingData?)`, `BuildingDisplayName(Building)`, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict` and `GreenhouseRestored` (the `DoorTargetFacts` record is a type, not a method). The class COMPLEXITY above rises with it because the reader branches on the door's own gate: construction, the greenhouse's pantry, a declared window the clock is outside, and NOT MEASURED for the gates it cannot read. THEN: +25 lines and +1 method (`ReadableName`) in the same partial - 28591 -> 28616 lines / 940 -> 941 methods - and no other class moved. THEN, to 28754 lines / 945 methods: the place-name reader adds `LocationLabel`, `LocationWord`, `LocationOrdinal` and `DeclaredLocationName` (+133 lines with their docs) and the reuse predicate's `SpatialReading` record plus `SpatialLocationRefusal` (+9), while the dead `AdmitsSpatialReuse` - no caller in the tree - is deleted (one method and four lines). Methods 941 -> 945: five added, one removed."
     },

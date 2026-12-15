@@ -167,6 +167,80 @@ public sealed class CutsceneModalAdmissionTests
         });
     }
 
+    /// <summary>
+    /// An expression refused inside a cutscene must use the shared held-body evidence, naming the informational
+    /// dialogue box and the action that closes it, instead of the old generic "wait for the event" fact.
+    /// </summary>
+    [Fact]
+    public void ExpressEmote_RefusedDuringCutscene_NamesTheDialogueBoxAndItsDismissAction()
+    {
+        RunInCutscene(CreateDialogue(isQuestion: false), _ =>
+        {
+            ExecutionManager executions = CreateManager();
+            FarmhandActionRouter router = CreateRouter(executions, "express_emote", new ExpressionActionHandler(executions));
+
+            LocalExecutionReceipt receipt = Route(
+                router,
+                executions,
+                "req_emote_cutscene",
+                "express_emote",
+                new BridgeExecutionArgs { Emote = "sad" });
+
+            receipt.State.Should().Be(ExecutionState.Rejected, receipt.Evidence);
+            receipt.ReasonCode.Should().Be("cutscene_active");
+            receipt.Evidence.Should().Contain("dialogue_box=true", "the refusal must say the cutscene box is on screen");
+            receipt.Evidence.Should().Contain(
+                "admissible_actions=dismiss_modal",
+                "the refusal must name the action that advances this informational box");
+        });
+    }
+
+    /// <summary>
+    /// A mine-death rescue cutscene mounts `ItemListMenu` for the lost-item list, and closing it advances the event
+    /// through `cleanupBeforeExit`. Both the hold evidence and the close must name and resolve that menu.
+    /// </summary>
+    [Fact]
+    public void ExpressEmote_WithItemListMenu_NamesTheEventMenuAndDismissAction()
+    {
+        var list = (ItemListMenu)FormatterServices.GetUninitializedObject(typeof(ItemListMenu));
+        RunInCutsceneMenu(list, _ =>
+        {
+            ExecutionManager executions = CreateManager();
+            FarmhandActionRouter router = CreateRouter(executions, "express_emote", new ExpressionActionHandler(executions));
+
+            LocalExecutionReceipt receipt = Route(
+                router,
+                executions,
+                "req_emote_itemlist",
+                "express_emote",
+                new BridgeExecutionArgs { Emote = "sad" });
+
+            receipt.State.Should().Be(ExecutionState.Rejected, receipt.Evidence);
+            receipt.ReasonCode.Should().Be("cutscene_active");
+            receipt.Evidence.Should().Contain("modal_type=ItemListMenu");
+            receipt.Evidence.Should().Contain("admissible_actions=dismiss_modal");
+        });
+    }
+
+    [Fact]
+    public void DismissModal_ClosesItemListMenuAndAdvancesTheEvent()
+    {
+        var list = (ItemListMenu)FormatterServices.GetUninitializedObject(typeof(ItemListMenu));
+        RunInCutsceneMenu(list, runningEvent =>
+        {
+            ExecutionManager executions = CreateManager();
+            FarmhandActionRouter router = CreateRouter(executions, "dismiss_modal", new ModalActionHandler(executions));
+
+            LocalExecutionReceipt receipt = Route(router, executions, "req_dismiss_itemlist", "dismiss_modal", new BridgeExecutionArgs());
+
+            receipt.State.Should().Be(ExecutionState.Succeeded, receipt.Evidence);
+            receipt.ReasonCode.Should().Be("modal_dismissed");
+            receipt.Evidence.Should().Contain("close_effect=event_advancing_menu_close");
+            runningEvent.CurrentCommand.Should().Be(EventCommandBeforeDialogue + 1);
+            Game1.activeClickableMenu.Should().BeNull();
+        });
+    }
+
     // ---- the declaration this gate rests on -------------------------------
 
     /// <summary>
@@ -301,7 +375,10 @@ public sealed class CutsceneModalAdmissionTests
         throw new InvalidOperationException($"unbalanced body for {declaration}");
     }
 
-    private static void RunInCutscene(DialogueBox? box, Action<Event> action, GameLocation? location = null)
+    private static void RunInCutscene(DialogueBox? box, Action<Event> action, GameLocation? location = null) =>
+        RunInCutsceneMenu(box, action, location);
+
+    private static void RunInCutsceneMenu(IClickableMenu? box, Action<Event> action, GameLocation? location = null)
     {
         FieldInfo menuField = typeof(Game1).GetField("_activeClickableMenu", BindingFlags.NonPublic | BindingFlags.Static)!;
         object? menuBefore = menuField.GetValue(null);
@@ -330,7 +407,7 @@ public sealed class CutsceneModalAdmissionTests
             Game1.currentObjectDialogue ??= new Queue<string>();
             Game1.questionChoices ??= new List<Response>();
             menuField.SetValue(null, box);
-            Game1.dialogueUp = box is not null;
+            Game1.dialogueUp = box is DialogueBox;
             Game1.timeOfDay = 1200;
             Game1.eventUp = true;
             action(runningEvent);
@@ -384,7 +461,7 @@ public sealed class CutsceneModalAdmissionTests
     private static ExecutionManager CreateManager()
     {
         var publication = FarmhandCapabilityPublication.Initial(
-            new HashSet<string>(StringComparer.Ordinal) { "dismiss_modal", "answer_dialogue" });
+            new HashSet<string>(StringComparer.Ordinal) { "dismiss_modal", "answer_dialogue", "express_emote" });
         var executions = new ExecutionManager(new DummyMonitor(), () => publication, executionScope: null);
         executions.SetTestActorResolver(() => CreateActor());
         return executions;
