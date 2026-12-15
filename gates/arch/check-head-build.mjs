@@ -217,6 +217,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { runGateMain } from "../../tools/lib/gate-preamble.mjs";
+import { applyGameRuntimeMaterializerTestOverlay } from "../../host/scripts/test-artifact-overlay.mjs";
 import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { cleanOutputLines } from "../../tools/lib/subprocess-output.mjs";
 import {
@@ -587,6 +588,20 @@ export function compileHostTests({ worktree, run = spawnSync, timeoutMs = LAYER_
     };
   }
   const exitCode = typeof outcome.status === "number" ? outcome.status : 1;
+  if (exitCode === 0) {
+    try {
+      applyGameRuntimeMaterializerTestOverlay(join(worktree, "host", "dist-test"));
+    } catch (error) {
+      return {
+        outcome: "failed",
+        exitCode,
+        ms,
+        diagnostics,
+        reason: `head_tests_test_overlay_failed:${error instanceof Error ? error.message : String(error)}`,
+        tail: lines.slice(-3),
+      };
+    }
+  }
   return { outcome: exitCode === 0 ? "passed" : "failed", exitCode, ms, diagnostics, tail: lines.slice(-3) };
 }
 
