@@ -272,7 +272,7 @@ export function parseProbeArgs(argv = process.argv.slice(2)) {
   }
   const scriptDir = dirname(fileURLToPath(import.meta.url));
   return {
-    model: values.get("model") ?? "gpt-5.6-luna",
+    model: values.get("model") ?? null,
     runtimeRoot: values.get("runtime-root") ?? null,
     exterior: values.get("exterior") ?? join(scriptDir, "keyframes", "farm-exterior.jpg"),
     interior: values.get("interior") ?? join(scriptDir, "keyframes", "farmhouse-interior.jpg"),
@@ -306,7 +306,7 @@ async function main() {
     imageDataUrls,
     imageMetadata,
     complete,
-    model: options.model,
+    model: options.model ?? provider.modelId,
     maxTokens: options.maxTokens,
   });
   report.providerId = provider.providerId;

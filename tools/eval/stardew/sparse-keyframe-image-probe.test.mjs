@@ -167,6 +167,7 @@ test("the OpenAI vision completer sends the image content and parses text, usage
 });
 
 test("parseProbeArgs requires values and defaults the committed keyframe fixtures", () => {
+  assert.equal(parseProbeArgs([]).model, null, "the runtime profile's own model is the default, not a hard-coded one");
   const defaults = parseProbeArgs(["--model", "vision-model", "--out", ".tmp/report.json"]);
   assert.equal(defaults.model, "vision-model");
   assert.equal(defaults.out, ".tmp/report.json");
