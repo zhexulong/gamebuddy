@@ -82,7 +82,6 @@ export const SOURCES = Object.freeze({
   planScript: "host/src/games/stardew/tools/body-program-script.ts",
   remedy: "host/src/games/stardew/stardew-action-remedy.ts",
 });
-
 /** Directories under the Mod root that are not shipped refusal sites. */
 const NOT_SHIPPED = new Set(["obj", "bin", "tests", "action-development"]);
 
@@ -227,6 +226,7 @@ export const EXPLICIT_CLASSES = Object.freeze(
     //              (another farmer, a building, a machine) - a place is protected, which is the target class' own line;
     //   state    - the world did not let the fuse finish, so nothing was detonated.
     ["bomb_not_held", "argument"],
+    ["bomb_no_escape_path", "target"],
     ["bomb_target_out_of_map", "target"],
     ["bomb_target_not_standable", "target"],
     ["bomb_would_catch_a_farmer", "target"],

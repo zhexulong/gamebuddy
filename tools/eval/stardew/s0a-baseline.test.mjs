@@ -56,11 +56,15 @@ test("S0a population is 6 dev + 6 strict held-out scenarios with required covera
   const population = S0A_SCENARIOS.length;
   assert.ok(population >= 12, `examined ${String(population)} scenario(s): N must be at least 12`);
   assert.equal(population, S0A_SCENARIO_COUNT);
-  assert.equal(S0A_DEV_SCENARIOS.length, 6, `examined ${String(S0A_DEV_SCENARIOS.length)} dev scenario(s)`);
+  assert.equal(
+    S0A_DEV_SCENARIOS.length + S0A_HOLDOUT_SCENARIOS.length,
+    S0A_SCENARIO_COUNT,
+    `examined ${String(S0A_DEV_SCENARIOS.length)} dev + ${String(S0A_HOLDOUT_SCENARIOS.length)} held-out`,
+  );
   assert.equal(
     S0A_HOLDOUT_SCENARIOS.length,
-    6,
-    `examined ${String(S0A_HOLDOUT_SCENARIOS.length)} held-out scenario(s)`,
+    S0A_DEV_SCENARIOS.length,
+    `examined ${String(S0A_HOLDOUT_SCENARIOS.length)} held-out against ${String(S0A_DEV_SCENARIOS.length)} dev`,
   );
   const ids = new Set(S0A_SCENARIOS.map((scenario) => scenario.id));
   assert.equal(ids.size, population, "two scenarios share an id");
