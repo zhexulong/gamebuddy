@@ -4,13 +4,21 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_ACTION_ADAPTERS, STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS } from "./games/stardew/tools/action-registry.js";
+import {
+  STARDEW_ACTION_ADAPTERS,
+  STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS,
+} from "./games/stardew/tools/action-registry.js";
 import {
   createStardewActionTools,
   DECLARED_ACTION_TOOL_DESCRIPTIONS,
   type MoveCapableIntegration,
 } from "./games/stardew/tools/game-tools.js";
-import type { ActionRegistration, ActionRegistrationDescriptor, Scope, Snapshot } from "./games/stardew/bridge/protocol.js";
+import type {
+  ActionRegistration,
+  ActionRegistrationDescriptor,
+  Scope,
+  Snapshot,
+} from "./games/stardew/bridge/protocol.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
@@ -87,7 +95,9 @@ type SurfaceAction = Readonly<{
   identityVersion: number;
   lifecycle: string;
   kind: string;
-  argumentSchema?: Readonly<Record<string, Readonly<{ type: string; enum?: readonly string[] }>>>;
+  argumentSchema?: Readonly<
+    Record<string, Readonly<{ type: string; enum?: readonly string[]; resolvedAtExecution?: boolean }>>
+  >;
   effect?: "read" | "write";
   postcondition?: Readonly<{ name?: string }>;
   nativeBinding?: string;
@@ -456,4 +466,57 @@ test("a_tool_states_its_own_declaration: falsifier — a moved label, a missing 
   const kindsReading = presentationReading(published, mounted, STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS, adapters);
   assert.equal(kindsReading.findings.length, 1);
   assert.match(kindsReading.findings[0] ?? "", /targetKinds.*adapter/u);
+});
+
+/**
+ * A CALLER THAT MAY OMIT AN ARGUMENT IS NEVER TOLD TO COPY IT FROM A FAMILY.
+ *
+ * The action surface's own `resolvedAtExecution` is the authority: a description that still says an argument "must be
+ * copied" from a target family asks the model to wait for a reading the executor never needs, and the model walks into
+ * danger to satisfy prose. The check is over the mounted sentence and the artifact's argument schema, not a list of
+ * actions: any action whose argument declares `resolvedAtExecution` must not describe that argument as required from
+ * a family or tool list.
+ */
+function resolutionFindings(
+  published: readonly SurfaceAction[],
+  mounted: ReadonlyMap<string, MountedPresentation>,
+): readonly string[] {
+  const findings: string[] = [];
+  const demandsCopy = /must be copied|must be read from|must be taken from|is the number from|copy (?:it )?from/u;
+  for (const action of published) {
+    const sentence = mounted.get(action.actionId)?.description;
+    if (sentence === undefined) continue;
+    for (const [name, schema] of Object.entries(action.argumentSchema ?? {})) {
+      if (schema.resolvedAtExecution !== true) continue;
+      for (const clause of sentence.split(/(?<=[.;])\s+/u)) {
+        if (clause.includes(name) && demandsCopy.test(clause))
+          findings.push(`${action.actionId}.${name}: ${clause.trim()}`);
+      }
+    }
+  }
+  return findings;
+}
+
+test("a_resolved_at_execution_argument_is_never_described_as_one_the_caller_must_copy", () => {
+  const published = publishedSurface();
+  const mounted = mountedPresentations(published);
+  const findings = resolutionFindings(published, mounted);
+  assert.deepEqual(findings, [], findings.join("\n"));
+
+  const sample = published.find((action) =>
+    Object.values(action.argumentSchema ?? {}).some((schema) => schema.resolvedAtExecution === true),
+  );
+  assert.ok(sample !== undefined, "blocked: no published argument declares resolvedAtExecution");
+  const name = Object.entries(sample.argumentSchema ?? {}).find(
+    ([, schema]) => schema.resolvedAtExecution === true,
+  )?.[0];
+  assert.ok(name !== undefined);
+  const original = mounted.get(sample.actionId);
+  assert.ok(original !== undefined);
+  const injected = new Map(mounted);
+  injected.set(sample.actionId, {
+    label: original.label,
+    description: `${original.description} ${name} must be copied from the family.`,
+  });
+  assert.equal(resolutionFindings(published, injected).length, 1, "a description demanding a copy must be named");
 });
