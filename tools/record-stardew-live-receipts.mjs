@@ -93,7 +93,7 @@ export function fromTimeline(dir) {
       continue;
     }
     if (row.type !== "execution_receipt") continue;
-    const payload = row.worldFactPayload;
+    const payload = row.worldFactPayload ?? row.payload;
     // Only a SUCCESS is a postcondition to compare: a refusal, a hold or an uncertain outcome is not evidence that
     // the action completed, and this corpus is the set of receipts the Host's rules must read.
     if (
