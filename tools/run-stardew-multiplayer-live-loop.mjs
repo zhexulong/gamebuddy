@@ -28,6 +28,7 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { auditGameThreadCost, traceFiles } from "../gates/data/check-live-run-game-thread-cost.mjs";
 import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
+import { harvestFrictionFromRun } from "./harvest-stardew-friction.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
 import { diskSpace, MIN_FREE_BYTES } from "./lib/disk-space.mjs";
 import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
@@ -412,6 +413,14 @@ export function derivePairedVerdict({ timedOut, exitCode, driverState, pairedRep
   return pairedReport.state === "failed"
     ? withDriver({ state: "failed", reasonCode: `paired_slice_failed:${named}` })
     : withDriver({ state: "blocked", reasonCode: `paired_slice_not_measured:${named}` });
+}
+
+export function publishLoopEntryReport(report, { runRoot, traceRoot }) {
+  report.friction = harvestFrictionFromRun(runRoot);
+  const document = `${JSON.stringify(report, null, 2)}\n`;
+  writeFileSync(join(runRoot, "loop-entry-report.json"), document);
+  writeFileSync(join(traceRoot, "entry-report.json"), document);
+  return report;
 }
 
 /** One JSON object from one report file, or null. A missing file and an unreadable one are both "no record here". */
@@ -852,9 +861,7 @@ export async function main(argv) {
     report.state = "failed";
     report.reasonCode = `runtime_recovery_required:${String(report.runtimeAuthority.terminalRejectedByAuthority)}`;
   }
-  writeFileSync(join(runRoot, "loop-entry-report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  writeFileSync(join(traceRoot, "entry-report.json"), `${JSON.stringify(report, null, 2)}\n`);
-  return report;
+  return publishLoopEntryReport(report, { runRoot, traceRoot });
 }
 
 /**
