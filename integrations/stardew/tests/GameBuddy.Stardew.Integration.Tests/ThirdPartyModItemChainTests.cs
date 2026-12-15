@@ -9,6 +9,7 @@ using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
 
+[Collection(HeadlessGameWorld.Collection)]
 public sealed class ThirdPartyModItemChainTests
 {
     private const string SeedItemId = "ThirdPartyMod.GoldenSeed";

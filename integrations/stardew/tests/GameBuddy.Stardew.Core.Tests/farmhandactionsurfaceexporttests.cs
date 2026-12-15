@@ -157,6 +157,8 @@ public sealed class FarmhandActionSurfaceExportTests
                 declared.Add("label");
                 declared.Add("targetKinds");
             }
+            // `clears` is the action's occupant-clearing declaration and is omitted when null.
+            if (action.TryGetProperty("clears", out _)) declared.Add("clears");
             action.EnumerateObject().Select(property => property.Name).Should().Equal(declared);
             action.GetProperty("resourceTemplate").EnumerateObject().Select(property => property.Name)
                 .Should().Equal("claims");
