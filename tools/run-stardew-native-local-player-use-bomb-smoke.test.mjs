@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
+import { declaredEvidenceKeys } from "./lib/task-purpose-fixtures.mjs";
 import { runUseBombSmoke } from "./run-stardew-native-local-player-use-bomb-smoke.mjs";
 
 const ACTION = "use_bomb";
@@ -8,23 +9,8 @@ const CHERRY_BOMB = "(O)286";
 const PARSNIP = "(O)24";
 const HERE = { x: 20, y: 21 };
 
-/** `BombBlastPolicy.Settle`'s own key list, in its own order (`integrations/stardew/src/Core/BombBlastPolicy.cs:Settle`). */
-const SETTLE_KEYS = [
-  "location",
-  "tile",
-  "qualified_item_id",
-  "fuse_ms",
-  "blast_radius_tiles",
-  "destroyed_objects",
-  "stamina_before",
-  "stamina_after",
-  "health_before",
-  "health_after",
-  "escape_blocked",
-  "stop_requested_during_fuse",
-  "other_farmer_entered_during_fuse",
-  "settled_by",
-];
+/** The Host completion contract's own use_bomb key list, read through the contract parser rather than copied here. */
+const SETTLE_KEYS = declaredEvidenceKeys("use_bomb");
 
 const CARRIED = [
   { slot: 2, qualifiedItemId: CHERRY_BOMB, displayName: "Cherry Bomb", stack: 5 },
@@ -226,7 +212,12 @@ test("use_bomb: a non-bomb request that detonated anyway fails the run", async (
     session.receipts.push(forged);
     return forged;
   };
-  const result = await runUseBombSmoke(session.client, session.receipts, {}, { terminalTimeoutMs: 1_000 });
+  const result = await runUseBombSmoke(
+    session.client,
+    session.receipts,
+    {},
+    { terminalTimeoutMs: 1_000, evidenceKeys: SETTLE_KEYS },
+  );
   assert.equal(result.state, "blocked");
   assert.match(result.reasonCode, /use_bomb_smoke_non_bomb_slot_not_refused/);
 });
@@ -275,7 +266,12 @@ test("use_bomb: a pack holding no explosive blocks the run", async () => {
     revision: 1,
     inventoryItemFacts: [{ slot: 0, qualifiedItemId: PARSNIP, displayName: "Parsnip", stack: 3 }],
   });
-  const result = await runUseBombSmoke(session.client, session.receipts, {}, { terminalTimeoutMs: 1_000 });
+  const result = await runUseBombSmoke(
+    session.client,
+    session.receipts,
+    {},
+    { terminalTimeoutMs: 1_000, evidenceKeys: SETTLE_KEYS },
+  );
   assert.equal(result.state, "blocked");
   assert.match(result.reasonCode, /use_bomb_smoke_no_bomb_carried/);
 });

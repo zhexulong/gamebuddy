@@ -513,6 +513,12 @@ export function readHostCompletionContracts(text) {
       }
     };
     collect(block);
+    // A row that hands the shared reader a module constant (`declaredCompletionEvidence(detail, USE_BOMB_EVIDENCE_KEYS, ...)`)
+    // names no array inline; resolve the constant from the same file so the row still carries its own key list.
+    for (const reference of block.matchAll(/\b([A-Z][A-Z0-9_]+)\b/gu)) {
+      const keys = constantArrayBody(code, reference[1]);
+      if (keys !== null) collect(keys);
+    }
     const named = /has([A-Za-z]+)CompletionEvidence/u.exec(block);
     let predicate = null;
     if (named !== null) {
