@@ -93,7 +93,7 @@
       "name": "ExecutionManager.Cancel(string,string,string)",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
       "line": 798,
-      "value": 36
+      "value": 39
     },
     {
       "id": "cs:ExecutionManager.CompleteTravelAfterWarp()",
@@ -1233,7 +1233,7 @@
       "parts": 64,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4529,
+      "value": 4557,
       "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. THEN AT THIS RECORD: 4097 -> 4435 across 61 partials (60 -> 61, +7 methods) for `farmhandexecutioncontroller.doortarget.cs` - the ONE reader that says whose `doorTargets` door a row is and whether it opens (`DoorTargets` facts, `DescribeDoorTarget`, `BuildingDisplayName` x2, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict`, `GreenhouseRestored`). Measured `multiplayer-loop-460e2549` frame 562: four farm doorways, the ruined greenhouse's listed FIRST, and nothing on any row said which building it was or that it could not be entered. THEN AT THIS RECORD: 4435 -> 4438 from `ReadableName`, the parse guard that asks the engine for the row's own word (`TokenParser.ParseText`) and refuses a name that parse left as `[LocalizedText` markup - which is exactly what `multiplayer-loop-c0483a92`'s `doorTargets` rows published to her. THEN AT THIS RECORD, from 4438 to 4457 for `multiplayer-loop-80299603`, whose world-state line read `位置: FarmHouse17ffe2be-8ef4-447a-a63a-e1ad6b60308c` on a green run: the place-name reader is now four members - `LocationLabel` (two ternaries: a null location, an empty type word), `LocationWord` (the same, for the callers that want the word without its ordinal), `DeclaredLocationName` (one null-guarded table read: `Game1.locationData is null || ...`), and `LocationOrdinal` (the identity-vs-type-word test, one `foreach` over the save's locations, one over each one's buildings, two `continue` guards and the two-match early return that makes it O(1) in practice). The rest is the reuse predicate, which now reads `cached.Snapshot.X` through the remembered `SpatialReading` and delegates the location clause to `SpatialLocationRefusal` (one ternary)."
     },
     {
@@ -1401,8 +1401,8 @@
       "files": 63,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 29059,
-      "methods": 960,
+      "lines": 29301,
+      "methods": 967,
       "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck. THEN AT THIS RECORD: lines 28399 -> 28591 and methods 933 -> 940 over 60 -> 61 parts / 59 -> 60 files. THE PARTIAL IS `farmhandexecutioncontroller.doortarget.cs` (+192 lines) and THE SEVEN METHODS are its door-row reader: `DescribeDoorTarget`, `BuildingDisplayName(string, BuildingData?)`, `BuildingDisplayName(Building)`, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict` and `GreenhouseRestored` (the `DoorTargetFacts` record is a type, not a method). The class COMPLEXITY above rises with it because the reader branches on the door's own gate: construction, the greenhouse's pantry, a declared window the clock is outside, and NOT MEASURED for the gates it cannot read. THEN: +25 lines and +1 method (`ReadableName`) in the same partial - 28591 -> 28616 lines / 940 -> 941 methods - and no other class moved. THEN, to 28754 lines / 945 methods: the place-name reader adds `LocationLabel`, `LocationWord`, `LocationOrdinal` and `DeclaredLocationName` (+133 lines with their docs) and the reuse predicate's `SpatialReading` record plus `SpatialLocationRefusal` (+9), while the dead `AdmitsSpatialReuse` - no caller in the tree - is deleted (one method and four lines). Methods 941 -> 945: five added, one removed."
     },
     {

@@ -2784,16 +2784,23 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   use_bomb: (claim) => {
     // Evidence literal: BombBlastPolicy.Settle (integrations/stardew/src/Core/BombBlastPolicy.cs) -
     // location;tile;qualified_item_id;fuse_ms;blast_radius_tiles;destroyed_objects;stamina_before;stamina_after;
-    // settled_by. The Mod builds those nine keys in ONE place for all of its fuse outcomes (completed, interrupted,
-    // unobserved), so the set below cannot drift from the producer and no tenth key can be invented on the way past.
+    // health_before;health_after;escape_blocked;stop_requested_during_fuse;other_farmer_entered_during_fuse;settled_by.
+    // The Mod builds those keys in ONE place for all of its fuse outcomes (completed, interrupted, unobserved), so the
+    // set below cannot drift from the producer and no extra key can be invented on the way past.
     //
     // A BOMB IS NOT `place_owned_object` WITH BOMB IN THE PACK (FarmhandActionDefinitions.cs says so at the row itself).
     // A placed object is proved by reading the object back out of the collection it landed in; a bomb lands in NO
     // collection - the engine's `Object.placementAction` branch lights a sprite and detonates about 2.4 s later
     // (`TemporaryAnimatedSprite.update` -> `GameLocation.explode`) - so the proof here is the FUSE, and `settled_by`
     // states which fuse: `engine_flag:bomb_sprite_fuse_completed` is the one engine branch that ran the sprite's whole
-    // loop out, which is the branch that explodes. A sprite that left the list early carries the same nine keys and a
+    // loop out, which is the branch that explodes. A sprite that left the list early carries the same keys and a
     // different flag, which is why "the sprite is gone" is not the condition read here.
+    //
+    // THE SURVIVAL FACTS ARE PART OF THE COMPLETION. A fuse that detonated while its escape was blocked is still the
+    // action's postcondition, but the receipt must say so (`escape_blocked=true`) and report the body's real health
+    // before/after; a STOP that arrived while the body was still moving out of the square is the same terminal with
+    // `stop_requested_during_fuse=true`; and another farmer who walked into the square is reported rather than silently
+    // rounded away. None of these is a second verdict about whether the bomb exploded.
     return (
       claim.reasonCode === "bomb_detonated" &&
       declaredCompletionEvidence(
@@ -2807,6 +2814,11 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           "destroyed_objects",
           "stamina_before",
           "stamina_after",
+          "health_before",
+          "health_after",
+          "escape_blocked",
+          "stop_requested_during_fuse",
+          "other_farmer_entered_during_fuse",
           "settled_by",
         ],
         (e) =>
@@ -2819,6 +2831,11 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           integerEvidenceValue(e.destroyed_objects) !== null &&
           integerEvidenceValue(e.stamina_before) !== null &&
           integerEvidenceValue(e.stamina_after) !== null &&
+          integerEvidenceValue(e.health_before) !== null &&
+          integerEvidenceValue(e.health_after) !== null &&
+          booleanEvidenceValue(e.escape_blocked) &&
+          booleanEvidenceValue(e.stop_requested_during_fuse) &&
+          booleanEvidenceValue(e.other_farmer_entered_during_fuse) &&
           e.settled_by === "engine_flag:bomb_sprite_fuse_completed",
       )
     );

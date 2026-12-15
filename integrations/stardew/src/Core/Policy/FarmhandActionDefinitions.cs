@@ -1018,7 +1018,7 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // the approach leg this handler starts echoes the tile it was told.
         //
         // LIVE VERIFIED, measured 2026-12-08: `native_use_bomb_v1` armed a Cherry Bomb `(O)286` in slot 5 at Farm 41,3 and the
-        // engine's own fuse burned for 1800 ms, so the receipt settled `succeeded` / `bomb_detonated` with all nine
+        // engine's own fuse burned for 1800 ms, so the receipt settled `succeeded` / `bomb_detonated` with all fourteen
         // `BombBlastPolicy.Settle` keys (`settled_by=engine_flag:bomb_sprite_fuse_completed`) and a non-bomb slot refused
         // `bomb_not_held`. That is the gate descriptor's precondition, so the row is `LiveVerified` and
         // `tools/stardew-action-gate-descriptors.mjs` carries its `gate()` row in this same commit.

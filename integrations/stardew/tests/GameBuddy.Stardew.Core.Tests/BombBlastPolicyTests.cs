@@ -178,9 +178,9 @@ public sealed class BombBlastPolicyTests
         settlement.Evidence.Should().Contain("settled_by=engine_flag:");
     }
 
-    /// <summary>The evidence keys are the card's, in the card's order, and the walk is not among them.</summary>
+    /// <summary>The evidence keys are the action's, in the action's order, and the walk is not among them.</summary>
     [Fact]
-    public void TheCompletionEvidenceCarriesExactlyTheCardsKeySet()
+    public void TheCompletionEvidenceCarriesExactlyTheActionsKeySet()
     {
         BombFuseSettlement settlement = BombBlastPolicy.Settle(
             BombFuseObservation.At(BombFuseOutcome.FuseCompleted, fuseElapsedMs: 2417, destroyedObjects: 2));
@@ -199,6 +199,11 @@ public sealed class BombBlastPolicyTests
             "destroyed_objects",
             "stamina_before",
             "stamina_after",
+            "health_before",
+            "health_after",
+            "escape_blocked",
+            "stop_requested_during_fuse",
+            "other_farmer_entered_during_fuse",
             "settled_by");
     }
 

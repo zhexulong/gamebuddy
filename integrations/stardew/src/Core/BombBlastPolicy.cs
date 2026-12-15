@@ -93,11 +93,13 @@ public readonly record struct BombFuseSettlement(ExecutionState State, string Re
 /// Everything one fuse settlement is allowed to say, gathered where the Mod read it.
 ///
 /// <para>
-/// THE FIELD SET IS THE BOUNDARY CARD'S KEY SET, exactly - <c>location</c>, <c>tile</c>, <c>qualified_item_id</c>,
+/// THE FIELD SET IS THE ACTION'S KEY SET, exactly - <c>location</c>, <c>tile</c>, <c>qualified_item_id</c>,
 /// <c>fuse_ms</c>, <c>blast_radius_tiles</c>, <c>destroyed_objects</c>, <c>stamina_before</c>, <c>stamina_after</c>,
-/// <c>settled_by</c> - and it is a record instead of a string so a caller cannot invent a tenth key on the way past.
-/// The virtue the card is protecting is that a completion receipt carries COMPLETION facts: this action must not
-/// report how far she walked to place the bomb, because that is a sentence about a different question.
+/// <c>health_before</c>, <c>health_after</c>, the three survival flags (<c>escape_blocked</c>,
+/// <c>stop_requested_during_fuse</c>, <c>other_farmer_entered_during_fuse</c>), and <c>settled_by</c> - and it is a
+/// record instead of a string so a caller cannot invent a key on the way past. The virtue the set protects is that a
+/// completion receipt carries COMPLETION facts: this action must not report how far she walked to place the bomb,
+/// because that is a sentence about a different question.
 /// </para>
 /// </summary>
 public readonly record struct BombFuseObservation(
@@ -112,10 +114,35 @@ public readonly record struct BombFuseObservation(
     int StaminaBefore,
     int StaminaAfter)
 {
+    /// <summary>The actor's health when the fuse was lit, so a real self-damage is reported rather than inferred.</summary>
+    public int HealthBefore { get; init; }
+
+    /// <summary>The actor's health when the fuse settled. The pair is the blast's real cost to this body.</summary>
+    public int HealthAfter { get; init; }
+
+    /// <summary>Whether the escape replan found no safe route and the body stopped where it was.</summary>
+    public bool EscapeBlocked { get; init; }
+
+    /// <summary>Whether a player STOP arrived while the fuse was still moving the body out of the square.</summary>
+    public bool StopRequestedDuringFuse { get; init; }
+
+    /// <summary>Whether another farmer walked into the blast square while the fuse burned.</summary>
+    public bool OtherFarmerEnteredDuringFuse { get; init; }
+
+    /// <summary>
+    /// The named cause when the actor lost the world the sprite burns in (`actor_passed_out`, `event_started`), or null
+    /// for the map change the outcome already names.
+    /// </summary>
+    public string? InterruptionCause { get; init; }
+
     /// <summary>One observation with the facts no case below varies, so a case states only what it is about.</summary>
     public static BombFuseObservation At(BombFuseOutcome outcome, long fuseElapsedMs, int destroyedObjects) =>
         new(outcome, Location: "Farm", TileX: 12, TileY: 10, QualifiedItemId: "(O)286", FuseElapsedMs: fuseElapsedMs,
-            BlastRadiusTiles: 3, DestroyedObjects: destroyedObjects, StaminaBefore: 270, StaminaAfter: 270);
+            BlastRadiusTiles: 3, DestroyedObjects: destroyedObjects, StaminaBefore: 270, StaminaAfter: 270)
+        {
+            HealthBefore = 270,
+            HealthAfter = 270,
+        };
 }
 
 /// <summary>
@@ -128,7 +155,8 @@ public readonly record struct BombFuseObservation(
 /// calls <c>location.explode(...)</c> (TemporaryAnimatedSprite.cs:1967) - on the master only, and only for that one
 /// branch. So "the bomb went off" is a fact that arrives frames after the native call that started it, and both halves
 /// ("may I", "did it") are pure questions over world facts the Mod reads. Keeping them pure is what lets the six
-/// refusal codes and the postcondition be pinned without a game instance, which is why this type lives in Core and the
+/// refusal codes and the postcondition be pinned without a game instance, and lets the escape precheck's seventh
+/// (`bomb_no_escape_path`) live beside the engine-clock budget in `BombEscapePolicy` instead of in a game-thread test.
 /// handler only fills it in.
 /// </para>
 ///
@@ -249,7 +277,7 @@ public static class BombBlastPolicy
     ///
     /// <para>
     /// THE EVIDENCE IS BUILT HERE AND NOWHERE ELSE, so the key order and the key set cannot drift between the success,
-    /// the interruption and the unobserved outcome: all three say the same nine things about the same bomb.
+    /// the interruption and the unobserved outcome: all four say the same fourteen things about the same bomb.
     /// </para>
     /// </summary>
     public static BombFuseSettlement Settle(BombFuseObservation observation)
@@ -258,7 +286,11 @@ public static class BombBlastPolicy
             $"location={observation.Location};tile={observation.TileX},{observation.TileY};qualified_item_id={observation.QualifiedItemId};"
             + $"fuse_ms={observation.FuseElapsedMs.ToString(CultureInfo.InvariantCulture)};blast_radius_tiles={observation.BlastRadiusTiles.ToString(CultureInfo.InvariantCulture)};"
             + $"destroyed_objects={observation.DestroyedObjects.ToString(CultureInfo.InvariantCulture)};"
-            + $"stamina_before={observation.StaminaBefore.ToString(CultureInfo.InvariantCulture)};stamina_after={observation.StaminaAfter.ToString(CultureInfo.InvariantCulture)}";
+            + $"stamina_before={observation.StaminaBefore.ToString(CultureInfo.InvariantCulture)};stamina_after={observation.StaminaAfter.ToString(CultureInfo.InvariantCulture)};"
+            + $"health_before={observation.HealthBefore.ToString(CultureInfo.InvariantCulture)};health_after={observation.HealthAfter.ToString(CultureInfo.InvariantCulture)};"
+            + $"{BombEscapePolicy.EscapeBlockedField}={FormatBoolean(observation.EscapeBlocked)};"
+            + $"{BombEscapePolicy.StopRequestedDuringFuseField}={FormatBoolean(observation.StopRequestedDuringFuse)};"
+            + $"{BombEscapePolicy.OtherFarmerEnteredDuringFuseField}={FormatBoolean(observation.OtherFarmerEnteredDuringFuse)}";
         return observation.Outcome switch
         {
             BombFuseOutcome.FuseCompleted => new BombFuseSettlement(
@@ -272,7 +304,7 @@ public static class BombBlastPolicy
             BombFuseOutcome.LocationLost => new BombFuseSettlement(
                 ExecutionState.Rejected,
                 FuseInterruptedRefusal,
-                $"{evidence};settled_by=engine_flag:location_left_while_burning"),
+                $"{evidence};settled_by=engine_flag:{InterruptionFlag(observation.InterruptionCause)}"),
             BombFuseOutcome.LookoutExpired => new BombFuseSettlement(
                 ExecutionState.Uncertain,
                 FuseInterruptedRefusal,
@@ -280,6 +312,13 @@ public static class BombBlastPolicy
             _ => throw new ArgumentOutOfRangeException(nameof(observation)),
         };
     }
+
+    /// <summary>The engine flag a lost world is settled by: the map left, the body fainted, or a cutscene took it.</summary>
+    private static string InterruptionFlag(string? cause) =>
+        string.IsNullOrEmpty(cause) ? "location_left_while_burning" : cause;
+
+    /// <summary>The lowercase spelling every boolean evidence value is written with.</summary>
+    private static string FormatBoolean(bool value) => value ? "true" : "false";
 
     private static BombBlastOccupant? FirstOccupant(BombPlacementRequest request, BombBlastOccupantKind kind)
     {

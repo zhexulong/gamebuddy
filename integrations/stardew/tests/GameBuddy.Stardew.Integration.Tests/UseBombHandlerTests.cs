@@ -198,6 +198,51 @@ public sealed class UseBombHandlerTests
         settle.Should().Contain("BombFuseOutcome.SpriteRemovedEarly");
     }
 
+    /// <summary>
+    /// THE ONE ACCEPTED AND THE ONE TERMINAL. Ignition answers the request once with the non-terminal `Acceptted` that
+    /// says the fuse is lit; the lookout mints the execution's only terminal when the engine's sprite decides. Two
+    /// `Accepted` receipts (or two terminals) would be two executions wearing one id.
+    /// </summary>
+    [Fact]
+    public void IgnitionSaysAcceptedOnceAndTheFuseSaysTerminalOnce()
+    {
+        string execute = MethodBody(Handler, "private LocalExecutionReceipt ExecuteUseBomb(");
+        string settle = MethodBody(Handler, "private void UpdateBombFuse()");
+
+        execute.Split("ExecutionState.Accepted", StringSplitOptions.None).Should().HaveCount(2,
+            "ExecuteUseBomb emits exactly one non-terminal Accepted");
+        settle.Split("this.RememberTerminal(", StringSplitOptions.None).Should().HaveCount(2,
+            "UpdateBombFuse mints exactly one terminal for the same execution id");
+    }
+
+    /// <summary>
+    /// THE ESCAPE PRECHECK IS THE CORE POLICY, not a second walk planner in the handler: the placement admission asks
+    /// `BombEscapePolicy` and refuses with the policy's own name when no reachable ground lies outside the blast.
+    /// </summary>
+    [Fact]
+    public void ThePlacementAdmissionAsksTheEscapePolicyAndUsesItsRefusal()
+    {
+        string admission = MethodBody(Handler, "private TileTargetRefusal? DescribeBombAdmission(");
+
+        admission.Should().Contain("BombEscapePolicy.Plan(");
+        admission.Should().Contain("BombEscapePolicy.NoEscapePathRefusal");
+    }
+
+    /// <summary>
+    /// The fence uses the sprite's own animation fields: the same engine sprite the placement branch constructs, read
+    /// rather than a second table of intervals and loop counts.
+    /// </summary>
+    [Fact]
+    public void TheFuseBudgetIsReadFromTheSpritesOwnAnimationFields()
+    {
+        string execute = MethodBody(Handler, "private LocalExecutionReceipt ExecuteUseBomb(");
+        string admission = MethodBody(Handler, "private TileTargetRefusal? DescribeBombAdmission(");
+
+        admission.Should().Contain("BombEscapePolicy.Plan(");
+        execute.Should().Contain("lit.totalNumberOfLoops");
+        execute.Should().Contain("lit.interval");
+    }
+
     /// <summary>The action is registered, and registered on the rung its evidence supports.</summary>
     /// <remarks>
     /// PROMOTED 2026-12-08: the fixture armed on the live game and the action reported
@@ -220,7 +265,7 @@ public sealed class UseBombHandlerTests
 
     /// <summary>The refusal code list the action publishes, as the vocabulary a reader is promised.</summary>
     [Fact]
-    public void TheRefusalVocabularyIsExactlyTheCardsSixCodes()
+    public void TheRefusalVocabularyIsExactlyTheActionsSevenCodes()
     {
         new[]
         {
@@ -230,7 +275,8 @@ public sealed class UseBombHandlerTests
             BombBlastPolicy.WouldCatchAFarmerRefusal,
             BombBlastPolicy.WouldCatchABuildingRefusal,
             BombBlastPolicy.FuseInterruptedRefusal,
-        }.Should().OnlyHaveUniqueItems().And.HaveCount(6);
+            BombEscapePolicy.NoEscapePathRefusal,
+        }.Should().OnlyHaveUniqueItems().And.HaveCount(7);
         BombBlastPolicy.DetonatedPostcondition.Should().Be("bomb_detonated");
         typeof(ExecutionState).Should().NotBeNull();
     }
