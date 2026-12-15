@@ -4511,9 +4511,10 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
             hasModalOwnerEvidenceValue(e.owned_by) &&
             (e.close_effect === "native_dialogue_close" ||
               e.close_effect === "pure_cancel" ||
-              e.close_effect === "engine_shipping_commit") &&
+              e.close_effect === "engine_shipping_commit" ||
+              e.close_effect === "event_advancing_menu_close") &&
             (e.has_more_pages === undefined || booleanEvidenceValue(e.has_more_pages)) &&
-            (e.next_modal_type === undefined || hasOpaqueEvidenceValue(e.next_modal_type)) &&
+            (e.next_modal_type === undefined || isNoneOrOpaqueEvidenceValue(e.next_modal_type)) &&
             (e.advance_skipped === undefined || booleanEvidenceValue(e.advance_skipped)),
           ["text", "has_more_pages", "next_modal_type", "clearing", "advance_skipped"],
         )) ||

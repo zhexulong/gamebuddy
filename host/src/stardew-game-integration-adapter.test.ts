@@ -1663,3 +1663,15 @@ test("a registration shape the wire cannot deliver is refused by name, not proje
     /integration_registration_kind_unsupported:sleep:undefined/,
   );
 });
+
+test("a modal dismissal whose close effect advances the event is its own postcondition", () => {
+  const receipt = {
+    state: "succeeded",
+    reasonCode: "modal_dismissed",
+    evidence: {
+      detail:
+        "modal_type=ItemListMenu;dismissed=true;closed_modal_type=ItemListMenu;owned_by=none;close_effect=event_advancing_menu_close;has_more_pages=false;next_modal_type=none",
+    },
+  } as const;
+  assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("dismiss_modal", receipt), true);
+});
