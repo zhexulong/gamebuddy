@@ -799,3 +799,28 @@ test("the slice 1d1b05d0 worked is red by the band it did not form, and the band
     "the complete 3x20 inside the same rectangle is the answer, and the stone outside it is not the band's business",
   );
 });
+
+test("mine multi-durability rock: a plan by tile compiles and waiting for rockSourceTargets is red", async () => {
+  const scenario = BLIND_EVAL_SCENARIOS.mine_multi_durability_rock;
+  const surface = await buildBlindEvalToolSurface({ scenario });
+  const good = "builder.break_rock({ x: 18, y: 23 });";
+  const waitsForFamily =
+    "for (const r of (snapshot.rockSourceTargets || [])) builder.break_rock({ x: r.x, y: r.y, expectedTargetId: r.targetId });";
+  const green = await runBlindEvalLoop({
+    surface,
+    scenario,
+    completeTurn: scriptedDriver([
+      { toolCalls: [{ name: "stardew_plan_work", arguments: { intent: "break rock", script: good } }] },
+    ]),
+  });
+  assert.deepEqual(green.scenarioJudgement.findings, []);
+  assert.equal(green.scenarioJudgement.passed, true);
+  const red = await runBlindEvalLoop({
+    surface,
+    scenario,
+    completeTurn: scriptedDriver([
+      { toolCalls: [{ name: "stardew_plan_work", arguments: { intent: "break rock", script: waitsForFamily } }] },
+    ]),
+  });
+  assert.equal(red.scenarioJudgement.passed, false);
+});
