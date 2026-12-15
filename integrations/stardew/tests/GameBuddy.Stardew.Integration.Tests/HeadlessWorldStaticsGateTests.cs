@@ -56,6 +56,9 @@ public sealed class HeadlessWorldStaticsGateTests
             "a gate whose population is empty agrees with itself; the fixture types it derives from are the population");
 
         Dictionary<string, object?> before = HeadlessGameWorld.CaptureStatics();
+        Dictionary<string, GameLocation>? lookupBefore = (before["_locationLookup"] as Dictionary<string, GameLocation>) is { } lookup
+            ? new Dictionary<string, GameLocation>(lookup, StringComparer.OrdinalIgnoreCase)
+            : null;
         var failures = new List<string>();
         try
         {
@@ -84,6 +87,10 @@ public sealed class HeadlessWorldStaticsGateTests
                             $"{fixture.Name} left Game1.{entry.Key} as `{Describe(now)}` after disposing, "
                             + $"but found `{Describe(entry.Value)}`");
                     }
+                    else if (entry.Key == "_locationLookup" && LocationLookupDrift(lookupBefore, now) is { } drift)
+                    {
+                        failures.Add($"{fixture.Name} {drift}");
+                    }
                 }
 
                 HeadlessGameWorld.RestoreStatics(before);
@@ -97,6 +104,59 @@ public sealed class HeadlessWorldStaticsGateTests
         string.Join(Environment.NewLine, failures).Should().BeEmpty(
             $"every world fixture must restore the statics it writes (population {fixtures.Count} fixtures; "
             + $"not covered: {string.Join(", ", uncovered)})");
+    }
+
+    /// <summary>
+    /// The half a reference check cannot see: a fixture that caches a location into the dictionary it FOUND leaves the
+    /// same reference behind, so <c>Equals</c> passes while every later <c>getLocationFromName</c> answers from the stale
+    /// entry. Compared here by key and location identity against the contents captured before any fixture ran.
+    /// </summary>
+    internal static string? LocationLookupDrift(
+        IReadOnlyDictionary<string, GameLocation>? expected,
+        object? actual)
+    {
+        if (expected is null)
+            return actual is null ? null : $"left Game1._locationLookup as `{Describe(actual)}` instead of <null>";
+        if (actual is not Dictionary<string, GameLocation> lookup)
+            return $"left Game1._locationLookup as `{Describe(actual)}` instead of the dictionary it found";
+
+        var changes = new List<string>();
+        foreach (KeyValuePair<string, GameLocation> entry in expected)
+        {
+            if (!lookup.TryGetValue(entry.Key, out GameLocation? value))
+                changes.Add($"removed `{entry.Key}` (`{entry.Value?.Name ?? "<null>"}`)");
+            else if (!ReferenceEquals(value, entry.Value))
+                changes.Add($"replaced `{entry.Key}` with `{value?.Name ?? "<null>"}` (`{entry.Value?.Name ?? "<null>"}`)");
+        }
+
+        foreach (string added in lookup.Keys.Where(key => !expected.ContainsKey(key)))
+            changes.Add($"added `{added}` (`{lookup[added]?.Name ?? "<null>"}`)");
+
+        return changes.Count == 0
+            ? null
+            : $"left Game1._locationLookup contents changed after disposing: {string.Join("; ", changes)}";
+    }
+
+    /// <summary>
+    /// The content comparison is red on the shape it exists to catch: the same dictionary reference, with one entry
+    /// replaced and one added, is exactly what a fixture that caches into the lookup it found leaves behind.
+    /// </summary>
+    [Fact]
+    public void TheLookupCheckNamesTheEntryAFixtureCachedInTheDictionaryItFound()
+    {
+        var found = new Dictionary<string, GameLocation>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Farm"] = NewLocation("Farm"),
+        };
+        var expected = new Dictionary<string, GameLocation>(found, StringComparer.OrdinalIgnoreCase);
+        found["Farm"] = NewLocation("StaleFarm");
+        found["ProbeFarm"] = NewLocation("ProbeFarm");
+
+        string? drift = HeadlessWorldStaticsGateTests.LocationLookupDrift(expected, found);
+
+        drift.Should().NotBeNull();
+        drift.Should().Contain("replaced `Farm` with `StaleFarm`");
+        drift.Should().Contain("added `ProbeFarm`");
     }
 
     /// <summary>

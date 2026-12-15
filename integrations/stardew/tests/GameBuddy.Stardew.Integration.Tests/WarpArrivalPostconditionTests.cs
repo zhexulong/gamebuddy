@@ -44,6 +44,9 @@ public sealed class WarpArrivalPostconditionTests
 {
     private const string MovementActionsFile = "integrations/stardew/farmhandexecutioncontroller.movementactions.cs";
 
+    private static readonly FieldInfo LocationLookupField = typeof(Game1)
+        .GetField("_locationLookup", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
+
     /// <summary>
     /// The declared tile is the map asset's; the engine lands elsewhere; the arrival is the arrival.
     ///
@@ -90,6 +93,41 @@ public sealed class WarpArrivalPostconditionTests
         settled.ReasonCode.Should().Be("travel_postcondition_mismatch");
         settled.Evidence.Should().Contain("expected=Farm:79,17");
         settled.Evidence.Should().Contain("actual=ProbeBusStop:78,17");
+    }
+
+    /// <summary>
+    /// THE STALE LOOKUP ANOTHER FIXTURE LEAVES BEHIND IS NOT THIS WORLD'S FARM: <c>Game1.getLocationFromName</c> answers
+    /// from the process-wide <c>_locationLookup</c> before it scans the location book, so a cached <c>"Farm"</c> whose
+    /// <c>Map</c> is null makes <c>performWarpFarmer</c> dereference it inside the engine. The fixture installs its own
+    /// lookup, so the warp reaches the destination it built instead of the abandoned location.
+    /// </summary>
+    [Fact]
+    public void AStaleFarmInTheLocationLookupDoesNotChangeWhereTheEngineLands()
+    {
+        object? lookupBefore = LocationLookupField.GetValue(null);
+        LocationLookupField.SetValue(
+            null,
+            new Dictionary<string, GameLocation>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Farm"] = new GameLocation(),
+            });
+        try
+        {
+            using var world = World.Create();
+            world.AddWarp(4, 5, "Farm", 79, 17);
+            world.PlaceActorAt(4, 5);
+
+            LocalExecutionReceipt accepted = world.Request(4, 5);
+            accepted.State.Should().Be(ExecutionState.Accepted, accepted.Evidence);
+
+            LocalExecutionReceipt settled = world.LandAndSettle("Farm", 78, 17);
+            settled.State.Should().Be(ExecutionState.Succeeded, settled.Evidence);
+            settled.ReasonCode.Should().Be("travel_completed", settled.Evidence);
+        }
+        finally
+        {
+            LocationLookupField.SetValue(null, lookupBefore);
+        }
     }
 
     /// <summary>
@@ -213,7 +251,11 @@ public sealed class WarpArrivalPostconditionTests
         private readonly Game1? gameBefore;
         private readonly Farmer? playerBefore;
         private readonly object? worldStateBefore;
+        private readonly object? locationLookupBefore;
         private readonly LocationRequest locationRequestBefore;
+        private readonly int warpXBefore;
+        private readonly int warpYBefore;
+        private readonly int facingAfterWarpBefore;
         private readonly bool warpingBefore;
         private readonly IList<GameLocation>? locationsBefore;
         private readonly byte multiplayerModeBefore;
@@ -226,7 +268,11 @@ public sealed class WarpArrivalPostconditionTests
             this.worldStateBefore = typeof(Game1)
                 .GetField("netWorldState", BindingFlags.Public | BindingFlags.Static)!
                 .GetValue(null);
+            this.locationLookupBefore = LocationLookupField.GetValue(null);
             this.locationRequestBefore = Game1.locationRequest;
+            this.warpXBefore = Game1.xLocationAfterWarp;
+            this.warpYBefore = Game1.yLocationAfterWarp;
+            this.facingAfterWarpBefore = Game1.facingDirectionAfterWarp;
             this.warpingBefore = Game1.isWarping;
             this.locationsBefore = Game1.game1?._locations;
             this.multiplayerModeBefore = Game1.multiplayerMode;
@@ -252,6 +298,10 @@ public sealed class WarpArrivalPostconditionTests
             typeof(Game1)
                 .GetField("netWorldState", BindingFlags.Public | BindingFlags.Static)!
                 .SetValue(null, root);
+            // `Game1.getLocationFromName` answers from this process-wide book before it scans `_locations`, and caches
+            // the answer in it; a leftover fixture's `"Farm"` would answer this world's warp with a location that has
+            // no map. The fixture's own book is installed here and the one it found is put back on dispose.
+            LocationLookupField.SetValue(null, new Dictionary<string, GameLocation>(StringComparer.OrdinalIgnoreCase));
 
             var location = new GameLocation();
             var map = new xTile.Map();
@@ -370,7 +420,11 @@ public sealed class WarpArrivalPostconditionTests
             typeof(Game1)
                 .GetField("netWorldState", BindingFlags.Public | BindingFlags.Static)!
                 .SetValue(null, this.worldStateBefore);
+            LocationLookupField.SetValue(null, this.locationLookupBefore);
             Game1.locationRequest = this.locationRequestBefore;
+            Game1.xLocationAfterWarp = this.warpXBefore;
+            Game1.yLocationAfterWarp = this.warpYBefore;
+            Game1.facingDirectionAfterWarp = this.facingAfterWarpBefore;
             WarpingField.SetValue(null, this.warpingBefore);
             Game1.multiplayerMode = this.multiplayerModeBefore;
             ScreenFadeField.SetValue(null, this.screenFadeBefore);
