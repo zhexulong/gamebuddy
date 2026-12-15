@@ -1,7 +1,7 @@
 {
   "schema": "gamebuddy-stardew-receipt-corpus/v1",
   "generator": "tools/harvest-stardew-receipts.mjs",
-  "modSourceDigest": "sha256:33f757229bc194102c7335ef6728fc0cbde903a47a4f02c6d910d3d4f6099460",
+  "modSourceDigest": "sha256:e37ccf4c1dc0a4fb483ea7bf599e7965f8b7685d35beec9ffca331bfe1c1aa12",
   "runs": [
     {
       "run": "2026-11-24T09-55-06-982Z-multiday_routine",
