@@ -106,6 +106,13 @@ export async function runUseBombSmoke(client, receipts, _config, { terminalTimeo
     const destroyed = Number(evidence.destroyed_objects);
     if (!Number.isInteger(destroyed) || destroyed < 0)
       throw new Error(`use_bomb_smoke_destroyed_objects_unreadable:${evidence.destroyed_objects ?? "missing"}`);
+    const healthBefore = Number(evidence.health_before);
+    const healthAfter = Number(evidence.health_after);
+    if (!(Number.isFinite(healthBefore) && Number.isFinite(healthAfter)))
+      throw new Error(
+        `use_bomb_smoke_health_unreadable:${evidence.health_before ?? "missing"}:${evidence.health_after ?? "missing"}`,
+      );
+    if (healthAfter < healthBefore) throw new Error(`use_bomb_smoke_escape_damaged:${healthBefore}->${healthAfter}`);
 
     // The world's own answer: the bomb is gone from the tile it was lit on.
     const after = await observeFresh(client, { actionable: true });

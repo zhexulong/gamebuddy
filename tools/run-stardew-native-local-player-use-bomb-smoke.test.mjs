@@ -173,6 +173,17 @@ test("use_bomb: every evidence key the producer writes is required, and a missin
   }
 });
 
+test("use_bomb: a fuse that damaged the bomber fails the run", async () => {
+  const result = await run({
+    settle: (receipt) => ({
+      ...receipt,
+      evidence: { detail: receipt.evidence.detail.replace("health_after=100", "health_after=92") },
+    }),
+  }).result();
+  assert.equal(result.state, "blocked");
+  assert.match(result.reasonCode, /use_bomb_smoke_escape_damaged:100->92/);
+});
+
 test("use_bomb: a fuse reading of zero is a fuse that never burned", async () => {
   const result = await run({
     settle: (receipt) => ({
