@@ -79,6 +79,7 @@ export const PLAN_REFUSAL_CODES = Object.freeze([
   "plan_script_door_not_on_this_map",
   "plan_script_exit_belongs_to_another_action",
   "plan_script_wrong_clearing_action",
+  "plan_script_crop_already_watered",
   "plan_script_requires_a_place_the_plan_never_reaches",
   "plan_script_orphaned_by_a_refused_predecessor",
   "plan_script_action_after_world_reset",
@@ -276,6 +277,11 @@ export const PLAN_REFUSAL_SHAPES: Readonly<Record<PlanRefusalCode, PlanRefusalDe
   }),
   plan_script_wrong_clearing_action: Object.freeze({
     token: "use_a_different_action",
+    data: "",
+    comparison: "none",
+  }),
+  plan_script_crop_already_watered: Object.freeze({
+    token: "remove_the_step",
     data: "",
     comparison: "none",
   }),

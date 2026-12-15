@@ -47,7 +47,7 @@ const SURFACE_PATH = resolve(
   hostRoot,
   "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
 );
-const PROTOCOL_SOURCE = resolve(hostRoot, "src/games/stardew/bridge/protocol.ts");
+const PROTOCOL_SOURCE = resolve(hostRoot, "src/bridge-protocol/observation-snapshot.ts");
 
 type Json = Record<string, unknown>;
 
@@ -415,15 +415,18 @@ test("a copied reading the snapshot does not hold is refused by name at submit t
 
 /** Two rows on one tile that disagree about the id: the compiler refuses rather than choosing one for her. */
 test("a target the snapshot publishes twice is refused rather than guessed", () => {
-  const fields = FAMILY_FIELDS.get("seedTargets")!;
-  const live = snapshotCarrying(bareSnapshot("plant_seed"), "seedTargets", [
-    rowAt(fields, { targetId: "seed_aaaa0000aaaa0000" }),
-    rowAt(fields, { targetId: "seed_bbbb1111bbbb1111" }),
+  const fields = FAMILY_FIELDS.get("worldObjectTargets")!;
+  const live = snapshotCarrying(bareSnapshot("rotate_furniture"), "worldObjectTargets", [
+    rowAt(fields, { targetId: "placed_aaaa0000aaaa0000" }),
+    rowAt(fields, { targetId: "placed_bbbb1111bbbb1111" }),
   ]);
-  const result = compile(`builder.plant_seed({ x: 4, y: 9, expectedQualifiedItemId: "(O)472" });`, live);
+  const result = compile(
+    `builder.rotate_furniture({ x: 4, y: 9, expectedTargetId: "placed_aaaa0000aaaa0000" });`,
+    live,
+  );
   assert.equal(
     result.status === "partial" || result.status === "refused" ? result.reasonCode : "compiled",
-    "plan_script_target_is_ambiguous_in_the_submitted_snapshot:seedTargets:4,9",
+    "plan_script_target_is_ambiguous_in_the_submitted_snapshot:worldObjectTargets:4,9",
   );
 });
 

@@ -101,14 +101,14 @@ test("composeWorldState projects optional intent, deterministic DAG trunk, and c
     inFlight,
   );
 
-  assert.ok(text.includes("plan_main·6s"), `should include program id & age: ${text}`);
+  assert.ok(text.includes("程序#1·6s"), `should include program position & age: ${text}`);
   assert.ok(text.includes('"清理东侧杂草"'), `should render optional intent: ${text}`);
   assert.ok(
     text.includes("move_to_tile -> cut_weeds×2 -> plant_seed"),
     `should include deterministic trunk so move_to_tile shows downstream work: ${text}`,
   );
   assert.ok(text.includes("另在场程序(1)"), `should warn about concurrent/queued program: ${text}`);
-  assert.ok(text.includes("plan_queued"), `should name queued program: ${text}`);
+  assert.ok(text.includes("程序#2"), `should name queued program: ${text}`);
 
   // When activeExecution is transiently null between nodes, ledger still prevents false "空闲"
   const gapText = composeWorldState(
@@ -170,8 +170,8 @@ test("multi-program priority ordering places foreground ahead of background and 
     undefined,
     inFlight,
   );
-  assert.ok(text.includes("plan_fg·2s·fg"), `foreground tag expected: ${text}`);
-  assert.ok(text.includes("plan_bg·3s·bg"), `background tag expected: ${text}`);
+  assert.ok(text.includes("程序#1·2s·fg"), `foreground tag expected: ${text}`);
+  assert.ok(text.includes("程序#2·3s·bg"), `background tag expected: ${text}`);
 
   const baseNode = {
     nodeId: "n0",

@@ -3890,6 +3890,7 @@ type PlanTargetRowRule = (
 const PLAN_TARGET_ROW_RULES: Readonly<Record<string, PlanTargetRowRule>> = Object.freeze({
   shopTargets: (named, rows, canonical, _state, snapshot) =>
     planCounterRefusal(named, rows, canonical) ?? planUnaffordablePurchaseRefusal(named, canonical, snapshot),
+  cropTargets: (named) => (named.watered === true ? "plan_script_crop_already_watered" : null),
 });
 
 /**
