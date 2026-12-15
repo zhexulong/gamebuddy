@@ -2158,7 +2158,7 @@ function hasHarvestCropCompletionEvidence(detail: string): boolean {
   ];
   if (!declaresEvidenceKeys(evidence, expectedKeys, TARGET_IDENTITY_EVIDENCE_KEYS)) return false;
   const phaseBefore = integerEvidenceValue(evidence.phase_before);
-  const dayOfPhaseBefore = integerEvidenceValue(evidence.day_of_phase_before);
+  const dayOfPhaseBefore = signedIntegerEvidenceValue(evidence.day_of_phase_before);
   const before = integerEvidenceValue(evidence.inventory_before);
   const after = integerEvidenceValue(evidence.inventory_after);
   const censusBefore = parseQualityCensus(evidence.quality_counts_before);
@@ -2194,7 +2194,7 @@ function hasHarvestCropCompletionEvidence(detail: string): boolean {
     // native path return is deliberately unconstrained because the producer
     // documents that a successful regrow harvest normally falls through.
     const phaseAfter = integerEvidenceValue(evidence.phase_after);
-    const dayOfPhaseAfter = integerEvidenceValue(evidence.day_of_phase_after);
+    const dayOfPhaseAfter = signedIntegerEvidenceValue(evidence.day_of_phase_after);
     return (
       evidence.crop_present_after === "true" &&
       evidence.regrow_advanced === "true" &&

@@ -1269,6 +1269,18 @@ test("harvest_crop completion evidence distinguishes regrowing and destroyed cro
     },
   } as const;
   assert.equal(STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("harvest_crop", regrow), true);
+  const firstRegrow = {
+    ...regrow,
+    evidence: {
+      detail:
+        "location=Farm;target=crop_ab7c9d5ed1fd6bd6;targetId_source=resolved_at_execution;targetId_kind=cropTargets;tile=52,12;crop=745;item=(O)400;native_path_return=true;native_accepted=true;regrows=true;phase_before=5;phase_after=5;day_of_phase_before=-1;day_of_phase_after=4;regrow_advanced=true;inventory_before=0;inventory_after=1;inventory_gained=true;crop_present_after=true;harvest_quality=0;quality_counts_before=none;quality_counts_after=0:1;chore=cropTargets;steps=2",
+    },
+  } as const;
+  assert.equal(
+    STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("harvest_crop", firstRegrow),
+    true,
+    "a first harvest starts from day_of_phase_before=-1 and the Mod reports the phase it advanced to",
+  );
   for (const malformed of [
     destroyed.evidence.detail.replace("native_path_return=true", "native_path_return=false"),
     destroyed.evidence.detail.replace("crop_present_after=false", "crop_present_after=true"),
