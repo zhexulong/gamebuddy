@@ -2577,7 +2577,10 @@ function tileOf(node: SettledNode): string | null {
  */
 function failureWords(node: SettledNode, vocabulary: RefusalVocabulary): string {
   const action = typeof node.actionId === "string" ? node.actionId : "一步";
-  const remedy = vocabulary.describeRemedy(typeof node.reasonCode === "string" ? node.reasonCode : null, null);
+  const remedy = vocabulary.describeRemedy(
+    typeof node.reasonCode === "string" ? node.reasonCode : null,
+    node.reasonDetail ?? node.evidence ?? null,
+  );
   // The Mod's hint first, then the proof half a `partially_succeeded` node keeps - the rows that DID happen and the
   // reason for the ones that did not are one answer about one node.
   const words = [boundedField("hint", node.hint), proofTail(node)]

@@ -1524,7 +1524,7 @@ function planNextStep(
 ): Readonly<{ action: string | null; guidance: string }> | null {
   const first = nodes.find((node) => bodyProgramNodeStateVerdict(node.state) === "stopped_without_success");
   if (first === undefined) return null;
-  const remedy = describeRefusalRemedy(first.reasonCode ?? null, first.evidence ?? null);
+  const remedy = describeRefusalRemedy(first.reasonCode ?? null, first.reasonDetail ?? first.evidence ?? null);
   if (remedy === null) return null;
   return Object.freeze({
     action: remedy.action,

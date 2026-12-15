@@ -857,10 +857,7 @@ test("a_compiled_plan_whose_box_extends_past_discovery_radius_names_the_missed_c
 });
 
 test("a script guarding on t.targetId over snapshot.observed records missing targetId reads on compiled and refused plans", () => {
-  const rows: TileAreaRow[] = [
-    tileAreaRow(48, 15, "weed"),
-    tileAreaRow(48, 16, "none"),
-  ];
+  const rows: TileAreaRow[] = [tileAreaRow(48, 15, "weed"), tileAreaRow(48, 16, "none")];
   const read = retainTileRead(
     Object.freeze({
       status: "answered" as const,
@@ -942,15 +939,13 @@ test("a script guarding on t.targetId over snapshot.observed records missing tar
     { snapshot, actions: ACTIONS, tileWorkspace: workspace },
   );
   assert.equal(refusedSkipped.status, "refused");
-  assert.equal(
-    (refusedSkipped as { observedTargetIdReads?: number }).observedTargetIdReads,
-    1,
-  );
+  assert.equal((refusedSkipped as { observedTargetIdReads?: number }).observedTargetIdReads, 1);
 
   // Clean script without touching t.targetId records zero missing targetId reads.
   const clean = compilePlanScript(
     {
-      script: "for (const t of (snapshot.observed || [])) if (t.occupantKind === 'weed') builder.cut_weeds({ x: t.x, y: t.y, slot: 0 });",
+      script:
+        "for (const t of (snapshot.observed || [])) if (t.occupantKind === 'weed') builder.cut_weeds({ x: t.x, y: t.y, slot: 0 });",
     },
     { snapshot, actions: ACTIONS, tileWorkspace: workspace },
   );

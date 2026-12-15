@@ -78,6 +78,7 @@ export const PLAN_REFUSAL_CODES = Object.freeze([
   "plan_script_reading_outside_the_submitted_snapshot",
   "plan_script_door_not_on_this_map",
   "plan_script_exit_belongs_to_another_action",
+  "plan_script_wrong_clearing_action",
   "plan_script_requires_a_place_the_plan_never_reaches",
   "plan_script_orphaned_by_a_refused_predecessor",
   "plan_script_action_after_world_reset",
@@ -234,7 +235,11 @@ export const PLAN_REFUSAL_SHAPES: Readonly<Record<PlanRefusalCode, PlanRefusalDe
     comparison: "none",
   }),
   plan_script_tool_not_owned: Object.freeze({ token: "obtain_the_tool", data: "", comparison: "none" }),
-  plan_script_tool_slot_unresolved: Object.freeze({ token: "observe_again", data: "stardew_observe", comparison: "none" }),
+  plan_script_tool_slot_unresolved: Object.freeze({
+    token: "observe_again",
+    data: "stardew_observe",
+    comparison: "none",
+  }),
   plan_script_target_not_in_the_submitted_snapshot: Object.freeze({
     token: "reobserve_the_target_family",
     data: "stardew_observe",
@@ -269,6 +274,11 @@ export const PLAN_REFUSAL_SHAPES: Readonly<Record<PlanRefusalCode, PlanRefusalDe
     data: "",
     comparison: "none",
   }),
+  plan_script_wrong_clearing_action: Object.freeze({
+    token: "use_a_different_action",
+    data: "",
+    comparison: "none",
+  }),
   plan_script_requires_a_place_the_plan_never_reaches: Object.freeze({
     token: "plan_the_step_first",
     data: "",
@@ -287,7 +297,11 @@ export const PLAN_REFUSAL_SHAPES: Readonly<Record<PlanRefusalCode, PlanRefusalDe
   }),
   plan_script_tile_sown_twice: Object.freeze({ token: "remove_the_step", data: "", comparison: "none" }),
   plan_script_item_sold_by_another_counter: Object.freeze({ token: "buy", data: "", comparison: "none" }),
-  plan_script_exceeds_the_seeds_held: Object.freeze({ token: "buy", data: "shop_purchase", comparison: "planned_vs_held" }),
+  plan_script_exceeds_the_seeds_held: Object.freeze({
+    token: "buy",
+    data: "shop_purchase",
+    comparison: "planned_vs_held",
+  }),
   plan_script_not_enough_water: Object.freeze({
     token: "refill",
     data: "refill_watering_can",
@@ -330,10 +344,7 @@ const REMAINING_SEGMENT = "remaining=";
  * an unrelated segment can never be read as a quantity this clause compared.
  * </p>
  */
-export function planRefusalAnswerOf(
-  code: PlanRefusalCode,
-  segments: readonly string[],
-): PlanRefusalAnswer {
+export function planRefusalAnswerOf(code: PlanRefusalCode, segments: readonly string[]): PlanRefusalAnswer {
   const declaration = PLAN_REFUSAL_SHAPES[code];
   const subject: string[] = [];
   let have = NO_REFUSAL_FACT;
@@ -364,7 +375,8 @@ export function planRefusalAnswerOf(
       token: declaration.token,
       // THE SHORTFALL IS THE ONE NUMBER THE RENDERER ADDS, and only where the table declared the comparison: "buy from
       // `shop_purchase`" alone leaves her to do the subtraction that made the refusal fire.
-      data: [declaration.data, ...(shortfall === null ? [] : [`short_by=${shortfall}`])].filter(Boolean).join(";") ||
+      data:
+        [declaration.data, ...(shortfall === null ? [] : [`short_by=${shortfall}`])].filter(Boolean).join(";") ||
         NO_REFUSAL_FACT,
     }),
   });

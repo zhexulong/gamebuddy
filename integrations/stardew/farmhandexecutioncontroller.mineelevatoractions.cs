@@ -171,10 +171,6 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                 "mine_elevator_floor_already_current",
                 $"floor={floorToSelect}");
 
-        if (floorToSelect != 0
-            && this.RefuseDescentIntoMonsters(request.RequestId, executionId, shaft, floorToSelect, attempt: "elevator") is { } refusedFloor)
-            return refusedFloor;
-
         string targetLocation = floorToSelect == 0
             ? MineEntranceLocation
             : $"{GeneratedMineLevelPrefix}{floorToSelect}";

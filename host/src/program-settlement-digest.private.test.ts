@@ -4,6 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { FACT_PRODUCER, CompanionEventPump, type PendingBatch } from "./event-pump.js";
+import { STARDEW_REFUSAL_VOCABULARY } from "./games/stardew/stardew-action-remedy.js";
 import {
   createProgramSettlementReporter,
   MAX_SETTLED_DIGEST_NODES,
@@ -403,7 +404,10 @@ test("a watch whose journal read fails ends as `stopped`, and one that outlives 
 test("the digest is wired to the pump on the one path every program takes", async () => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
   const { shape: materializer } = readSourceShape(
-    join(root, "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts"),
+    join(
+      root,
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
+    ),
   );
   // A digest that is composed and never enqueued is the defect this whole module exists to end, so the wiring is
   // asserted where it lives: the reporter is fed by the submission path, and the sink it announces to is the pump.
@@ -675,4 +679,39 @@ test("the settled rendering carries counts, summary, bounded rows and the remain
   assert.equal(rendered.nodes.length, 2);
   assert.equal(rendered.omitted, 0);
   assert.equal(rendered.nodes[1]?.reasonDetail, "execution_uncertain", "the Mod's own diagnostic still rides the row");
+});
+
+test("execution-result forwards reasonDetail into refusal remedy rendering on rejected BodyProgram nodes", async () => {
+  const compiled = [planNode("n01", "break_resource_clump", 49, 20)];
+  const pump = new CompanionEventPump();
+  pump.attachRefusalVocabulary(STARDEW_REFUSAL_VOCABULARY);
+  const reporter = createProgramSettlementReporter((fact) => pump.enqueueFact(fact, FACT_PRODUCER.programSettlement));
+  reporter.report({
+    programId: "plan_detail_remedy",
+    settledAtMs: 5,
+    compiled,
+    status: status("plan_detail_remedy", "failed", [
+      {
+        nodeId: "n01",
+        state: "rejected",
+        rejectionCode: "tile_target_changed",
+        refusalDetail: "action=break_resource_clump;named_tile=49,20;found=tree_stump;clears_with=chop_tree",
+      },
+    ]),
+  });
+  const batches: PendingBatch[] = [];
+  await pump.flush({
+    deliver: async (batch) => {
+      batches.push(batch);
+    },
+  });
+  const text = batches[0]?.text ?? "";
+  assert.match(text, /\(49,20\)/u, "failureWords must pass reasonDetail so the tile appears in <execution-result>");
+  assert.match(text, /tree_stump/u, "failureWords must pass reasonDetail so found occupant appears");
+  assert.match(text, /chop_tree/u, "failureWords must pass reasonDetail so clears_with action appears");
+  assert.doesNotMatch(
+    text,
+    /Nothing the plan library publishes clears what is there/u,
+    "<execution-result> must not contradict <world-facts> with the no-detail fallback sentence",
+  );
 });

@@ -7,7 +7,6 @@ using StardewValley.Characters;
 using StardewValley.Locations;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
-using MineFloorCapability = GameBuddy.Stardew.Core.MineFloorCapability;
 
 namespace GameBuddy.Stardew;
 
@@ -181,8 +180,6 @@ internal sealed partial class ExecutionManager
             MineLadderTargetResolution ladder = ResolveMineLadderTarget(location, targetX, targetY, expectedTargetId, MineLadderKind.Descend);
             if (!ladder.Accepted)
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, ladder.RefusalCode, ladder.Evidence);
-            if (this.RefuseDescentIntoMonsters(requestId, executionId, location, ((MineShaft)location).mineLevel + 1, attempt: "ladder_request") is { } refusedDescent)
-                return refusedDescent;
             if (!IsTileWithinChebyshevRadius(Game1.player, ladder.TileX, ladder.TileY, 1))
                 return this.TryBeginToolApproach(requestId, executionId, "enter_mine", location, ladder.TileX, ladder.TileY, expectedTargetId,
                     (arrivalExecutionId, arrivalRequestId) => this.ExecuteEnterMineLadder(arrivalExecutionId, arrivalRequestId, targetX, targetY, expectedTargetId, requestedDeadlineMs), nowMs, requestedDeadlineMs);
@@ -212,8 +209,6 @@ internal sealed partial class ExecutionManager
 
         MineShaft shaft = (MineShaft)location;
         int descentLevel = shaft.mineLevel + 1;
-        if (this.RefuseDescentIntoMonsters(requestId, executionId, location, descentLevel, attempt: "ladder") is { } refusedDescent)
-            return refusedDescent;
         Game1.enterMine(descentLevel);
         if (Game1.player.currentLocation is MineShaft descended && descended.mineLevel == descentLevel)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "mine_entered", $"level={descended.mineLevel};tile={Game1.player.TilePoint.X},{Game1.player.TilePoint.Y};from_level={shaft.mineLevel}");
@@ -233,46 +228,12 @@ internal sealed partial class ExecutionManager
                 $"tile={entrance.TileX},{entrance.TileY};actor_tile={Game1.player.TilePoint.X},{Game1.player.TilePoint.Y};reach=1;approach=did_not_arrive");
 
         int declaredLevel = entrance.DeclaredLevel;
-        // The entrance map declares which floor it enters (`case "Mine"`, GameLocation.cs:9807-9816), so that value is
-        // the one this surface has to be able to answer.
-        if (this.RefuseDescentIntoMonsters(requestId, executionId, location, declaredLevel, attempt: "entrance") is { } refusedEntrance)
-            return refusedEntrance;
         Game1.enterMine(declaredLevel);
         if (Game1.player.currentLocation is MineShaft mine && mine.mineLevel == declaredLevel)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "mine_entered", $"level={mine.mineLevel};tile={Game1.player.TilePoint.X},{Game1.player.TilePoint.Y}");
         LocalTravelSpec specification = new(executionId, requestId, "enter_mine", location.NameOrUniqueName, entrance.TileX, entrance.TileY, MineShaft.GetLevelName(declaredLevel), 6, 6, this.revision, requestedDeadlineMs);
         this.slots.Travel.Assign(specification);
         return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "mine_entry_pending", $"source={location.NameOrUniqueName}:{entrance.TileX},{entrance.TileY};target={specification.TargetLocation}:6,6;level={declaredLevel}");
-    }
-
-    private LocalExecutionReceipt? RefuseDescentIntoMonsters(
-        string requestId,
-        string executionId,
-        GameLocation location,
-        int targetFloor,
-        string attempt)
-    {
-        if (MineFloorCapability.IsMonsterFree(targetFloor))
-            return null;
-        return this.RememberTerminal(
-            requestId,
-            executionId,
-            ExecutionState.Rejected,
-            MineFloorCapability.RefusalReasonCode,
-            $"{MineFloorCapability.DescribeRefusal(targetFloor)};attempt={attempt};{DescribeHostilesOnCurrentFloor(location)}");
-    }
-
-    private static string DescribeHostilesOnCurrentFloor(GameLocation location)
-    {
-        int hostiles = 0;
-        foreach (NPC character in location.characters)
-        {
-            if (character is StardewValley.Monsters.Monster)
-                hostiles += 1;
-        }
-
-        int floor = location is MineShaft shaft ? shaft.mineLevel : 0;
-        return $"current_floor={floor};hostiles={hostiles}";
     }
 
     /// <summary>

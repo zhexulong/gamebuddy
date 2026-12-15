@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
 import { isExpressionOnlyAction } from "./action-registry.js";
+import { clearingActionsOf, OCCUPANT_CLEARING_ACTIONS } from "../stardew-occupant-clearing.js";
 import {
   planArgumentFieldWords,
   planArgumentSource,
@@ -3557,6 +3558,17 @@ function planTargetOutsideTheWindow(snapshot: Snapshot, canonical: Readonly<Reco
  * apart (`resolvedFromObservation`) so a reader can tell "she read it" from "a step of hers will make it".
  * </p>
  */
+const CLEARING_ACTION_IDS: ReadonlySet<string> = new Set(OCCUPANT_CLEARING_ACTIONS.flatMap((entry) => entry.actions));
+
+function priorNodeTouchesTile(nodes: readonly PlanNode[], tile: PlanTile): boolean {
+  return nodes.some(
+    (node) =>
+      node.actionId !== MOVE_TO_TILE_ACTION_ID &&
+      planIntegerOf(node.arguments.x) === tile.x &&
+      planIntegerOf(node.arguments.y) === tile.y,
+  );
+}
+
 function planOutsideTheRead(
   action: PublishedPlanAction,
   familyName: string,
@@ -3567,6 +3579,20 @@ function planOutsideTheRead(
   requirement: PlanArgumentRequirement,
 ): PlanSnapshotReadings {
   const proof = planReadProof(state.observation, planTileOf(canonical));
+  if (
+    proof !== null &&
+    proof.occupantKind !== "none" &&
+    CLEARING_ACTION_IDS.has(action.actionId) &&
+    !priorNodeTouchesTile(state.nodes, proof)
+  ) {
+    const owners = clearingActionsOf(proof.occupantKind);
+    if (owners.length > 0 && !owners.includes(action.actionId))
+      rejectPlanCall(
+        `plan_script_wrong_clearing_action:${action.actionId}:${proof.occupantKind}:${proof.x},${proof.y}:use_action=${owners.join("+")}`,
+        state,
+        requirement,
+      );
+  }
   const required = outstanding.filter((reading) => reading.required);
   // A TILE NOTHING ON THIS SIDE READ IS NO OBSTACLE TO A READING THE BODY MINTS: that reading is answered from the live
   // tile at execution, which is a fact this side never had and does not need (`round99`: she walked twenty tiles to a
@@ -4640,36 +4666,6 @@ function emitPlanStep(
     state.inserted.push({ actionId: approach.node.actionId, nodeId: approach.node.nodeId });
     state.insertedNodeIds.push(approach.node.nodeId);
   }
-  // TWO EDGES, TWO MEANINGS: THE ORDER A SCRIPT WROTE IS NOT A CHAIN OF CONSUMERS.
-  //
-  // `orderedAfter` says "do not start before this one is terminal, and do not skip me if it failed"; `dependsOn` says
-  // "I consume its fact, so if it failed I cannot run". The claim rule reads the union, so the script's statement order
-  // still has to survive as an edge - but spending `dependsOn` on it was the measured defect: on the finished 293-node
-  // run, `till_soil` alone was 64 nodes with 30 succeeded, 5 failed and **29 skipped**, because a strip of independent
-  // tiles was written as a chain. The tiles of a strip do not consume each other, so what the second one waits for is
-  // "that tile is done", not "that tile succeeded".
-  //
-  // WHAT COUNTS AS A CONSUMER, and why this is not a table of action pairs. The one fact this compiler holds about a
-  // step is the TILE it names: the canonical `x`/`y` pair the surface declares, which is the piece of world the step
-  // reads and writes. A later step aimed at the SAME tile is a step on state the earlier one was to create, and the
-  // cases are the product's own: `till_soil` then `plant_seed` on that tile (there is no soil for the seed where tilling
-  // failed), `plant_seed` then `water_crop`, `machine_load` then `machine_collect_output` (an output of a machine nothing
-  // was loaded into), `place_owned_object` then `rotate_furniture`. A step on a DIFFERENT tile consumes nothing of the
-  // earlier one, whatever the two actions are.
-  //
-  // Which also says what is NOT a consumer: the walk this compiler writes before a transition. Where the body stands is
-  // not state one step makes for another (`move_to_tile` declares no target family), so a walk that failed leaves the
-  // door to be attempted and refused by its own gate - `door_out_of_range` names what is wrong, where a skip names
-  // nothing.
-  //
-  // This is the same rule the Mod's own cases state from the other side: in `BodyProgramOrderedAfterTests.A3`, `b`
-  // consumes `a` and is skipped naming `a`, while `c` merely had to happen after `a` and runs. The producer a skip names
-  // is the nearest earlier step on that tile, which is the edge `program-status-wait.ts` `producersThatSkipped` joins on.
-  //
-  // The limit of the rule, stated rather than hidden: tile identity is coarser than data flow, so a step on a tile an
-  // earlier step only READ (`machine_inspect` of the machine a later step loads) is treated as a consumer and skipped
-  // with it. That errs toward leaving a tile alone after the step written on it failed; the direction it must never err
-  // in is acting as if a failed step had produced something.
   // A PLACE THE PLAN REACHES IS A FACT THIS STEP CONSUMES, and it is the second producer besides the tile above: `round93`
   // ran `sleep()` alone from Town because nothing in the plan was ordered before it, and what it was missing was not a
   // tile but the map the dropped transition led to. See `planPlaceReach` for the rule, its declarations and its limit.
