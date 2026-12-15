@@ -4086,7 +4086,6 @@ function planExitTables(snapshot: Snapshot): PlanExitTables {
   }
   return Object.freeze({ tiles, counts: Object.freeze(counts) });
 }
-
 /**
  * The line a transition is answered with when the tile it names is not a way out of the map she stands on.
  *
@@ -4230,7 +4229,6 @@ function planForeignExitReason(
   const exit = owners.kind ?? owners.families.join("+");
   return `plan_script_exit_belongs_to_another_action:${tile.x}:${tile.y}:map=${planRowValue(snapshot.location) ?? "unmeasured"}:exit=${exit}:use_action=${owner}`;
 }
-
 /**
  * Whether this call's tile is a way out of the map she stands on, or the refusal to answer it with.
  *
@@ -4244,10 +4242,16 @@ function planExitTileRefusal(
   snapshot: Snapshot,
   actions: readonly PublishedPlanAction[],
 ): PlanRefusedExit | null {
-  if (action.actionId !== ENTER_EXIT_ACTION_ID) return null;
   const x = planIntentionText(canonical, "x");
   const y = planIntentionText(canonical, "y");
   if (x === undefined || y === undefined) return null;
+  if (action.actionId === "use_mine_ladder" || action.actionId === "enter_mine") {
+    const owners = planForeignExitOwners(snapshot, actions, action, x, y);
+    const pair = owners?.kind === undefined ? undefined : FIXED_INTERACTION_POINT_ACTION_IDS[owners.kind];
+    if (owners === null || pair === undefined || pair === action.actionId) return null;
+    return Object.freeze({ tile: `${x},${y}`, reasonCode: planForeignExitReason(owners, { x, y }, snapshot) });
+  }
+  if (action.actionId !== ENTER_EXIT_ACTION_ID) return null;
   const exits = planExitTables(snapshot);
   if (exits.tiles.has(`${x},${y}`)) return null;
   const owners = planForeignExitOwners(snapshot, actions, action, x, y);
@@ -4257,7 +4261,6 @@ function planExitTileRefusal(
       : planForeignExitReason(owners, { x, y }, snapshot);
   return Object.freeze({ tile: `${x},${y}`, reasonCode });
 }
-
 /**
  * A WALK TO THE TILE THIS SCRIPT'S OWN TRANSITION WAS REFUSED FOR IS THE SAME MISTAKE WEARING A WALK.
  *
