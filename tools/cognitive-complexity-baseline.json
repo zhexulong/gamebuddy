@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 193, class ExecutionManager = 4529, largest ExecutionManager at 29059 lines / 960 members across 64 partial(s).",
-  "revision": "d580acef4",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 88 ts member(s) over 30 (2 at Biome's ceiling), 59 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 192, class ExecutionManager = 4558, largest ExecutionManager at 29306 lines / 967 members across 64 partial(s).",
+  "revision": "270541527",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -108,15 +108,15 @@
       "language": "cs",
       "name": "ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?)",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1207,
-      "value": 193
+      "line": 1226,
+      "value": 192
     },
     {
       "id": "cs:ExecutionManager.CreateSnapshot()",
       "language": "cs",
       "name": "ExecutionManager.CreateSnapshot()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1116,
+      "line": 1135,
       "value": 34
     },
     {
@@ -124,7 +124,7 @@
       "language": "cs",
       "name": "ExecutionManager.DescribeActiveExecution()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1635,
+      "line": 1654,
       "value": 100
     },
     {
@@ -737,17 +737,9 @@
       "language": "ts",
       "name": "host/src/fact-brief.ts#worldFactLine",
       "file": "host/src/fact-brief.ts",
-      "line": 1747,
+      "line": 1750,
       "value": 72,
       "reason": "recorded at 11e7cc9b: 36 -> 40. `90b1cabf` added the four points first, `9adf97b5`'s merge resolved this file to the side without them (36 again at `9adf97b5` and at `a958bcc3`), and `9801e3f4` (a stalled execution is the Mod's verdict) put them back - so the reading that stands today is that commit's."
-    },
-    {
-      "id": "ts:host/src/gameplay-task-subagent.ts#GameplayTaskSubagent.runTask",
-      "language": "ts",
-      "name": "host/src/gameplay-task-subagent.ts#GameplayTaskSubagent.runTask",
-      "file": "host/src/gameplay-task-subagent.ts",
-      "line": 293,
-      "value": 33
     },
     {
       "id": "ts:host/src/gameplay-task-subagent.ts#execute",
@@ -756,6 +748,14 @@
       "file": "host/src/gameplay-task-subagent.ts",
       "line": 957,
       "value": 42
+    },
+    {
+      "id": "ts:host/src/gameplay-task-subagent.ts#GameplayTaskSubagent.runTask",
+      "language": "ts",
+      "name": "host/src/gameplay-task-subagent.ts#GameplayTaskSubagent.runTask",
+      "file": "host/src/gameplay-task-subagent.ts",
+      "line": 293,
+      "value": 33
     },
     {
       "id": "ts:host/src/games/stardew/bridge/protocol-observe-navigation.ts#isTileAreaGrid",
@@ -829,7 +829,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/stardew-action-remedy.ts#remedyForRefusal",
       "file": "host/src/games/stardew/stardew-action-remedy.ts",
-      "line": 962,
+      "line": 964,
       "value": 32
     },
     {
