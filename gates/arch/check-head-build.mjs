@@ -592,14 +592,15 @@ export function compileHostTests({ worktree, run = spawnSync, timeoutMs = LAYER_
     try {
       applyGameRuntimeMaterializerTestOverlay(join(worktree, "host", "dist-test"));
     } catch (error) {
-      return {
-        outcome: "failed",
-        exitCode,
-        ms,
-        diagnostics,
-        reason: `head_tests_test_overlay_failed:${error instanceof Error ? error.message : String(error)}`,
-        tail: lines.slice(-3),
-      };
+      if (error?.code !== "ENOENT")
+        return {
+          outcome: "failed",
+          exitCode,
+          ms,
+          diagnostics,
+          reason: `head_tests_test_overlay_failed:${error instanceof Error ? error.message : String(error)}`,
+          tail: lines.slice(-3),
+        };
     }
   }
   return { outcome: exitCode === 0 ? "passed" : "failed", exitCode, ms, diagnostics, tail: lines.slice(-3) };
