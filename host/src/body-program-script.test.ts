@@ -1026,18 +1026,18 @@ test("round99: a mine floor's ladder tile is refused as another action's exit, n
       "the map's own kind has to be what picks the owner",
   );
 
-  // A snapshot from a Mod that publishes the family but not the kinds (or a family two actions share with no kind to
-  // separate them): the owner is STATED AS UNSTATED rather than guessed, because naming one would send her to the
-  // action the other one refuses.
+  // A snapshot whose two families carry no ladder kind for this tile: the owner is STATED AS UNSTATED rather than
+  // guessed, because naming one would send her to the action the other one refuses.
   assert.equal(
     refusalOf(
       compile("builder.enter_exit({ x: 10, y: 3 });", {
         ...mineFloor(),
         fixedInteractionPoints: [],
+        mineEntranceTargets: [{ targetId: "mine_entrance_0000000000000010", x: 10, y: 3, kind: "entrance" }],
       } as Partial<Snapshot>),
     ),
     "plan_script_exit_belongs_to_another_action:10:3:map=UndergroundMine1:exit=mineEntranceTargets:use_action=unstated",
-    "with no kind the exit is named by the family that publishes it, and the owner says it was not stated",
+    "with no ladder kind the exit is named by the family that publishes it, and the owner says it was not stated",
   );
 });
 

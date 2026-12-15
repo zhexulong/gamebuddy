@@ -1,7 +1,19 @@
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
-import { isExpressionOnlyAction } from "./action-registry.js";
+import { type StardewTileObservation, type StardewTileWorkspace, tileObservationOf } from "../../../game-connection.js";
+import { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
+import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
+import {
+  type ActionEffectClass,
+  type ActionRegistration,
+  type BodyProgramCandidateRequest,
+  executionRequestIntegerBounds,
+  readDestinationSelector,
+  type Snapshot,
+} from "../bridge/protocol.js";
+import { isNonNegativeSafeInteger, isRecord, isTileCoordinate } from "../bridge/protocol-target-facts.js";
 import { clearingActionsOf, OCCUPANT_CLEARING_ACTIONS } from "../stardew-occupant-clearing.js";
+import { isExpressionOnlyAction } from "./action-registry.js";
 import {
   planArgumentFieldWords,
   planArgumentSource,
@@ -16,21 +28,23 @@ import {
   TOOL_FOOTPRINT_TILES_BY_CHARGE,
   toolChargeCeilingForClaim,
 } from "./body-program-packing.js";
+import { planSecondSowRefusal } from "./body-program-planting.js";
 import {
-  planCallAccount,
-  planCallTile,
-  planEmptyPlanCode,
-  planStepName,
   MAX_REPORTED_PLAN_CALLS,
   type PlanAcceptedStep,
   type PlanCallAccount,
   type PlanCallRejection,
+  planCallAccount,
+  planCallTile,
+  planEmptyPlanCode,
+  planStepName,
 } from "./body-program-script-account.js";
-import { planSecondSowRefusal } from "./body-program-planting.js";
-import { type PlanRefusalAnswer, planRefusalAnswer } from "./plan-refusal-shape.js";
-import { planWaterBudget as readWaterBudget } from "./plan-water-budget.js";
 import {
   buildPlanSnapshotReads,
+  type PlanObservedTile,
+  type PlanReadAfterClear,
+  type PlanScriptRegion,
+  type PlanSnapshotReads,
   planBindObserved,
   planNoObservationRefusal,
   planObservedMapTiles,
@@ -40,23 +54,9 @@ import {
   planScriptTileRegion,
   planSelectedReadRefusal,
   recordPlanSnapshotRead,
-  type PlanObservedTile,
-  type PlanReadAfterClear,
-  type PlanScriptRegion,
-  type PlanSnapshotReads,
 } from "./body-program-script-reads.js";
-import { tileObservationOf, type StardewTileObservation, type StardewTileWorkspace } from "../../../game-connection.js";
-import { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
-import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
-import {
-  type ActionEffectClass,
-  type ActionRegistration,
-  type BodyProgramCandidateRequest,
-  executionRequestIntegerBounds,
-  readDestinationSelector,
-  type Snapshot,
-} from "../bridge/protocol.js";
-import { isNonNegativeSafeInteger, isRecord, isTileCoordinate } from "../bridge/protocol-target-facts.js";
+import { type PlanRefusalAnswer, planRefusalAnswer } from "./plan-refusal-shape.js";
+import { planWaterBudget as readWaterBudget } from "./plan-water-budget.js";
 
 /**
  * Host-side plan script compiler (CARD-BODY-PROGRAM-SYNTHESIZER-BOUNDARY, as amended by the owner).
@@ -4144,14 +4144,11 @@ export const FIXED_INTERACTION_POINT_ACTION_IDS: Readonly<Record<string, string>
   mine_ladder_up: "use_mine_ladder",
   mine_ladder_down: "enter_mine",
 });
-
 /**
  * The word a refusal uses when several published actions own the tile and the map names no kind that separates them.
- *
  * A measured absence rather than a guess: naming one of them would send her to the action the other one refuses.
  */
 const PLAN_EXIT_OWNER_UNSTATED = "unstated";
-
 /**
  * The other actions that publish this tile as a target of their own, and what the map calls the mechanism there.
  *
@@ -4191,15 +4188,18 @@ function planForeignExitOwners(
     families.add(candidate.targetFamily);
   }
   if (owners.length === 0) return null;
-  const points = planSnapshotRows(snapshot, "fixedInteractionPoints");
-  const kind = points.measured
-    ? points.rows
-        .filter((row) => planRowValue(row.x) === x && planRowValue(row.y) === y)
-        .map((row) => planRowValue(row.kind))[0]
-    : undefined;
+  const kindAt = (family: string) => {
+    const rows = planSnapshotRows(snapshot, family);
+    return rows.measured
+      ? planRowValue(rows.rows.find((row) => planRowValue(row.x) === x && planRowValue(row.y) === y)?.kind)
+      : undefined;
+  };
+  const entrance = kindAt("mineEntranceTargets");
+  const kind =
+    kindAt("fixedInteractionPoints") ??
+    (entrance === "exit" ? "mine_ladder_up" : entrance === "descent" ? "mine_ladder_down" : undefined);
   return Object.freeze({ actions: Object.freeze(owners), families: Object.freeze([...families].sort()), kind });
 }
-
 /**
  * The line a transition is answered with when the tile it names IS a way out of this map, owned by another action.
  *
