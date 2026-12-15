@@ -2,11 +2,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using FluentAssertions;
+using GameBuddy.Stardew.Core;
 using GameBuddy.Stardew.Core.Models;
+using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Core.Protocol;
 using Microsoft.Xna.Framework;
 using Netcode;
 using StardewValley;
+using StardewValley.GameData.Crops;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -795,6 +798,69 @@ public sealed class TileAreaQueryTests
 
     }
 
+    [Fact]
+    public void ToolBlockFollowsEveryCatalogClearingDeclarationAndNamesAToolAtClints()
+    {
+        using TillSoilRefusalNamingTests.TillSoilHarness harness = TillSoilRefusalNamingTests.TillSoilHarness.Create();
+        harness.PlaceActorAt(4, 5);
+        Game1.player.Items.Clear();
+
+        string[] clearedKinds = FarmhandActionCatalog.Registrations
+            .Where(registration => registration.Descriptor?.Clears is not null)
+            .SelectMany(registration => registration.Descriptor!.Clears!.Occupants)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(kind => kind, StringComparer.Ordinal)
+            .ToArray();
+        clearedKinds.Should().NotBeEmpty("the catalogue is the population of clearable kinds, not a list here");
+
+        foreach (string kind in clearedKinds)
+        {
+            IReadOnlyList<FarmhandClearingOffer> offers = ClearingActionSurface.ClearersOf(kind, FarmhandActionCatalog.Registrations);
+            bool everyOfferNamesATool =
+                offers.Count > 0 && offers.All(offer => ExecutionManager.DeclaredToolClaim(offer.ActionId) is not null);
+            StardewValley.Crop? crop = kind == TileOccupantKind.Crop
+                ? CropGrowthWordTests.NewCrop(fullyGrown: true, dayOfCurrentPhase: 4)
+                : null;
+            if (crop is not null)
+                Game1.cropData["400"] = new StardewValley.GameData.Crops.CropData { RegrowDays = 4, HarvestMethod = HarvestMethod.Scythe };
+
+            BridgeTileToolBlock? block = ExecutionManager.ToolBlockFor(harness.Location, Game1.player, 4, 5, kind, crop);
+            if (everyOfferNamesATool)
+                block.Should().NotBeNull(
+                    "{0} is cleared by {1} and an empty pack cannot answer any of those tool claims",
+                    kind,
+                    string.Join(",", offers.Select(offer => offer.ActionId)));
+            else
+                block.Should().BeNull(
+                    "{0} has at least one clearing offer with no tool claim, so baseline silence keeps it quiet",
+                    kind);
+        }
+
+        harness.PlaceGrass(6, 5);
+        Game1.player.Items.Clear();
+        var pending = new Netcode.NetRef<StardewValley.Tool>();
+        pending.Value = SeedTool<StardewValley.Tools.MeleeWeapon>("(W)47", 0);
+        var previousPending = typeof(Farmer)
+            .GetField("toolBeingUpgraded", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(Game1.player);
+        var previousDaysLeft = typeof(Farmer)
+            .GetField("daysLeftForToolUpgrade", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(Game1.player);
+        CropGrowthWordTests.SetInstanceField(Game1.player, "toolBeingUpgraded", pending);
+        CropGrowthWordTests.SetInstanceField(Game1.player, "daysLeftForToolUpgrade", new Netcode.NetInt(2));
+        try
+        {
+            BridgeTileAreaQueryResult upgrading = TileAreaQuery.Answer(Game1.player, 6, 5, 1, 1, Revision);
+            upgrading.Rows!.Single(row => row.X == 6 && row.Y == 5).ToolBlock
+                .Should().Be(new BridgeTileToolBlock("scythe", 0, "being_upgraded", 2));
+        }
+        finally
+        {
+            CropGrowthWordTests.SetInstanceField(Game1.player, "toolBeingUpgraded", previousPending);
+            CropGrowthWordTests.SetInstanceField(Game1.player, "daysLeftForToolUpgrade", previousDaysLeft);
+        }
+    }
+
     private static T SeedTool<T>(string qualifiedItemId, int upgradeLevel)
         where T : StardewValley.Tool
     {
@@ -842,7 +908,7 @@ public sealed class CropGrowthWordTests
     /// reads `Game1.cropData` - which this process loads from nowhere, so the entry is written here rather than the
     /// predicate being restated.
     /// </summary>
-    private static StardewValley.Crop NewCrop(
+    internal static StardewValley.Crop NewCrop(
         bool fullyGrown,
         int dayOfCurrentPhase,
         int regrowDays = 4,
@@ -870,7 +936,7 @@ public sealed class CropGrowthWordTests
         return crop;
     }
 
-    private static void SetInstanceField(object target, string name, object? value) =>
+    internal static void SetInstanceField(object target, string name, object? value) =>
         target.GetType()
             .GetField(
                 name,

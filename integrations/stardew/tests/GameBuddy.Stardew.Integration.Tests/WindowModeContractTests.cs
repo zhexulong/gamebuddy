@@ -1,6 +1,11 @@
+using System;
+using System.Reflection;
+using System.Runtime.Serialization;
 using FluentAssertions;
 using GameBuddy.Stardew;
 using StardewModdingAPI;
+using StardewValley;
+using StardewValley.Menus;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -44,6 +49,34 @@ public sealed class WindowModeContractTests
     private const int SW_SHOWMINIMIZED = 2;
     private const int SW_SHOWNOACTIVATE = 4;
     private const int SW_SHOW = 5;
+
+    [Fact]
+    public void HeadlessBackgroundModeMarksAStandingSaveGameMenuDrawn()
+    {
+        var mark = typeof(WindowModeController).GetMethod(
+            "MarkActiveLoadMenuDrawn",
+            BindingFlags.NonPublic | BindingFlags.Static
+        )!;
+        var activeMenu = typeof(Game1).GetField(
+            "_activeClickableMenu",
+            BindingFlags.NonPublic | BindingFlags.Static
+        )!;
+        IClickableMenu? previousMenu = (IClickableMenu?)activeMenu.GetValue(null);
+        try
+        {
+            var menu = (SaveGameMenu)FormatterServices.GetUninitializedObject(typeof(SaveGameMenu));
+            menu.hasDrawn = false;
+            activeMenu.SetValue(null, menu);
+            mark.Invoke(null, null);
+            menu.hasDrawn.Should().BeTrue(
+                "SaveGameMenu.update never calls SaveGame.Save() when the headless mode skipped the draw that sets hasDrawn"
+            );
+        }
+        finally
+        {
+            activeMenu.SetValue(null, previousMenu);
+        }
+    }
 
     [Theory]
     [InlineData("visible", SW_SHOWNOACTIVATE)]
