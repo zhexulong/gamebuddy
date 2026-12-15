@@ -225,6 +225,19 @@ public static class BombBlastPolicy
         Math.Abs(tileX - targetX) <= blastRadiusTiles && Math.Abs(tileY - targetY) <= blastRadiusTiles;
 
     /// <summary>
+    /// Whether a pixel box intersects the blast's own damage rectangle. The engine damages a farmer by
+    /// <c>GetBoundingBox().Intersects(area)</c> (<c>GameLocation.damagePlayers</c>), not by tile index: a body whose
+    /// tile is just outside the square can still be clipped while its box crosses the edge.
+    /// </summary>
+    public static bool CoversBox(int targetX, int targetY, int blastRadiusTiles, int left, int top, int width, int height)
+    {
+        int blastLeft = (targetX - blastRadiusTiles) * 64;
+        int blastTop = (targetY - blastRadiusTiles) * 64;
+        int side = ((blastRadiusTiles * 2) + 1) * 64;
+        return left < blastLeft + side && left + width > blastLeft && top < blastTop + side && top + height > blastTop;
+    }
+
+    /// <summary>
     /// The whole admission, in the card's own order: what the pack holds, whether the tile is on this map, whether the
     /// engine would place the item there, then what the blast would take.
     /// </summary>

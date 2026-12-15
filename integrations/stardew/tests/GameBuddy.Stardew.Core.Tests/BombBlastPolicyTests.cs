@@ -132,6 +132,16 @@ public sealed class BombBlastPolicyTests
     /// `tile ± radius` (`GameLocation.cs:13377-13482`), so radius and radius+1 are the two numbers the refusal
     /// turns on and a bomb at radius 3 must not catch a farmer four tiles away.
     /// </summary>
+    [Fact]
+    public void APlayersBoxOnTheBlastEdgeIsStillCoveredAfterItsTileIndexLeavesTheSquare()
+    {
+        BombBlastPolicy.Covers(targetX: 33, targetY: 42, blastRadiusTiles: 3, tileX: 29, tileY: 42).Should().BeFalse();
+        BombBlastPolicy.CoversBox(targetX: 33, targetY: 42, blastRadiusTiles: 3, left: 1894, top: 2704, width: 48, height: 32)
+            .Should().BeTrue("the box spans x=1894..1942 and the blast starts at x=1920");
+        BombBlastPolicy.CoversBox(targetX: 33, targetY: 42, blastRadiusTiles: 3, left: 1864, top: 2704, width: 48, height: 32)
+            .Should().BeFalse("at the tile centre the box ends at x=1912, left of the blast");
+    }
+
     [Theory]
     [InlineData(3, 3, true)]
     [InlineData(-3, -3, true)]

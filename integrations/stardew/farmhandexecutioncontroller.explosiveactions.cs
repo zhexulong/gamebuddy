@@ -302,7 +302,7 @@ internal sealed partial class ExecutionManager
         Farmer actor = Game1.player;
         int tileX = actor.TilePoint.X;
         int tileY = actor.TilePoint.Y;
-        if (!BombBlastPolicy.Covers(fuse.TileX, fuse.TileY, fuse.BlastRadiusTiles, tileX, tileY))
+        if (!ActorInsideBlast(fuse))
         {
             if (!fuse.EscapeReached)
             {
@@ -375,6 +375,17 @@ internal sealed partial class ExecutionManager
             EscapeLastTileX = tileX,
             EscapeLastTileY = tileY,
         });
+    }
+
+    /// <summary>
+    /// Whether the actor's real bounding box still overlaps the blast's pixel damage square. Tile membership is not
+    /// enough: while walking off the edge, a body whose tile index is already outside can still be clipped by the
+    /// square, so stopping on the tile boundary let a live fuse take health after `EscapeReached`.
+    /// </summary>
+    private static bool ActorInsideBlast(LocalBombFuseSpec fuse)
+    {
+        Rectangle box = Game1.player.GetBoundingBox();
+        return BombBlastPolicy.CoversBox(fuse.TileX, fuse.TileY, fuse.BlastRadiusTiles, box.X, box.Y, box.Width, box.Height);
     }
 
     /// <summary>Another farmer who walked into the square while the fuse burns is a residual risk the receipt records.</summary>
