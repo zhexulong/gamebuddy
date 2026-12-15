@@ -77,6 +77,7 @@ import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import type { ExecutionState, Snapshot } from "./games/stardew/bridge/protocol.js";
 import { NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
+import { formatLandmarkTopology } from "./game-landmark-topology.js";
 
 /**
  * The closed set of block names a delivery may use.
@@ -515,6 +516,8 @@ export function composeWorldState(
   const scene = sceneContentLine(world, sceneWordsPublished);
   if (scene !== "") lines.push(scene);
   lines.push(...composeNearbyTargets(world, targetFreshness));
+  const landmark = formatLandmarkTopology(world, true);
+  if (landmark !== "") lines.push(landmark);
   // THE ADDRESS GOES LAST, UNDER ITS OWN HEAD. A reader who wants an id or a slot reads this line; a reader who wants the
   // world reads the paragraph above it, and the two never share a line - which is what stops a sentence from having a
   // machine token in its spine.
