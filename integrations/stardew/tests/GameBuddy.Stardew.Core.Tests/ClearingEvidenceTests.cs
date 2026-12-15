@@ -169,6 +169,25 @@ public sealed class ClearingEvidenceTests
     }
 
     [Fact]
+    public void WhenAClearPlanNamesTheStepAnUnpricedRimDoesNotClaimNoActionClearsIt()
+    {
+        // Measured `multiplayer-loop-manual-1797368822` Day 3: the reachability refusal published
+        // `clear_step=weed@42,11` from the clearing plan beside `blocker_target=no_clearing_action` from the rim's
+        // uncuttable wall, and the companion read the pair as "no route can be opened" and stopped trying to reach the
+        // mine. With the occupant suppressed, the rim's walk facts stay and its unpriced target is not printed.
+        string described = ClearingEvidence.DescribeBlocker(
+            "map_boundary",
+            (39, 0),
+            targetId: null,
+            clearers: System.Array.Empty<FarmhandClearingOffer>(),
+            staminaCharge: null,
+            detourFacts: ClearingEvidence.DescribeNoDetour((34, 6), 46),
+            nameTheOccupant: false);
+
+        described.Should().Be("reachable=34,6;detour_steps=none;walk_limit_steps=46");
+    }
+
+    [Fact]
     public void TheBlockerPutsTheOrderedStepBesideTheTargetItAddresses()
     {
         // Shape, not decoration: the field order is what a bounded host cut keeps, so the step that addresses

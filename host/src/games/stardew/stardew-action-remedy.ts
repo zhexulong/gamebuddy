@@ -612,13 +612,42 @@ const REFUSAL_ANSWERS: readonly RefusalAnswer[] = Object.freeze([
       "navigation_approach_state_revalidated_mismatch",
       "navigation_transition_revalidated_mismatch",
       "navigation_warp_unavailable",
-      "navigation_multi_hop_arm_failed",
     ]),
     blocker: "precondition",
     action: null,
     guidance: () =>
       "The world no longer matched what this navigation was admitted against, so it stopped before committing, and nothing was moved. " +
       "Read the world as it is now and make the same request again from it.",
+  }),
+  /**
+   * A MULTI-HOP LEG THAT NEVER ARMED. The terminal code says the actor did not move, but its evidence carries the
+   * flood's reason: when `reason=no_native_path` names a `clear_step`, the route is not a world mismatch - one
+   * clearable tile stands in its way. The old shared sentence sent the reader to re-read the world and re-issue the
+   * same request, while the evidence beside it also printed the rim's `blocker_target=no_clearing_action`; measured
+   * on `multiplayer-loop-manual-1797368822` Day 3, the companion read that pair as "the mine is walled off", stayed
+   * on the farm, and never attempted `enter_mine`.
+   */
+  Object.freeze({
+    codes: Object.freeze(["navigation_multi_hop_arm_failed"]),
+    blocker: "path",
+    action: "stardew_plan_work",
+    guidance: (detail: string | null) => {
+      const reason = evidenceField(detail, "reason");
+      const clearStep = evidenceField(detail, "clear_step");
+      const standAt = evidenceField(detail, "stand_at");
+      if (reason === "no_native_path" && clearStep !== null) {
+        return (
+          `Nothing walks there yet because ${clearStep} stands in the way` +
+          `${standAt === null ? "" : ` (stand at ${standAt})`}: clear that step first with stardew_plan_work, then ` +
+          `make the same navigation request again.` +
+          ` A \`move_to_tile\` walk can carry \`clearPathWeeds\` for weeds, but a swing that costs stamina must be its own plan step.`
+        );
+      }
+      return (
+        "The world no longer matched what this navigation was admitted against, so it stopped before committing, and nothing was moved. " +
+        "Read the world as it is now and make the same request again from it."
+      );
+    },
   }),
   Object.freeze({
     codes: Object.freeze(["navigation_commit_body_still_owned"]),
