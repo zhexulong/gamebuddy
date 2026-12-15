@@ -1,8 +1,12 @@
 {
   "schema": "gamebuddy-stardew-receipt-corpus/v1",
   "generator": "tools/harvest-stardew-receipts.mjs",
-  "modSourceDigest": "sha256:42905df865d78aaec041e545f3d3ca2b130ef419437410867d1df5a509434cea",
+  "modSourceDigest": "sha256:0f54cc20b33d96f67c1fcd0d3a097ddc440661d88728b66feb3acb02e1ae936a",
   "runs": [
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "receipts": 190
+    },
     {
       "run": "accept_daily_quest",
       "receipts": 1
@@ -62,10 +66,6 @@
     {
       "run": "talk_to_npc",
       "receipts": 1
-    },
-    {
-      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
-      "receipts": 190
     }
   ],
   "receipts": [

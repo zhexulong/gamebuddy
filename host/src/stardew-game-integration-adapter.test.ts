@@ -629,13 +629,12 @@ test("enter_exit completion evidence accepts both terminals it mints, on the exa
     reasonCode: "travel_completed",
     evidence: { detail: warpValid },
   } as const;
-  // ONE id, ONE TERMINAL NOW: this action minted `enter_exit_completed` for the map's own door and `travel_completed` for a
-  // plain warp tile, until `travel` was retired - the Mod no longer mints that code (zero occurrences in its sources), so
-  // the reader refuses it. The retirement is asserted rather than left as an accepted code nothing sends.
+  // ONE id, TWO TERMINALS: `farmhandexecutioncontroller.movementactions.cs` mints `enter_exit_completed` for a door and
+  // `travel_completed` for a plain warp tile, so both are this action's completion evidence.
   assert.equal(
     STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", warpReceipt),
-    false,
-    "a terminal the Mod no longer mints is not completion evidence",
+    true,
+    "a plain warp tile's arrival is the terminal the Mod mints for it",
   );
   assert.equal(
     STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("enter_exit", {
@@ -1032,6 +1031,55 @@ test("machine inspection, load, and collect completion evidence prove the machin
     STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("machine_collect_output", collect),
     true,
   );
+  const loadWithIdentity = {
+    state: "succeeded",
+    reasonCode: "machine_input_loaded",
+    evidence: {
+      detail:
+        "location=Farm;target=machine_852c70cc7aca5935;tile=66,18;machine=(BC)13;targetId_source=caller;targetId_kind=machineTargets;slot=11;named_slot=11;input=(O)378;input_stack_before=7;input_consumed=5;input_stack_after=2;last_input=(O)378;held=(O)334;ready_for_harvest=false;minutes_until_ready=30;expected_minutes_until_ready=30;native_check_action=true",
+    },
+  } as const;
+  const collectWithIdentity = {
+    state: "succeeded",
+    reasonCode: "machine_output_collected",
+    evidence: {
+      detail:
+        "location=Farm;target=machine_852c70cc7aca5935;tile=66,18;machine=(BC)13;targetId_source=caller;targetId_kind=machineTargets;output=(O)334;output_stack=1;input=(O)378;ready_before=true;minutes_until_ready_before=0;inventory_output_before=0;inventory_output_after=1;held_after=none;ready_after=false;native_check_action=true",
+    },
+  } as const;
+  const inspectWithIdentity = {
+    state: "succeeded",
+    reasonCode: "machine_inspected",
+    evidence: {
+      detail:
+        "location=Farm;target=machine_852c70cc7aca5935;tile=66,18;machine=(BC)13;targetId_source=caller;targetId_kind=machineTargets;ready_for_harvest=false;minutes_until_ready=30;held=(O)334;last_input=(O)378",
+    },
+  } as const;
+  assert.equal(
+    STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("machine_load", loadWithIdentity),
+    true,
+    "a load that names the target identity source and family is the same proof as one from before those fields",
+  );
+  assert.equal(
+    STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("machine_collect_output", collectWithIdentity),
+    true,
+  );
+  assert.equal(
+    STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("machine_inspect", inspectWithIdentity),
+    true,
+  );
+  for (const badIdentity of [
+    "targetId_source=caller;targetId_kind=none",
+    "targetId_source=native;targetId_kind=machineTargets",
+  ])
+    assert.equal(
+      STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("machine_load", {
+        ...loadWithIdentity,
+        evidence: { detail: loadWithIdentity.evidence.detail.replace(/targetId_source=[^;]+;[^;]+/u, badIdentity) },
+      }),
+      false,
+      badIdentity,
+    );
   assert.equal(
     STARDEW_GAME_INTEGRATION_ADAPTER.actionCatalog.hasCompletionEvidence("machine_collect_output", {
       ...collect,

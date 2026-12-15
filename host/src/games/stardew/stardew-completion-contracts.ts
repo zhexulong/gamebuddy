@@ -761,7 +761,9 @@ function declaresEvidenceKeys(
   extraDeclared: readonly string[] = [],
 ): boolean {
   return (
-    expected.every((key) => key in evidence) && hasOnlyDeclaredEvidenceFields(evidence, [...expected, ...extraDeclared])
+    expected.every((key) => key in evidence) &&
+    hasOnlyDeclaredEvidenceFields(evidence, [...expected, ...extraDeclared]) &&
+    (!extraDeclared.includes("targetId_source") || hasTargetIdentitySourceEvidence(evidence))
   );
 }
 
@@ -1249,7 +1251,6 @@ function hasWaterCropCompletionEvidence(detail: string): boolean {
         evidence.water_consumed === "true" &&
         hasToolChargeEvidence(evidence) &&
         hasAreaFootprintEvidence(evidence) &&
-        hasTargetIdentitySourceEvidence(evidence) &&
         hasStaminaConservationEvidence(evidence)
       );
     },
@@ -2042,7 +2043,6 @@ function hasPickupItemCompletionEvidence(detail: string): boolean {
     evidence.native_auto_collect === "true" &&
     chunkRemovalAccountedFor(evidence) &&
     pickupMovementAccountedFor(evidence, stack) &&
-    hasTargetIdentitySourceEvidence(evidence) &&
     before !== null &&
     after !== null &&
     after >= before + stack
@@ -2321,7 +2321,7 @@ function hasMachineInspectCompletionEvidence(detail: string): boolean {
     "held",
     "last_input",
   ];
-  if (!declaresEvidenceKeys(evidence, expectedKeys)) return false;
+  if (!declaresEvidenceKeys(evidence, expectedKeys, TARGET_IDENTITY_EVIDENCE_KEYS)) return false;
   const minutes = signedIntegerEvidenceValue(evidence.minutes_until_ready);
   return (
     hasBoundedNonemptyEvidenceValue(evidence.location) &&
@@ -2366,7 +2366,7 @@ function hasMachineLoadCompletionEvidence(detail: string): boolean {
     "expected_minutes_until_ready",
     "native_check_action",
   ];
-  if (!declaresEvidenceKeys(evidence, expectedKeys)) return false;
+  if (!declaresEvidenceKeys(evidence, expectedKeys, TARGET_IDENTITY_EVIDENCE_KEYS)) return false;
   const slot = integerEvidenceValue(evidence.slot);
   const namedSlot = integerEvidenceValue(evidence.named_slot);
   const stackBefore = integerEvidenceValue(evidence.input_stack_before);
@@ -2423,7 +2423,7 @@ function hasMachineCollectOutputCompletionEvidence(detail: string): boolean {
     "ready_after",
     "native_check_action",
   ];
-  if (!declaresEvidenceKeys(evidence, expectedKeys)) return false;
+  if (!declaresEvidenceKeys(evidence, expectedKeys, TARGET_IDENTITY_EVIDENCE_KEYS)) return false;
   const before = integerEvidenceValue(evidence.inventory_output_before);
   const after = integerEvidenceValue(evidence.inventory_output_after);
   const outputStack = positiveIntegerEvidence(evidence.output_stack);
