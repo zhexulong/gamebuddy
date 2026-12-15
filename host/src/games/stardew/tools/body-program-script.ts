@@ -1,19 +1,7 @@
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
-import { type StardewTileObservation, type StardewTileWorkspace, tileObservationOf } from "../../../game-connection.js";
-import { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
-import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
-import {
-  type ActionEffectClass,
-  type ActionRegistration,
-  type BodyProgramCandidateRequest,
-  executionRequestIntegerBounds,
-  readDestinationSelector,
-  type Snapshot,
-} from "../bridge/protocol.js";
-import { isNonNegativeSafeInteger, isRecord, isTileCoordinate } from "../bridge/protocol-target-facts.js";
-import { clearingActionsOf, OCCUPANT_CLEARING_ACTIONS } from "../stardew-occupant-clearing.js";
 import { isExpressionOnlyAction } from "./action-registry.js";
+import { clearingActionsOf, OCCUPANT_CLEARING_ACTIONS } from "../stardew-occupant-clearing.js";
 import {
   planArgumentFieldWords,
   planArgumentSource,
@@ -28,23 +16,21 @@ import {
   TOOL_FOOTPRINT_TILES_BY_CHARGE,
   toolChargeCeilingForClaim,
 } from "./body-program-packing.js";
-import { planSecondSowRefusal } from "./body-program-planting.js";
 import {
-  MAX_REPORTED_PLAN_CALLS,
-  type PlanAcceptedStep,
-  type PlanCallAccount,
-  type PlanCallRejection,
   planCallAccount,
   planCallTile,
   planEmptyPlanCode,
   planStepName,
+  MAX_REPORTED_PLAN_CALLS,
+  type PlanAcceptedStep,
+  type PlanCallAccount,
+  type PlanCallRejection,
 } from "./body-program-script-account.js";
+import { planSecondSowRefusal } from "./body-program-planting.js";
+import { type PlanRefusalAnswer, planRefusalAnswer } from "./plan-refusal-shape.js";
+import { planWaterBudget as readWaterBudget } from "./plan-water-budget.js";
 import {
   buildPlanSnapshotReads,
-  type PlanObservedTile,
-  type PlanReadAfterClear,
-  type PlanScriptRegion,
-  type PlanSnapshotReads,
   planBindObserved,
   planNoObservationRefusal,
   planObservedMapTiles,
@@ -54,9 +40,23 @@ import {
   planScriptTileRegion,
   planSelectedReadRefusal,
   recordPlanSnapshotRead,
+  type PlanObservedTile,
+  type PlanReadAfterClear,
+  type PlanScriptRegion,
+  type PlanSnapshotReads,
 } from "./body-program-script-reads.js";
-import { type PlanRefusalAnswer, planRefusalAnswer } from "./plan-refusal-shape.js";
-import { planWaterBudget as readWaterBudget } from "./plan-water-budget.js";
+import { tileObservationOf, type StardewTileObservation, type StardewTileWorkspace } from "../../../game-connection.js";
+import { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
+import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
+import {
+  type ActionEffectClass,
+  type ActionRegistration,
+  type BodyProgramCandidateRequest,
+  executionRequestIntegerBounds,
+  readDestinationSelector,
+  type Snapshot,
+} from "../bridge/protocol.js";
+import { isNonNegativeSafeInteger, isRecord, isTileCoordinate } from "../bridge/protocol-target-facts.js";
 
 /**
  * Host-side plan script compiler (CARD-BODY-PROGRAM-SYNTHESIZER-BOUNDARY, as amended by the owner).
