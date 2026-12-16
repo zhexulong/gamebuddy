@@ -20,6 +20,7 @@ export const KNOWN_ACTION_DESCRIPTOR_KEYS = [
   "effects",
   "label",
   "targetKinds",
+  "clears",
 ] as const;
 
 const DESCRIPTOR_ARG_KEYS = [
@@ -151,5 +152,9 @@ export function isValidActionDescriptor(value: unknown): value is ActionRegistra
   if (value.watchdogMs !== undefined && (!Number.isSafeInteger(value.watchdogMs) || (value.watchdogMs as number) <= 0))
     return false;
   if (value.synthetic !== undefined && value.synthetic !== true) return false;
+  if (value.clears !== undefined) {
+    if (!Array.isArray(value.clears) || value.clears.length === 0 || value.clears.length > 32) return false;
+    if (!value.clears.every((kind) => typeof kind === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(kind))) return false;
+  }
   return isValidDescriptorSceneAndPresentation(value);
 }

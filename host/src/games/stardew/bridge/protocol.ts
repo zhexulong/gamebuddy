@@ -844,6 +844,7 @@ export type ActionRegistrationDescriptor = Readonly<{
    */
   label?: string;
   targetKinds?: readonly string[];
+  clears?: readonly string[];
 }>;
 
 export type ActionRegistration = Readonly<{

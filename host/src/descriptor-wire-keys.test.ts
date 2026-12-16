@@ -72,6 +72,11 @@ const SINGLE_SIDED_MEMBERS: Readonly<Record<string, Readonly<{ carriedBy: "wire"
     reason:
       "the claim that an action performs its effect without the NPC counter that owns it; no Host code branches on it (`isValidActionDescriptor` only admits `true`), and it cannot refuse `hello_ack` either because `KNOWN_ACTION_DESCRIPTOR_KEYS` already names the key - it is stated on the artifact because that is the only descriptor a consumer outside a running game can read",
   },
+  clears: {
+    carriedBy: "surface",
+    reason:
+      "the occupant words an action clears, read by the Host's occupant-clearing table from the static action surface artifact; the live hello_ack descriptor validation tolerates the key but no live dispatch branches on it yet",
+  },
 };
 
 /** Parameter names of one C# positional record, camelCased the way the wire spells them. */
