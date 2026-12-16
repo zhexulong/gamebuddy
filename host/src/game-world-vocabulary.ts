@@ -1384,6 +1384,7 @@ export const PER_TURN_OMITTED_TARGET_FAMILIES: Readonly<Record<string, string>> 
   museumRewardTargets: "non_spatial_catalog",
   tailoringTargets: "non_spatial_catalog",
   colorTargets: "redundant_overlay",
+  farmBuildingTargets: "landmark_topology",
 });
 
 /** High-signal ambient spatial families reported on `这一带没有：` when published empty in `<world-state>`. */
@@ -2172,7 +2173,7 @@ type RenderableRow = Readonly<{
  *
  * Chebyshev, like every other distance in this file: the game's own reach is a square, not a circle.
  */
-function footprintDistance(
+export function footprintDistance(
   actor: Readonly<{ x: number; y: number }>,
   row: Readonly<{ x: number; y: number; w: number; h: number }>,
 ): number {

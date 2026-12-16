@@ -47,6 +47,32 @@ function door(
     : { sourceX, sourceY, targetLocation, targetX: 0, targetY: 0, displayName };
 }
 
+function building(
+  x: number,
+  y: number,
+  displayName: string,
+  w = 1,
+  h = 1,
+  extra: Readonly<Record<string, unknown>> = {},
+): NonNullable<Snapshot["farmBuildingTargets"]>[number] {
+  return {
+    targetId: `building_${String(x)}_${String(y)}`,
+    kind: "built",
+    location: "Farm",
+    x,
+    y,
+    buildingType: displayName,
+    displayName,
+    buildCost: 0,
+    buildDays: 0,
+    buildingId: "1",
+    daysOfConstructionLeft: 0,
+    w,
+    h,
+    ...extra,
+  } as NonNullable<Snapshot["farmBuildingTargets"]>[number];
+}
+
 /** The entries the line names, head and remainder taken off. */
 function entriesOf(text: string): readonly string[] {
   const body = text.replace(/^出入口: /u, "");
@@ -200,7 +226,7 @@ test("the_same_world_renders_the_same_sentence_whatever_order_the_wire_used", ()
   );
 });
 
-test("only_the_two_exit_tables_are_read, and an absent or empty pair says nothing", () => {
+test("only_the_two_exit_tables_and_standing_buildings_are_read, and an absent or empty pair says nothing", () => {
   assert.equal(formatLandmarkTopology({ tile: ACTOR }, true), "", "an unmeasured pair is not a sentence");
   assert.equal(
     formatLandmarkTopology({ tile: ACTOR, warps: [], doorTargets: [] }, true),
@@ -213,18 +239,42 @@ test("only_the_two_exit_tables_are_read, and an absent or empty pair says nothin
     "",
     "an unreadable own tile is not the origin of a bearing",
   );
-  // The same snapshot the block already prints: farm buildings, fixed interaction points and mine entrances are facts
-  // about OBJECTS on the map, and this line is about the map's connections. None of them may become an exit here.
   const wider = {
     revision: 7,
     location: "Farm",
     discoveryRadius: 6,
     tile: ACTOR,
-    farmBuildingTargets: [{ targetId: "b1", kind: "built", location: "Farm", x: 40, y: 12, buildingType: "Barn" }],
+    farmBuildingTargets: [building(40, 12, "谷仓", 4, 4), building(11, 10, "鸡舍", 2, 2, { kind: "build_site" })],
     fixedInteractionPoints: [{ x: 3, y: 3, kind: "ladder_up", actionWord: null }],
     mineEntranceTargets: [{ targetId: "m1", x: 8, y: 8, kind: "descent" }],
   } as unknown as Snapshot;
-  assert.equal(formatLandmarkTopology(wider, true), "", "the map's objects are not its exits");
+  const text = formatLandmarkTopology(wider, true);
+  assert.equal(text.includes("出入口"), false, "the map's buildings are not exits");
+  assert.equal(text.includes("谷仓"), true, "a standing building is a landmark with a bearing");
+  assert.equal(text.includes("鸡舍"), false, "a build site is not a standing building");
+  assert.equal(text.includes("3,3"), false, "interaction points are not landmarks");
+  assert.equal(text.includes("8,8"), false, "mine entrances are not landmarks");
+});
+
+test("a_building_is_measured_by_its_footprint_and_never_twice", () => {
+  const greenhouse = building(25, 10, "温室", 7, 6);
+  const text = formatLandmarkTopology({ tile: { x: 30, y: 18 }, farmBuildingTargets: [greenhouse] }, true);
+  assert.equal(text, "建筑: 温室 北 3格", text);
+  assert.equal(text.split("温室").length - 1, 1, "one building is named once");
+  assert.equal(
+    formatLandmarkTopology({ tile: { x: 30, y: 18 }, farmBuildingTargets: [greenhouse, greenhouse] }, true),
+    text,
+  );
+});
+
+test("a_crowded_exit_set_does_not_squeeze_out_a_standing_building", () => {
+  const warps = Array.from({ length: 8 }, (_unused, index) => warp(11 + index, 10, "Town"));
+  const coop = building(10, 14, "鸡舍");
+  const text = formatLandmarkTopology({ tile: ACTOR, warps, farmBuildingTargets: [coop] }, true);
+  assert.ok(text.includes("建筑: 鸡舍"), `a building must survive an exit-heavy map: ${text}`);
+  assert.equal((text.match(/出入口:/gu) ?? []).length, 1, "exits stay one section");
+  assert.equal(remainderOf(text) > 0, true, "hidden exits are counted: " + text);
+  assert.ok(Buffer.byteLength(text, "utf8") <= MAX_LANDMARK_TOPOLOGY_BYTES);
 });
 
 test("one_tile_is_one_doorway_and_the_readable_name_wins", () => {

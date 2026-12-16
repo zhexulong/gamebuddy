@@ -39,7 +39,7 @@
  * </p>
  */
 
-import { discoveryDistance, gameLocationName } from "./game-world-vocabulary.js";
+import { discoveryDistance, footprintDistance, gameLocationName } from "./game-world-vocabulary.js";
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
@@ -98,8 +98,12 @@ export const MAX_LANDMARK_TOPOLOGY_ENTRIES = 4;
 /** The most this line may cost a turn: four names of up to sixteen players' worth of characters, plus the count. */
 export const MAX_LANDMARK_TOPOLOGY_BYTES = 200;
 
-/** The facts this line reads: her own tile, and the map's two exit tables. */
-export type LandmarkTopologySource = Pick<Snapshot, "tile"> & Pick<Snapshot, "warps" | "doorTargets">;
+/** The facts this line reads: her own tile, the map's two exit tables and its standing buildings. */
+export type LandmarkTopologySource = Pick<Snapshot, "tile"> & {
+  warps?: Snapshot["warps"];
+  doorTargets?: Snapshot["doorTargets"];
+  farmBuildingTargets?: Snapshot["farmBuildingTargets"];
+};
 
 /** One doorway this line can place, with the half of the answer that is derived rather than published. */
 type PlacedExit = Readonly<{
@@ -108,6 +112,7 @@ type PlacedExit = Readonly<{
   name: string;
   bearing: LandmarkBearing;
   distance: number;
+  kind: "exit" | "building";
 }>;
 
 /**
@@ -143,9 +148,13 @@ function renderExit(entry: PlacedExit, zh: boolean): string {
 
 /** The whole line: the named exits, then the one number everything unprinted went into. */
 function composeLine(entries: readonly PlacedExit[], rest: number, zh: boolean): string {
-  const parts = entries.map((entry) => renderExit(entry, zh));
-  if (rest > 0) parts.push(zh ? `另有 ${String(rest)} 处` : `${String(rest)} more`);
-  return `${zh ? "出入口" : "exits"}: ${parts.join(zh ? "；" : "; ")}`;
+  const exits = entries.filter((entry) => entry.kind === "exit").map((entry) => renderExit(entry, zh));
+  const buildings = entries.filter((entry) => entry.kind === "building").map((entry) => renderExit(entry, zh));
+  const sections: string[] = [];
+  if (exits.length > 0) sections.push(`${zh ? "出入口" : "exits"}: ${exits.join(zh ? "；" : "; ")}`);
+  if (buildings.length > 0) sections.push(`${zh ? "建筑" : "buildings"}: ${buildings.join(zh ? "；" : "; ")}`);
+  if (rest > 0) sections.push(zh ? `另有 ${String(rest)} 处` : `${String(rest)} more`);
+  return sections.join(zh ? "；" : "; ");
 }
 
 /**
@@ -185,27 +194,63 @@ export function formatLandmarkTopology(source: LandmarkTopologySource, zh: boole
   };
   for (const row of source.doorTargets ?? []) place(row);
   for (const row of source.warps ?? []) place(row);
-  const placed: PlacedExit[] = [...byTile.values()].map((row) =>
+  const exits: PlacedExit[] = [...byTile.values()].map((row) =>
     Object.freeze({
       ...row,
       bearing: landmarkBearing(actor, row),
       distance: discoveryDistance(actor, row),
+      kind: "exit" as const,
     }),
   );
-  // THREE KEYS, NOT TWO: a map's exits can share a distance (two edge warps on one row of the grid), and without the
-  // tile tie-break the sentence would depend on the order the wire happened to publish the arrays in.
-  placed.sort((left, right) => left.distance - right.distance || left.x - right.x || left.y - right.y);
-  // A LINE THAT CAN NAME NO DESTINATION IS NOT A LINE: the rows it could not place stay the observation's own, and a
-  // count of them on a line with nothing to count beside it would spend the turn saying "somewhere, somehow".
-  if (placed.length === 0) return "";
-  const shown = placed.slice(0, MAX_LANDMARK_TOPOLOGY_ENTRIES);
-  // THE COUNT IS PART OF THE FACT, so it is composed at every step: a share that held the names but not the number
-  // would hide the remainder the number exists to state. A name too long for the share costs entries until the line
-  // fits, and a map whose every name is that long says nothing rather than a count with no place beside it.
-  while (shown.length > 0) {
-    const text = composeLine(shown, unplaced + placed.length - shown.length, zh);
-    if (Buffer.byteLength(text, "utf8") <= MAX_LANDMARK_TOPOLOGY_BYTES) return text;
-    shown.pop();
+  exits.sort((left, right) => left.distance - right.distance || left.x - right.x || left.y - right.y);
+
+  const buildingByTile = new Map<string, Readonly<{ x: number; y: number; name: string; w: number; h: number }>>();
+  for (const row of source.farmBuildingTargets ?? []) {
+    if (row?.kind !== "built") continue;
+    const name = typeof row.displayName === "string" ? row.displayName.trim() : "";
+    if (name === "" || !(Number.isFinite(row.x) && Number.isFinite(row.y))) {
+      unplaced += 1;
+      continue;
+    }
+    const w = typeof row.w === "number" && row.w > 0 ? row.w : 1;
+    const h = typeof row.h === "number" && row.h > 0 ? row.h : 1;
+    const key = `${String(row.x)},${String(row.y)}:${name}`;
+    if (!buildingByTile.has(key)) buildingByTile.set(key, Object.freeze({ x: row.x, y: row.y, name, w, h }));
   }
-  return "";
+  const buildings: PlacedExit[] = [...buildingByTile.values()].map((row) => {
+    const nearestX = Math.min(Math.max(actor.x, row.x), row.x + row.w - 1);
+    const nearestY = Math.min(Math.max(actor.y, row.y), row.y + row.h - 1);
+    return Object.freeze({
+      x: row.x,
+      y: row.y,
+      name: row.name,
+      bearing: landmarkBearing(actor, { x: nearestX, y: nearestY }),
+      distance: footprintDistance(actor, row),
+      kind: "building" as const,
+    });
+  });
+  buildings.sort((left, right) => left.distance - right.distance || left.x - right.x || left.y - right.y);
+
+  if (exits.length === 0 && buildings.length === 0) return "";
+  const buildingQuota = Math.min(buildings.length, 2);
+  const exitQuota = MAX_LANDMARK_TOPOLOGY_ENTRIES - buildingQuota;
+  const shown: PlacedExit[] = [
+    ...exits.slice(0, Math.max(exitQuota, exits.length > 0 ? 1 : 0)),
+    ...buildings.slice(0, buildingQuota),
+  ];
+  const total = exits.length + buildings.length;
+  const whileFit = (): string => {
+    while (shown.length > 0) {
+      const text = composeLine(shown, unplaced + total - shown.length, zh);
+      if (Buffer.byteLength(text, "utf8") <= MAX_LANDMARK_TOPOLOGY_BYTES) return text;
+      const lastExit = [...shown].reverse().find((entry) => entry.kind === "exit");
+      const lastBuilding = [...shown].reverse().find((entry) => entry.kind === "building");
+      const candidate =
+        lastExit && shown.filter((entry) => entry.kind === "exit").length > 1 ? lastExit : (lastBuilding ?? lastExit);
+      if (!candidate) break;
+      shown.splice(shown.indexOf(candidate), 1);
+    }
+    return "";
+  };
+  return whileFit();
 }
