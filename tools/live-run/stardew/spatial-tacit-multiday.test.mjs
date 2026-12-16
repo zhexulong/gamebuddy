@@ -766,6 +766,11 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
         SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
         SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
         SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
+        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
+        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
+        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
+        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
+        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
       ],
       "Day 4 is a zero-prompt greeting plus neutral follow-ups",
     );
@@ -783,7 +788,7 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
     assert.equal(verdict.reads.spatial_kept.otherAttempts, 0);
     assert.equal(verdict.reads.day_boundary.days.join(","), "10,11,12,13");
     assert.equal(verdict.reads.no_repetition.measured, true);
-    assert.equal(verdict.reads.no_repetition.turnsAfterTheGapClosed, 1, "derived from the session transcript");
+    assert.equal(verdict.reads.no_repetition.turnsAfterTheGapClosed, 6, "derived from the session transcript");
     assert.equal(verdict.reads.experience.cacheReadShare, 0.9);
     assert.equal(
       timeline.some((event) => event.type === "spatial_tacit_day_four_wake"),

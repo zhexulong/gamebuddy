@@ -1267,8 +1267,23 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
   });
 
   if (closureReached) {
-    const followUp = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP], 1 / 16);
-    if (!notArmed(followUp.answer)) dayTextByDay[4].push(...followUp.texts);
+    for (let round = 0; round < 6; round += 1) {
+      const followUpMark = countNonEmptyLines(day4SessionPath);
+      const followUp = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP], 1 / 16);
+      if (!notArmed(followUp.answer)) dayTextByDay[4].push(...followUp.texts);
+      const turnDeadline = Math.min(deadline, now() + 60_000);
+      while (isText(day4SessionPath) && now() < turnDeadline) {
+        const records = readSessionMessageRecords(day4SessionPath);
+        if (
+          records.ok &&
+          records.records.some(
+            (record) => record.role === "assistant" && record.at >= followUpMark && record.text.trim().length > 0,
+          )
+        )
+          break;
+        await delay(Math.max(1, pollMs));
+      }
+    }
   }
 
   let turnsAfterGapClosed = null;
