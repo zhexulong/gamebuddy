@@ -168,6 +168,14 @@ internal sealed class ActionRunnerHarness : IDisposable
         this.Actor.health = health;
         this.Actor.maxHealth = health;
         this.Actor.temporarilyInvincible = false;
+        this.Actor.buffs.SetOwner(this.Actor);
+        if (Game1.buffsDisplay is null)
+        {
+            var display = (StardewValley.Menus.BuffsDisplay)FormatterServices.GetUninitializedObject(typeof(StardewValley.Menus.BuffsDisplay));
+            SetField(display, "updatedIDs", new HashSet<string>());
+            typeof(Game1).GetField("buffsDisplay", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+                .SetValue(null, display);
+        }
         if (this.Actor.trinketItems is null) SetField(this.Actor, "trinketItems", new NetList<Trinket, NetRef<Trinket>>());
         if (this.Actor.leftRing is null) SetField(this.Actor, "leftRing", new NetRef<Ring>());
         if (this.Actor.rightRing is null) SetField(this.Actor, "rightRing", new NetRef<Ring>());
