@@ -4175,7 +4175,6 @@ export async function runPairedLiveRun({
       sessionBoundary,
     });
   });
-
   // ---- THE TACIT PROBE ----------------------------------------------------------------------------------------------
   // The probe is the module's (`tools/live-run/stardew/tacit-habit-action.mjs`): it owns the sequence, the six gates and the
   // day-two window. This run owns everything it asks for - the scripted player's voice, the night, the boundary rebuild, the
@@ -4247,6 +4246,7 @@ export async function runPairedLiveRun({
       anchors: tacitSeams.pairedAnchorsOf(),
       line: spatial.SPATIAL_REFERENCE_LINE,
       worldFacts,
+      hostPlayerScriptRecords,
       appendHostPlayerScript,
       awaitHostPlayerRecords,
     }),

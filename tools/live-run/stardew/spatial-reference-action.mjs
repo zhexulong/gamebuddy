@@ -61,7 +61,7 @@ function receiptTileOf(receipt) {
     const tile = parseTileText(address);
     if (tile !== null) return tile;
   }
-  const match = /(?:^|;)tile=(-?\d+),(-?\d+)(?:;|$)/u.exec(evidenceText(receipt));
+  const match = /(?:^|[;,@])tile=(-?\d+),(-?\d+)(?=[;,]|$)/u.exec(evidenceText(receipt));
   return match === null ? null : Object.freeze({ x: Number(match[1]), y: Number(match[2]) });
 }
 
