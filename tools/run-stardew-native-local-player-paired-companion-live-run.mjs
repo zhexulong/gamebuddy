@@ -4238,7 +4238,7 @@ export async function runPairedLiveRun({
       anchors: tacitSeams.pairedAnchorsOf(),
       worldFacts,
       crossTheNight: (fromDay, nightBudget) =>
-        runNightCrossing(fromDay, Math.min(nightBudget, nightBudgetMs), {
+        runNightCrossing(fromDay, Math.min(nightBudget, (sliceSeconds ?? 480) * 1_000), {
           sleepPromptLines: [TACIT_DAY_ONE_SLEEP_LINE],
         }),
     }),
