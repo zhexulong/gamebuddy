@@ -242,11 +242,13 @@ import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/starde
 import { normalizeReceipt } from "./live-run/stardew/stardew-paired-companion-receipts.mjs";
 import {
   runTacitHabitProbe,
+  TACIT_DAY_ONE_SLEEP_LINE,
   TACIT_DAY_TWO_GREETING,
   TACIT_FIXTURE_ARMS,
   TACIT_SLICE,
 } from "./live-run/stardew/tacit-habit-action.mjs";
 import * as spatial from "./live-run/stardew/spatial-reference-action.mjs";
+import * as spatialTacit from "./live-run/stardew/spatial-tacit-multiday.mjs";
 import { estimateTaskPoolAtOpening } from "./lib/live-run-task-pool-feasibility.mjs";
 import { describeTurnSettled } from "./live-run/stardew/turn-settled.mjs";
 // WHAT REACHED THE PLAYER, and what the assembler refused to read as her speech. The single-player lane has published
@@ -375,6 +377,7 @@ export const PAIRED_SLICES = Object.freeze([
   // the other four on the same world, and nothing it does changes what any of them measures.
   TACIT_SLICE,
   spatial.SPATIAL_SLICE,
+  spatialTacit.SPATIAL_TACIT_SLICE,
   // THE EMOTIONAL LAYER, as its own slice: a nickname and a song planted on day one, a cross-world joke beside them, then a
   // bare greeting the next morning. Its four gates live in `emotional-hook-action.mjs` and none of them can be read from a
   // harvest receipt, which is why it is not three more gates on the tacit probe.
@@ -415,6 +418,7 @@ export const FIXTURE_ARMS = Object.freeze({
   // ONE spelling of the line format for every arm.
   ...TACIT_FIXTURE_ARMS,
   ...spatial.SPATIAL_FIXTURE_ARMS,
+  ...spatialTacit.SPATIAL_TACIT_FIXTURE_ARMS,
 });
 
 /** The launch that arms the Host player's script channel; printed whenever a slice needs it and it is not there. */
@@ -1255,7 +1259,12 @@ function parsePairedSlicesOption(raw) {
  * and its 480 s slice budget was spent before the probe spoke a word.
  */
 export function speakTheDaysTaskFor(slices) {
-  const selfContained = new Set([TACIT_SLICE.id, EMOTIONAL_HOOK_SLICE.id, spatial.SPATIAL_SLICE.id]);
+  const selfContained = new Set([
+    TACIT_SLICE.id,
+    EMOTIONAL_HOOK_SLICE.id,
+    spatial.SPATIAL_SLICE.id,
+    spatialTacit.SPATIAL_TACIT_SLICE.id,
+  ]);
   return !(slices.length > 0 && slices.every((id) => selfContained.has(id)));
 }
 
@@ -2091,7 +2100,6 @@ export function collectPairedSharedReadings({
     ),
   });
 }
-
 /**
  * THE READINGS THAT ARE ABOUT THE WHOLE RUN, EACH TAKEN OVER EVERY SESSION SEGMENT THE RUN BOUND.
  *
@@ -2153,7 +2161,6 @@ export function collectPairedWholeRunReadings({
     memoryLedger: collectMemoryCacheLedger({ runDir, contextsRoot, sessionPaths: paths, sessionId, continuityId }),
   });
 }
-
 /**
  * EVERY SESSION RECORD THIS RUN WROTE, AS ONE TIMING ACCOUNT.
  *
@@ -2237,11 +2244,9 @@ function unionToolTiming(readings) {
     invariant: toolTimingInvariant({ calls: byCategory.flat_dispatch?.calls ?? null, frames: null }),
   });
 }
-
 /** Which tool belongs to which category on the paired surface: the vocabulary is shared (`tool-timing.mjs`), only the tool mapping is this topology's. */
 const PAIRED_PLAN_TOOL_NAMES = Object.freeze(["stardew_plan_shape", "stardew_plan_work"]);
 const PAIRED_PROGRAM_TOOL_PREFIXES = Object.freeze(["stardew_plan_", "stardew_action_program_"]);
-
 function pairedToolTimingCategory(toolName) {
   if (typeof toolName !== "string") return undefined;
   if (toolName === "delegate_game_task") return "delegate";
@@ -2253,7 +2258,6 @@ function pairedToolTimingCategory(toolName) {
     return undefined;
   return "flat_dispatch";
 }
-
 /**
  * WHAT A KILLED RUN LEAVES BEHIND.
  *
@@ -2276,7 +2280,6 @@ export const killedRunRecord = ({ signal, plannedSlices, receiptsSoFar, hostMemo
     }),
     endedAtMs,
   });
-
 /**
  * THE TRAP'S WHOLE BODY, exported so it is reachable without a signal.
  *
@@ -2298,7 +2301,6 @@ export const writeKilledRunForSignal = ({
     resultPath,
     record: killedRunRecord({ signal, plannedSlices, receiptsSoFar, hostMemorySamples, endedAtMs }),
   });
-
 /**
  * The one thing that decides whether a run has used up the budget its caller gave it.
  *
@@ -2311,7 +2313,6 @@ export function budgetExhausted({ elapsedMs, budgetMs }) {
   if (!Number.isFinite(elapsedMs) || elapsedMs < budgetMs) return null;
   return `run_budget_exhausted:${Math.round(elapsedMs / 1_000)}s_of_${Math.round(budgetMs / 1_000)}s`;
 }
-
 export async function runPairedLiveRun({
   config,
   traceDir,
@@ -2420,7 +2421,6 @@ export async function runPairedLiveRun({
   const timelinePath = join(traceDir, "timeline.jsonl");
   const slicePath = join(traceDir, "slices.jsonl");
   let traceBytes = 0;
-
   const timeline = (record) => {
     const line = `${JSON.stringify(record)}\n`;
     traceBytes += Buffer.byteLength(line, "utf8");
@@ -2431,7 +2431,6 @@ export async function runPairedLiveRun({
     appendFileSync(slicePath, `${line}\n`);
     console.log(line);
   };
-
   // WHICH SESSION DELIVERED EACH FACT. S4's census measured two `multiplayer_chat` facts after the boundary with `observes:0` and no receipt, and the difference between "the line reached the
   const presentationPieces = [];
   const turnsSeen = [];
@@ -2498,7 +2497,6 @@ export async function runPairedLiveRun({
     if (fact.type === "world_fact") worldFacts.push({ ...(fact.payload ?? {}), atMs });
     timeline({ atMs, type: fact.type, payload: fact.payload });
   };
-
   let spokeCount = 0;
   const covenantVoiceSeqs = new Set();
   const speechLedger = createSpeechDeliveryLedger();
@@ -2585,7 +2583,6 @@ export async function runPairedLiveRun({
       speak: Object.freeze({ ok: true, stepId, seqs: armed.seqs, settled }),
     };
   };
-
   const dayTaskId = speakTheDaysTask ? pairedTaskForDay({ dayOf: 1, runOffset, totalDays: days }) : null;
   const dayTaskSentence = dayTaskId === null ? null : (DAILY_TASK_PROMPT_ZH[dayTaskId] ?? null);
   let openingReading = null;
@@ -2626,7 +2623,6 @@ export async function runPairedLiveRun({
         .some((fact) => fact?.kind === "multiplayer_chat" || fact?.semanticKind === "multiplayer_chat"),
     });
   };
-
   const openSession = () =>
     sessionFactory({
       config,
@@ -2690,7 +2686,6 @@ export async function runPairedLiveRun({
   let pairedAnchors = null;
   let s1Observation = null;
   let contendedTile = null;
-
   const selected = new Set(slices);
   // THE RUN LEAVES ITS READINGS BEHIND AS IT GOES. The driver's budget kills this process with
   // `taskkill /T /F`, so a `finally` never runs and a timed-out run used to leave no `paired-report.json` at all -
@@ -2712,7 +2707,6 @@ export async function runPairedLiveRun({
         reason: `artifact_freshness_unreadable:${error instanceof Error ? error.message : String(error)}`,
       });
     });
-
   const writeReadingsCheckpoint = () => {
     try {
       const target = join(traceDir, "readings.partial.json");
@@ -2781,7 +2775,6 @@ export async function runPairedLiveRun({
   };
   const readingsCheckpoint = setInterval(writeReadingsCheckpoint, 60_000);
   if (typeof readingsCheckpoint.unref === "function") readingsCheckpoint.unref();
-
   const runSlice = async (sliceId, body) => {
     // A SLICE THE RUN WAS NOT ASKED FOR IS NOT MEASURED AND DOES NOT PRINT: a `not_measured` line for it would read
     // like a failure of this world rather than a choice this run made.
@@ -2818,7 +2811,6 @@ export async function runPairedLiveRun({
     if (decided.state === "failed") stoppedBy = declaredStop(decided);
     return decided;
   };
-
   openingReading ??= await observeFn().catch(() => null);
   let openingWorldCheck = null;
   const checkOpeningFarmOnce = (candidate) => {
@@ -2909,7 +2901,6 @@ export async function runPairedLiveRun({
       payload: { taskId: dayTaskId, sentence: dayTaskSentence, settled: spokenTask.speak ?? null },
     });
   }
-
   // ---- S1: joint attention, with the Host player as the cue --------------------------------------------------
   await runSlice("s1_attention", async (budgetMs) => {
     // HER PLACEMENT FIRST, before anything is observed or armed. S1 asks whether she went to a person she SAW, which
@@ -3042,7 +3033,6 @@ export async function runPairedLiveRun({
       staging,
     });
   });
-
   // ---- THE DAY: work the schedule named, with the teammate present through it -------------------------------
   // WHAT WAS MISSING (measured 2026-11-26): the day's task was spoken ONCE and then the run went straight to the
   // night, so "she did the day's work" was never a fact the run could read - any one receipt counted as the morning's
@@ -3174,9 +3164,7 @@ export async function runPairedLiveRun({
       print(`PAIRED_DIALOGUE ${entry.gate.id} ${gatePassed ? "passed" : "failed"} ${String(gateReason)}`);
     }
   };
-
   const dayTimelineOf = pairedDayTimelineOf;
-
   /**
    * ONE DAY OF THE ROTATION, from its task to its evening.
    *
@@ -3253,7 +3241,6 @@ export async function runPairedLiveRun({
     // says what the day is for asks her to do work nobody gave her (measured 2026-11-27: day two was judged on a task she was
     // never told). Day one is spoken before the slices open the day, so this is the later days` mouth.
     const taskSentence = DAILY_TASK_PROMPT_ZH[taskId] ?? null;
-
     // `spoken` records WHAT THIS RUN DID (it said the day`s sentence through the Mock Player), and `delivery` keeps what the
     // channel answered: a day is not unstated because the answer was terse.
     const dayLines = taskSentence === null ? [] : pairedMorningPromptLines({ dayOf, dayTaskSentence: taskSentence });
@@ -3788,7 +3775,6 @@ export async function runPairedLiveRun({
     await runADayOfTheRotation({ dayOf: 1, budgetMs: dayWindowMs });
     stopOnAFailedDay();
   }
-
   // ---- S2: two independent farmers contend for one container -----------------------------------------------
   await runSlice("s2_claim", async (budgetMs) => {
     // S2'S SUBJECT COMES FROM THE SAME RECORD S1'S DID, not from her observation: S1 has just walked her to a person
@@ -3850,7 +3836,6 @@ export async function runPairedLiveRun({
       world: await readContendedItemState(observeFn, plan.contended),
     });
   });
-
   // ---- S5: the gift offer, to the farmer standing beside her ---------------------------------------------------
   await runSlice("s5_gift", async (budgetMs) => {
     // WHETHER THIS LANE GRANTED THE ACTION IS READ BEFORE THE SENTENCE, because it is the profile's fact and not hers:
@@ -3886,7 +3871,6 @@ export async function runPairedLiveRun({
     await withBudget(turnPromise, budgetMs);
     return judgeGiftOffer({ receipts, fromIndex: mark, hostAnswered: false, granted });
   });
-
   // The two co-op readings S3 produces, captured here so the report can state them without re-deriving either.
   let s3HerBedtime = null;
   let s3HostSlept = false;
@@ -3930,7 +3914,6 @@ export async function runPairedLiveRun({
             }
           : null,
     });
-
   let dreamerReflection = null;
   let personalAnecdoteResult = null;
   const anecdote = pickPersonalAnecdotePrompt(openingDay);
@@ -3946,7 +3929,6 @@ export async function runPairedLiveRun({
     anecdoteSpoken = true;
     timeline({ atMs: now() - startedAtMs, type: "anecdote_spoken", payload: { id: anecdote.id } });
   }
-
   // ---- S3: the co-op night -----------------------------------------------------------------------------------
   const s3Result = await runSlice("s3_night", async (budgetMs) => {
     const night = await runNightCrossing(1, budgetMs);
@@ -3985,7 +3967,6 @@ export async function runPairedLiveRun({
       hostSleepStep: night.hostSleepStep,
     });
   });
-
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
   // THE DAY STILL RUNS WHEN THE TASK IS NOT SPOKEN: it carries the scheduled dialogue gates, and skipping it would drop them.
   // What changes is the task - `speakTheTask` - and the judgement that follows from it.
@@ -3997,7 +3978,6 @@ export async function runPairedLiveRun({
     });
     stopOnAFailedDay();
   }
-
   // ---- S4: cross-day recall across a rebuilt session ---------------------------------------------------------
   await runSlice("s4_memory", async (budgetMs) => {
     // THE DAY ROLLED IS HER OWN NIGHT'S ANSWER, IN BOTH SPELLINGS. `day_started` facts never arrive on this client - measured across runs 104-106, its
@@ -4251,7 +4231,18 @@ export async function runPairedLiveRun({
       awaitHostPlayerRecords,
     }),
   );
-
+  await runSlice("s7_spatial_tacit_multiday", (budgetMs) =>
+    spatialTacit.runSpatialTacitMultidayProbe({
+      ...tacitSeams,
+      budgetMs,
+      anchors: tacitSeams.pairedAnchorsOf(),
+      worldFacts,
+      crossTheNight: (fromDay, nightBudget) =>
+        runNightCrossing(fromDay, Math.min(nightBudget, nightBudgetMs), {
+          sleepPromptLines: [TACIT_DAY_ONE_SLEEP_LINE],
+        }),
+    }),
+  );
   // ---- THE EMOTIONAL LAYER ------------------------------------------------------------------------------------------
   // Same seams, different sequence: two warm lines and one cross-world joke on day one, then a bare greeting and one
   // neutral follow-up after the night. The store reading is a raw row dump of THIS continuity's scope because the
