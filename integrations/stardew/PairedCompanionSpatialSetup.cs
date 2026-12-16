@@ -27,7 +27,7 @@ internal static class PairedCompanionSpatialSetup
     private const int AwayTileChebyshevDistance = 8;
 
     internal static PairedCompanionSpatialAnchors EnsureProps(
-        Farm farm,
+        GameLocation farm,
         Vector2 cropTile,
         Vector2 companionTile)
     {
@@ -216,7 +216,7 @@ internal static class PairedCompanionSpatialSetup
         }
     }
 
-    private static bool ReachableFromTargetNeighbour(Farm farm, Vector2 spatialTarget, Vector2 tile)
+    private static bool ReachableFromTargetNeighbour(GameLocation farm, Vector2 spatialTarget, Vector2 tile)
     {
         Vector2[] neighbors =
         {
@@ -239,7 +239,7 @@ internal static class PairedCompanionSpatialSetup
     }
 
     private static Vector2 RequireAwayTile(
-        Farm farm,
+        GameLocation farm,
         Vector2 spatialTarget,
         Vector2 companionTile,
         HashSet<Vector2> reserved)

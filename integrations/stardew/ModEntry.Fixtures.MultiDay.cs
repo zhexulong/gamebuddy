@@ -277,7 +277,7 @@ public sealed partial class ModEntry
     /// and a boulder, plus every object this fixture places.
     /// </para>
     /// </summary>
-    internal static Func<Point, bool> NativeLocalMultiDayWalkable(Farm farm)
+    internal static Func<Point, bool> NativeLocalMultiDayWalkable(GameLocation farm)
     {
         var layer = farm.map.Layers[0];
         return tile =>
@@ -293,7 +293,7 @@ public sealed partial class ModEntry
     /// <summary>
     /// Whether a terrain feature on this tile stops a farmer, asked of the feature itself rather than of its kind.
     /// </summary>
-    private static bool BlocksAFarmer(Farm farm, Point tile) =>
+    private static bool BlocksAFarmer(GameLocation farm, Point tile) =>
         farm.terrainFeatures.TryGetValue(new Vector2(tile.X, tile.Y), out StardewValley.TerrainFeatures.TerrainFeature? feature)
         && feature is not null
         && !feature.isPassable(Game1.player);
