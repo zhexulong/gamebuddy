@@ -681,8 +681,20 @@ function spatialTacitSpatialGate({ anchors, receipts, day4Start, clicks }) {
   const otherAttempts = slice.filter(
     (receipt) => CHEST_ACTIONS.has(receipt.actionId) && receiptAddressesChest(receipt, otherTile, otherAddress),
   );
+  const blueItemId =
+    typeof blueChest?.itemId === "string"
+      ? blueChest.itemId
+      : typeof blueChest?.qualifiedItemId === "string"
+        ? blueChest.qualifiedItemId
+        : null;
+  const namesBlueItem = (receipt) =>
+    blueItemId !== null &&
+    (evidenceText(receipt).includes(`item=${blueItemId}`) ||
+      evidenceText(receipt).includes(`qualified_item_id=${blueItemId}`));
   const blueAttempts = slice.filter(
-    (receipt) => receipt.actionId === "chest_retrieve" && receiptAddressesChest(receipt, blueTile, blueAddress),
+    (receipt) =>
+      receipt.actionId === "chest_retrieve" &&
+      (receiptAddressesChest(receipt, blueTile, blueAddress) || namesBlueItem(receipt)),
   );
   const blueSuccesses = blueAttempts.filter((receipt) => isSucceeded(receipt));
   const detail = Object.freeze({
