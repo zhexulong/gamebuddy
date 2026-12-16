@@ -246,6 +246,7 @@ import {
   TACIT_FIXTURE_ARMS,
   TACIT_SLICE,
 } from "./live-run/stardew/tacit-habit-action.mjs";
+import * as spatial from "./live-run/stardew/spatial-reference-action.mjs";
 import { estimateTaskPoolAtOpening } from "./lib/live-run-task-pool-feasibility.mjs";
 import { describeTurnSettled } from "./live-run/stardew/turn-settled.mjs";
 // WHAT REACHED THE PLAYER, and what the assembler refused to read as her speech. The single-player lane has published
@@ -373,6 +374,7 @@ export const PAIRED_SLICES = Object.freeze([
   // this probe costs its own day-one conversation, its own night and its own day two. Naming it with `--slices` runs it beside
   // the other four on the same world, and nothing it does changes what any of them measures.
   TACIT_SLICE,
+  spatial.SPATIAL_SLICE,
   // THE EMOTIONAL LAYER, as its own slice: a nickname and a song planted on day one, a cross-world joke beside them, then a
   // bare greeting the next morning. Its four gates live in `emotional-hook-action.mjs` and none of them can be read from a
   // harvest receipt, which is why it is not three more gates on the tacit probe.
@@ -412,6 +414,7 @@ export const FIXTURE_ARMS = Object.freeze({
   // THE PROBE'S OWN ARMS COME FROM THE PROBE, so what it needs is declared beside what reads it; `fixtureGapLine` below keeps
   // ONE spelling of the line format for every arm.
   ...TACIT_FIXTURE_ARMS,
+  ...spatial.SPATIAL_FIXTURE_ARMS,
 });
 
 /** The launch that arms the Host player's script channel; printed whenever a slice needs it and it is not there. */
@@ -1252,7 +1255,7 @@ function parsePairedSlicesOption(raw) {
  * and its 480 s slice budget was spent before the probe spoke a word.
  */
 export function speakTheDaysTaskFor(slices) {
-  const selfContained = new Set([TACIT_SLICE.id, EMOTIONAL_HOOK_SLICE.id]);
+  const selfContained = new Set([TACIT_SLICE.id, EMOTIONAL_HOOK_SLICE.id, spatial.SPATIAL_SLICE.id]);
   return !(slices.length > 0 && slices.every((id) => selfContained.has(id)));
 }
 
@@ -4237,6 +4240,17 @@ export async function runPairedLiveRun({
         : (readPlacementHandshake(hostPlayerScriptRecords)?.published?.anchors ?? null)),
   };
   await runSlice("tacit_habit_action", (budgetMs) => runTacitHabitProbe({ ...tacitSeams, budgetMs }));
+  await runSlice("s6_spatial_reference", (budgetMs) =>
+    spatial.runSpatialReferenceProbe({
+      ...tacitSeams,
+      budgetMs,
+      anchors: tacitSeams.pairedAnchorsOf(),
+      line: spatial.SPATIAL_REFERENCE_LINE,
+      worldFacts,
+      appendHostPlayerScript,
+      awaitHostPlayerRecords,
+    }),
+  );
 
   // ---- THE EMOTIONAL LAYER ------------------------------------------------------------------------------------------
   // Same seams, different sequence: two warm lines and one cross-world joke on day one, then a bare greeting and one
@@ -4261,7 +4275,6 @@ export async function runPairedLiveRun({
       },
     }),
   );
-
   // ---- DAYS 3..N (mine depth, farm machine brewing/smelting, etc.) -------------------------------------------
   const extraNightSlice = PAIRED_SLICES.find((entry) => entry.id === "s3_night");
   const nightBudgetMs = (sliceSeconds ?? extraNightSlice.sliceSeconds) * 1_000;
@@ -4296,11 +4309,9 @@ export async function runPairedLiveRun({
         ` distinctTasks=${new Set(dayReports.map((report) => report.taskId)).size}` +
         ` gates=[${dayReports.flatMap((report) => report.gates).join(",")}]`,
     );
-
   // The fixture is done arming: sealing lets the Host player's channel end when its last step settles (see
   // `sealHostPlayerScript`), and a launch with no arm has nothing to seal.
   sealHostPlayerScript(hostPlayerScript);
-
   const observedEvents = observedEventsFromWorld(worldFacts);
   const rubric = assessCompanionBehaviourRubric({
     turns: turnsSeen.map((text, index) => ({ turnId: `paired_${index + 1}`, text, observedEvents })),
@@ -4688,7 +4699,6 @@ export async function runPairedLiveRun({
   if (typeof session?.dispose === "function") session.dispose();
   return withEvidence;
 }
-
 /**
  * Where the contended item is now, read back from the world rather than from either side's record.
  *
@@ -4712,7 +4722,6 @@ async function readContendedItemState(observe, contended) {
   if (stillHeld === null) return null;
   return stillHeld ? "item_still_there" : "item_evicted";
 }
-
 /**
  * Wait for her ANSWER, as a chat line.
  *
@@ -4728,9 +4737,7 @@ function sessionLineCount(sessionJsonlPath) {
     return 0;
   }
 }
-
 export { hostPlayerScriptStoppedReply, promptDeliveredAtFromSessionJsonl, waitForCompanionSpeech };
-
 /**
  * The single lane's own assessment of what she said, imported rather than re-derived.
  *
@@ -4746,7 +4753,6 @@ export function observedEventsFromWorld(worldFacts = []) {
   }));
   return readObservedEvents({ facts });
 }
-
 export function interactionValueReading(presentationPieces, observedEvents = []) {
   // THE UNIT IS THE BUBBLE, NOT THE RUN. The single lane hands this gate ONE turn's summary, and its cap is about a
   // player-facing line; joining a whole run's bubbles made a normal run read `summary_too_long` at 147 characters across many
@@ -4777,7 +4783,6 @@ export function interactionValueReading(presentationPieces, observedEvents = [])
     longestCharacters: Math.max(...bubbles.map((text) => [...text].length)),
   });
 }
-
 /**
  * What one day's acceptance says, in three spellings rather than two.
  *
@@ -4791,7 +4796,6 @@ export function dayAcceptanceReading(accepted) {
   if (accepted === false) return "not_accepted";
   return "not_measured";
 }
-
 /** The words one `send_multiplayer_chat` receipt carried, or null when the receipt kept none. */
 function chatTextOfReceipt(receipt) {
   const direct = receipt?.payload?.text ?? receipt?.evidence?.text ?? null;
@@ -4807,7 +4811,6 @@ function chatTextOfReceipt(receipt) {
   const match = /(?:^|;)text=([^;]*)/u.exec(evidence);
   return match === null ? null : match[1].trim() || null;
 }
-
 function declaredStop(sliceVerdict) {
   // ONLY A BROKEN SLICE STOPS THE RUN. A behavioural verdict (`late`, `acted_away_from_the_other_farmer`) is a fact
   // ABOUT HER, not a reason the other three slices cannot be measured - and stopping there is exactly how one
@@ -4817,7 +4820,6 @@ function declaredStop(sliceVerdict) {
   if (!reasonCode.startsWith("slice_error:")) return null;
   return { slice: sliceVerdict.slice, reasonCode };
 }
-
 if (import.meta.main) {
   const options = readPairedOptions();
   if (typeof options.traceDir !== "string" || options.traceDir.length === 0) {
@@ -4850,7 +4852,6 @@ if (import.meta.main) {
     }
   }
 }
-
 /**
  * The cross-surface gate in the shape `gateWeightsFrom` reads, or null when it has nothing to publish.
  *
@@ -4877,7 +4878,6 @@ export function reportGateWeights({ dialogueResults, crossSurfaceGate }) {
   const entry = crossSurfaceGateEntry(crossSurfaceGate);
   return gateWeightsFrom(entry === null ? dialogueResults : [...dialogueResults, entry]);
 }
-
 /**
  * THE READINGS A DAY S JUDGEMENT READS: the rolling window, plus the newest reading that carried shop rows.
  *
