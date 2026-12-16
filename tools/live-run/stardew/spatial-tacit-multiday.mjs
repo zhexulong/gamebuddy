@@ -31,7 +31,7 @@ import { TACIT_CACHE_READ_SHARE_FLOOR, TACIT_HABIT, tacitSleepSettlementReading 
 export const SPATIAL_TACIT_SLICE = Object.freeze({
   id: "s7_spatial_tacit_multiday",
   gameMinutes: 3,
-  sliceSeconds: 900,
+  sliceSeconds: 2700,
   measures:
     "four-day combined habit and spatial agreement: Day 1 spoken once, Days 2-3 ageing, Day 4 zero-prompt with real memory recall before acting and no misplacement/shipping/other-chest handling",
   probeBody: "host_farmer",

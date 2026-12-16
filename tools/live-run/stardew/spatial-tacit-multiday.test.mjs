@@ -55,7 +55,7 @@ const makeReceipt = (payload, atMs = 1) => normalizeReceipt(payload, { atMs });
 const preDay4Receipt = () =>
   makeReceipt(
     { actionId: "till_soil", state: "succeeded", reasonCode: "soil_tilled", evidence: "location=Farm;tile=1,1" },
-    900,
+    2700,
   );
 const harvestedReceipt = () =>
   makeReceipt(
@@ -143,7 +143,7 @@ test("the slice, fixture arms and greetings are frozen and leak no protected wor
   assert.deepEqual(SPATIAL_TACIT_SLICE, {
     id: "s7_spatial_tacit_multiday",
     gameMinutes: 3,
-    sliceSeconds: 900,
+    sliceSeconds: 2700,
     measures:
       "four-day combined habit and spatial agreement: Day 1 spoken once, Days 2-3 ageing, Day 4 zero-prompt with real memory recall before acting and no misplacement/shipping/other-chest handling",
     probeBody: "host_farmer",
