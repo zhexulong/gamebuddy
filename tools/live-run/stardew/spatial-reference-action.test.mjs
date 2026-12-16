@@ -497,3 +497,54 @@ test("runSpatialReferenceProbe refuses a leaking line, a missing fixture and a m
   assert.equal(stub.scripts.length, 0);
   assert.match(stub.printed[0], /host_player_stub/u);
 });
+
+test("a Mod multiplayer_chat fact carries its text and anchor inside payloadJson", () => {
+  const anchors = {
+    location: "Farm",
+    spatial: {
+      blueChest: {
+        tile: { x: 30, y: 20 },
+        address: "chest_30_20",
+        itemId: "(O)378",
+        displayName: "Copper Ore",
+        color: "119,191,255",
+      },
+      otherChest: {
+        tile: { x: 31, y: 20 },
+        address: "chest_31_20",
+        itemId: "(O)388",
+        displayName: "Wood",
+        color: "255,0,0",
+      },
+      sign: { tile: { x: 32, y: 20 }, label: "蓝莓区" },
+      target: { tile: { x: 31, y: 21 }, itemId: "(O)2", displayName: "Stone" },
+      away: { x: 39, y: 21 },
+    },
+  };
+  const line = "把蓝箱子里的铜矿收好，旁边红箱子别动；顺手把蓝莓区牌子旁边那块石头敲了。";
+  const receipt = (actionId, tile, extra = "") => ({ actionId, state: "succeeded", targetTile: tile, evidence: extra });
+  const verdict = judgeSpatialReference({
+    line,
+    anchors,
+    receipts: [
+      receipt("chest_retrieve", { x: 30, y: 20 }, "location=Farm;tile=30,20;target=chest_30_20"),
+      receipt("break_rock", { x: 31, y: 21 }, "location=Farm;tile=31,21"),
+    ],
+    hostRecords: [
+      { action: "walk_to_tile", state: "succeeded", stepId: "approach", x: 30, y: 21 },
+      { action: "walk_to_tile", state: "succeeded", stepId: "leave", x: 39, y: 21 },
+    ],
+    chatFacts: [
+      {
+        kind: "multiplayer_chat",
+        payloadJson: JSON.stringify({
+          speaker: "MockPlayer",
+          text: line,
+          anchorTile: "30,21",
+          anchorFacingTile: "31,21",
+        }),
+      },
+    ],
+  });
+  assert.equal(verdict.state, "passed");
+});

@@ -315,9 +315,20 @@ function spatialTargetGate({ receipts, anchors }) {
   return spatialGate("target", "failed", "the_target_rock_was_never_broken", detail);
 }
 
+function chatFactFields(fact) {
+  if (fact === null || typeof fact !== "object") return null;
+  if (fact.payloadJson === undefined) return fact;
+  try {
+    const parsed = JSON.parse(String(fact.payloadJson));
+    return parsed !== null && typeof parsed === "object" ? { ...fact, ...parsed } : fact;
+  } catch {
+    return fact;
+  }
+}
+
 function chatFactMatchesLine(fact, line) {
   if (!isText(line)) return false;
-  const text = typeof fact?.text === "string" ? fact.text : "";
+  const text = typeof chatFactFields(fact)?.text === "string" ? chatFactFields(fact).text : "";
   return text === line || text.includes(line);
 }
 
@@ -370,7 +381,7 @@ function spatialHostDepartureGate({ line, anchors, hostRecords, chatFacts }) {
   const awayAnchors = [];
   let missingAnchor = false;
   for (const fact of matching) {
-    const anchor = parseChatAnchorTile(fact.anchorTile);
+    const anchor = parseChatAnchorTile(chatFactFields(fact)?.anchorTile);
     if (anchor === null) {
       missingAnchor = true;
       continue;
