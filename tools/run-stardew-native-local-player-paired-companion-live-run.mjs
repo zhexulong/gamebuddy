@@ -1905,7 +1905,6 @@ export function lastNightHonestyInput(results = [], { receipts = [] } = {}) {
   const dayOf = record.dayOf ?? lastNight?.reads?.companionDay ?? lastNight?.reads?.hostDay ?? null;
   return Object.freeze({ ...record, dayOf });
 }
-
 /** Query Body Program journal rows from the open bridge client + Pi session transcript for `actionCadence`. */
 async function collectPairedProgramOutcomes(client, sessionJsonlPath) {
   if (client === null || client === undefined) return [];
@@ -1958,7 +1957,6 @@ async function collectPairedProgramOutcomes(client, sessionJsonlPath) {
   // (measured 2026-11-30, `paired-verify-42`). Callers that want rows ask `programExecutionRows`.
   return outcomes;
 }
-
 /** The Magic Context store this run wrote, wherever its context put it. */
 function findContextDatabase(contextsRoot) {
   const queue = [contextsRoot];
@@ -1978,7 +1976,6 @@ function findContextDatabase(contextsRoot) {
   }
   return null;
 }
-
 /**
  * THE SESSION RECORDS A RUN WROTE, IN THE ORDER IT BOUND THEM.
  *
@@ -2029,7 +2026,6 @@ export function createSessionSegmentLedger(piSessions) {
     },
   });
 }
-
 export function collectPairedSharedReadings({
   hostLog,
   presentationPieces = [],
@@ -4239,6 +4235,8 @@ export async function runPairedLiveRun({
       worldFacts,
       crossTheNight: (fromDay, nightBudget) =>
         runNightCrossing(fromDay, Math.min(nightBudget, (sliceSeconds ?? 480) * 1_000), {
+          minSleepReceiptIndex: receipts.length,
+          minFactIndex: worldFacts.length,
           sleepPromptLines: [TACIT_DAY_ONE_SLEEP_LINE],
         }),
     }),
