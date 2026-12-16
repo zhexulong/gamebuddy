@@ -1,7 +1,7 @@
 {
   "schema": "gamebuddy-stardew-receipt-corpus/v1",
   "generator": "tools/harvest-stardew-receipts.mjs",
-  "modSourceDigest": "sha256:22fb60662b67eea9862eade347a6ee79fdd335ada1f8e7fa7d2c1155fac701ac",
+  "modSourceDigest": "sha256:e41b160ac9bea39a107dd673af90f9035627d037ef9a1cf9d7ac344b617f31a5",
   "runs": [
     {
       "run": "2026-12-16T05-50-00Z-paired_live4",
@@ -10,10 +10,6 @@
     {
       "run": "2026-12-16T06-55-00Z-paired_live5",
       "receipts": 429
-    },
-    {
-      "run": "trace",
-      "receipts": 349
     },
     {
       "run": "accept_daily_quest",
@@ -283,64 +279,6 @@
         "chore": "treeChopSourceTargets",
         "steps": "2",
         "folded": "accepted@location=Farm,target=tree_chop_source_b69ac4f17dbea3d4,tile=45,17,distance=5,reach=1,approach=adjacent,stand_at=44,18|tool_approach_completed@tile=44,18,target=44,18,arrival=exact,path=stardew_native"
-      }
-    },
-    {
-      "run": "trace",
-      "actionId": "chop_tree",
-      "state": "succeeded",
-      "reasonCode": "tree_sapling_cleared",
-      "evidence": {
-        "target": "tree_chop_source_7d923d090590ca7a",
-        "type": "tree_sapling",
-        "tree": "3",
-        "growth_stage": "2",
-        "tool": "axe",
-        "tool_level": "0",
-        "health_before": "10",
-        "health_after": "destroyed",
-        "swings": "1",
-        "sapling_removed": "true",
-        "stamina_before": "238",
-        "stamina_after": "236",
-        "stamina_delta": "-2",
-        "expected_stamina_cost": "2",
-        "tool_selected": "axe",
-        "slot": "0",
-        "tool_before": "pickaxe",
-        "slot_before": "3",
-        "tool_restored": "pickaxe",
-        "chore": "treeChopSourceTargets"
-      }
-    },
-    {
-      "run": "trace",
-      "actionId": "chop_tree",
-      "state": "succeeded",
-      "reasonCode": "tree_sapling_cleared",
-      "evidence": {
-        "target": "tree_chop_source_80ac7bfb33de11fd",
-        "type": "tree_sapling",
-        "tree": "2",
-        "growth_stage": "4",
-        "tool": "axe",
-        "tool_level": "0",
-        "health_before": "10",
-        "health_after": "destroyed",
-        "swings": "5",
-        "sapling_removed": "true",
-        "stamina_before": "216",
-        "stamina_after": "206",
-        "stamina_delta": "-10",
-        "expected_stamina_cost": "10",
-        "tool_selected": "axe",
-        "slot": "0",
-        "tool_before": "pickaxe",
-        "slot_before": "3",
-        "tool_restored": "pickaxe",
-        "chore": "treeChopSourceTargets",
-        "steps": "2",
-        "folded": "accepted@location=Farm,target=,tile=60,22,distance=9,reach=1,approach=adjacent,stand_at=60,23|tool_approach_completed@tile=60,23,target=60,23,arrival=exact,path=stardew_native"
       }
     },
     {
@@ -776,37 +714,6 @@
         "credit": "fishCaught:0->1",
         "steps": "3",
         "folded": "accepted@location=Forest,target=water_66f924d317b5dd64,tile=50,38,distance=3,reach=1,approach=adjacent,stand_at=51,39|tool_approach_completed@tile=51,39,target=51,39,arrival=exact,path=stardew_native|accepted@location=Forest,target=water_66f924d317b5dd64,tile=50,38,rod=(T)BambooPole,rod_slot=5,stamina_before=148,bait_before=0,phase=waiting_for_bite"
-      }
-    },
-    {
-      "run": "trace",
-      "actionId": "harvest_crop",
-      "state": "succeeded",
-      "reasonCode": "crop_harvested",
-      "evidence": {
-        "location": "Farm",
-        "target": "crop_ab7c9d5ed1fd6bd6",
-        "targetId_source": "caller",
-        "targetId_kind": "cropTargets",
-        "tile": "52,12",
-        "crop": "745",
-        "item": "(O)400",
-        "native_path_return": "true",
-        "native_accepted": "true",
-        "regrows": "true",
-        "phase_before": "5",
-        "phase_after": "5",
-        "day_of_phase_before": "0",
-        "day_of_phase_after": "4",
-        "regrow_advanced": "true",
-        "inventory_before": "0",
-        "inventory_after": "1",
-        "inventory_gained": "true",
-        "crop_present_after": "true",
-        "harvest_quality": "0",
-        "quality_counts_before": "none",
-        "quality_counts_after": "0:1",
-        "chore": "cropTargets"
       }
     },
     {
