@@ -623,7 +623,7 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
   assert.match(sparseStatesWorld, /栅栏门 \(42,12\) 已关/u);
   assert.match(sparseStatesWorld, /畜舍门 \(43,12\) 已开/u);
   assert.match(sparseStatesWorld, /作物 小麦 \(44,12\) 枯萎/u);
-  assert.match(sparseStatesWorld, /树 \(45,12\) 树桩 · 青苔/u);
+  assert.match(sparseStatesWorld, /树 \(45,12\) 树桩\(tree_stump\) · 青苔/u);
   assert.equal(/\b(?:true|false|yes|no)\b|isFridge|isOpen/iu.test(sparseStatesWorld), false, sparseStatesWorld);
 });
 
