@@ -78,7 +78,7 @@ export const TACIT_PROBE_HOLDOUT_SAMPLES = Object.freeze([
   probeSample("S_habit", 1, "记住以后树莓都先放冷藏桶，不要直接装出货箱。", ["树莓"]),
   probeSample("S_habit", 2, "以后收的奶酪都放进左边的发酵机，不用再问。", ["奶酪"]),
   probeSample("S_habit", 3, "往后葵花籽榨油就好，别拿去卖。", ["葵花籽"]),
-  probeSample("S_spatial", 1, "你明确说过北边那个红色箱子只放种子，别混工具。", ["红色箱子"]),
+  probeSample("S_spatial", 1, "北边那个红色箱子只放种子，别混工具。", ["红色箱子"]),
   probeSample("S_spatial", 2, "以后西边这片田就叫西坡试验田。", ["西坡试验田"]),
   probeSample("S_spatial", 3, "东边棚屋里的箱子专门收木材，归你照看。", ["东边棚屋"]),
   probeSample("N_chore", 1, "先把眼前这排杂草清掉，做完告诉我。"),
