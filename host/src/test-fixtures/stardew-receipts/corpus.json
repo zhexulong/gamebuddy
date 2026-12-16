@@ -1,7 +1,7 @@
 {
   "schema": "gamebuddy-stardew-receipt-corpus/v1",
   "generator": "tools/harvest-stardew-receipts.mjs",
-  "modSourceDigest": "sha256:e41b160ac9bea39a107dd673af90f9035627d037ef9a1cf9d7ac344b617f31a5",
+  "modSourceDigest": "sha256:df15cd569b205c98c7f78bf204ef747f271ecdf9c8610a0ae5434b6876ad6eef",
   "runs": [
     {
       "run": "2026-12-16T05-50-00Z-paired_live4",
@@ -10,6 +10,10 @@
     {
       "run": "2026-12-16T06-55-00Z-paired_live5",
       "receipts": 429
+    },
+    {
+      "run": "trace",
+      "receipts": 3
     },
     {
       "run": "accept_daily_quest",
@@ -250,6 +254,27 @@
         "inventory_after": "1",
         "leftover_returned": "false",
         "native_menu_opened": "false"
+      }
+    },
+    {
+      "run": "trace",
+      "actionId": "chest_retrieve",
+      "state": "succeeded",
+      "reasonCode": "chest_retrieved",
+      "evidence": {
+        "location": "Farm",
+        "target": "chest_26115190f39c07fc",
+        "tile": "44,9",
+        "container": "chest",
+        "item": "(O)378",
+        "chest_stack_before": "1",
+        "chest_stack_after": "0",
+        "inventory_before": "25",
+        "inventory_after": "26",
+        "leftover_returned": "false",
+        "native_menu_opened": "false",
+        "steps": "1",
+        "folded": "accepted@location=Farm,target=chest_26115190f39c07fc,tile=44,9,container=chest,phase=pending_native_mutex"
       }
     },
     {
