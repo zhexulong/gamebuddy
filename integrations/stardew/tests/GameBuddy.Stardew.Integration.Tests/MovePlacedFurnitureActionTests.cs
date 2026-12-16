@@ -180,7 +180,7 @@ public sealed class MovePlacedFurnitureActionTests
         carriedSlot.Should().BeGreaterThanOrEqualTo(0, "the delivery writes the slot before it reports the gain");
         receipt.Evidence.Should().Contain($"carried_slot={carriedSlot}");
         receipt.Evidence.Should().Contain(
-            $"carried_target={ExecutionManager.BuildOwnedObjectPlacementTargetId(world.Location, carriedSlot, FurnitureItemId)}",
+            $"carried_target={ExecutionManager.BuildOwnedObjectPlacementTargetId(world.Location, FurnitureItemId)}",
             "the identity the pickup created is what the next placement must name");
         receipt.Evidence.Should().Contain(
             "restored=false",

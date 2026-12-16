@@ -2845,7 +2845,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 // so every tile the piece may lawfully go to is its own ROW carrying the same id. The dedupe key is
                 // therefore the row - id and tile - not the id alone, or the first placeable tile would be the only one
                 // ever advertised.
-                string placementTargetId = ExecutionManager.BuildOwnedObjectPlacementTargetId(location, slot, owned.QualifiedItemId);
+                string placementTargetId = ExecutionManager.BuildOwnedObjectPlacementTargetId(location, owned.QualifiedItemId);
                 if (!publishedTargetIds.Add($"{placementTargetId}@{x},{y}")) continue;
                 placements.Add(new BridgeWorldObjectTarget(
                     placementTargetId,

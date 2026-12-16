@@ -106,17 +106,7 @@ public sealed class StaleIndexIsNotAMissingItemGateTests
     /// </para>
     /// </summary>
     private static readonly IReadOnlyDictionary<string, SlotCarriesTheIdentity> SlotIsInTheIdentity =
-        new Dictionary<string, SlotCarriesTheIdentity>(StringComparer.Ordinal)
-        {
-            ["place_owned_object"] = new SlotCarriesTheIdentity(
-                "BuildOwnedObjectPlacementTargetId",
-                "the id this request has to echo IS the carried source: the build hashes "
-                    + "`{location}:{slot}:{qualifiedItemId}:owned-object`, so the slot is what the receipt is ABOUT. The "
-                    + "TILE is the half the game thread re-decides (`Utility.playerCanPlaceItemHere`); the source is the "
-                    + "identity, and re-resolving it answers `place_owned_object_target_changed` against the caller's own "
-                    + "published id. DELETE THIS ROW if BuildOwnedObjectPlacementTargetId no longer includes the slot - the "
-                    + "gate reads that builder and fails first, and the member then belongs back in PendingWalk."),
-        };
+        new Dictionary<string, SlotCarriesTheIdentity>(StringComparer.Ordinal);
 
     /// <summary>
     /// The members that still trust the index, each with the reason it has not been walked yet. EVERY ENTRY EXPIRES: the

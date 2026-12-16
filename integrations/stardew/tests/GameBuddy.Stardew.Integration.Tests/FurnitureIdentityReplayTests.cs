@@ -62,7 +62,7 @@ public sealed class FurnitureIdentityReplayTests
         pickup.Evidence.Should().Contain(
             $"carried_slot={carriedSlot}",
             "which slot the game chose is a fact only the receipt can tell the caller - she guessed the axe's slot 0");
-        string carriedTarget = ExecutionManager.BuildOwnedObjectPlacementTargetId(world.Location, carriedSlot, FurnitureItemId);
+        string carriedTarget = ExecutionManager.BuildOwnedObjectPlacementTargetId(world.Location, FurnitureItemId);
         pickup.Evidence.Should().Contain(
             $"carried_target={carriedTarget}",
             "the identity the pickup created must come from the one builder the placement validates against");
@@ -98,7 +98,7 @@ public sealed class FurnitureIdentityReplayTests
         place.State.Should().Be(ExecutionState.Rejected);
         place.ReasonCode.Should().Be("place_owned_object_target_changed");
         place.Evidence.Should().Contain(
-            $"live={ExecutionManager.BuildOwnedObjectPlacementTargetId(world.Location, carriedSlot, FurnitureItemId)}",
+            $"live={ExecutionManager.BuildOwnedObjectPlacementTargetId(world.Location, FurnitureItemId)}",
             "a refusal that names only what the caller passed leaves it guessing the id it should have used");
     }
 
@@ -165,7 +165,7 @@ public sealed class FurnitureIdentityReplayTests
             .ToList();
 
         candidates.Should().HaveCountGreaterThan(1, "the room offers more than one tile for a 1x1 piece");
-        string identity = ExecutionManager.BuildOwnedObjectPlacementTargetId(world.Location, 0, FurnitureItemId);
+        string identity = ExecutionManager.BuildOwnedObjectPlacementTargetId(world.Location, FurnitureItemId);
         candidates.Select(candidate => candidate.TargetId).Distinct(StringComparer.Ordinal)
             .Should().Equal(new[] { identity }, "the id names the piece; the row's x/y names the tile");
         candidates.Select(candidate => $"{candidate.X},{candidate.Y}").Distinct(StringComparer.Ordinal)
