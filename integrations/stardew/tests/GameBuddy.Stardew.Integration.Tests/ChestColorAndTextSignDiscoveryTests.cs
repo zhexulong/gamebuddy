@@ -14,9 +14,9 @@ public sealed class ChestColorAndTextSignDiscoveryTests
     [Fact]
     public void ADyedChestPublishesOneColorAcrossChestsAndColorTargetsAndUndyedStaysQuiet()
     {
-        using var world = TargetFamilyWorld.Create();
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
         world.FreeOnePackSlot();
-        world.PlaceOrdinaryChest(x: 2, y: 2, items: new[] { new ChestItem("(O)472", 1) });
+        world.PlaceOrdinaryChest(x: 2, y: 2, items: new[] { new TargetFamilyCompletenessTests.ChestItem("(O)472", 1) });
         var chest = (StardewValley.Objects.Chest)world.Farm.objects[new Vector2(2, 2)];
         chest.playerChoiceColor.Value = new Color(119, 191, 255);
         world.StandAt(1, 2);
@@ -35,9 +35,12 @@ public sealed class ChestColorAndTextSignDiscoveryTests
     [Fact]
     public void ATextSignPublishesItsVisibleTextAndLegacySignKeepsDisplayItemSemantics()
     {
-        using var world = TargetFamilyWorld.Create();
-        StardewValley.Object textSign = world.PlaceObjectAt(3, 2, "(BC)TextSign", "Text Sign", 0);
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        var textSign = new StardewValley.Object { Name = "Text Sign", Category = 0, ItemId = "TextSign" };
+        typeof(Item).GetField("_qualifiedItemId", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!
+            .SetValue(textSign, "(BC)TextSign");
         typeof(StardewValley.Object).GetProperty("SignText")!.SetValue(textSign, "门口蓝莓箱");
+        world.Farm.objects[new Vector2(3, 2)] = textSign;
         world.StandAt(2, 2);
 
         IReadOnlyList<BridgeSignTarget> rows = FarmhandTargetDiscovery.DiscoverSignTargets(world.Actor);
