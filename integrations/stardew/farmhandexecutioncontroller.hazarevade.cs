@@ -11,7 +11,7 @@ namespace GameBuddy.Stardew;
 
 internal sealed partial class ExecutionManager
 {
-    private const int HazardDetectionRadiusTiles = 2;
+    private const int HazardThreatTiles = 2;
     private const int HazardEvadeReplanStallTicks = 6;
     private const int HazardTelemetryStrideTicks = 1;
     private int lastCombatObservedHealth = -1;
@@ -24,7 +24,7 @@ internal sealed partial class ExecutionManager
             return;
 
         long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        List<Monster> hostiles = HostileMonstersNear(location, actor, radius: 6);
+        List<Monster> hostiles = HostileMonstersNear(location, actor, threatTiles: 6);
         this.EmitCombatTelemetry(actor, hostiles, nowMs, hazard: null, candidate: null, preempted: null, eventName: null);
 
         LocalHazardEvadeSpec? existing = this.slots.HazardEvade.Peek();
@@ -32,7 +32,7 @@ internal sealed partial class ExecutionManager
         {
             LocalHazardEvadeSpec active = existing;
             if (!string.Equals(active.Location, location.NameOrUniqueName, StringComparison.Ordinal)
-                || !HostileMonstersNear(location, actor, HazardDetectionRadiusTiles).Any())
+                || !HostileMonstersNear(location, actor, HazardThreatTiles).Any())
             {
                 StopHazardEvadeMovement(active);
                 this.slots.HazardEvade.Clear();
@@ -82,7 +82,7 @@ internal sealed partial class ExecutionManager
             return;
         if (this.slots.BombFuse.Peek() is not null)
             return;
-        if (!HostileMonstersNear(location, actor, HazardDetectionRadiusTiles).Any())
+        if (!HostileMonstersNear(location, actor, HazardThreatTiles).Any())
             return;
 
         CombatBodyClaim requester = CombatBodyArbitration.ClaimFor(CombatBodySlotKind.HazardEvade);
@@ -163,7 +163,7 @@ internal sealed partial class ExecutionManager
             tile => StardewBodyController.IsStandableTile(location, actor, new Vector2(tile.X, tile.Y)));
     }
 
-    private static List<Monster> HostileMonstersNear(GameLocation location, Farmer actor, int radius)
+    private static List<Monster> HostileMonstersNear(GameLocation location, Farmer actor, int threatTiles)
     {
         var result = new List<Monster>();
         int actorX = actor.TilePoint.X;
@@ -171,7 +171,7 @@ internal sealed partial class ExecutionManager
         foreach (Monster monster in location.characters.OfType<Monster>())
         {
             if (monster.Health <= 0 || monster.DamageToFarmer <= 0) continue;
-            if (Math.Max(Math.Abs(monster.TilePoint.X - actorX), Math.Abs(monster.TilePoint.Y - actorY)) <= radius)
+            if (Math.Max(Math.Abs(monster.TilePoint.X - actorX), Math.Abs(monster.TilePoint.Y - actorY)) <= threatTiles)
                 result.Add(monster);
         }
         return result;
