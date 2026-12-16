@@ -226,8 +226,8 @@ public static class HazardEvadePolicy
                         $"examined={examined};budget={expansionBudget}");
                 examined += 1;
                 var next = new TilePoint(current.X + offset.X, current.Y + offset.Y);
-                if (!visited.Add(next) || !canStand(next) || !Safe(next)) continue;
-                if (monsters.Contains(next)) continue;
+                // A threatened tile may be the only way out: the destination must be safe, not every step on the way.
+                if (!visited.Add(next) || !canStand(next) || monsters.Contains(next)) continue;
                 cameFrom[next] = current;
                 pending.Enqueue(next);
             }

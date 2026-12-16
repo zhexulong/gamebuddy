@@ -163,6 +163,20 @@ public sealed class CombatBodyArbitrationTests
     }
 
     [Fact]
+    public void HazardEvadeMayPassThroughADangerTileToReachTheNearestSafeCell()
+    {
+        static bool Corridor(TilePoint tile) => tile.X == 0 && tile.Y >= -2 && tile.Y <= 2;
+        HazardEvadeVerdict verdict = HazardEvadePolicy.Decide(
+            new TilePoint(0, 0),
+            new[] { new TilePoint(1, 0) },
+            Corridor);
+
+        verdict.Evaded.Should().BeTrue(verdict.Evidence);
+        verdict.Chosen.Should().Be(new TilePoint(0, -2), "the first safe cell lies beyond one threatened tile");
+        verdict.Path.Should().Equal(new TilePoint(0, -1), new TilePoint(0, -2));
+    }
+
+    [Fact]
     public void HazardEvadeDoesNotMutateItsMonsterInput()
     {
         var monsters = new List<TilePoint> { new(1, 0) };
