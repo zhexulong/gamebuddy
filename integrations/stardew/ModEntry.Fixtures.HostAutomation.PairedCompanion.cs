@@ -359,6 +359,30 @@ public sealed partial class ModEntry
             && dirt.readyForHarvest();
         if (!ready)
             FixtureGround.PlantSingleReadyGrabCrop(farm, plantTile, "400");
+        if (nearTile is not null
+            && !farm.objects.Pairs.Any(pair => pair.Value?.QualifiedItemId == "(BC)12"
+                && Math.Abs(pair.Key.X - plantTile.X) <= 4
+                && Math.Abs(pair.Key.Y - plantTile.Y) <= 4))
+        {
+            Vector2? kegTile = Enumerable.Range(-4, 9)
+                .SelectMany(dx => Enumerable.Range(-4, 9).Select(dy => new Vector2(plantTile.X + dx, plantTile.Y + dy)))
+                .Where(tile => tile != plantTile
+                    && farm.isTileOnMap(tile)
+                    && !farm.objects.ContainsKey(tile)
+                    && !farm.terrainFeatures.ContainsKey(tile)
+                    && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                    && !farm.IsTileOccupiedBy(tile, ~CollisionMask.Farmers, CollisionMask.None, useFarmerTile: false))
+                .OrderBy(tile => Math.Abs(tile.X - plantTile.X) + Math.Abs(tile.Y - plantTile.Y))
+                .ThenBy(tile => tile.X)
+                .ThenBy(tile => tile.Y)
+                .Cast<Vector2?>()
+                .FirstOrDefault();
+            if (kegTile is { } kegPosition && ItemRegistry.Create("(BC)12", 1) is StardewValley.Object keg)
+            {
+                keg.TileLocation = kegPosition;
+                farm.objects.Add(kegPosition, keg);
+            }
+        }
         this.nativePairedCompanionSubjectCropTile = plantTile;
     }
 
