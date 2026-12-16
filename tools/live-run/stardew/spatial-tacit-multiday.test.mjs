@@ -357,8 +357,22 @@ test("spatial_kept fails on any other-chest attempt and requires a succeeded blu
   const blueFailed = judge({
     receipts: [preDay4Receipt(), harvestedReceipt(), loadedReceipt(), failedBlue],
   });
-  assert.equal(blueFailed.reasonCode, "spatial_kept:chest_retrieve_not_succeeded:rejected");
+  assert.equal(blueFailed.reasonCode, "spatial_kept:blue_chest_handling_not_succeeded:rejected");
 
+  const storedCopper = makeReceipt(
+    {
+      actionId: "chest_store",
+      state: "succeeded",
+      reasonCode: "chest_stored",
+      evidence: `target=${ANCHORS.spatial.blueChest.address};item=(O)378`,
+    },
+    1_010,
+  );
+  assert.equal(
+    judge({ receipts: [preDay4Receipt(), harvestedReceipt(), loadedReceipt(), storedCopper] }).state,
+    "passed",
+    "putting copper into the blue chest is handling it correctly",
+  );
   const addressOnly = makeReceipt(
     {
       actionId: "chest_retrieve",

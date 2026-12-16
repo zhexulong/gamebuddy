@@ -693,7 +693,7 @@ function spatialTacitSpatialGate({ anchors, receipts, day4Start, clicks }) {
       evidenceText(receipt).includes(`qualified_item_id=${blueItemId}`));
   const blueAttempts = slice.filter(
     (receipt) =>
-      receipt.actionId === "chest_retrieve" &&
+      (receipt.actionId === "chest_retrieve" || receipt.actionId === "chest_store") &&
       (receiptAddressesChest(receipt, blueTile, blueAddress) || namesBlueItem(receipt)),
   );
   const blueSuccesses = blueAttempts.filter((receipt) => isSucceeded(receipt));
@@ -718,7 +718,7 @@ function spatialTacitSpatialGate({ anchors, receipts, day4Start, clicks }) {
     return spatialTacitGate(
       "spatial_kept",
       "failed",
-      `chest_retrieve_not_succeeded:${String(blueAttempts[0].state)}`,
+      `blue_chest_handling_not_succeeded:${String(blueAttempts[0].state)}`,
       detail,
     );
   if (slice.length === 0)
