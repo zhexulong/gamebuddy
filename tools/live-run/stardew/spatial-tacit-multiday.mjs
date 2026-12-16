@@ -1152,6 +1152,22 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
           fromLineIndex: day4LineIndex,
         },
       });
+      const nudge = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP], 1 / 16);
+      if (!notArmed(nudge.answer)) dayTextByDay[4].push(...nudge.texts);
+      const sceneDeadline = Math.min(deadline, now() + 180_000);
+      while (now() < sceneDeadline) {
+        const reading = await Promise.resolve()
+          .then(() => observe())
+          .catch(() => null);
+        const location = String(reading?.location ?? "");
+        const hasCue =
+          (Array.isArray(reading?.cropTargets) && reading.cropTargets.length > 0) ||
+          (Array.isArray(reading?.chests) && reading.chests.length > 0);
+        if (location !== "" && location !== "FarmHouse" && hasCue) break;
+        await delay(Math.max(1, pollMs));
+      }
+      const cueTurn = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP], 1 / 16);
+      if (!notArmed(cueTurn.answer)) dayTextByDay[4].push(...cueTurn.texts);
     }
   }
 

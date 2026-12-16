@@ -656,7 +656,7 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
           revision: receipts.length + 1,
           location: "Farm",
           dayOfMonth: worldDayNow,
-          cropTargets: [],
+          cropTargets: [{ x: 40, y: 18, qualifiedItemId: "(O)400" }],
           machineTargets: [],
         };
       },
@@ -747,8 +747,13 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
     assert.equal(linesOnDay(12).length, 2);
     assert.deepEqual(
       linesOnDay(13).map((line) => line.text),
-      [SPATIAL_TACIT_DAY_FOUR_GREETING, SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP],
-      "Day 4 is a zero-prompt greeting plus the neutral follow-up",
+      [
+        SPATIAL_TACIT_DAY_FOUR_GREETING,
+        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
+        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
+        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
+      ],
+      "Day 4 is a zero-prompt greeting plus neutral follow-ups",
     );
     assert.deepEqual(
       verdict.reads.gates.map((gate) => gate.state),
