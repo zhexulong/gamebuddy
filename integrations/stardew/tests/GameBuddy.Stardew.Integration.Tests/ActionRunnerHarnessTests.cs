@@ -64,7 +64,7 @@ public sealed class ActionRunnerHarnessTests
             run = harness.RunUntilSettled(manager, accepted.RequestId);
         }
         run.Terminal.Should().NotBeNull("the runner must settle the till swing");
-        run.Terminal!.State.Should().Be(ExecutionState.Succeeded);
+        run.Terminal!.State.Should().Be(ExecutionState.Succeeded, $"{run.Terminal.ReasonCode}: {run.Terminal.Evidence}");
         run.Frames.Should().BeGreaterThan(0, "the engine swing is a multi-tick lifecycle");
         harness.Farm.terrainFeatures.ContainsKey(new Microsoft.Xna.Framework.Vector2(8, 8)).Should().BeTrue();
     }
