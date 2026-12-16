@@ -7,12 +7,14 @@ const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const TESTS = [
   "host/dist-test/stardew-completion-evidence-coverage.test.js",
   "host/dist-test/action-tool-presentation-derivation.test.js",
+  "host/dist-test/stump-identity-vocabulary.test.js",
 ];
 const BOOTSTRAP = "host/scripts/compiled-test-bootstrap.mjs";
 const PATTERN =
   "the_receipt_corpus_describes_the_mod_code_that_exists_now|" +
   "every_field_a_real_receipt_carries_is_read_by_its_own_rows|" +
-  "a_resolved_at_execution_argument_is_never_described_as_one_the_caller_must_copy";
+  "a_resolved_at_execution_argument_is_never_described_as_one_the_caller_must_copy|" +
+  "two_runtime_stump_identities_render_distinct_words";
 const TIMEOUT_MS = 60_000;
 
 export function receiptCorpusLine(result) {
@@ -38,7 +40,7 @@ export function receiptCorpusRung({
   const tests = Number(/^ℹ tests (\d+)$/mu.exec(output)?.[1] ?? "0");
   const pass = Number(/^ℹ pass (\d+)$/mu.exec(output)?.[1] ?? "0");
   const fail = Number(/^ℹ fail (\d+)$/mu.exec(output)?.[1] ?? "0");
-  if (outcome.status !== 0 || tests < 3 || fail > 0 || pass !== tests)
+  if (outcome.status !== 0 || tests < 4 || fail > 0 || pass !== tests)
     return {
       status: "failed",
       ms,
