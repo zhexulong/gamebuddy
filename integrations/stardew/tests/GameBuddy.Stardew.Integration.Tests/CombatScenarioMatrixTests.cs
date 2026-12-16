@@ -82,4 +82,57 @@ public sealed class CombatScenarioMatrixTests
         run.Damage.Should().BeGreaterThan(0, "a pincer scenario reaches real damage");
         run.SlimeState.Should().NotBe("none");
     }
+    [Fact]
+    public void AnOverlappingSlimePaysOnlyOnceInsideTheInvulnerabilityWindow()
+    {
+        (int Damage, int Health, string SlimeState) one = RunScenario(
+            (_, harness) =>
+            {
+                GreenSlime slime = harness.SpawnGreenSlime(4, 4);
+                slime.Position = Game1.player.Position;
+            },
+            frames: 1);
+        (int Damage, int Health, string SlimeState) three = RunScenario(
+            (_, harness) =>
+            {
+                GreenSlime slime = harness.SpawnGreenSlime(4, 4);
+                slime.Position = Game1.player.Position;
+            },
+            frames: 3);
+
+        three.Damage.Should().Be(one.Damage, "the engine's invulnerability window prevents a second hit in three frames");
+        three.Health.Should().Be(one.Health);
+    }
+
+    [Fact]
+    public void ALowHealthActorStillPaysTheRealContactDamage()
+    {
+        using ActionRunnerHarness harness = ActionRunnerHarness.Create(withContent: true);
+        harness.SetRandomSeed(7);
+        harness.World.StandAt(4, 4);
+        harness.PrepareActorForDamage(5);
+        GreenSlime slime = harness.SpawnGreenSlime(4, 4);
+        slime.Position = Game1.player.Position;
+
+        int damage = harness.ApplyContactDamage();
+
+        damage.Should().BeGreaterThan(0, "the low-health branch is still the real takeDamage path");
+        Game1.player.health.Should().BeLessThan(5);
+    }
+
+    [Fact]
+    public void AnUnarmedActorTakesTheSameRealContactDamagePath()
+    {
+        using ActionRunnerHarness harness = ActionRunnerHarness.Create(withContent: true);
+        harness.SetRandomSeed(7);
+        harness.World.StandAt(4, 4);
+        harness.PrepareActorForDamage(100);
+        GreenSlime slime = harness.SpawnGreenSlime(4, 4);
+        slime.Position = Game1.player.Position;
+
+        int damage = harness.ApplyContactDamage();
+
+        damage.Should().BeGreaterThan(0, "contact damage does not require a weapon in the pack");
+    }
+
 }
