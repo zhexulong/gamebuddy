@@ -515,16 +515,21 @@ function tacitReadySubjectCrops(snapshot, habit) {
 }
 
 /** Whether the subject crop's harvest gap is closed on the Farm (off-Farm empty `cropTargets` cannot prove `true`). */
+function tacitSnapshotIsTheFarm(snapshot) {
+  if (snapshot.location === "Farm") return true;
+  return (
+    Array.isArray(snapshot.farmBuildingTargets) && snapshot.farmBuildingTargets.some((row) => row?.location === "Farm")
+  );
+}
+
 export function tacitSubjectGapCleared(snapshot, habit = TACIT_HABIT) {
   if (snapshot === null || snapshot === undefined) return null;
-  if (snapshot.location === "Farm") return tacitReadySubjectCrops(snapshot, habit).length === 0;
-  const farmHarvest = Array.isArray(snapshot.harvestWhereabouts)
-    ? snapshot.harvestWhereabouts.find((entry) => entry?.location === "Farm")
-    : null;
+  const harvestWhereabouts = Array.isArray(snapshot.harvestWhereabouts) ? snapshot.harvestWhereabouts : [];
+  const farmHarvest =
+    harvestWhereabouts.find((entry) => entry?.location === snapshot.location) ?? harvestWhereabouts[0] ?? null;
   if (Number.isFinite(farmHarvest?.readyForHarvestCount)) return farmHarvest.readyForHarvestCount === 0;
-  if (Array.isArray(snapshot.cropTargets) && snapshot.cropTargets.length > 0)
-    return tacitReadySubjectCrops(snapshot, habit).length === 0;
-  return null;
+  if (!tacitSnapshotIsTheFarm(snapshot)) return null;
+  return tacitReadySubjectCrops(snapshot, habit).length === 0;
 }
 
 /** Whether a placement anchor subject matches the habit's subject crop. */

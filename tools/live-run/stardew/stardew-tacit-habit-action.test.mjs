@@ -916,12 +916,40 @@ test("gapCleared stays false when companion wakes indoors while Farm still holds
   assert.equal(tacitSubjectGapCleared({ location: "Farm", cropTargets: [] }), true);
   assert.equal(
     tacitSubjectGapCleared({
-      location: "GameBuddyFixtureNavigation_447088730",
+      location: "GameBuddyFixtureNavigation农场",
+      cropTargets: [],
+      harvestWhereabouts: [{ location: "GameBuddyFixtureNavigation农场", readyForHarvestCount: 1 }],
+    }),
+    false,
+    "a renamed farm's whereabouts row still names the farm that holds a ripe crop",
+  );
+  assert.equal(
+    tacitSubjectGapCleared({
+      location: "GameBuddyFixtureNavigation农场",
       cropTargets: [{ displayName: "草莓", readyForHarvest: false }],
+      farmBuildingTargets: [{ location: "Farm", buildingType: "Farmhouse" }],
       harvestWhereabouts: [],
     }),
     true,
-    "a farm whose published label is the save's own name closes the gap from its crop rows, not a literal Farm match",
+    "the farm is identified by its canonical farm-building rows, not a literal location label or a local crop row count",
+  );
+  assert.equal(
+    tacitSubjectGapCleared({
+      location: "Greenhouse",
+      cropTargets: [{ displayName: "草莓", readyForHarvest: false }],
+      harvestWhereabouts: [],
+    }),
+    null,
+    "crop rows on another map cannot close the farm's gap",
+  );
+  assert.equal(
+    tacitSubjectGapCleared({
+      location: "FarmHouse",
+      cropTargets: [],
+      harvestWhereabouts: [{ location: "GameBuddyFixtureNavigation农场", readyForHarvestCount: 1 }],
+    }),
+    false,
+    "waking indoors cannot claim the gap is closed while the farm still holds a ripe crop",
   );
 
   const probe = tacitProbeRun({
