@@ -332,7 +332,8 @@ string? bodyProgramUnavailableReason = null,
             // What the action is called and the kinds it acts on - the two facts a mounted tool states about the action
             // itself rather than about the model's experience of it, which stays in the Host.
             presentation?.Label,
-            presentation?.TargetKinds);
+            presentation?.TargetKinds,
+            descriptor.Effects is { } effects ? new FarmhandActionEffectsWire(Array.AsReadOnly(effects.Declared.Select(effect => new FarmhandActionEffectWire(effect.Class.ToWireValue(), effect.Subject, effect.ObservedBy)).ToArray()), effects.None) : null);
 
     internal bool TryObserve(long generation, BridgeEnvelope<BridgeObserveRequest>? envelope, out BridgeEnvelope<BridgeSnapshot>? response, out string reasonCode)
     {
@@ -2114,5 +2115,3 @@ internal sealed record BridgeSystemNoticeReceipt(string NoticeId, long Revision)
 internal sealed record BridgeCompanionStatusRequest(string StatusId, long Sequence, string State, string ReasonKey, int TtlMs);
 internal sealed record BridgePlayerControlReceipt(string ControlId, string SourceEventId, string Status);
 internal sealed record BridgeLifecycle(string State, string ReasonCode);
-
-

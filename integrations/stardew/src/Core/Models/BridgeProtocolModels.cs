@@ -198,7 +198,6 @@ public sealed record BodyNodeAdmissionExecutionBindingWire(string ProgramId, str
       IReadOnlyDictionary<string, BodyNodeAdmissionCanonicalValueWire> CanonicalBoundArgs,
       IReadOnlyDictionary<string, string> DerivedResourceClaims, long DeadlineMs, string Code) : BodyNodeAdmissionResultWire;
   public abstract record BodyNodeAdmissionResultWire;
-
 public sealed record BridgeTile(float X, float Y);
 /// <summary>Deterministic Mod-declared action identity projected on hello_ack.
 /// Reflects FarmhandActionCatalog.Registrations exactly; the Host treats this as
@@ -219,7 +218,7 @@ public sealed record FarmhandActionArgumentWire(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxLength = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ResolvedAtExecution = null);
 public sealed record FarmhandActionResourceTemplateClaimWire(string Key, string Value);
 public sealed record FarmhandActionResourceTemplateWire(IReadOnlyList<FarmhandActionResourceTemplateClaimWire> Claims);
-public sealed record FarmhandActionPostconditionWire(string Name);
+public sealed record FarmhandActionPostconditionWire(string Name); public sealed record FarmhandActionEffectWire(string Class, string Subject, string ObservedBy); public sealed record FarmhandActionEffectsWire(IReadOnlyList<FarmhandActionEffectWire> Declared, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? None = null);
 public sealed record FarmhandActionObservationBindingDescriptorWire(string Type, int Version, bool Required, IReadOnlyList<string> RequiredProperties);
 /// <summary>Where the body must already stand, in the Mod's own words (<c>Relation</c>: `adjacent`, or `self_walked`
 /// when the action closes the distance itself), or null when that relationship states no distance.</summary>
@@ -254,7 +253,8 @@ public sealed record FarmhandActionDescriptorWire(
     // wrote. `TargetKinds` is the words `stardew_search_interactions` matches a caller's own query against. The SENTENCE a
     // model reads about either is not here: prose about the model's experience of the tool is the Host's.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? TargetKinds = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? TargetKinds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FarmhandActionEffectsWire? Effects = null
 );
 
 public sealed record FarmhandActionRegistrationWire(

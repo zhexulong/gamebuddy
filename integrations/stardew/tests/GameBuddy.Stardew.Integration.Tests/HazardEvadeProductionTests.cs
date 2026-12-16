@@ -1,10 +1,12 @@
 using System;
+using System.Runtime.CompilerServices;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
 using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.Monsters;
 using Xunit;
+using static GameBuddy.Stardew.Integration.Tests.TargetFamilyCompletenessTests;
 
 namespace GameBuddy.Stardew.Integration.Tests;
 
@@ -59,9 +61,42 @@ public sealed class HazardEvadeProductionTests
             .GetValue(slots)!;
         rows.Should().Contain(row => row.Slot == "HazardEvade");
         rows.Count.Should().Be(17, "HazardEvade is the seventeenth declared body slot");
-        harness.SpawnGreenSlime(3, 4);
+        harness.World.PutToolInPackSlot(0, typeof(StardewValley.Tools.Hoe), "(T)Hoe", upgradeLevel: 0);
+        harness.World.MakeDiggable(8, 8);
+        harness.World.StandAt(8, 7);
+        Game1.netWorldState.Value!.LocationWeather["Default"] = new StardewValley.Network.LocationWeather();
+        Game1.player.CurrentToolIndex = 0;
+        Game1.player.FacingDirection = 2;
+        harness.SpawnGreenSlime(7, 7);
+        using (ToolSwingProcessScope.Create())
+        {
+            LocalExecutionReceipt accepted = manager.RequestLocalTillSoil(
+                "replay_atomic_till_under_slime", 8, 8, charge: 0, requestedDeadlineMs: harness.Deadline());
+            accepted.State.Should().Be(ExecutionState.Accepted, accepted.Evidence);
+            manager.Update();
+            BodySlotSeeding.Peek(manager, "activeHazardEvade").Should().BeNull("an atomic tool swing is not torn down");
+            BodySlotSeeding.Peek(manager, "activeToolSwing").Should().NotBeNull("the atomic holder still owns the body");
+        }
+    }
+
+    [Fact]
+    public void AMonsterTwoTilesAwayDoesNotPreemptDeliberateWork()
+    {
+        using ActionRunnerHarness harness = ActionRunnerHarness.Create(withContent: true);
+        harness.World.StandAt(4, 4);
+        ExecutionManager manager = harness.Manager("move_to_tile");
+        LocalExecutionReceipt accepted = manager.RequestLocalMove(
+            "req_move_distance_two",
+            new Vector2(10f, 4f),
+            harness.Deadline());
+        accepted.State.Should().Be(ExecutionState.Accepted, accepted.Evidence);
+        harness.SpawnGreenSlime(6, 4);
+
         manager.Update();
-        BodySlotSeeding.Peek(manager, "activeHazardEvade").Should().NotBeNull();
+
+        manager.TryGetReceipt("req_move_distance_two", out LocalExecutionReceipt move).Should().BeTrue();
+        move.State.Should().Be(ExecutionState.Accepted, "two tiles away is outside the danger radius and must not cancel work");
+        BodySlotSeeding.Peek(manager, "activeHazardEvade").Should().BeNull();
     }
 
     [Fact]

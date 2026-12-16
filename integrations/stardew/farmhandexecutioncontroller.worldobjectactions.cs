@@ -477,18 +477,22 @@ internal sealed partial class ExecutionManager
         // bounded and stops the moment the object is gone, so a request never leaves a
         // half-removed object behind as a claimed success.
         const int maximumSwingCount = 12;
-        // The stamina floor, before the first swing. A SupplyCrate carries its own hit budget
-        // (`Object.cs:1192-1304`), so the loop cannot know how many swings it will take and prices its own cap.
+        // One native swing removes an ordinary crafted object or twig; only a SupplyCrate needs its own hit budget
+        // (`Object.cs:1192-1304`). Pricing every target at twelve swings refused a 16-stamina twig while pretending the
+        // day's later swings would also fail.
+        int worstCaseSwings = target.name is not null && target.name.Contains("SupplyCrate", StringComparison.Ordinal)
+            ? maximumSwingCount
+            : 1;
         ToolStaminaVerdict stamina = ToolStaminaGuard.Check(
             Game1.player.Stamina,
-            ToolStaminaGuard.PerSwingCharge(Game1.player.ForagingLevel, tool.IsEfficient) * maximumSwingCount);
+            ToolStaminaGuard.PerSwingCharge(Game1.player.ForagingLevel, tool.IsEfficient) * worstCaseSwings);
         if (!stamina.Allowed)
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
                 stamina.ReasonCode,
-                $"target={targetX},{targetY};item={itemId};{stamina.Evidence};swings_worst_case={maximumSwingCount}");
+                $"target={targetX},{targetY};item={itemId};{stamina.Evidence};swings_worst_case={worstCaseSwings}");
         int swingCount = 0;
         try
         {

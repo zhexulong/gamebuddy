@@ -1785,7 +1785,7 @@ function treeChopSuffix(candidate: Record<string, unknown>): string {
   const species = rowText(candidate.treeType);
   if (species !== undefined) parts.push(boundedName(species));
   if (typeof candidate.growthStage === "number" && candidate.growthStage < MATURE_TREE_GROWTH_STAGE) parts.push("树苗");
-  if (candidate.stump === true) parts.push("树桩");
+  if (candidate.stump === true) parts.push("普通树桩");
   if (candidate.tapped === true) parts.push("已挂树液器");
   if (candidate.moss === true) parts.push("青苔");
   // HEALTH IS DURABILITY LEFT, so it is a state word only after the first swing: a mature tree starts at ten and a row
@@ -3421,7 +3421,7 @@ export function spatialQuery(selection: ObservationSelection): SpatialQuery {
  */
 const TREE_MOSS_WORD = "青苔";
 const TREE_NO_MOSS_WORD = "无苔";
-const TREE_STUMP_WORD = "树桩";
+const TREE_STUMP_WORD = "普通树桩";
 const TREE_TAPPED_WORD = "取汁器";
 const TREE_STAGE_WORD = "成长";
 

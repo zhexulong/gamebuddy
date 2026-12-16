@@ -140,6 +140,21 @@ public sealed class BridgeSessionPublicationTests
         JsonElement serializedCutWeeds = serializedPayload.GetProperty("registrations")
             .EnumerateArray()
             .Single(registration => registration.GetProperty("actionId").GetString() == "cut_weeds");
+        JsonElement serializedEnterMine = serializedPayload.GetProperty("registrations")
+            .EnumerateArray()
+            .Single(registration => registration.GetProperty("actionId").GetString() == "enter_mine");
+        serializedEnterMine.GetProperty("descriptor").GetProperty("effects").GetProperty("declared")
+            .EnumerateArray().Any(effect =>
+                effect.GetProperty("class").GetString() == "moves_actor"
+                && effect.GetProperty("subject").GetString() == "actor_location")
+            .Should().BeTrue("hello_ack must carry the declared effects the Host compiler reads for cross-tile plans");
+        JsonElement serializedTillSoil = serializedPayload.GetProperty("registrations")
+            .EnumerateArray()
+            .Single(registration => registration.GetProperty("actionId").GetString() == "till_soil");
+        serializedTillSoil.GetProperty("descriptor").GetProperty("effects").GetProperty("none").GetString()
+            .Should().Be("addressed_row_only");
+        serializedTillSoil.GetProperty("descriptor").GetProperty("effects").GetProperty("declared").GetArrayLength()
+            .Should().Be(0);
         JsonElement cutWeedsApproach = serializedCutWeeds.GetProperty("descriptor").GetProperty("approach");
         cutWeedsApproach.EnumerateObject().Select(property => property.Name).Should().Equal("relation");
         cutWeedsApproach.GetProperty("relation").GetString().Should().Be("self_walked");

@@ -11,7 +11,7 @@ namespace GameBuddy.Stardew;
 
 internal sealed partial class ExecutionManager
 {
-    private const int HazardThreatTiles = 2;
+    private const int HazardThreatTiles = HazardEvadePolicy.DangerRadiusTiles;
     private const int HazardEvadeReplanStallTicks = 6;
     private const int HazardTelemetryStrideTicks = 1;
     private int lastCombatObservedHealth = -1;
@@ -91,6 +91,12 @@ internal sealed partial class ExecutionManager
             return;
 
         HazardEvadeVerdict plan = PlanHazardEvade(actor, location, hostiles);
+        if (!plan.Evaded || plan.Chosen is not { } safeTile || plan.Path.Count == 0)
+        {
+            this.EmitCombatTelemetry(actor, hostiles, nowMs, null, plan.Chosen, null, "hazard_evade_no_safe_cell");
+            return;
+        }
+
         string? preempted = null;
         if (this.HasBodyWork())
         {
@@ -98,12 +104,6 @@ internal sealed partial class ExecutionManager
             preempted = string.IsNullOrEmpty(cancelled.ExecutionId) ? "body_work" : cancelled.ExecutionId;
             if (!this.slots.IsSettled)
                 return;
-        }
-
-        if (!plan.Evaded || plan.Chosen is not { } safeTile || plan.Path.Count == 0)
-        {
-            this.EmitCombatTelemetry(actor, hostiles, nowMs, null, plan.Chosen, preempted, "hazard_evade_no_safe_cell");
-            return;
         }
 
         PathFindController? hazardController = InstallHazardEvadePath(location, actor, plan.Path);
@@ -135,9 +135,10 @@ internal sealed partial class ExecutionManager
     private CombatBodyClaim? HazardEvadeHolderClaim(out string? holderName)
     {
         holderName = null;
-        if (this.slots.BombFuse.Peek() is not null || this.slots.DayAdvance.Peek() is not null
-            || this.slots.MountTransport.Peek() is not null || this.slots.BusRide.Peek() is not null)
-            return CombatBodyArbitration.ClaimFor(CombatBodySlotKind.BombFuse, cancelSafe: false);
+        if (this.slots.BombFuse.Peek() is not null) { holderName = "BombFuse"; return CombatBodyArbitration.ClaimFor(CombatBodySlotKind.BombFuse, cancelSafe: false); }
+        if (this.slots.DayAdvance.Peek() is not null) { holderName = "DayAdvance"; return CombatBodyArbitration.ClaimFor(CombatBodySlotKind.DayAdvance, cancelSafe: false); }
+        if (this.slots.MountTransport.Peek() is not null) { holderName = "MountTransport"; return CombatBodyArbitration.ClaimFor(CombatBodySlotKind.MountTransport, cancelSafe: false); }
+        if (this.slots.BusRide.Peek() is not null) { holderName = "BusRide"; return CombatBodyArbitration.ClaimFor(CombatBodySlotKind.BusRide, cancelSafe: false); }
         if (this.slots.ToolSwing.Peek() is not null) { holderName = "ToolSwing"; return CombatBodyArbitration.ClaimFor(CombatBodySlotKind.ToolSwing, cancelSafe: false); }
         if (this.slots.ItemUse.Peek() is not null) { holderName = "ItemUse"; return CombatBodyArbitration.ClaimFor(CombatBodySlotKind.ItemUse, cancelSafe: false); }
         if (this.slots.Fishing.Peek() is not null) { holderName = "Fishing"; return CombatBodyArbitration.ClaimFor(CombatBodySlotKind.Fishing, cancelSafe: false); }
@@ -221,7 +222,7 @@ internal sealed partial class ExecutionManager
         string kind = healthChanged && eventName is null ? "damage_event" : eventName ?? "monster_summary";
         this.monitor.Log(
             $"[combat-telemetry] event={kind};tick={this.tick};at={nowMs};location={actor.currentLocation?.NameOrUniqueName ?? "none"};tile={actor.TilePoint.X},{actor.TilePoint.Y};health={healthBefore}->{actor.health};monsters={summary};candidate={safe};chosen={chosen};preempted={preempted ?? "none"};holder={hazard?.HolderName ?? "none"}",
-            StardewModdingAPI.LogLevel.Trace);
+            StardewModdingAPI.LogLevel.Info);
     }
 }
 

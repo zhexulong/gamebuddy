@@ -805,9 +805,9 @@ export type ActionRegistrationDescriptor = Readonly<{
    * shape beside this one.
    * </p>
    * <p>
-   * The Mod publishes it on the STATIC surface artifact the script compiler reads; the `hello_ack` wire descriptor does
-   * not carry it, and the artifact's own validator (`packages/game-action-program/src/descriptors.mjs` `validEffects`)
-   * holds every member to the closed sets before this side ever sees it.
+   * The Mod publishes it on both the STATIC surface artifact the script compiler reads and the `hello_ack` wire
+   * descriptor the runtime plan compiler reads; the artifact's own validator
+   * (`packages/game-action-program/src/descriptors.mjs` `validEffects`) holds every member to the closed sets.
    * </p>
    */
   effects?: Readonly<{
