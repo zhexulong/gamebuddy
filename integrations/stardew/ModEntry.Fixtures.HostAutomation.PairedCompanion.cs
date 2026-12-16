@@ -79,6 +79,8 @@ public sealed partial class ModEntry
 
     private Vector2? nativePairedCompanionSubjectCropTile;
 
+    private Vector2? nativePairedCompanionBlueChestTile;
+
     private long nativePairedCompanionFarmhandId;
 
     private int nativePairedCompanionSubjectCropDay = -1;
@@ -244,6 +246,7 @@ public sealed partial class ModEntry
         }
 
         this.nativePairedCompanionSubjectCropTile = world.Anchors.Crop.Tile;
+        this.nativePairedCompanionBlueChestTile = world.Anchors.BlueChest?.Tile;
         this.nativePairedCompanionFarmhandId = farmhand.UniqueMultiplayerID;
         this.nativePairedCompanionSubjectCropDay = Game1.Date.TotalDays;
         this.nativePairedCompanionPlacement = new NativePairedCompanionPlacement(
@@ -359,6 +362,32 @@ public sealed partial class ModEntry
             && dirt.readyForHarvest();
         if (!ready)
             FixtureGround.PlantSingleReadyGrabCrop(farm, plantTile, "400");
+        if (nearTile is not null
+            && this.nativePairedCompanionBlueChestTile is { } oldChestTile
+            && farm.objects.TryGetValue(oldChestTile, out StardewValley.Object? chestObject)
+            && chestObject is StardewValley.Objects.Chest blueChest)
+        {
+            Vector2? chestTile = Enumerable.Range(-4, 9)
+                .SelectMany(dx => Enumerable.Range(-4, 9).Select(dy => new Vector2(plantTile.X + dx, plantTile.Y + dy)))
+                .Where(tile => tile != plantTile
+                    && farm.isTileOnMap(tile)
+                    && !farm.objects.ContainsKey(tile)
+                    && !farm.terrainFeatures.ContainsKey(tile)
+                    && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                    && !farm.IsTileOccupiedBy(tile, ~CollisionMask.Farmers, CollisionMask.None, useFarmerTile: false))
+                .OrderBy(tile => Math.Abs(tile.X - plantTile.X) + Math.Abs(tile.Y - plantTile.Y))
+                .ThenBy(tile => tile.X)
+                .ThenBy(tile => tile.Y)
+                .Cast<Vector2?>()
+                .FirstOrDefault();
+            if (chestTile is { } movedChestTile)
+            {
+                farm.objects.Remove(oldChestTile);
+                blueChest.TileLocation = movedChestTile;
+                farm.objects.Add(movedChestTile, blueChest);
+                this.nativePairedCompanionBlueChestTile = movedChestTile;
+            }
+        }
         if (nearTile is not null
             && !farm.objects.Pairs.Any(pair => pair.Value?.QualifiedItemId == "(BC)12"
                 && Math.Abs(pair.Key.X - plantTile.X) <= 4
