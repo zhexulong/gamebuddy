@@ -249,6 +249,7 @@ public sealed class ModEntryFixtureBoundaryTests
         // of the tile her own process stands on, the verification of the report she writes back, and the builder both
         // lanes share so the published tile and the warped tile cannot be two searches.
         "InitializeNativePairedCompanionFixture", "TryVerifyNativePairedCompanionPlacement",
+        "TryReplenishPairedCompanionSubjectCrop",
         "RefuseNativePairedCompanionPlacement", "BuildNativeLocalPairedCompanionWorld",
             "NativeLocalPairedCompanionWorldLine", "SeedPairedCompanionFarmWork",
             "GivePairedCompanionTheDaysKit", "GrantPairedCompanionDayKitItems", "TakeTheDaysKitAwayFromTheMockPlayer",

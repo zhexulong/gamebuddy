@@ -163,6 +163,7 @@ public sealed partial class ModEntry
         // on the other side, and on every run that never published one.
         this.TryVerifyNativePairedCompanionPlacement();
         this.TryPlaceNativePairedCompanionFixture();
+        this.TryReplenishPairedCompanionSubjectCrop();
         HostAutomationConfig? automation = this.config.HostAutomation;
         if (this.hostAutomationFixtureInitialized || this.hostAutomationTerminal || automation is not { Enable: true })
             return;

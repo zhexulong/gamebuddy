@@ -77,6 +77,10 @@ public sealed partial class ModEntry
 
     private NativePairedCompanionPlacement? nativePairedCompanionPlacement;
 
+    private Vector2? nativePairedCompanionSubjectCropTile;
+
+    private int nativePairedCompanionSubjectCropDay = -1;
+
     /// <summary>Whether this launch has already populated the Farm with the single-player Givens.</summary>
     private bool nativePairedCompanionWorldSeeded;
 
@@ -237,6 +241,7 @@ public sealed partial class ModEntry
             return;
         }
 
+        this.nativePairedCompanionSubjectCropTile = world.Anchors.Crop.Tile;
         this.nativePairedCompanionPlacement = new NativePairedCompanionPlacement(
             farmhand.UniqueMultiplayerID,
             farm.NameOrUniqueName,
@@ -312,6 +317,23 @@ public sealed partial class ModEntry
                 : "GameBuddy paired companion farm work was not seeded: SetupBigFarm refused.",
             seeded ? LogLevel.Info : LogLevel.Warn);
         PairedCompanionWorkshopSetup.PlaceFarmMachines(farm);
+    }
+
+    internal void TryReplenishPairedCompanionSubjectCrop()
+    {
+        if (!Game1.IsMasterGame || !Context.IsWorldReady || this.nativePairedCompanionSubjectCropTile is not { } cropTile)
+            return;
+        int today = Game1.Date.TotalDays;
+        if (today == this.nativePairedCompanionSubjectCropDay)
+            return;
+        this.nativePairedCompanionSubjectCropDay = today;
+        if (Game1.getFarm() is not Farm farm)
+            return;
+        bool ready = farm.terrainFeatures.TryGetValue(cropTile, out StardewValley.TerrainFeatures.TerrainFeature? feature)
+            && feature is StardewValley.TerrainFeatures.HoeDirt { crop: not null } dirt
+            && dirt.readyForHarvest();
+        if (!ready)
+            FixtureGround.PlantSingleReadyGrabCrop(farm, cropTile, "400");
     }
 
     private void TryVerifyNativePairedCompanionPlacement()
