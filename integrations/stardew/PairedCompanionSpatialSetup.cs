@@ -333,8 +333,6 @@ internal static class PairedCompanionSpatialSetup
     {
         StardewValley.Object sign = ItemRegistry.Create<StardewValley.Object>(ModEntry.PairedSpatialSignItemId, 1);
         sign.signText.Value = label;
-        if (!sign.IsTextSign() || !string.Equals(sign.SignText, label, StringComparison.Ordinal))
-            typeof(StardewValley.Object).GetProperty("SignText")!.SetValue(sign, label);
         farm.objects.Add(tile, sign);
         if (!string.Equals(sign.QualifiedItemId, ModEntry.PairedSpatialSignItemId, StringComparison.Ordinal)
             || !farm.objects.TryGetValue(tile, out StardewValley.Object? placed)
