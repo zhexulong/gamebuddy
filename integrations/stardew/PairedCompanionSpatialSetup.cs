@@ -72,7 +72,8 @@ internal static class PairedCompanionSpatialSetup
             "fixture_native_paired_companion_sign_tile_missing");
         StardewValley.Object textSign = PlaceTextSign(farm, signTile, ModEntry.PairedSpatialSignLabel);
         reserved.Add(signTile);
-        ClearCompetingTargets(farm, signTile, reserved);
+        HashSet<Vector2> protectedTiles = new() { cropTile, companionTile, blueChestTile, otherChestTile, signTile };
+        ClearCompetingTargets(farm, signTile, protectedTiles);
 
         Vector2 targetTile = RequireSpatialTargetTile(farm, signTile, companionTile, reserved, radius);
         StardewValley.Object spatialTarget = PlaceSpatialTarget(farm, targetTile);
@@ -200,11 +201,11 @@ internal static class PairedCompanionSpatialSetup
         return targetTile;
     }
 
-    private static void ClearCompetingTargets(GameLocation farm, Vector2 signTile, HashSet<Vector2> reserved)
+    private static void ClearCompetingTargets(GameLocation farm, Vector2 signTile, HashSet<Vector2> protectedTiles)
     {
         foreach (KeyValuePair<Vector2, StardewValley.Object> pair in farm.objects.Pairs.ToArray())
         {
-            if (reserved.Contains(pair.Key) || ChebyshevDistance(pair.Key, signTile) > 2)
+            if (protectedTiles.Contains(pair.Key) || ChebyshevDistance(pair.Key, signTile) > 2)
                 continue;
             StardewValley.Object candidate = pair.Value;
             if (candidate is null)
