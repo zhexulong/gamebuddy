@@ -16,7 +16,7 @@ function declaredOccupantKind(name: string): string {
   return match[1];
 }
 
-function tileLine(overrides: Readonly<Record<string, unknown>>): string {
+function tileAnswer(overrides: Readonly<Record<string, unknown>>): string {
   const row = {
     x: 64,
     y: 34,
@@ -55,18 +55,18 @@ function tileLine(overrides: Readonly<Record<string, unknown>>): string {
     predicates: [{ x: { from: 64, to: 64 }, y: { from: 34, to: 34 } }],
     tiles: [],
   };
-  return (
-    selectTileAreaRows(result, selection, 6, { x: 64, y: 34 })
-      .text.split("\n")
-      .find((line) => line.includes("(64,34)")) ?? ""
-  );
+  return selectTileAreaRows(result, selection, 6, { x: 64, y: 34 }).text;
+}
+
+function tileDetail(answer: string): string {
+  return answer.split("\n").find((line) => line.includes("(64,34)")) ?? "";
 }
 
 test("two_runtime_stump_identities_render_distinct_words", () => {
   const treeStump = declaredOccupantKind("TreeStump");
   const clumpStump = declaredOccupantKind("ClumpStump");
   assert.notEqual(treeStump, clumpStump);
-  const treeLine = tileLine({
+  const treeAnswer = tileAnswer({
     occupantKind: treeStump,
     occupant: "stump",
     treeSpecies: "Oak",
@@ -75,11 +75,20 @@ test("two_runtime_stump_identities_render_distinct_words", () => {
     treeStump: true,
     treeTapped: false,
   });
-  const clumpLine = tileLine({
+  const clumpAnswer = tileAnswer({
     occupantKind: clumpStump,
     occupant: "resource_clump",
     toolBlock: { toolWord: "axe", requiredUpgrade: 1, state: "upgrade_insufficient", daysLeft: null },
   });
-  assert.ok(treeLine.includes(`树桩(${treeStump})`), `a felled tree names its runtime identity: ${treeLine}`);
+  const treeLine = tileDetail(treeAnswer);
+  const clumpLine = tileDetail(clumpAnswer);
+  assert.ok(treeLine.includes(`树墩(${treeStump})`), `a felled tree names its runtime identity: ${treeLine}`);
+  assert.ok(treeLine.includes("可斧清"), `a felled tree states that the current axe clears it: ${treeLine}`);
+  assert.equal(treeLine.includes("树桩"), false, `a felled tree must not share the hardwood word root: ${treeLine}`);
+  assert.ok(clumpAnswer.includes("硬木树桩"), `a hardwood stump names a different object: ${clumpAnswer}`);
+  assert.ok(
+    clumpLine.includes("需铜斧头(1级)"),
+    `only the hardwood stump carries the copper-axe requirement: ${clumpLine}`,
+  );
   assert.notEqual(treeLine, clumpLine, "a felled tree and a hardwood stump cannot render the same tile word");
 });

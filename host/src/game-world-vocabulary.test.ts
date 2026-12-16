@@ -586,10 +586,10 @@ test("a tile row states a tree's own state as presence words beside its coordina
   // apart (`cadc09cb`, 2026-12-05).
   assert.match(inverse, /无苔/u, `a mature tree without moss says so: ${inverse}`);
   assert.equal(inverse.includes("青苔"), false, `and it never claims moss it does not have: ${inverse}`);
-  assert.match(inverse, /树桩/u, `a stump says so: ${inverse}`);
+  assert.match(inverse, /树墩/u, `a stump says so: ${inverse}`);
   assert.match(
     inverse,
-    /\(62,18\)[^\n]*无苔[^\n]*树桩[^\n]*取汁器[^\n]*Oak/u,
+    /\(62,18\)[^\n]*无苔[^\n]*树墩\(tree_stump\)[^\n]*可斧清[^\n]*取汁器[^\n]*Oak/u,
     `several features print as a run of words: ${inverse}`,
   );
   // A SAPLING HAS NO MOSS TO STATE, so the symmetric word stays off its line: `无苔` on a growth-stage-2 tree would be a
@@ -1830,7 +1830,7 @@ test("a_row_states_the_state_its_producer_carries: the merged rows print each ph
     /种子已摇/u,
     "a seed that has already been shaken is told apart from one still worth shaking",
   );
-  assert.match(render({ treeChopSourceTargets: [tree({ soaked: true, stump: true })] }), /树桩/u);
+  assert.match(render({ treeChopSourceTargets: [tree({ soaked: true, stump: true })] }), /树墩[^\n]*可斧清/u);
   assert.match(render({ treeChopSourceTargets: [tree({ tapped: true })] }), /已挂树液器/u);
 
   // THE SITE AND THE TILE. Ground the Hoe still admits and a tilled tile with nothing on it were the same words.

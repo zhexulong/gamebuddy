@@ -347,7 +347,7 @@ test("observation formatting standard: unified single-path rendering, zero true/
   // The watered symbol already says `已浇水` and `有作物`, so the line keeps only what it cannot: the ground and the till.
   assert.match(rectangleAnswer.text, /作物\(已浇水\) 1 格：\(46,12\) 泥地 已锄/u);
   assert.match(rectangleAnswer.text, /weed 1 格：\(47,12\) 草地(?! .*object)(?! .*不可过)/u);
-  assert.match(rectangleAnswer.text, /stump 1 格：\(46,13\) 土地(?! .*不可过)/u);
+  assert.match(rectangleAnswer.text, /硬木树桩 1 格：\(46,13\) 土地(?! .*不可过)/u);
   assert.match(rectangleAnswer.text, /tree 1 格：\(47,13\) 草地 青苔 成长5 Oak(?! .*不可过)/u);
 
   const snapshot = {
@@ -623,7 +623,7 @@ test("rectangle and target-family rendering expose Buildings, Front, furniture, 
   assert.match(sparseStatesWorld, /栅栏门 \(42,12\) 已关/u);
   assert.match(sparseStatesWorld, /畜舍门 \(43,12\) 已开/u);
   assert.match(sparseStatesWorld, /作物 小麦 \(44,12\) 枯萎/u);
-  assert.match(sparseStatesWorld, /树 \(45,12\) 树桩\(tree_stump\) · 青苔/u);
+  assert.match(sparseStatesWorld, /树 \(45,12\) 树墩\(tree_stump\) · 可斧清 · 青苔/u);
   assert.equal(/\b(?:true|false|yes|no)\b|isFridge|isOpen/iu.test(sparseStatesWorld), false, sparseStatesWorld);
 });
 
