@@ -5190,6 +5190,11 @@
           ],
           "minLength": 1,
           "maxLength": 128
+        },
+        "signText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
         }
       }
     },
@@ -5276,6 +5281,11 @@
         },
         "isFridge": {
           "type": "boolean"
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
         },
         "items": {
           "type": "array",

@@ -800,6 +800,7 @@ export type Snapshot = Readonly<{
     y: number;
     hasDisplayItem: boolean;
     displayQualifiedItemId: string | null;
+    signText?: string;
   }>[];
   siloTargets?: readonly Readonly<{ targetId: string; location: string; x: number; y: number; hay: number }>[];
   lanternSlots?: readonly Readonly<{ slot: number; isOn: boolean; fuelLeft: number }>[];
@@ -1048,6 +1049,7 @@ export type Snapshot = Readonly<{
     y: number;
     displayName: string;
     isFridge: boolean;
+    color?: string;
     items: readonly Readonly<{ slot: number; qualifiedItemId: string; displayName: string; stack: number }>[];
   }>[];
   /**

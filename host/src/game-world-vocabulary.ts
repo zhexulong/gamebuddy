@@ -374,6 +374,66 @@ export const NPC_MARKER_WORDS: Readonly<Record<NpcMarker, string>> = Object.free
   none: "",
 });
 
+/**
+ * The one colour word table a chest's paint is named by. Keys are the Mod's own `r,g,b` spelling of the engine's
+ * `DiscreteColorPicker.getColorFromSelection` palette; the value is the word printed beside the chest.
+ */
+export const CHEST_COLOR_NAMES: ReadonlyMap<string, string> = new Map([
+  ["85,85,255", "深蓝"],
+  ["119,191,255", "蓝色"],
+  ["0,170,170", "青色"],
+  ["0,234,175", "青绿"],
+  ["0,170,0", "绿色"],
+  ["159,236,0", "黄绿"],
+  ["255,234,18", "黄色"],
+  ["255,167,18", "橙色"],
+  ["255,105,18", "橙红"],
+  ["255,0,0", "红色"],
+  ["135,0,35", "酒红"],
+  ["255,173,199", "粉色"],
+  ["255,117,195", "玫红"],
+  ["172,0,198", "紫色"],
+  ["143,0,255", "紫罗兰"],
+  ["89,11,142", "深紫"],
+  ["64,64,64", "深灰"],
+  ["100,100,100", "灰色"],
+  ["200,200,200", "浅灰"],
+  ["254,254,254", "白色"],
+]);
+
+/** The printed colour word for a chest's `color`, or `undefined` when the chest carries no paint. */
+export function chestColorWord(color: unknown): string | undefined {
+  return typeof color === "string" ? CHEST_COLOR_NAMES.get(color.trim()) : undefined;
+}
+
+/** The single naming helper shared by the chest row and `sceneCuesOf`. */
+export function chestDisplayName(row: Readonly<{ displayName?: unknown; color?: unknown }>): string | undefined {
+  const base = typeof row.displayName === "string" ? row.displayName.trim() : "";
+  if (base.length === 0) return undefined;
+  const word = chestColorWord(row.color);
+  return word === undefined ? base : `${word}${base}`;
+}
+
+export const MAX_SIGN_TEXT_CHARS = 24;
+
+/**
+ * One TextSign's visible text after the Host's single cleaning pass: control characters and line breaks collapse to one
+ * space, tag delimiters become full-width so a sign cannot forge a block, and the result is bounded like a placed name.
+ */
+export function signTextLabel(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const cleaned = value
+    .replace(/[\u0000-\u001f\u007f]+/gu, " ")
+    .replace(/[<>]/gu, (character) => (character === "<" ? "＜" : "＞"))
+    .replace(/\s+/gu, " ")
+    .trim();
+  if (cleaned.length === 0) return undefined;
+  const characters = Array.from(cleaned);
+  return characters.length <= MAX_SIGN_TEXT_CHARS
+    ? cleaned
+    : `${characters.slice(0, MAX_SIGN_TEXT_CHARS - 1).join("")}…`;
+}
+
 function boundedName(value: string): string {
   const characters = Array.from(value);
   return characters.length <= MAX_ENVIRONMENT_NAME_CHARS
@@ -1711,6 +1771,11 @@ function chestSuffix(candidate: Record<string, unknown>): string {
   return candidate.isFridge === true ? " 冰箱" : "";
 }
 
+function signTargetSuffix(candidate: Record<string, unknown>): string {
+  const text = signTextLabel(candidate.signText);
+  return text === undefined ? "" : ` 字「${text}」`;
+}
+
 function siloSuffix(candidate: Record<string, unknown>): string {
   return typeof candidate.hay === "number" ? ` 干草${String(candidate.hay)}` : "";
 }
@@ -1909,6 +1974,7 @@ const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>
   otherFarmers: otherFarmerSuffix,
   machineTargets: machineTargetSuffix,
   chests: chestSuffix,
+  signTargets: signTargetSuffix,
   siloTargets: siloSuffix,
   fenceGateTargets: openStateSuffix,
   animalDoorTargets: openStateSuffix,
@@ -2416,8 +2482,10 @@ function rowDisplayName(candidate: Record<string, unknown>, family?: string): st
   const trimmed = candidate.displayName.trim();
   if (trimmed.length === 0) return undefined;
   const familyLabel = family === undefined ? undefined : TARGET_FAMILY_LABELS[family];
-  if (familyLabel !== undefined && trimmed === familyLabel) return undefined;
-  return boundedName(trimmed);
+  const named = family === "chests" ? chestDisplayName(candidate) : trimmed;
+  if (named === undefined || named.length === 0) return undefined;
+  if (familyLabel !== undefined && named === familyLabel) return undefined;
+  return boundedName(named);
 }
 
 /**

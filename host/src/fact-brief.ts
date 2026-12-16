@@ -58,6 +58,7 @@ import {
 } from "./event-pump-contracts.js";
 import { isStaticCarriedGear, prioritizeActionableInventoryRows } from "./game-lookup.js";
 import {
+  chestDisplayName,
   COUNTED_AFTER_THE_STEP,
   formatBodyState,
   formatGameClock,
@@ -69,6 +70,7 @@ import {
   nearbyTargetFamilies,
   PER_TURN_OMITTED_TARGET_FAMILIES,
   ROW_TILE_FIELD_PAIRS,
+  signTextLabel,
   TARGET_FAMILY_LABELS,
   type TargetFreshness,
   WORLD_STATE_EMPTY_SUMMARY_FAMILIES,
@@ -581,6 +583,12 @@ function sceneCueCandidates(world: Snapshot): readonly string[] {
     if (row?.readyForHarvest === true) names.push(rowDisplayName(row.displayName));
   for (const row of Array.isArray(world.machineTargets) ? world.machineTargets : [])
     if (typeof row?.loadInputSlot === "number") names.push(rowDisplayName(row.displayName));
+  for (const row of Array.isArray(world.chests) ? world.chests : [])
+    if (typeof row?.color === "string") names.push(chestDisplayName(row) ?? "");
+  for (const row of Array.isArray(world.signTargets) ? world.signTargets : [])
+    names.push(signTextLabel(row?.signText) ?? "");
+  for (const row of Array.isArray(world.farmBuildingTargets) ? world.farmBuildingTargets : [])
+    if (row?.kind === "built") names.push(rowDisplayName(row.displayName));
   const pack = Array.isArray(world.inventoryItemFacts) ? world.inventoryItemFacts : [];
   for (const row of prioritizeActionableInventoryRows(pack, world.machineTargets))
     if (!isStaticCarriedGear(row?.qualifiedItemId)) names.push(rowDisplayName(row?.displayName));

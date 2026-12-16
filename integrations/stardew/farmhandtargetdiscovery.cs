@@ -345,7 +345,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 ExecutionManager.LocationLabel(location),
                 (int)tile.X,
                 (int)tile.Y,
-                ExecutionManager.FormatColor(chest!.playerChoiceColor.Value)));
+                ExecutionManager.DescribeChestPaintColor(chest!)));
         }
         return result;
     }
@@ -1832,8 +1832,8 @@ internal sealed partial class FarmhandTargetDiscovery
     internal static IReadOnlyList<BridgeSignTarget> DiscoverSignTargets(Farmer player)
     {
         GameLocation? location = player.currentLocation;
-        return location?.objects.Pairs.Where(pair => pair.Value is StardewValley.Objects.Sign && IsPublishedTargetTileInRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)).Take(16)
-            .Select(pair => { StardewValley.Objects.Sign sign = (StardewValley.Objects.Sign)pair.Value; return new BridgeSignTarget(ExecutionManager.BuildSignTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, sign), location.NameOrUniqueName, (int)pair.Key.X, (int)pair.Key.Y, sign.displayItem.Value is not null, sign.displayItem.Value?.QualifiedItemId); }).ToArray() ?? Array.Empty<BridgeSignTarget>();
+        return location?.objects.Pairs.Where(pair => (pair.Value is StardewValley.Objects.Sign || pair.Value is StardewValley.Object textSign && textSign.IsTextSign()) && IsPublishedTargetTileInRadius(player, (int)pair.Key.X, (int)pair.Key.Y, ExecutionManager.TargetDiscoveryRadius)).Take(16)
+            .Select(pair => { StardewValley.Object sign = pair.Value; string? signText = sign.IsTextSign() && !string.IsNullOrWhiteSpace(sign.SignText) ? sign.SignText.Trim() : null; return new BridgeSignTarget(ExecutionManager.BuildSignTargetId(location, (int)pair.Key.X, (int)pair.Key.Y, sign), location.NameOrUniqueName, (int)pair.Key.X, (int)pair.Key.Y, sign is StardewValley.Objects.Sign legacySign && legacySign.displayItem.Value is not null, (sign as StardewValley.Objects.Sign)?.displayItem.Value?.QualifiedItemId, signText); }).ToArray() ?? Array.Empty<BridgeSignTarget>();
     }
 
     internal static IReadOnlyList<BridgeSiloTarget> DiscoverSiloTargets(Farmer player)
@@ -2172,7 +2172,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 y,
                 ExecutionManager.DescribeContainerName(chest),
                 isFridge,
-                items));
+                items, ExecutionManager.DescribeChestColor(chest)));
         }
         return result;
     }

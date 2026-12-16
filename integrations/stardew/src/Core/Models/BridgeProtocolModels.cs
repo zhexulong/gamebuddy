@@ -1072,7 +1072,7 @@ public sealed record BridgeFeedTroughTarget(string TargetId, int Slot, int X, in
 /// only a window of itself.
 /// </para>
 /// </summary>
-public sealed record BridgeChestState(string ChestId, int X, int Y, string DisplayName, bool IsFridge, IReadOnlyList<BridgeChestItem> Items);
+public sealed record BridgeChestState(string ChestId, int X, int Y, string DisplayName, bool IsFridge, IReadOnlyList<BridgeChestItem> Items, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Color = null);
 
 /// <summary>One occupied slot of a <see cref="BridgeChestState"/>: the container's own slot index, what is in it, and how many.</summary>
 public sealed record BridgeChestItem(int Slot, string QualifiedItemId, string DisplayName, int Stack);
@@ -1122,7 +1122,7 @@ public sealed record BridgePedestalTarget(string TargetId, string Location, int 
 public sealed record BridgeFenceGateTarget(string TargetId, string Location, int X, int Y, bool IsOpen);
 public sealed record BridgeCaskTarget(string TargetId, string Location, int X, int Y, bool HasHeldObject, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? HeldQualifiedItemId);
 public sealed record BridgeMannequinTarget(string TargetId, string Location, int X, int Y);
-public sealed record BridgeSignTarget(string TargetId, string Location, int X, int Y, bool HasDisplayItem, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? DisplayQualifiedItemId);
+public sealed record BridgeSignTarget(string TargetId, string Location, int X, int Y, bool HasDisplayItem, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? DisplayQualifiedItemId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SignText = null);
 public sealed record BridgeSiloTarget(string TargetId, string Location, int X, int Y, int Hay);
 public sealed record BridgeLanternSlot(int Slot, bool IsOn, int FuelLeft);
 /// <summary>
