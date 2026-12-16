@@ -656,7 +656,7 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
           revision: receipts.length + 1,
           location: "Farm",
           dayOfMonth: worldDayNow,
-          cropTargets: [{ x: 40, y: 18, qualifiedItemId: "(O)400" }],
+          cropTargets: [{ x: 40, y: 18, qualifiedItemId: "(O)400", readyForHarvest: true }],
           machineTargets: [],
         };
       },

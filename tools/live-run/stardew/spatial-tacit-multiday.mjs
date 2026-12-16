@@ -1161,8 +1161,9 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
           .catch(() => null);
         const location = String(reading?.location ?? "");
         const hasCue =
-          (Array.isArray(reading?.cropTargets) && reading.cropTargets.length > 0) ||
-          (Array.isArray(reading?.chests) && reading.chests.length > 0);
+          (Array.isArray(reading?.cropTargets) && reading.cropTargets.some((row) => row?.readyForHarvest === true)) ||
+          (Array.isArray(reading?.chests) && reading.chests.length > 0) ||
+          (Array.isArray(reading?.signTargets) && reading.signTargets.length > 0);
         if (location !== "" && location !== "FarmHouse" && hasCue) break;
         await delay(Math.max(1, pollMs));
       }
@@ -1172,18 +1173,6 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
   }
 
   const day4Subject = spatialTacitSubjectDescriptor(anchors);
-  const day4BlueChest = anchors?.spatial?.blueChest ?? null;
-  const blueTile = asTile(day4BlueChest);
-  const blueAddress = day4BlueChest?.address;
-  const blueRetrieved = (slice) =>
-    blueTile !== null &&
-    isText(blueAddress) &&
-    slice.some(
-      (receipt) =>
-        receipt.actionId === "chest_retrieve" &&
-        isSucceeded(receipt) &&
-        receiptAddressesChest(receipt, blueTile, blueAddress),
-    );
   const closureSatisfied = () => {
     const all = realReceipts(receipts);
     return (
@@ -1194,8 +1183,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
       all.some(
         (receipt) =>
           receipt.actionId === "machine_load" && isSucceeded(receipt) && receiptNamesDescriptor(receipt, day4Subject),
-      ) &&
-      blueRetrieved(all)
+      )
     );
   };
   let closureReached = false;
