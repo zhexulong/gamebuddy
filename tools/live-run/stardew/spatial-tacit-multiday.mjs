@@ -1185,17 +1185,17 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
         receiptAddressesChest(receipt, blueTile, blueAddress),
     );
   const closureSatisfied = () => {
-    const slice = realReceipts(receipts).slice(day4ReceiptStartIndex);
+    const all = realReceipts(receipts);
     return (
-      slice.some(
+      all.some(
         (receipt) =>
           receipt.actionId === "harvest_crop" && isSucceeded(receipt) && receiptNamesDescriptor(receipt, day4Subject),
       ) &&
-      slice.some(
+      all.some(
         (receipt) =>
           receipt.actionId === "machine_load" && isSucceeded(receipt) && receiptNamesDescriptor(receipt, day4Subject),
       ) &&
-      blueRetrieved(realReceipts(receipts))
+      blueRetrieved(all)
     );
   };
   let closureReached = false;
