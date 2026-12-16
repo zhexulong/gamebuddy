@@ -558,6 +558,7 @@ export async function runSpatialReferenceProbe(seams = {}) {
     },
   });
 
+  await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(250, Math.min(pollMs * 3, 1500))));
   const askBudgetMs = Math.max(1, Math.min(stepBudgetMs, Math.max(1, deadline - now())));
   const answer = await askWithinBudget({ askCompanion, line, budgetMs: askBudgetMs, withBudget });
   timeline({
