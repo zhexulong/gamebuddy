@@ -79,6 +79,8 @@ public sealed partial class ModEntry
 
     private Vector2? nativePairedCompanionSubjectCropTile;
 
+    private long nativePairedCompanionFarmhandId;
+
     private int nativePairedCompanionSubjectCropDay = -1;
 
     /// <summary>Whether this launch has already populated the Farm with the single-player Givens.</summary>
@@ -242,6 +244,8 @@ public sealed partial class ModEntry
         }
 
         this.nativePairedCompanionSubjectCropTile = world.Anchors.Crop.Tile;
+        this.nativePairedCompanionFarmhandId = farmhand.UniqueMultiplayerID;
+        this.nativePairedCompanionSubjectCropDay = Game1.Date.TotalDays;
         this.nativePairedCompanionPlacement = new NativePairedCompanionPlacement(
             farmhand.UniqueMultiplayerID,
             farm.NameOrUniqueName,
@@ -321,7 +325,7 @@ public sealed partial class ModEntry
 
     internal void TryReplenishPairedCompanionSubjectCrop()
     {
-        if (!Game1.IsMasterGame || !Context.IsWorldReady || this.nativePairedCompanionSubjectCropTile is not { } cropTile)
+        if (!Game1.IsMasterGame || !Context.IsWorldReady || this.nativePairedCompanionSubjectCropTile is not { } anchorTile)
             return;
         int today = Game1.Date.TotalDays;
         if (today == this.nativePairedCompanionSubjectCropDay)
@@ -329,11 +333,33 @@ public sealed partial class ModEntry
         this.nativePairedCompanionSubjectCropDay = today;
         if (Game1.getFarm() is not Farm farm)
             return;
-        bool ready = farm.terrainFeatures.TryGetValue(cropTile, out StardewValley.TerrainFeatures.TerrainFeature? feature)
+        Vector2 center = new Vector2(farm.GetMainFarmHouseEntry().X, farm.GetMainFarmHouseEntry().Y);
+        if (Game1.getOnlineFarmers().FirstOrDefault(farmer => farmer.UniqueMultiplayerID == this.nativePairedCompanionFarmhandId)
+                is { currentLocation: Farm currentFarm } companion)
+        {
+            farm = currentFarm;
+            center = new Vector2(companion.TilePoint.X, companion.TilePoint.Y);
+        }
+        Vector2? nearTile = Enumerable.Range(-4, 9)
+            .SelectMany(dx => Enumerable.Range(-4, 9).Select(dy => new Vector2(center.X + dx, center.Y + dy)))
+            .Where(tile => tile != center
+                && farm.isTileOnMap(tile)
+                && !farm.objects.ContainsKey(tile)
+                && !farm.terrainFeatures.ContainsKey(tile)
+                && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                && ExecutionManager.IsTillableTile(farm, (int)tile.X, (int)tile.Y))
+            .OrderBy(tile => Math.Abs(tile.X - center.X) + Math.Abs(tile.Y - center.Y))
+            .ThenBy(tile => tile.X)
+            .ThenBy(tile => tile.Y)
+            .Cast<Vector2?>()
+            .FirstOrDefault();
+        Vector2 plantTile = nearTile ?? anchorTile;
+        bool ready = farm.terrainFeatures.TryGetValue(plantTile, out StardewValley.TerrainFeatures.TerrainFeature? feature)
             && feature is StardewValley.TerrainFeatures.HoeDirt { crop: not null } dirt
             && dirt.readyForHarvest();
         if (!ready)
-            FixtureGround.PlantSingleReadyGrabCrop(farm, cropTile, "400");
+            FixtureGround.PlantSingleReadyGrabCrop(farm, plantTile, "400");
+        this.nativePairedCompanionSubjectCropTile = plantTile;
     }
 
     private void TryVerifyNativePairedCompanionPlacement()
