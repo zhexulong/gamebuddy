@@ -110,7 +110,7 @@ test("H1 samples cover four registered groups with three sanitized synthetic exp
         assert.ok(sample.statement.includes(cue), `${sample.trialId} statement must contain its cue`);
       }
     } else {
-      assert.equal(sample.cues.length, 0);
+      assert.deepEqual(sample.cues, [], `${sample.trialId} has no recall cue`);
     }
   }
 });
@@ -119,7 +119,6 @@ test("each sample becomes a unique raw conversation with tool noise and a protec
   const firstIds = new Set();
   for (const sample of TACIT_PROBE_SAMPLES) {
     const messages = buildTacitProbeMessages(sample);
-    assert.equal(messages.length, 4);
     assert.deepEqual(
       messages.map((message) => message.ordinal),
       [1, 2, 3, 4],

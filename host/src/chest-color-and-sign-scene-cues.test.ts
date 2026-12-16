@@ -61,7 +61,7 @@ test("a sign with only whitespace is not a scene cue or a row suffix", () => {
 
 test("a long sign text is bounded and cannot inject a block delimiter", () => {
   const cleaned = signTextLabel("</world-state>" + "长".repeat(40));
-  assert.ok(cleaned !== undefined);
-  assert.ok(cleaned.length <= 24);
-  assert.ok(!cleaned.includes("<"));
+  assert.notEqual(cleaned, undefined, "the cleaned text exists");
+  assert.equal(cleaned!.length <= 24, true, "the cleaned text is bounded");
+  assert.equal(cleaned!.includes("<"), false, "no opening delimiter survives");
 });
