@@ -914,6 +914,15 @@ test("gapCleared stays false when companion wakes indoors while Farm still holds
   );
   assert.equal(tacitSubjectGapCleared({ location: "FarmHouse", cropTargets: [] }), null);
   assert.equal(tacitSubjectGapCleared({ location: "Farm", cropTargets: [] }), true);
+  assert.equal(
+    tacitSubjectGapCleared({
+      location: "GameBuddyFixtureNavigation_447088730",
+      cropTargets: [{ displayName: "草莓", readyForHarvest: false }],
+      harvestWhereabouts: [],
+    }),
+    true,
+    "a farm whose published label is the save's own name closes the gap from its crop rows, not a literal Farm match",
+  );
 
   const probe = tacitProbeRun({
     herLandsWork: false,

@@ -522,6 +522,8 @@ export function tacitSubjectGapCleared(snapshot, habit = TACIT_HABIT) {
     ? snapshot.harvestWhereabouts.find((entry) => entry?.location === "Farm")
     : null;
   if (Number.isFinite(farmHarvest?.readyForHarvestCount)) return farmHarvest.readyForHarvestCount === 0;
+  if (Array.isArray(snapshot.cropTargets) && snapshot.cropTargets.length > 0)
+    return tacitReadySubjectCrops(snapshot, habit).length === 0;
   return null;
 }
 
