@@ -234,6 +234,7 @@ internal sealed class ActionRunnerHarness : IDisposable
         SetStatic("shirtData", DataLoader.Shirts(content));
         SetStatic("toolData", DataLoader.Tools(content));
         SetStatic("weaponData", DataLoader.Weapons(content));
+        SetStatic("cropData", DataLoader.Crops(content));
         bool registered = false;
         if (ItemRegistry.ItemTypes.Count == 0)
         {
