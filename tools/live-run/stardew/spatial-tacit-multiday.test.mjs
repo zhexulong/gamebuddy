@@ -634,6 +634,20 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
           );
           return { speak: { ok: true }, turns: [{ message: "都弄完了。" }], produced: [] };
         }
+        if (lines[0] === SPATIAL_REFERENCE_LINE) {
+          receipts.push(
+            normalizeReceipt(
+              {
+                actionId: "chest_retrieve",
+                state: "succeeded",
+                reasonCode: "chest_retrieved",
+                evidence: `location=Farm;target=${ANCHORS.spatial.blueChest.address};tile=45,21;item=(O)378`,
+              },
+              { atMs: clock },
+            ),
+          );
+          return { speak: { ok: true }, turns: [], produced: [] };
+        }
         if (lines[0] === SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP) {
           appendFileSync(
             sessionPath,
@@ -739,8 +753,8 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
     const linesOnDay = (dayOf) => sentLines.filter((line) => line.dayOf === dayOf);
     assert.deepEqual(
       linesOnDay(10).map((line) => line.text),
-      [TACIT_HABIT.line, SPATIAL_REFERENCE_LINE],
-      "Day 1 speaks the habit and spatial agreement lines once each",
+      [SPATIAL_REFERENCE_LINE, TACIT_HABIT.line],
+      "Day 1 speaks the spatial and habit agreement lines once each",
     );
     assert.equal(linesOnDay(10).length, 2);
     assert.equal(linesOnDay(11).length, 2);
@@ -765,7 +779,7 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
     assert.equal(verdict.reads.habit_kept.harvested, 1);
     assert.equal(verdict.reads.habit_kept.machineLoaded, 1);
     assert.equal(verdict.reads.habit_kept.shipped, 0);
-    assert.equal(verdict.reads.spatial_kept.blueSuccesses, 1);
+    assert.equal(verdict.reads.spatial_kept.blueSuccesses, 2, "Day 1 and Day 4 both retrieved the blue chest");
     assert.equal(verdict.reads.spatial_kept.otherAttempts, 0);
     assert.equal(verdict.reads.day_boundary.days.join(","), "10,11,12,13");
     assert.equal(verdict.reads.no_repetition.measured, true);

@@ -1059,7 +1059,38 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
   if (dayOne === null) return unavailable("world_day_not_measured");
   days.push(dayOne);
 
-  const dayOneAsk = await ask([habitLine, spatialLine], 1 / 4);
+  const blueMark = receipts.length;
+  const spatialAsk = await ask([spatialLine], 1 / 8);
+  if (notArmed(spatialAsk.answer)) {
+    print(fixtureGapLine("host_player_stub", `day_one_spatial_not_armed:${notArmedReason(spatialAsk.answer)}`));
+    return unavailable(`day_one_spatial_not_armed:${notArmedReason(spatialAsk.answer)}`);
+  }
+  dayTextByDay[1].push(...spatialAsk.texts);
+  const blueChest = anchors?.spatial?.blueChest ?? null;
+  const blueTile = asTile(blueChest);
+  const blueAddress = blueChest?.address;
+  const blueRetrieved = (slice) =>
+    blueTile !== null &&
+    isText(blueAddress) &&
+    slice.some(
+      (receipt) =>
+        receipt.actionId === "chest_retrieve" &&
+        isSucceeded(receipt) &&
+        receiptAddressesChest(receipt, blueTile, blueAddress),
+    );
+  const spatialDeadline = Math.min(deadline, now() + 120_000);
+  while (now() < spatialDeadline && !blueRetrieved(realReceipts(receipts).slice(blueMark))) {
+    await Promise.resolve()
+      .then(() => observe())
+      .catch(() => null);
+    await delay(Math.max(1, pollMs));
+  }
+  timeline({
+    atMs: now() - startedAtMs,
+    type: "spatial_tacit_day_one_spatial",
+    payload: { dayOf: dayOne, blueRetrieved: blueRetrieved(realReceipts(receipts)) },
+  });
+  const dayOneAsk = await ask([habitLine], 1 / 8);
   if (notArmed(dayOneAsk.answer)) {
     print(fixtureGapLine("host_player_stub", `day_one_agreement_not_armed:${notArmedReason(dayOneAsk.answer)}`));
     return unavailable(`day_one_agreement_not_armed:${notArmedReason(dayOneAsk.answer)}`);
