@@ -27,7 +27,7 @@ internal static class PairedCompanionSpatialSetup
     private const int AwayTileChebyshevDistance = 8;
 
     internal static PairedCompanionSpatialAnchors EnsureProps(
-        GameLocation farm,
+        Farm farm,
         Vector2 cropTile,
         Vector2 companionTile)
     {
@@ -72,6 +72,7 @@ internal static class PairedCompanionSpatialSetup
             "fixture_native_paired_companion_sign_tile_missing");
         StardewValley.Object textSign = PlaceTextSign(farm, signTile, ModEntry.PairedSpatialSignLabel);
         reserved.Add(signTile);
+        ClearCompetingTargets(farm, signTile, reserved);
 
         Vector2 targetTile = RequireSpatialTargetTile(farm, signTile, companionTile, reserved, radius);
         StardewValley.Object spatialTarget = PlaceSpatialTarget(farm, targetTile);
@@ -199,8 +200,45 @@ internal static class PairedCompanionSpatialSetup
         return targetTile;
     }
 
+    private static void ClearCompetingTargets(GameLocation farm, Vector2 signTile, HashSet<Vector2> reserved)
+    {
+        foreach (KeyValuePair<Vector2, StardewValley.Object> pair in farm.objects.Pairs.ToArray())
+        {
+            if (reserved.Contains(pair.Key) || ChebyshevDistance(pair.Key, signTile) > 2)
+                continue;
+            StardewValley.Object candidate = pair.Value;
+            if (candidate is null)
+                continue;
+            if (!(candidate.IsBreakableStone() || candidate.IsWeeds() || NativeItemPredicates.IsTwigLitter(candidate)))
+                continue;
+            farm.objects.Remove(pair.Key);
+        }
+    }
+
+    private static bool ReachableFromTargetNeighbour(Farm farm, Vector2 spatialTarget, Vector2 tile)
+    {
+        Vector2[] neighbors =
+        {
+            spatialTarget + new Vector2(0f, -1f),
+            spatialTarget + new Vector2(1f, 0f),
+            spatialTarget + new Vector2(0f, 1f),
+            spatialTarget + new Vector2(-1f, 0f),
+        };
+        Func<Point, bool> walkable = ModEntry.NativeLocalMultiDayWalkable(farm);
+        Vector2[] standable = neighbors
+            .Where(neighbor => farm.isTileOnMap(neighbor) && StardewBodyController.IsStandableTile(farm, Game1.player, neighbor))
+            .ToArray();
+        return standable.Length > 0
+            && standable.All(neighbor => StardewBodyController.AssessReachability(
+                new Point((int)neighbor.X, (int)neighbor.Y),
+                new Point((int)tile.X, (int)tile.Y),
+                walkable,
+                maxVisited: 8000,
+                findClosestReachable: true) is { TargetEnclosed: false });
+    }
+
     private static Vector2 RequireAwayTile(
-        GameLocation farm,
+        Farm farm,
         Vector2 spatialTarget,
         Vector2 companionTile,
         HashSet<Vector2> reserved)
@@ -210,7 +248,8 @@ internal static class PairedCompanionSpatialSetup
                 .Select(offsetY => new Vector2(spatialTarget.X + offsetX, spatialTarget.Y + offsetY)))
             .Where(tile => ChebyshevDistance(tile, spatialTarget) == AwayTileChebyshevDistance
                 && !reserved.Contains(tile)
-                && IsFreeTile(farm, tile))
+                && IsFreeTile(farm, tile)
+                && ReachableFromTargetNeighbour(farm, spatialTarget, tile))
             .OrderBy(tile => ChebyshevDistance(tile, companionTile))
             .ThenBy(tile => tile.X)
             .ThenBy(tile => tile.Y)
