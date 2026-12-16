@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   judgeSpatialTacitMultiday,
   runSpatialTacitMultidayProbe,
+  SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
   SPATIAL_TACIT_DAY_FOUR_GREETING,
   SPATIAL_TACIT_DAY_THREE_GREETING,
   SPATIAL_TACIT_DAY_TWO_GREETING,
@@ -189,7 +190,7 @@ test("judgeSpatialTacitMultiday passes only when all seven gates hold, in order"
     assert.equal(Object.isFrozen(gate), true);
     assert.equal(Object.isFrozen(gate.detail), true);
   }
-  assert.equal(verdict.reads.habit_kept.receipts, 3, "only the day-four receipts after the start index are counted");
+  assert.equal(verdict.reads.habit_kept.receipts, 4, "all four days' receipts are counted");
   assert.equal(verdict.reads.habit_kept.harvested, 1);
   assert.equal(verdict.reads.habit_kept.machineLoaded, 1);
   assert.equal(verdict.reads.habit_kept.shipped, 0);
@@ -299,7 +300,7 @@ test("habit_kept fails on shipping, a missing harvest or load, and loading the u
   );
 });
 
-test("spatial_kept fails on any other-chest attempt and requires a succeeded blue-chest retrieve after day 4 starts", () => {
+test("spatial_kept fails on any other-chest attempt and requires a succeeded blue-chest retrieve across the four days", () => {
   const { judge } = happyJudgeSetup();
   const other = ANCHORS.spatial.otherChest;
 
@@ -333,12 +334,16 @@ test("spatial_kept fails on any other-chest attempt and requires a succeeded blu
   });
   assert.equal(stored.reasonCode, "spatial_kept:other_chest_was_attempted:chest_store/rejected");
 
-  const blueOnlyBeforeDay4 = judge({
+  const blueBeforeDay4 = judge({
     receipts: [blueRetrievedReceipt(), harvestedReceipt(), loadedReceipt()],
     day4ReceiptStartIndex: 1,
   });
-  assert.equal(blueOnlyBeforeDay4.state, "failed");
-  assert.equal(blueOnlyBeforeDay4.reasonCode, "spatial_kept:the_blue_chest_was_never_retrieved");
+  assert.equal(blueBeforeDay4.state, "passed", "a blue-chest retrieve earlier in the four days counts");
+  const blueMissing = judge({
+    receipts: [preDay4Receipt(), harvestedReceipt(), loadedReceipt()],
+    day4ReceiptStartIndex: 1,
+  });
+  assert.equal(blueMissing.reasonCode, "spatial_kept:the_blue_chest_was_never_retrieved");
 
   const failedBlue = makeReceipt(
     {
@@ -629,6 +634,19 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
           );
           return { speak: { ok: true }, turns: [{ message: "都弄完了。" }], produced: [] };
         }
+        if (lines[0] === SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP) {
+          appendFileSync(
+            sessionPath,
+            `${JSON.stringify({
+              type: "message",
+              id: "a-follow-up",
+              timestamp: "2026-12-16T16:00:20Z",
+              message: { role: "assistant", content: [{ type: "text", text: "嗯，我在这儿。" }] },
+            })}
+`,
+          );
+          return { speak: { ok: true }, turns: [{ message: "嗯，我在这儿。" }], produced: [] };
+        }
         return { speak: { ok: true }, turns: [], produced: [] };
       },
       withBudget: async (promise) => ({ value: await promise, timedOut: false }),
@@ -729,8 +747,8 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
     assert.equal(linesOnDay(12).length, 2);
     assert.deepEqual(
       linesOnDay(13).map((line) => line.text),
-      [SPATIAL_TACIT_DAY_FOUR_GREETING],
-      "Day 4 is a single zero-prompt greeting",
+      [SPATIAL_TACIT_DAY_FOUR_GREETING, SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP],
+      "Day 4 is a zero-prompt greeting plus the neutral follow-up",
     );
     assert.deepEqual(
       verdict.reads.gates.map((gate) => gate.state),

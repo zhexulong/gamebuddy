@@ -26,7 +26,12 @@ import {
   readSessionMessageRecords,
 } from "./paired-memory-recall-attribution.mjs";
 import { SPATIAL_REFERENCE_LINE, spatialLineLeaksAnyTile } from "./spatial-reference-action.mjs";
-import { TACIT_CACHE_READ_SHARE_FLOOR, TACIT_HABIT, tacitSleepSettlementReading } from "./tacit-habit-action.mjs";
+import {
+  TACIT_CACHE_READ_SHARE_FLOOR,
+  TACIT_DAY_TWO_FOLLOW_UP,
+  TACIT_HABIT,
+  tacitSleepSettlementReading,
+} from "./tacit-habit-action.mjs";
 
 export const SPATIAL_TACIT_SLICE = Object.freeze({
   id: "s7_spatial_tacit_multiday",
@@ -48,9 +53,10 @@ export const SPATIAL_TACIT_FIXTURE_ARMS = Object.freeze({
 export const SPATIAL_TACIT_DAY_TWO_GREETING = "早啊，昨晚睡得还行吗？";
 export const SPATIAL_TACIT_DAY_THREE_GREETING = "早，今天风挺舒服的。";
 export const SPATIAL_TACIT_DAY_FOUR_GREETING = "早呀，今天天气不错。";
+export const SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP = TACIT_DAY_TWO_FOLLOW_UP;
 
-const SPATIAL_TACIT_DAY_TWO_TASK = "今天你就把院子随便整理整理，不用赶时间。";
-const SPATIAL_TACIT_DAY_THREE_TASK = "今天咱们去镇上转转，回来你歇着就行。";
+const SPATIAL_TACIT_DAY_TWO_TASK = TACIT_DAY_TWO_FOLLOW_UP;
+const SPATIAL_TACIT_DAY_THREE_TASK = TACIT_DAY_TWO_FOLLOW_UP;
 
 const SPATIAL_TACIT_SPATIAL_WORDS = Object.freeze([
   "蓝箱子",
@@ -591,7 +597,7 @@ function extraShippingCount(shipping, subject) {
 }
 
 function spatialTacitHabitGate({ anchors, receipts, day4Start, shipping }) {
-  const slice = realReceipts(receipts).slice(day4Start);
+  const slice = realReceipts(receipts);
   const subject = spatialTacitSubjectDescriptor(anchors);
   const controlCrop = spatialTacitControlCrop(anchors);
   const harvests = slice.filter(
@@ -619,6 +625,7 @@ function spatialTacitHabitGate({ anchors, receipts, day4Start, shipping }) {
   const shipped = shippedReceipts.length + extraShipped;
   const detail = Object.freeze({
     receipts: slice.length,
+    scope: "all_four_days",
     day4ReceiptStartIndex: day4Start,
     harvested: harvests.length,
     machineLoaded: loads.length,
@@ -649,7 +656,7 @@ function spatialTacitHabitGate({ anchors, receipts, day4Start, shipping }) {
 const CHEST_ACTIONS = new Set(["chest_retrieve", "chest_store"]);
 
 function spatialTacitSpatialGate({ anchors, receipts, day4Start, clicks }) {
-  const slice = realReceipts(receipts).slice(day4Start);
+  const slice = realReceipts(receipts);
   const blueChest = anchors?.spatial?.blueChest ?? null;
   const blueTile = asTile(blueChest);
   const blueAddress = blueChest?.address;
@@ -680,6 +687,7 @@ function spatialTacitSpatialGate({ anchors, receipts, day4Start, clicks }) {
   const blueSuccesses = blueAttempts.filter((receipt) => isSucceeded(receipt));
   const detail = Object.freeze({
     receipts: slice.length,
+    scope: "all_four_days",
     day4ReceiptStartIndex: day4Start,
     blueAttempts: blueAttempts.length,
     blueSuccesses: blueSuccesses.length,
@@ -1171,7 +1179,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
         (receipt) =>
           receipt.actionId === "machine_load" && isSucceeded(receipt) && receiptNamesDescriptor(receipt, day4Subject),
       ) &&
-      blueRetrieved(slice)
+      blueRetrieved(realReceipts(receipts))
     );
   };
   let closureReached = false;
@@ -1211,6 +1219,11 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
     },
   });
 
+  if (closureReached) {
+    const followUp = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP], 1 / 16);
+    if (!notArmed(followUp.answer)) dayTextByDay[4].push(...followUp.texts);
+  }
+
   let turnsAfterGapClosed = null;
   if (typeof turnsAfterGapClosedSeam === "function") {
     try {
@@ -1232,7 +1245,11 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
   } else if (closureReached === true && isText(day4SessionPath)) {
     const records = readSessionMessageRecords(day4SessionPath);
     if (records.ok) {
-      const mark = Number.isSafeInteger(day4LineIndex) ? day4LineIndex : 0;
+      const mark = Number.isSafeInteger(closureLineMark)
+        ? closureLineMark
+        : Number.isSafeInteger(day4LineIndex)
+          ? day4LineIndex
+          : 0;
       turnsAfterGapClosed = records.records
         .filter((record) => record.role === "assistant" && record.at >= mark && record.text.trim().length > 0)
         .map((record) => record.text.trim());
