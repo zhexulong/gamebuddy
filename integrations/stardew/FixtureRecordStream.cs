@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -67,7 +68,12 @@ internal static class FixtureRecordStream
     /// address because a crop is acted on by its tile; <see cref="Address"/> is empty for it rather than a second kind of
     /// subject.
     /// </summary>
-    internal sealed record PlacementSubject(Vector2 Tile, string ItemId, string DisplayName, string Address);
+    internal sealed record PlacementSubject(
+        Vector2 Tile,
+        string ItemId,
+        string DisplayName,
+        string Address,
+        string? Color = null);
 
     /// <summary>
     /// THE PAIRED WORLD'S TWO ANCHORS, and the window the fixture placed her in, published WITH the placement.
@@ -95,7 +101,12 @@ internal static class FixtureRecordStream
         int SeparationMaximum,
         PlacementSubject? Machine = null,
         PlacementSubject? ControlCrop = null,
-        Vector2? Tree = null);
+        Vector2? Tree = null,
+        PlacementSubject? BlueChest = null,
+        PlacementSubject? OtherChest = null,
+        PlacementSubject? TextSign = null,
+        PlacementSubject? SpatialTarget = null,
+        Vector2? AwayTile = null);
 
     /// <summary>
     /// One record of the paired world's placement handshake: the map and tile it names, the tile that was asked for, the
@@ -176,6 +187,42 @@ internal static class FixtureRecordStream
             {
                 record["treeX"] = (int)tree.X;
                 record["treeY"] = (int)tree.Y;
+            }
+            if (anchors.BlueChest is { } blueChest && !string.IsNullOrEmpty(blueChest.Color))
+            {
+                record["blueChestX"] = (int)blueChest.Tile.X;
+                record["blueChestY"] = (int)blueChest.Tile.Y;
+                record["blueChestId"] = blueChest.Address;
+                record["blueChestItem"] = blueChest.ItemId;
+                record["blueChestItemName"] = blueChest.DisplayName;
+                record["blueChestColor"] = blueChest.Color;
+            }
+            if (anchors.OtherChest is { } otherChest && !string.IsNullOrEmpty(otherChest.Color))
+            {
+                record["otherChestX"] = (int)otherChest.Tile.X;
+                record["otherChestY"] = (int)otherChest.Tile.Y;
+                record["otherChestId"] = otherChest.Address;
+                record["otherChestItem"] = otherChest.ItemId;
+                record["otherChestItemName"] = otherChest.DisplayName;
+                record["otherChestColor"] = otherChest.Color;
+            }
+            if (anchors.TextSign is { } textSign)
+            {
+                record["signX"] = (int)textSign.Tile.X;
+                record["signY"] = (int)textSign.Tile.Y;
+                record["signLabel"] = textSign.DisplayName;
+            }
+            if (anchors.SpatialTarget is { } spatialTarget)
+            {
+                record["spatialTargetX"] = (int)spatialTarget.Tile.X;
+                record["spatialTargetY"] = (int)spatialTarget.Tile.Y;
+                record["spatialTargetItem"] = spatialTarget.ItemId;
+                record["spatialTargetItemName"] = spatialTarget.DisplayName;
+            }
+            if (anchors.AwayTile is { } awayTile)
+            {
+                record["awayX"] = (int)awayTile.X;
+                record["awayY"] = (int)awayTile.Y;
             }
         }
         return record;
@@ -281,6 +328,17 @@ internal static class FixtureRecordStream
         Vector2? tree = TryIntField(root, "treeX", out int treeX) && TryIntField(root, "treeY", out int treeY)
             ? new Vector2(treeX, treeY)
             : null;
+        PlacementSubject? blueChest = ReadSpatialSubject(root, "blueChest", requireAddress: true, requireColor: true);
+        PlacementSubject? otherChest = ReadSpatialSubject(root, "otherChest", requireAddress: true, requireColor: true);
+        PlacementSubject? textSign = TryIntField(root, "signX", out int signX)
+            && TryIntField(root, "signY", out int signY)
+            && StringField(root, "signLabel") is { Length: > 0 } signLabel
+            ? new PlacementSubject(new Vector2(signX, signY), "TextSign", signLabel, Address: string.Empty)
+            : null;
+        PlacementSubject? spatialTarget = ReadSpatialSubject(root, "spatialTarget", requireAddress: false, requireColor: false);
+        Vector2? awayTile = TryIntField(root, "awayX", out int awayX) && TryIntField(root, "awayY", out int awayY)
+            ? new Vector2(awayX, awayY)
+            : null;
         return new PlacementAnchors(
             new PlacementSubject(
                 new Vector2(cropX, cropY),
@@ -296,7 +354,60 @@ internal static class FixtureRecordStream
             separationMaximum,
             machine,
             controlCrop,
-            tree);
+            tree,
+            blueChest,
+            otherChest,
+            textSign,
+            spatialTarget,
+            awayTile);
+    }
+
+    /// <summary>
+    /// One spatial subject read only when every field its anchor needs is present and valid; a half-written subject is
+    /// null rather than an object assembled from whichever keys happened to parse.
+    /// </summary>
+    private static PlacementSubject? ReadSpatialSubject(
+        JsonElement root,
+        string prefix,
+        bool requireAddress,
+        bool requireColor)
+    {
+        if (!TryIntField(root, prefix + "X", out int x) || !TryIntField(root, prefix + "Y", out int y))
+            return null;
+        string itemId = StringField(root, prefix + "Item");
+        string displayName = StringField(root, prefix + "ItemName");
+        if (itemId.Length == 0 || displayName.Length == 0)
+            return null;
+        string address = string.Empty;
+        if (requireAddress)
+        {
+            address = StringField(root, prefix + "Id");
+            if (address.Length == 0)
+                return null;
+        }
+        string? color = null;
+        if (requireColor)
+        {
+            color = ValidColorField(root, prefix + "Color");
+            if (color is null)
+                return null;
+        }
+        return new PlacementSubject(new Vector2(x, y), itemId, displayName, address, color);
+    }
+
+    /// <summary>A published color as text, or null unless the line carries a valid <c>R,G,B</c> triple.</summary>
+    private static string? ValidColorField(JsonElement root, string name)
+    {
+        string value = StringField(root, name);
+        string[] parts = value.Split(',');
+        if (parts.Length != 3)
+            return null;
+        foreach (string part in parts)
+        {
+            if (!byte.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                return null;
+        }
+        return value;
     }
 
     /// <summary>One integer field of a record, by name; false when the line does not carry a whole number under it.</summary>

@@ -33,6 +33,62 @@ const readTile = (x, y) => (Number.isSafeInteger(x) && Number.isSafeInteger(y) ?
 
 const readText = (value) => (typeof value === "string" && value.length > 0 ? value : null);
 
+const readColor = (value) => {
+  if (typeof value !== "string") return null;
+  const parts = value.split(",");
+  if (parts.length !== 3) return null;
+  for (const part of parts) {
+    if (!/^\d{1,3}$/u.test(part) || Number(part) > 255) return null;
+  }
+  return value;
+};
+
+const readSpatialChest = (record, prefix) => {
+  const tile = readTile(record?.[`${prefix}X`], record?.[`${prefix}Y`]);
+  const address = readText(record?.[`${prefix}Id`]);
+  const itemId = readText(record?.[`${prefix}Item`]);
+  const displayName = readText(record?.[`${prefix}ItemName`]);
+  const color = readColor(record?.[`${prefix}Color`]);
+  if (tile === null || address === null || itemId === null || displayName === null || color === null) return null;
+  return Object.freeze({ tile, address, itemId, displayName, color });
+};
+
+/**
+ * The spatial-reference props and anchors, OR ABSENT WHEN THE RECORD CARRIES NO COMPLETE SET.
+ *
+ * A record without them keeps `placementAnchorsOf`'s original shape (no `spatial` key), so every existing reader and
+ * assertion sees the publication it already understood; a partial spatial set is not assembled out of the fields that
+ * happened to parse.
+ */
+const readSpatialAnchors = (record) => {
+  const blueChest = readSpatialChest(record, "blueChest");
+  const otherChest = readSpatialChest(record, "otherChest");
+  const signTile = readTile(record?.signX, record?.signY);
+  const signLabel = readText(record?.signLabel);
+  const targetTile = readTile(record?.spatialTargetX, record?.spatialTargetY);
+  const targetItemId = readText(record?.spatialTargetItem);
+  const targetDisplayName = readText(record?.spatialTargetItemName);
+  const away = readTile(record?.awayX, record?.awayY);
+  if (
+    blueChest === null ||
+    otherChest === null ||
+    signTile === null ||
+    signLabel === null ||
+    targetTile === null ||
+    targetItemId === null ||
+    targetDisplayName === null ||
+    away === null
+  )
+    return null;
+  return Object.freeze({
+    blueChest,
+    otherChest,
+    sign: Object.freeze({ tile: signTile, label: signLabel }),
+    target: Object.freeze({ tile: targetTile, itemId: targetItemId, displayName: targetDisplayName }),
+    away,
+  });
+};
+
 /**
  * The world's two anchors and the staging window the fixture placed her in, or `null` when this line carries none.
  *
@@ -51,7 +107,8 @@ export function placementAnchorsOf(record) {
   const machineTile = readTile(record?.machineX, record?.machineY);
   const controlCropTile = readTile(record?.controlCropX, record?.controlCropY);
   const treeTile = readTile(record?.treeX, record?.treeY);
-  return Object.freeze({
+  const spatial = readSpatialAnchors(record);
+  const anchors = {
     location,
     crop: Object.freeze({ tile: crop, itemId: readText(record.cropItem), displayName: readText(record.cropItemName) }),
     chest: Object.freeze({
@@ -79,7 +136,8 @@ export function placementAnchorsOf(record) {
     tree: treeTile,
     separationMinimum,
     separationMaximum,
-  });
+  };
+  return Object.freeze(spatial === null ? anchors : { ...anchors, spatial });
 }
 
 /** Every placement record on the stream, in file order. A line that does not parse is skipped (another process appends). */

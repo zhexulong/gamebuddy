@@ -629,6 +629,10 @@ public sealed partial class ModEntry
             cropTile,
             companionTile.Value,
             PairedCompanionSeparationMaximumTiles);
+        PairedCompanionSpatialAnchors spatial = PairedCompanionSpatialSetup.EnsureProps(
+            farm,
+            cropTile,
+            companionTile.Value);
         return new NativeLocalPairedCompanionWorld(
             new FixtureRecordStream.PlacementAnchors(
                 Crop: new FixtureRecordStream.PlacementSubject(
@@ -642,7 +646,12 @@ public sealed partial class ModEntry
                 SeparationMaximum: PairedCompanionSeparationMaximumTiles,
                 Machine: machine,
                 ControlCrop: controlCrop,
-                Tree: treeTile),
+                Tree: treeTile,
+                BlueChest: spatial.BlueChest,
+                OtherChest: spatial.OtherChest,
+                TextSign: spatial.TextSign,
+                SpatialTarget: spatial.SpatialTarget,
+                AwayTile: spatial.AwayTile),
             Standing: companionTile.Value,
             Radius: ExecutionManager.TargetDiscoveryRadius);
     }
