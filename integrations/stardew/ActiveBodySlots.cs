@@ -92,6 +92,7 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
         this.DayAdvance = new BodySlot<ActiveDayAdvance>();
         this.BusRide = new BodySlot<LocalBusRideSpec>();
         this.BombFuse = new BodySlot<LocalBombFuseSpec>();
+        this.HazardEvade = new BodySlot<LocalHazardEvadeSpec>();
 
         this.rows = new[]
         {
@@ -230,6 +231,14 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
                 HoldsIdle: true,
                 Code: ExecutionManager.BodyOwnedByActivity,
                 Owner: code => ActivityOwner(code, this.BombFuse.Peek()?.ExecutionId, ExecutionManager.UseBombActionId)),
+            new SlotRow(
+                nameof(this.HazardEvade),
+                () => this.HazardEvade.Peek() is not null,
+                executionId => this.HazardEvade.Peek() is { } evade && string.Equals(evade.ExecutionId, executionId, StringComparison.Ordinal),
+                Settled: true,
+                HoldsIdle: true,
+                Code: ExecutionManager.BodyOwnedByActivity,
+                Owner: code => ActivityOwner(code, this.HazardEvade.Peek()?.ExecutionId, "hazard_evade")),
         };
     }
 
@@ -303,6 +312,9 @@ internal sealed class ActiveBodySlots : IActiveBodyOwnership
     /// nobody is watching.
     /// </summary>
     internal BodySlot<LocalBombFuseSpec> BombFuse { get; }
+
+    /// <summary>The bounded reflex that moves the actor out of a hostile monster's contact square; one owner among the 17.</summary>
+    internal BodySlot<LocalHazardEvadeSpec> HazardEvade { get; }
 
     /// <summary>
     /// Whether the night in the day-advance slot was accepted and has not begun. It dispatches nothing until the
