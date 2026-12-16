@@ -1903,6 +1903,13 @@ const MULTIPLAYER_CHAT_FIELDS: readonly string[] = Object.freeze([
   "textTruncated",
   "addressedToThisPlayer",
   "day",
+  "speakerPlayerId",
+  "speakerLocation",
+  "anchorTile",
+  "anchorFacing",
+  "anchorFacingTile",
+  "anchorTick",
+  "sameLocationAsListener",
 ]);
 
 /** The Mod's own word for a speaker the engine could not name (`MultiplayerChatPayload.SpeakerNotMeasured`). */

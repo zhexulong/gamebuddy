@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.Xna.Framework;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Sensory;
@@ -54,6 +55,57 @@ public sealed class MultiplayerChatReceptionTests
         payload.GetProperty("textTruncated").GetBoolean().Should().BeFalse();
         payload.GetProperty("addressedToThisPlayer").GetBoolean().Should().BeFalse("`Multiplayer.AllPlayers` is the whole lobby");
         payload.GetProperty("day").GetInt32().Should().Be(Game1.Date!.TotalDays, "`gameTime` carries the hour but not which day it belonged to");
+    }
+
+    [Fact]
+    public void TheAnchorLocksTheSpeakersPositionAtTheMomentOfTheLine()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        using var game = new ModalFactProbe.GameStateScope();
+        BridgeSession session = ModalFactProbe.CreateAuthenticatedSession(out ModalFactProbe.RecordingSink sink);
+        world.StandAt(2, 2);
+        Farmer speaker = world.PlaceOtherFarmer("MockPlayer", x: 64, y: 14, id: 1002, facing: 1);
+
+        MultiplayerChatReception.PublishReceived(session, speaker, Multiplayer.AllPlayers, "就在你面前", null).Should().BeTrue();
+
+        JsonElement payload = ModalFactProbe.PayloadOf(sink.FactAt(0));
+        payload.GetProperty("speakerPlayerId").GetString().Should().Be("1002");
+        payload.GetProperty("speakerLocation").GetString().Should().Be(world.Farm.NameOrUniqueName);
+        payload.GetProperty("anchorTile").GetString().Should().Be("64,14");
+        payload.GetProperty("anchorFacing").GetString().Should().Be("right");
+        payload.GetProperty("anchorFacingTile").GetString().Should().Be("65,14");
+        payload.GetProperty("anchorTick").GetString().Should().Be(Game1.ticks.ToString());
+        payload.GetProperty("sameLocationAsListener").GetString().Should().Be("true");
+
+        speaker.position.Set(new Vector2(74 * 64 + 8, 20 * 64));
+        JsonElement later = ModalFactProbe.PayloadOf(sink.FactAt(0));
+        later.GetProperty("anchorTile").GetString().Should().Be("64,14", "the anchor is sampled at receipt, not re-read later");
+    }
+
+    [Fact]
+    public void AnUnreadableSpeakerAnchorIsExplicitlyNotMeasuredAndCrossMapSaysSo()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        using var game = new ModalFactProbe.GameStateScope();
+        BridgeSession session = ModalFactProbe.CreateAuthenticatedSession(out ModalFactProbe.RecordingSink sink);
+        world.StandAt(2, 2);
+        Farmer speaker = world.PlaceOtherFarmer(SpeakerName, x: 20, y: 2, id: 1002, facing: 0);
+        var elsewhere = new GameLocation();
+        ((Netcode.NetString)typeof(GameLocation).GetField("name", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)!.GetValue(elsewhere)!).Value = "Elsewhere";
+        Game1.locations.Add(elsewhere);
+        speaker.currentLocation = elsewhere;
+
+        MultiplayerChatReception.PublishReceived(session, speaker, Multiplayer.AllPlayers, "在那边", null).Should().BeTrue();
+        JsonElement crossMap = ModalFactProbe.PayloadOf(sink.FactAt(0));
+        crossMap.GetProperty("sameLocationAsListener").GetString().Should().Be("false");
+        crossMap.GetProperty("anchorFacing").GetString().Should().Be("up");
+
+        MultiplayerChatReception.PublishReceived(session, null, Multiplayer.AllPlayers, "无名", null).Should().BeTrue();
+        JsonElement absent = ModalFactProbe.PayloadOf(sink.FactAt(1));
+        absent.GetProperty("speakerPlayerId").GetString().Should().Be(MultiplayerChatPayload.NotMeasured);
+        absent.GetProperty("speakerLocation").GetString().Should().Be(MultiplayerChatPayload.NotMeasured);
+        absent.GetProperty("anchorTile").GetString().Should().Be(MultiplayerChatPayload.NotMeasured);
+        absent.GetProperty("anchorFacing").GetString().Should().Be(MultiplayerChatPayload.NotMeasured);
     }
 
     [Fact]

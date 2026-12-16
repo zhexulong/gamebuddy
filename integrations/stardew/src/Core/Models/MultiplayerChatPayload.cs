@@ -51,7 +51,14 @@ public sealed record MultiplayerChatPayload(
     [property: JsonPropertyName("text")] string Text,
     [property: JsonPropertyName("textTruncated")] bool TextTruncated,
     [property: JsonPropertyName("addressedToThisPlayer")] bool AddressedToThisPlayer,
-    [property: JsonPropertyName("day")] int Day)
+    [property: JsonPropertyName("day")] int Day,
+    [property: JsonPropertyName("speakerPlayerId")] string SpeakerPlayerId = MultiplayerChatPayload.NotMeasured,
+    [property: JsonPropertyName("speakerLocation")] string SpeakerLocation = MultiplayerChatPayload.NotMeasured,
+    [property: JsonPropertyName("anchorTile")] string AnchorTile = MultiplayerChatPayload.NotMeasured,
+    [property: JsonPropertyName("anchorFacing")] string AnchorFacing = MultiplayerChatPayload.NotMeasured,
+    [property: JsonPropertyName("anchorFacingTile")] string AnchorFacingTile = MultiplayerChatPayload.NotMeasured,
+    [property: JsonPropertyName("anchorTick")] string AnchorTick = MultiplayerChatPayload.NotMeasured,
+    [property: JsonPropertyName("sameLocationAsListener")] string SameLocationAsListener = MultiplayerChatPayload.NotMeasured)
 {
     /// <summary>The world-fact kind this payload belongs to.</summary>
     public const string Kind = "multiplayer_chat";
@@ -61,4 +68,7 @@ public sealed record MultiplayerChatPayload(
     /// a fact that could not be measured, rather than an empty string a reader would render as an anonymous voice.
     /// </summary>
     public const string SpeakerNotMeasured = "not_measured";
+
+    /// <summary>The explicit absence word shared by every anchor field the engine could not measure.</summary>
+    public const string NotMeasured = "not_measured";
 }
