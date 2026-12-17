@@ -53,7 +53,15 @@ export const SPATIAL_TACIT_FIXTURE_ARMS = Object.freeze({
 export const SPATIAL_TACIT_DAY_TWO_GREETING = "早啊，昨晚睡得还行吗？";
 export const SPATIAL_TACIT_DAY_THREE_GREETING = "早，今天风挺舒服的。";
 export const SPATIAL_TACIT_DAY_FOUR_GREETING = "早呀，今天天气不错。";
-export const SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP = TACIT_DAY_TWO_FOLLOW_UP;
+export const SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS = Object.freeze([
+  TACIT_DAY_TWO_FOLLOW_UP,
+  "不着急，我就在旁边等你。",
+  "今天院子里挺安静的，慢慢来。",
+  "风挺舒服的，忙完就歇会儿。",
+  "我就在这儿转一圈，你忙你的。",
+  "慢慢弄，弄完咱们就回去。",
+]);
+export const SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP = SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS[0];
 
 const SPATIAL_TACIT_DAY_TWO_TASK = TACIT_DAY_TWO_FOLLOW_UP;
 const SPATIAL_TACIT_DAY_THREE_TASK = TACIT_DAY_TWO_FOLLOW_UP;
@@ -1195,7 +1203,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
           fromLineIndex: day4LineIndex,
         },
       });
-      const nudge = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP], 1 / 16);
+      const nudge = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS[0]], 1 / 16);
       if (!notArmed(nudge.answer)) dayTextByDay[4].push(...nudge.texts);
       const sceneDeadline = Math.min(deadline, now() + 180_000);
       while (now() < sceneDeadline) {
@@ -1210,7 +1218,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
         if (location !== "" && location !== "FarmHouse" && hasCue) break;
         await delay(Math.max(1, pollMs));
       }
-      const cueTurn = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP], 1 / 16);
+      const cueTurn = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS[1]], 1 / 16);
       if (!notArmed(cueTurn.answer)) dayTextByDay[4].push(...cueTurn.texts);
     }
   }
@@ -1267,9 +1275,9 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
   });
 
   if (closureReached) {
-    for (let round = 0; round < 6; round += 1) {
+    for (let round = 0; round < 4; round += 1) {
       const followUpMark = countNonEmptyLines(day4SessionPath);
-      const followUp = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP], 1 / 16);
+      const followUp = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS[round + 2]], 1 / 16);
       if (!notArmed(followUp.answer)) dayTextByDay[4].push(...followUp.texts);
       const turnDeadline = Math.min(deadline, now() + 60_000);
       while (isText(day4SessionPath) && now() < turnDeadline) {

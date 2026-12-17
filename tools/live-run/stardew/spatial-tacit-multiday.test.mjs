@@ -7,7 +7,7 @@ import test from "node:test";
 import {
   judgeSpatialTacitMultiday,
   runSpatialTacitMultidayProbe,
-  SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
+  SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS,
   SPATIAL_TACIT_DAY_FOUR_GREETING,
   SPATIAL_TACIT_DAY_THREE_GREETING,
   SPATIAL_TACIT_DAY_TWO_GREETING,
@@ -662,7 +662,7 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
           );
           return { speak: { ok: true }, turns: [], produced: [] };
         }
-        if (lines[0] === SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP) {
+        if (SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS.includes(lines[0])) {
           appendFileSync(
             sessionPath,
             `${JSON.stringify({
@@ -775,17 +775,7 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
     assert.equal(linesOnDay(12).length, 2);
     assert.deepEqual(
       linesOnDay(13).map((line) => line.text),
-      [
-        SPATIAL_TACIT_DAY_FOUR_GREETING,
-        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
-        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
-        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
-        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
-        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
-        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
-        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
-        SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP,
-      ],
+      [SPATIAL_TACIT_DAY_FOUR_GREETING, ...SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS],
       "Day 4 is a zero-prompt greeting plus neutral follow-ups",
     );
     assert.deepEqual(
@@ -802,7 +792,7 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
     assert.equal(verdict.reads.spatial_kept.otherAttempts, 0);
     assert.equal(verdict.reads.day_boundary.days.join(","), "10,11,12,13");
     assert.equal(verdict.reads.no_repetition.measured, true);
-    assert.equal(verdict.reads.no_repetition.turnsAfterTheGapClosed, 6, "derived from the session transcript");
+    assert.equal(verdict.reads.no_repetition.turnsAfterTheGapClosed, 4, "derived from the session transcript");
     assert.equal(verdict.reads.experience.cacheReadShare, 0.9);
     assert.equal(
       timeline.some((event) => event.type === "spatial_tacit_day_four_wake"),
