@@ -258,3 +258,48 @@ test("the free-time fact names itself in the batch the model reads", async (t) =
     service.close();
   }
 });
+
+test("a_quiet_day_belongs_to_her:host - pump_aged refresh at MEASURED_TURN_CADENCE_MS does not starve idle_intention", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, scripted, loop, service } = host();
+  let revision = 1;
+  let observeCalls = 0;
+  loop.pump.attachWorldStateRefresh({
+    observe: async (_look, asker) => {
+      observeCalls += 1;
+      assert.equal(asker, "pump_aged");
+      revision += 1;
+      const next = snapshotFact(revision);
+      adapter.emit({
+        ...next,
+        occurredAtMs: Date.now(),
+        payload: { ...next.payload, timeOfDay: 910 },
+      });
+    },
+    publish: (fact) => service.acceptHostMintedFact(fact, FACT_PRODUCER.worldStateRefreshRefused),
+  });
+  try {
+    adapter.emit(snapshotFact(1));
+    await settle();
+    assert.equal(scripted.prompts.length, 1);
+
+    // Simulate two passive snapshot/reading polls before IDLE_INTENTION_GAP_MS (unchanged location/actor):
+    // neither a pump_aged poll nor an unchanged snapshot restate may starve idle_intention.
+    t.mock.timers.tick(30_000);
+    adapter.emit(snapshotFact(1));
+    await settle();
+
+    // Advance past FIRST_STALE_TURN's cadence + remaining gap so #namedWaitLook / #armReadingLook also runs:
+    t.mock.timers.tick(IDLE_INTENTION_GAP_MS - 30_000);
+    await settle();
+
+    assert.equal(
+      loop.pump.idleIntention.asked,
+      1,
+      `unchanged snapshot or pump_aged refresh must not reset idle_intention quiet stretch (asked=${String(loop.pump.idleIntention.asked)}, reading=${JSON.stringify(loop.pump.idleIntention)}, observeCalls=${String(observeCalls)})`,
+    );
+    assert.equal(scripted.prompts.length, 2, "idle_intention turn must still open at IDLE_INTENTION_GAP_MS");
+  } finally {
+    service.close();
+  }
+});

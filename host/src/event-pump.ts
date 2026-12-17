@@ -2546,6 +2546,7 @@ export class CompanionEventPump {
   #partnerPresence: PartnerPresenceState = { asked: 0, notBeforeMs: 0 };
   #lowExertionSurfacedDayKey: string | undefined;
   #partnerPresenceRefreshInFlight = false;
+  #agedRefreshInFlight = 0;
   #proactivenessLevel: CompanionProactivenessLevel = DEFAULT_COMPANION_PROACTIVENESS;
   readonly #worldDrive = createCompanionWorldDriveTracker();
   /** The carried facts nobody took, by the shape that could not present (`factShapeName`). */
@@ -2664,6 +2665,13 @@ export class CompanionEventPump {
   // captured batch so a late rejection cannot resurrect stale facts.
   #generation = 0;
 
+  /** Record non-restate, changed snapshot arrival when not inside our own `pump_aged` maintenance read. */
+  #recordSnapshotActivity(trace: string | undefined, producedBy: FactProducer, changed: boolean): void {
+    if (!changed || trace !== undefined) return;
+    if (producedBy === FACT_PRODUCER.snapshotRestate || this.#agedRefreshInFlight > 0) return;
+    this.#lastActivityAtMs = this.#now();
+  }
+
   /**
    * Admit one fact, naming the entrance it came in through.
    *
@@ -2690,10 +2698,6 @@ export class CompanionEventPump {
     // trace the Mod is producing rather than how many of them there were.
     const trace = factTraceKind(frozen);
     if (trace !== undefined) this.#tracesByKind[trace] = (this.#tracesByKind[trace] ?? 0) + 1;
-    // THE SILENCE IS MEASURED WHERE FACTS ARRIVE, and only news ends it: a body trace is one step stated twice and a
-    // re-stated reading is the Host repeating what she was already told (`#restateWorldSnapshot`), so neither is the world
-    // talking. Anything else that reaches this door is, and it is what `idleIntention.quietMs` counts from.
-    if (trace === undefined && producedBy !== FACT_PRODUCER.snapshotRestate) this.#lastActivityAtMs = this.#now();
     if (fact.kind === "snapshot") {
       const previous = this.#lastSnapshot;
       // AN OLDER READING DESCRIBES AN OLDER WORLD, and the revision it carries cannot say which is older: the Mod mints a
@@ -2709,6 +2713,7 @@ export class CompanionEventPump {
       // `world_state_stale` evidence beside it (`#worldChangesSinceReading`) instead of resetting both without an
       // observation - while its READING age restarts, because the world really was read again.
       const changes = previous === undefined || readingContentIdentity(fact) !== readingContentIdentity(previous);
+      this.#recordSnapshotActivity(trace, producedBy, changes);
       this.#snapshot = frozen;
       this.#lastSnapshot = frozen;
       // SHE HAS ALREADY BEEN GIVEN THIS ONE: the same question `#worldStateReading` asks before it writes `本轮无新观察`,
@@ -2728,6 +2733,8 @@ export class CompanionEventPump {
       }
       return;
     }
+    // Non-snapshot news (player input, world facts, receipts) ends the quiet stretch.
+    if (trace === undefined && producedBy !== FACT_PRODUCER.snapshotRestate) this.#lastActivityAtMs = this.#now();
     // The world saying it moved is the other half of "this reading is stale": see `#worldChangesSinceReading`.
     this.#observeWorldChange(frozen);
     // An execution that has SETTLED can publish no further progress, so its record is dead weight. Dropping
@@ -5350,6 +5357,7 @@ export class CompanionEventPump {
       worldChanges: this.#worldChangesSinceReading,
     };
     this.#worldStateRefreshProbes += 1;
+    this.#agedRefreshInFlight += 1;
     const inFlight = (async (): Promise<void> => {
       try {
         // LIGHT, because this ask exists to answer "did her situation move" - never "what is in the world", which is the
@@ -5362,6 +5370,8 @@ export class CompanionEventPump {
         this.#autoObserveUnavailable[AUTO_OBSERVE_UNAVAILABLE.refused] += 1;
         this.#refuseWorldStateRefresh(identity, reading.revision, error);
         return;
+      } finally {
+        this.#agedRefreshInFlight = Math.max(0, this.#agedRefreshInFlight - 1);
       }
       // Counted where the answer arrives rather than where the request left: an ask the route refused is not a refresh,
       // and `worldStateRefresh.probes` is already the count of requests made.
