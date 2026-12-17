@@ -414,7 +414,12 @@ public sealed partial class ModEntry
         // setter is what updates the season the rollover reads (Game1.cs:1502-1506).
         if (Game1.currentSeason != "spring")
             Game1.currentSeason = "spring";
-        Game1.dayOfMonth = 5;
+        Game1.dayOfMonth = string.Equals(
+            Environment.GetEnvironmentVariable("GAMEBUDDY_PAIRED_COMPANION_STATIC_STAGE"),
+            "1",
+            StringComparison.Ordinal)
+            ? 8
+            : 5;
         // The calendar has TWO authorities, and pinning only one of them left the world in a state that contradicted
         // itself: `Game1.dayOfMonth` said day 5 while `Game1.stats.DaysPlayed` still said 1 (that is what the save
         // carried). Anything that reads the date sees day 5; anything that reads the STAT sees a farm that is still on

@@ -638,10 +638,36 @@ public sealed partial class ModEntry
             farm,
             cropTile,
             companionTile.Value);
+        FixtureRecordStream.PlacementSubject cropAnchor = new(
+            cropTile, cropItem.QualifiedItemId, cropItem.DisplayName, Address: string.Empty);
+        FixtureRecordStream.PlacementSubject machineAnchor = machine;
+        if (string.Equals(
+                Environment.GetEnvironmentVariable(PairedCompanionStaticStageEnv),
+                "1",
+                StringComparison.Ordinal))
+        {
+            (FixtureRecordStream.PlacementSubject stageCrop, FixtureRecordStream.PlacementSubject stageKeg, Vector2[] stageCrops) =
+                PairedCompanionWorkshopSetup.EnsureH3bStaticHabit(farm, companionTile.Value);
+            cropAnchor = stageCrop;
+            machineAnchor = stageKeg;
+            this.nativePairedCompanionStageCropTiles = stageCrops;
+            var protectedTiles = new HashSet<Vector2>(stageCrops)
+            {
+                stageCrop.Tile,
+                stageKeg.Tile,
+                chestTile.Value,
+                controlCrop.Tile,
+                treeTile,
+                spatial.BlueChest.Tile,
+                spatial.OtherChest.Tile,
+                spatial.TextSign.Tile,
+                spatial.SpatialTarget.Tile,
+            };
+            PairedCompanionWorkshopSetup.ClearH3bStaticStageCompetition(farm, protectedTiles);
+        }
         return new NativeLocalPairedCompanionWorld(
             new FixtureRecordStream.PlacementAnchors(
-                Crop: new FixtureRecordStream.PlacementSubject(
-                    cropTile, cropItem.QualifiedItemId, cropItem.DisplayName, Address: string.Empty),
+                Crop: cropAnchor,
                 Chest: new FixtureRecordStream.PlacementSubject(
                     chestTile.Value,
                     contained.QualifiedItemId,
@@ -649,7 +675,7 @@ public sealed partial class ModEntry
                     ExecutionManager.BuildContainerTargetId(farm, (int)chestTile.Value.X, (int)chestTile.Value.Y, chest, isFridge: false)),
                 SeparationMinimum: PairedCompanionSeparationMinimumTiles,
                 SeparationMaximum: PairedCompanionSeparationMaximumTiles,
-                Machine: machine,
+                Machine: machineAnchor,
                 ControlCrop: controlCrop,
                 Tree: treeTile,
                 BlueChest: spatial.BlueChest,

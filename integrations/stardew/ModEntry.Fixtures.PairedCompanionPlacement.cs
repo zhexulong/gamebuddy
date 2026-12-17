@@ -174,4 +174,61 @@ public sealed partial class ModEntry
                 + $"generation={published.Generation}.",
             LogLevel.Error);
     }
-}
+
+    private int nativePairedCompanionHomeDay = -1;
+
+    /// <summary>
+    /// H3b's four-day fixture: when the companion's own process crosses into a new day away from the Farm, return her
+    /// through the engine's own warp so the next morning's Farm fixture is actually in front of her. Gated by a
+    /// fixture-only environment flag set for the H3b slice; a no-op on every other launch and on the Host process.
+    /// </summary>
+    internal void TryReturnPairedCompanionHomeOnDayChange()
+    {
+        if (Game1.IsMasterGame || !Context.IsWorldReady || Game1.player is not Farmer companion)
+            return;
+        if (!string.Equals(
+                Environment.GetEnvironmentVariable("GAMEBUDDY_PAIRED_COMPANION_STATIC_STAGE"),
+                "1",
+                StringComparison.Ordinal))
+            return;
+        if (this.nativePairedCompanionPlacementPhase != NativePairedCompanionPlacementPhase.Placed
+            || string.IsNullOrEmpty(this.nativePairedCompanionPlacementFarm))
+            return;
+        if (Game1.newDay
+            || Game1.isWarping
+            || Game1.showingEndOfNightStuff
+            || Game1.fadeToBlack
+            || Game1.eventUp
+            || Game1.activeClickableMenu is not null
+            || Game1.endOfNightMenus is { Count: > 0 })
+            return;
+        int today = Game1.Date.TotalDays;
+        if (today == this.nativePairedCompanionHomeDay)
+            return;
+        if (companion.currentLocation is StardewValley.Farm)
+        {
+            this.nativePairedCompanionHomeDay = today;
+            return;
+        }
+        if (companion.currentLocation is not (StardewValley.Locations.FarmHouse or StardewValley.Locations.Cabin))
+        {
+            this.nativePairedCompanionHomeDay = today;
+            this.Monitor.Log(
+                $"GameBuddy paired companion static stage left unreturned: from={companion.currentLocation?.NameOrUniqueName ?? "unknown"};",
+                LogLevel.Warn);
+            return;
+        }
+        string from = companion.currentLocation?.NameOrUniqueName ?? "unknown";
+        this.nativePairedCompanionHomeDay = today;
+        companion.warpFarmer(new StardewValley.Warp(
+            0,
+            0,
+            this.nativePairedCompanionPlacementFarm,
+            (int)this.nativePairedCompanionPlacementTile.X,
+            (int)this.nativePairedCompanionPlacementTile.Y,
+            false));
+        this.Monitor.Log(
+            $"GameBuddy paired companion static stage returned from wake: from={from};to={this.nativePairedCompanionPlacementFarm};"
+                + $"tile={(int)this.nativePairedCompanionPlacementTile.X},{(int)this.nativePairedCompanionPlacementTile.Y}.",
+            LogLevel.Info);
+    }}

@@ -255,7 +255,7 @@ public sealed class ModEntryFixtureBoundaryTests
             "GivePairedCompanionTheDaysKit", "GrantPairedCompanionDayKitItems", "TakeTheDaysKitAwayFromTheMockPlayer",
         // ...and its CLIENT half, which runs in her own process: the engine forbids the Host from moving another farmer
         // (Farmer.warpFarmer warps Game1.player of the calling process), so the placement is performed where her body is.
-        "TryPlaceNativePairedCompanionFixture", "RefuseNativePairedCompanionStanding",
+        "TryPlaceNativePairedCompanionFixture", "TryReturnPairedCompanionHomeOnDayChange", "TryMaintainPairedCompanionStaticStage", "RefuseNativePairedCompanionStanding",
         "InitializeNativeLocalHarvestFruitTreeFixture",
         "InitializeNativeLocalMachineNavigateAbFixture",
         "InitializeNativeLocalMachinePreconditionFixture",

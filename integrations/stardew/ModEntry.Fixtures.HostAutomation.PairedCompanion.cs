@@ -85,6 +85,10 @@ public sealed partial class ModEntry
 
     private int nativePairedCompanionSubjectCropDay = -1;
 
+    private Vector2[] nativePairedCompanionStageCropTiles = Array.Empty<Vector2>();
+
+    private const string PairedCompanionStaticStageEnv = "GAMEBUDDY_PAIRED_COMPANION_STATIC_STAGE";
+
     /// <summary>Whether this launch has already populated the Farm with the single-player Givens.</summary>
     private bool nativePairedCompanionWorldSeeded;
 
@@ -245,6 +249,10 @@ public sealed partial class ModEntry
             return;
         }
 
+        bool staticStage = string.Equals(
+            Environment.GetEnvironmentVariable(PairedCompanionStaticStageEnv),
+            "1",
+            StringComparison.Ordinal);
         this.nativePairedCompanionSubjectCropTile = world.Anchors.Crop.Tile;
         this.nativePairedCompanionBlueChestTile = world.Anchors.BlueChest?.Tile;
         this.nativePairedCompanionFarmhandId = farmhand.UniqueMultiplayerID;
@@ -328,21 +336,25 @@ public sealed partial class ModEntry
 
     internal void TryReplenishPairedCompanionSubjectCrop()
     {
+        if (string.Equals(
+                Environment.GetEnvironmentVariable(PairedCompanionStaticStageEnv),
+                "1",
+                StringComparison.Ordinal))
+        {
+            this.TryMaintainPairedCompanionStaticStage();
+            return;
+        }
         if (!Game1.IsMasterGame || !Context.IsWorldReady || this.nativePairedCompanionSubjectCropTile is not { } anchorTile)
             return;
         int today = Game1.Date.TotalDays;
         if (today == this.nativePairedCompanionSubjectCropDay)
             return;
-        this.nativePairedCompanionSubjectCropDay = today;
-        if (Game1.getFarm() is not Farm farm)
-            return;
-        Vector2 center = new Vector2(farm.GetMainFarmHouseEntry().X, farm.GetMainFarmHouseEntry().Y);
         if (Game1.getOnlineFarmers().FirstOrDefault(farmer => farmer.UniqueMultiplayerID == this.nativePairedCompanionFarmhandId)
-                is { currentLocation: Farm currentFarm } companion)
-        {
-            farm = currentFarm;
-            center = new Vector2(companion.TilePoint.X, companion.TilePoint.Y);
-        }
+                is not { currentLocation: Farm currentFarm } companion)
+            return;
+        Farm farm = currentFarm;
+        Vector2 center = new Vector2(companion.TilePoint.X, companion.TilePoint.Y);
+        this.nativePairedCompanionSubjectCropDay = today;
         Vector2? nearTile = Enumerable.Range(-4, 9)
             .SelectMany(dx => Enumerable.Range(-4, 9).Select(dy => new Vector2(center.X + dx, center.Y + dy)))
             .Where(tile => tile != center
@@ -413,6 +425,44 @@ public sealed partial class ModEntry
             }
         }
         this.nativePairedCompanionSubjectCropTile = plantTile;
+    }
+
+    private void TryMaintainPairedCompanionStaticStage()
+    {
+        if (!Game1.IsMasterGame || !Context.IsWorldReady)
+            return;
+        if (Game1.getLocationFromName("Farm") is not Farm farm)
+            return;
+        int today = Game1.Date.TotalDays;
+        if (today == this.nativePairedCompanionSubjectCropDay)
+            return;
+        this.nativePairedCompanionSubjectCropDay = today;
+        foreach (Vector2 tile in this.nativePairedCompanionStageCropTiles)
+        {
+            farm.terrainFeatures.Remove(tile);
+            FixtureGround.PlantSingleReadyGrabCrop(farm, tile, "745");
+        }
+        foreach (Vector2 tile in this.nativePairedCompanionStageCropTiles)
+            foreach (KeyValuePair<Vector2, StardewValley.Object> pair in farm.objects.Pairs.Where(pair =>
+                    pair.Value is StardewValley.Object machine
+                    && machine.QualifiedItemId == "(BC)12"
+                    && Math.Abs(pair.Key.X - tile.X) <= 4
+                    && Math.Abs(pair.Key.Y - tile.Y) <= 4).ToArray())
+            {
+                pair.Value.heldObject.Value = null;
+                pair.Value.MinutesUntilReady = 0;
+                pair.Value.readyForHarvest.Value = false;
+            }
+        if (this.nativePairedCompanionBlueChestTile is { } blueTile
+            && farm.objects.TryGetValue(blueTile, out StardewValley.Object? blueObject)
+            && blueObject is StardewValley.Objects.Chest blueChest
+            && !blueChest.GetItemsForPlayer().Any(entry => entry is not null))
+        {
+            blueChest.Items.Add(ItemRegistry.Create<StardewValley.Object>("(O)378", 1));
+        }
+        this.Monitor.Log(
+            $"GameBuddy paired companion static stage reset: crops={this.nativePairedCompanionStageCropTiles.Length};day={today}.",
+            LogLevel.Trace);
     }
 
     private void TryVerifyNativePairedCompanionPlacement()

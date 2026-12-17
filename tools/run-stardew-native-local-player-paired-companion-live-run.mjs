@@ -4235,7 +4235,9 @@ export async function runPairedLiveRun({
       worldFacts,
       crossTheNight: (fromDay, nightBudget) =>
         runNightCrossing(fromDay, Math.min(nightBudget, (sliceSeconds ?? 480) * 1_000), {
-          minSleepReceiptIndex: receipts.length,
+          minSleepReceiptIndex: receipts.filter((receipt) =>
+            String(receipt?.actionId ?? receipt?.action ?? receipt?.stepId ?? "").includes("sleep"),
+          ).length,
           minFactIndex: worldFacts.length,
           sleepPromptLines: [TACIT_DAY_ONE_SLEEP_LINE],
         }),

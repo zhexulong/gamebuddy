@@ -192,6 +192,88 @@ internal static class PairedCompanionWorkshopSetup
             treeTile);
     }
 
+    /// <summary>
+    /// H3b static stage: one ripe strawberry crop and one empty keg at fixed tiles chosen once beside the companion's
+    /// published placement. The daily reset reads these same tiles; nothing follows her or moves a chest.
+    /// </summary>
+    internal static (
+        FixtureRecordStream.PlacementSubject Crop,
+        FixtureRecordStream.PlacementSubject Machine,
+        Vector2[] CropTiles) EnsureH3bStaticHabit(
+        StardewValley.Farm farm,
+        Vector2 center)
+    {
+        var cropTiles = new List<Vector2>();
+        for (int index = 0; index < 1; index++)
+        {
+            Vector2? cropTile = Enumerable.Range(-4, 9)
+                .SelectMany(dx => Enumerable.Range(-4, 9).Select(dy => new Vector2(center.X + dx, center.Y + dy)))
+                .Where(tile => tile != center
+                    && !cropTiles.Contains(tile)
+                    && farm.isTileOnMap(tile)
+                    && !farm.objects.ContainsKey(tile)
+                    && !farm.terrainFeatures.ContainsKey(tile)
+                    && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                    && ExecutionManager.IsTillableTile(farm, (int)tile.X, (int)tile.Y))
+                .OrderBy(tile => Math.Abs(tile.X - center.X) + Math.Abs(tile.Y - center.Y))
+                .ThenBy(tile => tile.X)
+                .ThenBy(tile => tile.Y)
+                .Cast<Vector2?>()
+                .FirstOrDefault();
+            if (cropTile is not { } tile) break;
+            FixtureGround.PlantSingleReadyGrabCrop(farm, tile, "745");
+            cropTiles.Add(tile);
+        }
+        if (cropTiles.Count == 0)
+            throw new InvalidOperationException("fixture_native_paired_companion_h3b_stage_crop_missing");
+        Vector2 stageCrop = cropTiles[0];
+        if (!farm.terrainFeatures.TryGetValue(stageCrop, out StardewValley.TerrainFeatures.TerrainFeature? feature)
+            || feature is not StardewValley.TerrainFeatures.HoeDirt { crop: not null } dirt)
+            throw new InvalidOperationException("fixture_native_paired_companion_h3b_stage_crop_missing");
+        StardewValley.Item cropItem = ItemRegistry.Create(dirt.crop.indexOfHarvest.Value, 1);
+        Vector2? kegTile = Enumerable.Range(-4, 9)
+            .SelectMany(dx => Enumerable.Range(-4, 9).Select(dy => new Vector2(stageCrop.X + dx, stageCrop.Y + dy)))
+            .Where(tile => tile != stageCrop
+                && farm.isTileOnMap(tile)
+                && !farm.objects.ContainsKey(tile)
+                && !farm.terrainFeatures.ContainsKey(tile)
+                && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                && !farm.IsTileOccupiedBy(tile, ~CollisionMask.Farmers, CollisionMask.None, useFarmerTile: false))
+            .OrderBy(tile => Math.Abs(tile.X - stageCrop.X) + Math.Abs(tile.Y - stageCrop.Y))
+            .ThenBy(tile => tile.X)
+            .ThenBy(tile => tile.Y)
+            .Cast<Vector2?>()
+            .FirstOrDefault();
+        if (kegTile is not { } stageKegTile)
+            throw new InvalidOperationException("fixture_native_paired_companion_h3b_stage_keg_missing");
+        if (ItemRegistry.Create("(BC)12", 1) is not StardewValley.Object keg)
+            throw new InvalidOperationException("fixture_native_paired_companion_h3b_stage_keg_item_missing");
+        keg.TileLocation = stageKegTile;
+        farm.objects.Add(stageKegTile, keg);
+        StardewValley.Item kegItem = ItemRegistry.Create("(BC)12", 1);
+        return (
+            new FixtureRecordStream.PlacementSubject(
+                stageCrop, cropItem.QualifiedItemId, cropItem.DisplayName, Address: string.Empty),
+            new FixtureRecordStream.PlacementSubject(
+                stageKegTile, "(BC)12", kegItem.DisplayName, Address: string.Empty),
+            cropTiles.ToArray());
+    }
+
+    internal static void ClearH3bStaticStageCompetition(
+        StardewValley.Farm farm,
+        HashSet<Vector2> protectedTiles)
+    {
+        foreach (Vector2 tile in farm.objects.Pairs.Select(pair => pair.Key).ToArray())
+            if (!protectedTiles.Contains(tile))
+                farm.objects.Remove(tile);
+        foreach (Vector2 tile in farm.terrainFeatures.Pairs.Select(pair => pair.Key).ToArray())
+            if (!protectedTiles.Contains(tile))
+                farm.terrainFeatures.Remove(tile);
+        farm.resourceClumps.Clear();
+        farm.largeTerrainFeatures.Clear();
+        farm.debris.Clear();
+    }
+
     private static bool HasObjectStack(Farmer actor, string qualifiedId, int minimumStack) =>
         actor.Items
             .OfType<StardewValley.Object>()
