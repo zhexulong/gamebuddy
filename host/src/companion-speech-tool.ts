@@ -81,12 +81,10 @@ export function createStardewSayTool(speak: (rawText: string) => Promise<Compani
         "Speak one short in-character line immediately to the player in the SAME turn while also calling work or " +
         "observation tools, instead of waiting until a multi-step tool chain finishes. Pass `text`: plain spoken dialogue " +
         "for this turn's speech bubble. STRICT BOUNDARIES: " +
-        "(1) ONLY use `stardew_say` when you are ALSO calling another tool in the same turn and already know what to say " +
-        "(answering, reacting, greeting, or accepting/declining a request). For pure conversation with no tools, reply in " +
-        "plain text instead. " +
+        "(1) A plain-text reply with no tool call ends the turn immediately until the next player message or clock wake — there is NO automatic 'next turn'! NEVER write plain-text replies saying you are about to go/walk/fish/head inside ('正打算去…'/'这就去…'/'下一轮再…') without calling tools: whenever you mean to move, check, or work now, pair `stardew_say` with your action or observation tool in the SAME turn. Only reply in plain text with zero tools when you intend to stay put. " +
         "(2) Each turn renders AT MOST ONE bubble (1 turn = 1 bubble): once `stardew_say` succeeds, this turn's speech is " +
         "already visible to the player — do NOT call `stardew_say` again, do NOT repeat or paraphrase it at the end of " +
-        "this turn, and when your tools finish simply call `stardew_yield_turn`. " +
+        "this turn; once your tools finish, simply stop with an empty reply (no `stardew_yield_turn` needed). " +
         "(3) Do NOT spend your one bubble on empty filler ('等一下/我看看') before a read tool if you still need that read " +
         "tool's result to answer a factual question — read silently first, then reply once you know. " +
         "(4) Never use `stardew_say` on a quiet background wake when nothing needs to be said — end with `stardew_yield_turn`.",
@@ -114,7 +112,7 @@ export function createStardewSayTool(speak: (rawText: string) => Promise<Compani
               text:
                 `spoken_to_player (${String(outcome.bubble.chars)} chars). ` +
                 "The player already sees this turn's one bubble — do NOT call stardew_say again or repeat it at the end of this turn. " +
-                "Continue your tools, and when finished call stardew_yield_turn.",
+                "Continue your remaining action/observation tools, or once finished stop cleanly with an empty reply.",
             },
           ],
           details: { spoken: true, chars: outcome.bubble.chars, text: outcome.text },

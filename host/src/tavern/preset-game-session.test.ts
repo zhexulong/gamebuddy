@@ -92,6 +92,11 @@ test("the shipped preset contributes its sampler values, its `main` to the syste
   assert.equal(preset.main.disposition, "applied");
   assert.equal(preset.main.segment, "system");
   assert.match(preset.main.text, /在场干活与说话分寸|正同在《星露谷物语》/u);
+  assert.match(
+    preset.main.text,
+    /不带任何工具的纯文本回复会立刻结束本轮/u,
+    "main preset must explicitly warn that pure-text replies end the turn with no automatic next turn",
+  );
   assert.equal(preset.postHistory.disposition, "applied");
   assert.equal(preset.postHistory.segment, "tail");
   assert.match(preset.postHistory.text, /此时仅回应眼前实景/u);
