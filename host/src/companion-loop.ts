@@ -4,6 +4,7 @@ import { createCompanionActivityIndicator } from "./companion-activity.js";
 import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import type { CompanionLiveSourceEvidenceSink } from "./companion-live-source-attestation.js";
 import { isRefusedTurnEvent } from "./companion-turn-refusal.js";
+import { isHighSalienceTurnFacts } from "./event-pump-contracts.js";
 import {
   CompanionEventPump,
   type CompanionTurnOutcome,
@@ -114,9 +115,74 @@ export type CompanionTurnDelivery = Readonly<
  */
 export const PROVIDER_EMPTY_COMPLETION = "provider_empty_completion" as const;
 
+export const PROVIDER_THINKING_ONLY_NO_ANSWER = "provider_thinking_only_no_answer" as const;
+
+export const THINKING_ONLY_NO_ANSWER = "THINKING_ONLY_NO_ANSWER" as const;
+
 /** Whether one rejected turn ended because the provider answered with nothing. */
 export function isProviderEmptyCompletion(error: unknown): boolean {
   return error instanceof Error && error.message === PROVIDER_EMPTY_COMPLETION;
+}
+
+/** Whether one rejected turn ended because hidden thinking consumed the turn without text or tool calls. */
+export function isProviderThinkingOnlyNoAnswer(error: unknown): boolean {
+  return error instanceof Error && (error as Error & { cause?: unknown }).cause === PROVIDER_THINKING_ONLY_NO_ANSWER;
+}
+
+type ThinkingObservation = {
+  producedThinking: boolean;
+  lastOutputTokens: number | undefined;
+  lastReasoningTokens: number | undefined;
+  lastStopReason: string | undefined;
+};
+
+function createThinkingObservation(): ThinkingObservation {
+  return {
+    producedThinking: false,
+    lastOutputTokens: undefined,
+    lastReasoningTokens: undefined,
+    lastStopReason: undefined,
+  };
+}
+
+function recordThinkingObservation(
+  state: ThinkingObservation,
+  facts: NonNullable<ReturnType<typeof readAssistantMessageFacts>>,
+): void {
+  if (facts.hasThinking) state.producedThinking = true;
+  if (facts.outputTokens !== undefined) state.lastOutputTokens = facts.outputTokens;
+  if (facts.reasoningTokens !== undefined) state.lastReasoningTokens = facts.reasoningTokens;
+  state.lastStopReason = facts.stopReason;
+}
+
+function settleHighSalienceExpressionGate(
+  highSalience: boolean,
+  toolName: string,
+  gate: ExpressionTurnGate | undefined,
+): void {
+  if (highSalience && toolName !== "stardew_yield_turn" && gate !== undefined) {
+    openExpressionTurnGateAfterAnswer(gate);
+  }
+}
+
+function throwUnansweredTurnError(
+  batchId: string,
+  opener: TurnOpening | undefined,
+  thinking: ThinkingObservation,
+): never {
+  if (thinking.producedThinking && (thinking.lastOutputTokens === undefined || thinking.lastOutputTokens > 0)) {
+    process.stderr.write(
+      `${THINKING_ONLY_NO_ANSWER} ${JSON.stringify({
+        batchId,
+        opener: opener ?? null,
+        stopReason: thinking.lastStopReason ?? null,
+        outputTokens: thinking.lastOutputTokens ?? null,
+        reasoningTokens: thinking.lastReasoningTokens ?? null,
+      })}\n`,
+    );
+    throw new Error(PROVIDER_EMPTY_COMPLETION, { cause: PROVIDER_THINKING_ONLY_NO_ANSWER });
+  }
+  throw new Error(PROVIDER_EMPTY_COMPLETION);
 }
 
 export type NativeGameContentPresenter = (content: NativeGameCompanionContent) => Promise<void>;
@@ -454,6 +520,7 @@ export class CompanionLoop {
           turnLocale,
           carriedFactKinds(batch),
           batch.opener,
+          isHighSalienceTurnFacts(batch.facts),
         );
         this.#inFlight = completion;
         try {
@@ -533,13 +600,18 @@ export class CompanionLoop {
     if (this.#inFlight !== undefined || this.#activeOpener !== undefined) this.#steeredByPlayerThisTurn = true;
   }
 
-  #bindTurnOpener(opener: TurnOpening | undefined): boolean {
+  #bindTurnOpener(opener: TurnOpening | undefined, highSalience = false): boolean {
     if (opener !== undefined) {
       this.#activeOpener = opener;
       this.#steeredByPlayerThisTurn = false;
     }
     const gateBound = opener !== undefined && this.#expressionTurnGate !== undefined;
-    if (gateBound) resetExpressionTurnGate(this.#expressionTurnGate!, opener !== TURN_OPENING.playerInput);
+    if (gateBound)
+      resetExpressionTurnGate(
+        this.#expressionTurnGate!,
+        opener !== TURN_OPENING.playerInput && !highSalience,
+        highSalience,
+      );
     return gateBound;
   }
 
@@ -561,6 +633,7 @@ export class CompanionLoop {
     turnLocale: string | undefined,
     carried: readonly string[],
     opener: TurnOpening | undefined,
+    highSalience = false,
   ): Promise<CompanionTurnOutcome> {
     let accepted = false;
     let settled = false;
@@ -700,6 +773,7 @@ export class CompanionLoop {
     const textMessageIds: string[] = [];
     /** Did Pi classify the message it ended on as a provider failure or a cancellation? Read from the raw stream. */
     let assistantFailed = false;
+    const thinkingObservation = createThinkingObservation();
     /**
      * Publishes `speaking` for the text now arriving.
      *
@@ -740,7 +814,7 @@ export class CompanionLoop {
     // THE OPENER REACHES THE TOOLS, for the length of this turn and no longer. A batch with no opener is a STEER into a
     // turn already running (`takeSteerableOnly`): it opens nothing, so it neither binds nor clears the gate. A turn the
     // person opened binds it CLOSED, which is the answer the guard depends on - `player_input` is never world-opened.
-    const gateBound = this.#bindTurnOpener(opener);
+    const gateBound = this.#bindTurnOpener(opener, highSalience);
     try {
       // A BATCH HANDED TO PI IS A QUEUED TURN until Pi consumes it, whoever opened it: the word is about the delivery,
       // not about who spoke (`HostService.#interrupt` reads this to say `queued_turn_cancelled` rather than
@@ -818,6 +892,7 @@ export class CompanionLoop {
           noteTextArriving();
         }
         if (assistantFacts.hasToolCall) producedToolCall = true;
+        recordThinkingObservation(thinkingObservation, assistantFacts);
         if (assistantFacts.failed) assistantFailed = true;
         // THE UNIT OF SILENCE IS THIS RECORD. The pump's counters are keyed by the DELIVERED BATCH, so a batch that said
         // a line and then worked without one is `worked` and its silence disappears - a batch carrying any text can never
@@ -1007,6 +1082,7 @@ export class CompanionLoop {
         // still holds an unsettled receipt for is her body working in the world (`busy`), and otherwise she is composing
         // the next step (`thinking`). Staying at `working` would report a tool that is no longer running.
         if (event.type === "tool_execution_end") {
+          settleHighSalienceExpressionGate(highSalience, event.toolName, this.#expressionTurnGate);
           // THE TURN IS ANSWERED BY THE GESTURE. An expression-only action on a turn the WORLD opened ends the turn here:
           // the tool result carries the hint that stops Pi's next request (`expression-turn-gate.ts`), and this records the
           // same decision on the boundary that owns the delivery - so a hint that did not take effect is still a swallow
@@ -1156,7 +1232,7 @@ export class CompanionLoop {
       // `tool_execution_start`: the rule is about what the assistant asked for, and a turn that asked for a tool is not
       // a turn that said nothing.
       if (turnOutcome === undefined && sawAssistantMessage && !producedText && !producedToolCall && !assistantFailed)
-        throw new Error(PROVIDER_EMPTY_COMPLETION);
+        throwUnansweredTurnError(batchId, opener, thinkingObservation);
       // The turn settled. If Pi classified its final message as abort/error the outcome says so; otherwise
       // the turn completed. `unobserved` is impossible here — reaching this point means the turn ran.
       return turnOutcome ?? "completed";

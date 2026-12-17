@@ -1,5 +1,6 @@
 import {
   HOST_MINTED_FACT_SOURCE,
+  isHighSalienceEdgeKind,
   MEASURED_TURN_CADENCE_MS,
   PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
   PARTNER_PRESENCE_PING_SEMANTIC_KIND,
@@ -94,9 +95,14 @@ export function computePartnerPresenceWakeReading(
     asked: number;
     calmDeferral: Exclude<PartnerPresenceDeferral, "no_edge" | "cooldown"> | undefined;
     companionLocation?: string | undefined;
+    suppressCalmEdges?: boolean | undefined;
   }>,
 ): PartnerPresenceWakeReading {
-  const salientEdges = input.edges.filter((edge) => isPartnerPresenceWakeEdge(edge, input.companionLocation));
+  const salientEdges = input.edges.filter(
+    (edge) =>
+      isPartnerPresenceWakeEdge(edge, input.companionLocation) &&
+      (input.suppressCalmEdges !== true || isHighSalienceEdgeKind(edge.kind)),
+  );
   if (salientEdges.length === 0) {
     return Object.freeze({
       edges: Object.freeze([]),
@@ -136,11 +142,12 @@ export function takePartnerPresenceWakeFact(
     timeOfDay: number;
     nowMs: number;
     revision: number;
+    cooldownMs?: number | undefined;
   }>,
 ): WorldFact | undefined {
   if (input.reading.dueInMs !== 0 || input.reading.edges.length === 0) return undefined;
   input.state.asked += 1;
-  input.state.notBeforeMs = input.nowMs + PARTNER_PRESENCE_COOLDOWN_MS;
+  input.state.notBeforeMs = input.nowMs + (input.cooldownMs ?? PARTNER_PRESENCE_COOLDOWN_MS);
   const eventId = `${PARTNER_PRESENCE_EDGE_SEMANTIC_KIND}_${String(input.state.asked)}`;
   return Object.freeze({
     source: HOST_MINTED_FACT_SOURCE,

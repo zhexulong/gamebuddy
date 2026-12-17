@@ -22,17 +22,28 @@ import {
   type Snapshot,
 } from "./bridge-protocol/index.js";
 import { COMPANION_ARRIVAL_SEMANTIC_KIND } from "./companion-arrival-fact.js";
+import {
+  type CompanionProactivenessLevel,
+  DEFAULT_COMPANION_PROACTIVENESS,
+  proactivenessPolicy,
+  scaleProactiveDelay,
+} from "./companion-proactiveness.js";
 import { createCompanionWorldDriveTracker, type WorldDriveReading } from "./companion-world-drive.js";
 import type { EnvironmentFactsRecordPort } from "./environment-facts-record.js";
 import {
+  buildIdleIntentionReading,
   CARRIED_BACKLOG_SEMANTIC_KIND,
+  createIdleIntentionFact,
   type DeliveryDisposition,
   HELD_WORLD_DECLARATIONS,
   type HeldWorldDeclaration,
   HOOK_CANDIDATE_SEMANTIC_KIND,
   HOST_MINTED_FACT_SOURCE,
   heldWorldOf,
+  IDLE_INTENTION_DEFERRALS,
   IDLE_INTENTION_SEMANTIC_KIND,
+  IDLE_INTENTION_WINDOW,
+  type IdleIntentionDeferral,
   MAX_BATCH_BYTES,
   MEASURED_TURN_CADENCE_MS,
   PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
@@ -54,6 +65,7 @@ import { createObservationCompressor, type ObservationCompressor } from "./obser
 import {
   computePartnerPresenceWakeReading,
   isPartnerPresencePingFact,
+  PARTNER_PRESENCE_COOLDOWN_MS,
   PARTNER_PRESENCE_LATEST_TIME,
   type PartnerPresenceState,
   type PartnerPresenceWakeReading,
@@ -89,7 +101,10 @@ export {
   HISTORIAN_CHUNK_FALLBACK_TOKENS,
   HOST_MINTED_FACT_SOURCE,
   heldWorldOf,
+  IDLE_INTENTION_DEFERRALS,
   IDLE_INTENTION_SEMANTIC_KIND,
+  IDLE_INTENTION_WINDOW,
+  type IdleIntentionDeferral,
   MAX_BATCH_BYTES,
   MEASURED_TURN_CADENCE_MS,
   PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
@@ -1971,48 +1986,6 @@ const MAX_CARRIED_BACKLOG_FAMILIES = 4;
 export const IDLE_INTENTION_GAP_MS = Math.round(MEASURED_TURN_CADENCE_MS * 1.5);
 
 /**
- * The game-clock window a free stretch is offered in: `600` is when a Stardew day starts and `2_200` is the night curve.
- *
- * <p>
- * THE UPPER BOUND IS NOT A BEDTIME RULE, it is the same horizon the body's own night phase uses: past 22:00 the day is
- * ending, the tired pulses and the 2:00 pass-out are the world's business, and a companion sent off to "do something of her
- * own" at 23:50 is being invited to lose the day. Below 06:00 there is no day yet to spend.
- * </p>
- */
-export const IDLE_INTENTION_WINDOW = Object.freeze({ earliest: 600, latest: 2_200 });
-
-/**
- * Why a free stretch is NOT on offer right now, in the one spelling the reading and its gate share.
- *
- * <p>
- * A DEFERRAL IS NOT A REFUSAL. Every member names a state that will end by itself (a turn settles, a plan answers, the
- * clock moves), so the Host's answer is "not yet" and the next flush asks again - nothing is dropped and nothing is
- * counted as a loss. The names exist because "no idle turn opened" and "the idle turn could not be opened" are different
- * findings, and a reader of a run can only tell them apart if the reading says which one it was.
- * </p>
- */
-export const IDLE_INTENTION_DEFERRALS = Object.freeze({
-  /** No snapshot has been admitted: the Host does not know the clock, the place or whether the body is free. */
-  noReading: "no_reading",
-  /** The actor is in a menu, a cutscene, a pass-out or a transient animation: her body is not hers right now. */
-  actorBusy: "actor_busy",
-  /** The game's own clock is outside `IDLE_INTENTION_WINDOW`. */
-  nightWindow: "night_window",
-  /** The player has spoken and the turn it opens has not run yet. */
-  playerWaiting: "player_waiting",
-  /** One of her own executions is still in the world. */
-  bodyBusy: "body_busy",
-  /** Her plan still has nodes the journal has not seen settle. */
-  planRunning: "plan_running",
-  /** Facts, a snapshot or an answer are queued: the next turn already has a reason. */
-  factsPending: "facts_pending",
-  /** This game hour already had one. */
-  alreadyAsked: "already_asked",
-});
-
-export type IdleIntentionDeferral = (typeof IDLE_INTENTION_DEFERRALS)[keyof typeof IDLE_INTENTION_DEFERRALS];
-
-/**
  * What the pump can say about her own free time, right now - the measurement, split from the mint as every other reading is.
  *
  * `dueInMs` is the wait, not the verdict: `undefined` means no free stretch is on offer (and `deferred` says why), `0` means
@@ -2563,6 +2536,7 @@ export class CompanionEventPump {
   #idleIntentionNotBeforeMinute = 0;
   #partnerPresence: PartnerPresenceState = { asked: 0, notBeforeMs: 0 };
   #partnerPresenceRefreshInFlight = false;
+  #proactivenessLevel: CompanionProactivenessLevel = DEFAULT_COMPANION_PROACTIVENESS;
   readonly #worldDrive = createCompanionWorldDriveTracker();
   /** The carried facts nobody took, by the shape that could not present (`factShapeName`). */
   readonly #carryLostByShape: Record<string, number> = {};
@@ -4101,16 +4075,21 @@ export class CompanionEventPump {
    * what lets the gate drive each blocking state in turn without a second list of conditions.
    * </p>
    */
+  public get proactivenessLevel(): CompanionProactivenessLevel {
+    return this.#proactivenessLevel;
+  }
+  public setProactivenessLevel(level: CompanionProactivenessLevel): void {
+    this.#proactivenessLevel = level;
+  }
+
   public get idleIntention(): IdleIntentionReading {
-    const quietMs = Math.max(0, this.#now() - this.#lastActivityAtMs);
-    const deferred = this.#idleIntentionDeferral();
-    return Object.freeze({
-      quietMs,
-      gapMs: IDLE_INTENTION_GAP_MS,
-      dueInMs: deferred === undefined ? Math.max(0, IDLE_INTENTION_GAP_MS - quietMs) : undefined,
-      deferred,
-      asked: this.#idleIntentionAsked,
-    });
+    const gapMs = scaleProactiveDelay(this.#proactivenessLevel, IDLE_INTENTION_GAP_MS);
+    return buildIdleIntentionReading(
+      Math.max(0, this.#now() - this.#lastActivityAtMs),
+      gapMs,
+      this.#idleIntentionDeferral(),
+      this.#idleIntentionAsked,
+    );
   }
 
   /**
@@ -4122,7 +4101,7 @@ export class CompanionEventPump {
    */
   #calmTurnDeferral(
     latestTimeOfDay: number = IDLE_INTENTION_WINDOW.latest,
-  ): Exclude<IdleIntentionDeferral, "already_asked"> | undefined {
+  ): Exclude<IdleIntentionDeferral, "already_asked" | "quiet_mode"> | undefined {
     const reading = this.#lastSnapshot;
     if (reading === undefined) return IDLE_INTENTION_DEFERRALS.noReading;
     const payload = reading.payload;
@@ -4141,6 +4120,8 @@ export class CompanionEventPump {
   #idleIntentionDeferral(): IdleIntentionDeferral | undefined {
     const blocked = this.#calmTurnDeferral();
     if (blocked !== undefined) return blocked;
+    if (proactivenessPolicy(this.#proactivenessLevel).suppressCalmIdleIntention)
+      return IDLE_INTENTION_DEFERRALS.quietMode;
     if (this.#gameClockOfLastReading() < this.#idleIntentionNotBeforeMinute)
       return IDLE_INTENTION_DEFERRALS.alreadyAsked;
     return undefined;
@@ -4169,6 +4150,7 @@ export class CompanionEventPump {
       calmDeferral: this.#calmTurnDeferral(PARTNER_PRESENCE_LATEST_TIME),
       companionLocation:
         typeof this.#lastSnapshot?.payload?.location === "string" ? this.#lastSnapshot.payload.location : undefined,
+      suppressCalmEdges: proactivenessPolicy(this.#proactivenessLevel).suppressCalmPartnerPresence,
     });
   }
 
@@ -4186,6 +4168,7 @@ export class CompanionEventPump {
       timeOfDay: this.#gameClockOfLastReading(),
       nowMs,
       revision: this.#lastSnapshot?.revision ?? 0,
+      cooldownMs: scaleProactiveDelay(this.#proactivenessLevel, PARTNER_PRESENCE_COOLDOWN_MS),
     });
     if (fact !== undefined) this.#lastActivityAtMs = nowMs;
     return fact;
@@ -4221,24 +4204,16 @@ export class CompanionEventPump {
     this.#lastActivityAtMs = this.#now();
     const driveDecision = this.#worldDrive.consumeIdleCue(this.#now());
     const eventId = `${IDLE_INTENTION_SEMANTIC_KIND}_${String(this.#idleIntentionAsked)}`;
-    return Object.freeze({
-      source: HOST_MINTED_FACT_SOURCE,
-      kind: "world_fact" as const,
+    return createIdleIntentionFact({
       eventId,
-      sourceEventId: eventId,
-      correlationId: eventId,
       revision: this.#lastSnapshot?.revision ?? 0,
       occurredAtMs: this.#now(),
-      semanticKind: IDLE_INTENTION_SEMANTIC_KIND,
-      payload: Object.freeze({
-        kind: IDLE_INTENTION_SEMANTIC_KIND,
-        timeOfDay,
-        quietMs,
-        gapMs: IDLE_INTENTION_GAP_MS,
-        asked: this.#idleIntentionAsked,
-        worldDelta: driveDecision.deltaKind,
-        worldDriveCue: driveDecision.cueTextZh,
-      }),
+      timeOfDay,
+      quietMs,
+      gapMs: scaleProactiveDelay(this.#proactivenessLevel, IDLE_INTENTION_GAP_MS),
+      asked: this.#idleIntentionAsked,
+      worldDelta: driveDecision.deltaKind,
+      worldDriveCue: driveDecision.cueTextZh,
     });
   }
 

@@ -33,6 +33,10 @@ type AssistantMessage = Readonly<{
   role: "assistant";
   content: readonly unknown[];
   stopReason?: string;
+  usage?: Readonly<{
+    output?: unknown;
+    reasoning?: unknown;
+  }>;
   /**
    * Pi's own display string for a provider refusal, `"<status>: <body>"`. It is read
    * by `classifyProviderFailure` and never leaves the Host; see that module for why.
@@ -1080,10 +1084,26 @@ function readSafeAssistantText(
  * @returns `undefined` for anything that is not an assistant lifecycle message (a user or tool-result message is not
  * this turn's answer).
  */
-export function readAssistantMessageFacts(
-  message: unknown,
-):
-  | Readonly<{ hasText: boolean; hasToolCall: boolean; failed: boolean; textParts: number; id: string | null }>
+function isThinkingContent(entry: unknown): boolean {
+  if (typeof entry !== "object" || entry === null) return false;
+  const part = entry as { type?: unknown; thinking?: unknown; redacted?: unknown };
+  if (part.type !== "thinking") return false;
+  if (part.redacted === true) return true;
+  return typeof part.thinking === "string" && part.thinking.trim().length > 0;
+}
+
+export function readAssistantMessageFacts(message: unknown):
+  | Readonly<{
+      hasText: boolean;
+      hasToolCall: boolean;
+      hasThinking: boolean;
+      outputTokens: number | undefined;
+      reasoningTokens: number | undefined;
+      stopReason: NativeAssistantStopReason;
+      failed: boolean;
+      textParts: number;
+      id: string | null;
+    }>
   | undefined {
   if (!isAssistantLifecycleMessage(message)) return undefined;
   // One spelling of "text part" for both readers: a content entry of type text, blank ones included. A
@@ -1093,12 +1113,32 @@ export function readAssistantMessageFacts(
   const hasToolCall = message.content.some(
     (entry) => typeof entry === "object" && entry !== null && (entry as { type?: unknown }).type === "toolCall",
   );
+  const outputTokens =
+    typeof message.usage?.output === "number" && Number.isFinite(message.usage.output)
+      ? message.usage.output
+      : undefined;
+  const reasoningTokens =
+    typeof message.usage?.reasoning === "number" && Number.isFinite(message.usage.reasoning)
+      ? message.usage.reasoning
+      : undefined;
+  const hasThinking = message.content.some(isThinkingContent) || (reasoningTokens !== undefined && reasoningTokens > 0);
+  const stopReason = readStopReason(message.stopReason);
   // Pi's own classification of the message it ended on. `error` is a provider refusal (which has its own retry policy
   // and its own recorded class); `aborted` is a cancellation, which is the player's or Magic Context's decision.
   const failed = message.stopReason === "error" || message.stopReason === "aborted";
   // The message's own identity, when Pi minted one, so a delivery record can name which messages a bubble rolled up.
   const id = typeof message.id === "string" && message.id.length > 0 ? message.id : null;
-  return Object.freeze({ hasText, hasToolCall, failed, textParts, id });
+  return Object.freeze({
+    hasText,
+    hasToolCall,
+    hasThinking,
+    outputTokens,
+    reasoningTokens,
+    stopReason,
+    failed,
+    textParts,
+    id,
+  });
 }
 
 function readStopReason(value: unknown): NativeAssistantStopReason {

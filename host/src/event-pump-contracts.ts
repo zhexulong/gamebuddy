@@ -67,8 +67,86 @@ export const CARRIED_BACKLOG_SEMANTIC_KIND = "carried_backlog";
  */
 export const IDLE_INTENTION_SEMANTIC_KIND = "idle_intention";
 
+export const IDLE_INTENTION_WINDOW = Object.freeze({ earliest: 600, latest: 2_200 });
+
+export const IDLE_INTENTION_DEFERRALS = Object.freeze({
+  noReading: "no_reading",
+  actorBusy: "actor_busy",
+  nightWindow: "night_window",
+  playerWaiting: "player_waiting",
+  bodyBusy: "body_busy",
+  planRunning: "plan_running",
+  factsPending: "facts_pending",
+  quietMode: "quiet_mode",
+  alreadyAsked: "already_asked",
+} as const);
+
+export type IdleIntentionDeferral = (typeof IDLE_INTENTION_DEFERRALS)[keyof typeof IDLE_INTENTION_DEFERRALS];
+
 export const PARTNER_PRESENCE_EDGE_SEMANTIC_KIND = "partner_presence_edge";
 export const PARTNER_PRESENCE_PING_SEMANTIC_KIND = "partner_presence_changed";
+
+const HIGH_SALIENCE_EDGE_KINDS: ReadonlySet<string> = new Set([
+  "exertion",
+  "low_stamina",
+  "stamina",
+  "gift",
+  "gift_received",
+  "curfew",
+  "danger",
+]);
+
+const HIGH_SALIENCE_SEMANTIC_KINDS: ReadonlySet<string> = new Set([
+  "night_ended_pass_out",
+  "gift_received",
+  "companion_gift",
+  "reunion",
+  "reunion_greeting",
+]);
+
+export function isHighSalienceEdgeKind(edgeKind: string): boolean {
+  return HIGH_SALIENCE_EDGE_KINDS.has(edgeKind);
+}
+
+/**
+ * Returns true when a world batch carries a high-salience moment with zero silence tolerance
+ * (exhausted return, gift received, pass-out/curfew/danger, or >= 3 game-day reunion),
+ * regardless of the player's proactiveness dial.
+ */
+export function isHighSalienceTurnFacts(facts: readonly WorldFact[]): boolean {
+  for (const fact of facts) {
+    if (fact.semanticKind !== undefined && HIGH_SALIENCE_SEMANTIC_KINDS.has(fact.semanticKind)) return true;
+    const payload = fact.payload;
+    if (
+      payload.lowStamina === true ||
+      payload.exhausted === true ||
+      payload.giftReceived === true ||
+      payload.curfew === true ||
+      payload.danger === true ||
+      payload.reunion === true
+    ) {
+      return true;
+    }
+    const absentDays =
+      typeof payload.daysAbsent === "number"
+        ? payload.daysAbsent
+        : typeof payload.gapDays === "number"
+          ? payload.gapDays
+          : 0;
+    if (
+      absentDays >= 3 &&
+      (fact.semanticKind === "companion_arrival" ||
+        fact.semanticKind === "day_started" ||
+        fact.semanticKind === "reunion")
+    ) {
+      return true;
+    }
+    if (fact.semanticKind === PARTNER_PRESENCE_EDGE_SEMANTIC_KIND && Array.isArray(payload.edgeKinds)) {
+      if (payload.edgeKinds.some((kind) => typeof kind === "string" && isHighSalienceEdgeKind(kind))) return true;
+    }
+  }
+  return false;
+}
 
 /**
  * One delivered turn cadence (`round45` measured 42,324 ms across 62 turns).
@@ -78,6 +156,59 @@ export const PARTNER_PRESENCE_PING_SEMANTIC_KIND = "partner_presence_changed";
 export const MEASURED_TURN_CADENCE_MS = 42_324;
 
 export const HOST_MINTED_FACT_SOURCE = "host_game_session";
+
+export function buildIdleIntentionReading<Deferral extends string>(
+  quietMs: number,
+  gapMs: number,
+  deferred: Deferral | undefined,
+  asked: number,
+): Readonly<{
+  quietMs: number;
+  gapMs: number;
+  dueInMs: number | undefined;
+  deferred: Deferral | undefined;
+  asked: number;
+}> {
+  return Object.freeze({
+    quietMs,
+    gapMs,
+    dueInMs: deferred === undefined ? Math.max(0, gapMs - quietMs) : undefined,
+    deferred,
+    asked,
+  });
+}
+
+export function createIdleIntentionFact(input: {
+  eventId: string;
+  revision: number;
+  occurredAtMs: number;
+  timeOfDay: number;
+  quietMs: number;
+  gapMs: number;
+  asked: number;
+  worldDelta: string;
+  worldDriveCue: string;
+}): WorldFact {
+  return Object.freeze({
+    source: HOST_MINTED_FACT_SOURCE,
+    kind: "world_fact" as const,
+    eventId: input.eventId,
+    sourceEventId: input.eventId,
+    correlationId: input.eventId,
+    revision: input.revision,
+    occurredAtMs: input.occurredAtMs,
+    semanticKind: IDLE_INTENTION_SEMANTIC_KIND,
+    payload: Object.freeze({
+      kind: IDLE_INTENTION_SEMANTIC_KIND,
+      timeOfDay: input.timeOfDay,
+      quietMs: input.quietMs,
+      gapMs: input.gapMs,
+      asked: input.asked,
+      worldDelta: input.worldDelta,
+      worldDriveCue: input.worldDriveCue,
+    }),
+  });
+}
 
 /**
  * The Mod's own name for the fact that says "a card rule would act now".

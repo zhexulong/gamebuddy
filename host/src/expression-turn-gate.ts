@@ -26,6 +26,7 @@ import { installedExpressionOnlyToolNames, isExpressionOnlyAction } from "./acti
  */
 export type ExpressionTurnGate = {
   worldOpened: boolean;
+  highSalience?: boolean;
   consecutiveExpressionCalls?: number;
   /** How many times this turn `stardew_yield_turn` has been refused. Turn-scoped like the rest of the gate. */
   silentTurnRefusals?: number;
@@ -46,7 +47,7 @@ export const MAX_SILENT_TURN_REFUSALS = 3;
 
 /** The gate before any turn has bound it. Closed, so a tool that runs outside a turn can never end one. */
 export function createExpressionTurnGate(): ExpressionTurnGate {
-  return { worldOpened: false, consecutiveExpressionCalls: 0 };
+  return { worldOpened: false, highSalience: false, consecutiveExpressionCalls: 0 };
 }
 
 function setConsecutiveExpressionCalls(gate: ExpressionTurnGate, count: number): void {
@@ -56,9 +57,10 @@ function setConsecutiveExpressionCalls(gate: ExpressionTurnGate, count: number):
 }
 
 /** Reset turn-scoped gate state at a turn boundary. */
-export function resetExpressionTurnGate(gate: ExpressionTurnGate, worldOpened = false): void {
+export function resetExpressionTurnGate(gate: ExpressionTurnGate, worldOpened = false, highSalience = false): void {
   if (Object.isFrozen(gate)) return;
   gate.worldOpened = worldOpened;
+  if (Object.isExtensible(gate) || Object.hasOwn(gate, "highSalience")) gate.highSalience = highSalience;
   setConsecutiveExpressionCalls(gate, 0);
   if (Object.isExtensible(gate) || Object.hasOwn(gate, "silentTurnRefusals")) gate.silentTurnRefusals = 0;
 }

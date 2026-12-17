@@ -10,6 +10,7 @@ import { assertNever } from "../../../assert-never.js";
 import type { CompanionInterruption } from "../../../companion-interruption.js";
 import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
 import { CompanionLoop, type CompanionTurnVolatileContext } from "../../../companion-loop.js";
+import { CompanionProactivenessStore, companionProactivenessStorePath } from "../../../companion-proactiveness.js";
 import {
   createEnvironmentFactsRecord,
   type EnvironmentFactsRecordPort,
@@ -3516,6 +3517,10 @@ export function createHostGameRuntimeMaterializer(
           publish: (fact) => announceHostFact(fact, FACT_PRODUCER.worldStateRefreshRefused),
         });
         planWaitController.bindLoop(loop);
+        const proactiveness = await new CompanionProactivenessStore(
+          companionProactivenessStorePath(runtime.paths.runtimeCwd),
+        ).read(execution.world.saveId);
+        loop.pump.setProactivenessLevel(proactiveness.level);
         const lifecycle = new IntegrationLifecycleSnapshot(execution.connection.module, execution.connection);
         const host = new CompanionHostService(
           loop,

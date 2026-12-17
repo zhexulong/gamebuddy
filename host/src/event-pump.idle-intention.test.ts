@@ -236,6 +236,13 @@ test("a_free_stretch_is_never_offered_while_something_is_in_the_way:<deferral>",
         pump.enqueueFact(quietWorldFact("npc_dialogue_presented"), FACT_PRODUCER.adapterIngress);
       },
     },
+    {
+      deferral: IDLE_INTENTION_DEFERRALS.quietMode,
+      arrange: (pump) => {
+        pump.enqueueFact(snapshotFact(1), FACT_PRODUCER.adapterIngress);
+        pump.setProactivenessLevel("quiet");
+      },
+    },
   ];
 
   for (const entry of cases) {
