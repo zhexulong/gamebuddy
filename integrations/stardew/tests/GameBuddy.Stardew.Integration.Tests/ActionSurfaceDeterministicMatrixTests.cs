@@ -54,8 +54,35 @@ public sealed class ActionSurfaceDeterministicMatrixTests
         var states = new SortedDictionary<string, int>(StringComparer.Ordinal);
         int examined = 0;
         var receiptLines = new List<string>();
+        void RecordTerminal(string actionId, LocalExecutionReceipt terminal)
+        {
+            string key = terminal.State + "/" + terminal.ReasonCode;
+            states[key] = states.TryGetValue(key, out int seen) ? seen + 1 : 1;
+            receiptLines.Add(JsonSerializer.Serialize(new
+            {
+                actionId,
+                state = terminal.State.ToString(),
+                reasonCode = terminal.ReasonCode,
+                evidence = terminal.Evidence ?? string.Empty,
+            }));
+        }
         foreach (string actionId in catalogActions)
         {
+            (LocalExecutionReceipt? successReceipt, string successFailure) = RunSuccessCase(actionId);
+            if (successFailure.Length > 0 || (successReceipt is null && SuccessCaseIds.Contains(actionId)))
+            {
+                examined++;
+                findings.Add(successFailure.Length > 0 ? successFailure : $"{actionId}: success scenario produced no receipt");
+                continue;
+            }
+            if (successReceipt is not null)
+            {
+                examined++;
+                if (successReceipt.ReasonCode == "unsupported_action" || successReceipt.ReasonCode == "handler_exception")
+                    findings.Add($"{actionId}: success scenario ended without a handler ({successReceipt.State}/{successReceipt.ReasonCode})");
+                RecordTerminal(actionId, successReceipt);
+                continue;
+            }
             FarmhandActionRegistration registration = FarmhandActionCatalog.Registrations.Single(r => r.ActionId == actionId);
             FarmhandActionDescriptor descriptor = registration.Descriptor!;
             try
@@ -93,15 +120,7 @@ public sealed class ActionSurfaceDeterministicMatrixTests
                 }
                 if (terminal.ReasonCode == "unsupported_action" || terminal.ReasonCode == "handler_exception")
                     findings.Add($"{actionId}: terminal did not dispatch a handler ({terminal.State}/{terminal.ReasonCode})");
-                string key = terminal.State + "/" + terminal.ReasonCode;
-                states[key] = states.TryGetValue(key, out int seen) ? seen + 1 : 1;
-                receiptLines.Add(JsonSerializer.Serialize(new
-                {
-                    actionId,
-                    state = terminal.State.ToString(),
-                    reasonCode = terminal.ReasonCode,
-                    evidence = terminal.Evidence ?? string.Empty,
-                }));
+                RecordTerminal(actionId, terminal);
             }
             catch (Exception exception)
             {
@@ -117,6 +136,118 @@ public sealed class ActionSurfaceDeterministicMatrixTests
         foreach (string finding in findings) this.output.WriteLine("FINDING " + finding);
         examined.Should().Be(surfaceActions.Length, "the matrix must not skip a surface action");
         findings.Should().BeEmpty(report + "\n" + string.Join("\n", findings));
+    }
+
+    private static readonly HashSet<string> SuccessCaseIds = new(StringComparer.Ordinal)
+    {
+        "equip_tool", "till_soil", "harvest_crop",
+    };
+
+    private static (LocalExecutionReceipt? Receipt, string Failure) RunSuccessCase(string actionId)
+    {
+        if (!SuccessCaseIds.Contains(actionId)) return (null, string.Empty);
+        using ActionRunnerHarness harness = ActionRunnerHarness.Create(withContent: true);
+        harness.World.StandAt(8, 8);
+        typeof(Farmer).GetField("stats", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
+            .SetValue(harness.Actor, new StardewValley.Stats());
+        Game1.player.FacingDirection = 2;
+        return actionId switch
+        {
+            "equip_tool" => RunEquipToolSuccess(harness),
+            "till_soil" => RunTillSoilSuccess(harness),
+            "harvest_crop" => RunHarvestCropSuccess(harness),
+            _ => (null, string.Empty),
+        };
+    }
+
+    private static (LocalExecutionReceipt? Receipt, string Failure) RunEquipToolSuccess(ActionRunnerHarness harness)
+    {
+        harness.World.PutToolInPackSlot(0, typeof(StardewValley.Tools.Hoe), "(T)Hoe", upgradeLevel: 0);
+        return RouteToTerminal(harness, "equip_tool", new BridgeExecutionArgs { Tool = "hoe" });
+    }
+
+    private static (LocalExecutionReceipt? Receipt, string Failure) RunTillSoilSuccess(ActionRunnerHarness harness)
+    {
+        harness.World.PutToolInPackSlot(0, typeof(StardewValley.Tools.Hoe), "(T)Hoe", upgradeLevel: 0);
+        harness.World.MakeDiggable(8, 9);
+        harness.World.StandAt(8, 8);
+        Game1.netWorldState.Value!.LocationWeather["Default"] = new StardewValley.Network.LocationWeather();
+        Game1.player.CurrentToolIndex = 0;
+        Game1.player.FacingDirection = 2;
+        using (ToolSwingProcessScope.Create())
+            return RouteToTerminal(harness, "till_soil", new BridgeExecutionArgs { X = 8, Y = 9, Charge = 0 });
+    }
+
+    private static (LocalExecutionReceipt? Receipt, string Failure) RunHarvestCropSuccess(ActionRunnerHarness harness)
+    {
+        harness.World.StandAt(4, 4);
+        StardewValley.TerrainFeatures.HoeDirt dirt = harness.World.PlaceCropWithData(
+            5, 4, "472", raised: false, fullyGrown: true, dayOfCurrentPhase: 0);
+        typeof(StardewValley.Crop).GetField("programColored")!.SetValue(dirt.crop, new Netcode.NetBool(false));
+        ItemRegistry.Create("24", 1).QualifiedItemId.Should().Be("(O)24");
+        string targetId = ExecutionManager.BuildCropTargetId(
+            harness.Farm, 5, 4, dirt.crop.netSeedIndex.Value, dirt.crop.indexOfHarvest.Value);
+        using (ToolSwingProcessScope.Create())
+            return RouteToTerminal(harness, "harvest_crop", new BridgeExecutionArgs
+            {
+                X = 5,
+                Y = 4,
+                ExpectedQualifiedItemId = "(O)24",
+                ExpectedTargetId = targetId,
+            });
+    }
+
+    private static (LocalExecutionReceipt? Receipt, string Failure) RunCutWeedsSuccess(ActionRunnerHarness harness)
+    {
+        harness.World.PutToolInPackSlot(0, typeof(StardewValley.Tools.MeleeWeapon), "(W)47", upgradeLevel: 0);
+        harness.World.PlaceWeed(8, 9);
+        harness.Farm.objects[new Vector2(8, 9)].MinutesUntilReady = 2;
+        harness.World.StandAt(8, 8);
+        Game1.player.CurrentToolIndex = 0;
+        Game1.player.FacingDirection = 2;
+        string targetId = ExecutionManager.BuildWeedTargetId(
+            harness.Farm, 8, 9, harness.Farm.objects[new Vector2(8, 9)]);
+        using (ToolSwingProcessScope.Create())
+            return RouteToTerminal(harness, "cut_weeds", new BridgeExecutionArgs
+            {
+                X = 8,
+                Y = 9,
+                Slot = 0,
+                ExpectedTargetId = targetId,
+            });
+    }
+
+    private static (LocalExecutionReceipt? Receipt, string Failure) RouteToTerminal(
+        ActionRunnerHarness harness,
+        string actionId,
+        BridgeExecutionArgs args)
+    {
+        try
+        {
+            ExecutionManager manager = harness.Manager(actionId);
+            FarmhandActionRouter router = ModEntry.CreateFarmhandActionRouter(manager);
+            BridgeExecutionRequest request = WireExecutionRequest.From(
+                "matrix_success_" + actionId,
+                actionId,
+                args,
+                idempotencyKey: "matrix_success_idem_" + actionId,
+                expectedRevision: 1,
+                deadlineMs: harness.Deadline());
+            if (!router.TryRoute(request, manager, out LocalExecutionReceipt receipt, out string reasonCode))
+                return (null, $"{actionId}: success scenario route refused: {reasonCode}");
+            ActionRunnerRun run = receipt.State == ExecutionState.Accepted
+                ? harness.RunUntilSettled(manager, request.RequestId, limit: 600)
+                : new ActionRunnerRun(0, receipt, Array.Empty<ActionRunnerTick>());
+            if (run.Terminal is null)
+                return (null, $"{actionId}: success scenario did not settle from {receipt.State}/{receipt.ReasonCode}");
+            return run.Terminal.State == ExecutionState.Succeeded
+                ? (run.Terminal, string.Empty)
+                : (null, $"{actionId}: success scenario ended {run.Terminal.State}/{run.Terminal.ReasonCode}: {run.Terminal.Evidence}");
+        }
+        catch (Exception exception)
+        {
+            return (null, $"{actionId}: success scenario threw {exception.GetType().Name}: {exception.Message}");
+        }
     }
 
     private static BridgeExecutionArgs BuildArgs(FarmhandActionDescriptor descriptor)
