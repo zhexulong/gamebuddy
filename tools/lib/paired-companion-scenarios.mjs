@@ -42,17 +42,17 @@ const LEISURE_REUNION_SCRIPT = Object.freeze({
   variant: "leisure_reunion",
   skipDayTwoWhenSingleDay: false,
   openingDialogueLines: Object.freeze([
-    "这几天出去折腾一圈刚回农场，今晚咱不赶活计。农舍这儿椅子空着，你累了就进来歇脚坐坐，随便聊聊这阵子各自见了啥。",
+    "这几天出去折腾一圈刚回农场，今晚咱不赶活计。农舍外头小桶边上放着那张木椅，你累了就在那儿歇脚坐坐，随便聊聊这阵子各自见了啥。",
   ]),
   followUpDialoguePrompts: Object.freeze([
     Object.freeze({
       id: "rainy_taste_setup",
       prompt:
-        "先记一嘴我自己的小习惯：一到下雨天我从不喝冰水，只爱泡一大杯热姜茶暖手；另外屋里那张椅子坐着其实挺舒服的。",
+        "先记一嘴我自己的小习惯：一到下雨天我从不喝冰水，只爱泡一大杯热姜茶暖手；另外小桶边上那张木椅坐着其实挺舒服的。",
     }),
     Object.freeze({
       id: "leisure_sit_and_unwind",
-      prompt: "今晚不用忙地里的事，咱俩就在农舍各自歇会儿、坐着喘口气再睡吧。",
+      prompt: "今晚不用忙地里的事，咱俩就先在外头木椅那儿喘口气坐着歇会儿，待会儿再各自回屋睡吧。",
     }),
   ]),
   postResetRecallPrompt:
