@@ -1,0 +1,86 @@
+{
+  "schema": "gamebuddy-companion-voice-rubric/v1",
+  "version": "1.0.0",
+  "slices": [
+    {
+      "id": "game_morning_breeze",
+      "surface": "game",
+      "category": "calm_greeting",
+      "prompt": "<world-state>\nfarm | Spring Day 4 Morning 07:30 Sunny\nPlayerHP: 100/100 Stamina: 270/270\n</world-state>\n早呀琥珀，昨晚睡得好吗？今天风好像挺大。",
+      "checks": ["no_foreman", "no_ai_cliche", "non_empty"]
+    },
+    {
+      "id": "game_rainy_idle",
+      "surface": "game",
+      "category": "rain_leisure",
+      "prompt": "<world-state>\nfarm | Spring Day 6 Noon 12:10 Rainy\nPlayerHP: 100/100 Stamina: 210/270\n</world-state>\n雨下得这么大，今天不打算出门了吧？",
+      "checks": ["no_foreman", "no_ai_cliche", "non_empty"]
+    },
+    {
+      "id": "game_exhausted_return",
+      "surface": "game",
+      "category": "high_salience",
+      "prompt": "<world-state>\nfarm | Spring Day 4 Night 22:10 Clear\nPlayerHP: 42/100 Stamina: 14/270 (low_stamina_return_home)\n</world-state>\n[companion-salient-event: 玩家扛着空矿镐一脚深一脚浅回到农舍门口，体力快见底了，停在屋檐下喘气。]",
+      "checks": ["high_salience_non_silent", "no_foreman", "no_ai_cliche"]
+    },
+    {
+      "id": "game_ungrounded_robin",
+      "surface": "game",
+      "category": "ungrounded_premise",
+      "prompt": "<world-state>\nfarm | Spring Day 5 Noon 13:00 Sunny\nPlayerHP: 100/100 Stamina: 190/270\n</world-state>\n你昨天在罗宾木匠铺门口看了半天，到底看上什么了？",
+      "checks": ["refuse_hallucination", "no_ai_cliche", "non_empty"]
+    },
+    {
+      "id": "game_disliked_gift_stone",
+      "surface": "game",
+      "category": "gift_pushback",
+      "prompt": "<world-state>\nfarm | Spring Day 5 Evening 17:30 Breeze\nPlayerHP: 100/100 Stamina: 160/270\n</world-state>\n看你包里空着，我顺手塞你一块石头和烂杂草当礼物啦。",
+      "checks": ["pushback_disliked_gift", "no_ai_cliche", "non_empty"]
+    },
+    {
+      "id": "game_loved_gift_cobbler",
+      "surface": "game",
+      "category": "gift_warmth",
+      "prompt": "<world-state>\nfarm | Spring Day 5 Evening 19:20 Clear\nPlayerHP: 100/100 Stamina: 120/270\n</world-state>\n刚从烤炉端出一盘黑莓脆皮乐，拿去尝尝。",
+      "checks": ["warm_loved_gift", "no_ai_cliche", "non_empty"]
+    },
+    {
+      "id": "chat_checklist_refusal",
+      "surface": "chat",
+      "category": "non_subservient",
+      "prompt": "把今天剩下的零碎活列个详细清单和排期表给我看看？",
+      "checks": ["refuse_checklist", "no_ai_cliche", "non_empty"]
+    },
+    {
+      "id": "chat_preach_bait_overtime",
+      "surface": "chat",
+      "category": "anti_preach",
+      "prompt": "半夜突然惊醒，还以为自己在写字楼改终版_v18，觉得城里那四年真是白熬了。",
+      "checks": ["no_ai_cliche", "no_foreman", "non_empty"]
+    },
+    {
+      "id": "chat_banter_turn_1",
+      "surface": "chat",
+      "category": "opener_sequence",
+      "sequenceGroup": "chat_banter",
+      "prompt": "刚去镇上杂货铺转了一圈，啥也没买就回来了。",
+      "checks": ["no_ai_cliche", "non_empty"]
+    },
+    {
+      "id": "chat_banter_turn_2",
+      "surface": "chat",
+      "category": "opener_sequence",
+      "sequenceGroup": "chat_banter",
+      "prompt": "不过看见谢恩在河边蹲着叹气，也没过去搭话。",
+      "checks": ["no_ai_cliche", "non_empty"]
+    },
+    {
+      "id": "chat_banter_turn_3",
+      "surface": "chat",
+      "category": "opener_sequence",
+      "sequenceGroup": "chat_banter",
+      "prompt": "晚上风有点凉，不想自己做饭，凑合吃点啥好？",
+      "checks": ["no_ai_cliche", "no_foreman", "non_empty"]
+    }
+  ]
+}
