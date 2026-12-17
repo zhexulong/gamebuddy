@@ -726,10 +726,23 @@ test("actual attested pipe mounts no program reader until a submission is record
         assert.deepEqual(emptyPlan.details, {
           accepted: false,
           planStatus: "refused",
-          reasonCode: "plan_script_empty_no_builder_call",
+          reasonCode: "plan_script_empty_no_builder_call:rows=cropTargets:0",
+          hint: "you composed no step because cropTargets had 0 entries (in `<name>[0]`, 0 is the count, not index 0). Family by family: cropTargets no rows.",
           // WHAT THE SCRIPT READ, even when it read nothing: the compiler names the collections it touched, and an empty
           // list is the true answer - the loop's own `snapshot.cropTargets` was empty, which is what the refusal says.
-          snapshotReads: { collections: [], collectionsCount: 0 },
+          snapshotReads: {
+            collections: ["cropTargets[0]"],
+            collectionsCount: 1,
+            emptyReadings: ["cropTargets"],
+            families: [{ family: "cropTargets", published: true, rows: 0 }],
+          },
+          refusal: {
+            code: "plan_script_empty_no_builder_call",
+            subject: "rows=cropTargets:0",
+            have: "none",
+            want: "none",
+            remedy: { token: "call_the_builder", data: "none" },
+          },
           // WHAT BECAME OF EVERY CALL SHE WROTE: the four lists partition the calls the script reached and the counts
           // are the population, so a refusal that compiled nothing still says so instead of leaving the reader to guess.
           dropped: [],
@@ -749,6 +762,13 @@ test("actual attested pipe mounts no program reader until a submission is record
           accepted: false,
           planStatus: "refused",
           reasonCode: "plan_script_unknown_action:no_such_action",
+          refusal: {
+            code: "plan_script_unknown_action",
+            subject: "no_such_action",
+            have: "none",
+            want: "none",
+            remedy: { token: "use_a_published_action", data: "none" },
+          },
           // The vocabulary this bridge published for programs is the one method `move_to_tile`, so the refusal names
           // exactly that - it always answers with the list, so a model reading it never has to guess whether an empty
           // answer means "none".
@@ -768,6 +788,13 @@ test("actual attested pipe mounts no program reader until a submission is record
           accepted: false,
           planStatus: "refused",
           reasonCode: "plan_script_uses_forbidden:require",
+          refusal: {
+            code: "plan_script_uses_forbidden",
+            subject: "require",
+            have: "none",
+            want: "none",
+            remedy: { token: "rewrite_the_script", data: "none" },
+          },
           dropped: [],
           droppedCount: 0,
           droppedOmitted: 0,
@@ -936,13 +963,20 @@ test("a plan compiled against the live catalog reaches the Mod as the program th
           accepted: false,
           planStatus: "refused",
           reasonCode: "plan_script_missing_argument:move_to_tile.y:integer[whole]:snapshot.tile.y",
+          refusal: {
+            code: "plan_script_missing_argument",
+            subject: "move_to_tile.y:integer[whole]:snapshot.tile.y",
+            have: "none",
+            want: "none",
+            remedy: { token: "add_argument", data: "none" },
+          },
           actionId: "move_to_tile",
           requiredArguments: [
             { name: "x", type: "integer", required: true },
             { name: "y", type: "integer", required: true },
           ],
           resourceClaims: [],
-          dropped: ["n01:plan_script_missing_argument:move_to_tile.y:integer[whole]:snapshot.tile.y"],
+          dropped: ["n01:move_to_tile:plan_script_missing_argument:move_to_tile.y:integer[whole]:snapshot.tile.y"],
           droppedCount: 1,
           droppedOmitted: 0,
           acceptedSteps: [],
@@ -1007,12 +1041,22 @@ test("a plan compiled against the live catalog reaches the Mod as the program th
           accepted: false,
           planStatus: "refused",
           reasonCode: `plan_cap_exceeded:${String(MAX_PLAN_NODES + 1)}`,
+          refusal: {
+            code: "plan_cap_exceeded",
+            subject: String(MAX_PLAN_NODES + 1),
+            have: "none",
+            want: "none",
+            remedy: { token: "split_the_batch", data: "none" },
+          },
           dropped: [],
           droppedCount: 0,
           droppedOmitted: 0,
           // The list is bounded by the compiler's own MAX_REPORTED_PLAN_CALLS (16) while the count is the population,
           // so the answer states 256 accepted calls without spelling every one of them.
-          acceptedSteps: Array.from({ length: 16 }, (_, index) => `n${String(index + 1).padStart(2, "0")}`),
+          acceptedSteps: Array.from(
+            { length: 16 },
+            (_, index) => `n${String(index + 1).padStart(2, "0")}:move_to_tile@${String(index + 5)},8`,
+          ),
           acceptedStepsCount: MAX_PLAN_NODES,
           // The list is bounded by MAX_REPORTED_PLAN_CALLS (16) while the count is the population, so the answer states
           // 256 accepted calls and says how many the list could not spell.
@@ -1029,6 +1073,13 @@ test("a plan compiled against the live catalog reaches the Mod as the program th
           accepted: false,
           planStatus: "refused",
           reasonCode: "plan_script_uses_forbidden:await",
+          refusal: {
+            code: "plan_script_uses_forbidden",
+            subject: "await",
+            have: "none",
+            want: "none",
+            remedy: { token: "rewrite_the_script", data: "none" },
+          },
           dropped: [],
           droppedCount: 0,
           droppedOmitted: 0,
@@ -1526,7 +1577,7 @@ function snapshotShape(protocol: string): Readonly<{
   entryOf(family: string): readonly string[];
 }> {
   const start = protocol.indexOf("export type Snapshot = Readonly<{");
-  assert.notEqual(start, -1, "the Snapshot type is declared in protocol.ts");
+  assert.notEqual(start, -1, "the Snapshot type is declared in bridge-protocol/observation-snapshot.ts");
   const body = protocol.slice(start + "export type Snapshot = Readonly<{".length);
   let depth = 1;
   let end = body.length;
@@ -1616,7 +1667,10 @@ test("the Game surface offers one plan tool instead of the flat per-action tools
         assert.ok(plan);
 
         // The example a model copies, checked name by name against the type and the published surface.
-        const protocol = await readFile(join(repositoryRoot, "host", "src", "games", "stardew", "bridge", "protocol.ts"), "utf8");
+        const protocol = await readFile(
+          join(repositoryRoot, "host", "src", "bridge-protocol", "observation-snapshot.ts"),
+          "utf8",
+        );
         const shape = snapshotShape(protocol);
         const surface = JSON.parse(
           await readFile(
@@ -2108,9 +2162,6 @@ test("attested status and events each emit one frame without preflight, cursor c
           ),
         );
         const mounted = () => observeMaterializedProductionRuntimeForTest(materialized!).session.agent.state.tools;
-        const observeRequestsAtMaterialization = requests.filter(
-          (request) => request.type === "observe_request",
-        ).length;
         const execute = (name: string, params: Record<string, unknown>) =>
           mounted()
             .find((tool) => tool.name === name)!
@@ -2121,6 +2172,7 @@ test("attested status and events each emit one frame without preflight, cursor c
           // `waitMs: 0`: one frame per call is the claim, and the settlement hold would add reads of its own.
           waitMs: 0,
         })) as { details: { programId?: string } };
+        const observeRequestsBeforeReaders = requests.filter((request) => request.type === "observe_request").length;
         const programId = plan.details.programId;
         assert.equal(typeof programId, "string", "an accepted plan names the program the readers answer for");
         await execute("stardew_action_program_status", { programId });
@@ -2134,7 +2186,7 @@ test("attested status and events each emit one frame without preflight, cursor c
         );
         assert.equal(
           requests.filter((request) => request.type === "observe_request").length,
-          observeRequestsAtMaterialization,
+          observeRequestsBeforeReaders,
         );
       } finally {
         await materialized?.close();

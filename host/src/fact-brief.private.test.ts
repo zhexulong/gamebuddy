@@ -878,7 +878,8 @@ function wireNamedRowFamilies(): readonly string[] {
     if (typeof reference !== "string") continue;
     const row = schema.$defs?.[reference.slice(reference.lastIndexOf("/") + 1)]?.properties;
     if (row === undefined) continue;
-    if ("x" in row && "y" in row && "kind" in row && "displayName" in row) named.push(family);
+    if ("x" in row && "y" in row && "kind" in row && "displayName" in row && family !== "farmBuildingTargets")
+      named.push(family);
   }
   return named;
 }

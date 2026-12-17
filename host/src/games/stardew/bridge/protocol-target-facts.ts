@@ -1182,7 +1182,11 @@ export function isFacilityTargetFact(value: unknown): boolean {
 export function isSignTargetFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["targetId", "location", "x", "y", "hasDisplayItem", "displayQualifiedItemId"]) &&
+    hasExactKeysOrOptional(
+      value,
+      ["targetId", "location", "x", "y", "hasDisplayItem", "displayQualifiedItemId"],
+      ["signText"],
+    ) &&
     isOpaqueId(value.targetId) &&
     typeof value.location === "string" &&
     value.location.length > 0 &&
@@ -1193,7 +1197,9 @@ export function isSignTargetFact(value: unknown): boolean {
     (value.displayQualifiedItemId === null ||
       (typeof value.displayQualifiedItemId === "string" &&
         value.displayQualifiedItemId.length > 0 &&
-        value.displayQualifiedItemId.length <= 128))
+        value.displayQualifiedItemId.length <= 128)) &&
+    (value.signText === undefined ||
+      (typeof value.signText === "string" && value.signText.length > 0 && value.signText.length <= 512))
   );
 }
 
@@ -1442,12 +1448,14 @@ export function isFeedTroughTargetFact(value: unknown): boolean {
 export function isChestStateFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["chestId", "x", "y", "displayName", "isFridge", "items"]) &&
+    hasExactKeysOrOptional(value, ["chestId", "x", "y", "displayName", "isFridge", "items"], ["color"]) &&
     isOpaqueId(value.chestId) &&
     isTileCoordinate(value.x) &&
     isTileCoordinate(value.y) &&
     isBoundedNonEmptyString(value.displayName, 128) &&
     typeof value.isFridge === "boolean" &&
+    (value.color === undefined ||
+      (typeof value.color === "string" && value.color.length > 0 && value.color.length <= 32)) &&
     Array.isArray(value.items) &&
     value.items.every(isChestItemFact)
   );
@@ -1884,7 +1892,7 @@ export function isWorldObjectTargetFact(value: unknown): boolean {
       ["targetId", "kind", "location", "x", "y", "slot", "qualifiedItemId", "displayName", "rotation", "rotations"],
       // The footprint, with `x`/`y` its left-top origin. Optional for the same reason the two fields above are: a Mod
       // older than the projection publishes neither, and one tile is what a bare coordinate meant.
-      ["w", "h"],
+      ["w", "h", "isChest"],
     ) &&
     typeof value.targetId === "string" &&
     isOpaqueId(value.targetId) &&
@@ -1924,7 +1932,8 @@ export function isWorldObjectTargetFact(value: unknown): boolean {
     (value.kind !== "placed_furniture" || (value.rotation !== null && value.rotations !== null)) &&
     (value.kind === "placed_furniture" || (value.rotation === null && value.rotations === null)) &&
     optionalExtent(value.w) &&
-    optionalExtent(value.h)
+    optionalExtent(value.h) &&
+    (value.isChest === undefined || typeof value.isChest === "boolean")
   );
 }
 /** `Furniture.currentRotation`: one quarter-turn of the engine's own cycle, or the explicit `null`. */

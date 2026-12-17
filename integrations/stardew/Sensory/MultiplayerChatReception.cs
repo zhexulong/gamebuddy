@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Text.Json;
 using System.Threading;
 using GameBuddy.Stardew.Core.Models;
@@ -138,6 +139,31 @@ internal static class MultiplayerChatReception
                 $"GameBuddy multiplayer_chat speaker unmeasured;farmer={(sourceFarmer is null ? "null" : "present")};"
                 + $"name='{sourceFarmer?.Name}';id={sourceFarmer?.UniqueMultiplayerID ?? 0L};",
                 LogLevel.Info);
+        string anchorPlayerId = sourceFarmer is null
+            ? MultiplayerChatPayload.NotMeasured
+            : sourceFarmer.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture);
+        string speakerLocation = MultiplayerChatPayload.NotMeasured;
+        string anchorTile = MultiplayerChatPayload.NotMeasured;
+        string anchorFacing = MultiplayerChatPayload.NotMeasured;
+        string anchorFacingTile = MultiplayerChatPayload.NotMeasured;
+        string anchorTick = MultiplayerChatPayload.NotMeasured;
+        string sameLocationAsListener = MultiplayerChatPayload.NotMeasured;
+        if (sourceFarmer?.currentLocation is { } spokenIn)
+        {
+            speakerLocation = spokenIn.NameOrUniqueName;
+            int tileX = sourceFarmer.TilePoint.X;
+            int tileY = sourceFarmer.TilePoint.Y;
+            anchorTile = string.Create(CultureInfo.InvariantCulture, $"{tileX},{tileY}");
+            anchorFacing = GameBuddy.Stardew.FarmhandTargetDiscovery.DescribeOtherFarmerFacing(sourceFarmer);
+            int facingX = tileX + (sourceFarmer.FacingDirection == 1 ? 1 : sourceFarmer.FacingDirection == 3 ? -1 : 0);
+            int facingY = tileY + (sourceFarmer.FacingDirection == 0 ? -1 : sourceFarmer.FacingDirection == 2 ? 1 : 0);
+            anchorFacingTile = string.Create(CultureInfo.InvariantCulture, $"{facingX},{facingY}");
+            anchorTick = Game1.ticks.ToString(CultureInfo.InvariantCulture);
+            if (Game1.player?.currentLocation is { } listenerLocation)
+                sameLocationAsListener = string.Equals(listenerLocation.NameOrUniqueName, spokenIn.NameOrUniqueName, StringComparison.Ordinal)
+                    ? "true"
+                    : "false";
+        }
         var payload = new MultiplayerChatPayload(
             speaker,
             text,
@@ -147,7 +173,14 @@ internal static class MultiplayerChatReception
             // only ever forwards such a message to its addressee (`GameServer.cs:726`), so on this client "not the lobby"
             // is "addressed to her".
             recipientID != Multiplayer.AllPlayers,
-            Game1.Date?.TotalDays ?? 0);
+            Game1.Date?.TotalDays ?? 0,
+            anchorPlayerId,
+            speakerLocation,
+            anchorTile,
+            anchorFacing,
+            anchorFacingTile,
+            anchorTick,
+            sameLocationAsListener);
 
         long tick = Game1.ticks;
         string eventId = $"multiplayer_chat_{tick}_{Interlocked.Increment(ref sequence)}";

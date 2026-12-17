@@ -68,14 +68,16 @@ internal sealed partial class ExecutionManager
         // one already armed, and nothing in `Event` replays a refused emote. Delivery would have to be a NEW request
         // after the event ends - and an expression is a now-gesture, so the Mod says so instead of holding it.
         if (Game1.eventUp)
+        {
+            (string holdCode, string holdEvidence) = WorldModel.DescribeCutsceneHold(actor);
             return this.RememberTerminal(
                 request.RequestId,
                 executionId,
                 ExecutionState.Rejected,
-                WorldModel.HoldReasonCode(ActorDispositionKind.Event),
-                $"emote={request.Args.Emote};event_running=true;native_dispatched=false;next_step=wait_for_event_to_advance"
-                + staleReading,
+                holdCode,
+                $"emote={request.Args.Emote};native_dispatched=false;{holdEvidence}{staleReading}",
                 this.TryCreateLocalObservation(actor));
+        }
 
         if (actor.IsEmoting)
             return this.RememberTerminal(

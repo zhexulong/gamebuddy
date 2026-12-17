@@ -1,5 +1,6 @@
 import type { DataQueryResult, Snapshot } from "./bridge-protocol/index.js";
 import { SNAPSHOT_KEYS } from "./bridge-protocol/index.js";
+import { PER_TURN_OMITTED_TARGET_FAMILIES } from "./game-world-vocabulary.js";
 
 /**
  * Answers to questions the companion can already ask of the state it holds.
@@ -42,6 +43,12 @@ export const MAX_LOOKUP_ROWS = 20;
  */
 export const MAX_AFFORDANCE_GROUPS = 10;
 
+const NON_SPATIAL_CATALOG_SUBJECTS: readonly string[] = Object.freeze(
+  Object.entries(PER_TURN_OMITTED_TARGET_FAMILIES)
+    .filter(([, reason]) => reason === "non_spatial_catalog")
+    .map(([family]) => family),
+);
+
 export const LOOKUP_SUBJECTS = Object.freeze([
   "affordances",
   "crops",
@@ -51,6 +58,9 @@ export const LOOKUP_SUBJECTS = Object.freeze([
   "calendar",
   // The game's OWN content tables, read through the engine's loaders rather than from the snapshot; see `dataTable`.
   "data",
+  // Non-spatial catalogue families (learned recipes, cookbook, wearables, quests) have no place in a spatial
+  // observation, so the lookup is their query door; the population comes from the family taxonomy rather than a list.
+  ...NON_SPATIAL_CATALOG_SUBJECTS,
 ] as const);
 
 type LookupSubject = (typeof LOOKUP_SUBJECTS)[number];

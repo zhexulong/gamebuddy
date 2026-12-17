@@ -274,12 +274,8 @@ internal sealed partial class ExecutionManager
     internal static string DescribeMissingIngredients(CraftingRecipe recipe)
     {
         Dictionary<string, int> held = new(StringComparer.Ordinal);
-        foreach (Item item in Game1.player.Items)
-        {
-            if (item is null) continue;
-            held.TryGetValue(item.QualifiedItemId, out int already);
-            held[item.QualifiedItemId] = already + item.Stack;
-        }
+        foreach (KeyValuePair<string, int> line in recipe.recipeList)
+            held[line.Key] = CountCraftingIngredient(Game1.player, line.Key);
         return DescribeMissing(recipe.recipeList, held);
     }
 
@@ -395,7 +391,7 @@ internal sealed partial class ExecutionManager
                 }
                 if (cookoutKitX < 0
                     && location.objects.TryGetValue(new Vector2(x, y), out StardewValley.Object? placed)
-                    && placed.QualifiedItemId == "(BC)278")
+                    && IsCookoutKit(placed))
                 {
                     cookoutKitX = x;
                     cookoutKitY = y;

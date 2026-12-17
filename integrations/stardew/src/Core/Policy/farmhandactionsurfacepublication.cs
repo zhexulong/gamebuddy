@@ -118,7 +118,13 @@ public sealed record FarmhandActionDescriptorProjection(
     /// readers outside the game answering from a copy. Omitted when null, like `Label`.
     /// </para>
     /// </summary>
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? TargetKinds = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? TargetKinds = null,
+    /// <summary>
+    /// The occupant words this action's own clearing declaration names (`farmhandactiondefinitions.cs` `Clears`), or null
+    /// on an action that clears nothing. Omitted when null, like the members above; published so the Host derives
+    /// "which published action clears this occupant" from this one contract instead of a hand-written table beside it.
+    /// </summary>
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Clears = null
 );
 
 /// <summary>
@@ -325,7 +331,10 @@ public static class FarmhandActionSurfacePublication
                     effects.None)
                 : null,
             Label: presentation?.Label,
-            TargetKinds: presentation?.TargetKinds);
+            TargetKinds: presentation?.TargetKinds,
+            Clears: descriptor.Clears is { } clears
+                ? Array.AsReadOnly(clears.Occupants.ToArray())
+                : null);
     }
 
     internal static void ValidateIdentity(string value, string name)

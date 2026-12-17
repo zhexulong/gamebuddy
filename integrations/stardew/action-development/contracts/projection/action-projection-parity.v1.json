@@ -1128,7 +1128,10 @@
         "effects": {
           "declared": [],
           "none": "resource_unproven_by_the_receipt:crop_produce"
-        }
+        },
+        "clears": [
+          "crop"
+        ]
       },
       {
         "actionId": "place_wood_fence",
@@ -1317,6 +1320,7 @@
           "slot": {
             "type": "integer",
             "description": "The item's backpack slot. Unlike a tool action's slot this need not be the held one - `snapshot.toolSlots` lists tools only, so an item's slot is never published there.",
+            "resolvedAtExecution": true,
             "minimum": 0,
             "maximum": 36
           },
@@ -1327,6 +1331,8 @@
           },
           "expectedTargetId": {
             "type": "string",
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
             "minLength": 1,
             "maxLength": 128
           }
@@ -1474,6 +1480,9 @@
         "label": "Remove a placed object",
         "targetKinds": [
           "world_object"
+        ],
+        "clears": [
+          "twig"
         ]
       },
       {
@@ -1870,6 +1879,11 @@
           "tree_stump",
           "tree_sapling",
           "tool"
+        ],
+        "clears": [
+          "tree",
+          "tree_stump",
+          "tree_sapling"
         ]
       },
       {
@@ -1989,6 +2003,9 @@
         "targetKinds": [
           "rock_source",
           "tool"
+        ],
+        "clears": [
+          "stone"
         ]
       },
       {
@@ -2301,6 +2318,17 @@
         "targetKinds": [
           "debris",
           "tool"
+        ],
+        "clears": [
+          "stump",
+          "hollow_log",
+          "meteorite",
+          "boulder",
+          "quarry_boulder",
+          "mine_rock_1",
+          "mine_rock_2",
+          "mine_rock_3",
+          "mine_rock_4"
         ]
       },
       {
@@ -2775,7 +2803,8 @@
           },
           "expectedTargetId": {
             "type": "string",
-            "description": "The opaque `placed_furniture` target id of the seat standing on this tile, copied from the `worldObjectTargets` entry of the MOST RECENT observe result. It binds the location, the tile and the piece, so it is also what proves the seat is still the one you saw; a piece that is not a seat is refused by name rather than reported as a failed animation.",
+            "description": "The opaque `placed_furniture` target id of the seat standing on this tile. OMIT IT: the body resolves the live seat at `(x, y)` on the game thread (`resolvedAtExecution`) and states `targetId_source=resolved_at_execution` in the receipt. Sent anyway, it is compared against what stands there and a different piece refuses `sit_seat_target_changed`.",
+            "resolvedAtExecution": true,
             "minLength": 1,
             "maxLength": 128
           }
@@ -3115,6 +3144,9 @@
         "targetKinds": [
           "weed",
           "tool"
+        ],
+        "clears": [
+          "weed"
         ]
       },
       {
@@ -3174,6 +3206,9 @@
         "targetKinds": [
           "grass",
           "tool"
+        ],
+        "clears": [
+          "grass"
         ]
       },
       {

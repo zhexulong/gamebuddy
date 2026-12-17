@@ -170,14 +170,6 @@
       ]
     },
     {
-      "key": "blast_radius_tiles|destroyed_objects|fuse_ms|location|qualified_item_id|settled_by|stamina_after|stamina_before|tile",
-      "count": 2,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-use-bomb-smoke.mjs"
-      ]
-    },
-    {
       "key": "body_idle|execution_invalidated|execution_settled_cancelled|execution_settled_failed|execution_settled_succeeded|execution_started|route_progress",
       "count": 2,
       "files": [

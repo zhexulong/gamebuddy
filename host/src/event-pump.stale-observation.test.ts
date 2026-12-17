@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -505,10 +505,11 @@ function compilePreChangePump(): string | undefined {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     fileName: "event-pump.ts",
   }).outputText;
-  const rewritten = emitted.replace(
-    /from "(\.[^"]+)"/gu,
-    (_match, specifier: string) => `from "${pathToFileURL(resolve(HERE, specifier)).href}"`,
-  );
+  const rewritten = emitted.replace(/from "(\.[^"]+)"/gu, (_match, specifier: string) => {
+    const direct = resolve(HERE, specifier);
+    const moved = resolve(HERE, "games", "stardew", specifier.replace(/^\.\//u, ""));
+    return `from "${pathToFileURL(existsSync(direct) ? direct : moved).href}"`;
+  });
   const directory = mkdtempSync(join(tmpdir(), "gamebuddy-pre-change-pump-"));
   const file = join(directory, "event-pump.pre-change.mjs");
   writeFileSync(file, rewritten, "utf8");

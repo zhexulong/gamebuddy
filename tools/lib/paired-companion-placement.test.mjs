@@ -236,7 +236,6 @@ test("a body already where the handshake put it costs one read", async () => {
   assert.equal(reads, 1);
 });
 
-
 test("a body that agreed and then walked would have agreed on the first frame", async () => {
   const tiles = [
     { x: 45, y: 9 },
@@ -298,4 +297,122 @@ test("placementAnchorsOf parses extended machine/controlCrop/tree anchors and le
     displayName: "Corn",
   });
   assert.deepEqual(extended.tree, { x: 50, y: 20 });
+});
+
+test("placementAnchorsOf exposes spatial anchors only when the complete set is published", () => {
+  const base = {
+    location: "Farm",
+    cropX: 40,
+    cropY: 18,
+    cropItem: "(O)400",
+    cropItemName: "Strawberry",
+    chestX: 35,
+    chestY: 15,
+    chestId: "chest_35_15",
+    chestItem: "(O)388",
+    chestItemName: "Wood",
+    separationMin: 8,
+    separationMax: 24,
+  };
+  const complete = {
+    ...base,
+    blueChestX: 33,
+    blueChestY: 15,
+    blueChestId: "chest_33_15",
+    blueChestItem: "(O)378",
+    blueChestItemName: "Copper Ore",
+    blueChestColor: "119,191,255",
+    otherChestX: 34,
+    otherChestY: 15,
+    otherChestId: "chest_34_15",
+    otherChestItem: "(O)388",
+    otherChestItemName: "Wood",
+    otherChestColor: "255,0,0",
+    signX: 35,
+    signY: 16,
+    signLabel: "蓝莓区",
+    spatialTargetX: 36,
+    spatialTargetY: 16,
+    spatialTargetItem: "(O)2",
+    spatialTargetItemName: "Stone",
+    awayX: 44,
+    awayY: 23,
+  };
+  const parsed = placementAnchorsOf(complete);
+  assert.deepEqual(parsed.spatial, {
+    blueChest: {
+      tile: { x: 33, y: 15 },
+      address: "chest_33_15",
+      itemId: "(O)378",
+      displayName: "Copper Ore",
+      color: "119,191,255",
+    },
+    otherChest: {
+      tile: { x: 34, y: 15 },
+      address: "chest_34_15",
+      itemId: "(O)388",
+      displayName: "Wood",
+      color: "255,0,0",
+    },
+    sign: { tile: { x: 35, y: 16 }, label: "蓝莓区" },
+    target: { tile: { x: 36, y: 16 }, itemId: "(O)2", displayName: "Stone" },
+    away: { x: 44, y: 23 },
+  });
+});
+
+test("placementAnchorsOf omits an incomplete or invalid spatial anchor set without altering legacy records", () => {
+  const base = {
+    location: "Farm",
+    cropX: 40,
+    cropY: 18,
+    cropItem: "(O)400",
+    cropItemName: "Strawberry",
+    chestX: 35,
+    chestY: 15,
+    chestId: "35:15",
+    chestItem: "(O)388",
+    chestItemName: "Wood",
+    separationMin: 8,
+    separationMax: 24,
+  };
+  const legacy = placementAnchorsOf(base);
+  assert.equal(Object.hasOwn(legacy, "spatial"), false, "records without spatial fields keep their original shape");
+
+  const complete = {
+    ...base,
+    blueChestX: 33,
+    blueChestY: 15,
+    blueChestId: "chest_33_15",
+    blueChestItem: "(O)378",
+    blueChestItemName: "Copper Ore",
+    blueChestColor: "119,191,255",
+    otherChestX: 34,
+    otherChestY: 15,
+    otherChestId: "chest_34_15",
+    otherChestItem: "(O)388",
+    otherChestItemName: "Wood",
+    otherChestColor: "255,0,0",
+    signX: 35,
+    signY: 16,
+    signLabel: "蓝莓区",
+    spatialTargetX: 36,
+    spatialTargetY: 16,
+    spatialTargetItem: "(O)2",
+    spatialTargetItemName: "Stone",
+    awayX: 44,
+    awayY: 23,
+  };
+  const variants = [
+    ["missing sign label", { ...complete, signLabel: undefined }],
+    ["missing away tile", { ...complete, awayY: undefined }],
+    ["invalid blue color", { ...complete, blueChestColor: "119,191" }],
+    ["non-numeric other color", { ...complete, otherChestColor: "255,0,red" }],
+    ["missing other chest address", { ...complete, otherChestId: undefined }],
+    ["missing target item name", { ...complete, spatialTargetItemName: undefined }],
+  ];
+  for (const [name, record] of variants) {
+    const anchors = placementAnchorsOf(record);
+    assert.notEqual(anchors, null, `${name}: the base anchors still parse`);
+    assert.equal(Object.hasOwn(anchors, "spatial"), false, `${name}: no half-complete spatial object is assembled`);
+  }
 });

@@ -8,6 +8,8 @@
 // thread and waits for the engine's sprite to run out, which is the only evidence that counts as
 // `bomb_detonated` (BombBlastPolicy.cs:Settle).
 
+import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 import {
   assertRequiredCapabilities,
   connectNativeLocalClient,
@@ -17,8 +19,6 @@ import {
   summarizeReceipt,
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { loadHostTestModule } from "./lib/host-test-module.mjs";
-import { parseEvidence } from "./lib/native-local-runner-primitives.mjs";
 
 const ACTION = "use_bomb";
 const REQUIRED_CAPABILITIES = ["cancel_active_execution", "inspect_self", ACTION];
@@ -35,21 +35,15 @@ const BOMB_ITEM_IDS = ["(O)286", "(O)287", "(O)288"];
 const BLAST_RADIUS_TILES = Object.freeze({ "(O)286": 3, "(O)287": 5, "(O)288": 7 });
 
 /**
- * The nine keys `BombBlastPolicy.Settle` builds for every outcome, success included (`BombBlastPolicy.cs:Settle`).
- * Exported because it is the receipt contract this runner asserts, and a reader should be able to compare it with the
- * producer without running a game.
+ * The settlement evidence keys are owned by the Host completion contract (`USE_BOMB_EVIDENCE_KEYS`): the live run reads
+ * them from the compiled contract instead of keeping a second literal list that can drift from `BombBlastPolicy.Settle`.
  */
-export const EVIDENCE_KEYS = Object.freeze([
-  "location",
-  "tile",
-  "qualified_item_id",
-  "fuse_ms",
-  "blast_radius_tiles",
-  "destroyed_objects",
-  "stamina_before",
-  "stamina_after",
-  "settled_by",
-]);
+export async function useBombEvidenceKeys(loadModule = loadHostTestModule) {
+  const contracts = await loadModule("games/stardew/stardew-completion-contracts.js");
+  if (!Array.isArray(contracts.USE_BOMB_EVIDENCE_KEYS) || contracts.USE_BOMB_EVIDENCE_KEYS.length === 0)
+    throw new Error("use_bomb_smoke_evidence_contract_missing");
+  return contracts.USE_BOMB_EVIDENCE_KEYS;
+}
 
 /**
  * use_bomb live contract.
@@ -59,12 +53,17 @@ export const EVIDENCE_KEYS = Object.freeze([
  *   1. the bomb comes from the Mod's own inventory projection (a real slot, a real id);
  *   2. the tile she lights it on holds no other farmer, no building and no placed thing, so the blast the Mod refuses
  *      to place cannot be one the run asked for;
- *   3. the receipt settles `succeeded` with `bomb_detonated` and all nine evidence keys, and `fuse_ms` is a positive
+ *   3. the receipt settles `succeeded` with `bomb_detonated` and all fourteen evidence keys, and `fuse_ms` is a positive
  *      reading rather than a placeholder;
  *   4. a slot holding something that is not a bomb is refused BY NAME, so the lane cannot silently place a parsnip
  *      and report an explosion.
  */
-export async function runUseBombSmoke(client, receipts, _config, { terminalTimeoutMs = 12_000 } = {}) {
+export async function runUseBombSmoke(
+  client,
+  receipts,
+  _config,
+  { terminalTimeoutMs = 12_000, evidenceKeys = null } = {},
+) {
   const trace = [];
   try {
     const first = await observeFresh(client, { actionable: true });
@@ -90,7 +89,8 @@ export async function runUseBombSmoke(client, receipts, _config, { terminalTimeo
       throw new Error(`use_bomb_smoke_wrong_postcondition:${terminal.reasonCode ?? "none"}`);
 
     const evidence = parseEvidence(terminal.evidence);
-    for (const key of EVIDENCE_KEYS)
+    const requiredKeys = evidenceKeys ?? (await useBombEvidenceKeys());
+    for (const key of requiredKeys)
       if (evidence[key] === undefined || evidence[key] === "")
         throw new Error(`use_bomb_smoke_evidence_missing:${key}`);
     if (evidence.qualified_item_id !== bomb.qualifiedItemId)
@@ -101,6 +101,13 @@ export async function runUseBombSmoke(client, receipts, _config, { terminalTimeo
     const destroyed = Number(evidence.destroyed_objects);
     if (!Number.isInteger(destroyed) || destroyed < 0)
       throw new Error(`use_bomb_smoke_destroyed_objects_unreadable:${evidence.destroyed_objects ?? "missing"}`);
+    const healthBefore = Number(evidence.health_before);
+    const healthAfter = Number(evidence.health_after);
+    if (!(Number.isFinite(healthBefore) && Number.isFinite(healthAfter)))
+      throw new Error(
+        `use_bomb_smoke_health_unreadable:${evidence.health_before ?? "missing"}:${evidence.health_after ?? "missing"}`,
+      );
+    if (healthAfter < healthBefore) throw new Error(`use_bomb_smoke_escape_damaged:${healthBefore}->${healthAfter}`);
 
     // The world's own answer: the bomb is gone from the tile it was lit on.
     const after = await observeFresh(client, { actionable: true });
@@ -245,7 +252,7 @@ function isBlastClear(snapshot, x, y, radius) {
     Number.isFinite(cx) && Number.isFinite(cy) && Math.abs(cx - x) <= radius && Math.abs(cy - y) <= radius;
   for (const farmer of snapshot.otherFarmers ?? []) if (inside(farmer?.x, farmer?.y)) return false;
   for (const building of snapshot.farmBuildingTargets ?? []) {
-    if (!Number.isFinite(building?.x) || !Number.isFinite(building?.y)) continue;
+    if (!(Number.isFinite(building?.x) && Number.isFinite(building?.y))) continue;
     const width = Number.isSafeInteger(building.w) ? building.w : 1;
     const height = Number.isSafeInteger(building.h) ? building.h : 1;
     for (let bx = building.x; bx < building.x + width; bx += 1)

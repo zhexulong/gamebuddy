@@ -1,7 +1,8 @@
-import { access, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { resolveTypeScriptInvocation } from "./build-production-artifact.mjs";
+import { applyGameRuntimeMaterializerTestOverlay } from "./test-artifact-overlay.mjs";
 import { runBoundedChild } from "./child-process-tool.mjs";
 import { readTestArtifactLock } from "./test-artifact-lock.mjs";
 import { writeTestArtifactInventory } from "./test-artifact-inventory.mjs";
@@ -44,31 +45,6 @@ async function assertArtifactLockHeldByThisProcess() {
 }
 
 /**
- * Test-artifact-only overlay. The production source has no test-support edge;
- * after TypeScript emits it, this injects observation into the test copy alone.
- * It observes an already-materialized runtime and cannot construct or mint any
- * production binding/capability.
- */
-async function applyGameRuntimeMaterializerTestOverlay(stagingRoot) {
-  const relativeModule =
-  "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
-  const target = resolve(stagingRoot, relativeModule);
-  const source = await readFile(target, "utf8");
-  const importMarker = 'import { materializeExactEnter, } from "./continuity-semantic-game-runtime-materializer.internal.js";';
-  const runtimeMarker = "                const runtime = constructed.runtime;";
-  const materializeMarker = "            return await materializeExactEnter(reservation, permit, async (execution, admission) => {";
-  const closeMarker = "            });\n        },\n    });\n}";
-  if (!source.includes(importMarker) || !source.includes(runtimeMarker) || !source.includes(materializeMarker) || !source.includes(closeMarker))
-    throw new Error("test_materializer_overlay_source_shape_changed");
-  const overlaid = source
-    .replace(importMarker, `${importMarker}\nimport { forgetMaterializedProductionRuntimeForTest, recordMaterializedProductionRuntimeForTest, } from "./continuity-semantic-game-runtime-materializer.test-support.js";`)
-    .replace(materializeMarker, "            let observedRuntime;\n            const materialized = await materializeExactEnter(reservation, permit, async (execution, admission) => {")
-    .replace("                let ingressActivated = false;", "                observedRuntime = runtime;\n                let ingressActivated = false;")
-    .replace(closeMarker, `            });\n            if (observedRuntime === undefined) return materialized;\n            let observed;\n            observed = Object.freeze({\n                ...materialized,\n                close: async () => {\n                    try { await materialized.close(); }\n                    finally { forgetMaterializedProductionRuntimeForTest(observed); }\n                },\n                teardownClose: async (closePermit) => {\n                    try { return await materialized.teardownClose(closePermit); }\n                    finally { forgetMaterializedProductionRuntimeForTest(observed); }\n                },\n            });\n            recordMaterializedProductionRuntimeForTest(observed, observedRuntime);\n            return observed;\n        },\n    });\n}`);
-  await writeFile(target, overlaid);
-}
-
-/**
  * Every regular file below `root`, as paths relative to it.
  */
 async function listFilesUnder(root, directory = root, prefix = "") {
@@ -108,7 +84,7 @@ try {
     args: [...typescriptInvocation.args, "--outDir", stagingRoot],
     stdio: "inherit",
   });
-  await applyGameRuntimeMaterializerTestOverlay(stagingRoot);
+  applyGameRuntimeMaterializerTestOverlay(stagingRoot);
   for (const entry of ["main.js", "dialogue-web-main.js"]) {
     try { await access(resolve(stagingRoot, entry)); throw new Error(`test_artifact_contains_production_entry:${entry}`); }
     catch (error) { if (error?.code !== "ENOENT") throw error; }

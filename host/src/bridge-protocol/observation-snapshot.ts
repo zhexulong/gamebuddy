@@ -101,6 +101,12 @@ export type WitnessedNpcEventKind = (typeof WITNESSED_NPC_EVENT_KINDS)[number];
 export type Snapshot = Readonly<{
   revision: number;
   location: string;
+  /**
+   * The engine's own display name for `location` in the running game's language (`GameLocation.GetDisplayName` read from
+   * `Data/Locations`). Absent on older frames and on a map the game declares no name for; a present word is the one the
+   * world-state line prints instead of the Host's closed fallback table.
+   */
+  locationDisplayName?: string | null;
   tile: Readonly<{ x: number; y: number }>;
   /**
    * THE WINDOW THIS OBSERVATION LOOKED THROUGH, in tiles, as the Mod that produced it enforces it.
@@ -794,6 +800,7 @@ export type Snapshot = Readonly<{
     y: number;
     hasDisplayItem: boolean;
     displayQualifiedItemId: string | null;
+    signText?: string;
   }>[];
   siloTargets?: readonly Readonly<{ targetId: string; location: string; x: number; y: number; hay: number }>[];
   lanternSlots?: readonly Readonly<{ slot: number; isOn: boolean; fuelLeft: number }>[];
@@ -1042,6 +1049,7 @@ export type Snapshot = Readonly<{
     y: number;
     displayName: string;
     isFridge: boolean;
+    color?: string;
     items: readonly Readonly<{ slot: number; qualifiedItemId: string; displayName: string; stack: number }>[];
   }>[];
   /**
@@ -1276,6 +1284,8 @@ export type Snapshot = Readonly<{
      * with the 1x1 tile it occupies. Absent means one tile, which is the only other thing a row can mean. */
     w?: number;
     h?: number;
+    /** The Mod's own `TryDescribePlacedChest` answer; absent on every row that is not a chest. */
+    isChest?: boolean;
   }>[];
   /**
    * The world-object rows the lane's caps left out of `worldObjectTargets`, so a bounded family says
@@ -1429,6 +1439,7 @@ export type Snapshot = Readonly<{
 export const SNAPSHOT_KEYS = [
   "revision",
   "location",
+  "locationDisplayName",
   "tile",
   "discoveryRadius",
   "stamina",
@@ -1557,6 +1568,7 @@ export const SNAPSHOT_KEYS = [
 export const SNAPSHOT_BODY_DELTA_FIELDS = [
   "revision",
   "location",
+  "locationDisplayName",
   "tile",
   "discoveryRadius",
   "stamina",

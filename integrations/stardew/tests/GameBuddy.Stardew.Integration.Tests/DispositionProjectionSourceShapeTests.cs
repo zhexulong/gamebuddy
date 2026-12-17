@@ -129,7 +129,7 @@ public class DispositionProjectionSourceShapeTests
 
         string snapshotBuild = ControllerPartials.Read(ControllerPartials.Main);
         snapshotBuild.Should().Contain("ActorDispositionKind: WorldModel.KindForWire(this.disposition.Kind)");
-        snapshotBuild.Should().Contain("ActorDispositionDetail: this.disposition.ModalType ?? this.disposition.TransientKind");
+        snapshotBuild.Should().Contain("ActorDispositionDetail: WorldModel.PublishedDetail(this.disposition)");
         snapshotBuild.Should().Contain("ActorDispositionActionOwned: this.disposition.ModalActionOwned");
     }
 

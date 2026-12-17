@@ -82,7 +82,7 @@ public sealed partial class ModEntry
             // CURRENT tile and a warp does not advance a frame in a pre-attachment Given. Placing the feet at the tile's own
             // centre - the same `TileStopWindow.Centre` a settled walk lands on - makes the actor's tile true before the
             // predicate is asked, which is what a controlled prerequisite setup is allowed to do.
-            player.Position = TileStopWindow.Centre(standingTile);
+            player.Position += TileStopWindow.Centre(standingTile) - player.StandingPixel.ToVector2();
             bool withinReach = Utility.playerCanPlaceItemHere(farm, held, (int)target.X * 64 + 32, (int)target.Y * 64 + 32, player);
             bool itemCanBePlaced = held.canBePlacedHere(farm, target);
             bool engineAdmits = withinReach && itemCanBePlaced;

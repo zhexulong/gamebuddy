@@ -157,10 +157,13 @@ public static class ClearingEvidence
         // (`detourFacts`, `targetStepFacts`) are about the route and stay.
         string described = nameTheOccupant
             ? $"{Occupant(occupant, blockerTile)};clears_with={clears};blocker_target={TargetText(targetId, clearers)}"
-            : $"blocker_target={TargetText(targetId, clearers)}";
+            : clearers.Count == 0
+                ? string.Empty
+                : $"blocker_target={TargetText(targetId, clearers)}";
         if (!string.IsNullOrEmpty(targetStepFacts))
             described = $"{described};{targetStepFacts}";
-        return string.IsNullOrEmpty(detourFacts) ? described : $"{described};{detourFacts}";
+        if (string.IsNullOrEmpty(detourFacts)) return described;
+        return string.IsNullOrEmpty(described) ? detourFacts : $"{described};{detourFacts}";
     }
 
     /// <summary>

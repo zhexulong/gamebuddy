@@ -39,6 +39,8 @@ internal sealed class TileAreaResultConverter : JsonConverter<BridgeTileAreaQuer
         writer.WriteNumber("w", value.W);
         writer.WriteNumber("h", value.H);
         writer.WriteString("location", value.Location);
+        if (value.LocationDisplayName is null) writer.WriteNull("locationDisplayName");
+        else writer.WriteString("locationDisplayName", value.LocationDisplayName);
         writer.WriteNumber("revision", value.Revision);
         writer.WriteNumber("areaLimit", value.AreaLimit);
         writer.WriteNumber("omitted", value.Omitted);
@@ -87,6 +89,20 @@ internal sealed class TileAreaResultConverter : JsonConverter<BridgeTileAreaQuer
             WriteNullableBoolean(writer, "treeMoss", cell.TreeMoss);
             WriteNullableBoolean(writer, "treeStump", cell.TreeStump);
             WriteNullableBoolean(writer, "treeTapped", cell.TreeTapped);
+            if (cell.ToolBlock is null)
+            {
+                writer.WriteNull("toolBlock");
+            }
+            else
+            {
+                writer.WriteStartObject("toolBlock");
+                writer.WriteString("toolWord", cell.ToolBlock.ToolWord);
+                writer.WriteNumber("requiredUpgrade", cell.ToolBlock.RequiredUpgrade);
+                writer.WriteString("state", cell.ToolBlock.State);
+                if (cell.ToolBlock.DaysLeft is int daysLeft) writer.WriteNumber("daysLeft", daysLeft);
+                else writer.WriteNull("daysLeft");
+                writer.WriteEndObject();
+            }
             writer.WriteEndObject();
         }
 

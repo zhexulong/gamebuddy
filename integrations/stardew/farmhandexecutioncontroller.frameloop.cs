@@ -23,9 +23,11 @@ internal sealed partial class ExecutionManager
         Farmer? swinging = Game1.player;
         if (swinging is null || !swinging.UsingTool) ReleaseManagedToolSwing();
         this.disposition = WorldModel.ComputeDisposition(Game1.player);
+        this.UpdateEventHoldDiagnostic();
         this.UpdateActiveDayAdvance();
         this.UpdateBusRide();
         this.UpdateBombFuse();
+        this.UpdateHazardEvade();
         this.UpdatePendingLevelUp();
         // The team's own proposal is the ledger for an offer to a teammate: this reads its answer and publishes the terminal the offer frame
         // could not mint. A proposal nobody answered past its deadline settles as Uncertain, never as a delivery.

@@ -807,7 +807,8 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             || ContainerLockOperations.ActiveMismatches(this.slots.ContainerLock, requestId, executionId)
             || (this.activeToolApproach is not null && (this.activeToolApproach.RequestId != requestId || this.activeToolApproach.ExecutionId != executionId))
             || (this.activeFishing is not null && (this.activeFishing.RequestId != requestId || this.activeFishing.ExecutionId != executionId))
-            || (this.activeNavigate is not null && (this.activeNavigate.RequestId != requestId || this.activeNavigate.ExecutionId != executionId)))
+            || (this.activeNavigate is not null && (this.activeNavigate.RequestId != requestId || this.activeNavigate.ExecutionId != executionId))
+            || (this.activeBombFuse is not null && (this.activeBombFuse.RequestId != requestId || this.activeBombFuse.ExecutionId != executionId)))
             return new(executionId, requestId, ExecutionState.Rejected, "execution_mismatch", this.revision, null);
 
         if (string.Equals(reasonCode, ModelStopReasonCode, StringComparison.Ordinal))
@@ -821,6 +822,24 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
                     ActionPastCancelPoint,
                     this.revision,
                     $"phase={holder.Phase};cancel_safe=false;owner={holder.ReasonCode}");
+        }
+
+        // A LIT FUSE IS FINISHED, NEVER ABANDONED. The player's STOP owns the AI authority, not the explosion already in
+        // the world: the body keeps the fuse, walks the rest of the way out of the square (the plan's safe wrap-up), and
+        // the one terminal it owes is minted when the engine's sprite decides. The Host's STOP path cancels queued
+        // BodyProgram steps itself; this lane only stops the work it owns and reports the stop on the settlement.
+        if (this.activeBombFuse is { } bombFuse)
+        {
+            this.slots.BombFuse.Assign(bombFuse with { StopRequestedDuringFuse = true });
+            return this.receiptsByRequestId.TryGetValue(requestId, out LocalExecutionReceipt? acceptedBomb)
+                ? acceptedBomb
+                : new LocalExecutionReceipt(
+                    executionId,
+                    requestId,
+                    ExecutionState.Accepted,
+                    "accepted",
+                    this.revision,
+                    $"tile={bombFuse.TileX},{bombFuse.TileY};blast_radius_tiles={bombFuse.BlastRadiusTiles.ToString(CultureInfo.InvariantCulture)};fuse=lit;{BombEscapePolicy.StopRequestedDuringFuseField}=true");
         }
 
         if (this.activeNavigate is not null)
@@ -1467,7 +1486,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
                 ?? (advertisedCapabilities.Contains("load_building_chest", StringComparer.Ordinal) || advertisedCapabilities.Contains("collect_building_chest_output", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverBuildingChestTargets(player, discoveryExclusions) : null),
             WorldObjectTargets: worldObjectTargets,
             ActorDispositionKind: WorldModel.KindForWire(this.disposition.Kind),
-            ActorDispositionDetail: this.disposition.ModalType ?? this.disposition.TransientKind,
+            ActorDispositionDetail: WorldModel.PublishedDetail(this.disposition),
             ActorDispositionActionOwned: this.disposition.ModalActionOwned,
             DailyQuestTargets: spatialFamilies?.DailyQuestTargets
                 ?? (advertisedCapabilities.Contains("accept_daily_quest", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDailyQuestTargets() : null),
@@ -1505,7 +1524,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             SleepAdmitsHere: SleepAndAdvanceDayLifecycle.HomeOf(player.currentLocation) is not null, FishingAdmitsHere: player.currentLocation?.canFishHere(),
             // The wallet every price on this wire is denominated in, read where the other native player facts above are
             // read. One field, one reader: nothing derives a balance from receipts or from the pack.
-            Money: player.Money
+            Money: player.Money, LocationDisplayName: DeclaredLocationName(player.currentLocation)
         );
         // ONE LINE PER OBSERVATION, and only when the ground was actually asked: the price of a lookup nobody used is a
         // number about nothing. `TilesMeasured` counts every tile any family asked about, cache hits included.
@@ -2174,7 +2193,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
 
     internal static string BuildMannequinTargetId(GameLocation location, int x, int y) => $"mannequin_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{location.NameOrUniqueName}:{x},{y}:mannequin"))).ToLowerInvariant()[..16]}";
 
-    internal static string BuildSignTargetId(GameLocation location, int x, int y, StardewValley.Objects.Sign sign) => $"sign_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{location.NameOrUniqueName}:{x},{y}:sign:{sign.displayItem.Value?.QualifiedItemId ?? "empty"}"))).ToLowerInvariant()[..16]}";
+    internal static string BuildSignTargetId(GameLocation location, int x, int y, StardewValley.Object sign) => $"sign_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{location.NameOrUniqueName}:{x},{y}:sign:{(sign is StardewValley.Objects.Sign legacy ? legacy.displayItem.Value?.QualifiedItemId ?? "empty" : sign.QualifiedItemId)}"))).ToLowerInvariant()[..16]}";
 
     internal static string BuildSiloTargetId(GameLocation location, StardewValley.Buildings.Building building) => $"silo_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{location.NameOrUniqueName}:{building.tileX.Value},{building.tileY.Value}:silo"))).ToLowerInvariant()[..16]}";
 

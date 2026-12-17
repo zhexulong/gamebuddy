@@ -78,6 +78,14 @@ public sealed partial class ModEntry
 
     private NativePairedCompanionPlacement? nativePairedCompanionPlacement;
 
+    private Vector2? nativePairedCompanionSubjectCropTile;
+
+    private Vector2? nativePairedCompanionBlueChestTile;
+
+    private long nativePairedCompanionFarmhandId;
+
+    private int nativePairedCompanionSubjectCropDay = -1;
+
     /// <summary>Whether this launch has already populated the Farm with the single-player Givens.</summary>
     private bool nativePairedCompanionWorldSeeded;
 
@@ -229,6 +237,10 @@ public sealed partial class ModEntry
             return;
         }
 
+        this.nativePairedCompanionSubjectCropTile = world.Anchors.Crop.Tile;
+        this.nativePairedCompanionBlueChestTile = world.Anchors.BlueChest?.Tile;
+        this.nativePairedCompanionFarmhandId = farmhand.UniqueMultiplayerID;
+        this.nativePairedCompanionSubjectCropDay = Game1.Date.TotalDays;
         this.nativePairedCompanionPlacement = new NativePairedCompanionPlacement(
             farmhand.UniqueMultiplayerID,
             farm.NameOrUniqueName,
@@ -305,6 +317,95 @@ public sealed partial class ModEntry
                 : "GameBuddy paired companion farm work was not seeded: SetupBigFarm refused.",
             seeded ? LogLevel.Info : LogLevel.Warn);
         PairedCompanionWorkshopSetup.PlaceFarmMachines(farm);
+    }
+
+    internal void TryReplenishPairedCompanionSubjectCrop()
+    {
+        if (!Game1.IsMasterGame || !Context.IsWorldReady || this.nativePairedCompanionSubjectCropTile is not { } anchorTile)
+            return;
+        int today = Game1.Date.TotalDays;
+        if (today == this.nativePairedCompanionSubjectCropDay)
+            return;
+        this.nativePairedCompanionSubjectCropDay = today;
+        if (Game1.getFarm() is not Farm farm)
+            return;
+        Vector2 center = new Vector2(farm.GetMainFarmHouseEntry().X, farm.GetMainFarmHouseEntry().Y);
+        if (Game1.getOnlineFarmers().FirstOrDefault(farmer => farmer.UniqueMultiplayerID == this.nativePairedCompanionFarmhandId)
+                is { currentLocation: Farm currentFarm } companion)
+        {
+            farm = currentFarm;
+            center = new Vector2(companion.TilePoint.X, companion.TilePoint.Y);
+        }
+        Vector2? nearTile = Enumerable.Range(-4, 9)
+            .SelectMany(dx => Enumerable.Range(-4, 9).Select(dy => new Vector2(center.X + dx, center.Y + dy)))
+            .Where(tile => tile != center
+                && farm.isTileOnMap(tile)
+                && !farm.objects.ContainsKey(tile)
+                && !farm.terrainFeatures.ContainsKey(tile)
+                && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                && ExecutionManager.IsTillableTile(farm, (int)tile.X, (int)tile.Y))
+            .OrderBy(tile => Math.Abs(tile.X - center.X) + Math.Abs(tile.Y - center.Y))
+            .ThenBy(tile => tile.X)
+            .ThenBy(tile => tile.Y)
+            .Cast<Vector2?>()
+            .FirstOrDefault();
+        Vector2 plantTile = nearTile ?? anchorTile;
+        bool ready = farm.terrainFeatures.TryGetValue(plantTile, out StardewValley.TerrainFeatures.TerrainFeature? feature)
+            && feature is StardewValley.TerrainFeatures.HoeDirt { crop: not null } dirt
+            && dirt.readyForHarvest();
+        if (!ready)
+            FixtureGround.PlantSingleReadyGrabCrop(farm, plantTile, "400");
+        if (nearTile is not null
+            && this.nativePairedCompanionBlueChestTile is { } oldChestTile
+            && farm.objects.TryGetValue(oldChestTile, out StardewValley.Object? chestObject)
+            && chestObject is StardewValley.Objects.Chest blueChest)
+        {
+            Vector2? chestTile = Enumerable.Range(-4, 9)
+                .SelectMany(dx => Enumerable.Range(-4, 9).Select(dy => new Vector2(plantTile.X + dx, plantTile.Y + dy)))
+                .Where(tile => tile != plantTile
+                    && farm.isTileOnMap(tile)
+                    && !farm.objects.ContainsKey(tile)
+                    && !farm.terrainFeatures.ContainsKey(tile)
+                    && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                    && !farm.IsTileOccupiedBy(tile, ~CollisionMask.Farmers, CollisionMask.None, useFarmerTile: false))
+                .OrderBy(tile => Math.Abs(tile.X - plantTile.X) + Math.Abs(tile.Y - plantTile.Y))
+                .ThenBy(tile => tile.X)
+                .ThenBy(tile => tile.Y)
+                .Cast<Vector2?>()
+                .FirstOrDefault();
+            if (chestTile is { } movedChestTile)
+            {
+                farm.objects.Remove(oldChestTile);
+                blueChest.TileLocation = movedChestTile;
+                farm.objects.Add(movedChestTile, blueChest);
+                this.nativePairedCompanionBlueChestTile = movedChestTile;
+            }
+        }
+        if (nearTile is not null
+            && !farm.objects.Pairs.Any(pair => pair.Value?.QualifiedItemId == "(BC)12"
+                && Math.Abs(pair.Key.X - plantTile.X) <= 4
+                && Math.Abs(pair.Key.Y - plantTile.Y) <= 4))
+        {
+            Vector2? kegTile = Enumerable.Range(-4, 9)
+                .SelectMany(dx => Enumerable.Range(-4, 9).Select(dy => new Vector2(plantTile.X + dx, plantTile.Y + dy)))
+                .Where(tile => tile != plantTile
+                    && farm.isTileOnMap(tile)
+                    && !farm.objects.ContainsKey(tile)
+                    && !farm.terrainFeatures.ContainsKey(tile)
+                    && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                    && !farm.IsTileOccupiedBy(tile, ~CollisionMask.Farmers, CollisionMask.None, useFarmerTile: false))
+                .OrderBy(tile => Math.Abs(tile.X - plantTile.X) + Math.Abs(tile.Y - plantTile.Y))
+                .ThenBy(tile => tile.X)
+                .ThenBy(tile => tile.Y)
+                .Cast<Vector2?>()
+                .FirstOrDefault();
+            if (kegTile is { } kegPosition && ItemRegistry.Create("(BC)12", 1) is StardewValley.Object keg)
+            {
+                keg.TileLocation = kegPosition;
+                farm.objects.Add(kegPosition, keg);
+            }
+        }
+        this.nativePairedCompanionSubjectCropTile = plantTile;
     }
 
     private void TryVerifyNativePairedCompanionPlacement()

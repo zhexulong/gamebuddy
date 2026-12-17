@@ -362,6 +362,12 @@ internal sealed class WindowModeController
         {
             subLoadMenu.drawn = true;
         }
+        else if (Game1.activeClickableMenu is SaveGameMenu saveMenu)
+        {
+            // SaveGameMenu.update starts SaveGame.Save() only after draw has set `hasDrawn` (`SaveGameMenu.cs:98,228`),
+            // and this mode never draws the menu.
+            saveMenu.hasDrawn = true;
+        }
     }
 
     private static bool SkipRenderForHeadlessPrefix()

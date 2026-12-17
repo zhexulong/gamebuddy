@@ -250,6 +250,7 @@ public sealed class ModalFamilyReceiptEquivalenceTests
             ("level_up", static () => CreateLevelUp(skill: 0, level: 1)),
             ("shipping", static () => CreateShipping()),
             ("audited_operation_menu", static () => CreateAuditedMenu()),
+            ("item_list_advances_event", static () => (ItemListMenu)FormatterServices.GetUninitializedObject(typeof(ItemListMenu))),
         };
 
         var reached = new List<(string Mount, Type Arm, ModalFamily.ClosePath? Path)>();

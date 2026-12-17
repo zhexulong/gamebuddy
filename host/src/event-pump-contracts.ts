@@ -6,6 +6,7 @@
  */
 
 import type { FactKind } from "./games/stardew/bridge/protocol.js";
+import { lobbyChatInputText } from "./lobby-line-anchor.js";
 
 export type WorldFact = Readonly<{
   /** Adapter-owned source label, or Host's explicitly non-world transport label. */
@@ -168,7 +169,7 @@ export function playerInputFromLobbyLine(fact: WorldFact, timestampMs: number): 
     source: "player_text" as const,
     inputId,
     eventId: inputId,
-    text: named === null ? `有人对你说：${rawText}` : `玩家「${named}」在游戏聊天里对你说：${rawText}`,
+    text: lobbyChatInputText(named, rawText, fact.payload),
     locale: "zh-CN",
     timestampMs,
   });

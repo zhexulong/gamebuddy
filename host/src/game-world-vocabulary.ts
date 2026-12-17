@@ -84,10 +84,22 @@ export const LOCATION_NAMES_ZH: Readonly<Record<string, string>> = Object.freeze
   IslandFarmHouse: "海岛小屋",
 });
 
-/** The spoken name of a map, falling back to the engine's own for a place this table has not met yet. */
-export function formatGameLocation(location: string | undefined, zh: boolean): string {
-  if (location === undefined || location.length === 0) return "";
-  const name = zh ? (LOCATION_NAMES_ZH[location] ?? location) : location;
+/** The spoken name of a map, preferring the engine's own display name when the observation carries one. */
+export function formatGameLocation(
+  location: string | undefined,
+  zh: boolean,
+  locationDisplayName?: string | null,
+): string {
+  if ((location === undefined || location.length === 0) && (locationDisplayName ?? "").length === 0) return "";
+  const engineName = locationDisplayName?.trim();
+  const name =
+    engineName !== undefined && engineName.length > 0
+      ? engineName
+      : location === undefined
+        ? ""
+        : zh
+          ? (LOCATION_NAMES_ZH[location] ?? location)
+          : location;
   return zh ? `位置: ${name}` : `location: ${name}`;
 }
 
@@ -97,7 +109,13 @@ export function seasonName(seasonIndex: number): string {
 }
 
 /** The map's spoken name alone, for a sentence that already says where it is speaking about. */
-export function gameLocationName(location: string | undefined, zh: boolean): string {
+export function gameLocationName(
+  location: string | undefined,
+  zh: boolean,
+  locationDisplayName?: string | null,
+): string {
+  const engineName = locationDisplayName?.trim();
+  if (engineName !== undefined && engineName.length > 0) return engineName;
   if (location === undefined || location.length === 0) return "";
   return zh ? (LOCATION_NAMES_ZH[location] ?? location) : location;
 }
@@ -269,6 +287,7 @@ export type GameEnvironmentFactsSource = Pick<
   | "year"
   | "weather"
   | "location"
+  | "locationDisplayName"
   | "tile"
   | "currentTool"
   | "currentToolSlot"
@@ -354,6 +373,66 @@ export const NPC_MARKER_WORDS: Readonly<Record<NpcMarker, string>> = Object.free
   dialogue: "有话",
   none: "",
 });
+
+/**
+ * The one colour word table a chest's paint is named by. Keys are the Mod's own `r,g,b` spelling of the engine's
+ * `DiscreteColorPicker.getColorFromSelection` palette; the value is the word printed beside the chest.
+ */
+export const CHEST_COLOR_NAMES: ReadonlyMap<string, string> = new Map([
+  ["85,85,255", "深蓝"],
+  ["119,191,255", "蓝色"],
+  ["0,170,170", "青色"],
+  ["0,234,175", "青绿"],
+  ["0,170,0", "绿色"],
+  ["159,236,0", "黄绿"],
+  ["255,234,18", "黄色"],
+  ["255,167,18", "橙色"],
+  ["255,105,18", "橙红"],
+  ["255,0,0", "红色"],
+  ["135,0,35", "酒红"],
+  ["255,173,199", "粉色"],
+  ["255,117,195", "玫红"],
+  ["172,0,198", "紫色"],
+  ["143,0,255", "紫罗兰"],
+  ["89,11,142", "深紫"],
+  ["64,64,64", "深灰"],
+  ["100,100,100", "灰色"],
+  ["200,200,200", "浅灰"],
+  ["254,254,254", "白色"],
+]);
+
+/** The printed colour word for a chest's `color`, or `undefined` when the chest carries no paint. */
+export function chestColorWord(color: unknown): string | undefined {
+  return typeof color === "string" ? CHEST_COLOR_NAMES.get(color.trim()) : undefined;
+}
+
+/** The single naming helper shared by the chest row and `sceneCuesOf`. */
+export function chestDisplayName(row: Readonly<{ displayName?: unknown; color?: unknown }>): string | undefined {
+  const base = typeof row.displayName === "string" ? row.displayName.trim() : "";
+  if (base.length === 0) return undefined;
+  const word = chestColorWord(row.color);
+  return word === undefined ? base : `${word}${base}`;
+}
+
+export const MAX_SIGN_TEXT_CHARS = 24;
+
+/**
+ * One TextSign's visible text after the Host's single cleaning pass: control characters and line breaks collapse to one
+ * space, tag delimiters become full-width so a sign cannot forge a block, and the result is bounded like a placed name.
+ */
+export function signTextLabel(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const cleaned = value
+    .replace(/[\u0000-\u001f\u007f]+/gu, " ")
+    .replace(/[<>]/gu, (character) => (character === "<" ? "＜" : "＞"))
+    .replace(/\s+/gu, " ")
+    .trim();
+  if (cleaned.length === 0) return undefined;
+  const characters = Array.from(cleaned);
+  return characters.length <= MAX_SIGN_TEXT_CHARS
+    ? cleaned
+    : `${characters.slice(0, MAX_SIGN_TEXT_CHARS - 1).join("")}…`;
+}
 
 function boundedName(value: string): string {
   const characters = Array.from(value);
@@ -586,15 +665,6 @@ function formatChestsSummary(source: GameEnvironmentFactsSource, zh: boolean): s
 export const CHEST_COUNT_FIELD_ZH = "本图箱子";
 
 /**
- * The game's own identity for a Chest big craftable: what a placed chest IS on the wire (`qualifiedItemId`).
- *
- * A name would be the wrong key twice over: `displayName` is the game's localized string, and `worldObjectTargets`
- * carries furniture of every kind - so the only thing that tells the room's chests from its bed in that family is the
- * item the row stands for.
- */
-const CHEST_QUALIFIED_ITEM_ID = "(BC)130";
-
-/**
  * The chests THIS observation named, as tiles: the population the agreement gate holds the count line to.
  *
  * <p>
@@ -622,7 +692,7 @@ export function observationChestTiles(
   // `chests` rows describe `snapshot.location` by construction and carry no `location` of their own.
   for (const row of source.chests ?? []) add(row);
   for (const row of source.colorTargets ?? []) add(row);
-  for (const row of source.worldObjectTargets ?? []) if (row.qualifiedItemId === CHEST_QUALIFIED_ITEM_ID) add(row);
+  for (const row of source.worldObjectTargets ?? []) if (row.isChest === true) add(row);
   return Object.freeze([...tiles.values()]);
 }
 
@@ -711,6 +781,7 @@ type BodyHold = Readonly<{ takeover: boolean | undefined; next: BodyWayForward }
 
 export const DISMISSIBLE_MODAL_TYPES: ReadonlySet<string> = new Set([
   "DialogueBox",
+  "ItemListMenu",
   "ItemGrabMenu",
   "GameMenu",
   "MineElevatorMenu",
@@ -793,6 +864,12 @@ function resolveBodyHold(
   named: string,
   source: Partial<Pick<Snapshot, "actorDispositionDetail" | "actorDispositionActionOwned">>,
 ): BodyHold | undefined {
+  if (named === "event") {
+    return typeof source.actorDispositionDetail === "string" &&
+      ACTION_CLEARABLE_MODAL_TYPES.has(source.actorDispositionDetail)
+      ? MODAL_CLEARABLE_BY_ACTION
+      : BODY_HOLDS.event;
+  }
   if (named !== "modal") return BODY_HOLDS[named];
   if (source.actorDispositionActionOwned === true) return MODAL_OWNED_BY_ACTION;
   if (
@@ -1089,7 +1166,7 @@ export function composeGameEnvironmentFacts(
     worldFact(formatGameClock(source.timeOfDay, zh)),
     worldFact(formatGameDate(source.dayOfMonth, source.seasonIndex, source.year, zh)),
     worldFact(formatGameWeather(source.weather, zh)),
-    worldFact(`${formatGameLocation(source.location, zh)}`),
+    worldFact(`${formatGameLocation(source.location, zh, source.locationDisplayName ?? undefined)}`),
     worldFact(formatGameTile(source.tile, zh)),
     worldFact(formatMineDepth(source, zh)),
     worldFact(formatKitchen(source, zh)),
@@ -1367,6 +1444,7 @@ export const PER_TURN_OMITTED_TARGET_FAMILIES: Readonly<Record<string, string>> 
   museumRewardTargets: "non_spatial_catalog",
   tailoringTargets: "non_spatial_catalog",
   colorTargets: "redundant_overlay",
+  farmBuildingTargets: "landmark_topology",
 });
 
 /** High-signal ambient spatial families reported on `这一带没有：` when published empty in `<world-state>`. */
@@ -1693,6 +1771,11 @@ function chestSuffix(candidate: Record<string, unknown>): string {
   return candidate.isFridge === true ? " 冰箱" : "";
 }
 
+function signTargetSuffix(candidate: Record<string, unknown>): string {
+  const text = signTextLabel(candidate.signText);
+  return text === undefined ? "" : ` 字「${text}」`;
+}
+
 function siloSuffix(candidate: Record<string, unknown>): string {
   return typeof candidate.hay === "number" ? ` 干草${String(candidate.hay)}` : "";
 }
@@ -1768,7 +1851,7 @@ function treeChopSuffix(candidate: Record<string, unknown>): string {
   const species = rowText(candidate.treeType);
   if (species !== undefined) parts.push(boundedName(species));
   if (typeof candidate.growthStage === "number" && candidate.growthStage < MATURE_TREE_GROWTH_STAGE) parts.push("树苗");
-  if (candidate.stump === true) parts.push("树桩");
+  if (candidate.stump === true) parts.push(`${TREE_STUMP_WORD_BASE}(${TREE_STUMP_KIND})`, TREE_STUMP_CLEAR_WORD);
   if (candidate.tapped === true) parts.push("已挂树液器");
   if (candidate.moss === true) parts.push("青苔");
   // HEALTH IS DURABILITY LEFT, so it is a state word only after the first swing: a mature tree starts at ten and a row
@@ -1891,6 +1974,7 @@ const ROW_FAMILY_SUFFIXES: Readonly<Record<string, (row: Record<string, unknown>
   otherFarmers: otherFarmerSuffix,
   machineTargets: machineTargetSuffix,
   chests: chestSuffix,
+  signTargets: signTargetSuffix,
   siloTargets: siloSuffix,
   fenceGateTargets: openStateSuffix,
   animalDoorTargets: openStateSuffix,
@@ -2173,7 +2257,7 @@ type RenderableRow = Readonly<{
  *
  * Chebyshev, like every other distance in this file: the game's own reach is a square, not a circle.
  */
-function footprintDistance(
+export function footprintDistance(
   actor: Readonly<{ x: number; y: number }>,
   row: Readonly<{ x: number; y: number; w: number; h: number }>,
 ): number {
@@ -2416,8 +2500,10 @@ function rowDisplayName(candidate: Record<string, unknown>, family?: string): st
   const trimmed = candidate.displayName.trim();
   if (trimmed.length === 0) return undefined;
   const familyLabel = family === undefined ? undefined : TARGET_FAMILY_LABELS[family];
-  if (familyLabel !== undefined && trimmed === familyLabel) return undefined;
-  return boundedName(trimmed);
+  const named = family === "chests" ? chestDisplayName(candidate) : trimmed;
+  if (named === undefined || named.length === 0) return undefined;
+  if (familyLabel !== undefined && named === familyLabel) return undefined;
+  return boundedName(named);
 }
 
 /**
@@ -3422,7 +3508,12 @@ export function spatialQuery(selection: ObservationSelection): SpatialQuery {
  */
 const TREE_MOSS_WORD = "青苔";
 const TREE_NO_MOSS_WORD = "无苔";
-const TREE_STUMP_WORD = "树桩";
+const TREE_STUMP_WORD_BASE = "树墩";
+const TREE_STUMP_KIND = "tree_stump";
+const TREE_STUMP_CLEAR_WORD = "可斧清";
+const TREE_STUMP_WORD = `${TREE_STUMP_WORD_BASE}(${TREE_STUMP_KIND})`;
+const HARDWOOD_STUMP_KIND = "stump";
+const HARDWOOD_STUMP_WORD = "硬木树桩";
 const TREE_TAPPED_WORD = "取汁器";
 const TREE_STAGE_WORD = "成长";
 
@@ -3541,7 +3632,7 @@ function treePresenceWords(row: TileAreaRow): readonly string[] | null {
   const mature = typeof row.treeGrowthStage === "number" && row.treeGrowthStage >= MATURE_TREE_GROWTH_STAGE;
   if (row.treeMoss === true) words.push(TREE_MOSS_WORD);
   else if (mature && row.treeMoss === false) words.push(TREE_NO_MOSS_WORD);
-  if (row.treeStump === true) words.push(TREE_STUMP_WORD);
+  if (row.treeStump === true) words.push(`${TREE_STUMP_WORD_BASE}(${TREE_STUMP_KIND})`, TREE_STUMP_CLEAR_WORD);
   if (row.treeTapped === true) words.push(TREE_TAPPED_WORD);
   // THE STAGE IS A VALUE, NOT A PRESENCE: 5 and up is a mature tree and below it is a sapling, which is why it prints
   // its number instead of a word - a caller deciding whether a tree can be chopped needs the reading, not the label.
@@ -3572,7 +3663,34 @@ function tileRowWords(row: TileAreaRow, includeSurface: boolean): readonly strin
   const tree = treePresenceWords(row);
   if (tree !== null) words.push(...tree);
   if (typeof row.detail === "string" && row.detail.trim().length > 0) words.push(row.detail.trim());
+  const toolBlock = tileToolBlockWord(row);
+  if (toolBlock !== null) words.push(toolBlock);
   return words;
+}
+
+const TOOL_TIER_WORDS_ZH: readonly string[] = Object.freeze(["", "铜", "钢", "金", "铱"]);
+
+/**
+ * One tile's structured tool block in words, or null under baseline silence.
+ *
+ * <p>
+ * The Mod publishes the fact (the tool category its own `tool:` claim or the clump's native switch demands, the minimum
+ * tier, and why the pack cannot answer it); the tool names come from `TOOL_NAMES_ZH`, the one vocabulary every other
+ * tool sentence reads. A tile the player can clear says nothing here.
+ * </p>
+ */
+function tileToolBlockWord(row: TileAreaRow): string | null {
+  const block = row.toolBlock;
+  if (block === null || block === undefined) return null;
+  const name = TOOL_NAMES_ZH[block.toolWord] ?? block.toolWord;
+  const tier = block.requiredUpgrade > 0 ? (TOOL_TIER_WORDS_ZH[block.requiredUpgrade] ?? "") : "";
+  const required = tier.length > 0 ? `${tier}${name}(${String(block.requiredUpgrade)}级)` : name;
+  if (block.state === "being_upgraded")
+    return block.daysLeft !== null && block.daysLeft > 0
+      ? `需${required}，正在铁匠铺升级（还剩${String(block.daysLeft)}天）`
+      : `需${required}，正在铁匠铺升级（可取回了）`;
+  if (block.state === "upgrade_insufficient") return `需${required}，当前工具等级不够`;
+  return `需${required}，当前没有`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -3653,7 +3771,9 @@ function tileClassLabel(key: string, rows: readonly TileAreaRow[]): string {
     return `${String(TARGET_FAMILY_LABELS.cropTargets)}(${TILE_PRESENCE_WORDS.watered})`;
   if (key === TILE_UNTILLABLE_SOIL_CLASS) return `${TILE_PRESENCE_WORDS.untillable}例外`;
   if (key.startsWith(TILE_SURFACE_CLASS_PREFIX)) return tileSurfaceWord(key.slice(TILE_SURFACE_CLASS_PREFIX.length));
-  return key.slice(TILE_OCCUPANT_CLASS_PREFIX.length);
+  const occupantKind = key.slice(TILE_OCCUPANT_CLASS_PREFIX.length);
+  if (occupantKind === HARDWOOD_STUMP_KIND) return HARDWOOD_STUMP_WORD;
+  return occupantKind;
 }
 
 /** The words the class's own symbol already says, and which its detail line therefore must not repeat. */
@@ -3864,7 +3984,6 @@ export function selectTileAreaRows(
   limit: number,
   actor: Readonly<{ x: number; y: number }> | undefined,
   snapshot?: Snapshot,
-  clearingPairs?: string,
 ): TileSelectionAnswer {
   const named = namedSelectionTiles(selection);
   const readableActor = actor !== undefined && Number.isFinite(actor.x) && Number.isFinite(actor.y);
@@ -3944,7 +4063,7 @@ export function selectTileAreaRows(
   const withGrid = grid === null ? answer : Object.freeze({ ...answer, grid });
   return Object.freeze({
     ...withGrid,
-    text: renderTileAnswer(withGrid, result, buckets, grid, characters, clearingPairs),
+    text: renderTileAnswer(withGrid, result, buckets, grid, characters),
   });
 }
 
@@ -3960,13 +4079,12 @@ function renderTileAnswer(
   buckets: readonly TileClassBucket[],
   grid: TileGrid | null,
   characters: readonly string[],
-  clearingPairs?: string,
 ): string {
   const lines: string[] = [];
   lines.push(
     `矩形（revision ${String(result.revision)}）：${String(result.w)}×${String(result.h)} = ${String(
       result.w * result.h,
-    )} 格，一次读取，位置 ${result.location ?? "未命名"}。这些格是 Mod 逐格读出来的，不是已发布行拼出来的。`,
+    )} 格，一次读取，位置 ${result.locationDisplayName ?? result.location ?? "未命名"}。这些格是 Mod 逐格读出来的，不是已发布行拼出来的。`,
   );
   lines.push(
     `格子：${String(answer.tiles.withRows)} 格有东西 · ${String(answer.tiles.empty)} 格测过是空的 · ${String(
@@ -4006,9 +4124,7 @@ function renderTileAnswer(
   const observedCount = rows.length;
   if (observedCount > 0)
     lines.push(
-      clearingPairs === undefined
-        ? `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed；stardew_plan_work 遍历它即可直接执行 cut_weeds、break_rock、cut_grass、remove_placed_item、chop_tree（含已伐树桩与幼树的阶段）、till_soil、plant_seed，不受 6 格半径限制）。`
-        : `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed，不受 6 格半径限制；stardew_plan_work 按 occupantKind 清障映射：${clearingPairs}，空地再 till_soil / plant_seed）。`,
+      `以上全量 ${String(observedCount)} 格已写入本次 snapshot.observed（含 occupantKind、tillable、hoed、detail 等格级事实，不受 6 格半径限制）。`,
     );
   if (total === 0) lines.push(verdictSentence(answer));
   return lines.join("\n");

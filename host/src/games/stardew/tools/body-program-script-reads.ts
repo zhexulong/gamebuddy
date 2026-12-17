@@ -561,6 +561,8 @@ function planObservedTileOf(reading: StardewTileReading, read: PlanObservedReadR
   return planReadRecordingObservedTile(
     Object.freeze({
       ...reading.row,
+      // Every wire fact is loopable beside the read's own clock, including the structured tool block when it is null.
+      toolBlock: reading.row.toolBlock ?? null,
       hoeDirt: reading.row.hoed,
       observedAtMs: reading.atMs,
     }),

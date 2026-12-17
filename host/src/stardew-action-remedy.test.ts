@@ -93,6 +93,22 @@ test("a door that is not on this map says so, and a repeated refusal says how of
   );
 });
 
+test("a multi-hop navigation that never armed because of a clearable step points at that step, not at a world mismatch", () => {
+  const detail =
+    "phase=multi_hop;reason=no_native_path;from=64,15;to=40,0;location=Farm;clear_to_reach=weed@42,11,rock@42,9;" +
+    "clear_tiles=2;clear_step=weed@42,11;stand_at=43,11;remaining_clears=2;never_retry=true";
+  const remedy = remedyForRefusal("navigation_multi_hop_arm_failed", detail);
+  assert.equal(refusalBlockerClass("navigation_multi_hop_arm_failed"), "path");
+  assert.equal(remedy?.action, "stardew_plan_work");
+  assert.match(remedy?.guidance ?? "", /weed@42,11/, "the clear step is what opens the route");
+  assert.match(remedy?.guidance ?? "", /stardew_plan_work/);
+  assert.doesNotMatch(
+    remedy?.guidance ?? "",
+    /world no longer matched/,
+    "the world did not move under a flood refusal",
+  );
+});
+
 test("a modal points at the plan step that matches whether an answer is owed", () => {
   const question = remedyForRefusal("actor_held_by_modal", "modal_type=DialogueBox;is_question=true;can_move=false");
   assert.equal(question?.action, "stardew_plan_work");

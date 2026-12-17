@@ -1026,18 +1026,18 @@ test("round99: a mine floor's ladder tile is refused as another action's exit, n
       "the map's own kind has to be what picks the owner",
   );
 
-  // A snapshot from a Mod that publishes the family but not the kinds (or a family two actions share with no kind to
-  // separate them): the owner is STATED AS UNSTATED rather than guessed, because naming one would send her to the
-  // action the other one refuses.
+  // A snapshot whose two families carry no ladder kind for this tile: the owner is STATED AS UNSTATED rather than
+  // guessed, because naming one would send her to the action the other one refuses.
   assert.equal(
     refusalOf(
       compile("builder.enter_exit({ x: 10, y: 3 });", {
         ...mineFloor(),
         fixedInteractionPoints: [],
+        mineEntranceTargets: [{ targetId: "mine_entrance_0000000000000010", x: 10, y: 3, kind: "entrance" }],
       } as Partial<Snapshot>),
     ),
     "plan_script_exit_belongs_to_another_action:10:3:map=UndergroundMine1:exit=mineEntranceTargets:use_action=unstated",
-    "with no kind the exit is named by the family that publishes it, and the owner says it was not stated",
+    "with no ladder kind the exit is named by the family that publishes it, and the owner says it was not stated",
   );
 });
 
@@ -5478,31 +5478,6 @@ test("the recipe's examples are a script the compiler accepts", () => {
     );
 });
 
-// ---------------------------------------------------------------------------------------------------------------
-// GATE `a_row_a_plan_iterates_says_when_iterating_it_is_work:<family>`
-// ---------------------------------------------------------------------------------------------------------------
-//
-// A ROW A PLAN ITERATES IS A TARGET LIST, AND THE LIST SAYS NOTHING ABOUT WHICH OF ITS ROWS STILL NEED THE WORK.
-// Measured `round81` (2026-11-20, first three minutes): `plan_35` wrote 25 `till_soil` nodes over a 13x3 patch whose
-// every tile was already HoeDirt - `soil_already_tilled` 25 times, `succeeded 25 · rejected 0`, because the settlement
-// proves the postcondition was already true and is right to say so. The settlement was fixed; the twenty-five node
-// executions were still bought for nothing, because nothing in the composition said a tilled row is not a till target.
-//
-// THE POPULATION IS THE RENDERED RECIPE, not this file: every `snapshot.<family>` the description really iterates is
-// parsed out of `planWorkDescription`'s own output, so a family added to the example joins the gate by being written.
-//
-// EACH FAMILY MUST CARRY ONE OF THE TWO SHAPES `PLAN_ITERATION_CONDITIONS` declares - a row field its loop guards on,
-// or a statement that the family publishes only rows that need the work - and the guard is read OFF THE TEXT rather than
-// off the declaration, so deleting it from the example turns the family red by name.
-//
-// AND BOTH DIRECTIONS EXPIRE: a declared family the recipe no longer iterates is red too, because a table of conditions
-// for loops nobody writes is a rule nobody reads.
-//
-// AND A GUARD THE ROW DOES NOT PRINT IS NOT A CONDITION SHE CAN READ. `round80`'s tree (`e7fd043f`) is the real-history
-// replay: the soil loop already guarded on `soil.hoeDirt`, and `ROW_STATE_FIELDS` had no `soilTiles` entry, so no row of
-// the family printed the state the guard asked about - the block called a worked 10x3 block 「可锄的地块」 and the Mod
-// answered `soil_already_tilled` 54 times. The crossing below is red on that tree by the family's own name.
-
 type IteratedFamilyReading = Readonly<{
   families: readonly string[];
   conditioned: number;
@@ -6739,4 +6714,28 @@ test("the description names the family the compiler binds, and the read that fil
     "the read that fills it is the rectangle query, named in the same breath as the family it fills",
   );
   assert.match(description, /sowing costs 0 stamina/u);
+});
+
+test("1cc3c8ca: a clearing action on a tile whose observed occupant belongs to another clearing action refuses at compile time", () => {
+  // Measured `1cc3c8ca`: the tile (49,20) was observed tile-by-tile as `occupantKind: "tree_stump"`. The plan called
+  // `break_resource_clump` against (49,20) instead of `chop_tree`; omitting `expectedTargetId` via
+  // `resolvedFromObservation` shipped the doomed step into the game.
+  const wrong = compile(
+    `builder.break_resource_clump({ x: 49, y: 20 });`,
+    { debrisTargets: [], treeChopSourceTargets: [] },
+    readOf(readRows({ x: 49, y: 20, w: 1, h: 1 }, "tree_stump")),
+  );
+  assert.equal(
+    firstRefusalOf(wrong),
+    "plan_script_wrong_clearing_action:break_resource_clump:tree_stump:49,20:use_action=chop_tree",
+    "when the observed occupant is owned by another clearing action, compilePlanScript must name the owner instead of deferring failure to execution",
+  );
+  assert.equal("program" in wrong, false);
+
+  const right = compile(
+    `builder.chop_tree({ x: 49, y: 20 });`,
+    { debrisTargets: [], treeChopSourceTargets: [] },
+    readOf(readRows({ x: 49, y: 20, w: 1, h: 1 }, "tree_stump")),
+  );
+  assert.equal(right.status, "compiled", JSON.stringify(right.status === "refused" ? right.reasonCode : right.dropped));
 });

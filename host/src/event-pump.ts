@@ -36,7 +36,6 @@ import {
   MAX_BATCH_BYTES,
   MEASURED_TURN_CADENCE_MS,
   PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
-  PARTNER_PRESENCE_PING_SEMANTIC_KIND,
   type PlayerInput,
   playerInputFromLobbyLine,
   type WorldFact,
@@ -5824,8 +5823,6 @@ export const MOD_VERDICT_WAKE_KINDS: Readonly<Record<string, string>> = Object.f
     " (`hook_candidate` in `ModEntry.BehaviourHooks.cs`), and the scan never executes the action itself",
   [EXECUTION_STALL_SEMANTIC_KIND]:
     "the body controller states `stalled_waiting` on the execution's own receipt (reason=..., stalled_ticks=...), the Host asks takeStallFact after admitting it, and the fact that mints travels acceptHostMintedFact, which enqueues it and flushes a turn immediately",
-  [PARTNER_PRESENCE_PING_SEMANTIC_KIND]:
-    "StardewSalientEventHooks.OnUpdateTicked publishes partner_presence_changed via PartnerPresenceObserver when teammate outfit/exertion/social witness changes; EventPump.#observeWorldChange pulls a light snapshot via WorldStateRefreshPort and HostService.#armPartnerPresenceWake opens partner_presence_edge",
 });
 
 /**

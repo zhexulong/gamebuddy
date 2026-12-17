@@ -2236,7 +2236,7 @@ export class CompanionHostService {
   #armIdleIntention(): void {
     if (this.#closed || this.#idleIntentionTimer !== undefined) return;
     const reading = this.loop.pump.idleIntention;
-    const dueInMs = reading.dueInMs;
+    const dueInMs = reading?.dueInMs;
     if (dueInMs === undefined) return;
     // A WAIT THAT HAS ALREADY PASSED IS NOT A TIMER: a `setTimeout(0)` would only add a hop through the event loop (and, in a
     // run where the clock has already moved, a second look that reports the same thing). Mint here.
@@ -2261,7 +2261,7 @@ export class CompanionHostService {
 
   #armPartnerPresenceWake(): void {
     if (this.#closed || this.#partnerPresenceTimer !== undefined) return;
-    const dueInMs = this.loop.pump.partnerPresenceWake.dueInMs;
+    const dueInMs = this.loop.pump.partnerPresenceWake?.dueInMs;
     if (dueInMs === undefined) return;
     if (dueInMs === 0) {
       this.#mintPartnerPresenceWake();

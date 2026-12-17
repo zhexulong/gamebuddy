@@ -198,7 +198,6 @@ public sealed record BodyNodeAdmissionExecutionBindingWire(string ProgramId, str
       IReadOnlyDictionary<string, BodyNodeAdmissionCanonicalValueWire> CanonicalBoundArgs,
       IReadOnlyDictionary<string, string> DerivedResourceClaims, long DeadlineMs, string Code) : BodyNodeAdmissionResultWire;
   public abstract record BodyNodeAdmissionResultWire;
-
 public sealed record BridgeTile(float X, float Y);
 /// <summary>Deterministic Mod-declared action identity projected on hello_ack.
 /// Reflects FarmhandActionCatalog.Registrations exactly; the Host treats this as
@@ -219,7 +218,7 @@ public sealed record FarmhandActionArgumentWire(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MaxLength = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ResolvedAtExecution = null);
 public sealed record FarmhandActionResourceTemplateClaimWire(string Key, string Value);
 public sealed record FarmhandActionResourceTemplateWire(IReadOnlyList<FarmhandActionResourceTemplateClaimWire> Claims);
-public sealed record FarmhandActionPostconditionWire(string Name);
+public sealed record FarmhandActionPostconditionWire(string Name); public sealed record FarmhandActionEffectWire(string Class, string Subject, string ObservedBy); public sealed record FarmhandActionEffectsWire(IReadOnlyList<FarmhandActionEffectWire> Declared, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? None = null);
 public sealed record FarmhandActionObservationBindingDescriptorWire(string Type, int Version, bool Required, IReadOnlyList<string> RequiredProperties);
 /// <summary>Where the body must already stand, in the Mod's own words (<c>Relation</c>: `adjacent`, or `self_walked`
 /// when the action closes the distance itself), or null when that relationship states no distance.</summary>
@@ -254,7 +253,8 @@ public sealed record FarmhandActionDescriptorWire(
     // wrote. `TargetKinds` is the words `stardew_search_interactions` matches a caller's own query against. The SENTENCE a
     // model reads about either is not here: prose about the model's experience of the tool is the Host's.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? TargetKinds = null
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? TargetKinds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FarmhandActionEffectsWire? Effects = null
 );
 
 public sealed record FarmhandActionRegistrationWire(
@@ -445,9 +445,7 @@ public sealed record BridgeTileAreaQueryResult(
     // `[JsonIgnore]` as exactly this statement.
     [property: JsonIgnore] IReadOnlyList<BridgeTileAreaRow>? Rows,
     int Omitted,
-    BridgeTileAreaPage? Page = null
-);
-
+    BridgeTileAreaPage? Page = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null);
 /// <summary>
 /// One inventory slot that holds a tool: a slot a tool action may name, the tool's own item identity, and its upgrade
 /// level. The level is a fact, not advice: which owned tool satisfies an action's `tool:&lt;category&gt;` claim is decided
@@ -1074,7 +1072,7 @@ public sealed record BridgeFeedTroughTarget(string TargetId, int Slot, int X, in
 /// only a window of itself.
 /// </para>
 /// </summary>
-public sealed record BridgeChestState(string ChestId, int X, int Y, string DisplayName, bool IsFridge, IReadOnlyList<BridgeChestItem> Items);
+public sealed record BridgeChestState(string ChestId, int X, int Y, string DisplayName, bool IsFridge, IReadOnlyList<BridgeChestItem> Items, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Color = null);
 
 /// <summary>One occupied slot of a <see cref="BridgeChestState"/>: the container's own slot index, what is in it, and how many.</summary>
 public sealed record BridgeChestItem(int Slot, string QualifiedItemId, string DisplayName, int Stack);
@@ -1124,7 +1122,7 @@ public sealed record BridgePedestalTarget(string TargetId, string Location, int 
 public sealed record BridgeFenceGateTarget(string TargetId, string Location, int X, int Y, bool IsOpen);
 public sealed record BridgeCaskTarget(string TargetId, string Location, int X, int Y, bool HasHeldObject, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? HeldQualifiedItemId);
 public sealed record BridgeMannequinTarget(string TargetId, string Location, int X, int Y);
-public sealed record BridgeSignTarget(string TargetId, string Location, int X, int Y, bool HasDisplayItem, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? DisplayQualifiedItemId);
+public sealed record BridgeSignTarget(string TargetId, string Location, int X, int Y, bool HasDisplayItem, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? DisplayQualifiedItemId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SignText = null);
 public sealed record BridgeSiloTarget(string TargetId, string Location, int X, int Y, int Hay);
 public sealed record BridgeLanternSlot(int Slot, bool IsOn, int FuelLeft);
 /// <summary>
@@ -1501,7 +1499,8 @@ public sealed record BridgeSnapshot(
     // on this map and is published - so this count is the row budget and the location bound, and nothing else. Null when
     // the family was not measured, an empty array's count being the measured zero.
     int? OtherFarmersOmitted = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null);
 
 public sealed record BridgeActiveExecution(
     string ExecutionId,

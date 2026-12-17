@@ -2971,6 +2971,7 @@
         "revision": { "type": "integer" },
         "spatialRevision": { "type": "integer", "minimum": 0 },
         "location": { "type": "string" },
+        "locationDisplayName": { "type": ["string", "null"], "maxLength": 128 },
         "tile": {
           "type": "object",
           "additionalProperties": false,
@@ -3069,6 +3070,14 @@
         },
         "location": {
           "type": "string"
+        },
+        "locationDisplayName": {
+          "description": "The engine's own display name for `location` in the running game's language (`GameLocation.GetDisplayName` from `Data/Locations`); absent when the game declares none.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
         },
         "tile": {
           "type": "object",
@@ -5181,6 +5190,11 @@
           ],
           "minLength": 1,
           "maxLength": 128
+        },
+        "signText": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
         }
       }
     },
@@ -5267,6 +5281,11 @@
         },
         "isFridge": {
           "type": "boolean"
+        },
+        "color": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
         },
         "items": {
           "type": "array",
@@ -6629,7 +6648,8 @@
         "treeGrowthStage",
         "treeMoss",
         "treeStump",
-        "treeTapped"
+        "treeTapped",
+        "toolBlock"
       ],
       "properties": {
         "tillable": {
@@ -6687,6 +6707,58 @@
           "minLength": 1,
           "maxLength": 96,
           "description": "Concrete ground surface classification from `GroundSurface` (`soil`, `dirt`, `grass`, `stone`, `wood`, `path`, `water`, or `not_measured:<x>,<y>:<why>`), shared with `soilTiles[].surface`."
+        },
+        "toolBlock": {
+          "description": "BASELINE SILENCE: null when at least one applicable clearing action can be executed from the pack, and null when the occupant declares no tool at all. Present only when EVERY applicable tool action is blocked by the pack (missing, insufficient tier, or at Clint's). Language-neutral; the Host renders it with its one tool vocabulary.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/tileAreaToolBlock"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "tileAreaToolBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "toolWord",
+        "requiredUpgrade",
+        "state",
+        "daysLeft"
+      ],
+      "properties": {
+        "toolWord": {
+          "description": "The tool category the action's own `tool:` claim or the clump's native switch demands (`axe`, `pickaxe`, `scythe`, `hoe`, ...).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "requiredUpgrade": {
+          "description": "The minimum upgrade tier the tool needs: 0 for any upgrade, 1 copper and above, and so on.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "state": {
+          "description": "Why the pack cannot answer: `not_owned` (no such tool), `upgrade_insufficient` (best owned tier is below `requiredUpgrade`), or `being_upgraded` (the tool is at Clint's; `daysLeft` carries the counter).",
+          "type": "string",
+          "enum": [
+            "not_owned",
+            "upgrade_insufficient",
+            "being_upgraded"
+          ]
+        },
+        "daysLeft": {
+          "description": "Days left at Clint's for `being_upgraded` (0 when ready to collect), null otherwise.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
         }
       }
     },
@@ -6735,7 +6807,7 @@
           "maxLength": 120000
         },
         "legend": {
-          "description": "Every DISTINCT reading of the ground this page carries, written once. The 13 facts are every fact a tile row had besides its position, its detail and its revision, so the compact form drops nothing a plan loops on.",
+          "description": "Every DISTINCT reading of the ground this page carries, written once. The 14 facts are every fact a tile row had besides its position, its detail and its revision, so the compact form drops nothing a plan loops on.",
           "type": "array",
           "minItems": 1,
           "maxItems": 262144,
@@ -6864,6 +6936,14 @@
           "type": "integer"
         },
         "location": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "locationDisplayName": {
+          "description": "The engine's own display name for `location` in the running game's language, or null when the game declares none.",
           "type": [
             "string",
             "null"
@@ -9766,6 +9846,10 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 64
+        },
+        "isChest": {
+          "description": "True when the Mod's own `TryDescribePlacedChest` says this world object is a player-facing chest (big chests, stone chests and third-party chest subclasses included); absent when it is not. The Host counts chests from this semantic instead of comparing a hard-coded `(BC)130` id.",
+          "type": "boolean"
         }
       },
       "allOf": [

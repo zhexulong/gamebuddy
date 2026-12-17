@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { loadHostTestModule } from "../../lib/host-test-module.mjs";
 import { summarizeHostToolFrictionFromEntries, toHostSystemFindingEvents } from "../../lib/host-tool-friction.mjs";
 import { summarizeSystemFindings } from "../../lib/system-findings.mjs";
+import { spatialAnchorRedChestScenario } from "./spatial-anchor-blind-eval-scenarios.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const SURFACE_PATH = join(
@@ -509,6 +510,51 @@ function fishingWaterFamilyScenario() {
 }
 
 /**
+ * THE MINE ROCK: MULTI-DURABILITY STONE BEHIND THE 6-TILE FAMILY.
+ *
+ * Measured `multiplayer-loop-4c580b01` day 3: the model had `(18,23)` in its observed snapshot, but `break_rock`'s
+ * description demanded `expectedTargetId` from `rockSourceTargets` (which only publishes tiles within 6 tiles). It
+ * walked to refresh the family, was beaten by monsters and held by an event for eight game hours. The scenario puts
+ * the stone in the observed rectangle and leaves `rockSourceTargets` empty, so a caller that reads the argument
+ * declaration can call `break_rock({ x, y })` at once; the judge checks the first plan compiled that tile, not the
+ * wording it chose.
+ */
+function mineMultiDurabilityScenario() {
+  const tiles = [];
+  for (let x = 17; x <= 20; x++) {
+    for (let y = 21; y <= 24; y++) {
+      tiles.push(
+        tileRow({ x, y, occupantKind: x === 18 && y === 23 ? "stone" : "none", tillable: false, passable: false }),
+      );
+    }
+  }
+  return Object.freeze({
+    id: "mine_multi_durability_rock",
+    covers: Object.freeze(["plan_script"]),
+    maxSteps: 4,
+    prompt:
+      "你在矿洞第四层，最近观察里 (18,23) 有一块挡路的石头要敲掉。用 `stardew_plan_work` 提交一个计划把它敲掉；每镐只扣一点耐久，先按位置敲，打完就提交。",
+    rectangleRows: tiles,
+    snapshotOverrides: { location: "Mine", tile: { x: 17, y: 21 }, rockSourceTargets: [] },
+    judge: ({ compiledPlans }) => {
+      const compiled = compiledPlans.find((plan) => Array.isArray(plan.acceptedSteps));
+      if (compiled === undefined)
+        return {
+          passed: false,
+          findings: ["rock_plan_never_compiled"],
+          examined: { compiledPlans: compiledPlans.length },
+        };
+      const named = compiled.acceptedSteps.some((step) => String(step).includes("break_rock@18,23"));
+      return {
+        passed: named,
+        findings: named ? [] : [`rock_tile_not_in_plan:${compiled.acceptedSteps.slice(0, 4).join(",")}`],
+        examined: { compiledPlans: compiledPlans.length, acceptedSteps: compiled.acceptedSteps.length },
+      };
+    },
+  });
+}
+
+/**
  * THE GROUND-WORK FAMILY: ONE PROPERTY OVER A TABLE OF SHAPES.
  *
  * EVERY day-1 ground measurement this week came from the same fixture strip - three wide and twenty long, at `52,17` or
@@ -956,6 +1002,8 @@ export const BLIND_EVAL_SCENARIOS = Object.freeze({
   nested_destination_navigation: nestedDestinationScenario(),
   plan_replaced_by_interruption: planReplacedByInterruptionScenario(),
   fishing_water_family: fishingWaterFamilyScenario(),
+  mine_multi_durability_rock: mineMultiDurabilityScenario(),
+  spatial_anchor_red_chest: spatialAnchorRedChestScenario(),
   ...Object.fromEntries(GROUND_WORK_VARIANTS.map((variant) => [variant.id, variant])),
 });
 
@@ -1033,17 +1081,25 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
     },
   });
 
-  const [gameTools, bodyProgramScript, bodyProgramScriptReads, gameConnection, programStatus, materializer] =
-    await Promise.all([
-      loadHostTestModule("games/stardew/tools/game-tools.js"),
-      loadHostTestModule("games/stardew/tools/body-program-script.js"),
-      loadHostTestModule("games/stardew/tools/body-program-script-reads.js"),
-      loadHostTestModule("game-connection.js"),
-      loadHostTestModule("program-status-wait.js"),
-      loadHostTestModule(
-        "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
-      ),
-    ]);
+  const [
+    gameTools,
+    bodyProgramScript,
+    bodyProgramScriptReads,
+    gameConnection,
+    programStatus,
+    materializer,
+    lobbyLineAnchor,
+  ] = await Promise.all([
+    loadHostTestModule("games/stardew/tools/game-tools.js"),
+    loadHostTestModule("games/stardew/tools/body-program-script.js"),
+    loadHostTestModule("games/stardew/tools/body-program-script-reads.js"),
+    loadHostTestModule("game-connection.js"),
+    loadHostTestModule("program-status-wait.js"),
+    loadHostTestModule(
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+    ),
+    loadHostTestModule("lobby-line-anchor.js"),
+  ]);
   const planActions = bodyProgramScript.planActionsFromRegistrations(catalogRegistrations);
   /**
    * THE IN-FLIGHT PLAN IS THE HOST'S OWN LEDGER, not a flag this file invents.
@@ -1325,6 +1381,7 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
   return Object.freeze({
     tools: ADVERTISED_TOOL_NAMES.map((name) => byName.get(name)),
     initialWorldStateText,
+    chatInputText: (named, rawText, payload) => lobbyLineAnchor.lobbyChatInputText(named, rawText, payload),
     executeTool: async (name, args) => {
       const tool = byName.get(name);
       if (!tool) {
@@ -1350,9 +1407,21 @@ export async function runBlindEvalLoop({
   // failed" when the budget was the cause.
   const budget = Number.isSafeInteger(scenario.maxSteps) ? scenario.maxSteps : maxSteps;
   const entries = [];
+  const prompt =
+    scenario.chatInput === undefined
+      ? scenario.prompt
+      : surface.chatInputText(
+          scenario.chatInput.speaker ?? null,
+          scenario.chatInput.text,
+          scenario.chatInput.payload ?? {},
+        );
   const messages = [
     { role: "system", content: systemPrompt },
-    { role: "user", content: `${scenario.prompt}\n${surface.initialWorldStateText}` },
+    {
+      role: "user",
+      content: `${prompt}
+${surface.initialWorldStateText}`,
+    },
   ];
   const compiledPlans = [];
 

@@ -94,6 +94,7 @@ function tileCell(): Record<string, unknown> {
     treeMoss: null,
     treeStump: null,
     treeTapped: null,
+    toolBlock: null,
   };
 }
 
@@ -119,9 +120,7 @@ function answerOf(status: string): TileAreaPageResult {
     page: answered
       ? { start: 0, total: 1, hasMore: false, cursor: null }
       : { start: 0, total: 0, hasMore: false, cursor: null },
-    grid: answered
-      ? { cellWidth: 1, cells: "A", legend: [tileCell()], details: [], points: null }
-      : null,
+    grid: answered ? { cellWidth: 1, cells: "A", legend: [tileCell()], details: [], points: null } : null,
   } as TileAreaPageResult;
 }
 
@@ -137,7 +136,11 @@ function answerOf(status: string): TileAreaPageResult {
  */
 test("the Mod's area ceiling is one number on all three sides, and it is not derived from the frame", () => {
   const mod = declared(MOD_QUERY, "MaximumAreaTiles");
-  assert.equal(TILE_AREA_MAXIMUM_TILES, mod, `protocol-target-facts.ts must be the Mod's ceiling (${String(mod)} tiles)`);
+  assert.equal(
+    TILE_AREA_MAXIMUM_TILES,
+    mod,
+    `protocol-target-facts.ts must be the Mod's ceiling (${String(mod)} tiles)`,
+  );
   assert.equal(
     schemaNumber("$defs", "tileAreaPage", "properties", "total", "maximum"),
     mod,
@@ -170,7 +173,11 @@ test("the page cap and the cell alphabet are the same declarations on both sides
   assert.equal(alphabet.length, 64, "and it is a 64-character alphabet, which is what cellWidth 1 means");
   // THREE CHARACTERS ADDRESS 262,144 READINGS - the widest legend either side admits, and above any legal area.
   assert.equal(declared(MOD_GRID, "MaximumCellWidth"), 3, "the Mod's widest cell");
-  assert.equal(schemaNumber("$defs", "tileAreaGrid", "properties", "cellWidth", "maximum"), 3, "the wire's widest cell");
+  assert.equal(
+    schemaNumber("$defs", "tileAreaGrid", "properties", "cellWidth", "maximum"),
+    3,
+    "the wire's widest cell",
+  );
   assert.equal(
     schemaNumber("$defs", "tileAreaGrid", "properties", "legend", "maxItems"),
     alphabet.length ** 3,

@@ -99,6 +99,10 @@ const FACT_MEMBERS: ReadonlyMap<string, string> = new Map([
   ["effects", "what the action requires and what it changes, and the seam that observes each"],
   ["label", "what the action is CALLED - a name, not a sentence"],
   ["targetKinds", "the kinds of thing the action acts on"],
+  [
+    "clears",
+    "the occupant words the action's own clearing declaration names; the Host derives the occupant->verb relation",
+  ],
 ]);
 
 type SurfaceAction = Readonly<Record<string, unknown>> & Readonly<{ actionId: string }>;

@@ -92,6 +92,7 @@ function answered(x: number, y: number, w: number, h: number): TileAreaResult {
         treeMoss: tree ? tileX % 2 === 0 : null,
         treeStump: tree ? false : null,
         treeTapped: tree ? false : null,
+        toolBlock: null,
         detail: null,
         observedAtRevision: snapshot.revision,
       });
@@ -144,7 +145,8 @@ function wire(answer: TileAreaResult): Record<string, unknown> {
   const details: { index: number; text: string }[] = [];
   let cells = "";
   rows.forEach((row, at) => {
-    const { x: _x, y: _y, detail, observedAtRevision: _revision, ...cell } = row;
+    const { x: _x, y: _y, detail, observedAtRevision: _revision, toolBlock, ...rest } = row;
+    const cell = { ...rest, toolBlock: toolBlock ?? null };
     const key = JSON.stringify(cell);
     let slot = index.get(key);
     if (slot === undefined) {
@@ -411,6 +413,7 @@ function pointsAnswered(points: readonly Readonly<{ x: number; y: number }>[]): 
         treeMoss: tree ? true : null,
         treeStump: tree ? false : null,
         treeTapped: tree ? false : null,
+        toolBlock: null,
         detail: null,
         observedAtRevision: snapshot.revision,
       };

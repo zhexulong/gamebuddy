@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -241,10 +241,14 @@ test("scene_cue_head_is_spelled_once_on_both_sides_of_the_boundary", () => {
   // source-invariant: the plugin's `auto-search-pi.ts` declaration `const SCENE_CUE_HEAD = "…"` is the consumer's spelling of
   // this constant, and a cross-package import is not available to it.
   // source-expiry: replace this with the generated contract the day the two packages share a manifest for the line.
-  const vendorSource = readFileSync(
-    fileURLToPath(new URL("../../vendor/magic-context/packages/pi-plugin/src/auto-search-pi.ts", import.meta.url)),
-    "utf8",
+  const vendorPath = fileURLToPath(
+    new URL("../../vendor/magic-context/packages/pi-plugin/src/auto-search-pi.ts", import.meta.url),
   );
+  if (!existsSync(vendorPath)) {
+    console.log("not_measured: the vendor submodule is absent, so the cross-boundary spelling has no second side");
+    return;
+  }
+  const vendorSource = readFileSync(vendorPath, "utf8");
   const declared = /const SCENE_CUE_HEAD = "([^"]*)";/u.exec(vendorSource)?.[1];
   assert.ok(declared !== undefined, "the plugin no longer declares SCENE_CUE_HEAD in the shape this gate reads");
   assert.equal(
@@ -269,10 +273,14 @@ test("the word_that_marks_a_reading_as_this_turn's_is_the_word_the_plugin_gates_
   // source-invariant: the plugin's `auto-search-pi.ts` declaration `const SCENE_CUE_FRESH_HEADER = "…"`, and the Host's own
   // sentence in `composeWorldState` (`世界（revision N，刚刚更新）`), are the two spellings of one fact.
   // source-expiry: replace both with one generated contract when the packages share a manifest for the machine line.
-  const vendorSource = readFileSync(
-    fileURLToPath(new URL("../../vendor/magic-context/packages/pi-plugin/src/auto-search-pi.ts", import.meta.url)),
-    "utf8",
+  const vendorPath = fileURLToPath(
+    new URL("../../vendor/magic-context/packages/pi-plugin/src/auto-search-pi.ts", import.meta.url),
   );
+  if (!existsSync(vendorPath)) {
+    console.log("not_measured: the vendor submodule is absent, so the freshness spelling has no second side");
+    return;
+  }
+  const vendorSource = readFileSync(vendorPath, "utf8");
   const declared = /const SCENE_CUE_FRESH_HEADER = "([^"]*)";/u.exec(vendorSource)?.[1];
   assert.equal(
     typeof declared,

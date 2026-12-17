@@ -7,7 +7,14 @@ import { fileURLToPath } from "node:url";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
 import { TILE_OCCUPANT_NONE } from "./game-world-vocabulary.js";
-import type { Scope, Snapshot, TileAreaQuery, TileAreaRequest, TileAreaResult, TileAreaRow } from "./games/stardew/bridge/protocol.js";
+import type {
+  Scope,
+  Snapshot,
+  TileAreaQuery,
+  TileAreaRequest,
+  TileAreaResult,
+  TileAreaRow,
+} from "./games/stardew/bridge/protocol.js";
 
 /**
  * `tool_capability_lost_in_a_merge:<capability>`: one tool absorbed another, so every promise has to be re-earned.
@@ -78,7 +85,10 @@ function wireRowFields(): readonly string[] {
   // delivers is `TileAreaRow` in `protocol-observe-navigation.ts`. MEASURED 2026-12-12: this gate had been searching for
   // `function isTileAreaRow(` in modules that no longer declare it and answering "no module", which is a red about the reader
   // rather than about the answer, on five files that import the vocabulary module.
-  const modules = ["games/stardew/bridge/protocol-observe-navigation.ts"].map((module) => ({ module, source: read(module) }));
+  const modules = ["games/stardew/bridge/protocol-observe-navigation.ts"].map((module) => ({
+    module,
+    source: read(module),
+  }));
   const declaring = modules.filter(({ source }) => source.includes("export type TileAreaRow = Readonly<{"));
   assert.equal(
     declaring.length,
@@ -190,6 +200,7 @@ function modAnswer(request: TileAreaRequest, areaLimit: number, violation: Viola
         treeStump: tree ? facts.occupantKind === "tree_stump" : null,
         treeTapped: tree ? false : null,
         detail: null,
+        toolBlock: null,
         // THE ROW'S OWN REVISION, stamped from the page's `revision` exactly as the decoder writes it
         // (`protocol-observe-navigation.ts`: `observedAtRevision: page.revision`). This fixture stopped at the fifteen keys the
         // old `isTileAreaRow` validator listed, so with the field declared the same gate answered "a row lost

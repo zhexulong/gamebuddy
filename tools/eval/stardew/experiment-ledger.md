@@ -26,6 +26,7 @@ Mining is offline. Use an existing parent directory and a new filename. Two comp
 | Script reduction | Replace all identifiers by one name | Two distinct const bindings collided, changing the refusal. See reproducer.test.mjs. | Binding identity and the exact compiler refusal both survive. |
 | Gate scheduling | Reuse every gate result across harness and L0 by path | tools/lib/gate-default-runs.mjs uses the gate directory; L0 uses repository root and a contained environment. | Inputs, arguments, working directory and environment agree in the same run. |
 | Context measurement | Cumulative input character count isolates the cost of a renderer | Follow-up tools changed total input in opposite directions on the measured and horizontal cases. | Compare initialInputChars at identical sample counts and report turns separately. |
+| Template reference reuse (S0a) | Parameterized read-only reference templates improve held-out first-call compile/execute valid rate by ≥10pp within the token/retry thresholds | At fcba67d76 on deepseek-v4.1-flash (N=12: 6 dev + 6 held-out), held-out first-call valid was 6/6 control vs 6/6 treatment (0.00pp, not_met); retryOrDropped was 4→0 and billed tokens 152123→49608 (-67.4%), while held-out final task pass was 6/6 control vs 5/6 treatment. | Reopen only after freezing a pre-registered scenario population with control first-call headroom below 90% and a primary metric not saturated at 100% in both arms. |
 
 ## Matched pilot (1ff2ec368)
 

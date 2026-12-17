@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test from "node:test";
 
 import {
@@ -15,6 +15,7 @@ import {
   parseLoopArgs,
   parseLoopResult,
   preparePairedHostPlayerChannel,
+  publishLoopEntryReport,
   readBridgeDiagnostics,
   readRunnerReport,
   readRuntimeAuthority,
@@ -724,4 +725,78 @@ test("readPairedOptions accepts --paired-action for scenario selection", () => {
     readPairedOptions(["node", "runner.mjs", "--paired-action", "paired_evening_leisure"]).pairedAction,
     "paired_evening_leisure",
   );
+});
+
+test("a completed loop report carries harvested friction from its timeline and session records", () => {
+  const runRoot = mkdtempSync(join(tmpdir(), "gb-loop-friction-"));
+  const emptyRunRoot = mkdtempSync(join(tmpdir(), "gb-loop-friction-empty-"));
+  try {
+    const traceRoot = join(runRoot, "trace");
+    const sessionRoot = join(runRoot, "runtime-root", "sessions");
+    mkdirSync(traceRoot, { recursive: true });
+    mkdirSync(sessionRoot, { recursive: true });
+    const receipt = (atMs, actionId, reasonCode, detail) =>
+      JSON.stringify({
+        type: "execution_receipt",
+        atMs,
+        payload: { actionId, reasonCode, evidence: { detail } },
+      });
+    writeFileSync(
+      join(traceRoot, "timeline.jsonl"),
+      [
+        receipt(1_000, "use_mine_ladder", "mine_ladder_descends", "exit ladder read as descending"),
+        receipt(2_000, "use_mine_ladder", "mine_ladder_descends", "exit ladder read as descending again"),
+        receipt(3_000, "break_rock", "rock_source_damaged", "durability_before=3"),
+        receipt(
+          4_000,
+          "move_to_tile",
+          "no_reachable_approach:blocked",
+          "clear_step=12; blocker_target=unpublished:44,10",
+        ),
+        receipt(5_000, "water_crop", "action_succeeded_before_its_postcondition", "tile not watered"),
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(sessionRoot, "session-a.jsonl"),
+      ["身体: 忙 · 持有: event", "身体: 忙 · 持有: event", "过场: 内容未发布"].join("\n"),
+      "utf8",
+    );
+
+    const report = { schemaVersion: 1, state: "passed" };
+    const published = publishLoopEntryReport(report, { runRoot, traceRoot });
+    assert.equal(published, report, "the published report is the returned report");
+    const written = JSON.parse(readFileSync(join(runRoot, "loop-entry-report.json"), "utf8"));
+    assert.deepEqual(JSON.parse(readFileSync(join(traceRoot, "entry-report.json"), "utf8")), written);
+    assert.equal(written.friction.run, basename(runRoot));
+    assert.equal(written.friction.examined, 5);
+    const findings = written.friction.findings;
+    const ladder = findings.find((finding) => finding.category === "mine_ladder_direction");
+    assert.equal(ladder.actionId, "use_mine_ladder");
+    assert.equal(ladder.reasonCode, "mine_ladder_descends");
+    assert.equal(ladder.count, 2);
+    const rock = findings.find((finding) => finding.category === "multi_durability_rock");
+    assert.equal(rock.durabilityBefore, "3");
+    const blocker = findings.find((finding) => finding.category === "unpublished_blocker");
+    assert.match(blocker.example, /blocker_target=unpublished/u);
+    assert.equal(findings.find((finding) => finding.category === "unfinished_step").actionId, "water_crop");
+    const event = findings.find((finding) => finding.category === "event_body_hold");
+    assert.equal(event.count, 2);
+    assert.equal(event.holds, 2);
+    assert.equal(event.unpublished, 1);
+    assert.deepEqual(event.sessions, [{ file: "session-a.jsonl", holds: 2, unpublished: 1 }]);
+
+    const emptyTraceRoot = join(emptyRunRoot, "trace");
+    mkdirSync(emptyTraceRoot, { recursive: true });
+    const emptyReport = { schemaVersion: 1, state: "blocked" };
+    publishLoopEntryReport(emptyReport, { runRoot: emptyRunRoot, traceRoot: emptyTraceRoot });
+    const emptyWritten = JSON.parse(readFileSync(join(emptyRunRoot, "loop-entry-report.json"), "utf8"));
+    assert.deepEqual(emptyWritten.friction, {
+      run: basename(emptyRunRoot),
+      examined: 0,
+      findings: [],
+    });
+  } finally {
+    rmSync(runRoot, { recursive: true, force: true });
+    rmSync(emptyRunRoot, { recursive: true, force: true });
+  }
 });

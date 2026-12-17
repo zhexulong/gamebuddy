@@ -61,6 +61,47 @@ import {
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 
+const FROZEN_FALLBACK_LOCATION_KEYS: readonly string[] = Object.freeze([
+  "Farm",
+  "FarmHouse",
+  "Town",
+  "Beach",
+  "Forest",
+  "Mountain",
+  "Backwoods",
+  "BusStop",
+  "Mine",
+  "UndergroundMine",
+  "SeedShop",
+  "JoshHouse",
+  "Hospital",
+  "Saloon",
+  "ArchaeologyHouse",
+  "Blacksmith",
+  "AnimalShop",
+  "FishShop",
+  "ManorHouse",
+  "CommunityCenter",
+  "JojaMart",
+  "Railroad",
+  "Desert",
+  "Greenhouse",
+  "Cellar",
+  "Barn",
+  "BigBarn",
+  "DeluxeBarn",
+  "Coop",
+  "BigCoop",
+  "DeluxeCoop",
+  "Shed",
+  "Cabins",
+  "IslandWest",
+  "IslandEast",
+  "IslandSouth",
+  "IslandNorth",
+  "IslandFarmHouse",
+]);
+
 /** The tile the fixture's one row stands on, spelled as the block spells it so the word beside it can be found. */
 const ROW_TILE = "(3,9)";
 
@@ -359,5 +400,26 @@ test("a_place_word_is_a_key_only_where_a_name_is_asked_for: an instruction that 
     destinationQueriesIn(mineEntry.content),
     [],
     `the book that says where the mine is asks the search for nothing: ${mineEntry.content.slice(0, 60)}`,
+  );
+});
+
+test("an unlisted map with an engine display name renders its own name, not the Host's closed table", () => {
+  const base = observing("Farm", "mineEntranceTargets");
+  const synthetic = {
+    ...base,
+    location: "ModRegion_MysticGrove",
+    locationDisplayName: "神秘林地",
+  } as Snapshot;
+  const block = blockOf(synthetic);
+  assert.match(block, /位置: 神秘林地/u, `the engine's display name reaches the world-state line: ${block}`);
+  assert.equal(
+    block.includes("ModRegion_MysticGrove"),
+    false,
+    "an unlisted map's raw key is not printed when the engine gave its display name",
+  );
+  assert.deepEqual(
+    new Set(Object.keys(LOCATION_NAMES_ZH)),
+    new Set(FROZEN_FALLBACK_LOCATION_KEYS),
+    "the closed fallback table is a ceiling: a new map arrives through snapshot.locationDisplayName, not a new row",
   );
 });

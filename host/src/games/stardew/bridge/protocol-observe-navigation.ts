@@ -14,11 +14,7 @@ import {
   isReasonCode,
   isRecord,
 } from "./protocol-target-facts.js";
-import type {
-  DataQueryFieldValue,
-  DataQueryResult,
-  DataQueryRow,
-} from "../../../bridge-protocol/content-table.js";
+import type { DataQueryFieldValue, DataQueryResult, DataQueryRow } from "../../../bridge-protocol/content-table.js";
 
 export type { DataQueryFieldValue, DataQueryResult, DataQueryRow };
 
@@ -44,7 +40,6 @@ export type NavigationSelector = Readonly<{
  * rather than as an empty answer.
  */
 export type DataQueryRequest = Readonly<{ table: string; key: string | null }>;
-
 
 /**
  * One rectangle question: the tiles `x..x+w-1` by `y..y+h-1` of the actor's current location.
@@ -125,8 +120,26 @@ export type TileAreaRow = Readonly<{
   treeMoss: boolean | null;
   treeStump: boolean | null;
   treeTapped: boolean | null;
+  /** Absent on hand-built rows that predate the field; a decoded wire row always carries its cell's value. */
+  toolBlock?: TileAreaToolBlock | null;
   detail: string | null;
   observedAtRevision: number;
+}>;
+
+/**
+ * One tile's structured tool block, exactly as the wire carries it, or null under baseline silence.
+ *
+ * <p>
+ * Language-neutral on purpose: the Mod publishes the fact (tool word, required tier, why the pack cannot answer it) and
+ * the Host renders it with its one tool vocabulary. `state` is the Mod's closed set: `not_owned`, `upgrade_insufficient`,
+ * `being_upgraded`; `daysLeft` is a number only for `being_upgraded`.
+ * </p>
+ */
+export type TileAreaToolBlock = Readonly<{
+  toolWord: string;
+  requiredUpgrade: number;
+  state: "not_owned" | "upgrade_insufficient" | "being_upgraded";
+  daysLeft: number | null;
 }>;
 
 /**
@@ -176,6 +189,7 @@ export type TileAreaPageResult = Readonly<{
   w: number;
   h: number;
   location: string | null;
+  locationDisplayName?: string | null;
   revision: number;
   areaLimit: number;
   omitted: number;
@@ -215,6 +229,7 @@ export type TileAreaCell = Readonly<{
   treeMoss: boolean | null;
   treeStump: boolean | null;
   treeTapped: boolean | null;
+  toolBlock: TileAreaToolBlock | null;
 }>;
 
 /**
@@ -232,6 +247,7 @@ export type TileAreaResult = Readonly<{
   w: number;
   h: number;
   location: string | null;
+  locationDisplayName?: string | null;
   revision: number;
   areaLimit: number;
   rows: readonly TileAreaRow[] | null;
@@ -535,28 +551,28 @@ export function validateTileAreaRequest(value: Record<string, unknown>): string 
       )
       ? null
       : "invalid_tile_area_request";
-  if (hasExactKeys(value, ["cursor"]))
-    return isOpaqueCursor(value.cursor) ? null : "invalid_tile_area_request";
+  if (hasExactKeys(value, ["cursor"])) return isOpaqueCursor(value.cursor) ? null : "invalid_tile_area_request";
   return "invalid_tile_area_request";
 }
 
 export function validateTileAreaResult(value: Record<string, unknown>): string | null {
-  if (
-    !hasExactKeys(value, [
-      "status",
-      "detail",
-      "x",
-      "y",
-      "w",
-      "h",
-      "location",
-      "revision",
-      "areaLimit",
-      "omitted",
-      "page",
-      "grid",
-    ])
-  )
+  const baseKeys = [
+    "status",
+    "detail",
+    "x",
+    "y",
+    "w",
+    "h",
+    "location",
+    "revision",
+    "areaLimit",
+    "omitted",
+    "page",
+    "grid",
+  ] as const;
+  const withDisplayName = hasExactKeys(value, [...baseKeys, "locationDisplayName"]);
+  if (!withDisplayName && !hasExactKeys(value, baseKeys)) return "invalid_tile_area_result";
+  if (withDisplayName && value.locationDisplayName !== null && !boundedSceneText(value.locationDisplayName, 128))
     return "invalid_tile_area_result";
   if (!["x", "y", "w", "h"].every((key) => Number.isSafeInteger(value[key]))) return "invalid_tile_area_result";
   if (!(isNonNegativeSafeInteger(value.revision) && isPositiveSafeInteger(value.areaLimit)))
@@ -684,7 +700,24 @@ const TILE_AREA_CELL_KEYS = [
   "treeMoss",
   "treeStump",
   "treeTapped",
+  "toolBlock",
 ] as const;
+
+function isTileAreaToolBlock(value: unknown): value is TileAreaToolBlock {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, ["toolWord", "requiredUpgrade", "state", "daysLeft"]) &&
+    isBoundedNonEmptyString(value.toolWord, 32) &&
+    typeof value.requiredUpgrade === "number" &&
+    Number.isSafeInteger(value.requiredUpgrade) &&
+    value.requiredUpgrade >= 0 &&
+    value.requiredUpgrade <= 4 &&
+    (value.state === "not_owned" || value.state === "upgrade_insufficient" || value.state === "being_upgraded") &&
+    (value.daysLeft === null ||
+      (typeof value.daysLeft === "number" && Number.isSafeInteger(value.daysLeft) && value.daysLeft >= 0)) &&
+    (value.state === "being_upgraded" ? typeof value.daysLeft === "number" : value.daysLeft === null)
+  );
+}
 
 function isTileAreaCell(value: unknown): value is TileAreaCell {
   return (
@@ -708,7 +741,8 @@ function isTileAreaCell(value: unknown): value is TileAreaCell {
     // there without that state; a validator that coerced one into the other is the defect this cell was grown to fix.
     (value.treeMoss === null || typeof value.treeMoss === "boolean") &&
     (value.treeStump === null || typeof value.treeStump === "boolean") &&
-    (value.treeTapped === null || typeof value.treeTapped === "boolean")
+    (value.treeTapped === null || typeof value.treeTapped === "boolean") &&
+    (value.toolBlock === null || isTileAreaToolBlock(value.toolBlock))
   );
 }
 

@@ -54,7 +54,7 @@ $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
 try {
     $hdc = $graphics.GetHdc()
     try {
-        if (-not [GameBuddyWindowCapture]::PrintWindow($process.MainWindowHandle, $hdc, 0)) {
+        if (-not [GameBuddyWindowCapture]::PrintWindow($process.MainWindowHandle, $hdc, 0x2)) {
             throw "PrintWindow failed with Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())."
         }
     }

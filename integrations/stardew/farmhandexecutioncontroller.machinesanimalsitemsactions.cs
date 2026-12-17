@@ -107,8 +107,33 @@ internal sealed partial class ExecutionManager
         if (machine.heldObject.Value is not null || machine.readyForHarvest.Value || machine.MinutesUntilReady > 0)
             return ("machine_load_target_changed", $"{identity}machine={machine.QualifiedItemId};held={(machine.heldObject.Value?.QualifiedItemId ?? "none")};ready_for_harvest={machine.readyForHarvest.Value.ToString().ToLowerInvariant()};minutes_until_ready={machine.MinutesUntilReady};tile={targetX},{targetY};{slots}");
         if (!machine.performObjectDropInAction(input, probe: true, Game1.player))
-            return ("machine_load_unsupported_input", $"{identity}machine={machine.QualifiedItemId};expected={input.QualifiedItemId};accepts={DescribeAcceptedMachineInputs(machine)};{slots}");
+            return ("machine_load_unsupported_input", $"{identity}machine={machine.QualifiedItemId};expected={input.QualifiedItemId};accepts={DescribeAcceptedMachineInputs(machine)};{DescribeAdditionalMachineInputs(machine, Game1.player)}{slots}");
         return null;
+    }
+
+    /// <summary>
+    /// The machine's own <c>AdditionalConsumedItems</c>, the second half of what
+    /// <c>performObjectDropInAction(probe: true)</c> checks that the trigger rows do not print: a Furnace takes
+    /// copper ore x5 AND coal x1, so with no coal the probe refuses copper ore that its own `accepts=` list
+    /// names. The refusal names the extra requirement and what the pack is short of, instead of sending the reader
+    /// back to the same item the list already said it takes.
+    /// </summary>
+    private static string DescribeAdditionalMachineInputs(StardewValley.Object machine, Farmer player)
+    {
+        MachineData? machineData = machine.GetMachineData();
+        if (machineData?.AdditionalConsumedItems is not { Count: > 0 } extras) return string.Empty;
+        List<string> required = new();
+        List<string> missing = new();
+        foreach (var extra in extras)
+        {
+            required.Add($"{extra.ItemId} x{extra.RequiredCount}");
+            int held = 0;
+            foreach (Item? carried in player.Items)
+                if (carried is not null && (carried.ItemId == extra.ItemId || carried.QualifiedItemId == extra.ItemId))
+                    held += carried.Stack;
+            if (held < extra.RequiredCount) missing.Add($"{extra.ItemId} x{extra.RequiredCount - held}");
+        }
+        return $"additional={string.Join(",", required)};missing={(missing.Count == 0 ? "none" : string.Join(",", missing))};";
     }
 
     /// <summary>

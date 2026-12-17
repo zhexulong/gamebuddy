@@ -109,6 +109,7 @@ import {
 } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
+import { receiptCorpusLine, withReceiptCorpus } from "./lib/receipt-corpus-rung.mjs";
 import { L0_GATES, L0B_GATES, PRELUDE_RUNGS } from "./prelive-rungs.mjs";
 import {
   STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
@@ -787,7 +788,8 @@ export function actionRegistryRung({
       },
     };
   const compiled = compile();
-  return { id: "l2", status: compiled.status === "passed" ? "passed" : "failed", population, compile: compiled };
+  const rung = { id: "l2", status: compiled.status === "passed" ? "passed" : "failed", population, compile: compiled };
+  return compiled.status === "passed" ? withReceiptCorpus(rung) : rung;
 }
 
 //
@@ -1535,6 +1537,7 @@ function populationRungLines(rung) {
     lines.push(kept(`  l2: compile failed in ${compile.ms}ms - a green test suite is not a compilation`));
     lines.push(kept(`      | ${compile.firstError}`));
   }
+  if (rung.receiptCorpus) lines.push(kept(receiptCorpusLine(rung.receiptCorpus)));
   lines.push(kept(`  l2: ${rung.status}`));
   return lines;
 }

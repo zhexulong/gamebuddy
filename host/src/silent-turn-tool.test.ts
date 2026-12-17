@@ -310,9 +310,11 @@ test("a_player_opened_turn_is_never_silenced: the tool answers without the hint 
 test("the expression gate is untouched by the new tool: it still answers for the gesture pair alone", async () => {
   const gate = createExpressionTurnGate();
   gate.worldOpened = true;
-  // THE GATE'S POPULATION IS `EXPRESSION_ONLY_ACTION_IDS`, unchanged: this tool is not in it, so a yield result never rides
-  // the expression rule and a gesture keeps the opener guard it had.
-  assert.deepEqual([...EXPRESSION_ONLY_TOOL_NAMES].sort(), ["stardew_express_emote", "stardew_face_direction"]);
+  // THE GATE'S POPULATION IS `EXPRESSION_ONLY_ACTION_IDS`: this tool is not in it, so a yield result never rides the
+  // expression rule and the gesture pair keeps the opener guard it had. The expression set also holds the posture actions
+  // (`sit_seat`, `stand_up`, `hold_up_item`, `accompany_player`), which are one step by nature for the same reason.
+  assert.equal(EXPRESSION_ONLY_TOOL_NAMES.has("stardew_express_emote"), true, "an emote is an expression tool");
+  assert.equal(EXPRESSION_ONLY_TOOL_NAMES.has("stardew_face_direction"), true, "a facing is an expression tool");
   assert.equal(EXPRESSION_ONLY_TOOL_NAMES.has(TOOL_NAME), false, "the silent-turn tool is not an expression action");
   assert.equal(
     expressionResultEndsTurn("express_emote", gate),

@@ -115,6 +115,9 @@ internal sealed class ModalFamily
 
         /// <summary>`Game1.exitActiveMenu` on an audited operation menu - a cancel that owns no world write.</summary>
         PureCancel,
+
+        /// <summary>`exitThisMenu(false)` on a menu whose cleanup advances the running event (`ItemListMenu`).</summary>
+        EventAdvancingMenu,
     }
 
     /// <summary>
@@ -126,6 +129,7 @@ internal sealed class ModalFamily
         ClosePath.Dialogue => "native_dialogue_close",
         ClosePath.EngineShippingCommit => "engine_shipping_commit",
         ClosePath.PureCancel => "pure_cancel",
+        ClosePath.EventAdvancingMenu => "event_advancing_menu_close",
     };
 
     /// <summary>
@@ -295,6 +299,9 @@ internal sealed class ModalFamily
         // refused menu is that the caller has somewhere to go: the barrier is joined by the night's own action, never
         // dismissed. Withdrawing it (`ReadyCheckDialog.closeDialog`) would take back her readiness and cancel the night
         // for every other farmer who had already said yes, so the remedy travels in the hint instead.
+        if (modal is ItemListMenu)
+            return new Dismissal.Closeable(modal, ClosePath.EventAdvancingMenu, modalType, ownedBy, advanceSkipped: false);
+
         if (NativeSleepPrompt.IsReadyBarrier(modal))
         {
             return new Dismissal.Unavailable(

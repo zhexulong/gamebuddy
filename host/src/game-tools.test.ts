@@ -15,6 +15,7 @@ import {
   validateExecutionRequest,
 } from "./games/stardew/bridge/protocol.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import { OCCUPANT_CLEARING_ACTIONS } from "./games/stardew/stardew-occupant-clearing.js";
 import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
 import {
   createStardewActionTools,
@@ -2742,14 +2743,26 @@ test("the SHAPE is what sends a selection to the world; a kind filter reads no t
   assert.match(rectangle.text, /框内角色：/u, `the character in the box is noted under the grid: ${rectangle.text}`);
   assert.match(
     rectangle.text,
-    /以上全量 9 格已写入本次 snapshot\.observed[^\n]*twig -> remove_placed_item/u,
-    `the 2D rectangle answer must map occupantKind to its clearing action: ${rectangle.text}`,
+    /以上全量 9 格已写入本次 snapshot\.observed/u,
+    `the 2D rectangle answer must record observed coverage without action hints: ${rectangle.text}`,
   );
-  assert.match(
-    rectangle.text,
-    /以上全量 9 格已写入本次 snapshot\.observed[^\n]*weed -> cut_weeds/u,
-    `the 2D rectangle answer must include weed -> cut_weeds from occupantClearingPairs: ${rectangle.text}`,
-  );
+  // Defect family guard: `stardew_observe` must report pure world facts with zero per-action hints
+  // (neither clearing mappings nor farming action names).
+  const actionHints = [
+    ...new Set([
+      ...OCCUPANT_CLEARING_ACTIONS.flatMap((entry) => entry.actions),
+      "till_soil",
+      "plant_seed",
+      "stardew_plan_work",
+    ]),
+  ];
+  for (const action of actionHints) {
+    assert.equal(
+      rectangle.text.includes(action),
+      false,
+      `stardew_observe must stay pure observation without hinting action "${action}": ${rectangle.text}`,
+    );
+  }
 
   const filtered = await selectionExecute(tools, {
     select: [{ x: { from: 60, to: 62 }, y: { from: 18, to: 20 }, kinds: ["weedTargets"] }],

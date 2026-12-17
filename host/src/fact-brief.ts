@@ -60,6 +60,7 @@ import {
 } from "./event-pump-contracts.js";
 import { isStaticCarriedGear, prioritizeActionableInventoryRows } from "./game-lookup.js";
 import {
+  chestDisplayName,
   COUNTED_AFTER_THE_STEP,
   formatBodyState,
   formatGameClock,
@@ -71,6 +72,7 @@ import {
   nearbyTargetFamilies,
   PER_TURN_OMITTED_TARGET_FAMILIES,
   ROW_TILE_FIELD_PAIRS,
+  signTextLabel,
   TARGET_FAMILY_LABELS,
   type TargetFreshness,
   WORLD_STATE_EMPTY_SUMMARY_FAMILIES,
@@ -79,6 +81,7 @@ import type { ExecutionState, Snapshot } from "./games/stardew/bridge/protocol.j
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import { NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
+import { formatLandmarkTopology } from "./game-landmark-topology.js";
 
 /**
  * The closed set of block names a delivery may use.
@@ -517,6 +520,8 @@ export function composeWorldState(
   const scene = sceneContentLine(world, sceneWordsPublished);
   if (scene !== "") lines.push(scene);
   lines.push(...composeNearbyTargets(world, targetFreshness));
+  const landmark = formatLandmarkTopology(world, true);
+  if (landmark !== "") lines.push(landmark);
   // THE ADDRESS GOES LAST, UNDER ITS OWN HEAD. A reader who wants an id or a slot reads this line; a reader who wants the
   // world reads the paragraph above it, and the two never share a line - which is what stops a sentence from having a
   // machine token in its spine.
@@ -581,6 +586,12 @@ function sceneCueCandidates(world: Snapshot): readonly string[] {
   for (const row of Array.isArray(world.machineTargets) ? world.machineTargets : [])
     if (row?.readyForHarvest === true || typeof row?.loadInputSlot === "number")
       names.push(rowDisplayName(row.displayName));
+  for (const row of Array.isArray(world.chests) ? world.chests : [])
+    if (typeof row?.color === "string") names.push(chestDisplayName(row) ?? "");
+  for (const row of Array.isArray(world.signTargets) ? world.signTargets : [])
+    names.push(signTextLabel(row?.signText) ?? "");
+  for (const row of Array.isArray(world.farmBuildingTargets) ? world.farmBuildingTargets : [])
+    if (row?.kind === "built") names.push(rowDisplayName(row.displayName));
   const pack = Array.isArray(world.inventoryItemFacts) ? world.inventoryItemFacts : [];
   for (const row of prioritizeActionableInventoryRows(pack, world.machineTargets))
     if (!isStaticCarriedGear(row?.qualifiedItemId)) names.push(rowDisplayName(row?.displayName));
@@ -1917,6 +1928,13 @@ const MULTIPLAYER_CHAT_FIELDS: readonly string[] = Object.freeze([
   "textTruncated",
   "addressedToThisPlayer",
   "day",
+  "speakerPlayerId",
+  "speakerLocation",
+  "anchorTile",
+  "anchorFacing",
+  "anchorFacingTile",
+  "anchorTick",
+  "sameLocationAsListener",
 ]);
 
 /** The Mod's own word for a speaker the engine could not name (`MultiplayerChatPayload.SpeakerNotMeasured`). */
@@ -2608,7 +2626,10 @@ function tileOf(node: SettledNode): string | null {
  */
 function failureWords(node: SettledNode, vocabulary: RefusalVocabulary): string {
   const action = typeof node.actionId === "string" ? node.actionId : "一步";
-  const remedy = vocabulary.describeRemedy(typeof node.reasonCode === "string" ? node.reasonCode : null, null);
+  const remedy = vocabulary.describeRemedy(
+    typeof node.reasonCode === "string" ? node.reasonCode : null,
+    node.reasonDetail ?? node.evidence ?? null,
+  );
   // The Mod's hint first, then the proof half a `partially_succeeded` node keeps - the rows that DID happen and the
   // reason for the ones that did not are one answer about one node.
   const words = [boundedField("hint", node.hint), proofTail(node)]

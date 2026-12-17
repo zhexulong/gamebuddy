@@ -119,6 +119,7 @@ internal static class TileAreaQuery
         ("treeStump", "TileAreaQuery.DescribeTile", null),
         ("treeTapped", "TileAreaQuery.DescribeTile", null),
         ("detail", "TileAreaQuery.DescribeTileDetail", null),
+        ("toolBlock", "ExecutionManager.ToolBlockFor", null),
     };
 
     /// <summary>
@@ -334,7 +335,8 @@ internal static class TileAreaQuery
                     question.Total,
                     hasMore,
                     hasMore ? TileAreaCursor.Mint(question, end) : null,
-                    question.Points is null ? null : question.Points.Skip(start).Take(count).ToList()));
+                    question.Points is null ? null : question.Points.Skip(start).Take(count).ToList()),
+                LocationDisplayName: ExecutionManager.DeclaredLocationName(location));
             if (BridgeProtocol.TrySerialize(answer, out _, out string sizeRefusal) || sizeRefusal != "message_too_large")
                 return answer;
             // The page is measured against the FRAME, so a page that does not fit is shrunk rather than refused: halving
@@ -390,12 +392,13 @@ internal static class TileAreaQuery
                 && feature is StardewValley.TerrainFeatures.Tree found
                 ? found
                 : null;
+        string occupantKind = TileOccupancy.Of(location, x, y);
         return new BridgeTileAreaRow(
             X: x,
             Y: y,
             Tillable: ExecutionManager.IsTillableTile(location, x, y),
             Occupant: ExecutionManager.DescribeTileOccupant(location, x, y),
-            OccupantKind: TileOccupancy.Of(location, x, y),
+            OccupantKind: occupantKind,
             Hoed: soil is not null,
             Watered: soil is not null && soil.state.Value == HoeDirt.watered,
             Crop: soil?.crop is not null,
@@ -406,7 +409,8 @@ internal static class TileAreaQuery
             TreeMoss: tree?.hasMoss.Value,
             TreeStump: tree?.stump.Value,
             TreeTapped: tree?.tapped.Value,
-            Detail: DescribeTileDetail(location, x, y, tile, soil));
+            Detail: DescribeTileDetail(location, x, y, tile, soil),
+            ToolBlock: ExecutionManager.ToolBlockFor(location, actor, x, y, occupantKind, soil?.crop));
     }
 
     internal static string? DescribeTileDetail(GameLocation location, int x, int y, Vector2 tile, HoeDirt? soil)

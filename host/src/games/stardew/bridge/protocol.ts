@@ -807,9 +807,9 @@ export type ActionRegistrationDescriptor = Readonly<{
    * shape beside this one.
    * </p>
    * <p>
-   * The Mod publishes it on the STATIC surface artifact the script compiler reads; the `hello_ack` wire descriptor does
-   * not carry it, and the artifact's own validator (`packages/game-action-program/src/descriptors.mjs` `validEffects`)
-   * holds every member to the closed sets before this side ever sees it.
+   * The Mod publishes it on both the STATIC surface artifact the script compiler reads and the `hello_ack` wire
+   * descriptor the runtime plan compiler reads; the artifact's own validator
+   * (`packages/game-action-program/src/descriptors.mjs` `validEffects`) holds every member to the closed sets.
    * </p>
    */
   effects?: Readonly<{
@@ -846,6 +846,7 @@ export type ActionRegistrationDescriptor = Readonly<{
    */
   label?: string;
   targetKinds?: readonly string[];
+  clears?: readonly string[];
 }>;
 
 export type ActionRegistration = Readonly<{
@@ -2617,12 +2618,20 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   // the slot nor the pair is a Host-side question: `MachineLoadRefusal` answers from the live machine and names the inputs
   // it does take (`machine_load_unsupported_input`).
   machine_load: [
-    exactArgs(["slot", "x", "y", "expectedQualifiedItemId", "expectedTargetId"], "invalid_args"),
-    ...toolTileItemAndTarget("invalid_machine_load_target", qualifiedItemRow("invalid_machine_load_target")),
+    exactArgsExceptResolved(
+      ["slot", "x", "y", "expectedQualifiedItemId", "expectedTargetId"],
+      ExecutorResolvesTargetIdentity,
+      "invalid_args",
+    ),
+    ...toolTileItemAndTarget(
+      "invalid_machine_load_target",
+      qualifiedItemRow("invalid_machine_load_target"),
+      ExecutorResolvesTargetIdentity,
+    ),
   ],
   machine_collect_output: [
-    exactArgs(["x", "y", "expectedTargetId"], "invalid_args"),
-    ...tileAndTarget("invalid_machine_collect_target"),
+    exactArgsExceptResolved(["x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
+    ...tileAndTarget("invalid_machine_collect_target", ExecutorResolvesTargetIdentity),
   ],
   npc_relationship: [
     exactArgs(["x", "y", "expectedTargetId"], "invalid_args"),
@@ -3747,6 +3756,12 @@ function snapshotDecisionScalarsAccepted(value: Record<string, unknown>): boolea
  */
 function validateSnapshot(value: Record<string, unknown>): string | null {
   if (!hasOnlyKeys(value, SNAPSHOT_KEYS)) return "invalid_snapshot";
+  if (
+    value.locationDisplayName !== undefined &&
+    value.locationDisplayName !== null &&
+    typeof value.locationDisplayName !== "string"
+  )
+    return "invalid_snapshot";
   if (firstSnapshotFamilyVerdict(value) !== null) return "invalid_snapshot";
   if (acceptedDailyQuestVerdict(value) !== null) return "invalid_snapshot";
   if (mineLevelVerdict(value) !== null || deepestMineLevelVerdict(value) !== null) return "invalid_snapshot";
@@ -3759,6 +3774,12 @@ function validateSnapshotDelta(value: Record<string, unknown>): string | null {
 
 function diagnoseSnapshotDelta(value: Record<string, unknown>): string {
   if (!isNonNegativeSafeInteger(value.spatialRevision)) return "invalid_snapshot_delta:spatialRevision";
+  if (
+    value.locationDisplayName !== undefined &&
+    value.locationDisplayName !== null &&
+    typeof value.locationDisplayName !== "string"
+  )
+    return "invalid_snapshot_delta:locationDisplayName";
   if (!hasOnlyKeys(value, SNAPSHOT_DELTA_KEYS)) {
     const unexpected = Object.keys(value)
       .filter((key) => !(SNAPSHOT_DELTA_KEYS as readonly string[]).includes(key))

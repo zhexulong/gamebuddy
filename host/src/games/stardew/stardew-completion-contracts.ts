@@ -686,7 +686,9 @@ function declaresEvidenceKeys(
   extraDeclared: readonly string[] = [],
 ): boolean {
   return (
-    expected.every((key) => key in evidence) && hasOnlyDeclaredEvidenceFields(evidence, [...expected, ...extraDeclared])
+    expected.every((key) => key in evidence) &&
+    hasOnlyDeclaredEvidenceFields(evidence, [...expected, ...extraDeclared]) &&
+    (!extraDeclared.includes("targetId_source") || hasTargetIdentitySourceEvidence(evidence))
   );
 }
 
@@ -1174,7 +1176,6 @@ function hasWaterCropCompletionEvidence(detail: string): boolean {
         evidence.water_consumed === "true" &&
         hasToolChargeEvidence(evidence) &&
         hasAreaFootprintEvidence(evidence) &&
-        hasTargetIdentitySourceEvidence(evidence) &&
         hasStaminaConservationEvidence(evidence)
       );
     },
@@ -1967,7 +1968,6 @@ function hasPickupItemCompletionEvidence(detail: string): boolean {
     evidence.native_auto_collect === "true" &&
     chunkRemovalAccountedFor(evidence) &&
     pickupMovementAccountedFor(evidence, stack) &&
-    hasTargetIdentitySourceEvidence(evidence) &&
     before !== null &&
     after !== null &&
     after >= before + stack
@@ -2083,7 +2083,7 @@ function hasHarvestCropCompletionEvidence(detail: string): boolean {
   ];
   if (!declaresEvidenceKeys(evidence, expectedKeys, TARGET_IDENTITY_EVIDENCE_KEYS)) return false;
   const phaseBefore = integerEvidenceValue(evidence.phase_before);
-  const dayOfPhaseBefore = integerEvidenceValue(evidence.day_of_phase_before);
+  const dayOfPhaseBefore = signedIntegerEvidenceValue(evidence.day_of_phase_before);
   const before = integerEvidenceValue(evidence.inventory_before);
   const after = integerEvidenceValue(evidence.inventory_after);
   const censusBefore = parseQualityCensus(evidence.quality_counts_before);
@@ -2119,7 +2119,7 @@ function hasHarvestCropCompletionEvidence(detail: string): boolean {
     // native path return is deliberately unconstrained because the producer
     // documents that a successful regrow harvest normally falls through.
     const phaseAfter = integerEvidenceValue(evidence.phase_after);
-    const dayOfPhaseAfter = integerEvidenceValue(evidence.day_of_phase_after);
+    const dayOfPhaseAfter = signedIntegerEvidenceValue(evidence.day_of_phase_after);
     return (
       evidence.crop_present_after === "true" &&
       evidence.regrow_advanced === "true" &&
@@ -2246,7 +2246,7 @@ function hasMachineInspectCompletionEvidence(detail: string): boolean {
     "held",
     "last_input",
   ];
-  if (!declaresEvidenceKeys(evidence, expectedKeys)) return false;
+  if (!declaresEvidenceKeys(evidence, expectedKeys, TARGET_IDENTITY_EVIDENCE_KEYS)) return false;
   const minutes = signedIntegerEvidenceValue(evidence.minutes_until_ready);
   return (
     hasBoundedNonemptyEvidenceValue(evidence.location) &&
@@ -2291,7 +2291,7 @@ function hasMachineLoadCompletionEvidence(detail: string): boolean {
     "expected_minutes_until_ready",
     "native_check_action",
   ];
-  if (!declaresEvidenceKeys(evidence, expectedKeys)) return false;
+  if (!declaresEvidenceKeys(evidence, expectedKeys, TARGET_IDENTITY_EVIDENCE_KEYS)) return false;
   const slot = integerEvidenceValue(evidence.slot);
   const namedSlot = integerEvidenceValue(evidence.named_slot);
   const stackBefore = integerEvidenceValue(evidence.input_stack_before);
@@ -2348,7 +2348,7 @@ function hasMachineCollectOutputCompletionEvidence(detail: string): boolean {
     "ready_after",
     "native_check_action",
   ];
-  if (!declaresEvidenceKeys(evidence, expectedKeys)) return false;
+  if (!declaresEvidenceKeys(evidence, expectedKeys, TARGET_IDENTITY_EVIDENCE_KEYS)) return false;
   const before = integerEvidenceValue(evidence.inventory_output_before);
   const after = integerEvidenceValue(evidence.inventory_output_after);
   const outputStack = positiveIntegerEvidence(evidence.output_stack);
@@ -2667,6 +2667,23 @@ function hasShopToolUpgradeCompletionEvidence(detail: string): boolean {
  * `satisfies` is the completeness gate at authoring time; `tools/check-stardew-postcondition-delta.mjs` is the same
  * population at run time, read as the receipt schema for each action. Neither is a list maintained by hand.
  */
+export const USE_BOMB_EVIDENCE_KEYS: readonly string[] = Object.freeze([
+  "location",
+  "tile",
+  "qualified_item_id",
+  "fuse_ms",
+  "blast_radius_tiles",
+  "destroyed_objects",
+  "stamina_before",
+  "stamina_after",
+  "health_before",
+  "health_after",
+  "escape_blocked",
+  "stop_requested_during_fuse",
+  "other_farmer_entered_during_fuse",
+  "settled_by",
+]);
+
 export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   place_owned_object: (claim) => {
     // Evidence literal: farmhandexecutioncontroller.worldobjectactions.cs ExecutePlaceOwnedObject —
@@ -2707,33 +2724,27 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     );
   },
   use_bomb: (claim) => {
-    // Evidence literal: BombBlastPolicy.Settle (integrations/stardew/src/Core/BombBlastPolicy.cs) -
-    // location;tile;qualified_item_id;fuse_ms;blast_radius_tiles;destroyed_objects;stamina_before;stamina_after;
-    // settled_by. The Mod builds those nine keys in ONE place for all of its fuse outcomes (completed, interrupted,
-    // unobserved), so the set below cannot drift from the producer and no tenth key can be invented on the way past.
+    // THE KEYS ARE BombBlastPolicy.Settle's own (`integrations/stardew/src/Core/BombBlastPolicy.cs`): one list in
+    // USE_BOMB_EVIDENCE_KEYS, read by the Mod's smoke runner as well, so no extra key can drift in on the way past.
     //
     // A BOMB IS NOT `place_owned_object` WITH BOMB IN THE PACK (FarmhandActionDefinitions.cs says so at the row itself).
     // A placed object is proved by reading the object back out of the collection it landed in; a bomb lands in NO
     // collection - the engine's `Object.placementAction` branch lights a sprite and detonates about 2.4 s later
     // (`TemporaryAnimatedSprite.update` -> `GameLocation.explode`) - so the proof here is the FUSE, and `settled_by`
     // states which fuse: `engine_flag:bomb_sprite_fuse_completed` is the one engine branch that ran the sprite's whole
-    // loop out, which is the branch that explodes. A sprite that left the list early carries the same nine keys and a
+    // loop out, which is the branch that explodes. A sprite that left the list early carries the same keys and a
     // different flag, which is why "the sprite is gone" is not the condition read here.
+    //
+    // THE SURVIVAL FACTS ARE PART OF THE COMPLETION. A fuse that detonated while its escape was blocked is still the
+    // action's postcondition, but the receipt must say so (`escape_blocked=true`) and report the body's real health
+    // before/after; a STOP that arrived while the body was still moving out of the square is the same terminal with
+    // `stop_requested_during_fuse=true`; and another farmer who walked into the square is reported rather than silently
+    // rounded away. None of these is a second verdict about whether the bomb exploded.
     return (
       claim.reasonCode === "bomb_detonated" &&
       declaredCompletionEvidence(
         claim.detail,
-        [
-          "location",
-          "tile",
-          "qualified_item_id",
-          "fuse_ms",
-          "blast_radius_tiles",
-          "destroyed_objects",
-          "stamina_before",
-          "stamina_after",
-          "settled_by",
-        ],
+        USE_BOMB_EVIDENCE_KEYS,
         (e) =>
           hasBoundedNonemptyEvidenceValue(e.location) &&
           hasTileEvidenceValue(e.tile) &&
@@ -2744,6 +2755,11 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           integerEvidenceValue(e.destroyed_objects) !== null &&
           integerEvidenceValue(e.stamina_before) !== null &&
           integerEvidenceValue(e.stamina_after) !== null &&
+          integerEvidenceValue(e.health_before) !== null &&
+          integerEvidenceValue(e.health_after) !== null &&
+          booleanEvidenceValue(e.escape_blocked) &&
+          booleanEvidenceValue(e.stop_requested_during_fuse) &&
+          booleanEvidenceValue(e.other_farmer_entered_during_fuse) &&
           e.settled_by === "engine_flag:bomb_sprite_fuse_completed",
       )
     );
@@ -4421,9 +4437,10 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
             hasModalOwnerEvidenceValue(e.owned_by) &&
             (e.close_effect === "native_dialogue_close" ||
               e.close_effect === "pure_cancel" ||
-              e.close_effect === "engine_shipping_commit") &&
+              e.close_effect === "engine_shipping_commit" ||
+              e.close_effect === "event_advancing_menu_close") &&
             (e.has_more_pages === undefined || booleanEvidenceValue(e.has_more_pages)) &&
-            (e.next_modal_type === undefined || hasOpaqueEvidenceValue(e.next_modal_type)) &&
+            (e.next_modal_type === undefined || isNoneOrOpaqueEvidenceValue(e.next_modal_type)) &&
             (e.advance_skipped === undefined || booleanEvidenceValue(e.advance_skipped)),
           ["text", "has_more_pages", "next_modal_type", "clearing", "advance_skipped"],
         )) ||

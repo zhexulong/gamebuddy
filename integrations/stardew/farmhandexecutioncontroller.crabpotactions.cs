@@ -90,7 +90,6 @@ internal sealed partial class ExecutionManager
         Vector2 tile = new(targetX, targetY);
         if (!location.objects.TryGetValue(tile, out StardewValley.Object? placed)
             || placed is not StardewValley.Objects.CrabPot crabPot
-            || crabPot.QualifiedItemId != "(O)710"
             || crabPot.owner.Value != player.UniqueMultiplayerID
             || !string.Equals(BuildCrabPotTargetId(location, targetX, targetY), expectedTargetId, StringComparison.Ordinal))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "crab_pot_target_changed", $"target={targetX},{targetY}");
@@ -121,7 +120,6 @@ internal sealed partial class ExecutionManager
         Vector2 tile = new(targetX, targetY);
         if (!location.objects.TryGetValue(tile, out StardewValley.Object? placed)
             || placed is not StardewValley.Objects.CrabPot crabPot
-            || crabPot.QualifiedItemId != "(O)710"
             || crabPot.owner.Value != player.UniqueMultiplayerID
             || !string.Equals(BuildCrabPotTargetId(location, targetX, targetY), expectedTargetId, StringComparison.Ordinal))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "crab_pot_target_changed", $"target={targetX},{targetY}");

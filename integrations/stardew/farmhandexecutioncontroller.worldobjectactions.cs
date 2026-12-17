@@ -200,16 +200,20 @@ internal sealed partial class ExecutionManager
             return admissionRejection;
 
         GameLocation location = Game1.player.currentLocation;
+        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, item => item is StardewValley.Object placeable && (placeable.bigCraftable.Value || placeable is Furniture)) is not { } placement)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "place_owned_object_not_owned_in_slot", $"slot={slot};expected_item={expectedQualifiedItemId};slot_item=none");
+        slot = placement.Slot;
         if (!TryDescribePlacementSource(slot, expectedQualifiedItemId, out StardewValley.Object? source, out string sourceRefusal, out string sourceEvidence))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, sourceRefusal, sourceEvidence);
 
-        if (!string.Equals(BuildOwnedObjectPlacementTargetId(location, slot, source!.QualifiedItemId), expectedTargetId, StringComparison.Ordinal))
+        string liveTargetId = BuildOwnedObjectPlacementTargetId(location, source!.QualifiedItemId);
+        if (!string.IsNullOrEmpty(expectedTargetId) && !string.Equals(liveTargetId, expectedTargetId, StringComparison.Ordinal))
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
                 "place_owned_object_target_changed",
-                $"target={targetX},{targetY};location={location.NameOrUniqueName};slot={slot};item={source.QualifiedItemId};published={expectedTargetId};live={BuildOwnedObjectPlacementTargetId(location, slot, source.QualifiedItemId)}");
+                $"target={targetX},{targetY};location={location.NameOrUniqueName};slot={slot};item={source.QualifiedItemId};published={expectedTargetId};live={liveTargetId}");
         // THIS HALF ANSWERS WHAT A REQUEST CAN KNOW ABOUT ITSELF, AND NOTHING ABOUT THE DESTINATION. Its two facts are the
         // SOURCE - the named slot really holds that item, which is what the published identity is built from - and the
         // distance, which is a walk rather than an answer (5.2: out of the native placement reach, walk in; the reach is
@@ -241,17 +245,22 @@ internal sealed partial class ExecutionManager
     private LocalExecutionReceipt ExecutePlaceOwnedObject(string executionId, string requestId, int slot, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId)
     {
         GameLocation location = Game1.player.currentLocation;
+        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, item => item is StardewValley.Object placeable && (placeable.bigCraftable.Value || placeable is Furniture)) is not { } placement)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "place_owned_object_not_owned_in_slot", $"slot={slot};expected_item={expectedQualifiedItemId};slot_item=none");
+        slot = placement.Slot;
         if (!TryDescribePlacementSource(slot, expectedQualifiedItemId, out StardewValley.Object? source, out string sourceRefusal, out string sourceEvidence))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, sourceRefusal, sourceEvidence);
 
         Vector2 tile = new(targetX, targetY);
-        if (!string.Equals(BuildOwnedObjectPlacementTargetId(location, slot, source!.QualifiedItemId), expectedTargetId, StringComparison.Ordinal))
+        string liveTargetId = BuildOwnedObjectPlacementTargetId(location, source!.QualifiedItemId);
+        if (string.IsNullOrEmpty(expectedTargetId)) expectedTargetId = liveTargetId;
+        else if (!string.Equals(liveTargetId, expectedTargetId, StringComparison.Ordinal))
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
                 "place_owned_object_target_changed",
-                $"target={targetX},{targetY};location={location.NameOrUniqueName};slot={slot};item={source.QualifiedItemId};published={expectedTargetId};live={BuildOwnedObjectPlacementTargetId(location, slot, source.QualifiedItemId)}");
+                $"target={targetX},{targetY};location={location.NameOrUniqueName};slot={slot};item={source.QualifiedItemId};published={expectedTargetId};live={liveTargetId}");
         // THE PLACEMENT QUESTION IS THIS HALF'S, AND IT IS ASKED HERE ONCE. This is the only point in the request's life
         // at which the world is read as it will be written: the body has arrived, so the reach term of the game's own
         // predicate is satisfiable, and nothing between this line and the native call moves her again. The request half
@@ -477,18 +486,22 @@ internal sealed partial class ExecutionManager
         // bounded and stops the moment the object is gone, so a request never leaves a
         // half-removed object behind as a claimed success.
         const int maximumSwingCount = 12;
-        // The stamina floor, before the first swing. A SupplyCrate carries its own hit budget
-        // (`Object.cs:1192-1304`), so the loop cannot know how many swings it will take and prices its own cap.
+        // One native swing removes an ordinary crafted object or twig; only a SupplyCrate needs its own hit budget
+        // (`Object.cs:1192-1304`). Pricing every target at twelve swings refused a 16-stamina twig while pretending the
+        // day's later swings would also fail.
+        int worstCaseSwings = target.name is not null && target.name.Contains("SupplyCrate", StringComparison.Ordinal)
+            ? maximumSwingCount
+            : 1;
         ToolStaminaVerdict stamina = ToolStaminaGuard.Check(
             Game1.player.Stamina,
-            ToolStaminaGuard.PerSwingCharge(Game1.player.ForagingLevel, tool.IsEfficient) * maximumSwingCount);
+            ToolStaminaGuard.PerSwingCharge(Game1.player.ForagingLevel, tool.IsEfficient) * worstCaseSwings);
         if (!stamina.Allowed)
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
                 stamina.ReasonCode,
-                $"target={targetX},{targetY};item={itemId};{stamina.Evidence};swings_worst_case={maximumSwingCount}");
+                $"target={targetX},{targetY};item={itemId};{stamina.Evidence};swings_worst_case={worstCaseSwings}");
         int swingCount = 0;
         try
         {
@@ -1140,9 +1153,9 @@ internal sealed partial class ExecutionManager
     /// qualified item, so a caller can echo this id but never forge one for an item it does not own.
     /// </para>
     /// </summary>
-    internal static string BuildOwnedObjectPlacementTargetId(GameLocation location, int slot, string qualifiedItemId)
+    internal static string BuildOwnedObjectPlacementTargetId(GameLocation location, string qualifiedItemId)
     {
-        string raw = $"{location.NameOrUniqueName}:{slot}:{qualifiedItemId}:owned-object";
+        string raw = $"{location.NameOrUniqueName}:{qualifiedItemId}:owned-object";
         return $"place_owned_object_{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw))).ToLowerInvariant()[..16]}";
     }
 
@@ -1165,7 +1178,7 @@ internal sealed partial class ExecutionManager
     internal static string NameCarriedPieceAfterWrite(GameLocation location, int slot, string qualifiedItemId) =>
         slot < 0
             ? "carried_slot=-1;carried_target=none"
-            : $"carried_slot={slot};carried_target={BuildOwnedObjectPlacementTargetId(location, slot, qualifiedItemId)}";
+            : $"carried_slot={slot};carried_target={BuildOwnedObjectPlacementTargetId(location, qualifiedItemId)}";
 
     /// <summary>
     /// The evidence field that names the identity a write left IN THE WORLD: <c>placed_target</c> is the id the next

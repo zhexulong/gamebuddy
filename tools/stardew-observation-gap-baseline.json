@@ -64,11 +64,6 @@
     },
     {
       "kind": "mutation",
-      "id": "accept_daily_quest:daysLeft",
-      "reason": "`BridgeDailyQuestTarget` carries the quest's id, type and title; the remaining days are not a published field"
-    },
-    {
-      "kind": "mutation",
       "id": "collect_animal_product:FacingDirection",
       "reason": "the handler turns the actor toward the target before the native call; no snapshot family publishes the actor's facing direction"
     },

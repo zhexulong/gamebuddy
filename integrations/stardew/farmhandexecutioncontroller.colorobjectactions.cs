@@ -287,6 +287,12 @@ internal sealed partial class ExecutionManager
     /// </summary>
     internal static string FormatColor(Color color) => $"{color.R},{color.G},{color.B}";
 
+    internal static string? DescribeChestColor(Chest chest) =>
+        chest.playerChoiceColor.Value.Equals(Color.Black) ? null : FormatColor(chest.playerChoiceColor.Value);
+
+    internal static string DescribeChestPaintColor(Chest chest) =>
+        DescribeChestColor(chest) ?? FormatColor(Color.Black);
+
     /// <summary>
     /// Re-derives the named chest on the game thread through the colour admission discovery reads too, so an execution can
     /// only address a target the same observation would have published. Every mismatch is a NAMED refusal, never a silent

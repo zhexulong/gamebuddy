@@ -896,3 +896,53 @@ test("a compiled plan that gated on t.targetId over snapshot.observed warns that
   assert.match(hint, /targetId/u, `expected targetId explanation in answer.hint: ${JSON.stringify(answer)}`);
   assert.match(hint, /observed/u, `expected observed row mention in answer.hint: ${hint}`);
 });
+
+test("planNextStep reads reasonDetail when a rejected BodyProgram node omits evidence per ADR-006", () => {
+  // Measured `1cc3c8ca`: `break_resource_clump` settled `rejected/tile_target_changed` on `(49,20)` carrying `tree_stump`
+  // and `clears_with=chop_tree` in `refusalDetail` (`evidence` absent per ADR-006), while `planNextStep` passed
+  // `first.evidence ?? null` and emitted "Nothing the plan library publishes clears what is there".
+  const compiled = compilePlanScript(
+    { script: "builder.move_to_tile({ x: 49, y: 20 });" },
+    {
+      snapshot: world({ tile: { x: 49, y: 19 }, enabledActionIds: ["move_to_tile"] }),
+      actions: PLAN_ACTIONS,
+    },
+  );
+  if (compiled.status === "refused") assert.fail(`unexpected refusal: ${compiled.reasonCode}`);
+  const nodeId = compiled.program.nodes[0]!.nodeId;
+  const answer = planWorkAnswer({
+    compiled: compiled as Extract<typeof compiled, { status: "compiled" | "partial" }>,
+    programId: "plan_201_cf98816856ee0825",
+    submitted: "accepted",
+    accepted: true,
+    answer: planBatchAnswer(compiled.program.nodes, {
+      programId: "plan_201_cf98816856ee0825",
+      state: "failed",
+      catalogRevision: 201,
+      settled: true,
+      timedOut: false,
+      waitBound: "until_settled",
+      nodes: [
+        {
+          nodeId,
+          state: "rejected",
+          rejectionCode: "tile_target_changed",
+          refusalDetail:
+            "action=break_resource_clump;named_tile=49,20;found=tree_stump;clears_with=chop_tree;remedy=reobserve_the_target_family",
+        },
+      ],
+    }),
+    beside: { waited: false },
+    world: { before: null, after: null },
+  });
+  const nextStep = answer.nextStep as { action: string | null; guidance: string } | undefined;
+  assert.ok(nextStep, "settled rejection must populate nextStep");
+  assert.match(nextStep.guidance, /\(49,20\)/u, "tile coordinate must survive into nextStep guidance");
+  assert.match(nextStep.guidance, /tree_stump/u, "live occupant must survive into nextStep guidance");
+  assert.match(nextStep.guidance, /chop_tree/u, "owning clearing action must survive into nextStep guidance");
+  assert.doesNotMatch(
+    nextStep.guidance,
+    /Nothing the plan library publishes clears what is there/u,
+    "must never claim nothing clears the tile when refusalDetail names clears_with=chop_tree",
+  );
+});

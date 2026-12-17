@@ -16,6 +16,11 @@ test("accepts a short spoken line that addresses the player", () => {
   assert.equal(result.metrics.hasPlayerAddress, true);
 });
 
+test("recognizes the inclusive 咱 as addressing the player", () => {
+  const result = assessCompanionInteraction("今天这天气晴得干净，田里那点活咱咋分？");
+  assert.equal(result.metrics.hasPlayerAddress, true, "咱 is the colloquial inclusive we, not narration about herself");
+});
+
 test("accepts a short emotion-first exclamation without addressing the player", () => {
   const result = assessCompanionInteraction("（有点得意）都弄妥当啦！");
   assert.equal(result.passed, true);

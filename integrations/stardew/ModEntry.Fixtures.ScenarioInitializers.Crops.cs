@@ -26,6 +26,11 @@ namespace GameBuddy.Stardew;
 /// </summary>
 public sealed partial class ModEntry
 {
+    internal const string PairedSpatialBlueChestItemId = "(O)378";
+    internal const string PairedSpatialOtherChestItemId = "(O)388";
+    internal const string PairedSpatialSignItemId = "(BC)TextSign";
+    internal const string PairedSpatialTargetItemId = "(O)2";
+    internal const string PairedSpatialSignLabel = "蓝莓区";
 
     private void InitializeNativeLocalTillSoilFixture(Farmer player, Farm farm)
     {
@@ -629,6 +634,10 @@ public sealed partial class ModEntry
             cropTile,
             companionTile.Value,
             PairedCompanionSeparationMaximumTiles);
+        PairedCompanionSpatialAnchors spatial = PairedCompanionSpatialSetup.EnsureProps(
+            farm,
+            cropTile,
+            companionTile.Value);
         return new NativeLocalPairedCompanionWorld(
             new FixtureRecordStream.PlacementAnchors(
                 Crop: new FixtureRecordStream.PlacementSubject(
@@ -642,7 +651,12 @@ public sealed partial class ModEntry
                 SeparationMaximum: PairedCompanionSeparationMaximumTiles,
                 Machine: machine,
                 ControlCrop: controlCrop,
-                Tree: treeTile),
+                Tree: treeTile,
+                BlueChest: spatial.BlueChest,
+                OtherChest: spatial.OtherChest,
+                TextSign: spatial.TextSign,
+                SpatialTarget: spatial.SpatialTarget,
+                AwayTile: spatial.AwayTile),
             Standing: companionTile.Value,
             Radius: ExecutionManager.TargetDiscoveryRadius);
     }

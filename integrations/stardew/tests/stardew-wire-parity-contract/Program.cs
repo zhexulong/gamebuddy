@@ -218,7 +218,8 @@ internal static class Program
                 cell.TreeMoss,
                 cell.TreeStump,
                 cell.TreeTapped,
-                details.TryGetValue(at, out string? detail) ? detail : null));
+                details.TryGetValue(at, out string? detail) ? detail : null,
+                cell.ToolBlock ?? null));
         }
 
         return rows;
