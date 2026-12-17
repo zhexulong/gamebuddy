@@ -3538,7 +3538,6 @@ export function createHostGameRuntimeMaterializer(
           locale: companionLocale,
           readSnapshot: () =>
             (execution.connection.state as { snapshot?: Snapshot | null } | undefined)?.snapshot ?? null,
-          onFact: execution.launch.events.onFact,
           settledDigestKind: PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND,
         });
         observeSettledProgramNodes = experienceBridge.onSettledProgramNodes;
@@ -3651,6 +3650,9 @@ export function createHostGameRuntimeMaterializer(
           createSaveVisitRecorder(proactivenessStore, execution.world.saveId),
         );
         announceHostFact = experienceBridge.wrapHostFactAcceptor(host.acceptHostMintedFact);
+        // Attach telemetry AFTER CompanionHostService subscribes to `launch.events.onFact` so
+        // buffered startup facts (opening `multiplayer_chat` lines) are never drained before Host attaches.
+        experienceBridge.attachFactSource(execution.launch.events.onFact);
         const operationalGateEvidence =
           options.gameOperationalGateNonceSha256 === undefined
             ? undefined

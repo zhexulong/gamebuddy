@@ -247,6 +247,7 @@ export function createStardewExperienceSummaryTracker(
 }
 
 export interface MaterializerExperienceBridge {
+  attachFactSource: (onFact: (listener: (fact: WorldFact) => void) => () => void) => () => void;
   onSettledProgramNodes: (
     nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
   ) => void;
@@ -269,7 +270,6 @@ export function createMaterializerExperienceBridge(
     sourceSessionId: string;
     locale: string | undefined;
     readSnapshot: () => Snapshot | null;
-    onFact: (listener: (fact: WorldFact) => void) => () => void;
     settledDigestKind: string;
   }>,
 ): MaterializerExperienceBridge {
@@ -279,10 +279,18 @@ export function createMaterializerExperienceBridge(
     sourceSessionId: args.sourceSessionId,
     ...(args.locale === undefined ? {} : { locale: args.locale }),
   });
-  const unsubscribe = args.onFact((fact) => {
-    void tracker.observeWorldFact(fact, args.readSnapshot());
-  });
+  let unsubscribe: (() => void) | undefined;
   const bridge: MaterializerExperienceBridge = Object.freeze<MaterializerExperienceBridge>({
+    attachFactSource: (onFact) => {
+      unsubscribe?.();
+      unsubscribe = onFact((fact) => {
+        void tracker.observeWorldFact(fact, args.readSnapshot());
+      });
+      return () => {
+        unsubscribe?.();
+        unsubscribe = undefined;
+      };
+    },
     onSettledProgramNodes: (nodes) => {
       tracker.observeProgramNodes(nodes, args.readSnapshot());
     },
@@ -302,7 +310,8 @@ export function createMaterializerExperienceBridge(
       inner(fact, producedBy);
     },
     flushAndDispose: async () => {
-      unsubscribe();
+      unsubscribe?.();
+      unsubscribe = undefined;
       await tracker.flush();
     },
   });

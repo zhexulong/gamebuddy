@@ -12,7 +12,10 @@ import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
 import { createCompanionRuntime } from "../../runtime.js";
 import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.js";
-import { createStardewExperienceSummaryTracker } from "./stardew-experience-summary.js";
+import {
+  createMaterializerExperienceBridge,
+  createStardewExperienceSummaryTracker,
+} from "./stardew-experience-summary.js";
 
 function sampleSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
@@ -340,4 +343,54 @@ test("flushed game experience episode is recalled in Chat <memory-recall> via CJ
     setDeclaredProjectIdentity(undefined);
     await rm(root, { recursive: true, force: true }).catch(() => undefined);
   }
+});
+
+test("createMaterializerExperienceBridge does not steal buffered launch facts before primary onFact subscriber registers", async () => {
+  const bufferedFacts = [
+    {
+      source: "stardew_mod" as const,
+      kind: "world_fact" as const,
+      semanticKind: "multiplayer_chat",
+      eventId: "multiplayer_chat_321_4",
+      sourceEventId: "multiplayer_chat_321_4",
+      correlationId: "multiplayer_chat_321_4",
+      revision: 0,
+      observedTick: 321,
+      occurredAtMs: 1000,
+      payload: { speaker: "MockPlayer", text: "记住我们说好的：地里那棵长了青苔的树先别动。" },
+    },
+  ];
+  const listeners = new Set<(fact: (typeof bufferedFacts)[number]) => void>();
+  const onFact = (listener: (fact: (typeof bufferedFacts)[number]) => void) => {
+    listeners.add(listener);
+    for (const fact of bufferedFacts.splice(0)) {
+      for (const l of [...listeners]) l(fact);
+    }
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+
+  const bridge = createMaterializerExperienceBridge({
+    continuityId: "cont_boot",
+    runtimeCwd: "C:/tmp/runtime-boot",
+    sourceSessionId: "game-boot",
+    locale: "zh-CN",
+    readSnapshot: () => null,
+    settledDigestKind: "program_settled_digest",
+  });
+  const primarySeen: string[] = [];
+  onFact((fact) => {
+    primarySeen.push(fact.eventId);
+  });
+  assert.deepEqual(
+    primarySeen,
+    ["multiplayer_chat_321_4"],
+    "primary consumer (CompanionHostService) must receive buffered opening multiplayer_chat facts",
+  );
+  const detach = (bridge as unknown as { attachFactSource?: (fn: typeof onFact) => () => void }).attachFactSource?.(
+    onFact,
+  );
+  assert.equal(typeof detach, "function", "bridge exposes attachFactSource for post-host attachment");
+  await bridge.flushAndDispose();
 });
