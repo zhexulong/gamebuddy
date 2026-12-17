@@ -2485,7 +2485,11 @@ function rowDisplayName(candidate: Record<string, unknown>, family?: string): st
   const named = family === "chests" ? chestDisplayName(candidate) : trimmed;
   if (named === undefined || named.length === 0) return undefined;
   if (familyLabel !== undefined && named === familyLabel) return undefined;
-  return boundedName(named);
+  const chestCount =
+    family === "chests" && Array.isArray(candidate.items) && candidate.items.length > 0
+      ? `(${String(candidate.items.length)}件)`
+      : "";
+  return boundedName(`${named}${chestCount}`);
 }
 
 /**
