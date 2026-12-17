@@ -69,6 +69,8 @@ export type TavernAuthoredContextCatalog = Readonly<{
     selectionKeys: readonly string[];
     secondaryKeys?: readonly string[];
     selectiveLogic?: 0 | 1 | 2 | 3;
+    position?: "before_char" | "after_char" | "at_depth";
+    depth?: number;
   }>[];
 }>;
 export type TavernCompanionWorldBookSource = Readonly<{
@@ -85,6 +87,8 @@ export type TavernCompanionWorldBookSource = Readonly<{
     /** The card's secondary gate; only meaningful beside `keys` and applied through `selectiveLogic`. */
     secondaryKeys?: readonly string[];
     selectiveLogic?: 0 | 1 | 2 | 3;
+    position?: "before_char" | "after_char" | "at_depth";
+    depth?: number;
   }>[];
 }>;
 /** Managed World Info is source-aware and uses exact repository revision content. */
@@ -557,6 +561,8 @@ function deriveVolatileWorldInfoSources(
             // the situations its author excluded.
             ...(entry.secondaryKeys === undefined ? {} : { secondaryKeys: Object.freeze([...entry.secondaryKeys]) }),
             ...(entry.selectiveLogic === undefined ? {} : { selectiveLogic: entry.selectiveLogic }),
+            ...(entry.position === undefined ? {} : { position: entry.position }),
+            ...(entry.depth === undefined ? {} : { depth: entry.depth }),
           }),
         ];
       }),
@@ -722,6 +728,8 @@ export function buildGameSurfaceAuthoredCatalog(
           ? {}
           : { secondaryKeys: entry.secondaryKeys }),
         ...(entry.selectiveLogic === undefined ? {} : { selectiveLogic: entry.selectiveLogic }),
+        ...(entry.position === undefined ? {} : { position: entry.position }),
+        ...(entry.depth === undefined ? {} : { depth: entry.depth }),
       }));
     const alwaysOnPremise = renderWorldBookText(worldBook.book.alwaysOnPremise, macros);
     sources.push(

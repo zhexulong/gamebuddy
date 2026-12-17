@@ -217,12 +217,17 @@ export type StCardImportPreview = Readonly<{
     persona?: IdentityProfile["persona"];
     examples: readonly Readonly<{ user: string; companion: string }>[];
     firstGreeting?: string;
-  /**
-   * The card's declarative behaviour hooks, lifted out of `extensions.gamebuddy.stardew.behaviour_hooks` because they are a PROFILE fact
-   * (what the body may do on its own) rather than inert card data. Absent is the empty set, which is the card an older
-   * author wrote.
-   */
-  behaviourHooks?: readonly Readonly<{ point: string; actionId: string; edge: "enter" | "leave"; debounceMs: number }>[];
+    /**
+     * The card's declarative behaviour hooks, lifted out of `extensions.gamebuddy.stardew.behaviour_hooks` because they are a PROFILE fact
+     * (what the body may do on its own) rather than inert card data. Absent is the empty set, which is the card an older
+     * author wrote.
+     */
+    behaviourHooks?: readonly Readonly<{
+      point: string;
+      actionId: string;
+      edge: "enter" | "leave";
+      debounceMs: number;
+    }>[];
     /** The card's other openings, beside the default. These are Thread History
      *  (a new chat's first assistant message), never Stable Prefix Context. */
     alternateGreetings?: readonly string[];
@@ -561,10 +566,10 @@ function previewFromValue(value: Record<string, unknown>, fallbackProfileId: str
       });
   }
   const extensions = readInertExtensions(data.extensions);
-// The card's hooks travel in `extensions` on the wire because the character-card format has no field of its own; the
-// SHAPE is checked here (four fields, an edge, a positive debounce) and the vocabulary is judged where the Mod's surface
-// is in scope. Anything that is not an array is not a hook table, and the review step shows none.
-const behaviourHooks = readCardBehaviourHooks(extensions);
+  // The card's hooks travel in `extensions` on the wire because the character-card format has no field of its own; the
+  // SHAPE is checked here (four fields, an edge, a positive debounce) and the vocabulary is judged where the Mod's surface
+  // is in scope. Anything that is not an array is not a hook table, and the review step shows none.
+  const behaviourHooks = readCardBehaviourHooks(extensions);
   const unsupportedFields = Object.keys(data).filter(isExecutableControlField).sort();
   // Product policy: limits only prevent physical blowup, never the player's
   // choices. Description text loads losslessly. A soft hint (not a gate) is
@@ -808,10 +813,29 @@ function entryExtensions(raw: Readonly<Record<string, unknown>>): Readonly<Recor
  * every entry joins the book's one background block, so there is no choice there to lose. `depth` and
  * `role` alone are reported because neither means anything outside an at-depth entry.
  */
+function isSupportedTurnTailDepthPlacement(
+  raw: Readonly<Record<string, unknown>>,
+  extensions: Readonly<Record<string, unknown>>,
+  keys: readonly string[],
+): boolean {
+  const position = extensions.position ?? raw.position;
+  const depth = extensions.depth ?? raw.depth;
+  const role = extensions.role ?? raw.role;
+  return (
+    raw.constant !== true &&
+    keys.length > 0 &&
+    (position === "at_depth" || position === 4) &&
+    (depth === undefined || depth === 0) &&
+    role === undefined
+  );
+}
+
 function declaresDepthPlacement(
   raw: Readonly<Record<string, unknown>>,
   extensions: Readonly<Record<string, unknown>>,
+  keys: readonly string[],
 ): boolean {
+  if (isSupportedTurnTailDepthPlacement(raw, extensions, keys)) return false;
   return (
     raw.position === "at_depth" ||
     raw.position === 4 ||
@@ -852,7 +876,7 @@ function tallyDepthPlacement(
   extensions: Readonly<Record<string, unknown>>,
   keys: readonly string[],
 ): "prefix" | "per_turn" | undefined {
-  if (!declaresDepthPlacement(raw, extensions)) return undefined;
+  if (!declaresDepthPlacement(raw, extensions, keys)) return undefined;
   tally.placed += 1;
   const region = depthRemapRegion(raw, keys);
   if (region === "prefix") tally.prefix += 1;
@@ -968,6 +992,7 @@ function extractCharacterBook(
     // stable prefix, a triggered one stays a per-turn candidate. `depth` and `role` are still named as a
     // loss of their own below - the entry is delivered, just not where the card put it.
     const depthRemap = tallyDepthPlacement(depthPlacement, raw, extensions, keys);
+    const tailDepthPlacement = isSupportedTurnTailDepthPlacement(raw, extensions, keys);
     if (raw.use_regex === true) regexKeyEntries += 1;
     if (extensions.delay_until_recursion === true || raw.delay_until_recursion === true) recursionOnlyEntries += 1;
     // CASE-SENSITIVE MATCHING IS THE ONE SETTING WITH NO MEMBER IN `WorldBookEntry` AND NO SUBSTITUTE: this product's
@@ -997,6 +1022,7 @@ function extractCharacterBook(
         ...(keys.length === 0 ? {} : { keys }),
         ...(secondaryKeys.length === 0 ? {} : { secondaryKeys }),
         ...(selectiveLogic === undefined ? {} : { selectiveLogic }),
+        ...(tailDepthPlacement ? { position: "at_depth" as const, depth: 0 } : {}),
       }),
     );
   });

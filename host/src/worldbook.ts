@@ -30,9 +30,27 @@ export const WORLDBOOK_SCOPES = ["companion", "setting", "integration", "world"]
 export type WorldBookScope = (typeof WORLDBOOK_SCOPES)[number];
 export const WORLDBOOK_PROVENANCES = ["authored", "st-card-import", "reviewed-import"] as const;
 export type WorldBookProvenance = (typeof WORLDBOOK_PROVENANCES)[number];
+export const WORLDBOOK_POSITIONS = ["before_char", "after_char", "at_depth"] as const;
+export type WorldBookPosition = (typeof WORLDBOOK_POSITIONS)[number];
 
 export function isWorldBookProvenance(value: unknown): value is WorldBookProvenance {
   return typeof value === "string" && (WORLDBOOK_PROVENANCES as readonly string[]).includes(value);
+}
+/** Validates SillyTavern-compatible entry `position` and optional `depth` (only valid with `at_depth`). */
+export function isValidWorldBookPlacement(position: unknown, depth: unknown): boolean {
+  if (position !== undefined && !isPosition(position)) return false;
+  if (depth === undefined) return true;
+  return (
+    position === "at_depth" && typeof depth === "number" && Number.isSafeInteger(depth) && depth >= 0 && depth <= 999
+  );
+}
+function hasValidEntryKeys(keys: unknown): boolean {
+  return (
+    keys === undefined ||
+    (Array.isArray(keys) &&
+      keys.length > 0 &&
+      !keys.some((key: unknown) => typeof key !== "string" || key.trim().length === 0 || key.length > 64))
+  );
 }
 export type WorldBookEntry = Readonly<{
   entryId: string;
@@ -81,6 +99,10 @@ export type WorldBookEntry = Readonly<{
    * is not.
    */
   selectiveLogic?: 0 | 1 | 2 | 3;
+  /** SillyTavern World Info placement (`before_char`, `after_char`, `at_depth`). */
+  position?: WorldBookPosition;
+  /** Distance from history tail when `position === "at_depth"` (`0` = current-turn tail). */
+  depth?: number;
   integrationId?: string;
   saveId?: string;
   worldId?: string;
@@ -309,18 +331,11 @@ function validateEntry(value: unknown): WorldBookEntry {
     (value.tokenBudget !== "small" && value.tokenBudget !== "medium") ||
     (value.constant !== undefined && typeof value.constant !== "boolean") ||
     (value.enabled !== undefined && typeof value.enabled !== "boolean") ||
-    (value.keys !== undefined &&
-      (!Array.isArray(value.keys) ||
-        value.keys.length === 0 ||
-        value.keys.some((key: unknown) => typeof key !== "string" || key.trim().length === 0 || key.length > 64))) ||
-    (value.secondaryKeys !== undefined &&
-      (!Array.isArray(value.secondaryKeys) ||
-        value.secondaryKeys.length === 0 ||
-        value.secondaryKeys.some(
-          (key: unknown) => typeof key !== "string" || key.trim().length === 0 || key.length > 64,
-        ))) ||
+    !hasValidEntryKeys(value.keys) ||
+    !hasValidEntryKeys(value.secondaryKeys) ||
     (value.selectiveLogic !== undefined &&
-      (!Number.isSafeInteger(value.selectiveLogic) || value.selectiveLogic < 0 || value.selectiveLogic > 3))
+      (!Number.isSafeInteger(value.selectiveLogic) || value.selectiveLogic < 0 || value.selectiveLogic > 3)) ||
+    !isValidWorldBookPlacement(value.position, value.depth)
   )
     throw new Error("invalid_worldbook");
   const worldScoped = value.scope === "world";
@@ -365,6 +380,8 @@ function validateEntry(value: unknown): WorldBookEntry {
         }
       : {}),
     ...(value.selectiveLogic === undefined ? {} : { selectiveLogic: value.selectiveLogic as 0 | 1 | 2 | 3 }),
+    ...(value.position === undefined ? {} : { position: value.position as WorldBookPosition }),
+    ...(value.depth === undefined ? {} : { depth: value.depth as number }),
     ...(value.integrationId === undefined ? {} : { integrationId: value.integrationId }),
     ...(value.saveId === undefined ? {} : { saveId: value.saveId }),
     ...(value.worldId === undefined ? {} : { worldId: value.worldId }),
@@ -403,4 +420,7 @@ function isScope(value: unknown): value is WorldBookScope {
 }
 function isProvenance(value: unknown): value is WorldBookProvenance {
   return value === "authored" || value === "st-card-import" || value === "reviewed-import";
+}
+function isPosition(value: unknown): value is WorldBookPosition {
+  return value === "before_char" || value === "after_char" || value === "at_depth";
 }

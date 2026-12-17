@@ -233,7 +233,14 @@ test("the flat artifact is a world-info file SillyTavern can read: one entry per
     ])
       assert.ok(entry[required] !== undefined, `flat entry ${uid} is missing ST's \`${required}\``);
     assert.equal(String(entry.uid), uid, "the entry's uid disagrees with the key it is filed under");
-    assert.equal(entry.position, 0, "the flat entry is not at ST's before_char position");
+    const cardEntry = (flat.originalData?.entries ?? [])[Number(uid) - 1] as
+      | { extensions?: { position?: number; depth?: number } }
+      | undefined;
+    const expectedPosition = cardEntry?.extensions?.position ?? 0;
+    assert.equal(entry.position, expectedPosition, `the flat entry ${uid} position disagrees with character_book`);
+    if (expectedPosition === 4) {
+      assert.equal(entry.depth, cardEntry?.extensions?.depth ?? 0, `flat entry ${uid} depth disagrees`);
+    }
   }
   assert.equal(flat.originalData?.name, project.worldbookName);
 });

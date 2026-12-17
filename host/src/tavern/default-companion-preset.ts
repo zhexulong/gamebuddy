@@ -227,6 +227,7 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: true,
         keys: ["农场", "开荒", "杂草", "清理", "浇水", "碎石", "树桩", "出货箱"],
+        position: "before_char",
       },
       {
         entryId: "wb-entry-02",
@@ -238,6 +239,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["天气：雨", "下雨", "雨天", "暴雨", "雷雨", "阴雨", "降雨", "下起雨", "雨声", "免浇水"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-03",
@@ -249,6 +252,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["体力", "疲惫", "太累", "累坏", "干不动", "透支", "歇会儿", "耗尽", "昏厥", "已疲惫", "力竭"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-04",
@@ -260,6 +265,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["防风草", "第一季", "作物", "发芽", "菜苗", "种子", "出芽", "土豆", "花椰菜", "浇地", "长出来了"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-05",
@@ -287,6 +294,7 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
           "熬夜",
           "半夜",
         ],
+        position: "before_char",
       },
       {
         entryId: "wb-entry-06",
@@ -314,6 +322,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
           "过场",
           "镇口",
         ],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-07",
@@ -325,6 +335,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["料理", "做饭", "厨房", "灶台", "做菜", "下厨", "烧水", "野炊工具", "开火", "吃的"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-08",
@@ -336,6 +348,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["绿雨", "绿色的雨", "怪雨", "夏天变天", "苔藓", "长满苔藓", "苔藓桩", "巨型杂草"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-09",
@@ -347,6 +361,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["矿洞", "下矿", "矿井", "大蝙蝠", "史莱姆", "深层", "梯子", "铜矿", "铁矿", "金矿", "电梯"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-10",
@@ -358,6 +374,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["出货箱", "出货", "卖菜", "结算", "过秤", "刘易斯", "金币", "收益", "卖东西", "账本"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-11",
@@ -369,6 +387,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["换季", "季末", "枯萎", "蛋节", "复活节", "花舞节", "月光水母", "过节", "庆典", "节日"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-12",
@@ -394,6 +414,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
           "家具",
           "摆设",
         ],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-13",
@@ -405,6 +427,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["小时候", "童年", "发小", "小学", "初中", "野桑葚", "桑葚"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-13b",
@@ -434,6 +458,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
           "发呆",
         ],
         selectiveLogic: 0,
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-14",
@@ -445,6 +471,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["咖啡杯", "马克杯", "旧杯子", "搪瓷杯", "杯子", "背包", "挂着"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-14b",
@@ -473,6 +501,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
           "屋里",
         ],
         selectiveLogic: 0,
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-15",
@@ -484,6 +514,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["上班", "加班", "大厂", "公司", "甲方", "改图", "改稿", "写字楼"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-15b",
@@ -511,6 +543,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
           "难受",
         ],
         selectiveLogic: 0,
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-16",
@@ -522,6 +556,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["爷爷", "铁皮盒", "饼干盒", "笔记", "老农场"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-16b",
@@ -535,6 +571,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         keys: ["爸妈", "父母", "家里人", "后悔", "当初", "刚搬来", "刚来那会儿", "慌不慌", "值不值", "底气", "积蓄"],
         secondaryKeys: ["歇着", "夜里", "晚上", "雨", "睡不着", "喝杯", "闲着", "叹气", "累了", "屋里", "账", "钱"],
         selectiveLogic: 0,
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-17",
@@ -560,6 +598,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
           "穿搭",
           "短发",
         ],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-17b",
@@ -572,6 +612,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         keys: ["挑食", "忌口", "破眼镜", "湿报纸", "图鉴", "树液", "黑莓脆皮乐"],
         secondaryKeys: ["歇着", "夜里", "晚上", "睡前", "礼物", "送", "嫌弃", "屋里", "闲着"],
         selectiveLogic: 0,
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-18",
@@ -583,6 +625,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         tokenBudget: "small",
         constant: false,
         keys: ["镇上的人", "镇民", "村民", "邻居", "熟人", "街坊", "罗宾", "皮埃尔", "威利", "哈维"],
+        position: "at_depth",
+        depth: 0,
       },
       {
         entryId: "wb-entry-18b",
@@ -596,6 +640,8 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
         keys: ["交朋友", "格斯", "莉亚", "谢恩", "艾米丽", "交际", "社交", "海莉", "镇上的人"],
         secondaryKeys: ["歇着", "夜里", "晚上", "雨", "酒吧", "河边", "闲着", "逛", "喝酒", "木雕", "森林"],
         selectiveLogic: 0,
+        position: "at_depth",
+        depth: 0,
       },
     ],
   } as WorldBook,

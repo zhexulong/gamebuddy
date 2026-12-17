@@ -478,6 +478,36 @@ test("an at-depth entry is remapped by the card's own fields: standing backgroun
   );
 });
 
+test("a keyword-triggered at_depth entry at depth 0 without role round-trips cleanly with zero loss", () => {
+  const report = decodeStCard(
+    JSON.stringify({
+      spec: "chara_card_v3",
+      data: {
+        name: "Rin",
+        description: "calm",
+        character_book: {
+          entries: [
+            {
+              comment: "Rain",
+              content: "Rain waters all crops automatically.",
+              keys: ["rain"],
+              position: "after_char",
+              extensions: { position: 4, depth: 0 },
+            },
+          ],
+        },
+      },
+    }),
+  );
+  const entry = report.candidate?.worldBookCandidates?.[0];
+  assert.equal(entry?.position, "at_depth");
+  assert.equal(entry?.depth, 0);
+  assert.deepEqual(
+    report.losses.filter((loss) => loss.field.startsWith("character_book.")),
+    [],
+  );
+});
+
 /**
  * The recursion fact the three-flag card above cannot state: `delay_until_recursion`.
  *
@@ -2553,7 +2583,11 @@ test("the imported hooks reach the IdentityProfile the runtime reads", () => {
     data: {
       name: "Rin",
       extensions: {
-        gamebuddy: { stardew: { behaviour_hooks: [{ point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 }] } },
+        gamebuddy: {
+          stardew: {
+            behaviour_hooks: [{ point: "on_idle_tick", actionId: "sit_seat", edge: "enter", debounceMs: 5000 }],
+          },
+        },
       },
     },
   });

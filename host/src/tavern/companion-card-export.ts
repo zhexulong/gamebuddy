@@ -55,7 +55,12 @@ export type CompanionCardRecords = Readonly<{
    * `card-extensions.json` keeps the author's object exactly as it arrived.
    * </p>
    */
-  behaviourHooks?: readonly Readonly<{ point: string; actionId: string; edge: "enter" | "leave"; debounceMs: number }>[];
+  behaviourHooks?: readonly Readonly<{
+    point: string;
+    actionId: string;
+    edge: "enter" | "leave";
+    debounceMs: number;
+  }>[];
   /**
    * The author fields this product does not interpret (`creator_notes`, `tags`, `creator`,
    * `character_version`, and whatever else the format allows), as her own `card-metadata.json` holds
@@ -240,9 +245,7 @@ export function buildCompanionCard(records: CompanionCardRecords): TavernCardV3 
  * field at all, which is the state a card authored before either concept existed is in.
  * </p>
  */
-function exportedExtensions(
-  records: CompanionCardRecords,
-): Readonly<Record<string, unknown>> | undefined {
+function exportedExtensions(records: CompanionCardRecords): Readonly<Record<string, unknown>> | undefined {
   if (records.behaviourHooks === undefined || records.behaviourHooks.length === 0)
     return records.extensions === undefined ? undefined : Object.freeze({ ...records.extensions });
   // The spelling lives in `behaviour-hooks.ts`, beside the reader the import uses: one namespace, two callers.
@@ -350,14 +353,19 @@ function bookOf(book: WorldBook | null | undefined): TavernCardBook | undefined 
   return Object.freeze({
     ...(book.scanDepth === undefined ? {} : { scan_depth: book.scanDepth }),
     entries: Object.freeze(
-      book.entries.map((entry, index) =>
-        Object.freeze({
+      book.entries.map((entry, index) => {
+        const position =
+          entry.position === "after_char" || entry.position === "at_depth" ? "after_char" : "before_char";
+        const stPosition = entry.position === "at_depth" ? 4 : entry.position === "after_char" ? 1 : 0;
+        const depth = entry.position === "at_depth" ? (entry.depth ?? 0) : undefined;
+        return Object.freeze({
           comment: entry.title,
           content: entry.content,
           insertion_order: index + 1,
-          position: "before_char" as const,
+          position: position as "before_char" | "after_char",
           extensions: Object.freeze({
-            position: 0,
+            position: stPosition,
+            ...(depth === undefined ? {} : { depth }),
             ...(entry.selectiveLogic === undefined ? {} : { selectiveLogic: entry.selectiveLogic }),
           }),
           ...(entry.keys === undefined || entry.keys.length === 0 ? {} : { keys: Object.freeze([...entry.keys]) }),
@@ -372,8 +380,8 @@ function bookOf(book: WorldBook | null | undefined): TavernCardBook | undefined 
               }),
           ...(entry.constant === true ? { constant: true } : {}),
           enabled: entry.enabled !== false,
-        }),
-      ),
+        });
+      }),
     ),
   });
 }

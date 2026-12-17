@@ -581,6 +581,8 @@ async function resolveBoundWorldBookSource(
               // "any of these words", which selects the entry where the card excluded it.
               ...(entry.secondaryKeys === undefined ? {} : { secondaryKeys: entry.secondaryKeys }),
               ...(entry.selectiveLogic === undefined ? {} : { selectiveLogic: entry.selectiveLogic }),
+              ...(entry.position === undefined ? {} : { position: entry.position }),
+              ...(entry.depth === undefined ? {} : { depth: entry.depth }),
             }),
           ];
     });

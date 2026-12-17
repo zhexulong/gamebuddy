@@ -22,7 +22,8 @@
         "碎石",
         "树桩",
         "出货箱"
-      ]
+      ],
+      "position": "before_char"
     },
     {
       "entryId": "wb-entry-02",
@@ -43,7 +44,9 @@
         "下起雨",
         "雨声",
         "免浇水"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-03",
@@ -65,7 +68,9 @@
         "昏厥",
         "已疲惫",
         "力竭"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-04",
@@ -87,7 +92,9 @@
         "花椰菜",
         "浇地",
         "长出来了"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-05",
@@ -113,7 +120,8 @@
         "两点",
         "熬夜",
         "半夜"
-      ]
+      ],
+      "position": "before_char"
     },
     {
       "entryId": "wb-entry-06",
@@ -139,7 +147,9 @@
         "山区",
         "过场",
         "镇口"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-07",
@@ -160,7 +170,9 @@
         "野炊工具",
         "开火",
         "吃的"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-08",
@@ -179,7 +191,9 @@
         "长满苔藓",
         "苔藓桩",
         "巨型杂草"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-09",
@@ -201,7 +215,9 @@
         "铁矿",
         "金矿",
         "电梯"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-10",
@@ -222,7 +238,9 @@
         "收益",
         "卖东西",
         "账本"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-11",
@@ -243,7 +261,9 @@
         "过节",
         "庆典",
         "节日"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-12",
@@ -267,7 +287,9 @@
         "布置",
         "家具",
         "摆设"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-13",
@@ -285,7 +307,9 @@
         "初中",
         "野桑葚",
         "桑葚"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-13b",
@@ -323,7 +347,9 @@
         "叹气",
         "发呆"
       ],
-      "selectiveLogic": 0
+      "selectiveLogic": 0,
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-14",
@@ -341,7 +367,9 @@
         "杯子",
         "背包",
         "挂着"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-14b",
@@ -379,7 +407,9 @@
         "炉火",
         "屋里"
       ],
-      "selectiveLogic": 0
+      "selectiveLogic": 0,
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-15",
@@ -398,7 +428,9 @@
         "改图",
         "改稿",
         "写字楼"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-15b",
@@ -433,7 +465,9 @@
         "屋里",
         "难受"
       ],
-      "selectiveLogic": 0
+      "selectiveLogic": 0,
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-16",
@@ -449,7 +483,9 @@
         "饼干盒",
         "笔记",
         "老农场"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-16b",
@@ -486,7 +522,9 @@
         "账",
         "钱"
       ],
-      "selectiveLogic": 0
+      "selectiveLogic": 0,
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-17",
@@ -510,7 +548,9 @@
         "背带裤",
         "穿搭",
         "短发"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-17b",
@@ -540,7 +580,9 @@
         "屋里",
         "闲着"
       ],
-      "selectiveLogic": 0
+      "selectiveLogic": 0,
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-18",
@@ -561,7 +603,9 @@
         "皮埃尔",
         "威利",
         "哈维"
-      ]
+      ],
+      "position": "at_depth",
+      "depth": 0
     },
     {
       "entryId": "wb-entry-18b",
@@ -595,7 +639,9 @@
         "木雕",
         "森林"
       ],
-      "selectiveLogic": 0
+      "selectiveLogic": 0,
+      "position": "at_depth",
+      "depth": 0
     }
   ]
 }

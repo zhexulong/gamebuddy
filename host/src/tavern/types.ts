@@ -5,9 +5,11 @@ import {
   type StCardFieldClassification,
 } from "../st-card-field-classifications.generated.js";
 import {
+  isValidWorldBookPlacement,
   WORLDBOOK_PROVENANCES,
   WORLDBOOK_SCOPES,
   type WorldBookEntry,
+  type WorldBookPosition,
   type WorldBookProvenance,
   type WorldBookScope,
 } from "../worldbook.js";
@@ -323,18 +325,23 @@ function candidate(v: Record<string, unknown>): CharacterCandidate {
               "keys",
               "secondaryKeys",
               "selectiveLogic",
+              "position",
+              "depth",
             ])
           )
             fail();
           const scope = x.scope;
           const provenance = x.provenance;
           const tokenBudget = x.tokenBudget;
+          const position = x.position;
+          const depth = x.depth;
           if (
             typeof scope !== "string" ||
             !(WORLDBOOK_SCOPES as readonly string[]).includes(scope) ||
             typeof provenance !== "string" ||
             !(WORLDBOOK_PROVENANCES as readonly string[]).includes(provenance) ||
-            (tokenBudget !== "small" && tokenBudget !== "medium")
+            (tokenBudget !== "small" && tokenBudget !== "medium") ||
+            !isValidWorldBookPlacement(position, depth)
           )
             fail();
           return freeze({
@@ -349,6 +356,8 @@ function candidate(v: Record<string, unknown>): CharacterCandidate {
             ...(x.keys === undefined ? {} : { keys: requiredWorldBookKeys(x.keys) }),
             ...(x.secondaryKeys === undefined ? {} : { secondaryKeys: requiredWorldBookKeys(x.secondaryKeys) }),
             ...(x.selectiveLogic === undefined ? {} : { selectiveLogic: requiredSelectiveLogic(x.selectiveLogic) }),
+            ...(position === undefined ? {} : { position: position as WorldBookPosition }),
+            ...(depth === undefined ? {} : { depth: depth as number }),
           });
         });
   const extensions = v.extensions === undefined ? undefined : requiredInertExtensions(v.extensions);

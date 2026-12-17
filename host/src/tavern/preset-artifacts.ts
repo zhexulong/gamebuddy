@@ -85,8 +85,10 @@ export type FlatWorldBook = Readonly<{
 
 export type PresetArtifacts = Readonly<{ card: TavernCard; worldbook: FlatWorldBook }>;
 
-/** ST's `world_info_position.before` (`public/scripts/world-info.js:855`). */
+/** ST's `world_info_position` enum (`public/scripts/world-info.js:855-864`). */
 const ST_POSITION_BEFORE = 0;
+const ST_POSITION_AFTER = 1;
+const ST_POSITION_AT_DEPTH = 4;
 /** ST's `world_info_logic.AND_ANY`, the documented default for `secondary_keys`. */
 const ST_SELECTIVE_LOGIC_AND_ANY = 0;
 /** ST's `DEFAULT_DEPTH` (`public/scripts/world-info.js:96`). */
@@ -191,6 +193,14 @@ export function buildCharacterBook(project: TavernPresetProject, book: WorldBook
   const entries = validated.entries.map((entry, index) => {
     const secondaryKeys = entry.secondaryKeys ?? [];
     const selectiveLogic = entry.selectiveLogic;
+    const position = entry.position === "after_char" || entry.position === "at_depth" ? "after_char" : "before_char";
+    const stPosition =
+      entry.position === "at_depth"
+        ? ST_POSITION_AT_DEPTH
+        : entry.position === "after_char"
+          ? ST_POSITION_AFTER
+          : ST_POSITION_BEFORE;
+    const depth = entry.position === "at_depth" ? (entry.depth ?? 0) : undefined;
     return Object.freeze({
       id: index + 1,
       keys: Object.freeze([...(entry.keys ?? [])]),
@@ -201,9 +211,10 @@ export function buildCharacterBook(project: TavernPresetProject, book: WorldBook
       selective: secondaryKeys.length > 0,
       insertion_order: index + 1,
       enabled: entry.enabled !== false,
-      position: "before_char" as const,
+      position: position as "before_char" | "after_char",
       extensions: Object.freeze({
-        position: ST_POSITION_BEFORE,
+        position: stPosition,
+        ...(depth === undefined ? {} : { depth }),
         ...(selectiveLogic === undefined || secondaryKeys.length === 0 ? {} : { selectiveLogic }),
       }),
     });
@@ -252,7 +263,15 @@ export function buildFlatWorldBook(characterBook: CharacterBook): FlatWorldBook 
   characterBook.entries.forEach((entry, index) => {
     const uid = entry.id ?? index;
     const selectiveLogic = entry.extensions.selectiveLogic;
+    const stPosition =
+      typeof entry.extensions.position === "number"
+        ? entry.extensions.position
+        : entry.position === "after_char"
+          ? ST_POSITION_AFTER
+          : ST_POSITION_BEFORE;
+    const stDepth = typeof entry.extensions.depth === "number" ? entry.extensions.depth : ST_DEFAULT_DEPTH;
     entries[String(uid)] = Object.freeze({
+      ...FLAT_ENTRY_DEFAULTS,
       uid,
       key: Object.freeze([...entry.keys]),
       keysecondary: Object.freeze([...(entry.secondary_keys ?? [])]),
@@ -262,9 +281,9 @@ export function buildFlatWorldBook(characterBook: CharacterBook): FlatWorldBook 
       selective: entry.selective,
       selectiveLogic: typeof selectiveLogic === "number" ? selectiveLogic : ST_SELECTIVE_LOGIC_AND_ANY,
       order: entry.insertion_order,
-      position: ST_POSITION_BEFORE,
+      position: stPosition,
+      depth: stDepth,
       disable: !entry.enabled,
-      ...FLAT_ENTRY_DEFAULTS,
       extensions: Object.freeze({}),
     });
   });
