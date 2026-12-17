@@ -52,6 +52,12 @@ function hasOpenReadyCheckDialog(facts) {
   return open;
 }
 
+function hasNightTerminationFact(facts) {
+  return (Array.isArray(facts) ? facts : []).some((fact) =>
+    /night_ended|day_start_pending/u.test(String(fact?.semanticKind ?? fact?.kind ?? "")),
+  );
+}
+
 export async function awaitMorningRolloverIfLate({
   observeFn,
   clockOf,
@@ -116,10 +122,19 @@ async function resolveCompanionBedtime({
   }
   const turnPromise = askCompanion(sleepPromptLines);
   const silenceDeadline = now() + silenceWaitMs;
-  while (now() < silenceDeadline && receipts.length <= mark) {
+  while (
+    now() < silenceDeadline &&
+    receipts.length <= mark &&
+    !hasOpenReadyCheckDialog(factScope(worldFacts)) &&
+    !hasNightTerminationFact(factScope(worldFacts))
+  ) {
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
   }
-  if (receipts.length <= mark && !hasOpenReadyCheckDialog(factScope(worldFacts))) {
+  if (
+    receipts.length <= mark &&
+    !hasOpenReadyCheckDialog(factScope(worldFacts)) &&
+    !hasNightTerminationFact(factScope(worldFacts))
+  ) {
     await withBudget(turnPromise, budgetMs).catch(() => null);
     return {
       turnPromise,

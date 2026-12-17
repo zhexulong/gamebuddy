@@ -441,3 +441,62 @@ test("crossCoopNight recovers companion sleep from program status / day_started 
   assert.equal(night.companionNight?.day, 4);
   assert.equal(night.companionNight?.bedTime, 2100);
 });
+
+test("crossCoopNight wakes immediately out of silenceWaitMs when ReadyCheckDialog opens without a settlement receipt", async () => {
+  const receipts = [];
+  const worldFacts = [];
+  let hostArmedAtMs = null;
+  let nowMs = 0;
+
+  const night = await crossCoopNight({
+    budgetMs: 2_000,
+    askCompanion: async () => {
+      // Simulate Companion already inside FarmHouse hitting bed right away -> opens ReadyCheckDialog, no receipt yet.
+      setTimeout(() => {
+        worldFacts.push({
+          kind: "world_fact",
+          semanticKind: "modal_presented",
+          payloadJson: JSON.stringify({ modalType: "ReadyCheckDialog" }),
+          atMs: nowMs,
+        });
+      }, 20);
+      return { timedOut: false };
+    },
+    sleepPromptLines: ["去睡吧"],
+    hostPlayerScript: "script.json",
+    hostPlayerScriptRecords: "records.jsonl",
+    appendHostPlayerScript: () => {
+      hostArmedAtMs = nowMs;
+      return { ok: true, seqs: [201] };
+    },
+    planHostNightScript: () => [{ stepId: "sleep", action: "sleep" }],
+    awaitHostPlayerRecords: async () => {
+      worldFacts.push({ kind: "night_ended_sleep", day: 4, timeOfDay: 2350 });
+      receipts.push({ actionId: "sleep", state: "succeeded" });
+      return {
+        records: [{ seq: 201, stepId: "sleep", action: "sleep", state: "succeeded", dayOfMonth: 4, timeOfDay: 2350 }],
+        timedOut: false,
+      };
+    },
+    readHostPlayerRecords: () => [
+      { seq: 201, stepId: "sleep", action: "sleep", state: "succeeded", dayOfMonth: 4, timeOfDay: 2350 },
+    ],
+    readHostNightFromSleepRecord: (rec) => ({ day: rec.dayOfMonth, bedTime: rec.timeOfDay }),
+    waitForCompanionBedtime: async () => ({ ready: true, seenBy: "world_fact", semanticKind: "modal_presented" }),
+    shouldArmHostNightAfterBedtime: () => true,
+    readCompanionNightRecord: () => ({ day: 4, bedTime: 2350 }),
+    sleepSettlementReceipts: () => receipts.filter((r) => r.actionId === "sleep"),
+    receipts,
+    worldFacts,
+    observeFn: async () => ({ dayOfMonth: 4, timeOfDay: 2350 }),
+    clockOf: (s) => ({ dayOfMonth: s.dayOfMonth, tGameMs: s.timeOfDay }),
+    withBudget: (p) => p,
+    now: () => (nowMs += 50),
+    pollMs: 10,
+    silenceWaitMs: 5_000,
+    bedtimeWaitMs: 500,
+  });
+
+  assert.equal(night.outcome, "crossed");
+  assert.ok(hostArmedAtMs !== null && hostArmedAtMs < 1_000, `expected Host armed promptly, got ${hostArmedAtMs}ms`);
+});
