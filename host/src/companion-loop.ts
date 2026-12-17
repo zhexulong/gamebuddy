@@ -794,6 +794,7 @@ export class CompanionLoop {
     let assistantFailed = false;
     const thinkingObservation = createThinkingObservation();
     let toolSpeechBubble: NativeCompanionTurnBubble | undefined;
+    let lastCommittedToolSpeechBubble: NativeCompanionTurnBubble | undefined;
     let toolSpeechDelivered = false;
     /**
      * Publishes `speaking` for the text now arriving.
@@ -1073,6 +1074,7 @@ export class CompanionLoop {
               producedText = true;
               spokeBeforeTerminator = true;
               toolSpeechBubble = spoken.bubble;
+              lastCommittedToolSpeechBubble = spoken.bubble;
               toolSpeechDelivered = true;
               noteTextArriving();
               if (this.#activeOpener !== undefined && this.#expressionTurnGate !== undefined) {
@@ -1080,6 +1082,16 @@ export class CompanionLoop {
               }
             },
           });
+      };
+      const rearmEpochOnSteeredUserMessage = (event: AgentSessionEvent): void => {
+        if (!accepted || settled || event.type !== "message_start" || toolSpeechBubble === undefined) return;
+        if (!isUserLifecycleMessage(event.message)) return;
+        toolSpeechBubble = undefined;
+        toolSpeechDelivered = false;
+        producedText = false;
+        spokeBeforeTerminator = false;
+        silentTerminator = undefined;
+        nativeContentObserver?.rearmTurnDeliveryForSteer();
       };
       /**
        * Pi settled this turn: record how it ended, name it on the evidence sink, and release the turn's wait.
@@ -1139,6 +1151,7 @@ export class CompanionLoop {
           this.#activity.transition(this.pump.hasExecutionInFlight ? "busy" : "thinking");
         }
         if (event.type === "message_end") noteAssistantMessage(event.message);
+        rearmEpochOnSteeredUserMessage(event);
         if (event.type === "message_start" && !accepted && isExactBatchMessage(event.message, batch)) {
           accepted = true;
           deliverySpan?.end({ accepted: true });
@@ -1227,6 +1240,7 @@ export class CompanionLoop {
       this.#activeTurnSpeech = undefined;
       turnDelivery = resolveSettledTurnDelivery({
         toolSpeechBubble,
+        lastCommittedToolSpeechBubble,
         silentTerminator,
         spokeBeforeTerminator,
         nativeContentObserver,
@@ -1604,9 +1618,19 @@ function deliverToolSpeechInTurn(
   return Object.freeze({ ok: true as const, text: spoken.text, bubble: spoken.bubble });
 }
 
+function isUserLifecycleMessage(message: unknown): boolean {
+  return (
+    typeof message === "object" &&
+    message !== null &&
+    !Array.isArray(message) &&
+    (message as { role?: unknown }).role === "user"
+  );
+}
+
 function resolveSettledTurnDelivery(
   input: Readonly<{
     toolSpeechBubble: NativeCompanionTurnBubble | undefined;
+    lastCommittedToolSpeechBubble: NativeCompanionTurnBubble | undefined;
     silentTerminator: SilentTerminatorSuppression | undefined;
     spokeBeforeTerminator: boolean;
     nativeContentObserver: NativeCompanionContentObserver | undefined;
@@ -1616,12 +1640,18 @@ function resolveSettledTurnDelivery(
     return Object.freeze({ delivered: 1 as const, bubble: input.toolSpeechBubble });
   }
   if (input.silentTerminator !== undefined && !input.spokeBeforeTerminator) {
-    return Object.freeze({ delivered: 0 as const, reason: input.silentTerminator });
+    return input.lastCommittedToolSpeechBubble !== undefined
+      ? Object.freeze({ delivered: 1 as const, bubble: input.lastCommittedToolSpeechBubble })
+      : Object.freeze({ delivered: 0 as const, reason: input.silentTerminator });
   }
   if (input.nativeContentObserver === undefined) {
     return Object.freeze({ delivered: 0 as const, reason: NO_NATIVE_PRESENTER });
   }
-  return input.nativeContentObserver.deliverTurn();
+  const delivery = input.nativeContentObserver.deliverTurn();
+  if (delivery.delivered === 0 && input.lastCommittedToolSpeechBubble !== undefined) {
+    return Object.freeze({ delivered: 1 as const, bubble: input.lastCommittedToolSpeechBubble });
+  }
+  return delivery;
 }
 
 function isSettledTailPresentationFailure(error: unknown): boolean {

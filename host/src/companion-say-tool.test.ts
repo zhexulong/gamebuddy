@@ -342,3 +342,93 @@ test("stardew_say alone does not count as world work, and mounts only on the Gam
   assert.ok(arrival !== null);
   assert.equal(FACT_PRODUCER.companionArrival.length > 0, true);
 });
+
+test("a new steered user message after an in-turn stardew_say bubble opens a fresh speech epoch (9afdf180 T17->T28 replay)", async () => {
+  let secondSayOutcome: { details?: { spoken?: boolean; reasonCode?: string } } | undefined;
+  const fx = scriptedLoopSetup(async ({ emit, sayTool, yieldTool }) => {
+    // Epoch 1: night turn calls [stardew_plan_work, stardew_say] then stardew_yield_turn.
+    const nightRound = assistant(
+      [
+        toolCallPart("n1", "stardew_plan_work", {}),
+        toolCallPart("n2", STARDEW_SAY_TOOL_NAME, { text: "晚安，明早见。" }),
+      ],
+      "toolUse",
+    );
+    emit({ type: "message_start", message: nightRound });
+    emit({ type: "message_end", message: nightRound });
+    emit({ type: "tool_execution_start", toolCallId: "n1", toolName: "stardew_plan_work", args: {} });
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "n1",
+      toolName: "stardew_plan_work",
+      result: { content: [] },
+      isError: false,
+    });
+    emit({ type: "tool_execution_start", toolCallId: "n2", toolName: STARDEW_SAY_TOOL_NAME, args: {} });
+    const n2Res = await runTool(sayTool, "n2", { text: "晚安，明早见。" });
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "n2",
+      toolName: STARDEW_SAY_TOOL_NAME,
+      result: n2Res,
+      isError: false,
+    });
+
+    const yieldRound = assistant([toolCallPart("y1", "stardew_yield_turn", {})], "toolUse");
+    emit({ type: "message_start", message: yieldRound });
+    emit({ type: "message_end", message: yieldRound });
+    emit({ type: "tool_execution_start", toolCallId: "y1", toolName: "stardew_yield_turn", args: {} });
+    const yRes = await (yieldTool as { execute(id: string, p: unknown): Promise<unknown> }).execute("y1", {});
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "y1",
+      toolName: "stardew_yield_turn",
+      result: yRes,
+      isError: false,
+    });
+
+    // Queued morning steer arrives before agent_settled: a NEW user message starts inside the same session batch.
+    emit({
+      type: "message_start",
+      message: { role: "user", content: [textPart("<world-facts>\n- 06:00 又过了一个时辰：0600\n</world-facts>")] },
+    });
+
+    const morningRound = assistant(
+      [
+        toolCallPart("m1", "stardew_plan_work", {}),
+        toolCallPart("m2", STARDEW_SAY_TOOL_NAME, { text: "早啊，这就去地里看看。" }),
+      ],
+      "toolUse",
+    );
+    emit({ type: "message_start", message: morningRound });
+    emit({ type: "message_end", message: morningRound });
+    emit({ type: "tool_execution_start", toolCallId: "m1", toolName: "stardew_plan_work", args: {} });
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "m1",
+      toolName: "stardew_plan_work",
+      result: { content: [] },
+      isError: false,
+    });
+    emit({ type: "tool_execution_start", toolCallId: "m2", toolName: STARDEW_SAY_TOOL_NAME, args: {} });
+    secondSayOutcome = (await runTool(sayTool, "m2", { text: "早啊，这就去地里看看。" })) as typeof secondSayOutcome;
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "m2",
+      toolName: STARDEW_SAY_TOOL_NAME,
+      result: secondSayOutcome,
+      isError: false,
+    });
+  });
+
+  enqueuePlayerLine(fx.loop, "p5", "睡吧");
+  await fx.loop.flush();
+  assert.equal(
+    secondSayOutcome?.details?.spoken,
+    true,
+    `expected morning stardew_say to succeed after steered user prompt, got ${JSON.stringify(secondSayOutcome)}`,
+  );
+  assert.equal(fx.bubbles.length, 2);
+  assert.ok(fx.bubbles[0]!.text.includes("晚安，明早见。"));
+  assert.ok(fx.bubbles[1]!.text.includes("早啊，这就去地里看看。"));
+});

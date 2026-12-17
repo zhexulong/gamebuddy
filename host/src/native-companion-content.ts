@@ -410,6 +410,11 @@ export type NativeCompanionContentObserver = Readonly<{
    */
   deliverToolSpeech(rawText: string): NativeCompanionToolSpeechDelivery;
   /**
+   * Re-arms bubble delivery when a new steered user prompt arrives inside the same Pi run after
+   * an earlier prompt epoch already delivered its single bubble via `deliverToolSpeech`.
+   */
+  rearmTurnDeliveryForSteer(): void;
+  /**
    * Ends this prompt turn's delivery, for a surface whose unit is the turn.
    *
    * <p>
@@ -711,6 +716,14 @@ export function attachNativeCompanionContent(
     return Object.freeze({ delivered: 1 as const, text: committed.text, bubble: committed.bubble });
   };
 
+  const rearmTurnDeliveryForSteer = (): void => {
+    if (!turnUnit || !opened || revoked || closed) return;
+    if (turnDelivered && turnParagraphs.length === 0) {
+      turnDelivered = false;
+      reactionReleased = false;
+    }
+  };
+
   const deliverTurn = (): NativeCompanionTurnDelivery => {
     // EACH WAY A TURN ENDS WITHOUT A BUBBLE HAS ITS OWN NAME, in the order the reasons outrank each other: a surface that
     // owes no turn bubble at all, then one that already spoke, then one that was stopped, then a turn with nothing to say.
@@ -1005,6 +1018,7 @@ export function attachNativeCompanionContent(
 
   return Object.freeze({
     deliverToolSpeech,
+    rearmTurnDeliveryForSteer,
     deliverTurn,
     openPreviews(): void {
       if (!opened || revoked || closed) return;
