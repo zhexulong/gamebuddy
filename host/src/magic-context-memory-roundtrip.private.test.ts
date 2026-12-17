@@ -172,6 +172,8 @@ type NoteRow = Readonly<{
   project_path: string | null;
 }>;
 
+const NOTE_WRITTEN = /Saved note #\d+ for this continuity\./u;
+
 function noteRows(storePath: string, marker: string): NoteRow[] {
   const database = new DatabaseSync(storePath);
   try {
@@ -280,7 +282,7 @@ test("a note she writes is read back by her own session, and by the next session
     try {
       writePlayerTurn(writing);
       const saved = await callMountedTool(writing, "ctx_note", { action: "write", content: NOTE_TEXT });
-      assert.match(saved, /Saved session note #\d+\./u, `ctx_note did not record a session note: ${saved}`);
+      assert.match(saved, NOTE_WRITTEN, `ctx_note did not record a continuity note: ${saved}`);
       sameSession = await callMountedTool(writing, "ctx_search", { query: MARKER });
     } finally {
       writing.session.dispose();
@@ -294,24 +296,45 @@ test("a note she writes is read back by her own session, and by the next session
 
     const next = await mountGameRuntime(root, identity);
     try {
-      // The continuity's own Pi session file is what a note is scoped to, so "the next session" is that file
-      // continued. If a second mount ever started a fresh session instead, every note the previous mount wrote would
-      // be stranded under an id nothing reads again.
-      assert.equal(
-        next.piSessionId,
-        piSessionId,
-        "a second mount of one continuity started a new Pi session, so every session note the previous mount wrote is now unreachable",
+      const foundSameSession = await callMountedTool(next, "ctx_search", { query: MARKER });
+      assert.match(
+        foundSameSession,
+        NOTE_HIT,
+        `re-mounting the same continuity session cannot find the ongoing note:\n${foundSameSession}`,
       );
-      const foundAgain = await callMountedTool(next, "ctx_search", { query: MARKER });
+    } finally {
+      next.session.dispose();
+    }
+
+    const freshSession = await createCompanionRuntime(
+      identity,
+      root,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      "game_memory_roundtrip_02",
+      undefined,
+      "game",
+    );
+    try {
+      assert.notEqual(
+        freshSession.piSessionId,
+        piSessionId,
+        "a distinct surface session id must open a distinct Pi session",
+      );
+      const foundAgain = await callMountedTool(freshSession, "ctx_search", { query: MARKER });
       assert.match(
         foundAgain,
         NOTE_HIT,
-        `the next session for the same continuity cannot find the note:\n${foundAgain}`,
+        `a fresh Pi session for the same continuity cannot find the ongoing note:\n${foundAgain}`,
       );
       process.stderr.write(
         [
-          "[memory-roundtrip] the store works: her own session and the next session of the same continuity both read the note back.",
-          "[memory-roundtrip] the note as the next session reads it:",
+          "[memory-roundtrip] the store works: her own session, the next mount, and a fresh Pi session of the same continuity all read the ongoing note back.",
+          "[memory-roundtrip] the note as the fresh session reads it:",
           ...foundAgain
             .trim()
             .split("\n")
@@ -320,14 +343,14 @@ test("a note she writes is read back by her own session, and by the next session
         ].join("\n") + "\n",
       );
     } finally {
-      next.session.dispose();
+      freshSession.session.dispose();
     }
   } finally {
     await rm(root, { recursive: true, force: true }).catch(() => undefined);
   }
 });
 
-test("the note lands in this continuity's own store, under this continuity's own Pi session", async () => {
+test("the note lands in this continuity's own store, partitioned by the continuity project path", async () => {
   const root = await canonicalTestRoot("gamebuddy-memory-partition-");
   try {
     const writing = await mountGameRuntime(root, identity);
@@ -342,16 +365,8 @@ test("the note lands in this continuity's own store, under this continuity's own
       const rows = noteRows(store, MARKER);
       assert.equal(rows.length, 1, `exactly one note row carries the marker; found ${rows.length} in ${store}`);
       const row = rows[0] as NoteRow;
-      assert.equal(row.type, "session");
+      assert.equal(row.type, "ongoing");
       assert.equal(row.status, "active");
-      // The partition a note lives in is the store plus the Pi session inside it: `ctx_note` writes a session-scoped
-      // row, and only a smart note (surface_condition) or a Memory carries the project identity as a column.
-      assert.equal(
-        row.session_id,
-        writing.piSessionId,
-        `the note is not scoped to the session that wrote it: ${String(row.session_id)} vs ${writing.piSessionId}`,
-      );
-      assert.equal(row.project_path, null);
       const declared = getDeclaredProjectIdentity();
       assert.ok(
         declared !== undefined,
@@ -361,6 +376,8 @@ test("the note lands in this continuity's own store, under this continuity's own
         declared.endsWith(`:continuity:${identity.continuityId}`),
         `the declared partition does not name this continuity: ${declared}`,
       );
+      assert.equal(row.session_id, null);
+      assert.equal(row.project_path, declared);
       process.stderr.write(
         [
           `[memory-roundtrip] runtimeCwd: contexts/${writing.identityKey}`,
