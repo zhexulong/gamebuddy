@@ -110,6 +110,7 @@ import {
 import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { receiptCorpusLine, withReceiptCorpus } from "./lib/receipt-corpus-rung.mjs";
+import { actionSurfaceContractLine } from "./lib/action-surface-contract-rung.mjs";
 import { L0_GATES, L0B_GATES, PRELUDE_RUNGS } from "./prelive-rungs.mjs";
 import {
   STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
@@ -1538,6 +1539,7 @@ function populationRungLines(rung) {
     lines.push(kept(`      | ${compile.firstError}`));
   }
   if (rung.receiptCorpus) lines.push(kept(receiptCorpusLine(rung.receiptCorpus)));
+  if (rung.actionSurfaceContract) lines.push(kept(actionSurfaceContractLine(rung.actionSurfaceContract)));
   lines.push(kept(`  l2: ${rung.status}`));
   return lines;
 }
