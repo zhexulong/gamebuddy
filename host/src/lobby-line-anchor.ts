@@ -26,3 +26,13 @@ export function lobbyLineAnchorSentence(payload: Readonly<Record<string, unknown
   const relation = payload.sameLocationAsListener === "false" ? "（与你不同图）" : "";
   return ` [发话位置${tick === null ? "" : `(tick ${tick})`}] 在 ${location} (${tile})${facingText}${relation}`;
 }
+
+/** The one text a lobby chat line renders into `PlayerInput.text`, speaker and receipt-time anchor together. */
+export function lobbyChatInputText(
+  named: string | null,
+  rawText: string,
+  payload: Readonly<Record<string, unknown>>,
+): string {
+  const prefix = named === null ? `有人对你说：${rawText}` : `玩家「${named}」在游戏聊天里对你说：${rawText}`;
+  return `${prefix}${lobbyLineAnchorSentence(payload)}`;
+}

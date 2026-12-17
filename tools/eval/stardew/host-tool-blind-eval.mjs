@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { loadHostTestModule } from "../../lib/host-test-module.mjs";
 import { summarizeHostToolFrictionFromEntries, toHostSystemFindingEvents } from "../../lib/host-tool-friction.mjs";
 import { summarizeSystemFindings } from "../../lib/system-findings.mjs";
+import { spatialAnchorRedChestScenario } from "./spatial-anchor-blind-eval-scenarios.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const SURFACE_PATH = join(
@@ -1002,6 +1003,7 @@ export const BLIND_EVAL_SCENARIOS = Object.freeze({
   plan_replaced_by_interruption: planReplacedByInterruptionScenario(),
   fishing_water_family: fishingWaterFamilyScenario(),
   mine_multi_durability_rock: mineMultiDurabilityScenario(),
+  spatial_anchor_red_chest: spatialAnchorRedChestScenario(),
   ...Object.fromEntries(GROUND_WORK_VARIANTS.map((variant) => [variant.id, variant])),
 });
 
@@ -1079,17 +1081,25 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
     },
   });
 
-  const [gameTools, bodyProgramScript, bodyProgramScriptReads, gameConnection, programStatus, materializer] =
-    await Promise.all([
-      loadHostTestModule("games/stardew/tools/game-tools.js"),
-      loadHostTestModule("games/stardew/tools/body-program-script.js"),
-      loadHostTestModule("games/stardew/tools/body-program-script-reads.js"),
-      loadHostTestModule("game-connection.js"),
-      loadHostTestModule("program-status-wait.js"),
-      loadHostTestModule(
-        "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
-      ),
-    ]);
+  const [
+    gameTools,
+    bodyProgramScript,
+    bodyProgramScriptReads,
+    gameConnection,
+    programStatus,
+    materializer,
+    lobbyLineAnchor,
+  ] = await Promise.all([
+    loadHostTestModule("games/stardew/tools/game-tools.js"),
+    loadHostTestModule("games/stardew/tools/body-program-script.js"),
+    loadHostTestModule("games/stardew/tools/body-program-script-reads.js"),
+    loadHostTestModule("game-connection.js"),
+    loadHostTestModule("program-status-wait.js"),
+    loadHostTestModule(
+      "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
+    ),
+    loadHostTestModule("lobby-line-anchor.js"),
+  ]);
   const planActions = bodyProgramScript.planActionsFromRegistrations(catalogRegistrations);
   /**
    * THE IN-FLIGHT PLAN IS THE HOST'S OWN LEDGER, not a flag this file invents.
@@ -1371,6 +1381,7 @@ export async function buildBlindEvalToolSurface({ scenario, ablatePreFix = false
   return Object.freeze({
     tools: ADVERTISED_TOOL_NAMES.map((name) => byName.get(name)),
     initialWorldStateText,
+    chatInputText: (named, rawText, payload) => lobbyLineAnchor.lobbyChatInputText(named, rawText, payload),
     executeTool: async (name, args) => {
       const tool = byName.get(name);
       if (!tool) {
@@ -1396,9 +1407,21 @@ export async function runBlindEvalLoop({
   // failed" when the budget was the cause.
   const budget = Number.isSafeInteger(scenario.maxSteps) ? scenario.maxSteps : maxSteps;
   const entries = [];
+  const prompt =
+    scenario.chatInput === undefined
+      ? scenario.prompt
+      : surface.chatInputText(
+          scenario.chatInput.speaker ?? null,
+          scenario.chatInput.text,
+          scenario.chatInput.payload ?? {},
+        );
   const messages = [
     { role: "system", content: systemPrompt },
-    { role: "user", content: `${scenario.prompt}\n${surface.initialWorldStateText}` },
+    {
+      role: "user",
+      content: `${prompt}
+${surface.initialWorldStateText}`,
+    },
   ];
   const compiledPlans = [];
 

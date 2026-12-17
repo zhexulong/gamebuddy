@@ -64,7 +64,7 @@ import {
   type PlayerInput,
   type WorldFact,
 } from "./event-pump-contracts.js";
-import { lobbyLineAnchorSentence } from "./lobby-line-anchor.js";
+import { lobbyChatInputText } from "./lobby-line-anchor.js";
 export type { FactKind };
 export type { DeliveryDisposition, HeldWorldDeclaration, PlayerInput, WorldFact } from "./event-pump-contracts.js";
 export {
@@ -125,7 +125,7 @@ export function playerInputFromLobbyLine(fact: WorldFact, timestampMs: number): 
     inputId,
     eventId: inputId,
     // THE MEDIUM IS PART OF THE FACT: the Player reads the lobby's chat box, so a reply typed there is the only reply the Player can hear - her emotes are visible and silent; that is a statement about the channel, not about what to answer (measured 2026-11-26, run 51: asked twice, she emoted twice and the Player heard nothing).
-    text: `${named === null ? `有人对你说：${rawText}` : `玩家「${named}」在游戏聊天里对你说：${rawText}`}${lobbyLineAnchorSentence(fact.payload)}`,
+    text: lobbyChatInputText(named, rawText, fact.payload),
     locale: "zh-CN",
     timestampMs,
   });
