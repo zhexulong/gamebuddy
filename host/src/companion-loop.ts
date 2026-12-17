@@ -210,7 +210,64 @@ export interface CompanionTurnObserver {
 
 /** Completion is session-authoritative only after Pi itself reports idle. */
 export type CompanionPiSession = Pick<AgentSession, "sendUserMessage"> &
-  Partial<Pick<AgentSession, "abort" | "clearQueue" | "waitForIdle" | "subscribe">>;
+  Partial<Pick<AgentSession, "abort" | "clearQueue" | "waitForIdle" | "subscribe" | "steer">>;
+
+const PLAYER_INPUT_ACK_FIRST_STEER =
+  "玩家正在等你直接回应。这一拍请先不要调用任何工具，只按当下已经看到的实情用一两句自然口语短答（不要把还没开始或没落实的活说成已经做完或打包票）。";
+
+const POST_REPLY_WORK_CONTINUATION_PROMPT =
+  "你刚才已经先口头回过玩家了；这一拍请勿重复说话或复述刚才的回应，直接调用工具继续处理刚才准备推进的动作，若已无需动作可直接调用 stardew_yield_turn。";
+
+const READ_ONLY_ACTION_PREP_TOOLS = new Set([
+  "stardew_look_up",
+  "stardew_observe",
+  "stardew_find_destination",
+  "stardew_plan_shape",
+  "stardew_read_scene",
+  "stardew_interaction_catalog",
+  "stardew_search_interactions",
+]);
+
+function shouldSteerMissingPlayerAck(
+  opener: TurnOpening | undefined,
+  producedText: boolean,
+  hasToolCall: boolean,
+  failed: boolean,
+  alreadySteered: boolean,
+  hasSteerFn: boolean,
+): boolean {
+  return (
+    opener === TURN_OPENING.playerInput && !producedText && hasToolCall && !failed && !alreadySteered && hasSteerFn
+  );
+}
+
+function shouldRunPostReplyPrepContinuation(
+  input: Readonly<{
+    playerReplySteered: boolean;
+    producedText: boolean;
+    assistantFailed: boolean;
+    turnOutcome: CompanionTurnOutcome | undefined;
+    cancelled: boolean;
+    hasExecutionInFlight: boolean;
+    toolNamesBeforeReply: ReadonlySet<string>;
+  }>,
+): boolean {
+  if (
+    !input.playerReplySteered ||
+    !input.producedText ||
+    input.assistantFailed ||
+    input.turnOutcome !== undefined ||
+    input.cancelled ||
+    input.hasExecutionInFlight ||
+    input.toolNamesBeforeReply.size === 0
+  ) {
+    return false;
+  }
+  for (const name of input.toolNamesBeforeReply) {
+    if (!READ_ONLY_ACTION_PREP_TOOLS.has(name)) return false;
+  }
+  return true;
+}
 
 /**
  * The Game surface's per-turn authored-context binding.
@@ -704,7 +761,10 @@ export class CompanionLoop {
       resolveCompleted = resolve;
     });
     const cancelled = new Promise<void>((resolve) => {
-      resolveCancelled = resolve;
+      resolveCancelled = () => {
+        cancelledFlag = true;
+        resolve();
+      };
     });
     // Did this turn DO anything, or only speak?
     //
@@ -783,6 +843,10 @@ export class CompanionLoop {
     /** Did Pi classify the message it ended on as a provider failure or a cancellation? Read from the raw stream. */
     let assistantFailed = false;
     const thinkingObservation = createThinkingObservation();
+    let playerReplySteered = false;
+    let continuationActive = false;
+    let cancelledFlag = false;
+    const toolNamesBeforeReply = new Set<string>();
     /**
      * Publishes `speaking` for the text now arriving.
      *
@@ -868,9 +932,36 @@ export class CompanionLoop {
        * only where a presenter is installed, and "was this a turn at all" is not a presentation question.
        * </p>
        */
+      const noteContinuationAssistantMessage = (
+        assistantFacts: NonNullable<ReturnType<typeof readAssistantMessageFacts>>,
+      ): void => {
+        recordThinkingObservation(thinkingObservation, assistantFacts);
+        this.#pump.noteAssistantTurn(assistantFacts);
+        if (assistantFacts.hasToolCall) producedToolCall = true;
+        if (assistantFacts.failed) assistantFailed = true;
+      };
+      const steerIfPlayerAckMissing = (
+        assistantFacts: NonNullable<ReturnType<typeof readAssistantMessageFacts>>,
+      ): void => {
+        if (
+          !shouldSteerMissingPlayerAck(
+            opener,
+            producedText,
+            assistantFacts.hasToolCall,
+            assistantFacts.failed,
+            playerReplySteered,
+            this.session.steer !== undefined,
+          )
+        ) {
+          return;
+        }
+        playerReplySteered = true;
+        void Promise.resolve(this.session.steer!(PLAYER_INPUT_ACK_FIRST_STEER)).catch(() => {});
+      };
       const noteAssistantMessage = (message: unknown): void => {
         const assistantFacts = readAssistantMessageFacts(message);
         if (assistantFacts === undefined) return;
+        if (continuationActive) return noteContinuationAssistantMessage(assistantFacts);
         sawAssistantMessage = true;
         assistantTextParts += assistantFacts.textParts;
         // The roll-up's own input: a message that carried text is one of the messages this turn's
@@ -901,6 +992,7 @@ export class CompanionLoop {
           noteTextArriving();
         }
         if (assistantFacts.hasToolCall) producedToolCall = true;
+        steerIfPlayerAckMissing(assistantFacts);
         recordThinkingObservation(thinkingObservation, assistantFacts);
         if (assistantFacts.failed) assistantFailed = true;
         // THE UNIT OF SILENCE IS THIS RECORD. The pump's counters are keyed by the DELIVERED BATCH, so a batch that said
@@ -1077,16 +1169,18 @@ export class CompanionLoop {
           if (!settled) settleTurn(false);
         },
       );
+      const noteStartedTool = (toolName: string): void => {
+        producedWork = true;
+        if (!continuationActive && !playerReplySteered) toolNamesBeforeReply.add(toolName);
+        this.#activity.transition("working");
+      };
       unsubscribe = this.session.subscribe((event: AgentSessionEvent) => {
         if (accepted && !settled) watchdog?.noteSessionEvent(event.type);
         // Any tool execution in this batch is work: the model chose an action rather than only speaking. Read from the raw
         // event stream because this is the only layer that sees it - the pump sees batches, and `turnOutcome` collapses
         // "acted" and "spoke" into `completed`. `tool_execution_start` is the one event type that fires for every tool a
         // turn runs, including a `stardew_plan_work` batch, and it is the SDK's own name for it.
-        if (event.type === "tool_execution_start") {
-          producedWork = true;
-          this.#activity.transition("working");
-        }
+        if (event.type === "tool_execution_start") noteStartedTool(event.toolName);
         // A tool call has returned, and what happens next is decided by what it left behind: an execution this pump
         // still holds an unsettled receipt for is her body working in the world (`busy`), and otherwise she is composing
         // the next step (`thinking`). Staying at `working` would report a tool that is no longer running.
@@ -1218,6 +1312,23 @@ export class CompanionLoop {
         // presentation errors still surface through the observer chain.
         if (!isSettledTailPresentationFailure(error)) throw error;
       }
+      await this.#maybeContinueAfterSteeredReply(
+        {
+          playerReplySteered,
+          producedText,
+          assistantFailed,
+          turnOutcome,
+          cancelled: cancelledFlag,
+          hasExecutionInFlight: this.pump.hasExecutionInFlight,
+          toolNamesBeforeReply,
+        },
+        cancelled,
+        (onSettled) => {
+          continuationActive = true;
+          settled = false;
+          resolveCompleted = onSettled;
+        },
+      );
       // An assistant turn that carries neither text nor a tool call is not a turn.
       //
       // MEASURED 2026-11-07: a live Game run's own session record ended with
@@ -1372,6 +1483,34 @@ export class CompanionLoop {
    * @returns `false` when STOP sealed this turn during the reload; the caller must then end the turn unobserved
    * without prompting Pi.
    */
+  async #maybeContinueAfterSteeredReply(
+    state: Parameters<typeof shouldRunPostReplyPrepContinuation>[0],
+    cancelled: Promise<void>,
+    beginContinuation: (onSettled: () => void) => void,
+  ): Promise<void> {
+    if (!shouldRunPostReplyPrepContinuation(state)) return;
+    if (this.#expressionTurnGate !== undefined) openExpressionTurnGateAfterAnswer(this.#expressionTurnGate);
+    const continuationDone = new Promise<void>((resolve) => {
+      beginContinuation(resolve);
+    });
+    await this.#dispatchPostReplyContinuation(continuationDone, cancelled);
+  }
+
+  async #dispatchPostReplyContinuation(continuationDone: Promise<void>, cancelled: Promise<void>): Promise<void> {
+    const contDelivery = this.session.sendUserMessage(POST_REPLY_WORK_CONTINUATION_PROMPT, {
+      deliverAs: "followUp",
+    });
+    const contOutcome = await Promise.race([
+      contDelivery.then(
+        () => ({ kind: "sent" as const }),
+        (error) => ({ kind: "failed" as const, error }),
+      ),
+      cancelled.then(() => ({ kind: "cancelled" as const })),
+    ]);
+    if (contOutcome.kind === "failed") throw contOutcome.error;
+    if (contOutcome.kind === "sent") await Promise.race([continuationDone, cancelled]);
+  }
+
   async #reloadModelSelectionUnlessSealed(cancelled: Promise<void>): Promise<boolean> {
     if (this.reloadModelSelection === undefined) return true;
     // A reload that fails keeps its own meaning: an unusable selection fails the turn and the pump restores this exact
