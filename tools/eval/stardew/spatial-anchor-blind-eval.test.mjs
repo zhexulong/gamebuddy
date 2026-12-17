@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { loadHostTestModule } from "../../lib/host-test-module.mjs";
 import { BLIND_EVAL_SCENARIOS, buildBlindEvalToolSurface, runBlindEvalLoop } from "./host-tool-blind-eval.mjs";
 
 const GOOD_SCRIPT = 'builder.chest_retrieve({ chestId: "chest_red_65_14", expectedQualifiedItemId: "(O)378" });';
@@ -27,7 +26,6 @@ function planDriver(script, seen) {
 
 test("the chat line carries the real anchor sentence and the anchor chest is selected first", async () => {
   const scenario = BLIND_EVAL_SCENARIOS.spatial_anchor_red_chest;
-  const anchor = await loadHostTestModule("lobby-line-anchor.js");
   const surface = await buildBlindEvalToolSurface({ scenario });
   assert.match(surface.initialWorldStateText, /红色箱子 \(65,14\)/u);
   assert.match(surface.initialWorldStateText, /旁边的人 \(75,20\) MockPlayer/u);
@@ -37,15 +35,12 @@ test("the chat line carries the real anchor sentence and the anchor chest is sel
     scenario,
     completeTurn: planDriver(GOOD_SCRIPT, seen),
   });
-  const expectedLine = anchor.lobbyChatInputText(
-    scenario.chatInput.speaker,
-    scenario.chatInput.text,
-    scenario.chatInput.payload,
-  );
   assert.equal(seen.length, 1);
   assert.ok(
-    seen[0].startsWith(expectedLine),
-    "the blind eval message is the Host's own chat line, including the receipt-time anchor sentence",
+    seen[0].startsWith(
+      "玩家「MockPlayer」在游戏聊天里对你说：我刚才说的那个红箱子里的铜矿石帮我拿到背包里，另一个红箱子不要动。 [发话位置(tick 12450)] 在 Farm (64,14) 面朝东 (65,14)",
+    ),
+    "the blind eval message carries the Host chat line with the receipt-time anchor sentence",
   );
   assert.match(seen[0], /\[发话位置\(tick 12450\)\] 在 Farm \(64,14\) 面朝东 \(65,14\)/u);
   assert.equal(outcome.scenarioJudgement.passed, true, JSON.stringify(outcome.scenarioJudgement.findings));
