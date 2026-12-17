@@ -19,6 +19,12 @@ import { fileURLToPath } from "node:url";
 import { loadHostTestModule } from "../../lib/host-test-module.mjs";
 import { summarizeHostToolFrictionFromEntries, toHostSystemFindingEvents } from "../../lib/host-tool-friction.mjs";
 import { summarizeSystemFindings } from "../../lib/system-findings.mjs";
+import {
+  generateDeterministicVariants,
+  harvestContractDivergences,
+  shrinkDivergenceScenario,
+  summarizeSemanticDiscoveryReport,
+} from "./headless-variant-radar.mjs";
 import { spatialAnchorRedChestScenario } from "./spatial-anchor-blind-eval-scenarios.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -1524,3 +1530,15 @@ function toolCallsWithResults(entries) {
   }
   return calls;
 }
+
+/**
+ * The Stage D deterministic contract-radar population, registered beside the blind-eval scenarios rather than in a
+ * second harness. Each member produces or replays declarative Scenario JSON; the semantic-discovery summary stays
+ * non-blocking and is never folded into the blind-eval verdict.
+ */
+export const BLIND_EVAL_HEADLESS_RADAR = Object.freeze({
+  scenarios: generateDeterministicVariants,
+  harvest: harvestContractDivergences,
+  shrink: shrinkDivergenceScenario,
+  summarizeSemanticDiscovery: summarizeSemanticDiscoveryReport,
+});
