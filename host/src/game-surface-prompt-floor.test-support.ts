@@ -249,6 +249,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
       "Relaxed stamina/time drain compulsion across `DEFAULT_COMPANION_PRESET` (`card-source.json` -> `card.json` `description`, `personality`, `system_prompt`), separated the 01:20 stop-work deadline from the 02:00 pass-out warning, explicitly separated Shipping Bin from shared Chest / `offer_gift_to_player`, and enriched low-threshold `behaviour_hooks` (+65 raw & JSON chars / +183 UTF-8 bytes in the rendered prompt vs `139230c73`; `conductBlock.chars` unchanged at 162), moving `systemChars` 4,416 -> 4,481 and `charShareOfSystemPrompt` to 162 / 4,481 = 0.0362. envelopeChars/envelopeBytes follow the measured JSON delta (24,369 -> 24,434; 35,750 -> 35,933); tokens remain unchanged under `remeasured_2026_11_05`.",
     remeasured_2026_12_15:
       "Added generic archive-before-guessing memory grounding clause to `GAME_DELIVERY_READING_RULE` in `game-surface-prompt-floor.ts` (+208 ASCII chars & JSON UTF-8 bytes vs `4,481`; `conductBlock.chars` unchanged at 162), moving `systemChars` 4,481 -> 4,689 and `charShareOfSystemPrompt` to 162 / 4,689 = 0.0345. envelopeChars/envelopeBytes follow the measured JSON delta (24,434 -> 24,642; 35,933 -> 36,141); tokens remain unchanged under `remeasured_2026_11_05`.",
+    remeasured_2026_12_17:
+      "De-stacked repetitive bans and added concise always-on gift preference anchor in DEFAULT_COMPANION_PRESET (`card.json` `system_prompt` / `characterVoice`: -523 raw chars / -526 JSON-escaped chars / -1,554 UTF-8 bytes against HEAD `card.json`, absorbing -22 pre-existing drift over 4,689 to reach measured `systemChars` 4,188; `conductBlock.chars` unchanged at 162), moving `charShareOfSystemPrompt` to 162 / 4,188 = 0.0387. envelopeChars/envelopeBytes follow the measured JSON delta (24,642 -> 24,116; 36,141 -> 34,587); tokens remain unchanged under `remeasured_2026_11_05`.",
   }),
   floor: Object.freeze({
     // The plan-builder-only measurement: 13 tools. The surface a Game session is handed now carries 15, because the two
@@ -269,14 +271,13 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // Measured against `buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, 'zh-CN')`, not summed by hand.
     // The INPUT HEADER the conduct column measures is untouched, so that column stays 162 and its share is re-derived:
     // 162 / 4,481 = 0.0362.
-    systemChars: 4689,
+    systemChars: 4188,
     systemTokens: 5119,
     toolsTokens: 3552,
-    // The recorded envelope plus this change's measured JSON-escaped delta (+208 chars vs remeasured_2026_12_14): the tool
-    // array and the empty message list are unchanged. Not re-measured - see `remeasured_2026_11_19_c`.
-    envelopeChars: 24642,
-    // Same change in UTF-8 JSON bytes: 35,933 + 208 (measured on the JSON-encoded prompt strings).
-    envelopeBytes: 36141,
+    // The recorded envelope plus this change's measured JSON-escaped delta (-526 chars vs remeasured_2026_12_15).
+    envelopeChars: 24116,
+    // Same change in UTF-8 JSON bytes: 36,141 - 1,554 (measured on the JSON-encoded prompt strings).
+    envelopeBytes: 34587,
     envelopeTokens: 8787,
   }),
   conductBlock: Object.freeze({
@@ -284,8 +285,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // list; the name is kept because the pair-budget gate reads this column, and what it measures is stated here.
     chars: 162,
     tokens: 1227,
-    // The measured slice over the measured prompt: 162 / 4,689.
-    charShareOfSystemPrompt: 0.0345,
+    // The measured slice over the measured prompt: 162 / 4,188.
+    charShareOfSystemPrompt: 0.0387,
     tokenShareOfSystemPrompt: 0.24,
   }),
   denominator: Object.freeze([

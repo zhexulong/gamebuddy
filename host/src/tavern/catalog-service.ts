@@ -718,6 +718,10 @@ export function buildGameSurfaceAuthoredCatalog(
         content,
         // The card's own trigger words ride along; the title is only a fallback.
         ...(entry.keys === undefined || entry.keys.length === 0 ? {} : { keys: entry.keys }),
+        ...(entry.secondaryKeys === undefined || entry.secondaryKeys.length === 0
+          ? {}
+          : { secondaryKeys: entry.secondaryKeys }),
+        ...(entry.selectiveLogic === undefined ? {} : { selectiveLogic: entry.selectiveLogic }),
       }));
     const alwaysOnPremise = renderWorldBookText(worldBook.book.alwaysOnPremise, macros);
     sources.push(

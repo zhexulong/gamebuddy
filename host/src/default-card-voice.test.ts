@@ -102,7 +102,7 @@ test("a preset example fits what the transport carries, so the delivery never ha
   // Each example's delivered length as the dehydration the bubble runs measures it. The exact numbers are the reading:
   // a bound alone passed for an example that arrived cut in half.
   const delivered = presetExamples.map((example) => deliveredLength(example.companion));
-  assert.deepEqual(delivered, [38, 43, 34, 21, 30, 29, 27, 20, 21, 29, 30, 29, 24, 22, 34, 19, 20, 21, 28, 26]);
+  assert.deepEqual(delivered, [21, 25, 23, 26, 25, 13, 24, 26, 27, 27, 29, 25, 24, 27, 17, 23, 27, 27, 26, 21]);
   assert.ok(
     Math.max(...delivered) <= maxChars,
     `an example delivers ${Math.max(...delivered)} characters, past the ${maxChars} the presentation transport carries`,
@@ -126,7 +126,7 @@ test("a preset example says one thing and stops, instead of stacking bulletins",
   );
   // The count each example says, in card order: a floor of two would pass for a card where every turn stacked two
   // bulletins, which is the failure this case was written for.
-  assert.deepEqual(terminals, [2, 2, 2, 2, 1, 1, 2, 2, 1, 2, 2, 1, 1, 2, 1, 2, 1, 1, 1, 1]);
+  assert.deepEqual(terminals, [1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1]);
 });
 
 test("most preset examples involve the player rather than reporting at them", () => {

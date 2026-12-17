@@ -357,11 +357,20 @@ test("personal backstory worldbook entries stay off the always-on prefix and act
     assert.equal(farmTurnIds.includes(entryId), false, `routine farm turn falsely triggered ${entryId}`);
   }
 
-  // Conversational backstory turns activate their exact corresponding entry.
+  // Conversational backstory turns activate the primary half and keep deeper split entries sealed until resting/night/rain cues.
   assert.ok(selectedIdsFor("还记得小时候我们翻墙偷摘野桑葚吗").includes("wb-entry-13"));
+  assert.equal(selectedIdsFor("还记得小时候我们翻墙偷摘野桑葚吗").includes("wb-entry-13b"), false);
   assert.ok(selectedIdsFor("你腰间那个旧搪瓷咖啡杯还是大学那会儿留着的？").includes("wb-entry-14"));
+  assert.equal(selectedIdsFor("你腰间那个旧搪瓷咖啡杯还是大学那会儿留着的？").includes("wb-entry-14b"), false);
   assert.ok(selectedIdsFor("想起以前在写字楼天天加班改图真像上辈子").includes("wb-entry-15"));
+  assert.equal(selectedIdsFor("想起以前在写字楼天天加班改图真像上辈子").includes("wb-entry-15b"), false);
   assert.ok(selectedIdsFor("刚搬来接手爷爷这片地时你后悔过吗").includes("wb-entry-16"));
+  assert.equal(selectedIdsFor("刚搬来接手爷爷这片地时你后悔过吗").includes("wb-entry-16b"), false);
   assert.ok(selectedIdsFor("改天给你烤份黑莓脆皮乐配绿茶吧").includes("wb-entry-17"));
+  assert.equal(selectedIdsFor("改天给你烤份黑莓脆皮乐配绿茶吧").includes("wb-entry-17b"), false);
   assert.ok(selectedIdsFor("镇上的人和莉亚、格斯平时处得怎么样").includes("wb-entry-18"));
+  assert.equal(selectedIdsFor("镇上的人和莉亚、格斯平时处得怎么样").includes("wb-entry-18b"), false);
+
+  // When a layered backstory topic coincides with a quiet/night/rain admission cue, the matching deep entry opens.
+  assert.ok(selectedIdsFor("下雨夜里坐在屋里喝杯歇着，想起以前写字楼辞职那晚").includes("wb-entry-15b"));
 });
