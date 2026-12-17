@@ -336,7 +336,10 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
       company = clampUnit(company * 0.4);
       socialFriction = clampUnit(socialFriction * 0.35);
       warmth = clampUnit(warmth * 0.6);
-      pendingDelta = "none";
+      const keepWeatherDelta =
+        pendingWeatherTransition !== undefined &&
+        (pendingDelta === "rain_started" || pendingDelta === "weather_clearing");
+      if (!keepWeatherDelta) pendingDelta = "none";
       pushCause("day_reset");
       return;
     }

@@ -265,3 +265,29 @@ test("bidirectional weather changes and first-visit non-Farm locations mark boun
   drive.observeFact(snapFact(5, { location: "Beach", weather: "sunny" }, now), now);
   assert.equal(drive.consumeIdleCue(now + 1_000).deltaKind, "none");
 });
+
+test("overnight rain transition arriving before day_started is preserved instead of wiped by day_reset", () => {
+  const drive = createCompanionWorldDriveTracker();
+  let now = 1_700_040_000_000;
+
+  drive.observeFact(snapFact(1, { dayOfMonth: 11, weather: "sunny" }, now), now);
+  now += 5_000;
+  drive.observeFact(snapFact(2, { dayOfMonth: 12, weather: "rain", timeOfDay: 600 }, now), now);
+  drive.observeFact(
+    {
+      source: "stardew_mod",
+      kind: "world_fact",
+      eventId: "day_12",
+      sourceEventId: "day_12",
+      correlationId: "day_12",
+      revision: 30,
+      occurredAtMs: now,
+      semanticKind: "day_started",
+      payload: { kind: "day_started", totalDays: 12 },
+    },
+    now,
+  );
+  assert.equal(drive.peekWeatherTransitionCue(), "sunny->rain");
+  assert.equal(drive.reading(now).pendingDelta, "rain_started");
+  assert.equal(drive.consumeIdleCue(now + 1_000).deltaKind, "rain_started");
+});
