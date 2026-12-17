@@ -3,6 +3,7 @@ import { assertNever } from "./assert-never.js";
 import { createCompanionActivityIndicator } from "./companion-activity.js";
 import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import type { CompanionLiveSourceEvidenceSink } from "./companion-live-source-attestation.js";
+import { type CompanionTurnSpeechResult, STARDEW_SAY_TOOL_NAME } from "./companion-speech-tool.js";
 import { isRefusedTurnEvent } from "./companion-turn-refusal.js";
 import { isHighSalienceTurnFacts } from "./event-pump-contracts.js";
 import {
@@ -342,6 +343,7 @@ export class CompanionLoop {
   #expressionTurnGate: ExpressionTurnGate | undefined;
   #onDayStartedBeforeTurn: ((args: Readonly<{ totalDays: number | null }>) => Promise<void>) | undefined;
   #activeOpener: TurnOpening | undefined;
+  #activeTurnSpeech: ((rawText: string) => Promise<CompanionTurnSpeechResult>) | undefined;
   #steeredByPlayerThisTurn = false;
   #inFlight: Promise<CompanionTurnOutcome> | undefined;
   #cancelQueuedDelivery: (() => void) | undefined;
@@ -554,6 +556,14 @@ export class CompanionLoop {
 
   public attachDayStartedHook(hook: (args: Readonly<{ totalDays: number | null }>) => Promise<void>): void {
     this.#onDayStartedBeforeTurn = hook;
+  }
+
+  /** Delivers one in-turn speech-tool bubble when a presenter-backed turn is active and has not yet spoken. */
+  public async speakInTurn(rawText: string): Promise<CompanionTurnSpeechResult> {
+    if (this.#activeTurnSpeech === undefined) {
+      return Object.freeze({ ok: false as const, reasonCode: "no_active_turn" });
+    }
+    return await this.#activeTurnSpeech(rawText);
   }
 
   /** How many flush calls this loop saw answered "not owed": one reading of the only-new-shape traffic in a run's log. */
@@ -783,6 +793,8 @@ export class CompanionLoop {
     /** Did Pi classify the message it ended on as a provider failure or a cancellation? Read from the raw stream. */
     let assistantFailed = false;
     const thinkingObservation = createThinkingObservation();
+    let toolSpeechBubble: NativeCompanionTurnBubble | undefined;
+    let toolSpeechDelivered = false;
     /**
      * Publishes `speaking` for the text now arriving.
      *
@@ -954,7 +966,7 @@ export class CompanionLoop {
                 // Text that arrives after the gesture is the narration the gesture exists to replace, so it reaches
                 // neither the activity state nor the voice lane. Voice is a streaming lane with no retraction, which is
                 // why the swallow has to be decided HERE and not at the bubble.
-                if (silentTerminator !== undefined) return;
+                if (silentTerminator !== undefined || toolSpeechBubble !== undefined) return;
                 // Her text has started arriving. Published outside the voice branch below, because voice is one
                 // consumer of the preview lane and not the lane itself.
                 noteTextArriving();
@@ -981,6 +993,9 @@ export class CompanionLoop {
                 if (this.voiceSink !== undefined) {
                   try {
                     await voiceBegin;
+                    await this.#appendToolSpeechVoiceIfNeeded(text, toolSpeechDelivered, () => {
+                      toolSpeechDelivered = false;
+                    });
                     await this.voiceSink.finalize();
                     voiceFinalized = true;
                   } catch {
@@ -1047,6 +1062,24 @@ export class CompanionLoop {
           // this lane, so nothing here can be split into a second bubble.
           nativeContentObserver.openPreviews();
         }
+        this.#activeTurnSpeech = async (rawText) =>
+          deliverToolSpeechInTurn({
+            rawText,
+            settled,
+            silentTerminator,
+            alreadySpoken: producedText || toolSpeechBubble !== undefined,
+            nativeContentObserver,
+            onSpoken: (spoken) => {
+              producedText = true;
+              spokeBeforeTerminator = true;
+              toolSpeechBubble = spoken.bubble;
+              toolSpeechDelivered = true;
+              noteTextArriving();
+              if (this.#activeOpener !== undefined && this.#expressionTurnGate !== undefined) {
+                openExpressionTurnGateAfterAnswer(this.#expressionTurnGate);
+              }
+            },
+          });
       };
       /**
        * Pi settled this turn: record how it ended, name it on the evidence sink, and release the turn's wait.
@@ -1084,7 +1117,7 @@ export class CompanionLoop {
         // "acted" and "spoke" into `completed`. `tool_execution_start` is the one event type that fires for every tool a
         // turn runs, including a `stardew_plan_work` batch, and it is the SDK's own name for it.
         if (event.type === "tool_execution_start") {
-          producedWork = true;
+          if (event.toolName !== STARDEW_SAY_TOOL_NAME) producedWork = true;
           this.#activity.transition("working");
         }
         // A tool call has returned, and what happens next is decided by what it left behind: an execution this pump
@@ -1191,12 +1224,13 @@ export class CompanionLoop {
       // EVERY TURN THAT GETS HERE ANSWERS, and the answer is a result: the bubble it committed, or the name of what
       // withheld it. A turn with no presenter attached at all is the loop's own case, and it names itself here instead of
       // leaving `undefined` to read as silence.
-      turnDelivery =
-        silentTerminator !== undefined && !spokeBeforeTerminator
-          ? Object.freeze({ delivered: 0 as const, reason: silentTerminator })
-          : nativeContentObserver === undefined
-            ? Object.freeze({ delivered: 0 as const, reason: NO_NATIVE_PRESENTER })
-            : nativeContentObserver.deliverTurn();
+      this.#activeTurnSpeech = undefined;
+      turnDelivery = resolveSettledTurnDelivery({
+        toolSpeechBubble,
+        silentTerminator,
+        spokeBeforeTerminator,
+        nativeContentObserver,
+      });
       try {
         await nativeContentObserver?.close();
       } catch (error) {
@@ -1246,6 +1280,7 @@ export class CompanionLoop {
       // the turn completed. `unobserved` is impossible here — reaching this point means the turn ran.
       return turnOutcome ?? "completed";
     } finally {
+      this.#activeTurnSpeech = undefined;
       watchdog?.dispose();
       this.#activeOpener = undefined;
       this.#steeredByPlayerThisTurn = false;
@@ -1356,6 +1391,12 @@ export class CompanionLoop {
       if (this.pump.hasExecutionInFlight) this.#activity.transition("busy");
       else if (!this.pump.hasPendingDelivery) this.#activity.transition("idle");
     }
+  }
+
+  async #appendToolSpeechVoiceIfNeeded(text: string, fromToolSpeech: boolean, markSent: () => void): Promise<void> {
+    if (!fromToolSpeech || this.voiceSink === undefined) return;
+    await this.voiceSink.append(text.normalize("NFC"));
+    markSent();
   }
 
   /**
@@ -1533,6 +1574,54 @@ function extractDayStartedFromBatch(
   const rawDay = payload.day ?? payload.totalDays ?? nestedWorld?.totalDays;
   const totalDays = typeof rawDay === "number" && Number.isFinite(rawDay) ? Math.trunc(rawDay) : null;
   return { present: true, totalDays };
+}
+
+function deliverToolSpeechInTurn(
+  input: Readonly<{
+    rawText: string;
+    settled: boolean;
+    silentTerminator: SilentTerminatorSuppression | undefined;
+    alreadySpoken: boolean;
+    nativeContentObserver: NativeCompanionContentObserver | undefined;
+    onSpoken: (spoken: Readonly<{ text: string; bubble: NativeCompanionTurnBubble }>) => void;
+  }>,
+): CompanionTurnSpeechResult {
+  if (input.settled) return Object.freeze({ ok: false as const, reasonCode: "no_active_turn" });
+  if (input.silentTerminator !== undefined) {
+    return Object.freeze({ ok: false as const, reasonCode: "silent_turn_closed" });
+  }
+  if (input.alreadySpoken) {
+    return Object.freeze({ ok: false as const, reasonCode: "already_spoken_this_turn" });
+  }
+  if (input.nativeContentObserver === undefined) {
+    return Object.freeze({ ok: false as const, reasonCode: NO_NATIVE_PRESENTER });
+  }
+  const spoken = input.nativeContentObserver.deliverToolSpeech(input.rawText);
+  if (spoken.delivered === 0) {
+    return Object.freeze({ ok: false as const, reasonCode: spoken.reason });
+  }
+  input.onSpoken({ text: spoken.text, bubble: spoken.bubble });
+  return Object.freeze({ ok: true as const, text: spoken.text, bubble: spoken.bubble });
+}
+
+function resolveSettledTurnDelivery(
+  input: Readonly<{
+    toolSpeechBubble: NativeCompanionTurnBubble | undefined;
+    silentTerminator: SilentTerminatorSuppression | undefined;
+    spokeBeforeTerminator: boolean;
+    nativeContentObserver: NativeCompanionContentObserver | undefined;
+  }>,
+): CompanionTurnDelivery {
+  if (input.toolSpeechBubble !== undefined) {
+    return Object.freeze({ delivered: 1 as const, bubble: input.toolSpeechBubble });
+  }
+  if (input.silentTerminator !== undefined && !input.spokeBeforeTerminator) {
+    return Object.freeze({ delivered: 0 as const, reason: input.silentTerminator });
+  }
+  if (input.nativeContentObserver === undefined) {
+    return Object.freeze({ delivered: 0 as const, reason: NO_NATIVE_PRESENTER });
+  }
+  return input.nativeContentObserver.deliverTurn();
 }
 
 function isSettledTailPresentationFailure(error: unknown): boolean {

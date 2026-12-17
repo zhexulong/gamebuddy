@@ -13,6 +13,7 @@ import { assertNever } from "../../../assert-never.js";
 import type { CompanionInterruption } from "../../../companion-interruption.js";
 import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
 import { CompanionLoop, type CompanionTurnVolatileContext } from "../../../companion-loop.js";
+import { createCompanionTurnSpeechBridge, createStardewSayTool } from "../../../companion-speech-tool.js";
 import { CompanionProactivenessStore, companionProactivenessStorePath } from "../../../companion-proactiveness.js";
 import {
   createEnvironmentFactsRecord,
@@ -3476,7 +3477,9 @@ export function createHostGameRuntimeMaterializer(
           nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
         ) => void = () => {};
         const planWaitController = createPlanWaitController(new Set());
-        const fixedTools = bodyProgramMounted
+        const speechBridge = createCompanionTurnSpeechBridge();
+        const stardewSayTool = createStardewSayTool(speechBridge.speak);
+        const bodyProgramTools = bodyProgramMounted
           ? createBodyProgramTools(
               bodyProgramConsumer,
               execution.connection,
@@ -3490,6 +3493,7 @@ export function createHostGameRuntimeMaterializer(
               (settledNodes) => observeSettledProgramNodes(settledNodes),
             )
           : Object.freeze([]);
+        const fixedTools = Object.freeze([stardewSayTool, ...bodyProgramTools]);
         const recovery = tracedStep(runTrace, RUN_SPAN_NAMES.journalRead, { journal: "recovery", at: "binding" }, () =>
           readStardewRecoveryBindingContext(recoveryContext),
         );
@@ -3591,6 +3595,7 @@ export function createHostGameRuntimeMaterializer(
           publish: (fact) => announceHostFact(fact, FACT_PRODUCER.worldStateRefreshRefused),
         });
         planWaitController.bindLoop(loop);
+        speechBridge.bindLoop(loop);
         const proactivenessStore = new CompanionProactivenessStore(
           companionProactivenessStorePath(runtime.paths.runtimeCwd),
         );

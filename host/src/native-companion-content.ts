@@ -316,7 +316,8 @@ export const NATIVE_COMPANION_PART_SUPPRESSIONS = Object.freeze([
 
 export type NativeCompanionPartSuppression =
   | (typeof NATIVE_COMPANION_PART_SUPPRESSIONS)[number]
-  | PunctuationOnlySuppression;
+  | PunctuationOnlySuppression
+  | typeof TURN_WITHHELD.alreadyDelivered;
 
 /**
  * What became of one assistant message's text parts.
@@ -378,6 +379,19 @@ export type NativeCompanionContentSinks = Readonly<{
   ): void | Promise<void>;
 }>;
 
+export type NativeCompanionToolSpeechDelivery = Readonly<
+  | { delivered: 1; text: string; bubble: NativeCompanionTurnBubble }
+  | {
+      delivered: 0;
+      reason:
+        | TurnWithheldReason
+        | "blank_text"
+        | "empty_after_projection"
+        | "undrawable_text"
+        | PunctuationOnlySuppression;
+    }
+>;
+
 export type NativeCompanionContentObserver = Readonly<{
   /** Enables ephemeral text deltas after the surface's durable running barrier. */
   openPreviews(): void;
@@ -390,6 +404,11 @@ export type NativeCompanionContentObserver = Readonly<{
   revoke(): void;
   /** Detaches the subscription and waits for already-admitted callbacks. */
   close(): Promise<void>;
+  /**
+   * Presents one in-turn speech-tool line as this turn's single bubble while tool work continues.
+   * Refuses if the turn already spoke, closed, uses message delivery, or carries no speakable words.
+   */
+  deliverToolSpeech(rawText: string): NativeCompanionToolSpeechDelivery;
   /**
    * Ends this prompt turn's delivery, for a surface whose unit is the turn.
    *
@@ -647,17 +666,11 @@ export function attachNativeCompanionContent(
    * `deliverTurn` reports on the bubble's own record (`truncatedChars`, `sentencesDropped`).
    * </p>
    */
-  const deliverTurn = (): NativeCompanionTurnDelivery => {
-    // EACH WAY A TURN ENDS WITHOUT A BUBBLE HAS ITS OWN NAME, in the order the reasons outrank each other: a surface that
-    // owes no turn bubble at all, then one that already spoke, then one that was stopped, then a turn with nothing to say.
-    if (!turnUnit) return withheld(TURN_WITHHELD.messageUnit);
-    if (turnDelivered) return withheld(TURN_WITHHELD.alreadyDelivered);
-    if (revoked || closed) return withheld(TURN_WITHHELD.stopped);
-    // A turn that said nothing has no bubble: the sound is a head on speech, never a line of its own. It has still ENDED,
-    // and the answer says so.
-    if (turnParagraphs.length === 0) return withheld(TURN_WITHHELD.nothingToSay);
+  const commitTurnBubble = (
+    speech: string,
+    stopReason: NativeAssistantStopReason,
+  ): Readonly<{ text: string; bubble: NativeCompanionTurnBubble }> => {
     turnDelivered = true;
-    const speech = turnParagraphs.join(" ");
     // The sound is spent from the same ceiling: a bubble that is nothing but the interjection would spend the player's
     // whole glance on "欸。" and say none of what she actually said — and when `speech` carries only inline bracket tags,
     // prepending a sound would turn a direction-only reply into a bare interjection bubble after `stripInlineAudioTags`.
@@ -668,15 +681,47 @@ export function attachNativeCompanionContent(
         ? Object.freeze({ text: speech, truncatedChars: 0, sentencesDropped: 0 })
         : budgetedSpeechHead(speech, { maxChars: Math.max(1, lengthBudget.maxChars - soundChars) });
     const text = sound === null ? head.text : `${sound} ${head.text}`;
-    dispatch(async () => await sinks.onFinalText(text, turnStopReason));
-    return Object.freeze({
-      delivered: 1 as const,
-      bubble: Object.freeze({
-        chars: text.length,
-        truncatedChars: head.truncatedChars,
-        sentencesDropped: head.sentencesDropped,
-      }),
+    const bubble = Object.freeze({
+      chars: text.length,
+      truncatedChars: head.truncatedChars,
+      sentencesDropped: head.sentencesDropped,
     });
+    dispatch(async () => await sinks.onFinalText(text, stopReason));
+    return Object.freeze({ text, bubble });
+  };
+
+  const deliverToolSpeech = (rawText: string): NativeCompanionToolSpeechDelivery => {
+    if (!turnUnit) return Object.freeze({ delivered: 0 as const, reason: TURN_WITHHELD.messageUnit });
+    if (!opened || revoked || closed) return Object.freeze({ delivered: 0 as const, reason: TURN_WITHHELD.stopped });
+    if (turnDelivered || turnParagraphs.length > 0) {
+      return Object.freeze({ delivered: 0 as const, reason: TURN_WITHHELD.alreadyDelivered });
+    }
+    if (rawText.trim().length === 0) return Object.freeze({ delivered: 0 as const, reason: "blank_text" });
+    const cleaned = readSafeTextValue(rawText, stripStageDirection, dropScaffolding);
+    if (cleaned === null) {
+      return Object.freeze({
+        delivered: 0 as const,
+        reason: presentIsEmpty(rawText) ? "empty_after_projection" : "undrawable_text",
+      });
+    }
+    if (isSilenceOnly(cleaned)) {
+      return Object.freeze({ delivered: 0 as const, reason: punctuationOnlyReason(cleaned.length) });
+    }
+    const committed = commitTurnBubble(cleaned, "toolUse");
+    return Object.freeze({ delivered: 1 as const, text: committed.text, bubble: committed.bubble });
+  };
+
+  const deliverTurn = (): NativeCompanionTurnDelivery => {
+    // EACH WAY A TURN ENDS WITHOUT A BUBBLE HAS ITS OWN NAME, in the order the reasons outrank each other: a surface that
+    // owes no turn bubble at all, then one that already spoke, then one that was stopped, then a turn with nothing to say.
+    if (!turnUnit) return withheld(TURN_WITHHELD.messageUnit);
+    if (turnDelivered) return withheld(TURN_WITHHELD.alreadyDelivered);
+    if (revoked || closed) return withheld(TURN_WITHHELD.stopped);
+    // A turn that said nothing has no bubble: the sound is a head on speech, never a line of its own. It has still ENDED,
+    // and the answer says so.
+    if (turnParagraphs.length === 0) return withheld(TURN_WITHHELD.nothingToSay);
+    const committed = commitTurnBubble(turnParagraphs.join(" "), turnStopReason);
+    return Object.freeze({ delivered: 1 as const, bubble: committed.bubble });
   };
 
   /**
@@ -722,6 +767,46 @@ export function attachNativeCompanionContent(
         for (const part of splitForBudget(piece)) await sinks.onIncrementalText!(part);
       });
     }, workingRemarkDelayMs(pendingSentences[0]!));
+  };
+
+  const emitPreviewTextDelta = (delta: string): void => {
+    if (turnUnit && turnDelivered) return;
+    // A `drop` surface releases only what no reasoning frame can still
+    // claim, so the fragment may be shorter than the delta, or empty while a
+    // marker is being spelled out. Under the message unit's incremental
+    // activation every delta additionally feeds this message's accumulator;
+    // each sentence completed in arrival order is dehydrated and emitted
+    // immediately, so the surface can present finished dialogue before
+    // message_end. The turn unit has no mid-turn piece at all: its text is
+    // read from the message at `message_end`.
+    const released = previewProjection === undefined ? delta : previewProjection.push(delta);
+    if (released.length > 0) dispatch(async () => await sinks.onPreviewDelta(released));
+    if (incrementalActive && !turnUnit) {
+      // Each sentence that completes inside this delta joins the message's
+      // held paragraph; the silence timer decides whether the first one has
+      // been held long enough to be spoken as the turn's working remark.
+      for (const sentence of incrementalAccumulator.push(delta)) pendingSentences.push(sentence);
+      if (pendingSentences.length > 0) scheduleWorkingRemark();
+    }
+  };
+
+  const recordTurnUnitMessageEnd = (finalMessage: AssistantMessage, stopReason: NativeAssistantStopReason): void => {
+    if (turnDelivered) {
+      reportMessageText(finalMessage, TURN_WITHHELD.alreadyDelivered);
+      return;
+    }
+    const paragraph = readSafeAssistantText(finalMessage, stripStageDirection, dropScaffolding);
+    if (paragraph === null) {
+      reportMessageText(finalMessage, bubbleSuppressionFor(finalMessage));
+      return;
+    }
+    if (isSilenceOnly(paragraph)) {
+      reportMessageText(finalMessage, punctuationOnlyReason(paragraph.length));
+      return;
+    }
+    reportMessageText(finalMessage, null);
+    turnParagraphs.push(paragraph);
+    turnStopReason = stopReason;
   };
 
   const clearRemarkTimer = (): void => {
@@ -785,24 +870,7 @@ export function attachNativeCompanionContent(
         typeof assistantMessageEvent.delta === "string" &&
         assistantMessageEvent.delta.length > 0
       ) {
-        const delta = assistantMessageEvent.delta as string;
-        // A `drop` surface releases only what no reasoning frame can still
-        // claim, so the fragment may be shorter than the delta, or empty while a
-        // marker is being spelled out. Under the message unit's incremental
-        // activation every delta additionally feeds this message's accumulator;
-        // each sentence completed in arrival order is dehydrated and emitted
-        // immediately, so the surface can present finished dialogue before
-        // message_end. The turn unit has no mid-turn piece at all: its text is
-        // read from the message at `message_end`.
-        const released = previewProjection === undefined ? delta : previewProjection.push(delta);
-        if (released.length > 0) dispatch(async () => await sinks.onPreviewDelta(released));
-        if (incrementalActive && !turnUnit) {
-          // Each sentence that completes inside this delta joins the message's
-          // held paragraph; the silence timer decides whether the first one has
-          // been held long enough to be spoken as the turn's working remark.
-          for (const sentence of incrementalAccumulator.push(delta)) pendingSentences.push(sentence);
-          if (pendingSentences.length > 0) scheduleWorkingRemark();
-        }
+        emitPreviewTextDelta(assistantMessageEvent.delta as string);
       }
       return;
     }
@@ -860,31 +928,7 @@ export function attachNativeCompanionContent(
         return;
       }
       if (turnUnit) {
-        // ONE BUBBLE PER PROMPT TURN. This message's text joins the turn's speech instead of being
-        // presented on its own, and the tool-use case is the one this changes most: a message that
-        // also calls a tool is the companion speaking while she works, and it now speaks in the same
-        // bubble as the answer instead of in a bubble of its own. Nothing is dropped - the bubble
-        // carries every non-empty text part of the turn, in arrival order - and nothing is delivered
-        // early either, because a bubble cannot be retracted and later text belongs in it.
-        const paragraph = readSafeAssistantText(finalMessage, stripStageDirection, dropScaffolding);
-        if (paragraph === null) {
-          reportMessageText(finalMessage, bubbleSuppressionFor(finalMessage));
-          return;
-        }
-        // A PARAGRAPH OF NOTHING BUT SILENCE MARKS IS NOT SPEECH, so it never joins the bubble - and the drop is named,
-        // because a part that vanishes without a count reads exactly like a companion who said nothing (`round79`'s
-        // `chars 5 / 5 / 2`). A turn whose every message was one of these delivers no bubble at all
-        // (`nothing_to_say`), which is the ending the model had no channel for and typed dots to fake.
-        //
-        // The rules this parameter is not: it is not a length rule and not a filter over punctuation inside a sentence.
-        // `…… 好吧` carries a word, so it is speech; `？` alone carries none of `SILENCE_MARKERS`, so it is speech too.
-        if (isSilenceOnly(paragraph)) {
-          reportMessageText(finalMessage, punctuationOnlyReason(paragraph.length));
-          return;
-        }
-        reportMessageText(finalMessage, null);
-        turnParagraphs.push(paragraph);
-        turnStopReason = stopReason;
+        recordTurnUnitMessageEnd(finalMessage, stopReason);
         return;
       }
       // A tool-use assistant message is an intermediate agent-loop result, not the turn's answer:
@@ -960,6 +1004,7 @@ export function attachNativeCompanionContent(
   };
 
   return Object.freeze({
+    deliverToolSpeech,
     deliverTurn,
     openPreviews(): void {
       if (!opened || revoked || closed) return;
@@ -1041,17 +1086,8 @@ function presentationFlags(
   return { stripStageDirection: stageDirection === "strip", dropScaffolding: scaffolding === "drop" };
 }
 
-function readSafeAssistantText(
-  message: AssistantMessage,
-  stripStageDirection: boolean,
-  dropScaffolding: boolean,
-): string | null {
-  const joined = message.content
-    .filter(isTextContent)
-    .map((entry) => entry.text)
-    .join("")
-    .trim()
-    .normalize("NFC");
+function readSafeTextValue(rawText: string, stripStageDirection: boolean, dropScaffolding: boolean): string | null {
+  const joined = rawText.trim().normalize("NFC");
   // A `strip` surface cannot draw a `*...*` beat, so its scaffolding is
   // removed here and a pure-beat reply is rejected below. A `keep` surface (the
   // Chat transcript) receives the model's exact text: its renderer draws the
@@ -1069,6 +1105,21 @@ function readSafeAssistantText(
   )
     return null;
   return value;
+}
+
+function readSafeAssistantText(
+  message: AssistantMessage,
+  stripStageDirection: boolean,
+  dropScaffolding: boolean,
+): string | null {
+  return readSafeTextValue(
+    message.content
+      .filter(isTextContent)
+      .map((entry) => entry.text)
+      .join(""),
+    stripStageDirection,
+    dropScaffolding,
+  );
 }
 
 /**
