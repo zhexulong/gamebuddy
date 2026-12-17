@@ -3515,7 +3515,9 @@ export function createHostGameRuntimeMaterializer(
           runTrace,
           expressionTurnGate: runtime.expressionTurnGate,
           onDayStartedBeforeTurn: async ({ totalDays }) => {
+            if (execution.world.saveId) process.env.GAMEBUDDY_SAVE_ID = execution.world.saveId;
             if (totalDays !== null) {
+              process.env.GAMEBUDDY_TOTAL_DAYS = String(totalDays);
               await pruneGameBuddyOngoingNotes({
                 continuityId: recovery.identity.continuityId,
                 runtimeCwd: runtime.paths.runtimeCwd,
