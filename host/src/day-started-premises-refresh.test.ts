@@ -91,3 +91,68 @@ test("day_started refreshes systemPrompt preamble ONLY when reflect settled AND 
     runtime.session.dispose();
   }
 });
+
+test("createGameDayStartedHandler triggers background reflect per day boundary and defers refresh while in flight", async () => {
+  const mod = await import(
+    "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
+  );
+  const factory = (mod as Record<string, unknown>).createGameDayStartedHandler as
+    | ((
+        continuityId: string,
+        saveId: string,
+        runtime: Readonly<{
+          paths: Readonly<{ runtimeCwd: string }>;
+          refreshSharedPremisesAtDayBoundary: (
+            args: Readonly<{ currentTotalDays?: number; reflectSettled: boolean }>,
+          ) => Promise<unknown>;
+        }>,
+        deps?: Readonly<{
+          pruneOngoingNotes?: (
+            args: Readonly<{ continuityId: string; runtimeCwd: string; saveId: string; currentTotalDays: number }>,
+          ) => Promise<number>;
+          runBackgroundReflect?: (runtimeCwd: string) => Promise<unknown>;
+        }>,
+      ) => (args: Readonly<{ totalDays: number | null }>) => Promise<void>)
+    | undefined;
+  assert.equal(typeof factory, "function", "createGameDayStartedHandler must be exported for day-boundary tests");
+  const root = await canonicalTestRoot("gb-day-reflect-");
+  roots.push(root);
+  const refreshCalls: Array<Readonly<{ currentTotalDays?: number; reflectSettled: boolean }>> = [];
+  let releaseReflect!: () => void;
+  let reflectStarts = 0;
+  const handler = factory!(
+    "cont_day_reflect",
+    "save_day_reflect",
+    {
+      paths: { runtimeCwd: root },
+      refreshSharedPremisesAtDayBoundary: async (args) => {
+        refreshCalls.push(args);
+        return { refreshed: false, reason: "unchanged" };
+      },
+    },
+    {
+      pruneOngoingNotes: async () => 0,
+      runBackgroundReflect: async () => {
+        reflectStarts += 1;
+        await new Promise<void>((resolve) => {
+          releaseReflect = resolve;
+        });
+      },
+    },
+  );
+  await handler({ totalDays: 5 });
+  assert.equal(reflectStarts, 1, "first day_started triggers overnight background reflect once");
+  assert.equal(refreshCalls[0]?.reflectSettled, true);
+
+  // Next day arrives while reflect from day 5 is still in flight: must defer refresh and not spawn second reflect.
+  await handler({ totalDays: 6 });
+  assert.equal(reflectStarts, 1, "in-flight reflect must not double-spawn");
+  assert.equal(refreshCalls[1]?.reflectSettled, false);
+
+  releaseReflect();
+  await new Promise((r) => setTimeout(r, 20));
+
+  await handler({ totalDays: 7 });
+  assert.equal(reflectStarts, 2, "settled day boundary resumes background reflect on next day");
+  assert.equal(refreshCalls[2]?.reflectSettled, true);
+});

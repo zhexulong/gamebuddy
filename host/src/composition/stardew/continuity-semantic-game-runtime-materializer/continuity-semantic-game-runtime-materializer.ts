@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pruneGameBuddyOngoingNotes } from "@cortexkit/pi-magic-context/memory";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { COMPANION_REFLECTION_PENDING_FILE } from "../../companion-session-reflection.js";
+import { COMPANION_REFLECTION_PENDING_FILE, reflectCompanionSessionOnce } from "../../companion-session-reflection.js";
 import { Type } from "typebox";
 import {
   type HostNodeAdmissionResult,
@@ -3329,7 +3329,7 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   return loop;
 }
 
-function createGameDayStartedHandler(
+export function createGameDayStartedHandler(
   continuityId: string,
   saveId: string,
   runtime: Readonly<{
@@ -3338,22 +3338,41 @@ function createGameDayStartedHandler(
       args: Readonly<{ currentTotalDays?: number; reflectSettled: boolean }>,
     ) => Promise<unknown>;
   }>,
+  deps: Readonly<{
+    pruneOngoingNotes?: typeof pruneGameBuddyOngoingNotes;
+    runBackgroundReflect?: (runtimeCwd: string) => Promise<unknown>;
+  }> = {},
 ): (args: Readonly<{ totalDays: number | null }>) => Promise<void> {
+  const pruneNotes = deps.pruneOngoingNotes ?? pruneGameBuddyOngoingNotes;
+  const runReflect = deps.runBackgroundReflect ?? ((runtimeCwd: string) => reflectCompanionSessionOnce({ runtimeCwd }));
+  let reflectionInFlight = false;
+  let lastReflectedTotalDays: number | null = null;
   return async ({ totalDays }) => {
     if (saveId) process.env.GAMEBUDDY_SAVE_ID = saveId;
     if (totalDays !== null) {
       process.env.GAMEBUDDY_TOTAL_DAYS = String(totalDays);
-      await pruneGameBuddyOngoingNotes({
+      await pruneNotes({
         continuityId,
         runtimeCwd: runtime.paths.runtimeCwd,
         saveId,
         currentTotalDays: totalDays,
       }).catch(() => 0);
     }
+    const pendingExists = existsSync(join(runtime.paths.runtimeCwd, COMPANION_REFLECTION_PENDING_FILE));
     await runtime.refreshSharedPremisesAtDayBoundary({
       ...(totalDays === null ? {} : { currentTotalDays: totalDays }),
-      reflectSettled: !existsSync(join(runtime.paths.runtimeCwd, COMPANION_REFLECTION_PENDING_FILE)),
+      reflectSettled: !reflectionInFlight && !pendingExists,
     });
+    if (totalDays !== null && totalDays !== lastReflectedTotalDays && !reflectionInFlight && !pendingExists) {
+      lastReflectedTotalDays = totalDays;
+      reflectionInFlight = true;
+      void Promise.resolve()
+        .then(() => runReflect(runtime.paths.runtimeCwd))
+        .catch(() => undefined)
+        .finally(() => {
+          reflectionInFlight = false;
+        });
+    }
   };
 }
 
