@@ -85,9 +85,10 @@ internal sealed partial class ExecutionManager
             execute: (executionId, admittedRequestId) =>
                 this.ExecuteSitSeat(executionId, admittedRequestId, targetX, targetY, resolvedTargetId, resolvedAtExecution, staleReading),
             authorize: this.AuthorizeActorOnReadyWorld,
-            // THE ENGINE'S OWN REACH, not an invented radius: `AddSittingFarmer` only answers a seat position within 96 px of
-            // the standing position (Furniture.cs:736-747), so the walk ends where that test can pass.
-            inReach: (actor, _, _) => seat?.IsCloseEnoughToFarmer(actor) == true);
+            // THE ENGINE'S OWN REACH, not an invented radius: `AddSittingFarmer` only answers an unoccupied seat position
+            // within 96 px Euclidean distance of `actor.getStandingPosition()` (Furniture.cs:731-756), whereas
+            // `IsCloseEnoughToFarmer` checks an axis-aligned box inflated by 96 px (admitting diagonal corners up to 135 px).
+            inReach: (actor, _, _) => seat?.IsCloseEnoughToFarmer(actor) == true && SitSeatResolution.HasFreeSeatWithinSitReach(seat, actor));
     }
 
     private LocalExecutionReceipt ExecuteSitSeat(
@@ -105,7 +106,7 @@ internal sealed partial class ExecutionManager
         if (!this.TryDescribeSeat(location, targetX, targetY, expectedTargetId, out Furniture? seat, out _, out string refusalCode, out string refusalEvidence))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusalCode, refusalEvidence + ";" + TileContentsEvidence(location, targetX, targetY) + staleReading);
         Furniture resolved = seat!;
-        if (!resolved.IsCloseEnoughToFarmer(Game1.player))
+        if (!resolved.IsCloseEnoughToFarmer(Game1.player) || !SitSeatResolution.HasFreeSeatWithinSitReach(resolved, Game1.player))
             return this.RememberTerminal(
                 requestId,
                 executionId,
@@ -162,6 +163,7 @@ internal sealed partial class ExecutionManager
             + $"seated_before={seatedBefore.ToString().ToLowerInvariant()}"
             + $";seated_after={Game1.player.IsSitting().ToString().ToLowerInvariant()};"
             + $"can_move={Game1.player.CanMove.ToString().ToLowerInvariant()};"
+            + $"using_tool={Game1.player.UsingTool.ToString().ToLowerInvariant()};"
             + $"emoting={Game1.player.IsEmoting.ToString().ToLowerInvariant()}" + staleReading,
             this.TryCreateLocalObservation(Game1.player));
     }
@@ -608,6 +610,22 @@ internal sealed partial class ExecutionManager
 
 internal static class SitSeatResolution
 {
+    /// <summary>Matches <see cref="Furniture.AddSittingFarmer"/>'s 96 px Euclidean check over unoccupied seat positions.</summary>
+    internal static bool HasFreeSeatWithinSitReach(Furniture seat, Farmer actor)
+    {
+        List<Vector2> seatPositions = seat.GetSeatPositions();
+        Vector2 standingPosition = actor.getStandingPosition();
+        for (int i = 0; i < seatPositions.Count; i++)
+        {
+            if (seat.sittingFarmers.Values.Contains(i))
+                continue;
+            float distance = ((seatPositions[i] + new Vector2(0.5f, 0.5f)) * 64f - standingPosition).Length();
+            if (distance < 96f)
+                return true;
+        }
+        return false;
+    }
+
     internal delegate bool TryResolvePieceDelegate(
         GameLocation location,
         int x,

@@ -278,6 +278,50 @@ public sealed class WorldObjectRowExistenceTests
         staleSeat.Evidence.Should().Contain("found=");
     }
 
+    [Fact]
+    public void SitSeatOnDiagonalStopWindowEdgeAndRemoteApproachPicksReachableCardinalStance()
+    {
+        using TargetFamilyWorld world = TargetFamilyWorld.Create();
+        Game1.locationContextData = new Dictionary<string, StardewValley.GameData.LocationContexts.LocationContextData>(StringComparer.Ordinal);
+        Game1.netWorldState.Value.GetWeatherForLocation("Default");
+        Game1.locationContextData["Default"] = new StardewValley.GameData.LocationContexts.LocationContextData();
+        Furniture chair = CreatePlacedFurniture(8, 8, "(F)0", furnitureType: Furniture.chair);
+        world.Farm.furniture.Add(chair);
+
+        // Place actor at south edge of TileStopWindow on diagonal tile (7, 9):
+        // StandingPixel = (480, 616), distance to chair center (544, 544) = 96.33 px (>= 96f).
+        // Furniture.IsCloseEnoughToFarmer still returns true here (square box), while Furniture.AddSittingFarmer refuses.
+        Vector2 diagonalStopEdge = TileStopWindow.Centre(new Vector2(7f, 9f)) + new Vector2(0f, TileStopWindow.Pixels);
+        world.Actor.Position = world.Actor.Position + (diagonalStopEdge - world.Actor.StandingPixel.ToVector2());
+        TileStopWindow.HasArrivedFor(world.Actor, new Vector2(7f, 9f), controllerFinished: false).Should().BeTrue();
+        chair.IsCloseEnoughToFarmer(world.Actor).Should().BeTrue();
+
+        long deadlineMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000;
+        var manager = world.NewExecutionManager("sit_seat");
+        LocalExecutionReceipt fromDiagonalEdge = manager.RequestLocalSitSeat(
+            new BridgeExecutionRequest("sit_diag_edge", "sit_diag_edge", "sit_seat", new BridgeExecutionArgs { X = 8, Y = 8 }, 1, deadlineMs),
+            manager);
+
+        fromDiagonalEdge.ReasonCode.Should().NotBe("sit_seat_not_handled", fromDiagonalEdge.Evidence);
+        fromDiagonalEdge.State.Should().Be(ExecutionState.Accepted, fromDiagonalEdge.Evidence);
+        fromDiagonalEdge.Evidence.Should().NotContain("stand_at=7,9", fromDiagonalEdge.Evidence);
+
+        // Remote approach from (7, 15) must walk to a cardinal neighbour ((7,8) or (8,9)), never diagonal (7,9).
+        using TargetFamilyWorld remoteWorld = TargetFamilyWorld.Create();
+        Game1.locationContextData = new Dictionary<string, StardewValley.GameData.LocationContexts.LocationContextData>(StringComparer.Ordinal);
+        Game1.netWorldState.Value.GetWeatherForLocation("Default");
+        Game1.locationContextData["Default"] = new StardewValley.GameData.LocationContexts.LocationContextData();
+        remoteWorld.Farm.furniture.Add(CreatePlacedFurniture(8, 8, "(F)0", furnitureType: Furniture.chair));
+        remoteWorld.StandAt(7, 15);
+        var remoteManager = remoteWorld.NewExecutionManager("sit_seat");
+        LocalExecutionReceipt remoteApproach = remoteManager.RequestLocalSitSeat(
+            new BridgeExecutionRequest("sit_remote", "sit_remote", "sit_seat", new BridgeExecutionArgs { X = 8, Y = 8 }, 1, deadlineMs),
+            remoteManager);
+
+        remoteApproach.State.Should().Be(ExecutionState.Accepted, remoteApproach.Evidence);
+        remoteApproach.Evidence.Should().NotContain("stand_at=7,9", remoteApproach.Evidence);
+    }
+
     private static Furniture CreatePlacedFurniture(int x, int y, string qualifiedItemId, int furnitureType)
     {
         var piece = new Furniture { ItemId = qualifiedItemId[3..] };
