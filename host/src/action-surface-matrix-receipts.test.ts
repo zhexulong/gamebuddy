@@ -21,45 +21,45 @@ type MatrixReceipt = Readonly<{
 
 const receiptPath = process.env.GAMEBUDDY_ACTION_SURFACE_MATRIX_RECEIPTS;
 
-test(
-  "every succeeded deterministic matrix receipt is accepted by its Host completion contract",
-  { skip: receiptPath === undefined || receiptPath.length === 0 },
-  () => {
-    const raw = readFileSync(receiptPath!, "utf8")
-      .split(/\r?\n/u)
-      .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as MatrixReceipt);
-    const expected = (
-      JSON.parse(readFileSync(SURFACE, "utf8")) as { actions: readonly { actionId: string; kind: string }[] }
-    ).actions
-      .filter((action) => action.kind === "execution")
-      .map((action) => action.actionId)
-      .sort();
-    assert.deepEqual(
-      raw.map((receipt) => receipt.actionId).sort(),
-      expected,
-      "the matrix receipt file must name every action-surface execution action exactly once",
+test("every succeeded deterministic matrix receipt is accepted by its Host completion contract", (t) => {
+  if (receiptPath === undefined || receiptPath.length === 0) {
+    t.skip(
+      "BLOCKED: GAMEBUDDY_ACTION_SURFACE_MATRIX_RECEIPTS was not supplied, so the deterministic matrix receipts artifact cannot be read",
     );
-    const succeeded = raw.filter((receipt) => receipt.state === "Succeeded");
-    assert.ok(
-      succeeded.length > 0,
-      "the matrix must produce at least one real succeeded receipt to cross the Host contract",
-    );
-    const findings: string[] = [];
-    for (const receipt of succeeded) {
-      const verdict = judgeStardewCompletionEvidence(receipt.actionId, {
-        state: "succeeded",
-        reasonCode: receipt.reasonCode,
-        evidence: { detail: receipt.evidence },
-      });
-      if (!verdict.accepted)
-        findings.push(
-          `${receipt.actionId} (${receipt.reasonCode}): ${verdict.refusal ?? "completion contract refused"}`,
-        );
-    }
-    assert.equal(findings.length, 0, findings.join("\n"));
-  },
-);
+    return;
+  }
+  const raw = readFileSync(receiptPath!, "utf8")
+    .split(/\r?\n/u)
+    .filter((line) => line.trim().length > 0)
+    .map((line) => JSON.parse(line) as MatrixReceipt);
+  const expected = (
+    JSON.parse(readFileSync(SURFACE, "utf8")) as { actions: readonly { actionId: string; kind: string }[] }
+  ).actions
+    .filter((action) => action.kind === "execution")
+    .map((action) => action.actionId)
+    .sort();
+  assert.deepEqual(
+    raw.map((receipt) => receipt.actionId).sort(),
+    expected,
+    "the matrix receipt file must name every action-surface execution action exactly once",
+  );
+  const succeeded = raw.filter((receipt) => receipt.state === "Succeeded");
+  assert.ok(
+    succeeded.length > 0,
+    "the matrix must produce at least one real succeeded receipt to cross the Host contract",
+  );
+  const findings: string[] = [];
+  for (const receipt of succeeded) {
+    const verdict = judgeStardewCompletionEvidence(receipt.actionId, {
+      state: "succeeded",
+      reasonCode: receipt.reasonCode,
+      evidence: { detail: receipt.evidence },
+    });
+    if (!verdict.accepted)
+      findings.push(`${receipt.actionId} (${receipt.reasonCode}): ${verdict.refusal ?? "completion contract refused"}`);
+  }
+  assert.equal(findings.length, 0, findings.join("\n"));
+});
 
 test("respond_level_up nothing_to_answer is a settlement only with the engine warrant", () => {
   const accepted = judgeStardewCompletionEvidence("respond_level_up", {

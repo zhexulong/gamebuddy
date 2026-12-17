@@ -1,11 +1,15 @@
+import { STARDEW_NAMED_CODES } from "@gamebuddy/stardew-problem-vocabulary";
 import { Gamepad2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { Messages } from "../i18n";
-import { deriveLauncherPlan, runLauncherSequence, type GameLauncherStep } from "../game-launcher-plan.js";
-import type { ManagementPipelineApi } from "../management-pipeline-api";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
-  ComposedReferenceGameProblemError,
+  composedProblemView,
+  type GameOperationFailure,
+  gameOperationFailure,
+  observedProblemCode,
+} from "../composed-problem-view";
+import {
   type ComposedReferenceGameBrowserApi,
+  ComposedReferenceGameProblemError,
   type GameBrowserStateV1,
   type GameCreateRequestV1,
   type GameCreateResultV1,
@@ -14,34 +18,17 @@ import {
   type StardewCabinChoiceV1,
   type StardewCabinOccupancyAnswerV1,
 } from "../composed-reference-game-browser-api";
+import { type GameLauncherStep, runLauncherSequence } from "../game-launcher-plan.js";
 import {
+  type CabinLaunchWaitState,
   deriveGameLifecycleControlAvailability,
   deriveGameSessionControls,
-  setupStagedNothing,
-  type CabinLaunchWaitState,
   type GameSessionPhase,
+  setupStagedNothing,
 } from "../game-lifecycle-controls";
-import {
-  composedProblemView,
-  gameOperationFailure,
-  observedProblemCode,
-  type GameOperationFailure,
-} from "../composed-problem-view";
-import {
-  type GameAttachmentEvent,
-  type GameAttachmentOperation,
-  type GameAttachmentState,
-  GAME_ATTACHMENT_ATTACHED,
-  gameAttachmentRows,
-  reduceGameAttachment,
-} from "./game-app-state";
+import type { Messages } from "../i18n";
+import type { ManagementPipelineApi } from "../management-pipeline-api";
 import { CompanionAvatar } from "./CompanionAvatar";
-import { GameDiagnosticsDisclosure } from "./GameDiagnosticsDisclosure";
-import { GamePlayerSettings } from "./GamePlayerSettings";
-import { GameStatePanel, type CabinViewState } from "./GameStatePanel";
-import { StardewInstallationDiscovery } from "./StardewInstallationDiscovery";
-import { SurfaceModelSettings } from "./SurfaceModelSettings";
-import { SurfaceView } from "./SurfaceView";
 import {
   CABIN_REREAD_INTERVAL_MS,
   CABIN_REREAD_MAX_ATTEMPTS,
@@ -54,7 +41,20 @@ import {
   STARDEW_GAME_INTEGRATION_ID,
   type ViewState,
 } from "./composed-reference-game-view";
-import { STARDEW_NAMED_CODES } from "@gamebuddy/stardew-problem-vocabulary";
+import { GameDiagnosticsDisclosure } from "./GameDiagnosticsDisclosure";
+import { GamePlayerSettings } from "./GamePlayerSettings";
+import { type CabinViewState, GameStatePanel } from "./GameStatePanel";
+import {
+  GAME_ATTACHMENT_ATTACHED,
+  type GameAttachmentEvent,
+  type GameAttachmentOperation,
+  type GameAttachmentState,
+  gameAttachmentRows,
+  reduceGameAttachment,
+} from "./game-app-state";
+import { StardewInstallationDiscovery } from "./StardewInstallationDiscovery";
+import { SurfaceModelSettings } from "./SurfaceModelSettings";
+import { SurfaceView } from "./SurfaceView";
 
 /**
  * Who asked for the cabin read, which decides how the panel reports it.
@@ -336,7 +336,7 @@ export function GameSurface({
         return view.kind === "missing" ? "missing" : "unavailable";
       }
     },
-    [readCabinOffers],
+    [readCabinOffers, cabinViewFor],
   );
 
   /**
@@ -358,7 +358,7 @@ export function GameSurface({
    */
   const cabinsReadRef = useRef(false);
   useEffect(() => {
-    if (!ready || !selected || cabinsReadRef.current) return;
+    if (!(ready && selected) || cabinsReadRef.current) return;
     cabinsReadRef.current = true;
     void readCabins("surface_ready");
   }, [ready, selected, readCabins]);
@@ -599,7 +599,7 @@ export function GameSurface({
       },
     });
     return stop;
-  }, [ready, composedApi, game?.eventStream?.epoch, game?.eventStream?.cursor]);
+  }, [ready, composedApi, game?.eventStream?.epoch, game?.eventStream?.cursor, applyGameFact, game?.eventStream]);
 
   /**
    * Waits for the Game projection to answer `decide`, ended by a frame rather than by a clock.
@@ -1527,11 +1527,11 @@ export function GameSurface({
     // Retry/Cancel/Start new game are controls that will actually act.
     resumeAttemptFailed: gameResumeFailure !== null || gameResumeUnavailable,
   });
-  const endgameGeneration =
+  const _endgameGeneration =
     game !== null && game.game.attachment.status === "attached" ? game.game.attachment.generation : 0;
   useEffect(() => {
     setEndgameConfirmArmed(false);
-  }, [endgameGeneration, sessionControls.endgameAvailable]);
+  }, []);
   const gameSyncing = ready && game !== null && game.game.connectionStatus === "syncing";
   /** The three attachment rows, all read from the one state (`./game-app-state`). */
   const attachmentRows = gameAttachmentRows(attachment);
