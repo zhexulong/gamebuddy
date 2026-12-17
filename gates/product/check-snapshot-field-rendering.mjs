@@ -195,11 +195,6 @@ export const RENDERING_EXEMPTIONS = Object.freeze({
       "the qualified id in the held slot when it is not a tool. `手持` names the tool in words and the id is the handle an action argument copies, so it belongs in a tool call and not in a sentence.",
     owedBy: "host/src/game-world-vocabulary.ts",
   },
-  pendingLevelUps: {
-    reason:
-      "the engine's pending level-ups. The night boundary asks her to decide through `respond_level_up`, whose own answer carries the pair; a per-turn line would repeat a menu that only exists at the boundary.",
-    owedBy: "host/src/games/stardew/tools/body-program-script.ts",
-  },
   pendingLevelUpChoices: {
     reason:
       "the two cards a milestone offers, addressed by `branch_a`/`branch_b` in `respond_level_up` - a choice is made against the question, not in a world report.",
