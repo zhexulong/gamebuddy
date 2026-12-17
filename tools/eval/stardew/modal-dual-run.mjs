@@ -136,16 +136,19 @@ export async function readRealWindowBaseline(path) {
   return baseline;
 }
 
-async function main(argv) {
-  const realWindowIndex = argv.indexOf("--real-window");
-  const baselinePath = realWindowIndex >= 0 ? argv[realWindowIndex + 1] : undefined;
-  const baseline = await readRealWindowBaseline(baselinePath);
+export async function dualRunAgainstBaseline(baseline) {
   const results = [];
   for (const entry of MODAL_DUAL_RUN_CASES) {
     const headless = await headlessModalTerminal(entry.caseId);
     const real = baseline?.cases?.[entry.caseId];
     if (real === undefined) {
-      results.push({ caseId: entry.caseId, status: "blocked_real_window_baseline_missing", headless });
+      const blocked = baseline?.blocked?.[entry.caseId];
+      results.push({
+        caseId: entry.caseId,
+        status: blocked === undefined ? "blocked_real_window_baseline_missing" : "blocked_real_window_observation",
+        ...(blocked === undefined ? {} : { reason: blocked }),
+        headless,
+      });
       continue;
     }
     const differences = compareModalTerminal(real, headless);
@@ -158,8 +161,16 @@ async function main(argv) {
     });
   }
   const blocked = results.some((entry) => entry.status !== "matched");
-  process.stdout.write(`${JSON.stringify({ status: blocked ? "blocked" : "passed", results }, null, 2)}\n`);
-  if (blocked) process.exitCode = 2;
+  return { status: blocked ? "blocked" : "passed", results };
+}
+
+async function main(argv) {
+  const realWindowIndex = argv.indexOf("--real-window");
+  const baselinePath = realWindowIndex >= 0 ? argv[realWindowIndex + 1] : undefined;
+  const baseline = await readRealWindowBaseline(baselinePath);
+  const report = await dualRunAgainstBaseline(baseline);
+  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  if (report.status !== "passed") process.exitCode = 2;
 }
 
 if (

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { MODAL_DUAL_RUN_CASES, compareModalTerminal, headlessModalTerminal } from "./modal-dual-run.mjs";
+import {
+  MODAL_DUAL_RUN_CASES,
+  compareModalTerminal,
+  dualRunAgainstBaseline,
+  headlessModalTerminal,
+  readRealWindowBaseline,
+} from "./modal-dual-run.mjs";
 
 test(
   "Stage B dual-run comparator: headless four-field terminal is complete for every modal family and field drift is named",
@@ -34,5 +40,23 @@ test(
       assert.ok(differences.length > 0, `expected a difference for ${field}`);
       for (const difference of differences) assert.match(difference, new RegExp(`^${field.replace(".", "\\.")}:`, "u"));
     }
+  },
+);
+
+test(
+  "Stage B dual-run: captured real-window DialogueBox baseline matches headless and unsupported real-window cases stay blocked",
+  { timeout: 120_000 },
+  async () => {
+    const baseline = await readRealWindowBaseline(new URL("./modal-real-window-baseline.json", import.meta.url));
+    assert.ok(baseline);
+    const report = await dualRunAgainstBaseline(baseline);
+    const byCase = new Map(report.results.map((entry) => [entry.caseId, entry]));
+    assert.equal(byCase.get("dialogue_plain").status, "matched");
+    for (const caseId of ["item_list_event", "dialogue_question", "level_up"]) {
+      assert.equal(byCase.get(caseId).status, "blocked_real_window_observation");
+      assert.equal(typeof byCase.get(caseId).reason, "string");
+      assert.ok(byCase.get(caseId).reason.length > 0);
+    }
+    assert.equal(report.status, "blocked");
   },
 );

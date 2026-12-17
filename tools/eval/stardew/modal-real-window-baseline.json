@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-18T02:00:00Z",
+  "source": "real-window Stardew 1.6.15 + SMAPI 4.5.2 fixture native_wia_eat_interrupt_v1 via production BridgeSession client; DialogueBox opened natively by drawObjectDialogue, dismissed through dismiss_modal, then followed by dismiss_modal",
+  "cases": {
+    "dialogue_plain": {
+      "menuClosed": true,
+      "nextModalType": "none",
+      "receipt": {
+        "state": "succeeded",
+        "reasonCode": "modal_dismissed"
+      },
+      "followUp": {
+        "outcome": "succeeded",
+        "reasonCode": "nothing_to_dismiss"
+      }
+    }
+  },
+  "blocked": {
+    "item_list_event": "no real-window fixture opens ItemListMenu; live fixture suite has no ItemListMenu scenario",
+    "dialogue_question": "native_wia_answer_question_v1 stayed in FarmHouse with actorDispositionDetail=warping; warp to Farm never completed and smoke runner failed farm_warp_missing/transient_busy",
+    "level_up": "native_multi_day_v1 sleep action settled ShippingMenu but the new day never raised LevelUpMenu or DayStarted (dayBefore=4 dayAfter=5, day_started=false, saving=false, fadeIn=true for 120s)"
+  }
+}
