@@ -881,6 +881,26 @@ function resolveBodyHold(
   return BODY_HOLDS.modal;
 }
 
+function modalHoldNote(
+  named: string,
+  detail: string | null | undefined,
+  hold: BodyHold | undefined,
+  pendingLevelUps: readonly string[] | undefined,
+  zh: boolean,
+): string {
+  if (hold === undefined || named !== "modal") return "";
+  if (detail === "ReadyCheckDialog") {
+    return zh
+      ? "（多人睡觉确认：正等对方农夫确认，不要调 answer_dialogue / dismiss_modal，也别停掉睡眠程序）"
+      : " (multiplayer sleep confirmation: waiting for the other farmer; do not call answer_dialogue / dismiss_modal or cancel your sleep program)";
+  }
+  if (detail === "LevelUpMenu" && Array.isArray(pendingLevelUps) && pendingLevelUps.length > 0) {
+    const joined = pendingLevelUps.join(", ");
+    return zh ? `（待确认升级: ${joined}）` : ` (pending level-ups: ${joined})`;
+  }
+  return "";
+}
+
 export function formatBodyState(
   source: Partial<
     Pick<
@@ -890,6 +910,7 @@ export function formatBodyState(
       | "actorDispositionDetail"
       | "actorDispositionActionOwned"
       | "activeExecution"
+      | "pendingLevelUps"
     >
   >,
   zh: boolean,
@@ -921,12 +942,7 @@ export function formatBodyState(
   const detail = source.actorDispositionDetail;
   const holder = typeof detail === "string" && detail.length > 0 ? `${named}/${detail}` : named;
   // A KIND THIS TABLE HAS NOT MET: the kind is named, and the half that cannot answer says so.
-  const holdNote =
-    hold !== undefined && named === "modal" && detail === "ReadyCheckDialog"
-      ? zh
-        ? "（多人睡觉确认：正等对方农夫确认，不要调 answer_dialogue / dismiss_modal，也别停掉睡眠程序）"
-        : " (multiplayer sleep confirmation: waiting for the other farmer; do not call answer_dialogue / dismiss_modal or cancel your sleep program)"
-      : "";
+  const holdNote = modalHoldNote(named, detail, hold, source.pendingLevelUps, zh);
   const why =
     hold === undefined
       ? zh

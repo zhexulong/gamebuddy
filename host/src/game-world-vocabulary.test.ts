@@ -293,6 +293,21 @@ test("body_state_names_a_way_out: ReadyCheckDialog explains multiplayer sleep wa
   assert.match(enLine, /waiting for the other farmer/iu);
 });
 
+test("body_state_names_a_way_out: LevelUpMenu states pendingLevelUps skill@level directly in world-state", () => {
+  const zhLine = formatBodyState(
+    {
+      actionable: false,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "LevelUpMenu",
+      pendingLevelUps: ["3@1"],
+    },
+    true,
+  );
+  assert.ok(zhLine.includes("持有: modal/LevelUpMenu"), zhLine);
+  assert.ok(zhLine.includes("可由指令接管: 是"), zhLine);
+  assert.match(zhLine, /3@1/u, `world-state LevelUpMenu line must expose pendingLevelUps: ${zhLine}`);
+});
+
 test("body_state_names_a_way_out: a kind this table has not met stays unknown instead of invented", () => {
   // The population is the wire's enum, so this is about a FUTURE member: the Mod adds a kind, the schema carries it,
   // and this line must say it cannot tell rather than guess a hold the Mod never stated.

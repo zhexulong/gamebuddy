@@ -1754,7 +1754,7 @@ export function createStardewObservationTools(
       name: "stardew_find_destination",
       label: "Find Stardew Destination",
       description:
-        "Resolve a destination query from the authoritative Stardew world map without choosing or changing a destination.",
+        "Resolve ONE short map or place name query from the authoritative Stardew world map (e.g. 'Town', 'Forest', 'Beach', 'Pond', 'Mine', '农场', '城镇', '森林', '海滩', '矿井') without choosing or changing a destination; do NOT pass multi-word activity descriptions like '钓鱼 湖边 河流'. If it answers `destination_not_found`, call `stardew_inspect_world_map({})` once to list exact destinations.",
       parameters: Type.Object(
         { query: Type.String({ minLength: 1, maxLength: 128 }) },
         { additionalProperties: false },
@@ -2247,7 +2247,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     remove_placed_item:
       "Remove a placed object from the world: slot is optional because the handler picks an Axe or Pickaxe from the pack and restores the previous selection on exit (or pass a tool slot from toolSlots). Pass x and y (and optionally expectedTargetId from worldObjectTargets, or omit expectedTargetId to resolve the live object at (x, y) on execution). A pack with neither tool, or a tool that cannot remove THIS object, is refused by name, and success is the object GONE from the tile.",
     respond_level_up:
-      'Settle the level-up the actor is being shown (do not use dismiss_modal on LevelUpMenu): choice "confirm" for an ordinary level, or "branch_a"/"branch_b" for one of the two professions a level-5 or level-10 menu offers. Copy expectedSkill (the skill index, e.g. 3) and expectedLevel (the level reached, e.g. 1) from pendingLevelUpChoices in the MOST RECENT observe result so a persistent choice can never be applied to the wrong level-up.',
+      'Settle the level-up the actor is being shown (do not use dismiss_modal on LevelUpMenu): choice "confirm" for an ordinary level, or "branch_a"/"branch_b" for one of the two professions a level-5 or level-10 menu offers. For ordinary levels ("confirm"), read the `skill@level` strings (e.g. "3@1" -> expectedSkill: 3, expectedLevel: 1) from `snapshot.pendingLevelUps` or the `Modal: LevelUpMenu` line in `<world-state>` / `observe`; `snapshot.pendingLevelUpChoices` is populated only for level-5/10 profession menus.',
     ride_bus:
       "Ride the native bus from the Bus Stop ticket machine to the desert. Stand next to the ticket machine first (otherwise the action refuses with bus_ticket_machine_out_of_reach). The Mod verifies the vault, the driver and the fare itself, then drives the game's own ticket interaction: the receipt arrives as bus_arrived when the actor is in the desert, or bus_arrival_unconfirmed if the ride never completes.",
     ride_minecart:

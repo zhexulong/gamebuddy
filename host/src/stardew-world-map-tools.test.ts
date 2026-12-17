@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ActionPolicy } from "./games/stardew/tools/action-registry.js";
-import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
+import {
+  createStardewActionTools,
+  createStardewObservationTools,
+  type MoveCapableIntegration,
+} from "./games/stardew/tools/game-tools.js";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import type { NavigationReadResult } from "./games/stardew/bridge/protocol.js";
 
@@ -629,4 +633,11 @@ test("find destination returns seven-key candidates verbatim without mutating in
   assert.equal(result.content[0]?.type === "text" ? result.content[0].text : "", JSON.stringify(exactResult));
   assert.deepEqual(result.details, { result: exactResult });
   assert.equal(JSON.stringify(fixture.state), before);
+});
+
+test("find destination description steers concise place names and stardew_inspect_world_map fallback (606a79d6 T58)", () => {
+  const tool = createStardewObservationTools(integration()).find((c) => c.name === "stardew_find_destination");
+  assert.ok(tool);
+  assert.match(tool.description, /stardew_inspect_world_map/u);
+  assert.match(tool.description, /short map or place name/iu);
 });

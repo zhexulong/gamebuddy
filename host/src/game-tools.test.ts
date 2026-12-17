@@ -20,6 +20,7 @@ import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js
 import {
   createStardewActionTools,
   createStardewObservationTools,
+  DECLARED_ACTION_TOOL_DESCRIPTIONS,
   type MoveCapableIntegration,
 } from "./games/stardew/tools/game-tools.js";
 import { createDeterministicBridgePair } from "./test-support/deterministic-bridge.js";
@@ -2991,4 +2992,8 @@ test("an empty search shows what the surface has, so a wrong vocabulary is not r
   const hit = await respond("till");
   assert.ok(hit.count > 0);
   assert.equal(hit.sample, undefined);
+});
+
+test("respond_level_up documents pendingLevelUps (skill@level) for confirm in addition to pendingLevelUpChoices (606a79d6 T22)", () => {
+  assert.match(DECLARED_ACTION_TOOL_DESCRIPTIONS.respond_level_up, /pendingLevelUps/u);
 });
