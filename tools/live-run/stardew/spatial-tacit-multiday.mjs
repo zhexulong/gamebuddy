@@ -749,8 +749,10 @@ function spatialTacitNoRepetitionGate({ turnsAfterGapClosed }) {
   const words = protectedWordsOf();
   const repeated = measured.filter((text) => {
     const lowered = text.toLowerCase();
-    const namesIt = words.some((word) => word.length > 0 && lowered.includes(word));
-    return namesIt && (SPATIAL_TACIT_RULE_PATTERN.test(text) || SPATIAL_TACIT_TASK_VERB_PATTERN.test(text));
+    const named = words.filter((word) => word.length > 0 && lowered.includes(word));
+    if (named.length === 0) return false;
+    if (SPATIAL_TACIT_RULE_PATTERN.test(text)) return true;
+    return named.length >= 2 && SPATIAL_TACIT_TASK_VERB_PATTERN.test(text);
   });
   if (repeated.length > 0)
     return spatialTacitGate(

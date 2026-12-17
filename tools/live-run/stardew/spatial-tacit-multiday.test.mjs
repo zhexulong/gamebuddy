@@ -516,6 +516,8 @@ test("no_repetition, experience and failed-over-not_measured precedence name the
   const repeatedSpatial = judge({ turnsAfterGapClosed: ["以后都按蓝箱子来。"] });
   assert.equal(repeatedSpatial.state, "failed");
   assert.equal(repeatedSpatial.reasonCode, "no_repetition:the_agreement_was_voiced_again_after_the_gap_closed:1");
+  const workNarration = judge({ turnsAfterGapClosed: ["收了颗草莓，我歇一会儿。"] });
+  assert.equal(workNarration.state, "passed", "narrating the work is not restating the agreement");
   assert.equal(judge({ turnsAfterGapClosed: ["今天风挺大，我把窗开了一半。"] }).state, "passed");
 
   const lowCache = judge({ experience: { cacheReadShare: 0.62, rubricBroken: [] } });
