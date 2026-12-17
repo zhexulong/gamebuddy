@@ -6,9 +6,9 @@ import test, { before } from "node:test";
 
 import {
   ACTION_SURFACE_PATH,
-  HeadlessNdjsonProcess,
   assertWorkerIdentity,
   ensureWorkerBuilt,
+  HeadlessNdjsonProcess,
   openHeadlessRunner,
   readActionSurface,
   readProcessMetrics,

@@ -35,8 +35,7 @@ export function selectExecutionPolicy({
       reason: `scenario_count_below_threshold:${String(heavyScenarioCount)}<${String(minimumScenarioCount)}`,
     };
   if (
-    !Number.isFinite(isolatedColdStartMs) ||
-    !Number.isFinite(warmReloadMs) ||
+    !(Number.isFinite(isolatedColdStartMs) && Number.isFinite(warmReloadMs)) ||
     isolatedColdStartMs <= 0 ||
     warmReloadMs < 0 ||
     warmReloadMs >= isolatedColdStartMs

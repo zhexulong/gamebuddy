@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  MODAL_DUAL_RUN_CASES,
   compareModalTerminal,
   dualRunAgainstBaseline,
   headlessModalTerminal,
+  MODAL_DUAL_RUN_CASES,
   readRealWindowBaseline,
 } from "./modal-dual-run.mjs";
 
@@ -44,19 +44,22 @@ test(
 );
 
 test(
-  "Stage B dual-run: captured real-window DialogueBox baseline matches headless and unsupported real-window cases stay blocked",
+  "Stage B dual-run: captured real-window modal baselines match headless and ItemListMenu stays a named Stage E exclusion",
   { timeout: 120_000 },
   async () => {
     const baseline = await readRealWindowBaseline(new URL("./modal-real-window-baseline.json", import.meta.url));
     assert.ok(baseline);
     const report = await dualRunAgainstBaseline(baseline);
     const byCase = new Map(report.results.map((entry) => [entry.caseId, entry]));
-    assert.equal(byCase.get("dialogue_plain").status, "matched");
-    for (const caseId of ["item_list_event", "dialogue_question", "level_up"]) {
-      assert.equal(byCase.get(caseId).status, "blocked_real_window_observation");
-      assert.equal(typeof byCase.get(caseId).reason, "string");
-      assert.ok(byCase.get(caseId).reason.length > 0);
+    for (const caseId of ["dialogue_plain", "dialogue_question", "level_up"]) {
+      assert.equal(byCase.get(caseId).status, "matched");
     }
-    assert.equal(report.status, "blocked");
+    assert.equal(byCase.get("item_list_event").status, "excluded_to_stage_e");
+    assert.match(byCase.get("item_list_event").reason, /ItemListMenu/u);
+    assert.equal(report.status, "passed");
+    assert.deepEqual(
+      report.exclusions.map((entry) => entry.caseId),
+      ["item_list_event"],
+    );
   },
 );

@@ -81,7 +81,7 @@ function validateOverride(name, value, errors) {
         return;
       }
       for (const key of Object.keys(value)) {
-        if (!["timeOfDay", "dayOfMonth", "seasonIndex", "year"].includes(key) || !isInteger(value[key])) {
+        if (!(["timeOfDay", "dayOfMonth", "seasonIndex", "year"].includes(key) && isInteger(value[key]))) {
           errors.push(`arrange_override_clock_invalid:${key}`);
         }
       }
@@ -94,8 +94,7 @@ function validateOverride(name, value, errors) {
       if (!Array.isArray(value)) return;
       value.forEach((entry, index) => {
         if (
-          !isRecord(entry) ||
-          !isInteger(entry.slot) ||
+          !(isRecord(entry) && isInteger(entry.slot)) ||
           entry.slot < 0 ||
           entry.slot >= 36 ||
           typeof entry.qualifiedItemId !== "string" ||
@@ -111,8 +110,7 @@ function validateOverride(name, value, errors) {
       if (!Array.isArray(value)) return;
       value.forEach((entry, index) => {
         if (
-          !isRecord(entry) ||
-          !isInteger(entry.slot) ||
+          !(isRecord(entry) && isInteger(entry.slot)) ||
           entry.slot < 0 ||
           entry.slot >= 36 ||
           typeof entry.kind !== "string" ||
@@ -132,7 +130,7 @@ function validateOverride(name, value, errors) {
       requireArray();
       if (!Array.isArray(value)) return;
       value.forEach((entry, index) => {
-        if (!isRecord(entry) || !isTile(entry) || typeof entry.kind !== "string" || entry.kind.length === 0)
+        if (!(isRecord(entry) && isTile(entry)) || typeof entry.kind !== "string" || entry.kind.length === 0)
           errors.push(`arrange_override_object_invalid:[${String(index)}]`);
       });
       return;
@@ -150,10 +148,7 @@ function validateOverride(name, value, errors) {
       value.forEach((entry, index) => {
         const path = `interruptions[${String(index)}]`;
         if (
-          !isRecord(entry) ||
-          !isInteger(entry.seed) ||
-          !isInteger(entry.minFrame) ||
-          !isInteger(entry.maxFrame) ||
+          !(isRecord(entry) && isInteger(entry.seed) && isInteger(entry.minFrame) && isInteger(entry.maxFrame)) ||
           entry.minFrame < 1 ||
           entry.maxFrame < entry.minFrame
         ) {
@@ -169,7 +164,7 @@ function validateOverride(name, value, errors) {
 }
 
 function validateMenu(menu, path, errors) {
-  if (!isRecord(menu) || !MENU_KINDS.has(menu.kind)) {
+  if (!(isRecord(menu) && MENU_KINDS.has(menu.kind))) {
     errors.push(`arrange_override_menu_invalid:${path}`);
     return;
   }
@@ -192,7 +187,7 @@ function validateMenu(menu, path, errors) {
       if (!["kind", "skill", "level", "professionChooser", "pending"].includes(key))
         errors.push(`arrange_override_menu_unknown_key:${path}:${key}`);
     }
-    if (!isInteger(menu.skill) || !isInteger(menu.level) || menu.level < 1 || menu.level > 10)
+    if (!(isInteger(menu.skill) && isInteger(menu.level)) || menu.level < 1 || menu.level > 10)
       errors.push(`arrange_override_menu_invalid:${path}`);
     for (const key of ["professionChooser", "pending"]) {
       if (menu[key] !== undefined && typeof menu[key] !== "boolean")
@@ -239,7 +234,7 @@ function validateInvariant(invariant, index, errors) {
     return;
   }
   if (invariant.kind === "tile_feature") {
-    if (!isTile(invariant) || !TILE_INVARIANT_FEATURES.has(invariant.feature))
+    if (!(isTile(invariant) && TILE_INVARIANT_FEATURES.has(invariant.feature)))
       errors.push(`expected_invariant_tile_feature_invalid:[${String(index)}]`);
   }
 }
@@ -265,21 +260,22 @@ export function validateScenario(scenario) {
     if (key !== "frameMs") errors.push(`scenario_tickClock_unknown_key:${key}`);
   }
   if (scenario.arrangeOverrides !== undefined) {
-    if (!isRecord(scenario.arrangeOverrides)) errors.push("scenario_arrangeOverrides_not_object");
-    else {
+    if (isRecord(scenario.arrangeOverrides)) {
       for (const [key, value] of Object.entries(scenario.arrangeOverrides)) validateOverride(key, value, errors);
-    }
+    } else errors.push("scenario_arrangeOverrides_not_object");
   }
   for (const key of ["actorSchedule", "interruptSchedule"]) {
     if (scenario[key] !== undefined && !Array.isArray(scenario[key])) errors.push(`scenario_${key}_not_array`);
   }
   if (scenario.actionSteps !== undefined) {
-    if (!Array.isArray(scenario.actionSteps)) errors.push("scenario_actionSteps_not_array");
-    else scenario.actionSteps.forEach((step, index) => validateActionStep(step, index, errors));
+    if (Array.isArray(scenario.actionSteps))
+      scenario.actionSteps.forEach((step, index) => validateActionStep(step, index, errors));
+    else errors.push("scenario_actionSteps_not_array");
   }
   if (scenario.expectedInvariants !== undefined) {
-    if (!Array.isArray(scenario.expectedInvariants)) errors.push("scenario_expectedInvariants_not_array");
-    else scenario.expectedInvariants.forEach((invariant, index) => validateInvariant(invariant, index, errors));
+    if (Array.isArray(scenario.expectedInvariants))
+      scenario.expectedInvariants.forEach((invariant, index) => validateInvariant(invariant, index, errors));
+    else errors.push("scenario_expectedInvariants_not_array");
   }
   return { ok: errors.length === 0, errors };
 }

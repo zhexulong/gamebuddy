@@ -825,7 +825,7 @@ function evaluateTileInvariant(invariant, snapshot) {
 export function safeRemoveOwnedTempRoot(root) {
   const resolved = resolve(root);
   const tmpRoot = resolve(tmpdir());
-  if (!resolved.startsWith(tmpRoot) || !resolved.includes("gamebuddy-headless-action-"))
+  if (!(resolved.startsWith(tmpRoot) && resolved.includes("gamebuddy-headless-action-")))
     throw runnerError(`temp_root_not_owned:${root}`);
   rmSync(resolved, { recursive: true, force: false });
   if (existsSync(resolved)) throw runnerError(`temp_root_survived_cleanup:${root}`);

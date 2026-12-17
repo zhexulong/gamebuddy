@@ -39,17 +39,20 @@ internal sealed class ActionRunnerHarness : IDisposable
     private readonly LocalizedContentManager? contentOwner;
 
     private readonly bool registeredItemTypes;
+    private readonly IReadOnlyDictionary<string, object?>? previousGameStatics;
 
     private ActionRunnerHarness(
         TargetFamilyWorld world,
         LocalizedContentManager? content,
         LocalizedContentManager? contentOwner,
-        bool registeredItemTypes)
+        bool registeredItemTypes,
+        IReadOnlyDictionary<string, object?>? previousGameStatics = null)
     {
         this.world = world;
         this.content = content;
         this.contentOwner = contentOwner;
         this.registeredItemTypes = registeredItemTypes;
+        this.previousGameStatics = previousGameStatics;
     }
 
     internal TargetFamilyWorld World => this.world;
@@ -64,8 +67,8 @@ internal sealed class ActionRunnerHarness : IDisposable
         if (!withContent) return new ActionRunnerHarness(world, null, null, false);
         try
         {
-            (LocalizedContentManager content, LocalizedContentManager owner, bool registered) = InstallContent();
-            return new ActionRunnerHarness(world, content, owner, registered);
+            (LocalizedContentManager content, LocalizedContentManager owner, bool registered, IReadOnlyDictionary<string, object?> previous) = InstallContent();
+            return new ActionRunnerHarness(world, content, owner, registered, previous);
         }
         catch
         {
@@ -350,12 +353,19 @@ internal sealed class ActionRunnerHarness : IDisposable
         return false;
     }
 
-    private static (LocalizedContentManager Content, LocalizedContentManager Owner, bool Registered) InstallContent()
+    private static (LocalizedContentManager Content, LocalizedContentManager Owner, bool Registered, IReadOnlyDictionary<string, object?> Previous) InstallContent()
     {
         string gameRoot = DeclaredGamePath();
         string contentRoot = Path.Combine(gameRoot, "Content");
         if (!Directory.Exists(contentRoot))
             throw new InvalidOperationException($"content directory absent at {contentRoot}");
+        var previous = new Dictionary<string, object?>(StringComparer.Ordinal);
+        string[] fields =
+        {
+            "content", "objectData", "bigCraftableData", "pantsData", "shirtData",
+            "toolData", "weaponData", "cropData", "locationData",
+        };
+        foreach (string field in fields) previous[field] = ReadStatic(field);
         var owner = new LocalizedContentManager(new NoServices(), contentRoot);
         var content = new DataOnlyContentManager(owner, contentRoot);
         SetStatic("content", content);
@@ -376,10 +386,15 @@ internal sealed class ActionRunnerHarness : IDisposable
             registered = true;
         }
 
-        return (content, owner, registered);
+        return (content, owner, registered, previous);
     }
 
-    private static void SetStatic(string field, object value) =>
+    private static object? ReadStatic(string field) =>
+        typeof(Game1)
+            .GetField(field, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .GetValue(null);
+
+    private static void SetStatic(string field, object? value) =>
         typeof(Game1)
             .GetField(field, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
             .SetValue(null, value);
@@ -401,6 +416,12 @@ internal sealed class ActionRunnerHarness : IDisposable
                 .GetValue(null)!)
                 .Clear();
             ItemRegistry.ResetCache();
+        }
+
+        if (this.previousGameStatics is not null)
+        {
+            foreach (KeyValuePair<string, object?> entry in this.previousGameStatics)
+                SetStatic(entry.Key, entry.Value);
         }
 
         this.content?.Dispose();

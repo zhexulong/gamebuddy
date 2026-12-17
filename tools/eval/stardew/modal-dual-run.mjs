@@ -130,7 +130,7 @@ export function compareModalTerminal(expected, actual) {
 }
 
 export async function readRealWindowBaseline(path) {
-  if (!path || !existsSync(path)) return null;
+  if (!(path && existsSync(path))) return null;
   const baseline = JSON.parse(readFileSync(path, "utf8"));
   if (baseline?.version !== 1 || typeof baseline.cases !== "object" || baseline.cases === null) return null;
   return baseline;
@@ -142,6 +142,11 @@ export async function dualRunAgainstBaseline(baseline) {
     const headless = await headlessModalTerminal(entry.caseId);
     const real = baseline?.cases?.[entry.caseId];
     if (real === undefined) {
+      const excluded = baseline?.excluded?.[entry.caseId];
+      if (excluded !== undefined) {
+        results.push({ caseId: entry.caseId, status: "excluded_to_stage_e", reason: excluded, headless });
+        continue;
+      }
       const blocked = baseline?.blocked?.[entry.caseId];
       results.push({
         caseId: entry.caseId,
@@ -160,8 +165,11 @@ export async function dualRunAgainstBaseline(baseline) {
       realWindow: real,
     });
   }
-  const blocked = results.some((entry) => entry.status !== "matched");
-  return { status: blocked ? "blocked" : "passed", results };
+  const blocked = results.some((entry) => entry.status !== "matched" && entry.status !== "excluded_to_stage_e");
+  const exclusions = results
+    .filter((entry) => entry.status === "excluded_to_stage_e")
+    .map((entry) => ({ caseId: entry.caseId, reason: entry.reason }));
+  return { status: blocked ? "blocked" : "passed", exclusions, results };
 }
 
 async function main(argv) {

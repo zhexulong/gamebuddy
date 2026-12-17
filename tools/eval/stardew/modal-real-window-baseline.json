@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "capturedAt": "2026-12-18T02:00:00Z",
-  "source": "real-window Stardew 1.6.15 + SMAPI 4.5.2 fixture native_wia_eat_interrupt_v1 via production BridgeSession client; DialogueBox opened natively by drawObjectDialogue, dismissed through dismiss_modal, then followed by dismiss_modal",
+  "capturedAt": "2026-12-18T03:05:00Z",
+  "source": "real-window Stardew 1.6.15 + SMAPI 4.5.2 fixtures native_wia_eat_interrupt_v1, native_wia_answer_question_v1 and native_level_up_branch_v1 through the production BridgeSession client and fixture launcher",
   "cases": {
     "dialogue_plain": {
       "menuClosed": true,
@@ -13,12 +13,37 @@
       "followUp": {
         "outcome": "succeeded",
         "reasonCode": "nothing_to_dismiss"
-      }
+      },
+      "observed": "native_wia_eat_interrupt_v1 opened a native DialogueBox via Game1.drawObjectDialogue; dismiss_modal returned succeeded/modal_dismissed and the follow-up returned succeeded/nothing_to_dismiss"
+    },
+    "dialogue_question": {
+      "menuClosed": true,
+      "nextModalType": "none",
+      "receipt": {
+        "state": "succeeded",
+        "reasonCode": "answer_dialogue_answered"
+      },
+      "followUp": {
+        "outcome": "succeeded",
+        "reasonCode": "nothing_to_dismiss"
+      },
+      "observed": "native_wia_answer_question_v1 move_to_tile was interrupted by the fixture's real createQuestionDialogue DialogueBox; answer_dialogue responseKey=yes returned succeeded/answer_dialogue_answered (postcondition=dialogue_outro_started), the outro closed the box, and follow-up dismiss_modal returned succeeded/nothing_to_dismiss"
+    },
+    "level_up": {
+      "menuClosed": true,
+      "nextModalType": "none",
+      "receipt": {
+        "state": "succeeded",
+        "reasonCode": "level_up_resolved"
+      },
+      "followUp": {
+        "outcome": "succeeded",
+        "reasonCode": "nothing_to_dismiss"
+      },
+      "observed": "native_level_up_branch_v1 sleep crossed the real rollover and raised a real LevelUpMenu with the pending skill=4 level=5 pair; respond_level_up choice=branch_a returned succeeded/level_up_resolved (menu_closed=true; chosen_profession=24). The rollover's accompanying ShippingMenu was drained by the existing HostPlayerScriptPump before this baseline's postcondition read; follow-up dismiss_modal then returned succeeded/nothing_to_dismiss"
     }
   },
-  "blocked": {
-    "item_list_event": "no real-window fixture opens ItemListMenu; live fixture suite has no ItemListMenu scenario",
-    "dialogue_question": "native_wia_answer_question_v1 stayed in FarmHouse with actorDispositionDetail=warping; warp to Farm never completed and smoke runner failed farm_warp_missing/transient_busy",
-    "level_up": "native_multi_day_v1 sleep action settled ShippingMenu but the new day never raised LevelUpMenu or DayStarted (dayBefore=4 dayAfter=5, day_started=false, saving=false, fadeIn=true for 120s)"
+  "excluded": {
+    "item_list_event": "Stage E heavy-lane exclusion: ItemListMenu is opened only by the native event command showItemsLost (Event.cs:252) after the death/lost-items event; no bridge action or native-local fixture opens it, and the headless scenario constructs an uninitialized ItemListMenu without real event/title/layout state. Its font-measured drawn list stays in the Stage E heavy window lane and is not claimed as Stage B dual-run parity."
   }
 }

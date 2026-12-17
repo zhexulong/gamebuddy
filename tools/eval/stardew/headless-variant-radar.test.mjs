@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-
-import { validateScenario } from "./headless-scenario-contract.mjs";
 import { runHeadlessScenario } from "./headless-action-runner.mjs";
+import { validateScenario } from "./headless-scenario-contract.mjs";
 import {
   generateDeterministicVariants,
   harvestContractDivergences,

@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-import { validateScenario } from "./headless-scenario-contract.mjs";
-import { runHeadlessScenario } from "./headless-action-runner.mjs";
 import { rankReasonCodes, summarizeHostToolFrictionFromEntries } from "../../lib/host-tool-friction.mjs";
+import { runHeadlessScenario } from "./headless-action-runner.mjs";
+import { validateScenario } from "./headless-scenario-contract.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const DEFAULT_SURFACE_PATH = join(
