@@ -639,7 +639,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
 
         if (isResumedMount)
             return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Rejected, "level_up_menu_not_mounted", "modal=none");
-        return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Succeeded, "nothing_to_answer", "modal=none");
+        return this.RememberTerminal(request.RequestId, executionId, ExecutionState.Succeeded, "nothing_to_answer", "modal=none;settled_by=engine_flag:activeClickableMenu=none");
     }
 
     public LocalExecutionReceipt RequestLocalRespondLevelUp(BridgeExecutionRequest request, IExecutionLedger ledger)
@@ -844,7 +844,7 @@ internal sealed class PendingLevelUpMountTracker
             return new PendingLevelUpMountResolution(PendingLevelUpAction.Settle, ExecutionState.Rejected, guardReason, "modal=none");
 
         if (!isPairPending(actor, current.Request))
-            return new PendingLevelUpMountResolution(PendingLevelUpAction.Settle, ExecutionState.Succeeded, "nothing_to_answer", "modal=none");
+            return new PendingLevelUpMountResolution(PendingLevelUpAction.Settle, ExecutionState.Succeeded, "nothing_to_answer", "modal=none;settled_by=engine_flag:activeClickableMenu=none");
 
         if (currentTick - current.StartedAtTick < maxWaitTicks && nowMs <= current.Request.DeadlineMs)
             return new PendingLevelUpMountResolution(PendingLevelUpAction.ContinueWaiting);

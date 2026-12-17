@@ -4582,44 +4582,44 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // `menu_closed` is not decoration: it is the only statement in the receipt that the thing which grants
     // levels stopped showing.
     //
-    // THE PAIR THE CALLER MUST NAME IS A PROJECTION, AND THAT IS A DIFFERENT OWNER. The Mod publishes the pending pairs
-    // as `pendingLevelUps` (from `Farmer.newLevels`, `skill@level`) and the milestone cards as `pendingLevelUpChoices`,
-    // but a STANDING menu's own pair lives in `LevelUpMenu`'s private `currentSkill`/`currentLevel` and is projected
-    // nowhere - and `LevelUpMenu.RemoveLevelFromLevelList` drops the `newLevels` entry the moment the engine settles a
-    // level, before `Game1.activeClickableMenu` stops being that menu. So "`pendingLevelUps` is empty" and "a
-    // `LevelUpMenu` is up" are one reachable state (round80's `dayRecords[0]`), and it belongs to the projection
-    // (`integrations/stardew/farmhandexecutioncontroller.cs` `DescribePendingLevelUps`,
-    // `src/Core/Models/BridgeProtocolModels.cs` `BridgeSnapshot.PendingLevelUps`) rather than to this rule: the receipt
-    // this action mints is read exactly, as `stardew-completion-evidence-coverage.test.ts`'s fixture and round80's own
-    // `level_up_resolved` receipt show.
+    // THE PAIR THE CALLER MUST NAME IS A PROJECTION, AND THAT IS A DIFFERENT OWNER: the Mod publishes pending pairs
+    // (`pendingLevelUps` / `pendingLevelUpChoices`), while a STANDING menu's pair lives in `LevelUpMenu`'s private
+    // `currentSkill`/`currentLevel` and is projected nowhere; `RemoveLevelFromLevelList` drops the `newLevels` entry the
+    // moment the engine settles it, before `activeClickableMenu` stops being that menu - a projection fact, not this rule.
     return (
-      claim.reasonCode === "level_up_resolved" &&
-      declaredCompletionEvidence(
-        claim.detail,
-        [
-          "modal_type",
-          "skill",
-          "level",
-          "is_profession",
-          "chosen_profession",
-          "remaining_new_levels",
-          "pair_settled",
-          "profession_settled",
-          "menu_closed",
-        ],
-        (e) =>
-          e.modal_type === "LevelUpMenu" &&
-          integerEvidenceValue(e.skill) !== null &&
-          positiveIntegerEvidence(e.level) !== null &&
-          booleanEvidenceValue(e.is_profession) &&
-          (e.is_profession === "true"
-            ? integerEvidenceValue(e.chosen_profession) !== null
-            : e.chosen_profession === "none") &&
-          integerEvidenceValue(e.remaining_new_levels) !== null &&
-          e.pair_settled === "true" &&
-          e.profession_settled === "true" &&
-          e.menu_closed === "true",
-      )
+      (claim.reasonCode === "level_up_resolved" &&
+        declaredCompletionEvidence(
+          claim.detail,
+          [
+            "modal_type",
+            "skill",
+            "level",
+            "is_profession",
+            "chosen_profession",
+            "remaining_new_levels",
+            "pair_settled",
+            "profession_settled",
+            "menu_closed",
+          ],
+          (e) =>
+            e.modal_type === "LevelUpMenu" &&
+            integerEvidenceValue(e.skill) !== null &&
+            positiveIntegerEvidence(e.level) !== null &&
+            booleanEvidenceValue(e.is_profession) &&
+            (e.is_profession === "true"
+              ? integerEvidenceValue(e.chosen_profession) !== null
+              : e.chosen_profession === "none") &&
+            integerEvidenceValue(e.remaining_new_levels) !== null &&
+            e.pair_settled === "true" &&
+            e.profession_settled === "true" &&
+            e.menu_closed === "true",
+        )) ||
+      (claim.reasonCode === "nothing_to_answer" &&
+        declaredCompletionEvidence(
+          claim.detail,
+          ["modal", "settled_by"],
+          (e) => e.modal === "none" && e.settled_by === "engine_flag:activeClickableMenu=none",
+        ))
     );
   },
   chest_store: (claim) => {

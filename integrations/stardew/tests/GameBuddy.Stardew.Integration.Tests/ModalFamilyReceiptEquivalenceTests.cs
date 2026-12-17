@@ -133,7 +133,7 @@ public sealed class ModalFamilyReceiptEquivalenceTests
         // deliberately. Measured `round77` (timeline 278), the level-up menu had already been closed by an earlier
         // settlement and the node failed for it. "Nothing is asking" is the outcome, and the refusal keeps only the
         // wrong-menu case, which always names the menu it found.
-        ["levelup/no_level_up_menu"] = new Published("Succeeded", "nothing_to_answer", "modal=none", "<null>", "<null>", 1, false),
+        ["levelup/no_level_up_menu"] = new Published("Succeeded", "nothing_to_answer", "modal=none;settled_by=engine_flag:activeClickableMenu=none", "<null>", "<null>", 1, false),
         ["levelup/readings_disagree"] = new Published("Rejected", "level_up_pair_readings_disagree", "menu_skill=0;menu_level=1;new_levels_head=none", "<null>", "<null>", 1, false),
         ["levelup/expected_pair_mismatch"] = new Published("Rejected", "level_up_expected_pair_mismatch", "menu_skill=0;menu_level=1;expected_skill=7;expected_level=9", "<null>", "<null>", 1, false),
         ["levelup/profession_choice_required"] = new Published("Rejected", "profession_choice_required", "skill=0;level=1", "<null>", "<null>", 1, false),

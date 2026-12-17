@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const HOST_BOOTSTRAP = "host/scripts/compiled-test-bootstrap.mjs";
 const HOST_TEST = "host/dist-test/action-surface-contract-mutation.test.js";
+const HOST_RECEIPT_TEST = "host/dist-test/action-surface-matrix-receipts.test.js";
 const INTEGRATION_TEST = "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/GameBuddy.Stardew.Integration.Tests.csproj";
 const SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 const LIVE_REPLAYS = "integrations/stardew/tests/live-failure-replays.v1.json";
@@ -38,6 +39,16 @@ export function parseHostTest(output) {
   const fail = Number(/^ℹ fail (\d+)$/mu.exec(output)?.[1] ?? "0");
   if (tests < 3 || fail > 0 || pass !== tests)
     return { status: "failed", examined: tests, reason: `host_contract_mutation_tests_failed:pass=${pass};fail=${fail};tests=${tests}` };
+  return { status: "passed", examined: tests };
+}
+
+export function parseHostReceiptTest(output) {
+  const tests = Number(/^ℹ tests (\d+)$/mu.exec(output)?.[1] ?? "0");
+  const pass = Number(/^ℹ pass (\d+)$/mu.exec(output)?.[1] ?? "0");
+  const fail = Number(/^ℹ fail (\d+)$/mu.exec(output)?.[1] ?? "0");
+  const skip = Number(/^ℹ skipped (\d+)$/mu.exec(output)?.[1] ?? "0");
+  if (tests < 2 || fail > 0 || pass !== tests || skip > 0)
+    return { status: "failed", examined: tests, reason: `host_receipt_contract_tests_failed:pass=${pass};fail=${fail};skip=${skip};tests=${tests}` };
   return { status: "passed", examined: tests };
 }
 
@@ -104,7 +115,7 @@ export function actionSurfaceContractRung({
   exists = (relative) => existsSync(path.join(REPO, relative)),
 } = {}) {
   const startedAt = Date.now();
-  if (!exists(HOST_TEST) || !exists(HOST_BOOTSTRAP))
+  if (!exists(HOST_TEST) || !exists(HOST_RECEIPT_TEST) || !exists(HOST_BOOTSTRAP))
     return { status: "failed", ms: 0, examined: 0, mutation: { status: "failed", reason: "host_contract_test_artifact_missing" } };
   if (!exists(INTEGRATION_TEST) || !exists(SURFACE))
     return { status: "failed", ms: 0, examined: 0, matrix: { status: "failed", reason: "action_matrix_sources_missing" } };
@@ -122,6 +133,7 @@ export function actionSurfaceContractRung({
       : { status: "failed", examined: hostParsed.examined, reason: firstFailureLine(hostOutput) };
 
   const expected = actionSurfaceExpectedCount();
+  const receiptsPath = path.join(REPO, ".tmp", `action-matrix-receipts-${process.pid}.jsonl`);
   const matrixRun = run(
     "dotnet",
     [
@@ -135,7 +147,12 @@ export function actionSurfaceContractRung({
       "--logger",
       "console;verbosity=detailed",
     ],
-    { cwd: REPO, encoding: "utf8", timeout: MATRIX_TIMEOUT_MS },
+    {
+      cwd: REPO,
+      encoding: "utf8",
+      timeout: MATRIX_TIMEOUT_MS,
+      env: { ...process.env, GAMEBUDDY_ACTION_SURFACE_MATRIX_OUT: receiptsPath },
+    },
   );
   const matrixOutput = `${matrixRun.stdout ?? ""}${matrixRun.stderr ?? ""}`;
   const matrixParsed = matrixRun.error?.code === "ETIMEDOUT"
@@ -145,6 +162,29 @@ export function actionSurfaceContractRung({
     matrixRun.status === 0 && matrixParsed.status === "passed"
       ? matrixParsed
       : { ...matrixParsed, status: "failed", reason: matrixParsed.reason ?? firstFailureLine(matrixOutput) };
+
+  let receipts;
+  if (matrix.status !== "passed" || !existsSync(receiptsPath)) {
+    receipts = { status: "failed", examined: 0, reason: "action_matrix_receipts_missing" };
+  } else {
+    const receiptRun = run(
+      process.execPath,
+      ["--import", `./${HOST_BOOTSTRAP}`, "--test", HOST_RECEIPT_TEST],
+      {
+        cwd: REPO,
+        encoding: "utf8",
+        timeout: HOST_TIMEOUT_MS,
+        env: { ...process.env, GAMEBUDDY_ACTION_SURFACE_MATRIX_RECEIPTS: receiptsPath },
+      },
+    );
+    const receiptOutput = `${receiptRun.stdout ?? ""}${receiptRun.stderr ?? ""}`;
+    const parsed = parseHostReceiptTest(receiptOutput);
+    receipts =
+      receiptRun.status === 0 && parsed.status === "passed"
+        ? parsed
+        : { ...parsed, status: "failed", reason: parsed.reason ?? firstFailureLine(receiptOutput) };
+  }
+  if (existsSync(receiptsPath)) unlinkSync(receiptsPath);
 
   const surfaceActionIds = new Set(
     JSON.parse(readFileSync(path.join(REPO, SURFACE), "utf8")).actions.map((action) => action.actionId),
@@ -188,21 +228,25 @@ export function actionSurfaceContractRung({
   }
 
   const examined = matrix.examined ?? 0;
-  const status = mutation.status === "passed" && matrix.status === "passed" && replay.status === "passed" ? "passed" : "failed";
+  const status =
+    mutation.status === "passed" && matrix.status === "passed" && receipts.status === "passed" && replay.status === "passed"
+      ? "passed"
+      : "failed";
   return {
     status,
     ms: Date.now() - startedAt,
     examined,
     mutation,
     matrix,
+    receipts,
     replay,
-    ...(status === "passed" ? {} : { reason: mutation.reason ?? matrix.reason ?? replay.reason }),
+    ...(status === "passed" ? {} : { reason: mutation.reason ?? matrix.reason ?? receipts.reason ?? replay.reason }),
   };
 }
 
 export function actionSurfaceContractLine(result) {
   const detail = result.status === "passed"
-    ? `examined ${result.examined} · mutation ${result.mutation?.status} (${result.mutation?.examined}) · matrix ${result.matrix?.status} (${result.examined}) · replay ${result.replay?.status} (replay=${result.replay?.replay};not_replayable=${result.replay?.notReplayable})`
-    : `${result.reason ?? "action_contract_failed"} · mutation=${result.mutation?.status ?? "skipped"} · matrix=${result.matrix?.status ?? "skipped"} · replay=${result.replay?.status ?? "skipped"}`;
+    ? `examined ${result.examined} · mutation ${result.mutation?.status} (${result.mutation?.examined}) · matrix ${result.matrix?.status} (${result.examined}) · receipts ${result.receipts?.status} (${result.receipts?.examined}) · replay ${result.replay?.status} (replay=${result.replay?.replay};not_replayable=${result.replay?.notReplayable})`
+    : `${result.reason ?? "action_contract_failed"} · mutation=${result.mutation?.status ?? "skipped"} · matrix=${result.matrix?.status ?? "skipped"} · receipts=${result.receipts?.status ?? "skipped"} · replay=${result.replay?.status ?? "skipped"}`;
   return `  l2: action surface contract ${result.status} (${detail}) in ${result.ms}ms`;
 }

@@ -53,6 +53,7 @@ public sealed class ActionSurfaceDeterministicMatrixTests
         var findings = new List<string>();
         var states = new SortedDictionary<string, int>(StringComparer.Ordinal);
         int examined = 0;
+        var receiptLines = new List<string>();
         foreach (string actionId in catalogActions)
         {
             FarmhandActionRegistration registration = FarmhandActionCatalog.Registrations.Single(r => r.ActionId == actionId);
@@ -94,12 +95,22 @@ public sealed class ActionSurfaceDeterministicMatrixTests
                     findings.Add($"{actionId}: terminal did not dispatch a handler ({terminal.State}/{terminal.ReasonCode})");
                 string key = terminal.State + "/" + terminal.ReasonCode;
                 states[key] = states.TryGetValue(key, out int seen) ? seen + 1 : 1;
+                receiptLines.Add(JsonSerializer.Serialize(new
+                {
+                    actionId,
+                    state = terminal.State.ToString(),
+                    reasonCode = terminal.ReasonCode,
+                    evidence = terminal.Evidence ?? string.Empty,
+                }));
             }
             catch (Exception exception)
             {
                 findings.Add($"{actionId}: threw {exception.GetType().Name}: {exception.Message}");
             }
         }
+        string? receiptOutput = Environment.GetEnvironmentVariable("GAMEBUDDY_ACTION_SURFACE_MATRIX_OUT");
+        if (!string.IsNullOrEmpty(receiptOutput))
+            File.WriteAllLines(receiptOutput, receiptLines, new System.Text.UTF8Encoding(false));
         string report = $"examined {examined} · surface {surfaceActions.Length} · catalog {catalogActions.Length} · "
             + string.Join(", ", states.Select(pair => $"{pair.Key}={pair.Value}"));
         this.output.WriteLine(report);
