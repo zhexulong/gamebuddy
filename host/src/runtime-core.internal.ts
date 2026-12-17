@@ -530,6 +530,18 @@ export type RuntimeSession = Readonly<{
   /** Removes the one-shot Tavern provider marker binding before Pi disposal. */
   clearTavernNarrativeGateMarker?: () => void;
   /**
+   * Refreshes Shared Premises once at a settled `day_started` boundary (Game surface only).
+   * Preserves intra-day prefix KV cache byte-for-byte when unset/unsettled/unchanged.
+   */
+  refreshSharedPremisesAtDayBoundary: (
+    input: Readonly<{ currentTotalDays?: number; reflectSettled: boolean }>,
+  ) => Promise<
+    Readonly<{
+      refreshed: boolean;
+      reason: "deferred_reflect_unsettled" | "unchanged" | "day_started_updated" | "not_game_surface";
+    }>
+  >;
+  /**
    * Emits a bounded parent-IPC runtime identity only for the process-owned
    * Tavern narrative gate. The session ID remains unavailable to all ordinary
    * browser/Host consumers.
@@ -1017,6 +1029,7 @@ async function readGameRelationshipTone(
   runtimeCwd: string,
   identityProfilePath: string,
   saveId?: string,
+  currentTotalDays?: number,
 ): Promise<Readonly<{ tone: string | null; proposal: string | null }> | null> {
   if (runtimeSurface !== "game" || continuityId === undefined) return null;
   return await readSessionSharedPremises({
@@ -1024,7 +1037,73 @@ async function readGameRelationshipTone(
     continuityId,
     identityProfilePath,
     ...(saveId === undefined ? {} : { saveId }),
+    ...(currentTotalDays === undefined ? {} : { currentTotalDays }),
   });
+}
+
+function makeSharedPremisesRefreshExtension(promptState: { current: string }) {
+  return (pi: import("@earendil-works/pi-coding-agent").ExtensionAPI): void => {
+    pi.on("before_agent_start", (event) => {
+      if (event.systemPromptOptions.customPrompt !== promptState.current) {
+        event.systemPromptOptions.customPrompt = promptState.current;
+      }
+    });
+  };
+}
+
+function buildSharedPremisesRefresher(
+  input: Readonly<{
+    runtimeSurface: "chat" | "game";
+    continuityId: string | undefined;
+    runtimeCwd: string;
+    identityProfilePath: string;
+    saveId: string | undefined;
+    session: unknown;
+    initialTone: Readonly<{ tone: string | null; proposal: string | null }> | null;
+    buildPrompt: (tone: Readonly<{ tone: string | null; proposal: string | null }> | null) => string;
+    promptState: { current: string };
+  }>,
+) {
+  let mountedPremisesKey = JSON.stringify(input.initialTone ?? null);
+  return async (
+    args: Readonly<{ currentTotalDays?: number; reflectSettled: boolean }>,
+  ): Promise<
+    Readonly<{
+      refreshed: boolean;
+      reason: "deferred_reflect_unsettled" | "unchanged" | "day_started_updated" | "not_game_surface";
+    }>
+  > => {
+    if (input.runtimeSurface !== "game") return Object.freeze({ refreshed: false, reason: "not_game_surface" });
+    if (!args.reflectSettled) return Object.freeze({ refreshed: false, reason: "deferred_reflect_unsettled" });
+    const nextTone = await readGameRelationshipTone(
+      input.runtimeSurface,
+      input.continuityId,
+      input.runtimeCwd,
+      input.identityProfilePath,
+      input.saveId,
+      args.currentTotalDays,
+    );
+    const nextKey = JSON.stringify(nextTone ?? null);
+    if (nextKey === mountedPremisesKey) return Object.freeze({ refreshed: false, reason: "unchanged" });
+    mountedPremisesKey = nextKey;
+    const nextPrompt = input.buildPrompt(nextTone);
+    input.promptState.current = nextPrompt;
+    syncSessionCustomPromptOptions(input.session, nextPrompt);
+    return Object.freeze({ refreshed: true, reason: "day_started_updated" });
+  };
+}
+
+function syncSessionCustomPromptOptions(session: unknown, nextPrompt: string): void {
+  const promptHost = session as {
+    _baseSystemPromptOptions?: { customPrompt?: string };
+    _runSystemPromptOptions?: { customPrompt?: string };
+  };
+  if (promptHost._baseSystemPromptOptions !== undefined) {
+    promptHost._baseSystemPromptOptions = { ...promptHost._baseSystemPromptOptions, customPrompt: nextPrompt };
+  }
+  if (promptHost._runSystemPromptOptions !== undefined) {
+    promptHost._runSystemPromptOptions = { ...promptHost._runSystemPromptOptions, customPrompt: nextPrompt };
+  }
 }
 
 function assembleSurfaceCompanionSystemPrompt(
@@ -1446,7 +1525,7 @@ export async function createRuntimeWithFixedToolsCore(
   // the CONTINUITY, so a player who pinned a tone after last night's argument hears it in the next Game session as well as
   // in Chat. One read at mount, because the prompt is built once and the KV prefix must stay byte-identical for the
   // session's life; `null` means this continuity has no tone, which is the state every card starts in and not a failure.
-  const gameRelationshipTone = await readGameRelationshipTone(
+  let currentGameRelationshipTone = await readGameRelationshipTone(
     runtimeSurface,
     identity.continuityId,
     paths.runtimeCwd,
@@ -1513,7 +1592,9 @@ export async function createRuntimeWithFixedToolsCore(
         };
   // One string, built here rather than inline below, because it is the whole of what the two surfaces install as their
   // system prompt and both guards that used to read it are gone with the substring mechanism they guarded.
-  const buildCompanionSystemPrompt = (): string =>
+  const buildCompanionSystemPrompt = (
+    toneOverride: Readonly<{ tone: string | null; proposal: string | null }> | null = currentGameRelationshipTone,
+  ): string =>
     assembleSurfaceCompanionSystemPrompt({
       runtimeSurface,
       profile,
@@ -1521,24 +1602,17 @@ export async function createRuntimeWithFixedToolsCore(
       omitPresetMarkerFields: chatPresetSampling !== null,
       chatSurface,
       gamePromptAddition,
-      gameRelationshipTone,
+      gameRelationshipTone: toneOverride,
       gameSessionPreset,
     });
   const companionSystemPrompt = tracedStep(
     runTrace,
     RUN_SPAN_NAMES.promptSystem,
     { surface: runtimeSurface, preset: gameSessionPreset !== null, addition: gamePromptAddition !== undefined },
-    buildCompanionSystemPrompt,
+    () => buildCompanionSystemPrompt(currentGameRelationshipTone),
   );
-  // The turn a provider request belongs to is stated on the request itself, because nothing else on the
-  // wire carries it and a captured body could otherwise only be attributed by its arrival position. The
-  // value is set by the provider-start runner and cleared by the same turn; an inline factory is the only
-  // per-request seam Pi offers (see `provider-turn-header.internal.ts`), and it survives `noExtensions`,
-  // which describes disabled extension PATHS and not an inline factory the Host registers itself.
+  const promptState = { current: companionSystemPrompt };
   const providerTurnHeader = createProviderTurnHeaderScope();
-  // THE TURN'S GATE FOR THE EXPRESSION TOOLS, minted with the runtime because both sides of it are built from here: the
-  // action tools read it per call (`createToolSet` below), and the companion loop the materializer composes next binds the
-  // opener of the turn it is delivering. Closed until a turn opens it, so a tool that runs outside a turn ends nothing.
   const expressionTurnGate = createExpressionTurnGate();
   const loader = new DefaultResourceLoader({
     cwd: paths.runtimeCwd,
@@ -1551,6 +1625,11 @@ export async function createRuntimeWithFixedToolsCore(
         name: PROVIDER_TURN_HEADER_EXTENSION_NAME,
         hidden: true,
         factory: (pi) => providerTurnHeaderExtension(pi, providerTurnHeader),
+      },
+      {
+        name: "gamebuddy-shared-premises-refresh",
+        hidden: true,
+        factory: makeSharedPremisesRefreshExtension(promptState),
       },
     ],
     noSkills: true,
@@ -1974,6 +2053,18 @@ export async function createRuntimeWithFixedToolsCore(
       },
     });
 
+    const refreshSharedPremisesAtDayBoundary = buildSharedPremisesRefresher({
+      runtimeSurface,
+      continuityId: identity.continuityId,
+      runtimeCwd: paths.runtimeCwd,
+      identityProfilePath: paths.identityProfilePath,
+      saveId: identity.saveId,
+      session,
+      initialTone: currentGameRelationshipTone,
+      buildPrompt: buildCompanionSystemPrompt,
+      promptState,
+    });
+
     return {
       session,
       piSessionId,
@@ -1986,6 +2077,7 @@ export async function createRuntimeWithFixedToolsCore(
       toolSurface,
       providerTurnHeader,
       expressionTurnGate,
+      refreshSharedPremisesAtDayBoundary,
       ...(refreshPresetRequestSegments === undefined ? {} : { refreshPresetRequestSegments }),
       ...(boundPresentation === undefined ? {} : { presentation: boundPresentation }),
       ...(gameplaySubagent === undefined ? {} : { gameplaySubagent }),

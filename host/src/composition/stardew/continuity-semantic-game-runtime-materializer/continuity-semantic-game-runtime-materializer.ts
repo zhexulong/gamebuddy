@@ -1,5 +1,8 @@
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { pruneGameBuddyOngoingNotes } from "@cortexkit/pi-magic-context/memory";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { COMPANION_REFLECTION_PENDING_FILE } from "../../companion-session-reflection.js";
 import { Type } from "typebox";
 import {
   type HostNodeAdmissionResult,
@@ -3259,6 +3262,7 @@ export type GameCompanionLoopInput = Readonly<{
    * be two different decisions.
    */
   expressionTurnGate?: ExpressionTurnGate;
+  onDayStartedBeforeTurn?: (args: Readonly<{ totalDays: number | null }>) => Promise<void>;
 }>;
 
 /**
@@ -3292,6 +3296,7 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   // The tools were mounted with this gate before this loop existed, so binding it here is what makes the hint and the
   // account one decision instead of two.
   if (input.expressionTurnGate !== undefined) loop.attachExpressionTurnGate(input.expressionTurnGate);
+  if (input.onDayStartedBeforeTurn !== undefined) loop.attachDayStartedHook(input.onDayStartedBeforeTurn);
   loop.pump.attachEnvironmentFactsRecord(input.environmentFactsRecord);
   // THE ONE REFUSAL VOCABULARY every delivery's prose is composed with. The pump renders a refusal's sentence but does
   // not own it: the codes and the sentences are this Mod's (`stardew-action-remedy.ts`), and attaching them here is what
@@ -3509,6 +3514,20 @@ export function createHostGameRuntimeMaterializer(
           connection: execution.connection,
           runTrace,
           expressionTurnGate: runtime.expressionTurnGate,
+          onDayStartedBeforeTurn: async ({ totalDays }) => {
+            if (totalDays !== null) {
+              await pruneGameBuddyOngoingNotes({
+                continuityId: recovery.identity.continuityId,
+                runtimeCwd: runtime.paths.runtimeCwd,
+                saveId: execution.world.saveId ?? null,
+                currentTotalDays: totalDays,
+              }).catch(() => 0);
+            }
+            await runtime.refreshSharedPremisesAtDayBoundary({
+              ...(totalDays === null ? {} : { currentTotalDays: totalDays }),
+              reflectSettled: !existsSync(join(runtime.paths.runtimeCwd, COMPANION_REFLECTION_PENDING_FILE)),
+            });
+          },
           // The run's own answer to "what did the model read": beside the run manifest, so the harness captures it with
           // the session it describes and no product path reads it.
           environmentFactsRecord: createEnvironmentFactsRecord(environmentFactsRecordPath(runtime.paths)),

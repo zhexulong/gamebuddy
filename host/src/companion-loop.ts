@@ -340,6 +340,7 @@ export class CompanionLoop {
    * </p>
    */
   #expressionTurnGate: ExpressionTurnGate | undefined;
+  #onDayStartedBeforeTurn: ((args: Readonly<{ totalDays: number | null }>) => Promise<void>) | undefined;
   #activeOpener: TurnOpening | undefined;
   #steeredByPlayerThisTurn = false;
   #inFlight: Promise<CompanionTurnOutcome> | undefined;
@@ -507,6 +508,10 @@ export class CompanionLoop {
         // turn's production, and this turn's own opener - while this turn's text and bubble land on its
         // `NATIVE_COMPANION_TURN_DELIVERY` record and on the next turn's line.
         this.#reportOpenedTurn();
+        const dayStarted = extractDayStartedFromBatch(batch.facts);
+        if (dayStarted.present && this.#onDayStartedBeforeTurn !== undefined) {
+          await this.#onDayStartedBeforeTurn({ totalDays: dayStarted.totalDays });
+        }
         // THE TURN'S OWN IDENTITY, and the only thing a presentation lineage is bound to: the pump minted it for this
         // batch, so a lineage cannot be opened twice for one turn or shared between two.
         const batchId = batch.batchId;
@@ -545,6 +550,10 @@ export class CompanionLoop {
       default:
         return assertNever(flushed);
     }
+  }
+
+  public attachDayStartedHook(hook: (args: Readonly<{ totalDays: number | null }>) => Promise<void>): void {
+    this.#onDayStartedBeforeTurn = hook;
   }
 
   /** How many flush calls this loop saw answered "not owed": one reading of the only-new-shape traffic in a run's log. */
@@ -1511,6 +1520,21 @@ function bubbleNotDeliveredAccount(
  * did not land after settlement. Everything else (programming errors) still
  * propagates.
  */
+function extractDayStartedFromBatch(
+  facts: readonly import("./event-pump-contracts.js").WorldFact[],
+): Readonly<{ present: boolean; totalDays: number | null }> {
+  const dayStartedFact = facts.find((fact) => fact.kind === "world_fact" && fact.semanticKind === "day_started");
+  if (dayStartedFact === undefined) return { present: false, totalDays: null };
+  const payload = dayStartedFact.payload;
+  const nestedWorld =
+    typeof payload.world === "object" && payload.world !== null
+      ? (payload.world as Record<string, unknown>)
+      : undefined;
+  const rawDay = payload.day ?? payload.totalDays ?? nestedWorld?.totalDays;
+  const totalDays = typeof rawDay === "number" && Number.isFinite(rawDay) ? Math.trunc(rawDay) : null;
+  return { present: true, totalDays };
+}
+
 function isSettledTailPresentationFailure(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return (
