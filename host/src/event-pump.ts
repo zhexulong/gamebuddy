@@ -69,6 +69,7 @@ import {
   PARTNER_PRESENCE_LATEST_TIME,
   type PartnerPresenceState,
   type PartnerPresenceWakeReading,
+  takePartnerPresenceEdgeMetadata,
   takePartnerPresenceWakeFact,
 } from "./partner-presence-wake.js";
 import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND, settledProgramOk } from "./program-settlement-digest.js";
@@ -2160,6 +2161,14 @@ export interface CompanionTurnSink {
 
 /** Product-neutral Host event pump. It forwards labelled facts; it never plans or interprets receipts. */
 
+function snapshotDayKey(payload: Readonly<Record<string, unknown>> | undefined): string | undefined {
+  if (payload === undefined) return undefined;
+  const year = typeof payload.year === "number" ? payload.year : 1;
+  const season = typeof payload.seasonIndex === "number" ? payload.seasonIndex : 0;
+  const day = typeof payload.dayOfMonth === "number" ? payload.dayOfMonth : 0;
+  return day > 0 ? `${String(year)}-${String(season)}-${String(day)}` : undefined;
+}
+
 export class CompanionEventPump {
   public constructor(
     readInFlight: () => InFlightProgrammeReading = readInFlightProgrammes,
@@ -2535,6 +2544,7 @@ export class CompanionEventPump {
   #idleIntentionAsked = 0;
   #idleIntentionNotBeforeMinute = 0;
   #partnerPresence: PartnerPresenceState = { asked: 0, notBeforeMs: 0 };
+  #lowExertionSurfacedDayKey: string | undefined;
   #partnerPresenceRefreshInFlight = false;
   #proactivenessLevel: CompanionProactivenessLevel = DEFAULT_COMPANION_PROACTIVENESS;
   readonly #worldDrive = createCompanionWorldDriveTracker();
@@ -2958,6 +2968,7 @@ export class CompanionEventPump {
     this.#partnerPresence = { asked: 0, notBeforeMs: 0 };
     this.#partnerPresenceRefreshInFlight = false;
     this.#worldDrive.reset();
+    this.#lowExertionSurfacedDayKey = undefined;
     this.#lastActivityAtMs = this.#now();
     for (const shape of Object.keys(this.#carryLostByShape)) delete this.#carryLostByShape[shape];
     for (const declaration of HELD_WORLD_DECLARATIONS) this.#heldWorldOpened[declaration] = 0;
@@ -4142,6 +4153,7 @@ export class CompanionEventPump {
 
   public get partnerPresenceWake(): PartnerPresenceWakeReading {
     const nowMs = this.#now();
+    const dayKey = snapshotDayKey(this.#lastSnapshot?.payload);
     return computePartnerPresenceWakeReading({
       edges: this.#observationCompressor.pendingEdges(nowMs),
       nowMs,
@@ -4151,6 +4163,9 @@ export class CompanionEventPump {
       companionLocation:
         typeof this.#lastSnapshot?.payload?.location === "string" ? this.#lastSnapshot.payload.location : undefined,
       suppressCalmEdges: proactivenessPolicy(this.#proactivenessLevel).suppressCalmPartnerPresence,
+      suppressLowExertion: dayKey !== undefined && this.#lowExertionSurfacedDayKey === dayKey,
+      weatherCue: this.#worldDrive.peekWeatherTransitionCue(),
+      weatherObservedAtMs: this.#lastSnapshotChangedAtMs,
     });
   }
 
@@ -4162,15 +4177,21 @@ export class CompanionEventPump {
   /** Mints a partner-presence wake fact if settle delay & calm gates clear, else returns `undefined`. */
   public takePartnerPresenceEdgeFact(): WorldFact | undefined {
     const nowMs = this.#now();
+    const reading = this.partnerPresenceWake;
     const fact = takePartnerPresenceWakeFact({
-      reading: this.partnerPresenceWake,
+      reading,
       state: this.#partnerPresence,
       timeOfDay: this.#gameClockOfLastReading(),
       nowMs,
       revision: this.#lastSnapshot?.revision ?? 0,
       cooldownMs: scaleProactiveDelay(this.#proactivenessLevel, PARTNER_PRESENCE_COOLDOWN_MS),
     });
-    if (fact !== undefined) this.#lastActivityAtMs = nowMs;
+    if (fact !== undefined) {
+      this.#lastActivityAtMs = nowMs;
+      const meta = takePartnerPresenceEdgeMetadata(reading);
+      if (meta.hasWeatherCue) this.#worldDrive.consumeWeatherTransitionCue();
+      if (meta.hasLowExertion) this.#lowExertionSurfacedDayKey = snapshotDayKey(this.#lastSnapshot?.payload);
+    }
     return fact;
   }
 

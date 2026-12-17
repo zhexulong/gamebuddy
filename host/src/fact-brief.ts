@@ -1789,10 +1789,8 @@ function worldFactLine(fact: WorldFact, at: string, vocabulary: RefusalVocabular
         )} · 不明 ${String(typeof unattributed === "number" ? unattributed : "?")}）`,
       );
     }
-    case "day_started": {
-      const day = fact.payload.day;
-      return sentence(`- ${at}新的一天${typeof day === "number" ? `：第 ${day} 天` : ""}`);
-    }
+    case "day_started":
+      return sentence(formatDayStartedBrief(at, fact.payload));
     case "time_milestone": {
       const milestone = fact.payload.milestone;
       return sentence(
@@ -2074,7 +2072,33 @@ function countedTotal(counted: Readonly<Record<string, number>>): string {
  * Mod's `program_settled`, the pump's own narration count) prints its verbatim kind as it always has.
  * </p>
  */
+function formatDayStartedBrief(at: string, payload: Readonly<Record<string, unknown>>): string {
+  const day = payload.day;
+  const seasonMap: Readonly<Record<string, string>> = { spring: "春", summer: "夏", fall: "秋", winter: "冬" };
+  const season = typeof payload.season === "string" ? (seasonMap[payload.season.toLowerCase()] ?? payload.season) : "";
+  const dayOfMonth = typeof payload.dayOfMonth === "number" ? payload.dayOfMonth : undefined;
+  const extras: string[] = [];
+  if (season && dayOfMonth === 1) extras.push(`换季首日：${season}第 1 天`);
+  if (payload.festival === true) extras.push("今天是节日");
+  if (typeof payload.birthdayNpc === "string" && payload.birthdayNpc.trim().length > 0) {
+    extras.push(`今天是 ${payload.birthdayNpc.trim()} 生日`);
+  }
+  if (typeof payload.daysAbsent === "number" && payload.daysAbsent >= 3) {
+    extras.push(`隔了 ${payload.daysAbsent} 天回来`);
+  }
+  const suffix = extras.length > 0 ? `（${extras.join("，")}）` : "";
+  return `- ${at}新的一天${typeof day === "number" ? `：第 ${day} 天` : ""}${suffix}`;
+}
+
 function worldDriveCueSuffix(kind: string, payload: Readonly<Record<string, unknown>>): string {
+  if (kind === "companion_arrival") {
+    const absent = payload.daysAbsent;
+    return typeof absent === "number" && absent >= 3 ? `（距上次同行已隔了 ${absent} 天）` : "";
+  }
+  if (kind === "partner_presence_edge") {
+    const weatherCue = payload.weatherCue;
+    return typeof weatherCue === "string" && weatherCue.length > 0 ? `（天气刚转了：${weatherCue}）` : "";
+  }
   if (kind !== "idle_intention") return "";
   const cue = payload.worldDriveCue;
   return typeof cue === "string" && cue.length > 0 ? `（${cue}）` : "";

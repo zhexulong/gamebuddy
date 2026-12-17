@@ -174,7 +174,11 @@ test("the arrival rides world_fact with semanticKind companion_arrival, and the 
   // source event), so the id is the loop's rather than the arrival's: what this asserts is that exactly one batch was opened and
   // that it is a batch id and not a shared or borrowed one.
   assert.equal(opened.length, 1, "the arrival opens exactly one batch of its own");
-  assert.match(opened[0] ?? "", /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u, `a batch id: ${opened[0]}`);
+  assert.match(
+    opened[0] ?? "",
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u,
+    `a batch id: ${opened[0]}`,
+  );
 
   // Any other new kind is delivered as a world fact but never opens a turn of its own: the
   // whitelist, not `world_fact` itself, is what grants that.
@@ -339,4 +343,33 @@ test("the arrival states no field the block already states in the same batch", (
     `the arrival restates ${reading.overlaps.join(", ")}, and <world-state> already states those in the same batch: ` +
       "delete the sentence, do not rewrite it in another spelling",
   );
+});
+
+test("reunion daysAbsent >= 3 carries arrival reunion cue and day_started renders season/festival/birthday", () => {
+  const reunion = companionArrivalFact(SNAPSHOT_PAYLOAD, { daysAbsent: 4 });
+  assert.deepEqual(reunion?.payload, { kind: COMPANION_ARRIVAL_SEMANTIC_KIND, daysAbsent: 4 });
+
+  const brief = composeFactBrief({
+    inputs: [],
+    snapshot: undefined,
+    events: [
+      reunion!,
+      {
+        source: "stardew_mod",
+        kind: "world_fact",
+        eventId: "day_started_day_29",
+        sourceEventId: "day_started_day_29",
+        correlationId: "day_started_day_29",
+        revision: 2,
+        occurredAtMs: 2_000,
+        semanticKind: "day_started",
+        payload: { day: 29, season: "summer", dayOfMonth: 1, festival: true, birthdayNpc: "Haley" },
+      },
+    ],
+    locale: ARRIVAL_PROBE_LOCALE,
+  });
+  assert.match(brief, /距上次同行已隔了 4 天/u);
+  assert.match(brief, /换季首日：夏第 1 天/u);
+  assert.match(brief, /今天是节日/u);
+  assert.match(brief, /今天是 Haley 生日/u);
 });

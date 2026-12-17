@@ -474,6 +474,28 @@ function assertNeverEnding(value: CompanionTurnEnding | CompanionStatusTransitio
   throw new Error(`unhandled_companion_turn_ending:${JSON.stringify(value)}`);
 }
 
+function snapshotTotalDays(snapshot: Readonly<Record<string, unknown>>): number | null {
+  const year = snapshot.year;
+  const season = snapshot.seasonIndex;
+  const day = snapshot.dayOfMonth;
+  if (
+    typeof year !== "number" ||
+    !Number.isSafeInteger(year) ||
+    year < 1 ||
+    typeof season !== "number" ||
+    !Number.isSafeInteger(season) ||
+    season < 0 ||
+    season > 3 ||
+    typeof day !== "number" ||
+    !Number.isSafeInteger(day) ||
+    day < 1 ||
+    day > 28
+  ) {
+    return null;
+  }
+  return (year - 1) * 112 + season * 28 + day;
+}
+
 export class CompanionHostService {
   readonly #unsubscribe: () => void;
   readonly #unsubscribeConnection: () => void;
@@ -560,6 +582,8 @@ export class CompanionHostService {
   #attached = false;
   /** The arrival's once-only rule: one mounted session opens one arrival turn (`companion-arrival-fact.ts`). */
   #arrivalSaid = false;
+  #lastVisitedTotalDays: number | null = null;
+  #onSaveVisitTotalDays: ((totalDays: number) => void) | undefined;
   /** The notice identities this session has already delivered (see `native-notice-fact.ts`). */
   readonly #nativeNotices = new NativeNoticeLedger();
   /**
@@ -1411,13 +1435,32 @@ export class CompanionHostService {
    * `companion-arrival-fact.ts` owns the fact and the why; this owns the once-only decision and the
    * delivery, which is the same pump every other fact uses.
    */
+  public setSaveVisitTimeline(
+    lastVisitedTotalDays: number | null,
+    onObservedTotalDays: (totalDays: number) => void,
+  ): void {
+    this.#lastVisitedTotalDays = lastVisitedTotalDays;
+    this.#onSaveVisitTotalDays = onObservedTotalDays;
+  }
+
   #sayArrivalOnce(snapshot: Readonly<Record<string, unknown>>): void {
     if (this.#arrivalSaid) return;
-    const arrival = companionArrivalFact(snapshot);
+    const currentTotalDays = snapshotTotalDays(snapshot);
+    const daysAbsent =
+      currentTotalDays !== null &&
+      this.#lastVisitedTotalDays !== null &&
+      currentTotalDays - this.#lastVisitedTotalDays >= 3
+        ? currentTotalDays - this.#lastVisitedTotalDays
+        : undefined;
+    const arrival = companionArrivalFact(snapshot, daysAbsent === undefined ? undefined : { daysAbsent });
     // No usable clock yet: attach alone says nothing, and the once-only switch stays unmade so the
     // first real reading may still speak.
     if (arrival === undefined) return;
     this.#arrivalSaid = true;
+    if (currentTotalDays !== null) {
+      this.#lastVisitedTotalDays = Math.max(this.#lastVisitedTotalDays ?? 0, currentTotalDays);
+      this.#onSaveVisitTotalDays?.(currentTotalDays);
+    }
     this.loop.pump.enqueueFact(arrival, FACT_PRODUCER.companionArrival);
   }
 

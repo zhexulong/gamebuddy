@@ -65,6 +65,7 @@ type StoredSaveEntry = Readonly<{
   revision: number;
   level: CompanionProactivenessLevel;
   updatedAtMs: number;
+  lastVisitedTotalDays?: number | null;
 }>;
 
 type StoredDocument = Readonly<{
@@ -77,6 +78,7 @@ export type CompanionProactivenessRecord = Readonly<{
   revision: number;
   level: CompanionProactivenessLevel;
   updatedAtMs: number | null;
+  lastVisitedTotalDays: number | null;
 }>;
 
 export class CompanionProactivenessRevisionConflict extends Error {
@@ -124,6 +126,11 @@ function validateStoredDocument(raw: unknown): StoredDocument {
       revision: row.revision,
       level: row.level,
       updatedAtMs: row.updatedAtMs,
+      ...(typeof row.lastVisitedTotalDays === "number" &&
+      Number.isSafeInteger(row.lastVisitedTotalDays) &&
+      row.lastVisitedTotalDays > 0
+        ? { lastVisitedTotalDays: row.lastVisitedTotalDays }
+        : {}),
     });
   }
   return Object.freeze({ schemaVersion: SCHEMA_VERSION, bySave: Object.freeze(clean) });
@@ -146,6 +153,7 @@ export class CompanionProactivenessStore {
       revision: entry?.revision ?? 0,
       level: entry?.level ?? DEFAULT_COMPANION_PROACTIVENESS,
       updatedAtMs: entry?.updatedAtMs ?? null,
+      lastVisitedTotalDays: entry?.lastVisitedTotalDays ?? null,
     });
   }
 
@@ -169,6 +177,9 @@ export class CompanionProactivenessStore {
         revision: currentRevision + 1,
         level,
         updatedAtMs: Date.now(),
+        ...(currentEntry?.lastVisitedTotalDays === undefined
+          ? {}
+          : { lastVisitedTotalDays: currentEntry.lastVisitedTotalDays }),
       });
       const nextDoc: StoredDocument = Object.freeze({
         schemaVersion: SCHEMA_VERSION,
@@ -183,7 +194,49 @@ export class CompanionProactivenessStore {
         revision: nextEntry.revision,
         level: nextEntry.level,
         updatedAtMs: nextEntry.updatedAtMs,
+        lastVisitedTotalDays: nextEntry.lastVisitedTotalDays ?? null,
       });
+    });
+  }
+
+  /**
+   * Advances `lastVisitedTotalDays` for one save and returns elapsed game days (>= 3 triggers reunion).
+   * Never lowers the stored high-water mark so save reloads do not falsely inflate absent duration.
+   */
+  async recordSaveVisitTotalDays(
+    saveId: string,
+    currentTotalDays: number,
+  ): Promise<Readonly<{ daysAbsent: number; previousTotalDays: number | null; currentTotalDays: number }>> {
+    const cleanSaveId = validateSaveId(saveId);
+    if (!Number.isSafeInteger(currentTotalDays) || currentTotalDays <= 0) {
+      throw new Error("invalid_companion_proactiveness_total_days");
+    }
+    return await withPathLock(this.path, async () => {
+      const currentDoc = await this.load();
+      const currentEntry = currentDoc.bySave[cleanSaveId];
+      const previousTotalDays = currentEntry?.lastVisitedTotalDays ?? null;
+      const daysAbsent =
+        previousTotalDays !== null && currentTotalDays - previousTotalDays >= 3
+          ? currentTotalDays - previousTotalDays
+          : 0;
+      const nextTotalDays = Math.max(previousTotalDays ?? 0, currentTotalDays);
+      if (currentEntry?.lastVisitedTotalDays !== nextTotalDays) {
+        const nextEntry: StoredSaveEntry = Object.freeze({
+          revision: currentEntry?.revision ?? 0,
+          level: currentEntry?.level ?? DEFAULT_COMPANION_PROACTIVENESS,
+          updatedAtMs: currentEntry?.updatedAtMs ?? Date.now(),
+          lastVisitedTotalDays: nextTotalDays,
+        });
+        const nextDoc: StoredDocument = Object.freeze({
+          schemaVersion: SCHEMA_VERSION,
+          bySave: Object.freeze({
+            ...currentDoc.bySave,
+            [cleanSaveId]: nextEntry,
+          }),
+        });
+        await atomicWriteFile(this.path, JSON.stringify(nextDoc, null, 2), dirname(this.path));
+      }
+      return Object.freeze({ daysAbsent, previousTotalDays, currentTotalDays });
     });
   }
 

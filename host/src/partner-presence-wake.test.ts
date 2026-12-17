@@ -349,3 +349,67 @@ test("partner_presence_wake: everyday arrival to companion's map and sitting bre
 
   service.close();
 });
+
+test("partner_presence_wake: mid-session weather shift wakes once calmly, and low stamina caps once daily at Farm/indoors while exhausted wakes immediately", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, scripted, loop, service } = host();
+
+  // Baseline at Farm, sunny, normal stamina.
+  adapter.emit(snapshotWithFarmer(1, { staminaBand: "normal" }, { location: "Farm", weather: "sunny" }));
+  await settle();
+
+  // Mid-session rain shift wakes calmly with weatherCue text.
+  adapter.emit(snapshotWithFarmer(2, { staminaBand: "normal" }, { location: "Farm", weather: "rain" }));
+  await settle();
+  assert.equal(loop.pump.partnerPresenceWake.weatherCue, "sunny->rain");
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+    1,
+    "weather shift opens one calm turn",
+  );
+  assert.match(scripted.prompts.at(-1) ?? "", /天气刚转了：sunny->rain/u);
+
+  t.mock.timers.tick(PARTNER_PRESENCE_COOLDOWN_MS);
+  await settle();
+
+  // First low stamina drop at Farm wakes once, repeated same-day low drops stay suppressed.
+  adapter.emit(snapshotWithFarmer(3, { staminaBand: "low" }, { location: "Farm", weather: "rain" }));
+  await settle();
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+    2,
+    "first low stamina drop at Farm wakes once",
+  );
+
+  t.mock.timers.tick(PARTNER_PRESENCE_COOLDOWN_MS);
+  await settle();
+  adapter.emit(snapshotWithFarmer(4, { staminaBand: "normal" }, { location: "Farm", weather: "rain" }));
+  await settle();
+  adapter.emit(snapshotWithFarmer(5, { staminaBand: "low" }, { location: "Farm", weather: "rain" }));
+  await settle();
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+    2,
+    "second low stamina drop on same day stays quiet",
+  );
+
+  t.mock.timers.tick(PARTNER_PRESENCE_COOLDOWN_MS);
+  await settle();
+  adapter.emit(snapshotWithFarmer(6, { staminaBand: "exhausted" }, { location: "Farm", weather: "rain" }));
+  await settle();
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+    3,
+    "exhausted stamina crisis still wakes regardless of daily low-stamina cap",
+  );
+
+  service.close();
+});

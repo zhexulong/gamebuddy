@@ -3329,6 +3329,43 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   return loop;
 }
 
+function createGameDayStartedHandler(
+  continuityId: string,
+  saveId: string,
+  runtime: Readonly<{
+    paths: Readonly<{ runtimeCwd: string }>;
+    refreshSharedPremisesAtDayBoundary: (
+      args: Readonly<{ currentTotalDays?: number; reflectSettled: boolean }>,
+    ) => Promise<unknown>;
+  }>,
+): (args: Readonly<{ totalDays: number | null }>) => Promise<void> {
+  return async ({ totalDays }) => {
+    if (saveId) process.env.GAMEBUDDY_SAVE_ID = saveId;
+    if (totalDays !== null) {
+      process.env.GAMEBUDDY_TOTAL_DAYS = String(totalDays);
+      await pruneGameBuddyOngoingNotes({
+        continuityId,
+        runtimeCwd: runtime.paths.runtimeCwd,
+        saveId,
+        currentTotalDays: totalDays,
+      }).catch(() => 0);
+    }
+    await runtime.refreshSharedPremisesAtDayBoundary({
+      ...(totalDays === null ? {} : { currentTotalDays: totalDays }),
+      reflectSettled: !existsSync(join(runtime.paths.runtimeCwd, COMPANION_REFLECTION_PENDING_FILE)),
+    });
+  };
+}
+
+function createSaveVisitRecorder(
+  store: CompanionProactivenessStore,
+  saveId: string,
+): (observedTotalDays: number) => void {
+  return (observedTotalDays) => {
+    void store.recordSaveVisitTotalDays(saveId, observedTotalDays).catch(() => undefined);
+  };
+}
+
 export function createHostGameRuntimeMaterializer(
   options: HostGameRuntimeMaterializerOptions = {},
 ): GameRuntimeMaterializer {
@@ -3514,22 +3551,11 @@ export function createHostGameRuntimeMaterializer(
           connection: execution.connection,
           runTrace,
           expressionTurnGate: runtime.expressionTurnGate,
-          onDayStartedBeforeTurn: async ({ totalDays }) => {
-            if (execution.world.saveId) process.env.GAMEBUDDY_SAVE_ID = execution.world.saveId;
-            if (totalDays !== null) {
-              process.env.GAMEBUDDY_TOTAL_DAYS = String(totalDays);
-              await pruneGameBuddyOngoingNotes({
-                continuityId: recovery.identity.continuityId,
-                runtimeCwd: runtime.paths.runtimeCwd,
-                saveId: execution.world.saveId ?? null,
-                currentTotalDays: totalDays,
-              }).catch(() => 0);
-            }
-            await runtime.refreshSharedPremisesAtDayBoundary({
-              ...(totalDays === null ? {} : { currentTotalDays: totalDays }),
-              reflectSettled: !existsSync(join(runtime.paths.runtimeCwd, COMPANION_REFLECTION_PENDING_FILE)),
-            });
-          },
+          onDayStartedBeforeTurn: createGameDayStartedHandler(
+            recovery.identity.continuityId,
+            execution.world.saveId,
+            runtime,
+          ),
           // The run's own answer to "what did the model read": beside the run manifest, so the harness captures it with
           // the session it describes and no product path reads it.
           environmentFactsRecord: createEnvironmentFactsRecord(environmentFactsRecordPath(runtime.paths)),
@@ -3538,9 +3564,10 @@ export function createHostGameRuntimeMaterializer(
           publish: (fact) => announceHostFact(fact, FACT_PRODUCER.worldStateRefreshRefused),
         });
         planWaitController.bindLoop(loop);
-        const proactiveness = await new CompanionProactivenessStore(
+        const proactivenessStore = new CompanionProactivenessStore(
           companionProactivenessStorePath(runtime.paths.runtimeCwd),
-        ).read(execution.world.saveId);
+        );
+        const proactiveness = await proactivenessStore.read(execution.world.saveId);
         loop.pump.setProactivenessLevel(proactiveness.level);
         const lifecycle = new IntegrationLifecycleSnapshot(execution.connection.module, execution.connection);
         const host = new CompanionHostService(
@@ -3600,6 +3627,10 @@ export function createHostGameRuntimeMaterializer(
         );
         // The settled digest rides the pump from here on. `host` is the only layer that owns it, which is why the
         // tools' sink was left unbound until this line.
+        host.setSaveVisitTimeline(
+          proactiveness.lastVisitedTotalDays,
+          createSaveVisitRecorder(proactivenessStore, execution.world.saveId),
+        );
         announceHostFact = experienceBridge.wrapHostFactAcceptor(host.acceptHostMintedFact);
         const operationalGateEvidence =
           options.gameOperationalGateNonceSha256 === undefined

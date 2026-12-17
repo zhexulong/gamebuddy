@@ -235,3 +235,33 @@ test("socialFriction rises on blockers/refusals, recovers on warm company or cha
   assert.ok(nextDay.socialFriction < eased.socialFriction, "expected day_started to cool overnight socialFriction");
   assert.ok(nextDay.warmth >= 0 && nextDay.warmth < eased.warmth, "expected day_started to decay warmth gently");
 });
+
+test("bidirectional weather changes and first-visit non-Farm locations mark bounded deltas", () => {
+  const drive = createCompanionWorldDriveTracker();
+  let now = 1_700_030_000_000;
+
+  // Baseline snapshot at Farm sunny produces no weather transition or first-visit delta.
+  drive.observeFact(snapFact(1, { location: "Farm", weather: "sunny" }, now), now);
+  assert.equal(drive.peekWeatherTransitionCue(), undefined);
+
+  // Mid-session shift to rain marks rain_started & exposes weather transition cue.
+  now += 5_000;
+  drive.observeFact(snapFact(2, { location: "Farm", weather: "rain" }, now), now);
+  assert.equal(drive.peekWeatherTransitionCue(), "sunny->rain");
+  assert.equal(drive.consumeWeatherTransitionCue(), "sunny->rain");
+  assert.equal(drive.consumeIdleCue(now + 1_000).deltaKind, "rain_started");
+
+  // Clearing back to sunny marks weather_clearing.
+  now += WORLD_DRIVE_REFRACTORY_MS;
+  drive.observeFact(snapFact(3, { location: "Farm", weather: "sunny" }, now), now);
+  assert.equal(drive.consumeWeatherTransitionCue(), "rain->sunny");
+  assert.equal(drive.consumeIdleCue(now + 1_000).deltaKind, "weather_clearing");
+
+  // Entering Beach for the first time marks new_location_entered; revisiting does not repeat.
+  now += WORLD_DRIVE_REFRACTORY_MS;
+  drive.observeFact(snapFact(4, { location: "Beach", weather: "sunny" }, now), now);
+  assert.equal(drive.consumeIdleCue(now + 1_000).deltaKind, "new_location_entered");
+  now += WORLD_DRIVE_REFRACTORY_MS;
+  drive.observeFact(snapFact(5, { location: "Beach", weather: "sunny" }, now), now);
+  assert.equal(drive.consumeIdleCue(now + 1_000).deltaKind, "none");
+});

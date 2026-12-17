@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Text.Json;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Protocol;
 using StardewModdingAPI;
@@ -286,7 +288,7 @@ internal sealed class StardewSalientEventHooks : IDisposable
         if (!this.filter.IsDayStartedSalient(totalDays, out string eventId, scopeId))
             return false;
 
-        string payloadJson = $"{{\"day\":{totalDays}}}";
+        string payloadJson = BuildDayStartedPayloadJson(totalDays);
         int revision = session.CurrentRevision;
 
         var fact = new BridgeWorldFact(
@@ -306,6 +308,42 @@ internal sealed class StardewSalientEventHooks : IDisposable
         }
 
         return true;
+    }
+
+    internal static string FormatDayStartedPayloadJson(
+        int totalDays,
+        string? season,
+        int dayOfMonth,
+        bool festival,
+        string? birthdayNpc)
+    {
+        var payload = new Dictionary<string, object>(StringComparer.Ordinal) { ["day"] = totalDays };
+        if (!string.IsNullOrWhiteSpace(season)) payload["season"] = season.Trim();
+        if (dayOfMonth >= 1 && dayOfMonth <= 28) payload["dayOfMonth"] = dayOfMonth;
+        if (festival) payload["festival"] = true;
+        if (!string.IsNullOrWhiteSpace(birthdayNpc)) payload["birthdayNpc"] = birthdayNpc.Trim();
+        return JsonSerializer.Serialize(payload);
+    }
+
+    internal static string BuildDayStartedPayloadJson(int totalDays)
+    {
+        string? season = null;
+        int dayOfMonth = 0;
+        bool festival = false;
+        string? birthdayNpc = null;
+        try
+        {
+            season = Game1.currentSeason;
+            dayOfMonth = Game1.dayOfMonth;
+            if (!string.IsNullOrWhiteSpace(season) && dayOfMonth >= 1 && dayOfMonth <= 28 && Game1.content is not null)
+                festival = Game1.content.DoesAssetExist<Dictionary<string, string>>($"Data/Festivals/{season}{dayOfMonth}");
+            birthdayNpc = Utility.getTodaysBirthdayNPC()?.displayName ?? Utility.getTodaysBirthdayNPC()?.Name;
+        }
+        catch
+        {
+            // Headless unit test harnesses without full Game1 content remain cleanly structured.
+        }
+        return FormatDayStartedPayloadJson(totalDays, season, dayOfMonth, festival, birthdayNpc);
     }
 
     public bool TryEmitTimeMilestone(int totalDays, int timeOfDay, long observedTick, bool companionAsleep)

@@ -40,6 +40,20 @@ public sealed class MultiDayTransitionContractTests
     }
 
     [Fact]
+    public void FormatDayStartedPayloadJson_IncludesOptionalSeasonFestivalAndBirthdayFields()
+    {
+        string plain = StardewSalientEventHooks.FormatDayStartedPayloadJson(4, null, 0, false, null);
+        plain.Should().Be("{\"day\":4}");
+
+        string rich = StardewSalientEventHooks.FormatDayStartedPayloadJson(29, "summer", 1, true, "Haley");
+        rich.Should().Contain("\"day\":29");
+        rich.Should().Contain("\"season\":\"summer\"");
+        rich.Should().Contain("\"dayOfMonth\":1");
+        rich.Should().Contain("\"festival\":true");
+        rich.Should().Contain("\"birthdayNpc\":\"Haley\"");
+    }
+
+    [Fact]
     public void TryEmitCropFieldLedger_PublishesOncePerCalendarDayAcrossDayOneAndDayTwo()
     {
         using TargetFamilyCompletenessTests.TargetFamilyWorld world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();

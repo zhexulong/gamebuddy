@@ -52,11 +52,18 @@ export const COMPANION_ARRIVAL_SOURCE = "host_game_session";
  *
  * Pure: the caller owns the once-only decision.
  */
-export function companionArrivalFact(snapshot: unknown): WorldFact | undefined {
+export function companionArrivalFact(
+  snapshot: unknown,
+  options?: Readonly<{ daysAbsent?: number }>,
+): WorldFact | undefined {
   if (typeof snapshot !== "object" || snapshot === null || Array.isArray(snapshot)) return undefined;
   const timeOfDay = (snapshot as Readonly<Record<string, unknown>>).timeOfDay;
   // A world that has not started its day has no clock (`Snapshot.timeOfDay` is 0 until it does).
   if (typeof timeOfDay !== "number" || !Number.isSafeInteger(timeOfDay) || timeOfDay <= 0) return undefined;
+  const daysAbsent =
+    typeof options?.daysAbsent === "number" && Number.isSafeInteger(options.daysAbsent) && options.daysAbsent >= 3
+      ? options.daysAbsent
+      : undefined;
   return Object.freeze({
     source: COMPANION_ARRIVAL_SOURCE,
     kind: "world_fact" as const,
@@ -67,6 +74,9 @@ export function companionArrivalFact(snapshot: unknown): WorldFact | undefined {
     occurredAtMs: Date.now(),
     semanticKind: COMPANION_ARRIVAL_SEMANTIC_KIND,
     // The event and nothing else: the state is the batch's `<world-state>`, composed from the same snapshot.
-    payload: Object.freeze({ kind: COMPANION_ARRIVAL_SEMANTIC_KIND }),
+    payload: Object.freeze({
+      kind: COMPANION_ARRIVAL_SEMANTIC_KIND,
+      ...(daysAbsent === undefined ? {} : { daysAbsent }),
+    }),
   });
 }

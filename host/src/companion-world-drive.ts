@@ -10,6 +10,8 @@ export type WorldDriveDeltaKind =
   | "exertion_resting"
   | "dusk_settling"
   | "rain_started"
+  | "weather_clearing"
+  | "new_location_entered"
   | "quiet_company"
   | "social_tension_easing"
   | "warm_company_growing";
@@ -31,6 +33,8 @@ export type WorldDriveProvenanceReason =
   | "shared_presence"
   | "dusk_transition"
   | "weather_rain"
+  | "weather_clear"
+  | "first_visit_location"
   | "social_reconciled"
   | "social_chat"
   | "day_reset";
@@ -76,6 +80,8 @@ const CUE_PROSE_ZH: Readonly<Record<WorldDriveDeltaKind, string>> = Object.freez
   exertion_resting: "刚忙完手头活计有点沉，顺便找处椅凳歇口气，不必写成汇报",
   dusk_settling: "天色渐渐沉下来了；忙完这阵适合收心陪着待会儿，不想开口就保持安静",
   rain_started: "外头雨落下来了，顺眼留意一下就行；觉得自然再轻声搭半句",
+  weather_clearing: "外头雨雾散开了、天色放晴，顺嘴带一句或继续忙都可以",
+  new_location_entered: "头一次转到这处地方，顺眼打量一下周围，有话说再开口",
   quiet_company: "身旁这阵有人一块待着，按当下分寸顺其自然相处就好",
   social_tension_easing: "刚刚那点小别扭已经散得差不多了，按眼下松弛的分寸自然处着就行",
   warm_company_growing: "这阵一块待着挺暖和顺心的，不用端着，顺嘴搭句或继续忙都自然",
@@ -121,9 +127,36 @@ function observeProgramNodeList(
   }
 }
 
+function classifyWeatherTransition(
+  lastWeather: string | undefined,
+  weather: string,
+):
+  | Readonly<{ kind: "rain_started" | "weather_clearing"; cause: "weather_rain" | "weather_clear"; transition: string }>
+  | undefined {
+  if (lastWeather === undefined || weather === lastWeather) return undefined;
+  const rainy = weather.includes("rain") || weather.includes("storm") || weather.includes("snow");
+  const wasRainy = lastWeather.includes("rain") || lastWeather.includes("storm") || lastWeather.includes("snow");
+  if (rainy && !wasRainy)
+    return { kind: "rain_started", cause: "weather_rain", transition: `${lastWeather}->${weather}` };
+  if (!rainy && wasRainy)
+    return { kind: "weather_clearing", cause: "weather_clear", transition: `${lastWeather}->${weather}` };
+  return undefined;
+}
+
+function observeLocationEntry(seenLocations: Set<string>, rawLocation: unknown): boolean {
+  const location = typeof rawLocation === "string" ? rawLocation.trim() : "";
+  if (location.length === 0) return false;
+  const isFirstVisit =
+    seenLocations.size > 0 && !seenLocations.has(location) && location !== "Farm" && location !== "FarmHouse";
+  seenLocations.add(location);
+  return isFirstVisit;
+}
+
 export interface CompanionWorldDriveTracker {
   observeFact(fact: WorldFact, nowMs: number): void;
   consumeIdleCue(nowMs: number): IdleDriveCueDecision;
+  consumeWeatherTransitionCue(): string | undefined;
+  peekWeatherTransitionCue(): string | undefined;
   reading(nowMs: number): WorldDriveReading;
   reset(): void;
 }
@@ -147,6 +180,8 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
   let lastCueKind: WorldDriveDeltaKind = "none";
   let lastDuskDayKey: string | undefined;
   let lastWeather: string | undefined;
+  let pendingWeatherTransition: string | undefined;
+  const seenLocations = new Set<string>();
   let pendingDelta: WorldDriveDeltaKind = "none";
   const recentCauses: WorldDriveProvenanceReason[] = [];
 
@@ -188,6 +223,8 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
       "path_friction_cleared",
       "social_tension_easing",
       "rain_started",
+      "weather_clearing",
+      "new_location_entered",
       "dusk_settling",
       "exertion_resting",
       "warm_company_growing",
@@ -200,10 +237,9 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
   };
 
   const observeSnapshotPayload = (payload: Readonly<Record<string, unknown>>): void => {
-    const day = typeof payload.dayOfMonth === "number" ? payload.dayOfMonth : 0;
-    const season = typeof payload.seasonIndex === "number" ? payload.seasonIndex : 0;
-    const year = typeof payload.year === "number" ? payload.year : 1;
-    const dayKey = `${String(year)}-${String(season)}-${String(day)}`;
+    const dayKey = `${String(typeof payload.year === "number" ? payload.year : 1)}-${String(
+      typeof payload.seasonIndex === "number" ? payload.seasonIndex : 0,
+    )}-${String(typeof payload.dayOfMonth === "number" ? payload.dayOfMonth : 0)}`;
     const timeOfDay = typeof payload.timeOfDay === "number" ? payload.timeOfDay : 0;
     if (timeOfDay >= 1800 && lastDuskDayKey !== dayKey) {
       lastDuskDayKey = dayKey;
@@ -211,15 +247,20 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
       markPending("dusk_settling");
     }
 
-    const weather = typeof payload.weather === "string" ? payload.weather.toLowerCase() : undefined;
-    if (weather !== undefined) {
-      const rainy = weather.includes("rain") || weather.includes("storm");
-      const wasRainy = lastWeather !== undefined && (lastWeather.includes("rain") || lastWeather.includes("storm"));
-      if (rainy && !wasRainy) {
-        pushCause("weather_rain");
-        markPending("rain_started");
+    const weather = typeof payload.weather === "string" ? payload.weather.trim().toLowerCase() : undefined;
+    if (weather !== undefined && weather.length > 0) {
+      const shift = classifyWeatherTransition(lastWeather, weather);
+      if (shift !== undefined) {
+        pushCause(shift.cause);
+        markPending(shift.kind);
+        pendingWeatherTransition = shift.transition;
       }
       lastWeather = weather;
+    }
+
+    if (observeLocationEntry(seenLocations, payload.location)) {
+      pushCause("first_visit_location");
+      markPending("new_location_entered");
     }
 
     const stamina = typeof payload.stamina === "number" ? payload.stamina : undefined;
@@ -363,11 +404,24 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
     lastCueKind = "none";
     lastDuskDayKey = undefined;
     lastWeather = undefined;
+    pendingWeatherTransition = undefined;
+    seenLocations.clear();
     pendingDelta = "none";
     recentCauses.length = 0;
   };
 
-  return Object.freeze({ observeFact, consumeIdleCue, reading, reset });
+  return Object.freeze({
+    observeFact,
+    consumeIdleCue,
+    consumeWeatherTransitionCue: () => {
+      const cue = pendingWeatherTransition;
+      pendingWeatherTransition = undefined;
+      return cue;
+    },
+    peekWeatherTransitionCue: () => pendingWeatherTransition,
+    reading,
+    reset,
+  });
 }
 
 export { IDLE_INTENTION_SEMANTIC_KIND };
