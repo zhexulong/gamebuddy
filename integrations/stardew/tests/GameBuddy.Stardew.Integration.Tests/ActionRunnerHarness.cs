@@ -8,8 +8,12 @@ using GameBuddy.Stardew.Core;
 using GameBuddy.Stardew.Core.Models;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 using StardewValley;
+using StardewValley.Audio;
 using StardewValley.GameData.Machines;
+using StardewValley.Menus;
+using StardewValley.Network;
 using StardewValley.Monsters;
 using StardewValley.Objects;
 using StardewValley.Objects.Trinkets;
@@ -67,6 +71,133 @@ internal sealed class ActionRunnerHarness : IDisposable
         {
             world.Dispose();
             throw;
+        }
+    }
+
+    internal IReadOnlyList<string> LastEngineFrameOrder { get; private set; } = Array.Empty<string>();
+
+    private int engineFrames;
+    private readonly Dictionary<int, List<Action>> frameInterruptions = new();
+
+    internal void MountMenu(IClickableMenu? menu)
+    {
+        typeof(Game1)
+            .GetField("_activeClickableMenu", BindingFlags.NonPublic | BindingFlags.Static)!
+            .SetValue(null, menu);
+    }
+
+    internal void SetEventUp(bool eventUp) => Game1.eventUp = eventUp;
+
+    internal void SetDialogueUp(bool dialogueUp) => Game1.dialogueUp = dialogueUp;
+
+    internal void ScheduleInterruption(int frame, Action action)
+    {
+        if (!this.frameInterruptions.TryGetValue(frame, out List<Action>? scheduled))
+        {
+            scheduled = new List<Action>();
+            this.frameInterruptions[frame] = scheduled;
+        }
+        scheduled.Add(action);
+    }
+
+    /// <summary>
+    /// One headless engine frame in the order Game1.Update runs the subpaths a headless world can own:
+    /// end-of-night dequeue, active-menu update (the release build branch of updateActiveMenu), character
+    /// animation, current location update (includes the event Update loop), location-even-if-farmer-elsewhere,
+    /// then the owning Mod layer's manager update and after-frame pump. Game1.Update itself is a protected
+    /// MonoGame Update method that reads input/graphics/audio and cannot run without a window; this frame
+    /// records the exact phases it executes so the real-window comparison gate can compare them.
+    /// </summary>
+    internal void TickEngineFrame(ExecutionManager manager, Action? afterEngineFrame = null)
+    {
+        this.engineFrames++;
+        var phases = new List<string>();
+        if (this.frameInterruptions.TryGetValue(this.engineFrames, out List<Action>? arrivals))
+        {
+            foreach (Action arrival in arrivals) arrival();
+            phases.Add("fixture_interruption");
+        }
+
+        if (Game1.endOfNightMenus is not null && Game1.endOfNightMenus.Count > 0 && Game1.activeClickableMenu is null)
+        {
+            IClickableMenu? next = Game1.endOfNightMenus.Pop();
+            if (next is not null)
+            {
+                this.MountMenu(next);
+                if (Game1.options.SnappyMenus) next.snapToDefaultClickableComponent();
+            }
+            phases.Add("end_of_night_dequeue:" + (next?.GetType().Name ?? "none"));
+        }
+        else
+            phases.Add("end_of_night_dequeue:none");
+
+        IClickableMenu? childMenu = Game1.activeClickableMenu;
+        while (childMenu?.GetChildMenu() is not null) childMenu = childMenu.GetChildMenu();
+        if (childMenu is not null && childMenu.IsActive())
+        {
+            childMenu.update(Frame);
+            phases.Add("active_menu_update:" + childMenu.GetType().Name);
+        }
+        else
+            phases.Add("active_menu_update:none");
+
+        Game1.player.FarmerSprite.checkForSingleAnimation(Frame);
+        phases.Add("characters_update");
+
+        GameLocation? location = Game1.currentLocation;
+        location?.UpdateWhenCurrentLocation(Frame);
+        phases.Add("location_update_when_current");
+        location?.updateEvenIfFarmerIsntHere(Frame, ignoreWasUpdatedFlush: true);
+        phases.Add("location_update_even_if_farmer_elsewhere");
+        if (Game1.currentLocation?.currentEvent is Event runningEvent
+            && typeof(Event).GetField("eventFinished", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(runningEvent) is true)
+        {
+            Game1.eventFinished();
+            phases.Add("event_finished_release");
+        }
+
+        manager.Update();
+        phases.Add("execution_manager_update");
+        if (afterEngineFrame is not null)
+        {
+            afterEngineFrame();
+            phases.Add("after_engine_frame");
+        }
+        this.LastEngineFrameOrder = phases;
+    }
+
+    internal static void EnsureHeadlessPresentationGlobals()
+    {
+        var options = (Options)FormatterServices.GetUninitializedObject(typeof(Options));
+        SetField(options, "gamepadControls", false);
+        SetField(options, "rumble", false);
+
+        SetField(options, "dialogueTyping", false);
+        SetField(options, "showPortraits", false);
+        Game1.options ??= options;
+        Game1.input = new HeadlessInputState();
+        Game1.sounds ??= new SilentHeadlessSounds();
+        Game1.currentObjectDialogue ??= new Queue<string>();
+        Game1.questionChoices ??= new List<Response>();
+        Game1.nextClickableMenu ??= new List<IClickableMenu>();
+        Game1.endOfNightMenus ??= new Stack<IClickableMenu>();
+    }
+
+    private sealed class HeadlessInputState : InputState
+    {
+        public override void UpdateStates() {}
+        public override void Update() {}
+        public override KeyboardState GetKeyboardState() => default;
+        public override MouseState GetMouseState() => default;
+        public override GamePadState GetGamePadState() => default;
+    }
+
+    private sealed class SilentHeadlessSounds : SoundsHelper
+    {
+        public override bool PlayLocal(string cueName, GameLocation location, Vector2? position, int? pitch, SoundContext context, out ICue cue)
+        {
+            cue = null!;
+            return false;
         }
     }
 
@@ -235,6 +366,7 @@ internal sealed class ActionRunnerHarness : IDisposable
         SetStatic("toolData", DataLoader.Tools(content));
         SetStatic("weaponData", DataLoader.Weapons(content));
         SetStatic("cropData", DataLoader.Crops(content));
+        SetStatic("locationData", DataLoader.Locations(content));
         bool registered = false;
         if (ItemRegistry.ItemTypes.Count == 0)
         {

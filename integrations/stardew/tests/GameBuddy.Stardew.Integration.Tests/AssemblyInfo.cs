@@ -1,4 +1,7 @@
+using System.Runtime.CompilerServices;
 using Xunit;
+
+[assembly: InternalsVisibleTo("GameBuddy.Stardew.HeadlessActionRunner")]
 
 // The WIA world/body projection (WorldModel) reads Game1 statics
 // (activeClickableMenu / eventUp / timeOfDay) from inside
