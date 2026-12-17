@@ -4,7 +4,7 @@
  */
 
 import { createChatRuntimeConstructionInternal } from "../runtime-core.internal.js";
-import { readSessionRelationshipTone } from "../relationship-tone-source.js";
+import { readSessionSharedPremises } from "../shared-premises-source.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import {
   type ChatRuntimeMaterializer,
@@ -44,7 +44,7 @@ export function createHostChatRuntimeMaterializer(
         // The memory root is the CONTINUITY's (`runtimeCwd` without a surface-session segment): memory is continuity
         // scoped at the shared runtime root, so the panel's rows and this read are the same rows whoever mounted.
         const runtimePaths = resolveRuntimePaths(execution.principal, execution.runtimeRoot);
-        const relationshipTone = await readSessionRelationshipTone({
+        const relationshipTone = await readSessionSharedPremises({
           runtimeRoot: runtimePaths.runtimeCwd,
           continuityId: execution.principal.continuityId,
           identityProfilePath: runtimePaths.identityProfilePath,
@@ -58,10 +58,12 @@ export function createHostChatRuntimeMaterializer(
           closeChatThreadStore,
         } = await createChatRuntimeConstructionInternal(execution, permit, {
           ...options,
-          ...(relationshipTone === null || relationshipTone.tone === null ? {} : { relationshipTone: relationshipTone.tone }),
-    ...(relationshipTone === null || relationshipTone.proposal === null
-      ? {}
-      : { relationshipToneProposal: relationshipTone.proposal }),
+          ...(relationshipTone === null || relationshipTone.tone === null
+            ? {}
+            : { relationshipTone: relationshipTone.tone }),
+          ...(relationshipTone === null || relationshipTone.proposal === null
+            ? {}
+            : { relationshipToneProposal: relationshipTone.proposal }),
         });
         let currentCapability = capability;
         const clearAuthoredContext = async (): Promise<void> => {

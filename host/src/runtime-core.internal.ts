@@ -77,7 +77,7 @@ import {
   resolveGamePromptAddition,
   resolveSamplingTemperature,
 } from "./settings/player-preference-store.js";
-import { readSessionRelationshipTone } from "./relationship-tone-source.js";
+import { readSessionSharedPremises } from "./shared-premises-source.js";
 import type { ReceiptRecoverySupervisor } from "./receipt-recovery/exact-receipt-recovery.js";
 import type { ReceiptRecoveryOutcome, ReceiptRecoveryPort } from "./receipt-recovery/exact-receipt-recovery.js";
 import type { TavernAuthoredContextCatalog } from "./tavern/catalog-service.js";
@@ -1016,12 +1016,14 @@ async function readGameRelationshipTone(
   continuityId: string | undefined,
   runtimeCwd: string,
   identityProfilePath: string,
+  saveId?: string,
 ): Promise<Readonly<{ tone: string | null; proposal: string | null }> | null> {
   if (runtimeSurface !== "game" || continuityId === undefined) return null;
-  return await readSessionRelationshipTone({
+  return await readSessionSharedPremises({
     runtimeRoot: runtimeCwd,
     continuityId,
     identityProfilePath,
+    ...(saveId === undefined ? {} : { saveId }),
   });
 }
 
@@ -1449,6 +1451,7 @@ export async function createRuntimeWithFixedToolsCore(
     identity.continuityId,
     paths.runtimeCwd,
     paths.identityProfilePath,
+    identity.saveId,
   );
   // The generation preset this runtime cwd was provisioned with (`tavern/preset-game-session.ts`). Chat reads none:
   // the ruling is about the Game surface, and a Chat mount that started honouring a preset file would change how

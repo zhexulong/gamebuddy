@@ -333,11 +333,11 @@ test("the relationship tone is mounted after the card's directive and never afte
     relationshipTone: tone,
   });
   const cardAt = withTone.indexOf("<<<CARD DIRECTIVES");
-  const toneAt = withTone.indexOf("<<<RELATIONSHIP TONE");
+  const toneAt = withTone.indexOf("<<<SHARED PREMISES");
   const additionAt = withTone.indexOf("玩家补一句");
   assert.ok(cardAt >= 0 && toneAt >= 0 && additionAt >= 0);
   assert.ok(cardAt < toneAt && toneAt < additionAt, "card, then tone, then the player's addition");
-  assert.match(withTone, /<<<RELATIONSHIP TONE\n还很生分，你靠得太近我会往后挪半步。\nRELATIONSHIP TONE>>>/u);
+  assert.match(withTone, /<<<SHARED PREMISES\n还很生分，你靠得太近我会往后挪半步。\nSHARED PREMISES>>>/u);
 });
 
 test("a session's tone freezes the prefix: the same tone assembles byte-identically, and no tone assembles as before", () => {
@@ -352,6 +352,6 @@ test("a session's tone freezes the prefix: the same tone assembles byte-identica
   // A card with no tone carries no block at all, so a continuity that never wrote one is byte-identical to the prompt
   // before this slot existed.
   const withoutTone = buildGameCompanionSystemPrompt(CARD_PROFILE, "zh-CN", undefined);
-  assert.equal(withoutTone.includes("RELATIONSHIP TONE"), false);
+  assert.equal(withoutTone.includes("SHARED PREMISES"), false);
   assert.equal(withoutTone, buildGameCompanionSystemPrompt(CARD_PROFILE, "zh-CN"));
 });

@@ -61,7 +61,7 @@
 import { type CharacterVoice, type IdentityProfile, identityProfileMacros } from "./identity-profile.js";
 import type { GamePromptAddition } from "./settings/player-preference-store.js";
 import { type MacroTable, renderMacros } from "./tavern/macro-engine.js";
-import { renderRelationshipToneBlock } from "./relationship-tone.js";
+import { renderSharedPremisesBlock } from "./shared-premises.js";
 import { CHAT_SURFACE_DIVERGENCE } from "./chat-surface-block.js";
 
 /**
@@ -214,7 +214,11 @@ export function renderPlayerPromptAddition(addition: GamePromptAddition): string
 export function buildChatCompanionSystemPrompt(
   profile: IdentityProfile,
   locale?: string,
-  options?: Readonly<{ omitPresetMarkerFields?: boolean; relationshipTone?: string; relationshipToneProposal?: string }>,
+  options?: Readonly<{
+    omitPresetMarkerFields?: boolean;
+    relationshipTone?: string;
+    relationshipToneProposal?: string;
+  }>,
 ): string {
   return buildCompanionSystemPrompt(profile, {
     surfaceBlock: CHAT_SURFACE_DIVERGENCE,
@@ -261,16 +265,16 @@ export function buildCompanionSystemPrompt(
      * </p>
      */
     relationshipTone?: string;
-  /**
-   * Something recent she may want to make a tone out of (`relationship-tone-proposal.ts`).
-   *
-   * <p>
-   * IT SITS BESIDE THE TONE, NEVER INSIDE IT: the tone is how she treats the player; this is a thing she noticed that
-   * MIGHT justify changing it. The proposal writes nothing - a human pins the row - so the frozen prefix keeps meaning
-   * "her manner", not "her options".
-   * </p>
-   */
-  relationshipToneProposal?: string;
+    /**
+     * Something recent she may want to make a tone out of (`relationship-tone-proposal.ts`).
+     *
+     * <p>
+     * IT SITS BESIDE THE TONE, NEVER INSIDE IT: the tone is how she treats the player; this is a thing she noticed that
+     * MIGHT justify changing it. The proposal writes nothing - a human pins the row - so the frozen prefix keeps meaning
+     * "her manner", not "her options".
+     * </p>
+     */
+    relationshipToneProposal?: string;
   }>,
 ): string {
   const macros = identityProfileMacros(profile, options.locale);
@@ -286,7 +290,7 @@ export function buildCompanionSystemPrompt(
   );
   if (profile.characterVoice !== undefined) lines.push("", renderCardDirective(profile.characterVoice, macros));
   if (options.relationshipTone !== undefined && options.relationshipTone.length > 0)
-    lines.push("", renderRelationshipToneBlock(options.relationshipTone));
+    lines.push("", renderSharedPremisesBlock(options.relationshipTone));
   if (options.relationshipToneProposal !== undefined && options.relationshipToneProposal.length > 0)
     lines.push("", options.relationshipToneProposal);
   if (options.playerAddition !== undefined && options.playerAddition.length > 0)

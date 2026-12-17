@@ -1684,10 +1684,10 @@ export function MemoryPanel({
       | { operation: "delete_chapter"; handle: string },
   ) => Promise<MemoryMutationOutcome>;
 }>): ReactElement {
-  const statusText = (status: string, pinned: boolean): string => {
+  const statusText = (status: string, pinned: boolean, origin: string): string => {
     const base = MEMORY_STATUS_LABELS[status]?.[locale === "zh-CN" ? "zh" : "en"] ?? status;
-    const pinnedLabel = locale === "zh-CN" ? "固定" : "Pinned";
-    return pinned ? `${base} · ${pinnedLabel}` : base;
+    const pinnedLabels = locale === "zh-CN" ? ["固定 · 已锁", "固定"] : ["Pinned · Locked", "Pinned"];
+    return pinned ? `${base} · ${pinnedLabels[origin === "player" ? 0 : 1]}` : base;
   };
   // The filter is presentation state, not a projection: switching it re-reads
   // nothing, and the mounted rows are what it narrows.
@@ -2007,7 +2007,7 @@ export function MemoryPanel({
             <MemoryRow
               key={item.handle}
               item={item}
-              statusText={statusText(item.status, item.pinned)}
+              statusText={statusText(item.status, item.pinned, item.origin)}
               originText={item.origin === "player" ? labels.originPlayer : labels.originCompanion}
               categoryText={item.category === "semantic" ? notebook.categorySemantic : notebook.categoryInteraction}
               labels={labels}

@@ -72,7 +72,7 @@ test("Game mount reads pinned relationship tone and unpinned proposal from conti
   try {
     runtimeCwd = firstMount.paths.runtimeCwd;
     const initialPrompt = firstMount.session.systemPrompt;
-    assert.equal(initialPrompt.includes("<<<RELATIONSHIP TONE"), false);
+    assert.equal(initialPrompt.includes("<<<SHARED PREMISES"), false);
 
     // Ensure SQLite storage is initialized under this continuity partition.
     const facade = createGameBuddyPlayerMemoryCrudFacade({
@@ -134,12 +134,13 @@ test("Game mount reads pinned relationship tone and unpinned proposal from conti
   );
   try {
     const proposalPrompt = proposalMount.session.systemPrompt;
-    assert.match(proposalPrompt, /<<<RELATIONSHIP TONE - SOMETHING TO NOTICE/u);
+    assert.match(proposalPrompt, /<<<SHARED PREMISES - SOMETHING TO NOTICE/u);
+    assert.equal(proposalPrompt.includes("记忆面板"), false);
   } finally {
     proposalMount.session.dispose();
   }
 
-  // 3. Pinning a standing tone mounts <<<RELATIONSHIP TONE and stops the proposal on the next Game mount.
+  // 3. Pinning a player-authored premise mounts <<<SHARED PREMISES and stops the proposal on the next Game mount.
   const pinnedTone = "跟他说话不用再客套，忙完各自歇脚时多聊几句";
   {
     const db = new DatabaseSync(dbPath);
@@ -148,9 +149,18 @@ test("Game mount reads pinned relationship tone and unpinned proposal from conti
         `INSERT INTO memories (
           project_path, category, content, normalized_hash, source_type,
           seen_count, retrieval_count, first_seen_at, created_at, updated_at, last_seen_at,
-          status, verification_status, importance
-        ) VALUES (?, 'INTERACTION_EPISODE', ?, ?, 'agent', 1, 0, ?, ?, ?, ?, 'permanent', 'verified', 95)`,
-      ).run(projectPath, pinnedTone, "tone-mount-hash-3", now + 2, now + 2, now + 2, now + 2);
+          status, verification_status, importance, metadata_json
+        ) VALUES (?, 'INTERACTION_EPISODE', ?, ?, 'agent', 1, 0, ?, ?, ?, ?, 'permanent', 'verified', 95, ?)`,
+      ).run(
+        projectPath,
+        pinnedTone,
+        "tone-mount-hash-3",
+        now + 2,
+        now + 2,
+        now + 2,
+        now + 2,
+        JSON.stringify({ governance: { authority: "player" } }),
+      );
     } finally {
       db.close();
     }
@@ -171,8 +181,8 @@ test("Game mount reads pinned relationship tone and unpinned proposal from conti
   );
   try {
     const tonePrompt = toneMount.session.systemPrompt;
-    assert.match(tonePrompt, /<<<RELATIONSHIP TONE\n跟他说话不用再客套，忙完各自歇脚时多聊几句\nRELATIONSHIP TONE>>>/u);
-    assert.equal(tonePrompt.includes("<<<RELATIONSHIP TONE - SOMETHING TO NOTICE"), false);
+    assert.match(tonePrompt, /<<<SHARED PREMISES\n跟他说话不用再客套，忙完各自歇脚时多聊几句\nSHARED PREMISES>>>/u);
+    assert.equal(tonePrompt.includes("<<<SHARED PREMISES - SOMETHING TO NOTICE"), false);
   } finally {
     toneMount.session.dispose();
   }
