@@ -1,7 +1,7 @@
 {
   "schema": "gamebuddy-stardew-receipt-corpus/v1",
   "generator": "tools/harvest-stardew-receipts.mjs",
-  "modSourceDigest": "sha256:df15cd569b205c98c7f78bf204ef747f271ecdf9c8610a0ae5434b6876ad6eef",
+  "modSourceDigest": "sha256:b95f6adf9dbdccab5e731493ac4c88c91bc40f29a961155d5acc3754d22b4561",
   "runs": [
     {
       "run": "2026-12-16T05-50-00Z-paired_live4",
@@ -13,7 +13,7 @@
     },
     {
       "run": "trace",
-      "receipts": 3
+      "receipts": 326
     },
     {
       "run": "accept_daily_quest",
@@ -258,20 +258,21 @@
     },
     {
       "run": "trace",
-      "actionId": "chest_retrieve",
+      "actionId": "chest_store",
       "state": "succeeded",
-      "reasonCode": "chest_retrieved",
+      "reasonCode": "chest_stored",
       "evidence": {
         "location": "Farm",
         "target": "chest_26115190f39c07fc",
         "tile": "44,9",
         "container": "chest",
         "item": "(O)378",
+        "source_slot": "11",
+        "player_stack_before": "25",
+        "player_stack_after": "0",
+        "source_consumed": "true",
         "chest_stack_before": "1",
-        "chest_stack_after": "0",
-        "inventory_before": "25",
-        "inventory_after": "26",
-        "leftover_returned": "false",
+        "chest_stack_after": "26",
         "native_menu_opened": "false",
         "steps": "1",
         "folded": "accepted@location=Farm,target=chest_26115190f39c07fc,tile=44,9,container=chest,phase=pending_native_mutex"
@@ -742,6 +743,37 @@
       }
     },
     {
+      "run": "trace",
+      "actionId": "harvest_crop",
+      "state": "succeeded",
+      "reasonCode": "crop_harvested",
+      "evidence": {
+        "location": "Farm",
+        "target": "crop_ab7c9d5ed1fd6bd6",
+        "targetId_source": "resolved_at_execution",
+        "targetId_kind": "cropTargets",
+        "tile": "52,12",
+        "crop": "745",
+        "item": "(O)400",
+        "native_path_return": "true",
+        "native_accepted": "true",
+        "regrows": "true",
+        "phase_before": "5",
+        "phase_after": "5",
+        "day_of_phase_before": "0",
+        "day_of_phase_after": "4",
+        "regrow_advanced": "true",
+        "inventory_before": "0",
+        "inventory_after": "1",
+        "inventory_gained": "true",
+        "crop_present_after": "true",
+        "harvest_quality": "0",
+        "quality_counts_before": "none",
+        "quality_counts_after": "0:1",
+        "chore": "cropTargets"
+      }
+    },
+    {
       "run": "2026-12-16T05-50-00Z-paired_live4",
       "actionId": "harvest_crop",
       "state": "succeeded",
@@ -1157,6 +1189,35 @@
       }
     },
     {
+      "run": "trace",
+      "actionId": "sweep_scythe",
+      "state": "succeeded",
+      "reasonCode": "scythe_sweep_cut",
+      "evidence": {
+        "location": "Farm",
+        "target": "54,32",
+        "before_occupant": "weed",
+        "after_occupant": "none",
+        "named_moved": "true",
+        "arc_tiles": "14",
+        "arc_sweepable": "2",
+        "arc_clear": "8",
+        "changed": "54:32:weed|54:33:weed",
+        "tiles_changed": "2",
+        "tool_selected": "scythe",
+        "slot": "4",
+        "tool_before": "watering_can",
+        "slot_before": "2",
+        "stamina_before": "61.6001",
+        "stamina_after": "61.6001",
+        "stamina_delta": "0",
+        "expected_stamina_cost": "0",
+        "tool_restored": "watering_can",
+        "steps": "3",
+        "folded": "accepted@location=Farm,target=sweep_scythe_54_32,tile=54,32,distance=5,reach=1,approach=adjacent,stand_at=55,32|tool_approach_completed@tile=55,32,target=55,32,arrival=exact,path=stardew_native|tool_swing_started@location=Farm,target=54,32,before_occupant=weed,arc_tiles=14,arc_sweepable=2,arc_clear=8,tool_selected=scythe,slot=4,tool_before=watering_can,slot_before=2,stamina_before=61.6001,expected_stamina_cost=0"
+      }
+    },
+    {
       "run": "tailor_clothing",
       "actionId": "tailor_clothing",
       "state": "succeeded",
@@ -1300,6 +1361,20 @@
         "target": "46,20",
         "before_watered": "true",
         "engine_read": "engine_flag:hoedirt=iswatered",
+        "settled_by": "consumes:cropTargets",
+        "chore": "cropTargets"
+      }
+    },
+    {
+      "run": "trace",
+      "actionId": "water_crop",
+      "state": "succeeded",
+      "reasonCode": "crop_needs_no_water",
+      "evidence": {
+        "location": "Farm",
+        "target": "63,18",
+        "before_watered": "true",
+        "engine_read": "engine_flag:hoedirt.needsWatering=false",
         "settled_by": "consumes:cropTargets",
         "chore": "cropTargets"
       }
