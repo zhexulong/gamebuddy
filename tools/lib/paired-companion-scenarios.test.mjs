@@ -39,6 +39,17 @@ test("resolvePairedScenarioConfig separates evening leisure and harvest/keg midg
   assert.equal(evening.eveningCloseHhmm, 2130);
   assert.ok(evening.followUpDialoguePrompts.length >= 2);
 
+  const leisureReunion = resolvePairedScenarioConfig("paired_evening_leisure", {
+    GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "leisure_reunion",
+  });
+  assert.equal(leisureReunion.id, "paired_evening_leisure");
+  assert.equal(leisureReunion.variant, "leisure_reunion");
+  assert.equal(leisureReunion.suppressMorningTask, true);
+  assert.equal(leisureReunion.skipDayTwoWhenSingleDay, false);
+  assert.ok(
+    typeof leisureReunion.postResetRecallPrompt === "string" && leisureReunion.postResetRecallPrompt.length > 0,
+  );
+
   const midgame = resolvePairedScenarioConfig("paired_harvest_replant_keg_ship");
   assert.equal(midgame.suppressMorningTask, false);
   assert.equal(midgame.skipDayTwoWhenSingleDay, true);
