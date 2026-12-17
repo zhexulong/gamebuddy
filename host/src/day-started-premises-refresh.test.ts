@@ -111,6 +111,7 @@ test("createGameDayStartedHandler triggers background reflect per day boundary a
             args: Readonly<{ continuityId: string; runtimeCwd: string; saveId: string; currentTotalDays: number }>,
           ) => Promise<number>;
           runBackgroundReflect?: (runtimeCwd: string) => Promise<unknown>;
+          syncSharedPremisesForDayBoundary?: (totalDays: number | null) => Promise<void>;
         }>,
       ) => (args: Readonly<{ totalDays: number | null }>) => Promise<void>)
     | undefined;
@@ -155,4 +156,49 @@ test("createGameDayStartedHandler triggers background reflect per day boundary a
   await handler({ totalDays: 7 });
   assert.equal(reflectStarts, 2, "settled day boundary resumes background reflect on next day");
   assert.equal(refreshCalls[2]?.reflectSettled, true);
+});
+
+test("createGameDayStartedHandler runs syncSharedPremisesForDayBoundary before refreshSharedPremisesAtDayBoundary when settled", async () => {
+  const mod = await import(
+    "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
+  );
+  const factory = (mod as Record<string, unknown>).createGameDayStartedHandler as (
+    continuityId: string,
+    saveId: string,
+    runtime: Readonly<{
+      paths: Readonly<{ runtimeCwd: string }>;
+      refreshSharedPremisesAtDayBoundary: (
+        args: Readonly<{ currentTotalDays?: number; reflectSettled: boolean }>,
+      ) => Promise<unknown>;
+    }>,
+    deps?: Readonly<{
+      pruneOngoingNotes?: () => Promise<number>;
+      runBackgroundReflect?: () => Promise<unknown>;
+      syncSharedPremisesForDayBoundary?: (totalDays: number | null) => Promise<void>;
+    }>,
+  ) => (args: Readonly<{ totalDays: number | null }>) => Promise<void>;
+
+  const root = await canonicalTestRoot("gb-day-sync-order-");
+  roots.push(root);
+  const order: string[] = [];
+  const handler = factory(
+    "cont_sync",
+    "save_sync",
+    {
+      paths: { runtimeCwd: root },
+      refreshSharedPremisesAtDayBoundary: async (args) => {
+        order.push(`refresh:${String(args.currentTotalDays)}:${String(args.reflectSettled)}`);
+        return { refreshed: true, reason: "day_started_updated" };
+      },
+    },
+    {
+      pruneOngoingNotes: async () => 0,
+      runBackgroundReflect: async () => undefined,
+      syncSharedPremisesForDayBoundary: async (totalDays) => {
+        order.push(`sync:${String(totalDays)}`);
+      },
+    },
+  );
+  await handler({ totalDays: 5 });
+  assert.deepEqual(order, ["sync:5", "refresh:5:true"]);
 });

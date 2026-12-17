@@ -10,6 +10,7 @@ import { registerMemoryRecallObserver } from "@cortexkit/pi-magic-context/tavern
 import type { Snapshot } from "../../games/stardew/bridge/protocol.js";
 import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
 import { createCompanionRuntime } from "../../runtime.js";
+import { SharedPremisesStore, sharedPremisesStorePath } from "../../shared-premises-store.js";
 import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.js";
 import {
@@ -393,4 +394,81 @@ test("createMaterializerExperienceBridge does not steal buffered launch facts be
   );
   assert.equal(typeof detach, "function", "bridge exposes attachFactSource for post-host attachment");
   await bridge.flushAndDispose();
+});
+
+test("createStardewExperienceSummaryTracker writes canonical-evidence SharedPremises at day boundary and respects player lock", async () => {
+  const root = await canonicalTestRoot("gb-exp-premises-");
+  const tracker = createStardewExperienceSummaryTracker({
+    continuityId: "cont_prem",
+    runtimeCwd: root,
+    sourceSessionId: "game-prem",
+    locale: "zh-CN",
+    recorder: async () => ({ recorded: false, stateToken: "", archivedCount: 0 }),
+  });
+
+  // Boot without any canonical activity must NOT fabricate a shared premise.
+  const emptySynced = await (
+    tracker as unknown as {
+      syncSharedPremisesForDayBoundary: (input: { saveId: string; totalDays: number | null }) => Promise<boolean>;
+    }
+  ).syncSharedPremisesForDayBoundary({ saveId: "save_prem", totalDays: 4 });
+  assert.equal(emptySynced, false);
+
+  const day4 = sampleSnapshot({ dayOfMonth: 4, seasonIndex: 0, weather: "sunny" });
+  tracker.observeProgramNodes([{ actionId: "harvest_crop", state: "succeeded" }], day4);
+  (
+    tracker as unknown as {
+      observeActionOutcome: (
+        actionId: string,
+        state: string,
+        reasonCode?: string,
+        snapshot?: Snapshot | null,
+        executionId?: string,
+      ) => void;
+    }
+  ).observeActionOutcome("sit_seat", "succeeded", undefined, day4, "exec_sit_1");
+
+  const day5 = sampleSnapshot({ dayOfMonth: 5, seasonIndex: 0, weather: "rain" });
+  await tracker.observeWorldFact(
+    {
+      source: "stardew_mod",
+      kind: "world_fact",
+      semanticKind: "day_started",
+      eventId: "day_started_5",
+      sourceEventId: "day_started_5",
+      correlationId: "day_started_5",
+      revision: 11,
+      observedTick: 11,
+      occurredAtMs: 2000,
+      payload: { kind: "day_started" },
+    },
+    day5,
+  );
+
+  const synced = await (
+    tracker as unknown as {
+      syncSharedPremisesForDayBoundary: (input: { saveId: string; totalDays: number | null }) => Promise<boolean>;
+    }
+  ).syncSharedPremisesForDayBoundary({ saveId: "save_prem", totalDays: 5 });
+  assert.equal(synced, true);
+
+  const store = new SharedPremisesStore(sharedPremisesStorePath(root));
+  const record = await store.read("save_prem", { currentTotalDays: 5 });
+  assert.equal(record.origin, "historian");
+  assert.equal(record.writtenAtTotalDays, 4);
+  assert.match(record.premisesText ?? "", /照料并收种作物/u);
+  assert.ok(record.canonicalEvidenceIds.includes("receipt:exec_sit_1"));
+
+  // Player-edited lock must prevent overwrite on subsequent days.
+  await store.applyPlayerEdit("save_prem", "玩家亲自写下的约定：下雨天一起去钓鱼。");
+  tracker.observeProgramNodes([{ actionId: "fish_here", state: "succeeded" }], day5);
+  await (
+    tracker as unknown as {
+      syncSharedPremisesForDayBoundary: (input: { saveId: string; totalDays: number | null }) => Promise<boolean>;
+    }
+  ).syncSharedPremisesForDayBoundary({ saveId: "save_prem", totalDays: 6 });
+  const afterPlayerLock = await store.read("save_prem", { currentTotalDays: 6 });
+  assert.equal(afterPlayerLock.premisesText, "玩家亲自写下的约定：下雨天一起去钓鱼。");
+  assert.equal(afterPlayerLock.playerLocked, true);
+  await rm(root, { recursive: true, force: true });
 });

@@ -3341,6 +3341,7 @@ export function createGameDayStartedHandler(
   deps: Readonly<{
     pruneOngoingNotes?: typeof pruneGameBuddyOngoingNotes;
     runBackgroundReflect?: (runtimeCwd: string) => Promise<unknown>;
+    syncSharedPremisesForDayBoundary?: (totalDays: number | null) => Promise<void>;
   }> = {},
 ): (args: Readonly<{ totalDays: number | null }>) => Promise<void> {
   const pruneNotes = deps.pruneOngoingNotes ?? pruneGameBuddyOngoingNotes;
@@ -3359,6 +3360,9 @@ export function createGameDayStartedHandler(
       }).catch(() => 0);
     }
     const pendingExists = existsSync(join(runtime.paths.runtimeCwd, COMPANION_REFLECTION_PENDING_FILE));
+    if (totalDays !== null && !reflectionInFlight && !pendingExists) {
+      await deps.syncSharedPremisesForDayBoundary?.(totalDays).catch(() => undefined);
+    }
     await runtime.refreshSharedPremisesAtDayBoundary({
       ...(totalDays === null ? {} : { currentTotalDays: totalDays }),
       reflectSettled: !reflectionInFlight && !pendingExists,
@@ -3534,6 +3538,7 @@ export function createHostGameRuntimeMaterializer(
         const experienceBridge = createMaterializerExperienceBridge({
           continuityId: execution.principal.continuityId,
           runtimeCwd: runtime.paths.runtimeCwd,
+          saveId: execution.world.saveId,
           sourceSessionId: permit.gameSessionId,
           locale: companionLocale,
           readSnapshot: () =>
@@ -3573,6 +3578,10 @@ export function createHostGameRuntimeMaterializer(
             recovery.identity.continuityId,
             execution.world.saveId,
             runtime,
+            {
+              syncSharedPremisesForDayBoundary: (totalDays) =>
+                experienceBridge.syncSharedPremisesForDayBoundary(totalDays),
+            },
           ),
           // The run's own answer to "what did the model read": beside the run manifest, so the harness captures it with
           // the session it describes and no product path reads it.

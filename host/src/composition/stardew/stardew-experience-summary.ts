@@ -1,5 +1,6 @@
 import type { WorldFact } from "../../event-pump.js";
 import type { Snapshot } from "../../games/stardew/bridge/protocol.js";
+import { SharedPremisesStore, sharedPremisesStorePath } from "../../shared-premises-store.js";
 
 export type ExperienceEpisodeRecorder = (
   input: Readonly<{
@@ -20,13 +21,22 @@ export type StardewExperienceSummaryOptions = Readonly<{
 }>;
 
 export type StardewExperienceSummaryTracker = Readonly<{
-  observeProgramNodes(
+  observeProgramNodes: (
     nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
     snapshot?: Snapshot | null,
-  ): void;
-  observeActionOutcome(actionId: string, state: string, reasonCode?: string, snapshot?: Snapshot | null): void;
-  observeWorldFact(fact: WorldFact, snapshot?: Snapshot | null): Promise<void>;
-  flush(): Promise<boolean>;
+  ) => void;
+  observeActionOutcome: (
+    actionId: string,
+    state: string,
+    reasonCode?: string,
+    snapshot?: Snapshot | null,
+    executionId?: string,
+  ) => void;
+  observeWorldFact: (fact: WorldFact, snapshot?: Snapshot | null) => Promise<void>;
+  flush: () => Promise<boolean>;
+  syncSharedPremisesForDayBoundary: (
+    input: Readonly<{ saveId: string; totalDays: number | null; store?: SharedPremisesStore }>,
+  ) => Promise<boolean>;
 }>;
 
 const SEASON_LABELS_ZH = ["春", "夏", "秋", "冬"] as const;
@@ -155,11 +165,29 @@ export function createStardewExperienceSummaryTracker(
   let activeDay: DayHeader | null = null;
   const activityLabels = new Set<string>();
   const notableEvents = new Set<string>();
+  const canonicalEvidenceIds = new Set<string>();
+  let latestEvidenceAtMs = 0;
+  const recentSharedActivities: string[] = [];
+  let pendingSharedPremisesContext: Readonly<{
+    activities: readonly string[];
+    notables: readonly string[];
+    evidenceIds: readonly string[];
+    latestEvidenceAtMs: number;
+  }> | null = null;
   const flushedSignatures = new Set<string>();
+
+  const recordEvidence = (id: string, atMs = Date.now()): void => {
+    const trimmed = id.trim();
+    if (trimmed.length === 0 || /\s/u.test(trimmed)) return;
+    if (canonicalEvidenceIds.size < 16) canonicalEvidenceIds.add(trimmed);
+    latestEvidenceAtMs = Math.max(latestEvidenceAtMs, atMs);
+  };
 
   const resetDayCounters = (): void => {
     activityLabels.clear();
     notableEvents.clear();
+    canonicalEvidenceIds.clear();
+    latestEvidenceAtMs = 0;
   };
 
   const observeActionOutcome = (
@@ -167,14 +195,24 @@ export function createStardewExperienceSummaryTracker(
     state: string,
     reasonCode?: string,
     snapshot?: Snapshot | null,
+    executionId?: string,
   ): void => {
     activeDay = readDayHeader(snapshot, activeDay);
     if (reasonCode === "clear_step_blocked") {
       notableEvents.add(zh ? "途中被杂草路障挡过路" : "ran into a path blocker");
+      recordEvidence(executionId ? `receipt:${executionId}` : `action:${actionId}`);
     }
     if (!SUCCEEDED_STATES.has(state)) return;
+    recordEvidence(executionId ? `receipt:${executionId}` : `action:${actionId}`);
     const phrase = ACTION_PHRASE_BY_ID.get(actionId);
-    if (phrase !== undefined) activityLabels.add(zh ? phrase.zh : phrase.en);
+    if (phrase !== undefined) {
+      const label = zh ? phrase.zh : phrase.en;
+      activityLabels.add(label);
+      if (!recentSharedActivities.includes(label)) {
+        recentSharedActivities.push(label);
+        if (recentSharedActivities.length > 3) recentSharedActivities.shift();
+      }
+    }
   };
 
   const observeProgramNodes = (
@@ -202,7 +240,19 @@ export function createStardewExperienceSummaryTracker(
       : `Game Year ${String(activeDay.year)} ${season} ${String(activeDay.dayOfMonth)} (${weather}): ${parts.join(", ")}.`;
   };
 
+  const capturePendingSharedPremisesContext = (): void => {
+    if (activityLabels.size === 0 && notableEvents.size === 0) return;
+    if (canonicalEvidenceIds.size === 0) return;
+    pendingSharedPremisesContext = Object.freeze({
+      activities: Object.freeze([...recentSharedActivities]),
+      notables: Object.freeze([...notableEvents]),
+      evidenceIds: Object.freeze([...canonicalEvidenceIds]),
+      latestEvidenceAtMs: latestEvidenceAtMs > 0 ? latestEvidenceAtMs : Date.now(),
+    });
+  };
+
   const flush = async (): Promise<boolean> => {
+    capturePendingSharedPremisesContext();
     const content = buildNeutralSummary();
     if (content === null) return false;
     const signature = `${dayKeyOf(activeDay)}::${content}`;
@@ -228,14 +278,57 @@ export function createStardewExperienceSummaryTracker(
     const kind = String(fact?.semanticKind ?? fact?.kind ?? "");
     const nextDay = readDayHeader(snapshot, activeDay);
     if (kind === "day_started" && activeDay !== null && nextDay !== null && dayKeyOf(nextDay) !== dayKeyOf(activeDay)) {
+      capturePendingSharedPremisesContext();
       await flush();
       activeDay = nextDay;
       return;
     }
     activeDay = nextDay;
+    if (typeof fact?.eventId === "string" && fact.eventId.trim().length > 0) {
+      recordEvidence(
+        `world_fact:${fact.eventId.trim()}`,
+        typeof fact.occurredAtMs === "number" ? fact.occurredAtMs : Date.now(),
+      );
+    }
     if (kind === "night_ended_pass_out") {
       notableEvents.add(zh ? "熬太晚在野外晕倒" : "passed out late outdoors");
     }
+  };
+
+  const syncSharedPremisesForDayBoundary = async (
+    input: Readonly<{ saveId: string; totalDays: number | null; store?: SharedPremisesStore }>,
+  ): Promise<boolean> => {
+    if (typeof input.saveId !== "string" || input.saveId.trim().length === 0) return false;
+    if (input.totalDays === null || !Number.isSafeInteger(input.totalDays) || input.totalDays < 1) return false;
+    capturePendingSharedPremisesContext();
+    const ctx = pendingSharedPremisesContext;
+    if (ctx === null || ctx.evidenceIds.length === 0) return false;
+    pendingSharedPremisesContext = null;
+    if (activityLabels.size > 0 || notableEvents.size > 0) resetDayCounters();
+    const activitiesText = ctx.activities.join(zh ? "、" : ", ");
+    const baseLine =
+      activitiesText.length > 0
+        ? zh
+          ? `这阵子在农场常一起${activitiesText}，彼此搭手渐渐顺出默契。`
+          : `Around the farm lately we've fallen into a rhythm—${activitiesText}.`
+        : zh
+          ? "这两天在农场一起忙活，各自干活节奏心里都有数。"
+          : "Over the last couple of days on the farm, we've got a good read on each other's pace.";
+    const notableLine =
+      ctx.notables.length > 0
+        ? zh
+          ? `前头碰上${ctx.notables[0]}，今儿各自留点余地别硬赶。`
+          : ` After ${ctx.notables[0]}, we take things steady without rushing.`
+        : "";
+    const premisesText = `${baseLine}${notableLine}`;
+    const store = input.store ?? new SharedPremisesStore(sharedPremisesStorePath(options.runtimeCwd));
+    await store.applyHistorianUpdate(input.saveId, {
+      premisesText,
+      canonicalEvidenceIds: ctx.evidenceIds,
+      latestEvidenceAtMs: ctx.latestEvidenceAtMs,
+      writtenAtTotalDays: Math.max(1, input.totalDays - 1),
+    });
+    return true;
   };
 
   return Object.freeze({
@@ -243,6 +336,7 @@ export function createStardewExperienceSummaryTracker(
     observeActionOutcome,
     observeWorldFact,
     flush,
+    syncSharedPremisesForDayBoundary,
   });
 }
 
@@ -251,12 +345,15 @@ export interface MaterializerExperienceBridge {
   onSettledProgramNodes: (
     nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
   ) => void;
-  wrapReceiptBinder: <T extends Readonly<{ actionId: string; state: string; reasonCode?: string }>>(
+  wrapReceiptBinder: <
+    T extends Readonly<{ actionId: string; state: string; reasonCode?: string; executionId?: string }>,
+  >(
     inner: ((receipt: T) => void) | undefined,
   ) => (receipt: T) => void;
   wrapHostFactAcceptor: <P>(
     inner: (fact: WorldFact, producedBy: P) => void,
   ) => (fact: WorldFact, producedBy: P) => void;
+  syncSharedPremisesForDayBoundary: (totalDays: number | null) => Promise<void>;
   flushAndDispose: () => Promise<void>;
 }
 
@@ -267,6 +364,7 @@ export function createMaterializerExperienceBridge(
   args: Readonly<{
     continuityId: string;
     runtimeCwd: string;
+    saveId?: string;
     sourceSessionId: string;
     locale: string | undefined;
     readSnapshot: () => Snapshot | null;
@@ -295,7 +393,13 @@ export function createMaterializerExperienceBridge(
       tracker.observeProgramNodes(nodes, args.readSnapshot());
     },
     wrapReceiptBinder: (inner) => (receipt) => {
-      tracker.observeActionOutcome(receipt.actionId, receipt.state, receipt.reasonCode, args.readSnapshot());
+      tracker.observeActionOutcome(
+        receipt.actionId,
+        receipt.state,
+        receipt.reasonCode,
+        args.readSnapshot(),
+        receipt.executionId,
+      );
       inner?.(receipt);
     },
     wrapHostFactAcceptor: (inner) => (fact, producedBy) => {
@@ -308,6 +412,10 @@ export function createMaterializerExperienceBridge(
         void tracker.observeWorldFact(fact, args.readSnapshot());
       }
       inner(fact, producedBy);
+    },
+    syncSharedPremisesForDayBoundary: async (totalDays) => {
+      if (typeof args.saveId !== "string" || args.saveId.trim().length === 0) return;
+      await tracker.syncSharedPremisesForDayBoundary({ saveId: args.saveId, totalDays }).catch(() => false);
     },
     flushAndDispose: async () => {
       unsubscribe?.();
