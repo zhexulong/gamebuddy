@@ -573,19 +573,7 @@ internal sealed class HostPlayerScriptChannel
             // (measured 2026-11-27: the mock player was "stuck talking to an NPC" while the day`s steps never advanced). Closing it is the
             // engine`s own exit, said once per instance so a stream of bystanders cannot turn the log into a wall.
             if (Game1.activeClickableMenu is StardewValley.Menus.DialogueBox bystanders)
-            {
-                string speaker = bystanders.characterDialogue?.speaker?.Name ?? "unknown";
-                if (!ReferenceEquals(this.dismissedDialogue, bystanders))
-                {
-                    this.dismissedDialogue = bystanders;
-                    bystanders.exitThisMenu(false);
-                    this.monitor.Log(
-                        $"GameBuddy HostPlayerScript dismissed a bystander conversation;speaker={speaker};day={Game1.dayOfMonth};time={Game1.timeOfDay}.",
-                        LogLevel.Info);
-                }
-
-                return "player_in_menu";
-            }
+                return HostPlayerStandingDialogue.Handle(bystanders, ref this.dismissedDialogue, this.monitor);
 
             return "player_in_menu";
         }
@@ -1178,4 +1166,65 @@ public sealed class HostPlayerScriptConfig
         && Path.IsPathFullyQualified(this.ScriptPath)
         && Path.IsPathFullyQualified(this.RecordsPath)
         && this.TimeoutSeconds is >= 10 and <= 3600;
+}
+
+internal static class HostPlayerStandingDialogue
+{
+    internal enum StandingDialogueAction
+    {
+        Hold,
+        DismissBystander,
+        AcceptGiftProposal,
+    }
+
+    internal static StandingDialogueAction Classify(
+        bool isQuestion,
+        bool hasCharacterDialogue,
+        bool hasIncomingGiftProposal)
+    {
+        if (isQuestion && !hasCharacterDialogue && hasIncomingGiftProposal)
+            return StandingDialogueAction.AcceptGiftProposal;
+        if (!isQuestion && hasCharacterDialogue)
+            return StandingDialogueAction.DismissBystander;
+        return StandingDialogueAction.Hold;
+    }
+
+    internal static string? Handle(
+        DialogueBox bystanders,
+        ref DialogueBox? dismissedDialogue,
+        IMonitor monitor)
+    {
+        Proposal? incomingProposal = Game1.player.team?.GetIncomingProposal();
+        bool hasGiftProposal = incomingProposal is { proposalType.Value: ProposalType.Gift };
+        StandingDialogueAction action = Classify(
+            bystanders.isQuestion,
+            bystanders.characterDialogue is not null,
+            hasGiftProposal);
+        if (action == StandingDialogueAction.AcceptGiftProposal)
+        {
+            Response? accept = bystanders.responses?.FirstOrDefault(r => string.Equals(r.responseKey, "Yes", StringComparison.Ordinal));
+            if (accept is not null && !bystanders.transitioning && Game1.currentLocation is { } loc && loc.answerDialogue(accept))
+            {
+                bystanders.closeDialogue();
+                monitor.Log(
+                    $"GameBuddy HostPlayerScript accepted incoming gift proposal;sender={incomingProposal?.sender.Value?.Name ?? "unknown"};item={incomingProposal?.gift.Value?.QualifiedItemId ?? "unknown"};day={Game1.dayOfMonth};time={Game1.timeOfDay}.",
+                    LogLevel.Info);
+                return Game1.player.CanMove ? null : "player_cannot_move";
+            }
+        }
+        else if (action == StandingDialogueAction.DismissBystander)
+        {
+            string speaker = bystanders.characterDialogue?.speaker?.Name ?? "unknown";
+            if (!ReferenceEquals(dismissedDialogue, bystanders))
+            {
+                dismissedDialogue = bystanders;
+                bystanders.closeDialogue();
+                monitor.Log(
+                    $"GameBuddy HostPlayerScript dismissed a bystander conversation;speaker={speaker};day={Game1.dayOfMonth};time={Game1.timeOfDay}.",
+                    LogLevel.Info);
+            }
+        }
+
+        return "player_in_menu";
+    }
 }

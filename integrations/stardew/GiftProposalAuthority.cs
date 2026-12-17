@@ -93,12 +93,17 @@ internal sealed class GiftProposalAuthority
             return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "proposal_already_in_flight",
                 $"pending_proposal={this.outgoingGift?.ProposalId ?? "team:" + Game1.player.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture)}");
 
+        int previousSlot = Game1.player.CurrentToolIndex;
         try
         {
+            // PendingProposalDialog settles acceptance via `Game1.player.reduceActiveItemByOne()`, which consumes `Items[CurrentToolIndex]`.
+            // Selecting the offered item's live slot ensures acceptance consumes the gift itself rather than whatever tool she held before.
+            Game1.player.CurrentToolIndex = held.Slot;
             Game1.player.team.SendProposal(recipient, ProposalType.Gift, held.Item.getOne());
         }
         catch (Exception error)
         {
+            Game1.player.CurrentToolIndex = previousSlot;
             return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_proposal_failed",
                 $"recipient={expectedRecipientPlayerId};error={error.GetType().Name};message={error.Message}");
         }
@@ -141,8 +146,14 @@ internal sealed class GiftProposalAuthority
             return;
         string decision = verdict.Result;
         this.outgoingGift = null;
-        if (proposal is not null && decision != "pending")
+        if (proposal is not null)
+        {
+            if (decision == "pending")
+                proposal.canceled.Value = true;
             Game1.player.team.RemoveOutgoingProposal();
+        }
+        if (Game1.activeClickableMenu is StardewValley.Menus.PendingProposalDialog pendingDialog)
+            pendingDialog.closeDialog(Game1.player);
         this.giftLedger.TryRecord(
             gift.ProposalId,
             "to",

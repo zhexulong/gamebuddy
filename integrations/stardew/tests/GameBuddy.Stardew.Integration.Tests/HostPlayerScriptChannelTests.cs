@@ -620,4 +620,32 @@ public sealed class HostPlayerScriptChannelTests
         HostPlayerScriptChannel.ShouldReleaseOwnedController(null, mine).Should().BeFalse();
         HostPlayerScriptChannel.ShouldReleaseOwnedController(mine, null).Should().BeFalse();
     }
+
+    [Fact]
+    public void StandingDialogueClassification_NeverDismissesProposalQuestionsAsBystanders()
+    {
+        HostPlayerStandingDialogue.Classify(
+                isQuestion: true,
+                hasCharacterDialogue: false,
+                hasIncomingGiftProposal: true)
+            .Should().Be(HostPlayerStandingDialogue.StandingDialogueAction.AcceptGiftProposal);
+
+        HostPlayerStandingDialogue.Classify(
+                isQuestion: true,
+                hasCharacterDialogue: false,
+                hasIncomingGiftProposal: false)
+            .Should().Be(HostPlayerStandingDialogue.StandingDialogueAction.Hold);
+
+        HostPlayerStandingDialogue.Classify(
+                isQuestion: false,
+                hasCharacterDialogue: false,
+                hasIncomingGiftProposal: false)
+            .Should().Be(HostPlayerStandingDialogue.StandingDialogueAction.Hold);
+
+        HostPlayerStandingDialogue.Classify(
+                isQuestion: false,
+                hasCharacterDialogue: true,
+                hasIncomingGiftProposal: false)
+            .Should().Be(HostPlayerStandingDialogue.StandingDialogueAction.DismissBystander);
+    }
 }

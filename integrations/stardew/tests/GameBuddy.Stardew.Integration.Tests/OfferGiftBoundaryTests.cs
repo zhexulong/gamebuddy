@@ -168,4 +168,39 @@ public sealed class OfferGiftBoundaryTests
             "a proposal that could not be made must not be left with the team for the recipient to answer");
         Game1.player.Items[0].Should().NotBeNull("the offer took nothing from her pack");
     }
+
+    [Fact]
+    public void AnUnansweredProposalTimeoutRemovesTheTeamProposal()
+    {
+        using TargetFamilyWorld world = WorldWithGiftInHand();
+        Farmer teammate = world.AddOtherFarmer(Teammate, TargetX, TargetY);
+        ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
+
+        var sentProposal = new Proposal();
+        sentProposal.sender.Value = Game1.player;
+        sentProposal.receiver.Value = teammate;
+        sentProposal.proposalType.Value = ProposalType.Gift;
+        Game1.player.team.SendProposal(teammate, ProposalType.Gift, null);
+
+        var authority = new GiftProposalAuthority();
+        typeof(GiftProposalAuthority)
+            .GetField("outgoingGift", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(
+                authority,
+                Activator.CreateInstance(
+                    typeof(GiftProposalAuthority).GetNestedType("OutgoingGift", System.Reflection.BindingFlags.NonPublic)!,
+                    "req_timeout",
+                    "exec_timeout",
+                    Game1.player.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture),
+                    Teammate.ToString(CultureInfo.InvariantCulture),
+                    teammate.Name ?? string.Empty,
+                    "(O)200",
+                    100L,
+                    10L));
+
+        authority.Pump(manager, 200L);
+
+        Game1.player.team.GetOutgoingProposal().Should().BeNull(
+            "an expired gift proposal must be removed from FarmerTeam instead of staying live indefinitely");
+    }
 }
