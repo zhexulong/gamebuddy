@@ -4,13 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { bindWindowsStaleLockReclaimer } from "../../host/dist-test/path-lock.js";
-import { createBuildWindowsStaleLockReclaimer } from "../../host/dist-test/windows-stale-lock-reclaimer/index.js";
+import { loadHostTestModule } from "../lib/host-test-module.mjs";
 import { verifySevenNightStorageInvariants } from "./companion-seven-night-sim.mjs";
 
-bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
-
 test("seven-night adversarial storage invariants reject biased fake summaries, enforce player lock, isolate saves, and drain TTLs", async () => {
+  const [{ bindWindowsStaleLockReclaimer }, { createBuildWindowsStaleLockReclaimer }] = await Promise.all([
+    loadHostTestModule("path-lock.js"),
+    loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
+  ]);
+  bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
   const runtimeCwd = await mkdtemp(join(tmpdir(), "gb-seven-night-unit-"));
   await mkdir(join(runtimeCwd, "data", "cortexkit", "magic-context"), { recursive: true });
   try {

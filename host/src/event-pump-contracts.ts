@@ -127,12 +127,7 @@ export function isHighSalienceTurnFacts(facts: readonly WorldFact[]): boolean {
     ) {
       return true;
     }
-    const absentDays =
-      typeof payload.daysAbsent === "number"
-        ? payload.daysAbsent
-        : typeof payload.gapDays === "number"
-          ? payload.gapDays
-          : 0;
+    const absentDays = typeof payload.daysAbsent === "number" ? payload.daysAbsent : 0;
     if (
       absentDays >= 3 &&
       (fact.semanticKind === "companion_arrival" ||

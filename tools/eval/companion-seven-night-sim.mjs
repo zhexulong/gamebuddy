@@ -10,16 +10,7 @@ import {
   recordGameBuddyOngoingNote,
 } from "../../vendor/magic-context/packages/pi-plugin/dist/memory/index.js";
 
-import { reflectCompanionSessionOnce } from "../../host/dist-test/composition/companion-session-reflection.js";
-import { bindWindowsStaleLockReclaimer } from "../../host/dist-test/path-lock.js";
-import { DEFAULT_IDENTITY_PROFILE, writeIdentityProfile } from "../../host/dist-test/identity-profile.js";
-import {
-  createRuntimeWithFixedToolsCore,
-  DEFAULT_COMPANION_MODEL_CONFIG,
-} from "../../host/dist-test/runtime-core.internal.js";
-import { SharedPremisesStore, sharedPremisesStorePath } from "../../host/dist-test/shared-premises-store.js";
-import { seedDefaultCompanionIntoFreshRuntimeRoot } from "../../host/dist-test/tavern/default-companion-seed.js";
-import { createBuildWindowsStaleLockReclaimer } from "../../host/dist-test/windows-stale-lock-reclaimer/index.js";
+import { loadHostTestModule } from "../lib/host-test-module.mjs";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
 const REPETITIVE_RECALL_OPENER = /^(?:我记得|上次你说|之前你说|那次你说)/u;
@@ -49,6 +40,7 @@ function inspectAssistantText(messages) {
  * player-lock immutability, save isolation, and rollback fence invariants against real storage.
  */
 export async function verifySevenNightStorageInvariants({ continuityId, runtimeCwd, saveA, saveB }) {
+  const { SharedPremisesStore, sharedPremisesStorePath } = await loadHostTestModule("shared-premises-store.js");
   const store = new SharedPremisesStore(sharedPremisesStorePath(runtimeCwd));
 
   await store.applyHistorianUpdate(saveA, {
@@ -156,7 +148,23 @@ async function promptTurn(session, promptText) {
  * Runs a 7-night zero-game multi-slice simulation driving real SQLite stores,
  * real `Reflect`, real Shared Premises boundary refresh, Chat->Game recall, and Day 1 vs Day 4+ answers.
  */
-export async function runSevenNightSimulation(thinkingLevel = DEFAULT_COMPANION_MODEL_CONFIG.thinkingLevel) {
+export async function runSevenNightSimulation(thinkingLevel) {
+  const [
+    { reflectCompanionSessionOnce },
+    { bindWindowsStaleLockReclaimer },
+    { DEFAULT_IDENTITY_PROFILE, writeIdentityProfile },
+    { createRuntimeWithFixedToolsCore, DEFAULT_COMPANION_MODEL_CONFIG },
+    { seedDefaultCompanionIntoFreshRuntimeRoot },
+    { createBuildWindowsStaleLockReclaimer },
+  ] = await Promise.all([
+    loadHostTestModule("composition/companion-session-reflection.js"),
+    loadHostTestModule("path-lock.js"),
+    loadHostTestModule("identity-profile.js"),
+    loadHostTestModule("runtime-core.internal.js"),
+    loadHostTestModule("tavern/default-companion-seed.js"),
+    loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
+  ]);
+  const effectiveThinking = thinkingLevel ?? DEFAULT_COMPANION_MODEL_CONFIG.thinkingLevel;
   const root = await mkdtemp(join(tmpdir(), "gb-seven-night-sim-"));
   const continuityId = "continuity_seven_night_sim";
   const saveA = "sim_save_a";
@@ -178,7 +186,7 @@ export async function runSevenNightSimulation(thinkingLevel = DEFAULT_COMPANION_
       identityA,
       root,
       undefined,
-      { ...DEFAULT_COMPANION_MODEL_CONFIG, thinkingLevel },
+      { ...DEFAULT_COMPANION_MODEL_CONFIG, thinkingLevel: effectiveThinking },
       undefined,
       undefined,
       false,
@@ -210,7 +218,7 @@ export async function runSevenNightSimulation(thinkingLevel = DEFAULT_COMPANION_
       identityA,
       root,
       undefined,
-      { ...DEFAULT_COMPANION_MODEL_CONFIG, thinkingLevel },
+      { ...DEFAULT_COMPANION_MODEL_CONFIG, thinkingLevel: effectiveThinking },
       undefined,
       undefined,
       false,
@@ -297,7 +305,7 @@ export async function runSevenNightSimulation(thinkingLevel = DEFAULT_COMPANION_
       !REPETITIVE_RECALL_OPENER.test(day8ReunionTurn.text);
 
     return Object.freeze({
-      thinkingLevel,
+      thinkingLevel: effectiveThinking,
       storageReport,
       reflectOutcomes,
       day3Refresh,
@@ -323,7 +331,7 @@ export async function runSevenNightSimulation(thinkingLevel = DEFAULT_COMPANION_
 }
 
 async function main() {
-  const result = await runSevenNightSimulation(DEFAULT_COMPANION_MODEL_CONFIG.thinkingLevel);
+  const result = await runSevenNightSimulation();
   console.log(JSON.stringify(result, null, 2));
   if (!result.allPassed) process.exitCode = 1;
 }

@@ -3,14 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { bindWindowsStaleLockReclaimer } from "../../host/dist-test/path-lock.js";
-import {
-  createCompanionRuntime,
-  DEFAULT_COMPANION_MODEL_CONFIG,
-  resolveRuntimePaths,
-} from "../../host/dist-test/runtime.js";
-import { seedDefaultCompanionIntoFreshRuntimeRoot } from "../../host/dist-test/tavern/default-companion-seed.js";
-import { createBuildWindowsStaleLockReclaimer } from "../../host/dist-test/windows-stale-lock-reclaimer/index.js";
+import { loadHostTestModule } from "../lib/host-test-module.mjs";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
 const DEFAULT_FIXTURE_PATH = join(REPO_ROOT, "tools", "fixtures", "companion-voice-rubric-prompts.json");
@@ -200,6 +193,10 @@ function inspectAssistantTurn(messages) {
 }
 
 async function runSurfaceSlices(sampleIdx, surface, slices, presetFilename, thinkingLevel) {
+  const [
+    { createCompanionRuntime, DEFAULT_COMPANION_MODEL_CONFIG, resolveRuntimePaths },
+    { seedDefaultCompanionIntoFreshRuntimeRoot },
+  ] = await Promise.all([loadHostTestModule("runtime.js"), loadHostTestModule("tavern/default-companion-seed.js")]);
   const root = await mkdtemp(join(tmpdir(), `gb-rubric-${surface}-s${sampleIdx}-`));
   const records = [];
   try {
@@ -266,6 +263,15 @@ async function runSurfaceSlices(sampleIdx, surface, slices, presetFilename, thin
 }
 
 async function main() {
+  const [
+    { bindWindowsStaleLockReclaimer },
+    { createBuildWindowsStaleLockReclaimer },
+    { DEFAULT_COMPANION_MODEL_CONFIG },
+  ] = await Promise.all([
+    loadHostTestModule("path-lock.js"),
+    loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
+    loadHostTestModule("runtime.js"),
+  ]);
   const args = process.argv.slice(2);
   const sampleArgIdx = args.indexOf("--samples");
   const samples = sampleArgIdx !== -1 ? Math.max(1, Number(args[sampleArgIdx + 1] ?? 2)) : 2;

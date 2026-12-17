@@ -77,6 +77,7 @@ export async function readSessionSharedPremises(
       ...(source.saveId === undefined ? {} : { saveId: source.saveId }),
       writtenAtTotalDays: saveRecord.writtenAtTotalDays,
       canonicalEvidenceIds: saveRecord.canonicalEvidenceIds,
+      latestEvidenceAtMs: saveRecord.latestEvidenceAtMs,
     });
   }
 

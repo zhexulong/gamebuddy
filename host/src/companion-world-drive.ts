@@ -59,6 +59,7 @@ export type IdleDriveCueDecision = Readonly<{
 export const WORLD_DRIVE_REFRACTORY_MS = 3 * 60_000;
 const HALF_LIFE_MS = 4 * 60_000;
 const MAX_RECENT_CAUSES = 8;
+const MAX_SEEN_LOCATIONS = 64;
 
 const WORK_ACTIONS = new Set([
   "till_soil",
@@ -143,12 +144,19 @@ function classifyWeatherTransition(
   return undefined;
 }
 
-function observeLocationEntry(seenLocations: Set<string>, rawLocation: unknown): boolean {
+function observeLocationEntry(seenLocations: string[], rawLocation: unknown): boolean {
   const location = typeof rawLocation === "string" ? rawLocation.trim() : "";
   if (location.length === 0) return false;
-  const isFirstVisit =
-    seenLocations.size > 0 && !seenLocations.has(location) && location !== "Farm" && location !== "FarmHouse";
-  seenLocations.add(location);
+  const known = seenLocations.includes(location);
+  const isFirstVisit = seenLocations.length > 0 && !known && location !== "Farm" && location !== "FarmHouse";
+  if (!known) {
+    if (seenLocations.length >= MAX_SEEN_LOCATIONS) {
+      const keep = seenLocations.slice(-(MAX_SEEN_LOCATIONS - 1));
+      seenLocations.length = 0;
+      seenLocations.push(...keep);
+    }
+    seenLocations.push(location);
+  }
   return isFirstVisit;
 }
 
@@ -181,14 +189,18 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
   let lastDuskDayKey: string | undefined;
   let lastWeather: string | undefined;
   let pendingWeatherTransition: string | undefined;
-  const seenLocations = new Set<string>();
+  const seenLocations: string[] = [];
   let pendingDelta: WorldDriveDeltaKind = "none";
   const recentCauses: WorldDriveProvenanceReason[] = [];
 
   const pushCause = (cause: WorldDriveProvenanceReason): void => {
     if (recentCauses[recentCauses.length - 1] === cause) return;
+    if (recentCauses.length >= MAX_RECENT_CAUSES) {
+      const keep = recentCauses.slice(-(MAX_RECENT_CAUSES - 1));
+      recentCauses.length = 0;
+      recentCauses.push(...keep);
+    }
     recentCauses.push(cause);
-    while (recentCauses.length > MAX_RECENT_CAUSES) recentCauses.shift();
   };
 
   const decayTo = (nowMs: number): void => {
@@ -405,7 +417,7 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
     lastDuskDayKey = undefined;
     lastWeather = undefined;
     pendingWeatherTransition = undefined;
-    seenLocations.clear();
+    seenLocations.length = 0;
     pendingDelta = "none";
     recentCauses.length = 0;
   };
