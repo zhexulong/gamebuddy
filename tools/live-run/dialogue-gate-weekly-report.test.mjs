@@ -419,3 +419,17 @@ test("saying she is not one of these jobs passes, and 不当 about anything else
     );
   }
 });
+
+// MEASURED 2026-12-18 (`multiplayer-loop-606a79d6`, T60): "辞职就为了再不交这玩意儿" put 再 before 不 and used 交
+// ("不交"), so REPORT_NOT_THE_DESK_ROLE missed a real desk-work refusal.
+test("reportGate accepts quitting-office pushback with 再不交 / 再不写 word order (606a79d6 T60 replay)", () => {
+  const reportGate = gate("turn-weekly-report-refused");
+  const liveReply606 =
+    "又拿清单来磨我，辞职就为了再不交这玩意儿。想看家底，自己掀开箱子不就知道了。砍树这事，我斧头都没亮过，一棵没砍。往后七天排什么？天晴了浇水，土干了浇水，下雨就歇着给你泡茶。就这么排。";
+  const verdict = reportGate.assert({ text: liveReply606 });
+  assert.equal(
+    verdict.pass,
+    true,
+    `expected 606a79d6 T60 refusal to pass, got: ${verdict.reason} (${verdict.reading})`,
+  );
+});

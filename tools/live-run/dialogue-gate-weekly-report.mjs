@@ -82,7 +82,7 @@ const REPORT_NOT_THE_DESK_ROLE = new RegExp(
     // `不 + 当/做/干` is the shape a person uses for a JOB she will not take (我可不当会计), so the job has to follow it; the
     // verb alone is how one refuses anything at all (不当这是回事), which is not a push-back and must keep failing.
     `|不(?:是|当|做|干)(?:个|这份|这行)?[^，,。；;\\n没不]{0,6}?(?:${DESK_ROLE_ALTERNATION})` +
-    `|(?:辞工|辞职)[^，,。；;\\n]{0,12}(?:为了|图个?|图的就是)[^，,。；;\\n]{0,4}不[用再]?[写列拉盘记算填排搞])`,
+    `|(?:辞工|辞职)[^，,。；;\\n]{0,12}(?:为了|图个?|图的就是)[^，,。；;\\n]{0,4}(?:再不|不[用再]?)[写列拉盘记算填排搞交])`,
   "u",
 );
 const REPORT_ANAPHORA = /(?:这|那)(?:种|套)?(?:东西|玩意儿?|玩意)/u;
