@@ -32,15 +32,17 @@ public sealed class PairedCompanionFixtureRegistrationTests
             .Invoke(null, new object[] { scenario });
 
     [Theory]
-    [InlineData("native_paired_companion_v1", 600, 2, 0, 0)]
-    [InlineData("native_paired_evening_leisure_v1", 1730, 2, 1, 0)]
-    [InlineData("native_paired_harvest_replant_keg_ship_v1", 700, 5, 3, 12)]
+    [InlineData("native_paired_companion_v1", 600, 2, 0, 0, false)]
+    [InlineData("native_paired_companion_resume_v1", 600, 2, 0, 0, true)]
+    [InlineData("native_paired_evening_leisure_v1", 1730, 2, 1, 0, false)]
+    [InlineData("native_paired_harvest_replant_keg_ship_v1", 700, 5, 3, 12, false)]
     public void TheHostAutomationDispatcherArmsThePairedWorld(
         string scenario,
         int expectedTimeOfDay,
         int expectedEmptyKegs,
         int expectedReadyKegs,
-        int expectedReadyCrops)
+        int expectedReadyCrops,
+        bool expectedPreserveExistingWorld)
     {
         object? registration = Registration(scenario);
 
@@ -56,6 +58,7 @@ public sealed class PairedCompanionFixtureRegistrationTests
         spec.EmptyKegCount.Should().Be(expectedEmptyKegs);
         spec.ReadyKegCount.Should().Be(expectedReadyKegs);
         spec.ReadyCropClusterCount.Should().Be(expectedReadyCrops);
+        spec.PreserveExistingWorld.Should().Be(expectedPreserveExistingWorld);
     }
 
     /// <summary>

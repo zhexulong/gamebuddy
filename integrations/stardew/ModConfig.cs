@@ -553,6 +553,7 @@ public sealed class HostAutomationConfig
         "native_ride_minecart_v1",
         "native_farmhand_talk_to_npc_v1",
         "native_paired_companion_v1",
+        "native_paired_companion_resume_v1",
         "native_paired_evening_leisure_v1",
         "native_paired_harvest_replant_keg_ship_v1",
         // THE DISPATCHER BUILDS THEM, SO THE DECLARATION MUST NAME THEM. native_cut_grass_v1 and native_cut_weeds_v1
@@ -567,6 +568,7 @@ public sealed class HostAutomationConfig
     internal static readonly string[] PairedCompanionScenarios = new[]
     {
         "native_paired_companion_v1",
+        "native_paired_companion_resume_v1",
         "native_paired_evening_leisure_v1",
         "native_paired_harvest_replant_keg_ship_v1",
     };

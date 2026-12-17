@@ -94,6 +94,7 @@ public sealed partial class ModEntry
         "native_feed_animal_v1",
         "native_animal_product_v2",
         "native_paired_companion_v1",
+        "native_paired_companion_resume_v1",
         "native_paired_evening_leisure_v1",
         "native_paired_harvest_replant_keg_ship_v1",
     };
@@ -280,8 +281,12 @@ public sealed partial class ModEntry
     {
         StardewValley.Warp? farmWarp = farmhand.currentLocation?.warps
             .FirstOrDefault(warp => !warp.npcOnly.Value && string.Equals(warp.TargetName, farm.Name, StringComparison.Ordinal));
-        farmWarp ??= Game1.locations
+        farmWarp ??= Game1.getLocationFromName(farmhand.homeLocation.Value)?.warps
+            .FirstOrDefault(warp => !warp.npcOnly.Value && string.Equals(warp.TargetName, farm.Name, StringComparison.Ordinal));
+        farmWarp ??= farm.buildings
+            .Select(building => building.GetIndoors())
             .OfType<StardewValley.Locations.Cabin>()
+            .Concat(Game1.locations.OfType<StardewValley.Locations.Cabin>())
             .SelectMany(cabin => cabin.warps)
             .FirstOrDefault(warp => !warp.npcOnly.Value && string.Equals(warp.TargetName, farm.Name, StringComparison.Ordinal));
         if (farmWarp is null || farmWarp.TargetX < 0 || farmWarp.TargetY < 0)

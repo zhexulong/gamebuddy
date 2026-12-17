@@ -172,7 +172,10 @@ public sealed partial class ModEntry
                 LogLevel.Info);
         }
 
-        if (!this.nativePairedCompanionWorldSeeded)
+        string activeScenario = this.config.HostAutomation?.FixtureScenario ?? "native_paired_companion_v1";
+        PairedCompanionScenarioSpec scenarioSpec = PairedCompanionWorkshopSetup.ResolveScenarioSpec(activeScenario);
+
+        if (!this.nativePairedCompanionWorldSeeded && !scenarioSpec.PreserveExistingWorld)
         {
             // THE TWO GIVENS ARE THE SINGLE-PLAYER WORLD, AND THEY ARE GIVENS OF A FRESH SAVE. When this save is a played one both
             // refuse by name (`fixture_native_local_multi_day_bin_not_empty`, `..._wearable_inventory_full`) and the world they were
@@ -223,13 +226,37 @@ public sealed partial class ModEntry
                 "GameBuddy paired companion world: re-used the single-player multi-day and play-session Givens.",
                 LogLevel.Info);
         }
+        else if (!this.nativePairedCompanionWorldSeeded && scenarioSpec.PreserveExistingWorld)
+        {
+            if (Game1.player.MaxItems < 36)
+                Game1.player.increaseBackpackSize(36 - Game1.player.MaxItems);
+            this.nativePairedCompanionWorldSeeded = true;
+            this.Monitor.Log(
+                $"GameBuddy paired companion resume world preserved existing save state: day={Game1.dayOfMonth};season={Game1.currentSeason};objects={farm.objects.Count()};terrain={farm.terrainFeatures.Count()}.",
+                LogLevel.Info);
+        }
 
-        string activeScenario = this.config.HostAutomation?.FixtureScenario ?? "native_paired_companion_v1";
-        PairedCompanionScenarioSpec scenarioSpec = PairedCompanionWorkshopSetup.ResolveScenarioSpec(activeScenario);
         PairedCompanionWorkshopSetup.EnsureMinimumGold(null, scenarioSpec);
-        PairedCompanionWorkshopSetup.PlaceFarmMachines(farm, scenarioSpec);
-        NativeLocalPairedCompanionWorld world = this.BuildNativeLocalPairedCompanionWorld(farmhand, farm, arrival);
-        PairedCompanionWorkshopSetup.ApplyScenarioWorldSetup(farm, world.Anchors, scenarioSpec);
+        if (!scenarioSpec.PreserveExistingWorld)
+            PairedCompanionWorkshopSetup.PlaceFarmMachines(farm, scenarioSpec);
+        NativeLocalPairedCompanionWorld world;
+        if (scenarioSpec.PreserveExistingWorld)
+        {
+            (Vector2 resumeStanding, FixtureRecordStream.PlacementAnchors resumeAnchors) =
+                PairedCompanionWorkshopSetup.BuildResumeAnchors(
+                    farmhand,
+                    farm,
+                    arrival,
+                    PairedCompanionSeparationMinimumTiles,
+                    PairedCompanionSeparationMaximumTiles);
+            world = new NativeLocalPairedCompanionWorld(resumeAnchors, resumeStanding, ExecutionManager.TargetDiscoveryRadius);
+        }
+        else
+        {
+            world = this.BuildNativeLocalPairedCompanionWorld(farmhand, farm, arrival);
+        }
+        if (!scenarioSpec.PreserveExistingWorld)
+            PairedCompanionWorkshopSetup.ApplyScenarioWorldSetup(farm, world.Anchors, scenarioSpec);
         string generation = Guid.NewGuid().ToString("N");
         if (!FixtureRecordStream.TryAppendRecord(recordsPath, FixtureRecordStream.PlacementRecordDocument("published", "paired_companion_placement_published", farm.NameOrUniqueName, world.Standing, world.Standing, generation, world.Anchors, activeScenario)))
         {
@@ -237,7 +264,7 @@ public sealed partial class ModEntry
             return;
         }
 
-        this.nativePairedCompanionSubjectCropTile = world.Anchors.Crop.Tile;
+        this.nativePairedCompanionSubjectCropTile = scenarioSpec.PreserveExistingWorld ? null : world.Anchors.Crop.Tile;
         this.nativePairedCompanionBlueChestTile = world.Anchors.BlueChest?.Tile;
         this.nativePairedCompanionFarmhandId = farmhand.UniqueMultiplayerID;
         this.nativePairedCompanionSubjectCropDay = Game1.Date.TotalDays;
@@ -482,7 +509,8 @@ public sealed partial class ModEntry
         }
 
         PairedCompanionWorkshopSetup.GrantAllPairedCompanionKitItems(actor, Give, scenario);
-        this.InstallNativeLocalPlaySessionWardrobeGiven(actor);
+        if (!PairedCompanionWorkshopSetup.ResolveScenarioSpec(scenario).PreserveExistingWorld)
+            this.InstallNativeLocalPlaySessionWardrobeGiven(actor);
         this.Monitor.Log(
             "GameBuddy paired companion kit granted on farmer owner process: "
                 + $"farmer={actor.UniqueMultiplayerID};slots={actor.MaxItems};given=[{string.Join(",", given)}];refused=[{string.Join(",", refused)}].",

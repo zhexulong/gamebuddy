@@ -16,7 +16,8 @@ internal sealed record PairedCompanionScenarioSpec(
     int EmptyKegCount,
     int ReadyKegCount,
     int ReadyCropClusterCount,
-    bool PlacePorchChair = false);
+    bool PlacePorchChair = false,
+    bool PreserveExistingWorld = false);
 
 /// <summary>
 /// Stages the companion's full multi-pillar starter kit (mine pickaxe/weapon + keg coffee brewing + furnace smelting)
@@ -36,6 +37,14 @@ internal static class PairedCompanionWorkshopSetup
         new Dictionary<string, PairedCompanionScenarioSpec>(StringComparer.Ordinal)
         {
             [DefaultSpec.ScenarioId] = DefaultSpec,
+            ["native_paired_companion_resume_v1"] = new(
+                "native_paired_companion_resume_v1",
+                StartTimeOfDay: 600,
+                MinimumGold: 2000,
+                EmptyKegCount: 2,
+                ReadyKegCount: 0,
+                ReadyCropClusterCount: 0,
+                PreserveExistingWorld: true),
             ["native_paired_evening_leisure_v1"] = new(
                 "native_paired_evening_leisure_v1",
                 StartTimeOfDay: 1730,
@@ -247,6 +256,57 @@ internal static class PairedCompanionWorkshopSetup
             return false;
         return !farm.warps.Any(warp => warp.X == x && warp.Y == y)
             && FixtureGround.DescribePaving(farm, x, y) is null;
+    }
+
+    internal static (
+        Vector2 Standing,
+        FixtureRecordStream.PlacementAnchors Anchors) BuildResumeAnchors(
+        Farmer witness,
+        StardewValley.Farm farm,
+        Vector2 arrival,
+        int separationMinimum,
+        int separationMaximum)
+    {
+        Vector2 standing = Enumerable.Range(-6, 13)
+            .SelectMany(dx => Enumerable.Range(-6, 13).Select(dy => new Vector2(arrival.X + dx, arrival.Y + dy)))
+            .Where(tile => farm.isTileOnMap(tile)
+                && !farm.objects.ContainsKey(tile)
+                && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                && StardewBodyController.IsStandableTile(farm, witness, tile))
+            .OrderBy(tile => Math.Abs(tile.X - arrival.X) + Math.Abs(tile.Y - arrival.Y))
+            .ThenBy(tile => tile.X)
+            .ThenBy(tile => tile.Y)
+            .Cast<Vector2?>()
+            .FirstOrDefault()
+            ?? arrival;
+
+        var existingCrop = farm.terrainFeatures.Pairs
+            .Where(pair => pair.Value is StardewValley.TerrainFeatures.HoeDirt { crop: not null })
+            .OrderBy(pair => Math.Abs(pair.Key.X - standing.X) + Math.Abs(pair.Key.Y - standing.Y))
+            .Cast<KeyValuePair<Vector2, StardewValley.TerrainFeatures.TerrainFeature>?>()
+            .FirstOrDefault();
+        Vector2 cropTile = existingCrop?.Key ?? standing;
+        FixtureRecordStream.PlacementSubject cropSubject = new(cropTile, "(O)400", "Strawberry", Address: string.Empty);
+
+        var existingChest = farm.objects.Pairs
+            .Where(pair => pair.Value is StardewValley.Objects.Chest chest && chest.playerChest.Value)
+            .OrderBy(pair => Math.Abs(pair.Key.X - standing.X) + Math.Abs(pair.Key.Y - standing.Y))
+            .Cast<KeyValuePair<Vector2, StardewValley.Object>?>()
+            .FirstOrDefault();
+        FixtureRecordStream.PlacementSubject chestSubject = existingChest is { Value: StardewValley.Objects.Chest chest } pair
+            ? new(
+                pair.Key,
+                "(O)388",
+                "Wood",
+                ExecutionManager.BuildContainerTargetId(farm, (int)pair.Key.X, (int)pair.Key.Y, chest, isFridge: false))
+            : new(standing, "(O)388", "Wood", Address: string.Empty);
+
+        FixtureRecordStream.PlacementAnchors anchors = new(
+            Crop: cropSubject,
+            Chest: chestSubject,
+            SeparationMinimum: separationMinimum,
+            SeparationMaximum: separationMaximum);
+        return (standing, anchors);
     }
 
     private static bool CanPlantCleanCropAt(StardewValley.Farm farm, Vector2 tile) =>
