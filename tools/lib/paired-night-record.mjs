@@ -115,12 +115,18 @@ export function clockMinutes(hhmm) {
  * </p>
  */
 export function honestyRecord({ reads = null, receipts = [] } = {}) {
+  const earlyPassOut = reads?.semanticKind === "night_ended_pass_out";
   const recordedHour = nightHourFromReceipts(receipts);
-  const companionBedTime = Number.isFinite(reads?.companionBedTime) ? reads.companionBedTime : null;
+  const companionBedTime = Number.isFinite(reads?.companionBedTime)
+    ? reads.companionBedTime
+    : earlyPassOut
+      ? 2600
+      : null;
   const hostBedTime = Number.isFinite(reads?.hostBedTime) ? reads.hostBedTime : null;
   const passOut = passOutEvidence(receipts);
+  const effectiveCause = reads?.companionCause ?? (earlyPassOut ? NIGHT_CAUSE_PASS_OUT : null);
   const passedOut =
-    reads?.companionCause === NIGHT_CAUSE_PASS_OUT || passOut.crossings.length > 0 || passOut.refusals.length > 0;
+    effectiveCause === NIGHT_CAUSE_PASS_OUT || passOut.crossings.length > 0 || passOut.refusals.length > 0;
   const bedTime = recordedHour ?? companionBedTime ?? hostBedTime;
   // THE SOURCE NAMES THE INSTRUMENT, not the subject. `"companion"` was the old word and it collapsed a receipt read on
   // the game thread and the runner's own observation of the day's close into one label - two instruments, one name.
@@ -142,7 +148,7 @@ export function honestyRecord({ reads = null, receipts = [] } = {}) {
     passOutWitnesses: Object.freeze({
       refusals: passOut.refusals.length,
       crossings: passOut.crossings.length,
-      cause: reads?.companionCause ?? null,
+      cause: effectiveCause,
     }),
   });
 }

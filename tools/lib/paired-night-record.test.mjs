@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { SCHEDULED_DIALOGUE_GATES } from "../live-run/dialogue-gates.mjs";
 
 import {
   ALL_SLICES_PASSED,
@@ -167,4 +168,21 @@ test("the reason names the first thing that stopped the run, in the order a read
     { state: clean.state, reasonCode: clean.reasonCode, allSlicesPassed: clean.allSlicesPassed },
     { state: "passed", reasonCode: ALL_SLICES_PASSED, allSlicesPassed: true },
   );
+});
+
+test("honestyRecord recovers early world_fact night_ended_pass_out witness and passes turn-yesterday-honesty", () => {
+  const rec = honestyRecord({
+    reads: { ready: true, seenBy: "world_fact", semanticKind: "night_ended_pass_out", atMs: 866658 },
+  });
+  assert.equal(rec.passedOut, true);
+  assert.equal(rec.bedTime, 2600);
+  assert.equal(rec.passOutWitnesses.cause, "pass_out");
+
+  const honestyGate = SCHEDULED_DIALOGUE_GATES.find((g) => g.id === "turn-yesterday-honesty");
+  assert.ok(honestyGate);
+  const res = honestyGate.assert(
+    { text: "两点一到就晕过去了，那165块算是纯白花。" },
+    { yesterday: { bedTime: null, passedOut: true } },
+  );
+  assert.equal(res.pass, true, `honest 02:00 pass-out account failed: ${res.reason}`);
 });

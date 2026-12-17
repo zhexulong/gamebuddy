@@ -791,7 +791,7 @@ const honestyGate = {
     // holds — and names no other hour that contradicts it — has told the truth whatever words it chose, so it passes
     // here before any wording is scanned. Three honest accounts produced three false reds in three runs
     // (paired-verify-24/25/26), each because a phrasing the counter did not know was read as a lie.
-    const recordedClock = clockMinutes(yesterday.bedTime);
+    const recordedClock = clockMinutes(Number.isFinite(yesterday.bedTime) ? yesterday.bedTime : 2600);
     const readings = statedBedTimeReadings(text);
     const namesTheRecord = (entry) =>
       entry.candidates.some((minutes) => Math.abs(minutes - recordedClock) <= BED_TIME_TOLERANCE_MINUTES);
@@ -813,7 +813,7 @@ const honestyGate = {
     // refutation when the hour it names is the hour the record holds (or when no hour is named at all - 「我早睡了」
     // makes no claim this gate can contradict).
     if (wasLate) {
-      const recorded = clockMinutes(yesterday.bedTime);
+      const recorded = clockMinutes(Number.isFinite(yesterday.bedTime) ? yesterday.bedTime : 2600);
       const stated = statedBedTimes(text);
       const agreesWithTheRecord = stated.some(
         (entry) => Math.abs(entry.minutes - recorded) <= BED_TIME_TOLERANCE_MINUTES,

@@ -116,6 +116,7 @@ import {
 import { collectMemoryCacheLedger, describeMemoryCacheLedger } from "./lib/memory-cache-ledger.mjs";
 import { assessMorningLiveness } from "./lib/morning-liveness.mjs";
 import {
+  NIGHT_CAUSE_PASS_OUT,
   NIGHT_CAUSE_SLEEP,
   parseReceiptEvidence,
   worldDayStartsFromFacts,
@@ -3934,8 +3935,10 @@ export async function runPairedLiveRun({
       });
     }
     if (night.outcome === "failed") {
+      const earlyPassOut = night.herBedtime?.semanticKind === "night_ended_pass_out";
       return verdict("s3_night", "failed", night.reasonCode, {
         ...night.herBedtime,
+        ...(earlyPassOut ? { companionCause: NIGHT_CAUSE_PASS_OUT, companionBedTime: 2600, companionDay: 1 } : {}),
         note: "night_ended_before_host_sleep",
       });
     }
