@@ -89,6 +89,7 @@ const DEFAULT_PAIRED_SCENARIO = Object.freeze({
 
 const SCENARIOS = Object.freeze({
   paired_companion: DEFAULT_PAIRED_SCENARIO,
+  paired_companion_resume: Object.freeze({ ...DEFAULT_PAIRED_SCENARIO, id: "paired_companion_resume" }),
   paired_evening_leisure: EVENING_LEISURE_SCRIPT,
   paired_harvest_replant_keg_ship: HARVEST_KEG_SCRIPT,
 });
@@ -776,16 +777,18 @@ export function resolvePairedScenarioOpening({
   effectiveSpeakTheDaysTask,
   runOffset,
   days,
+  startDay = 1,
   pairedTaskForDay,
   dailyPrompts,
   pairedMorningPromptLines,
   covenantLine,
 }) {
+  const openingDayOf = Number.isSafeInteger(startDay) && startDay >= 1 ? startDay : 1;
   const dayTaskId =
     scenarioConfig.customMorningLines !== null
       ? scenarioConfig.id
       : effectiveSpeakTheDaysTask
-        ? pairedTaskForDay({ dayOf: 1, runOffset, totalDays: days })
+        ? pairedTaskForDay({ dayOf: openingDayOf, runOffset, totalDays: days })
         : null;
   const dayTaskSentence =
     scenarioConfig.customMorningLines !== null
@@ -796,7 +799,11 @@ export function resolvePairedScenarioOpening({
   const buildMorningLines = () =>
     scenarioConfig.customMorningLines !== null
       ? scenarioConfig.customMorningLines
-      : pairedMorningPromptLines({ dayOf: 1, dayTaskSentence, covenantLine });
+      : pairedMorningPromptLines({
+          dayOf: openingDayOf,
+          dayTaskSentence,
+          covenantLine: openingDayOf === 1 ? covenantLine : null,
+        });
   return { dayTaskId, dayTaskSentence, buildMorningLines };
 }
 
@@ -813,6 +820,7 @@ export function isScenarioEveningClose(scenarioConfig, dayOf, hhmm) {
 /** Runs evening-leisure or daytime midgame paired scenario focus and captures before/after counts & replies. */
 export async function runPairedScenarioPhase({
   scenarioConfig,
+  startDay = 1,
   hostPlayerScript,
   hostPlayerScriptRecords,
   appendHostPlayerScript,
@@ -960,7 +968,7 @@ export async function runPairedScenarioPhase({
             });
           })()
         : Promise.resolve();
-    await runADayOfTheRotation({ dayOf: 1, budgetMs: dayWindowMs });
+    await runADayOfTheRotation({ dayOf: startDay, budgetMs: dayWindowMs });
     dayFinished = true;
     await interruptWatcher;
     if (scenarioConfig.variant === "midtask_handoff") {

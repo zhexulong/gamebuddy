@@ -69,6 +69,7 @@ const PAIRED_RUNNERS = Object.freeze([PAIRED_COMPANION_RUNNER, "run-stardew-pair
 const PAIRED_DRIVER_ACTION = "paired_companion";
 const PAIRED_DRIVER_ACTIONS = Object.freeze([
   PAIRED_DRIVER_ACTION,
+  "paired_companion_resume",
   "paired_evening_leisure",
   "paired_harvest_replant_keg_ship",
 ]);
@@ -113,6 +114,7 @@ const OPTIONAL_ARGUMENTS = Object.freeze([
   "--timeout-seconds",
   "--slices",
   "--days",
+  "--start-day",
   "--paired-action",
   // OPTIONAL BECAUSE A FRESH WORLD HAS NOBODY TO NAME YET: the id is minted by the first join (`-ProvisionNewBinding`), and every later run
   // passes the id that minting reported. Left out of this list it became an unknown argument and the loop refused the exact value it had
@@ -166,10 +168,16 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
   if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 60 || timeoutSeconds > 7_200)
     throw new Error("invalid_multiplayer_loop_timeout_seconds");
   const days = values.has("--days") ? parsePairedDaysOption(values.get("--days")) : null;
+  const startDay = values.has("--start-day") ? Number(values.get("--start-day")) : 1;
+  if (!Number.isSafeInteger(startDay) || startDay < 1 || (days !== null && startDay > days)) {
+    throw new Error(`invalid_multiplayer_loop_start_day:${String(values.get("--start-day") ?? startDay)}`);
+  }
   const scenario = values.get("--scenario") ?? LOOP_SCENARIO;
   if (isPairedRunner(runner) && values.has("--duration-seconds"))
     throw new Error("multiplayer_loop_paired_uses_days_not_duration_seconds");
   if (!isPairedRunner(runner) && values.has("--days")) throw new Error("multiplayer_loop_days_requires_paired_runner");
+  if (!isPairedRunner(runner) && values.has("--start-day"))
+    throw new Error("multiplayer_loop_days_requires_paired_runner");
   // THE PAIRED RUN NAMES ITS WORLD IN THE DRIVER'S TABLE. Accepting `--scenario` here as well would be a second
   // spelling of one fact, and the driver overrides the profile's value from the table anyway - so a flag that looked
   // honoured and was not is refused by name instead.
@@ -197,6 +205,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     timeoutSeconds,
     slices: values.get("--slices") ?? null,
     days,
+    startDay,
     skipNativeSaveAfterBinding: values.get("--skip-native-save-after-binding") === "true",
   });
 }
@@ -405,7 +414,17 @@ export function derivePairedVerdict({ timedOut, exitCode, driverState, pairedRep
   const driver = Object.freeze({ state: driverState ?? null, exitCode: exitCode ?? null });
   const withDriver = (verdict) => Object.freeze({ ...verdict, driver });
   const slices = Array.isArray(pairedReport.slices) ? pairedReport.slices : [];
-  if (slices.length === 0) return withDriver({ state: "blocked", reasonCode: "paired_runner_report_has_no_slices" });
+  const resumedFromLaterDay = Number.isSafeInteger(pairedReport.startDay) && pairedReport.startDay > 1;
+  if (slices.length === 0) {
+    if (resumedFromLaterDay) {
+      if (pairedReport.state === "passed")
+        return withDriver({ state: "passed", reasonCode: "paired_resumed_days_passed" });
+      return pairedReport.state === "failed"
+        ? withDriver({ state: "failed", reasonCode: pairedReport.reasonCode ?? "paired_resumed_days_failed" })
+        : withDriver({ state: "blocked", reasonCode: pairedReport.reasonCode ?? "paired_resumed_days_blocked" });
+    }
+    return withDriver({ state: "blocked", reasonCode: "paired_runner_report_has_no_slices" });
+  }
   const notPassed = slices.find((entry) => entry?.state !== "passed") ?? null;
   if (pairedReport.state === "passed")
     return notPassed === null
@@ -692,6 +711,7 @@ export async function main(argv) {
   if (request.plan !== null) childEnv.GAMEBUDDY_LOOP_PLAN = request.plan;
   if (request.slices !== null) childEnv.GAMEBUDDY_PAIRED_SLICES = request.slices;
   if (request.days !== null) childEnv.GAMEBUDDY_PAIRED_DAYS = String(request.days);
+  if (request.startDay > 1) childEnv.GAMEBUDDY_PAIRED_START_DAY = String(request.startDay);
   if (request.pairedAction !== null) childEnv.GAMEBUDDY_PAIRED_ACTION = request.pairedAction;
   // ONE RUNTIME ROOT PER RUN, because the runtime pins the identity it was provisioned for and refuses to be reused for another
   // (`runtime_root_principal_mismatch`, measured 2026-11-27: a run with a freshly minted farmhand id died in 28 s inside a root that

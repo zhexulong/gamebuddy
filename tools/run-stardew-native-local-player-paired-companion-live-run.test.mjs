@@ -3103,15 +3103,10 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
     "./run-stardew-native-local-player-paired-companion-live-run.mjs"
   );
 
-  const envKeys = [
-    "GAMEBUDDY_PAIRED_SLICES",
-    "GAMEBUDDY_PAIRED_DAYS",
-    "GAMEBUDDY_PAIRED_ACTION",
-    "GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL",
-  ];
-  const prev = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
+  const keys = ["SLICES", "DAYS", "START_DAY", "ACTION", "CONTINUE_PAST_DAY_FAIL"].map((s) => `GAMEBUDDY_PAIRED_${s}`);
+  const prev = keys.map((k) => [k, process.env[k]]);
   try {
-    for (const k of envKeys) delete process.env[k];
+    keys.forEach((k) => delete process.env[k]);
     assert.deepEqual(readPairedOptions(["node", "runner.mjs"]), {
       traceDir: null,
       hostPlayerScript: null,
@@ -3121,14 +3116,17 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
       slices: DAILY_PAIRED_SLICES,
       speakTheDaysTask: true,
       days: 4,
+      startDay: 1,
       pairedAction: null,
       stopOnDayFail: false,
       continuePastDayFailure: false,
     });
     assert.equal(readPairedOptions(["node", "runner.mjs", "--stop-on-day-fail"]).stopOnDayFail, true);
     assert.equal(readPairedOptions(["node", "runner.mjs", "--continue-past-day-failure"]).continuePastDayFailure, true);
-    const fromCli = readPairedOptions(["node", "runner.mjs", "--slices", "s1_attention,s2_claim,s3_night,s4_memory"]);
-    assert.deepEqual(fromCli.slices, ["s1_attention", "s2_claim", "s3_night", "s4_memory"]);
+    assert.deepEqual(
+      readPairedOptions(["node", "runner.mjs", "--slices", "s1_attention,s2_claim,s3_night,s4_memory"]).slices,
+      ["s1_attention", "s2_claim", "s3_night", "s4_memory"],
+    );
     process.env.GAMEBUDDY_PAIRED_SLICES = "s1_attention,s3_night";
     assert.deepEqual(readPairedOptions(["node", "runner.mjs"]).slices, ["s1_attention", "s3_night"]);
     assert.throws(
@@ -3136,10 +3134,7 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
       /invalid_paired_slices:unknown_slice/u,
     );
   } finally {
-    for (const k of envKeys) {
-      if (prev[k] === undefined) delete process.env[k];
-      else process.env[k] = prev[k];
-    }
+    prev.forEach(([k, v]) => (v === undefined ? delete process.env[k] : (process.env[k] = v)));
   }
 });
 

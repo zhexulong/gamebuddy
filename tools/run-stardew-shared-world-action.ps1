@@ -147,6 +147,7 @@ $ACTION_SETUP = @{
     harvest_crop    = @{ scenario = "native_harvest_crop_v1" }
     sweep_scythe    = @{ scenario = "native_cut_weeds_v1" }
     paired_companion = @{ scenario = "native_paired_companion_v1" }
+    paired_companion_resume = @{ scenario = "native_paired_companion_resume_v1" }
     paired_evening_leisure = @{ scenario = "native_paired_evening_leisure_v1" }
     paired_harvest_replant_keg_ship = @{ scenario = "native_paired_harvest_replant_keg_ship_v1" }
     offer_gift_to_player = @{ scenario = "native_paired_companion_v1"; extraCandidates = @("chest_retrieve") }

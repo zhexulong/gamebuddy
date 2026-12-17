@@ -6,6 +6,7 @@ import {
   countFarmReadyCrops,
   nodeReceiptsFromProgramOutcomes,
   resolvePairedScenarioConfig,
+  resolvePairedScenarioOpening,
 } from "./paired-companion-scenarios.mjs";
 
 test("countFarmReadyCrops handles localized Stardew farm names in harvestWhereabouts", () => {
@@ -43,6 +44,23 @@ test("resolvePairedScenarioConfig separates evening leisure and harvest/keg midg
   assert.equal(midgame.skipDayTwoWhenSingleDay, true);
   assert.ok(Array.isArray(midgame.customMorningLines) && midgame.customMorningLines.length >= 2);
   assert.ok(typeof midgame.coplayCheckPrompt === "string" && midgame.coplayCheckPrompt.includes("小桶"));
+
+  const resumed = resolvePairedScenarioOpening({
+    scenarioConfig: resolvePairedScenarioConfig("paired_companion_resume"),
+    effectiveSpeakTheDaysTask: true,
+    runOffset: 0,
+    days: 7,
+    startDay: 4,
+    pairedTaskForDay: ({ dayOf }) => (dayOf === 4 ? "craft_and_place_machine" : "clear_and_plant_long_patch"),
+    dailyPrompts: { craft_and_place_machine: "造个熔炉试试。" },
+    pairedMorningPromptLines: ({ dayOf, dayTaskSentence, covenantLine }) => [
+      `day=${dayOf}:${dayTaskSentence}`,
+      ...(covenantLine ? [covenantLine] : []),
+    ],
+    covenantLine: "mossy_tree_covenant",
+  });
+  assert.equal(resumed.dayTaskId, "craft_and_place_machine");
+  assert.deepEqual(resumed.buildMorningLines(), ["day=4:造个熔炉试试。"]);
 });
 
 test("assessEveningLeisureOutcome rejects daytime chore creep and records hook/posture evidence", () => {

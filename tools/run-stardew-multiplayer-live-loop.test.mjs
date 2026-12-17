@@ -215,6 +215,7 @@ test("the paired run names a driver-table row that exists, and that row opts not
   );
   for (const [actionName, expectedScenario] of [
     ["paired_companion", "native_paired_companion_v1"],
+    ["paired_companion_resume", "native_paired_companion_resume_v1"],
     ["paired_evening_leisure", "native_paired_evening_leisure_v1"],
     ["paired_harvest_replant_keg_ship", "native_paired_harvest_replant_keg_ship_v1"],
   ]) {
@@ -720,11 +721,64 @@ test("the commit guard releases the build cache once before refusing", () => {
   assert.deepEqual(releases, ["shutdown"], "and the release is not retried in a loop");
 });
 
-test("readPairedOptions accepts --paired-action for scenario selection", () => {
+test("readPairedOptions accepts --paired-action and --start-day for scenario/resume selection", () => {
   assert.equal(
     readPairedOptions(["node", "runner.mjs", "--paired-action", "paired_evening_leisure"]).pairedAction,
     "paired_evening_leisure",
   );
+  const resumed = readPairedOptions([
+    "node",
+    "runner.mjs",
+    "--paired-action",
+    "paired_companion_resume",
+    "--days",
+    "7",
+    "--start-day",
+    "4",
+  ]);
+  assert.equal(resumed.pairedAction, "paired_companion_resume");
+  assert.equal(resumed.days, 7);
+  assert.equal(resumed.startDay, 4);
+  assert.throws(
+    () => readPairedOptions(["node", "runner.mjs", "--days", "4", "--start-day", "5"]),
+    /invalid_paired_start_day/u,
+  );
+  const loopParsed = parseLoopArgs([
+    "--game-path",
+    "D:/Steam/steamapps/common/Stardew Valley",
+    "--save-name",
+    "GameBuddyFixturePaired_447088730",
+    "--expected-farmhand-id",
+    "3563547065714928753",
+    "--paired-action",
+    "paired_companion_resume",
+    "--days",
+    "7",
+    "--start-day",
+    "4",
+  ]);
+  assert.equal(loopParsed.pairedAction, "paired_companion_resume");
+  assert.equal(loopParsed.startDay, 4);
+  const resumedPassed = derivePairedVerdict({
+    pairedReport: { state: "passed", startDay: 4, daysRun: 4, slices: [], reasonCode: "all_four_slices_passed" },
+    driverState: "action_passed",
+    exitCode: 0,
+  });
+  assert.equal(resumedPassed.state, "passed");
+  assert.equal(resumedPassed.reasonCode, "paired_resumed_days_passed");
+  const resumedFailed = derivePairedVerdict({
+    pairedReport: {
+      state: "failed",
+      startDay: 4,
+      daysRun: 4,
+      slices: [],
+      reasonCode: "day_purpose_not_achieved:4:not_achieved:task_purpose_not_achieved",
+    },
+    driverState: "action_failed",
+    exitCode: 2,
+  });
+  assert.equal(resumedFailed.state, "failed");
+  assert.match(resumedFailed.reasonCode, /day_purpose_not_achieved:4/u);
 });
 
 test("a completed loop report carries harvested friction from its timeline and session records", () => {

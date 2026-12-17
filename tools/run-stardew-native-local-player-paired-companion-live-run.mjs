@@ -1314,6 +1314,15 @@ export function readPairedOptions(argv = process.argv) {
     // 60 till_soil / 25 plant_seed / 25 water_crop, then the loop timed out.
     speakTheDaysTask: speakTheDaysTaskFor(slices),
     days: parsePairedDaysOption(value("days") ?? process.env.GAMEBUDDY_PAIRED_DAYS ?? null),
+    startDay: (() => {
+      const parsedDays = parsePairedDaysOption(value("days") ?? process.env.GAMEBUDDY_PAIRED_DAYS ?? null);
+      const raw = value("start-day") ?? process.env.GAMEBUDDY_PAIRED_START_DAY ?? null;
+      const startDay = raw === null || String(raw).trim() === "" ? 1 : Number(raw);
+      if (!Number.isSafeInteger(startDay) || startDay < 1 || startDay > parsedDays) {
+        throw new Error(`invalid_paired_start_day:${String(raw)}:days=${parsedDays}`);
+      }
+      return startDay;
+    })(),
     pairedAction: value("paired-action") ?? process.env.GAMEBUDDY_PAIRED_ACTION ?? null,
     // STOP AT THE FIRST DAY THAT WAS JUDGED AND NOT ACCEPTED. A paired round costs about twenty-two minutes, and the day-one
     // verdict is in hand after the first of them: four of six measured rounds failed day one and still paid for day two, S3 and
@@ -2294,6 +2303,7 @@ export async function runPairedLiveRun({
   // WHICH ROTATION THE RUN IS IN: the single-player runner's own offset, so day 2 asks for day 2's task.
   runOffset = 0,
   days = PAIRED_DEFAULT_DAYS,
+  startDay = 1,
   pairedAction = null,
   // Whether a day that was JUDGED and did not achieve its purpose ends the run (`--stop-on-day-fail`). `accepted: null` - a day
   // nobody could judge - never stops it: see the stop site below the day-one window.
@@ -2553,6 +2563,7 @@ export async function runPairedLiveRun({
     effectiveSpeakTheDaysTask,
     runOffset,
     days,
+    startDay,
     pairedTaskForDay,
     dailyPrompts: DAILY_TASK_PROMPT_ZH,
     pairedMorningPromptLines,
@@ -2746,7 +2757,7 @@ export async function runPairedLiveRun({
   const runSlice = async (sliceId, body) => {
     // A SLICE THE RUN WAS NOT ASKED FOR IS NOT MEASURED AND DOES NOT PRINT: a `not_measured` line for it would read
     // like a failure of this world rather than a choice this run made.
-    if (!selected.has(sliceId)) return null;
+    if (startDay > 1 || !selected.has(sliceId)) return null;
     // A BUDGET THAT RUNS OUT IS A CHOICE THIS RUN MADE, NOT A FAILURE OF THE WORLD, so the remaining slices say so by name and
     // the run still reports what it measured. Before this, the only thing that ended a run early was a FAILED slice.
     const expiredCode = budgetExhausted({ elapsedMs: now() - startedAtMs, budgetMs: totalBudgetMs ?? 0 });
@@ -3254,7 +3265,10 @@ export async function runPairedLiveRun({
     // THIS DAY`S GATES, not the run`s: a cumulative list made day two report day one`s question as its own (measured 2026-11-27).
     const gatesBefore = dialogueResults.length;
     // THE WINDOW OPENS WHEN THE TASK IS SPOKEN, never when the delivery wait returns (`dayWindowStart`).
-    const startMark = dayWindowStart(taskSpoken, receipts.length);
+    const startMark = dayWindowStart(
+      dayOf === startDay && speakTheTask !== true && morningStaged !== null ? morningStaged : taskSpoken,
+      receipts.length,
+    );
     let finalGameTime = null;
     // THE HOUR THIS DAY OPENED ON, so a window that never saw the clock move can say so instead of reading like a day that happened.
     let openedGameTime = null;
@@ -3672,7 +3686,7 @@ export async function runPairedLiveRun({
       observationRefusal,
       // BOTH NUMBERS, BECAUSE THEY ARE DIFFERENT FACTS: the schedule counts days of a RUN (1, 2, 3) and the save counts its own
       // (`dayOfMonth`, already 4 on this fixture), so a reader that saw only one of them could not tell which day was measured.
-      saveDayOfMonth: openingDay + dayOf - 1,
+      saveDayOfMonth: openingDay + (dayOf - startDay),
       observations: observations.length,
       bridge,
       // WHAT THE MORNING INTRO'S OWN DELIVERY CAME BACK WITH, for day one only: that sentence goes out through `armCompanionSpeech`, so the
@@ -3737,6 +3751,7 @@ export async function runPairedLiveRun({
     return true;
   };
   const runsRotationDays =
+    startDay > 1 ||
     effectiveSpeakTheDaysTask ||
     scenarioConfig.id === "paired_evening_leisure" ||
     selected.has("s1_attention") ||
@@ -3747,6 +3762,7 @@ export async function runPairedLiveRun({
   if (runsRotationDays) {
     scenarioState = await runPairedScenarioPhase({
       scenarioConfig,
+      startDay,
       hostPlayerScript,
       hostPlayerScriptRecords,
       appendHostPlayerScript,
@@ -3967,7 +3983,12 @@ export async function runPairedLiveRun({
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
   // THE DAY STILL RUNS WHEN THE TASK IS NOT SPOKEN: it carries the scheduled dialogue gates, and skipping it would drop them.
   // What changes is the task - `speakTheTask` - and the judgement that follows from it.
-  if (runsRotationDays && stoppedBy === null && !(scenarioConfig.skipDayTwoWhenSingleDay && days <= 1)) {
+  if (
+    startDay <= 2 &&
+    runsRotationDays &&
+    stoppedBy === null &&
+    !(scenarioConfig.skipDayTwoWhenSingleDay && days <= 1)
+  ) {
     await runADayOfTheRotation({
       dayOf: 2,
       budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
@@ -4284,9 +4305,15 @@ export async function runPairedLiveRun({
   // ---- DAYS 3..N (mine depth, farm machine brewing/smelting, etc.) -------------------------------------------
   const extraNightSlice = PAIRED_SLICES.find((entry) => entry.id === "s3_night");
   const nightBudgetMs = (sliceSeconds ?? extraNightSlice.sliceSeconds) * 1_000;
-  let lastNightPassed = s3Result?.state === "passed";
-  for (let nextDay = 3; runsRotationDays && nextDay <= days; nextDay += 1) {
-    if (!lastNightPassed || dayReports.at(-1)?.endedBy === "clock_did_not_advance") break;
+  let lastNightPassed = startDay > 1 ? placementRejectionReason === null : s3Result?.state === "passed";
+  for (let nextDay = startDay + 1; runsRotationDays && nextDay <= days; nextDay += 1) {
+    if (
+      placementRejectionReason !== null ||
+      stoppedBy !== null ||
+      !lastNightPassed ||
+      dayReports.at(-1)?.endedBy === "clock_did_not_advance"
+    )
+      break;
     // The same question the slices ask, asked here too: a night crossing is minutes long, and a run whose budget expired during
     // one would otherwise start another.
     if (budgetExhausted({ elapsedMs: now() - startedAtMs, budgetMs: totalBudgetMs ?? 0 }) !== null) break;
@@ -4591,9 +4618,9 @@ export async function runPairedLiveRun({
       : (budgetExhausted({ elapsedMs: now() - startedAtMs, budgetMs: totalBudgetMs ?? 0 }) ??
         `night_did_not_pass:${String(s3Result?.state ?? "s3_night_not_selected")}`);
   const daysNotRun = Object.freeze(
-    Array.from({ length: Math.max(0, days - dayReports.length) }, (_, index) =>
+    Array.from({ length: Math.max(0, days - startDay + 1 - dayReports.length) }, (_, index) =>
       Object.freeze({
-        dayOf: dayReports.length + index + 1,
+        dayOf: startDay + dayReports.length + index,
         state: "not_run",
         accepted: null,
         reasonCode: notRunReasonCode,
@@ -4613,6 +4640,7 @@ export async function runPairedLiveRun({
     reasonCode: runVerdict.reasonCode,
     // HOW MANY DAYS WERE ASKED FOR AND HOW MANY RAN, beside the days themselves: a two-day request that stopped at day one is
     // one number a reader must not have to derive by counting array entries, and the two spellings answer different questions.
+    startDay,
     daysRequested: days,
     daysRun: dayReports.length,
     days: Object.freeze([...judgedDays, ...daysNotRun]),
