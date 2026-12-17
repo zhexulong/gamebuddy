@@ -140,7 +140,8 @@ public sealed class ActionSurfaceDeterministicMatrixTests
 
     private static readonly HashSet<string> SuccessCaseIds = new(StringComparer.Ordinal)
     {
-        "equip_tool", "till_soil", "harvest_crop",
+        "equip_tool", "till_soil", "harvest_crop", "place_owned_object",
+        "chest_store", "chest_retrieve", "machine_collect_output", "cut_grass",
     };
 
     private static (LocalExecutionReceipt? Receipt, string Failure) RunSuccessCase(string actionId)
@@ -156,6 +157,11 @@ public sealed class ActionSurfaceDeterministicMatrixTests
             "equip_tool" => RunEquipToolSuccess(harness),
             "till_soil" => RunTillSoilSuccess(harness),
             "harvest_crop" => RunHarvestCropSuccess(harness),
+            "place_owned_object" => RunPlaceOwnedObjectSuccess(harness),
+            "chest_store" => RunChestStoreSuccess(harness),
+            "chest_retrieve" => RunChestRetrieveSuccess(harness),
+            "machine_collect_output" => RunMachineCollectOutputSuccess(harness),
+            "cut_grass" => RunCutGrassSuccess(harness),
             _ => (null, string.Empty),
         };
     }
@@ -197,24 +203,93 @@ public sealed class ActionSurfaceDeterministicMatrixTests
             });
     }
 
-    private static (LocalExecutionReceipt? Receipt, string Failure) RunCutWeedsSuccess(ActionRunnerHarness harness)
+    private static (LocalExecutionReceipt? Receipt, string Failure) RunPlaceOwnedObjectSuccess(ActionRunnerHarness harness)
     {
-        harness.World.PutToolInPackSlot(0, typeof(StardewValley.Tools.MeleeWeapon), "(W)47", upgradeLevel: 0);
-        harness.World.PlaceWeed(8, 9);
-        harness.Farm.objects[new Vector2(8, 9)].MinutesUntilReady = 2;
+        harness.World.StandAt(4, 4);
+        harness.World.MakeDiggable(5, 4);
+        harness.PutInPackSlot(2, "(BC)13", 1);
+        var furnace = (StardewValley.Object)harness.Actor.Items[2]!;
+        furnace.bigCraftable.Value = true;
+        furnace.Type = "Crafting";
+        furnace.ParentSheetIndex = 13;
+        furnace.Category = -9;
+        furnace.Edibility = -300;
+        furnace.ItemId = "13";
+        typeof(Item).GetField("_qualifiedItemId", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
+            .SetValue(furnace, "(BC)13");
+        return RouteToTerminal(harness, "place_owned_object", new BridgeExecutionArgs
+        {
+            X = 5,
+            Y = 4,
+            Slot = 2,
+            ExpectedQualifiedItemId = "(BC)13",
+        });
+    }
+
+    private static (LocalExecutionReceipt? Receipt, string Failure) RunChestStoreSuccess(ActionRunnerHarness harness)
+    {
+        harness.World.StandAt(2, 3);
+        StardewValley.Objects.Chest chest = harness.World.PlaceChestOfKind(
+            StardewValley.Objects.Chest.SpecialChestTypes.None,
+            playerChest: true,
+            giftbox: false,
+            x: 2,
+            y: 2,
+            items: Array.Empty<TargetFamilyCompletenessTests.ChestItem>());
+        harness.PutInPackSlot(0, "(O)24", 3);
+        string chestId = ExecutionManager.BuildContainerTargetId(harness.Farm, 2, 2, chest, isFridge: false);
+        return RouteToTerminal(harness, "chest_store", new BridgeExecutionArgs
+        {
+            ChestId = chestId,
+            ExpectedQualifiedItemId = "(O)24",
+        });
+    }
+
+    private static (LocalExecutionReceipt? Receipt, string Failure) RunChestRetrieveSuccess(ActionRunnerHarness harness)
+    {
+        harness.World.StandAt(2, 3);
+        StardewValley.Objects.Chest chest = harness.World.PlaceChestOfKind(
+            StardewValley.Objects.Chest.SpecialChestTypes.None,
+            playerChest: true,
+            giftbox: false,
+            x: 2,
+            y: 2,
+            items: new[] { new TargetFamilyCompletenessTests.ChestItem("(O)24", 2) });
+        harness.World.FreeOnePackSlot();
+        string chestId = ExecutionManager.BuildContainerTargetId(harness.Farm, 2, 2, chest, isFridge: false);
+        return RouteToTerminal(harness, "chest_retrieve", new BridgeExecutionArgs
+        {
+            ChestId = chestId,
+            ExpectedQualifiedItemId = "(O)24",
+        });
+    }
+
+    private static (LocalExecutionReceipt? Receipt, string Failure) RunMachineCollectOutputSuccess(ActionRunnerHarness harness)
+    {
+        harness.World.StandAt(2, 2);
+        StardewValley.Object keg = TargetFamilyCompletenessTests.TargetFamilyWorld.PlacedObject("(BC)12", name: null, category: -9);
+        keg.bigCraftable.Value = true;
+        keg.Type = "Crafting";
+        keg.ParentSheetIndex = 12;
+        keg.ItemId = "12";
+        StardewValley.Object wine = TargetFamilyCompletenessTests.TargetFamilyWorld.PlacedObject("(O)348", name: null, category: 0);
+        wine.Stack = 1;
+        keg.heldObject.Value = wine;
+        keg.readyForHarvest.Value = true;
+        keg.MinutesUntilReady = 0;
+        harness.Farm.objects[new Vector2(3, 2)] = keg;
+        return RouteToTerminal(harness, "machine_collect_output", new BridgeExecutionArgs { X = 3, Y = 2 });
+    }
+
+    private static (LocalExecutionReceipt? Receipt, string Failure) RunCutGrassSuccess(ActionRunnerHarness harness)
+    {
         harness.World.StandAt(8, 8);
+        harness.World.PutToolInPackSlot(0, typeof(StardewValley.Tools.MeleeWeapon), "(W)47", upgradeLevel: 0);
+        harness.World.PlaceGrass(8, 9);
         Game1.player.CurrentToolIndex = 0;
         Game1.player.FacingDirection = 2;
-        string targetId = ExecutionManager.BuildWeedTargetId(
-            harness.Farm, 8, 9, harness.Farm.objects[new Vector2(8, 9)]);
         using (ToolSwingProcessScope.Create())
-            return RouteToTerminal(harness, "cut_weeds", new BridgeExecutionArgs
-            {
-                X = 8,
-                Y = 9,
-                Slot = 0,
-                ExpectedTargetId = targetId,
-            });
+            return RouteToTerminal(harness, "cut_grass", new BridgeExecutionArgs { X = 8, Y = 9, Slot = 0 });
     }
 
     private static (LocalExecutionReceipt? Receipt, string Failure) RouteToTerminal(
