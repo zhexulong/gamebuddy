@@ -143,7 +143,14 @@ internal static class HeadlessSuccessScenarios
         string rowFamily,
         string actionId)
     {
-        IReadOnlyList<object> rows = harness.World.Rows(rowFamily);
+        BridgeSnapshot snapshot = harness.Manager(actionId).CreateBridgeSnapshot();
+        string propertyName = char.ToUpperInvariant(rowFamily[0]) + rowFamily[1..];
+        PropertyInfo? property = typeof(BridgeSnapshot)
+            .GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance);
+        if (property is null)
+            throw new InvalidOperationException($"success_fixture_snapshot_family_missing:{rowFamily}:{actionId}");
+        var rows = (property.GetValue(snapshot) as System.Collections.IEnumerable)?.Cast<object>().ToList()
+            ?? new List<object>();
         if (rows.Count == 0)
             throw new InvalidOperationException($"success_fixture_row_missing:{rowFamily}:{actionId}");
         return HeadlessFixtureBinder.BindArgsFromRow(descriptor, rows[0], harness);

@@ -49,10 +49,6 @@
       "reasonCode": "world_location_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
     },
-    "debrisTargets": {
-      "reasonCode": "engine_tool_animation_requires_real_window",
-      "owner": "stardew-real-window-heavy-lane"
-    },
     "farmBuildingTargets": {
       "reasonCode": "farm_building_fixture_pending",
       "owner": "stardew-headless-fixture-lane"

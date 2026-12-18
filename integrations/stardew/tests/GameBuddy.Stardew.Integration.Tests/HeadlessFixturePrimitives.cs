@@ -18,11 +18,7 @@ internal static class HeadlessFixtureWorld
         {
             if (!claim.Key.StartsWith("tool:", StringComparison.Ordinal)) continue;
             (Type toolType, string itemId) = ToolForClaim(claim.Key["tool:".Length..]);
-            if (FindPackSlot(harness, itemId) is { } existing)
-            {
-                harness.World.PutToolInPackSlot(existing, toolType, itemId, upgradeLevel: 0);
-                continue;
-            }
+            if (FindPackSlot(harness, itemId) is not null) continue;
             int slot = 0;
             for (int candidate = 0; candidate < harness.Actor.Items.Count; candidate++)
             {
@@ -115,6 +111,7 @@ internal static class HeadlessFixtureBinder
         }
         object? Read(string name) => rowValues.TryGetValue(name, out object? value) ? value : null;
         string? itemId = Read("QualifiedItemId") as string
+            ?? Read("QualifiedHarvestItemId") as string
             ?? Read("LoadInputQualifiedItemId") as string
             ?? Read("HeldQualifiedItemId") as string
             ?? Read("ItemId") as string;

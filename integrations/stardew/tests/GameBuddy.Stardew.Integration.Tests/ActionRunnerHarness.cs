@@ -378,6 +378,7 @@ internal sealed class ActionRunnerHarness : IDisposable
         {
             "content", "objectData", "bigCraftableData", "pantsData", "shirtData",
             "toolData", "weaponData", "cropData", "locationData", "characterData", "NPCGiftTastes",
+            "buildingData", "farmAnimalData", "fruitTreeData",
         };
         foreach (string field in fields) previous[field] = ReadStatic(field);
         previous["CraftingRecipe.cookingRecipes"] = CraftingRecipe.cookingRecipes;
@@ -395,6 +396,9 @@ internal sealed class ActionRunnerHarness : IDisposable
         SetStatic("locationData", DataLoader.Locations(content));
         SetStatic("characterData", DataLoader.Characters(content));
         SetStatic("NPCGiftTastes", DataLoader.NpcGiftTastes(content));
+        SetStatic("buildingData", DataLoader.Buildings(content));
+        SetStatic("farmAnimalData", DataLoader.FarmAnimals(content));
+        SetStatic("fruitTreeData", DataLoader.FruitTrees(content));
         CraftingRecipe.cookingRecipes = DataLoader.CookingRecipes(content);
         CraftingRecipe.craftingRecipes = DataLoader.CraftingRecipes(content);
         bool registered = false;
