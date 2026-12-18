@@ -149,10 +149,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-open-geode-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-pan-ore-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -501,26 +497,6 @@
     {
       "file": "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs",
       "primitive": "validFixtureSlotRelationship",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-open-geode-smoke.mjs",
-      "primitive": "connectWithRetry",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-open-geode-smoke.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-open-geode-smoke.mjs",
-      "primitive": "waitForNavigationTerminal",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-open-geode-smoke.mjs",
-      "primitive": "tilesAdjacent",
       "reason": "predates_the_primitives"
     },
     {
