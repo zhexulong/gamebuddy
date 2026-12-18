@@ -1,0 +1,482 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  readActionSurface,
+  readProtocolControls,
+  SMOKE_CONTRACT_SCHEMA,
+  validateSmokeContract,
+} from "./lib/stardew-action-smoke-contract.mjs";
+import { runContractPrerequisites } from "./lib/stardew-contract-prerequisites.mjs";
+import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
+import { runActionSlice, runProgramActionSlice } from "./run-native-action-slice.mjs";
+
+/**
+ * THE PREREQUISITE PRELUDE, DRIVEN THROUGH REAL PRODUCTION FRAMES OVER A FAKE SESSION.
+ *
+ * The fixture worlds for the multi-step/travel contract-route actions start the actor in the FarmHouse while their
+ * target families live on the Farm. A `travel_to_farm` prerequisite must dispatch the same production frames the
+ * hand-written preludes did (`move_to_tile` adjacent to the Farm warp, then `enter_exit`) through `executeFresh`,
+ * read a fresh actionable Farm observation, and only then let discovery/row bindings run. These tests use a fake
+ * bridge session - the boundary this tree does not own - and assert the request sequence, the post-travel
+ * observation the judged request was bound to, and the named refusals.
+ */
+function prerequisiteDirectContract() {
+  return validateSmokeContract(
+    {
+      schema: SMOKE_CONTRACT_SCHEMA,
+      action: "till_soil",
+      expectedReasonCode: "soil_tilled",
+      prerequisites: [{ kind: "travel_to_farm" }],
+      discovery: { cardinality: "at_least_one", select: "first", requiredFields: ["x", "y"] },
+      args: { x: "$target.x", y: "$target.y", charge: 0 },
+    },
+    { surface: readActionSurface(), protocolControls: readProtocolControls() },
+  );
+}
+
+function makeTravelWorld({
+  capabilities = ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", "till_soil"],
+  includeWarp = true,
+  alreadyOnFarm = false,
+} = {}) {
+  const receipts = [];
+  const requests = [];
+  const farmHouse = {
+    revision: 1,
+    location: "FarmHouse",
+    tile: { x: 5, y: 10 },
+    actionable: true,
+    activeExecution: null,
+    capabilities,
+    warps: includeWarp ? [{ targetLocation: "Farm", sourceX: 3, sourceY: 11, targetX: 64, targetY: 15 }] : [],
+    soilTiles: [],
+  };
+  const farm = {
+    revision: 3,
+    location: "Farm",
+    tile: { x: 64, y: 15 },
+    actionable: true,
+    activeExecution: null,
+    capabilities,
+    warps: [],
+    soilTiles: [{ x: 65, y: 15 }],
+  };
+  let revision = alreadyOnFarm ? 1 : 3;
+  const client = {
+    state: {
+      sessionId: "prerequisite_direct_test",
+      connected: true,
+      catalogRegistrations: publishedActionRegistrations(),
+      snapshot: alreadyOnFarm ? { ...farm, revision: 1 } : farmHouse,
+    },
+    observe: async () => client.state.snapshot,
+    execute: async (request) => {
+      requests.push({ action: request.action, args: request.args });
+      const executionId = `${request.action}_exec_${requests.length}`;
+      if (request.action === "move_to_tile") {
+        revision += 1;
+        client.state.snapshot = { ...client.state.snapshot, revision, tile: { x: 3, y: 10 } };
+      } else if (request.action === "enter_exit") {
+        revision = Math.max(revision + 1, 3);
+        client.state.snapshot = { ...farm, revision };
+      } else if (request.action === "till_soil") {
+        revision += 1;
+        client.state.snapshot = { ...client.state.snapshot, revision, soilTiles: [] };
+      } else {
+        throw new Error(`unexpected action ${request.action}`);
+      }
+      const accepted = {
+        requestId: request.requestId,
+        executionId,
+        state: "accepted",
+        reasonCode: "accepted",
+        revision,
+      };
+      const terminalReason = {
+        move_to_tile: "target_reached",
+        enter_exit: "enter_exit_completed",
+        till_soil: "soil_tilled",
+      }[request.action];
+      receipts.push({
+        requestId: request.requestId,
+        executionId,
+        actionId: request.action,
+        state: "succeeded",
+        reasonCode: terminalReason,
+        revision,
+        evidence: {
+          detail:
+            request.action === "till_soil"
+              ? `location=Farm;target=${request.args.x},${request.args.y};before=none;after=HoeDirt`
+              : `requested=${request.args.x},${request.args.y}`,
+        },
+      });
+      return accepted;
+    },
+  };
+  return { client, receipts, requests };
+}
+
+test("a direct contract's travel_to_farm prerequisite dispatches production travel frames before binding the Farm target", async () => {
+  const world = makeTravelWorld();
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: prerequisiteDirectContract(),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: { stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 },
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["move_to_tile", "enter_exit", "till_soil"],
+  );
+  assert.deepEqual(world.requests[0].args, { x: 3, y: 11 });
+  assert.deepEqual(world.requests[1].args, { x: 3, y: 11 });
+  assert.deepEqual(
+    world.requests[2].args,
+    { x: 65, y: 15, charge: 0 },
+    "the judged request is bound to the target discovered on the post-travel Farm observation",
+  );
+  assert.deepEqual(result.target, { x: 65, y: 15 });
+  assert.equal(result.trace.filter((entry) => entry.step === "prerequisite_dispatch").length, 2);
+  assert.equal(result.trace.findLast((entry) => entry.step === "prerequisite_complete")?.travelled, true);
+});
+
+test("a travel_to_farm prerequisite on the Farm dispatches no frame and binds from the fresh observation", async () => {
+  const world = makeTravelWorld({ alreadyOnFarm: true });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: prerequisiteDirectContract(),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: { stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 },
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["till_soil"],
+  );
+  assert.equal(result.trace.findLast((entry) => entry.step === "prerequisite_complete")?.travelled, false);
+});
+
+test("a prerequisite missing a required travel capability is refused by name before any travel frame", async () => {
+  const world = makeTravelWorld({
+    capabilities: ["cancel_active_execution", "inspect_self", "move_to_tile", "till_soil"],
+  });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: prerequisiteDirectContract(),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: { stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 },
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(
+    result.reasonCode,
+    "slice_prerequisite_failed:travel_to_farm:native_required_capability_missing:enter_exit",
+  );
+  assert.equal(world.requests.length, 0, "a capability refusal must not dispatch a travel frame");
+});
+
+test("a FarmHouse with no Farm warp is refused by name and dispatches nothing", async () => {
+  const world = makeTravelWorld({ includeWarp: false });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: prerequisiteDirectContract(),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: { stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 },
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(result.reasonCode, "slice_prerequisite_failed:travel_to_farm:farm_warp_missing");
+  assert.equal(world.requests.length, 0);
+});
+
+test("the prerequisite engine refuses an unsupported kind by name before observing", async () => {
+  await assert.rejects(
+    runContractPrerequisites({
+      client: {
+        observe: async () => {
+          throw new Error("must not observe");
+        },
+      },
+      receipts: [],
+      contract: { prerequisites: [{ kind: "travel_to_moon" }] },
+      snapshot: { revision: 1, location: "Farm", capabilities: [] },
+      requestIdPrefix: "probe",
+    }),
+    /slice_prerequisite_kind_unsupported:travel_to_moon/u,
+  );
+});
+
+function prerequisiteProgramContract() {
+  return validateSmokeContract(
+    {
+      schema: SMOKE_CONTRACT_SCHEMA,
+      action: "till_soil",
+      expectedReasonCode: "soil_tilled",
+      program: true,
+      prerequisites: [{ kind: "travel_to_farm" }],
+      bindRow: "soilTiles",
+      rowBindings: { x: "x", y: "y" },
+      args: { charge: 0 },
+      discovery: { cardinality: "at_least_one", select: "first", requiredFields: ["x", "y"] },
+    },
+    { surface: readActionSurface(), protocolControls: readProtocolControls() },
+  );
+}
+
+function makePrerequisiteProgramHarness({ farmHouse, farm, action = "till_soil", programReceipt }) {
+  const receipts = [];
+  const executeRequests = [];
+  const programRequests = [];
+  const observed = [];
+  const events = [];
+  const nodes = [{ index: 0, actionId: action, state: "succeeded" }];
+  const client = {
+    state: {
+      sessionId: "prerequisite_program_test",
+      connected: true,
+      catalogRegistrations: publishedActionRegistrations(),
+      snapshot: farmHouse,
+    },
+    observe: async () => {
+      observed.push({ revision: client.state.snapshot.revision, location: client.state.snapshot.location });
+      return client.state.snapshot;
+    },
+    execute: async (request) => {
+      executeRequests.push(request);
+      events.push({ type: "execute", action: request.action });
+      const executionId = `prerequisite_${request.action}_${executeRequests.length}`;
+      let revision;
+      if (request.action === "move_to_tile") {
+        revision = client.state.snapshot.revision + 1;
+        client.state.snapshot = { ...client.state.snapshot, revision, tile: { x: 3, y: 10 } };
+      } else if (request.action === "enter_exit") {
+        revision = Math.max(client.state.snapshot.revision + 1, farm.revision);
+        client.state.snapshot = { ...farm, revision };
+      } else {
+        throw new Error(`unexpected program prerequisite execute: ${request.action}`);
+      }
+      const accepted = {
+        requestId: request.requestId,
+        executionId,
+        state: "accepted",
+        reasonCode: "accepted",
+        revision,
+      };
+      receipts.push({
+        requestId: request.requestId,
+        executionId,
+        actionId: request.action,
+        state: "succeeded",
+        reasonCode: request.action === "move_to_tile" ? "target_reached" : "travel_completed",
+        revision,
+        evidence: { detail: "location=Farm" },
+      });
+      return accepted;
+    },
+    programSubmit: async (request) => {
+      programRequests.push(request);
+      events.push({
+        type: "programSubmit",
+        snapshotLocation: client.state.snapshot.location,
+        snapshotRevision: client.state.snapshot.revision,
+      });
+      const revision = client.state.snapshot.revision + 1;
+      client.state.snapshot = { ...client.state.snapshot, revision, soilTiles: [] };
+      receipts.push({
+        requestId: `program_${request.programId}_n001`,
+        executionId: `program_${request.programId}_n001_execution`,
+        actionId: action,
+        state: "succeeded",
+        reasonCode: programReceipt.reasonCode,
+        revision,
+        evidence: { detail: programReceipt.detail },
+      });
+      return {
+        code: "accepted",
+        programId: request.programId,
+        snapshot: { state: "succeeded", revision, nodes: [] },
+      };
+    },
+    programStatus: async () => ({
+      code: "found",
+      snapshot: { state: "succeeded", revision: client.state.snapshot.revision, nodes: [] },
+    }),
+  };
+  const modules = {
+    script: {
+      planActionsFromRegistrations: (registrations) => registrations.map((registration) => registration.actionId),
+      compilePlanScript: ({ script }, { snapshot }) => {
+        events.push({ type: "compile", script, location: snapshot.location, revision: snapshot.revision });
+        const match = /^builder\.([a-z0-9_]+)\((\{.*\})\);$/u.exec(script);
+        assert.ok(match, `unexpected program script: ${script}`);
+        return {
+          status: "compiled",
+          reasonCode: "compiled",
+          snapshotRevision: snapshot.revision,
+          program: {
+            nodes: [{ nodeId: "n001", actionId: match[1], arguments: JSON.parse(match[2]) }],
+          },
+          dropped: [],
+          droppedCount: 0,
+          rejected: [],
+        };
+      },
+      planProgramId: (sessionId, snapshotRevision) => `program_${sessionId}_${snapshotRevision}`,
+    },
+    preflight: { bodyProgramPreflightRefusal: () => null, bodyProgramNodeAdmissionRefusal: () => null },
+    adapter: {
+      STARDEW_GAME_INTEGRATION_ADAPTER: {
+        actionCatalog: {
+          visibleActions: (registrations) => registrations.map((registration) => ({ actionId: registration.actionId })),
+        },
+      },
+    },
+    protocol: {
+      validateBodyProgramCandidateRequest: () => null,
+      validateBodyProgramSubmitResult: () => null,
+    },
+    bridge: { bindLocalStardewBridgeBodyNodeAdmission: () => {} },
+    status: {
+      isTerminalProgramStatus: () => true,
+      waitForTerminalProgramStatus: async () => {
+        throw new Error("unexpected program status wait");
+      },
+      planBatchAnswer: () => ({ nodes, settled: true, remaining: 0 }),
+    },
+  };
+  return { session: { client, receipts }, modules, executeRequests, programRequests, observed, events };
+}
+
+function farmTravelSnapshots({ includeWarp = true } = {}) {
+  const capabilities = ["cancel_active_execution", "inspect_self", "move_to_tile", "enter_exit", "till_soil"];
+  const farmHouse = {
+    revision: 1,
+    location: "FarmHouse",
+    tile: { x: 5, y: 10 },
+    actionable: true,
+    activeExecution: null,
+    capabilities,
+    warps: includeWarp ? [{ targetLocation: "Farm", sourceX: 3, sourceY: 11, targetX: 64, targetY: 15 }] : [],
+    soilTiles: [],
+  };
+  const farm = {
+    revision: 3,
+    location: "Farm",
+    tile: { x: 64, y: 15 },
+    actionable: true,
+    activeExecution: null,
+    capabilities,
+    warps: [],
+    soilTiles: [{ x: 65, y: 15 }],
+  };
+  return { farmHouse, farm };
+}
+
+test("a program contract's travel_to_farm prerequisite runs before Host compile and binds the compiled program to the fresh Farm snapshot", async () => {
+  const { farmHouse, farm } = farmTravelSnapshots();
+  const harness = makePrerequisiteProgramHarness({
+    farmHouse,
+    farm,
+    programReceipt: { reasonCode: "soil_tilled", detail: "location=Farm;target=65,15;before=none;after=HoeDirt" },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session: harness.session,
+    contract: prerequisiteProgramContract(),
+    modules: harness.modules,
+    judgeCompletion: (actionId) => ({ accepted: actionId === "till_soil" }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: { stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 },
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "soil_tilled");
+  assert.deepEqual(
+    harness.executeRequests.map((request) => request.action),
+    ["move_to_tile", "enter_exit"],
+  );
+  assert.equal(harness.programRequests.length, 1, "the compiled program is submitted once");
+  assert.deepEqual(harness.programRequests[0].nodes[0].arguments, { charge: 0, x: 65, y: 15 });
+  const compile = harness.events.find((entry) => entry.type === "compile");
+  assert.equal(compile.location, "Farm", "the program compiles against the post-travel snapshot");
+  assert.equal(compile.revision, 3);
+  assert.equal(compile.script, 'builder.till_soil({"charge":0,"x":65,"y":15});');
+  const submit = harness.events.find((entry) => entry.type === "programSubmit");
+  assert.equal(submit.snapshotLocation, "Farm");
+  assert.equal(submit.snapshotRevision, 3);
+  assert.ok(
+    harness.events.findIndex((entry) => entry.type === "programSubmit") >
+      harness.events.findIndex((entry) => entry.type === "execute" && entry.action === "enter_exit"),
+    "the program is submitted only after the travel prerequisite finished",
+  );
+  assert.equal(result.checks.programSettled, true);
+  assert.equal(result.checks.programNodeSucceeded, true);
+  assert.equal(result.checks.completionContract, true);
+  assert.equal(result.prerequisiteTrace.filter((entry) => entry.step === "prerequisite_dispatch").length, 2);
+  assert.ok(harness.observed.some((entry) => entry.location === "Farm" && entry.revision === 3));
+});
+
+test("a program contract already on the Farm compiles with no prerequisite frame", async () => {
+  const { farm } = farmTravelSnapshots();
+  const onFarm = {
+    ...farm,
+    revision: 1,
+    tile: { x: 64, y: 15 },
+    warps: [{ targetLocation: "Farm", sourceX: 3, sourceY: 11, targetX: 64, targetY: 15 }],
+  };
+  const harness = makePrerequisiteProgramHarness({
+    farmHouse: onFarm,
+    farm: onFarm,
+    programReceipt: { reasonCode: "soil_tilled", detail: "location=Farm;target=65,15;before=none;after=HoeDirt" },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session: harness.session,
+    contract: prerequisiteProgramContract(),
+    modules: harness.modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: { stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 },
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(harness.executeRequests.length, 0);
+  assert.equal(harness.programRequests[0].nodes[0].arguments.x, 65);
+  assert.equal(result.prerequisiteTrace.findLast((entry) => entry.step === "prerequisite_complete")?.travelled, false);
+});
+
+test("a program contract whose prerequisite fails is blocked by name without compiling or submitting", async () => {
+  const { farmHouse, farm } = farmTravelSnapshots({ includeWarp: false });
+  const harness = makePrerequisiteProgramHarness({
+    farmHouse,
+    farm,
+    programReceipt: { reasonCode: "soil_tilled", detail: "location=Farm;target=65,15;before=none;after=HoeDirt" },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session: harness.session,
+    contract: prerequisiteProgramContract(),
+    modules: harness.modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: { stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 },
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(result.reasonCode, "slice_prerequisite_failed:travel_to_farm:farm_warp_missing");
+  assert.equal(result.prerequisiteTrace.length, 0);
+  assert.equal(harness.executeRequests.length, 0);
+  assert.equal(harness.programRequests.length, 0);
+  assert.equal(
+    harness.events.some((entry) => entry.type === "compile"),
+    false,
+  );
+});

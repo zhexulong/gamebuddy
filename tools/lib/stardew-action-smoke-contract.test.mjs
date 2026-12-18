@@ -46,6 +46,7 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const LOADER_PATH = join(ROOT, "tools/lib/stardew-action-smoke-contract.mjs");
+const PREREQUISITE_PATH = join(ROOT, "tools/lib/stardew-contract-prerequisites.mjs");
 const CONTRACT_DIRECTORY = join(ROOT, "contracts/smoke");
 const TOOLS_DIRECTORY = join(ROOT, "tools");
 
@@ -233,9 +234,12 @@ async function expectRefusalAsync(probe, code) {
 }
 
 /** Every `fail("<code>"` in the loader - the refusals it can make, derived rather than listed. */
-function loaderRefusalCodes(source = readFileSync(LOADER_PATH, "utf8")) {
+function loaderRefusalCodes(
+  source = `${readFileSync(LOADER_PATH, "utf8")}\n${readFileSync(PREREQUISITE_PATH, "utf8")}`,
+) {
   // `[a-zA-Z]`, not `[a-z]`: a code that carries an uppercase letter was invisible to this scanner, and a population
-  // that quietly omits a member is the defect the probes below exist to catch.
+  // that quietly omits a member is the defect the probes below exist to catch. The prerequisite declaration reader is
+  // scanned beside the loader because it reports its refusals through the loader's own `fail`.
   return new Set([...source.matchAll(/fail\(\s*"([a-zA-Z][a-zA-Z0-9_]*)"/gu)].map((match) => match[1]));
 }
 
@@ -298,6 +302,27 @@ const REFUSAL_PROBES = Object.freeze([
     probe: () => deriveActionFacts(FIXTURE_LESS_ACTION, { surface, protocolControls }),
   },
   { code: "not_expressible", probe: () => validate({ ...GENERIC_CONTRACT, steps: [] }) },
+  { code: "prerequisites_invalid", probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [] }) },
+  {
+    code: "prerequisite_kind_missing",
+    probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [{}] }),
+  },
+  {
+    code: "prerequisite_kind_unsupported",
+    probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [{ kind: "travel_to_moon" }] }),
+  },
+  {
+    code: "prerequisite_duplicate_kind",
+    probe: () =>
+      validate({
+        ...GENERIC_CONTRACT,
+        prerequisites: [{ kind: "travel_to_farm" }, { kind: "travel_to_farm" }],
+      }),
+  },
+  {
+    code: "prerequisite_action_not_armed",
+    probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [{ kind: "travel_to_farm" }] }),
+  },
   { code: "unknown_key", probe: () => validate({ ...GENERIC_CONTRACT, retries: 3 }) },
   { code: "rederived_key", probe: () => validate({ ...GENERIC_CONTRACT, watchdogMs: 1000 }) },
   { code: "program_mode_invalid", probe: () => validate({ ...GENERIC_CONTRACT, program: "yes" }) },
@@ -893,6 +918,28 @@ test("a fact that cannot be derived reads not_derived:<why>, never a null a call
     "discovery_source_not_derived",
   );
   assert.ok(notDerived.message.includes(NO_TARGET_ROW.actionId), `the refusal names the action: ${notDerived.message}`);
+});
+
+test("a travel_to_farm prerequisite is accepted only where the action's own fixture arms the travel actions", () => {
+  const row = surface.get("plant_seed");
+  assert.ok(row !== undefined);
+  const raw = { ...contractRow(row), program: true, prerequisites: [{ kind: "travel_to_farm" }] };
+  const loaded = validate(raw);
+  assert.deepEqual(loaded.prerequisites, [{ kind: "travel_to_farm" }]);
+  expectRefusal(
+    () => validate({ ...raw, prerequisites: [{ kind: "travel_to_farm", location: "Farm" }] }),
+    "unknown_key",
+  );
+  expectRefusal(() => validate({ ...raw, prerequisites: ["travel_to_farm"] }), "prerequisites_invalid");
+  expectRefusal(
+    () => validate({ ...raw, prerequisites: [{ kind: "travel_to_farm" }, { kind: "travel_to_farm" }] }),
+    "prerequisite_duplicate_kind",
+  );
+  const notArmed = expectRefusal(
+    () => validate({ ...GENERIC_CONTRACT, prerequisites: [{ kind: "travel_to_farm" }] }),
+    "prerequisite_action_not_armed",
+  );
+  assert.match(notArmed.message, /equip_tool:travel_to_farm:move_to_tile,enter_exit/u);
 });
 
 test("a contract naming an action the catalogue does not declare is refused by that name", () => {

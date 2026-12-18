@@ -53,7 +53,18 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  announceStardewFixtureRoots,
+  resolveStardewFixtureRoots,
+} from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import { STARDEW_MOD_FOLDER } from "../packages/stardew-tooling/src/stardew-mod-folder.mjs";
+import {
+  prepareNativeLocalPlayerFixture,
+  validateNativeLocalPlayerFixturePreparation,
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import { evidenceDetail } from "./lib/level-up-evidence.mjs";
+import { loadCompletionContractJudge } from "./lib/live-action-completion-contract.mjs";
 import { installLiveRunInterrupt } from "./lib/live-run-teardown.mjs";
 import {
   adHocContract,
@@ -64,17 +75,9 @@ import {
   readProtocolControls,
   SMOKE_CONTRACT_SCHEMA,
 } from "./lib/stardew-action-smoke-contract.mjs";
-import {
-  announceStardewFixtureRoots,
-  resolveStardewFixtureRoots,
-} from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import { PREREQUISITE_TIMEOUTS, runContractPrerequisites } from "./lib/stardew-contract-prerequisites.mjs";
 import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
 import { launchStardewLiveRun } from "./lib/stardew-live-run.mjs";
-import { STARDEW_MOD_FOLDER } from "../packages/stardew-tooling/src/stardew-mod-folder.mjs";
-import {
-  prepareNativeLocalPlayerFixture,
-  validateNativeLocalPlayerFixturePreparation,
-} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import {
   assertRequiredCapabilities,
   connectNativeLocalClient,
@@ -86,9 +89,6 @@ import {
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { parseReceiptFields } from "./lib/stardew-receipt-evidence.mjs";
-import { evidenceDetail } from "./lib/level-up-evidence.mjs";
-import { loadCompletionContractJudge } from "./lib/live-action-completion-contract.mjs";
-import { emptyContext, loadProgramHostModules, runOneProgram } from "./live-program.mjs";
 import {
   readFixtureTransaction,
   releaseFixture,
@@ -98,6 +98,7 @@ import {
   singleBinding,
   teardown,
 } from "./live-action.mjs";
+import { emptyContext, loadProgramHostModules, runOneProgram } from "./live-program.mjs";
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(TOOLS, "..");
@@ -438,6 +439,7 @@ export async function runActionSlice({
   terminalTimeoutMs = 5_000,
   actionableTimeoutMs = 15_000,
   argsOverride = null,
+  prerequisiteTimeouts = PREREQUISITE_TIMEOUTS,
 }) {
   if (contract.program === true) refuse("slice_program_requires_live_program_driver");
   const trace = [];
@@ -450,9 +452,23 @@ export async function runActionSlice({
     // freshly armed. A transition in flight is not a world that cannot act, and every native-local runner already
     // waits it out (`waitForActionable`), so this does too rather than spending a game launch on the race.
     const first = await observeFresh(client);
-    const snapshot = await waitForActionable(client, first, actionableTimeoutMs);
+    let snapshot = await waitForActionable(client, first, actionableTimeoutMs);
     if (contract.derived.requiredCapabilities.length > 0)
       assertRequiredCapabilities(snapshot, contract.derived.requiredCapabilities);
+    if (contract.prerequisites.length > 0) {
+      snapshot = (
+        await runContractPrerequisites({
+          client,
+          receipts,
+          contract,
+          snapshot,
+          trace,
+          requestIdPrefix: `native_action_slice_${contract.action}_prerequisite`,
+          actionableTimeoutMs,
+          prerequisiteTimeouts,
+        })
+      ).snapshot;
+    }
 
     const dispatchStartedAt = Date.now();
     const discovery = chooseTarget(snapshot, contract);
@@ -591,9 +607,34 @@ export async function runProgramActionSlice({
   modules,
   judgeCompletion,
   terminalTimeoutMs = 5_000,
+  actionableTimeoutMs = 15_000,
+  prerequisiteTimeouts = PREREQUISITE_TIMEOUTS,
 }) {
   const startedAt = Date.now();
   let bound = null;
+  const prerequisiteTrace = [];
+  if (contract.prerequisites.length > 0) {
+    try {
+      await runContractPrerequisites({
+        client: session.client,
+        receipts: session.receipts,
+        contract,
+        trace: prerequisiteTrace,
+        requestIdPrefix: `native_action_slice_${contract.action}_prerequisite`,
+        actionableTimeoutMs,
+        prerequisiteTimeouts,
+      });
+    } catch (error) {
+      return {
+        state: "blocked",
+        topology: TOPOLOGY,
+        action: contract.action,
+        reasonCode: String(error?.message ?? error).slice(0, MAX_REASON_CHARS),
+        prerequisiteTrace,
+        timings: { fixtureMs: 0, dispatchMs: 0, settleMs: 0, totalMs: Date.now() - startedAt },
+      };
+    }
+  }
   const scriptForSnapshot = (snapshot) => {
     bound = buildProgramScript(contract, snapshot);
     return bound.script;
@@ -733,6 +774,7 @@ export async function runProgramActionSlice({
       compiledStatus: outcome.compiled?.status ?? null,
       receiptCount: outcome.receipts?.length ?? 0,
     },
+    prerequisiteTrace,
     assertion:
       assertion.hook === null
         ? null
@@ -1021,6 +1063,7 @@ export async function runSliceLive({ contract, plan, evidencePath = null }) {
       schema: SMOKE_CONTRACT_SCHEMA,
       derived: contract.derived,
       asserted: Object.freeze({
+        prerequisites: contract.prerequisites,
         discovery: contract.discovery,
         args: contract.args,
         evidence: contract.evidence,
@@ -1060,6 +1103,7 @@ export function describeSlice(contract) {
     contractPath: contract.path,
     derived: contract.derived,
     asserted: {
+      prerequisites: contract.prerequisites,
       discovery: contract.discovery,
       args: contract.args,
       evidence: contract.evidence,

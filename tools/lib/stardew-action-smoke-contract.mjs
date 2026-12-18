@@ -31,9 +31,13 @@
  * have caught it before a game launch.
  *
  * WHAT A CONTRACT MAY SAY (and nothing else, because a key nobody reads is a key that lies):
- *   action, discovery, args, evidence, worldAfter, afterStale, stale, unasserted, assertion,
- * and `expectedReasonCode` only where the declaration is generic (`native_action_postcondition`) and therefore
- * derives nothing.
+ *   action, prerequisites, discovery, args, evidence, worldAfter, afterStale, stale, unasserted, assertion,
+ *   and `expectedReasonCode` only where the declaration is generic (`native_action_postcondition`) and therefore
+ *   derives nothing.
+ *
+ * PREREQUISITES BEFORE THE JUDGED ACTION. `"prerequisites": [{ "kind": "travel_to_farm" }]` states the production
+ * travel prelude; `stardew-contract-prerequisites.mjs` owns supported kinds, fixture-arm checks and execution. The
+ * engine runs prerequisites before discovery, row bindings and Host compile; a generic chain stays `not_expressible`.
  *
  * THE ONE CLAUSE CODE HOLDS. A comparison that orders one number against another - "at least as many ground debris
  * carrying the pond's fish type as the pond held occupants" - is not a `worldAfter` form and never will be, so the
@@ -73,14 +77,14 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
-import { parseJavaScript } from "./javascript-ast.mjs";
 import {
   fixtureActions,
   fixtureScenario,
 } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
-import { ISOLATION_MODES } from "./stardew-action-gate-groups.mjs";
 import { STARDEW_CONTRACT_HELPER_RUNNERS } from "../stardew-action-gate-descriptors.mjs";
+import { parseJavaScript } from "./javascript-ast.mjs";
+import { ISOLATION_MODES } from "./stardew-action-gate-groups.mjs";
+import { validatePrerequisiteDeclarations } from "./stardew-contract-prerequisites.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -101,6 +105,7 @@ const CONTRACT_KEYS = Object.freeze([
   "program",
   "isolationMode",
   "tier",
+  "prerequisites",
   "bindRow",
   "rowBindings",
   "secondaryBindings",
@@ -135,8 +140,7 @@ const INEXPRESSIBLE_KEYS = Object.freeze({
   sequence: "a chain of actions is a program, not a slice: write a runner",
   arithmetic: "a computed postcondition cannot be expressed as data: write a runner",
   express: "a computed quantity cannot be expressed as data: write a runner",
-  setup: "a spatial or inventory precondition beyond the fixture scenario: write a runner",
-  prerequisites: "a chain of prerequisite actions is a program, not a slice: write a runner",
+  setup: "a spatial or inventory precondition beyond the fixture scenario and a declared prerequisite: write a runner",
 });
 
 const DISCOVERY_KEYS = Object.freeze(["source", "cardinality", "select", "requiredFields", "require", "none"]);
@@ -273,26 +277,13 @@ export function readActionSurface({ surfacePath = ACTION_SURFACE_PATH } = {}) {
 }
 
 /**
- * The launcher's own fixture selection for one action - the world the slice would be run in.
+ * The five facts a contract may not restate, derived for one action from the declarations that own them.
  *
  * `fixtureActions` refuses an action its route table does not carry with a bare `Error`, which names neither the
  * action nor this layer: seven of the 103 declared execution actions (`dismiss_modal`, `answer_dialogue`,
  * `face_direction`, `send_multiplayer_chat`, ...) reached a contract author as
  * `Error: invalid_native_local_fixture_action`. A contract cannot be run in a world the launcher has no Given for,
- * so the refusal stands; what changes here is that it is one of this file's named refusals and it names the action.
- */
-function fixtureSelection(actionId) {
-  let actions;
-  try {
-    actions = fixtureActions(actionId);
-  } catch {
-    fail("fixture_scenario_underivable", actionId);
-  }
-  return fixtureScenario(actions, actionId);
-}
-
-/**
- * The five facts a contract may not restate, derived for one action from the declarations that own them.
+ * so the refusal becomes this file's named refusal and it names the action.
  *
  * `expectedReasonCode` is `null` when the declaration is generic, and the shape that says so is
  * `not_derived:<why>` rather than a silent null: the caller must then either supply `expectedReasonCode` in the
@@ -307,7 +298,13 @@ export function deriveActionFacts(actionId, { surface = null, protocolControls =
   const declaredPostcondition = row.postcondition?.name ?? null;
   if (!isNonEmptyString(declaredPostcondition)) fail("postcondition_undeclared", actionId);
   const controls = protocolControls ?? readProtocolControls();
-  const fixture = fixtureSelection(actionId);
+  let actions;
+  try {
+    actions = fixtureActions(actionId);
+  } catch {
+    fail("fixture_scenario_underivable", actionId);
+  }
+  const fixture = fixtureScenario(actions, actionId);
   return Object.freeze({
     actionId,
     lifecycle: row.lifecycle ?? null,
@@ -324,6 +321,7 @@ export function deriveActionFacts(actionId, { surface = null, protocolControls =
         : null,
     requiredCapabilities: Object.freeze([...new Set([...controls, actionId])].sort()),
     fixtureScenario: fixture,
+    fixtureActions: Object.freeze([...actions]),
   });
 }
 
@@ -789,6 +787,7 @@ export function validateSmokeContract(
     discoveryInput.none === undefined
   )
     discoveryInput = { ...discoveryInput, source: bindRow };
+  const prerequisites = validatePrerequisiteDeclarations(raw.prerequisites, resolvedFacts, { assertKeys, fail });
   const { discovery, noneReason } = validateDiscovery(discoveryInput, resolvedFacts);
   const args = validateArgs(argsInput, resolvedFacts);
   const evidence = validateEvidence(raw.evidence);
@@ -812,6 +811,7 @@ export function validateSmokeContract(
     program,
     isolationMode,
     tier,
+    prerequisites,
     bindRow: bindRow ?? null,
     secondaryBindings: Object.freeze(secondaryBindings),
     discovery,
@@ -875,6 +875,7 @@ export function adHocContract({ action, args, expectReasonCode = null }, options
     action,
     expectedState: "succeeded",
     expectedReasonCode,
+    prerequisites: Object.freeze([]),
     discovery: null,
     args: Object.freeze({ ...args }),
     evidence: Object.freeze({}),
