@@ -91,13 +91,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "rock_source_broken",
     "native_break_rock_source_v1",
   ),
-  gate(
-    "clear_hoedirt",
-    1,
-    "run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
-    "hoedirt_cleared",
-    "native_clear_hoedirt_v1",
-  ),
+  gate("clear_hoedirt", 1, null, "hoedirt_cleared", "native_clear_hoedirt_v1", "contract"),
   gate(
     "dig_artifact_spot",
     1,

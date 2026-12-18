@@ -53,8 +53,6 @@
     "tools/run-stardew-native-local-player-chop-stump-smoke.mjs",
     "tools/run-stardew-native-local-player-chop-tree-source-smoke.mjs",
     "tools/run-stardew-native-local-player-chop-tree-source-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
-    "tools/run-stardew-native-local-player-clear-hoedirt-smoke.test.mjs",
     "tools/run-stardew-native-local-player-crop-runner-harness.test.mjs",
     "tools/run-stardew-native-local-player-cut-weeds-smoke.mjs",
     "tools/run-stardew-native-local-player-dig-artifact-spot-smoke.mjs",
@@ -378,18 +376,6 @@
       "classification": "conformance-test",
       "disposition": "keep-project-local",
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-chop-tree-source-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-clear-hoedirt-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-clear-hoedirt-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-clear-hoedirt-smoke.test.mjs"
     },
     {
       "path": "tools/run-stardew-native-local-player-crop-runner-harness.test.mjs",

@@ -49,10 +49,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-color-placed-object-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -371,21 +367,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-chop-tree-source-smoke.mjs",
-      "primitive": "tilesAdjacent",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
-      "primitive": "parseStrictEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
       "primitive": "tilesAdjacent",
       "reason": "predates_the_primitives"
     },

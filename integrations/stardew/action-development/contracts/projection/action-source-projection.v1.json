@@ -7565,7 +7565,7 @@
       },
       {
         "actionId": "clear_hoedirt",
-        "runner": "run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_clear_hoedirt_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 49,
-      "sharesHarness": 49,
+      "runnerFound": 48,
+      "sharesHarness": 48,
       "missing": 0,
-      "contractRoute": 52
+      "contractRoute": 53
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

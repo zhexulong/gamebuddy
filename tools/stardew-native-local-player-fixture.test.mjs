@@ -1574,24 +1574,19 @@ test("native-local clear-hoedirt fixture establishes only the intact empty groun
   );
   assert.match(acceptance, /HasExactArgumentShape\(descriptor, args\)/);
   assert.match(session, /actionRouter\.CanExecute\(request\.Action, out reasonCode\)/);
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-clear-hoedirt-smoke.mjs", import.meta.url),
-    "utf8",
+  const contract = JSON.parse(
+    await readFile(new URL("../contracts/smoke/clear_hoedirt.json", import.meta.url), "utf8"),
   );
-  assert.match(runner, /\["move_to_tile", "enter_exit", "equip_tool", "clear_hoedirt"\]/);
-  assert.match(runner, /evidence\.crop_before === "false"/);
-  assert.match(runner, /evidence\.hoedirt_present_before === "true"/);
-  assert.match(runner, /evidence\.hoedirt_present_after === "false"/);
-  assert.match(runner, /evidence\.removed === "true"/);
-  assert.match(runner, /reread === undefined/);
-  assert.match(runner, /if \(snapshot\.location === "FarmHouse"\) snapshot = await travelToFarm\(snapshot\);/);
-  assert.match(
-    runner,
-    /else if \(snapshot\.location !== "Farm"\)\s+throw new Error\("clear_hoedirt_route_must_start_at_farmhouse_or_fixture_farm"\);/,
-  );
-  assert.match(runner, /const target = chooseHoeDirt\(snapshot\);/);
-  assert.doesNotMatch(runner, /moveToReachableHoeDirt/);
-  assert.doesNotMatch(runner, /move_to_clear_hoedirt_fixture/);
+  assert.equal(contract.action, "clear_hoedirt");
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "hoedirt_cleared");
+  assert.equal(contract.bindRow, "hoeDirtTargets");
+  assert.deepEqual(contract.rowBindings, {
+    x: "x",
+    y: "y",
+    expectedTargetId: "targetId",
+  });
+  assert.equal(contract.secondaryBindings.slot.where.label, "(T)Pickaxe");
   const launcher = await readFile(
     new URL("../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
     "utf8",
