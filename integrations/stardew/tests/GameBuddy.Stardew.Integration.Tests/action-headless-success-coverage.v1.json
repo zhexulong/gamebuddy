@@ -239,10 +239,6 @@
       "reasonCode": "actor_pose_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
     },
-    "machine_inspect": {
-      "reasonCode": "machine_inspection_fixture_pending",
-      "owner": "stardew-headless-fixture-lane"
-    },
     "machine_load": {
       "reasonCode": "machine_load_input_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
@@ -317,10 +313,6 @@
     },
     "use_bomb": {
       "reasonCode": "engine_fuse_sprite_requires_real_window",
-      "owner": "stardew-real-window-heavy-lane"
-    },
-    "water_crop": {
-      "reasonCode": "engine_tool_animation_requires_real_window",
       "owner": "stardew-real-window-heavy-lane"
     }
   }

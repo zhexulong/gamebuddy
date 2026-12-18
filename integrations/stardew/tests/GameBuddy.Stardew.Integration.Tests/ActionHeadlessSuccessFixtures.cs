@@ -96,9 +96,9 @@ internal static class ActionHeadlessSuccessFixtures
             ["pendingLevelUpChoices"] = new(Set("respond_level_up"), BuildPendingLevelUp),
             ["toolSlots"] = new(Set("equip_tool"), BuildToolSlots),
             ["soilTiles"] = new(Set("till_soil"), BuildSoilTiles),
-            ["cropTargets"] = new(Set("harvest_crop"), BuildCropTargets),
+            ["cropTargets"] = new(Set("harvest_crop", "water_crop"), BuildCropTargets),
             ["chests"] = new(Set("chest_store", "chest_retrieve"), BuildChests),
-            ["machineTargets"] = new(Set("machine_collect_output"), BuildMachineTargets),
+            ["machineTargets"] = new(Set("machine_collect_output", "machine_inspect"), BuildMachineTargets),
             ["worldObjectTargets"] = new(Set("place_owned_object"), BuildWorldObjectTargets),
             ["grassTargets"] = new(Set("cut_grass"), BuildGrassTargets),
             ["hoeDirtTargets"] = new(Set("clear_hoedirt"), (harness, actionId, descriptor) =>
@@ -366,6 +366,8 @@ internal static class ActionHeadlessSuccessFixtures
     private static HeadlessSuccessPlan BuildCropTargets(
         ActionRunnerHarness harness, string actionId, FarmhandActionDescriptor descriptor)
     {
+        if (actionId == "water_crop")
+            return BuildFromPopulatedFamily(harness, actionId, descriptor, "cropTargets", usesToolSwingScope: true);
         harness.World.StandAt(4, 4);
         StardewValley.TerrainFeatures.HoeDirt dirt = harness.World.PlaceCropWithData(
             5, 4, "472", raised: false, fullyGrown: true, dayOfCurrentPhase: 0);
@@ -430,6 +432,13 @@ internal static class ActionHeadlessSuccessFixtures
         keg.readyForHarvest.Value = true;
         keg.MinutesUntilReady = 0;
         harness.Farm.objects[new Microsoft.Xna.Framework.Vector2(3, 2)] = keg;
+        if (actionId == "machine_inspect")
+        {
+            string targetId = ExecutionManager.BuildMachineTargetId(harness.Farm, 3, 2, keg.QualifiedItemId);
+            return new HeadlessSuccessPlan(
+                actionId,
+                new BridgeExecutionArgs { X = 3, Y = 2, ExpectedTargetId = targetId });
+        }
         return new HeadlessSuccessPlan(actionId, new BridgeExecutionArgs { X = 3, Y = 2 });
     }
 
