@@ -181,10 +181,6 @@
       "reasonCode": "tailoring_world_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
     },
-    "treeChopSourceTargets": {
-      "reasonCode": "engine_tool_animation_and_tree_fixture_pending",
-      "owner": "stardew-headless-fixture-lane"
-    },
     "treeSaplingTargets": {
       "reasonCode": "engine_tool_animation_requires_real_window",
       "owner": "stardew-real-window-heavy-lane"

@@ -4991,13 +4991,28 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
       claim.reasonCode === "tree_shaken" &&
       declaredCompletionEvidence(
         claim.detail,
-        ["target", "tile", "has_seed_before", "has_seed_after", "shaken_today"],
+        [
+          "target",
+          "tile",
+          "has_seed_before",
+          "has_seed_after",
+          "seed_dropped",
+          "shaken_today_before",
+          "shaken_today",
+          "settle",
+          "read",
+        ],
         (e) =>
           hasOpaqueIdEvidenceValue(e.target) &&
           hasTileEvidenceValue(e.tile) &&
-          e.has_seed_before === "true" &&
-          e.has_seed_after === "false" &&
-          e.shaken_today === "true",
+          booleanEvidenceValue(e.has_seed_before) &&
+          booleanEvidenceValue(e.has_seed_after) &&
+          booleanEvidenceValue(e.seed_dropped) &&
+          e.seed_dropped === (e.has_seed_before === "true" && e.has_seed_after === "false" ? "true" : "false") &&
+          e.shaken_today_before === "false" &&
+          e.shaken_today === "true" &&
+          e.settle === "tree.shake" &&
+          e.read === "after_the_settle",
       )
     );
   },

@@ -106,6 +106,7 @@ internal static class ActionHeadlessSuccessFixtures
             ["rockSourceTargets"] = new(Set("break_rock"), BuildRockTargets),
             ["npcRelationshipTargets"] = new(Set("npc_relationship"), (harness, actionId, descriptor) =>
                 BuildFromPopulatedFamily(harness, actionId, descriptor, "npcRelationshipTargets", usesToolSwingScope: false)),
+            ["treeChopSourceTargets"] = new(Set("chop_tree", "harvest_tree_moss", "shake_tree"), BuildTreeChopTargets),
         };
 
     internal static IReadOnlyCollection<string> RegisteredFamilies => Fixtures.Keys.ToArray();
@@ -126,8 +127,9 @@ internal static class ActionHeadlessSuccessFixtures
         typeof(Farmer).GetField("stats", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
             .SetValue(harness.Actor, new StardewValley.Stats());
         Game1.player.FacingDirection = 2;
+        HeadlessSuccessPlan plan = fixture.Build(harness, actionId, descriptor);
         HeadlessFixtureWorld.EnsureDeclaredTools(harness, descriptor);
-        return fixture.Build(harness, actionId, descriptor);
+        return plan;
     }
 
     private static IReadOnlySet<string> Set(params string[] actionIds) =>
@@ -247,6 +249,27 @@ internal static class ActionHeadlessSuccessFixtures
             actionId,
             HeadlessFixtureBinder.BindArgsFromRow(descriptor, rows[0], harness),
             UsesToolSwingScope: usesToolSwingScope);
+    }
+
+    private static HeadlessSuccessPlan BuildTreeChopTargets(
+        ActionRunnerHarness harness,
+        string actionId,
+        FarmhandActionDescriptor descriptor)
+    {
+        harness.World.PopulateFor("treeChopSourceTargets");
+        if (actionId == "harvest_tree_moss")
+            harness.World.PlaceMossyTree(3, 2);
+        else if (actionId == "shake_tree")
+        {
+            var tree = (StardewValley.TerrainFeatures.Tree)harness.Farm.terrainFeatures[new Microsoft.Xna.Framework.Vector2(3, 2)];
+            tree.hasSeed.Value = true;
+        }
+        IReadOnlyList<object> rows = harness.World.Rows("treeChopSourceTargets");
+        if (rows.Count == 0) throw new InvalidOperationException($"success_fixture_row_missing:treeChopSourceTargets:{actionId}");
+        return new HeadlessSuccessPlan(
+            actionId,
+            HeadlessFixtureBinder.BindArgsFromRow(descriptor, rows[0], harness),
+            UsesToolSwingScope: true);
     }
 
     private static HeadlessSuccessPlan BuildRockTargets(

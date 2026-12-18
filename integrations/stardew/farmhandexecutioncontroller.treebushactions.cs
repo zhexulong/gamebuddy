@@ -168,9 +168,18 @@ internal sealed partial class ExecutionManager
             ShakeTreeActionId, requestId, targetX, targetY, expectedTargetId, requestedDeadlineMs,
             AdmissionActionabilityProfile.General,
             authorize: null,
-            gate: location => TryGetShakeableTree(location, targetX, targetY, expectedTargetId, out _)
-                ? null
-                : new TileTargetRefusal("shake_tree_target_changed", $"target={targetX},{targetY}"),
+            gate: location =>
+            {
+                if (string.IsNullOrWhiteSpace(expectedTargetId))
+                {
+                    if (!TryMintTileTargetAtExecution(ShakeTreeActionId, location, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
+                        return unnamed;
+                    expectedTargetId = minted;
+                }
+                return TryGetShakeableTree(location, targetX, targetY, expectedTargetId, out _)
+                    ? null
+                    : new TileTargetRefusal("shake_tree_target_changed", $"target={targetX},{targetY}");
+            },
             inReach: IsTileWithinNativeReach,
             execute: (executionId, admittedRequestId) => this.ExecuteShakeTree(executionId, admittedRequestId, targetX, targetY, expectedTargetId));
     }

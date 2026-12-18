@@ -766,8 +766,12 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["target", "shake_tree_0123456789abcdef"],
       ["tile", "7,8"],
       ["has_seed_before", "true"],
-      ["has_seed_after", "false"],
+      ["has_seed_after", "true"],
+      ["seed_dropped", "false"],
+      ["shaken_today_before", "false"],
       ["shaken_today", "true"],
+      ["settle", "tree.shake"],
+      ["read", "after_the_settle"],
     ],
   },
   take_pedestal_item: {

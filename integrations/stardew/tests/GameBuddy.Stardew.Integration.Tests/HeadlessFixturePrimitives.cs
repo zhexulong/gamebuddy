@@ -14,13 +14,35 @@ internal static class HeadlessFixtureWorld
 {
     internal static void EnsureDeclaredTools(ActionRunnerHarness harness, FarmhandActionDescriptor descriptor)
     {
-        int slot = 0;
         foreach (FarmhandActionResourceTemplateClaim claim in descriptor.ResourceTemplate)
         {
             if (!claim.Key.StartsWith("tool:", StringComparison.Ordinal)) continue;
             (Type toolType, string itemId) = ToolForClaim(claim.Key["tool:".Length..]);
-            harness.World.PutToolInPackSlot(slot++, toolType, itemId, upgradeLevel: 0);
+            if (FindPackSlot(harness, itemId) is { } existing)
+            {
+                harness.World.PutToolInPackSlot(existing, toolType, itemId, upgradeLevel: 0);
+                continue;
+            }
+            int slot = 0;
+            for (int candidate = 0; candidate < harness.Actor.Items.Count; candidate++)
+            {
+                if (harness.Actor.Items[candidate] is not null) continue;
+                slot = candidate;
+                break;
+            }
+            harness.World.PutToolInPackSlot(slot, toolType, itemId, upgradeLevel: 0);
         }
+    }
+
+    private static int? FindPackSlot(ActionRunnerHarness harness, string itemId)
+    {
+        for (int slot = 0; slot < harness.Actor.Items.Count; slot++)
+        {
+            if (harness.Actor.Items[slot] is { } item
+                && string.Equals(item.QualifiedItemId, itemId, StringComparison.Ordinal))
+                return slot;
+        }
+        return null;
     }
 
     internal static StardewValley.Object PlaceCraftableAt(

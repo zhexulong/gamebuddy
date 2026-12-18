@@ -1,12 +1,8 @@
 {
   "schema": "gamebuddy-stardew-receipt-corpus/v1",
   "generator": "tools/harvest-stardew-receipts.mjs",
-  "modSourceDigest": "sha256:59d70c1c8b8c66515083fcaf4f2358353edc4f720401e99196a42d6c3d5e8787",
+  "modSourceDigest": "sha256:f4aad81bd6cc05cbcd8f41e4fea036d72cd51cb3d4f61a8358e1624a099ad48b",
   "runs": [
-    {
-      "run": "trace",
-      "receipts": 8
-    },
     {
       "run": "accept_daily_quest",
       "receipts": 1
@@ -66,6 +62,10 @@
     {
       "run": "talk_to_npc",
       "receipts": 1
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "receipts": 190
     }
   ],
   "receipts": [
@@ -110,18 +110,42 @@
       }
     },
     {
-      "run": "trace",
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
       "actionId": "break_rock",
       "state": "succeeded",
       "reasonCode": "rock_source_broken",
       "evidence": {
-        "target": "rock_source_3628d77424fc139b",
+        "target": "rock_source_21f15f69cc76533b",
         "tool": "pickaxe",
         "tool_selected": "pickaxe",
         "slot": "3",
-        "tool_before": "axe",
-        "slot_before": "0",
-        "qualified_item_id": "(O)2",
+        "tool_before": "pickaxe",
+        "slot_before": "3",
+        "qualified_item_id": "(O)450",
+        "durability_before": "1",
+        "durability_after": "removed",
+        "removed": "true",
+        "stamina_before": "268.1",
+        "stamina_after": "266.2",
+        "stamina_delta": "-1.9",
+        "expected_stamina_cost": "1.9",
+        "tool_restored": "pickaxe",
+        "chore": "rockSourceTargets"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "break_rock",
+      "state": "succeeded",
+      "reasonCode": "rock_source_broken",
+      "evidence": {
+        "target": "rock_source_a6483944d69f2bd7",
+        "tool": "pickaxe",
+        "tool_selected": "pickaxe",
+        "slot": "3",
+        "tool_before": "pickaxe",
+        "slot_before": "3",
+        "qualified_item_id": "(O)450",
         "durability_before": "1",
         "durability_after": "removed",
         "removed": "true",
@@ -129,9 +153,36 @@
         "stamina_after": "268",
         "stamina_delta": "-2",
         "expected_stamina_cost": "2",
+        "tool_restored": "pickaxe",
         "chore": "rockSourceTargets",
         "steps": "2",
-        "folded": "accepted@location=Farm,target=rock_source_3628d77424fc139b,tile=44,11,distance=2,reach=1,approach=adjacent,stand_at=45,10|tool_approach_completed@tile=45,10,target=45,10,arrival=exact,path=stardew_native"
+        "folded": "accepted@location=Farm,target=rock_source_a6483944d69f2bd7,tile=38,16,distance=4,reach=1,approach=adjacent,stand_at=38,15|tool_approach_completed@tile=38,15,target=38,15,arrival=exact,path=stardew_native"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "break_rock",
+      "state": "succeeded",
+      "reasonCode": "rock_source_damaged",
+      "evidence": {
+        "target": "rock_source_9e782227b39d973b",
+        "tool": "pickaxe",
+        "tool_selected": "pickaxe",
+        "slot": "3",
+        "tool_before": "pickaxe",
+        "slot_before": "3",
+        "qualified_item_id": "(O)668",
+        "durability_before": "2",
+        "durability_after": "1",
+        "removed": "false",
+        "stamina_before": "251.0001",
+        "stamina_after": "249.1001",
+        "stamina_delta": "-1.9",
+        "expected_stamina_cost": "1.9",
+        "tool_restored": "pickaxe",
+        "chore": "rockSourceTargets",
+        "steps": "2",
+        "folded": "accepted@location=UndergroundMine1,target=rock_source_9e782227b39d973b,tile=12,9,distance=2,reach=1,approach=adjacent,stand_at=11,10|tool_approach_completed@tile=11,10,target=11,10,arrival=exact,path=stardew_native"
       }
     },
     {
@@ -178,24 +229,59 @@
       }
     },
     {
-      "run": "trace",
-      "actionId": "chest_retrieve",
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "chop_tree",
       "state": "succeeded",
-      "reasonCode": "chest_retrieved",
+      "reasonCode": "tree_source_chopped",
       "evidence": {
-        "location": "Farm",
-        "target": "chest_26115190f39c07fc",
-        "tile": "44,9",
-        "container": "chest",
-        "item": "(O)378",
-        "chest_stack_before": "1",
-        "chest_stack_after": "0",
-        "inventory_before": "25",
-        "inventory_after": "26",
-        "leftover_returned": "false",
-        "native_menu_opened": "false",
-        "steps": "1",
-        "folded": "accepted@location=Farm,target=chest_26115190f39c07fc,tile=44,9,container=chest,phase=pending_native_mutex"
+        "target": "tree_chop_source_a28840b35b594cda",
+        "tool": "axe",
+        "tree": "1",
+        "health_before": "10",
+        "health_after": "5",
+        "stump_before": "false",
+        "stump_after": "true",
+        "source_transformed": "true",
+        "swings": "10",
+        "stamina_before": "84.3001",
+        "stamina_after": "65.3001",
+        "stamina_delta": "-19",
+        "expected_stamina_cost": "19",
+        "tool_selected": "axe",
+        "slot": "0",
+        "tool_before": "axe",
+        "slot_before": "0",
+        "tool_restored": "axe",
+        "chore": "treeChopSourceTargets"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "chop_tree",
+      "state": "succeeded",
+      "reasonCode": "tree_source_chopped",
+      "evidence": {
+        "target": "tree_chop_source_154da435a6a94f3d",
+        "tool": "axe",
+        "tree": "1",
+        "health_before": "10",
+        "health_after": "5",
+        "stump_before": "false",
+        "stump_after": "true",
+        "source_transformed": "true",
+        "swings": "10",
+        "stamina_before": "254.3",
+        "stamina_after": "234.3",
+        "stamina_delta": "-20",
+        "expected_stamina_cost": "20",
+        "tool_selected": "axe",
+        "slot": "0",
+        "tool_before": "axe",
+        "slot_before": "0",
+        "tool_restored": "axe",
+        "chore": "treeChopSourceTargets",
+        "steps": "2",
+        "folded": "accepted@location=Farm,target=tree_chop_source_154da435a6a94f3d,tile=24,19,distance=4,reach=1,approach=adjacent,stand_at=25,19|tool_approach_completed@tile=25,19,target=25,19,arrival=exact,path=stardew_native"
       }
     },
     {
@@ -272,6 +358,32 @@
       }
     },
     {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "collect_animal_product",
+      "state": "succeeded",
+      "reasonCode": "animal_product_collected",
+      "evidence": {
+        "location": "Barn08d3f914-a472-44cb-9083-206f7c3cc8e3",
+        "target": "animal_product_9c874543b2e286c8",
+        "animal": "2088027783",
+        "tool": "milk_pail",
+        "produce": "(O)184",
+        "produce_stack": "1",
+        "produce_cleared": "true",
+        "inventory_before": "0",
+        "inventory_after": "1",
+        "inventory_gained": "true",
+        "animation_complete": "true",
+        "stamina_before": "262.4",
+        "stamina_after": "258.4",
+        "stamina_delta": "-4",
+        "expected_stamina_cost": "4",
+        "chore": "animalProductTargets",
+        "steps": "1",
+        "folded": "accepted@location=Barn08d3f914-a472-44cb-9083-206f7c3cc8e3,target=animal_product_9c874543b2e286c8,animal=2088027783,bound_animal=2088027783,tool=milk_pail,tool_tile=14,13,produce=(O)184,produce_stack=1"
+      }
+    },
+    {
       "run": "collect_building_chest_output",
       "actionId": "collect_building_chest_output",
       "state": "succeeded",
@@ -312,6 +424,70 @@
       }
     },
     {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "cut_weeds",
+      "state": "succeeded",
+      "reasonCode": "weeds_cut",
+      "evidence": {
+        "target": "weed_7bba4bfaeae7affd",
+        "type": "weed",
+        "tool": "scythe",
+        "tool_selected": "scythe",
+        "slot": "4",
+        "tool_before": "scythe",
+        "slot_before": "4",
+        "qualified_item_id": "(O)784",
+        "health_before": "0",
+        "health_after": "removed",
+        "swings": "1",
+        "removed": "true",
+        "stamina_before": "270",
+        "stamina_after": "270",
+        "stamina_delta": "0",
+        "expected_stamina_cost": "0",
+        "tool_restored": "scythe",
+        "chore": "weedTargets"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "cut_weeds",
+      "state": "succeeded",
+      "reasonCode": "weeds_cut",
+      "evidence": {
+        "target": "weed_56c2c3aa15616e5a",
+        "type": "weed",
+        "tool": "scythe",
+        "tool_selected": "scythe",
+        "slot": "4",
+        "tool_before": "scythe",
+        "slot_before": "4",
+        "qualified_item_id": "(O)675",
+        "health_before": "0",
+        "health_after": "removed",
+        "swings": "1",
+        "removed": "true",
+        "stamina_before": "270",
+        "stamina_after": "270",
+        "stamina_delta": "0",
+        "expected_stamina_cost": "0",
+        "tool_restored": "scythe",
+        "chore": "weedTargets",
+        "steps": "2",
+        "folded": "accepted@location=Farm,target=weed_56c2c3aa15616e5a,tile=33,19,distance=2,reach=1,approach=adjacent,stand_at=32,18|tool_approach_completed@tile=32,18,target=32,18,arrival=exact,path=stardew_native"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "dismiss_modal",
+      "state": "succeeded",
+      "reasonCode": "nothing_to_dismiss",
+      "evidence": {
+        "modal": "none",
+        "settled_by": "engine_flag:activeClickableMenu=none"
+      }
+    },
+    {
       "run": "dye_clothing_with_item",
       "actionId": "dye_clothing_with_item",
       "state": "succeeded",
@@ -337,25 +513,59 @@
       }
     },
     {
-      "run": "trace",
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
       "actionId": "enter_exit",
       "state": "succeeded",
       "reasonCode": "enter_exit_completed",
       "evidence": {
-        "expected": "FarmHouse:3,11",
-        "actual": "FarmHouse:3,11",
+        "expected": "Farm:64,15",
+        "actual": "Farm:64,15",
         "steps": "1",
-        "folded": "accepted@source=Farm:64,14,target=FarmHouse:3,11,entry=building_do_action"
+        "folded": "accepted@source=FarmHouse:3,12,target=Farm:64,15,entry=resolved_warp_fallback"
       }
     },
     {
-      "run": "trace",
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "enter_mine",
+      "state": "succeeded",
+      "reasonCode": "mine_entered",
+      "evidence": {
+        "expected": "UndergroundMine1:6,6",
+        "actual": "UndergroundMine1:10,4",
+        "level": "1",
+        "steps": "3",
+        "folded": "accepted@location=Mine,target=mine_entrance_23265d129118da7b,tile=23,9,distance=5,reach=1,approach=adjacent,stand_at=22,10|tool_approach_completed@tile=22,10,target=22,10,arrival=exact,path=stardew_native|mine_entry_pending@source=Mine:23,9,target=UndergroundMine1:6,6,level=1"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
       "actionId": "express_emote",
       "state": "succeeded",
       "reasonCode": "emote_started",
       "evidence": {
-        "emote": "sleep",
+        "emote": "hi",
         "native_dispatched": "true"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "express_emote",
+      "state": "succeeded",
+      "reasonCode": "emote_started",
+      "evidence": {
+        "emote": "note",
+        "native_dispatched": "true",
+        "stale_reading_accepted_by": "1"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "face_direction",
+      "state": "succeeded",
+      "reasonCode": "actor_facing_matches",
+      "evidence": {
+        "direction": "left",
+        "moving": "false"
       }
     },
     {
@@ -389,17 +599,17 @@
       }
     },
     {
-      "run": "trace",
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
       "actionId": "move_to_tile",
       "state": "succeeded",
       "reasonCode": "target_reached",
       "evidence": {
-        "tile": "63,15",
-        "target": "63,15",
+        "tile": "3,11",
+        "target": "3,11",
         "arrival": "exact",
         "path": "stardew_native",
         "steps": "1",
-        "folded": "accepted@route_revision=6,target=63,15,requested=64,14,approach=substituted"
+        "folded": "accepted@route_revision=2,target=3,11,requested=3,12,approach=substituted"
       }
     },
     {
@@ -423,17 +633,43 @@
       }
     },
     {
-      "run": "trace",
-      "actionId": "navigate_to_destination",
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "pickup_item",
       "state": "succeeded",
-      "reasonCode": "navigation_completed",
+      "reasonCode": "item_picked_up",
       "evidence": {
-        "destination": "FarmHouse",
-        "location": "FarmHouse",
-        "arrived": "true",
-        "postcondition": "true",
-        "steps": "1",
-        "folded": "accepted@navigation=accepted,phase=approaching"
+        "location": "Farm",
+        "target": "item_fa367ca3f5ef578d",
+        "tile": "59,21",
+        "item": "(O)390",
+        "stack": "1",
+        "native_auto_collect": "true",
+        "chunk_removed": "true",
+        "inventory_before": "36",
+        "inventory_after": "40",
+        "chore": "itemTargets"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "pickup_item",
+      "state": "succeeded",
+      "reasonCode": "item_picked_up",
+      "evidence": {
+        "location": "Farm",
+        "target": "item_d7d210a8b0482b1a",
+        "tile": "58,32",
+        "item": "(O)771",
+        "stack": "1",
+        "object_consumed": "1",
+        "object_after": "0",
+        "native_auto_collect": "true",
+        "chunk_removed": "true",
+        "inventory_before": "24",
+        "inventory_after": "25",
+        "chore": "itemTargets",
+        "steps": "2",
+        "folded": "accepted@location=Farm,target=item_d7d210a8b0482b1a,tile=58,32,named_tile=67,23,item=(O)771,stack=1,inventory_before=24,native_auto_collect=true,within_magnet=true,radius=128,stand_at=59,31|item_pickup_approach_completed@tile=59,31,target=59,31,arrival=exact,path=stardew_native"
       }
     },
     {
@@ -456,7 +692,7 @@
       }
     },
     {
-      "run": "trace",
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
       "actionId": "respond_level_up",
       "state": "succeeded",
       "reasonCode": "level_up_resolved",
@@ -473,44 +709,59 @@
       }
     },
     {
-      "run": "trace",
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "ship_item",
+      "state": "succeeded",
+      "reasonCode": "item_shipped",
+      "evidence": {
+        "location": "Farm",
+        "target": "shipping_bin_fcfc08b380a8ca22",
+        "bin": "71,14",
+        "tile": "71,14",
+        "item": "(O)184",
+        "slot": "19",
+        "stack": "1",
+        "inventory_before": "1",
+        "inventory_after": "0",
+        "bin_before": "0",
+        "bin_after": "1",
+        "last_item_shipped_matched": "true",
+        "native_menu_opened": "false",
+        "steps": "2",
+        "folded": "accepted@location=Farm,target=shipping_bin_fcfc08b380a8ca22,tile=71,14,distance=17,reach=1,approach=adjacent,stand_at=70,15,anchor=71,14,reached=footprint|tool_approach_completed@tile=70,15,target=70,15,arrival=exact,path=stardew_native"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
       "actionId": "sleep",
       "state": "succeeded",
       "reasonCode": "day_advanced",
       "evidence": {
         "state": "passed",
         "reason": "day_advanced",
-        "topology": "multiplayer_client",
+        "topology": "single_player",
         "entered_via": "native_sleep_prompt",
         "saving_observed": "false",
-        "saved_observed": "false",
-        "day_started_observed": "false",
+        "saved_observed": "true",
+        "day_started_observed": "true",
         "save_boundary_not_observed": "false",
-        "shipping_summary_settled": "none",
-        "engine_crossing_menu": "none",
+        "shipping_summary_settled": "already_committed",
+        "engine_crossing_menu": "already_committed",
         "overnight_menu_not_recognised": "none",
-        "day_before": "7",
-        "days_before": "8",
-        "day_after": "8",
-        "days_after": "9",
-        "bed_time": "730",
-        "ready_check_observed": "true",
-        "ready_at_completion": "2",
-        "required_at_completion": "2",
+        "day_before": "4",
+        "days_before": "5",
+        "day_after": "5",
+        "days_after": "6",
         "enteredVia": "native_sleep_prompt",
-        "dayBefore": "7",
-        "dayAfter": "8",
-        "daysPlayedBefore": "8",
-        "daysPlayedAfter": "9",
+        "dayBefore": "4",
+        "dayAfter": "5",
+        "daysPlayedBefore": "5",
+        "daysPlayedAfter": "6",
         "savingObserved": "False",
-        "savedObserved": "False",
-        "dayStartedObserved": "False",
+        "savedObserved": "True",
+        "dayStartedObserved": "True",
         "saveBoundaryNotObserved": "False",
-        "readyCheckObserved": "True",
-        "bedTime": "730",
-        "bedTimeSource": "pre_crossing_clock",
-        "readyAtCompletion": "2",
-        "requiredAtCompletion": "2",
+        "readyCheckObserved": "False",
         "steps": "1",
         "folded": "accepted@target=own_bed,never_direct_new_day=true"
       }
@@ -561,6 +812,20 @@
         "points_before": "0",
         "points_after": "20",
         "player_can_move_after": "false"
+      }
+    },
+    {
+      "run": "2026-11-24T09-55-06-982Z-multiday_routine",
+      "actionId": "use_mine_ladder",
+      "state": "succeeded",
+      "reasonCode": "mine_left",
+      "evidence": {
+        "expected": "Mine:23,8",
+        "actual": "Mine:23,8",
+        "question": "ExitMine",
+        "response": "Leave",
+        "steps": "1",
+        "folded": "mine_exit_pending@from=UndergroundMine1:1,question=ExitMine,response=Leave,ladder=10,3,target=Mine:23,8,still_in=UndergroundMine1"
       }
     }
   ]
