@@ -74,7 +74,7 @@ public sealed class ActionSurfaceDeterministicMatrixTests
             FarmhandActionRegistration registration = FarmhandActionCatalog.Registrations.Single(r => r.ActionId == actionId);
             FarmhandActionDescriptor descriptor = registration.Descriptor!;
             string family = descriptor.TargetFamily ?? ActionHeadlessSuccessFixtures.NoTargetFamily;
-            if (ActionHeadlessSuccessFixtures.IsActionSupported(family, actionId))
+            if (ActionHeadlessSuccessFixtures.HasScenario(actionId))
             {
                 (bool planned, HeadlessActionOutcome? outcome, LocalExecutionReceipt? successReceipt, string successFailure) =
                     RunRegisteredFixture(actionId, family, descriptor);
