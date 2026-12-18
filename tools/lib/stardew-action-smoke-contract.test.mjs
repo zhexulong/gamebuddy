@@ -881,6 +881,24 @@ test("a contract whose args disagree with its action's declaration is refused, a
   assert.match(wrong.message, /deposit_silo_hay:wrongtype:slot/u);
 });
 
+test("face_direction derives the shared expression scenario and loads a direct-route contract", () => {
+  const facts = deriveActionFacts("face_direction", { surface, protocolControls });
+  assert.equal(facts.fixtureScenario, "native_express_emote_v1");
+  assert.deepEqual(facts.fixtureActions, ["face_direction"]);
+  assert.equal(facts.expectedReasonCode, "actor_facing_matches");
+  assert.deepEqual(facts.requiredCapabilities, [...new Set([...protocolControls, "face_direction"])].sort());
+  const loaded = validate({
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "face_direction",
+    program: false,
+    discovery: { none: "the action names no targetFamily; Farmer.faceDirection needs no world precondition" },
+    args: { direction: "left" },
+    evidence: { direction: "left" },
+  });
+  assert.equal(loaded.derived.fixtureScenario, "native_express_emote_v1");
+  assert.equal(loaded.program, false);
+});
+
 test("a fact that cannot be derived reads not_derived:<why>, never a null a caller mistakes for 'not required'", () => {
   const genericFacts = deriveActionFacts(GENERIC_ROW.actionId, { surface, protocolControls });
   assert.equal(genericFacts.expectedReasonCode, null);

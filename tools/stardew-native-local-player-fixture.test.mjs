@@ -933,6 +933,20 @@ test("the fridge reuses the chest container runner and its second fixture scenar
   assert.equal(resolveStardewActionGateRunner("fridge_retrieve"), null);
 });
 
+test("face_direction derives the shared worldless expression scenario and publishes only itself", async (t) => {
+  assert.deepEqual(fixtureActions("face_direction"), ["face_direction"]);
+  assert.equal(fixtureScenario(fixtureActions("face_direction"), "face_direction"), "native_express_emote_v1");
+  assert.deepEqual(fixtureActions("express_emote"), ["express_emote", "face_direction"]);
+  assert.equal(fixtureScenario(fixtureActions("express_emote"), "express_emote"), "native_express_emote_v1");
+
+  const options = { ...(await createFixture(t, "face-direction")), action: "face_direction" };
+  await prepareNativeLocalPlayerFixture(options);
+  const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
+  assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_express_emote_v1");
+  assert.deepEqual(configured.ExperimentalActions, [], "face_direction is live_verified, not experimental");
+  await restoreNativeLocalPlayerFixture(options);
+});
+
 test("the move-stall probe reuses the move_to_tile action and its own blocker scenarios", async () => {
   // The pet scenario advertises pet_animal ONLY so the Pet projection publishes
   // the blocker position; the runner never invokes it. The scenario selection

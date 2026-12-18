@@ -583,11 +583,11 @@ export function fixtureActions(action) {
   // plant_seed selects its published seed slot inside the typed production
   // action; equip_tool cannot equip an Object seed, so it is not a prerequisite.
   if (action === "plant_seed") return ["move_to_tile", "enter_exit", "plant_seed"];
-  // express_emote / face_direction are pure embodied-actor actions: Farmer.doEmote
-  // and Farmer.faceDirection need no world precondition, no inventory and no
-  // other action first. They are exercised together because both are the
-  // companion's body-language channel and neither mutates world state.
+  // express_emote / face_direction are pure embodied-actor actions: Farmer.doEmote and Farmer.faceDirection need
+  // no world precondition, no inventory and no other action first. Both arm the worldless native_express_emote_v1
+  // scenario; the shared expression runner drives both, while a face_direction lane publishes only its own action.
   if (action === "express_emote") return ["express_emote", "face_direction"];
+  if (action === "face_direction") return ["face_direction"];
   // Fertilizing uses its published inventory slot directly; navigation is its
   // only separately receipted prerequisite in this native-local slice.
   if (action === "fertilize_tile") return ["move_to_tile", "enter_exit", "fertilize_tile"];
@@ -1110,7 +1110,7 @@ export function fixtureScenario(actions, action) {
   // mutations that run on an ordinary target-version world with no
   // fixture-created player or world fact. They still get a named scenario so
   // the run records which fixture intent produced the evidence.
-  if (actions.includes("express_emote")) return "native_express_emote_v1";
+  if (actions.includes("express_emote") || actions.includes("face_direction")) return "native_express_emote_v1";
   if (actions.includes("water_crop")) return "native_water_crop_v1";
   if (actions.includes("plant_seed")) return "native_plant_seed_v1";
   if (actions.includes("fertilize_tile")) return "native_fertilize_tile_v1";
