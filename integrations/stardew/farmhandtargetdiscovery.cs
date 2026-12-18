@@ -2420,7 +2420,7 @@ internal sealed partial class FarmhandTargetDiscovery
                 (int)tile.Y,
                 crabPot.QualifiedItemId,
                 ExecutionManager.RequireDisplayName(crabPot.QualifiedItemId),
-                crabPot.owner.Value,
+                crabPot.owner.Value.ToString(CultureInfo.InvariantCulture),
                 readyToCollect,
                 output?.QualifiedItemId,
                 output is null ? null : Math.Max(1, output.Stack),

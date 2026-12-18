@@ -64,7 +64,10 @@ import {
   readProtocolControls,
   SMOKE_CONTRACT_SCHEMA,
 } from "./lib/stardew-action-smoke-contract.mjs";
-import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import {
+  announceStardewFixtureRoots,
+  resolveStardewFixtureRoots,
+} from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
 import { launchStardewLiveRun } from "./lib/stardew-live-run.mjs";
 import { STARDEW_MOD_FOLDER } from "../packages/stardew-tooling/src/stardew-mod-folder.mjs";
@@ -83,6 +86,9 @@ import {
   waitForTerminal,
 } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { parseReceiptFields } from "./lib/stardew-receipt-evidence.mjs";
+import { evidenceDetail } from "./lib/level-up-evidence.mjs";
+import { loadCompletionContractJudge } from "./lib/live-action-completion-contract.mjs";
+import { emptyContext, loadProgramHostModules, runOneProgram } from "./live-program.mjs";
 import {
   readFixtureTransaction,
   releaseFixture,
@@ -307,8 +313,10 @@ function sameFrame(left, right) {
 
 export function judgeSlice({ contract, target, terminal, after, afterStale, evidence, staleTerminal }) {
   const checks = {};
+  const wantedReasons = contract.expectedReasonCodes ?? [contract.expectedReasonCode];
   checks.terminalStateExpected = terminal?.state === contract.expectedState;
-  checks.terminalReasonExpected = terminal?.reasonCode === contract.expectedReasonCode;
+  checks.terminalReasonExpected =
+    wantedReasons.length > 1 ? wantedReasons.includes(terminal?.reasonCode) : terminal?.reasonCode === wantedReasons[0];
   checks.evidenceParsed = evidence !== null;
   for (const [key, expectation] of Object.entries(contract.evidence)) {
     checks[`evidence.${key}`] = judgeEvidence(key, expectation, evidence, target);
@@ -403,6 +411,7 @@ export async function runActionSlice({
   actionableTimeoutMs = 15_000,
   argsOverride = null,
 }) {
+  if (contract.program === true) refuse("slice_program_requires_live_program_driver");
   const trace = [];
   const timings = { fixtureMs: 0, dispatchMs: 0, settleMs: 0, totalMs: 0 };
   const startedAt = Date.now();
@@ -527,6 +536,141 @@ export async function runActionSlice({
       trace,
     };
   }
+}
+
+/** Bind one contract's row arguments and compile a one-action Host program script against the observed snapshot. */
+export function buildProgramScript(contract, snapshot) {
+  const discovery = chooseTarget(snapshot, contract);
+  const args = buildRequestArgs(contract, discovery.chosen);
+  return {
+    script: `builder.${contract.action}(${JSON.stringify(args)});`,
+    target: discovery.chosen,
+    args,
+    discovery,
+  };
+}
+
+/**
+ * Execute a program-mode contract through the production Host compile -> programSubmit -> settle -> fresh observe path.
+ * The program is compiled against the snapshot observed by runOneProgram, not against a caller-supplied synthetic row.
+ */
+export async function runProgramActionSlice({ plan, session, contract, modules, judgeCompletion }) {
+  if (contract.stale !== null) refuse("slice_program_mode_stale_unsupported");
+  const startedAt = Date.now();
+  let bound = null;
+  const scriptForSnapshot = (snapshot) => {
+    bound = buildProgramScript(contract, snapshot);
+    return bound.script;
+  };
+  const placeholder = `builder.${contract.action}({});`;
+  const outcome = await runOneProgram({
+    plan: {
+      ...plan,
+      script: placeholder,
+      scriptPath: null,
+      settleMs: Math.max(1, (plan.timeoutSeconds ?? 180) * 1_000),
+      scriptForSnapshot,
+    },
+    session,
+    modules,
+    context: emptyContext(),
+    bindAdmission: true,
+  });
+  const answer = modules.status.planBatchAnswer(outcome.nodes, outcome.settled.result.snapshot, []);
+  const nodes = Array.isArray(answer?.nodes) ? answer.nodes : [];
+  const node = nodes.find((candidate) => candidate?.actionId === contract.action) ?? nodes[0];
+  const receipt = [...(outcome.receipts ?? [])].reverse().find((candidate) => candidate?.actionId === contract.action);
+  const nodeState = node?.state ?? null;
+  const nodeEvidence =
+    receipt !== undefined
+      ? (evidenceDetail(receipt.evidence) ?? "")
+      : typeof node?.evidence === "string"
+        ? node.evidence
+        : "";
+  const evidence = parseReceiptFields(nodeEvidence);
+  const wantedReasons = contract.expectedReasonCodes ?? [contract.expectedReasonCode];
+  const assertion = await runContractAssertion({
+    contract,
+    before: outcome.snapshotBefore,
+    after: outcome.observation ?? outcome.snapshotBefore,
+    evidence,
+  });
+  let chosen = null;
+  for (const reasonCode of wantedReasons) {
+    const terminal =
+      receipt !== undefined
+        ? { ...receipt, reasonCode }
+        : { state: nodeState, reasonCode, evidence: { detail: nodeEvidence } };
+    const checks = judgeSlice({
+      contract,
+      target: bound?.target ?? null,
+      terminal,
+      after: outcome.observation ?? outcome.snapshotBefore,
+      afterStale: null,
+      evidence,
+      staleTerminal: null,
+    });
+    checks.programSettled = outcome.settled?.reachedTerminal === true;
+    checks.programNodeSucceeded = nodeState === "succeeded";
+    if (typeof judgeCompletion === "function") {
+      const judged = judgeCompletion(contract.action, {
+        actionId: contract.action,
+        state: "succeeded",
+        reasonCode,
+        evidence: { detail: nodeEvidence },
+      });
+      checks.completionContract = judged?.accepted === true;
+      if (judged?.accepted !== true)
+        checks.completionContractRefusal = `completion_contract_refused:${judged?.refusal ?? "unknown"}`;
+    } else {
+      checks.completionContract = false;
+    }
+    for (const [name, value] of Object.entries(assertion.checks)) checks[name] = value;
+    const failed = Object.keys(checks).filter((name) => checks[name] === false || checks[name] === "not_checked");
+    if (chosen === null || failed.length < chosen.failed.length) {
+      chosen = { reasonCode, terminal, checks, failed };
+    }
+    if (failed.length === 0) break;
+  }
+  const { reasonCode: chosenReason, terminal, checks, failed } = chosen;
+  const base = {
+    topology: TOPOLOGY,
+    action: contract.action,
+    target: bound?.target ?? null,
+    discovery: {
+      source: bound?.discovery?.source ?? null,
+      rows: bound?.discovery?.rows === null ? null : (bound?.discovery?.rows?.length ?? null),
+    },
+    args: bound?.args ?? null,
+    checks,
+    evidence: evidence === null ? null : Object.fromEntries(evidence),
+    receipt: summarizeReceipt(terminal),
+    program: {
+      id: outcome.programId ?? null,
+      nodes: nodes.length,
+      nodeState,
+      reasonCode: chosenReason,
+      settled: outcome.settled?.reachedTerminal === true,
+      compiledStatus: outcome.compiled?.status ?? null,
+      receiptCount: outcome.receipts?.length ?? 0,
+    },
+    assertion:
+      assertion.hook === null
+        ? null
+        : { hook: assertion.hook, clauses: assertion.clauses, failures: assertion.failures },
+    timings: { fixtureMs: 0, dispatchMs: 0, settleMs: 0, totalMs: Date.now() - startedAt },
+  };
+  if (failed.length === 0) return { ...base, state: "passed", reasonCode: chosenReason };
+  const first = failed[0];
+  const blockedReason =
+    first === "programSettled"
+      ? "slice_program_not_settled"
+      : first === "programNodeSucceeded"
+        ? `slice_program_node_not_succeeded:${String(node?.reasonCode ?? nodeState)}`
+        : first === "completionContract"
+          ? String(checks.completionContractRefusal ?? "slice_completion_contract_refused")
+          : failureReason(first, terminal, checks, evidence, contract, assertion);
+  return { ...base, state: "blocked", reasonCode: blockedReason };
 }
 
 /**
@@ -747,7 +891,19 @@ export async function runSliceLive({ contract, plan, evidencePath = null }) {
     stage.session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
     timings.fixtureMs = Date.now() - fixtureStartedAt;
 
-    result = await runActionSlice({ client: stage.session.client, receipts: stage.session.receipts, contract });
+    if (contract.program === true) {
+      const modules = await loadProgramHostModules();
+      const judgeCompletion = await loadCompletionContractJudge();
+      result = await runProgramActionSlice({
+        plan,
+        session: stage.session,
+        contract,
+        modules,
+        judgeCompletion,
+      });
+    } else {
+      result = await runActionSlice({ client: stage.session.client, receipts: stage.session.receipts, contract });
+    }
     timings.dispatchMs = result.timings?.dispatchMs ?? 0;
     timings.settleMs = result.timings?.settleMs ?? 0;
   } catch (error) {
@@ -756,7 +912,12 @@ export async function runSliceLive({ contract, plan, evidencePath = null }) {
     restore = await teardown({ plan, stage, trap });
   }
   timings.totalMs = Date.now() - startedAt;
-  const ending = restoreEnding(restore);
+  const ending =
+    stage.prepared || stage.saveRestored
+      ? restoreEnding(restore)
+      : (restore.process?.stillRunning?.length ?? 0) > 0
+        ? `live_action_process_still_running:${restore.process.stillRunning.join(",")}`
+        : null;
   const run =
     result === null
       ? {
@@ -764,6 +925,7 @@ export async function runSliceLive({ contract, plan, evidencePath = null }) {
           topology: TOPOLOGY,
           action: contract.action,
           reasonCode: ending ?? String(failure?.message ?? failure ?? "no_slice_result").slice(0, MAX_REASON_CHARS),
+          timings: { ...timings },
         }
       : { ...result, timings: { ...timings } };
   // A teardown that could not finish OUTRANKS the slice's own verdict: a live process or a dirty save is what the
@@ -793,6 +955,11 @@ export async function runSliceLive({ contract, plan, evidencePath = null }) {
       scenario: contract.derived.fixtureScenario,
       windowMode: plan.windowMode,
     }),
+    execution: Object.freeze({
+      mode: contract.program ? "host_compiled_program" : "direct_bridge_request",
+      isolationMode: contract.isolationMode,
+      tier: contract.tier,
+    }),
     restore,
     run,
   });
@@ -821,7 +988,14 @@ export function describeSlice(contract) {
       afterStale: contract.afterStale,
       assertion: contract.assertion,
     },
-    expected: { state: contract.expectedState, reasonCode: contract.expectedReasonCode },
+    expected: {
+      state: contract.expectedState,
+      reasonCode: contract.expectedReasonCode,
+      reasonCodes: contract.expectedReasonCodes,
+    },
+    program: contract.program,
+    isolationMode: contract.isolationMode,
+    tier: contract.tier,
   };
 }
 
@@ -863,8 +1037,10 @@ export async function main(argv) {
     );
     const bundle = await runSliceLive({ contract, plan, evidencePath: options.evidencePath });
     printLine(bundle.run);
+    const runTimings = bundle.run.timings ?? {};
     process.stderr.write(
-      `[slice] fixture=${bundle.run.timings.fixtureMs}ms dispatch=${bundle.run.timings.dispatchMs}ms settle=${bundle.run.timings.settleMs}ms total=${bundle.run.timings.totalMs}ms evidence=${options.evidencePath}\n`,
+      `[slice] fixture=${runTimings.fixtureMs ?? 0}ms dispatch=${runTimings.dispatchMs ?? 0}ms settle=${runTimings.settleMs ?? 0}ms total=${runTimings.totalMs ?? 0}ms evidence=${options.evidencePath}
+`,
     );
     if (bundle.run.state !== "passed") process.exitCode = 2;
   } catch (error) {

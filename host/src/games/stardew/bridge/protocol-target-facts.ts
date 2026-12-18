@@ -575,9 +575,8 @@ export function isCrabPotResultTargetFact(value: unknown): boolean {
       "displayName",
     ]) &&
     isCrabPotCore(value) &&
-    typeof value.ownerId === "number" &&
-    Number.isSafeInteger(value.ownerId) &&
-    value.ownerId >= 0 &&
+    typeof value.ownerId === "string" &&
+    /^[0-9]{1,20}$/u.test(value.ownerId) &&
     isFiniteNumber(value.offsetX) &&
     isFiniteNumber(value.offsetY) &&
     Array.isArray(value.overlayTiles) &&

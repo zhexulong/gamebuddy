@@ -308,8 +308,9 @@ test("the precheck reuses the two existing runner-can-open gates rather than re-
     packageJson.scripts["test:stardew-native-local-runner-fixture-contract"],
   );
   for (const gate of RUNNER_CAN_OPEN_GATES) {
-    const script = gate.nodeArguments.at(-1).replace(/^tools\//u, "");
-    assert.ok(existsSync(new URL(`./${script}`, import.meta.url)), `${gate.name} must name a real gate`);
+    const raw = gate.nodeArguments.at(-1);
+    const script = raw.startsWith("tools/") ? new URL(`./${raw.slice("tools/".length)}`, import.meta.url) : new URL(`../${raw}`, import.meta.url);
+    assert.ok(existsSync(script), `${gate.name} must name a real gate`);
   }
 });
 

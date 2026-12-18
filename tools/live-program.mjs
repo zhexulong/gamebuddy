@@ -566,8 +566,10 @@ export async function runOneProgram({ plan, session, modules, context = emptyCon
     `[live-program] observed revision=${String(snapshotBefore.revision)} location=${String(snapshotBefore.location)} tile=${tileOf(snapshotBefore) ?? "?"} actionables=${String(snapshotBefore.actionable === true)}\n`,
   );
   const actions = modules.script.planActionsFromRegistrations(planVocabulary(session.client));
+  const scriptText =
+    typeof plan.scriptForSnapshot === "function" ? plan.scriptForSnapshot(snapshotBefore) : plan.script;
   const compiled = modules.script.compilePlanScript(
-    { script: plan.script },
+    { script: scriptText },
     { snapshot: snapshotBefore, actions, tileRead: planTileRead(session.client) },
   );
   context.compiled = compiled;
@@ -578,7 +580,7 @@ export async function runOneProgram({ plan, session, modules, context = emptyCon
   // `refused` arm.
   if (compiled.status === "refused")
     throw refusal(`live_program_script_not_compiled:${compiled.reasonCode}`, undefined, {
-      script: { path: plan.scriptPath, chars: plan.script.length },
+      script: { path: plan.scriptPath, chars: scriptText.length },
       requirement: compiled.requirement ?? null,
       missingArguments: compiled.missingArguments ?? null,
       dropped: compiled.dropped,

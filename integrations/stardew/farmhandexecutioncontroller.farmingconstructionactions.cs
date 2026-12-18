@@ -1121,7 +1121,7 @@ internal sealed partial class ExecutionManager
             && crabPot.owner.Value == Game1.player.UniqueMultiplayerID && validOffset && afterCount == beforeCount - 1;
         if (succeeded)
         {
-            this.crabPotResultTarget = new BridgeCrabPotResultTarget(expectedTargetId, specification.Location, liveSlot, targetX, targetY, "(O)710", RequireDisplayName("(O)710"), crabPot!.owner.Value, crabPot.directionOffset.Value.X, crabPot.directionOffset.Value.Y, overlayTiles);
+            this.crabPotResultTarget = new BridgeCrabPotResultTarget(expectedTargetId, specification.Location, liveSlot, targetX, targetY, "(O)710", RequireDisplayName("(O)710"), crabPot!.owner.Value.ToString(CultureInfo.InvariantCulture), crabPot.directionOffset.Value.X, crabPot.directionOffset.Value.Y, overlayTiles);
             this.crabPotResultExecutionId = executionId;
             this.crabPotResultRequestId = requestId;
             this.crabPotResultRevision = this.revision;

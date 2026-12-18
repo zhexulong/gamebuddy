@@ -300,6 +300,61 @@ const REFUSAL_PROBES = Object.freeze([
   { code: "not_expressible", probe: () => validate({ ...GENERIC_CONTRACT, steps: [] }) },
   { code: "unknown_key", probe: () => validate({ ...GENERIC_CONTRACT, retries: 3 }) },
   { code: "rederived_key", probe: () => validate({ ...GENERIC_CONTRACT, watchdogMs: 1000 }) },
+  { code: "program_mode_invalid", probe: () => validate({ ...GENERIC_CONTRACT, program: "yes" }) },
+  { code: "isolation_mode_invalid", probe: () => validate({ ...GENERIC_CONTRACT, isolationMode: "nope" }) },
+  { code: "tier_invalid", probe: () => validate({ ...GENERIC_CONTRACT, tier: "nope" }) },
+  {
+    code: "reason_codes_redeclared",
+    probe: () =>
+      validate({
+        ...GENERIC_CONTRACT,
+        expectedReasonCode: "contract_reason",
+        expectedReasonCodes: ["contract_reason"],
+      }),
+  },
+  {
+    code: "reason_codes_invalid",
+    probe: () => {
+      const { expectedReasonCode: _unused, ...base } = GENERIC_CONTRACT;
+      return validate({ ...base, expectedReasonCodes: [] });
+    },
+  },
+  { code: "bind_row_invalid", probe: () => validate({ ...GENERIC_CONTRACT, bindRow: "" }) },
+  {
+    code: "bind_row_requires_target_family",
+    probe: () => validate({ ...contractRow(NO_TARGET_ROW), bindRow: "warps" }),
+  },
+  {
+    code: "bind_row_disagrees_with_declaration",
+    probe: () => validate({ ...GENERIC_CONTRACT, bindRow: "warps" }),
+  },
+  { code: "row_bindings_invalid", probe: () => validate({ ...GENERIC_CONTRACT, rowBindings: [] }) },
+  {
+    code: "row_bindings_without_bind_row",
+    probe: () => validate({ ...GENERIC_CONTRACT, rowBindings: { x: "x" } }),
+  },
+  {
+    code: "row_binding_field_invalid",
+    probe: () => {
+      const argument = Object.keys(GENERIC_CONTRACT.args)[0];
+      return validate({
+        ...GENERIC_CONTRACT,
+        bindRow: GENERIC_ROW.targetFamily,
+        rowBindings: { [argument]: "bad field" },
+      });
+    },
+  },
+  {
+    code: "argument_bound_twice",
+    probe: () => {
+      const argument = Object.keys(GENERIC_CONTRACT.args)[0];
+      return validate({
+        ...GENERIC_CONTRACT,
+        bindRow: GENERIC_ROW.targetFamily,
+        rowBindings: { [argument]: "x" },
+      });
+    },
+  },
   { code: "discovery_not_object", probe: () => validate({ ...GENERIC_CONTRACT, discovery: "petTargets" }) },
   {
     code: "discovery_source_undeclared",
@@ -1357,4 +1412,24 @@ test("a hook that does not exist, and one that asserts a clause this contract ca
     );
     assert.ok(error.message.includes(clause), `the refusal names the clause: ${error.message}`);
   }
+});
+
+test("a program contract carries bindRow/program/isolation/tier metadata and keeps old contracts compatible", () => {
+  const program = validateSmokeContract({
+    ...GENERIC_CONTRACT,
+    bindRow: GENERIC_ROW.targetFamily,
+    program: true,
+    isolationMode: "shared_session",
+    tier: "single_player_real_save",
+  });
+  assert.equal(program.program, true);
+  assert.equal(program.isolationMode, "shared_session");
+  assert.equal(program.tier, "single_player_real_save");
+  assert.equal(program.bindRow, GENERIC_ROW.targetFamily);
+  assert.deepEqual(program.expectedReasonCodes, [program.expectedReasonCode]);
+  const legacy = validateSmokeContract(GENERIC_CONTRACT);
+  assert.equal(legacy.program, false);
+  assert.equal(legacy.isolationMode, "fresh_session");
+  assert.equal(legacy.tier, "single_player_real_save");
+  assert.equal(legacy.bindRow, null);
 });

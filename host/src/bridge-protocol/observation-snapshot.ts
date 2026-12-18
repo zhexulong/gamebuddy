@@ -606,7 +606,8 @@ export type Snapshot = Readonly<{
     y: number;
     qualifiedItemId: "(O)710";
     displayName: string;
-    ownerId: number;
+    /** Decimal-string because Stardew multiplayer IDs may exceed JSON safe-integer range. */
+    ownerId: string;
     offsetX: number;
     offsetY: number;
     overlayTiles: readonly { x: number; y: number; count: number }[];

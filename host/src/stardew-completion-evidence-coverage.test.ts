@@ -2973,3 +2973,54 @@ test("enter_exit admits both door (enter_exit_completed) and map-edge warp (trav
     false,
   );
 });
+
+test("fertilize_tile accepts the producer's slot and named_slot evidence, and refuses a receipt missing them", () => {
+  const detail =
+    "location=Farm;target=fertilizer_0123456789abcdef;tile=3,4;item=(O)465;slot=2;named_slot=2;" +
+    "fertilizer_before=none;fertilizer_after=(O)465;inventory_before=3;inventory_after=2";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("fertilize_tile", {
+      state: "succeeded",
+      reasonCode: "fertilizer_applied",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  for (const missing of ["slot=2;", "named_slot=2;"]) {
+    assert.equal(
+      judgeStardewCompletionEvidence("fertilize_tile", {
+        state: "succeeded",
+        reasonCode: "fertilizer_applied",
+        evidence: { detail: detail.replace(missing, "") },
+      }).accepted,
+      false,
+      `fertilize_tile must require ${missing}`,
+    );
+  }
+});
+
+test("quest item delivery requires a nonempty quest_id and reads the real delivery shape", () => {
+  const detail =
+    "location=Farm;target=npc_relationship_0123456789abcdef;tile=3,4;npc=Jodi;item=(O)190;slot=4;" +
+    "stack_before=1;points_before=0;gifts_today_before=0;gifts_this_week_before=0;quest_25_completed_before=false;" +
+    "quest_id=11;quest_target=Jodi;quest_item=(O)190;quest_number=1;quest_daily=true;quest_completed_before=false;" +
+    "quest_completed_after=true;quest_stays_in_log=true;completed_quests_before=0;completed_quests_after=1;" +
+    "stack_after=0;points_after=150;friendship_amount=150;quest_25_completed_after=false;showed_response=false;" +
+    "dialogue_open_after=false;menu_open_after=false";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("interact_npc_with_item", {
+      state: "succeeded",
+      reasonCode: "quest_item_delivered",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("interact_npc_with_item", {
+      state: "succeeded",
+      reasonCode: "quest_item_delivered",
+      evidence: { detail: detail.replace("quest_id=11", "quest_id=") },
+    }).accepted,
+    false,
+  );
+});

@@ -81,7 +81,7 @@ internal sealed partial class ExecutionManager
             || !location.objects.TryGetValue(new Vector2(target.X, target.Y), out StardewValley.Object? placed)
             || placed is not StardewValley.Objects.CrabPot crabPot
             || crabPot.QualifiedItemId != target.QualifiedItemId
-            || crabPot.owner.Value != target.OwnerId
+            || !string.Equals(crabPot.owner.Value.ToString(System.Globalization.CultureInfo.InvariantCulture), target.OwnerId, StringComparison.Ordinal)
             || crabPot.directionOffset.Value.X != target.OffsetX
             || crabPot.directionOffset.Value.Y != target.OffsetY)
             return Array.Empty<BridgeCrabPotResultTarget>();

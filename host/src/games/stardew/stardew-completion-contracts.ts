@@ -2226,6 +2226,8 @@ function hasFertilizeTileCompletionEvidence(detail: string): boolean {
     "target",
     "tile",
     "item",
+    "slot",
+    "named_slot",
     "fertilizer_before",
     "fertilizer_after",
     "inventory_before",
@@ -2239,6 +2241,8 @@ function hasFertilizeTileCompletionEvidence(detail: string): boolean {
     hasOpaqueIdEvidenceValue(evidence.target) &&
     hasTileEvidenceValue(evidence.tile) &&
     hasOpaqueEvidenceValue(evidence.item) &&
+    validSlot(evidence.slot) &&
+    validSlot(evidence.named_slot) &&
     isNoneOrOpaqueEvidenceValue(evidence.fertilizer_before) &&
     evidence.fertilizer_after === evidence.item &&
     before !== null &&

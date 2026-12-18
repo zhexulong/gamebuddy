@@ -405,6 +405,7 @@ public sealed partial class ModEntry : Mod
         foreach (StardewValley.Quests.Quest stale in player.questLog.Where(quest => string.Equals(quest.id.Value, questId, StringComparison.Ordinal)).ToArray())
             player.questLog.Remove(stale);
         StardewValley.Quests.ItemDeliveryQuest quest = new StardewValley.Quests.ItemDeliveryQuest(npcName, targetItemId);
+        quest.id.Value = questId;
         player.questLog.Add(quest);
         if (quest.completed.Value
             || !string.Equals(quest.target.Value, npcName, StringComparison.Ordinal)

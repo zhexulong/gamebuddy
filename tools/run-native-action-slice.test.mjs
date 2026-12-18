@@ -15,6 +15,7 @@ import {
 } from "./lib/stardew-action-smoke-contract.mjs";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import {
+  buildProgramScript,
   buildRequestArgs,
   chooseTarget,
   compareRequests,
@@ -1127,4 +1128,30 @@ test("clear_fish_pond: the hook's clause is a check of the run, and a short ejec
     /occupants before = 2\b/u,
     `and the count it was measured against: ${blocked.reasonCode}`,
   );
+});
+
+test("program contracts bind a row and produce the one-action Host program script", () => {
+  const contract = validateSmokeContract({
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "machine_inspect",
+    expectedReasonCodes: ["machine_inspected"],
+    bindRow: "machineTargets",
+    rowBindings: { x: "x", y: "y", expectedTargetId: "targetId" },
+    discovery: { cardinality: "at_least_one", select: "first" },
+    program: true,
+  });
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "machine_inspected");
+  assert.deepEqual(contract.expectedReasonCodes, ["machine_inspected"]);
+  assert.deepEqual(contract.args, {
+    x: "$target.x",
+    y: "$target.y",
+    expectedTargetId: "$target.targetId",
+  });
+  const built = buildProgramScript(contract, {
+    machineTargets: [{ targetId: "machine_0123456789abcdef", x: 8, y: 10 }],
+  });
+  assert.equal(built.script, 'builder.machine_inspect({"x":8,"y":10,"expectedTargetId":"machine_0123456789abcdef"});');
+  assert.equal(built.target.targetId, "machine_0123456789abcdef");
+  assert.deepEqual(built.args, { x: 8, y: 10, expectedTargetId: "machine_0123456789abcdef" });
 });

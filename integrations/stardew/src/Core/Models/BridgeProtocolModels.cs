@@ -655,7 +655,7 @@ public sealed record BridgeCrabPotPlacementTarget(string TargetId, string Locati
 
 public sealed record BridgeCrabPotOverlayTile(int X, int Y, int Count);
 
-public sealed record BridgeCrabPotResultTarget(string TargetId, string Location, int Slot, int X, int Y, string QualifiedItemId, string DisplayName, long OwnerId, float OffsetX, float OffsetY, IReadOnlyList<BridgeCrabPotOverlayTile> OverlayTiles);
+public sealed record BridgeCrabPotResultTarget(string TargetId, string Location, int Slot, int X, int Y, string QualifiedItemId, string DisplayName, string OwnerId, float OffsetX, float OffsetY, IReadOnlyList<BridgeCrabPotOverlayTile> OverlayTiles);
 
 /// <summary>
 /// A standard crab pot the current local player owns: ONE row per pot, whatever state it is in.
@@ -674,7 +674,7 @@ public sealed record BridgeCrabPotResultTarget(string TargetId, string Location,
 /// when the pack carries none.
 /// </para>
 /// </summary>
-public sealed record BridgeCrabPotTarget(string TargetId, string Location, int X, int Y, string QualifiedItemId, string DisplayName, long OwnerId, bool ReadyToCollect, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OutputQualifiedItemId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OutputStack, bool NeedsBait);
+public sealed record BridgeCrabPotTarget(string TargetId, string Location, int X, int Y, string QualifiedItemId, string DisplayName, string OwnerId, bool ReadyToCollect, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OutputQualifiedItemId, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? OutputStack, bool NeedsBait);
 
 public sealed record BridgeBaitCrabPotResultTarget(string TargetId, string Location, int Slot, int X, int Y, string QualifiedItemId, string DisplayName, string BaitQualifiedItemId, string OwnerId, int BaitStack);
 

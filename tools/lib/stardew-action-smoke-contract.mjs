@@ -75,7 +75,10 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { parseJavaScript } from "./javascript-ast.mjs";
-import { fixtureActions, fixtureScenario } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import {
+  fixtureActions,
+  fixtureScenario,
+} from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -92,6 +95,12 @@ const CONTRACT_KEYS = Object.freeze([
   "schema",
   "action",
   "expectedReasonCode",
+  "expectedReasonCodes",
+  "program",
+  "isolationMode",
+  "tier",
+  "bindRow",
+  "rowBindings",
   "discovery",
   "args",
   "evidence",
@@ -102,6 +111,9 @@ const CONTRACT_KEYS = Object.freeze([
   "unasserted",
   "assertion",
 ]);
+
+const ISOLATION_MODES = Object.freeze(["fresh_session", "shared_session"]);
+const REAL_SAVE_TIERS = Object.freeze(["single_player_real_save", "paired_live", "heavy_real_window"]);
 /** Keys a contract may not carry because the action's own declaration (or the engine) already answers them. */
 const DERIVED_KEYS = Object.freeze([
   "targetFamily",
@@ -655,20 +667,81 @@ export function validateSmokeContract(
   const resolvedFacts = facts ?? deriveActionFacts(raw.action, { surface, protocolControls });
   if (raw.action !== resolvedFacts.actionId) fail("action_mismatch", `${String(raw.action)}:${resolvedFacts.actionId}`);
 
+  const program = raw.program === undefined ? false : raw.program;
+  if (typeof program !== "boolean") fail("program_mode_invalid", `${resolvedFacts.actionId}:${typeof program}`);
+  const isolationMode = raw.isolationMode === undefined ? "fresh_session" : raw.isolationMode;
+  if (!ISOLATION_MODES.includes(isolationMode))
+    fail("isolation_mode_invalid", `${resolvedFacts.actionId}:${String(isolationMode)}`);
+  const tier = raw.tier === undefined ? "single_player_real_save" : raw.tier;
+  if (!REAL_SAVE_TIERS.includes(tier)) fail("tier_invalid", `${resolvedFacts.actionId}:${String(tier)}`);
+
   let expectedReasonCode = resolvedFacts.expectedReasonCode;
-  if (raw.expectedReasonCode !== undefined) {
+  let expectedReasonCodes;
+  if (raw.expectedReasonCode !== undefined && raw.expectedReasonCodes !== undefined)
+    fail("reason_codes_redeclared", `${resolvedFacts.actionId}:both_expectedReasonCode_and_expectedReasonCodes`);
+  if (raw.expectedReasonCodes !== undefined) {
+    if (
+      !Array.isArray(raw.expectedReasonCodes) ||
+      raw.expectedReasonCodes.length === 0 ||
+      raw.expectedReasonCodes.some((code) => !isNonEmptyString(code)) ||
+      new Set(raw.expectedReasonCodes).size !== raw.expectedReasonCodes.length
+    )
+      fail("reason_codes_invalid", resolvedFacts.actionId);
+    if (resolvedFacts.expectedReasonCode !== null)
+      fail(
+        "reason_codes_redeclared",
+        `${resolvedFacts.actionId}:expectedReasonCodes=${raw.expectedReasonCodes.join(",")}`,
+      );
+    expectedReasonCodes = Object.freeze([...raw.expectedReasonCodes]);
+    expectedReasonCode = expectedReasonCodes.length === 1 ? expectedReasonCodes[0] : null;
+  } else if (raw.expectedReasonCode !== undefined) {
     // Only an action whose declaration says nothing specific may name its own success word - and it must be
     // named, because the alternative is a contract that cannot judge the terminal at all.
     if (resolvedFacts.expectedReasonCode !== null)
       fail("reason_code_redeclared", `${resolvedFacts.actionId}:expectedReasonCode=${raw.expectedReasonCode}`);
     if (!isNonEmptyString(raw.expectedReasonCode)) fail("reason_code_invalid");
     expectedReasonCode = raw.expectedReasonCode;
+    expectedReasonCodes = Object.freeze([expectedReasonCode]);
+  } else {
+    if (expectedReasonCode === null)
+      fail("reason_code_underivable", `${resolvedFacts.actionId}:${GENERIC_POSTCONDITION}`);
+    expectedReasonCodes = Object.freeze([expectedReasonCode]);
   }
-  if (expectedReasonCode === null)
-    fail("reason_code_underivable", `${resolvedFacts.actionId}:${GENERIC_POSTCONDITION}`);
 
-  const { discovery, noneReason } = validateDiscovery(raw.discovery, resolvedFacts);
-  const args = validateArgs(raw.args, resolvedFacts);
+  const bindRow = raw.bindRow;
+  if (bindRow !== undefined) {
+    if (!isNonEmptyString(bindRow)) fail("bind_row_invalid", resolvedFacts.actionId);
+    if (resolvedFacts.targetFamily === null)
+      fail("bind_row_requires_target_family", `${resolvedFacts.actionId}:${bindRow}`);
+    if (bindRow !== resolvedFacts.targetFamily)
+      fail("bind_row_disagrees_with_declaration", `${bindRow}:${resolvedFacts.targetFamily}`);
+  }
+  const rowBindings = raw.rowBindings === undefined ? Object.freeze({}) : raw.rowBindings;
+  if (!isPlainObject(rowBindings)) fail("row_bindings_invalid", resolvedFacts.actionId);
+  if (Object.keys(rowBindings).length > 0 && bindRow === undefined)
+    fail("row_bindings_without_bind_row", resolvedFacts.actionId);
+  let argsInput = raw.args === undefined && Object.keys(rowBindings).length > 0 ? {} : raw.args;
+  if (Object.keys(rowBindings).length > 0) {
+    if (!isPlainObject(argsInput)) fail("args_not_object");
+    argsInput = { ...argsInput };
+    for (const [argument, field] of Object.entries(rowBindings)) {
+      if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(field))
+        fail("row_binding_field_invalid", `${argument}:${String(field)}`);
+      if (Object.hasOwn(argsInput, argument)) fail("argument_bound_twice", `${resolvedFacts.actionId}:${argument}`);
+      argsInput[argument] = `$target.${field}`;
+    }
+  }
+  let discoveryInput = raw.discovery;
+  if (discoveryInput === undefined && bindRow !== undefined) discoveryInput = {};
+  if (
+    isPlainObject(discoveryInput) &&
+    bindRow !== undefined &&
+    discoveryInput.source === undefined &&
+    discoveryInput.none === undefined
+  )
+    discoveryInput = { ...discoveryInput, source: bindRow };
+  const { discovery, noneReason } = validateDiscovery(discoveryInput, resolvedFacts);
+  const args = validateArgs(argsInput, resolvedFacts);
   const evidence = validateEvidence(raw.evidence);
   const worldAfter = validateWorldAfter(raw.worldAfter);
   const stale = validateStale(raw.stale, args);
@@ -686,6 +759,11 @@ export function validateSmokeContract(
     action: resolvedFacts.actionId,
     expectedState: "succeeded",
     expectedReasonCode,
+    expectedReasonCodes,
+    program,
+    isolationMode,
+    tier,
+    bindRow: bindRow ?? null,
     discovery,
     args,
     evidence,
