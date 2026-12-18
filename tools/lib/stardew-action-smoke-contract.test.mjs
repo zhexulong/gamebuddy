@@ -666,6 +666,29 @@ const COVERAGE_PROBES = Object.freeze([
       return checkContractCoverage({ assertionDirectory, contractDirectory });
     },
   },
+  {
+    code: "contract_helper_runner_disagrees",
+    probe: () =>
+      checkContractCoverage({
+        helperRunners: {
+          talk_to_npc: {
+            runner: "run-stardew-native-local-player-not-the-helper-smoke.mjs",
+            consumers: [],
+            reason: "probe helper with the wrong runner filename",
+          },
+        },
+      }),
+  },
+  {
+    code: "contract_helper_gate_route_not_contract",
+    probe: () =>
+      checkContractCoverage({
+        routeFor: async (action) =>
+          action === "talk_to_npc"
+            ? { route: "runner", gate: null, problem: null }
+            : { route: "contract", gate: null, problem: null },
+      }),
+  },
 ]);
 
 const PROBES = Object.freeze([...REFUSAL_PROBES, ...COVERAGE_PROBES]);

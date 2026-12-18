@@ -344,13 +344,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "chat_message_sent",
     "native_farmhand_chat_v1",
   ),
-  gate(
-    "talk_to_npc",
-    1,
-    "run-stardew-native-local-player-talk-to-npc-smoke.mjs",
-    "talk_to_npc_talked",
-    "native_talk_to_npc_v1",
-  ),
+  gate("talk_to_npc", 1, null, "talk_to_npc_talked", "native_talk_to_npc_v1", "contract"),
   gate("use_mine_ladder", 1, null, "mine_left", "native_mine_use_ladder_exit_v1", "contract"),
   gate(
     "move_placed_furniture",
@@ -665,6 +659,26 @@ export const STARDEW_SHARED_WORLD_ACTION_SCENARIOS = Object.freeze({
   // The paired world puts the Host player and the companion on one farm: exactly the two bodies `accompany_player`
   // needs, and the reason its gate cannot run on a native-local fixture.
   accompany_player: "native_paired_companion_v1",
+});
+
+/**
+ * Native-local runners that remain on disk AFTER their published gate moved to its contract, because another
+ * shipped consumer still drives them directly. They are shared helpers, not competing gate runners: the action's
+ * live gate is its contract, and the helper owns only the approach logic a different fixture needs.
+ *
+ * Each row names the consumers that still reference the file, so the exemption expires by naming them rather than
+ * becoming an allow-list: neither the runner nor a consumer can disappear silently while the declaration stands.
+ */
+export const STARDEW_CONTRACT_HELPER_RUNNERS = Object.freeze({
+  talk_to_npc: Object.freeze({
+    runner: "run-stardew-native-local-player-talk-to-npc-smoke.mjs",
+    consumers: Object.freeze([
+      "tools/run-stardew-native-local-player-dialogue-stream-smoke.mjs",
+      "tools/run-stardew-multiplayer-gate.mjs",
+    ]),
+    reason:
+      "dialogue_stream composes runTalkToNpcSmoke and the shared-world talk gate needs the Cabin-to-Saloon warp/navigation approach the contract route does not carry",
+  }),
 });
 
 /**

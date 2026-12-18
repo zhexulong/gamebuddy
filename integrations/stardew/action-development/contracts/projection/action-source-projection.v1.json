@@ -7910,7 +7910,7 @@
       },
       {
         "actionId": "talk_to_npc",
-        "runner": "run-stardew-native-local-player-talk-to-npc-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_talk_to_npc_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 42,
-      "sharesHarness": 42,
+      "runnerFound": 41,
+      "sharesHarness": 41,
       "missing": 0,
-      "contractRoute": 59
+      "contractRoute": 60
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

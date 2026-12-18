@@ -80,6 +80,7 @@ import {
   fixtureScenario,
 } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { ISOLATION_MODES } from "./stardew-action-gate-groups.mjs";
+import { STARDEW_CONTRACT_HELPER_RUNNERS } from "../stardew-action-gate-descriptors.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -1512,6 +1513,7 @@ export async function checkContractCoverage({
   samplePath = PROJECTION_SAMPLE_PATH,
   routeFor = gateRouteFor,
   assertionDirectory = ASSERTION_DIRECTORY,
+  helperRunners = STARDEW_CONTRACT_HELPER_RUNNERS,
 } = {}) {
   const families = readObservationFamilies({ samplePath });
   const routes = await loadGateRoute();
@@ -1535,6 +1537,27 @@ export async function checkContractCoverage({
       withFamily: contract.derived.targetFamily !== null,
       declaredNone: contract.discovery === null,
     };
+    const helper = helperRunners[contract.action];
+    if (helper !== undefined) {
+      if (helper.runner !== runner)
+        fail("contract_helper_runner_disagrees", `${contract.action}:${helper.runner}:${runner}`);
+      const route = await routeFor(contract.action);
+      if (route.route !== routes.CONTRACT_ROUTE)
+        fail("contract_helper_gate_route_not_contract", `${contract.action}:${String(route.route)}`);
+      readings.push(
+        Object.freeze({
+          ...base,
+          runner: null,
+          promoted: true,
+          covered: Object.freeze([]),
+          declared: Object.freeze([]),
+          dropped: Object.freeze([]),
+          unknown: Object.freeze([]),
+          afterStaleUnread: Object.freeze([]),
+        }),
+      );
+      continue;
+    }
     if (!existsSync(runnerPath)) {
       const route = await routeFor(contract.action);
       if (route.route !== routes.CONTRACT_ROUTE)

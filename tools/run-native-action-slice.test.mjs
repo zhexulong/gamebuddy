@@ -21,7 +21,7 @@ import {
   runActionSlice,
   runProgramActionSlice,
 } from "./run-native-action-slice.mjs";
-import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
+import { STARDEW_CONTRACT_HELPER_RUNNERS, STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
 
 /**
  * THE ENGINE AND EVERY HAND-WRITTEN RUNNER IT STILL STANDS BESIDE - AND THE REQUESTS, NOT ONLY THE VERDICTS.
@@ -485,10 +485,32 @@ test("every contract derives from its own declaration and agrees with the gate t
  * the derived population must be empty: a contract that still stands beside a runner would need a driver here again.
  */
 test("no contract stands beside a retired hand-written runner", () => {
+  for (const [action, helper] of Object.entries(STARDEW_CONTRACT_HELPER_RUNNERS)) {
+    const row = STARDEW_PUBLISHED_ACTION_GATES.find((gate) => gate.actionId === action);
+    assert.equal(
+      row?.gateRoute,
+      "contract",
+      `${action}: a helper runner is declared only for a contract-routed action`,
+    );
+    assert.ok(helper.reason.length > 20, `${action}: the helper runner declaration carries no reason`);
+    assert.ok(
+      existsSync(join(import.meta.dirname, helper.runner)),
+      `${action}: the declared helper runner ${helper.runner} is gone`,
+    );
+    for (const consumer of helper.consumers)
+      assert.ok(
+        readFileSync(join(import.meta.dirname, "..", consumer), "utf8").includes(helper.runner),
+        `${consumer}: no longer references the declared helper runner ${helper.runner}`,
+      );
+  }
   const pairs = readdirSync(CONTRACTS_DIR)
     .filter((name) => name.endsWith(".json"))
     .map((name) => JSON.parse(readFileSync(join(CONTRACTS_DIR, name), "utf8")).action)
-    .filter((action) => existsSync(join(import.meta.dirname, runnerFileName(action))))
+    .filter(
+      (action) =>
+        existsSync(join(import.meta.dirname, runnerFileName(action))) &&
+        STARDEW_CONTRACT_HELPER_RUNNERS[action]?.runner !== runnerFileName(action),
+    )
     .sort();
   assert.deepEqual(
     pairs,

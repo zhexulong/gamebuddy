@@ -1,0 +1,39 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "talk_to_npc",
+  "program": true,
+  "bindRow": "npcRelationshipTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ]
+  },
+  "args": {},
+  "stale": {
+    "refusedWith": [
+      "actor_held_by_modal",
+      "cutscene_active",
+      "actor_passed_out",
+      "transient_busy",
+      "player_not_actionable",
+      "body_owned_by_movement",
+      "body_owned_by_navigation",
+      "body_owned_by_travel",
+      "body_owned_by_approach",
+      "body_owned_by_ride",
+      "body_owned_by_night",
+      "body_owned_by_activity",
+      "body_owned",
+      "event_has_no_dialogue_box"
+    ]
+  }
+}
