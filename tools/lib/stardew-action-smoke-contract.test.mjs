@@ -305,10 +305,7 @@ const REFUSAL_PROBES = Object.freeze([
   },
   { code: "not_expressible", probe: () => validate({ ...GENERIC_CONTRACT, steps: [] }) },
   { code: "prerequisites_invalid", probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [] }) },
-  {
-    code: "prerequisite_kind_missing",
-    probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [{}] }),
-  },
+  { code: "prerequisite_kind_missing", probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [{}] }) },
   {
     code: "prerequisite_kind_unsupported",
     probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [{ kind: "travel_to_moon" }] }),
@@ -316,14 +313,16 @@ const REFUSAL_PROBES = Object.freeze([
   {
     code: "prerequisite_duplicate_kind",
     probe: () =>
-      validate({
-        ...GENERIC_CONTRACT,
-        prerequisites: [{ kind: "travel_to_farm" }, { kind: "travel_to_farm" }],
-      }),
+      validate({ ...GENERIC_CONTRACT, prerequisites: [{ kind: "travel_to_farm" }, { kind: "travel_to_farm" }] }),
   },
   {
     code: "prerequisite_action_not_armed",
     probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [{ kind: "travel_to_farm" }] }),
+  },
+  {
+    code: "prerequisite_target_family_unsupported",
+    probe: () =>
+      validate({ ...contractRow(surface.get("till_soil")), prerequisites: [{ kind: "walk_adjacent_to_warp" }] }),
   },
   { code: "unknown_key", probe: () => validate({ ...GENERIC_CONTRACT, retries: 3 }) },
   { code: "rederived_key", probe: () => validate({ ...GENERIC_CONTRACT, watchdogMs: 1000 }) },

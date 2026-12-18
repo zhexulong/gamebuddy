@@ -28,10 +28,17 @@
  * sitting (`stand_up`) names that kind; it selects the same `placed_furniture`/`(F)0` row the `sit_seat` contract
  * discovers from `worldObjectTargets`, dispatches production `sit_seat` through `executeFresh`, requires the
  * `seated` terminal, and waits for a fresh actionable snapshot with no active execution before the judged frame.
+ *
+ * A `walk_adjacent_to_warp` PREREQUISITE STANDS BESIDE A TRANSITION SOURCE FIRST. `enter_exit` takes the SOURCE
+ * tile of the map's own door or warp (`targetFamily: "warps"`) and refuses a request more than one tile away, so a
+ * contract starting the actor elsewhere declares this kind. It selects the first usable row from the fresh `warps`
+ * snapshot under the same discovery fields the contract binds, walks adjacent through production `move_to_tile`
+ * (dispatching no frame when already adjacent), waits for the terminal and a fresh actionable snapshot, and returns
+ * that snapshot only while its discovery still resolves the chosen warp.
  */
 
 import { fixtureActions } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
-import { travelToFarmViaEnterExit } from "./native-local-runner-primitives.mjs";
+import { tilesAdjacent, travelToFarmViaEnterExit } from "./native-local-runner-primitives.mjs";
 import {
   assertRequiredCapabilities,
   executeFresh,
@@ -69,8 +76,11 @@ export function validatePrerequisiteDeclarations(prerequisites, facts, { assertK
   const armedActions = facts.fixtureActions ?? fixtureActions(actionId);
   return Object.freeze(
     kinds.map((kind) => {
-      const missing = PREREQUISITE_KINDS[kind].requiredActions.filter((action) => !armedActions.includes(action));
+      const spec = PREREQUISITE_KINDS[kind];
+      const missing = spec.requiredActions.filter((action) => !armedActions.includes(action));
       if (missing.length > 0) fail("prerequisite_action_not_armed", `${actionId}:${kind}:${missing.join(",")}`);
+      if (spec.targetFamily !== undefined && facts.targetFamily !== spec.targetFamily)
+        fail("prerequisite_target_family_unsupported", `${actionId}:${kind}:${String(facts.targetFamily ?? "none")}`);
       return Object.freeze({ kind });
     }),
   );
@@ -238,10 +248,154 @@ async function sitOnSeat({
 }
 
 /**
+ * The row selection `walk_adjacent_to_warp` performs from `snapshot.warps`, matching the discovery a truthful
+ * `enter_exit` contract declares: the first row carrying the source and destination fields of a warp, which must
+ * also be usable.
+ */
+export const WALK_ADJACENT_TO_WARP_SELECTION = Object.freeze({
+  source: "warps",
+  cardinality: "at_least_one",
+  select: "first",
+  requiredFields: Object.freeze(["sourceX", "sourceY", "targetLocation", "targetX", "targetY"]),
+  require: Object.freeze({}),
+});
+
+/** Whether a row carries every required non-empty field and matches the contract discovery's `require` values. */
+function rowMatchesDiscovery(row, { requiredFields, require: expected }) {
+  if (row === null || typeof row !== "object" || Array.isArray(row)) return false;
+  for (const field of requiredFields) {
+    const value = row[field];
+    if (value === undefined || value === null || value === "") return false;
+    if (typeof value === "string" && value.length === 0) return false;
+  }
+  for (const [field, wanted] of Object.entries(expected)) if (row[field] !== wanted) return false;
+  return true;
+}
+
+/**
+ * A real usable warp row: publishable integer coordinates (an edge exit's SOURCE may be -1; its destination may
+ * not), a destination name, and `accessible` not literally false - absent is unmeasured, never unusable.
+ */
+function usableWarpRow(row) {
+  return (
+    Number.isInteger(row?.sourceX) &&
+    Number.isInteger(row?.sourceY) &&
+    Number.isInteger(row?.targetX) &&
+    Number.isInteger(row?.targetY) &&
+    row.sourceX >= -1 &&
+    row.sourceY >= -1 &&
+    row.targetX >= 0 &&
+    row.targetY >= 0 &&
+    typeof row?.targetLocation === "string" &&
+    row.targetLocation.length > 0 &&
+    row.accessible !== false
+  );
+}
+
+function selectWarpRow(snapshot, discovery) {
+  const selection = discovery ?? WALK_ADJACENT_TO_WARP_SELECTION;
+  if (selection.source !== WALK_ADJACENT_TO_WARP_SELECTION.source) return null;
+  const entries = snapshot?.[selection.source];
+  if (!Array.isArray(entries)) return null;
+  const requiredFields = Array.isArray(selection.requiredFields)
+    ? selection.requiredFields
+    : WALK_ADJACENT_TO_WARP_SELECTION.requiredFields;
+  const require = selection.require !== null && typeof selection.require === "object" ? selection.require : {};
+  const first = entries.find((row) => rowMatchesDiscovery(row, { requiredFields, require })) ?? null;
+  // The FIRST row the contract's own discovery would bind must be usable; skipping an unusable row here would make
+  // the prerequisite walk to one warp while the contract binds another.
+  return first !== null && usableWarpRow(first) ? first : null;
+}
+
+function sameWarp(left, right) {
+  return (
+    left !== null &&
+    right !== null &&
+    left.sourceX === right.sourceX &&
+    left.sourceY === right.sourceY &&
+    left.targetLocation === right.targetLocation &&
+    left.targetX === right.targetX &&
+    left.targetY === right.targetY
+  );
+}
+
+async function walkAdjacentToWarp({
+  client,
+  receipts,
+  snapshot,
+  trace,
+  requestIdPrefix,
+  stabilizeTimeoutMs,
+  terminalTimeoutMs,
+  discovery = null,
+}) {
+  if (snapshot?.actionable !== true || snapshot.activeExecution != null)
+    throw new Error("prerequisite_player_not_actionable:walk_adjacent_to_warp");
+  const warp = selectWarpRow(snapshot, discovery);
+  if (warp === null) throw new Error("warp_missing");
+  const source = { x: warp.sourceX, y: warp.sourceY };
+  let after = snapshot;
+  let moved = false;
+  if (!tilesAdjacent(snapshot.tile, source)) {
+    const approach = { x: Math.max(warp.sourceX, 0), y: Math.max(warp.sourceY, 0) };
+    const phase = "move_to_warp_source";
+    const requestId = `${requestIdPrefix}_walk_adjacent_to_warp_${phase}_${Date.now()}_${trace.length}`;
+    const accepted = await executeFresh(client, {
+      requestId,
+      idempotencyKey: `${requestId}_idem`,
+      action: "move_to_tile",
+      args: approach,
+      snapshot,
+    });
+    trace.push({
+      step: "prerequisite_dispatch",
+      kind: "walk_adjacent_to_warp",
+      phase,
+      action: "move_to_tile",
+      args: approach,
+      requestId,
+      receipt: summarizeReceipt(accepted),
+    });
+    if (accepted.state !== "accepted") throw new Error(`warp_move_not_accepted:${accepted.reasonCode}`);
+    const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
+    if (terminal.state !== "succeeded" || terminal.reasonCode !== "target_reached")
+      throw new Error(`warp_move_failed:${terminal.state}/${terminal.reasonCode}`);
+    after = await waitForFreshSnapshot(client, {
+      minRevision: Number.isSafeInteger(terminal.revision) ? terminal.revision : 0,
+      timeoutMs: stabilizeTimeoutMs,
+      requireActionable: true,
+      check: (latest) => latest.actionable === true && latest.activeExecution == null,
+    });
+    if (!tilesAdjacent(after.tile, source))
+      throw new Error(`warp_adjacency_missing:${source.x},${source.y}:${after.tile?.x},${after.tile?.y}`);
+    moved = true;
+  }
+  const resolved = selectWarpRow(after, discovery);
+  if (!sameWarp(resolved, warp)) throw new Error("warp_target_unavailable");
+  trace.push({
+    step: "prerequisite_complete",
+    kind: "walk_adjacent_to_warp",
+    target: {
+      sourceX: warp.sourceX,
+      sourceY: warp.sourceY,
+      targetLocation: warp.targetLocation,
+      targetX: warp.targetX,
+      targetY: warp.targetY,
+    },
+    location: after.location,
+    revision: after.revision,
+    moved,
+  });
+  return after;
+}
+
+/**
  * The supported prerequisite kinds, and nothing else.
  *
- * `travel_to_farm` states the production travel prelude and `sit_on_seat` states the production seat prelude. A
- * generic action chain is still a program or a runner: a contract entry names a kind here, never a script.
+ * `travel_to_farm` states the production travel prelude, `sit_on_seat` the seat prelude, and
+ * `walk_adjacent_to_warp` the transition-source approach. A generic action chain is still a program or a runner:
+ * a contract entry names a kind here, never a script. `targetFamily` is the selection family a kind owns and is
+ * checked against the action's declaration, so a kind can never stand in front of a discovery it does not read.
  */
 export const PREREQUISITE_KINDS = Object.freeze({
   travel_to_farm: Object.freeze({
@@ -251,6 +405,11 @@ export const PREREQUISITE_KINDS = Object.freeze({
   sit_on_seat: Object.freeze({
     requiredActions: Object.freeze(["sit_seat", "stand_up"]),
     run: sitOnSeat,
+  }),
+  walk_adjacent_to_warp: Object.freeze({
+    requiredActions: Object.freeze(["move_to_tile", "enter_exit"]),
+    targetFamily: "warps",
+    run: walkAdjacentToWarp,
   }),
 });
 
@@ -298,6 +457,7 @@ export async function runContractPrerequisites({
         requestIdPrefix,
         stabilizeTimeoutMs,
         terminalTimeoutMs,
+        discovery: contract?.discovery ?? null,
       });
     } catch (error) {
       const detail = String(error instanceof Error ? error.message : error);

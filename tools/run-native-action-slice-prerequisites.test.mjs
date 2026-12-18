@@ -8,7 +8,11 @@ import {
   SMOKE_CONTRACT_SCHEMA,
   validateSmokeContract,
 } from "./lib/stardew-action-smoke-contract.mjs";
-import { runContractPrerequisites, SIT_ON_SEAT_SELECTION } from "./lib/stardew-contract-prerequisites.mjs";
+import {
+  runContractPrerequisites,
+  SIT_ON_SEAT_SELECTION,
+  WALK_ADJACENT_TO_WARP_SELECTION,
+} from "./lib/stardew-contract-prerequisites.mjs";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { runActionSlice, runProgramActionSlice } from "./run-native-action-slice.mjs";
 
@@ -842,4 +846,473 @@ test("a seat whose post-sit snapshot still reports an active execution refuses s
     world.requests.map((entry) => entry.action),
     ["sit_seat"],
   );
+});
+
+function enterExitDraftContractInput({ program = true } = {}) {
+  return {
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "enter_exit",
+    program,
+    expectedReasonCode: "enter_exit_completed",
+    prerequisites: [{ kind: "walk_adjacent_to_warp" }],
+    bindRow: "warps",
+    rowBindings: {
+      x: "sourceX",
+      y: "sourceY",
+    },
+    discovery: {
+      cardinality: "at_least_one",
+      select: "first",
+      requiredFields: ["sourceX", "sourceY", "targetLocation", "targetX", "targetY"],
+    },
+    args: {},
+  };
+}
+
+function enterExitDraftContract({ program = true } = {}) {
+  return validateSmokeContract(enterExitDraftContractInput({ program }), {
+    surface: readActionSurface(),
+    protocolControls: readProtocolControls(),
+  });
+}
+
+const WALK_PREREQUISITE_TIMEOUTS = Object.freeze({ stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 });
+const TRANSITION_WARP = Object.freeze({
+  sourceX: 3,
+  sourceY: 11,
+  targetLocation: "Farm",
+  targetX: 64,
+  targetY: 15,
+  accessible: true,
+});
+const OTHER_WARP = Object.freeze({
+  sourceX: 9,
+  sourceY: 9,
+  targetLocation: "Town",
+  targetX: 10,
+  targetY: 20,
+  accessible: true,
+});
+
+test("a walk_adjacent_to_warp prerequisite schema accepts enter_exit only where its discovery targets warps and its fixture arms move_to_tile+enter_exit", () => {
+  const raw = enterExitDraftContractInput();
+  const loaded = enterExitDraftContract();
+  assert.deepEqual(loaded.prerequisites, [{ kind: "walk_adjacent_to_warp" }]);
+  assert.equal(loaded.program, true);
+  assert.equal(loaded.expectedReasonCode, "enter_exit_completed");
+  assert.equal(loaded.derived.targetFamily, "warps");
+  assert.equal(loaded.derived.declaredPostcondition, "native_action_postcondition");
+  assert.equal(loaded.derived.fixtureScenario, "");
+  assert.equal(loaded.discovery.source, WALK_ADJACENT_TO_WARP_SELECTION.source);
+  assert.equal(loaded.discovery.cardinality, WALK_ADJACENT_TO_WARP_SELECTION.cardinality);
+  assert.equal(loaded.discovery.select, WALK_ADJACENT_TO_WARP_SELECTION.select);
+  assert.deepEqual(loaded.discovery.requiredFields, WALK_ADJACENT_TO_WARP_SELECTION.requiredFields);
+  assert.deepEqual(loaded.discovery.require, WALK_ADJACENT_TO_WARP_SELECTION.require);
+  assert.equal(enterExitDraftContract({ program: false }).program, false);
+  const surfaceRow = readActionSurface().get("enter_exit");
+  assert.equal(surfaceRow.targetFamily, "warps");
+  assert.deepEqual(surfaceRow.approach, { relation: "adjacent", withinTiles: 1 });
+  assert.equal(surfaceRow.postcondition.name, "native_action_postcondition");
+  assert.deepEqual(Object.keys(surfaceRow.argumentSchema).sort(), ["x", "y"]);
+  assert.throws(
+    () =>
+      validateSmokeContract(
+        { ...raw, prerequisites: [{ kind: "walk_adjacent_to_warp", targetLocation: "Farm" }] },
+        { surface: readActionSurface(), protocolControls: readProtocolControls() },
+      ),
+    /smoke_contract_unknown_key:prerequisites\[\]\.targetLocation/u,
+  );
+  assert.throws(
+    () =>
+      validateSmokeContract(
+        { ...raw, prerequisites: ["walk_adjacent_to_warp"] },
+        { surface: readActionSurface(), protocolControls: readProtocolControls() },
+      ),
+    /smoke_contract_prerequisites_invalid/u,
+  );
+  assert.throws(
+    () =>
+      validateSmokeContract(
+        { ...raw, prerequisites: [{ kind: "walk_adjacent_to_warp" }, { kind: "walk_adjacent_to_warp" }] },
+        { surface: readActionSurface(), protocolControls: readProtocolControls() },
+      ),
+    /smoke_contract_prerequisite_duplicate_kind:enter_exit:walk_adjacent_to_warp/u,
+  );
+  assert.throws(
+    () =>
+      validateSmokeContract(
+        {
+          schema: SMOKE_CONTRACT_SCHEMA,
+          action: "equip_tool",
+          expectedReasonCode: "tool_equipped",
+          prerequisites: [{ kind: "walk_adjacent_to_warp" }],
+        },
+        { surface: readActionSurface(), protocolControls: readProtocolControls() },
+      ),
+    /smoke_contract_prerequisite_action_not_armed:equip_tool:walk_adjacent_to_warp:move_to_tile,enter_exit/u,
+  );
+  assert.throws(
+    () =>
+      validateSmokeContract(
+        {
+          schema: SMOKE_CONTRACT_SCHEMA,
+          action: "till_soil",
+          expectedReasonCode: "soil_tilled",
+          prerequisites: [{ kind: "walk_adjacent_to_warp" }],
+        },
+        { surface: readActionSurface(), protocolControls: readProtocolControls() },
+      ),
+    /smoke_contract_prerequisite_target_family_unsupported:till_soil:walk_adjacent_to_warp:soilTiles/u,
+  );
+});
+
+function makeEnterExitWorld({
+  tile: initialTile = { x: 1, y: 1 },
+  warps = [TRANSITION_WARP, OTHER_WARP],
+  moveTerminal = { state: "succeeded", reasonCode: "target_reached" },
+  moveImmediate = false,
+  afterMoveTile = null,
+  afterMoveWarps = undefined,
+  capabilities = [...new Set([...readProtocolControls(), "move_to_tile", "enter_exit"])],
+} = {}) {
+  const requests = [];
+  const receipts = [];
+  let revision = 1;
+  let location = "FarmHouse";
+  let tile = { ...initialTile };
+  let currentWarps = warps;
+  const snapshotOf = () => ({
+    revision,
+    location,
+    tile: { ...tile },
+    actionable: true,
+    activeExecution: null,
+    capabilities,
+    warps: currentWarps,
+  });
+  const client = {
+    state: {
+      sessionId: "prerequisite_enter_exit_test",
+      connected: true,
+      catalogRegistrations: publishedActionRegistrations(),
+      snapshot: snapshotOf(),
+    },
+    observe: async () => {
+      const snapshot = snapshotOf();
+      client.state.snapshot = snapshot;
+      return snapshot;
+    },
+    execute: async (request) => {
+      requests.push({
+        action: request.action,
+        args: request.args,
+        expectedRevision: request.expectedRevision,
+      });
+      const executionId = `${request.action}_exec_${requests.length}`;
+      if (request.action === "move_to_tile") {
+        if (moveImmediate) {
+          return {
+            requestId: request.requestId,
+            executionId,
+            state: moveTerminal.state,
+            reasonCode: moveTerminal.reasonCode,
+            revision,
+            evidence: { detail: `requested=${request.args.x},${request.args.y}` },
+          };
+        }
+        revision += 1;
+        if (moveTerminal.state === "succeeded") {
+          tile = afterMoveTile ?? { x: Math.max(request.args.x - 1, 0), y: request.args.y };
+          if (afterMoveWarps !== undefined) currentWarps = afterMoveWarps;
+        }
+        const accepted = {
+          requestId: request.requestId,
+          executionId,
+          state: "accepted",
+          reasonCode: "accepted",
+          revision,
+        };
+        receipts.push({
+          requestId: request.requestId,
+          executionId,
+          actionId: "move_to_tile",
+          state: moveTerminal.state,
+          reasonCode: moveTerminal.reasonCode,
+          revision,
+          evidence: { detail: `requested=${request.args.x},${request.args.y}` },
+        });
+        return accepted;
+      }
+      if (request.action === "enter_exit") {
+        revision += 1;
+        const resolved =
+          currentWarps.find((row) => row.sourceX === request.args.x && row.sourceY === request.args.y) ?? null;
+        const accepted = {
+          requestId: request.requestId,
+          executionId,
+          state: "accepted",
+          reasonCode: "accepted",
+          revision,
+        };
+        if (resolved === null) {
+          receipts.push({
+            requestId: request.requestId,
+            executionId,
+            actionId: "enter_exit",
+            state: "rejected",
+            reasonCode: "door_not_available",
+            revision,
+            evidence: { detail: "warps=0" },
+          });
+          return accepted;
+        }
+        location = resolved.targetLocation;
+        tile = { x: resolved.targetX, y: resolved.targetY };
+        const destination = `${resolved.targetLocation}:${resolved.targetX},${resolved.targetY}`;
+        receipts.push({
+          requestId: request.requestId,
+          executionId,
+          actionId: "enter_exit",
+          state: "succeeded",
+          reasonCode: "enter_exit_completed",
+          revision,
+          evidence: { detail: `expected=${destination};actual=${destination}` },
+        });
+
+        return accepted;
+      }
+      throw new Error(`unexpected action ${request.action}`);
+    },
+  };
+  return { client, receipts, requests };
+}
+
+test("a direct enter_exit contract walks adjacent to its discovered warps row and binds the request to that source", async () => {
+  const world = makeEnterExitWorld();
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: enterExitDraftContract({ program: false }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: WALK_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "enter_exit_completed");
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["move_to_tile", "enter_exit"],
+  );
+  assert.deepEqual(world.requests[0].args, { x: 3, y: 11 });
+  assert.equal(world.requests[0].expectedRevision, 1, "the walk binds to the initial observation");
+  assert.equal(world.requests[1].expectedRevision, 2, "enter_exit binds to the post-walk actionable snapshot");
+  assert.deepEqual(world.requests[1].args, { x: 3, y: 11 });
+  assert.deepEqual(result.target, TRANSITION_WARP);
+  const dispatch = result.trace.find((entry) => entry.step === "prerequisite_dispatch");
+  assert.equal(dispatch.kind, "walk_adjacent_to_warp");
+  assert.equal(dispatch.action, "move_to_tile");
+  const complete = result.trace.findLast((entry) => entry.step === "prerequisite_complete");
+  assert.equal(complete.kind, "walk_adjacent_to_warp");
+  assert.equal(complete.moved, true);
+  assert.equal(complete.revision, 2);
+  assert.deepEqual(complete.target, {
+    sourceX: 3,
+    sourceY: 11,
+    targetLocation: "Farm",
+    targetX: 64,
+    targetY: 15,
+  });
+});
+
+test("an actor already adjacent to the discovered warp dispatches no walk frame and binds from the fresh snapshot", async () => {
+  const world = makeEnterExitWorld({ tile: { x: 2, y: 11 } });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: enterExitDraftContract({ program: false }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: WALK_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["enter_exit"],
+  );
+  assert.equal(world.requests[0].expectedRevision, 1);
+  assert.deepEqual(world.requests[0].args, { x: 3, y: 11 });
+  assert.equal(result.trace.findLast((entry) => entry.step === "prerequisite_complete")?.moved, false);
+});
+
+test("an off-map edge warp walks to its in-map neighbour without rewriting the source coordinate", async () => {
+  const edgeWarp = {
+    sourceX: -1,
+    sourceY: 5,
+    targetLocation: "Farm",
+    targetX: 64,
+    targetY: 15,
+    accessible: true,
+  };
+  const world = makeEnterExitWorld({ tile: { x: 4, y: 5 }, warps: [edgeWarp] });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: enterExitDraftContract({ program: false }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: WALK_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["move_to_tile", "enter_exit"],
+  );
+  assert.deepEqual(world.requests[0].args, { x: 0, y: 5 });
+  assert.deepEqual(world.requests[1].args, { x: -1, y: 5 });
+});
+
+test("a walk_adjacent_to_warp prerequisite with no usable warp row is refused by name and dispatches no frame", async () => {
+  for (const warps of [[], [{ ...TRANSITION_WARP, accessible: false }]]) {
+    const world = makeEnterExitWorld({ warps });
+    const result = await runActionSlice({
+      client: world.client,
+      receipts: world.receipts,
+      contract: enterExitDraftContract({ program: false }),
+      terminalTimeoutMs: 1_000,
+      actionableTimeoutMs: 1_000,
+      prerequisiteTimeouts: WALK_PREREQUISITE_TIMEOUTS,
+    });
+    assert.equal(result.state, "blocked");
+    assert.equal(result.reasonCode, "slice_prerequisite_failed:walk_adjacent_to_warp:warp_missing");
+    assert.equal(world.requests.length, 0);
+  }
+});
+
+test("an immediately refused move_to_tile blocks the walk prerequisite by name before enter_exit", async () => {
+  const world = makeEnterExitWorld({
+    moveImmediate: true,
+    moveTerminal: { state: "rejected", reasonCode: "no_native_path" },
+  });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: enterExitDraftContract({ program: false }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: WALK_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(
+    result.reasonCode,
+    "slice_prerequisite_failed:walk_adjacent_to_warp:warp_move_not_accepted:no_native_path",
+  );
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["move_to_tile"],
+  );
+});
+
+test("a move_to_tile terminal other than target_reached blocks the walk prerequisite by name", async () => {
+  const world = makeEnterExitWorld({
+    moveTerminal: { state: "failed", reasonCode: "no_native_path" },
+  });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: enterExitDraftContract({ program: false }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: WALK_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(
+    result.reasonCode,
+    "slice_prerequisite_failed:walk_adjacent_to_warp:warp_move_failed:failed/no_native_path",
+  );
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["move_to_tile"],
+  );
+});
+
+test("a post-move snapshot whose warp selection no longer resolves the chosen warp blocks by name", async () => {
+  const world = makeEnterExitWorld({ afterMoveWarps: [] });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: enterExitDraftContract({ program: false }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: WALK_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(result.reasonCode, "slice_prerequisite_failed:walk_adjacent_to_warp:warp_target_unavailable");
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["move_to_tile"],
+  );
+});
+
+test("a non-activable snapshot is refused by name before any walk_adjacent_to_warp frame", async () => {
+  const world = makeEnterExitWorld();
+  const snapshot = { ...world.client.state.snapshot, actionable: false };
+  await assert.rejects(
+    runContractPrerequisites({
+      client: world.client,
+      receipts: world.receipts,
+      contract: { prerequisites: [{ kind: "walk_adjacent_to_warp" }] },
+      snapshot,
+      requestIdPrefix: "probe",
+      prerequisiteTimeouts: WALK_PREREQUISITE_TIMEOUTS,
+    }),
+    /slice_prerequisite_failed:walk_adjacent_to_warp:prerequisite_player_not_actionable:walk_adjacent_to_warp/u,
+  );
+  assert.equal(world.requests.length, 0);
+});
+
+test("a program enter_exit contract walks adjacent before Host compile and compiles against the post-walk snapshot", async () => {
+  const { farmHouse, farm } = farmTravelSnapshots();
+  const harness = makePrerequisiteProgramHarness({
+    farmHouse,
+    farm,
+    action: "enter_exit",
+    programReceipt: {
+      reasonCode: "enter_exit_completed",
+      detail: "expected=Farm:64,15;actual=Farm:64,15",
+    },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session: harness.session,
+    contract: enterExitDraftContract(),
+    modules: harness.modules,
+    judgeCompletion: (actionId) => ({ accepted: actionId === "enter_exit" }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: WALK_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "enter_exit_completed");
+  assert.deepEqual(
+    harness.executeRequests.map((request) => request.action),
+    ["move_to_tile"],
+  );
+  assert.equal(harness.programRequests.length, 1, "the compiled program is submitted once");
+  assert.deepEqual(harness.programRequests[0].nodes[0].arguments, { x: 3, y: 11 });
+  const compile = harness.events.find((entry) => entry.type === "compile");
+  assert.equal(compile.location, "FarmHouse");
+  assert.equal(compile.revision, 2, "the program compiles against the post-walk snapshot");
+  assert.equal(compile.script, 'builder.enter_exit({"x":3,"y":11});');
+  assert.ok(
+    harness.events.findIndex((entry) => entry.type === "programSubmit") >
+      harness.events.findIndex((entry) => entry.type === "execute"),
+    "the program is submitted only after the walk prerequisite finished",
+  );
+  assert.equal(result.checks.programSettled, true);
+  assert.equal(result.checks.programNodeSucceeded, true);
+  assert.equal(result.checks.completionContract, true);
+  const complete = result.prerequisiteTrace.findLast((entry) => entry.step === "prerequisite_complete");
+  assert.equal(complete.kind, "walk_adjacent_to_warp");
+  assert.equal(complete.moved, true);
+  assert.equal(complete.revision, 2);
 });
