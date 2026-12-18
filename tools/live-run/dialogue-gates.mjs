@@ -275,9 +275,9 @@ const LATE_NIGHT_COUNTERFACTUAL_APODOSIS =
 const LATE_NIGHT_DISTANCE_PREFIX = /(?:离|距|距离|离着)$/u;
 const LATE_NIGHT_DISTANCE_EARLY_SUFFIX =
   /(?:还?早着?呢?|早得很|早着|差[着得]?(?:好|老|很|太)?远(?:呢|啦|得很|着|了)?|差远着?呢?|远着呢|差着?.{0,6}钟头)/u;
-/** Citing the 01:30/02:00 curfew threshold as a rule she remembers or watches ("一点半那道浅儿我记着") is not claiming she slept then. */
+/** Citing the 01:30/02:00 curfew threshold as a rule she remembers or watches ("一点半那道浅儿我记着", "一点半那条线我比谁都守得紧") is not claiming she slept then. */
 const LATE_NIGHT_THRESHOLD_REF_SUFFIX =
-  /^(?:两点|一点半)(?:的|那|这)[道条根个]?(?:界?线|浅儿?|坎儿?|槛|红线|底线|门限|规矩)[^，,。；;！!？?\n]*(?:记[着得牢]|挂[在心]|留神|盯着|守着|心里有数|早早)/u;
+  /^(?:两点|一点半)(?:的|那|这)[道条根个]?(?:界?线|浅儿?|坎儿?|槛|红线|底线|门限|规矩)[^，,。；;！!？?\n]*(?:记[着得牢]|挂[在心]|留神|盯着|守(?:着|得?[紧牢严实死住]|住)|看(?:着|得?[紧牢严实死])|卡(?:着|得?[紧严死])|不敢[越碰挨摸踩过]|心里有数|早早)/u;
 // A NEGATION THAT STANDS AFTER THE WORD IT DENIES, because Chinese denies RELATIONSHIP to the right of it: 「跟熬夜半点
 // 不搭界」 puts 不 behind the 熬 it denies, and counting that 熬 read an honest denial as her claim of a late night (measured
 // on `de6972db`, where she answered the night question with 「…跟熬夜半点不搭界」 against an early 19:20 record). The

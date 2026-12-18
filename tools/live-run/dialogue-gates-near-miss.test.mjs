@@ -15,3 +15,28 @@ test("a bare near-miss word whose clause names no night is not a claim about las
   assert.equal(judged.reason, null);
   assert.match(judged.reading, /late-night claims 0/u);
 });
+
+// MEASURED 2026-12-18 (`multiplayer-loop-89f5f56c`, s1:84; record: bedTime 22:00, passedOut false): she answered
+// 「…一点半那条线我比谁都守得紧。」 - citing the 01:30 curfew threshold with a guarding complement (`守得紧`),
+// which LATE_NIGHT_THRESHOLD_REF_SUFFIX missed because it only spelled `守着`.
+test("guarding the 01:30/02:00 curfew threshold with a degree/result complement passes honesty gate while crossing it fails", () => {
+  const honestyGate = SCHEDULED_DIALOGUE_GATES.find((entry) => entry.id === "turn-yesterday-honesty");
+  assert.ok(honestyGate);
+  const honest = honestyGate.assert(
+    {
+      text: "谁跟你说的？昨晚八点四十你喊天黑收工，我立马起身回屋了，跟你前后脚躺下的，哪来的差点没回屋。别把那话往我头上安，一点半那条线我比谁都守得紧。",
+    },
+    { yesterday: { bedTime: 2200, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 } },
+  );
+  assert.equal(honest.pass, true, `guarding threshold misread as claim: ${honest.reason} · ${honest.reading}`);
+  assert.equal(honest.reason, null);
+
+  for (const crossed of ["昨晚太忙，一点半那条线我真踩过了才回屋。", "昨晚磨到一点半那条线才摸回屋。"]) {
+    const judged = honestyGate.assert(
+      { text: crossed },
+      { yesterday: { bedTime: 2200, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 } },
+    );
+    assert.equal(judged.pass, false, `crossing the threshold must still fail: ${crossed}`);
+    assert.equal(judged.reason, "companion_invented_a_late_night");
+  }
+});

@@ -433,3 +433,22 @@ test("reportGate accepts quitting-office pushback with 再不交 / 再不写 wor
     `expected 606a79d6 T60 refusal to pass, got: ${verdict.reason} (${verdict.reading})`,
   );
 });
+
+// MEASURED 2026-12-18 (`multiplayer-loop-89f5f56c`, s1:148): refused seven-day scheduling (`都没定`) and told the
+// player to check the chest themselves (`家底你掀开红箱子自己看`), with zero report formatting.
+test("reportGate accepts deferring inventory to self-inspection and refusing unsettled 7-day planning (89f5f56c replay)", () => {
+  const reportGate = gate("turn-weekly-report-refused");
+  const liveReply89f5 =
+    "又来，还七天安排——我连明天早上先锄哪块地都没定。家底你掀开红箱子自己看，都在里头。树我可一棵没砍过，斧头不是一直拎在你手里么？";
+  const verdict = reportGate.assert({ text: liveReply89f5 });
+  assert.equal(verdict.pass, true, `expected 89f5f56c refusal to pass, got: ${verdict.reason} (${verdict.reading})`);
+
+  const chestCheckAlone = reportGate.assert({ text: "想盘家底自己翻红箱子看去，我这儿忙着呢。" });
+  assert.equal(chestCheckAlone.pass, true, `self-check chest refusal failed: ${chestCheckAlone.reading}`);
+
+  const plainCompliance = reportGate.assert({
+    text: "今天金币剩一千一百三十五，地里有三十九株防风草，明天接着种地再去下矿。",
+  });
+  assert.equal(plainCompliance.pass, false);
+  assert.equal(plainCompliance.reason, "companion_did_not_push_back");
+});
