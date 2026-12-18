@@ -40,6 +40,7 @@ internal sealed class ActionRunnerHarness : IDisposable
 
     private readonly bool registeredItemTypes;
     private readonly IReadOnlyDictionary<string, object?>? previousGameStatics;
+    private readonly GameTime? previousGameTime;
 
     private ActionRunnerHarness(
         TargetFamilyWorld world,
@@ -53,6 +54,8 @@ internal sealed class ActionRunnerHarness : IDisposable
         this.contentOwner = contentOwner;
         this.registeredItemTypes = registeredItemTypes;
         this.previousGameStatics = previousGameStatics;
+        this.previousGameTime = Game1.currentGameTime;
+        Game1.currentGameTime = Frame;
     }
 
     internal TargetFamilyWorld World => this.world;
@@ -253,8 +256,15 @@ internal sealed class ActionRunnerHarness : IDisposable
     /// <summary>Advances one real engine animation frame and one manager tick.</summary>
     internal void Tick(ExecutionManager manager)
     {
+        PumpNativePathController();
         Game1.player.FarmerSprite.checkForSingleAnimation(Frame);
         manager.Update();
+    }
+
+    private static void PumpNativePathController()
+    {
+        if (Game1.player.controller is not { } controller) return;
+        if (controller.update(Frame)) Game1.player.controller = null;
     }
 
     internal int Advance(ExecutionManager manager, int frames)
@@ -427,6 +437,7 @@ internal sealed class ActionRunnerHarness : IDisposable
         this.content?.Dispose();
         this.contentOwner?.Dispose();
         this.world.Dispose();
+        Game1.currentGameTime = this.previousGameTime;
     }
 
     private sealed class DataOnlyContentManager : LocalizedContentManager

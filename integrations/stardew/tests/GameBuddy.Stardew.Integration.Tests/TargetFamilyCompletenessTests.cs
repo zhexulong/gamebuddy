@@ -1032,14 +1032,17 @@ public sealed partial class TargetFamilyCompletenessTests
         /// </summary>
         private static void SeedMissingNetFields(object instance)
         {
-            foreach (FieldInfo field in instance.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            for (Type? type = instance.GetType(); type is not null && type != typeof(object); type = type.BaseType)
             {
-                if (!field.FieldType.Namespace!.StartsWith("Netcode", StringComparison.Ordinal)) continue;
-                if (field.GetValue(instance) is not null) continue;
-                if (field.FieldType.GetConstructor(Type.EmptyTypes) is null) continue;
-                object seeded = Activator.CreateInstance(field.FieldType)!;
-                if (seeded is NetInt integer && DeclaredIntDefault(field) is int declared) integer.Value = declared;
-                field.SetValue(instance, seeded);
+                foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    if (!field.FieldType.Namespace!.StartsWith("Netcode", StringComparison.Ordinal)) continue;
+                    if (field.GetValue(instance) is not null) continue;
+                    if (field.FieldType.GetConstructor(Type.EmptyTypes) is null) continue;
+                    object seeded = Activator.CreateInstance(field.FieldType)!;
+                    if (seeded is NetInt integer && DeclaredIntDefault(field) is int declared) integer.Value = declared;
+                    field.SetValue(instance, seeded);
+                }
             }
         }
 
@@ -1051,6 +1054,7 @@ public sealed partial class TargetFamilyCompletenessTests
         private static int? DeclaredIntDefault(FieldInfo field) => field.Name switch
         {
             "waterLeft" => 40,
+            "netSpeed" => 5,
             _ => null,
         };
 
@@ -1235,6 +1239,7 @@ public sealed partial class TargetFamilyCompletenessTests
                 Name = name,
                 Position = new Vector2(x * 64, y * 64),
             };
+            npc.currentLocation = this.Farm;
             if (friendship is not null) this.Actor.friendshipData[name] = friendship;
             this.Farm.characters.Add(npc);
         }

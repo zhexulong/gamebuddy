@@ -117,10 +117,6 @@
       "reasonCode": "museum_location_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
     },
-    "npcRelationshipTargets": {
-      "reasonCode": "npc_dialogue_and_friendship_fixture_pending",
-      "owner": "stardew-headless-fixture-lane"
-    },
     "obeliskTargets": {
       "reasonCode": "farm_building_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
@@ -243,10 +239,6 @@
       "reasonCode": "furniture_animation_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
     },
-    "move_to_tile": {
-      "reasonCode": "navigation_path_fixture_pending",
-      "owner": "stardew-headless-fixture-lane"
-    },
     "name_entity": {
       "reasonCode": "naming_menu_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
@@ -310,6 +302,14 @@
     "use_bomb": {
       "reasonCode": "engine_fuse_sprite_requires_real_window",
       "owner": "stardew-real-window-heavy-lane"
+    },
+    "talk_to_npc": {
+      "reasonCode": "npc_native_check_action_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "interact_npc_with_item": {
+      "reasonCode": "npc_item_exchange_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
     }
   }
 }

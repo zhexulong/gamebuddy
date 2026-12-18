@@ -92,7 +92,7 @@ internal static class ActionHeadlessSuccessFixtures
     private static readonly IReadOnlyDictionary<string, FamilyFixture> Fixtures =
         new Dictionary<string, FamilyFixture>(StringComparer.Ordinal)
         {
-            [NoTargetFamily] = new(Set("express_emote", "face_direction", "dismiss_modal"), BuildNoTarget),
+            [NoTargetFamily] = new(Set("express_emote", "face_direction", "dismiss_modal", "move_to_tile"), BuildNoTarget),
             ["pendingLevelUpChoices"] = new(Set("respond_level_up"), BuildPendingLevelUp),
             ["toolSlots"] = new(Set("equip_tool"), BuildToolSlots),
             ["soilTiles"] = new(Set("till_soil"), BuildSoilTiles),
@@ -104,6 +104,8 @@ internal static class ActionHeadlessSuccessFixtures
             ["hoeDirtTargets"] = new(Set("clear_hoedirt"), (harness, actionId, descriptor) =>
                 BuildFromPopulatedFamily(harness, actionId, descriptor, "hoeDirtTargets", usesToolSwingScope: true)),
             ["rockSourceTargets"] = new(Set("break_rock"), BuildRockTargets),
+            ["npcRelationshipTargets"] = new(Set("npc_relationship"), (harness, actionId, descriptor) =>
+                BuildFromPopulatedFamily(harness, actionId, descriptor, "npcRelationshipTargets", usesToolSwingScope: false)),
         };
 
     internal static IReadOnlyCollection<string> RegisteredFamilies => Fixtures.Keys.ToArray();
@@ -272,6 +274,9 @@ internal static class ActionHeadlessSuccessFixtures
             "face_direction" => new HeadlessSuccessPlan(
                 actionId, new BridgeExecutionArgs { Direction = FirstEnum(descriptor, "direction") }),
             "dismiss_modal" => new HeadlessSuccessPlan(actionId, new BridgeExecutionArgs()),
+            "move_to_tile" => new HeadlessSuccessPlan(
+                actionId,
+                new BridgeExecutionArgs { X = 3, Y = 2, ClearPathWeeds = false, MaxPathClears = 0 }),
             _ => throw new InvalidOperationException($"unregistered_success_fixture_action:{actionId}"),
         };
     }
