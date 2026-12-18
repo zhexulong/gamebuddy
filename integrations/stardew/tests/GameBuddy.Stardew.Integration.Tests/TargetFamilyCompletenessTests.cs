@@ -772,6 +772,7 @@ public sealed partial class TargetFamilyCompletenessTests
             SetInstanceField(actor, "maxItems", new NetInt(PackCapacity));
             SetInstanceField(actor, "friendshipData", new NetStringDictionary<Friendship, NetRef<Friendship>>());
             SetInstanceField(actor, "achievements", new NetIntHashSet());
+            SetInstanceField(actor, "giftedItems", new SerializableDictionary<string, SerializableDictionary<string, int>>());
             // `Game1.stats` IS `player.stats` (Game1.cs:1671), and several engine constructors and predicates read it
             // (`Bush.loadSprite` calls `Utility.CreateRandom(Game1.stats.DaysPlayed, ...)`, Bush.cs:277). A real farmer
             // always carries one; an uninitialized instance has null.

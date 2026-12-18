@@ -150,6 +150,7 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["npc", "Pierre"],
       ["item", "(O)72"],
       ["slot", "4"],
+      ["named_slot", "4"],
       ["stack_before", "3"],
       ["points_before", "0"],
       ["gifts_today_before", "0"],

@@ -208,6 +208,7 @@ function hasGiftGivenCompletionEvidence(detail: string): boolean {
       "npc",
       "item",
       "slot",
+      "named_slot",
       "stack_before",
       "points_before",
       "gifts_today_before",
@@ -235,6 +236,7 @@ function hasGiftGivenCompletionEvidence(detail: string): boolean {
       hasOpaqueEvidenceValue(e.npc) &&
       hasOpaqueEvidenceValue(e.item) &&
       validSlot(e.slot) &&
+      validSlot(e.named_slot) &&
       positiveIntegerEvidence(e.stack_before) !== null &&
       signedIntegerEvidenceValue(e.points_before) !== null &&
       integerEvidenceValue(e.gifts_today_before) !== null &&

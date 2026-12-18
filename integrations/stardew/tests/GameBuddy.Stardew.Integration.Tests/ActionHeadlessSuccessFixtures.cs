@@ -104,8 +104,7 @@ internal static class ActionHeadlessSuccessFixtures
             ["hoeDirtTargets"] = new(Set("clear_hoedirt"), (harness, actionId, descriptor) =>
                 BuildFromPopulatedFamily(harness, actionId, descriptor, "hoeDirtTargets", usesToolSwingScope: true)),
             ["rockSourceTargets"] = new(Set("break_rock"), BuildRockTargets),
-            ["npcRelationshipTargets"] = new(Set("npc_relationship", "talk_to_npc"), (harness, actionId, descriptor) =>
-                BuildFromPopulatedFamily(harness, actionId, descriptor, "npcRelationshipTargets", usesToolSwingScope: false)),
+            ["npcRelationshipTargets"] = new(Set("npc_relationship", "talk_to_npc", "interact_npc_with_item"), BuildNpcRelationshipTargets),
             ["treeChopSourceTargets"] = new(Set("chop_tree", "harvest_tree_moss", "shake_tree"), BuildTreeChopTargets),
         };
 
@@ -249,6 +248,33 @@ internal static class ActionHeadlessSuccessFixtures
             actionId,
             HeadlessFixtureBinder.BindArgsFromRow(descriptor, rows[0], harness),
             UsesToolSwingScope: usesToolSwingScope);
+    }
+
+    private static HeadlessSuccessPlan BuildNpcRelationshipTargets(
+        ActionRunnerHarness harness,
+        string actionId,
+        FarmhandActionDescriptor descriptor)
+    {
+        if (actionId != "interact_npc_with_item")
+            return BuildFromPopulatedFamily(harness, actionId, descriptor, "npcRelationshipTargets", usesToolSwingScope: false);
+        harness.World.PopulateFor("npcRelationshipTargets");
+        harness.Actor.friendshipData["Abigail"] = new Friendship(0);
+        const string itemId = "(O)72";
+        harness.PutInPackSlot(0, itemId, 1);
+        IReadOnlyList<object> rows = harness.World.Rows("npcRelationshipTargets");
+        if (rows.Count == 0) throw new InvalidOperationException($"success_fixture_row_missing:npcRelationshipTargets:{actionId}");
+        BridgeExecutionArgs bound = HeadlessFixtureBinder.BindArgsFromRow(descriptor, rows[0], harness);
+        return new HeadlessSuccessPlan(
+            actionId,
+            new BridgeExecutionArgs
+            {
+                X = bound.X,
+                Y = bound.Y,
+                Slot = 0,
+                ExpectedQualifiedItemId = itemId,
+                ExpectedTargetId = bound.ExpectedTargetId,
+            },
+            UsesToolSwingScope: false);
     }
 
     private static HeadlessSuccessPlan BuildTreeChopTargets(
