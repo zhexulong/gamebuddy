@@ -82,9 +82,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
+import { completionContractBlocker, loadCompletionContractJudge } from "./lib/live-action-completion-contract.mjs";
 import { evidenceDetail } from "./lib/level-up-evidence.mjs";
 import { installLiveRunInterrupt } from "./lib/live-run-teardown.mjs";
-import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import {
+  announceStardewFixtureRoots,
+  resolveStardewFixtureRoots,
+} from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
 import { launchStardewLiveRun, LIVE_RUN_WINDOW_MODES, normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
 import { STARDEW_MOD_FOLDER } from "../packages/stardew-tooling/src/stardew-mod-folder.mjs";
@@ -123,12 +127,12 @@ const DEFAULT_GAME_INSTALL = "D:/Steam/steamapps/common/Stardew Valley";
 const DEFAULT_RELEASE_DIR = "integrations/stardew/bin/Release/net6.0";
 /** The Host modules this slice reads: the compiler, its readers, the one admission decision and the wire validators. */
 const HOST_MODULES = Object.freeze({
-  script: "body-program-script.js",
+  script: "games/stardew/tools/body-program-script.js",
   status: "program-status-wait.js",
-  preflight: "body-program-preflight.js",
-  protocol: "protocol.js",
-  bridge: "local-stardew-bridge.js",
-  adapter: "stardew-game-integration-adapter.js",
+  preflight: "games/stardew/tools/body-program-preflight.js",
+  protocol: "games/stardew/bridge/protocol.js",
+  bridge: "games/stardew/local-stardew-bridge.js",
+  adapter: "games/stardew/stardew-game-integration-adapter.js",
 });
 /** How the Host bounds ONE program-status window (`program-status-wait.ts` MAX_PROGRAM_STATUS_WAIT_MS). */
 const HOST_STATUS_WINDOW_MS = 30_000;
@@ -892,6 +896,26 @@ function observationProjection(snapshot) {
  * `blocked` (nothing settled, or nothing was submitted at all). Exit 0 covers the first two; only `blocked` is a failed
  * slice.
  */
+/**
+ * Judge every succeeded receipt of one program against the Host's completion contract. A program node can settle
+ * `succeeded` while the receipt's evidence omits the action's declared postcondition; audit treats that as a failed
+ * proof for the same reason `live-action` does (`completionContractBlocker`). Refused receipts are returned in order so
+ * the matrix names the first action that drifted instead of reporting a passed batch.
+ */
+export function judgeProgramCompletion(receipts, judgeCompletion) {
+  const checked = [];
+  const refused = [];
+  for (const receipt of receipts ?? []) {
+    if (receipt?.state !== "succeeded") continue;
+    const blocker = judgeCompletion
+      ? completionContractBlocker({ action: receipt.actionId, receipt, judgeCompletion })
+      : null;
+    checked.push({ actionId: receipt.actionId, accepted: blocker === null, ...(blocker === null ? {} : { blocker }) });
+    if (blocker !== null) refused.push({ actionId: receipt.actionId, reasonCode: receipt.reasonCode ?? null, blocker });
+  }
+  return { checked, refused };
+}
+
 export function programVerdict({ answer, settled }) {
   const blockers = [];
   if (settled?.reachedTerminal !== true) blockers.push(`live_program_not_settled:${String(settled?.budgetMs ?? 0)}`);
@@ -930,6 +954,7 @@ export function buildProgramBlock({
   observation,
   restore,
   blockers,
+  completion,
   startedAt,
 }) {
   return {
@@ -981,6 +1006,7 @@ export function buildProgramBlock({
     observation: observationProjection(observation),
     restore,
     blockers: blockers ?? [],
+    ...(completion === undefined || completion === null ? {} : { completion }),
     durationMs: Date.now() - startedAt,
   };
 }
@@ -1011,7 +1037,7 @@ export function refusalNote(reasonCode) {
  * The whole live transaction. A run-time failure does not throw: it still owes its teardown and its block, and `restore`
  * says what the teardown actually managed.
  */
-export async function runLiveProgram(plan, { modules = null } = {}) {
+export async function runLiveProgram(plan, { modules = null, judgeCompletion = null } = {}) {
   const startedAt = Date.now();
   const stage = {
     prepared: false,
@@ -1025,7 +1051,10 @@ export async function runLiveProgram(plan, { modules = null } = {}) {
   if (runningPids.length > 0) throw refusal(`live_action_game_already_running:${runningPids.join(",")}`);
 
   const loaded = modules ?? (await loadProgramHostModules());
+  const completionJudge = judgeCompletion ?? (await loadCompletionContractJudge({ loadModule: loadHostTestModule }));
   let outcome = emptyContext();
+  let completion = null;
+  let completionFailure = null;
   let failure = null;
   let trap = null;
   let restore = { fixtureRestored: false, saveRestored: false };
@@ -1079,11 +1108,17 @@ export async function runLiveProgram(plan, { modules = null } = {}) {
 
     stage.session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
     outcome = await runOneProgram({ plan, session: stage.session, modules: loaded, context: outcome });
+    completion = judgeProgramCompletion(outcome.receipts, completionJudge);
+    if (completion.refused.length > 0)
+      completionFailure = refusal(
+        `live_program_completion_contract_refused:${completion.refused[0].actionId}:${completion.refused[0].blocker}`,
+      );
   } catch (error) {
     failure = error;
   } finally {
     restore = await teardown({ plan, stage, trap });
   }
+  if (failure === null && completionFailure !== null) failure = completionFailure;
 
   const families = programFamilies(outcome.nodes ?? [], loaded.script.PLAN_FORM_ACTION_IDS);
   const rowActions = families.flatMap((family) => family.actionIds);
@@ -1109,6 +1144,7 @@ export async function runLiveProgram(plan, { modules = null } = {}) {
       snapshotBefore: outcome.snapshotBefore,
       observation: outcome.observation ?? outcome.snapshotBefore,
       restore,
+      completion,
       startedAt,
     });
     return { block, failure };
@@ -1147,6 +1183,7 @@ export async function runLiveProgram(plan, { modules = null } = {}) {
     observation,
     restore,
     blockers: ending === null ? verdict.blockers : [...verdict.blockers, ending],
+    completion,
     startedAt,
   });
   return { block, failure: null };

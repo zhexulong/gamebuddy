@@ -1,0 +1,217 @@
+{
+  "schema": "gamebuddy-stardew-real-save-action-matrix/v1",
+  "entries": [
+    {
+      "actionId": "clear_hoedirt",
+      "bindRow": "hoeDirtTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "hoedirt_cleared"
+      ]
+    },
+    {
+      "actionId": "water_crop",
+      "bindRow": "cropTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y"
+      },
+      "args": {
+        "charge": 0
+      },
+      "expectedReasonCodes": [
+        "crop_watered",
+        "crop_already_watered",
+        "crop_needs_no_water"
+      ]
+    },
+    {
+      "actionId": "harvest_crop",
+      "bindRow": "cropTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "crop_harvested"
+      ]
+    },
+    {
+      "actionId": "chest_store",
+      "bindRow": "chests",
+      "rowBindings": {
+        "chestId": "chestId"
+      },
+      "args": {
+        "expectedQualifiedItemId": "(O)24"
+      },
+      "expectedReasonCodes": [
+        "chest_stored"
+      ]
+    },
+    {
+      "actionId": "chest_retrieve",
+      "bindRow": "chests",
+      "rowBindings": {
+        "chestId": "chestId"
+      },
+      "args": {
+        "expectedQualifiedItemId": "(O)24"
+      },
+      "expectedReasonCodes": [
+        "chest_retrieved"
+      ]
+    },
+    {
+      "actionId": "machine_load",
+      "bindRow": "machineTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "slot": "loadInputSlot",
+        "expectedQualifiedItemId": "loadInputQualifiedItemId"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "machine_input_loaded"
+      ]
+    },
+    {
+      "actionId": "machine_inspect",
+      "bindRow": "machineTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "machine_inspected"
+      ]
+    },
+    {
+      "actionId": "machine_collect_output",
+      "bindRow": "machineTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "machine_output_collected"
+      ]
+    },
+    {
+      "actionId": "break_rock",
+      "bindRow": "rockSourceTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "rock_source_broken",
+        "rock_source_gone"
+      ]
+    },
+    {
+      "actionId": "npc_relationship",
+      "bindRow": "npcRelationshipTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "npc_relationship_inspected"
+      ]
+    },
+    {
+      "actionId": "talk_to_npc",
+      "bindRow": "npcRelationshipTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "talk_to_npc_talked"
+      ]
+    },
+    {
+      "actionId": "interact_npc_with_item",
+      "bindRow": "npcRelationshipTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {
+        "slot": 0,
+        "expectedQualifiedItemId": "(O)72"
+      },
+      "expectedReasonCodes": [
+        "gift_given",
+        "quest_item_delivered"
+      ]
+    },
+    {
+      "actionId": "chop_tree",
+      "bindRow": "treeChopSourceTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "tree_source_chopped",
+        "stump_cleared",
+        "tree_chop_source_gone"
+      ]
+    },
+    {
+      "actionId": "harvest_tree_moss",
+      "bindRow": "treeChopSourceTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "tree_moss_harvested"
+      ]
+    },
+    {
+      "actionId": "shake_tree",
+      "bindRow": "treeChopSourceTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "tree_shaken"
+      ]
+    },
+    {
+      "actionId": "break_resource_clump",
+      "bindRow": "debrisTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "clump_broken"
+      ]
+    }
+  ]
+}
