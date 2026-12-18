@@ -635,6 +635,7 @@ export class CompanionLoop {
   }
 
   public async steer(): Promise<boolean> {
+    if (this.#pump.hasPendingPlayerInput) return false;
     return await this.#pump.steer({
       deliver: async (batch) => {
         await this.session.sendUserMessage(batch.text, {

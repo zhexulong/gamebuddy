@@ -2447,3 +2447,169 @@ test("world_transition hold with pending delivery never microtask-spins flushSoo
     await service.close();
   }
 });
+
+test("pending multiplayer_chat suppresses concurrent world-fact steering so the active turn yields cleanly", async () => {
+  const adapter = eventHarness();
+  const deliveries: Array<{ text: string; deliverAs?: string }> = [];
+  const steeringQueue: string[] = [];
+  let releaseTool!: () => void;
+  const toolDone = new Promise<void>((resolve) => {
+    releaseTool = resolve;
+  });
+  let turn1StartedResolve!: () => void;
+  const turn1Started = new Promise<void>((resolve) => {
+    turn1StartedResolve = resolve;
+  });
+  let turn2StartedResolve!: () => void;
+  const turn2Started = new Promise<void>((resolve) => {
+    turn2StartedResolve = resolve;
+  });
+
+  const listeners = new Set<(event: unknown) => void>();
+  const emitPi = (event: unknown) => {
+    for (const listener of [...listeners]) listener(event);
+  };
+  let turn1FinishDecision: { action?: string } | undefined;
+  let extraPostEndContinuationTriggered = false;
+
+  const session = {
+    isStreaming: false,
+    agent: {
+      finishTurn: async (_turn: unknown, _signal?: AbortSignal) => undefined as { action?: string } | undefined,
+    },
+    subscribe(listener: (event: unknown) => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    async abort() {},
+    clearQueue() {
+      steeringQueue.length = 0;
+    },
+    async waitForIdle() {},
+    async sendUserMessage(text: string, options?: { deliverAs?: "steer" | "followUp" }) {
+      deliveries.push({ text, ...(options?.deliverAs === undefined ? {} : { deliverAs: options.deliverAs }) });
+      if (this.isStreaming) {
+        if (options?.deliverAs === "steer") steeringQueue.push(text);
+        return;
+      }
+      this.isStreaming = true;
+      emitPi({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } });
+      if (deliveries.length === 1) {
+        turn1StartedResolve();
+        await toolDone;
+        turn1FinishDecision = await this.agent.finishTurn({}, undefined);
+        // Model Pi AgentSession._handlePostAgentRun: even after finishTurn returns { action: "end" },
+        // any concurrent steer left in steeringQueue forces Agent.continue() instead of settling.
+        if (steeringQueue.length > 0) {
+          extraPostEndContinuationTriggered = true;
+          steeringQueue.length = 0;
+        }
+        emitPi({
+          type: "message_end",
+          message: { role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop" },
+        });
+        this.isStreaming = false;
+        emitPi({ type: "agent_settled", aborted: false });
+        return;
+      }
+      turn2StartedResolve();
+      emitPi({
+        type: "message_end",
+        message: { role: "assistant", content: [{ type: "text", text: "replied" }], stopReason: "stop" },
+      });
+      this.isStreaming = false;
+      emitPi({ type: "agent_settled", aborted: false });
+    },
+  };
+
+  let detachCount = 0;
+  const loop = new CompanionLoop(session as never);
+  const service = new CompanionHostService(
+    loop,
+    adapter.events,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => {
+      detachCount += 1;
+    },
+  );
+  try {
+    adapter.emit(snapshot(1));
+    adapter.emit({
+      source: "stardew_mod",
+      kind: "semantic_event",
+      eventId: "milestone_1800",
+      sourceEventId: "milestone_1800",
+      correlationId: "milestone_1800",
+      occurredAtMs: Date.now(),
+      semanticKind: "time_milestone",
+      revision: 1,
+      payload: { kind: "time_milestone", milestone: 1800 },
+    } as never);
+    await turn1Started;
+
+    // A teammate speaks in multiplayer_chat while Turn 1's tool call is running, followed immediately
+    // by a failed execution_receipt and a time_milestone before Turn 1's finishTurn settles.
+    adapter.emit({
+      source: "stardew_mod",
+      kind: "world_fact",
+      eventId: "multiplayer_chat_preempt_1",
+      sourceEventId: "multiplayer_chat_preempt_1",
+      correlationId: "multiplayer_chat_preempt_1",
+      occurredAtMs: Date.now(),
+      semanticKind: "multiplayer_chat",
+      revision: 1,
+      payload: { speaker: "MockPlayer", text: "先停一下，昨天怎么回事？", tick: 1238 },
+    } as never);
+    adapter.emit({
+      source: "stardew_mod",
+      kind: "execution_receipt",
+      eventId: "receipt_preempt_failed",
+      correlationId: "receipt_preempt_failed",
+      revision: 2,
+      executionId: "exec_preempt_failed",
+      payload: { state: "failed", actionId: "harvest_crop", reasonCode: "no_reachable_approach:52:12" },
+    } as WorldFact);
+    adapter.emit({
+      source: "stardew_mod",
+      kind: "semantic_event",
+      eventId: "milestone_1900",
+      correlationId: "milestone_1900",
+      revision: 2,
+      semanticKind: "time_milestone",
+      payload: { kind: "time_milestone", milestone: 1900 },
+    } as WorldFact);
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+
+    assert.equal(detachCount >= 1, true, "multiplayer_chat must detach blocking plan waits");
+    assert.equal(
+      deliveries.filter((entry) => entry.deliverAs === "steer").length,
+      0,
+      "pending player input must suppress world-fact steering into the ending autonomous turn",
+    );
+
+    releaseTool();
+    await turn2Started;
+
+    assert.deepEqual(turn1FinishDecision, { action: "end" });
+    assert.equal(
+      extraPostEndContinuationTriggered,
+      false,
+      "ending turn must settle cleanly without steeringQueue triggering Agent.continue()",
+    );
+    assert.equal(deliveries.length, 2, "only Turn 1 and the preempting player Turn 2 must deliver");
+    assert.match(deliveries[1]?.text ?? "", /先停一下，昨天怎么回事？/u);
+    assert.match(deliveries[1]?.text ?? "", /harvest_crop/u);
+  } finally {
+    await service.close();
+  }
+});

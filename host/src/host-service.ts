@@ -1635,8 +1635,12 @@ export class CompanionHostService {
     const pump = this.loop.pump;
     const hasPendingPlayerInput = pump.hasPendingPlayerInput === true;
     if (!(hasPendingPlayerInput || pump.hasExpiringFact || pump.hasPreemptingFact)) return;
-    if (hasPendingPlayerInput) this.loop.notePlayerSteer();
-    if (hasPendingPlayerInput || pump.hasPreemptingFact) this.detachPlanWaits?.();
+    if (hasPendingPlayerInput) {
+      this.loop.notePlayerSteer();
+      this.detachPlanWaits?.();
+      return;
+    }
+    if (pump.hasPreemptingFact) this.detachPlanWaits?.();
     void this.#steer().catch(() => undefined);
   }
 
