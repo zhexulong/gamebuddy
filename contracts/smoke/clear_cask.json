@@ -1,0 +1,39 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "clear_cask",
+  "program": true,
+  "bindRow": "caskTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "toolSlots",
+      "field": "slot",
+      "where": {
+        "label": "(T)Axe"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ]
+  },
+  "args": {},
+  "evidence": {
+    "target": {
+      "equalsTarget": "targetId"
+    },
+    "tool": "(T)Axe",
+    "had_held_object": "false",
+    "removed": "true",
+    "postcondition": "true"
+  }
+}

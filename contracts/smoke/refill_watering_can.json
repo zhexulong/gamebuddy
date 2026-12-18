@@ -1,0 +1,37 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "refill_watering_can",
+  "program": true,
+  "expectedReasonCode": "watering_can_refilled",
+  "bindRow": "refillWateringCanTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "wateringCanFacts",
+      "field": "slot",
+      "where": {
+        "qualifiedItemId": "(T)WateringCan"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "exactly_one",
+    "select": "only",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ]
+  },
+  "args": {},
+  "evidence": {
+    "target": {
+      "equalsTarget": "targetId"
+    },
+    "can": "(T)WateringCan"
+  }
+}

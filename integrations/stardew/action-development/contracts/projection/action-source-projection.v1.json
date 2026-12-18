@@ -7555,7 +7555,7 @@
       },
       {
         "actionId": "refill_watering_can",
-        "runner": "run-stardew-native-local-player-refill-watering-can-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_refill_watering_can_v1"
       },
       {
@@ -7570,7 +7570,7 @@
       },
       {
         "actionId": "dig_artifact_spot",
-        "runner": "run-stardew-native-local-player-dig-artifact-spot-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_dig_artifact_spot_v1"
       },
       {
@@ -7680,7 +7680,7 @@
       },
       {
         "actionId": "ride_minecart",
-        "runner": "run-stardew-native-local-player-ride-minecart-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_ride_minecart_v1"
       },
       {
@@ -7745,17 +7745,17 @@
       },
       {
         "actionId": "clear_cask",
-        "runner": "run-stardew-native-local-player-clear-cask-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_clear_cask_v1"
       },
       {
         "actionId": "dress_mannequin",
-        "runner": "run-stardew-native-local-player-dress-mannequin-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_dress_mannequin_v1"
       },
       {
         "actionId": "set_sign_display",
-        "runner": "run-stardew-native-local-player-set-sign-display-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_set_sign_display_v1"
       },
       {
@@ -7770,7 +7770,7 @@
       },
       {
         "actionId": "use_raft",
-        "runner": "run-stardew-native-local-player-use-raft-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_use_raft_v1"
       },
       {
@@ -7840,7 +7840,7 @@
       },
       {
         "actionId": "pan_ore",
-        "runner": "run-stardew-native-local-player-pan-ore-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_pan_ore_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 40,
-      "sharesHarness": 40,
+      "runnerFound": 32,
+      "sharesHarness": 32,
       "missing": 0,
-      "contractRoute": 61
+      "contractRoute": 69
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

@@ -72,7 +72,6 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-navigation-mutation-smoke.mjs": "navigation_mutation",
   "run-stardew-native-local-player-navigation-read-only-smoke.mjs": "navigation_mutation",
   "run-stardew-native-local-player-place-crab-pot-fixture-smoke.mjs": "place_crab_pot",
-  "run-stardew-native-local-player-ride-minecart-smoke.mjs": "ride_minecart",
   "run-stardew-native-local-player-stamina-recovery-chain-smoke.mjs": "use_item",
   "run-stardew-native-local-player-tool-recovery-chain-smoke.mjs": "till_soil",
   "run-stardew-native-local-player-water-crop-resource-recovery-chain-smoke.mjs": "water_crop",
@@ -101,27 +100,22 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-scene-reachable-probe-smoke.mjs": "scene_reachable_probe",
   // Loop-closure wave (2026-10-04): the 14 lane smoke runners are fixture-family
   // drivers keyed on the action they exercise, matching the gate table entries.
-  "run-stardew-native-local-player-clear-cask-smoke.mjs": "clear_cask",
   // 2026-10-06: the two facility/transport actions wired this session. Same rule as the wave
   // above — keyed on the action the runner exercises.
   // 2026-10-07 item/tile lane. Same rule as the wave above -- keyed on the action the runner
   // exercises.
-  "run-stardew-native-local-player-pan-ore-smoke.mjs": "pan_ore",
   // 2026-10-07: the building-chest pair. Same rule as the wave above — keyed on the action the
   // runner exercises.
   "run-stardew-native-local-player-load-building-chest-smoke.mjs": "load_building_chest",
   "run-stardew-native-local-player-enter-exit-warp-action-smoke.mjs": "enter_exit_warp_action",
   "run-stardew-native-local-player-talk-to-npc-smoke.mjs": "talk_to_npc",
-  "run-stardew-native-local-player-dress-mannequin-smoke.mjs": "dress_mannequin",
   "run-stardew-native-local-player-harvest-bush-smoke.mjs": "harvest_bush",
   "run-stardew-native-local-player-harvest-fruit-tree-smoke.mjs": "harvest_fruit_tree",
   "run-stardew-native-local-player-mount-transport-smoke.mjs": "mount_transport",
-  "run-stardew-native-local-player-set-sign-display-smoke.mjs": "set_sign_display",
   "run-stardew-native-local-player-shake-tree-smoke.mjs": "shake_tree",
   "run-stardew-native-local-player-take-pedestal-item-smoke.mjs": "take_pedestal_item",
   "run-stardew-native-local-player-toggle-fence-gate-smoke.mjs": "toggle_fence_gate",
   "run-stardew-native-local-player-toggle-tool-light-smoke.mjs": "toggle_tool_light",
-  "run-stardew-native-local-player-use-raft-smoke.mjs": "use_raft",
   // Pre-existing fixture-family drivers whose runner does not carry the action
   // id in the fixture derive path; they were already covered by STALE baselines
   // before the loop-closure wave and stay declared here.

@@ -1,0 +1,59 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "dig_artifact_spot",
+  "program": true,
+  "expectedReasonCode": "artifact_spot_dug",
+  "bindRow": "artifactSpotTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "toolSlots",
+      "field": "slot",
+      "where": {
+        "label": "(T)Hoe"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId",
+      "qualifiedItemId",
+      "location"
+    ],
+    "require": {
+      "location": "Farm"
+    }
+  },
+  "args": {},
+  "evidence": {
+    "location": {
+      "equalsTarget": "location"
+    },
+    "target": {
+      "equalsTarget": "targetId"
+    },
+    "tool": "hoe",
+    "qualified_item_id": {
+      "equalsTarget": "qualifiedItemId"
+    },
+    "source_present_before": "true",
+    "source_present_after": "false",
+    "hoedirt_present_before": "false",
+    "hoedirt_present_after": "true",
+    "source_removed": "true"
+  },
+  "worldAfter": [
+    {
+      "field": "artifactSpotTargets",
+      "excludesTarget": true
+    }
+  ]
+}

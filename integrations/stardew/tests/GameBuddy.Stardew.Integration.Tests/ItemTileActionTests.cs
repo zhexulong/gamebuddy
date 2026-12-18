@@ -355,13 +355,10 @@ public sealed class ItemTileActionTests
     }
 
     [Fact]
-    public void Runners_AssertObservedPostconditionsAndCarryNegativeCases()
+    public void Contracts_AssertObservedPostconditionsAndCarryNegativeCases()
     {
         AssertContract("use_warp_item", "warpItemTargets");
-        AssertRunner(
-            "run-stardew-native-local-player-pan-ore-smoke.mjs",
-            "pan_ore",
-            new[] { "panSites", "ore_panned", "pan_site_not_available", "pan_ore_no_pan_slot", "times_panned_after" });
+        AssertContract("pan_ore", "panSites");
         AssertContract("claim_mail_attachment", "mailboxTargets");
     }
 
@@ -439,19 +436,6 @@ public sealed class ItemTileActionTests
         contract.Should().Contain($"\"action\": \"{actionId}\"");
         contract.Should().Contain("\"program\": true");
         contract.Should().Contain($"\"bindRow\": \"{bindRow}\"");
-    }
-
-    private static void AssertRunner(string runnerFile, string actionId, IReadOnlyList<string> required)
-    {
-        string runner = ReadRepositoryFile(Path.Combine("tools", runnerFile));
-        runner.Should().Contain($"const ACTION = \"{actionId}\";");
-        runner.Should().Contain("assertRequiredCapabilities");
-        runner.Should().NotContain("assertExactCapabilities");
-        // The required-subset harness call, and the loose optional-member form the Mod's
-        // WhenWritingNull serialization requires.
-        runner.Should().Contain("connectNativeLocalClient");
-        foreach (string clause in required)
-            runner.Should().Contain(clause, $"{runnerFile} must carry {clause}");
     }
 
     private static string ReadHandlerSource() =>

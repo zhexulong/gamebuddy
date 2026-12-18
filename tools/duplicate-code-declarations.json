@@ -17,13 +17,6 @@
       "reason": "the runner tail at `postconditionTimeoutMs = 5_000,` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
     },
     {
-      "hash": "765c18227959",
-      "sites": 3,
-      "tokens": 168,
-      "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
-      "reason": "the runner tail at `reasonCode: passed ? \"stump_cleared\" : \"chop_stump_postcondition_mismatch\",` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"
-    },
-    {
       "hash": "88f21f445b7b",
       "sites": 3,
       "tokens": 62,
@@ -32,7 +25,7 @@
     },
     {
       "hash": "9225868bdd01",
-      "sites": 6,
+      "sites": 5,
       "tokens": 83,
       "owner": "L1 runner extraction (tools/lib/native-local-runner-*)",
       "reason": "the runner tail at `return match ? { x: Number(match[1]), y: Number(match[2]) } : null;` is the slab the L1 extraction is moving into tools/lib/native-local-runner-*; that module is the owner's file, and each runner stays an independent CLI entry until the extraction lands"

@@ -1262,42 +1262,21 @@ test("native-local dig-artifact-spot fixture selects an intact artifact spot and
   assert.match(setup, /farm\.isTileOnMap\(artifactTile\)/);
   assert.match(setup, /farm\.terrainFeatures\.ContainsKey\(artifactTile\)/);
   assert.match(setup, /farm\.GetHoeDirtAtTile\(artifactTile\) is not null/);
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-dig-artifact-spot-smoke.mjs", import.meta.url),
-    "utf8",
+  const contract = JSON.parse(
+    await readFile(new URL("../contracts/smoke/dig_artifact_spot.json", import.meta.url), "utf8"),
   );
-  assert.match(runner, /const _EXPECTED_ACTIONS = \["move_to_tile", "enter_exit", "equip_tool", "dig_artifact_spot"\]/);
-  for (const capability of [
-    "cancel_active_execution",
-    "dig_artifact_spot",
-    "equip_tool",
-    "inspect_self",
-    "move_to_tile",
-    "enter_exit",
-  ])
-    assert.match(runner, new RegExp(`"${capability}"`));
-  assert.match(runner, /equip_tool/);
-  assert.match(runner, /target_changed_after_equip/);
-  assert.match(runner, /Object\.hasOwn\(result, key\)/);
-  assert.match(runner, /artifactSpotResultTargets/);
-  assert.match(runner, /initialSourceCount/);
-  assert.match(runner, /const preCount = fresh\.artifactSpotFarmSourceCount/);
-  assert.match(runner, /preCount < 1/);
-  assert.match(runner, /preCount - 1/);
-  assert.match(runner, /Number\.isInteger\(initialSourceCount\).*initialSourceCount < 1/);
-  assert.doesNotMatch(runner, /artifactSpotFarmSourceCount === 0/);
-  assert.match(runner, /artifact_spot_dug/);
-  assert.match(runner, /stamina_before/);
-  assert.match(runner, /stamina_after/);
-  assert.match(runner, /stamina_delta/);
-  assert.match(runner, /expected_stamina_cost/);
-  assert.match(runner, /parseFiniteDecimal/);
-  assert.match(runner, /DIG_ARTIFACT_STAMINA_EVIDENCE_EPSILON = 0\.011/);
-  assert.match(
-    runner,
-    /Math\.abs\(-parseFiniteDecimal\(evidence\.stamina_delta\) - parseFiniteDecimal\(evidence\.expected_stamina_cost\)\) <=\s+DIG_ARTIFACT_STAMINA_EVIDENCE_EPSILON/,
-  );
-  assert.match(runner, /stamina_delta\) <= 0/);
+  assert.equal(contract.action, "dig_artifact_spot");
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "artifact_spot_dug");
+  assert.equal(contract.bindRow, "artifactSpotTargets");
+  assert.deepEqual(contract.rowBindings, { x: "x", y: "y", expectedTargetId: "targetId" });
+  assert.deepEqual(contract.secondaryBindings.slot, {
+    source: "toolSlots",
+    field: "slot",
+    where: { label: "(T)Hoe" },
+  });
+  assert.deepEqual(contract.discovery.require, { location: "Farm" });
+  assert.deepEqual(contract.worldAfter, [{ field: "artifactSpotTargets", excludesTarget: true }]);
   const protocol = await readFile(
     new URL("../integrations/stardew/src/Core/Models/BridgeProtocolModels.cs", import.meta.url),
     "utf8",
@@ -1886,19 +1865,20 @@ test("native-local refill-watering-can fixture remains isolated and pre-action o
     setup,
     /DoFunction|RequestLocalRefillWateringCan|PublishReceipt|WaterLeft = suppliedCan.waterCanMax/,
   );
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-refill-watering-can-smoke.mjs", import.meta.url),
-    "utf8",
+  const contract = JSON.parse(
+    await readFile(new URL("../contracts/smoke/refill_watering_can.json", import.meta.url), "utf8"),
   );
-  assert.match(runner, /["move_to_tile", "equip_tool", "refill_watering_can"]/);
-  assert.ok(runner.includes("evidence.water_after === String(freshCan.max)"));
-  assert.ok(runner.includes("reread?.water === freshCan.max"));
-  assert.match(runner, /terminal\.executionId === accepted\.executionId/);
-  assert.match(runner, /terminal\.requestId === accepted\.requestId/);
-  assert.match(runner, /terminal\.state !== "succeeded" \|\| terminal\.reasonCode !== "target_reached"/);
-  assert.match(runner, /evidence\.target !== `\$\{target\.x\},\$\{target\.y\}` \|\| evidence\.arrival !== "exact"/);
-  assert.match(runner, /throw new Error\("move_evidence_mismatch"\)/);
-  assert.match(runner, /phase: "move_terminal"/);
+  assert.equal(contract.action, "refill_watering_can");
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "watering_can_refilled");
+  assert.equal(contract.bindRow, "refillWateringCanTargets");
+  assert.deepEqual(contract.rowBindings, { x: "x", y: "y", expectedTargetId: "targetId" });
+  assert.deepEqual(contract.secondaryBindings.slot, {
+    source: "wateringCanFacts",
+    field: "slot",
+    where: { qualifiedItemId: "(T)WateringCan" },
+  });
+  assert.equal(contract.evidence.can, "(T)WateringCan");
   const executionManager = await readExecutionManagerSources();
   const discoveryStart = executionManager.indexOf(
     "private static IReadOnlyList<BridgeRefillWateringCanTarget> DiscoverRefillWateringCanTargets",

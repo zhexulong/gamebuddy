@@ -45,12 +45,6 @@
       "fact": "revision",
       "count": 1,
       "reason": "`if (!Number.isInteger(snapshot.revision) || !Array.isArray(snapshot.machineTargets)) throw`"
-    },
-    {
-      "file": "run-stardew-native-local-player-ride-minecart-smoke.mjs",
-      "fact": "tile",
-      "count": 1,
-      "reason": "asserted immediately after the minecart ride, i.e. while the native transition may still be settling"
     }
   ]
 }

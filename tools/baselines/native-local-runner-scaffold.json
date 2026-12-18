@@ -45,10 +45,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-clear-cask-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-color-placed-object-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -58,14 +54,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-dialogue-stream-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-dig-artifact-spot-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-dress-mannequin-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -149,10 +137,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-pan-ore-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-pet-farm-animal-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -169,19 +153,11 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-refill-watering-can-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-respond-level-up-branch-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
       "file": "tools/run-stardew-native-local-player-respond-level-up-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-ride-minecart-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -194,10 +170,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-send-multiplayer-chat-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-set-sign-display-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -222,10 +194,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-tool-recovery-chain-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-use-raft-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -375,16 +343,6 @@
       "reason": "predates_the_primitives"
     },
     {
-      "file": "tools/run-stardew-native-local-player-dig-artifact-spot-smoke.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-dig-artifact-spot-smoke.mjs",
-      "primitive": "parseStrictEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-enter-exit-smoke.mjs",
       "primitive": "parseEvidence",
       "reason": "predates_the_primitives"
@@ -545,28 +503,8 @@
       "reason": "predates_the_primitives"
     },
     {
-      "file": "tools/run-stardew-native-local-player-refill-watering-can-smoke.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-refill-watering-can-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-refill-watering-can-smoke.mjs",
-      "primitive": "tilesAdjacent",
-      "reason": "predates_the_primitives"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-respond-level-up-smoke.mjs",
       "primitive": "parseStrictEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-ride-minecart-smoke.mjs",
-      "primitive": "tilesAdjacent",
       "reason": "predates_the_primitives"
     },
     {
@@ -637,11 +575,6 @@
     {
       "file": "tools/run-stardew-native-local-player-tool-recovery-chain-smoke.mjs",
       "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-use-raft-smoke.mjs",
-      "primitive": "parseEvidence",
       "reason": "predates_the_primitives"
     },
     {

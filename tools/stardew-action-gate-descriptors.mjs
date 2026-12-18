@@ -77,13 +77,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "crop_harvested",
     "native_harvest_crop_v1",
   ),
-  gate(
-    "refill_watering_can",
-    1,
-    "run-stardew-native-local-player-refill-watering-can-smoke.mjs",
-    "watering_can_refilled",
-    "native_refill_watering_can_v1",
-  ),
+  gate("refill_watering_can", 1, null, "watering_can_refilled", "native_refill_watering_can_v1", "contract"),
   gate(
     "break_rock",
     1,
@@ -92,13 +86,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "native_break_rock_source_v1",
   ),
   gate("clear_hoedirt", 1, null, "hoedirt_cleared", "native_clear_hoedirt_v1", "contract"),
-  gate(
-    "dig_artifact_spot",
-    1,
-    "run-stardew-native-local-player-dig-artifact-spot-smoke.mjs",
-    "artifact_spot_dug",
-    "native_dig_artifact_spot_v1",
-  ),
+  gate("dig_artifact_spot", 1, null, "artifact_spot_dug", "native_dig_artifact_spot_v1", "contract"),
   gate(
     "chop_tree",
     1,
@@ -177,13 +165,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // (station Farm (2,9), network Default, destination Town). The run settles
   // the 700ms freezePause window rather than sampling once; publication review
   // is still owed (design/10 3.1.1).
-  gate(
-    "ride_minecart",
-    1,
-    "run-stardew-native-local-player-ride-minecart-smoke.mjs",
-    "minecart_ride_completed",
-    "native_ride_minecart_v1",
-  ),
+  gate("ride_minecart", 1, null, "minecart_ride_completed", "native_ride_minecart_v1", "contract"),
   // The bus is a typed transport action over the game's own ticket interaction,
   // not a fixture-authored warp: the runner proves the native terminal
   // (bus_arrived), the fare actually deducted, and the world moving the actor to
@@ -226,21 +208,9 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("toggle_fence_gate", 1, null, "fence_gate_toggled", "native_toggle_fence_gate_v1", "contract"),
 
   // World-object lane (2026-10-08): three actions on objects occupying world tiles.
-  gate("clear_cask", 1, "run-stardew-native-local-player-clear-cask-smoke.mjs", "cask_cleared", "native_clear_cask_v1"),
-  gate(
-    "dress_mannequin",
-    1,
-    "run-stardew-native-local-player-dress-mannequin-smoke.mjs",
-    "mannequin_dressed",
-    "native_dress_mannequin_v1",
-  ),
-  gate(
-    "set_sign_display",
-    1,
-    "run-stardew-native-local-player-set-sign-display-smoke.mjs",
-    "sign_display_set",
-    "native_set_sign_display_v1",
-  ),
+  gate("clear_cask", 1, null, "cask_cleared", "native_clear_cask_v1", "contract"),
+  gate("dress_mannequin", 1, null, "mannequin_dressed", "native_dress_mannequin_v1", "contract"),
+  gate("set_sign_display", 1, null, "sign_display_set", "native_set_sign_display_v1", "contract"),
   gate("deposit_silo_hay", 1, null, "silo_hay_deposited", "native_deposit_silo_hay_v1", "contract"),
   gate(
     "toggle_tool_light",
@@ -249,7 +219,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "tool_light_toggled",
     "native_toggle_tool_light_v1",
   ),
-  gate("use_raft", 1, "run-stardew-native-local-player-use-raft-smoke.mjs", "raft_launched", "native_use_raft_v1"),
+  gate("use_raft", 1, null, "raft_launched", "native_use_raft_v1", "contract"),
   gate("mount_transport", 1, null, "horse_mounted", "native_mount_transport_v1", "contract"),
   gate("enter_mine", 1, null, "mine_entered", "native_enter_mine_v1", "contract"),
   // WIA §4.2: the two modal-handling primitives. Promoted to live_verified on owner ruling
@@ -295,7 +265,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("unequip_wearable", 1, null, "wearable_unequipped", "native_unequip_wearable_v1", "contract"),
   gate("dismount_transport", 1, null, "transport_dismounted", "native_dismount_transport_v1", "contract"),
   gate("use_warp_item", 1, null, "warp_item_arrived", "native_use_warp_item_v1", "contract"),
-  gate("pan_ore", 1, "run-stardew-native-local-player-pan-ore-smoke.mjs", "ore_panned", "native_pan_ore_v1"),
+  gate("pan_ore", 1, null, "ore_panned", "native_pan_ore_v1", "contract"),
   gate("claim_mail_attachment", 1, null, "mail_claimed", "native_claim_mail_attachment_v1", "contract"),
   // Promoted to live-verified after their native-local gates passed.
   gate("build_farm_building", 1, null, "farm_building_built", "native_build_farm_building_v1", "contract"),
