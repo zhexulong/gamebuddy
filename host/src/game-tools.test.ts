@@ -2479,6 +2479,60 @@ test("a selection is a NEW question about the same revision, so the unchanged sh
   assert.match(plainSecond.text, /世界没有变化/u);
 });
 
+test("plain stardew_observe does not say unchanged when world state changes without a revision bump (8ff0ad80 rev 19)", async () => {
+  const state = {
+    connected: true,
+    latestReasonCode: null,
+    latestReceipt: null,
+    snapshot: {
+      ...selectionSnapshot(),
+      revision: 19,
+      location: "BusStop",
+      timeOfDay: 2600,
+      dayOfMonth: 5,
+      seasonIndex: 0,
+      year: 1,
+      actorDispositionKind: "pass_out",
+      pendingLevelUps: [] as string[],
+    } as Record<string, unknown>,
+  };
+  const tools = createStardewObservationTools({
+    state,
+    observe: async () => undefined,
+  } as never);
+
+  const night = await selectionExecute(tools, {});
+  assert.match(night.text, /revision 19/u);
+  assert.match(night.text, /巴士站/u);
+
+  const stillNight = await selectionExecute(tools, {});
+  assert.match(stillNight.text, /自 revision 19 以来世界没有变化/u);
+
+  state.snapshot = {
+    ...selectionSnapshot(),
+    revision: 19,
+    location: "FarmHouse",
+    timeOfDay: 600,
+    dayOfMonth: 6,
+    seasonIndex: 0,
+    year: 1,
+    actionable: false,
+    actorDispositionKind: "modal",
+    actorDispositionDetail: "LevelUpMenu",
+    actorDispositionActionOwned: false,
+    pendingLevelUps: ["3@1"],
+  };
+
+  const morning = await selectionExecute(tools, {});
+  assert.doesNotMatch(
+    morning.text,
+    /没有变化/u,
+    `changed world at same revision must publish fresh world-state: ${morning.text}`,
+  );
+  assert.match(morning.text, /农舍/u);
+  assert.match(morning.text, /LevelUpMenu/u);
+});
+
 test("a selection the rows do not have is refused BY NAME, before the bridge is asked", async () => {
   const { tools, refresh } = selectionIntegration();
   // ONE CASE PER REFUSAL ARM of `readObservationSelection`, which is read in this order: the top-level vocabulary, then
@@ -2996,4 +3050,9 @@ test("an empty search shows what the surface has, so a wrong vocabulary is not r
 
 test("respond_level_up documents pendingLevelUps (skill@level) for confirm in addition to pendingLevelUpChoices (606a79d6 T22)", () => {
   assert.match(DECLARED_ACTION_TOOL_DESCRIPTIONS.respond_level_up, /pendingLevelUps/u);
+  assert.match(
+    DECLARED_ACTION_TOOL_DESCRIPTIONS.respond_level_up,
+    /split\("@"\)/u,
+    "respond_level_up description must tell the planner that pendingLevelUps items are 'skill@level' strings to split on '@'",
+  );
 });

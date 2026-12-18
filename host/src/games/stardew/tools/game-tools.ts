@@ -698,18 +698,32 @@ function observationReasonCode(
  * A SELECTION is always new: the model asked a NEW question about the same revision, and "the world has not changed"
  * would leave that question unanswered.
  */
+function renderPlainWorldState(bounded: BoundedObservation, revision: number): string {
+  return composeWorldState({
+    snapshot: bounded.snapshot as unknown as Snapshot,
+    revision,
+    ageTurns: 0,
+    // This answer IS the observation the block describes, so its age is zero on both measures.
+    ageMs: 0,
+    contentAgeMs: 0,
+  });
+}
+
 function observationNovelty(
   parts: Readonly<{
     bounded: BoundedObservation | null;
     revision: number | undefined;
     observedRevisionShown: number | undefined;
+    observedWorldRenderedShown: string | undefined;
     selectionAnswer: SelectionAnswer | null;
   }>,
-): Readonly<{ unchanged: boolean; fresh: boolean }> {
+): Readonly<{ unchanged: boolean; fresh: boolean; renderedWorldState: string | undefined }> {
   if (parts.selectionAnswer !== null || parts.bounded === null || parts.revision === undefined)
-    return { unchanged: false, fresh: false };
-  const unchanged = parts.revision === parts.observedRevisionShown;
-  return { unchanged, fresh: !unchanged };
+    return { unchanged: false, fresh: false, renderedWorldState: undefined };
+  const renderedWorldState = renderPlainWorldState(parts.bounded, parts.revision);
+  const unchanged =
+    parts.revision === parts.observedRevisionShown && renderedWorldState === parts.observedWorldRenderedShown;
+  return { unchanged, fresh: !unchanged, renderedWorldState };
 }
 
 /**
@@ -730,6 +744,7 @@ function composeObservationBody(
     bounded: BoundedObservation | null;
     revision: number | undefined;
     unchanged: boolean;
+    renderedWorldState: string | undefined;
     selectionAnswer: SelectionAnswer | null;
   }>,
 ): string {
@@ -737,14 +752,7 @@ function composeObservationBody(
   if (parts.bounded === null || parts.revision === undefined) return "";
   return parts.unchanged
     ? unchangedWorldAnswer(parts.revision)
-    : composeWorldState({
-        snapshot: parts.bounded.snapshot as unknown as Snapshot,
-        revision: parts.revision,
-        ageTurns: 0,
-        // This answer IS the observation the block describes, so its age is zero on both measures.
-        ageMs: 0,
-        contentAgeMs: 0,
-      });
+    : (parts.renderedWorldState ?? renderPlainWorldState(parts.bounded, parts.revision));
 }
 
 /** The model-facing text of one answer: the stale warning first, then the world; or the absence, in its own words. */
@@ -1092,9 +1100,10 @@ export function createStardewObservationTools(
   // Which catalog revision this model has already been shown. Held in the closure because the connection
   // state belongs to the bridge, and "what this model has been told" is a property of the model's view.
   let surfaceRevisionShown: number | undefined;
-  // The snapshot revision this tool last ANSWERED with. An observation that finds the revision it already
-  // stated is one line, because the caller already has the world.
+  // The snapshot revision and rendered `<world-state>` this tool last answered with. A bare observation that finds
+  // BOTH the same revision AND the same rendered world state is one line, because the caller already has the world.
   let observedRevisionShown: number | undefined;
+  let observedWorldRenderedShown: string | undefined;
   const observe = defineTool({
     name: "stardew_observe",
     label: "Observe Stardew",
@@ -1228,9 +1237,24 @@ export function createStardewObservationTools(
         selectionAnswer = attempt.answer;
         selectionGate = attempt.gate;
       }
-      const novelty = observationNovelty({ bounded, revision, observedRevisionShown, selectionAnswer });
-      const body = composeObservationBody({ bounded, revision, unchanged: novelty.unchanged, selectionAnswer });
-      if (novelty.fresh) observedRevisionShown = revision;
+      const novelty = observationNovelty({
+        bounded,
+        revision,
+        observedRevisionShown,
+        observedWorldRenderedShown,
+        selectionAnswer,
+      });
+      const body = composeObservationBody({
+        bounded,
+        revision,
+        unchanged: novelty.unchanged,
+        renderedWorldState: novelty.renderedWorldState,
+        selectionAnswer,
+      });
+      if (novelty.fresh) {
+        observedRevisionShown = revision;
+        observedWorldRenderedShown = novelty.renderedWorldState;
+      }
       return {
         content: [
           {
@@ -2247,7 +2271,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     remove_placed_item:
       "Remove a placed object from the world: slot is optional because the handler picks an Axe or Pickaxe from the pack and restores the previous selection on exit (or pass a tool slot from toolSlots). Pass x and y (and optionally expectedTargetId from worldObjectTargets, or omit expectedTargetId to resolve the live object at (x, y) on execution). A pack with neither tool, or a tool that cannot remove THIS object, is refused by name, and success is the object GONE from the tile.",
     respond_level_up:
-      'Settle the level-up the actor is being shown (do not use dismiss_modal on LevelUpMenu): choice "confirm" for an ordinary level, or "branch_a"/"branch_b" for one of the two professions a level-5 or level-10 menu offers. For ordinary levels ("confirm"), read the `skill@level` strings (e.g. "3@1" -> expectedSkill: 3, expectedLevel: 1) from `snapshot.pendingLevelUps` or the `Modal: LevelUpMenu` line in `<world-state>` / `observe`; `snapshot.pendingLevelUpChoices` is populated only for level-5/10 profession menus.',
+      'Settle the level-up the actor is being shown (do not use dismiss_modal on LevelUpMenu): choice "confirm" for an ordinary level, or "branch_a"/"branch_b" for one of the two professions a level-5 or level-10 menu offers. For ordinary levels ("confirm"), `snapshot.pendingLevelUps` contains `"skill@level"` strings (NOT objects and NOT passable directly as `expectedSkill`); parse each via `const [s, l] = String(u).split("@").map(Number); builder.respond_level_up({ choice: "confirm", expectedSkill: s, expectedLevel: l })` (e.g. `"3@1"` -> expectedSkill: 3, expectedLevel: 1), or read the `Modal: LevelUpMenu` line in `<world-state>`. `snapshot.pendingLevelUpChoices` is populated only for level-5/10 profession menus.',
     ride_bus:
       "Ride the native bus from the Bus Stop ticket machine to the desert. Stand next to the ticket machine first (otherwise the action refuses with bus_ticket_machine_out_of_reach). The Mod verifies the vault, the driver and the fare itself, then drives the game's own ticket interaction: the receipt arrives as bus_arrived when the actor is in the desert, or bus_arrival_unconfirmed if the ride never completes.",
     ride_minecart:
