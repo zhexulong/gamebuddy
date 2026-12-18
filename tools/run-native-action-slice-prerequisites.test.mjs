@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
+  loadSmokeContractFile,
   readActionSurface,
   readProtocolControls,
   SMOKE_CONTRACT_SCHEMA,
   validateSmokeContract,
 } from "./lib/stardew-action-smoke-contract.mjs";
-import { runContractPrerequisites } from "./lib/stardew-contract-prerequisites.mjs";
+import { runContractPrerequisites, SIT_ON_SEAT_SELECTION } from "./lib/stardew-contract-prerequisites.mjs";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { runActionSlice, runProgramActionSlice } from "./run-native-action-slice.mjs";
 
@@ -535,5 +537,309 @@ test("a program contract whose prerequisite fails is blocked by name without com
   assert.equal(
     harness.events.some((entry) => entry.type === "compile"),
     false,
+  );
+});
+
+function standUpContractInput() {
+  return {
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "stand_up",
+    program: false,
+    prerequisites: [{ kind: "sit_on_seat" }],
+    discovery: {
+      none: "stand_up names only the actor's body; the prerequisite seats her on the fixture's own seat",
+    },
+    args: {},
+    evidence: {
+      stood_up_before: "false",
+      stood_up_after: "true",
+      native_dispatched: "true",
+    },
+  };
+}
+
+function standUpPrerequisiteContract() {
+  return validateSmokeContract(standUpContractInput(), {
+    surface: readActionSurface(),
+    protocolControls: readProtocolControls(),
+  });
+}
+
+test("a sit_on_seat prerequisite schema accepts stand_up only where the fixture arms sit_seat and stand_up", () => {
+  const raw = standUpContractInput();
+  const loaded = standUpPrerequisiteContract();
+  assert.deepEqual(loaded.prerequisites, [{ kind: "sit_on_seat" }]);
+  assert.equal(loaded.program, false);
+  assert.equal(loaded.expectedReasonCode, "stood_up");
+  assert.throws(
+    () =>
+      validateSmokeContract(
+        { ...raw, prerequisites: [{ kind: "sit_on_seat", seat: "(F)0" }] },
+        { surface: readActionSurface(), protocolControls: readProtocolControls() },
+      ),
+    /smoke_contract_unknown_key:prerequisites\[\]\.seat/u,
+  );
+  assert.throws(
+    () =>
+      validateSmokeContract(
+        { ...raw, prerequisites: ["sit_on_seat"] },
+        { surface: readActionSurface(), protocolControls: readProtocolControls() },
+      ),
+    /smoke_contract_prerequisites_invalid/u,
+  );
+  assert.throws(
+    () =>
+      validateSmokeContract(
+        { ...raw, prerequisites: [{ kind: "sit_on_seat" }, { kind: "sit_on_seat" }] },
+        { surface: readActionSurface(), protocolControls: readProtocolControls() },
+      ),
+    /smoke_contract_prerequisite_duplicate_kind:stand_up:sit_on_seat/u,
+  );
+  assert.throws(
+    () =>
+      validateSmokeContract(
+        {
+          ...raw,
+          action: "till_soil",
+          expectedReasonCode: "soil_tilled",
+          discovery: { cardinality: "at_least_one", select: "first", requiredFields: ["x", "y"] },
+          args: { x: 1, y: 1, charge: 0 },
+          evidence: {},
+        },
+        { surface: readActionSurface(), protocolControls: readProtocolControls() },
+      ),
+    /smoke_contract_prerequisite_action_not_armed:till_soil:sit_on_seat:sit_seat,stand_up/u,
+  );
+  const sitSeat = loadSmokeContractFile(fileURLToPath(new URL("../contracts/smoke/sit_seat.json", import.meta.url)));
+  assert.equal(SIT_ON_SEAT_SELECTION.source, sitSeat.discovery.source);
+  assert.deepEqual(SIT_ON_SEAT_SELECTION.requiredFields, sitSeat.discovery.requiredFields);
+  assert.deepEqual(SIT_ON_SEAT_SELECTION.require, sitSeat.discovery.require);
+});
+
+function makeSitWorld({
+  capabilities = [...new Set([...readProtocolControls(), "sit_seat", "stand_up"])],
+  worldObjectTargets = [
+    {
+      targetId: "placed_furniture_rug",
+      kind: "placed_furniture",
+      location: "FarmHouse",
+      x: 3,
+      y: 9,
+      qualifiedItemId: "(F)1",
+    },
+    {
+      targetId: "placed_furniture_seat",
+      kind: "placed_furniture",
+      location: "FarmHouse",
+      x: 4,
+      y: 10,
+      qualifiedItemId: "(F)0",
+    },
+  ],
+  sitTerminal = { state: "succeeded", reasonCode: "seated" },
+  afterSit = (snapshot) => snapshot,
+} = {}) {
+  const requests = [];
+  const receipts = [];
+  let revision = 1;
+  const initial = {
+    revision,
+    location: "FarmHouse",
+    tile: { x: 6, y: 10 },
+    actionable: true,
+    activeExecution: null,
+    capabilities,
+    worldObjectTargets,
+  };
+  const client = {
+    state: {
+      sessionId: "prerequisite_sit_test",
+      connected: true,
+      catalogRegistrations: publishedActionRegistrations(),
+      snapshot: initial,
+    },
+    observe: async () => client.state.snapshot,
+    execute: async (request) => {
+      requests.push({ action: request.action, args: request.args, expectedRevision: request.expectedRevision });
+      const executionId = `${request.action}_exec_${requests.length}`;
+      if (request.action === "sit_seat") {
+        revision += 1;
+        client.state.snapshot = afterSit({ ...client.state.snapshot, revision });
+        const accepted = {
+          requestId: request.requestId,
+          executionId,
+          state: "accepted",
+          reasonCode: "accepted",
+          revision,
+        };
+        receipts.push({
+          requestId: request.requestId,
+          executionId,
+          actionId: "sit_seat",
+          ...sitTerminal,
+          revision,
+          evidence: {
+            detail:
+              `target=${request.args.expectedTargetId};tile=${request.args.x},${request.args.y};` +
+              "location=FarmHouse;seated_before=false;seated_after=true",
+          },
+        });
+        return accepted;
+      }
+      if (request.action === "stand_up") {
+        revision += 1;
+        client.state.snapshot = { ...client.state.snapshot, revision };
+        const accepted = {
+          requestId: request.requestId,
+          executionId,
+          state: "accepted",
+          reasonCode: "accepted",
+          revision,
+        };
+        receipts.push({
+          requestId: request.requestId,
+          executionId,
+          actionId: "stand_up",
+          state: "succeeded",
+          reasonCode: "stood_up",
+          revision,
+          evidence: { detail: "stood_up_before=false;stood_up_after=true;native_dispatched=true" },
+        });
+        return accepted;
+      }
+      throw new Error(`unexpected action ${request.action}`);
+    },
+  };
+  return { client, receipts, requests };
+}
+
+const SIT_PREREQUISITE_TIMEOUTS = Object.freeze({ stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 });
+
+test("a direct stand_up contract's sit_on_seat prerequisite sits on the fixture seat and binds stand_up to the fresh snapshot", async () => {
+  const world = makeSitWorld();
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: standUpPrerequisiteContract(),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: SIT_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "stood_up");
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["sit_seat", "stand_up"],
+  );
+  assert.deepEqual(world.requests[0].args, {
+    x: 4,
+    y: 10,
+    expectedTargetId: "placed_furniture_seat",
+  });
+  assert.deepEqual(world.requests[1].args, {});
+  assert.equal(world.requests[0].expectedRevision, 1, "sit_seat binds to the initial observation");
+  assert.equal(world.requests[1].expectedRevision, 2, "stand_up binds to the post-sit actionable snapshot");
+  assert.equal(result.receipt.revision, 3);
+  const dispatch = result.trace.find((entry) => entry.step === "prerequisite_dispatch");
+  assert.equal(dispatch.action, "sit_seat");
+  assert.equal(dispatch.kind, "sit_on_seat");
+  const complete = result.trace.findLast((entry) => entry.step === "prerequisite_complete");
+  assert.equal(complete.kind, "sit_on_seat");
+  assert.equal(complete.seated, true);
+  assert.equal(complete.revision, 2);
+  assert.equal(complete.target.targetId, "placed_furniture_seat");
+});
+
+test("a sit_on_seat prerequisite refuses when no truthful seat row is published and dispatches no frame", async () => {
+  const world = makeSitWorld({
+    worldObjectTargets: [
+      {
+        targetId: "placed_furniture_rug",
+        kind: "placed_furniture",
+        location: "FarmHouse",
+        x: 3,
+        y: 9,
+        qualifiedItemId: "(F)1",
+      },
+      {
+        targetId: "placed_furniture_seat_without_location",
+        kind: "placed_furniture",
+        x: 4,
+        y: 10,
+        qualifiedItemId: "(F)0",
+      },
+    ],
+  });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: standUpPrerequisiteContract(),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: SIT_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(result.reasonCode, "slice_prerequisite_failed:sit_on_seat:seat_missing");
+  assert.equal(world.requests.length, 0);
+});
+
+test("a refused sit_seat terminal blocks by name before stand_up is dispatched", async () => {
+  const world = makeSitWorld({
+    sitTerminal: { state: "rejected", reasonCode: "sit_seat_occupied" },
+  });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: standUpPrerequisiteContract(),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: SIT_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(result.reasonCode, "slice_prerequisite_failed:sit_on_seat:seat_refused:rejected/sit_seat_occupied");
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["sit_seat"],
+  );
+});
+
+test("a non-activable snapshot is refused by name before any sit_seat frame", async () => {
+  const world = makeSitWorld();
+  world.client.state.snapshot = { ...world.client.state.snapshot, actionable: false };
+  await assert.rejects(
+    runContractPrerequisites({
+      client: world.client,
+      receipts: world.receipts,
+      contract: { prerequisites: [{ kind: "sit_on_seat" }] },
+      snapshot: world.client.state.snapshot,
+      requestIdPrefix: "probe",
+      prerequisiteTimeouts: SIT_PREREQUISITE_TIMEOUTS,
+    }),
+    /slice_prerequisite_failed:sit_on_seat:prerequisite_player_not_actionable:sit_on_seat/u,
+  );
+  assert.equal(world.requests.length, 0);
+});
+
+test("a seat whose post-sit snapshot still reports an active execution refuses stand_up by name", async () => {
+  const world = makeSitWorld({
+    afterSit: (snapshot) => ({
+      ...snapshot,
+      actionable: false,
+      activeExecution: { state: "running", reasonCode: "accepted" },
+    }),
+  });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: standUpPrerequisiteContract(),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: { stabilizeTimeoutMs: 1, terminalTimeoutMs: 1_000 },
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(result.reasonCode, "slice_prerequisite_failed:sit_on_seat:native_fresh_snapshot_timeout");
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["sit_seat"],
   );
 });

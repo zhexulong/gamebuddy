@@ -23,6 +23,11 @@
  *
  * A `travel_to_farm` PREREQUISITE IS IDEMPOTENT. An actor already on the Farm dispatches no frame and keeps the
  * observed snapshot; the runner preludes all guarded their travel the same way.
+ *
+ * A `sit_on_seat` PREREQUISITE SEATS THE ACTOR FIRST. An action whose own postcondition needs the actor already
+ * sitting (`stand_up`) names that kind; it selects the same `placed_furniture`/`(F)0` row the `sit_seat` contract
+ * discovers from `worldObjectTargets`, dispatches production `sit_seat` through `executeFresh`, requires the
+ * `seated` terminal, and waits for a fresh actionable snapshot with no active execution before the judged frame.
  */
 
 import { fixtureActions } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
@@ -33,6 +38,8 @@ import {
   observeFresh,
   summarizeReceipt,
   waitForActionable,
+  waitForFreshSnapshot,
+  waitForTerminal,
 } from "./stardew-native-smoke-harness-v1.mjs";
 
 const PREREQUISITE_KEYS = Object.freeze(["kind"]);
@@ -139,16 +146,111 @@ async function travelToFarm({
 }
 
 /**
+ * The seat row `sit_on_seat` selects, matching `contracts/smoke/sit_seat.json`'s discovery.
+ */
+export const SIT_ON_SEAT_SELECTION = Object.freeze({
+  source: "worldObjectTargets",
+  requiredFields: Object.freeze(["targetId", "kind", "location", "x", "y", "qualifiedItemId"]),
+  require: Object.freeze({ kind: "placed_furniture", qualifiedItemId: "(F)0" }),
+});
+
+function selectSeatRow(snapshot) {
+  const entries = snapshot?.[SIT_ON_SEAT_SELECTION.source];
+  if (!Array.isArray(entries)) return null;
+  return (
+    entries.find((row) => {
+      if (row === null || typeof row !== "object" || Array.isArray(row)) return false;
+      for (const field of SIT_ON_SEAT_SELECTION.requiredFields) {
+        const value = row[field];
+        if (value === undefined || value === null || value === "") return false;
+      }
+      for (const [field, expected] of Object.entries(SIT_ON_SEAT_SELECTION.require)) {
+        if (row[field] !== expected) return false;
+      }
+      return (
+        typeof row.targetId === "string" &&
+        row.targetId.length > 0 &&
+        typeof row.location === "string" &&
+        row.location.length > 0 &&
+        Number.isSafeInteger(row.x) &&
+        Number.isSafeInteger(row.y)
+      );
+    }) ?? null
+  );
+}
+
+async function sitOnSeat({
+  client,
+  receipts,
+  snapshot,
+  trace,
+  requestIdPrefix,
+  stabilizeTimeoutMs,
+  terminalTimeoutMs,
+}) {
+  if (snapshot?.actionable !== true || snapshot.activeExecution != null)
+    throw new Error("prerequisite_player_not_actionable:sit_on_seat");
+  const seat = selectSeatRow(snapshot);
+  if (seat === null) throw new Error("seat_missing");
+  const args = { x: seat.x, y: seat.y, expectedTargetId: seat.targetId };
+  const requestId = `${requestIdPrefix}_sit_on_seat_${Date.now()}_${trace.length}`;
+  const accepted = await executeFresh(client, {
+    requestId,
+    idempotencyKey: `${requestId}_idem`,
+    action: "sit_seat",
+    args,
+    snapshot,
+  });
+  trace.push({
+    step: "prerequisite_dispatch",
+    kind: "sit_on_seat",
+    phase: "sit_seat",
+    action: "sit_seat",
+    args,
+    requestId,
+    receipt: summarizeReceipt(accepted),
+  });
+  if (accepted.state !== "accepted") throw new Error(`seat_not_accepted:${accepted.reasonCode}`);
+  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
+  if (terminal.state !== "succeeded" || terminal.reasonCode !== "seated")
+    throw new Error(`seat_refused:${terminal.state}/${terminal.reasonCode}`);
+  const after = await waitForFreshSnapshot(client, {
+    minRevision: Number.isSafeInteger(terminal.revision) ? terminal.revision : 0,
+    timeoutMs: stabilizeTimeoutMs,
+    requireActionable: true,
+    check: (latest) => latest.actionable === true && latest.activeExecution == null,
+  });
+  trace.push({
+    step: "prerequisite_complete",
+    kind: "sit_on_seat",
+    target: {
+      targetId: seat.targetId,
+      x: seat.x,
+      y: seat.y,
+      location: seat.location,
+      qualifiedItemId: seat.qualifiedItemId,
+    },
+    location: after.location,
+    revision: after.revision,
+    seated: true,
+  });
+  return after;
+}
+
+/**
  * The supported prerequisite kinds, and nothing else.
  *
- * `travel_to_farm` is the one supported kind today because it is the one every multi-step/travel contract-route
- * action actually needs, and it is backed by the existing production helper. A generic action chain is still a
- * program or a runner: a contract entry names a kind here, never a script.
+ * `travel_to_farm` states the production travel prelude and `sit_on_seat` states the production seat prelude. A
+ * generic action chain is still a program or a runner: a contract entry names a kind here, never a script.
  */
 export const PREREQUISITE_KINDS = Object.freeze({
   travel_to_farm: Object.freeze({
     requiredActions: Object.freeze(["move_to_tile", "enter_exit"]),
     run: travelToFarm,
+  }),
+  sit_on_seat: Object.freeze({
+    requiredActions: Object.freeze(["sit_seat", "stand_up"]),
+    run: sitOnSeat,
   }),
 });
 
