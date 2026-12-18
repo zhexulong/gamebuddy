@@ -3001,7 +3001,7 @@ test("fertilize_tile accepts the producer's slot and named_slot evidence, and re
 
 test("quest item delivery requires a nonempty quest_id and reads the real delivery shape", () => {
   const detail =
-    "location=Farm;target=npc_relationship_0123456789abcdef;tile=3,4;npc=Jodi;item=(O)190;slot=4;" +
+    "location=Farm;target=npc_relationship_0123456789abcdef;tile=3,4;npc=Jodi;item=(O)190;slot=4;named_slot=4;" +
     "stack_before=1;points_before=0;gifts_today_before=0;gifts_this_week_before=0;quest_25_completed_before=false;" +
     "quest_id=11;quest_target=Jodi;quest_item=(O)190;quest_number=1;quest_daily=true;quest_completed_before=false;" +
     "quest_completed_after=true;quest_stays_in_log=true;completed_quests_before=0;completed_quests_after=1;" +
@@ -3020,6 +3020,29 @@ test("quest item delivery requires a nonempty quest_id and reads the real delive
       state: "succeeded",
       reasonCode: "quest_item_delivered",
       evidence: { detail: detail.replace("quest_id=11", "quest_id=") },
+    }).accepted,
+    false,
+  );
+});
+
+test("place_crab_pot accepts the producer's named_slot and empty-overlay marker", () => {
+  const detail =
+    "source=(O)710;location=Farm;x=10;y=12;target=crab_pot_placement_0123456789abcdef;item=(O)710;slot=4;named_slot=4;" +
+    "source_empty_before=true;is_crab_pot=true;owner=680508790015262242;offset_x=0;offset_y=0;overlay_tiles=none;" +
+    "inventory_before=1;inventory_after=0";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("place_crab_pot", {
+      state: "succeeded",
+      reasonCode: "crab_pot_placed",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("place_crab_pot", {
+      state: "succeeded",
+      reasonCode: "crab_pot_placed",
+      evidence: { detail: detail.replace(";named_slot=4", "").replace(";overlay_tiles=none", "") },
     }).accepted,
     false,
   );

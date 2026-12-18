@@ -277,6 +277,7 @@ function hasQuestItemDeliveredCompletionEvidence(detail: string): boolean {
       "npc",
       "item",
       "slot",
+      "named_slot",
       "stack_before",
       "points_before",
       "gifts_today_before",
@@ -311,6 +312,7 @@ function hasQuestItemDeliveredCompletionEvidence(detail: string): boolean {
         hasOpaqueEvidenceValue(e.npc) &&
         hasOpaqueEvidenceValue(e.item) &&
         validSlot(e.slot) &&
+        validSlot(e.named_slot) &&
         stackBefore !== null &&
         signedIntegerEvidenceValue(e.points_before) !== null &&
         integerEvidenceValue(e.gifts_today_before) !== null &&
@@ -2262,6 +2264,7 @@ function hasPlaceCrabPotCompletionEvidence(detail: string): boolean {
     "target",
     "item",
     "slot",
+    "named_slot",
     "source_empty_before",
     "is_crab_pot",
     "owner",
@@ -2290,6 +2293,7 @@ function hasPlaceCrabPotCompletionEvidence(detail: string): boolean {
     evidence.item === "(O)710" &&
     slot !== null &&
     slot <= 36 &&
+    validSlot(evidence.named_slot) &&
     evidence.source_empty_before === "true" &&
     evidence.is_crab_pot === "true" &&
     hasDecimalOwnerIdEvidenceValue(evidence.owner) &&
@@ -2309,6 +2313,7 @@ function hasPlaceCrabPotCompletionEvidence(detail: string): boolean {
  */
 function hasCrabPotOverlayEvidence(value: string | undefined): boolean {
   if (value === undefined) return false;
+  if (value === "none") return true;
   return /^(?:0|[1-9][0-9]*),(?:0|[1-9][0-9]*):[1-9][0-9]*(?:\|(?:0|[1-9][0-9]*),(?:0|[1-9][0-9]*):[1-9][0-9]*)*$/.test(
     value,
   );
