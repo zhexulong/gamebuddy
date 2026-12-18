@@ -17,10 +17,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-break-container-source-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-break-resource-clump-smoke.mjs",
       "reason": "predates_the_template"
     },

@@ -312,13 +312,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // Promoted to live-verified on 2026-10-08 after their native-local gates passed.
   gate("place_owned_object", 1, null, "owned_object_placed", "native_world_object_v1", "contract"),
   gate("remove_placed_item", 1, null, "placed_item_removed", "native_world_object_v1", "contract"),
-  gate(
-    "break_container",
-    1,
-    "run-stardew-native-local-player-break-container-source-smoke.mjs",
-    "container_source_broken",
-    "native_world_object_v1",
-  ),
+  gate("break_container", 1, null, "container_source_broken", "native_world_object_v1", "contract"),
   gate("use_bomb", 1, "run-stardew-native-local-player-use-bomb-smoke.mjs", "bomb_detonated", "native_use_bomb_v1"),
   gate(
     "equip_wearable",

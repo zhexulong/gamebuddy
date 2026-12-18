@@ -7810,7 +7810,7 @@
       },
       {
         "actionId": "break_container",
-        "runner": "run-stardew-native-local-player-break-container-source-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_world_object_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 52,
-      "sharesHarness": 52,
+      "runnerFound": 51,
+      "sharesHarness": 51,
       "missing": 0,
-      "contractRoute": 49
+      "contractRoute": 50
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

@@ -67,7 +67,6 @@ const MOD_CONFIG_PATH = resolve(TOOLS, "..", "integrations", "stardew", "ModConf
 const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-craft-partial-recovery-chain-smoke.mjs": "craft_item",
   "run-stardew-native-local-player-enter-mine-descent-smoke.mjs": "enter_mine_descent",
-  "run-stardew-native-local-player-break-container-source-smoke.mjs": "break_container",
   "run-stardew-native-local-player-harvest-inventory-full-recovery-chain-smoke.mjs": "harvest_crop",
   "run-stardew-native-local-player-machine-ab-smoke.mjs": "machine_inspect",
   "run-stardew-native-local-player-navigation-mutation-smoke.mjs": "navigation_mutation",

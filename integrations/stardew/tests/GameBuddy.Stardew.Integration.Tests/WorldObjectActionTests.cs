@@ -31,11 +31,6 @@ public sealed class WorldObjectActionTests
 {
     private const string HandlerFile = "farmhandexecutioncontroller.worldobjectactions.cs";
     private const string FixtureFile = "ModEntry.Fixtures.WorldObject.cs";
-    private static readonly string[] RunnerFiles =
-    {
-        "run-stardew-native-local-player-break-container-source-smoke.mjs",
-    };
-
     private static readonly (string ActionId, string Family, string Postcondition, string NativeBinding, string[] Arguments)[] LaneActions =
     {
         ("place_owned_object", "buildings_farm_management", "owned_object_placed", "Object.placementAction",
@@ -304,7 +299,7 @@ public sealed class WorldObjectActionTests
     }
 
     [Fact]
-    public void Runner_FilesExistAndUseTheTestLoaderAndAcceptEitherReceiptShape()
+    public void Contracts_DeclareTheProgramModeWorldObjectTargets()
     {
         ReadRepositoryFile("contracts/smoke/place_owned_object.json")
             .Should().Contain("\"action\": \"place_owned_object\"")
@@ -314,22 +309,11 @@ public sealed class WorldObjectActionTests
             .And.Contain("\"program\": true")
             .And.Contain("\"bindRow\": \"worldObjectTargets\"")
             .And.Contain("\"kind\": \"removable_object\"");
-        foreach (string runnerFile in RunnerFiles)
-        {
-            string runner = ReadRepositoryFile(Path.Combine("tools", runnerFile));
-            // The production Host generation is unavailable here; omitting the test loader
-            // fails before the game is ever reached.
-            runner.Should().Contain("loadModule: loadHostTestModule");
-            // The native work can settle inside the request, so the immediate response may BE
-            // the terminal: the runner must accept either shape and then assert the terminal.
-            runner.Should().Contain("waitForTerminal(receipts, accepted, terminalTimeoutMs)");
-            runner.Should().NotContain("accepted.state !== \"accepted\"");
-            // Loose optional-member comparison: the Mod omits null members, so an absent
-            // member arrives as undefined and `undefined !== null` would fail a correct run.
-            runner.Should().Contain("== null");
-            // Failure messages carry the observed facts, never a clause name alone.
-            runner.Should().Contain("describeCandidates(");
-        }
+        ReadRepositoryFile("contracts/smoke/break_container.json")
+            .Should().Contain("\"action\": \"break_container\"")
+            .And.Contain("\"program\": true")
+            .And.Contain("\"bindRow\": \"worldObjectTargets\"")
+            .And.Contain("\"kind\": \"breakable_container\"");
     }
 
     // ---------------------------------------------------------------------------------
