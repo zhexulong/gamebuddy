@@ -32,8 +32,19 @@
  *
  * WHAT A CONTRACT MAY SAY (and nothing else, because a key nobody reads is a key that lies):
  *   action, prerequisites, discovery, args, evidence, worldAfter, afterStale, stale, unasserted, assertion,
- *   and `expectedReasonCode` only where the declaration is generic (`native_action_postcondition`) and therefore
- *   derives nothing.
+ *   fixture, and `expectedReasonCode` only where the declaration is generic (`native_action_postcondition`) and
+ *   therefore derives nothing.
+ *
+ * AN ARGUMENT MAY READ ONE APPROVED SNAPSHOT PATH. `$target.<field>` binds a discovered row and `$secondary.<arg>`
+ * binds another matched row; a value like `$snapshot.tile.x` binds the actor's own tile from the snapshot the request
+ * is built against, which is the one fact no target row publishes for `toggle_tool_light`. The supported paths are a
+ * closed list (`SNAPSHOT_ARGUMENT_PATHS`): paths are scalar snapshot facts an action argument can name, never a list
+ * row, a computed expression or an arbitrary property lookup. A path outside the list is refused by name.
+ *
+ * THE FIXTURE OPTION A SCENARIO CANNOT STATE. `fixture` carries the narrow set of fixture config options a contract
+ * needs beyond the derived scenario - `heldItemQualifiedId` for `hold_up_item`, whose gesture needs an ordinary object
+ * in hand rather than an empty slot. It is validated here and reaches the fixture config unchanged; absent means the
+ * fixture writes the same empty value every earlier run wrote.
  *
  * PREREQUISITES BEFORE THE JUDGED ACTION. `"prerequisites": [{ "kind": "travel_to_farm" }]` states the production
  * travel prelude; `stardew-contract-prerequisites.mjs` owns supported kinds, fixture-arm checks and execution. The
@@ -84,7 +95,10 @@ import {
 import { STARDEW_CONTRACT_HELPER_RUNNERS } from "../stardew-action-gate-descriptors.mjs";
 import { parseJavaScript } from "./javascript-ast.mjs";
 import { ISOLATION_MODES } from "./stardew-action-gate-groups.mjs";
+import { createContractInputRules } from "./stardew-action-contract-inputs.mjs";
 import { validatePrerequisiteDeclarations } from "./stardew-contract-prerequisites.mjs";
+
+export { SNAPSHOT_ARGUMENT_PATHS } from "./stardew-action-contract-inputs.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -118,6 +132,7 @@ const CONTRACT_KEYS = Object.freeze([
   "delta",
   "unasserted",
   "assertion",
+  "fixture",
 ]);
 
 const REAL_SAVE_TIERS = Object.freeze(["single_player_real_save", "paired_live", "heavy_real_window"]);
@@ -325,23 +340,14 @@ export function deriveActionFacts(actionId, { surface = null, protocolControls =
   });
 }
 
-/** `$target.<field>` - the only substitution a contract may make. */
-function substitutionField(value) {
-  if (typeof value !== "string") return null;
-  const match = /^\$target\.([A-Za-z][A-Za-z0-9_]{0,63})$/u.exec(value);
-  return match === null ? null : match[1];
-}
-
-function isBindingPlaceholder(value) {
-  return typeof value === "string" && /^\$(?:target|secondary)\.[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(value);
-}
-
 function assertKeys(value, allowed, where) {
   for (const key of Object.keys(value)) {
     if (INEXPRESSIBLE_KEYS[key] !== undefined) fail("not_expressible", `${where}.${key}:${INEXPRESSIBLE_KEYS[key]}`);
     if (!allowed.includes(key)) fail("unknown_key", `${where}.${key}`);
   }
 }
+
+const { validateArgs, validateStaleArgs, validateFixture } = createContractInputRules({ fail, assertKeys });
 
 function validateDiscovery(discovery, facts) {
   if (!isPlainObject(discovery)) fail("discovery_not_object");
@@ -376,68 +382,6 @@ function validateDiscovery(discovery, facts) {
     }),
     noneReason: null,
   };
-}
-
-/**
- * The contract's argument names and types, against the ones the action's declaration carries - every one of them.
- *
- * A CONTRACT THAT LOADS IS NOT A FRAME THAT CAN BE SENT, and until this check existed the format only knew the first
- * fact. `deposit_silo_hay`'s draft carried `{x, y, expectedTargetId}`; the declaration carries `{x, y, slot,
- * expectedTargetId}` and the Mod's `ExecutionArgumentProperties` switch demands the frame's `args` match it exactly
- * (`HasExactProperties`), so the live slice came back `bridge_rejected:invalid_envelope` with `dispatchMs` 0. The
- * frame was never sent, and two gates had already said yes - this one, and a fake-world equivalence that compared
- * verdicts between two drivers whose arguments it never looked at.
- *
- * THREE DISAGREEMENTS, ONE REFUSAL. `missing` is an argument the declaration requires and the contract omits (the
- * deposit case); `extra` is one the declaration does not carry; `wrongtype` is a value that is not the declared type.
- * One code rather than three, because they are one fact - this argument object is not this action's - and a reader of
- * a blocked run should not have to learn three names to find that out.
- *
- * A `$target.<field>` SUBSTITUTION IS EXEMPT FROM THE TYPE CHECK. Discovery rows are untyped data published by the
- * Mod, so the format cannot know whether `$target.x` is an integer; what it CAN know is that the name is declared,
- * and that is what the other two branches read.
- */
-function assertArgsAgreeWithDeclaration(args, facts) {
-  const declared = facts.argumentSchema;
-  const declaredNames = Object.keys(declared).sort();
-  const parts = [];
-  const missing = declaredNames.filter((name) => args[name] === undefined);
-  if (missing.length > 0) parts.push(`missing:${missing.join(",")}`);
-  const extra = Object.keys(args)
-    .filter((name) => declared[name] === undefined)
-    .sort();
-  if (extra.length > 0) parts.push(`extra:${extra.join(",")}`);
-  const wrongType = [];
-  for (const [name, value] of Object.entries(args)) {
-    if (declared[name] === undefined || isBindingPlaceholder(value)) continue;
-    const type = declared[name].type;
-    const agrees = DECLARED_TYPE_AGREES[type]?.(value) ?? true;
-    if (!agrees) wrongType.push(`${name}(expected_${type}:actual=${JSON.stringify(value)})`);
-  }
-  if (wrongType.length > 0) parts.push(`wrongtype:${wrongType.join(",")}`);
-  if (parts.length === 0) return;
-  fail(
-    "contract_args_disagree_with_the_declaration",
-    `${facts.actionId}:${parts.join(":")}:declared=${declaredNames.join(",")}`,
-  );
-}
-
-/**
- * One predicate per declared argument type, so the type check is a lookup rather than a chain of conditionals.
- *
- * A type this table does not carry is not checked here: the surface could publish a fourth one tomorrow, and refusing
- * it would be this file inventing a rule the declaration does not state.
- */
-const DECLARED_TYPE_AGREES = Object.freeze({
-  integer: (value) => Number.isInteger(value),
-  string: (value) => typeof value === "string",
-  boolean: (value) => typeof value === "boolean",
-});
-
-function validateArgs(args, facts) {
-  if (!isPlainObject(args)) fail("args_not_object");
-  assertArgsAgreeWithDeclaration(args, facts);
-  return Object.freeze({ ...args });
 }
 
 function validateEvidence(evidence) {
@@ -644,15 +588,6 @@ function validateStale(stale, args) {
   return Object.freeze({ args: staleArgs, refusedWith: Object.freeze([...refusedWith]) });
 }
 
-function validateStaleArgs(args) {
-  if (!isPlainObject(args)) fail("stale_args_not_object");
-  for (const [name, value] of Object.entries(args)) {
-    if (typeof value !== "string" && substitutionField(value) === null)
-      fail("stale_args_value_invalid", `${name}:${typeof value}`);
-  }
-  return Object.freeze({ ...args });
-}
-
 /**
  * Validate one contract against the action's declarations.
  *
@@ -679,6 +614,7 @@ export function validateSmokeContract(
     fail("isolation_mode_invalid", `${resolvedFacts.actionId}:${String(isolationMode)}`);
   const tier = raw.tier === undefined ? "single_player_real_save" : raw.tier;
   if (!REAL_SAVE_TIERS.includes(tier)) fail("tier_invalid", `${resolvedFacts.actionId}:${String(tier)}`);
+  const fixture = validateFixture(raw.fixture, resolvedFacts);
 
   let expectedReasonCode = resolvedFacts.expectedReasonCode;
   let expectedReasonCodes;
@@ -812,6 +748,7 @@ export function validateSmokeContract(
     isolationMode,
     tier,
     prerequisites,
+    fixture,
     bindRow: bindRow ?? null,
     secondaryBindings: Object.freeze(secondaryBindings),
     discovery,
@@ -866,18 +803,18 @@ export function adHocContract({ action, args, expectReasonCode = null }, options
   const facts = deriveActionFacts(action, options);
   const expectedReasonCode = facts.expectedReasonCode ?? expectReasonCode;
   if (expectedReasonCode === null) fail("reason_code_underivable", `${action}:${GENERIC_POSTCONDITION}:pass_--expect`);
-  if (!isPlainObject(args)) fail("args_not_object");
   // The same reader the file form uses: an ad-hoc frame the format itself would refuse is not a frame to launch a
   // game for. The difference between the two forms is where the arguments come from, never what they must say.
-  assertArgsAgreeWithDeclaration(args, facts);
+  const validatedArgs = validateArgs(args, facts);
   return Object.freeze({
     schema: SMOKE_CONTRACT_SCHEMA,
     action,
     expectedState: "succeeded",
     expectedReasonCode,
     prerequisites: Object.freeze([]),
+    fixture: Object.freeze({}),
     discovery: null,
-    args: Object.freeze({ ...args }),
+    args: validatedArgs,
     evidence: Object.freeze({}),
     worldAfter: Object.freeze([]),
     afterStale: Object.freeze([]),

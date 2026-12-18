@@ -46,6 +46,7 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const LOADER_PATH = join(ROOT, "tools/lib/stardew-action-smoke-contract.mjs");
+const INPUT_RULES_PATH = join(ROOT, "tools/lib/stardew-action-contract-inputs.mjs");
 const PREREQUISITE_PATH = join(ROOT, "tools/lib/stardew-contract-prerequisites.mjs");
 const CONTRACT_DIRECTORY = join(ROOT, "contracts/smoke");
 const TOOLS_DIRECTORY = join(ROOT, "tools");
@@ -235,11 +236,12 @@ async function expectRefusalAsync(probe, code) {
 
 /** Every `fail("<code>"` in the loader - the refusals it can make, derived rather than listed. */
 function loaderRefusalCodes(
-  source = `${readFileSync(LOADER_PATH, "utf8")}\n${readFileSync(PREREQUISITE_PATH, "utf8")}`,
+  source = `${readFileSync(LOADER_PATH, "utf8")}\n${readFileSync(INPUT_RULES_PATH, "utf8")}\n${readFileSync(PREREQUISITE_PATH, "utf8")}`,
 ) {
   // `[a-zA-Z]`, not `[a-z]`: a code that carries an uppercase letter was invisible to this scanner, and a population
-  // that quietly omits a member is the defect the probes below exist to catch. The prerequisite declaration reader is
-  // scanned beside the loader because it reports its refusals through the loader's own `fail`.
+  // that quietly omits a member is the defect the probes below exist to catch. The prerequisite declaration reader and
+  // the contract input rules module are scanned beside the loader because both report their refusals through the
+  // loader's own `fail`.
   return new Set([...source.matchAll(/fail\(\s*"([a-zA-Z][a-zA-Z0-9_]*)"/gu)].map((match) => match[1]));
 }
 
@@ -412,6 +414,22 @@ const REFUSAL_PROBES = Object.freeze([
         rowBindings: { [argument]: "x" },
       });
     },
+  },
+  { code: "fixture_not_object", probe: () => validate({ ...GENERIC_CONTRACT, fixture: [] }) },
+  { code: "fixture_empty", probe: () => validate({ ...GENERIC_CONTRACT, fixture: {} }) },
+  {
+    code: "fixture_held_item_invalid",
+    probe: () => validate({ ...GENERIC_CONTRACT, fixture: { heldItemQualifiedId: "72" } }),
+  },
+  {
+    code: "snapshot_binding_path_invalid",
+    probe: () =>
+      validate({
+        schema: SMOKE_CONTRACT_SCHEMA,
+        action: "toggle_tool_light",
+        discovery: { source: "lanternSlots", cardinality: "at_least_one", requiredFields: ["slot"] },
+        args: { slot: 1, x: "$snapshot.tile.z", y: 1 },
+      }),
   },
   { code: "discovery_not_object", probe: () => validate({ ...GENERIC_CONTRACT, discovery: "petTargets" }) },
   {
@@ -1560,6 +1578,61 @@ test("a hook that does not exist, and one that asserts a clause this contract ca
     );
     assert.ok(error.message.includes(clause), `the refusal names the clause: ${error.message}`);
   }
+});
+
+test("a contract may carry the fixture option its scenario cannot state, and its value is validated", () => {
+  const holdUpBase = {
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "hold_up_item",
+    discovery: { none: "the action names no targetFamily and the fixture arms the held hand" },
+    args: {},
+  };
+  const hand = validate({ ...holdUpBase, fixture: { heldItemQualifiedId: "(O)72" } });
+  assert.equal(hand.fixture.heldItemQualifiedId, "(O)72");
+  assert.deepEqual(validate(holdUpBase).fixture, {}, "no declared hand keeps the fixture default statement");
+  const validBoundary = `(O)${"9".repeat(61)}`;
+  assert.equal(
+    validate({ ...holdUpBase, fixture: { heldItemQualifiedId: validBoundary } }).fixture.heldItemQualifiedId,
+    validBoundary,
+  );
+  for (const invalid of ["", "72", "(O)", "(o)72", "(O)72 extra", `(O)${"9".repeat(62)}`, 72, null]) {
+    const error = expectRefusal(
+      () => validate({ ...holdUpBase, fixture: { heldItemQualifiedId: invalid } }),
+      "fixture_held_item_invalid",
+    );
+    assert.ok(error.message.includes("hold_up_item"), `the refusal names the action: ${error.message}`);
+  }
+  const extra = expectRefusal(
+    () => validate({ ...holdUpBase, fixture: { heldItemQualifiedId: "(O)72", spare: true } }),
+    "unknown_key",
+  );
+  assert.match(extra.message, /fixture\.spare$/u, "a fixture key nobody reads is refused where it sits");
+});
+
+test("an argument may bind a closed snapshot path, and any other path is refused by name", () => {
+  const raw = {
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "toggle_tool_light",
+    discovery: { source: "lanternSlots", cardinality: "at_least_one", requiredFields: ["slot"] },
+    args: { slot: "$target.slot", x: "$snapshot.tile.x", y: "$snapshot.tile.y" },
+  };
+  const loaded = validate(raw);
+  assert.deepEqual(loaded.args, raw.args, "the approved snapshot paths survive into the loaded contract");
+  for (const path of ["tile.z", "tile", "currentToolSlot", "tile.x + 1", "toolSlots.0.slot", ""]) {
+    const error = expectRefusal(
+      () => validate({ ...raw, args: { ...raw.args, x: `$snapshot.${path}` } }),
+      "snapshot_binding_path_invalid",
+    );
+    assert.ok(error.message.includes(`args.x:${path}`), `the refusal names the argument and path: ${error.message}`);
+  }
+  expectRefusal(
+    () =>
+      validate({
+        ...raw,
+        stale: { refusedWith: ["tool_light_unavailable"], args: { ...raw.args, x: "$snapshot.tile.z" } },
+      }),
+    "snapshot_binding_path_invalid",
+  );
 });
 
 test("secondaryBindings validate a second snapshot row source without rewriting args", () => {

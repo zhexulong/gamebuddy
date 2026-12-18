@@ -74,6 +74,7 @@ import {
   readActionSurface,
   readProtocolControls,
   SMOKE_CONTRACT_SCHEMA,
+  SNAPSHOT_ARGUMENT_PATHS,
 } from "./lib/stardew-action-smoke-contract.mjs";
 import { PREREQUISITE_TIMEOUTS, runContractPrerequisites } from "./lib/stardew-contract-prerequisites.mjs";
 import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
@@ -243,10 +244,28 @@ export function chooseTarget(snapshot, contract) {
   return { rows: valid, chosen: valid[0], source };
 }
 
-/** `$target.<field>` substitution, or the literal the contract wrote. */
-export function buildRequestArgs(contract, target, secondary = {}) {
+/**
+ * `$target.<field>`, `$secondary.<arg>` and `$snapshot.<path>` substitutions, or the literal the contract wrote.
+ *
+ * A snapshot path is resolved from the snapshot the request is built against - after any prerequisite travel and
+ * before Host compile - and is refused by name when the path is not in the contract schema's closed list or the
+ * snapshot does not carry an integer there.
+ */
+export function buildRequestArgs(contract, target, secondary = {}, snapshot = null) {
   const built = {};
   for (const [name, declared] of Object.entries(contract.args)) {
+    const snapshotMatch = typeof declared === "string" ? /^\$snapshot\.(.*)$/u.exec(declared) : null;
+    if (snapshotMatch !== null) {
+      const path = snapshotMatch[1];
+      if (!Object.hasOwn(SNAPSHOT_ARGUMENT_PATHS, path)) refuse(`slice_snapshot_path_invalid:${path}`);
+      let value = snapshot;
+      for (const segment of SNAPSHOT_ARGUMENT_PATHS[path])
+        value = value !== null && typeof value === "object" ? value[segment] : undefined;
+      if (value === undefined || value === null) refuse(`slice_snapshot_value_missing:${path}`);
+      if (!Number.isInteger(value)) refuse(`slice_snapshot_value_invalid:${path}:${typeof value}`);
+      built[name] = value;
+      continue;
+    }
     const secondaryMatch =
       typeof declared === "string" ? /^\$secondary\.([A-Za-z][A-Za-z0-9_]{0,63})$/u.exec(declared) : null;
     if (secondaryMatch !== null) {
@@ -472,7 +491,7 @@ export async function runActionSlice({
 
     const dispatchStartedAt = Date.now();
     const discovery = chooseTarget(snapshot, contract);
-    const args = argsOverride ?? buildRequestArgs(contract, discovery.chosen);
+    const args = argsOverride ?? buildRequestArgs(contract, discovery.chosen, {}, snapshot);
     trace.push({ step: "discovered", source: discovery.source, target: discovery.chosen, args });
 
     const requestId = `native_action_slice_${contract.action}_${Date.now()}`;
@@ -499,7 +518,7 @@ export async function runActionSlice({
     let staleTerminal = null;
     let afterStale = null;
     if (contract.stale !== null) {
-      const staleArgs = { ...args, ...buildStaleArgs(contract, discovery.chosen) };
+      const staleArgs = { ...args, ...buildStaleArgs(contract, discovery.chosen, {}, snapshot) };
       const staleRequestId = `native_action_slice_${contract.action}_stale_${Date.now()}`;
       const staleAccepted = await executeFresh(client, {
         requestId: staleRequestId,
@@ -586,7 +605,7 @@ export async function runActionSlice({
 export function buildProgramScript(contract, snapshot) {
   const discovery = chooseTarget(snapshot, contract);
   const secondary = resolveSecondaryBindings(snapshot, contract);
-  const args = buildRequestArgs(contract, discovery.chosen, secondary);
+  const args = buildRequestArgs(contract, discovery.chosen, secondary, snapshot);
   return {
     script: `builder.${contract.action}(${JSON.stringify(args)});`,
     target: discovery.chosen,
@@ -635,8 +654,10 @@ export async function runProgramActionSlice({
       };
     }
   }
+  let boundSnapshot = null;
   const scriptForSnapshot = (snapshot) => {
     bound = buildProgramScript(contract, snapshot);
+    boundSnapshot = snapshot;
     return bound.script;
   };
   const placeholder = `builder.${contract.action}({});`;
@@ -728,7 +749,10 @@ export async function runProgramActionSlice({
       primaryChecks.programNodeSucceeded === true &&
       primaryChecks.completionContract === true;
     if (primaryAccepted) {
-      const staleArgs = { ...(args ?? {}), ...buildStaleArgs(contract, target, bound?.secondary ?? {}) };
+      const staleArgs = {
+        ...(args ?? {}),
+        ...buildStaleArgs(contract, target, bound?.secondary ?? {}, boundSnapshot),
+      };
       const staleRequestId = `native_action_slice_${contract.action}_stale_${Date.now()}`;
       const staleAccepted = await executeFresh(session.client, {
         requestId: staleRequestId,
@@ -819,9 +843,9 @@ export async function runContractAssertion({ contract, before, after, evidence }
   return { hook: hook.name, clauses: [...hook.clauses], checks, failures: [...failures] };
 }
 
-function buildStaleArgs(contract, target, secondary = {}) {
+function buildStaleArgs(contract, target, secondary = {}, snapshot = null) {
   if (contract.stale === null || contract.stale.args === contract.args) return {};
-  return buildRequestArgs({ args: contract.stale.args }, target, secondary);
+  return buildRequestArgs({ args: contract.stale.args }, target, secondary, snapshot);
 }
 
 /**
@@ -915,10 +939,27 @@ export function buildSlicePlan({
     backupName: `native-action-slice-${action.replaceAll("_", "-")}-fixture-backup`,
     action,
     scenario: contract.derived.fixtureScenario,
+    heldItemQualifiedId: contract.fixture?.heldItemQualifiedId ?? "",
     keepLog,
     windowMode,
     timeoutSeconds,
   });
+}
+
+/** The fixture options the live transaction hands the fixture writer, from the contract and its launch plan. */
+export function sliceFixtureOptions(plan, contract = null) {
+  return {
+    root: plan.fixtureRoot,
+    modsPath: plan.modsPath,
+    releaseDir: plan.releaseDir,
+    saveName: plan.saveName,
+    backupName: plan.backupName,
+    timeoutSeconds: plan.timeoutSeconds,
+    action: plan.action,
+    binding: plan.binding,
+    stardewSaveRoot: plan.stardewSaveRoot,
+    heldItemQualifiedId: contract?.fixture?.heldItemQualifiedId ?? plan.heldItemQualifiedId ?? "",
+  };
 }
 
 export async function planSlice({ env = process.env, roots = null, contract, keepLog = false } = {}) {
@@ -969,18 +1010,7 @@ export async function runSliceLive({ contract, plan, evidencePath = null }) {
   let restore = { fixtureRestored: false, saveRestored: false };
   const fixtureStartedAt = Date.now();
   try {
-    const fixtureOptions = {
-      root: plan.fixtureRoot,
-      modsPath: plan.modsPath,
-      releaseDir: plan.releaseDir,
-      saveName: plan.saveName,
-      backupName: plan.backupName,
-      timeoutSeconds: plan.timeoutSeconds,
-      action: plan.action,
-      binding: plan.binding,
-      stardewSaveRoot: plan.stardewSaveRoot,
-      heldItemQualifiedId: "",
-    };
+    const fixtureOptions = sliceFixtureOptions(plan, contract);
     await validateNativeLocalPlayerFixturePreparation(fixtureOptions);
     await prepareNativeLocalPlayerFixture(fixtureOptions);
     stage.prepared = true;
@@ -1064,6 +1094,7 @@ export async function runSliceLive({ contract, plan, evidencePath = null }) {
       derived: contract.derived,
       asserted: Object.freeze({
         prerequisites: contract.prerequisites,
+        fixture: contract.fixture,
         discovery: contract.discovery,
         args: contract.args,
         evidence: contract.evidence,
@@ -1076,6 +1107,7 @@ export async function runSliceLive({ contract, plan, evidencePath = null }) {
     fixture: Object.freeze({
       saveName: plan.saveName,
       scenario: contract.derived.fixtureScenario,
+      heldItemQualifiedId: plan.heldItemQualifiedId ?? "",
       windowMode: plan.windowMode,
     }),
     execution: Object.freeze({
@@ -1104,6 +1136,7 @@ export function describeSlice(contract) {
     derived: contract.derived,
     asserted: {
       prerequisites: contract.prerequisites,
+      fixture: contract.fixture,
       discovery: contract.discovery,
       args: contract.args,
       evidence: contract.evidence,

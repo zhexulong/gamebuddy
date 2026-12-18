@@ -214,6 +214,63 @@ test("the prerequisite engine refuses an unsupported kind by name before observi
   );
 });
 
+function snapshotBoundContract({ program = false } = {}) {
+  return validateSmokeContract(
+    {
+      schema: SMOKE_CONTRACT_SCHEMA,
+      action: "till_soil",
+      expectedReasonCode: "soil_tilled",
+      program,
+      prerequisites: [{ kind: "travel_to_farm" }],
+      discovery: { cardinality: "at_least_one", select: "first", requiredFields: ["x", "y"] },
+      args: { x: "$snapshot.tile.x", y: "$snapshot.tile.y", charge: 0 },
+    },
+    { surface: readActionSurface(), protocolControls: readProtocolControls() },
+  );
+}
+
+test("a direct snapshot-bound argument reads the post-travel observation, not the FarmHouse tile", async () => {
+  const world = makeTravelWorld();
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: snapshotBoundContract(),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: { stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 },
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.deepEqual(
+    world.requests.map((entry) => entry.action),
+    ["move_to_tile", "enter_exit", "till_soil"],
+  );
+  assert.deepEqual(world.requests[2].args, { x: 64, y: 15, charge: 0 });
+});
+
+test("a program snapshot-bound argument compiles against the post-travel observation", async () => {
+  const { farmHouse, farm } = farmTravelSnapshots();
+  const harness = makePrerequisiteProgramHarness({
+    farmHouse,
+    farm,
+    programReceipt: { reasonCode: "soil_tilled", detail: "location=Farm;target=64,15;before=none;after=HoeDirt" },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session: harness.session,
+    contract: snapshotBoundContract({ program: true }),
+    modules: harness.modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: { stabilizeTimeoutMs: 1_000, terminalTimeoutMs: 1_000 },
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.deepEqual(harness.programRequests[0].nodes[0].arguments, { x: 64, y: 15, charge: 0 });
+  const compile = harness.events.find((entry) => entry.type === "compile");
+  assert.equal(compile.location, "Farm");
+  assert.equal(compile.script, 'builder.till_soil({"x":64,"y":15,"charge":0});');
+});
+
 function prerequisiteProgramContract() {
   return validateSmokeContract(
     {
