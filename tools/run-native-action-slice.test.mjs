@@ -14,7 +14,13 @@ import {
   validateSmokeContract,
 } from "./lib/stardew-action-smoke-contract.mjs";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import { buildProgramScript, chooseTarget, judgeSlice, runActionSlice } from "./run-native-action-slice.mjs";
+import {
+  buildProgramScript,
+  chooseTarget,
+  judgeSlice,
+  runActionSlice,
+  runProgramActionSlice,
+} from "./run-native-action-slice.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
 
 /**
@@ -953,4 +959,334 @@ test("program contracts bind a row and produce the one-action Host program scrip
   assert.equal(built.script, 'builder.machine_inspect({"x":8,"y":10,"expectedTargetId":"machine_0123456789abcdef"});');
   assert.equal(built.target.targetId, "machine_0123456789abcdef");
   assert.deepEqual(built.args, { x: 8, y: 10, expectedTargetId: "machine_0123456789abcdef" });
+});
+
+/** The direct-mode door contract expressed as a compiled-program contract, keeping its stale/afterStale clauses. */
+function toggleDoorProgramContract() {
+  const raw = JSON.parse(readFileSync(join(CONTRACTS_DIR, "toggle_animal_door.json"), "utf8"));
+  const { args: _args, ...rest } = raw;
+  return validateSmokeContract(
+    {
+      ...rest,
+      program: true,
+      bindRow: "animalDoorTargets",
+      rowBindings: { x: "x", y: "y", expectedTargetId: "targetId" },
+    },
+    { surface: readActionSurface(), protocolControls: readProtocolControls() },
+  );
+}
+
+function toggleDoorSnapshots() {
+  const closed = { targetId: "animal_door_state_closed", x: 31, y: 20, buildingType: "Coop", isOpen: false };
+  const open = { targetId: "animal_door_state_open", x: 31, y: 20, buildingType: "Coop", isOpen: true };
+  const before = {
+    revision: 1,
+    location: "Farm",
+    tile: { x: 5, y: 5 },
+    actionable: true,
+    activeExecution: null,
+    animalDoorTargets: [closed],
+  };
+  return {
+    before,
+    after: { ...before, revision: 2, animalDoorTargets: [open] },
+    closed,
+    open,
+    detail: "animal_door_open_before=false;animal_door_open_after=true;animal_door_open_changed=true",
+  };
+}
+
+function makeProgramSliceHarness({ action, before, after, programReceipt, answerNodes, onStale }) {
+  const receipts = [];
+  const programRequests = [];
+  const executeRequests = [];
+  const observedRevisions = [];
+  const nodes = answerNodes ?? [{ index: 0, actionId: action, state: "succeeded" }];
+  const client = {
+    state: {
+      sessionId: "program_slice_test",
+      connected: true,
+      catalogRegistrations: publishedActionRegistrations(),
+      snapshot: before,
+    },
+    observe: async () => {
+      observedRevisions.push(client.state.snapshot.revision);
+      return client.state.snapshot;
+    },
+    programSubmit: async (request) => {
+      programRequests.push(request);
+      client.state.snapshot = after;
+      receipts.push({
+        requestId: `program_${request.programId}_n001`,
+        executionId: `program_${request.programId}_n001_execution`,
+        actionId: action,
+        state: "succeeded",
+        reasonCode: programReceipt.reasonCode,
+        revision: after.revision,
+        evidence: { detail: programReceipt.detail },
+      });
+      return {
+        code: "accepted",
+        programId: request.programId,
+        snapshot: { state: "succeeded", revision: after.revision, nodes: [] },
+      };
+    },
+    programStatus: async () => ({
+      code: "found",
+      snapshot: { state: "succeeded", revision: after.revision, nodes: [] },
+    }),
+    execute: async (request) => {
+      executeRequests.push(request);
+      const response = onStale(request);
+      if (response.snapshot !== undefined) client.state.snapshot = response.snapshot;
+      const accepted = {
+        requestId: request.requestId,
+        idempotencyKey: request.idempotencyKey,
+        executionId: "stale_execution",
+        state: "accepted",
+        reasonCode: "accepted",
+        revision: client.state.snapshot.revision,
+      };
+      if (response.terminal !== undefined)
+        receipts.push({
+          requestId: request.requestId,
+          executionId: accepted.executionId,
+          actionId: action,
+          ...response.terminal,
+        });
+      return accepted;
+    },
+  };
+  const session = { client, receipts };
+  const modules = {
+    script: {
+      planActionsFromRegistrations: (registrations) => registrations.map((registration) => registration.actionId),
+      compilePlanScript: ({ script }, { snapshot }) => {
+        const match = /^builder\.([a-z0-9_]+)\((\{.*\})\);$/u.exec(script);
+        assert.ok(match, `unexpected program script: ${script}`);
+        return {
+          status: "compiled",
+          reasonCode: "compiled",
+          snapshotRevision: snapshot.revision,
+          program: {
+            nodes: [{ nodeId: "n001", actionId: match[1], arguments: JSON.parse(match[2]) }],
+          },
+          dropped: [],
+          droppedCount: 0,
+          rejected: [],
+        };
+      },
+      planProgramId: (sessionId, snapshotRevision) => `program_${sessionId}_${snapshotRevision}`,
+    },
+    preflight: {
+      bodyProgramPreflightRefusal: () => null,
+      bodyProgramNodeAdmissionRefusal: () => null,
+    },
+    adapter: {
+      STARDEW_GAME_INTEGRATION_ADAPTER: {
+        actionCatalog: {
+          visibleActions: (registrations) => registrations.map((registration) => ({ actionId: registration.actionId })),
+        },
+      },
+    },
+    protocol: {
+      validateBodyProgramCandidateRequest: () => null,
+      validateBodyProgramSubmitResult: () => null,
+    },
+    bridge: { bindLocalStardewBridgeBodyNodeAdmission: () => {} },
+    status: {
+      isTerminalProgramStatus: () => true,
+      waitForTerminalProgramStatus: async () => {
+        throw new Error("unexpected program status wait");
+      },
+      planBatchAnswer: () => ({ nodes, settled: true, remaining: 0 }),
+    },
+  };
+  return { session, modules, programRequests, executeRequests, observedRevisions };
+}
+
+test("program mode stale re-send passes when the same action is refused by name", async () => {
+  const contract = toggleDoorProgramContract();
+  const { before, after, detail } = toggleDoorSnapshots();
+  const quietAfterStale = { ...after, revision: 3 };
+  const { session, modules, programRequests, executeRequests, observedRevisions } = makeProgramSliceHarness({
+    action: "toggle_animal_door",
+    before,
+    after,
+    programReceipt: { reasonCode: "animal_door_toggled", detail },
+    onStale: () => ({
+      terminal: {
+        state: "rejected",
+        reasonCode: "animal_door_target_changed",
+        revision: after.revision,
+        evidence: { detail: "tile=31,20;published=animal_door_state_closed;live=animal_door_state_open" },
+      },
+      snapshot: quietAfterStale,
+    }),
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session,
+    contract,
+    modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "animal_door_toggled");
+  assert.equal(result.checks.staleRefused, true);
+  assert.equal(result.checks["afterStale.animalDoorTargets.excludesTarget"], true);
+  assert.equal(result.checks["afterStale.animalDoorTargets.rowAtTargetTile"], true);
+  assert.equal(result.stale?.receipt?.state, "rejected");
+  assert.equal(result.stale?.receipt?.reasonCode, "animal_door_target_changed");
+  assert.equal(programRequests.length, 1, "the compiled program is submitted once");
+  assert.equal(executeRequests.length, 1, "only the stale re-send is dispatched as a direct frame");
+  const stale = executeRequests[0];
+  assert.equal(stale.action, "toggle_animal_door");
+  assert.deepEqual(stale.args, { x: 31, y: 20, expectedTargetId: "animal_door_state_closed" });
+  assert.match(stale.requestId, /^native_action_slice_toggle_animal_door_stale_\d+$/u);
+  assert.equal(stale.idempotencyKey, `${stale.requestId}_idem`);
+  assert.equal(stale.expectedRevision, after.revision);
+  assert.ok(observedRevisions.includes(3), "afterStale is judged from a fresh observation after the refusal");
+});
+
+test("program mode stale re-send fails by name when accepted or refused for another reason", async () => {
+  const contract = toggleDoorProgramContract();
+  const { before, after, detail } = toggleDoorSnapshots();
+  const cases = [
+    { state: "succeeded", reasonCode: "animal_door_toggled" },
+    { state: "rejected", reasonCode: "animal_door_not_found" },
+  ];
+  for (const terminal of cases) {
+    const { session, modules, executeRequests } = makeProgramSliceHarness({
+      action: "toggle_animal_door",
+      before,
+      after,
+      programReceipt: { reasonCode: "animal_door_toggled", detail },
+      onStale: () => ({
+        terminal: { ...terminal, revision: after.revision, evidence: { detail: "" } },
+        snapshot: { ...after, revision: 3 },
+      }),
+    });
+    const result = await runProgramActionSlice({
+      plan: { timeoutSeconds: 5 },
+      session,
+      contract,
+      modules,
+      judgeCompletion: () => ({ accepted: true }),
+      terminalTimeoutMs: 1_000,
+    });
+    assert.equal(result.state, "blocked", `${terminal.state}/${terminal.reasonCode} must not pass`);
+    assert.equal(result.checks.staleRefused, false);
+    assert.equal(result.reasonCode, "slice_world_unmet:staleRefused:false");
+    assert.equal(result.stale?.receipt?.state, terminal.state);
+    assert.equal(result.stale?.receipt?.reasonCode, terminal.reasonCode);
+    assert.equal(executeRequests.length, 1);
+  }
+});
+
+test("program mode afterStale is judged against the world the refusal left behind", async () => {
+  const contract = toggleDoorProgramContract();
+  const { before, after, closed, detail } = toggleDoorSnapshots();
+  const movedAfterStale = { ...after, revision: 3, animalDoorTargets: [closed] };
+  const { session, modules } = makeProgramSliceHarness({
+    action: "toggle_animal_door",
+    before,
+    after,
+    programReceipt: { reasonCode: "animal_door_toggled", detail },
+    onStale: () => ({
+      terminal: {
+        state: "rejected",
+        reasonCode: "animal_door_target_changed",
+        revision: after.revision,
+        evidence: { detail: "tile=31,20;published=animal_door_state_closed;live=animal_door_state_open" },
+      },
+      snapshot: movedAfterStale,
+    }),
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session,
+    contract,
+    modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(result.checks.staleRefused, true);
+  assert.equal(result.checks["afterStale.animalDoorTargets.excludesTarget"], false);
+  assert.equal(result.checks["afterStale.animalDoorTargets.rowAtTargetTile"], false);
+  assert.equal(result.reasonCode, "slice_after_stale_unmet:animalDoorTargets.excludesTarget:false");
+});
+
+test("program mode blocks on a refused completion contract before sending the stale re-send", async () => {
+  const contract = toggleDoorProgramContract();
+  const { before, after, detail } = toggleDoorSnapshots();
+  const { session, modules, executeRequests } = makeProgramSliceHarness({
+    action: "toggle_animal_door",
+    before,
+    after,
+    programReceipt: { reasonCode: "animal_door_toggled", detail },
+    onStale: () => {
+      throw new Error("stale re-send sent without an accepted completion contract");
+    },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session,
+    contract,
+    modules,
+    judgeCompletion: () => ({ accepted: false, refusal: "missing_postcondition" }),
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(result.checks.completionContract, false);
+  assert.equal(result.checks.completionContractRefusal, "completion_contract_refused:missing_postcondition");
+  assert.equal(result.reasonCode, "completion_contract_refused:missing_postcondition");
+  assert.equal(result.stale, null);
+  assert.equal(executeRequests.length, 0);
+});
+
+test("program contracts without a stale block dispatch no direct frame", async () => {
+  const contract = contractOf("machine_inspect");
+  assert.equal(contract.stale, null);
+  const before = {
+    revision: 1,
+    location: "Farm",
+    tile: { x: 5, y: 5 },
+    actionable: true,
+    activeExecution: null,
+    machineTargets: [{ targetId: "machine_0123456789abcdef", x: 8, y: 10 }],
+  };
+  const after = { ...before, revision: 2 };
+  const { session, modules, programRequests, executeRequests } = makeProgramSliceHarness({
+    action: "machine_inspect",
+    before,
+    after,
+    programReceipt: { reasonCode: "machine_inspected", detail: "machine_target_id=machine_0123456789abcdef" },
+    onStale: () => {
+      throw new Error("stale re-send sent for a contract without stale");
+    },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session,
+    contract,
+    modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "machine_inspected");
+  assert.equal(result.stale, null);
+  assert.deepEqual(result.checks, {
+    terminalStateExpected: true,
+    terminalReasonExpected: true,
+    evidenceParsed: true,
+    programSettled: true,
+    programNodeSucceeded: true,
+    completionContract: true,
+  });
+  assert.equal(programRequests.length, 1);
+  assert.equal(executeRequests.length, 0);
 });

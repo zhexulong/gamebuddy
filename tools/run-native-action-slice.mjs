@@ -584,8 +584,14 @@ export function buildProgramScript(contract, snapshot) {
  * Execute a program-mode contract through the production Host compile -> programSubmit -> settle -> fresh observe path.
  * The program is compiled against the snapshot observed by runOneProgram, not against a caller-supplied synthetic row.
  */
-export async function runProgramActionSlice({ plan, session, contract, modules, judgeCompletion }) {
-  if (contract.stale !== null) refuse("slice_program_mode_stale_unsupported");
+export async function runProgramActionSlice({
+  plan,
+  session,
+  contract,
+  modules,
+  judgeCompletion,
+  terminalTimeoutMs = 5_000,
+}) {
   const startedAt = Date.now();
   let bound = null;
   const scriptForSnapshot = (snapshot) => {
@@ -618,27 +624,29 @@ export async function runProgramActionSlice({ plan, session, contract, modules, 
         ? node.evidence
         : "";
   const evidence = parseReceiptFields(nodeEvidence);
+  const after = outcome.observation ?? outcome.snapshotBefore;
+  const target = bound?.target ?? null;
+  const args = bound?.args ?? null;
   const wantedReasons = contract.expectedReasonCodes ?? [contract.expectedReasonCode];
   const assertion = await runContractAssertion({
     contract,
     before: outcome.snapshotBefore,
-    after: outcome.observation ?? outcome.snapshotBefore,
+    after,
     evidence,
   });
-  let chosen = null;
-  for (const reasonCode of wantedReasons) {
+  const evaluateCandidate = (reasonCode, staleTerminal, afterStale) => {
     const terminal =
       receipt !== undefined
         ? { ...receipt, reasonCode }
         : { state: nodeState, reasonCode, evidence: { detail: nodeEvidence } };
     const checks = judgeSlice({
       contract,
-      target: bound?.target ?? null,
+      target,
       terminal,
-      after: outcome.observation ?? outcome.snapshotBefore,
-      afterStale: null,
+      after,
+      afterStale,
       evidence,
-      staleTerminal: null,
+      staleTerminal,
     });
     checks.programSettled = outcome.settled?.reachedTerminal === true;
     checks.programNodeSucceeded = nodeState === "succeeded";
@@ -657,24 +665,65 @@ export async function runProgramActionSlice({ plan, session, contract, modules, 
     }
     for (const [name, value] of Object.entries(assertion.checks)) checks[name] = value;
     const failed = Object.keys(checks).filter((name) => checks[name] === false || checks[name] === "not_checked");
-    if (chosen === null || failed.length < chosen.failed.length) {
-      chosen = { reasonCode, terminal, checks, failed };
+    return { reasonCode, terminal, checks, failed };
+  };
+
+  let staleTerminal = null;
+  let afterStale = null;
+  let chosen = null;
+  if (contract.stale !== null) {
+    let primary = null;
+    for (const reasonCode of wantedReasons) {
+      const candidate = evaluateCandidate(reasonCode, null, null);
+      const failed = candidate.failed.filter((name) => name !== "staleRefused" && !name.startsWith("afterStale."));
+      if (primary === null || failed.length < primary.failed.length) primary = { candidate, failed };
+      if (failed.length === 0) break;
     }
-    if (failed.length === 0) break;
+    const primaryChecks = primary.candidate.checks;
+    const primaryAccepted =
+      primaryChecks.terminalStateExpected === true &&
+      primaryChecks.terminalReasonExpected === true &&
+      primaryChecks.programSettled === true &&
+      primaryChecks.programNodeSucceeded === true &&
+      primaryChecks.completionContract === true;
+    if (primaryAccepted) {
+      const staleArgs = { ...(args ?? {}), ...buildStaleArgs(contract, target, bound?.secondary ?? {}) };
+      const staleRequestId = `native_action_slice_${contract.action}_stale_${Date.now()}`;
+      const staleAccepted = await executeFresh(session.client, {
+        requestId: staleRequestId,
+        idempotencyKey: `${staleRequestId}_idem`,
+        action: contract.action,
+        args: staleArgs,
+        snapshot: after,
+      });
+      staleTerminal = await waitForTerminal(session.receipts, staleAccepted, terminalTimeoutMs);
+      if (contract.afterStale.length > 0) {
+        afterStale = await waitForFreshSnapshot(session.client, {
+          minRevision: Number.isInteger(staleTerminal.revision) ? staleTerminal.revision : (after.revision ?? 0),
+          timeoutMs: terminalTimeoutMs,
+        });
+      }
+    }
+  }
+  for (const reasonCode of wantedReasons) {
+    const candidate = evaluateCandidate(reasonCode, staleTerminal, afterStale);
+    if (chosen === null || candidate.failed.length < chosen.failed.length) chosen = candidate;
+    if (candidate.failed.length === 0) break;
   }
   const { reasonCode: chosenReason, terminal, checks, failed } = chosen;
   const base = {
     topology: TOPOLOGY,
     action: contract.action,
-    target: bound?.target ?? null,
+    target,
     discovery: {
       source: bound?.discovery?.source ?? null,
       rows: bound?.discovery?.rows === null ? null : (bound?.discovery?.rows?.length ?? null),
     },
-    args: bound?.args ?? null,
+    args,
     checks,
     evidence: evidence === null ? null : Object.fromEntries(evidence),
     receipt: summarizeReceipt(terminal),
+    stale: staleTerminal === null ? null : { receipt: summarizeReceipt(staleTerminal) },
     program: {
       id: outcome.programId ?? null,
       nodes: nodes.length,
@@ -691,7 +740,8 @@ export async function runProgramActionSlice({ plan, session, contract, modules, 
     timings: { fixtureMs: 0, dispatchMs: 0, settleMs: 0, totalMs: Date.now() - startedAt },
   };
   if (failed.length === 0) return { ...base, state: "passed", reasonCode: chosenReason };
-  const first = failed[0];
+  const primaryFailed = failed.filter((name) => name !== "staleRefused" && !name.startsWith("afterStale."));
+  const first = primaryFailed[0] ?? failed[0];
   const blockedReason =
     first === "programSettled"
       ? "slice_program_not_settled"
@@ -727,9 +777,9 @@ export async function runContractAssertion({ contract, before, after, evidence }
   return { hook: hook.name, clauses: [...hook.clauses], checks, failures: [...failures] };
 }
 
-function buildStaleArgs(contract, target) {
+function buildStaleArgs(contract, target, secondary = {}) {
   if (contract.stale === null || contract.stale.args === contract.args) return {};
-  return buildRequestArgs({ args: contract.stale.args }, target);
+  return buildRequestArgs({ args: contract.stale.args }, target, secondary);
 }
 
 /**
