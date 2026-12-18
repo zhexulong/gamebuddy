@@ -309,13 +309,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("remove_placed_item", 1, null, "placed_item_removed", "native_world_object_v1", "contract"),
   gate("break_container", 1, null, "container_source_broken", "native_world_object_v1", "contract"),
   gate("use_bomb", 1, "run-stardew-native-local-player-use-bomb-smoke.mjs", "bomb_detonated", "native_use_bomb_v1"),
-  gate(
-    "equip_wearable",
-    1,
-    "run-stardew-native-local-player-equip-wearable-smoke.mjs",
-    "wearable_equipped",
-    "native_equip_wearable_v1",
-  ),
+  gate("equip_wearable", 1, null, "wearable_equipped", "native_equip_wearable_v1", "contract"),
   gate(
     "unequip_wearable",
     1,

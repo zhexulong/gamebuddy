@@ -97,10 +97,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-equip-wearable-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-expression-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -441,11 +437,6 @@
     {
       "file": "tools/run-stardew-native-local-player-equip-tool-smoke.mjs",
       "primitive": "parseStrictEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-equip-wearable-smoke.mjs",
-      "primitive": "parseEvidence",
       "reason": "predates_the_primitives"
     },
     {

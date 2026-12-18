@@ -40,7 +40,7 @@ public sealed class ActorStateActionTests
 {
     private const string HandlerFile = "farmhandexecutioncontroller.actorstateactions.cs";
     private const string FixtureFile = "ModEntry.Fixtures.ActorState.cs";
-    private const string EquipRunnerFile = "run-stardew-native-local-player-equip-wearable-smoke.mjs";
+    private const string EquipContractFile = "contracts/smoke/equip_wearable.json";
     private const string UnequipRunnerFile = "run-stardew-native-local-player-unequip-wearable-smoke.mjs";
     private const string DismountContractFile = "contracts/smoke/dismount_transport.json";
 
@@ -300,27 +300,16 @@ public sealed class ActorStateActionTests
     }
 
     [Fact]
-    public void Runner_EachActionProvesItsWorldFactAndItsNegatives()
+    public void ActionGates_EachActionProvesItsWorldFactAndItsNegatives()
     {
-        string equip = ReadRepositoryFile(Path.Combine("tools", EquipRunnerFile));
-        equip.Should().Contain("const ACTION = \"equip_wearable\";");
-        equip.Should().Contain("assertRequiredCapabilities");
-        equip.Should().NotContain("assertExactCapabilities");
-        // The declared Given (an empty slot) and the candidate both come from the published
-        // projections, never from an invented coordinate.
-        equip.Should().Contain("chooseEmptyBodySlotCandidate(snapshot)");
-        equip.Should().Contain("equip_wearable_declared_given_absent");
-        equip.Should().Contain("inventoryItemFacts");
-        equip.Should().Contain("wearableTargets");
-        // The world change and the identity move, re-read after the terminal.
-        equip.Should().Contain("equip_wearable_world_unchanged");
-        equip.Should().Contain("equip_wearable_world_identity_stale");
-        equip.Should().Contain("equip_wearable_pack_slot_not_cleared");
-        // The idempotent path is a first-class negative, not a footnote.
-        equip.Should().Contain("wearable_already_equipped");
-        equip.Should().Contain("equip_wearable_repeat_not_idempotent");
-        equip.Should().Contain("equip_wearable_repeat_moved_world");
-        equip.Should().Contain("wearable_target_not_found");
+        string equip = ReadRepositoryFile(EquipContractFile);
+        equip.Should().Contain("\"action\": \"equip_wearable\"");
+        equip.Should().Contain("\"program\": true");
+        equip.Should().Contain("\"bindRow\": \"wearableTargets\"");
+        equip.Should().Contain("\"expectedTargetId\": \"targetId\"");
+        equip.Should().Contain("\"source\": \"inventoryItemFacts\"");
+        equip.Should().Contain("\"qualifiedItemId\": \"(H)0\"");
+        equip.Should().Contain("\"bodySlot\": \"hat\"");
 
         string unequip = ReadRepositoryFile(Path.Combine("tools", UnequipRunnerFile));
         unequip.Should().Contain("const ACTION = \"unequip_wearable\";");
