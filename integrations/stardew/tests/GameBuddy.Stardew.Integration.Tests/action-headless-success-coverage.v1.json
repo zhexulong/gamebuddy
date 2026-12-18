@@ -81,10 +81,6 @@
       "reasonCode": "engine_tool_animation_requires_real_window",
       "owner": "stardew-real-window-heavy-lane"
     },
-    "hoeDirtTargets": {
-      "reasonCode": "engine_tool_animation_requires_real_window",
-      "owner": "stardew-real-window-heavy-lane"
-    },
     "horseTargets": {
       "reasonCode": "world_location_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
@@ -154,10 +150,6 @@
       "owner": "stardew-headless-fixture-lane"
     },
     "refillWateringCanTargets": {
-      "reasonCode": "engine_tool_animation_requires_real_window",
-      "owner": "stardew-real-window-heavy-lane"
-    },
-    "rockSourceTargets": {
       "reasonCode": "engine_tool_animation_requires_real_window",
       "owner": "stardew-real-window-heavy-lane"
     },

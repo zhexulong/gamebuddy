@@ -101,6 +101,9 @@ internal static class ActionHeadlessSuccessFixtures
             ["machineTargets"] = new(Set("machine_collect_output"), BuildMachineTargets),
             ["worldObjectTargets"] = new(Set("place_owned_object"), BuildWorldObjectTargets),
             ["grassTargets"] = new(Set("cut_grass"), BuildGrassTargets),
+            ["hoeDirtTargets"] = new(Set("clear_hoedirt"), (harness, actionId, descriptor) =>
+                BuildFromPopulatedFamily(harness, actionId, descriptor, "hoeDirtTargets", usesToolSwingScope: true)),
+            ["rockSourceTargets"] = new(Set("break_rock"), BuildRockTargets),
         };
 
     internal static IReadOnlyCollection<string> RegisteredFamilies => Fixtures.Keys.ToArray();
@@ -224,6 +227,93 @@ internal static class ActionHeadlessSuccessFixtures
             + $"unavailable_family_actions {unavailableFamilyActions} in {ledger.UnavailableFamilies.Count} families · "
             + $"unavailable_fixture_actions {unavailableFixtureActions} in registered families · ledger_action_entries {ledger.UnavailableActions.Count} · unowned {unowned}";
         return new HeadlessCoverageReport(summary, findings, covered, unowned);
+    }
+
+    private static HeadlessSuccessPlan BuildFromPopulatedFamily(
+        ActionRunnerHarness harness,
+        string actionId,
+        FarmhandActionDescriptor descriptor,
+        string family,
+        bool usesToolSwingScope)
+    {
+        harness.World.PopulateFor(family);
+        IReadOnlyList<object> rows = harness.World.Rows(family);
+        if (rows.Count == 0)
+            throw new InvalidOperationException($"success_fixture_row_missing:{family}:{actionId}");
+        return new HeadlessSuccessPlan(
+            actionId,
+            BindArgsFromRow(descriptor, rows[0], harness),
+            UsesToolSwingScope: usesToolSwingScope);
+    }
+
+    private static HeadlessSuccessPlan BuildRockTargets(
+        ActionRunnerHarness harness,
+        string actionId,
+        FarmhandActionDescriptor descriptor)
+    {
+        harness.World.PopulateFor("rockSourceTargets");
+        harness.World.PlaceRock(3, 2, durability: 1);
+        IReadOnlyList<object> rows = harness.World.Rows("rockSourceTargets");
+        if (rows.Count == 0) throw new InvalidOperationException($"success_fixture_row_missing:rockSourceTargets:{actionId}");
+        return new HeadlessSuccessPlan(
+            actionId,
+            BindArgsFromRow(descriptor, rows[0], harness),
+            UsesToolSwingScope: true);
+    }
+
+    private static BridgeExecutionArgs BindArgsFromRow(
+        FarmhandActionDescriptor descriptor,
+        object row,
+        ActionRunnerHarness harness)
+    {
+        var rowValues = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (PropertyInfo property in row.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.GetIndexParameters().Length == 0) rowValues[property.Name] = property.GetValue(row);
+        }
+        object? Read(string name) => rowValues.TryGetValue(name, out object? value) ? value : null;
+        string? itemId = Read("QualifiedItemId") as string
+            ?? Read("LoadInputQualifiedItemId") as string
+            ?? Read("HeldQualifiedItemId") as string
+            ?? Read("ItemId") as string;
+        var args = new BridgeExecutionArgs();
+        foreach (FarmhandActionArgument argument in descriptor.Arguments)
+        {
+            if (argument.ResolvedAtExecution) continue;
+            object? value = argument.Name switch
+            {
+                "x" => Read("X"),
+                "y" => Read("Y"),
+                "expectedTargetId" => Read("TargetId"),
+                "expectedQualifiedItemId" => itemId ?? Read("QualifiedItemId"),
+                "chestId" => Read("ChestId") ?? Read("TargetId"),
+                "slot" => FindPackSlot(harness.Actor, itemId),
+                "charge" => 0,
+                "expectedSkill" or "expectedLevel" => 1,
+                _ when argument.Enum is { Count: > 0 } => argument.Enum[0],
+                _ => null,
+            };
+            if (value is null) continue;
+            PropertyInfo? property = typeof(BridgeExecutionArgs).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .FirstOrDefault(candidate =>
+                    string.Equals(candidate.Name, argument.Name, StringComparison.OrdinalIgnoreCase));
+            if (property is null) continue;
+            Type target = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            property.SetValue(args, target.IsInstanceOfType(value) ? value : Convert.ChangeType(value, target));
+        }
+        return args;
+    }
+
+    private static int? FindPackSlot(Farmer actor, string? qualifiedItemId)
+    {
+        if (string.IsNullOrEmpty(qualifiedItemId)) return null;
+        for (int slot = 0; slot < actor.Items.Count; slot++)
+        {
+            Item? item = actor.Items[slot];
+            if (item is not null && string.Equals(item.QualifiedItemId, qualifiedItemId, StringComparison.Ordinal))
+                return slot;
+        }
+        return null;
     }
 
     private static HeadlessSuccessPlan BuildNoTarget(

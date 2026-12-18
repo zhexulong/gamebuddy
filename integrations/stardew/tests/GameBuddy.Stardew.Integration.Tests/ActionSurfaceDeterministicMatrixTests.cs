@@ -173,11 +173,19 @@ public sealed class ActionSurfaceDeterministicMatrixTests
         string family,
         FarmhandActionDescriptor descriptor)
     {
-        using ActionRunnerHarness harness = ActionRunnerHarness.Create(withContent: true);
-        HeadlessSuccessPlan? plan = ActionHeadlessSuccessFixtures.TryBuildPlan(harness, actionId, descriptor);
-        if (plan is null) return (false, null, null, string.Empty);
-        (LocalExecutionReceipt? receipt, string failure) = RunSuccessPlan(harness, plan);
-        return (true, new HeadlessActionOutcome(actionId, family, HasPlan: true, Succeeded: receipt is not null), receipt, failure);
+        try
+        {
+            using ActionRunnerHarness harness = ActionRunnerHarness.Create(withContent: true);
+            HeadlessSuccessPlan? plan = ActionHeadlessSuccessFixtures.TryBuildPlan(harness, actionId, descriptor);
+            if (plan is null) return (false, null, null, string.Empty);
+            (LocalExecutionReceipt? receipt, string failure) = RunSuccessPlan(harness, plan);
+            return (true, new HeadlessActionOutcome(actionId, family, HasPlan: true, Succeeded: receipt is not null), receipt, failure);
+        }
+        catch (Exception exception)
+        {
+            return (true, new HeadlessActionOutcome(actionId, family, HasPlan: true, Succeeded: false), null,
+                $"{actionId}: success fixture threw {exception.GetType().Name}: {exception.Message}");
+        }
     }
 
     private static (LocalExecutionReceipt? Receipt, string Failure) RunSuccessPlan(
@@ -185,7 +193,7 @@ public sealed class ActionSurfaceDeterministicMatrixTests
         HeadlessSuccessPlan plan)
     {
         if (!plan.UsesToolSwingScope) return RouteToTerminal(harness, plan.ActionId, plan.Args);
-        using (ToolSwingProcessScope.Create())
+        using (ToolSwingProcessScope.Create(preserveContent: true))
             return RouteToTerminal(harness, plan.ActionId, plan.Args);
     }
 
