@@ -45,10 +45,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-color-placed-object-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-craft-partial-recovery-chain-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -106,10 +102,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-move-ladder-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-move-placed-furniture-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -323,11 +315,6 @@
       "reason": "predates_the_primitives"
     },
     {
-      "file": "tools/run-stardew-native-local-player-color-placed-object-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-craft-partial-recovery-chain-smoke.mjs",
       "primitive": "parseEvidence",
       "reason": "predates_the_primitives"
@@ -420,11 +407,6 @@
     {
       "file": "tools/run-stardew-native-local-player-machine-ab-smoke.mjs",
       "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-move-placed-furniture-smoke.mjs",
-      "primitive": "tileChebyshevDistance",
       "reason": "predates_the_primitives"
     },
     {

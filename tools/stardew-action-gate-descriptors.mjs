@@ -35,7 +35,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("stand_up", 1, "run-stardew-native-local-player-stand-up-smoke.mjs", "stood_up"),
   gate("hold_up_item", 1, "run-stardew-native-local-player-hold-up-item-smoke.mjs", "item_held_up"),
   gate("accompany_player", 1, "run-stardew-native-local-player-accompany-player-smoke.mjs", "beside_player"),
-  gate("equip_tool", 1, "run-stardew-native-local-player-equip-tool-smoke.mjs", "tool_equipped"),
+  gate("equip_tool", 1, null, "tool_equipped", null, "contract"),
   gate("enter_exit", 1, "run-stardew-native-local-player-enter-exit-smoke.mjs", "enter_exit_completed"),
   gate("till_soil", 1, "run-stardew-native-local-player-till-soil-smoke.mjs", "soil_tilled", "native_till_soil_v1"),
   gate(
@@ -282,13 +282,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
   gate("dye_clothing_with_item", 1, null, "clothing_dyed", "native_tailoring_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
-  gate(
-    "color_placed_object",
-    1,
-    "run-stardew-native-local-player-color-placed-object-smoke.mjs",
-    "placed_object_recolored",
-    "native_color_placed_object_v1",
-  ),
+  gate("color_placed_object", 1, null, "placed_object_recolored", "native_color_placed_object_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
   gate(
     "load_building_chest",
@@ -316,12 +310,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   ),
   gate("talk_to_npc", 1, null, "talk_to_npc_talked", "native_talk_to_npc_v1", "contract"),
   gate("use_mine_ladder", 1, null, "mine_left", "native_mine_use_ladder_exit_v1", "contract"),
-  gate(
-    "move_placed_furniture",
-    1,
-    "run-stardew-native-local-player-move-placed-furniture-smoke.mjs",
-    "placed_furniture_picked_up",
-  ),
+  gate("move_placed_furniture", 1, null, "placed_furniture_picked_up", null, "contract"),
   // PUBLISHED, and the live run is still owed (`published` on this ladder is the rung an action
   // sits on when it is on the agent surface but no run has proven it; `live_verified` is the run
   // that passed). Its runner is the gate that will prove three facts from the ENGINE's own objects
@@ -634,6 +623,15 @@ export const STARDEW_SHARED_WORLD_ACTION_SCENARIOS = Object.freeze({
  * becoming an allow-list: neither the runner nor a consumer can disappear silently while the declaration stands.
  */
 export const STARDEW_CONTRACT_HELPER_RUNNERS = Object.freeze({
+  equip_tool: Object.freeze({
+    runner: "run-stardew-native-local-player-equip-tool-smoke.mjs",
+    consumers: Object.freeze([
+      "tools/live-action.mjs",
+      "integrations/stardew/action-development/scenarios/equip-tool-live-child.mjs",
+    ]),
+    reason:
+      "live-action drives runEquipToolSmoke directly for --held perturbations and --warm-equip, and the stage launcher's equip-tool child composes it; the contract route carries the equip_tool gate itself",
+  }),
   talk_to_npc: Object.freeze({
     runner: "run-stardew-native-local-player-talk-to-npc-smoke.mjs",
     consumers: Object.freeze([

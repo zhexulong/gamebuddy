@@ -1,0 +1,38 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "color_placed_object",
+  "program": true,
+  "bindRow": "colorTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId",
+      "location",
+      "color"
+    ]
+  },
+  "args": {
+    "colorSelection": 2
+  },
+  "evidence": {
+    "target": {
+      "equalsTarget": "targetId"
+    },
+    "location": "Farm",
+    "color_selection": "2",
+    "color_changed": "true"
+  },
+  "stale": {
+    "refusedWith": [
+      "color_already_set"
+    ]
+  }
+}

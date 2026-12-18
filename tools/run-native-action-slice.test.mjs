@@ -470,7 +470,7 @@ test("every contract derives from its own declaration and agrees with the gate t
       `${file}: success word disagrees with the gate row`,
     );
     assert.equal(
-      contract.derived.fixtureScenario,
+      contract.derived.fixtureScenario === "" ? null : contract.derived.fixtureScenario,
       gate.fixtureScenario,
       `${file}: fixture scenario disagrees with the gate row`,
     );

@@ -186,7 +186,7 @@ export function parsePublishedGates(source) {
   if (table === null) return null;
   const rows = [];
   const call =
-    /gate\(\s*"([a-z0-9_]+)"\s*,\s*(\d+)\s*,\s*(?:"([a-z0-9-]+\.mjs)"|null)\s*,\s*"([a-z0-9_]+)"(?:\s*,\s*"([a-z0-9_]+)")?(?:\s*,\s*"[a-z_]+")?\s*,?\s*\)/gu;
+    /gate\(\s*"([a-z0-9_]+)"\s*,\s*(\d+)\s*,\s*(?:"([a-z0-9-]+\.mjs)"|null)\s*,\s*"([a-z0-9_]+)"(?:\s*,\s*(?:"([a-z0-9_]+)"|null))?(?:\s*,\s*"[a-z_]+")?\s*,?\s*\)/gu;
   for (const match of table[1].matchAll(call)) {
     rows.push({
       actionId: match[1],

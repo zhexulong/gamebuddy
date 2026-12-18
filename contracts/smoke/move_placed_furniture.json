@@ -1,0 +1,51 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "move_placed_furniture",
+  "program": true,
+  "bindRow": "worldObjectTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId",
+      "qualifiedItemId",
+      "kind"
+    ],
+    "require": {
+      "kind": "placed_furniture",
+      "qualifiedItemId": "(F)0"
+    }
+  },
+  "args": {},
+  "evidence": {
+    "target": {
+      "equalsTarget": "targetId"
+    },
+    "item": {
+      "equalsTarget": "qualifiedItemId"
+    },
+    "native_stored": "true",
+    "removed_from_furniture": "true",
+    "carried": "true"
+  },
+  "delta": [
+    {
+      "from": "inventory_before",
+      "to": "inventory_after",
+      "equals": 1
+    }
+  ],
+  "worldAfter": [
+    {
+      "field": "worldObjectTargets",
+      "excludesTarget": true
+    }
+  ]
+}

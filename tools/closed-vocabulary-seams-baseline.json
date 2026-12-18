@@ -250,14 +250,6 @@
       ]
     },
     {
-      "key": "color_after|color_before|color_changed|color_selection|location|target|tile",
-      "count": 7,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-color-placed-object-smoke.mjs"
-      ]
-    },
-    {
       "key": "companionId|continuityId|playerId",
       "count": 3,
       "files": [
