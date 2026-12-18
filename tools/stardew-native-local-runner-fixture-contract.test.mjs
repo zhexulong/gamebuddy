@@ -116,7 +116,6 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-harvest-bush-smoke.mjs": "harvest_bush",
   "run-stardew-native-local-player-harvest-fruit-tree-smoke.mjs": "harvest_fruit_tree",
   "run-stardew-native-local-player-mount-transport-smoke.mjs": "mount_transport",
-  "run-stardew-native-local-player-unequip-wearable-smoke.mjs": "unequip_wearable",
   "run-stardew-native-local-player-set-sign-display-smoke.mjs": "set_sign_display",
   "run-stardew-native-local-player-shake-tree-smoke.mjs": "shake_tree",
   "run-stardew-native-local-player-take-pedestal-item-smoke.mjs": "take_pedestal_item",

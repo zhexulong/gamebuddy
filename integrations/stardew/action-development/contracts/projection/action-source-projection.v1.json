@@ -7825,7 +7825,7 @@
       },
       {
         "actionId": "unequip_wearable",
-        "runner": "run-stardew-native-local-player-unequip-wearable-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_unequip_wearable_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 45,
-      "sharesHarness": 45,
+      "runnerFound": 44,
+      "sharesHarness": 44,
       "missing": 0,
-      "contractRoute": 56
+      "contractRoute": 57
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

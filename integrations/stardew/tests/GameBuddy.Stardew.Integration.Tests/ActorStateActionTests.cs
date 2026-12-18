@@ -41,7 +41,7 @@ public sealed class ActorStateActionTests
     private const string HandlerFile = "farmhandexecutioncontroller.actorstateactions.cs";
     private const string FixtureFile = "ModEntry.Fixtures.ActorState.cs";
     private const string EquipContractFile = "contracts/smoke/equip_wearable.json";
-    private const string UnequipRunnerFile = "run-stardew-native-local-player-unequip-wearable-smoke.mjs";
+    private const string UnequipContractFile = "contracts/smoke/unequip_wearable.json";
     private const string DismountContractFile = "contracts/smoke/dismount_transport.json";
 
     private static readonly string[] EquipWearableReasonCodes =
@@ -311,25 +311,14 @@ public sealed class ActorStateActionTests
         equip.Should().Contain("\"qualifiedItemId\": \"(H)0\"");
         equip.Should().Contain("\"bodySlot\": \"hat\"");
 
-        string unequip = ReadRepositoryFile(Path.Combine("tools", UnequipRunnerFile));
-        unequip.Should().Contain("const ACTION = \"unequip_wearable\";");
-        unequip.Should().Contain("assertRequiredCapabilities");
-        unequip.Should().NotContain("assertExactCapabilities");
-        // Both declared Given variants, asserted loudly — the frozen refusal is one of them.
-        unequip.Should().Contain("native_unequip_wearable_v1");
-        unequip.Should().Contain("native_unequip_wearable_inventory_full_v1");
-        unequip.Should().Contain("unequip_wearable_scenario_unsupported");
-        unequip.Should().Contain("unequip_wearable_declared_given_absent");
-        unequip.Should().Contain("wearable_inventory_full");
-        unequip.Should().Contain("unequip_wearable_full_inventory_moved_world");
-        unequip.Should().Contain("unequip_wearable_full_inventory_slot_opened");
-        unequip.Should().Contain("wearable_destination_slot_occupied");
-        unequip.Should().Contain("unequip_wearable_destination_empty");
-        unequip.Should().Contain("wearable_already_unequipped");
-        unequip.Should().Contain("unequip_wearable_repeat_not_idempotent");
-        // A null member arrives as `undefined` because the Mod serializes with WhenWritingNull, so
-        // the optional target comparisons stay loose.
-        unequip.Should().Contain("occupantQualifiedItemId != null");
+        string unequip = ReadRepositoryFile(UnequipContractFile);
+        unequip.Should().Contain("\"action\": \"unequip_wearable\"");
+        unequip.Should().Contain("\"program\": true");
+        unequip.Should().Contain("\"bindRow\": \"wearableTargets\"");
+        unequip.Should().Contain("\"expectedTargetId\": \"targetId\"");
+        unequip.Should().Contain("\"occupantQualifiedItemId\"");
+        unequip.Should().Contain("\"bodySlot\": \"hat\"");
+        unequip.Should().Contain("\"slot\": 10");
 
         string dismount = ReadRepositoryFile(DismountContractFile);
         dismount.Should().Contain("\"action\": \"dismount_transport\"");
