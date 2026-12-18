@@ -57,8 +57,6 @@ const MOD_CONFIG_PATH = resolve(TOOLS, "..", "integrations", "stardew", "ModConf
  * The action id each runner's fixture config is derived from.
  *
  * This is not always the runner's own filename or its gate actionId:
- *   * `expression` serves `face_direction`'s gate and `express_emote`'s slice, and the
- *     fixture keys the shared scenario on `express_emote`;
  *   * the recovery chains and probes key on bespoke scenarios, so the action
  *     below is the one whose fixture-family they belong to;
  *   * `navigation-read-only` is a read-only probe with no gate entry.
@@ -75,8 +73,6 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-stamina-recovery-chain-smoke.mjs": "use_item",
   "run-stardew-native-local-player-tool-recovery-chain-smoke.mjs": "till_soil",
   "run-stardew-native-local-player-water-crop-resource-recovery-chain-smoke.mjs": "water_crop",
-  // One runner, two actions; the fixture keys the scenario on `express_emote`.
-  "run-stardew-native-local-player-expression-smoke.mjs": "express_emote",
   // The body-ownership and dialogue-stream runners report facts about the BODY and about a CONVERSATION rather
   // than completing an action, so neither has a published gate entry (their fixtures are scenarios, not actions)
   // - but they are still runners whose config contract must be checked, which is what this list is for.

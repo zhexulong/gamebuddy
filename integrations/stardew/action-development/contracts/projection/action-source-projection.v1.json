@@ -7600,7 +7600,7 @@
       },
       {
         "actionId": "face_direction",
-        "runner": "run-stardew-native-local-player-expression-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_express_emote_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 13,
-      "sharesHarness": 13,
+      "runnerFound": 12,
+      "sharesHarness": 12,
       "missing": 0,
-      "contractRoute": 88
+      "contractRoute": 89
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

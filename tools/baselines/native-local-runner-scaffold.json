@@ -57,10 +57,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-expression-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-harvest-inventory-full-recovery-chain-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -248,11 +244,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-equip-tool-smoke.mjs",
-      "primitive": "parseStrictEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-expression-smoke.mjs",
       "primitive": "parseStrictEvidence",
       "reason": "predates_the_primitives"
     },

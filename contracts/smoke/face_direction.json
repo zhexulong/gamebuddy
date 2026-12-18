@@ -1,0 +1,15 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "face_direction",
+  "program": false,
+  "discovery": {
+    "none": "the action names no targetFamily; Farmer.faceDirection needs no world precondition"
+  },
+  "args": {
+    "direction": "left"
+  },
+  "evidence": {
+    "direction": "left",
+    "moving": "false"
+  }
+}
