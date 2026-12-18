@@ -1,5 +1,6 @@
 /**
- * The closed contract input syntax for arguments and the fixture hand: `$snapshot.<path>` and `fixture`.
+ * The closed contract input syntax for arguments and the fixture hand: `$snapshot.<path>`, row-binding paths and
+ * `fixture`.
  *
  * Split out of `stardew-action-smoke-contract.mjs` when those rules pushed that file over its 1700-line ceiling; the
  * loader stays the owner of the format and passes its own `fail`/`assertKeys` in so every refusal keeps its code and
@@ -24,23 +25,45 @@ export const SNAPSHOT_ARGUMENT_PATHS = Object.freeze({
 });
 
 const SNAPSHOT_SUBSTITUTION = /^\$snapshot\.(.*)$/u;
-const TARGET_FIELD = /^\$target\.([A-Za-z][A-Za-z0-9_]{0,63})$/u;
-const PLACEHOLDER = /^\$(?:target|secondary)\.[A-Za-z][A-Za-z0-9_]{0,63}$/u;
+const SECONDARY_PLACEHOLDER = /^\$secondary\.[A-Za-z][A-Za-z0-9_]{0,63}$/u;
+const TARGET_SUBSTITUTION = /^\$target\.(.*)$/u;
+const TARGET_BINDING_PATH = /^([A-Za-z][A-Za-z0-9_]{0,63})(?:\[([^\]]*)\])?$/u;
+const TARGET_ARRAY_INDEX = /^(?:0|[1-9][0-9]*)$/u;
 
 const isPlainObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** `$target.<field>`. */
+/**
+ * Parse one row-binding path: a direct `field`, or `field[index]` with a strict canonical non-negative integer index.
+ *
+ * The index is a path fact the format can validate before a game runs: negative, fractional, signed, padded or
+ * non-numeric indices are refused by the caller, never sent as a literal argument value.
+ */
+export function parseTargetBindingPath(value) {
+  if (typeof value !== "string") return Object.freeze({ problem: "field" });
+  const match = TARGET_BINDING_PATH.exec(value);
+  if (match === null) return Object.freeze({ problem: "field" });
+  if (match[2] === undefined) return Object.freeze({ field: match[1], index: null, indexText: null });
+  if (!(TARGET_ARRAY_INDEX.test(match[2]) && Number.isSafeInteger(Number(match[2]))))
+    return Object.freeze({ problem: "index", field: match[1], indexText: match[2] });
+  return Object.freeze({ field: match[1], index: Number(match[2]), indexText: match[2] });
+}
+
+/** `$target.<field>` or `$target.<field>[<index>]`. */
 function substitutionField(value) {
   if (typeof value !== "string") return null;
-  const match = TARGET_FIELD.exec(value);
-  return match === null ? null : match[1];
+  const match = TARGET_SUBSTITUTION.exec(value);
+  if (match === null) return null;
+  const parsed = parseTargetBindingPath(match[1]);
+  return parsed.problem === undefined && parsed.index === null ? parsed.field : null;
 }
 
 function isBindingPlaceholder(value) {
   if (typeof value !== "string") return false;
   const snapshot = SNAPSHOT_SUBSTITUTION.exec(value);
   if (snapshot !== null) return Object.hasOwn(SNAPSHOT_ARGUMENT_PATHS, snapshot[1]);
-  return PLACEHOLDER.test(value);
+  if (SECONDARY_PLACEHOLDER.test(value)) return true;
+  const target = TARGET_SUBSTITUTION.exec(value);
+  return target !== null && parseTargetBindingPath(target[1]).problem === undefined;
 }
 
 /**

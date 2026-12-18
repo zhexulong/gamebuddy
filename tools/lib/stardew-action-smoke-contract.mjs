@@ -41,6 +41,11 @@
  * closed list (`SNAPSHOT_ARGUMENT_PATHS`): paths are scalar snapshot facts an action argument can name, never a list
  * row, a computed expression or an arbitrary property lookup. A path outside the list is refused by name.
  *
+ * A ROW BINDING MAY NAME AN ARRAY ELEMENT. A `rowBindings` value is a direct field (`targetId`) or a field with a
+ * strict canonical non-negative integer index (`stockItemIds[4]`); the index selects one element of the discovered
+ * row's array field. Invalid indices, missing fields, non-arrays and missing or non-string elements are refused by
+ * name, and a direct field binding keeps its exact previous meaning.
+ *
  * THE FIXTURE OPTION A SCENARIO CANNOT STATE. `fixture` carries the narrow set of fixture config options a contract
  * needs beyond the derived scenario - `heldItemQualifiedId` for `hold_up_item`, whose gesture needs an ordinary object
  * in hand rather than an empty slot. It is validated here and reaches the fixture config unchanged; absent means the
@@ -95,11 +100,11 @@ import {
 } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { STARDEW_CONTRACT_HELPER_RUNNERS } from "../stardew-action-gate-descriptors.mjs";
 import { parseJavaScript } from "./javascript-ast.mjs";
+import { createContractInputRules, parseTargetBindingPath } from "./stardew-action-contract-inputs.mjs";
 import { ISOLATION_MODES } from "./stardew-action-gate-groups.mjs";
-import { createContractInputRules } from "./stardew-action-contract-inputs.mjs";
 import { validatePrerequisiteDeclarations } from "./stardew-contract-prerequisites.mjs";
 
-export { SNAPSHOT_ARGUMENT_PATHS } from "./stardew-action-contract-inputs.mjs";
+export { parseTargetBindingPath, SNAPSHOT_ARGUMENT_PATHS } from "./stardew-action-contract-inputs.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -704,11 +709,15 @@ export function validateSmokeContract(
     argsInput = { ...argsInput };
   }
   if (rowBindingsPresent) {
-    for (const [argument, field] of Object.entries(rowBindings)) {
-      if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(field))
-        fail("row_binding_field_invalid", `${argument}:${String(field)}`);
+    for (const [argument, fieldPath] of Object.entries(rowBindings)) {
+      const parsed = parseTargetBindingPath(fieldPath);
+      if (parsed.problem !== undefined)
+        fail(
+          "row_binding_field_invalid",
+          `${argument}:${String(fieldPath)}:${parsed.problem === "index" ? "index_must_be_non_negative_integer" : "field_must_be_identifier_or_indexed_path"}`,
+        );
       if (Object.hasOwn(argsInput, argument)) fail("argument_bound_twice", `${resolvedFacts.actionId}:${argument}`);
-      argsInput[argument] = `$target.${field}`;
+      argsInput[argument] = `$target.${fieldPath}`;
     }
   }
   for (const argument of Object.keys(secondaryBindings)) {

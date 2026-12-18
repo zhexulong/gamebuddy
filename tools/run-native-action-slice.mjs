@@ -71,6 +71,7 @@ import {
   deriveActionFacts,
   loadAssertionHook,
   loadSmokeContractFile,
+  parseTargetBindingPath,
   readActionSurface,
   readProtocolControls,
   SMOKE_CONTRACT_SCHEMA,
@@ -245,11 +246,14 @@ export function chooseTarget(snapshot, contract) {
 }
 
 /**
- * `$target.<field>`, `$secondary.<arg>` and `$snapshot.<path>` substitutions, or the literal the contract wrote.
+ * `$target.<field>`, `$target.<field>[<index>]`, `$secondary.<arg>` and `$snapshot.<path>` substitutions, or the
+ * literal the contract wrote.
  *
  * A snapshot path is resolved from the snapshot the request is built against - after any prerequisite travel and
  * before Host compile - and is refused by name when the path is not in the contract schema's closed list or the
- * snapshot does not carry an integer there.
+ * snapshot does not carry an integer there. An indexed row path resolves one element of the selected row's named array
+ * and demands a non-empty string there: the contract input form names one advertised id, so a missing, out-of-range or
+ * non-string element is refused by name rather than passed on as a malformed argument.
  */
 export function buildRequestArgs(contract, target, secondary = {}, snapshot = null) {
   const built = {};
@@ -274,17 +278,33 @@ export function buildRequestArgs(contract, target, secondary = {}, snapshot = nu
       built[name] = value;
       continue;
     }
-    const match = typeof declared === "string" ? /^\$target\.([A-Za-z][A-Za-z0-9_]{0,63})$/u.exec(declared) : null;
-    if (match === null) {
+    const targetMatch = typeof declared === "string" ? /^\$target\.(.*)$/u.exec(declared) : null;
+    if (targetMatch === null) {
       built[name] = declared;
       continue;
     }
-    const field = match[1];
-    const value = target?.[field];
-    if (value === undefined || value === null) refuse(`slice_target_field_missing:${field}`);
-    built[name] = value;
+    built[name] = resolveTargetBinding(name, targetMatch[1], target);
   }
   return built;
+}
+
+/** One `$target.<field>` or `$target.<field>[<index>]` value from the selected row. */
+function resolveTargetBinding(argument, path, target) {
+  const parsed = parseTargetBindingPath(path);
+  if (parsed.problem === "index") refuse(`slice_target_index_invalid:${argument}:${path}`);
+  if (parsed.problem === "field") refuse(`slice_target_path_invalid:${argument}:${path}`);
+  const fieldValue = target?.[parsed.field];
+  if (fieldValue === undefined || fieldValue === null) refuse(`slice_target_field_missing:${parsed.field}`);
+  if (parsed.index === null) return fieldValue;
+  if (!Array.isArray(fieldValue)) refuse(`slice_target_field_not_array:${parsed.field}:${typeof fieldValue}`);
+  if (parsed.index >= fieldValue.length)
+    refuse(`slice_target_index_out_of_range:${parsed.field}[${parsed.index}]:${fieldValue.length}`);
+  const value = fieldValue[parsed.index];
+  if (value === undefined || value === null || value === "")
+    refuse(`slice_target_array_value_missing:${parsed.field}[${parsed.index}]`);
+  if (typeof value !== "string")
+    refuse(`slice_target_array_value_not_string:${parsed.field}[${parsed.index}]:${typeof value}`);
+  return value;
 }
 
 function resolveSecondaryBindings(snapshot, contract) {
