@@ -7645,7 +7645,7 @@
       },
       {
         "actionId": "harvest_tree_moss",
-        "runner": "run-stardew-native-local-player-harvest-tree-moss-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_harvest_tree_moss_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 46,
-      "sharesHarness": 46,
+      "runnerFound": 45,
+      "sharesHarness": 45,
       "missing": 0,
-      "contractRoute": 55
+      "contractRoute": 56
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",
