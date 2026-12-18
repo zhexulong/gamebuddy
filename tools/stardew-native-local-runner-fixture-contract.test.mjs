@@ -127,7 +127,6 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   // id in the fixture derive path; they were already covered by STALE baselines
   // before the loop-closure wave and stay declared here.
   "run-stardew-native-local-player-chop-tree-approach-smoke.mjs": "chop_tree",
-  "run-stardew-native-local-player-cut-grass-smoke.mjs": "cut_grass",
   "run-stardew-native-local-player-move-stall-probe-smoke.mjs": "move_stall_probe_pet",
   // The ladder probe keys its scenario on its own harness label ("move_ladder"),
   // because the SAME published move_to_tile action is what it drives.

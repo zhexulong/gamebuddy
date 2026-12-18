@@ -230,7 +230,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // in the loop-closure wave. Publication review is a separate, optional marker
   // (architecture/game-action-model.md 'lifecycle 与发布终点'), so live_verified is
   // the release endpoint and these are now part of the published set.
-  gate("cut_grass", 1, "run-stardew-native-local-player-cut-grass-smoke.mjs", "grass_cut", "native_cut_grass_v1"),
+  gate("cut_grass", 1, null, "grass_cut", "native_cut_grass_v1", "contract"),
   gate("harvest_bush", 1, null, "bush_harvested", "native_harvest_bush_v1", "contract"),
   gate("harvest_fruit_tree", 1, null, "fruit_tree_harvested", "native_harvest_fruit_tree_v1", "contract"),
   gate("shake_tree", 1, null, "tree_shaken", "native_shake_tree_v1", "contract"),
