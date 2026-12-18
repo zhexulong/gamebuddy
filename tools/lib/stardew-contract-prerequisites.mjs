@@ -125,6 +125,8 @@ async function travelToFarm({
     terminalTimeoutMs,
     moveFailurePrefix: "prerequisite_move_to_farm_warp_failed",
     travelFailurePrefix: "prerequisite_travel_failed",
+    checkArrival: (latest) =>
+      latest.actionable === true && latest.activeExecution == null && latest.location !== snapshot.location,
   });
   trace.push({
     step: "prerequisite_complete",
