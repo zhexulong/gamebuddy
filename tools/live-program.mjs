@@ -559,7 +559,7 @@ export async function observeForProgram(client, { timeoutMs }) {
  * tool does not own, so a stub session and stub modules prove the order (compile against the observation, refuse a form
  * the Mod does not publish, submit once, judge on a read taken after it) without spawning SMAPI.
  */
-export async function runOneProgram({ plan, session, modules, context = emptyContext() }) {
+export async function runOneProgram({ plan, session, modules, context = emptyContext(), bindAdmission = true }) {
   const snapshotBefore = await observeForProgram(session.client, { timeoutMs: plan.settleMs });
   context.snapshotBefore = snapshotBefore;
   process.stderr.write(
@@ -626,11 +626,13 @@ export async function runOneProgram({ plan, session, modules, context = emptyCon
   if (invalid !== null) throw refusal(`live_program_protocol_invalid:candidate:${invalid}`, undefined, { programId });
   // BOUND BEFORE THE SUBMISSION, because the Mod challenges the Host the moment it starts admitting the first node and
   // closes the pipe when nothing answers (see `decideNodeAdmission`).
-  const answers = context.admission;
-  modules.bridge.bindLocalStardewBridgeBodyNodeAdmission(
-    session.client,
-    createNodeAdmissionHandler({ client: session.client, modules, answers }),
-  );
+  if (bindAdmission) {
+    const answers = context.admission;
+    modules.bridge.bindLocalStardewBridgeBodyNodeAdmission(
+      session.client,
+      createNodeAdmissionHandler({ client: session.client, modules, answers }),
+    );
+  }
   const submitted = await session.client.programSubmit(request);
   context.submitted = submitted;
   const invalidResult = modules.protocol.validateBodyProgramSubmitResult(submitted);
@@ -1034,11 +1036,10 @@ export function refusalNote(reasonCode) {
 }
 
 /**
- * The whole live transaction. A run-time failure does not throw: it still owes its teardown and its block, and `restore`
- * says what the teardown actually managed.
+ * Runs one or more programs over one connected live session. Every program is still compiled, submitted and settled by
+ * the production `runOneProgram` path; this helper owns only the one fixture transaction, launch, session and teardown.
  */
-export async function runLiveProgram(plan, { modules = null, judgeCompletion = null } = {}) {
-  const startedAt = Date.now();
+async function runProgramSteps(plan, steps, { modules = null, judgeCompletion = null } = {}) {
   const stage = {
     prepared: false,
     saveRestored: false,
@@ -1052,7 +1053,7 @@ export async function runLiveProgram(plan, { modules = null, judgeCompletion = n
 
   const loaded = modules ?? (await loadProgramHostModules());
   const completionJudge = judgeCompletion ?? (await loadCompletionContractJudge({ loadModule: loadHostTestModule }));
-  let outcome = emptyContext();
+  const outcomes = [];
   let completion = null;
   let completionFailure = null;
   let failure = null;
@@ -1060,8 +1061,6 @@ export async function runLiveProgram(plan, { modules = null, judgeCompletion = n
   let restore = { fixtureRestored: false, saveRestored: false };
 
   try {
-    // The fixture's own gate first: it MOVES a leftover working save aside rather than deleting it, asserts the template
-    // and the calendar, and refuses a live transaction - before anything here has been written.
     const fixtureOptions = {
       root: plan.fixtureRoot,
       modsPath: plan.modsPath,
@@ -1082,7 +1081,7 @@ export async function runLiveProgram(plan, { modules = null, judgeCompletion = n
     stage.saveRestored = true;
 
     const config = JSON.parse(await readFile(plan.clientConfigPath, "utf8"));
-    stage.logPath = join(plan.fixtureRoot, "logs", `live-program-${plan.scenarioKey}-${startedAt}.log`);
+    stage.logPath = join(plan.fixtureRoot, "logs", `live-program-${plan.scenarioKey}-${Date.now()}.log`);
     stage.handle = await launchStardewLiveRun({
       gamePath: plan.gamePath,
       modsPath: plan.modsPath,
@@ -1107,28 +1106,70 @@ export async function runLiveProgram(plan, { modules = null, judgeCompletion = n
     });
 
     stage.session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
-    outcome = await runOneProgram({ plan, session: stage.session, modules: loaded, context: outcome });
-    completion = judgeProgramCompletion(outcome.receipts, completionJudge);
-    if (completion.refused.length > 0)
-      completionFailure = refusal(
-        `live_program_completion_contract_refused:${completion.refused[0].actionId}:${completion.refused[0].blocker}`,
-      );
+    const sessionContext = emptyContext();
+    let admissionBound = false;
+    for (const step of steps) {
+      const stepPlan = Object.freeze({
+        ...plan,
+        ...(step.script === undefined ? {} : { script: step.script }),
+        ...(step.plan ?? {}),
+      });
+      try {
+        const outcome = await runOneProgram({
+          plan: stepPlan,
+          session: stage.session,
+          modules: loaded,
+          context: sessionContext,
+          bindAdmission: !admissionBound,
+        });
+        admissionBound = true;
+        outcomes.push({
+          label: step.label ?? null,
+          plan: stepPlan,
+          outcome: { ...outcome, admission: [...(outcome.admission ?? [])] },
+        });
+      } catch (error) {
+        if (
+          step.optional === true &&
+          /^live_program_script_not_compiled:plan_script_empty_no_builder_call/u.test(String(error?.message ?? error))
+        )
+          continue;
+        throw error;
+      }
+    }
+    const last = outcomes.at(-1)?.outcome;
+    if (last !== undefined) {
+      completion = judgeProgramCompletion(last.receipts, completionJudge);
+      if (completion.refused.length > 0)
+        completionFailure = refusal(
+          `live_program_completion_contract_refused:${completion.refused[0].actionId}:${completion.refused[0].blocker}`,
+        );
+    }
   } catch (error) {
     failure = error;
   } finally {
     restore = await teardown({ plan, stage, trap });
   }
   if (failure === null && completionFailure !== null) failure = completionFailure;
+  return {
+    loaded,
+    outcomes,
+    outcome: outcomes.at(-1)?.outcome ?? emptyContext(),
+    failure,
+    restore,
+    completion,
+  };
+}
 
+function liveProgramBlock(plan, startedAt, { loaded, outcomes, outcome, failure, restore, completion }) {
+  const displayPlan = outcomes.at(-1)?.plan ?? plan;
   const families = programFamilies(outcome.nodes ?? [], loaded.script.PLAN_FORM_ACTION_IDS);
   const rowActions = families.flatMap((family) => family.actionIds);
   const rows = describeRowReceipts({ receipts: outcome.receipts, actionIds: rowActions });
-  // A teardown that could not finish OUTRANKS the program's own verdict: a live process or a dirty save is what the next
-  // slice meets, whatever this one achieved inside it.
   const ending = restoreEnding(restore);
   if (failure !== null) {
     const block = buildProgramBlock({
-      plan,
+      plan: displayPlan,
       state: "blocked",
       reasonCode: ending ?? String(failure?.message ?? failure).slice(0, MAX_REASON_CHARS_REPORTED),
       ...(failure?.detail === undefined ? {} : { detail: failure.detail }),
@@ -1151,20 +1192,16 @@ export async function runLiveProgram(plan, { modules = null, judgeCompletion = n
   }
 
   const { submitted, settled, compiled, nodes, programId, snapshotBefore, observation, admission } = outcome;
-  // The batch statement AND every node's own row, from the readers `stardew_plan_work` answers with: a slice that
-  // invented its own node table would be a second authority for what a node state means.
   const answer = loaded.status.planBatchAnswer(nodes, settled.result.snapshot, []);
   const verdict = programVerdict({ answer, settled });
   const stopped = verdict.stopped[0];
-  // The reason the block names: the teardown's own ending outranks everything, then the first node that did not succeed,
-  // and only then the batch statement.
   let reasonCode = `live_program_node_state:${stopped?.state ?? "settled"}`;
   if (verdict.state === "passed") reasonCode = "live_program_settled:every_node_succeeded";
   else if (verdict.state === "blocked") reasonCode = verdict.blockers[0];
   else if (stopped?.reasonCode !== undefined) reasonCode = stopped.reasonCode;
   if (ending !== null) reasonCode = ending;
   const block = buildProgramBlock({
-    plan,
+    plan: displayPlan,
     state: ending === null ? verdict.state : "blocked",
     reasonCode,
     ...(stopped === undefined || stopped.reasonDetail === undefined
@@ -1187,6 +1224,28 @@ export async function runLiveProgram(plan, { modules = null, judgeCompletion = n
     startedAt,
   });
   return { block, failure: null };
+}
+
+/**
+ * The whole live transaction. A run-time failure does not throw: it still owes its teardown and its block, and `restore`
+ * says what the teardown actually managed.
+ */
+export async function runLiveProgram(plan, options = {}) {
+  const startedAt = Date.now();
+  const result = await runProgramSteps(plan, [{ label: null }], options);
+  return liveProgramBlock(plan, startedAt, result);
+}
+
+/**
+ * One fixture, one game launch, one connected session, several sequential production programs. Each step observes
+ * again before compiling, so a later step binds rows from the post-navigation snapshot while sharing the exact launcher,
+ * fixture transaction and teardown of `runLiveProgram`.
+ */
+export async function runLiveProgramSequence(plan, steps, options = {}) {
+  if (!Array.isArray(steps) || steps.length === 0) throw refusal("live_program_sequence_empty");
+  const startedAt = Date.now();
+  const result = await runProgramSteps(plan, steps, options);
+  return liveProgramBlock(plan, startedAt, result);
 }
 
 function printBlock(block) {

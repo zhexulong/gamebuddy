@@ -28,7 +28,8 @@
         "crop_watered",
         "crop_already_watered",
         "crop_needs_no_water"
-      ]
+      ],
+      "reachLocation": "Farm"
     },
     {
       "actionId": "harvest_crop",
@@ -40,7 +41,8 @@
       "args": {},
       "expectedReasonCodes": [
         "crop_harvested"
-      ]
+      ],
+      "reachLocation": "Farm"
     },
     {
       "actionId": "chest_store",
@@ -118,7 +120,8 @@
       "expectedReasonCodes": [
         "rock_source_broken",
         "rock_source_gone"
-      ]
+      ],
+      "reachLocation": "Farm"
     },
     {
       "actionId": "npc_relationship",
@@ -131,7 +134,8 @@
       "args": {},
       "expectedReasonCodes": [
         "npc_relationship_inspected"
-      ]
+      ],
+      "reachLocation": "Farm"
     },
     {
       "actionId": "talk_to_npc",
@@ -156,12 +160,13 @@
       },
       "args": {
         "slot": 0,
-        "expectedQualifiedItemId": "(O)72"
+        "expectedQualifiedItemId": "(O)190"
       },
       "expectedReasonCodes": [
         "gift_given",
         "quest_item_delivered"
-      ]
+      ],
+      "reachLocation": "Farm"
     },
     {
       "actionId": "chop_tree",
@@ -175,7 +180,8 @@
         "tree_source_chopped",
         "stump_cleared",
         "tree_chop_source_gone"
-      ]
+      ],
+      "reachLocation": "Farm"
     },
     {
       "actionId": "harvest_tree_moss",
@@ -187,7 +193,8 @@
       "args": {},
       "expectedReasonCodes": [
         "tree_moss_harvested"
-      ]
+      ],
+      "reachLocation": "Farm"
     },
     {
       "actionId": "shake_tree",
@@ -199,7 +206,8 @@
       "args": {},
       "expectedReasonCodes": [
         "tree_shaken"
-      ]
+      ],
+      "reachLocation": "Farm"
     },
     {
       "actionId": "break_resource_clump",
@@ -211,6 +219,210 @@
       "args": {},
       "expectedReasonCodes": [
         "clump_broken"
+      ],
+      "reachLocation": "Farm"
+    },
+    {
+      "actionId": "plant_seed",
+      "bindRow": "seedTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "slot": "slot",
+        "expectedQualifiedItemId": "qualifiedItemId",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "seed_planted"
+      ]
+    },
+    {
+      "actionId": "fertilize_tile",
+      "bindRow": "fertilizerTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "slot": "slot",
+        "expectedQualifiedItemId": "qualifiedItemId",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "fertilizer_applied"
+      ]
+    },
+    {
+      "actionId": "cut_grass",
+      "bindRow": "grassTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {
+        "slot": 0
+      },
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "grass_cut"
+      ]
+    },
+    {
+      "actionId": "place_wood_fence",
+      "bindRow": "woodFenceTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "slot": "slot",
+        "expectedQualifiedItemId": "qualifiedItemId",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "wood_fence_placed"
+      ]
+    },
+    {
+      "actionId": "ship_item",
+      "bindRow": "shippingBinTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedQualifiedItemId": "qualifiedItemId",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "item_shipped"
+      ]
+    },
+    {
+      "actionId": "withdraw_silo_hay",
+      "bindRow": "siloTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "silo_hay_taken"
+      ]
+    },
+    {
+      "actionId": "deposit_silo_hay",
+      "bindRow": "siloTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {
+        "slot": 0
+      },
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "silo_hay_deposited"
+      ]
+    },
+    {
+      "actionId": "water_pet_bowl",
+      "bindRow": "petBowlTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "pet_bowl_watered"
+      ]
+    },
+    {
+      "actionId": "mount_transport",
+      "bindRow": "horseTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "horse_mounted"
+      ]
+    },
+    {
+      "actionId": "accept_daily_quest",
+      "bindRow": "dailyQuestTargets",
+      "rowBindings": {
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "daily_quest_accepted"
+      ]
+    },
+    {
+      "actionId": "accept_special_order",
+      "bindRow": "specialOrderTargets",
+      "rowBindings": {
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "expectedReasonCodes": [
+        "special_order_accepted"
+      ]
+    },
+    {
+      "actionId": "pet_animal",
+      "bindRow": "petTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "pet_completed"
+      ]
+    },
+    {
+      "actionId": "collect_crab_pot_output",
+      "bindRow": "crabPotTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "crab_pot_output_collected"
+      ]
+    },
+    {
+      "actionId": "place_crab_pot",
+      "bindRow": "crabPotPlacementTargets",
+      "rowBindings": {
+        "x": "x",
+        "y": "y",
+        "slot": "slot",
+        "expectedQualifiedItemId": "qualifiedItemId",
+        "expectedTargetId": "targetId"
+      },
+      "args": {},
+      "reachLocation": "Farm",
+      "expectedReasonCodes": [
+        "crab_pot_placed"
       ]
     }
   ]

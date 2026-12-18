@@ -11,7 +11,12 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { judgeProgramCompletion, planLiveProgram, runLiveProgram } from "../../live-program.mjs";
+import {
+  judgeProgramCompletion,
+  planLiveProgram,
+  runLiveProgram,
+  runLiveProgramSequence,
+} from "../../live-program.mjs";
 import { loadCompletionContractJudge } from "../../lib/live-action-completion-contract.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -104,6 +109,20 @@ function validateBindings(entry, actionId, descriptor) {
   }
 }
 
+export function buildReachLocationScript(location) {
+  return `for (const warp of (snapshot.warps ?? [])) { if (warp.targetLocation === ${JSON.stringify(location)}) { builder.move_to_tile({ "x": warp.sourceX, "y": warp.sourceY }); builder.enter_exit({ "x": warp.sourceX, "y": warp.sourceY }); } }`;
+}
+
+/** The programs one matrix entry runs in one live session: optional navigation prelude, then the action itself. */
+export function buildRealSaveSteps(entry) {
+  const steps = [];
+  if (typeof entry.reachLocation === "string") {
+    steps.push({ label: "reach", script: buildReachLocationScript(entry.reachLocation), optional: true });
+  }
+  steps.push({ label: "action", script: entry.scriptText });
+  return steps;
+}
+
 export function buildRealSaveScript(entry, descriptor) {
   if (typeof entry.script === "string") return entry.script;
   const rowBindings = entry.rowBindings ?? {};
@@ -144,6 +163,11 @@ export function loadRealSaveMatrix({ matrixPath = DEFAULT_MATRIX_PATH, surfacePa
       (typeof entry.fixtureScenario !== "string" || entry.fixtureScenario.length === 0)
     )
       throw matrixError(`real_save_matrix_fixture_scenario_invalid:${entry.actionId}`);
+    if (
+      entry.reachLocation !== undefined &&
+      (typeof entry.reachLocation !== "string" || !IDENTIFIER.test(entry.reachLocation))
+    )
+      throw matrixError(`real_save_matrix_reach_location_invalid:${entry.actionId}`);
     if (entry.script !== undefined) validateScriptEntry(entry, entry.actionId);
     else validateBindings(entry, entry.actionId, descriptor);
     if (entry.expectedReasonCodes !== undefined) {
@@ -306,7 +330,9 @@ export async function runRealSaveActionMatrix({
       continue;
     }
     try {
-      const outcome = await runner(plan);
+      const steps = buildRealSaveSteps(entry);
+      const outcome =
+        steps.length > 1 && runner === runLiveProgram ? await runLiveProgramSequence(plan, steps) : await runner(plan);
       const block = outcome?.block ?? outcome;
       const hasAnswerNodes = Array.isArray(block?.answer?.nodes) && block.answer.nodes.length > 0;
       const nodeCompletion = hasAnswerNodes ? evaluateNodeCompletion(block, entry, await getJudge()) : null;

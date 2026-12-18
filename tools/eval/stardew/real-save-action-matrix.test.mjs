@@ -6,6 +6,7 @@ import test from "node:test";
 
 import {
   buildRealSaveScript,
+  buildRealSaveSteps,
   loadRealSaveMatrix,
   parseRealSaveMatrixArguments,
   runRealSaveActionMatrix,
@@ -235,4 +236,26 @@ test("judgeProgramCompletion accepts matching receipts and names the first refus
   assert.equal(refused.refused.length, 1);
   assert.equal(refused.refused[0].actionId, "break_rock");
   assert.match(refused.refused[0].blocker, /postcondition_missing/u);
+});
+
+test("a reachLocation entry emits a navigation prelude before the action program", () => {
+  const entry = {
+    actionId: "water_crop",
+    bindRow: "cropTargets",
+    rowBindings: { x: "x", y: "y" },
+    args: { charge: 0 },
+    reachLocation: "Farm",
+    scriptText:
+      'for (const row of (snapshot.cropTargets ?? []).slice(0, 1)) builder.water_crop({ "x": row.x, "y": row.y, "charge": 0 });',
+  };
+  const steps = buildRealSaveSteps(entry);
+  assert.equal(steps.length, 2);
+  assert.equal(steps[0].label, "reach");
+  assert.equal(steps[0].optional, true);
+  assert.match(steps[0].script, /warp\.targetLocation === "Farm"/u);
+  assert.match(steps[0].script, /builder\.move_to_tile/u);
+  assert.match(steps[0].script, /builder\.enter_exit/u);
+  assert.equal(steps[1].label, "action");
+  assert.equal(steps[1].script, entry.scriptText);
+  assert.equal(buildRealSaveSteps({ ...entry, reachLocation: undefined }).length, 1);
 });
