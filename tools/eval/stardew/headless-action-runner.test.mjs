@@ -1,3 +1,4 @@
+// red-proof: fixture  a machine_load scenario without coal compiles but settles rejected -> `machine_load_unsupported_input` (tools/eval/stardew/headless-action-runner.test.mjs)
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";

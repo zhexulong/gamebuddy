@@ -1,3 +1,4 @@
+// red-proof: fixture  a missing game install blocks the heavy lane before launching -> `game_path_missing` (tools/eval/stardew/real-window-heavy-lane.test.mjs)
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

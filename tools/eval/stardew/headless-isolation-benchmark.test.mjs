@@ -1,3 +1,4 @@
+// red-proof: fixture  an unproven clean reset keeps process isolation -> `clean_reset_unproven` (tools/eval/stardew/headless-isolation-benchmark.test.mjs)
 import assert from "node:assert/strict";
 import test from "node:test";
 

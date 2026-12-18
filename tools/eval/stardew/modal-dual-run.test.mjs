@@ -1,3 +1,4 @@
+// red-proof: fixture  a drifted modal terminal field is reported by the comparator -> `menuClosed` (tools/eval/stardew/modal-dual-run.test.mjs)
 import assert from "node:assert/strict";
 import test from "node:test";
 

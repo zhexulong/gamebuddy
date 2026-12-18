@@ -1,3 +1,4 @@
+// red-proof: fixture  a two-stack machine_load variant shrinks to one stack while the Mod rejects -> `machine_load_unsupported_input` (tools/eval/stardew/headless-variant-radar.test.mjs)
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

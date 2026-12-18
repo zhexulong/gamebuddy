@@ -1,3 +1,4 @@
+import { TERMINAL_EXECUTION_STATES } from "../../terminal-execution-states.generated.mjs";
 /**
  * The one declarative scenario shape consumed by Stage A-E of the Stardew headless action runner.
  *
@@ -226,7 +227,7 @@ function validateInvariant(invariant, index, errors) {
   if (invariant.kind === "receipt_terminal") {
     if (
       typeof invariant.stepId !== "string" ||
-      !["succeeded", "failed", "rejected", "cancelled", "uncertain", "blocked", "expired"].includes(invariant.state) ||
+      !TERMINAL_EXECUTION_STATES.includes(invariant.state) ||
       typeof invariant.reasonCode !== "string" ||
       invariant.reasonCode.length === 0
     )

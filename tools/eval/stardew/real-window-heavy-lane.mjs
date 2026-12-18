@@ -26,6 +26,7 @@ import {
 } from "../../lib/stardew-native-smoke-harness-v1.mjs";
 import { listStardewProcessIds } from "../../lib/windows-process-tree.mjs";
 import { reclaimGame, runFixtureSaveHarness } from "../../live-action.mjs";
+import { TERMINAL_EXECUTION_STATES } from "../../terminal-execution-states.generated.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const DEFAULT_GAME_PATH = "D:/Steam/steamapps/common/Stardew Valley";
@@ -114,7 +115,7 @@ function findTerminal(receipts, accepted) {
     (receipt) =>
       receipt?.requestId === accepted.requestId &&
       receipt?.executionId === accepted.executionId &&
-      ["succeeded", "failed", "rejected", "cancelled", "uncertain", "blocked", "expired"].includes(receipt.state),
+      TERMINAL_EXECUTION_STATES.includes(receipt.state),
   );
 }
 
