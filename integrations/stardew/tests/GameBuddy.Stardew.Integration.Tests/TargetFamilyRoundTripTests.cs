@@ -84,7 +84,6 @@ public sealed class TargetFamilyRoundTripTests
     {
         ["chest_store"] = "chests",
         ["npc_relationship"] = "npcRelationshipTargets",
-        ["talk_to_npc"] = "npcRelationshipTargets",
         ["pickup_item"] = "itemTargets",
         ["equip_tool"] = "toolSlots",
         // PROMOTED 2026-11-08, and the reason both sat in `Undriven` is the finding: neither was an engine limit.
@@ -134,6 +133,7 @@ public sealed class TargetFamilyRoundTripTests
     {
         ["chest_retrieve"] = "the `chests` row publishes the container's CONTENTS and moving one out reads the item type-definition registry (Data/Objects), which this process never loads; `chest_store` drives the same family because storing needs no registry read",
         ["interact_npc_with_item"] = "the `npcRelationshipTargets` row publishes no pack slot and no item, and this action declares both; a gift driver would have to place the item itself, which is a driver owed rather than a world that cannot exist",
+        ["talk_to_npc"] = "the native `NPC.checkAction` talk branch opens the dialogue/character path and reads Data/Characters, Data/NPCGiftTastes and Data/CraftingRecipes; this bare world has no content manager, while the real-content ActionRunnerHarness proves `talk_to_npc_talked` in the matrix",
     };
 
     /// <summary>
@@ -360,12 +360,11 @@ public sealed class TargetFamilyRoundTripTests
         // A ratchet set from a false reading is worse than none - it locks in the fiction - so the floor is the number
         // that survives when a pair may only pass by reaching its target check.
         driven.Should().BeGreaterThanOrEqualTo(
-            7,
-            "the driven count may not fall: seven pairs reach their action's own target check and pass it today "
-            + "(`chest_store`, `npc_relationship`, `talk_to_npc`, `pickup_item`, `equip_tool`, `break_rock`, "
-            + "`clear_hoedirt`). The previous floor of 19 was measured against a vacuous probe and proved nothing; the "
-            + "floor of 5 was the honest reading of 2026-11-01, and `break_rock`/`clear_hoedirt` joined it on 2026-11-08 "
-            + "when four missing facts on the probe farmer were fixed");
+            6,
+            "the driven count may not fall: six pairs reach their action's own target check and pass it today "
+            + "(`chest_store`, `npc_relationship`, `pickup_item`, `equip_tool`, `break_rock`, `clear_hoedirt`). "
+            + "`talk_to_npc` moved to UndrivenPairs once the villager tile fix made its native body reachable in the "
+            + "bare world, where it needs the content-backed character/gift/recipe tables");
         undriven.Should().BeLessThanOrEqualTo(
             64,
             "the undriven count may not rise without a new named blocker: the eleven families this file used to call "
@@ -384,8 +383,8 @@ public sealed class TargetFamilyRoundTripTests
             $"driven {driven} pairs over {drivenFamilies} of {declaredFamilies.Count} families, "
             + $"known-drift {knownDrift}, undriven {undriven} families, undriven pairs {UndrivenPairs.Count}";
         report.Should().Be(
-            $"driven 7 pairs over {drivenFamilies} of {declaredFamilies.Count} families, known-drift 0, "
-            + "undriven 58 families, undriven pairs 2",
+            $"driven 6 pairs over {drivenFamilies} of {declaredFamilies.Count} families, known-drift 0, "
+            + "undriven 58 families, undriven pairs 3",
             "the counts are the ratchet; a change here is a change to what this gate covers");
     }
 

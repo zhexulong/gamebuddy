@@ -41,6 +41,8 @@ internal sealed class ActionRunnerHarness : IDisposable
     private readonly bool registeredItemTypes;
     private readonly IReadOnlyDictionary<string, object?>? previousGameStatics;
     private readonly GameTime? previousGameTime;
+    private readonly IClickableMenu? previousMenu;
+    private readonly bool previousDialogueUp;
 
     private ActionRunnerHarness(
         TargetFamilyWorld world,
@@ -55,6 +57,8 @@ internal sealed class ActionRunnerHarness : IDisposable
         this.registeredItemTypes = registeredItemTypes;
         this.previousGameStatics = previousGameStatics;
         this.previousGameTime = Game1.currentGameTime;
+        this.previousMenu = Game1.activeClickableMenu;
+        this.previousDialogueUp = Game1.dialogueUp;
         Game1.currentGameTime = Frame;
     }
 
@@ -373,9 +377,11 @@ internal sealed class ActionRunnerHarness : IDisposable
         string[] fields =
         {
             "content", "objectData", "bigCraftableData", "pantsData", "shirtData",
-            "toolData", "weaponData", "cropData", "locationData",
+            "toolData", "weaponData", "cropData", "locationData", "characterData", "NPCGiftTastes",
         };
         foreach (string field in fields) previous[field] = ReadStatic(field);
+        previous["CraftingRecipe.cookingRecipes"] = CraftingRecipe.cookingRecipes;
+        previous["CraftingRecipe.craftingRecipes"] = CraftingRecipe.craftingRecipes;
         var owner = new LocalizedContentManager(new NoServices(), contentRoot);
         var content = new DataOnlyContentManager(owner, contentRoot);
         SetStatic("content", content);
@@ -387,6 +393,10 @@ internal sealed class ActionRunnerHarness : IDisposable
         SetStatic("weaponData", DataLoader.Weapons(content));
         SetStatic("cropData", DataLoader.Crops(content));
         SetStatic("locationData", DataLoader.Locations(content));
+        SetStatic("characterData", DataLoader.Characters(content));
+        SetStatic("NPCGiftTastes", DataLoader.NpcGiftTastes(content));
+        CraftingRecipe.cookingRecipes = DataLoader.CookingRecipes(content);
+        CraftingRecipe.craftingRecipes = DataLoader.CraftingRecipes(content);
         bool registered = false;
         if (ItemRegistry.ItemTypes.Count == 0)
         {
@@ -431,13 +441,19 @@ internal sealed class ActionRunnerHarness : IDisposable
         if (this.previousGameStatics is not null)
         {
             foreach (KeyValuePair<string, object?> entry in this.previousGameStatics)
-                SetStatic(entry.Key, entry.Value);
+            {
+                if (entry.Key == "CraftingRecipe.cookingRecipes") CraftingRecipe.cookingRecipes = (Dictionary<string, string>)entry.Value!;
+                else if (entry.Key == "CraftingRecipe.craftingRecipes") CraftingRecipe.craftingRecipes = (Dictionary<string, string>)entry.Value!;
+                else SetStatic(entry.Key, entry.Value);
+            }
         }
 
         this.content?.Dispose();
         this.contentOwner?.Dispose();
         this.world.Dispose();
         Game1.currentGameTime = this.previousGameTime;
+        Game1.dialogueUp = this.previousDialogueUp;
+        this.MountMenu(this.previousMenu);
     }
 
     private sealed class DataOnlyContentManager : LocalizedContentManager

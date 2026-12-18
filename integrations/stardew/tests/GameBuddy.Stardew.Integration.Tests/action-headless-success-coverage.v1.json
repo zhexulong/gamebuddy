@@ -299,10 +299,6 @@
       "reasonCode": "engine_fuse_sprite_requires_real_window",
       "owner": "stardew-real-window-heavy-lane"
     },
-    "talk_to_npc": {
-      "reasonCode": "npc_native_check_action_fixture_pending",
-      "owner": "stardew-headless-fixture-lane"
-    },
     "interact_npc_with_item": {
       "reasonCode": "npc_item_exchange_fixture_pending",
       "owner": "stardew-headless-fixture-lane"

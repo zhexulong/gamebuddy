@@ -104,7 +104,7 @@ internal static class ActionHeadlessSuccessFixtures
             ["hoeDirtTargets"] = new(Set("clear_hoedirt"), (harness, actionId, descriptor) =>
                 BuildFromPopulatedFamily(harness, actionId, descriptor, "hoeDirtTargets", usesToolSwingScope: true)),
             ["rockSourceTargets"] = new(Set("break_rock"), BuildRockTargets),
-            ["npcRelationshipTargets"] = new(Set("npc_relationship"), (harness, actionId, descriptor) =>
+            ["npcRelationshipTargets"] = new(Set("npc_relationship", "talk_to_npc"), (harness, actionId, descriptor) =>
                 BuildFromPopulatedFamily(harness, actionId, descriptor, "npcRelationshipTargets", usesToolSwingScope: false)),
             ["treeChopSourceTargets"] = new(Set("chop_tree", "harvest_tree_moss", "shake_tree"), BuildTreeChopTargets),
         };

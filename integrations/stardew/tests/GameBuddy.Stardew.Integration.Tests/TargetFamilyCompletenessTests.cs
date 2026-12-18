@@ -771,6 +771,7 @@ public sealed partial class TargetFamilyCompletenessTests
             SetInstanceField(actor, "netItems", new NetRef<StardewValley.Inventories.Inventory> { Value = pack });
             SetInstanceField(actor, "maxItems", new NetInt(PackCapacity));
             SetInstanceField(actor, "friendshipData", new NetStringDictionary<Friendship, NetRef<Friendship>>());
+            SetInstanceField(actor, "achievements", new NetIntHashSet());
             // `Game1.stats` IS `player.stats` (Game1.cs:1671), and several engine constructors and predicates read it
             // (`Bush.loadSprite` calls `Utility.CreateRandom(Game1.stats.DaysPlayed, ...)`, Bush.cs:277). A real farmer
             // always carries one; an uninitialized instance has null.
@@ -817,11 +818,13 @@ public sealed partial class TargetFamilyCompletenessTests
             // it is BOTH halves of a teammate gift (`SendProposal` writes it, `GetOutgoingProposal` reads it - `:1150`/`:1155`), so a null
             // there is a NullReferenceException on the first offer.
             SetInstanceField(team, "proposals", new NetLongDictionary<Proposal, NetRef<Proposal>>());
+            SetInstanceField(team, "friendshipData", new NetFarmerPairDictionary<Friendship, NetRef<Friendship>>());
             SetInstanceField(actor, "teamRoot", new NetRoot<FarmerTeam> { Value = team });
             SetInstanceField(actor, "farmingLevel", new NetInt(0));
             SetInstanceField(actor, "foragingLevel", new NetInt(0));
             SetInstanceField(actor, "miningLevel", new NetInt(0));
             SetInstanceField(actor, "movementDirections", new List<int>());
+            SetInstanceField(actor, "activeDialogueEvents", new NetStringDictionary<int, NetInt>());
             var buffs = new StardewValley.Buffs.BuffManager();
             typeof(StardewValley.Buffs.BuffManager)
                 .GetField("CombinedEffects", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
@@ -1238,6 +1241,7 @@ public sealed partial class TargetFamilyCompletenessTests
             {
                 Name = name,
                 Position = new Vector2(x * 64, y * 64),
+                Sprite = new AnimatedSprite(),
             };
             npc.currentLocation = this.Farm;
             if (friendship is not null) this.Actor.friendshipData[name] = friendship;
