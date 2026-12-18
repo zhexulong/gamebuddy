@@ -7460,7 +7460,7 @@
       },
       {
         "actionId": "sit_seat",
-        "runner": "run-stardew-native-local-player-sit-seat-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 29,
-      "sharesHarness": 29,
+      "runnerFound": 28,
+      "sharesHarness": 28,
       "missing": 0,
-      "contractRoute": 72
+      "contractRoute": 73
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

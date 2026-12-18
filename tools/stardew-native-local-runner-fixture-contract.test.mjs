@@ -91,6 +91,9 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   // The equip-tool smoke runner stays on disk as a shared helper after its gate moved to
   // `contracts/smoke/equip_tool.json`: `live-action` drives it directly for --held and --warm-equip.
   "run-stardew-native-local-player-equip-tool-smoke.mjs": "equip_tool",
+  // The sit-seat smoke runner stays on disk as a shared helper after its gate moved to
+  // `contracts/smoke/sit_seat.json`: the stand_up gate runner composes `runSitSeatSmoke` for its seated Given.
+  "run-stardew-native-local-player-sit-seat-smoke.mjs": "sit_seat",
   // The chat deed is NOT a native-local fixture: it lives on the farmhand lane of the
   // two-process launcher (a true client of the host), so the native-local fixture
   // library has no send_multiplayer_chat mapping - the policy-check subtest skipping
