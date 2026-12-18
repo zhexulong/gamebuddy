@@ -61,10 +61,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-cut-weeds-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-dialogue-stream-smoke.mjs",
       "reason": "predates_the_template"
     },

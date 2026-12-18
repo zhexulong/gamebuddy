@@ -54,7 +54,6 @@
     "tools/run-stardew-native-local-player-chop-tree-source-smoke.mjs",
     "tools/run-stardew-native-local-player-chop-tree-source-smoke.test.mjs",
     "tools/run-stardew-native-local-player-crop-runner-harness.test.mjs",
-    "tools/run-stardew-native-local-player-cut-weeds-smoke.mjs",
     "tools/run-stardew-native-local-player-dig-artifact-spot-smoke.mjs",
     "tools/run-stardew-native-local-player-dig-artifact-spot-smoke.test.mjs",
     "tools/run-stardew-native-local-player-enter-exit-smoke.mjs",
@@ -382,12 +381,6 @@
       "classification": "conformance-test",
       "disposition": "keep-project-local",
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-crop-runner-harness.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-cut-weeds-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-cut-weeds-smoke.mjs"
     },
     {
       "path": "tools/run-stardew-native-local-player-dig-artifact-spot-smoke.mjs",

@@ -179,7 +179,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "native_harvest_tree_moss_v1",
   ),
   gate("plant_sapling", 1, null, "sapling_planted", "native_plant_sapling_v1", "contract"),
-  gate("cut_weeds", 1, "run-stardew-native-local-player-cut-weeds-smoke.mjs", "weeds_cut", "native_cut_weeds_v1"),
+  gate("cut_weeds", 1, null, "weeds_cut", "native_cut_weeds_v1", "contract"),
   gate("craft_item", 1, null, "crafted_item_created", "native_craft_item_v1", "contract"),
   gate("cook_recipe", 1, null, "dish_cooked", "native_cook_recipe_v1", "contract"),
   gate("collect_crab_pot_output", 1, null, "crab_pot_output_collected", "native_crab_pot_collect_v1", "contract"),

@@ -7655,7 +7655,7 @@
       },
       {
         "actionId": "cut_weeds",
-        "runner": "run-stardew-native-local-player-cut-weeds-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_cut_weeds_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 48,
-      "sharesHarness": 48,
+      "runnerFound": 47,
+      "sharesHarness": 47,
       "missing": 0,
-      "contractRoute": 53
+      "contractRoute": 54
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",
