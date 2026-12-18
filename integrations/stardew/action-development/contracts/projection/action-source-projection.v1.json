@@ -7700,7 +7700,7 @@
       },
       {
         "actionId": "shop_purchase",
-        "runner": "run-stardew-native-local-player-shop-purchase-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_shop_purchase_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 11,
-      "sharesHarness": 11,
+      "runnerFound": 10,
+      "sharesHarness": 10,
       "missing": 0,
-      "contractRoute": 90
+      "contractRoute": 91
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

@@ -283,13 +283,21 @@ test("(iv) rule (b)'s population is the union of every runner declaration, so a 
     "an exemption runner must be unreachable once the exemption list is not read",
   );
   // A helper runner whose published gate moved to its contract stays reachable while a shipped consumer still composes
-  // it, and stops being reachable once its helper declaration is not read.
+  // it, and stops being reachable once its helper declaration is not read - unless another runner declaration (the
+  // tool-upgrade gate key) already names the same file.
+  const namedByAnotherDeclaration = new Set([
+    ...Object.values(STARDEW_EXPERIMENTAL_ACTION_RUNNERS),
+    ...STARDEW_PUBLISHED_ACTION_GATES.map((gate) => gate.runner).filter((runner) => runner !== null),
+    ...GATE_EXEMPT_PUBLISHED_ACTIONS.map((entry) => entry.runner),
+  ]);
   for (const helper of Object.values(STARDEW_CONTRACT_HELPER_RUNNERS)) {
     assert.ok(reachable.has(helper.runner), `${helper.runner} stays reachable through its contract-helper declaration`);
     assert.equal(
       reachableRunnerNames({ helperRunners: {} }).has(helper.runner),
-      false,
-      `${helper.runner} must be unreachable once the helper declarations are not read`,
+      namedByAnotherDeclaration.has(helper.runner),
+      namedByAnotherDeclaration.has(helper.runner)
+        ? `${helper.runner} is also named by another runner declaration, so it stays reachable without the helper row`
+        : `${helper.runner} must be unreachable once the helper declarations are not read`,
     );
   }
   // And nothing is reachable that no declaration names: empty all four and the population is empty. That is what makes

@@ -127,16 +127,10 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("use_obelisk", 1, null, "obelisk_arrived", "native_use_obelisk_v1", "contract"),
 
   // Buying is the transaction only; the action refuses if the owner is out of reach so a
-  // walk failure can never be reported as a trade failure. The runner also proves the two
-  // world facts a receipt cannot: the purse really paid, and the goods really arrived.
-  // Live evidence: fixtures/stardew/RUNBOOK.md 37.
-  gate(
-    "shop_purchase",
-    1,
-    "run-stardew-native-local-player-shop-purchase-smoke.mjs",
-    "item_purchased",
-    "native_shop_purchase_v1",
-  ),
+  // walk failure can never be reported as a trade failure. The contract's deltas prove the
+  // purse paid and the goods arrived, and its row binding names the fifth advertised sale
+  // so the menu's pager is exercised. Live evidence: fixtures/stardew/RUNBOOK.md 37.
+  gate("shop_purchase", 1, null, "item_purchased", "native_shop_purchase_v1", "contract"),
 
   // The elevator's floor selection only exists inside MineElevatorMenu's click
   // handler, so it is its own action rather than an `enter_mine` argument (Lane L3
@@ -564,6 +558,15 @@ export const STARDEW_CONTRACT_HELPER_RUNNERS = Object.freeze({
     ]),
     reason:
       "live-action drives runEquipToolSmoke directly for --held perturbations and --warm-equip, and the stage launcher's equip-tool child composes it; the contract route carries the equip_tool gate itself",
+  }),
+  shop_purchase: Object.freeze({
+    runner: "run-stardew-native-local-player-shop-purchase-smoke.mjs",
+    consumers: Object.freeze([
+      "gates/stardew/check-stardew-shop-purchase-pays-for-goods.mjs",
+      "tools/run-stardew-native-local-player-shop-purchase-smoke.test.mjs",
+    ]),
+    reason:
+      "the shop-purchase invariant gate imports parseStrictEvidence from the runner, and the tool-upgrade gate plus its test still exercise the runner's second world; the contract route carries the shop_purchase gate itself",
   }),
   sleep: Object.freeze({
     runner: "run-stardew-native-local-player-advance-day-smoke.mjs",
