@@ -1370,7 +1370,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   interact_npc_with_item: [TILE_ITEM_AND_TARGET, WRITES_EFFECT, PUBLISHES_POSTCONDITION],
   // x/y is only the tile the villager was published at; the person is named by the opaque family target id and
   // re-resolved on the Mod's game thread.
-  talk_to_npc: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("npc_talked")],
+  talk_to_npc: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("talk_to_npc_talked")],
   // The creature moves between observation and dispatch, so the target is bound by identity and x/y is only the tile it
   // was published at. ONE row for both kinds the family publishes (a household pet and barn/coop stock).
   pet_animal: [TILE_AND_TARGET, WRITES_EFFECT, PUBLISHES_POSTCONDITION],
@@ -1491,7 +1491,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   ],
   // One swing at one FACED tile: the scythe comes from the action's own `tool:scythe` claim, so the request names no slot,
   // and the arc is the engine's own - a target id would name one occupant of a set the swing covers.
-  sweep_scythe: [publishesArguments("x", "y"), WRITES_EFFECT, mintsPostcondition("scythe_arc_occupancy_changed")],
+  sweep_scythe: [publishesArguments("x", "y"), WRITES_EFFECT, mintsPostcondition("scythe_sweep_cut")],
   // The same three facts the mount blocks below spelled: the exact published argument names, the write it performs,
   // and the receipt the Mod mints. Read here so the projection loop can mount the action without a Host copy of any
   // of them.

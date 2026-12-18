@@ -3211,7 +3211,7 @@
           },
           "effect": "write",
           "postcondition": {
-            "name": "npc_talked"
+            "name": "talk_to_npc_talked"
           },
           "approach": {
             "relation": "self_walked"
@@ -4694,7 +4694,7 @@
           },
           "effect": "write",
           "postcondition": {
-            "name": "scythe_arc_occupancy_changed"
+            "name": "scythe_sweep_cut"
           },
           "approach": {
             "relation": "self_walked"

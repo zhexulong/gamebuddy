@@ -856,7 +856,7 @@ const WORLD_RESETTING_PLAN_ACTION_IDS: readonly string[] = Object.freeze(["sleep
  * position nothing else competes for. `emitPlanNode` writes it and reports it (`inserted=...;before=...`).
  *
  * A DECLARED SET for the same reason as `WORLD_RESETTING_PLAN_ACTION_IDS`: the surface publishes no "this leaves the body
- * held" property (`postcondition.name` says `npc_talked` and nothing about the dialogue box), so there is nothing to
+ * held" property (`postcondition.name` says `talk_to_npc_talked` and nothing about the dialogue box), so there is nothing to
  * derive membership from yet. Exported so the gate in `body-program-script.test.ts` reads THIS declaration instead of a
  * second hand-written copy, and so an empty set fails that gate loudly instead of passing over nothing.
  */
