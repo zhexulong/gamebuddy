@@ -2546,7 +2546,7 @@ test("pending multiplayer_chat suppresses concurrent world-fact steering so the 
     adapter.emit(snapshot(1));
     adapter.emit({
       source: "stardew_mod",
-      kind: "semantic_event",
+      kind: "world_fact",
       eventId: "milestone_1800",
       sourceEventId: "milestone_1800",
       correlationId: "milestone_1800",
@@ -2556,6 +2556,7 @@ test("pending multiplayer_chat suppresses concurrent world-fact steering so the 
       payload: { kind: "time_milestone", milestone: 1800 },
     } as never);
     await turn1Started;
+    const deliveriesBeforePlayer = deliveries.length;
 
     // A teammate speaks in multiplayer_chat while Turn 1's tool call is running, followed immediately
     // by a failed execution_receipt and a time_milestone before Turn 1's finishTurn settles.
@@ -2581,7 +2582,7 @@ test("pending multiplayer_chat suppresses concurrent world-fact steering so the 
     } as WorldFact);
     adapter.emit({
       source: "stardew_mod",
-      kind: "semantic_event",
+      kind: "world_fact",
       eventId: "milestone_1900",
       correlationId: "milestone_1900",
       revision: 2,
@@ -2592,7 +2593,7 @@ test("pending multiplayer_chat suppresses concurrent world-fact steering so the 
 
     assert.equal(detachCount >= 1, true, "multiplayer_chat must detach blocking plan waits");
     assert.equal(
-      deliveries.filter((entry) => entry.deliverAs === "steer").length,
+      deliveries.slice(deliveriesBeforePlayer).filter((entry) => entry.deliverAs === "steer").length,
       0,
       "pending player input must suppress world-fact steering into the ending autonomous turn",
     );
@@ -2609,6 +2610,131 @@ test("pending multiplayer_chat suppresses concurrent world-fact steering so the 
     assert.equal(deliveries.length, 2, "only Turn 1 and the preempting player Turn 2 must deliver");
     assert.match(deliveries[1]?.text ?? "", /先停一下，昨天怎么回事？/u);
     assert.match(deliveries[1]?.text ?? "", /harvest_crop/u);
+  } finally {
+    await service.close();
+  }
+});
+
+test("time_milestone arriving before Pi starts streaming does not steer into an untracked prompt or trap flush in followUpQueue", async () => {
+  const adapter = eventHarness();
+  const openedTurns: Array<{ text: string; deliverAs?: string; activeBatchId: string | undefined }> = [];
+  const followUpQueue: string[] = [];
+  let activeBatchId: string | undefined;
+  let turn2StartedResolve!: () => void;
+  const turn2Started = new Promise<void>((resolve) => {
+    turn2StartedResolve = resolve;
+  });
+
+  const listeners = new Set<(event: unknown) => void>();
+  const emitPi = (event: unknown) => {
+    for (const listener of [...listeners]) listener(event);
+  };
+
+  const session = {
+    isStreaming: false,
+    subscribe(listener: (event: unknown) => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    async abort() {},
+    clearQueue() {
+      followUpQueue.length = 0;
+    },
+    async waitForIdle() {},
+    async sendUserMessage(text: string, options?: { deliverAs?: "steer" | "followUp" }) {
+      // Faithfully models Pi AgentSession: when `!this.isStreaming`, even `deliverAs: "steer"` starts
+      // a fresh prompt() run; when `this.isStreaming`, `deliverAs: "followUp"` queues behind it.
+      if (this.isStreaming) {
+        if (options?.deliverAs === "followUp") followUpQueue.push(text);
+        return;
+      }
+      this.isStreaming = true;
+      emitPi({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } });
+      openedTurns.push({
+        text,
+        ...(options?.deliverAs === undefined ? {} : { deliverAs: options.deliverAs }),
+        activeBatchId,
+      });
+      await new Promise<void>((resolve) => setTimeout(resolve, 10));
+      emitPi({
+        type: "message_end",
+        message: { role: "assistant", content: [{ type: "text", text: "ok" }], stopReason: "stop" },
+      });
+      this.isStreaming = false;
+      emitPi({ type: "agent_settled", aborted: false });
+      if (openedTurns.length >= 2) turn2StartedResolve();
+    },
+  };
+
+  const loop = new CompanionLoop(session as never, {
+    beginPlayerBatch(batchId) {
+      activeBatchId = batchId;
+    },
+    endBatch() {
+      activeBatchId = undefined;
+    },
+  });
+  let milestoneInjected = false;
+  loop.attachDayStartedHook(async () => {
+    if (milestoneInjected) return;
+    milestoneInjected = true;
+    // Arrives while #flushScheduled is true (inside deliver -> onDayStartedBeforeTurn)
+    // and BEFORE session.sendUserMessage starts streaming (`session.isStreaming === false`).
+    adapter.emit({
+      source: "stardew_mod",
+      kind: "world_fact",
+      eventId: "milestone_1800_race",
+      sourceEventId: "milestone_1800_race",
+      correlationId: "milestone_1800_race",
+      occurredAtMs: Date.now(),
+      semanticKind: "time_milestone",
+      revision: 1,
+      payload: { kind: "time_milestone", milestone: 1800 },
+    } as never);
+    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+  });
+
+  const service = new CompanionHostService(loop, adapter.events);
+  try {
+    adapter.emit(snapshot(1));
+    adapter.emit({
+      source: "stardew_mod",
+      kind: "world_fact",
+      eventId: "day_started_startup_race",
+      sourceEventId: "day_started_startup_race",
+      correlationId: "day_started_startup_race",
+      occurredAtMs: Date.now(),
+      semanticKind: "day_started",
+      revision: 1,
+      payload: { totalDays: 5 },
+    } as never);
+
+    await Promise.race([
+      turn2Started,
+      new Promise<never>((_, reject) =>
+        setTimeout(
+          () =>
+            reject(
+              new Error(
+                `startup_steer_race_deadlock: followUpQueue=${followUpQueue.length} opened=${JSON.stringify(
+                  openedTurns.map((t) => ({ batch: t.activeBatchId, deliverAs: t.deliverAs })),
+                )}`,
+              ),
+            ),
+          300,
+        ),
+      ),
+    ]);
+    assert.equal(followUpQueue.length, 0, "tracked flush must never be pushed behind an untracked steer turn");
+    assert.equal(
+      openedTurns.every((turn) => turn.activeBatchId !== undefined),
+      true,
+      `every Pi turn must open under an active tracked batchId: ${JSON.stringify(openedTurns)}`,
+    );
+    assert.match(openedTurns[0]?.text ?? "", /第 5 天|18:00|day_started|snapshot|<world-state>/u);
+    assert.match(openedTurns[1]?.text ?? "", /1800/u);
   } finally {
     await service.close();
   }

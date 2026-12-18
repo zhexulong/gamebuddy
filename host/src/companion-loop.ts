@@ -211,7 +211,7 @@ export interface CompanionTurnObserver {
 
 /** Completion is session-authoritative only after Pi itself reports idle. */
 export type CompanionPiSession = Pick<AgentSession, "sendUserMessage"> &
-  Partial<Pick<AgentSession, "abort" | "clearQueue" | "waitForIdle" | "subscribe">>;
+  Partial<Pick<AgentSession, "abort" | "clearQueue" | "waitForIdle" | "subscribe" | "isStreaming">>;
 
 /**
  * The Game surface's per-turn authored-context binding.
@@ -636,6 +636,10 @@ export class CompanionLoop {
 
   public async steer(): Promise<boolean> {
     if (this.#pump.hasPendingPlayerInput) return false;
+    // Pi treats `deliverAs: "steer"` as a brand-new untracked `session.prompt(...)` whenever `isStreaming` is false
+    // (such as during pre-streaming setup before `sendUserMessage` starts), which traps the tracked flush in
+    // Pi's `followUpQueue`.
+    if (this.session.isStreaming === false) return false;
     return await this.#pump.steer({
       deliver: async (batch) => {
         await this.session.sendUserMessage(batch.text, {
