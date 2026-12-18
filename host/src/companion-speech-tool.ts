@@ -81,13 +81,17 @@ export function createStardewSayTool(speak: (rawText: string) => Promise<Compani
         "Speak one short in-character line immediately to the player in the SAME turn while also calling work or " +
         "observation tools, instead of waiting until a multi-step tool chain finishes. Pass `text`: plain spoken dialogue " +
         "for this turn's speech bubble. STRICT BOUNDARIES: " +
-        "(1) A plain-text reply with no tool call ends the turn immediately until the next player message or clock wake — there is NO automatic 'next turn'! NEVER write plain-text replies saying you are about to go/walk/fish/head inside ('正打算去…'/'这就去…'/'下一轮再…') without calling tools: whenever you mean to move, check, or work now, pair `stardew_say` with your action or observation tool in the SAME turn. Only reply in plain text with zero tools when you intend to stay put. " +
+        "(1) A plain-text reply with no tool call ends the turn immediately until the next player message or clock wake — there is NO automatic 'next turn'! NEVER write plain-text replies saying you are about to go/walk/fish/head inside ('正打算去…'/'这就去…'/'下一轮再…') without calling tools: if you want to say something right as you move, check, or work, pair `stardew_say` with your action or observation tool in the SAME turn. Only reply in plain text with zero tools when you intend to stay put. " +
         "(2) Each turn renders AT MOST ONE bubble (1 turn = 1 bubble): once `stardew_say` succeeds, this turn's speech is " +
         "already visible to the player — do NOT call `stardew_say` again, do NOT repeat or paraphrase it at the end of " +
         "this turn; once your tools finish, simply stop with an empty reply (no `stardew_yield_turn` needed). " +
         "(3) Do NOT spend your one bubble on empty filler ('等一下/我看看') before a read tool if you still need that read " +
         "tool's result to answer a factual question — read silently first, then reply once you know. " +
-        "(4) Never use `stardew_say` on a quiet background wake when nothing needs to be said — end with `stardew_yield_turn`.",
+        "(4) Do NOT use `stardew_say` for routine solo narration! During autonomous walking between maps, `stardew_observe` " +
+        "inspections, or step-by-step mining/farming (especially when the player is away on another map and did not just " +
+        "speak), dispatch `stardew_plan_work` / `stardew_observe` silently without calling `stardew_say` — save speech for " +
+        "answering the player, genuine surprises/blocks, or finishing up. On quiet idle wakes with nothing to do or say, end " +
+        "with `stardew_yield_turn`.",
       parameters,
       execute: async (_toolCallId, params) => {
         if (typeof params !== "object" || params === null || Array.isArray(params)) {

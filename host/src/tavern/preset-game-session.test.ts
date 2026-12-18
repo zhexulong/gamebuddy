@@ -97,6 +97,16 @@ test("the shipped preset contributes its sampler values, its `main` to the syste
     /不带任何工具的纯文本回复会立刻结束本轮/u,
     "main preset must explicitly warn that pure-text replies end the turn with no automatic next turn",
   );
+  assert.doesNotMatch(
+    preset.main.text,
+    /只要此刻打算去哪、找路、钓鱼、翻箱或干活，就[^。；\n]*必须用 stardew_say/u,
+    "main preset must not coerce stardew_say on every routine move/action when the player did not ask",
+  );
+  assert.match(
+    preset.main.text,
+    /独自赶路|例行查看|静默下发/u,
+    "main preset must instruct silent action/observation dispatch during solo routine progress",
+  );
   assert.equal(preset.postHistory.disposition, "applied");
   assert.equal(preset.postHistory.segment, "tail");
   assert.match(preset.postHistory.text, /此时仅回应眼前实景/u);

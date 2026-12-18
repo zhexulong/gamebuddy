@@ -494,4 +494,14 @@ test("stardew_say + work settled with an empty final message needs no trailing s
     /ends the turn immediately/iu,
     "stardew_say description must warn that plain text without tools ends the turn immediately",
   );
+  assert.doesNotMatch(
+    tool.description,
+    /whenever you mean to move, check, or work now, pair `?stardew_say`?/iu,
+    "stardew_say description must not compel pairing stardew_say on every solo/routine action",
+  );
+  assert.match(
+    tool.description,
+    /solo|routine.*silently|without.*`?stardew_say`?/iu,
+    "stardew_say description must permit silent autonomous tools without routine progress narration",
+  );
 });
