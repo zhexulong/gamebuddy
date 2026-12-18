@@ -7470,7 +7470,7 @@
       },
       {
         "actionId": "hold_up_item",
-        "runner": "run-stardew-native-local-player-hold-up-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
@@ -7495,7 +7495,7 @@
       },
       {
         "actionId": "pickup_item",
-        "runner": "run-stardew-native-local-player-pickup-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_pickup_item_v1"
       },
       {
@@ -7615,7 +7615,7 @@
       },
       {
         "actionId": "sleep",
-        "runner": "run-stardew-native-local-player-advance-day-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
@@ -7765,7 +7765,7 @@
       },
       {
         "actionId": "toggle_tool_light",
-        "runner": "run-stardew-native-local-player-toggle-tool-light-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_toggle_tool_light_v1"
       },
       {
@@ -7895,7 +7895,7 @@
       },
       {
         "actionId": "load_building_chest",
-        "runner": "run-stardew-native-local-player-load-building-chest-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_building_chest_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 18,
-      "sharesHarness": 18,
+      "runnerFound": 13,
+      "sharesHarness": 13,
       "missing": 0,
-      "contractRoute": 83
+      "contractRoute": 88
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

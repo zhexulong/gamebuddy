@@ -65,8 +65,6 @@
     "tools/run-stardew-native-local-player-navigation-mutation-smoke.test.mjs",
     "tools/run-stardew-native-local-player-navigation-read-only-fixture.ps1",
     "tools/run-stardew-native-local-player-navigation-read-only-smoke.mjs",
-    "tools/run-stardew-native-local-player-pickup-item-smoke.mjs",
-    "tools/run-stardew-native-local-player-pickup-item-smoke.test.mjs",
     "tools/run-stardew-native-local-player-place-crab-pot-fixture-smoke.mjs",
     "tools/run-stardew-native-local-player-place-crab-pot-fixture-smoke.test.mjs",
     "tools/run-stardew-native-local-player-scythe-crop-smoke.mjs",
@@ -426,18 +424,6 @@
       "classification": "canonical-scenario",
       "disposition": "keep-project-local",
       "futureProjectPath": "scenarios/run-stardew-native-local-player-navigation-read-only-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-pickup-item-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-pickup-item-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-pickup-item-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-pickup-item-smoke.test.mjs"
     },
     {
       "path": "tools/run-stardew-native-local-player-place-crab-pot-fixture-smoke.mjs",

@@ -33,18 +33,12 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // `stand_up` has its own runner because `live-action` judges the run by the terminal it reports: the seat run's
   // verdict is `seated`, and reusing it here reported a green seat as a blocked stand.
   gate("stand_up", 1, "run-stardew-native-local-player-stand-up-smoke.mjs", "stood_up"),
-  gate("hold_up_item", 1, "run-stardew-native-local-player-hold-up-item-smoke.mjs", "item_held_up"),
+  gate("hold_up_item", 1, null, "item_held_up", null, "contract"),
   gate("accompany_player", 1, "run-stardew-native-local-player-accompany-player-smoke.mjs", "beside_player"),
   gate("equip_tool", 1, null, "tool_equipped", null, "contract"),
   gate("enter_exit", 1, "run-stardew-native-local-player-enter-exit-smoke.mjs", "enter_exit_completed"),
   gate("till_soil", 1, null, "soil_tilled", "native_till_soil_v1", "contract"),
-  gate(
-    "pickup_item",
-    1,
-    "run-stardew-native-local-player-pickup-item-smoke.mjs",
-    "item_picked_up",
-    "native_pickup_item_v1",
-  ),
+  gate("pickup_item", 1, null, "item_picked_up", "native_pickup_item_v1", "contract"),
   gate("water_crop", 1, null, "crop_watered", "native_water_crop_v1", "contract"),
   gate("plant_seed", 1, null, "seed_planted", "native_plant_seed_v1", "contract"),
   gate("fertilize_tile", 1, null, "fertilizer_applied", "native_fertilize_tile_v1", "contract"),
@@ -104,7 +98,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // sleep-answer/observation, so there is no precondition to provision. It earns
   // the shared-world rung: startSleep forks on Game1.IsMultiplayer, so a
   // single-player pass cannot stand in for the co-op ready barrier.
-  gate("sleep", 1, "run-stardew-native-local-player-advance-day-smoke.mjs", "day_advanced"),
+  gate("sleep", 1, null, "day_advanced", null, "contract"),
   gate("npc_relationship", 1, null, "npc_relationship_inspected", "native_npc_relationship_v1", "contract"),
   gate("water_pet_bowl", 1, null, "pet_bowl_watered", "native_water_pet_bowl_v1", "contract"),
   gate(
@@ -176,13 +170,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("dress_mannequin", 1, null, "mannequin_dressed", "native_dress_mannequin_v1", "contract"),
   gate("set_sign_display", 1, null, "sign_display_set", "native_set_sign_display_v1", "contract"),
   gate("deposit_silo_hay", 1, null, "silo_hay_deposited", "native_deposit_silo_hay_v1", "contract"),
-  gate(
-    "toggle_tool_light",
-    1,
-    "run-stardew-native-local-player-toggle-tool-light-smoke.mjs",
-    "tool_light_toggled",
-    "native_toggle_tool_light_v1",
-  ),
+  gate("toggle_tool_light", 1, null, "tool_light_toggled", "native_toggle_tool_light_v1", "contract"),
   gate("use_raft", 1, null, "raft_launched", "native_use_raft_v1", "contract"),
   gate("mount_transport", 1, null, "horse_mounted", "native_mount_transport_v1", "contract"),
   gate("enter_mine", 1, null, "mine_entered", "native_enter_mine_v1", "contract"),
@@ -248,13 +236,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
   gate("color_placed_object", 1, null, "placed_object_recolored", "native_color_placed_object_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
-  gate(
-    "load_building_chest",
-    1,
-    "run-stardew-native-local-player-load-building-chest-smoke.mjs",
-    "building_chest_loaded",
-    "native_building_chest_v1",
-  ),
+  gate("load_building_chest", 1, null, "building_chest_loaded", "native_building_chest_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
   gate(
     "collect_building_chest_output",
@@ -595,6 +577,12 @@ export const STARDEW_CONTRACT_HELPER_RUNNERS = Object.freeze({
     consumers: Object.freeze(["tools/run-stardew-native-local-player-stand-up-smoke.mjs"]),
     reason:
       "the stand_up gate runner composes runSitSeatSmoke from this module for its seated Given, while the sit_seat gate itself is its contract",
+  }),
+  sleep: Object.freeze({
+    runner: "run-stardew-native-local-player-advance-day-smoke.mjs",
+    consumers: Object.freeze(["tools/run-stardew-shared-world-action.mjs"]),
+    reason:
+      "the shared-world action driver still names the advance-day smoke runner for its sleep action, while the sleep gate itself is its contract",
   }),
   till_soil: Object.freeze({
     runner: "run-stardew-native-local-player-till-soil-smoke.mjs",

@@ -318,25 +318,18 @@ test("the held vocabulary is the surface's own enum, and an ordinary item id is 
 
   await withFixtureRoot(async (root) => {
     // An item id through `--held` is not a bad argument: it is the OTHER flag's job, and the code says which one.
-    const item = parseLiveActionArguments(["--action", "toggle_tool_light", "--held", "(O)72", "--fixture-root", root]);
+    const item = parseLiveActionArguments(["--action", "shop_purchase", "--held", "(O)72", "--fixture-root", root]);
     const itemError = await refusalOfAsync(() => planLiveAction(item, { env: PLAN_ENV }));
     assert.equal(itemError?.message, "invalid_held_selector:(O)72:use_--held-item");
 
     // Anything else is still an argument fact.
-    const nonsense = parseLiveActionArguments([
-      "--action",
-      "toggle_tool_light",
-      "--held",
-      "wat",
-      "--fixture-root",
-      root,
-    ]);
+    const nonsense = parseLiveActionArguments(["--action", "shop_purchase", "--held", "wat", "--fixture-root", root]);
     const nonsenseError = await refusalOfAsync(() => planLiveAction(nonsense, { env: PLAN_ENV }));
     assert.equal(nonsenseError?.message, "invalid_held_selector:wat");
 
     // And a tool category still plans exactly as it did: the perturbation publishes equip_tool beside the action.
     const tool = await planLiveAction(
-      parseLiveActionArguments(["--action", "toggle_tool_light", "--held", "axe", "--fixture-root", root]),
+      parseLiveActionArguments(["--action", "shop_purchase", "--held", "axe", "--fixture-root", root]),
       { env: PLAN_ENV },
     );
     assert.equal(tool.held, "axe");
@@ -347,14 +340,14 @@ test("the held vocabulary is the surface's own enum, and an ordinary item id is 
     // The declared hand is a FIXTURE Given: it must not widen the action set with equip_tool, and it must reach the
     // config the harness writes under exactly the field the Mod reads.
     const declared = await planLiveAction(
-      parseLiveActionArguments(["--action", "toggle_tool_light", "--held-item", "(O)72", "--fixture-root", root]),
+      parseLiveActionArguments(["--action", "shop_purchase", "--held-item", "(O)72", "--fixture-root", root]),
       { env: PLAN_ENV },
     );
     assert.equal(declared.heldItem, "(O)72");
     assert.equal(declared.held, null);
     assert.deepEqual(declared.heldExtra, [], "a declared hand needs no action: the fixture mints it");
-    assert.deepEqual(declared.actions, ["toggle_tool_light"]);
-    assert.equal(declared.scenario, "native_toggle_tool_light_v1");
+    assert.deepEqual(declared.actions, ["shop_purchase"]);
+    assert.equal(declared.scenario, "native_shop_purchase_v1");
     assert.deepEqual(describePlan(declared).heldItem, {
       qualifiedItemId: "(O)72",
       appliedBy: "NativeLocalPlayerFixture.HeldItemQualifiedId",
@@ -496,7 +489,7 @@ test("a leftover working save refuses the launch before any fixture mutation, na
       writeTemplateSave(root);
       const before = readdirSync(root).sort();
       const error = await refusalOfAsync(() =>
-        planLiveAction(parseLiveActionArguments(["--action", "toggle_tool_light", "--fixture-root", root]), { env }),
+        planLiveAction(parseLiveActionArguments(["--action", "shop_purchase", "--fixture-root", root]), { env }),
       );
       assert.equal(error?.message, `live_action_working_save_present:${join(saveRoot, SLOT)}`);
       // The numbers a reader needs to recognise the world: when it was written, which game it is, and its calendar.
@@ -506,7 +499,7 @@ test("a leftover working save refuses the launch before any fixture mutation, na
       // Before any fixture mutation: the root is byte-identical, with no lock and no backup.
       assert.deepEqual(readdirSync(root).sort(), before);
       assert.equal(existsSync(join(root, ".stardew-native-local-player-fixture.lock")), false);
-      assert.equal(existsSync(join(root, "native-local-toggle-tool-light-fixture-backup")), false);
+      assert.equal(existsSync(join(root, "native-local-shop-purchase-fixture-backup")), false);
     });
   });
 });
@@ -517,16 +510,16 @@ test("the pre-launch line names what will be exercised, and the world it will be
     const templateSave = join(root, "templates", SLOT, SLOT);
     const mtime = statSync(templateSave).mtime.toISOString();
     const plan = await planLiveAction(
-      parseLiveActionArguments(["--action", "toggle_tool_light", "--held", "axe", "--fixture-root", root]),
+      parseLiveActionArguments(["--action", "shop_purchase", "--held", "axe", "--fixture-root", root]),
       { env: PLAN_ENV },
     );
     const line = describeExercise(plan);
-    assert.match(line, /action=toggle_tool_light/u);
-    assert.match(line, /family=lanternSlots/u);
+    assert.match(line, /action=shop_purchase/u);
+    assert.match(line, /family=shopTargets/u);
     // Never a predicted count: the population is read at attach, so a number here would be a guess.
     assert.match(line, /targets=counted-at-attach/u);
     assert.match(line, /held=tool:axe \(via equip_tool\)/u);
-    assert.match(line, /scenario=native_toggle_tool_light_v1/u);
+    assert.match(line, /scenario=native_shop_purchase_v1/u);
     assert.ok(line.includes(`save=${join(PLAN_ENV.APPDATA, "StardewValley", "Saves", SLOT)}(absent)`));
     // A reader must be able to tell a pristine template from one that has been played.
     assert.ok(line.includes(`mtime=${mtime}`));
@@ -544,42 +537,39 @@ test("the pre-launch line names what will be exercised, and the world it will be
 test("a held perturbation publishes equip_tool beside the action only when the scenario does not", async () => {
   await withFixtureRoot(async (root) => {
     const plain = await planLiveAction(
-      parseLiveActionArguments(["--action", "toggle_tool_light", "--fixture-root", root]),
+      parseLiveActionArguments(["--action", "shop_purchase", "--fixture-root", root]),
       {
         env: PLAN_ENV,
       },
     );
-    assert.deepEqual(plain.actions, ["toggle_tool_light"]);
+    assert.deepEqual(plain.actions, ["shop_purchase"]);
     assert.deepEqual(plain.heldExtra, []);
-    assert.equal(plain.scenario, "native_toggle_tool_light_v1");
+    assert.equal(plain.scenario, "native_shop_purchase_v1");
 
     const held = await planLiveAction(
-      parseLiveActionArguments(["--action", "toggle_tool_light", "--held", "axe", "--fixture-root", root]),
+      parseLiveActionArguments(["--action", "shop_purchase", "--held", "axe", "--fixture-root", root]),
       { env: PLAN_ENV },
     );
     assert.deepEqual(held.heldExtra, ["equip_tool"]);
-    assert.deepEqual(held.actions, ["toggle_tool_light", "equip_tool"]);
-    assert.equal(held.scenario, "native_toggle_tool_light_v1", "the perturbation must not change the world it runs in");
+    assert.deepEqual(held.actions, ["shop_purchase", "equip_tool"]);
+    assert.equal(held.scenario, "native_shop_purchase_v1", "the perturbation must not change the world it runs in");
   });
 });
 
 test("the plan resolves the roots, the client config and the executor that the live form will use", async () => {
   await withFixtureRoot(async (root) => {
-    const plan = await planLiveAction(
-      parseLiveActionArguments(["--action", "toggle_tool_light", "--fixture-root", root]),
-      {
-        env: PLAN_ENV,
-      },
-    );
+    const plan = await planLiveAction(parseLiveActionArguments(["--action", "shop_purchase", "--fixture-root", root]), {
+      env: PLAN_ENV,
+    });
     assert.equal(plan.saveName, SLOT, "the root's single binding names the observed slot");
     assert.equal(plan.clientConfigPath, join(root, "mods", "GameBuddy", "config.json"));
     assert.equal(plan.modsPath, join(root, "mods"));
-    assert.equal(plan.backupName, "native-local-toggle-tool-light-fixture-backup");
-    assert.equal(plan.executor.runnerFile, "run-stardew-native-local-player-toggle-tool-light-smoke.mjs");
-    assert.equal(plan.executor.export, "runToggleToolLightSmoke");
-    assert.equal(plan.executor.shape, "receipts-second");
+    assert.equal(plan.backupName, "native-local-shop-purchase-fixture-backup");
+    assert.equal(plan.executor.runnerFile, "run-stardew-native-local-player-shop-purchase-smoke.mjs");
+    assert.equal(plan.executor.export, "runShopPurchaseSmoke");
+    assert.equal(plan.executor.shape, "config-second");
     assert.equal(plan.stardewSaveRoot, join(PLAN_ENV.APPDATA, "StardewValley", "Saves"));
-    assert.equal(plan.targetField, "lanternSlots");
+    assert.equal(plan.targetField, "shopTargets");
 
     const printed = describePlan(plan);
     assert.equal(printed.state, "planned");
@@ -601,7 +591,7 @@ test("the plan resolves the roots, the client config and the executor that the l
 test("the plan refuses what a live run would pay for after a boot", async () => {
   await withFixtureRoot(async (root) => {
     const transaction = await refusalOfAsync(() =>
-      planLiveAction(parseLiveActionArguments(["--action", "toggle_tool_light", "--fixture-root", root]), {
+      planLiveAction(parseLiveActionArguments(["--action", "shop_purchase", "--fixture-root", root]), {
         env: PLAN_ENV,
       }),
     );
@@ -617,7 +607,7 @@ test("the plan refuses what a live run would pay for after a boot", async () => 
 
   await withFixtureRoot(
     async (root) => {
-      const options = parseLiveActionArguments(["--action", "toggle_tool_light", "--fixture-root", root]);
+      const options = parseLiveActionArguments(["--action", "shop_purchase", "--fixture-root", root]);
       const error = await refusalOfAsync(() => planLiveAction(options, { env: PLAN_ENV }));
       assert.equal(error?.message, "live_action_binding_missing:" + root);
     },
@@ -626,7 +616,7 @@ test("the plan refuses what a live run would pay for after a boot", async () => 
 
   await withFixtureRoot(
     async (root) => {
-      const options = parseLiveActionArguments(["--action", "toggle_tool_light", "--fixture-root", root]);
+      const options = parseLiveActionArguments(["--action", "shop_purchase", "--fixture-root", root]);
       const error = await refusalOfAsync(() => planLiveAction(options, { env: PLAN_ENV }));
       assert.equal(error?.message, `live_action_template_missing:${join(root, "templates", SLOT)}`);
     },
@@ -1235,7 +1225,7 @@ async function planForStub({ held = "axe", heldItem = null } = {}) {
     planLiveAction(
       parseLiveActionArguments([
         "--action",
-        "toggle_tool_light",
+        "shop_purchase",
         ...(held === null ? [] : ["--held", held]),
         ...(heldItem === null ? [] : ["--held-item", heldItem]),
         "--fixture-root",

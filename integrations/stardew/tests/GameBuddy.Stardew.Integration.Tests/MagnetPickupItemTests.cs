@@ -142,6 +142,47 @@ namespace GameBuddy.Stardew.Integration.Tests;
         settled.ReasonCode.Should().Be("item_picked_up");
     }
 
+    /// <summary>
+    /// The first-frame bounce race: a body whose current standing pixel is inside the rectangle but whose tile's span
+    /// crosses the boundary was admitted as "already in reach" without a walk, then one pixel of drift or chunk bounce
+    /// settled the accepted pickup as <c>pickup_precondition_broken:player_in_range</c>. The tile span decides, exactly
+    /// as it does for the search, so a boundary tile arms the walk to a safe tile and no first frame can break it.
+    /// </summary>
+    [Fact]
+    public void ATileOnlyPartlyInsideTheMagnet_ArmsTheWalkBeforeTheBounceCanBreakReach()
+    {
+        using var harness = MagnetPickupHarness.Create(debrisTileX: 5, debrisTileY: 2, heldAtPublication: 0);
+        string targetId = harness.PublishTargetId();
+        ExecutionManager manager = harness.Manager;
+
+        harness.StandAt(3, 2);
+        harness.OccupyTile(5, 2);
+        Vector2 subject = MagneticPickupReach.Subject(harness.Farm.debris[0]);
+        harness.EngineSeesTheChunk().Should().BeTrue(
+            "the standing pixel is on the rectangle boundary, which is the point check that skipped the walk");
+        MagneticPickupReach.MagnetCoversTile(subject, (3, 2), harness.MagnetRadius).Should().BeFalse(
+            "one pixel of drift or a bouncing chunk leaves this tile, so it is not a tile a walk can promise");
+
+        LocalExecutionReceipt receipt = manager.RequestLocalPickupItem(
+            "req_bounce_boundary", 5, 2, DroppedItemId, targetId, harness.DeadlineMs);
+
+        receipt.State.Should().Be(ExecutionState.Accepted, receipt.Evidence);
+        Dictionary<string, string> evidence = ParseEvidence(receipt.Evidence!);
+        evidence["stand_at"].Should().Be("4,2", "a tile whose whole standing span is inside the rectangle is where the walk goes");
+        harness.ArmedMove(manager).Should().NotBeNull("the body walks to the safe tile instead of standing on a boundary");
+
+        harness.StandOnePixelBeyondTheMagnet();
+        LocalExecutionReceipt waiting = harness.Ticks(manager, "req_bounce_boundary", 1);
+        waiting.State.Should().Be(ExecutionState.Accepted, waiting.Evidence);
+        waiting.ReasonCode.Should().NotBe("pickup_precondition_broken:player_in_range");
+
+        harness.StandAt(4, 2);
+        harness.MagnetCollects();
+        LocalExecutionReceipt settled = harness.Settle(manager, "req_bounce_boundary", "settled_bounce_a", "settled_bounce_b");
+        settled.State.Should().Be(ExecutionState.Succeeded, settled.Evidence);
+        settled.ReasonCode.Should().Be("item_picked_up");
+    }
+
     // ---- the refusal keeps the facts the walk was for -------------------------------
 
     /// <summary>

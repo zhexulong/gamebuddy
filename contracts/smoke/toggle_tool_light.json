@@ -1,0 +1,17 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "toggle_tool_light",
+  "program": true,
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "slot"
+    ]
+  },
+  "args": {
+    "slot": "$target.slot",
+    "x": "$snapshot.tile.x",
+    "y": "$snapshot.tile.y"
+  }
+}

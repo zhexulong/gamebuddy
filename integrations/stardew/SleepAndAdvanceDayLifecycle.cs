@@ -2231,11 +2231,10 @@ internal sealed class SleepAndAdvanceDayLifecycle
             parts.Add($"ready_at_completion={this.readyAtCompletion}");
             parts.Add($"required_at_completion={this.requiredAtCompletion}");
         }
+        var emittedKeys = parts.Select(part => part[..Math.Max(0, part.IndexOf('='))]).ToHashSet(StringComparer.Ordinal);
         if (settlement is not null)
-        {
             foreach (KeyValuePair<string, object?> entry in settlement)
-                parts.Add($"{entry.Key}={entry.Value}");
-        }
+                if (emittedKeys.Add(entry.Key)) parts.Add($"{entry.Key}={entry.Value}");
         return string.Join(';', parts);
     }
 

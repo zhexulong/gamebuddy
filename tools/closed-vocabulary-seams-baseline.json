@@ -214,14 +214,6 @@
       ]
     },
     {
-      "key": "chunk_removed|inventory_after|inventory_before|item|location|native_auto_collect|stack|target|tile",
-      "count": 9,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-pickup-item-smoke.mjs"
-      ]
-    },
-    {
       "key": "claim_empty|register_exact|select_open|verify_exact_content",
       "count": 4,
       "files": [

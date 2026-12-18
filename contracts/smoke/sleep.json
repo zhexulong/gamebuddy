@@ -1,0 +1,25 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "sleep",
+  "program": true,
+  "discovery": {
+    "none": "action declares no targetFamily; the ordinary farmhouse world admits the day lifecycle"
+  },
+  "args": {},
+  "evidence": {
+    "saved_observed": "true",
+    "day_started_observed": "true"
+  },
+  "delta": [
+    {
+      "from": "day_before",
+      "to": "day_after",
+      "equals": 1
+    },
+    {
+      "from": "days_before",
+      "to": "days_after",
+      "equals": 1
+    }
+  ]
+}

@@ -416,34 +416,46 @@ internal sealed partial class ExecutionManager
     {
         GameLocation location = Game1.player.currentLocation;
         string published = $"tile={x},{y};location={location.NameOrUniqueName};target={expectedTargetId}";
-        Building? building = location.buildings.FirstOrDefault(candidate => candidate is not null && candidate.occupiesTile(x, y, applyTilePropertyRadius: true));
-        if (building is null)
+        List<Building> occupying = location.buildings
+            .Where(candidate => candidate is not null && candidate.occupiesTile(x, y, applyTilePropertyRadius: true))
+            .ToList();
+        if (occupying.Count == 0)
             return BuildingChestResolution.Reject("building_chest_target_not_found", $"{published};building=none");
 
-        string identity = $"{published};building_type={building.buildingType.Value};building_origin={building.tileX.Value},{building.tileY.Value}";
-        BuildingData? data = building.GetData();
-        if (data?.Chests is null || data.Chests.Count == 0)
-            return BuildingChestResolution.Reject("building_chest_missing", $"{identity};declared_chests=0");
-
-        foreach (BuildingChest declared in data.Chests)
+        bool anyDeclaresChests = false;
+        var candidates = new List<string>();
+        foreach (Building building in occupying)
         {
-            if (declared is null || string.IsNullOrWhiteSpace(declared.Id)) continue;
-            Chest? live = building.GetBuildingChest(declared.Id);
-            if (live is null) continue;
-            if (!string.Equals(BuildBuildingChestTargetId(location, building, declared.Id, declared.Type, x, y), expectedTargetId, StringComparison.Ordinal)) continue;
+            string identity = $"{published};building_type={building.buildingType.Value};building_origin={building.tileX.Value},{building.tileY.Value}";
+            candidates.Add(identity);
+            BuildingData? data = building.GetData();
+            if (data?.Chests is null || data.Chests.Count == 0)
+                continue;
+            anyDeclaresChests = true;
 
-            string branch = DescribeBuildingChestBranch(declared.Type);
-            string chestIdentity = $"{identity};chest_id={declared.Id};branch={branch}";
-            if (declared.Type == BuildingChestType.Chest)
-                return BuildingChestResolution.Reject("building_chest_requires_menu", $"{chestIdentity};native_menu_required=true");
-            if (action == BuildingChestAction.Load && declared.Type != BuildingChestType.Load)
-                return BuildingChestResolution.Reject("building_chest_not_loadable", $"{chestIdentity};action=load");
-            if (action == BuildingChestAction.Collect && declared.Type != BuildingChestType.Collect)
-                return BuildingChestResolution.Reject("building_chest_not_collectable", $"{chestIdentity};action=collect");
-            return new BuildingChestResolution(true, "accepted", string.Empty, chestIdentity, building, declared.Id);
+            foreach (BuildingChest declared in data.Chests)
+            {
+                if (declared is null || string.IsNullOrWhiteSpace(declared.Id)) continue;
+                Chest? live = building.GetBuildingChest(declared.Id);
+                if (live is null) continue;
+                if (!string.Equals(BuildBuildingChestTargetId(location, building, declared.Id, declared.Type, x, y), expectedTargetId, StringComparison.Ordinal)) continue;
+
+                string branch = DescribeBuildingChestBranch(declared.Type);
+                string chestIdentity = $"{identity};chest_id={declared.Id};branch={branch}";
+                if (declared.Type == BuildingChestType.Chest)
+                    return BuildingChestResolution.Reject("building_chest_requires_menu", $"{chestIdentity};native_menu_required=true");
+                if (action == BuildingChestAction.Load && declared.Type != BuildingChestType.Load)
+                    return BuildingChestResolution.Reject("building_chest_not_loadable", $"{chestIdentity};action=load");
+                if (action == BuildingChestAction.Collect && declared.Type != BuildingChestType.Collect)
+                    return BuildingChestResolution.Reject("building_chest_not_collectable", $"{chestIdentity};action=collect");
+                return new BuildingChestResolution(true, "accepted", string.Empty, chestIdentity, building, declared.Id);
+            }
         }
 
-        return BuildingChestResolution.Reject("building_chest_target_changed", $"{identity};declared_chests={data.Chests.Count};live_match=none");
+        string candidatesEvidence = string.Join('|', candidates);
+        if (!anyDeclaresChests)
+            return BuildingChestResolution.Reject("building_chest_missing", $"{published};buildings={candidatesEvidence};declared_chests=0");
+        return BuildingChestResolution.Reject("building_chest_target_changed", $"{published};buildings={candidatesEvidence};live_match=none");
     }
 
     internal static bool TryFindLoadableInventorySlot(Building building, Chest chest, out int slot, out string itemId, out int stack)

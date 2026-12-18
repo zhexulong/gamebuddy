@@ -94,6 +94,9 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   // The sit-seat smoke runner stays on disk as a shared helper after its gate moved to
   // `contracts/smoke/sit_seat.json`: the stand_up gate runner composes `runSitSeatSmoke` for its seated Given.
   "run-stardew-native-local-player-sit-seat-smoke.mjs": "sit_seat",
+  // The advance-day smoke runner stays on disk as a shared helper after its gate moved to
+  // `contracts/smoke/sleep.json`: the shared-world action driver still names it for sleep.
+  "run-stardew-native-local-player-advance-day-smoke.mjs": "sleep",
   // The till-soil smoke runner stays on disk as a shared helper after its gate moved to
   // `contracts/smoke/till_soil.json`: the hold-absorption gate runner composes `runTillSoilSmoke` for its in-flight first action.
   "run-stardew-native-local-player-till-soil-smoke.mjs": "till_soil",
@@ -112,9 +115,6 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   // above — keyed on the action the runner exercises.
   // 2026-10-07 item/tile lane. Same rule as the wave above -- keyed on the action the runner
   // exercises.
-  // 2026-10-07: the building-chest pair. Same rule as the wave above — keyed on the action the
-  // runner exercises.
-  "run-stardew-native-local-player-load-building-chest-smoke.mjs": "load_building_chest",
   "run-stardew-native-local-player-enter-exit-warp-action-smoke.mjs": "enter_exit_warp_action",
   "run-stardew-native-local-player-talk-to-npc-smoke.mjs": "talk_to_npc",
   "run-stardew-native-local-player-harvest-bush-smoke.mjs": "harvest_bush",
@@ -123,7 +123,6 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-shake-tree-smoke.mjs": "shake_tree",
   "run-stardew-native-local-player-take-pedestal-item-smoke.mjs": "take_pedestal_item",
   "run-stardew-native-local-player-toggle-fence-gate-smoke.mjs": "toggle_fence_gate",
-  "run-stardew-native-local-player-toggle-tool-light-smoke.mjs": "toggle_tool_light",
   // Pre-existing fixture-family drivers whose runner does not carry the action
   // id in the fixture derive path; they were already covered by STALE baselines
   // before the loop-closure wave and stay declared here.
