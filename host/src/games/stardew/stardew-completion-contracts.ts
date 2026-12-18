@@ -1771,6 +1771,7 @@ function hasBaitCrabPotCompletionEvidence(detail: string): boolean {
     "target",
     "pot",
     "slot",
+    "named_slot",
     "owner",
     "bait_before",
     "bait_after",
@@ -1797,6 +1798,7 @@ function hasBaitCrabPotCompletionEvidence(detail: string): boolean {
     evidence.pot === "(O)710" &&
     slot !== null &&
     slot <= 36 &&
+    validSlot(evidence.named_slot) &&
     hasDecimalOwnerIdEvidenceValue(evidence.owner) &&
     evidence.bait_before === "none" &&
     evidence.bait_after === "(O)685" &&
@@ -5610,6 +5612,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           hasBoundedNonemptyEvidenceValue(e.location) &&
           hasOpaqueEvidenceValue(e.item) &&
           validSlot(e.slot) &&
+          validSlot(e.named_slot) &&
           e.native_answered === "true" &&
           incremented(e.held_items_before, e.held_items_after) &&
           e.last_held === e.item &&
@@ -5620,7 +5623,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   },
   place_item_on_pedestal: (claim) => {
     // Evidence literal: farmhandexecutioncontroller.furnituredecorationactions.cs ExecutePlaceItemOnPedestal —
-    // target;tile;location;item;slot;native_answered;held;match;locked;lock_on_success;carried_before;
+    // target;tile;location;item;slot;named_slot;native_answered;held;match;locked;lock_on_success;carried_before;
     // carried_after.
     //
     // `performObjectDropInAction` answers a bool whose occupied branch KNOCKS the existing item off and then says
@@ -5639,6 +5642,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           "location",
           "item",
           "slot",
+          "named_slot",
           "native_answered",
           "held",
           "match",
@@ -5653,6 +5657,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           hasBoundedNonemptyEvidenceValue(e.location) &&
           hasOpaqueEvidenceValue(e.item) &&
           validSlot(e.slot) &&
+          validSlot(e.named_slot) &&
           e.native_answered === "true" &&
           e.held === e.item &&
           booleanEvidenceValue(e.match) &&
@@ -5764,8 +5769,8 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     );
   },
   open_geode: (claim) => {
-    // Evidence literal: farmhandexecutioncontroller.geodeactions.cs CrackGeode — slot;inventory_slots;location;
-    // item;geode_stack;geode_owned_before;geode_owned_after;geode_consumed;money_before;money_after;fee;
+    // Evidence literal: farmhandexecutioncontroller.geodeactions.cs CrackGeode — slot;named_slot;inventory_slots;
+    // location;item;geode_stack;geode_owned_before;geode_owned_after;geode_consumed;money_before;money_after;fee;
     // fee_taken;pumped_ms;crack_settled;treasure;treasure_stack;treasure_before;treasure_after;delivered;
     // menu_closed.
     //
@@ -5781,6 +5786,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
         claim.detail,
         [
           "slot",
+          "named_slot",
           "inventory_slots",
           "location",
           "item",
@@ -5814,6 +5820,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           const treasureStack = positiveIntegerEvidence(e.treasure_stack);
           return (
             validSlot(e.slot) &&
+            validSlot(e.named_slot) &&
             integerEvidenceValue(e.inventory_slots) !== null &&
             hasBoundedNonemptyEvidenceValue(e.location) &&
             hasOpaqueEvidenceValue(e.item) &&

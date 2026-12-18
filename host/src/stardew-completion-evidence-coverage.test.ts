@@ -888,6 +888,26 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["fishing_experience_after", "3"],
     ],
   },
+  bait_crab_pot: {
+    reasonCode: "crab_pot_baited",
+    fields: [
+      ["source", "(O)685"],
+      ["location", "Farm"],
+      ["x", "10"],
+      ["y", "12"],
+      ["target", "bait_crab_pot_0123456789abcdef"],
+      ["pot", "(O)710"],
+      ["slot", "4"],
+      ["named_slot", "4"],
+      ["owner", "680508790015262242"],
+      ["bait_before", "none"],
+      ["bait_after", "(O)685"],
+      ["inventory_before", "1"],
+      ["inventory_after", "0"],
+      ["actionable", "true"],
+      ["active_execution", "null"],
+    ],
+  },
   ship_item: {
     reasonCode: "item_shipped",
     fields: [
@@ -1211,6 +1231,7 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["location", "Farm"],
       ["item", "(O)74"],
       ["slot", "6"],
+      ["named_slot", "6"],
       ["native_answered", "true"],
       ["held", "(O)74"],
       ["match", "true"],
@@ -1257,6 +1278,7 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
     // timer expires, so the two readings are the pack's count of it before the delivery and after.
     fields: [
       ["slot", "6"],
+      ["named_slot", "6"],
       ["inventory_slots", "36"],
       ["location", "Blacksmith"],
       ["item", "(O)82"],
@@ -3091,6 +3113,23 @@ test("plant_sapling accepts the producer's named_slot and refuses a receipt with
     }).accepted,
     false,
   );
+});
+
+test("named_slot is validated for every completion whose producer emits it", () => {
+  for (const actionId of ["bait_crab_pot", "place_item_on_pedestal", "open_geode", "put_item_in_fish_tank"]) {
+    const fixture = completionFixtures[actionId];
+    assert.ok(fixture, `blocked: ${actionId} has no fixture`);
+    const namedSlot = fixture.fields.find(([key]) => key === "named_slot")?.[1];
+    assert.ok(namedSlot, `${actionId} fixture must carry the producer's named_slot`);
+    const valid = detail(fixture.fields);
+    assert.equal(completionEvidence(actionId, fixture.reasonCode, valid), true, actionId);
+    for (const malformed of [
+      valid.replace(`;named_slot=${namedSlot}`, ""),
+      valid.replace(`named_slot=${namedSlot}`, "named_slot=37"),
+      valid.replace(`named_slot=${namedSlot}`, "named_slot=none"),
+    ])
+      assert.equal(completionEvidence(actionId, fixture.reasonCode, malformed), false, `${actionId}: ${malformed}`);
+  }
 });
 
 test("build_farm_building needs the producer's derived deltas and rejects a missing one", () => {
