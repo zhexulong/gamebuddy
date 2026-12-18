@@ -33,7 +33,6 @@ public sealed class WorldObjectActionTests
     private const string FixtureFile = "ModEntry.Fixtures.WorldObject.cs";
     private static readonly string[] RunnerFiles =
     {
-        "run-stardew-native-local-player-remove-placed-item-smoke.mjs",
         "run-stardew-native-local-player-break-container-source-smoke.mjs",
     };
 
@@ -310,6 +309,11 @@ public sealed class WorldObjectActionTests
         ReadRepositoryFile("contracts/smoke/place_owned_object.json")
             .Should().Contain("\"action\": \"place_owned_object\"")
             .And.Contain("\"bindRow\": \"worldObjectTargets\"");
+        ReadRepositoryFile("contracts/smoke/remove_placed_item.json")
+            .Should().Contain("\"action\": \"remove_placed_item\"")
+            .And.Contain("\"program\": true")
+            .And.Contain("\"bindRow\": \"worldObjectTargets\"")
+            .And.Contain("\"kind\": \"removable_object\"");
         foreach (string runnerFile in RunnerFiles)
         {
             string runner = ReadRepositoryFile(Path.Combine("tools", runnerFile));

@@ -7805,7 +7805,7 @@
       },
       {
         "actionId": "remove_placed_item",
-        "runner": "run-stardew-native-local-player-remove-placed-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_world_object_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 53,
-      "sharesHarness": 53,
+      "runnerFound": 52,
+      "sharesHarness": 52,
       "missing": 0,
-      "contractRoute": 48
+      "contractRoute": 49
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

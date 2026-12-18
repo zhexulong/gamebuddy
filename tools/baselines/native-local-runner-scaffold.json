@@ -197,10 +197,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-remove-placed-item-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-respond-level-up-branch-smoke.mjs",
       "reason": "predates_the_template"
     },
