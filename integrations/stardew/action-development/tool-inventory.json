@@ -47,8 +47,6 @@
     "tools/run-stardew-native-local-player-chest-retrieve-smoke.mjs",
     "tools/run-stardew-native-local-player-chest-store-smoke.mjs",
     "tools/run-stardew-native-local-player-chop-stump-smoke.mjs",
-    "tools/run-stardew-native-local-player-enter-exit-smoke.mjs",
-    "tools/run-stardew-native-local-player-enter-exit-smoke.test.mjs",
     "tools/run-stardew-native-local-player-equip-tool-preflight.mjs",
     "tools/run-stardew-native-local-player-equip-tool-preflight.test.mjs",
     "tools/run-stardew-native-local-player-equip-tool-smoke.mjs",
@@ -316,18 +314,6 @@
       "classification": "canonical-scenario",
       "disposition": "keep-project-local",
       "futureProjectPath": "scenarios/run-stardew-native-local-player-chop-stump-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-enter-exit-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-enter-exit-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-enter-exit-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-enter-exit-smoke.test.mjs"
     },
     {
       "path": "tools/run-stardew-native-local-player-equip-tool-preflight.mjs",

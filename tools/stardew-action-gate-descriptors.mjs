@@ -36,7 +36,9 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("hold_up_item", 1, null, "item_held_up", null, "contract"),
   gate("accompany_player", 1, "run-stardew-native-local-player-accompany-player-smoke.mjs", "beside_player"),
   gate("equip_tool", 1, null, "tool_equipped", null, "contract"),
-  gate("enter_exit", 1, "run-stardew-native-local-player-enter-exit-smoke.mjs", "enter_exit_completed"),
+  // `enter_exit`'s contract binds the map's own `warps` row and walks adjacent through the
+  // `walk_adjacent_to_warp` prerequisite, so its gate is the contract rather than a runner.
+  gate("enter_exit", 1, null, "enter_exit_completed", null, "contract"),
   gate("till_soil", 1, null, "soil_tilled", "native_till_soil_v1", "contract"),
   gate("pickup_item", 1, null, "item_picked_up", "native_pickup_item_v1", "contract"),
   gate("water_crop", 1, null, "crop_watered", "native_water_crop_v1", "contract"),

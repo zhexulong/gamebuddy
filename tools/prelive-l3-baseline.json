@@ -29,12 +29,6 @@
   },
   "knownSites": [
     {
-      "file": "run-stardew-native-local-player-enter-exit-smoke.mjs",
-      "fact": "tile",
-      "count": 1,
-      "reason": "asserts the actor's tile from one observation taken after the door phase"
-    },
-    {
       "file": "run-stardew-native-local-player-machine-collect-output-smoke.mjs",
       "fact": "revision",
       "count": 1,
