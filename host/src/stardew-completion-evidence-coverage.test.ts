@@ -128,6 +128,41 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["moving", "false"],
     ],
   },
+  sit_seat: {
+    reasonCode: "seated",
+    // farmhandexecutioncontroller.postureactions.cs `ExecuteSitSeat`: `seated_before`/`seated_after` are the two
+    // readings of `Farmer.IsSitting()` around `BeginSitting`, and `sitting_direction` is read off the resolved seat.
+    fields: [
+      ["target", "furniture_0123456789abcdef"],
+      ["tile", "6,5"],
+      ["location", "FarmHouse"],
+      ["seated_before", "false"],
+      ["seated_after", "true"],
+      ["sitting_direction", "2"],
+    ],
+  },
+  stand_up: {
+    reasonCode: "stood_up",
+    // farmhandexecutioncontroller.postureactions.cs `RequestLocalStandUp`: the same `IsSitting()` bit measured on both
+    // sides of `StopSitting(animate: false)`, named for the standing fact the action declares.
+    fields: [
+      ["stood_up_before", "false"],
+      ["stood_up_after", "true"],
+      ["native_dispatched", "true"],
+    ],
+  },
+  hold_up_item: {
+    reasonCode: "item_held_up",
+    // farmhandexecutioncontroller.postureactions.cs `RequestLocalHoldUpItem`: `mostRecentlyGrabbedItem` read before and
+    // after `showCarrying`, with `held_item_before=none` when nothing had been raised yet.
+    fields: [
+      ["item", "(O)24"],
+      ["sitting", "false"],
+      ["moving", "false"],
+      ["held_item_before", "none"],
+      ["held_item_after", "(O)24"],
+    ],
+  },
   // The substituted arrival (`DescribeMoveArrival`, farmhandexecutioncontroller.movementactions.cs:56-61): the tile
   // the caller named held the thing it wanted to touch, so the body walked to a standable neighbour inside the
   // native interaction radius and the receipt names all three facts. Seven of these in one day of round77 read as
@@ -1916,6 +1951,89 @@ for (const [actionId, fixture] of Object.entries(completionFixtures)) {
     assert.deepEqual(stillCompletesWith, [], "removing a required field must not still look like completion");
   });
 }
+
+test("posture completions: the measured before/after pair is load-bearing", () => {
+  const seatedKeys = completionFixtures.sit_seat;
+  const stoodKeys = completionFixtures.stand_up;
+  const heldKeys = completionFixtures.hold_up_item;
+  assert.ok(seatedKeys !== undefined && stoodKeys !== undefined && heldKeys !== undefined);
+  const rewrite = (
+    fields: readonly (readonly [string, string])[],
+    overrides: Readonly<Record<string, string | null>>,
+  ): string =>
+    detail([
+      ...fields.filter(([key]) => !(key in overrides)),
+      ...Object.entries(overrides)
+        .filter(([, value]) => value !== null)
+        .map(([key, value]) => [key, value as string] as const),
+    ]);
+
+  assert.equal(
+    completionEvidence(
+      "sit_seat",
+      "seated",
+      "target=furniture_0123456789abcdef;already_seated=true;stale_reading_accepted_by=2",
+    ),
+    true,
+    "an already-satisfied sit answers the same terminal with its own shape",
+  );
+  assert.equal(
+    completionEvidence("sit_seat", "seated", rewrite(seatedKeys.fields, { seated_after: "false" })),
+    false,
+    "a sit receipt that read IsSitting() false after the call is not seated",
+  );
+  assert.equal(
+    completionEvidence("sit_seat", "seated", rewrite(seatedKeys.fields, { seated_before: "False" })),
+    false,
+    "the before reading must be the Mod's lowercase boolean spelling",
+  );
+  assert.equal(
+    completionEvidence("sit_seat", "seated", rewrite(seatedKeys.fields, { sitting_direction: "4" })),
+    false,
+    "a sitting direction outside the engine's four is not a seat orientation",
+  );
+
+  assert.equal(
+    completionEvidence("stand_up", "stood_up", rewrite(stoodKeys.fields, { stood_up_before: "true" })),
+    false,
+    "a stand that was already standing before the call proves no posture change",
+  );
+  assert.equal(
+    completionEvidence("stand_up", "stood_up", rewrite(stoodKeys.fields, { stood_up_after: "false" })),
+    false,
+    "stood_up_after=false is still sitting, not stood up",
+  );
+  assert.equal(
+    completionEvidence("stand_up", "stood_up", rewrite(stoodKeys.fields, { native_dispatched: null })),
+    false,
+    "without the native call marker the stand cannot claim the engine was reached",
+  );
+
+  assert.equal(
+    completionEvidence(
+      "hold_up_item",
+      "item_held_up",
+      rewrite(heldKeys.fields, { held_item_before: "(O)24", held_item_after: "(O)24" }),
+    ),
+    true,
+    "an item already raised before the call is still raised by the call when it matches the held item",
+  );
+  assert.equal(
+    completionEvidence("hold_up_item", "item_held_up", rewrite(heldKeys.fields, { held_item_after: "(O)25" })),
+    false,
+    "the sprite's raised item must be the item the body holds",
+  );
+  assert.equal(
+    completionEvidence("hold_up_item", "item_held_up", rewrite(heldKeys.fields, { held_item_before: "undefined" })),
+    false,
+    "a before reading is none or an item id, never a language token",
+  );
+  assert.equal(
+    completionEvidence("hold_up_item", "item_held_up", rewrite(heldKeys.fields, { sitting: "true" })),
+    false,
+    "showCarrying declines while sitting, so a sitting receipt is not this postcondition",
+  );
+});
 
 test("till_soil: the selection half is published, and the extended key list is what admits it", () => {
   // The Mod's own shape, key for key. `tool_selected`/`slot`/`tool_before`/`slot_before` are the four facts

@@ -624,10 +624,18 @@ let undeclaredEvidenceInJudgement: readonly string[] = [];
  */
 /**
  * The fields `sit_seat`'s full success writes (`postureactions.cs` `ExecuteSitSeat`), and the ones its already-satisfied
- * answer writes. Two shapes because they are two different proofs: a fresh seat was TAKEN (direction + tile + location), and
- * a repeat found the body already on that exact piece.
+ * answer writes. Two shapes because they are two different proofs: a seat was TAKEN (the `seated_before`/`seated_after`
+ * pair read around `BeginSitting`, plus direction, tile and location), and a repeat found the body already on that exact
+ * piece.
  */
-const SEATED_EVIDENCE_KEYS = Object.freeze(["target", "tile", "location", "sitting_direction"]);
+const SEATED_EVIDENCE_KEYS = Object.freeze([
+  "target",
+  "tile",
+  "location",
+  "seated_before",
+  "seated_after",
+  "sitting_direction",
+]);
 const ALREADY_SEATED_EVIDENCE_KEYS = Object.freeze(["target", "already_seated"]);
 
 /**
@@ -716,6 +724,8 @@ function hasSeatedCompletionEvidence(detail: string): boolean {
     hasOpaqueIdEvidenceValue(evidence.target) &&
     hasTileEvidenceValue(evidence.tile) &&
     hasBoundedNonemptyEvidenceValue(evidence.location) &&
+    booleanEvidenceValue(evidence.seated_before) &&
+    evidence.seated_after === "true" &&
     (direction === "0" || direction === "1" || direction === "2" || direction === "3")
   );
 }
@@ -4082,9 +4092,9 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   },
   sit_seat: (claim) => {
     // farmhandexecutioncontroller.postureactions.cs `ExecuteSitSeat`: the terminal is minted only when the actor re-reads
-    // `IsSitting()` AND its own `sittingFurniture` is the piece the request named, so `target` plus `sitting_direction` is
-    // the whole proof. `tile` and `location` are declared because the receipt writes them beside it, and a field this row
-    // does not know refuses the whole receipt (the same rule `emote_started` learned).
+    // `IsSitting()` AND its own `sittingFurniture` is the piece the request named, with `seated_before`/`seated_after`
+    // read around `BeginSitting` and `sitting_direction` read off the seat. `tile` and `location` are declared because
+    // the receipt writes them beside it, and a field this row does not know refuses the whole receipt.
     //
     // TWO SHAPES ARE COMPLETIONS, and the second is not a shortcut: a repeat of an already-satisfied request answers
     // `seated` with `already_seated=true` and nothing else (the shape `equip_wearable` uses), because a retried request
@@ -4097,22 +4107,37 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   stand_up: (claim) => {
     // farmhandexecutioncontroller.postureactions.cs `RequestLocalStandUp`: `stood_up` is minted only when `IsSitting()`
     // reads false after `StopSitting(animate: false)`, and `native_dispatched=true` says the native call was reached.
+    // The `stood_up_before`/`stood_up_after` pair is the same member read on both sides of the native call.
     return (
       claim.reasonCode === "stood_up" &&
-      declaredCompletionEvidence(claim.detail, ["native_dispatched"], (e) => e.native_dispatched === "true", [
-        "stale_reading_accepted_by",
-      ])
+      declaredCompletionEvidence(
+        claim.detail,
+        ["stood_up_before", "stood_up_after", "native_dispatched"],
+        (e) =>
+          booleanEvidenceValue(e.stood_up_before) &&
+          booleanEvidenceValue(e.stood_up_after) &&
+          e.stood_up_before === "false" &&
+          e.stood_up_after === "true" &&
+          e.native_dispatched === "true",
+        ["stale_reading_accepted_by"],
+      )
     );
   },
   hold_up_item: (claim) => {
     // farmhandexecutioncontroller.postureactions.cs `RequestLocalHoldUpItem`: `showCarrying` returns void, so the proof is
-    // the sprite's own `mostRecentlyGrabbedItem` read back - `raised` is that id and it must be the item the body holds.
+    // the sprite's own `mostRecentlyGrabbedItem` read before and after - `held_item_after` is that id and it must be the
+    // item the body holds, while `held_item_before` is `none` or the previously raised id.
     return (
       claim.reasonCode === "item_held_up" &&
       declaredCompletionEvidence(
         claim.detail,
-        ["item", "sitting", "moving", "raised"],
-        (e) => hasOpaqueIdEvidenceValue(e.item) && e.raised === e.item && e.sitting === "false" && e.moving === "false",
+        ["item", "sitting", "moving", "held_item_before", "held_item_after"],
+        (e) =>
+          hasOpaqueEvidenceValue(e.item) &&
+          e.sitting === "false" &&
+          e.moving === "false" &&
+          isNoneOrOpaqueEvidenceValue(e.held_item_before) &&
+          e.held_item_after === e.item,
         ["stale_reading_accepted_by"],
       )
     );
