@@ -663,6 +663,7 @@ public sealed partial class TargetFamilyCompletenessTests
             // world's location book on somebody else's singleton, and `getLocationFromName` answers from that book for
             // every later class that reuses the name.
             Game1.game1 = (Game1)FormatterServices.GetUninitializedObject(typeof(Game1));
+            Game1._locationLookup = new Dictionary<string, GameLocation>(StringComparer.OrdinalIgnoreCase);
             var root = (NetRoot<NetWorldState>)FormatterServices.GetUninitializedObject(typeof(NetRoot<NetWorldState>));
             root.Value = new NetWorldState();
             typeof(Game1).GetField("netWorldState", BindingFlags.Public | BindingFlags.Static)!.SetValue(null, root);
@@ -845,6 +846,23 @@ public sealed partial class TargetFamilyCompletenessTests
                 .Invoke(WorldReadyPerScreen.GetValue(null), new object[] { StardewModdingAPI.Context.ScreenId, true });
 
             return world;
+        }
+
+        /// <summary>
+        /// Native farm lookups on the hay path (for example `cut_grass` -> `Grass.TryDropItemsOnCut` ->
+        /// `GameLocation.StoreHayInAnySilo` -> `Game1.getFarm`) require a real `Farm` location under the name
+        /// `Farm`; this headless world's playable location stays a plain `GameLocation` named `ProbeFarm` so
+        /// farmstead-refusal tests remain valid.
+        /// </summary>
+        internal void EnsureNativeFarmLookup()
+        {
+            Game1._locationLookup ??= new Dictionary<string, GameLocation>(StringComparer.OrdinalIgnoreCase);
+            if (Game1._locationLookup.ContainsKey("Farm")) return;
+            var farm = new Farm();
+            farm.IsFarm = true;
+            SetInstanceField(farm, "name", new NetString("Farm"));
+            Game1._locationLookup["Farm"] = farm;
+            Game1.game1!._locations!.Add(farm);
         }
 
         internal void StandAt(int tileX, int tileY) => this.Actor.position.Set(new Vector2(tileX * 64 + 8, tileY * 64));

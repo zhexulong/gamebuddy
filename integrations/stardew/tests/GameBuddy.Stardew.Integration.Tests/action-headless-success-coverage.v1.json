@@ -1,0 +1,335 @@
+{
+  "schema": "gamebuddy-stardew-action-headless-success-coverage/v1",
+  "unavailableFamilies": {
+    "animalDoorTargets": {
+      "reasonCode": "farm_building_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "animalProductTargets": {
+      "reasonCode": "animal_and_tool_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "artifactSpotTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "buildingChestTargets": {
+      "reasonCode": "building_chest_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "bushTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "caskTargets": {
+      "reasonCode": "cellar_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "colorTargets": {
+      "reasonCode": "chest_color_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "cookingRecipeTargets": {
+      "reasonCode": "kitchen_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "crabPotPlacementTargets": {
+      "reasonCode": "crab_pot_world_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "crabPotTargets": {
+      "reasonCode": "crab_pot_world_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "craftingRecipeTargets": {
+      "reasonCode": "recipe_catalog_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "dailyQuestTargets": {
+      "reasonCode": "world_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "debrisTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "farmBuildingTargets": {
+      "reasonCode": "farm_building_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "feedTroughTargets": {
+      "reasonCode": "animal_building_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "fenceGateTargets": {
+      "reasonCode": "world_object_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "fertilizerTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "fishPondTargets": {
+      "reasonCode": "farm_building_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "foodTargets": {
+      "reasonCode": "food_consumption_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "fruitTreeTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "hoeDirtTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "horseTargets": {
+      "reasonCode": "world_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "itemTargets": {
+      "reasonCode": "engine_magnet_update_window_requires_tick_pump",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "lanternSlots": {
+      "reasonCode": "actor_tool_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "mailboxTargets": {
+      "reasonCode": "world_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "mannequinTargets": {
+      "reasonCode": "furniture_inventory_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "mineElevatorFloorTargets": {
+      "reasonCode": "mine_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "mineEntranceTargets": {
+      "reasonCode": "mine_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "minecartTargets": {
+      "reasonCode": "mine_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "museumRewardTargets": {
+      "reasonCode": "museum_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "npcRelationshipTargets": {
+      "reasonCode": "npc_dialogue_and_friendship_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "obeliskTargets": {
+      "reasonCode": "farm_building_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "otherFarmers": {
+      "reasonCode": "multiplayer_paired_required",
+      "owner": "stardew-paired-live-lane"
+    },
+    "panSites": {
+      "reasonCode": "fishing_world_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "pedestalTargets": {
+      "reasonCode": "furniture_mutex_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "petBowlTargets": {
+      "reasonCode": "farm_building_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "petTargets": {
+      "reasonCode": "pet_interaction_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "raftTargets": {
+      "reasonCode": "world_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "refillWateringCanTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "rockSourceTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "seedTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "shippingBinTargets": {
+      "reasonCode": "shipping_bin_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "shopTargets": {
+      "reasonCode": "shop_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "signTargets": {
+      "reasonCode": "furniture_text_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "siloTargets": {
+      "reasonCode": "building_inventory_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "slimeHutchTroughTargets": {
+      "reasonCode": "farm_building_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "specialOrderTargets": {
+      "reasonCode": "world_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "tailoringTargets": {
+      "reasonCode": "tailoring_world_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "treeChopSourceTargets": {
+      "reasonCode": "engine_tool_animation_and_tree_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "treeSaplingTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "warpItemTargets": {
+      "reasonCode": "world_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "warps": {
+      "reasonCode": "world_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "waterTargets": {
+      "reasonCode": "fishing_world_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "wearableTargets": {
+      "reasonCode": "actor_wearable_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "weedTargets": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "woodFenceTargets": {
+      "reasonCode": "fence_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    }
+  },
+  "unavailableActions": {
+    "accompany_player": {
+      "reasonCode": "multiplayer_paired_required",
+      "owner": "stardew-paired-live-lane"
+    },
+    "answer_dialogue": {
+      "reasonCode": "dialogue_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "break_container": {
+      "reasonCode": "world_object_action_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "dismount_transport": {
+      "reasonCode": "transport_mount_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "hold_up_item": {
+      "reasonCode": "actor_pose_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "machine_inspect": {
+      "reasonCode": "machine_inspection_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "machine_load": {
+      "reasonCode": "machine_load_input_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "move_placed_furniture": {
+      "reasonCode": "furniture_animation_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "move_to_tile": {
+      "reasonCode": "navigation_path_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "name_entity": {
+      "reasonCode": "naming_menu_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "navigate_to_destination": {
+      "reasonCode": "navigation_path_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "open_geode": {
+      "reasonCode": "clint_counter_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "place_item_on_pedestal": {
+      "reasonCode": "pedestal_mutex_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "put_item_in_fish_tank": {
+      "reasonCode": "fish_tank_mutex_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "redeem_prize_ticket": {
+      "reasonCode": "world_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "remove_fence": {
+      "reasonCode": "world_object_action_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "remove_placed_item": {
+      "reasonCode": "world_object_action_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "ride_bus": {
+      "reasonCode": "world_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "rotate_furniture": {
+      "reasonCode": "furniture_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "send_multiplayer_chat": {
+      "reasonCode": "multiplayer_paired_required",
+      "owner": "stardew-paired-live-lane"
+    },
+    "sit_seat": {
+      "reasonCode": "world_location_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "sleep": {
+      "reasonCode": "rollover_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "stand_up": {
+      "reasonCode": "actor_posture_fixture_pending",
+      "owner": "stardew-headless-fixture-lane"
+    },
+    "sweep_scythe": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "use_bomb": {
+      "reasonCode": "engine_fuse_sprite_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    },
+    "water_crop": {
+      "reasonCode": "engine_tool_animation_requires_real_window",
+      "owner": "stardew-real-window-heavy-lane"
+    }
+  }
+}
