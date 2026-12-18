@@ -480,7 +480,9 @@ async function loadMachineUntilReady({
     requestId,
     receipt: summarizeReceipt(accepted),
   });
-  if (accepted.state !== "accepted") throw new Error(`machine_load_not_accepted:${accepted.reasonCode}`);
+  // A synchronous action answers with its own terminal receipt instead of an accepted first receipt.
+  if (accepted.state !== "accepted" && accepted.state !== "succeeded")
+    throw new Error(`machine_load_not_accepted:${accepted.reasonCode}`);
   const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
   if (terminal.state !== "succeeded" || terminal.reasonCode !== "machine_input_loaded")
     throw new Error(`machine_load_failed:${terminal.state}/${terminal.reasonCode}`);

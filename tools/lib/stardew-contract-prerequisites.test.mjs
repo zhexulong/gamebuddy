@@ -212,6 +212,7 @@ function makeMachineWorld({
   capabilities = MACHINE_CAPABILITIES,
   loadTerminal = { state: "succeeded", reasonCode: "machine_input_loaded" },
   loadImmediateRefusal = null,
+  loadResponse = "accepted",
   readyAfterObservations = 2,
   rowDisappearsAfterLoad = false,
   initialTargets = undefined,
@@ -279,7 +280,7 @@ function makeMachineWorld({
           reasonCode: "accepted",
           revision,
         };
-        receipts.push({
+        const terminal = {
           requestId: request.requestId,
           executionId,
           actionId: "machine_load",
@@ -287,8 +288,9 @@ function makeMachineWorld({
           reasonCode: loadTerminal.reasonCode,
           revision,
           evidence: { detail: "target=machine_keg_1;ready_for_harvest=false;minutes_until_ready=120" },
-        });
-        return accepted;
+        };
+        receipts.push(terminal);
+        return loadResponse === "terminal" ? terminal : accepted;
       }
       if (request.action === "machine_collect_output") {
         if (collected) {
@@ -510,6 +512,27 @@ test("a machine_collect_output prerequisite loads the fixture machine through pr
   assert.equal(complete.loadReceipt.reasonCode, "machine_input_loaded");
   assert.equal(result.target.targetId, "machine_keg_1");
   assert.equal(result.target.readyForHarvest, true);
+});
+
+test("a synchronous machine_load terminal response satisfies the prerequisite without waiting for a second receipt", async () => {
+  const world = makeMachineWorld({ initialPhase: "idle", loadResponse: "terminal", readyAfterObservations: 2 });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract: machineCollectContract({ program: false }),
+    terminalTimeoutMs: 1_000,
+    actionableTimeoutMs: 1_000,
+    prerequisiteTimeouts: MACHINE_PREREQUISITE_TIMEOUTS,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "machine_output_collected");
+  const dispatch = result.trace.find((entry) => entry.step === "prerequisite_dispatch");
+  assert.equal(dispatch.receipt.state, "succeeded");
+  assert.equal(dispatch.receipt.reasonCode, "machine_input_loaded");
+  const complete = result.trace.findLast((entry) => entry.step === "prerequisite_complete");
+  assert.equal(complete.loaded, true);
+  assert.equal(complete.readyTarget.readyForHarvest, true);
+  assert.equal(complete.readyTarget.collectOutputReady, true);
 });
 
 test("a machine_load refusal blocks the prerequisite by name before the judged collect frame", async () => {
