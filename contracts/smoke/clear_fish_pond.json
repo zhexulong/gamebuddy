@@ -1,6 +1,7 @@
 {
   "schema": "stardew-action-smoke-contract/v1",
   "action": "clear_fish_pond",
+  "program": true,
   "discovery": {
     "cardinality": "at_least_one",
     "select": "first",

@@ -1,6 +1,7 @@
 {
   "schema": "stardew-action-smoke-contract/v1",
   "action": "accept_special_order",
+  "program": true,
   "discovery": {
     "cardinality": "exactly_one",
     "requiredFields": [

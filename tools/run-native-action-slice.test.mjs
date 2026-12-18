@@ -420,6 +420,19 @@ function answer(kind, client, request, receipts) {
 const contractOf = (actionId) => loadSmokeContractFile(join(CONTRACTS_DIR, `${actionId}.json`));
 
 /**
+ * The same contract expressed for the direct-bridge engine, which refuses a contract that declares `program: true`.
+ * The engine's own tests judge stale, afterStale, discovery and assertion behaviour against this projection so they
+ * keep measuring `runActionSlice` while the files on disk run through the compiled-program driver.
+ */
+function directContractOf(actionId) {
+  const raw = JSON.parse(readFileSync(join(CONTRACTS_DIR, `${actionId}.json`), "utf8"));
+  return validateSmokeContract(
+    { ...raw, program: false },
+    { surface: readActionSurface(), protocolControls: readProtocolControls() },
+  );
+}
+
+/**
  * THE GATE: every contract on disk is a row the declarations can carry.
  *
  * The population is the contracts directory, so a fourth contract is judged the moment it is written, and every
@@ -488,7 +501,7 @@ test("accept_special_order: the engine names the evidence keys it could not asse
   // `orders_after - orders_before === 1` used to be the shape the contract format could not express, and the engine
   // named both keys as unasserted. The `delta` entry now states it, so the only key left unasserted is the one the
   // receipt carries and the contract never mentions - which is what this reading is for.
-  const contract = contractOf("accept_special_order");
+  const contract = directContractOf("accept_special_order");
   const world = makeWorld("accept_special_order");
   const original = world.client.execute;
   world.client.execute = async (request) => {
@@ -507,7 +520,7 @@ test("accept_special_order: the engine names the evidence keys it could not asse
 });
 
 test("a slice that fails its contract is blocked, and the refusal names the check and both values", async () => {
-  const contract = contractOf("accept_daily_quest");
+  const contract = directContractOf("accept_daily_quest");
   const world = makeWorld("accept_daily_quest");
   const original = world.client.execute;
   world.client.execute = async (request) => {
@@ -558,7 +571,7 @@ test("a terminal whose state is not the declared one is blocked, quoting the Mod
 });
 
 test("a stale re-send that is not refused by name fails the slice", async () => {
-  const contract = contractOf("toggle_animal_door");
+  const contract = directContractOf("toggle_animal_door");
   const world = makeWorld("toggle_animal_door");
   const original = world.client.execute;
   world.client.execute = async (request) => {
@@ -577,7 +590,7 @@ test("a stale re-send that is not refused by name fails the slice", async () => 
 });
 
 test("a world-after assertion whose field the surface does not carry is not_checked, never a pass", async () => {
-  const contract = contractOf("accept_daily_quest");
+  const contract = directContractOf("accept_daily_quest");
   const world = makeWorld("accept_daily_quest");
   const original = world.client.execute;
   world.client.execute = async (request) => {
@@ -602,7 +615,7 @@ test("the first observation is taken when the world can act, and a world that ne
   // Measured live 2026-11-14: the bridge opens while the fixture's warp fade is still in flight, and
   // `toggle_animal_door` refused `native_snapshot_not_actionable` on the first observation. The engine must wait
   // that transition out - and must still refuse, by name, when the world never becomes actionable.
-  const contract = contractOf("toggle_animal_door");
+  const contract = directContractOf("toggle_animal_door");
   const handling = makeWorld("toggle_animal_door");
   const inner = handling.client.observe;
   let reads = 0;
@@ -655,7 +668,7 @@ function afterStaleWorld(kind, mutate) {
 }
 
 test("the afterStale block is judged on the world the refusal left behind, and costs no extra frame", async () => {
-  const contract = contractOf("toggle_animal_door");
+  const contract = directContractOf("toggle_animal_door");
   const quiet = afterStaleWorld("toggle_animal_door", (snapshot, receipt) => ({
     ...snapshot,
     revision: receipt.revision + 1,
@@ -673,7 +686,7 @@ test("the afterStale block is judged on the world the refusal left behind, and c
 });
 
 test("a world that moves after the refusal fails the afterStale check, named with the field and the form", async () => {
-  const contract = contractOf("toggle_animal_door");
+  const contract = directContractOf("toggle_animal_door");
   const moving = afterStaleWorld("toggle_animal_door", (snapshot, receipt) => ({
     ...snapshot,
     revision: receipt.revision + 1,
@@ -693,7 +706,7 @@ test("a world that moves after the refusal fails the afterStale check, named wit
 });
 
 test("an afterStale field the surface does not carry after the refusal is not_checked, never a pass", async () => {
-  const contract = contractOf("toggle_animal_door");
+  const contract = directContractOf("toggle_animal_door");
   const blind = afterStaleWorld("toggle_animal_door", (snapshot, receipt) => {
     const { animalDoorTargets, ...withoutSurface } = snapshot;
     return { ...withoutSurface, revision: receipt.revision + 1 };
@@ -893,7 +906,7 @@ test("the protocol controls are read from the Mod's own capability set, not copi
  * the stale id is refused) and the WORLD holds only one ejected fish.
  */
 test("clear_fish_pond: the hook's clause is a check of the run, and a short ejection blocks it on that check", async () => {
-  const contract = contractOf("clear_fish_pond");
+  const contract = directContractOf("clear_fish_pond");
   const satisfied = makeWorld("clear_fish_pond");
   const passed = await runActionSlice({
     client: satisfied.client,

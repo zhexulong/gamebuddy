@@ -1,6 +1,7 @@
 {
   "schema": "stardew-action-smoke-contract/v1",
   "action": "toggle_animal_door",
+  "program": true,
   "discovery": {
     "cardinality": "at_least_one",
     "select": "first",

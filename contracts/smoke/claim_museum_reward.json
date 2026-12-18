@@ -1,6 +1,7 @@
 {
   "schema": "stardew-action-smoke-contract/v1",
   "action": "claim_museum_reward",
+  "program": true,
   "discovery": {
     "cardinality": "exactly_one",
     "requiredFields": [
