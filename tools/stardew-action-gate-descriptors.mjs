@@ -46,13 +46,9 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("fertilize_tile", 1, null, "fertilizer_applied", "native_fertilize_tile_v1", "contract"),
   gate("machine_inspect", 1, null, "machine_inspected", "native_machine_inspect_v1", "contract"),
   gate("machine_load", 1, null, "machine_input_loaded", "native_machine_coffee_load_v1", "contract"),
-  gate(
-    "machine_collect_output",
-    1,
-    "run-stardew-native-local-player-machine-collect-output-smoke.mjs",
-    "machine_coffee_collected",
-    "native_machine_coffee_load_v1",
-  ),
+  // `machine_collect_output`'s contract binds a ready `machineTargets` row and loads the idle fixture
+  // machine through the `load_machine_until_ready` prerequisite, so its gate is the contract rather than a runner.
+  gate("machine_collect_output", 1, null, "machine_output_collected", "native_machine_coffee_load_v1", "contract"),
   gate("collect_animal_product", 1, null, "animal_product_collected", "native_collect_animal_product_v1", "contract"),
   gate("feed_animal", 1, null, "hay_placed_in_trough", "native_feed_animal_v1", "contract"),
   gate("use_item", 1, null, "item_used", "native_use_item_v1", "contract"),

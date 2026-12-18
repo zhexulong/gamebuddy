@@ -7525,7 +7525,7 @@
       },
       {
         "actionId": "machine_collect_output",
-        "runner": "run-stardew-native-local-player-machine-collect-output-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_machine_coffee_load_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 9,
-      "sharesHarness": 9,
+      "runnerFound": 8,
+      "sharesHarness": 8,
       "missing": 0,
-      "contractRoute": 92
+      "contractRoute": 93
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

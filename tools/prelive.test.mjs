@@ -440,7 +440,8 @@ test("the real tree: no recorded L3 entry outlives or outnumbers the sites the t
     [],
     "no record sits below the tree: a site the tree repeats more often is new debt for a fix, not for this flag",
   );
-  assert.ok(report.sites.length > 0, "the baseline must still be describing real sites");
+  assert.equal(report.status, "passed", "the recorded L3 sites agree with the tree");
+  assert.ok(report.checked > 0, "the runner population is non-empty even when the baseline has drained");
   const baseline = JSON.parse(
     readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "..", "tools/prelive-l3-baseline.json"), "utf8"),
   );
@@ -811,7 +812,7 @@ test("the real tree: linkage closure is closed and the runners' shape is at its 
     [],
     "L3 is at its baseline; if a runner was fixed, remove its entry from tools/prelive-l3-baseline.json",
   );
-  assert.ok(shape.knownSites > 0, "the baseline must still be describing real sites");
+  assert.ok(shape.checked > 0, "the runner population is non-empty even when the baseline has drained");
 });
 
 //

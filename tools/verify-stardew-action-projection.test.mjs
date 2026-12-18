@@ -1,43 +1,10 @@
 import assert from "node:assert/strict";
-import { constants } from "node:fs";
-import { access, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import test from "node:test";
-import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
 import {
   hostPublishedProjection,
   parseModProjectionManifest,
   verifyStardewActionProjection,
 } from "./verify-stardew-action-projection.mjs";
-
-const ROOT = resolve(import.meta.dirname, "..");
-
-/**
- * The one still runner-routed shared-harness consumer class proven by this verifier.
- * Class representative comes from artifacts/p2/second-wave.host-harness-interface.json
- * (machine-collect-output delayed multi-stage). Evidence below is static: the live gate
- * never launches Stardew, never sends a bridge action, and never executes a runner smoke contract.
- */
-const CONSUMER_CLASSES = Object.freeze({
-  delayed_multi_stage: Object.freeze({
-    actionId: "machine_collect_output",
-    runner: "run-stardew-native-local-player-machine-collect-output-smoke.mjs",
-    terminalReasonCode: "machine_coffee_collected",
-    mustImport: ["connectNativeLocalClient", "delay", "executeFresh", "observeFresh", "waitForTerminal"],
-    mustNotImport: ["waitForStableRevision"],
-  }),
-});
-
-function harnessImportBlock(source) {
-  const match = source.match(/import \{([\s\S]*?)\} from "\.\/lib\/stardew-native-smoke-harness-v1\.mjs";/);
-  assert.ok(match, "runner must import the actual shared harness module");
-  return match[1];
-}
-
-async function runnerSource(className) {
-  const expected = CONSUMER_CLASSES[className];
-  return readFile(resolve(ROOT, "tools", expected.runner), "utf8");
-}
 
 const action = Object.freeze({
   actionId: "move_to_tile",
@@ -92,80 +59,4 @@ test("rejects family, identity, lifecycle, and required-capability drift", () =>
       );
     }
   }
-});
-
-test("actual descriptor identity binds the one runner-routed shared-harness consumer class to its runner", async () => {
-  for (const [className, expected] of Object.entries(CONSUMER_CLASSES)) {
-    const gate = STARDEW_PUBLISHED_ACTION_GATES.find((entry) => entry.actionId === expected.actionId);
-    assert.ok(gate, `${className}: descriptor entry missing for ${expected.actionId}`);
-    assert.equal(gate.runner, expected.runner, `${className}: runner identity drift for ${expected.actionId}`);
-    assert.equal(
-      gate.terminalReasonCode,
-      expected.terminalReasonCode,
-      `${className}: terminal reason drift for ${expected.actionId}`,
-    );
-    await access(resolve(ROOT, "tools", gate.runner), constants.R_OK);
-  }
-});
-
-test("the consumer-class runner imports the actual shared harness and nothing else", async () => {
-  for (const className of Object.keys(CONSUMER_CLASSES)) {
-    const expected = CONSUMER_CLASSES[className];
-    const source = await runnerSource(className);
-    const imports = harnessImportBlock(source);
-    for (const name of expected.mustImport) {
-      assert.match(imports, new RegExp(`\\b${name}\\b`), `${className}: missing harness import ${name}`);
-    }
-    for (const name of expected.mustNotImport) {
-      assert.doesNotMatch(imports, new RegExp(`\\b${name}\\b`), `${className}: class marker ${name} must be absent`);
-    }
-    // The runner must be a shared-harness consumer only: the single import is
-    // the shared harness; no legacy host route, no parallel runner, no Portfolio.
-    assert.deepEqual(
-      [...source.matchAll(/from "([^"]+)"/g)].map((match) => match[1]),
-      ["./lib/stardew-native-smoke-harness-v1.mjs"],
-      `${className}: runner must import only the shared harness`,
-    );
-  }
-});
-
-test("delayed multi-stage consumer class (machine_collect_output) executes two stages across a game-clock delay", async () => {
-  const source = await runnerSource("delayed_multi_stage");
-  // Two distinct actions consumed through the harness in one contract.
-  assert.match(source, /const ACTION_LOAD = "machine_load";/);
-  assert.match(source, /const ACTION_COLLECT = "machine_collect_output";/);
-  assert.match(source, /const loadAccepted = await execute\([\s\S]*?ACTION_LOAD,/);
-  assert.match(source, /const collectAccepted = await execute\([\s\S]*?ACTION_COLLECT,/);
-  // Two distinct terminals are awaited.
-  assert.match(source, /const loadTerminal = await waitForTerminal\(receipts, loadAccepted, terminalTimeoutMs\);/);
-  assert.match(
-    source,
-    /const collectTerminal = await waitForTerminal\(receipts, collectAccepted, terminalTimeoutMs\);/,
-  );
-  // The inter-stage readiness wait is a delayed game-clock stage: the runner
-  // polls with the harness delay primitive until the machine is ready and
-  // fails closed instead of skipping game time.
-  assert.match(source, /const ready = await waitForReadyTarget\(client, loadTarget\.targetId, readyTimeoutMs\);/);
-  assert.match(source, /minutesUntilReady === 0/);
-  assert.match(source, /await delay\(500\);/);
-  assert.match(source, /machine_ready_timeout_without_time_skip/);
-});
-
-test("Portfolio topology isolation is unchanged for the consumer class", async () => {
-  for (const className of Object.keys(CONSUMER_CLASSES)) {
-    const _expected = CONSUMER_CLASSES[className];
-    const source = await runnerSource(className);
-    // Each consumer fails closed when the fixture config enables Portfolio.
-    assert.match(source, /Portfolio\?\.Enable/, `${className}: runner must fail closed on Portfolio enable`);
-  }
-  // Neither the runners nor the shared harness import any Portfolio module.
-  for (const className of Object.keys(CONSUMER_CLASSES)) {
-    const source = await runnerSource(className);
-    assert.ok(
-      [...source.matchAll(/from "([^"]+)"/g)].every((match) => !match[1].includes("portfolio")),
-      `${className}: runner must not import Portfolio modules`,
-    );
-  }
-  const harness = await readFile(resolve(ROOT, "tools/lib/stardew-native-smoke-harness-v1.mjs"), "utf8");
-  assert.doesNotMatch(harness, /portfolio/, "shared harness must stay Portfolio-free");
 });

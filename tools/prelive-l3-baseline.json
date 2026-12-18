@@ -27,12 +27,5 @@
       }
     ]
   },
-  "knownSites": [
-    {
-      "file": "run-stardew-native-local-player-machine-collect-output-smoke.mjs",
-      "fact": "revision",
-      "count": 1,
-      "reason": "`if (!Number.isInteger(snapshot.revision) || !Array.isArray(snapshot.machineTargets)) throw`"
-    }
-  ]
+  "knownSites": []
 }

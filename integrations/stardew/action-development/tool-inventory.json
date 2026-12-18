@@ -53,8 +53,6 @@
     "tools/run-stardew-native-local-player-equip-tool-smoke.test.mjs",
     "tools/run-stardew-native-local-player-machine-ab-smoke.mjs",
     "tools/run-stardew-native-local-player-machine-ab-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-machine-collect-output-smoke.mjs",
-    "tools/run-stardew-native-local-player-machine-collect-output-smoke.test.mjs",
     "packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1",
     "tools/run-stardew-native-local-player-move-smoke.mjs",
     "tools/run-stardew-native-local-player-move-smoke.test.mjs",
@@ -350,18 +348,6 @@
       "classification": "canonical-scenario",
       "disposition": "keep-project-local",
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-machine-ab-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-machine-collect-output-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-machine-collect-output-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-machine-collect-output-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-machine-collect-output-smoke.test.mjs"
     },
     {
       "path": "packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1",

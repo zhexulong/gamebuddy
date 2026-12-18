@@ -1141,7 +1141,7 @@ test("native-local machine-navigate-ab fixture preps a door-side Keg and coffee 
   await restoreNativeLocalPlayerFixture(options);
 });
 
-test("native-local machine-collect fixture starts from loading only; production owns ready-time and collection", async (t) => {
+test("native-local machine-collect fixture starts from loading only; the contract prerequisite and production own ready-time and collection", async (t) => {
   const options = { ...(await createFixture(t, "machine-collect")), action: "machine_collect_output" };
   await prepareNativeLocalPlayerFixture(options);
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
@@ -1162,15 +1162,14 @@ test("native-local machine-collect fixture starts from loading only; production 
     manager.indexOf("public LocalExecutionReceipt RequestLocalInspectMachine", actionStart),
   );
   assert.match(action, /location\.checkAction\(/);
-  assert.match(action, /machine_coffee_collected/);
+  assert.match(action, /machine_output_collected/);
   assert.doesNotMatch(action, /PlaceInMachine|performObjectDropInAction/);
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-machine-collect-output-smoke.mjs", import.meta.url),
-    "utf8",
+  const contract = JSON.parse(
+    await readFile(new URL("../contracts/smoke/machine_collect_output.json", import.meta.url), "utf8"),
   );
-  assert.match(runner, /waitForReadyTarget/);
-  assert.match(runner, /machine_ready_timeout_without_time_skip/);
-  assert.match(runner, /machine_coffee_collected/);
+  assert.deepEqual(contract.prerequisites, [{ kind: "load_machine_until_ready" }]);
+  assert.equal(contract.expectedReasonCode, "machine_output_collected");
+  assert.deepEqual(contract.discovery.require, { readyForHarvest: true, collectOutputReady: true });
   await restoreNativeLocalPlayerFixture(options);
 });
 

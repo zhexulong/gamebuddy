@@ -1,0 +1,26 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "machine_collect_output",
+  "program": true,
+  "prerequisites": [{ "kind": "load_machine_until_ready" }],
+  "expectedReasonCode": "machine_output_collected",
+  "bindRow": "machineTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": ["x", "y", "targetId"],
+    "require": {
+      "readyForHarvest": true,
+      "collectOutputReady": true
+    }
+  },
+  "args": {},
+  "stale": {
+    "refusedWith": ["machine_collect_target_not_ready", "machine_collect_target_changed"]
+  }
+}
