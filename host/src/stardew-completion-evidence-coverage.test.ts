@@ -3047,3 +3047,25 @@ test("place_crab_pot accepts the producer's named_slot and empty-overlay marker"
     false,
   );
 });
+
+test("place_wood_fence accepts the producer's named_slot and refuses a receipt without it", () => {
+  const detail =
+    "source=(O)322;location=Farm;x=6;y=8;target=wood_fence_712579a2f4c28cdb;item=(O)322;slot=5;named_slot=5;" +
+    "source_empty_before=true;is_fence=true;is_gate=false;health=57.66;max_health=57.66;inventory_before=1;inventory_after=0";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("place_wood_fence", {
+      state: "succeeded",
+      reasonCode: "wood_fence_placed",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("place_wood_fence", {
+      state: "succeeded",
+      reasonCode: "wood_fence_placed",
+      evidence: { detail: detail.replace(";named_slot=5", "") },
+    }).accepted,
+    false,
+  );
+});

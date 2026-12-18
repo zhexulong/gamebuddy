@@ -200,15 +200,28 @@ public sealed partial class ModEntry
         if (!player.Items.OfType<StardewValley.Object>().Any(item => item.QualifiedItemId == fenceId && item.Stack > 0)
             && player.addItemToInventory(ItemRegistry.Create<StardewValley.Object>(fenceId, 1)) is not null)
             throw new InvalidOperationException("fixture_native_local_wood_fence_inventory_full");
-        if (!player.Items.OfType<StardewValley.Object>().Any(item => item.QualifiedItemId == fenceId && item.Stack > 0))
-            throw new InvalidOperationException("fixture_native_local_wood_fence_missing_after_add");
-        bool targetExists = player.Items.Select((item, slot) => (item, slot)).Any(pair => pair.item is StardewValley.Object source
-            && source.QualifiedItemId == fenceId && source.Stack > 0
-            && Enumerable.Range(Math.Max(0, player.TilePoint.X - 1), 3).SelectMany(x => Enumerable.Range(Math.Max(0, player.TilePoint.Y - 1), 3).Select(y => new Vector2(x, y)))
-                .Any(tile => farm.isTileOnMap(tile) && !farm.objects.ContainsKey(tile) && farm.isTilePassable(tile)
-                    && new[] { tile + new Vector2(1f, 0f), tile + new Vector2(-1f, 0f), tile + new Vector2(0f, 1f), tile + new Vector2(0f, -1f) }.Any(stance => farm.isTileOnMap(stance) && farm.isTilePassable(stance))));
-        if (!targetExists)
+        StardewValley.Object fenceSource = player.Items.OfType<StardewValley.Object>().First(item => item.QualifiedItemId == fenceId && item.Stack > 0);
+        Vector2[] cardinal = { new(1f, 0f), new(-1f, 0f), new(0f, 1f), new(0f, -1f) };
+        (Vector2 Target, Vector2 Standing)? spot = null;
+        for (int x = 0; x < farm.map.Layers[0].LayerWidth && spot is null; x++)
+        for (int y = 0; y < farm.map.Layers[0].LayerHeight && spot is null; y++)
+        {
+            Vector2 tile = new(x, y);
+            if (!farm.isTileOnMap(tile) || farm.objects.ContainsKey(tile) || farm.terrainFeatures.ContainsKey(tile)
+                || !ExecutionManager.IsLegalEmptyFarmFenceTile(farm, tile, fenceSource))
+                continue;
+            Vector2? standing = cardinal.Select(offset => tile + offset)
+                .Where(candidate => farm.isTileOnMap(candidate) && farm.isTilePassable(candidate)
+                    && !farm.objects.ContainsKey(candidate)
+                    && !farm.IsTileOccupiedBy(candidate, ~CollisionMask.Farmers, CollisionMask.None, useFarmerTile: false))
+                .OrderBy(candidate => candidate.Y).ThenBy(candidate => candidate.X)
+                .Cast<Vector2?>()
+                .FirstOrDefault();
+            if (standing is not null) spot = (tile, standing.Value);
+        }
+        if (spot is null)
             throw new InvalidOperationException("fixture_native_local_wood_fence_target_missing");
+        player.warpFarmer(new StardewValley.Warp(0, 0, farm.NameOrUniqueName, (int)spot.Value.Standing.X, (int)spot.Value.Standing.Y, false));
         this.nativeLocalPlayerFixtureInitialized = true;
         this.Monitor.Log($"GameBuddy native-local-player initialized wood-fence fixture before bridge attachment: item={fenceId}; production alone invokes native placement, consumes one item, and emits receipt.", LogLevel.Info);
     }

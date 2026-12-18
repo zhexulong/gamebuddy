@@ -784,7 +784,7 @@ test("navigation mutation fixture activates the bridge only inside its reversibl
 
 test("native-local lifecycle owner binds staged release and one terminal lifecycle result", async () => {
   const launcher = await readFile(
-    new URL("./run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
+    new URL("../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
     "utf8",
   );
   assert.match(launcher, /\[Parameter\(Mandatory = \$true\)\]\[string\]\$ReleaseDir/);
@@ -837,7 +837,7 @@ test("native-local bootstrap launcher refuses a profile whose bridge is disabled
   // drained its bootstrap and then died at the pipe gate with "bridge pipe was not ready before timeout" - a
   // cause the message does not name, after a full game boot. The launcher must refuse BEFORE it launches.
   const launcher = await readFile(
-    new URL("./run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
+    new URL("../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
     "utf8",
   );
   const precondition = launcher.indexOf('$phase = "bridge_enablement_precondition"');
@@ -854,7 +854,7 @@ test("native-local bootstrap launcher refuses a profile whose bridge is disabled
 
 test("native-local bootstrap launcher does not restore an external action template", async () => {
   const launcher = await readFile(
-    new URL("./run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
+    new URL("../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
     "utf8",
   );
   const bootstrapStart = launcher.indexOf("if ($BootstrapNativeSave) {");
@@ -1479,7 +1479,7 @@ test("native-local place-crab-pot fixture discovers one exact native target and 
   assert.match(runner, /productionRequestSent: false/);
   assert.doesNotMatch(runner, /client\.execute\(/);
   const launcher = await readFile(
-    new URL("./run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
+    new URL("../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
     "utf8",
   );
   assert.match(launcher, /resolve-stardew-action-gate-runner\.mjs/);
@@ -1606,7 +1606,7 @@ test("native-local clear-hoedirt fixture establishes only the intact empty groun
   assert.doesNotMatch(runner, /moveToReachableHoeDirt/);
   assert.doesNotMatch(runner, /move_to_clear_hoedirt_fixture/);
   const launcher = await readFile(
-    new URL("./run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
+    new URL("../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
     "utf8",
   );
   assert.match(launcher, /function Assert-LaunchedSmapiIdentity\(/);
@@ -2377,7 +2377,7 @@ test("prelive rung numbers and codes are one authority the launcher reads instea
   );
 
   const launcher = await readFile(
-    new URL("./run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
+    new URL("../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
     "utf8",
   );
   assert.match(launcher, /\[switch\]\$PreliveOnly/u);
@@ -2435,7 +2435,7 @@ test("prelive result JSON reports the rung, its code, the detail and the timings
   const root = await mkdtemp(join(tmpdir(), "gamebuddy-prelive-result-"));
   t.after(() => removeFixtureTree(root));
   const launcher = await readFile(
-    new URL("./run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
+    new URL("../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
     "utf8",
   );
   const start = launcher.indexOf("function Get-PreliveLadder {");

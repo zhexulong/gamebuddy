@@ -65,7 +65,13 @@ import { buildSlicePlan, runSliceLive } from "./run-native-action-slice.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const LAUNCHER = join(REPOSITORY_ROOT, "tools", "run-stardew-native-local-player-move-fixture.ps1");
+const LAUNCHER = join(
+  REPOSITORY_ROOT,
+  "packages",
+  "stardew-tooling",
+  "scripts",
+  "run-stardew-native-local-player-move-fixture.ps1",
+);
 const DEFAULT_RELEASE_DIR = join(REPOSITORY_ROOT, "integrations", "stardew", "bin", "Release", "net6.0");
 export const BATCH_SCHEMA = "gamebuddy-stardew-action-gate-batch/v1";
 /** Read-only mirror of the launcher's own record schema (`integrations/stardew/action-development/src/write-lifecycle-result.mjs`). */

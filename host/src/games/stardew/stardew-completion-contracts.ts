@@ -1719,6 +1719,7 @@ function hasWoodFenceCompletionEvidence(detail: string): boolean {
     "target",
     "item",
     "slot",
+    "named_slot",
     "source_empty_before",
     "is_fence",
     "is_gate",
@@ -1746,6 +1747,7 @@ function hasWoodFenceCompletionEvidence(detail: string): boolean {
     evidence.item === "(O)322" &&
     slot !== null &&
     slot <= 36 &&
+    validSlot(evidence.named_slot) &&
     evidence.source_empty_before === "true" &&
     evidence.is_fence === "true" &&
     evidence.is_gate === "false" &&
