@@ -7885,7 +7885,7 @@
       },
       {
         "actionId": "dye_clothing_with_item",
-        "runner": "run-stardew-native-local-player-dye-clothing-with-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_tailoring_v1"
       },
       {
@@ -7900,7 +7900,7 @@
       },
       {
         "actionId": "collect_building_chest_output",
-        "runner": "run-stardew-native-local-player-collect-building-chest-output-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_building_chest_v1"
       },
       {
@@ -7935,7 +7935,7 @@
       },
       {
         "actionId": "rotate_furniture",
-        "runner": "run-stardew-native-local-player-rotate-furniture-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_rotate_furniture_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 56,
-      "sharesHarness": 56,
+      "runnerFound": 53,
+      "sharesHarness": 53,
       "missing": 0,
-      "contractRoute": 45
+      "contractRoute": 48
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

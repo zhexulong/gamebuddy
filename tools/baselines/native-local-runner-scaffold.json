@@ -57,10 +57,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-collect-building-chest-output-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-color-placed-object-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -86,10 +82,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-dress-mannequin-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-dye-clothing-with-item-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -218,10 +210,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-ride-minecart-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-rotate-furniture-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -444,11 +432,6 @@
       "reason": "predates_the_primitives"
     },
     {
-      "file": "tools/run-stardew-native-local-player-dye-clothing-with-item-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-enter-exit-smoke.mjs",
       "primitive": "parseEvidence",
       "reason": "predates_the_primitives"
@@ -656,11 +639,6 @@
     {
       "file": "tools/run-stardew-native-local-player-ride-minecart-smoke.mjs",
       "primitive": "tilesAdjacent",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-rotate-furniture-smoke.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
       "reason": "predates_the_primitives"
     },
     {

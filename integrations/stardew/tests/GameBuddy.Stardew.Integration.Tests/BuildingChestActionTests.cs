@@ -38,7 +38,7 @@ public sealed class BuildingChestActionTests
     private const string HandlerFile = "farmhandexecutioncontroller.buildingchestactions.cs";
     private const string FixtureFile = "ModEntry.Fixtures.BuildingChest.cs";
     private const string LoadRunnerFile = "run-stardew-native-local-player-load-building-chest-smoke.mjs";
-    private const string CollectRunnerFile = "run-stardew-native-local-player-collect-building-chest-output-smoke.mjs";
+    private const string CollectContractFile = "contracts/smoke/collect_building_chest_output.json";
 
     /// <summary>
     /// Every failure mode each action can produce has its own terminal code, so a receipt never
@@ -272,27 +272,15 @@ public sealed class BuildingChestActionTests
     }
 
     [Fact]
-    public void Runner_CollectProvesTheSingleStackAndTheNamedMultiStackRefusal()
+    public void Contract_CollectBindsTheCollectChestAndDeclaresProgramMode()
     {
-        string runner = ReadRepositoryFile(Path.Combine("tools", CollectRunnerFile));
+        string contract = ReadRepositoryFile(CollectContractFile);
 
-        runner.Should().Contain("const ACTION = \"collect_building_chest_output\";");
-        runner.Should().Contain("assertRequiredCapabilities");
-        // The wrong branch, the named multi-stack refusal, and the single-stack success.
-        runner.Should().Contain("building_chest_not_collectable");
-        runner.Should().Contain("building_chest_requires_menu");
-        runner.Should().Contain("building_chest_output_collected");
-        // The world change is read after the terminal, and a menu is never left open.
-        runner.Should().Contain("chestTargetAtTile(after, target.x, target.y)");
-        runner.Should().Contain("building_chest_world_unchanged");
-        runner.Should().Contain("building_chest_menu_refusal_moved_world");
-        runner.Should().Contain("native_menu_opened");
-        runner.Should().Contain("building_chest_slot_half_mismatch");
-        runner.Should().Contain("building_chest_carried_half_mismatch");
-        // A request with no terminal is named locally, with the last fact the Mod published, and the
-        // honest collect's wait is walk-capable so the Mod's own terminal is observed when it walks.
-        runner.Should().Contain("building_chest_collect_terminal_absent");
-        runner.Should().Contain("terminalTimeoutMs = 20_000");
+        contract.Should().Contain("\"action\": \"collect_building_chest_output\"");
+        contract.Should().Contain("\"program\": true");
+        contract.Should().Contain("\"bindRow\": \"buildingChestTargets\"");
+        contract.Should().Contain("\"branch\": \"collect\"");
+        contract.Should().Contain("\"expectedTargetId\": \"targetId\"");
     }
 
     [Fact]

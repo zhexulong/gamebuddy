@@ -357,13 +357,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
   gate("tailor_clothing", 1, null, "clothing_tailored", "native_tailoring_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
-  gate(
-    "dye_clothing_with_item",
-    1,
-    "run-stardew-native-local-player-dye-clothing-with-item-smoke.mjs",
-    "clothing_dyed",
-    "native_tailoring_v1",
-  ),
+  gate("dye_clothing_with_item", 1, null, "clothing_dyed", "native_tailoring_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
   gate(
     "color_placed_object",
@@ -384,9 +378,10 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate(
     "collect_building_chest_output",
     1,
-    "run-stardew-native-local-player-collect-building-chest-output-smoke.mjs",
+    null,
     "building_chest_output_collected",
     "native_building_chest_v1",
+    "contract",
   ),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
   gate(
@@ -433,13 +428,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "clump_broken",
     "native_clear_debris_resource_clump_v1",
   ),
-  gate(
-    "rotate_furniture",
-    1,
-    "run-stardew-native-local-player-rotate-furniture-smoke.mjs",
-    "furniture_rotated",
-    "native_rotate_furniture_v1",
-  ),
+  gate("rotate_furniture", 1, null, "furniture_rotated", "native_rotate_furniture_v1", "contract"),
   gate("remove_fence", 1, null, "fence_removed", "native_remove_fence_v1", "contract"),
   gate("open_geode", 1, "run-stardew-native-local-player-open-geode-smoke.mjs", "geode_opened", "native_open_geode_v1"),
   gate(
