@@ -108,13 +108,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   ),
   gate("place_wood_fence", 1, null, "wood_fence_placed", "native_place_wood_fence_v1", "contract"),
   gate("place_crab_pot", 1, null, "crab_pot_placed", "native_place_crab_pot_v1", "contract"),
-  gate(
-    "bait_crab_pot",
-    1,
-    "run-stardew-native-local-player-bait-crab-pot-smoke.mjs",
-    "crab_pot_baited",
-    "native_bait_crab_pot_v1",
-  ),
+  gate("bait_crab_pot", 1, null, "crab_pot_baited", "native_bait_crab_pot_v1", "contract"),
   // Pure embodied-actor mutations with no world precondition: Farmer.doEmote and
   // Farmer.faceDirection need no object, inventory slot or prior navigation, so
   // both share one fixture scenario. `express_emote`'s gate is its contract;

@@ -1386,16 +1386,20 @@ test("native-local bait-crab-pot fixture is pre-attachment only and preserves th
   assert.match(setup, /pot\.bait\.Value is not null/);
   assert.match(setup, /player\.warpFarmer/);
   assert.doesNotMatch(setup, /performObjectDropInAction|reduceActiveItemByOne|PublishReceipt/i);
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-bait-crab-pot-smoke.mjs", import.meta.url),
-    "utf8",
+  const contract = JSON.parse(
+    await readFile(new URL("../contracts/smoke/bait_crab_pot.json", import.meta.url), "utf8"),
   );
-  assert.match(runner, /executeFresh\(client, \{/);
-  assert.match(runner, /requestId,/);
-  assert.match(runner, /receipt\.revision === after\.revision/);
-  assert.match(runner, /inventory_before\) === 1|Number\(evidence\.inventory_before\) === 1/);
-  assert.match(runner, /requireActionable: true/);
-  assert.match(runner, /baitCrabPotResultTargets/);
+  assert.equal(contract.action, "bait_crab_pot");
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "crab_pot_baited");
+  assert.equal(contract.bindRow, "crabPotTargets");
+  assert.deepEqual(contract.rowBindings, { x: "x", y: "y", expectedTargetId: "targetId" });
+  assert.deepEqual(contract.secondaryBindings.slot, {
+    source: "inventoryItemFacts",
+    field: "slot",
+    where: { qualifiedItemId: "(O)685", stack: 1 },
+  });
+  assert.deepEqual(contract.stale.refusedWith, ["bait_crab_pot_target_unavailable", "bait_not_owned_in_slot"]);
   const execution = await readExecutionManagerSources();
   assert.match(execution, /RequestLocalBaitCrabPot/);
   assert.match(execution, /location\.checkAction\(new xTile\.Dimensions\.Location\(targetX, targetY\)/);

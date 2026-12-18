@@ -44,8 +44,6 @@
     "tools/run-stardew-farmhand-probe.ps1",
     "tools/run-stardew-native-local-agent-ab-live.mjs",
     "tools/run-stardew-native-local-agent-ab-live.test.mjs",
-    "tools/run-stardew-native-local-player-bait-crab-pot-smoke.mjs",
-    "tools/run-stardew-native-local-player-bait-crab-pot-smoke.test.mjs",
     "tools/run-stardew-native-local-player-break-rock-source-smoke.mjs",
     "tools/run-stardew-native-local-player-break-rock-source-smoke.test.mjs",
     "tools/run-stardew-native-local-player-chest-retrieve-smoke.mjs",
@@ -321,18 +319,6 @@
       "classification": "canonical-scenario",
       "disposition": "keep-project-local",
       "futureProjectPath": "tests/legacy/run-stardew-native-local-agent-ab-live.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-bait-crab-pot-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-bait-crab-pot-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-bait-crab-pot-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-bait-crab-pot-smoke.test.mjs"
     },
     {
       "path": "tools/run-stardew-native-local-player-break-rock-source-smoke.mjs",
