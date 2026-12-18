@@ -199,9 +199,9 @@ test("an empty population is blocked with its reason rather than passing", async
 
 test("a draft written for a real runner is the shape the contract format accepts", async () => {
   // The same runner the batch used, from the tree: the draft for an action with a declared family validates.
-  const draft = draftContract("tools/run-stardew-native-local-player-water-crop-smoke.mjs");
-  assert.equal(draft.action, "water_crop");
-  assert.equal(draft.contract.discovery.source, "cropTargets");
+  const draft = draftContract("tools/run-stardew-native-local-player-pickup-item-smoke.mjs");
+  assert.equal(draft.action, "pickup_item");
+  assert.equal(draft.contract.discovery.source, "itemTargets");
   assert.equal(draft.contract.schema, "stardew-action-smoke-contract/v1");
   // Every field carries the place it was read, or the reason it could not be.
   for (const field of draft.fields)

@@ -13,26 +13,12 @@ import {
 const ROOT = resolve(import.meta.dirname, "..");
 
 /**
- * The two still runner-routed shared-harness consumer classes proven by this verifier.
- * Class representatives come from artifacts/p2/second-wave.host-harness-interface.json
- * (till-soil immediate mutation, machine-collect-output
- * delayed multi-stage). Evidence below is static: the live gate never launches
- * Stardew, never sends a bridge action, and never executes a runner smoke contract.
+ * The one still runner-routed shared-harness consumer class proven by this verifier.
+ * Class representative comes from artifacts/p2/second-wave.host-harness-interface.json
+ * (machine-collect-output delayed multi-stage). Evidence below is static: the live gate
+ * never launches Stardew, never sends a bridge action, and never executes a runner smoke contract.
  */
 const CONSUMER_CLASSES = Object.freeze({
-  immediate_mutation: Object.freeze({
-    actionId: "till_soil",
-    runner: "run-stardew-native-local-player-till-soil-smoke.mjs",
-    terminalReasonCode: "soil_tilled",
-    mustImport: [
-      "connectNativeLocalClient",
-      "executeFresh",
-      "observeFresh",
-      "waitForStableRevision",
-      "waitForTerminal",
-    ],
-    mustNotImport: ["delay"],
-  }),
   delayed_multi_stage: Object.freeze({
     actionId: "machine_collect_output",
     runner: "run-stardew-native-local-player-machine-collect-output-smoke.mjs",
@@ -108,7 +94,7 @@ test("rejects family, identity, lifecycle, and required-capability drift", () =>
   }
 });
 
-test("actual descriptor identity binds the two runner-routed shared-harness consumer classes to their runners", async () => {
+test("actual descriptor identity binds the one runner-routed shared-harness consumer class to its runner", async () => {
   for (const [className, expected] of Object.entries(CONSUMER_CLASSES)) {
     const gate = STARDEW_PUBLISHED_ACTION_GATES.find((entry) => entry.actionId === expected.actionId);
     assert.ok(gate, `${className}: descriptor entry missing for ${expected.actionId}`);
@@ -122,7 +108,7 @@ test("actual descriptor identity binds the two runner-routed shared-harness cons
   }
 });
 
-test("the two consumer-class runners import the actual shared harness and nothing else", async () => {
+test("the consumer-class runner imports the actual shared harness and nothing else", async () => {
   for (const className of Object.keys(CONSUMER_CLASSES)) {
     const expected = CONSUMER_CLASSES[className];
     const source = await runnerSource(className);
@@ -141,23 +127,6 @@ test("the two consumer-class runners import the actual shared harness and nothin
       `${className}: runner must import only the shared harness`,
     );
   }
-});
-
-test("immediate mutation consumer class (till_soil) binds its postcondition to the exact terminal revision", async () => {
-  const source = await runnerSource("immediate_mutation");
-  // One immediate mutation execute of till_soil through the harness.
-  assert.match(source, /const accepted = await execute\("till", "till_soil", target, snapshot, trace, client\);/);
-  assert.match(source, /receipt\.reasonCode !== "soil_tilled"/);
-  // The mutation settles in the terminal revision window: the post-terminal
-  // observation must not advance past receipt.revision.
-  assert.match(source, /const after = await waitForStableRevision\(client, \{/);
-  assert.match(source, /revision: receipt\.revision,/);
-  assert.match(source, /after\.revision === receipt\.revision/);
-  // Mutation evidence: bare soil becomes HoeDirt in the same window; the tilled
-  // tile disappears from the fresh soil list.
-  assert.match(source, /evidence\.before === "none"/);
-  assert.match(source, /evidence\.after === "HoeDirt"/);
-  assert.match(source, /freshTargetGone;/);
 });
 
 test("delayed multi-stage consumer class (machine_collect_output) executes two stages across a game-clock delay", async () => {
@@ -182,7 +151,7 @@ test("delayed multi-stage consumer class (machine_collect_output) executes two s
   assert.match(source, /machine_ready_timeout_without_time_skip/);
 });
 
-test("Portfolio topology isolation is unchanged for the two consumer classes", async () => {
+test("Portfolio topology isolation is unchanged for the consumer class", async () => {
   for (const className of Object.keys(CONSUMER_CLASSES)) {
     const _expected = CONSUMER_CLASSES[className];
     const source = await runnerSource(className);

@@ -560,31 +560,26 @@ test("a held perturbation publishes equip_tool beside the action only when the s
     assert.deepEqual(held.heldExtra, ["equip_tool"]);
     assert.deepEqual(held.actions, ["toggle_tool_light", "equip_tool"]);
     assert.equal(held.scenario, "native_toggle_tool_light_v1", "the perturbation must not change the world it runs in");
-
-    // till_soil already publishes equip_tool as its own tool-selection prerequisite: nothing is widened.
-    const already = await planLiveAction(
-      parseLiveActionArguments(["--action", "till_soil", "--held", "hoe", "--fixture-root", root]),
-      { env: PLAN_ENV },
-    );
-    assert.deepEqual(already.heldExtra, []);
-    assert.ok(already.actions.includes("equip_tool"));
   });
 });
 
 test("the plan resolves the roots, the client config and the executor that the live form will use", async () => {
   await withFixtureRoot(async (root) => {
-    const plan = await planLiveAction(parseLiveActionArguments(["--action", "water_crop", "--fixture-root", root]), {
-      env: PLAN_ENV,
-    });
+    const plan = await planLiveAction(
+      parseLiveActionArguments(["--action", "toggle_tool_light", "--fixture-root", root]),
+      {
+        env: PLAN_ENV,
+      },
+    );
     assert.equal(plan.saveName, SLOT, "the root's single binding names the observed slot");
     assert.equal(plan.clientConfigPath, join(root, "mods", "GameBuddy", "config.json"));
     assert.equal(plan.modsPath, join(root, "mods"));
-    assert.equal(plan.backupName, "native-local-water-crop-fixture-backup");
-    assert.equal(plan.executor.runnerFile, "run-stardew-native-local-player-water-crop-smoke.mjs");
-    assert.equal(plan.executor.export, "runWaterCropSmoke");
+    assert.equal(plan.backupName, "native-local-toggle-tool-light-fixture-backup");
+    assert.equal(plan.executor.runnerFile, "run-stardew-native-local-player-toggle-tool-light-smoke.mjs");
+    assert.equal(plan.executor.export, "runToggleToolLightSmoke");
     assert.equal(plan.executor.shape, "receipts-second");
     assert.equal(plan.stardewSaveRoot, join(PLAN_ENV.APPDATA, "StardewValley", "Saves"));
-    assert.equal(plan.targetField, "cropTargets");
+    assert.equal(plan.targetField, "lanternSlots");
 
     const printed = describePlan(plan);
     assert.equal(printed.state, "planned");

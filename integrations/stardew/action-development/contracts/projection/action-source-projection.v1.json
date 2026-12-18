@@ -7490,7 +7490,7 @@
       },
       {
         "actionId": "till_soil",
-        "runner": "run-stardew-native-local-player-till-soil-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_till_soil_v1"
       },
       {
@@ -7500,17 +7500,17 @@
       },
       {
         "actionId": "water_crop",
-        "runner": "run-stardew-native-local-player-water-crop-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_water_crop_v1"
       },
       {
         "actionId": "plant_seed",
-        "runner": "run-stardew-native-local-player-plant-seed-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_plant_seed_v1"
       },
       {
         "actionId": "fertilize_tile",
-        "runner": "run-stardew-native-local-player-fertilize-tile-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_fertilize_tile_v1"
       },
       {
@@ -7550,7 +7550,7 @@
       },
       {
         "actionId": "harvest_crop",
-        "runner": "run-stardew-native-local-player-harvest-crop-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_harvest_crop_v1"
       },
       {
@@ -7560,7 +7560,7 @@
       },
       {
         "actionId": "break_rock",
-        "runner": "run-stardew-native-local-player-break-rock-source-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_break_rock_source_v1"
       },
       {
@@ -7575,7 +7575,7 @@
       },
       {
         "actionId": "chop_tree",
-        "runner": "run-stardew-native-local-player-chop-tree-source-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_chop_tree_source_v1"
       },
       {
@@ -7610,7 +7610,7 @@
       },
       {
         "actionId": "interact_npc_with_item",
-        "runner": "run-stardew-native-local-player-interact-npc-with-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_interact_npc_with_item_v1"
       },
       {
@@ -7620,7 +7620,7 @@
       },
       {
         "actionId": "npc_relationship",
-        "runner": "run-stardew-native-local-player-npc-relationship-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_npc_relationship_v1"
       },
       {
@@ -7930,7 +7930,7 @@
       },
       {
         "actionId": "break_resource_clump",
-        "runner": "run-stardew-native-local-player-break-resource-clump-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_clear_debris_resource_clump_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 28,
-      "sharesHarness": 28,
+      "runnerFound": 18,
+      "sharesHarness": 18,
       "missing": 0,
-      "contractRoute": 73
+      "contractRoute": 83
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

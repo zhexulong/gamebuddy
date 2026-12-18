@@ -1,0 +1,32 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "harvest_crop",
+  "program": true,
+  "expectedReasonCode": "crop_harvested",
+  "prerequisites": [
+    {
+      "kind": "travel_to_farm"
+    }
+  ],
+  "bindRow": "cropTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedQualifiedItemId": "qualifiedHarvestItemId",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "qualifiedHarvestItemId",
+      "targetId"
+    ],
+    "require": {
+      "readyForHarvest": true
+    }
+  },
+  "args": {}
+}

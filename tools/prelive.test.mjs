@@ -59,6 +59,7 @@ import {
 } from "./prelive.mjs";
 import { resolveStardewActionGateRunner } from "./resolve-stardew-action-gate-runner.mjs";
 import {
+  STARDEW_CONTRACT_HELPER_RUNNERS,
   STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
   STARDEW_PUBLISHED_ACTION_GATES,
 } from "./stardew-action-gate-descriptors.mjs";
@@ -256,12 +257,13 @@ assertRequiredCapabilities(before, []);`;
   assert.equal(optOutRules("// prelive-l3-opt-out b:   ").size, 0);
 });
 
-test("(iv) rule (b)'s population is what the resolver answers, so the third authority's gate is not called unreachable", () => {
+test("(iv) rule (b)'s population is the union of every runner declaration, so a declared runner is not called unreachable", () => {
   // Boundary, not implementation: the authority is `tools/resolve-stardew-action-gate-runner.mjs`, which answers from
-  // the published gate table, then the experimental/harness map, then the published-action gate exemptions. The ladder
-  // read only the first two, so `navigate_to_destination` - published, but on the long-horizon navigation pipeline and
-  // therefore named by an exemption rather than a descriptor - had its declared runner reported unreachable. The runner
-  // was fine; what the rule READ was not.
+  // the published gate table, then the experimental/harness map, then the published-action gate exemptions, beside the
+  // contract-route helper runners another shipped consumer still drives. The ladder read only the first two, so
+  // `navigate_to_destination` - published, but on the long-horizon navigation pipeline and therefore named by an
+  // exemption rather than a descriptor - had its declared runner reported unreachable. The runner was fine; what the
+  // rule READ was not.
   const reachable = reachableRunnerNames();
   const experimentalAction = Object.keys(STARDEW_EXPERIMENTAL_ACTION_RUNNERS).find(
     (action) => !STARDEW_PUBLISHED_ACTION_GATES.some((gate) => gate.actionId === action),
@@ -280,9 +282,22 @@ test("(iv) rule (b)'s population is what the resolver answers, so the third auth
     false,
     "an exemption runner must be unreachable once the exemption list is not read",
   );
-  // And nothing is reachable that no declaration names: empty the three and the population is empty. That is what makes
+  // A helper runner whose published gate moved to its contract stays reachable while a shipped consumer still composes
+  // it, and stops being reachable once its helper declaration is not read.
+  for (const helper of Object.values(STARDEW_CONTRACT_HELPER_RUNNERS)) {
+    assert.ok(reachable.has(helper.runner), `${helper.runner} stays reachable through its contract-helper declaration`);
+    assert.equal(
+      reachableRunnerNames({ helperRunners: {} }).has(helper.runner),
+      false,
+      `${helper.runner} must be unreachable once the helper declarations are not read`,
+    );
+  }
+  // And nothing is reachable that no declaration names: empty all four and the population is empty. That is what makes
   // this a union of the authorities rather than a list somebody typed into the ladder.
-  assert.equal(reachableRunnerNames({ experimentalRunners: {}, publishedGates: [], gateExemptions: [] }).size, 0);
+  assert.equal(
+    reachableRunnerNames({ experimentalRunners: {}, publishedGates: [], gateExemptions: [], helperRunners: {} }).size,
+    0,
+  );
   const undeclared = "run-stardew-native-local-player-no-authority-names-this-smoke.mjs";
   assert.equal(reachable.has(undeclared), false);
   const report = checkRunnerShape({
@@ -294,7 +309,7 @@ test("(iv) rule (b)'s population is what the resolver answers, so the third auth
   assert.deepEqual(
     report.violations.map((entry) => entry.rule),
     ["b:unreachable_runner"],
-    "a runner reachable through none of the three is still unreachable",
+    "a runner reachable through none of the declarations is still unreachable",
   );
   // The ratchet half is already covered by "the baseline is a ratchet" below: a listed site whose runner becomes
   // reachable is `baseline_stale`, which is the same match for a rule-(a) or a rule-(b) entry.

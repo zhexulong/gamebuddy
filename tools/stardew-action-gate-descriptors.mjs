@@ -37,7 +37,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("accompany_player", 1, "run-stardew-native-local-player-accompany-player-smoke.mjs", "beside_player"),
   gate("equip_tool", 1, null, "tool_equipped", null, "contract"),
   gate("enter_exit", 1, "run-stardew-native-local-player-enter-exit-smoke.mjs", "enter_exit_completed"),
-  gate("till_soil", 1, "run-stardew-native-local-player-till-soil-smoke.mjs", "soil_tilled", "native_till_soil_v1"),
+  gate("till_soil", 1, null, "soil_tilled", "native_till_soil_v1", "contract"),
   gate(
     "pickup_item",
     1,
@@ -45,15 +45,9 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "item_picked_up",
     "native_pickup_item_v1",
   ),
-  gate("water_crop", 1, "run-stardew-native-local-player-water-crop-smoke.mjs", "crop_watered", "native_water_crop_v1"),
-  gate("plant_seed", 1, "run-stardew-native-local-player-plant-seed-smoke.mjs", "seed_planted", "native_plant_seed_v1"),
-  gate(
-    "fertilize_tile",
-    1,
-    "run-stardew-native-local-player-fertilize-tile-smoke.mjs",
-    "fertilizer_applied",
-    "native_fertilize_tile_v1",
-  ),
+  gate("water_crop", 1, null, "crop_watered", "native_water_crop_v1", "contract"),
+  gate("plant_seed", 1, null, "seed_planted", "native_plant_seed_v1", "contract"),
+  gate("fertilize_tile", 1, null, "fertilizer_applied", "native_fertilize_tile_v1", "contract"),
   gate("machine_inspect", 1, null, "machine_inspected", "native_machine_inspect_v1", "contract"),
   gate("machine_load", 1, null, "machine_input_loaded", "native_machine_coffee_load_v1", "contract"),
   gate(
@@ -70,30 +64,12 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // (occupants 1 -> 0, fish type -> none), the receipt agreed with the world, the published target DISAPPEARED
   // from discovery, the ejected fish were OBSERVED as ground itemTargets, and a stale target was refused by name.
   gate("clear_fish_pond", 1, null, "fish_pond_cleared", "native_clear_fish_pond_v1", "contract"),
-  gate(
-    "harvest_crop",
-    1,
-    "run-stardew-native-local-player-harvest-crop-smoke.mjs",
-    "crop_harvested",
-    "native_harvest_crop_v1",
-  ),
+  gate("harvest_crop", 1, null, "crop_harvested", "native_harvest_crop_v1", "contract"),
   gate("refill_watering_can", 1, null, "watering_can_refilled", "native_refill_watering_can_v1", "contract"),
-  gate(
-    "break_rock",
-    1,
-    "run-stardew-native-local-player-break-rock-source-smoke.mjs",
-    "rock_source_broken",
-    "native_break_rock_source_v1",
-  ),
+  gate("break_rock", 1, null, "rock_source_broken", "native_break_rock_source_v1", "contract"),
   gate("clear_hoedirt", 1, null, "hoedirt_cleared", "native_clear_hoedirt_v1", "contract"),
   gate("dig_artifact_spot", 1, null, "artifact_spot_dug", "native_dig_artifact_spot_v1", "contract"),
-  gate(
-    "chop_tree",
-    1,
-    "run-stardew-native-local-player-chop-tree-source-smoke.mjs",
-    "tree_source_chopped",
-    "native_chop_tree_source_v1",
-  ),
+  gate("chop_tree", 1, null, "tree_source_chopped", "native_chop_tree_source_v1", "contract"),
   gate("place_wood_fence", 1, null, "wood_fence_placed", "native_place_wood_fence_v1", "contract"),
   gate("place_crab_pot", 1, null, "crab_pot_placed", "native_place_crab_pot_v1", "contract"),
   gate("bait_crab_pot", 1, null, "crab_pot_baited", "native_bait_crab_pot_v1", "contract"),
@@ -122,26 +98,14 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("pet_animal", 1, null, "pet_completed", "native_pet_animal_v1", "contract"),
   // Two native branches, so the descriptor names the one the live run proved:
   // the quest-delivery branch is checked first and short-circuits the gift path.
-  gate(
-    "interact_npc_with_item",
-    1,
-    "run-stardew-native-local-player-interact-npc-with-item-smoke.mjs",
-    "quest_item_delivered",
-    "native_interact_npc_with_item_v1",
-  ),
+  gate("interact_npc_with_item", 1, null, "quest_item_delivered", "native_interact_npc_with_item_v1", "contract"),
   // The cross-day lifecycle. Its fixture scenario is the ordinary move-only
   // world: the action owns its own route to the actor's bed and its own native
   // sleep-answer/observation, so there is no precondition to provision. It earns
   // the shared-world rung: startSleep forks on Game1.IsMultiplayer, so a
   // single-player pass cannot stand in for the co-op ready barrier.
   gate("sleep", 1, "run-stardew-native-local-player-advance-day-smoke.mjs", "day_advanced"),
-  gate(
-    "npc_relationship",
-    1,
-    "run-stardew-native-local-player-npc-relationship-smoke.mjs",
-    "npc_relationship_inspected",
-    "native_npc_relationship_v1",
-  ),
+  gate("npc_relationship", 1, null, "npc_relationship_inspected", "native_npc_relationship_v1", "contract"),
   gate("water_pet_bowl", 1, null, "pet_bowl_watered", "native_water_pet_bowl_v1", "contract"),
   gate(
     "water_slime_hutch_trough",
@@ -327,13 +291,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // Its fixture world (`native_fish_here_v1`) arms exactly that Given and casts nothing: a rod
   // that takes bait with bait in it, the morning's stamina, and the actor beside castable water.
   gate("fish_here", 1, null, "fish_caught", "native_fish_here_v1", "contract"),
-  gate(
-    "break_resource_clump",
-    1,
-    "run-stardew-native-local-player-break-resource-clump-smoke.mjs",
-    "clump_broken",
-    "native_clear_debris_resource_clump_v1",
-  ),
+  gate("break_resource_clump", 1, null, "clump_broken", "native_clear_debris_resource_clump_v1", "contract"),
   gate("rotate_furniture", 1, null, "furniture_rotated", "native_rotate_furniture_v1", "contract"),
   gate("remove_fence", 1, null, "fence_removed", "native_remove_fence_v1", "contract"),
   gate("open_geode", 1, null, "geode_opened", "native_open_geode_v1", "contract"),
@@ -637,6 +595,12 @@ export const STARDEW_CONTRACT_HELPER_RUNNERS = Object.freeze({
     consumers: Object.freeze(["tools/run-stardew-native-local-player-stand-up-smoke.mjs"]),
     reason:
       "the stand_up gate runner composes runSitSeatSmoke from this module for its seated Given, while the sit_seat gate itself is its contract",
+  }),
+  till_soil: Object.freeze({
+    runner: "run-stardew-native-local-player-till-soil-smoke.mjs",
+    consumers: Object.freeze(["tools/run-stardew-native-local-player-hold-absorption-smoke.mjs"]),
+    reason:
+      "the hold-absorption gate runner composes runTillSoilSmoke for its in-flight first action, while the till_soil gate itself is its contract",
   }),
   talk_to_npc: Object.freeze({
     runner: "run-stardew-native-local-player-talk-to-npc-smoke.mjs",

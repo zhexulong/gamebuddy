@@ -35,12 +35,6 @@
       "reason": "asserts the actor's tile from one observation taken after the door phase"
     },
     {
-      "file": "run-stardew-native-local-player-harvest-crop-smoke.mjs",
-      "fact": "revision",
-      "count": 1,
-      "reason": "requireActionableHarvestSnapshot reads revision/tile/warps/harvestTargets"
-    },
-    {
       "file": "run-stardew-native-local-player-machine-collect-output-smoke.mjs",
       "fact": "revision",
       "count": 1,

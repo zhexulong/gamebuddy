@@ -1,0 +1,40 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "chop_tree",
+  "program": true,
+  "expectedReasonCode": "tree_source_chopped",
+  "prerequisites": [
+    {
+      "kind": "travel_to_farm"
+    }
+  ],
+  "bindRow": "treeChopSourceTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "toolSlots",
+      "field": "slot",
+      "where": {
+        "label": "(T)Axe"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ],
+    "require": {
+      "stump": false,
+      "moss": false
+    }
+  },
+  "args": {}
+}

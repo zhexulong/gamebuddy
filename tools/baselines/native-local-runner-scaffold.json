@@ -17,14 +17,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-break-resource-clump-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-break-rock-source-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-chest-retrieve-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -38,10 +30,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-chop-tree-approach-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-chop-tree-source-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -73,23 +61,11 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-fertilize-tile-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-harvest-crop-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-harvest-inventory-full-recovery-chain-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
       "file": "tools/run-stardew-native-local-player-hold-absorption-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-interact-npc-with-item-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -125,10 +101,6 @@
       "reason": "predates_the_template"
     },
     {
-      "file": "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-pet-farm-animal-smoke.mjs",
       "reason": "predates_the_template"
     },
@@ -138,10 +110,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-place-crab-pot-fixture-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-plant-seed-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -190,10 +158,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-water-crop-resource-recovery-chain-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -250,46 +214,6 @@
       "reason": "predates_the_primitives"
     },
     {
-      "file": "tools/run-stardew-native-local-player-break-resource-clump-smoke.mjs",
-      "primitive": "connectWithRetry",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-break-resource-clump-smoke.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-break-resource-clump-smoke.mjs",
-      "primitive": "waitForNavigationTerminal",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-break-resource-clump-smoke.mjs",
-      "primitive": "tilesAdjacent",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-break-resource-clump-smoke.mjs",
-      "primitive": "sameTile",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-break-rock-source-smoke.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-break-rock-source-smoke.mjs",
-      "primitive": "tilesAdjacent",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-break-rock-source-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-chop-tree-approach-smoke.mjs",
       "primitive": "tilesAdjacent",
       "reason": "predates_the_primitives"
@@ -302,16 +226,6 @@
     {
       "file": "tools/run-stardew-native-local-player-chop-tree-approach-smoke.mjs",
       "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-chop-tree-source-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-chop-tree-source-smoke.mjs",
-      "primitive": "tilesAdjacent",
       "reason": "predates_the_primitives"
     },
     {
@@ -352,31 +266,6 @@
     {
       "file": "tools/run-stardew-native-local-player-expression-smoke.mjs",
       "primitive": "parseStrictEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-fertilize-tile-smoke.mjs",
-      "primitive": "tilesAdjacent",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-fertilize-tile-smoke.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-fertilize-tile-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-harvest-crop-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-harvest-crop-smoke.mjs",
-      "primitive": "tilesAdjacent",
       "reason": "predates_the_primitives"
     },
     {
@@ -430,16 +319,6 @@
       "reason": "predates_the_primitives"
     },
     {
-      "file": "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs",
-      "primitive": "validFixtureSlotRelationship",
-      "reason": "predates_the_primitives"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-pet-farm-animal-smoke.mjs",
       "primitive": "connectWithRetry",
       "reason": "predates_the_primitives"
@@ -466,21 +345,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-pickup-item-smoke.mjs",
-      "primitive": "tilesAdjacent",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-plant-seed-smoke.mjs",
-      "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-plant-seed-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-plant-seed-smoke.mjs",
       "primitive": "tilesAdjacent",
       "reason": "predates_the_primitives"
     },
@@ -577,21 +441,6 @@
     {
       "file": "tools/run-stardew-native-local-player-water-crop-resource-recovery-chain-smoke.mjs",
       "primitive": "validateNativeLocalFixtureConfig",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
-      "primitive": "parseEvidence",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
-      "primitive": "validFixtureSlotRelationship",
-      "reason": "predates_the_primitives"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
-      "primitive": "tilesAdjacent",
       "reason": "predates_the_primitives"
     },
     {

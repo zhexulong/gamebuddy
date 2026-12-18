@@ -835,10 +835,6 @@
       "cited": "StardewBodyController.cs:129-135"
     },
     {
-      "path": "tools/run-stardew-native-local-player-interact-npc-with-item-smoke.mjs",
-      "cited": "Quest.decompiled.cs:622-629"
-    },
-    {
       "path": "tools/run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs",
       "cited": "BridgeProtocolModels.cs:396-397"
     },

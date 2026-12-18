@@ -1,0 +1,39 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "break_rock",
+  "program": true,
+  "expectedReasonCode": "rock_source_broken",
+  "prerequisites": [
+    {
+      "kind": "travel_to_farm"
+    }
+  ],
+  "bindRow": "rockSourceTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "toolSlots",
+      "field": "slot",
+      "where": {
+        "label": "(T)Pickaxe"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ],
+    "require": {
+      "health": 1
+    }
+  },
+  "args": {}
+}

@@ -89,8 +89,7 @@
       "count": 4,
       "files": [
         "host/src/games/stardew/stardew-completion-contracts.ts",
-        "integrations/stardew/src/Core/Policy/farmhandactiondevelopmentcontract.cs",
-        "tools/run-stardew-native-local-player-water-crop-smoke.mjs"
+        "integrations/stardew/src/Core/Policy/farmhandactiondevelopmentcontract.cs"
       ]
     },
     {
@@ -192,8 +191,6 @@
         "tools/run-stardew-body-smoke.mjs",
         "tools/run-stardew-bridge-disconnect-smoke.mjs",
         "tools/run-stardew-lifecycle-cold-session.mjs",
-        "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs",
-        "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-animal-product-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-eat-interrupt-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-item-pickup-smoke.mjs",
@@ -287,14 +284,6 @@
       "files": [
         "tools/lib/chat-run-audit.mjs",
         "tools/live-run/chat/chat-audit-contract.mjs"
-      ]
-    },
-    {
-      "key": "crop|inventory_after|inventory_before|item|location|target|tile",
-      "count": 7,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-plant-seed-smoke.mjs"
       ]
     },
     {
@@ -401,14 +390,6 @@
         "tools/lib/chat-run-audit.mjs",
         "tools/live-run/chat/chat-audit-contract.mjs",
         "tools/live-run/chat/probe-manifest.mjs"
-      ]
-    },
-    {
-      "key": "gifts_this_week|gifts_today|location|npc|points|status|talked_to_today|target|tile",
-      "count": 9,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs"
       ]
     },
     {

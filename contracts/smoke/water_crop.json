@@ -1,0 +1,33 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "water_crop",
+  "program": true,
+  "expectedReasonCode": "crop_watered",
+  "prerequisites": [
+    {
+      "kind": "travel_to_farm"
+    }
+  ],
+  "bindRow": "cropTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId",
+      "cropId"
+    ],
+    "require": {
+      "watered": false
+    }
+  },
+  "args": {
+    "charge": 0
+  }
+}

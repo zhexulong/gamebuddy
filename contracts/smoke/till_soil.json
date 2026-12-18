@@ -1,0 +1,27 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "till_soil",
+  "program": true,
+  "expectedReasonCode": "soil_tilled",
+  "prerequisites": [
+    {
+      "kind": "travel_to_farm"
+    }
+  ],
+  "bindRow": "soilTiles",
+  "rowBindings": {
+    "x": "x",
+    "y": "y"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y"
+    ]
+  },
+  "args": {
+    "charge": 0
+  }
+}

@@ -1506,13 +1506,18 @@ test("native-local break-rock fixture is isolated and cannot perform the hit", a
   assert.match(setup, /ItemRegistry\.Create<StardewValley\.Object>\("\(O\)2", 1\)/);
   assert.match(setup, /rock.MinutesUntilReady = 1/);
   assert.doesNotMatch(setup, /DoFunction|RequestLocalBreakRockSource|PublishReceipt/);
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-break-rock-source-smoke.mjs", import.meta.url),
-    "utf8",
-  );
-  assert.match(runner, /durability_before === "1"/);
-  assert.match(runner, /durability_after === "removed"/);
-  assert.match(runner, /removed === "true"/);
+  const contract = JSON.parse(await readFile(new URL("../contracts/smoke/break_rock.json", import.meta.url), "utf8"));
+  assert.equal(contract.action, "break_rock");
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "rock_source_broken");
+  assert.deepEqual(contract.prerequisites, [{ kind: "travel_to_farm" }]);
+  assert.equal(contract.bindRow, "rockSourceTargets");
+  assert.deepEqual(contract.secondaryBindings.slot, {
+    source: "toolSlots",
+    field: "slot",
+    where: { label: "(T)Pickaxe" },
+  });
+  assert.deepEqual(contract.discovery.require, { health: 1 });
   await restoreNativeLocalPlayerFixture(options);
 });
 
@@ -1657,24 +1662,15 @@ test("native-local clump-clearing fixture establishes one intact native resource
   assert.match(request, /health_after/);
   assert.match(executionManager, /new BridgeDebrisTarget\([^\n]+, \(int\)clump\.health\.Value\)/);
 
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-break-resource-clump-smoke.mjs", import.meta.url),
-    "utf8",
+  const contract = JSON.parse(
+    await readFile(new URL("../contracts/smoke/break_resource_clump.json", import.meta.url), "utf8"),
   );
-  assert.match(runner, /const ACTION = "break_resource_clump"/);
-  assert.match(runner, /const SUCCESS_CODE = "clump_broken"/);
-  assert.match(runner, /terminal\.state !== "succeeded" \|\| terminal\.reasonCode !== SUCCESS_CODE/u);
-  assert.match(runner, /Number\(evidence\.swings\) >= 1/u);
-  assert.match(runner, /Number\.isFinite\(Number\(evidence\.health_before\)\)/);
-  assert.match(runner, /connectWithRetry\(config, 15_000\)/);
-  assert.match(runner, /error\.code === "ENOENT"/);
-  assert.match(
-    runner,
-    /const APPROACH_TILES = Object\.freeze\(\[\s*Object\.freeze\(\{ x: 61, y: 17 \}\),\s*Object\.freeze\(\{ x: 64, y: 17 \}\),\s*Object\.freeze\(\{ x: 62, y: 19 \}\),\s*\]\)/,
-  );
-  assert.match(runner, /freshPostcondition: \{ clumpGone, toolRestored, revision: after\.revision, held: restored \}/);
-  assert.match(runner, /waitForTerminal\(receipts, accepted, terminalTimeoutMs\)/);
-  assert.match(runner, /executeFresh\(client, \{/);
+  assert.equal(contract.action, "break_resource_clump");
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "clump_broken");
+  assert.deepEqual(contract.prerequisites, [{ kind: "travel_to_farm" }]);
+  assert.equal(contract.bindRow, "debrisTargets");
+  assert.deepEqual(contract.rowBindings, { x: "x", y: "y", expectedTargetId: "targetId" });
   await restoreNativeLocalPlayerFixture(options);
 });
 
@@ -1733,27 +1729,19 @@ test("native-local npc-relationship fixture establishes an unchanged persisted f
     /actual\.Points != 250 \|\| actual\.TalkedToToday \|\| actual\.GiftsToday != 0 \|\| actual\.GiftsThisWeek != 0/,
   );
   assert.doesNotMatch(setup, /RequestLocalInspectNpcRelationship|PublishReceipt|friendshipData\.Remove/);
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-npc-relationship-smoke.mjs", import.meta.url),
-    "utf8",
+  const contract = JSON.parse(
+    await readFile(new URL("../contracts/smoke/npc_relationship.json", import.meta.url), "utf8"),
   );
-  assert.match(
-    runner,
-    /travelFreshHop\(\s*client,\s*receipts,\s*trace,\s*snapshot,\s*"FarmHouse",\s*"Farm",\s*"farmhouse_to_farm"/,
-  );
-  assert.match(runner, /chooseOnlyFreshFixtureTarget/);
-  assert.match(runner, /target\.npcName !== "Robin" \|\|\s*target\.friendshipPoints !== 250/);
-  assert.match(
-    runner,
-    /moveToLiveTarget\(\s*client,\s*receipts,\s*trace,\s*target,\s*"move_to_npc_relationship_fixture"/,
-  );
-  assert.match(
-    runner,
-    /accepted\.state !== "accepted" &&\s*!\(accepted\.state === "succeeded" && accepted\.reasonCode === "npc_relationship_inspected"\)/,
-  );
-  assert.match(runner, /nearestCardinalApproach\(snapshot\.tile, current\)/);
-  assert.match(runner, /withinRadius\(snapshot\.tile, target, 6\)/);
-  assert.doesNotMatch(runner, /travelToTown/);
+  assert.equal(contract.action, "npc_relationship");
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "npc_relationship_inspected");
+  assert.deepEqual(contract.prerequisites, [{ kind: "travel_to_farm" }]);
+  assert.equal(contract.bindRow, "npcRelationshipTargets");
+  assert.deepEqual(contract.rowBindings, { x: "x", y: "y", expectedTargetId: "targetId" });
+  assert.deepEqual(contract.discovery, {
+    cardinality: "exactly_one",
+    requiredFields: ["x", "y", "targetId"],
+  });
   await restoreNativeLocalPlayerFixture(options);
 });
 
@@ -1831,18 +1819,18 @@ test("native-local chop-tree fixture establishes only the terminal-tree precondi
   assert.match(setup, /float fixtureHealth = 1f/);
   assert.match(setup, /tree\.health\.Value = fixtureHealth/);
   assert.doesNotMatch(setup, /DoFunction|RequestLocalChopTreeSource|performTreeFall|PublishReceipt/);
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-chop-tree-source-smoke.mjs", import.meta.url),
-    "utf8",
-  );
-  assert.match(runner, /\["move_to_tile", "enter_exit", "equip_tool", "chop_tree"\]/);
-  assert.match(runner, /treeChopSourceTargets/);
-  assert.match(runner, /treeChopResultTargets/);
-  assert.match(runner, /evidence\.health_before === "1"/);
-  assert.match(runner, /evidence\.health_after === "5"/);
-  assert.match(runner, /evidence\.stump_after === "true"/);
-  assert.match(runner, /evidence\.source_transformed === "true"/);
-  assert.match(runner, /reread\?\.health === 5/);
+  const contract = JSON.parse(await readFile(new URL("../contracts/smoke/chop_tree.json", import.meta.url), "utf8"));
+  assert.equal(contract.action, "chop_tree");
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "tree_source_chopped");
+  assert.deepEqual(contract.prerequisites, [{ kind: "travel_to_farm" }]);
+  assert.equal(contract.bindRow, "treeChopSourceTargets");
+  assert.deepEqual(contract.secondaryBindings.slot, {
+    source: "toolSlots",
+    field: "slot",
+    where: { label: "(T)Axe" },
+  });
+  assert.deepEqual(contract.discovery.require, { stump: false, moss: false });
   await restoreNativeLocalPlayerFixture(options);
 });
 
