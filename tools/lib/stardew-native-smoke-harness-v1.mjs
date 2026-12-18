@@ -574,10 +574,12 @@ async function observeFreshPolling(client) {
  */
 export async function waitForFreshSnapshot(
   client,
-  { minRevision = 0, timeoutMs = 5_000, requireActionable = false, check } = {},
+  { minRevision = 0, timeoutMs = 5_000, requireActionable = false, check, pollIntervalMs = 100 } = {},
 ) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TERMINAL_WAIT_MS)
     throw new NativeSmokeHarnessError("invalid_native_reread_timeout");
+  if (!Number.isSafeInteger(pollIntervalMs) || pollIntervalMs < 1 || pollIntervalMs > MAX_TERMINAL_WAIT_MS)
+    throw new NativeSmokeHarnessError("invalid_native_reread_poll_interval");
   if (!Number.isSafeInteger(minRevision) || minRevision < 0)
     throw new NativeSmokeHarnessError("invalid_native_reread_revision");
   if (check !== undefined && typeof check !== "function")
@@ -586,15 +588,15 @@ export async function waitForFreshSnapshot(
   while (Date.now() < deadline) {
     const snapshot = await observeFreshPolling(client);
     if (snapshot.revision < minRevision) {
-      await delay(100);
+      await delay(pollIntervalMs);
       continue;
     }
     if (requireActionable && (snapshot.actionable !== true || snapshot.activeExecution != null)) {
-      await delay(100);
+      await delay(pollIntervalMs);
       continue;
     }
     if (check !== undefined && !check(snapshot)) {
-      await delay(100);
+      await delay(pollIntervalMs);
       continue;
     }
     return snapshot;

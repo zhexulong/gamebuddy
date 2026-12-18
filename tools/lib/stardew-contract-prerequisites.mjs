@@ -35,6 +35,14 @@
  * snapshot under the same discovery fields the contract binds, walks adjacent through production `move_to_tile`
  * (dispatching no frame when already adjacent), waits for the terminal and a fresh actionable snapshot, and returns
  * that snapshot only while its discovery still resolves the chosen warp.
+ *
+ * A `load_machine_until_ready` PREREQUISITE LOADS ONE MACHINE AND WAITS FOR ITS OWN CLOCK. `machine_collect_output`
+ * only collects a ready machine, while its fixture stages an idle machine and the input stack. This kind selects the
+ * one loadable row from `machineTargets` through the `machine_load` discovery fields (x/y, loadInputSlot,
+ * loadInputQualifiedItemId, loadInputStack, targetId), dispatches production `machine_load` through `executeFresh`,
+ * requires its `machine_input_loaded` terminal, then polls fresh actionable observations until that same target row
+ * reports ready (`readyForHarvest`, `minutesUntilReady == 0`, `collectOutputReady`) or the ready timeout refuses it. A
+ * snapshot whose own discovery already binds a ready row dispatches no frame and is returned as it stands.
  */
 
 import { fixtureActions } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
@@ -86,10 +94,12 @@ export function validatePrerequisiteDeclarations(prerequisites, facts, { assertK
   );
 }
 
-/** The timeouts the hand-written travel preludes used for the same helper. */
+/** The timeouts the hand-written preludes used for the same helpers and waits. */
 export const PREREQUISITE_TIMEOUTS = Object.freeze({
   stabilizeTimeoutMs: 10_000,
   terminalTimeoutMs: 15_000,
+  readyTimeoutMs: 180_000,
+  pollIntervalMs: 250,
 });
 
 async function travelToFarm({
@@ -319,6 +329,197 @@ function sameWarp(left, right) {
   );
 }
 
+/**
+ * The row selection `load_machine_until_ready` performs on `machineTargets`, matching the `machine_load` contract
+ * discovery's load fields and the producer's own readiness facts.
+ */
+export const LOAD_MACHINE_UNTIL_READY_SELECTION = Object.freeze({
+  source: "machineTargets",
+  requiredFields: Object.freeze(["x", "y", "loadInputSlot", "loadInputQualifiedItemId", "targetId"]),
+  loadable: Object.freeze({
+    readyForHarvest: false,
+    minutesUntilReady: 0,
+    heldObjectQualifiedItemId: null,
+    lastInputQualifiedItemId: null,
+  }),
+  ready: Object.freeze({
+    readyForHarvest: true,
+    minutesUntilReady: 0,
+    collectOutputReady: true,
+  }),
+});
+
+function summarizeMachineTarget(row) {
+  return {
+    targetId: row.targetId,
+    x: row.x,
+    y: row.y,
+    qualifiedItemId: row.qualifiedItemId,
+    readyForHarvest: row.readyForHarvest,
+    minutesUntilReady: row.minutesUntilReady,
+    heldObjectQualifiedItemId: row.heldObjectQualifiedItemId ?? null,
+    lastInputQualifiedItemId: row.lastInputQualifiedItemId ?? null,
+    loadInputSlot: row.loadInputSlot ?? null,
+    loadInputQualifiedItemId: row.loadInputQualifiedItemId ?? null,
+    loadInputStack: row.loadInputStack ?? null,
+    collectOutputReady: row.collectOutputReady ?? null,
+  };
+}
+
+function isReadyMachineRow(row) {
+  const ready = LOAD_MACHINE_UNTIL_READY_SELECTION.ready;
+  return (
+    row !== null &&
+    typeof row === "object" &&
+    !Array.isArray(row) &&
+    row.readyForHarvest === ready.readyForHarvest &&
+    row.minutesUntilReady === ready.minutesUntilReady &&
+    row.collectOutputReady === ready.collectOutputReady
+  );
+}
+
+function isLoadableMachineRow(row) {
+  if (
+    !rowMatchesDiscovery(row, {
+      requiredFields: LOAD_MACHINE_UNTIL_READY_SELECTION.requiredFields,
+      require: {},
+    })
+  )
+    return false;
+  const loadable = LOAD_MACHINE_UNTIL_READY_SELECTION.loadable;
+  return (
+    Number.isSafeInteger(row.x) &&
+    row.x >= 0 &&
+    Number.isSafeInteger(row.y) &&
+    row.y >= 0 &&
+    typeof row.qualifiedItemId === "string" &&
+    row.qualifiedItemId.length > 0 &&
+    Number.isSafeInteger(row.loadInputSlot) &&
+    row.loadInputSlot >= 0 &&
+    Number.isSafeInteger(row.loadInputStack) &&
+    row.loadInputStack > 0 &&
+    row.readyForHarvest === loadable.readyForHarvest &&
+    row.minutesUntilReady === loadable.minutesUntilReady &&
+    row.heldObjectQualifiedItemId == null &&
+    row.lastInputQualifiedItemId == null
+  );
+}
+
+function selectReadyMachineRow(snapshot, discovery) {
+  const entries = snapshot?.[LOAD_MACHINE_UNTIL_READY_SELECTION.source];
+  if (!Array.isArray(entries)) return null;
+  if (
+    discovery !== null &&
+    typeof discovery === "object" &&
+    discovery.source === LOAD_MACHINE_UNTIL_READY_SELECTION.source
+  ) {
+    const requiredFields = Array.isArray(discovery.requiredFields) ? discovery.requiredFields : [];
+    const require = discovery.require !== null && typeof discovery.require === "object" ? discovery.require : {};
+    const first = entries.find((row) => rowMatchesDiscovery(row, { requiredFields, require })) ?? null;
+    return first !== null && isReadyMachineRow(first) ? first : null;
+  }
+  return entries.find((row) => isReadyMachineRow(row)) ?? null;
+}
+
+function selectLoadableMachineRows(snapshot) {
+  const entries = snapshot?.[LOAD_MACHINE_UNTIL_READY_SELECTION.source];
+  if (!Array.isArray(entries)) return null;
+  return entries.filter((row) => isLoadableMachineRow(row));
+}
+
+async function loadMachineUntilReady({
+  client,
+  receipts,
+  snapshot,
+  trace,
+  requestIdPrefix,
+  terminalTimeoutMs,
+  readyTimeoutMs,
+  pollIntervalMs,
+  discovery = null,
+}) {
+  if (snapshot?.actionable !== true || snapshot.activeExecution != null)
+    throw new Error("prerequisite_player_not_actionable:load_machine_until_ready");
+  const alreadyReady = selectReadyMachineRow(snapshot, discovery);
+  if (alreadyReady !== null) {
+    trace.push({
+      step: "prerequisite_complete",
+      kind: "load_machine_until_ready",
+      loaded: false,
+      target: summarizeMachineTarget(alreadyReady),
+      location: snapshot.location,
+      revision: snapshot.revision,
+    });
+    return snapshot;
+  }
+  const loadables = selectLoadableMachineRows(snapshot);
+  if (loadables === null || loadables.length === 0) throw new Error("loadable_machine_missing");
+  if (loadables.length > 1) throw new Error("loadable_machine_ambiguous");
+  const loadTarget = loadables[0];
+  const args = {
+    slot: loadTarget.loadInputSlot,
+    x: loadTarget.x,
+    y: loadTarget.y,
+    expectedQualifiedItemId: loadTarget.loadInputQualifiedItemId,
+    expectedTargetId: loadTarget.targetId,
+  };
+  const requestId = `${requestIdPrefix}_load_machine_until_ready_machine_load_${Date.now()}_${trace.length}`;
+  const accepted = await executeFresh(client, {
+    requestId,
+    idempotencyKey: `${requestId}_idem`,
+    action: "machine_load",
+    args,
+    snapshot,
+  });
+  trace.push({
+    step: "prerequisite_dispatch",
+    kind: "load_machine_until_ready",
+    phase: "machine_load",
+    action: "machine_load",
+    args,
+    requestId,
+    receipt: summarizeReceipt(accepted),
+  });
+  if (accepted.state !== "accepted") throw new Error(`machine_load_not_accepted:${accepted.reasonCode}`);
+  const terminal = await waitForTerminal(receipts, accepted, terminalTimeoutMs);
+  if (terminal.state !== "succeeded" || terminal.reasonCode !== "machine_input_loaded")
+    throw new Error(`machine_load_failed:${terminal.state}/${terminal.reasonCode}`);
+  const minRevision = Number.isSafeInteger(terminal.revision) ? terminal.revision : 0;
+  let readySnapshot;
+  try {
+    readySnapshot = await waitForFreshSnapshot(client, {
+      minRevision,
+      timeoutMs: readyTimeoutMs,
+      requireActionable: true,
+      pollIntervalMs,
+      check: (latest) => {
+        const entries = latest.machineTargets;
+        const row = Array.isArray(entries)
+          ? entries.find((candidate) => candidate?.targetId === loadTarget.targetId)
+          : undefined;
+        if (row === undefined) throw new Error(`machine_target_gone:${loadTarget.targetId}`);
+        return isReadyMachineRow(row);
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "native_fresh_snapshot_timeout")
+      throw new Error(`machine_ready_timeout:${loadTarget.targetId}`);
+    throw error;
+  }
+  const readyTarget = readySnapshot.machineTargets.find((candidate) => candidate?.targetId === loadTarget.targetId);
+  trace.push({
+    step: "prerequisite_complete",
+    kind: "load_machine_until_ready",
+    loaded: true,
+    target: summarizeMachineTarget(loadTarget),
+    readyTarget: summarizeMachineTarget(readyTarget),
+    loadReceipt: summarizeReceipt(terminal),
+    location: readySnapshot.location,
+    revision: readySnapshot.revision,
+  });
+  return readySnapshot;
+}
+
 async function walkAdjacentToWarp({
   client,
   receipts,
@@ -392,10 +593,11 @@ async function walkAdjacentToWarp({
 /**
  * The supported prerequisite kinds, and nothing else.
  *
- * `travel_to_farm` states the production travel prelude, `sit_on_seat` the seat prelude, and
- * `walk_adjacent_to_warp` the transition-source approach. A generic action chain is still a program or a runner:
- * a contract entry names a kind here, never a script. `targetFamily` is the selection family a kind owns and is
- * checked against the action's declaration, so a kind can never stand in front of a discovery it does not read.
+ * `travel_to_farm` states the production travel prelude, `sit_on_seat` the seat prelude,
+ * `walk_adjacent_to_warp` the transition-source approach, and `load_machine_until_ready` the machine load plus
+ * readiness-clock wait. A generic action chain is still a program or a runner: a contract entry names a kind here,
+ * never a script. `targetFamily` is the selection family a kind owns and is checked against the action's declaration,
+ * so a kind can never stand in front of a discovery it does not read.
  */
 export const PREREQUISITE_KINDS = Object.freeze({
   travel_to_farm: Object.freeze({
@@ -410,6 +612,11 @@ export const PREREQUISITE_KINDS = Object.freeze({
     requiredActions: Object.freeze(["move_to_tile", "enter_exit"]),
     targetFamily: "warps",
     run: walkAdjacentToWarp,
+  }),
+  load_machine_until_ready: Object.freeze({
+    requiredActions: Object.freeze(["machine_load", "machine_collect_output"]),
+    targetFamily: "machineTargets",
+    run: loadMachineUntilReady,
   }),
 });
 
@@ -433,7 +640,7 @@ export async function runContractPrerequisites({
 }) {
   const prerequisites = contract?.prerequisites ?? [];
   if (prerequisites.length === 0) return Object.freeze({ snapshot, trace, applied: Object.freeze([]) });
-  const { stabilizeTimeoutMs, terminalTimeoutMs } = {
+  const { stabilizeTimeoutMs, terminalTimeoutMs, readyTimeoutMs, pollIntervalMs } = {
     ...PREREQUISITE_TIMEOUTS,
     ...(prerequisiteTimeouts ?? {}),
   };
@@ -457,6 +664,8 @@ export async function runContractPrerequisites({
         requestIdPrefix,
         stabilizeTimeoutMs,
         terminalTimeoutMs,
+        readyTimeoutMs,
+        pollIntervalMs,
         discovery: contract?.discovery ?? null,
       });
     } catch (error) {

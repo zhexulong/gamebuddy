@@ -52,10 +52,12 @@
  * fixture writes the same empty value every earlier run wrote.
  *
  * PREREQUISITES BEFORE THE JUDGED ACTION. `"prerequisites": [{ "kind": "travel_to_farm" }]` states the production
- * travel prelude, `{ "kind": "sit_on_seat" }` the seat prelude, and `{ "kind": "walk_adjacent_to_warp" }` the
- * approach to a transition source for an action whose declaration targets `warps`; `stardew-contract-prerequisites.mjs`
- * owns supported kinds, fixture-arm and target-family checks, and execution. The engine runs prerequisites before
- * discovery, row bindings and Host compile; a generic chain stays `not_expressible`.
+ * travel prelude, `{ "kind": "sit_on_seat" }` the seat prelude, `{ "kind": "walk_adjacent_to_warp" }` the
+ * approach to a transition source for an action whose declaration targets `warps`, and
+ * `{ "kind": "load_machine_until_ready" }` the production machine load plus ready-clock wait for a machine output
+ * action; `stardew-contract-prerequisites.mjs` owns supported kinds, fixture-arm and target-family checks, and
+ * execution. The engine runs prerequisites before discovery, row bindings and Host compile; a generic chain stays
+ * `not_expressible`.
  *
  * THE ONE CLAUSE CODE HOLDS. A comparison that orders one number against another - "at least as many ground debris
  * carrying the pond's fish type as the pond held occupants" - is not a `worldAfter` form and never will be, so the
