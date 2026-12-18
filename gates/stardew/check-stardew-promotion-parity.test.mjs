@@ -106,14 +106,7 @@ function spliceRowLifecycle(source, actionId, lifecycle) {
   return `${source.slice(0, token)}FarmhandActionLifecycle.${lifecycle}${source.slice(token + "FarmhandActionLifecycle.Experimental".length)}`;
 }
 
-const USE_MINE_LADDER_ROW = `  gate(
-    "express_emote",
-    1,
-    "run-stardew-native-local-player-expression-smoke.mjs",
-    "emote_started",
-    "native_express_emote_v1",
-  ),
-`;
+const USE_MINE_LADDER_ROW = `  gate("express_emote", 1, null, "emote_started", "native_express_emote_v1", "contract"),\n`;
 
 test("the real tree's four places agree for every catalog action", () => {
   const report = check();
@@ -145,7 +138,7 @@ test("a gate row whose fixture scenario disagrees with the fixture library is na
   const gates = replaceOnce(
     gateDescriptorSource,
     USE_MINE_LADDER_ROW,
-    USE_MINE_LADDER_ROW.replace('    "native_express_emote_v1",\n', ""),
+    `  gate("express_emote", 1, "run-stardew-native-local-player-expression-smoke.mjs", "emote_started"),\n`,
   );
   const report = check({
     gates,

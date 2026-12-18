@@ -1,0 +1,15 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "express_emote",
+  "program": true,
+  "discovery": {
+    "none": "action declares no targetFamily; fixture arms its preconditions"
+  },
+  "args": {
+    "emote": "happy"
+  },
+  "evidence": {
+    "emote": "happy",
+    "native_dispatched": "true"
+  }
+}

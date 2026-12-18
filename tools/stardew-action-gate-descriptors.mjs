@@ -123,16 +123,11 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   ),
   // Pure embodied-actor mutations with no world precondition: Farmer.doEmote and
   // Farmer.faceDirection need no object, inventory slot or prior navigation, so
-  // both share one runner and one fixture scenario. They are live_verified rather
-  // than published (see design/10 section 3.1.1): the live run exists, the
-  // independent publication review does not yet.
-  gate(
-    "express_emote",
-    1,
-    "run-stardew-native-local-player-expression-smoke.mjs",
-    "emote_started",
-    "native_express_emote_v1",
-  ),
+  // both share one fixture scenario. `express_emote`'s gate is its contract;
+  // `face_direction` keeps the expression runner that arms the same scenario.
+  // They are live_verified rather than published (see design/10 section 3.1.1):
+  // the live run exists, the independent publication review does not yet.
+  gate("express_emote", 1, null, "emote_started", "native_express_emote_v1", "contract"),
   gate(
     "face_direction",
     1,
