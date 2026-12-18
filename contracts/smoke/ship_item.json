@@ -1,0 +1,24 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "ship_item",
+  "program": true,
+  "bindRow": "shippingBinTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedQualifiedItemId": "qualifiedItemId",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "qualifiedItemId",
+      "targetId"
+    ]
+  },
+  "args": {},
+  "expectedReasonCode": "item_shipped"
+}

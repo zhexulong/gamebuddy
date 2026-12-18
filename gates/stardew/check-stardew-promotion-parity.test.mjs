@@ -24,7 +24,7 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
  * parsers are the promotion tool's own, imported here rather than restated, so a case that cannot apply its
  * mutation fails loudly instead of asserting against an unchanged tree.
  *
- * red-proof: inject  deleting use_mine_ladder's published gate row -> `promotion_places_disagree:use_mine_ladder:`
+ * red-proof: inject  deleting express_emote's published gate row -> `promotion_places_disagree:express_emote:`
  *   `catalog=live_verified;gate=absent` (tools/check-stardew-promotion-parity.test.mjs)
  */
 
@@ -107,11 +107,11 @@ function spliceRowLifecycle(source, actionId, lifecycle) {
 }
 
 const USE_MINE_LADDER_ROW = `  gate(
-    "use_mine_ladder",
+    "express_emote",
     1,
-    "run-stardew-native-local-player-use-mine-ladder-smoke.mjs",
-    "mine_left",
-    "native_mine_use_ladder_exit_v1",
+    "run-stardew-native-local-player-expression-smoke.mjs",
+    "emote_started",
+    "native_express_emote_v1",
   ),
 `;
 
@@ -125,7 +125,7 @@ test("the real tree's four places agree for every catalog action", () => {
 test("a live_verified action with no gate row names the catalog's rung and the missing place", () => {
   const gates = replaceOnce(gateDescriptorSource, USE_MINE_LADDER_ROW, "");
   assert.deepEqual(check({ gates }).findings, [
-    "promotion_places_disagree:use_mine_ladder:catalog=live_verified;gate=absent",
+    "promotion_places_disagree:express_emote:catalog=live_verified;gate=absent",
   ]);
 });
 
@@ -134,10 +134,10 @@ test("the half-promotion - catalog promoted, runner still in the experimental ma
   const gates = replaceOnce(
     gateDescriptorSource,
     experimentalEntry,
-    `${experimentalEntry}  use_mine_ladder: "run-stardew-native-local-player-use-mine-ladder-smoke.mjs",\n`,
+    `${experimentalEntry}  express_emote: "run-stardew-native-local-player-expression-smoke.mjs",\n`,
   );
   assert.deepEqual(check({ gates }).findings, [
-    "promotion_places_disagree:use_mine_ladder:catalog=live_verified;experimental=present:run-stardew-native-local-player-use-mine-ladder-smoke.mjs",
+    "promotion_places_disagree:express_emote:catalog=live_verified;experimental=present:run-stardew-native-local-player-expression-smoke.mjs",
   ]);
 });
 
@@ -145,17 +145,17 @@ test("a gate row whose fixture scenario disagrees with the fixture library is na
   const gates = replaceOnce(
     gateDescriptorSource,
     USE_MINE_LADDER_ROW,
-    USE_MINE_LADDER_ROW.replace('    "native_mine_use_ladder_exit_v1",\n', ""),
+    USE_MINE_LADDER_ROW.replace('    "native_express_emote_v1",\n', ""),
   );
   const report = check({
     gates,
     fixtureScenarioFor: (actionId) =>
-      actionId === "use_mine_ladder"
-        ? { modelled: true, scenario: "native_mine_use_ladder_exit_v1" }
+      actionId === "express_emote"
+        ? { modelled: true, scenario: "native_express_emote_v1" }
         : { modelled: false, scenario: null },
   });
   assert.deepEqual(report.findings, [
-    "promotion_places_disagree:use_mine_ladder:catalog=live_verified;fixture=none;fixture_library=native_mine_use_ladder_exit_v1",
+    "promotion_places_disagree:express_emote:catalog=live_verified;fixture=none;fixture_library=native_express_emote_v1",
   ]);
 });
 
@@ -163,10 +163,10 @@ test("a gate row naming a scenario the Mod does not declare is named, even when 
   const gates = replaceOnce(
     gateDescriptorSource,
     USE_MINE_LADDER_ROW,
-    USE_MINE_LADDER_ROW.replace("native_mine_use_ladder_exit_v1", "native_invented_world_v9"),
+    USE_MINE_LADDER_ROW.replace("native_express_emote_v1", "native_invented_world_v9"),
   );
   assert.deepEqual(check({ gates }).findings, [
-    "promotion_places_disagree:use_mine_ladder:catalog=live_verified;fixture=native_invented_world_v9",
+    "promotion_places_disagree:express_emote:catalog=live_verified;fixture=native_invented_world_v9",
   ]);
 });
 

@@ -42,7 +42,7 @@ public sealed class ActorStateActionTests
     private const string FixtureFile = "ModEntry.Fixtures.ActorState.cs";
     private const string EquipRunnerFile = "run-stardew-native-local-player-equip-wearable-smoke.mjs";
     private const string UnequipRunnerFile = "run-stardew-native-local-player-unequip-wearable-smoke.mjs";
-    private const string DismountRunnerFile = "run-stardew-native-local-player-dismount-transport-smoke.mjs";
+    private const string DismountContractFile = "contracts/smoke/dismount_transport.json";
 
     private static readonly string[] EquipWearableReasonCodes =
     {
@@ -342,20 +342,11 @@ public sealed class ActorStateActionTests
         // the optional target comparisons stay loose.
         unequip.Should().Contain("occupantQualifiedItemId != null");
 
-        string dismount = ReadRepositoryFile(Path.Combine("tools", DismountRunnerFile));
-        dismount.Should().Contain("const ACTION = \"dismount_transport\";");
-        dismount.Should().Contain("assertRequiredCapabilities");
-        dismount.Should().NotContain("assertExactCapabilities");
-        dismount.Should().Contain("args: {}");
-        dismount.Should().Contain("transport_dismounted");
-        dismount.Should().Contain("riding_before");
-        dismount.Should().Contain("riding_after");
-        dismount.Should().Contain("mount_after");
-        dismount.Should().Contain("dismount_transport_not_riding");
-        dismount.Should().Contain("dismount_transport_repeat_still_riding");
-        dismount.Should().Contain("dismount_transport_repeat_not_refused");
-        dismount.Should().Contain("dismount_transport_world_still_busy");
-        dismount.Should().Contain("dismount_transport_declared_given_absent");
+        string dismount = ReadRepositoryFile(DismountContractFile);
+        dismount.Should().Contain("\"action\": \"dismount_transport\"");
+        dismount.Should().Contain("\"program\": true");
+        dismount.Should().Contain("\"args\": {}");
+        dismount.Should().Contain("\"none\"");
     }
 
     [Fact]

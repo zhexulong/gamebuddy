@@ -5,14 +5,25 @@
   "discovery": {
     "cardinality": "at_least_one",
     "select": "first",
-    "requiredFields": ["targetId", "x", "y"]
+    "requiredFields": [
+      "targetId",
+      "x",
+      "y"
+    ]
   },
   "args": {
     "x": "$target.x",
     "y": "$target.y",
     "expectedTargetId": "$target.targetId"
   },
+  "program": true,
+  "bindRow": "treeChopSourceTargets",
   "worldAfter": [
-    { "field": "shakeTreeTargets", "excludesTarget": true }
+    {
+      "field": "treeChopSourceTargets",
+      "rowAtTargetTile": {
+        "shakenToday": true
+      }
+    }
   ]
 }

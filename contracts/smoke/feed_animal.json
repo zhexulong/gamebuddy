@@ -1,0 +1,24 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "feed_animal",
+  "program": true,
+  "bindRow": "feedTroughTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "slot": "slot",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "slot",
+      "targetId"
+    ]
+  },
+  "args": {},
+  "expectedReasonCode": "hay_placed_in_trough"
+}

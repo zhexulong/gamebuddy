@@ -79,6 +79,7 @@ import {
   fixtureActions,
   fixtureScenario,
 } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { ISOLATION_MODES } from "./stardew-action-gate-groups.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -101,6 +102,7 @@ const CONTRACT_KEYS = Object.freeze([
   "tier",
   "bindRow",
   "rowBindings",
+  "secondaryBindings",
   "discovery",
   "args",
   "evidence",
@@ -112,7 +114,6 @@ const CONTRACT_KEYS = Object.freeze([
   "assertion",
 ]);
 
-const ISOLATION_MODES = Object.freeze(["fresh_session", "shared_session", "reset"]);
 const REAL_SAVE_TIERS = Object.freeze(["single_player_real_save", "paired_live", "heavy_real_window"]);
 /** Keys a contract may not carry because the action's own declaration (or the engine) already answers them. */
 const DERIVED_KEYS = Object.freeze([
@@ -138,6 +139,7 @@ const INEXPRESSIBLE_KEYS = Object.freeze({
 });
 
 const DISCOVERY_KEYS = Object.freeze(["source", "cardinality", "select", "requiredFields", "require", "none"]);
+const SECONDARY_BINDING_KEYS = Object.freeze(["source", "field", "where"]);
 const WORLD_AFTER_KEYS = Object.freeze([
   "field",
   "excludesTarget",
@@ -331,6 +333,10 @@ function substitutionField(value) {
   return match === null ? null : match[1];
 }
 
+function isBindingPlaceholder(value) {
+  return typeof value === "string" && /^\$(?:target|secondary)\.[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(value);
+}
+
 function assertKeys(value, allowed, where) {
   for (const key of Object.keys(value)) {
     if (INEXPRESSIBLE_KEYS[key] !== undefined) fail("not_expressible", `${where}.${key}:${INEXPRESSIBLE_KEYS[key]}`);
@@ -404,7 +410,7 @@ function assertArgsAgreeWithDeclaration(args, facts) {
   if (extra.length > 0) parts.push(`extra:${extra.join(",")}`);
   const wrongType = [];
   for (const [name, value] of Object.entries(args)) {
-    if (declared[name] === undefined || substitutionField(value) !== null) continue;
+    if (declared[name] === undefined || isBindingPlaceholder(value)) continue;
     const type = declared[name].type;
     const agrees = DECLARED_TYPE_AGREES[type]?.(value) ?? true;
     if (!agrees) wrongType.push(`${name}(expected_${type}:actual=${JSON.stringify(value)})`);
@@ -720,16 +726,58 @@ export function validateSmokeContract(
   if (!isPlainObject(rowBindings)) fail("row_bindings_invalid", resolvedFacts.actionId);
   if (Object.keys(rowBindings).length > 0 && bindRow === undefined)
     fail("row_bindings_without_bind_row", resolvedFacts.actionId);
-  let argsInput = raw.args === undefined && Object.keys(rowBindings).length > 0 ? {} : raw.args;
-  if (Object.keys(rowBindings).length > 0) {
+  const secondaryBindingsInput = raw.secondaryBindings === undefined ? {} : raw.secondaryBindings;
+  if (!isPlainObject(secondaryBindingsInput)) fail("secondary_bindings_invalid", resolvedFacts.actionId);
+  const secondaryBindings = {};
+  for (const [argument, binding] of Object.entries(secondaryBindingsInput)) {
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(argument))
+      fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}`);
+    if (!isPlainObject(binding)) fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}`);
+    assertKeys(binding, SECONDARY_BINDING_KEYS, `secondaryBindings.${argument}`);
+    if (!isNonEmptyString(binding.source) || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(binding.source))
+      fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:source`);
+    if (!isNonEmptyString(binding.field) || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(binding.field))
+      fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:field`);
+    if (binding.source === bindRow)
+      fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:same_source`);
+    const where = binding.where === undefined ? {} : binding.where;
+    if (
+      !isPlainObject(where) ||
+      Object.keys(where).length === 0 ||
+      Object.entries(where).some(
+        ([field, value]) =>
+          !/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(field) || !["string", "number", "boolean"].includes(typeof value),
+      )
+    )
+      fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:where`);
+    secondaryBindings[argument] = Object.freeze({
+      source: binding.source,
+      field: binding.field,
+      where: Object.freeze({ ...where }),
+    });
+  }
+  if (Object.keys(secondaryBindings).length > 0 && bindRow === undefined)
+    fail("secondary_bindings_without_bind_row", resolvedFacts.actionId);
+  if (Object.keys(secondaryBindings).length > 0 && !program)
+    fail("secondary_bindings_require_program", resolvedFacts.actionId);
+  const rowBindingsPresent = Object.keys(rowBindings).length > 0;
+  const secondaryBindingsPresent = Object.keys(secondaryBindings).length > 0;
+  let argsInput = raw.args === undefined && (rowBindingsPresent || secondaryBindingsPresent) ? {} : raw.args;
+  if (rowBindingsPresent || secondaryBindingsPresent) {
     if (!isPlainObject(argsInput)) fail("args_not_object");
     argsInput = { ...argsInput };
+  }
+  if (rowBindingsPresent) {
     for (const [argument, field] of Object.entries(rowBindings)) {
       if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(field))
         fail("row_binding_field_invalid", `${argument}:${String(field)}`);
       if (Object.hasOwn(argsInput, argument)) fail("argument_bound_twice", `${resolvedFacts.actionId}:${argument}`);
       argsInput[argument] = `$target.${field}`;
     }
+  }
+  for (const argument of Object.keys(secondaryBindings)) {
+    if (Object.hasOwn(argsInput, argument)) fail("argument_bound_twice", `${resolvedFacts.actionId}:${argument}`);
+    argsInput[argument] = `$secondary.${argument}`;
   }
   let discoveryInput = raw.discovery;
   if (discoveryInput === undefined && bindRow !== undefined) discoveryInput = {};
@@ -764,6 +812,7 @@ export function validateSmokeContract(
     isolationMode,
     tier,
     bindRow: bindRow ?? null,
+    secondaryBindings: Object.freeze(secondaryBindings),
     discovery,
     args,
     evidence,

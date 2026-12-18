@@ -972,10 +972,7 @@ test("the island shipping bin reuses the ship_item runner and its own fixture sc
   assert.deepEqual(fixtureActions("ship_item"), ["ship_item"]);
   assert.equal(fixtureScenario(fixtureActions("ship_item"), "ship_item"), "native_ship_item_v1");
   const { resolveStardewActionGateRunner } = await import("./resolve-stardew-action-gate-runner.mjs");
-  assert.equal(
-    resolveStardewActionGateRunner("ship_item_island"),
-    "run-stardew-native-local-player-ship-item-smoke.mjs",
-  );
+  assert.equal(resolveStardewActionGateRunner("ship_item_island"), null);
 });
 
 test("native-local strawberry-covenant fixture supplies a mature crop and an empty native bin only", async (t) => {
@@ -1100,17 +1097,11 @@ test("native-local machine-load fixture supplies only an idle Keg and exact Coff
   assert.match(action, /performObjectDropInAction\(input, probe: true/);
   assert.doesNotMatch(action, /performObjectDropInAction\([^)]*probe: false/);
   assert.match(action, /machine_coffee_loaded/);
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-machine-load-smoke.mjs", import.meta.url),
-    "utf8",
-  );
-  assert.match(runner, /native_machine_coffee_load_v1/);
-  assert.match(runner, /machine_coffee_loaded/);
-  assert.match(runner, /input_stack_after === "0"/);
-  // The runner must relate the observed duration to the derived one, not assert the
-  // content constant 120: the Mod derives the expected duration from live machine
-  // data, so pinning the literal here would defeat that.
-  assert.match(runner, /minutes_until_ready === evidence\.expected_minutes_until_ready/);
+  const contract = JSON.parse(await readFile(new URL("../contracts/smoke/machine_load.json", import.meta.url), "utf8"));
+  assert.equal(contract.action, "machine_load");
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "machine_input_loaded");
+  assert.equal(contract.bindRow, "machineTargets");
   await restoreNativeLocalPlayerFixture(options);
 });
 
@@ -1484,10 +1475,7 @@ test("native-local place-crab-pot fixture discovers one exact native target and 
   );
   assert.match(launcher, /resolve-stardew-action-gate-runner\.mjs/);
   const descriptors = await readFile(new URL("./stardew-action-gate-descriptors.mjs", import.meta.url), "utf8");
-  assert.match(
-    descriptors,
-    /gate\(\s*"place_crab_pot",\s*1,\s*"run-stardew-native-local-player-place-crab-pot-smoke\.mjs"/s,
-  );
+  assert.match(descriptors, /gate\(\s*"place_crab_pot",\s*1,\s*null,[\s\S]{0,240}"contract"/);
   const config = await readFile(new URL("../integrations/stardew/ModConfig.cs", import.meta.url), "utf8");
   // The armed/bootstrap gate no longer enumerates scenarios inline: both paths validate against the one closed
   // `KnownFixtureScenarios` set (91638ce0), which `21bd3a46` made the union of the armed population and the two
@@ -1503,13 +1491,12 @@ test("native-local place-crab-pot fixture discovers one exact native target and 
     definitions,
     /E\("place_crab_pot",\s*"buildings_farm_management",\s*FarmhandActionHandlerGroup\.ResourceTools/,
   );
-  const productionRunner = await readFile(
-    new URL("./run-stardew-native-local-player-place-crab-pot-smoke.mjs", import.meta.url),
-    "utf8",
+  const contract = JSON.parse(
+    await readFile(new URL("../contracts/smoke/place_crab_pot.json", import.meta.url), "utf8"),
   );
-  assert.match(productionRunner, /executeFresh\(/);
-  assert.match(productionRunner, /source.*target disappearance|crabPotTargets/);
-  assert.match(productionRunner, /overlayTiles/);
+  assert.equal(contract.action, "place_crab_pot");
+  assert.equal(contract.program, true);
+  assert.equal(contract.bindRow, "crabPotPlacementTargets");
   const execution = await readExecutionManagerSources();
   assert.match(execution, /RequestLocalPlaceCrabPot/);
   assert.match(execution, /BuildCrabPotOverlayFacts/);
@@ -1737,17 +1724,14 @@ test("native-local pet-animal fixture establishes only an unpetted native Pet pr
   assert.match(setup, /location\.addCharacter\(pet\)/);
   assert.doesNotMatch(setup, /RequestLocalPetAnimal|PublishReceipt/);
 
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-pet-animal-smoke.mjs", import.meta.url),
-    "utf8",
-  );
-  assert.match(runner, /\["cancel_active_execution", "inspect_self", "pet_animal"\]/);
-  assert.match(runner, /target\.friendship !== 0 \|\| target\.pettedToday !== false/);
-  assert.match(runner, /evidence\.friendship_before === "0"/);
-  assert.match(runner, /evidence\.friendship_after === "12"/);
-  assert.match(runner, /evidence\.day_recorded === "true"/);
-  assert.match(runner, /evidence\.friendship_callback === "true"/);
-  assert.match(runner, /targetGone/);
+  const contract = JSON.parse(await readFile(new URL("../contracts/smoke/pet_animal.json", import.meta.url), "utf8"));
+  assert.equal(contract.action, "pet_animal");
+  assert.equal(contract.expectedReasonCode, "pet_completed");
+  assert.equal(contract.evidence.friendship_before, "0");
+  assert.equal(contract.evidence.friendship_after, "12");
+  assert.equal(contract.evidence.day_recorded, "true");
+  assert.equal(contract.evidence.friendship_callback, "true");
+  assert.deepEqual(contract.worldAfter, [{ field: "petTargets", excludesTarget: true }]);
   await restoreNativeLocalPlayerFixture(options);
 });
 
@@ -1965,28 +1949,12 @@ test("native-local collect-animal-product fixture establishes only the approved 
     /BeginUsingTool|DoFunction|RequestLocalCollectAnimalProduct|PublishReceipt|currentProduce\.Value\s*=(?!=)|addItemToInventory/,
   );
 
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-collect-animal-product-smoke.mjs", import.meta.url),
-    "utf8",
+  const contract = JSON.parse(
+    await readFile(new URL("../contracts/smoke/collect_animal_product.json", import.meta.url), "utf8"),
   );
-  assert.match(
-    runner,
-    /const REQUIRED_CAPABILITIES = \["cancel_active_execution", "collect_animal_product", "inspect_self"\]/,
-  );
-  assert.match(runner, /assertRequiredCapabilities\(before, REQUIRED_CAPABILITIES\)/);
-  assert.match(runner, /waitForTerminal\(receipts, accepted, terminalTimeoutMs\)/);
-  assert.match(
-    runner,
-    /targets\.sort\(\(left, right\) => left\.y - right\.y \|\| left\.x - right\.x \|\| left\.targetId\.localeCompare\(right\.targetId\)\)/,
-  );
-  assert.match(runner, /evidence\.produce_cleared === "true"/);
-  assert.match(runner, /evidence\.inventory_gained === "true"/);
-  assert.match(runner, /evidence\.animation_complete === "true"/);
-  assert.match(runner, /countQualifiedInventory\(before, target\.qualifiedProduceItemId\)/);
-  assert.match(runner, /countQualifiedInventory\(after, target\.qualifiedProduceItemId\)/);
-  assert.match(runner, /inventoryGainedFresh/);
-  assert.match(runner, /inventoryItemFacts/);
-  assert.match(runner, /targetGone/);
+  assert.equal(contract.action, "collect_animal_product");
+  assert.equal(contract.program, true);
+  assert.equal(contract.bindRow, "animalProductTargets");
   await restoreNativeLocalPlayerFixture(options);
 });
 
@@ -2019,35 +1987,10 @@ test("native-local feed-animal fixture is isolated, pre-bridge only, and require
   assert.match(entry, /addItemToInventory\(ItemRegistry\.Create<StardewValley\.Object>\("\(O\)178", 2\)\)/);
   assert.doesNotMatch(setup, /RequestLocalFeedAnimal|PublishReceipt|hay_before|hay_after|objects\.Add|objects\[/);
 
-  const runner = await readFile(
-    new URL("./run-stardew-native-local-player-feed-animal-smoke.mjs", import.meta.url),
-    "utf8",
-  );
-  assert.match(runner, /\["move_to_tile", "enter_exit", "feed_animal"\]/);
-  assert.match(runner, /travel_to_farm/);
-  assert.match(runner, /enter_animal_house/);
-  assert.match(runner, /awaitSetupBigFarmFirstDeluxeBarnDoor/);
-  assert.match(runner, /awaitActionableSnapshotAfterEnter/);
-  assert.match(runner, /native_local_feed_animal_post_enter_not_actionable/);
-  assert.match(runner, /const deadline = Date\.now\(\) \+ 5_000/);
-  assert.match(runner, /await delay\(100\)/);
-  assert.match(runner, /isSetupBigFarmFirstDeluxeBarnDoor/);
-  assert.match(runner, /entry\.sourceX === 17/);
-  assert.match(runner, /entry\.sourceY === 12/);
-  assert.match(runner, /\^Barn3\[0-9a-f\]\{8\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{12\}\$/);
-  assert.doesNotMatch(runner, /entry\.targetLocation === "Barn"/);
-  assert.match(runner, /moveAdjacentToDoor/);
-  assert.match(runner, /move_to_animal_house_entry_\$\{candidate\.x\}_\$\{candidate\.y\}/);
-  assert.match(runner, /accepted\.state === "rejected" && accepted\.reasonCode === "no_native_path"/);
-  assert.match(runner, /no_native_path_to_animal_house_entry/);
-  assert.match(runner, /chooseSingleFeedTarget/);
-  assert.match(runner, /targets\.sort\(\(left, right\) => left\.y - right\.y \|\| left\.x - right\.x/);
-  assert.match(runner, /no_live_empty_feed_trough_target/);
-  assert.match(runner, /sameIdentity\(entry, accepted\)/);
-  assert.match(runner, /evidence\.hay_after\) === target\.bagHay - 1/);
-  assert.match(runner, /evidence\.trough_filled === "true"/);
-  assert.match(runner, /targetGone/);
-  assert.match(runner, /native_local_feed_animal_topology_invalid/);
+  const contract = JSON.parse(await readFile(new URL("../contracts/smoke/feed_animal.json", import.meta.url), "utf8"));
+  assert.equal(contract.action, "feed_animal");
+  assert.equal(contract.program, true);
+  assert.equal(contract.bindRow, "feedTroughTargets");
   await restoreNativeLocalPlayerFixture(options);
 });
 

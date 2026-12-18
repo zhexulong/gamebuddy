@@ -5,7 +5,9 @@
   "discovery": {
     "cardinality": "at_least_one",
     "select": "first",
-    "requiredFields": ["targetId"]
+    "requiredFields": [
+      "targetId"
+    ]
   },
   "args": {
     "expectedTargetId": "Wood_Fence"
@@ -17,5 +19,13 @@
     "count_postcondition": "true",
     "native_menu_opened": "false"
   },
-  "delta": [{ "from": "count_before", "to": "count_after", "equals": 1 }]
+  "delta": [
+    {
+      "from": "count_before",
+      "to": "count_after",
+      "equals": 1
+    }
+  ],
+  "program": true,
+  "bindRow": "craftingRecipeTargets"
 }

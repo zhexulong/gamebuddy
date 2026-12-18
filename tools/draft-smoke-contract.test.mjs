@@ -23,7 +23,7 @@ const DERIVABLE = RUNNER(`
 import { executeFresh, waitForTerminal } from "./lib/stardew-native-smoke-harness-v1.mjs";
 export async function runProbe(client, receipts) {
   const snapshot = await observeFresh(client, { actionable: true });
-  const target = (snapshot.shakeTreeTargets ?? []).find((entry) => entry.targetId);
+  const target = (snapshot.treeChopSourceTargets ?? []).find((entry) => entry.targetId);
   const request = await executeFresh(client, {
     requestId: "probe",
     idempotencyKey: "probe_idem",
@@ -199,9 +199,9 @@ test("an empty population is blocked with its reason rather than passing", async
 
 test("a draft written for a real runner is the shape the contract format accepts", async () => {
   // The same runner the batch used, from the tree: the draft for an action with a declared family validates.
-  const draft = draftContract("tools/run-stardew-native-local-player-pet-animal-smoke.mjs");
-  assert.equal(draft.action, "pet_animal");
-  assert.equal(draft.contract.discovery.source, "petTargets");
+  const draft = draftContract("tools/run-stardew-native-local-player-water-crop-smoke.mjs");
+  assert.equal(draft.action, "water_crop");
+  assert.equal(draft.contract.discovery.source, "cropTargets");
   assert.equal(draft.contract.schema, "stardew-action-smoke-contract/v1");
   // Every field carries the place it was read, or the reason it could not be.
   for (const field of draft.fields)

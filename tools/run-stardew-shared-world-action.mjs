@@ -7,8 +7,9 @@ import {
   ensureAdjacentToFreshTarget,
   ensureStandingTile,
 } from "./lib/stardew-shared-world-navigation.mjs";
-import { chooseOnlyShippingBinTarget } from "./run-stardew-native-local-player-ship-item-smoke.mjs";
-import { chooseStationaryUnpettedPetTargets } from "./run-stardew-native-local-player-pet-animal-smoke.mjs";
+import { chooseStationaryUnpettedPetTargets } from "./lib/stardew-pet-targets.mjs";
+import { chooseOnlyShippingBinTarget } from "./lib/stardew-shipping-bin-targets.mjs";
+import { CONTRACT_ROUTE, resolveStardewActionGateRoute } from "./lib/stardew-action-gate-route.mjs";
 
 /**
  * Shared-world action executor.
@@ -43,7 +44,6 @@ const runnerFile = dumpSpatial
   : {
       machine_inspect: "run-stardew-native-local-player-machine-inspect-smoke.mjs",
       ship_item: "run-stardew-native-local-player-ship-item-smoke.mjs",
-      pet_animal: "run-stardew-native-local-player-pet-animal-smoke.mjs",
       sleep: "run-stardew-native-local-player-advance-day-smoke.mjs",
     }[action];
 // Two distinct ways to drive one night, and they are not substitutes:
@@ -56,9 +56,11 @@ const runnerFile = dumpSpatial
 //    receives the receipt the one execution ledger mints, which is what makes the
 //    night reachable by the companion rather than only by the Mod itself.
 const isSleepLifecycle = !dumpSpatial && action === "sleep_lifecycle";
+const gateRoute = dumpSpatial || isSleepLifecycle ? null : resolveStardewActionGateRoute(action);
+const actionUsesContract = gateRoute?.route === CONTRACT_ROUTE;
 const lifecycleEvidence = isSleepLifecycle ? option("--lifecycle-evidence") : null;
 if (isSleepLifecycle && !lifecycleEvidence) throw new Error("sleep_lifecycle_requires_lifecycle_evidence");
-if (!dumpSpatial && !isSleepLifecycle && runnerFile === undefined && action !== "chest_retrieve")
+if (!dumpSpatial && !isSleepLifecycle && runnerFile === undefined && !actionUsesContract)
   throw new Error(`shared_world_runner_not_wired:${action}`);
 
 /**
@@ -408,22 +410,25 @@ try {
     // runner re-reads the target itself. So a positioning failure is reported
     // alongside the action's own outcome rather than replacing it.
     let result;
-    if (action === "chest_retrieve") {
+    if (actionUsesContract) {
       const { join } = await import("node:path");
       const { loadSmokeContractFile } = await import("./lib/stardew-action-smoke-contract.mjs");
-      const { runProgramActionSlice } = await import("./run-native-action-slice.mjs");
-      const { loadProgramHostModules } = await import("./live-program.mjs");
-      const { loadCompletionContractJudge } = await import("./lib/live-action-completion-contract.mjs");
-      const contract = loadSmokeContractFile(
-        join(import.meta.dirname, "..", "contracts", "smoke", "chest_retrieve.json"),
-      );
-      result = await runProgramActionSlice({
-        plan: { timeoutSeconds: 180, scenario: "native_chest_retrieve_v1" },
-        session,
-        contract,
-        modules: await loadProgramHostModules(),
-        judgeCompletion: await loadCompletionContractJudge(),
-      });
+      const contract = loadSmokeContractFile(join(import.meta.dirname, "..", gateRoute.gate));
+      if (contract.program) {
+        const { runProgramActionSlice } = await import("./run-native-action-slice.mjs");
+        const { loadProgramHostModules } = await import("./live-program.mjs");
+        const { loadCompletionContractJudge } = await import("./lib/live-action-completion-contract.mjs");
+        result = await runProgramActionSlice({
+          plan: { timeoutSeconds: 180, scenario: gateRoute.evidence.scenario },
+          session,
+          contract,
+          modules: await loadProgramHostModules(),
+          judgeCompletion: await loadCompletionContractJudge(),
+        });
+      } else {
+        const { runActionSlice } = await import("./run-native-action-slice.mjs");
+        result = await runActionSlice({ client: session.client, receipts: session.receipts, contract });
+      }
     } else {
       result = await runSmoke(session.client, session.receipts, config);
     }

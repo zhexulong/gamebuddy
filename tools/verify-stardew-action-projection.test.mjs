@@ -13,28 +13,13 @@ import {
 const ROOT = resolve(import.meta.dirname, "..");
 
 /**
- * The three actual shared-harness consumer classes proven by this verifier.
+ * The two still runner-routed shared-harness consumer classes proven by this verifier.
  * Class representatives come from artifacts/p2/second-wave.host-harness-interface.json
- * (machine-inspect read-only, till-soil immediate mutation, machine-collect-output
+ * (till-soil immediate mutation, machine-collect-output
  * delayed multi-stage). Evidence below is static: the live gate never launches
  * Stardew, never sends a bridge action, and never executes a runner smoke contract.
  */
 const CONSUMER_CLASSES = Object.freeze({
-  read_only: Object.freeze({
-    actionId: "machine_inspect",
-    runner: "run-stardew-native-local-player-machine-inspect-smoke.mjs",
-    terminalReasonCode: "machine_inspected",
-    mustImport: [
-      "assertExactCapabilities",
-      "connectNativeLocalClient",
-      "executeFresh",
-      "observeFresh",
-      "readNativeClientConfig",
-      "waitForFreshSnapshot",
-      "waitForTerminal",
-    ],
-    mustNotImport: ["delay", "waitForActionable", "waitForStableRevision"],
-  }),
   immediate_mutation: Object.freeze({
     actionId: "till_soil",
     runner: "run-stardew-native-local-player-till-soil-smoke.mjs",
@@ -123,7 +108,7 @@ test("rejects family, identity, lifecycle, and required-capability drift", () =>
   }
 });
 
-test("actual descriptor identity binds the three shared-harness consumer classes to their runners", async () => {
+test("actual descriptor identity binds the two runner-routed shared-harness consumer classes to their runners", async () => {
   for (const [className, expected] of Object.entries(CONSUMER_CLASSES)) {
     const gate = STARDEW_PUBLISHED_ACTION_GATES.find((entry) => entry.actionId === expected.actionId);
     assert.ok(gate, `${className}: descriptor entry missing for ${expected.actionId}`);
@@ -137,7 +122,7 @@ test("actual descriptor identity binds the three shared-harness consumer classes
   }
 });
 
-test("the three consumer-class runners import the actual shared harness and nothing else", async () => {
+test("the two consumer-class runners import the actual shared harness and nothing else", async () => {
   for (const className of Object.keys(CONSUMER_CLASSES)) {
     const expected = CONSUMER_CLASSES[className];
     const source = await runnerSource(className);
@@ -156,18 +141,6 @@ test("the three consumer-class runners import the actual shared harness and noth
       `${className}: runner must import only the shared harness`,
     );
   }
-});
-
-test("read-only consumer class (machine_inspect) reads back an unchanged target on the fresh snapshot", async () => {
-  const source = await runnerSource("read_only");
-  // One read-only execute of machine_inspect through the harness.
-  assert.match(source, /"inspect_machine",\s*"machine_inspect"/);
-  // The postcondition re-reads the fresh snapshot and proves the target is
-  // unchanged (no mutation occurred); evidence mirrors read-only snapshot facts.
-  assert.match(source, /const unchanged = sameMachine\(target, reread\);/);
-  assert.match(source, /unchangedTarget: unchanged,/);
-  assert.match(source, /reasonCode: passed \? "machine_inspected"/);
-  assert.match(source, /evidence\.ready_for_harvest === String\(target\.readyForHarvest\)/);
 });
 
 test("immediate mutation consumer class (till_soil) binds its postcondition to the exact terminal revision", async () => {
@@ -209,7 +182,7 @@ test("delayed multi-stage consumer class (machine_collect_output) executes two s
   assert.match(source, /machine_ready_timeout_without_time_skip/);
 });
 
-test("Portfolio topology isolation is unchanged for the three consumer classes", async () => {
+test("Portfolio topology isolation is unchanged for the two consumer classes", async () => {
   for (const className of Object.keys(CONSUMER_CLASSES)) {
     const _expected = CONSUMER_CLASSES[className];
     const source = await runnerSource(className);

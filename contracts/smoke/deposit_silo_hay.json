@@ -1,0 +1,29 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "deposit_silo_hay",
+  "program": true,
+  "bindRow": "siloTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "inventoryItemFacts",
+      "field": "slot",
+      "where": {
+        "qualifiedItemId": "(O)178"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "exactly_one",
+    "requiredFields": [
+      "targetId",
+      "x",
+      "y"
+    ]
+  },
+  "args": {}
+}

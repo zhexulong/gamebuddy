@@ -31,7 +31,7 @@ public sealed class AcceptSpecialOrderActionTests
 {
     private const string HandlerFile = "farmhandexecutioncontroller.specialorders.cs";
     private const string FixtureFile = "ModEntry.Fixtures.AcceptSpecialOrder.cs";
-    private const string RunnerFile = "run-stardew-native-local-player-accept-special-order-smoke.mjs";
+    private const string ContractFile = "accept_special_order.json";
     private const string CatalogFile = "src/Core/Policy/FarmhandActionDefinitions.cs";
     private const string RouterFile = "Handlers/WorldLifecycleActionHandler.cs";
 
@@ -175,24 +175,21 @@ public sealed class AcceptSpecialOrderActionTests
     }
 
     [Fact]
-    public void Runner_AssertsTheObservedWorldChange_AndCarriesTheNegativeCase()
+    public void Contract_AssertsTheObservedWorldChange_AndCarriesTheNegativeCase()
     {
-        string runner = ReadRepositoryFile(Path.Combine("tools", RunnerFile));
-        runner.Should().Contain("const ACTION = \"accept_special_order\";");
-        // The required-subset harness call, NOT the exact-surface one a shared world cannot satisfy.
-        runner.Should().Contain("assertRequiredCapabilities");
-        runner.Should().NotContain("assertExactCapabilities");
-        runner.Should().Contain("connectNativeLocalClient");
+        string contract = ReadRepositoryFile(Path.Combine("contracts", "smoke", ContractFile));
+        contract.Should().Contain("\"schema\": \"stardew-action-smoke-contract/v1\"");
+        contract.Should().Contain("\"action\": \"accept_special_order\"");
         foreach (string clause in new[]
                  {
                      "specialOrderTargets",
                      "activeSpecialOrderKeys",
-                     "special_order_accepted",
-                     "special_order_stale_not_refused",
-                     "not_checked",
-                     "export function assertAcceptSpecialOrderPostconditions",
+                     "special_order_already_active",
+                     "special_order_board_already_used",
+                     "special_order_target_moved",
+                     "special_order_unavailable",
                  })
-            runner.Should().Contain(clause, $"{RunnerFile} must carry {clause}");
+            contract.Should().Contain(clause, $"{ContractFile} must carry {clause}");
     }
 
     [Fact]

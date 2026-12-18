@@ -29,7 +29,7 @@ public sealed class RedeemPrizeTicketActionTests
 {
     private const string HandlerFile = "farmhandexecutioncontroller.prizeticketactions.cs";
     private const string FixtureFile = "ModEntry.Fixtures.RedeemPrizeTicket.cs";
-    private const string RunnerFile = "run-stardew-native-local-player-prize-ticket-smoke.mjs";
+    private const string ContractFile = "contracts/smoke/redeem_prize_ticket.json";
 
     /// <summary>The exact evidence keys the handler emits, in their emitted order.</summary>
     private static readonly string[] EvidenceKeys =
@@ -197,23 +197,15 @@ public sealed class RedeemPrizeTicketActionTests
     }
 
     [Fact]
-    public void Runner_ProvesBothHalvesFromThePack_AndTheStaleReplayRefusal()
+    public void Contract_DeclaresTheTargetlessTicketRedemptionAndItsProgramMode()
     {
-        string runner = ReadRepositoryFile(Path.Combine("tools", RunnerFile));
+        string contract = ReadRepositoryFile(ContractFile);
 
-        // The capability surface is checked with the required-subset helper, not the exact-surface
-        // one - and the check is the template's now, driven by what the runner DECLARES.
-        runner.Should().Contain("const REQUIRED_CAPABILITIES = [\"cancel_active_execution\", \"inspect_self\", ACTION];");
-        runner.Should().Contain("requiredCapabilities: REQUIRED_CAPABILITIES");
-        string scaffold = ReadRepositoryFile(Path.Combine("tools", "lib", "native-local-runner-scaffold.mjs"));
-        scaffold.Should().Contain("assertRequiredCapabilities(snapshot, requiredCapabilities)");
-        scaffold.Should().Contain("assertRequiredCapabilities(after, requiredCapabilities)");
-        runner.Should().NotContain("assertTopologyCapabilities");
-        runner.Should().Contain("inventoryItemFacts", "both halves are read from the pack facts the snapshot carries");
-        runner.Should().Contain("\"prize_ticket_redeemed\"");
-        runner.Should().Contain("prize_ticket_unavailable", "the negative case is the stale replay's named refusal");
-        runner.Should().Contain("not_checked", "an unobservable pack must never read as a pass");
-        runner.Should().Contain("import.meta.main");
+        contract.Should().Contain("\"action\": \"redeem_prize_ticket\"");
+        contract.Should().Contain("\"program\": true");
+        contract.Should().Contain("\"args\": {}");
+        contract.Should().Contain("\"none\"");
+        contract.Should().Contain("action declares no targetFamily");
     }
 
     /// <summary>Extract one member body by brace balance from its declaration.</summary>

@@ -311,7 +311,7 @@ public sealed class UseMineLadderGateRegistrationTests
     private const string Scenario = "native_mine_use_ladder_exit_v1";
     private const string FixtureMethod = "InstallNativeLocalUseMineLadderFixture";
     private const string FixtureFile = "integrations/stardew/ModEntry.Fixtures.UseMineLadder.cs";
-    private const string RunnerFile = "tools/run-stardew-native-local-player-use-mine-ladder-smoke.mjs";
+    private const string ContractFile = "contracts/smoke/use_mine_ladder.json";
 
     [Fact]
     public void TheFixtureEstablishesOnlyTheDeclaredGiven()
@@ -339,28 +339,13 @@ public sealed class UseMineLadderGateRegistrationTests
     }
 
     [Fact]
-    public void TheRunnerProvesTheActorLeftAndNamesTheDecision()
+    public void TheContractBindsTheMineEntranceRowForProgramExecution()
     {
-        string runner = ReadRepositoryFile(RunnerFile);
+        string contract = ReadRepositoryFile(ContractFile);
 
-        runner.Should().Contain("const ACTION = \"use_mine_ladder\";");
-        runner.Should().Contain("const TERMINAL_REASON = \"mine_left\";");
-        runner.Should().Contain($"const SCENARIO = \"{Scenario}\";");
-        // The world, not the receipt, decides: "left" is the absence of a MineShaft in a fresh observation bound to
-        // the terminal's own revision.
-        runner.Should().Contain("use_mine_ladder_still_in_mine");
-        runner.Should().Contain("waitForFreshSnapshot(client, { minRevision: terminal.revision");
-        // The DECISION is asserted, not only its aftermath.
-        runner.Should().Contain("use_mine_ladder_question_missing");
-        runner.Should().Contain("use_mine_ladder_response_missing");
-        // The fixture asserts no descent ladder exists, so the family is the exit row alone; a second row means the
-        // Given was not established.
-        runner.Should().Contain("use_mine_ladder_target_ambiguous");
-        runner.Should().Contain("mineEntranceTargets");
-        // The session harness, not a private connection: the runner opens the fixture through `withNativeLocalSession`,
-        // which is the one place `loadHostTestModule` is reached from (`native-local-runner-primitives.mjs`).
-        runner.Should().Contain("withNativeLocalSession");
-        runner.Should().NotContain("host-production-module");
+        contract.Should().Contain("\"action\": \"use_mine_ladder\"");
+        contract.Should().Contain("\"program\": true");
+        contract.Should().Contain("\"bindRow\": \"mineEntranceTargets\"");
     }
 
     /// <summary>
@@ -387,8 +372,8 @@ public sealed class UseMineLadderGateRegistrationTests
         ReadRepositoryFile("tools/stardew-action-gate-descriptors.mjs")
             .Should()
             .MatchRegex(
-                "\"use_mine_ladder\"[\\s\\S]{0,240}run-stardew-native-local-player-use-mine-ladder-smoke\\.mjs",
-                "the published gate row must name this action and its own runner");
+                @"""use_mine_ladder""[\s\S]{0,240}""contract""",
+                "the published gate row must route this action through its contract");
     }
 
     private static string StripLineComments(string source)

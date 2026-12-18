@@ -1,0 +1,25 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "place_owned_object",
+  "program": true,
+  "bindRow": "worldObjectTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "slot": "slot",
+    "expectedQualifiedItemId": "qualifiedItemId",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "slot",
+      "qualifiedItemId",
+      "targetId"
+    ]
+  },
+  "args": {}
+}

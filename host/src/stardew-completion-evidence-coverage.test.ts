@@ -595,6 +595,7 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["tile", "6,7"],
       ["item", "(O)628"],
       ["slot", "4"],
+      ["named_slot", "4"],
       ["tree_type", "2"],
       ["inventory_before", "3"],
       ["inventory_after", "2"],
@@ -3065,6 +3066,52 @@ test("place_wood_fence accepts the producer's named_slot and refuses a receipt w
       state: "succeeded",
       reasonCode: "wood_fence_placed",
       evidence: { detail: detail.replace(";named_slot=5", "") },
+    }).accepted,
+    false,
+  );
+});
+
+test("plant_sapling accepts the producer's named_slot and refuses a receipt without it", () => {
+  const detail =
+    "location=Farm;target=tree_sapling_0123456789abcdef;tile=7,8;item=(O)491;slot=4;named_slot=4;tree_type=Oak;" +
+    "inventory_before=1;inventory_after=0;native_placement=true";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("plant_sapling", {
+      state: "succeeded",
+      reasonCode: "sapling_planted",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("plant_sapling", {
+      state: "succeeded",
+      reasonCode: "sapling_planted",
+      evidence: { detail: detail.replace(";named_slot=4", "") },
+    }).accepted,
+    false,
+  );
+});
+
+test("build_farm_building needs the producer's derived deltas and rejects a missing one", () => {
+  const detail =
+    "target=building_site_0123456789abcdef;location=Farm;tile=8,8;building_type=Coop;building_id=1;" +
+    "money_before=50000;money_after=46000;money_delta=-4000;build_cost=4000;" +
+    "materials_before=100;materials_after=90;materials_delta=-10;materials_required=10;" +
+    "build_days=3;days_of_construction_left=3;magical=false;tile_building_after=Coop;native_placement=true";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("build_farm_building", {
+      state: "succeeded",
+      reasonCode: "farm_building_built",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("build_farm_building", {
+      state: "succeeded",
+      reasonCode: "farm_building_built",
+      evidence: { detail: detail.replace(";money_delta=-4000", "") },
     }).accepted,
     false,
   );

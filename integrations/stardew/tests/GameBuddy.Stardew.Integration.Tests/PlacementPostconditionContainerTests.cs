@@ -38,7 +38,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// id belongs to (<c>Furniture.GetFurnitureInstance</c> -&gt; <c>getData</c>, Furniture.cs), which reads
 /// <c>Data/Furniture</c> through a content manager this process does not have, so the room below is the POST-STATE that
 /// branch produces rather than one it produced. That mutation belongs to the lane's native-local live gate
-/// (<c>run-stardew-native-local-player-place-owned-object-smoke.mjs</c>), exactly as the sibling placement, rotation,
+/// (<c>contracts/smoke/place_owned_object.json</c>), exactly as the sibling placement, rotation,
 /// fence and tank mutations do.
 /// </para>
 /// </summary>

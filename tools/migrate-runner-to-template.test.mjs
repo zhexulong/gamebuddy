@@ -271,17 +271,6 @@ test("a runner serving two worlds is refused rather than pinned to one", () => {
  * the migration kept the judgement rather than replaced it.
  * ------------------------------------------------------------------------------------------------------------- */
 
-const CONFIG = (scenario) => ({
-  NativeLocalPlayerFixture: { Enable: true, Bootstrap: { Enable: false }, FixtureScenario: scenario },
-  Portfolio: { Enable: false },
-  HostAutomation: { Enable: false },
-  HostFarmhandProvisioning: { Enable: false },
-  FarmhandProvisioner: { Enable: false },
-  DeniedActions: [],
-  DeniedActionFamilies: [],
-  ExperimentalActions: [],
-});
-
 function snapshot(revision, extra) {
   return {
     revision,
@@ -335,102 +324,6 @@ function session({ before, after, evidence, reasonCode }) {
   return { client, receipts };
 }
 
-test("craft_item: the migrated runner passes on the honest receipt and blocks on a wrong count", async () => {
-  const { runCraftItemSmoke } = await import("./run-stardew-native-local-player-craft-item-smoke.mjs");
-  const evidence = (countAfter) =>
-    `disposition=added_to_inventory;materials_consumed_exactly=true;inventory_postcondition=true;count_postcondition=true;` +
-    `native_menu_opened=false;count_before=7;count_after=${countAfter}`;
-
-  const honest = session({
-    before: snapshot(3, {}),
-    after: snapshot(5, {}),
-    evidence: evidence(8),
-    reasonCode: "crafted_item_created",
-  });
-  const passed = await runCraftItemSmoke(honest.client, honest.receipts, CONFIG("native_craft_item_v1"));
-  assert.equal(passed.state, "passed");
-  assert.equal(passed.reasonCode, "crafted_item_created");
-  assert.equal(passed.recipe, "Wood_Fence");
-
-  const wrong = session({
-    before: snapshot(3, {}),
-    after: snapshot(5, {}),
-    evidence: evidence(9),
-    reasonCode: "crafted_item_created",
-  });
-  const blocked = await runCraftItemSmoke(wrong.client, wrong.receipts, CONFIG("native_craft_item_v1"));
-  assert.equal(blocked.state, "blocked");
-  assert.equal(blocked.reasonCode, "craft_item_postcondition_mismatch");
-});
-
-test("cook_recipe: the migrated runner passes on the honest receipt and blocks when the station is not the kitchen", async () => {
-  const { runCookRecipeSmoke } = await import("./run-stardew-native-local-player-cook-recipe-smoke.mjs");
-  const evidence = (station) =>
-    `station=${station};disposition=inventory;count_incremented=true;native_menu_opened=false;` +
-    `recipes_cooked_before=2;recipes_cooked_after=3;inventory_before=4;inventory_after=5;delivered=1`;
-
-  const honest = session({
-    before: snapshot(3, {}),
-    after: snapshot(5, {}),
-    evidence: evidence("cookout_kit@Home"),
-    reasonCode: "dish_cooked",
-  });
-  const passed = await runCookRecipeSmoke(honest.client, honest.receipts, CONFIG("native_cook_recipe_v1"));
-  assert.equal(passed.state, "passed");
-  assert.equal(passed.reasonCode, "dish_cooked");
-
-  const wrong = session({
-    before: snapshot(3, {}),
-    after: snapshot(5, {}),
-    evidence: evidence("stove"),
-    reasonCode: "dish_cooked",
-  });
-  const blocked = await runCookRecipeSmoke(wrong.client, wrong.receipts, CONFIG("native_cook_recipe_v1"));
-  assert.equal(blocked.state, "blocked");
-  assert.equal(blocked.reasonCode, "cook_recipe_postcondition_mismatch");
-});
-
-test("crab_pot_collect: the migrated runner passes when the pot left the mature set and blocks when it did not", async () => {
-  const { runCrabPotCollectSmoke } = await import("./run-stardew-native-local-player-crab-pot-collect-smoke.mjs");
-  const TARGET = {
-    targetId: "crab_pot_0123456789abcdef",
-    x: 6,
-    y: 5,
-    qualifiedItemId: "(O)710",
-    outputQualifiedItemId: "(O)715",
-    outputStack: 1,
-    ownerId: "1",
-    readyToCollect: true,
-    needsBait: false,
-  };
-  const evidence =
-    `target=${TARGET.targetId};pot=(O)710;pot_retained=true;native_handled=true;held_after=none;ready_after=false;` +
-    "tile_index_after=710;bait_after=none;stack_delivered=1;inventory_before=4;inventory_after=5";
-
-  const honest = session({
-    before: snapshot(3, { crabPotTargets: [TARGET] }),
-    after: snapshot(5, {
-      crabPotTargets: [{ ...TARGET, readyToCollect: false, outputQualifiedItemId: undefined, outputStack: undefined }],
-    }),
-    evidence,
-    reasonCode: "crab_pot_output_collected",
-  });
-  const passed = await runCrabPotCollectSmoke(honest.client, honest.receipts, CONFIG("native_crab_pot_collect_v1"));
-  assert.equal(passed.state, "passed");
-  assert.equal(passed.reasonCode, "crab_pot_output_collected");
-  assert.equal(passed.target.targetId, TARGET.targetId);
-
-  const wrong = session({
-    before: snapshot(3, { crabPotTargets: [TARGET] }),
-    after: snapshot(5, { crabPotTargets: [TARGET] }),
-    evidence,
-    reasonCode: "crab_pot_output_collected",
-  });
-  const blocked = await runCrabPotCollectSmoke(wrong.client, wrong.receipts, CONFIG("native_crab_pot_collect_v1"));
-  assert.equal(blocked.state, "blocked");
-  assert.equal(blocked.reasonCode, "crab_pot_collect_postcondition_mismatch");
-});
-
 /* ---------------------------------------------------------------------------------------------------------------
  * THE DECLARATION, FALSIFIED BOTH WAYS ON THE TEMPLATE ITSELF.
  *
@@ -478,22 +371,4 @@ test("refusesConfig: false never reads the config, so the same empty config chan
   const result = await scenario.run(client, receipts, {}, { terminalTimeoutMs: 1_000 });
   assert.equal(result.state, "passed");
   assert.equal(result.reasonCode, "config_probe_done");
-});
-
-test("craft_item declares refusesConfig: false, and is driven with {} exactly as its copy was", async () => {
-  const { runCraftItemSmoke } = await import("./run-stardew-native-local-player-craft-item-smoke.mjs");
-  const evidence =
-    "disposition=added_to_inventory;materials_consumed_exactly=true;inventory_postcondition=true;count_postcondition=true;" +
-    "native_menu_opened=false;count_before=7;count_after=8";
-  const { client, receipts } = session({
-    before: snapshot(3, {}),
-    after: snapshot(5, {}),
-    evidence,
-    reasonCode: "crafted_item_created",
-  });
-  // The exact configuration `run-native-action-slice.test.mjs` drives every contract-adjacent runner with.
-  const result = await runCraftItemSmoke(client, receipts, {}, { terminalTimeoutMs: 1_000 });
-  assert.equal(result.state, "passed");
-  assert.equal(result.reasonCode, "crafted_item_created");
-  assert.equal(result.recipe, "Wood_Fence");
 });

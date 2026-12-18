@@ -38,7 +38,10 @@ import {
   namedRunner,
   resolveStardewActionGateRoutes,
 } from "./lib/stardew-action-gate-route.mjs";
-import { configureNativeLocalPlayer, fixtureActions } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import {
+  configureNativeLocalPlayer,
+  fixtureActions,
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { readExperimentalStardewActionIds } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import {
   STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
@@ -64,7 +67,6 @@ const MOD_CONFIG_PATH = resolve(TOOLS, "..", "integrations", "stardew", "ModConf
 const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-craft-partial-recovery-chain-smoke.mjs": "craft_item",
   "run-stardew-native-local-player-enter-mine-descent-smoke.mjs": "enter_mine_descent",
-  "run-stardew-native-local-player-place-owned-object-smoke.mjs": "place_owned_object",
   "run-stardew-native-local-player-remove-placed-item-smoke.mjs": "remove_placed_item",
   "run-stardew-native-local-player-break-container-source-smoke.mjs": "break_container",
   "run-stardew-native-local-player-harvest-inventory-full-recovery-chain-smoke.mjs": "harvest_crop",
@@ -85,16 +87,10 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   // The pond runner drives the action whose fixture it uses, so this table names that action: the fixture
   // library keys the scenario on it. Retired to the contract route (2026-11-14): `clear_fish_pond`'s gate is
   // `contracts/smoke/clear_fish_pond.json` now, so there is no runner here to check a config against.
-  "run-stardew-native-local-player-build-farm-building-smoke.mjs": "build_farm_building",
   // A synchronous name write with no target id: the subject is the actor's own horse, so the
   // fixture scenario is keyed on the action alone.
-  "run-stardew-native-local-player-name-entity-smoke.mjs": "name_entity",
-  "run-stardew-native-local-player-accept-special-order-smoke.mjs": "accept_special_order",
-  "run-stardew-native-local-player-claim-museum-reward-smoke.mjs": "claim_museum_reward",
   // A synchronous public-call-sequence write with no target id: the subject is the actor's own ticket
   // stack and the machine's own track position, so the fixture scenario is keyed on the action alone.
-  "run-stardew-native-local-player-prize-ticket-smoke.mjs": "redeem_prize_ticket",
-  "run-stardew-native-local-player-tailor-clothing-smoke.mjs": "tailor_clothing",
   "run-stardew-native-local-player-dye-clothing-with-item-smoke.mjs": "dye_clothing_with_item",
   "run-stardew-native-local-player-color-placed-object-smoke.mjs": "color_placed_object",
   // The chat deed is NOT a native-local fixture: it lives on the farmhand lane of the
@@ -109,30 +105,23 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   // Loop-closure wave (2026-10-04): the 14 lane smoke runners are fixture-family
   // drivers keyed on the action they exercise, matching the gate table entries.
   "run-stardew-native-local-player-clear-cask-smoke.mjs": "clear_cask",
-  "run-stardew-native-local-player-deposit-silo-hay-smoke.mjs": "deposit_silo_hay",
   // 2026-10-06: the two facility/transport actions wired this session. Same rule as the wave
   // above — keyed on the action the runner exercises.
-  "run-stardew-native-local-player-withdraw-silo-hay-smoke.mjs": "withdraw_silo_hay",
   // 2026-10-07 item/tile lane. Same rule as the wave above -- keyed on the action the runner
   // exercises.
-  "run-stardew-native-local-player-use-warp-item-smoke.mjs": "use_warp_item",
   "run-stardew-native-local-player-pan-ore-smoke.mjs": "pan_ore",
-  "run-stardew-native-local-player-claim-mail-attachment-smoke.mjs": "claim_mail_attachment",
   // 2026-10-07: the building-chest pair. Same rule as the wave above — keyed on the action the
   // runner exercises.
   "run-stardew-native-local-player-load-building-chest-smoke.mjs": "load_building_chest",
   "run-stardew-native-local-player-collect-building-chest-output-smoke.mjs": "collect_building_chest_output",
   "run-stardew-native-local-player-enter-exit-warp-action-smoke.mjs": "enter_exit_warp_action",
   "run-stardew-native-local-player-talk-to-npc-smoke.mjs": "talk_to_npc",
-  "run-stardew-native-local-player-use-obelisk-smoke.mjs": "use_obelisk",
   "run-stardew-native-local-player-dress-mannequin-smoke.mjs": "dress_mannequin",
-  "run-stardew-native-local-player-enter-mine-smoke.mjs": "enter_mine",
   "run-stardew-native-local-player-harvest-bush-smoke.mjs": "harvest_bush",
   "run-stardew-native-local-player-harvest-fruit-tree-smoke.mjs": "harvest_fruit_tree",
   "run-stardew-native-local-player-mount-transport-smoke.mjs": "mount_transport",
   "run-stardew-native-local-player-equip-wearable-smoke.mjs": "equip_wearable",
   "run-stardew-native-local-player-unequip-wearable-smoke.mjs": "unequip_wearable",
-  "run-stardew-native-local-player-dismount-transport-smoke.mjs": "dismount_transport",
   "run-stardew-native-local-player-set-sign-display-smoke.mjs": "set_sign_display",
   "run-stardew-native-local-player-shake-tree-smoke.mjs": "shake_tree",
   "run-stardew-native-local-player-take-pedestal-item-smoke.mjs": "take_pedestal_item",

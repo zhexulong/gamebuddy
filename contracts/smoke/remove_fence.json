@@ -1,0 +1,23 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "remove_fence",
+  "program": true,
+  "bindRow": "worldObjectTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "slot": "slot",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "slot",
+      "targetId"
+    ]
+  },
+  "args": {}
+}

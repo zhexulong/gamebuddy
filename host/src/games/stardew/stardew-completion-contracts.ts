@@ -3068,9 +3068,11 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           "building_id",
           "money_before",
           "money_after",
+          "money_delta",
           "build_cost",
           "materials_before",
           "materials_after",
+          "materials_delta",
           "materials_required",
           "build_days",
           "days_of_construction_left",
@@ -3082,20 +3084,26 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           const before = integerEvidenceValue(e.money_before);
           const after = integerEvidenceValue(e.money_after);
           const cost = integerEvidenceValue(e.build_cost);
+          const moneyDelta = signedIntegerEvidenceValue(e.money_delta);
           const materialsBefore = integerEvidenceValue(e.materials_before);
           const materialsAfter = integerEvidenceValue(e.materials_after);
+          const materialsDelta = signedIntegerEvidenceValue(e.materials_delta);
           const materialsRequired = integerEvidenceValue(e.materials_required);
           return (
             before !== null &&
             after !== null &&
+            moneyDelta !== null &&
             cost !== null &&
             cost > 0 &&
             before - after === cost &&
+            after - before === moneyDelta &&
             materialsBefore !== null &&
             materialsAfter !== null &&
+            materialsDelta !== null &&
             materialsRequired !== null &&
             materialsRequired > 0 &&
             materialsBefore - materialsAfter === materialsRequired &&
+            materialsAfter - materialsBefore === materialsDelta &&
             typeof e.building_id === "string" &&
             e.building_id.length > 0 &&
             typeof e.building_type === "string" &&
@@ -4750,6 +4758,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           "tile",
           "item",
           "slot",
+          "named_slot",
           "tree_type",
           "inventory_before",
           "inventory_after",
@@ -4761,6 +4770,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           hasTileEvidenceValue(e.tile) &&
           hasOpaqueEvidenceValue(e.item) &&
           validSlot(e.slot) &&
+          validSlot(e.named_slot) &&
           e.tree_type !== "none" &&
           hasOpaqueEvidenceValue(e.tree_type) &&
           decremented(e.inventory_before, e.inventory_after) &&

@@ -1,0 +1,9 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "ride_bus",
+  "program": true,
+  "discovery": {
+    "none": "action declares no targetFamily; fixture arms its preconditions"
+  },
+  "args": {}
+}

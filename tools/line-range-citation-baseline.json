@@ -891,14 +891,6 @@
       "cited": "StardewBodyController.cs:130-160"
     },
     {
-      "path": "tools/run-stardew-native-local-player-use-warp-item-smoke.test.mjs",
-      "cited": "farmhandexecutioncontroller.itemtileactions.cs:373-378"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-water-slime-hutch-trough-smoke.mjs",
-      "cited": "StardewBodyController.cs:129-135"
-    },
-    {
       "path": "tools/run-stardew-native-local-player-wia-tool-approach-smoke.test.mjs",
       "cited": "farmhandexecutioncontroller.cs:3627-3634"
     },

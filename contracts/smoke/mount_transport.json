@@ -4,7 +4,11 @@
   "discovery": {
     "cardinality": "at_least_one",
     "select": "first",
-    "requiredFields": ["targetId", "x", "y"]
+    "requiredFields": [
+      "targetId",
+      "x",
+      "y"
+    ]
   },
   "args": {
     "x": "$target.x",
@@ -14,6 +18,10 @@
   "evidence": {
     "mounted": "true",
     "mounting": "false",
-    "target": { "equalsTarget": "targetId" }
-  }
+    "target": {
+      "equalsTarget": "targetId"
+    }
+  },
+  "program": true,
+  "bindRow": "horseTargets"
 }

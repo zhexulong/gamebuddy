@@ -330,6 +330,39 @@ const REFUSAL_PROBES = Object.freeze([
   },
   { code: "row_bindings_invalid", probe: () => validate({ ...GENERIC_CONTRACT, rowBindings: [] }) },
   {
+    code: "secondary_bindings_invalid",
+    probe: () => validate({ ...GENERIC_CONTRACT, secondaryBindings: [] }),
+  },
+  {
+    code: "secondary_bindings_without_bind_row",
+    probe: () =>
+      validate({
+        ...GENERIC_CONTRACT,
+        secondaryBindings: {
+          [Object.keys(GENERIC_CONTRACT.args)[0]]: {
+            source: "inventoryItemFacts",
+            field: "slot",
+            where: { qualifiedItemId: "(O)178" },
+          },
+        },
+      }),
+  },
+  {
+    code: "secondary_bindings_require_program",
+    probe: () =>
+      validate({
+        ...GENERIC_CONTRACT,
+        bindRow: GENERIC_ROW.targetFamily,
+        secondaryBindings: {
+          [Object.keys(GENERIC_CONTRACT.args)[0]]: {
+            source: "inventoryItemFacts",
+            field: "slot",
+            where: { qualifiedItemId: "(O)178" },
+          },
+        },
+      }),
+  },
+  {
     code: "row_bindings_without_bind_row",
     probe: () => validate({ ...GENERIC_CONTRACT, rowBindings: { x: "x" } }),
   },
@@ -960,6 +993,48 @@ test("the corpus guard is red on a corpus that read nothing and on a contract th
  */
 const coverage = await checkContractCoverage();
 
+const PROMOTED = () => ({ route: "contract", gate: "contracts/smoke/probe.json", problem: null });
+
+/**
+ * A runner directory the corpus still has a comparable pair for.
+ *
+ * Every committed contract is now promoted (its row routes through the contract and its runner was retired), so the
+ * falsifiers below need a synthetic runner to be the "before" side of the coverage comparison. The two synthetic
+ * runners state exactly the clauses their contracts already cover: one evidence key compared to a literal, and one
+ * observation family read after the dispatch.
+ */
+const COMPARED_RUNNER_DIRECTORY = mkdtempSync(join(tmpdir(), "smoke-contract-compared-"));
+process.once("exit", () => rmSync(COMPARED_RUNNER_DIRECTORY, { recursive: true, force: true }));
+writeFileSync(
+  join(COMPARED_RUNNER_DIRECTORY, runnerFileName("mount_transport")),
+  `export async function runMountTransportSmoke(client, receipts) {
+  const accepted = await executeFresh(client, { action: "mount_transport" });
+  const terminal = await waitForTerminal(receipts, accepted);
+  const evidence = parseReceiptFields(terminal.evidence.detail);
+  if (evidence.mounted !== "true") throw new Error("mount_probe_failed");
+  return { terminal };
+}
+`,
+  "utf8",
+);
+writeFileSync(
+  join(COMPARED_RUNNER_DIRECTORY, runnerFileName("shake_tree")),
+  `export async function runShakeTreeSmoke(client, receipts) {
+  const accepted = await executeFresh(client, { action: "shake_tree" });
+  const terminal = await waitForTerminal(receipts, accepted);
+  const after = await observeFresh(client, { actionable: true });
+  const rows = after.treeChopSourceTargets ?? [];
+  return { terminal, rows };
+}
+`,
+  "utf8",
+);
+const comparedCoverage = await checkContractCoverage({
+  runnerDirectory: COMPARED_RUNNER_DIRECTORY,
+  routeFor: PROMOTED,
+});
+const comparedReadings = () => comparedCoverage.readings.filter((reading) => !reading.promoted);
+
 /** The clauses the committed contracts declare unasserted, as `<action>:<clause>`, in the gate's own spelling. */
 const DECLARED_CLAUSES = coverage.readings
   .flatMap((reading) => reading.declared.map((clause) => `${reading.action}:${clause}`))
@@ -973,8 +1048,7 @@ const DECLARED_CLAUSES = coverage.readings
  * test that stopped testing. The subject is the first contract the gate still COMPARES that covers an evidence key
  * against a literal, and the key is read off the same reading the gate produced.
  */
-const evidenceSubject = coverage.readings
-  .filter((reading) => !reading.promoted)
+const evidenceSubject = comparedReadings()
   .map((reading) => {
     const clause = reading.covered.find((entry) => entry.startsWith("evidence."));
     if (clause === undefined) return null;
@@ -1082,6 +1156,8 @@ test("a contract that drops an assertion its runner makes is refused, naming the
   const subject = `${evidenceSubject.action}.json`;
   const subjectClause = `${evidenceSubject.action}:evidence.${evidenceSubject.key}`;
   const stripped = await checkContractCoverage({
+    runnerDirectory: COMPARED_RUNNER_DIRECTORY,
+    routeFor: PROMOTED,
     contractDirectory: corpusOf((raw, file) => {
       // The subject has to LOSE the clause when the declaration goes, so the declaration is the only thing standing
       // between the runner's assertion and a drop: delete one evidence entry and declare that same entry.
@@ -1120,6 +1196,8 @@ test("a declaration that outlives its clause is refused, so an exemption expires
   // is derived for the same reason as above - a named one stops existing when its runner is retired.
   const subject = `${evidenceSubject.action}.json`;
   const stale = await checkContractCoverage({
+    runnerDirectory: COMPARED_RUNNER_DIRECTORY,
+    routeFor: PROMOTED,
     contractDirectory: corpusOf(
       (raw, file) =>
         file === subject
@@ -1145,6 +1223,8 @@ test("a declaration that outlives its clause is refused, so an exemption expires
 test("a contract that states a covered clause wrongly is refused, so the comparison is not a registration step", async () => {
   const wrong = evidenceSubject.value === "false" ? "true" : "false";
   const wrongValue = await checkContractCoverage({
+    runnerDirectory: COMPARED_RUNNER_DIRECTORY,
+    routeFor: PROMOTED,
     contractDirectory: corpusOf(
       (raw, file) =>
         file === `${evidenceSubject.action}.json`
@@ -1161,15 +1241,15 @@ test("a contract that states a covered clause wrongly is refused, so the compari
 
   // A world change the runner reads: taken from a contract the gate still compares, so promoting an action does not
   // silently disarm this falsifier.
-  const worldClause = coverage.readings
-    .filter((reading) => !reading.promoted)
-    .flatMap((reading) =>
-      reading.covered
-        .filter((clause) => clause.startsWith("worldAfter."))
-        .map((clause) => ({ action: reading.action, clause })),
-    )[0];
+  const worldClause = comparedReadings().flatMap((reading) =>
+    reading.covered
+      .filter((clause) => clause.startsWith("worldAfter."))
+      .map((clause) => ({ action: reading.action, clause })),
+  )[0];
   assert.ok(worldClause !== undefined, "no compared contract asserts a world change: the falsifier has no subject");
   const missingWorld = await checkContractCoverage({
+    runnerDirectory: COMPARED_RUNNER_DIRECTORY,
+    routeFor: PROMOTED,
     contractDirectory: corpusOf((raw, file) => {
       if (file !== `${worldClause.action}.json`) return raw;
       const next = { ...raw };
@@ -1215,8 +1295,6 @@ const RE_READING_RUNNER = `${STALE_RE_SEND}  const settled = await observeFresh(
 const STALE_ONLY_RUNNER = `${STALE_RE_SEND}  return { terminal, staleTerminal };
 }
 `;
-const PROMOTED = () => ({ route: "contract", gate: "contracts/smoke/probe.json", problem: null });
-
 /** One runner directory holding a probe runner for one action; every other contract's row routes through itself. */
 async function coverageWithRunner(source, contractDirectory = CONTRACT_DIRECTORY) {
   const runnerDirectory = tempDirectory("smoke-contract-class-");
@@ -1412,6 +1490,31 @@ test("a hook that does not exist, and one that asserts a clause this contract ca
     );
     assert.ok(error.message.includes(clause), `the refusal names the clause: ${error.message}`);
   }
+});
+
+test("secondaryBindings validate a second snapshot row source without rewriting args", () => {
+  const contract = validateSmokeContract({
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "deposit_silo_hay",
+    program: true,
+    bindRow: "siloTargets",
+    rowBindings: { x: "x", y: "y", expectedTargetId: "targetId" },
+    secondaryBindings: {
+      slot: { source: "inventoryItemFacts", field: "slot", where: { qualifiedItemId: "(O)178" } },
+    },
+    discovery: { cardinality: "exactly_one", requiredFields: ["targetId", "x", "y"] },
+  });
+  assert.deepEqual(contract.secondaryBindings.slot, {
+    source: "inventoryItemFacts",
+    field: "slot",
+    where: { qualifiedItemId: "(O)178" },
+  });
+  assert.deepEqual(contract.args, {
+    x: "$target.x",
+    y: "$target.y",
+    expectedTargetId: "$target.targetId",
+    slot: "$secondary.slot",
+  });
 });
 
 test("a program contract carries bindRow/program/isolation/tier metadata and keeps old contracts compatible", () => {

@@ -35,12 +35,6 @@
       "reason": "asserts the actor's tile from one observation taken after the door phase"
     },
     {
-      "file": "run-stardew-native-local-player-feed-animal-smoke.mjs",
-      "fact": "tile",
-      "count": 1,
-      "reason": "`if (!validTile(snapshot.tile.x) || ...) throw` - the observed tile, which a warp in flight leaves stale"
-    },
-    {
       "file": "run-stardew-native-local-player-harvest-crop-smoke.mjs",
       "fact": "revision",
       "count": 1,
@@ -57,12 +51,6 @@
       "fact": "tile",
       "count": 1,
       "reason": "asserted immediately after the minecart ride, i.e. while the native transition may still be settling"
-    },
-    {
-      "file": "run-stardew-native-local-player-use-item-smoke.mjs",
-      "fact": "revision",
-      "count": 1,
-      "reason": "requireActionableUseItemSnapshot reads revision/stamina/health/foodTargets"
     }
   ]
 }

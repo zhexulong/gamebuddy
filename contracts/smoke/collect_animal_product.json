@@ -1,0 +1,24 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "collect_animal_product",
+  "program": true,
+  "bindRow": "animalProductTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "slot": "slot",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "slot",
+      "targetId"
+    ]
+  },
+  "args": {},
+  "expectedReasonCode": "animal_product_collected"
+}

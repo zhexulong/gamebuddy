@@ -16,7 +16,11 @@ const TOOLS_DIRECTORY = "tools";
  *
  * Resolution grants no capability, changes no lifecycle, and never claims publication or success.
  */
-const LANE_ALIASES = Object.freeze({ fridge_store: "chest_store", fridge_retrieve: "chest_retrieve" });
+const LANE_ALIASES = Object.freeze({
+  fridge_store: "chest_store",
+  fridge_retrieve: "chest_retrieve",
+  ship_item_island: "ship_item",
+});
 
 export function resolveStardewActionGateRunner(actionId) {
   if (typeof actionId !== "string" || !/^[a-z][a-z0-9_]{1,127}$/.test(actionId))

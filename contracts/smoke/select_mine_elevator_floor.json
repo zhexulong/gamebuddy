@@ -1,0 +1,17 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "select_mine_elevator_floor",
+  "program": true,
+  "bindRow": "mineElevatorFloorTargets",
+  "rowBindings": {
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "targetId"
+    ]
+  },
+  "args": {}
+}

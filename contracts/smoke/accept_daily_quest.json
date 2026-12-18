@@ -3,7 +3,9 @@
   "action": "accept_daily_quest",
   "discovery": {
     "cardinality": "exactly_one",
-    "requiredFields": ["targetId"]
+    "requiredFields": [
+      "targetId"
+    ]
   },
   "args": {
     "expectedTargetId": "$target.targetId"
@@ -18,14 +20,30 @@
     "days_left_after": "2"
   },
   "worldAfter": [
-    { "field": "dailyQuestTargets", "excludesTarget": true },
-    { "field": "acceptedDailyQuest", "equals": true }
+    {
+      "field": "dailyQuestTargets",
+      "excludesTarget": true
+    },
+    {
+      "field": "acceptedDailyQuest",
+      "equals": true
+    }
   ],
   "stale": {
-    "refusedWith": ["daily_quest_already_accepted", "daily_quest_target_moved", "daily_quest_unavailable"]
+    "refusedWith": [
+      "daily_quest_already_accepted",
+      "daily_quest_target_moved",
+      "daily_quest_unavailable"
+    ]
   },
   "afterStale": [
-    { "field": "acceptedDailyQuest", "equals": true },
-    { "field": "dailyQuestTargets", "excludesTarget": true }
+    {
+      "field": "acceptedDailyQuest",
+      "equals": true
+    },
+    {
+      "field": "dailyQuestTargets",
+      "excludesTarget": true
+    }
   ]
 }

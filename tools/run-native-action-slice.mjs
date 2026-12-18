@@ -243,9 +243,17 @@ export function chooseTarget(snapshot, contract) {
 }
 
 /** `$target.<field>` substitution, or the literal the contract wrote. */
-export function buildRequestArgs(contract, target) {
+export function buildRequestArgs(contract, target, secondary = {}) {
   const built = {};
   for (const [name, declared] of Object.entries(contract.args)) {
+    const secondaryMatch =
+      typeof declared === "string" ? /^\$secondary\.([A-Za-z][A-Za-z0-9_]{0,63})$/u.exec(declared) : null;
+    if (secondaryMatch !== null) {
+      const value = secondary[secondaryMatch[1]];
+      if (value === undefined || value === null) refuse(`slice_secondary_binding_missing:${secondaryMatch[1]}`);
+      built[name] = value;
+      continue;
+    }
     const match = typeof declared === "string" ? /^\$target\.([A-Za-z][A-Za-z0-9_]{0,63})$/u.exec(declared) : null;
     if (match === null) {
       built[name] = declared;
@@ -257,6 +265,26 @@ export function buildRequestArgs(contract, target) {
     built[name] = value;
   }
   return built;
+}
+
+function resolveSecondaryBindings(snapshot, contract) {
+  const values = {};
+  for (const [argument, binding] of Object.entries(contract.secondaryBindings ?? {})) {
+    const rows = snapshot?.[binding.source];
+    if (!Array.isArray(rows)) refuse(`slice_secondary_surface_absent:${binding.source}`);
+    const match = rows.find(
+      (row) =>
+        row !== null &&
+        typeof row === "object" &&
+        Object.entries(binding.where).every(([field, expected]) => row[field] === expected) &&
+        row[binding.field] !== undefined &&
+        row[binding.field] !== null &&
+        row[binding.field] !== "",
+    );
+    if (match === undefined) refuse(`slice_secondary_binding_absent:${argument}:${binding.source}`);
+    values[argument] = match[binding.field];
+  }
+  return values;
 }
 
 /**
@@ -541,11 +569,13 @@ export async function runActionSlice({
 /** Bind one contract's row arguments and compile a one-action Host program script against the observed snapshot. */
 export function buildProgramScript(contract, snapshot) {
   const discovery = chooseTarget(snapshot, contract);
-  const args = buildRequestArgs(contract, discovery.chosen);
+  const secondary = resolveSecondaryBindings(snapshot, contract);
+  const args = buildRequestArgs(contract, discovery.chosen, secondary);
   return {
     script: `builder.${contract.action}(${JSON.stringify(args)});`,
     target: discovery.chosen,
     args,
+    secondary,
     discovery,
   };
 }

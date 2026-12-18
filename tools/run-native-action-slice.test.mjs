@@ -14,19 +14,7 @@ import {
   validateSmokeContract,
 } from "./lib/stardew-action-smoke-contract.mjs";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
-import {
-  buildProgramScript,
-  buildRequestArgs,
-  chooseTarget,
-  compareRequests,
-  judgeSlice,
-  runActionSlice,
-} from "./run-native-action-slice.mjs";
-import { runAcceptSpecialOrderSmoke } from "./run-stardew-native-local-player-accept-special-order-smoke.mjs";
-import { runClaimMuseumRewardSmoke } from "./run-stardew-native-local-player-claim-museum-reward-smoke.mjs";
-import { runCraftItemSmoke } from "./run-stardew-native-local-player-craft-item-smoke.mjs";
-import { runDepositSiloHaySmoke } from "./run-stardew-native-local-player-deposit-silo-hay-smoke.mjs";
-import { runPetAnimalSmoke } from "./run-stardew-native-local-player-pet-animal-smoke.mjs";
+import { buildProgramScript, chooseTarget, judgeSlice, runActionSlice } from "./run-native-action-slice.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
 
 /**
@@ -423,41 +411,6 @@ function answer(kind, client, request, receipts) {
   };
 }
 
-/**
- * The hand-written runner for each action whose contract still stands beside it, keyed by the action id.
- *
- * Each entry supplies only what ITS runner needs beyond the fake world: `pet_animal` reads the topology out of a client
- * config, so the one its own test uses is here rather than a second hand-written copy of the fixture's config.
- */
-const PET_ANIMAL_CONFIG = Object.freeze({
-  SaveId: "save",
-  WorldId: "world",
-  PlayerId: "player",
-  CompanionId: "companion",
-  PipeName: "pipe",
-  BridgeToken: "token",
-  DeniedActions: [],
-  DeniedActionFamilies: [],
-  ExperimentalActions: [],
-  NativeLocalPlayerFixture: {
-    Enable: true,
-    Bootstrap: { Enable: false },
-    FixtureScenario: "native_pet_animal_v1",
-    LogicalSaveName: "GameBuddyFixturePet",
-    ObservedSaveSlot: "GameBuddyFixturePet_1",
-  },
-});
-
-const HANDS_WRITTEN = Object.freeze({
-  accept_special_order: (client, receipts) =>
-    runAcceptSpecialOrderSmoke(client, receipts, {}, { terminalTimeoutMs: 1_000 }),
-  claim_museum_reward: (client, receipts) =>
-    runClaimMuseumRewardSmoke(client, receipts, {}, { terminalTimeoutMs: 1_000 }),
-  craft_item: (client, receipts) => runCraftItemSmoke(client, receipts, {}, { terminalTimeoutMs: 1_000 }),
-  pet_animal: (client, receipts) =>
-    runPetAnimalSmoke(client, receipts, PET_ANIMAL_CONFIG, { terminalTimeoutMs: 1_000 }),
-});
-
 const contractOf = (actionId) => loadSmokeContractFile(join(CONTRACTS_DIR, `${actionId}.json`));
 
 /**
@@ -509,173 +462,19 @@ test("every contract derives from its own declaration and agrees with the gate t
  * THE POPULATION OF THE AGREEMENT IS DERIVED FROM WHAT IS ON DISK, NOT LISTED HERE.
  *
  * A contract and its hand-written runner both still present is the one shape where the two readings CAN be compared;
- * the day a conversion lands, its pair disappears and so does this obligation. What must never happen is a pair whose
- * runner is still on disk and whose agreement nobody takes - that is the emptiness the retirement is supposed to end,
- * not a reading that passed.
+ * the day a conversion lands, its pair disappears and so does this obligation. Every contract here has now landed, so
+ * the derived population must be empty: a contract that still stands beside a runner would need a driver here again.
  */
-test("every contract that still stands beside a hand-written runner is driven by the agreement", () => {
+test("no contract stands beside a retired hand-written runner", () => {
   const pairs = readdirSync(CONTRACTS_DIR)
     .filter((name) => name.endsWith(".json"))
     .map((name) => JSON.parse(readFileSync(join(CONTRACTS_DIR, name), "utf8")).action)
     .filter((action) => existsSync(join(import.meta.dirname, runnerFileName(action))))
     .sort();
-  assert.ok(
-    pairs.length > 0,
-    "no contract stands beside a runner, so the request comparison examined nothing - that is a blocked reading, not a pass",
-  );
   assert.deepEqual(
-    Object.keys(HANDS_WRITTEN).sort(),
     pairs,
-    "a contract whose runner is still on disk needs a driver here; a pair with no driver is an agreement nobody reads",
-  );
-});
-
-/**
- * THE AGREEMENT: the two drivers send the same requests, and reach the same verdict over the same world.
- *
- * `checks` is deliberately compared where they overlap rather than for equality: the runner may make an assertion
- * the contract does not, and the engine names those keys in `unassertedEvidence` instead of silently passing them.
- * What must never differ is the verdict - and, since a verdict is worthless if the two drivers asked different
- * questions, the requests themselves.
- *
- * WHAT THIS STILL DOES NOT PROVE. The fake world answers success to any arguments it is handed; it knows nothing of
- * the bridge's envelope rules (an exact argument set, a deadline window, a scope, a revision). Request equality and
- * verdict equality together say the two drivers send the same object and agree about a world that invents its own
- * rules - they do not say the frame is sendable. Only a live run answers that.
- */
-for (const actionId of Object.keys(HANDS_WRITTEN)) {
-  test(`${actionId}: the contract engine and the hand-written runner send the same request`, async () => {
-    const contract = contractOf(actionId);
-
-    const handed = makeWorld(actionId);
-    const runnerResult = await HANDS_WRITTEN[actionId](handed.client, handed.receipts);
-
-    const sliced = makeWorld(actionId);
-    const engineResult = await runActionSlice({
-      client: sliced.client,
-      receipts: sliced.receipts,
-      contract,
-      terminalTimeoutMs: 1_000,
-    });
-
-    assert.equal(
-      runnerResult.state,
-      "passed",
-      `the hand-written runner must pass this world: ${runnerResult.reasonCode}`,
-    );
-    assert.equal(engineResult.state, "passed", `the engine must pass the same world: ${engineResult.reasonCode}`);
-    assert.equal(engineResult.reasonCode, runnerResult.reasonCode, "both must name the same success word");
-    // One execution frame, plus the contract's own stale re-send when it declares one, and nothing else: a slice is
-    // not a program. The runner's own frames are not asserted here - `compareRequests` below compares the two
-    // sequences whole, which is both the count and the contents.
-    assert.equal(
-      sliced.callCount(),
-      contract.stale === null ? 1 : 2,
-      "the engine dispatches one frame, plus the stale re-send the contract declares",
-    );
-    // THE READING THE VERDICT COMPARISON COULD NOT TAKE. Same count, same word, and two different questions.
-    const agreement = compareRequests(actionId, handed.requests, sliced.requests);
-    assert.ok(
-      agreement.identical,
-      `${agreement.finding} - request equality plus verdict equality still does not prove the frame is sendable; only a live run does`,
-    );
-    // The engine reports every receipt key it did not constrain, derived from the receipt it actually read: that
-    // list is the honest measure of what the contract could not cover for this action. A key either side of a
-    // `delta` entry is constrained by it.
-    const constrained = new Set([
-      ...Object.keys(contract.evidence),
-      ...contract.delta.flatMap((relation) => (relation.from === null ? [relation.to] : [relation.to, relation.from])),
-    ]);
-    const unconstrained = Object.keys(engineResult.evidence)
-      .filter((key) => !constrained.has(key))
-      .sort();
-    assert.deepEqual(engineResult.unassertedEvidence, unconstrained);
-    for (const [name, value] of Object.entries(engineResult.checks))
-      assert.equal(value, true, `${actionId}: engine check '${name}' is not true (${JSON.stringify(value)})`);
-  });
-}
-
-/**
- * THE CLAIM THE OLD EQUIVALENCE COULD NOT TEST, ON THE PAIR THAT REFUTED IT.
- *
- * `deposit_silo_hay`'s contract was reverted (`9942bf38`) after its live slice answered `bridge_rejected:invalid_envelope`
- * with `dispatchMs` 0 - the frame was never sent. Its args were `{x, y, expectedTargetId}`; the action's declaration
- * carries `{x, y, slot, expectedTargetId}`, and `slot` is the backpack slot HOLDING the hay, which the hand-written
- * runner reads from `inventoryItemFacts` at request time and the contract's single-row `$target.<field>` substitution
- * cannot express.
- *
- * BOTH ARG SETS ARE REAL: the runner's comes from driving `runDepositSiloHaySmoke` over the fake world, and the
- * contract's from `buildRequestArgs` - the function the engine itself calls - over the reverted contract file's own
- * `args`. Driven through the engine, that contract PASSES this world, because the fake world answers success to
- * whatever arguments it is handed. Verdict equality, success-word equality and dispatch-count equality all said
- * AGREE; the difference is visible only in what was sent.
- */
-test("deposit_silo_hay: the requests the two drivers send differ on `slot`, which no verdict could see", async () => {
-  const handed = makeWorld("deposit_silo_hay");
-  const runnerResult = await runDepositSiloHaySmoke(handed.client, handed.receipts, {}, { terminalTimeoutMs: 1_000 });
-  assert.equal(runnerResult.state, "passed", `the runner's own world: ${runnerResult.reasonCode}`);
-
-  // Verbatim `git show 352293e4:contracts/smoke/deposit_silo_hay.json`, with the fields the format fills in for a
-  // draft that states only discovery and args.
-  const draftedArgs = { x: "$target.x", y: "$target.y", expectedTargetId: "$target.targetId" };
-  const drafted = Object.freeze({
-    action: "deposit_silo_hay",
-    expectedState: "succeeded",
-    expectedReasonCode: "silo_hay_deposited",
-    discovery: {
-      source: "siloTargets",
-      cardinality: "at_least_one",
-      select: "first",
-      requiredFields: ["targetId", "x", "y"],
-      require: {},
-    },
-    args: draftedArgs,
-    evidence: {},
-    worldAfter: [],
-    afterStale: [],
-    stale: null,
-    delta: [],
-    unasserted: {},
-    assertion: null,
-    derived: deriveActionFacts("deposit_silo_hay"),
-  });
-  const sliced = makeWorld("deposit_silo_hay");
-  const engineResult = await runActionSlice({
-    client: sliced.client,
-    receipts: sliced.receipts,
-    contract: drafted,
-    terminalTimeoutMs: 1_000,
-  });
-  // THE BLIND READING, asserted rather than described: this world cannot tell the two requests apart.
-  assert.equal(engineResult.state, "passed", `the fake world answers the drafted frame: ${engineResult.reasonCode}`);
-  assert.equal(engineResult.reasonCode, runnerResult.reasonCode);
-  assert.equal(sliced.callCount(), handed.callCount(), "both dispatch one frame");
-
-  assert.equal(handed.requests.length, 1);
-  assert.equal(sliced.requests.length, 1);
-  assert.deepEqual(
-    buildRequestArgs({ args: draftedArgs }, { x: 6, y: 5, targetId: "silo_0123456789abcdef" }),
-    sliced.requests[0].args,
-    "the contract side of the comparison is the engine's own builder, over the reverted args",
-  );
-
-  const agreement = compareRequests("deposit_silo_hay", handed.requests, sliced.requests);
-  assert.equal(agreement.identical, false, "the two requests are not the same request");
-  assert.match(agreement.finding, /^equivalence_requests_differ:deposit_silo_hay:/u);
-  const [runnerArgs, contractArgs] = /:(\{[^}]*\}):(\{[^}]*\})$/u.exec(agreement.finding).slice(1);
-  assert.equal(JSON.parse(runnerArgs).slot, 3, "the runner sends the backpack slot holding the hay");
-  assert.deepEqual(
-    Object.keys(JSON.parse(contractArgs)).sort(),
-    ["expectedTargetId", "x", "y"],
-    "the contract sends the frame the Mod refused, and the finding names it",
-  );
-  // The falsifier for the comparison itself: the same two frames with `slot` restored agree, so a reader knows this
-  // reading is about the arguments and not about the two drivers having been given different worlds.
-  assert.deepEqual(
-    compareRequests("deposit_silo_hay", handed.requests, [
-      { action: "deposit_silo_hay", args: handed.requests[0].args },
-    ]),
-    { identical: true, finding: null },
+    [],
+    `these contracts still stand beside a hand-written runner that must be retired: ${pairs.join(", ")}`,
   );
 });
 

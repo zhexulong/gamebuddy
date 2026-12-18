@@ -7515,12 +7515,12 @@
       },
       {
         "actionId": "machine_inspect",
-        "runner": "run-stardew-native-local-player-machine-inspect-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_machine_inspect_v1"
       },
       {
         "actionId": "machine_load",
-        "runner": "run-stardew-native-local-player-machine-load-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_machine_coffee_load_v1"
       },
       {
@@ -7530,17 +7530,17 @@
       },
       {
         "actionId": "collect_animal_product",
-        "runner": "run-stardew-native-local-player-collect-animal-product-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_collect_animal_product_v1"
       },
       {
         "actionId": "feed_animal",
-        "runner": "run-stardew-native-local-player-feed-animal-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_feed_animal_v1"
       },
       {
         "actionId": "use_item",
-        "runner": "run-stardew-native-local-player-use-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_use_item_v1"
       },
       {
@@ -7580,12 +7580,12 @@
       },
       {
         "actionId": "place_wood_fence",
-        "runner": "run-stardew-native-local-player-place-wood-fence-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_place_wood_fence_v1"
       },
       {
         "actionId": "place_crab_pot",
-        "runner": "run-stardew-native-local-player-place-crab-pot-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_place_crab_pot_v1"
       },
       {
@@ -7605,7 +7605,7 @@
       },
       {
         "actionId": "pet_animal",
-        "runner": "run-stardew-native-local-player-pet-animal-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_pet_animal_v1"
       },
       {
@@ -7625,22 +7625,22 @@
       },
       {
         "actionId": "water_pet_bowl",
-        "runner": "run-stardew-native-local-player-water-pet-bowl-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_water_pet_bowl_v1"
       },
       {
         "actionId": "water_slime_hutch_trough",
-        "runner": "run-stardew-native-local-player-water-slime-hutch-trough-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_water_slime_hutch_trough_v1"
       },
       {
         "actionId": "chest_store",
-        "runner": "run-stardew-native-local-player-chest-store-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_chest_store_v1"
       },
       {
         "actionId": "chest_retrieve",
-        "runner": "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_chest_retrieve_v1"
       },
       {
@@ -7650,7 +7650,7 @@
       },
       {
         "actionId": "plant_sapling",
-        "runner": "run-stardew-native-local-player-plant-sapling-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_plant_sapling_v1"
       },
       {
@@ -7660,22 +7660,22 @@
       },
       {
         "actionId": "craft_item",
-        "runner": "run-stardew-native-local-player-craft-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_craft_item_v1"
       },
       {
         "actionId": "cook_recipe",
-        "runner": "run-stardew-native-local-player-cook-recipe-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_cook_recipe_v1"
       },
       {
         "actionId": "collect_crab_pot_output",
-        "runner": "run-stardew-native-local-player-crab-pot-collect-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_crab_pot_collect_v1"
       },
       {
         "actionId": "ship_item",
-        "runner": "run-stardew-native-local-player-ship-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_ship_item_v1"
       },
       {
@@ -7685,17 +7685,17 @@
       },
       {
         "actionId": "ride_bus",
-        "runner": "run-stardew-native-local-player-ride-bus-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_ride_bus_v1"
       },
       {
         "actionId": "withdraw_silo_hay",
-        "runner": "run-stardew-native-local-player-withdraw-silo-hay-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_withdraw_silo_hay_v1"
       },
       {
         "actionId": "use_obelisk",
-        "runner": "run-stardew-native-local-player-use-obelisk-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_use_obelisk_v1"
       },
       {
@@ -7710,7 +7710,7 @@
       },
       {
         "actionId": "select_mine_elevator_floor",
-        "runner": "run-stardew-native-local-player-mine-elevator-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_mine_elevator_v1"
       },
       {
@@ -7760,7 +7760,7 @@
       },
       {
         "actionId": "deposit_silo_hay",
-        "runner": "run-stardew-native-local-player-deposit-silo-hay-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_deposit_silo_hay_v1"
       },
       {
@@ -7780,7 +7780,7 @@
       },
       {
         "actionId": "enter_mine",
-        "runner": "run-stardew-native-local-player-enter-mine-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_enter_mine_v1"
       },
       {
@@ -7800,7 +7800,7 @@
       },
       {
         "actionId": "place_owned_object",
-        "runner": "run-stardew-native-local-player-place-owned-object-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_world_object_v1"
       },
       {
@@ -7830,12 +7830,12 @@
       },
       {
         "actionId": "dismount_transport",
-        "runner": "run-stardew-native-local-player-dismount-transport-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_dismount_transport_v1"
       },
       {
         "actionId": "use_warp_item",
-        "runner": "run-stardew-native-local-player-use-warp-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_use_warp_item_v1"
       },
       {
@@ -7845,17 +7845,17 @@
       },
       {
         "actionId": "claim_mail_attachment",
-        "runner": "run-stardew-native-local-player-claim-mail-attachment-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_claim_mail_attachment_v1"
       },
       {
         "actionId": "build_farm_building",
-        "runner": "run-stardew-native-local-player-build-farm-building-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_build_farm_building_v1"
       },
       {
         "actionId": "name_entity",
-        "runner": "run-stardew-native-local-player-name-entity-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_name_entity_v1"
       },
       {
@@ -7865,22 +7865,22 @@
       },
       {
         "actionId": "accept_special_order",
-        "runner": "run-stardew-native-local-player-accept-special-order-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_accept_special_order_v1"
       },
       {
         "actionId": "claim_museum_reward",
-        "runner": "run-stardew-native-local-player-claim-museum-reward-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_claim_museum_reward_v1"
       },
       {
         "actionId": "redeem_prize_ticket",
-        "runner": "run-stardew-native-local-player-prize-ticket-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_prize_ticket_v1"
       },
       {
         "actionId": "tailor_clothing",
-        "runner": "run-stardew-native-local-player-tailor-clothing-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_tailoring_v1"
       },
       {
@@ -7915,7 +7915,7 @@
       },
       {
         "actionId": "use_mine_ladder",
-        "runner": "run-stardew-native-local-player-use-mine-ladder-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_mine_use_ladder_exit_v1"
       },
       {
@@ -7925,7 +7925,7 @@
       },
       {
         "actionId": "fish_here",
-        "runner": "run-stardew-native-local-player-fish-here-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_fish_here_v1"
       },
       {
@@ -7940,7 +7940,7 @@
       },
       {
         "actionId": "remove_fence",
-        "runner": "run-stardew-native-local-player-remove-fence-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_remove_fence_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 92,
-      "sharesHarness": 92,
+      "runnerFound": 56,
+      "sharesHarness": 56,
       "missing": 0,
-      "contractRoute": 9
+      "contractRoute": 45
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

@@ -54,7 +54,10 @@ import { fileURLToPath } from "node:url";
  */
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const CONTRACTS = readFileSync(join(ROOT, "host", "src", "games", "stardew", "stardew-completion-contracts.ts"), "utf8");
+const CONTRACTS = readFileSync(
+  join(ROOT, "host", "src", "games", "stardew", "stardew-completion-contracts.ts"),
+  "utf8",
+);
 
 /** One accepted terminal of one action, with the evidence contract its row declares beside it. */
 type Arm = Readonly<{
@@ -178,7 +181,8 @@ function declaredArms(): { arms: Arm[]; rows: number; delegating: number } {
 }
 
 /** A member declaration of any shape, so the body a producer's evidence sits in can be read. */
-const MEMBER = /^[ \t]*(?:(?:private|internal|public|protected|static|sealed|override|partial|async|readonly|unsafe|new)\s+)+[\w<>?,\[\]\.\s]+?\s(?<name>\w+)\s*\(/gmu;
+const MEMBER =
+  /^[ \t]*(?:(?:private|internal|public|protected|static|sealed|override|partial|async|readonly|unsafe|new)\s+)+[\w<>?,\[\]\.\s]+?\s(?<name>\w+)\s*\(/gmu;
 const CALL = /\b(?:this\.)?(?<name>\w+)\s*\(/gu;
 
 type ProducerMember = Readonly<{ file: string; name: string; text: string }>;
@@ -317,26 +321,14 @@ function sameKind(accepted: string, value: string): boolean {
   const isBoolean = (token: string) => token === "true" || token === "false";
   const isNumber = (token: string) => /^-?\d+(?:\.\d+)?$/u.test(token);
   const isWord = (token: string) => /^[a-z][a-z0-9_]*$/u.test(token);
-  return (isBoolean(accepted) && isBoolean(value)) || (isNumber(accepted) && isNumber(value)) || (isWord(accepted) && isWord(value));
+  return (
+    (isBoolean(accepted) && isBoolean(value)) ||
+    (isNumber(accepted) && isNumber(value)) ||
+    (isWord(accepted) && isWord(value))
+  );
 }
 
-/**
- * THE DEBT, NAMED AND EXPIRING. One real finding in this population belongs to another unit's file, and it is a defect
- * rather than a disagreement: `ExecuteCollectCrabPotOutput` writes `native_entry=GameLocation.checkAction;CrabPot
- * .checkForAction`, and the `;` inside the value splits the receipt into a clause with no `=`, which the Host's shared
- * parser refuses - so every real `crab_pot_output_collected` success is unreadable, the same class as the
- * `shop_purchase` separator defect. The Mod calls `location.checkAction` (`:151`), so the honest value is that one entry;
- * the fix belongs to the file's owner, not here.
- *
- * AN ENTRY THAT STOPS MATCHING FAILS AS STALE, so this table cannot outlive the defect it names.
- */
-const UNREADABLE_DEBT: Readonly<Record<string, string>> = Object.freeze({
-  "collect_crab_pot_output.native_entry":
-    "farmhandexecutioncontroller.crabpotactions.cs:ExecuteCollectCrabPotOutput prints a `;` INSIDE the value "
-    + "(`native_entry=GameLocation.checkAction;CrabPot.checkForAction`), so the receipt splits into a clause with no `=` "
-    + "and the Host cannot parse it; outside this unit's approved files, and the fix is to print the entry the handler "
-    + "actually invoked (`location.checkAction`, `:151`)",
-});
+const UNREADABLE_DEBT: Readonly<Record<string, string>> = Object.freeze({});
 
 /** The arms this unit measured, so a refactor that drops one from the population fails instead of shrinking it. */
 const MUST_BE_WITNESSED: readonly string[] = Object.freeze([

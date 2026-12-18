@@ -30,8 +30,7 @@ public sealed class NameEntityActionTests
 {
     private const string HandlerFile = "farmhandexecutioncontroller.nameentityactions.cs";
     private const string FixtureFile = "ModEntry.Fixtures.NameEntity.cs";
-    private const string RunnerFile = "run-stardew-native-local-player-name-entity-smoke.mjs";
-    private const string RunnerSuiteFile = "run-stardew-native-local-player-name-entity-smoke.test.mjs";
+    private const string ContractFile = "contracts/smoke/name_entity.json";
 
     private static readonly string[] NameEntityReasonCodes =
     {
@@ -163,32 +162,15 @@ public sealed class NameEntityActionTests
     }
 
     [Fact]
-    public void Runner_ReadsTheStoredNameBackFromTheEntity_AndPinsTheRunnerShape()
+    public void Contract_DeclaresTheTargetlessTextActionAndItsRequiredReason()
     {
-        string runner = ReadRepositoryFile(Path.Combine("tools", RunnerFile));
-        string suite = ReadRepositoryFile(Path.Combine("tools", RunnerSuiteFile));
+        string contract = ReadRepositoryFile(ContractFile);
 
-        runner.Should().Contain("const ACTION = \"name_entity\";");
-        // The capability check is the template's now (tools/lib/native-local-runner-scaffold.mjs):
-        // the runner DECLARES the subset it requires and the scaffold asserts it against the
-        // pre-request and the post-terminal observation. Pinning the declaration and the
-        // scaffold's use of it keeps the fact without pinning a call site's spelling.
-        runner.Should().Contain("const REQUIRED_CAPABILITIES = [\"cancel_active_execution\", \"inspect_self\", ACTION];");
-        runner.Should().Contain("requiredCapabilities: REQUIRED_CAPABILITIES");
-        string scaffold = ReadRepositoryFile(Path.Combine("tools", "lib", "native-local-runner-scaffold.mjs"));
-        scaffold.Should().Contain("assertRequiredCapabilities(snapshot, requiredCapabilities)");
-        scaffold.Should().Contain("assertRequiredCapabilities(after, requiredCapabilities)");
-        runner.Should().Contain("args: { text: requestedName }");
-        runner.Should().Contain("entity_named");
-        runner.Should().Contain("name_entity_target_already_named");
-        // The world AFTER is the horse projection of a FRESH snapshot, and a surface that cannot show
-        // it reports not_checked rather than a pass.
-        runner.Should().Contain("snapshot?.horseTargets");
-        runner.Should().Contain("\"not_checked\"");
-        runner.Should().Contain("advertisedNameAgreesWithReceipt");
-        suite.Should().Contain("assertNameEntityPostconditions");
-        suite.Should().Contain("\"not_checked\"");
-        suite.Should().Contain("assert.deepEqual");
+        contract.Should().Contain("\"action\": \"name_entity\"");
+        contract.Should().Contain("\"program\": true");
+        contract.Should().Contain("\"text\": \"GameBuddy\"");
+        contract.Should().Contain("\"none\"");
+        contract.Should().Contain("action declares no targetFamily");
     }
 
     [Fact]

@@ -55,11 +55,6 @@
     "tools/run-stardew-native-local-player-chop-tree-source-smoke.test.mjs",
     "tools/run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
     "tools/run-stardew-native-local-player-clear-hoedirt-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-collect-animal-product-smoke.mjs",
-    "tools/run-stardew-native-local-player-collect-animal-product-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-cook-recipe-smoke.mjs",
-    "tools/run-stardew-native-local-player-crab-pot-collect-smoke.mjs",
-    "tools/run-stardew-native-local-player-craft-item-smoke.mjs",
     "tools/run-stardew-native-local-player-crop-runner-harness.test.mjs",
     "tools/run-stardew-native-local-player-cut-weeds-smoke.mjs",
     "tools/run-stardew-native-local-player-dig-artifact-spot-smoke.mjs",
@@ -70,8 +65,6 @@
     "tools/run-stardew-native-local-player-equip-tool-preflight.test.mjs",
     "tools/run-stardew-native-local-player-equip-tool-smoke.mjs",
     "tools/run-stardew-native-local-player-equip-tool-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-feed-animal-smoke.mjs",
-    "tools/run-stardew-native-local-player-feed-animal-smoke.test.mjs",
     "tools/run-stardew-native-local-player-fertilize-tile-smoke.mjs",
     "tools/run-stardew-native-local-player-harvest-crop-smoke.mjs",
     "tools/run-stardew-native-local-player-interact-npc-with-item-smoke.mjs",
@@ -79,10 +72,6 @@
     "tools/run-stardew-native-local-player-machine-ab-smoke.test.mjs",
     "tools/run-stardew-native-local-player-machine-collect-output-smoke.mjs",
     "tools/run-stardew-native-local-player-machine-collect-output-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-machine-inspect-smoke.mjs",
-    "tools/run-stardew-native-local-player-machine-inspect-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-machine-load-smoke.mjs",
-    "tools/run-stardew-native-local-player-machine-load-smoke.test.mjs",
     "packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1",
     "tools/run-stardew-native-local-player-move-smoke.mjs",
     "tools/run-stardew-native-local-player-move-smoke.test.mjs",
@@ -93,27 +82,18 @@
     "tools/run-stardew-native-local-player-navigation-read-only-smoke.mjs",
     "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs",
     "tools/run-stardew-native-local-player-npc-relationship-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-pet-animal-smoke.mjs",
-    "tools/run-stardew-native-local-player-pet-animal-smoke.test.mjs",
     "tools/run-stardew-native-local-player-pickup-item-smoke.mjs",
     "tools/run-stardew-native-local-player-pickup-item-smoke.test.mjs",
     "tools/run-stardew-native-local-player-place-crab-pot-fixture-smoke.mjs",
     "tools/run-stardew-native-local-player-place-crab-pot-fixture-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-place-crab-pot-smoke.mjs",
-    "tools/run-stardew-native-local-player-place-crab-pot-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-place-wood-fence-smoke.mjs",
-    "tools/run-stardew-native-local-player-place-wood-fence-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-plant-sapling-smoke.mjs",
     "tools/run-stardew-native-local-player-plant-seed-smoke.mjs",
     "tools/run-stardew-native-local-player-refill-watering-can-smoke.mjs",
     "tools/run-stardew-native-local-player-refill-watering-can-smoke.test.mjs",
     "tools/run-stardew-native-local-player-ride-minecart-smoke.mjs",
     "tools/run-stardew-native-local-player-ride-minecart-smoke.test.mjs",
     "tools/run-stardew-native-local-player-scythe-crop-smoke.mjs",
-    "tools/run-stardew-native-local-player-ship-item-smoke.mjs",
     "tools/run-stardew-native-local-player-till-soil-smoke.mjs",
     "tools/run-stardew-native-local-player-till-soil-smoke.test.mjs",
-    "tools/run-stardew-native-local-player-use-item-smoke.mjs",
     "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
     "tools/run-stardew-native-local-player-water-crop-smoke.test.mjs",
     "tools/run-stardew-native-local-stop-deadline-probe.mjs",
@@ -412,36 +392,6 @@
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-clear-hoedirt-smoke.test.mjs"
     },
     {
-      "path": "tools/run-stardew-native-local-player-collect-animal-product-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-collect-animal-product-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-collect-animal-product-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-collect-animal-product-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-cook-recipe-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-cook-recipe-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-crab-pot-collect-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-crab-pot-collect-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-craft-item-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-craft-item-smoke.mjs"
-    },
-    {
       "path": "tools/run-stardew-native-local-player-crop-runner-harness.test.mjs",
       "classification": "conformance-test",
       "disposition": "keep-project-local",
@@ -502,18 +452,6 @@
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-equip-tool-smoke.test.mjs"
     },
     {
-      "path": "tools/run-stardew-native-local-player-feed-animal-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-feed-animal-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-feed-animal-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-feed-animal-smoke.test.mjs"
-    },
-    {
       "path": "tools/run-stardew-native-local-player-fertilize-tile-smoke.mjs",
       "classification": "canonical-scenario",
       "disposition": "keep-project-local",
@@ -554,30 +492,6 @@
       "classification": "conformance-test",
       "disposition": "keep-project-local",
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-machine-collect-output-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-machine-inspect-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-machine-inspect-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-machine-inspect-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-machine-inspect-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-machine-load-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-machine-load-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-machine-load-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-machine-load-smoke.test.mjs"
     },
     {
       "path": "packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1",
@@ -640,18 +554,6 @@
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-npc-relationship-smoke.test.mjs"
     },
     {
-      "path": "tools/run-stardew-native-local-player-pet-animal-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-pet-animal-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-pet-animal-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-pet-animal-smoke.test.mjs"
-    },
-    {
       "path": "tools/run-stardew-native-local-player-pickup-item-smoke.mjs",
       "classification": "canonical-scenario",
       "disposition": "keep-project-local",
@@ -674,36 +576,6 @@
       "classification": "conformance-test",
       "disposition": "keep-project-local",
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-place-crab-pot-fixture-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-place-crab-pot-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-place-crab-pot-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-place-crab-pot-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-place-crab-pot-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-place-wood-fence-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-place-wood-fence-smoke.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-place-wood-fence-smoke.test.mjs",
-      "classification": "conformance-test",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "tests/legacy/run-stardew-native-local-player-place-wood-fence-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-plant-sapling-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-plant-sapling-smoke.mjs"
     },
     {
       "path": "tools/run-stardew-native-local-player-plant-seed-smoke.mjs",
@@ -730,12 +602,6 @@
       "futureProjectPath": "scenarios/run-stardew-native-local-player-scythe-crop-smoke.mjs"
     },
     {
-      "path": "tools/run-stardew-native-local-player-ship-item-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-ship-item-smoke.mjs"
-    },
-    {
       "path": "tools/run-stardew-native-local-player-till-soil-smoke.mjs",
       "classification": "canonical-scenario",
       "disposition": "keep-project-local",
@@ -746,12 +612,6 @@
       "classification": "conformance-test",
       "disposition": "keep-project-local",
       "futureProjectPath": "tests/legacy/run-stardew-native-local-player-till-soil-smoke.test.mjs"
-    },
-    {
-      "path": "tools/run-stardew-native-local-player-use-item-smoke.mjs",
-      "classification": "canonical-scenario",
-      "disposition": "keep-project-local",
-      "futureProjectPath": "scenarios/run-stardew-native-local-player-use-item-smoke.mjs"
     },
     {
       "path": "tools/run-stardew-native-local-player-water-crop-smoke.mjs",

@@ -54,20 +54,8 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "fertilizer_applied",
     "native_fertilize_tile_v1",
   ),
-  gate(
-    "machine_inspect",
-    1,
-    "run-stardew-native-local-player-machine-inspect-smoke.mjs",
-    "machine_inspected",
-    "native_machine_inspect_v1",
-  ),
-  gate(
-    "machine_load",
-    1,
-    "run-stardew-native-local-player-machine-load-smoke.mjs",
-    "machine_coffee_loaded",
-    "native_machine_coffee_load_v1",
-  ),
+  gate("machine_inspect", 1, null, "machine_inspected", "native_machine_inspect_v1", "contract"),
+  gate("machine_load", 1, null, "machine_input_loaded", "native_machine_coffee_load_v1", "contract"),
   gate(
     "machine_collect_output",
     1,
@@ -75,21 +63,9 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "machine_coffee_collected",
     "native_machine_coffee_load_v1",
   ),
-  gate(
-    "collect_animal_product",
-    1,
-    "run-stardew-native-local-player-collect-animal-product-smoke.mjs",
-    "animal_product_collected",
-    "native_collect_animal_product_v1",
-  ),
-  gate(
-    "feed_animal",
-    1,
-    "run-stardew-native-local-player-feed-animal-smoke.mjs",
-    "hay_placed_in_trough",
-    "native_feed_animal_v1",
-  ),
-  gate("use_item", 1, "run-stardew-native-local-player-use-item-smoke.mjs", "item_used", "native_use_item_v1"),
+  gate("collect_animal_product", 1, null, "animal_product_collected", "native_collect_animal_product_v1", "contract"),
+  gate("feed_animal", 1, null, "hay_placed_in_trough", "native_feed_animal_v1", "contract"),
+  gate("use_item", 1, null, "item_used", "native_use_item_v1", "contract"),
   // Promoted 2026-10-12 after its native-local live gate passed on all five checks: the pond emptied
   // (occupants 1 -> 0, fish type -> none), the receipt agreed with the world, the published target DISAPPEARED
   // from discovery, the ejected fish were OBSERVED as ground itemTargets, and a stale target was refused by name.
@@ -136,20 +112,8 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "tree_source_chopped",
     "native_chop_tree_source_v1",
   ),
-  gate(
-    "place_wood_fence",
-    1,
-    "run-stardew-native-local-player-place-wood-fence-smoke.mjs",
-    "wood_fence_placed",
-    "native_place_wood_fence_v1",
-  ),
-  gate(
-    "place_crab_pot",
-    1,
-    "run-stardew-native-local-player-place-crab-pot-smoke.mjs",
-    "crab_pot_placed",
-    "native_place_crab_pot_v1",
-  ),
+  gate("place_wood_fence", 1, null, "wood_fence_placed", "native_place_wood_fence_v1", "contract"),
+  gate("place_crab_pot", 1, null, "crab_pot_placed", "native_place_crab_pot_v1", "contract"),
   gate(
     "bait_crab_pot",
     1,
@@ -184,13 +148,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // single per-pet `grantedFriendshipForPet` flag, so a second farmer's pet in the
   // same day grants 0. Verified in the real Host-LAN + AI-Farmhand topology
   // (pet_completed, friendship 0->12, day_recorded, friendship_callback).
-  gate(
-    "pet_animal",
-    1,
-    "run-stardew-native-local-player-pet-animal-smoke.mjs",
-    "pet_completed",
-    "native_pet_animal_v1",
-  ),
+  gate("pet_animal", 1, null, "pet_completed", "native_pet_animal_v1", "contract"),
   // Two native branches, so the descriptor names the one the live run proved:
   // the quest-delivery branch is checked first and short-circuits the gift path.
   gate(
@@ -213,19 +171,14 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "npc_relationship_inspected",
     "native_npc_relationship_v1",
   ),
-  gate(
-    "water_pet_bowl",
-    1,
-    "run-stardew-native-local-player-water-pet-bowl-smoke.mjs",
-    "pet_bowl_watered",
-    "native_water_pet_bowl_v1",
-  ),
+  gate("water_pet_bowl", 1, null, "pet_bowl_watered", "native_water_pet_bowl_v1", "contract"),
   gate(
     "water_slime_hutch_trough",
     1,
-    "run-stardew-native-local-player-water-slime-hutch-trough-smoke.mjs",
+    null,
     "slime_hutch_trough_watered",
     "native_water_slime_hutch_trough_v1",
+    "contract",
   ),
   gate("chest_store", 1, null, "chest_stored", "native_chest_store_v1", "contract"),
   gate("chest_retrieve", 1, null, "chest_retrieved", "native_chest_retrieve_v1", "contract"),
@@ -236,36 +189,12 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "tree_moss_harvested",
     "native_harvest_tree_moss_v1",
   ),
-  gate(
-    "plant_sapling",
-    1,
-    "run-stardew-native-local-player-plant-sapling-smoke.mjs",
-    "sapling_planted",
-    "native_plant_sapling_v1",
-  ),
+  gate("plant_sapling", 1, null, "sapling_planted", "native_plant_sapling_v1", "contract"),
   gate("cut_weeds", 1, "run-stardew-native-local-player-cut-weeds-smoke.mjs", "weeds_cut", "native_cut_weeds_v1"),
-  gate(
-    "craft_item",
-    1,
-    "run-stardew-native-local-player-craft-item-smoke.mjs",
-    "crafted_item_created",
-    "native_craft_item_v1",
-  ),
-  gate(
-    "cook_recipe",
-    1,
-    "run-stardew-native-local-player-cook-recipe-smoke.mjs",
-    "dish_cooked",
-    "native_cook_recipe_v1",
-  ),
-  gate(
-    "collect_crab_pot_output",
-    1,
-    "run-stardew-native-local-player-crab-pot-collect-smoke.mjs",
-    "crab_pot_output_collected",
-    "native_crab_pot_collect_v1",
-  ),
-  gate("ship_item", 1, "run-stardew-native-local-player-ship-item-smoke.mjs", "item_shipped", "native_ship_item_v1"),
+  gate("craft_item", 1, null, "crafted_item_created", "native_craft_item_v1", "contract"),
+  gate("cook_recipe", 1, null, "dish_cooked", "native_cook_recipe_v1", "contract"),
+  gate("collect_crab_pot_output", 1, null, "crab_pot_output_collected", "native_crab_pot_collect_v1", "contract"),
+  gate("ship_item", 1, null, "item_shipped", "native_ship_item_v1", "contract"),
   // Promoted to live_verified: a real target-version native-local run produced
   // `succeeded/minecart_ride_completed` on the recorded fixture scenario
   // (station Farm (2,9), network Default, destination Town). The run settles
@@ -282,22 +211,10 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // not a fixture-authored warp: the runner proves the native terminal
   // (bus_arrived), the fare actually deducted, and the world moving the actor to
   // the desert. Live evidence: fixtures/stardew/RUNBOOK.md §35.
-  gate("ride_bus", 1, "run-stardew-native-local-player-ride-bus-smoke.mjs", "bus_arrived", "native_ride_bus_v1"),
+  gate("ride_bus", 1, null, "bus_arrived", "native_ride_bus_v1", "contract"),
   // Promoted 2026-10-06 after their native-local live gates passed on a rebuilt fixture environment.
-  gate(
-    "withdraw_silo_hay",
-    1,
-    "run-stardew-native-local-player-withdraw-silo-hay-smoke.mjs",
-    "silo_hay_taken",
-    "native_withdraw_silo_hay_v1",
-  ),
-  gate(
-    "use_obelisk",
-    1,
-    "run-stardew-native-local-player-use-obelisk-smoke.mjs",
-    "obelisk_arrived",
-    "native_use_obelisk_v1",
-  ),
+  gate("withdraw_silo_hay", 1, null, "silo_hay_taken", "native_withdraw_silo_hay_v1", "contract"),
+  gate("use_obelisk", 1, null, "obelisk_arrived", "native_use_obelisk_v1", "contract"),
 
   // Buying is the transaction only; the action refuses if the owner is out of reach so a
   // walk failure can never be reported as a trade failure. The runner also proves the two
@@ -318,13 +235,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // floor-set projection following, and the door the refusal left open. Promoted
   // 2026-11-14 after a live slice passed every check, `afterStale` included.
   gate("toggle_animal_door", 1, null, "animal_door_toggled", "native_toggle_animal_door_v1", "contract"),
-  gate(
-    "select_mine_elevator_floor",
-    1,
-    "run-stardew-native-local-player-mine-elevator-smoke.mjs",
-    "mine_elevator_floor_selected",
-    "native_mine_elevator_v1",
-  ),
+  gate("select_mine_elevator_floor", 1, null, "mine_elevator_floor_selected", "native_mine_elevator_v1", "contract"),
   // Promoted to live_verified (2026-10-04): each of these produced a real
   // target-version native-local run with its own receipt and fresh postcondition
   // in the loop-closure wave. Publication review is a separate, optional marker
@@ -353,13 +264,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "sign_display_set",
     "native_set_sign_display_v1",
   ),
-  gate(
-    "deposit_silo_hay",
-    1,
-    "run-stardew-native-local-player-deposit-silo-hay-smoke.mjs",
-    "silo_hay_deposited",
-    "native_deposit_silo_hay_v1",
-  ),
+  gate("deposit_silo_hay", 1, null, "silo_hay_deposited", "native_deposit_silo_hay_v1", "contract"),
   gate(
     "toggle_tool_light",
     1,
@@ -369,7 +274,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   ),
   gate("use_raft", 1, "run-stardew-native-local-player-use-raft-smoke.mjs", "raft_launched", "native_use_raft_v1"),
   gate("mount_transport", 1, null, "horse_mounted", "native_mount_transport_v1", "contract"),
-  gate("enter_mine", 1, "run-stardew-native-local-player-enter-mine-smoke.mjs", "mine_entered", "native_enter_mine_v1"),
+  gate("enter_mine", 1, null, "mine_entered", "native_enter_mine_v1", "contract"),
   // WIA §4.2: the two modal-handling primitives. Promoted to live_verified on owner ruling
   // (2026-10-06) after both crossed the live gate: a real native-local run each, with its own
   // receipt (RUNBOOK 32 dismiss-chain, 33 answer-question). They stay Experimental in name
@@ -405,13 +310,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "native_multi_day_v1",
   ),
   // Promoted to live-verified on 2026-10-08 after their native-local gates passed.
-  gate(
-    "place_owned_object",
-    1,
-    "run-stardew-native-local-player-place-owned-object-smoke.mjs",
-    "owned_object_placed",
-    "native_world_object_v1",
-  ),
+  gate("place_owned_object", 1, null, "owned_object_placed", "native_world_object_v1", "contract"),
   gate(
     "remove_placed_item",
     1,
@@ -441,76 +340,22 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "wearable_unequipped",
     "native_unequip_wearable_v1",
   ),
-  gate(
-    "dismount_transport",
-    1,
-    "run-stardew-native-local-player-dismount-transport-smoke.mjs",
-    "transport_dismounted",
-    "native_dismount_transport_v1",
-  ),
-  gate(
-    "use_warp_item",
-    1,
-    "run-stardew-native-local-player-use-warp-item-smoke.mjs",
-    "warp_item_arrived",
-    "native_use_warp_item_v1",
-  ),
+  gate("dismount_transport", 1, null, "transport_dismounted", "native_dismount_transport_v1", "contract"),
+  gate("use_warp_item", 1, null, "warp_item_arrived", "native_use_warp_item_v1", "contract"),
   gate("pan_ore", 1, "run-stardew-native-local-player-pan-ore-smoke.mjs", "ore_panned", "native_pan_ore_v1"),
-  gate(
-    "claim_mail_attachment",
-    1,
-    "run-stardew-native-local-player-claim-mail-attachment-smoke.mjs",
-    "mail_claimed",
-    "native_claim_mail_attachment_v1",
-  ),
+  gate("claim_mail_attachment", 1, null, "mail_claimed", "native_claim_mail_attachment_v1", "contract"),
   // Promoted to live-verified after their native-local gates passed.
-  gate(
-    "build_farm_building",
-    1,
-    "run-stardew-native-local-player-build-farm-building-smoke.mjs",
-    "farm_building_built",
-    "native_build_farm_building_v1",
-  ),
-  gate(
-    "name_entity",
-    1,
-    "run-stardew-native-local-player-name-entity-smoke.mjs",
-    "entity_named",
-    "native_name_entity_v1",
-  ),
+  gate("build_farm_building", 1, null, "farm_building_built", "native_build_farm_building_v1", "contract"),
+  gate("name_entity", 1, null, "entity_named", "native_name_entity_v1", "contract"),
   gate("accept_daily_quest", 1, null, "daily_quest_accepted", "native_accept_daily_quest_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
-  gate(
-    "accept_special_order",
-    1,
-    "run-stardew-native-local-player-accept-special-order-smoke.mjs",
-    "special_order_accepted",
-    "native_accept_special_order_v1",
-  ),
+  gate("accept_special_order", 1, null, "special_order_accepted", "native_accept_special_order_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
-  gate(
-    "claim_museum_reward",
-    1,
-    "run-stardew-native-local-player-claim-museum-reward-smoke.mjs",
-    "museum_rewards_collected",
-    "native_claim_museum_reward_v1",
-  ),
+  gate("claim_museum_reward", 1, null, "museum_rewards_collected", "native_claim_museum_reward_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
-  gate(
-    "redeem_prize_ticket",
-    1,
-    "run-stardew-native-local-player-prize-ticket-smoke.mjs",
-    "prize_ticket_redeemed",
-    "native_prize_ticket_v1",
-  ),
+  gate("redeem_prize_ticket", 1, null, "prize_ticket_redeemed", "native_prize_ticket_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
-  gate(
-    "tailor_clothing",
-    1,
-    "run-stardew-native-local-player-tailor-clothing-smoke.mjs",
-    "clothing_tailored",
-    "native_tailoring_v1",
-  ),
+  gate("tailor_clothing", 1, null, "clothing_tailored", "native_tailoring_v1", "contract"),
   // Promoted to live-verified: its native-local gate passed and its receipt is a real world change.
   gate(
     "dye_clothing_with_item",
@@ -558,13 +403,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "talk_to_npc_talked",
     "native_talk_to_npc_v1",
   ),
-  gate(
-    "use_mine_ladder",
-    1,
-    "run-stardew-native-local-player-use-mine-ladder-smoke.mjs",
-    "mine_left",
-    "native_mine_use_ladder_exit_v1",
-  ),
+  gate("use_mine_ladder", 1, null, "mine_left", "native_mine_use_ladder_exit_v1", "contract"),
   gate(
     "move_placed_furniture",
     1,
@@ -586,7 +425,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   //
   // Its fixture world (`native_fish_here_v1`) arms exactly that Given and casts nothing: a rod
   // that takes bait with bait in it, the morning's stamina, and the actor beside castable water.
-  gate("fish_here", 1, "run-stardew-native-local-player-fish-here-smoke.mjs", "fish_caught", "native_fish_here_v1"),
+  gate("fish_here", 1, null, "fish_caught", "native_fish_here_v1", "contract"),
   gate(
     "break_resource_clump",
     1,
@@ -601,13 +440,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "furniture_rotated",
     "native_rotate_furniture_v1",
   ),
-  gate(
-    "remove_fence",
-    1,
-    "run-stardew-native-local-player-remove-fence-smoke.mjs",
-    "fence_removed",
-    "native_remove_fence_v1",
-  ),
+  gate("remove_fence", 1, null, "fence_removed", "native_remove_fence_v1", "contract"),
   gate("open_geode", 1, "run-stardew-native-local-player-open-geode-smoke.mjs", "geode_opened", "native_open_geode_v1"),
   gate(
     "sweep_scythe",
@@ -672,10 +505,7 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // ITS ACCEPTANCE TERMINAL IS DECLARED IN `STARDEW_RECIPIENT_AUTHORITY_TERMINALS` below, because the sender cannot spell
   // it: the engine deletes the proposal the moment the recipient decides, so the run reads the recipient's own record.
 
-  // Same ship_item capability over IslandWest's island bin. The runner is
-  // identical because the action advertises through the same shippingBinTargets
-  // channel; only the fixture scenario (island house upgraded) differs.
-  ship_item_island: "run-stardew-native-local-player-ship-item-smoke.mjs",
+  // ship_item_island is a lane alias of the contract-routed ship_item action.
   // Lane G recovery-chain harness: drives breakpoint rejected -> equip recovery
   // -> retry succeeded within one native-local session over the till_soil
   // fixture. Not a new action; it grants no capability.
