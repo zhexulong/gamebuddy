@@ -98,7 +98,7 @@ internal static class ActionHeadlessSuccessFixtures
             ["soilTiles"] = new(Set("till_soil"), BuildSoilTiles),
             ["cropTargets"] = new(Set("harvest_crop", "water_crop"), BuildCropTargets),
             ["chests"] = new(Set("chest_store", "chest_retrieve"), BuildChests),
-            ["machineTargets"] = new(Set("machine_collect_output", "machine_inspect"), BuildMachineTargets),
+            ["machineTargets"] = new(Set("machine_collect_output", "machine_inspect", "machine_load"), BuildMachineTargets),
             ["worldObjectTargets"] = new(Set("place_owned_object"), BuildWorldObjectTargets),
             ["grassTargets"] = new(Set("cut_grass"), BuildGrassTargets),
             ["hoeDirtTargets"] = new(Set("clear_hoedirt"), (harness, actionId, descriptor) =>
@@ -418,6 +418,22 @@ internal static class ActionHeadlessSuccessFixtures
     private static HeadlessSuccessPlan BuildMachineTargets(
         ActionRunnerHarness harness, string actionId, FarmhandActionDescriptor descriptor)
     {
+        if (actionId == "machine_load")
+        {
+            harness.World.StandAt(2, 2);
+            harness.PlaceFurnace(3, 2);
+            harness.PutInPackSlot(0, "(O)378", 5);
+            harness.PutInPackSlot(1, "(O)382", 1);
+            return new HeadlessSuccessPlan(
+                actionId,
+                new BridgeExecutionArgs
+                {
+                    X = 3,
+                    Y = 2,
+                    Slot = 0,
+                    ExpectedQualifiedItemId = "(O)378",
+                });
+        }
         harness.World.StandAt(2, 2);
         StardewValley.Object keg = TargetFamilyCompletenessTests.TargetFamilyWorld.PlacedObject(
             "(BC)12", name: null, category: -9);

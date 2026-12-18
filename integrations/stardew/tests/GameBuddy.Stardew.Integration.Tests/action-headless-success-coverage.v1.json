@@ -239,10 +239,6 @@
       "reasonCode": "actor_pose_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
     },
-    "machine_load": {
-      "reasonCode": "machine_load_input_fixture_pending",
-      "owner": "stardew-headless-fixture-lane"
-    },
     "move_placed_furniture": {
       "reasonCode": "furniture_animation_fixture_pending",
       "owner": "stardew-headless-fixture-lane"
