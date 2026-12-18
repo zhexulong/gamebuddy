@@ -239,7 +239,20 @@ test("red (fixture, the frozen tree at fcc2c1b7~1): sweep_scythe's entry named a
     !tree.includes("run-stardew-native-local-player-sweep-scythe-smoke.mjs"),
     "the frozen index must not carry the runner the catalog named, or this reading would replay nothing",
   );
-  const report = checkLiveRunnerCoverage({ catalogSource: realCatalog(), artifacts: { runners: tree, contracts: [] } });
+  // The historical reading was taken while that row was runner-routed; the current row routes through its contract, so
+  // the frozen tree is played against the route the frozen catalog action carried.
+  const report = checkLiveRunnerCoverage({
+    catalogSource: realCatalog(),
+    artifacts: { runners: tree, contracts: [] },
+    resolveRoute: (action) =>
+      action === "sweep_scythe"
+        ? {
+            route: "runner",
+            gate: "tools/run-stardew-native-local-player-sweep-scythe-smoke.mjs",
+            problem: null,
+          }
+        : resolveStardewActionGateRoute(action),
+  });
   assertFinding(report, /^runner_file_missing:sweep_scythe:run-stardew-native-local-player-sweep-scythe-smoke\.mjs$/u);
 });
 

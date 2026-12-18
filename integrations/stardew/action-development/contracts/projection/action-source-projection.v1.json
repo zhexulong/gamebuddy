@@ -7950,7 +7950,7 @@
       },
       {
         "actionId": "sweep_scythe",
-        "runner": "run-stardew-native-local-player-sweep-scythe-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_cut_weeds_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 41,
-      "sharesHarness": 41,
+      "runnerFound": 40,
+      "sharesHarness": 40,
       "missing": 0,
-      "contractRoute": 60
+      "contractRoute": 61
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

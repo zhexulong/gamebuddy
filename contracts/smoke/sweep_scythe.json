@@ -1,0 +1,12 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "sweep_scythe",
+  "program": true,
+  "discovery": {
+    "none": "action declares no targetFamily; fixture native_cut_weeds_v1 warps the actor beside one weed with a scythe"
+  },
+  "args": {
+    "x": 2,
+    "y": 9
+  }
+}

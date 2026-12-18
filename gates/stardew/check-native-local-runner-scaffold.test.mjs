@@ -52,7 +52,8 @@ import { describeMemberDiff } from "../../tools/lib/member-diff.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const MIGRATED = "tools/run-stardew-native-local-player-sweep-scythe-smoke.mjs";
+const MIGRATED = "tools/run-stardew-native-local-player-machine-collect-output-smoke.mjs";
+const HISTORICAL_SWEEP = "tools/run-stardew-native-local-player-sweep-scythe-smoke.mjs";
 /**
  * The scan MINUS the declared session drivers: a runner that drives a whole session cannot supply a single-action
  * `defineSmokeScenario`, so the population the template question is asked of excludes exactly the declared rows.
@@ -203,23 +204,23 @@ test("the baseline records the runners that predate the template, each with its 
 });
 
 test("red (history): the pre-migration sweep-scythe runner is a finding that names what it spells", (t) => {
-  const historical = runnerAtRevision(COPY_REVISION, MIGRATED);
+  const historical = runnerAtRevision(COPY_REVISION, HISTORICAL_SWEEP);
   if (typeof historical !== "string") return t.skip(`not measured: ${historical.unavailable}`);
   // The revision really is the copy: 627 lines that read their own config and connect their own client.
   assert.ok(historical.split("\n").length > 600, "the pinned revision no longer carries the copied runner");
-  const population = runnerFiles({ root: REPOSITORY_ROOT });
-  const runners = population.map((file) => ({
-    file,
-    source: file === MIGRATED ? historical : readFileSync(resolve(REPOSITORY_ROOT, file), "utf8"),
-  }));
-  const baseline = readBaseline({ root: REPOSITORY_ROOT }).filter((entry) => entry.file !== MIGRATED);
+  const population = runnerFiles({ root: REPOSITORY_ROOT }).filter((file) => file !== MIGRATED);
+  const runners = [
+    ...population.map((file) => ({ file, source: readFileSync(resolve(REPOSITORY_ROOT, file), "utf8") })),
+    { file: HISTORICAL_SWEEP, source: historical },
+  ];
+  const baseline = readBaseline({ root: REPOSITORY_ROOT }).filter((entry) => entry.file !== HISTORICAL_SWEEP);
   const report = judge({ runners, baseline });
   assert.equal(report.ok, false);
   assert.equal(report.conforming, 0, "at that revision no runner imported the template");
   assertFinding(
     report,
     new RegExp(
-      `^runner_reimplements_the_scaffold:${MIGRATED}:no_template_import\\+hand_written_bootstrap:readNativeClientConfig\\+` +
+      `^runner_reimplements_the_scaffold:${HISTORICAL_SWEEP}:no_template_import\\+hand_written_bootstrap:readNativeClientConfig\\+` +
         "hand_written_bootstrap:connectNativeLocalClient\\+hand_written_bootstrap:connectWithRetry$",
       "u",
     ),

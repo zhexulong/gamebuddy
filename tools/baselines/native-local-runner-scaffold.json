@@ -605,11 +605,6 @@
       "reason": "predates_the_primitives"
     },
     {
-      "file": "tools/run-stardew-native-local-player-sweep-scythe-smoke.mjs",
-      "primitive": "sameTile",
-      "reason": "predates_the_primitives"
-    },
-    {
       "file": "tools/run-stardew-native-local-player-talk-to-npc-smoke.mjs",
       "primitive": "tileChebyshevDistance",
       "reason": "predates_the_primitives"

@@ -378,13 +378,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("rotate_furniture", 1, null, "furniture_rotated", "native_rotate_furniture_v1", "contract"),
   gate("remove_fence", 1, null, "fence_removed", "native_remove_fence_v1", "contract"),
   gate("open_geode", 1, null, "geode_opened", "native_open_geode_v1", "contract"),
-  gate(
-    "sweep_scythe",
-    1,
-    "run-stardew-native-local-player-sweep-scythe-smoke.mjs",
-    "scythe_sweep_cut",
-    "native_cut_weeds_v1",
-  ),
+  gate("sweep_scythe", 1, null, "scythe_sweep_cut", "native_cut_weeds_v1", "contract"),
   gate(
     "offer_gift_to_player",
     1,
