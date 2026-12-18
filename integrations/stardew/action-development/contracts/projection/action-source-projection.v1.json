@@ -7465,7 +7465,7 @@
       },
       {
         "actionId": "stand_up",
-        "runner": "run-stardew-native-local-player-stand-up-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 12,
-      "sharesHarness": 12,
+      "runnerFound": 11,
+      "sharesHarness": 11,
       "missing": 0,
-      "contractRoute": 89
+      "contractRoute": 90
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

@@ -1,0 +1,15 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "stand_up",
+  "program": false,
+  "prerequisites": [{ "kind": "sit_on_seat" }],
+  "discovery": {
+    "none": "stand_up names only the actor's body; the prerequisite seats her on the fixture's own seat"
+  },
+  "args": {},
+  "evidence": {
+    "stood_up_before": "false",
+    "stood_up_after": "true",
+    "native_dispatched": "true"
+  }
+}

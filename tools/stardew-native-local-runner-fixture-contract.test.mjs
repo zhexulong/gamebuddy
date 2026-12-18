@@ -87,9 +87,6 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   // The equip-tool smoke runner stays on disk as a shared helper after its gate moved to
   // `contracts/smoke/equip_tool.json`: `live-action` drives it directly for --held and --warm-equip.
   "run-stardew-native-local-player-equip-tool-smoke.mjs": "equip_tool",
-  // The sit-seat smoke runner stays on disk as a shared helper after its gate moved to
-  // `contracts/smoke/sit_seat.json`: the stand_up gate runner composes `runSitSeatSmoke` for its seated Given.
-  "run-stardew-native-local-player-sit-seat-smoke.mjs": "sit_seat",
   // The advance-day smoke runner stays on disk as a shared helper after its gate moved to
   // `contracts/smoke/sleep.json`: the shared-world action driver still names it for sleep.
   "run-stardew-native-local-player-advance-day-smoke.mjs": "sleep",

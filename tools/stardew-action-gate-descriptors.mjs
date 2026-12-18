@@ -30,9 +30,9 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   // two-body LAN world (`player_tile=48,10;actor_tile=48,9;distance_after=1.00`). The gate requires a descriptor row for
   // any lifecycle above `experimental`, and the terminal named here is the reason code the LIVE receipt carried.
   gate("sit_seat", 1, null, "seated", null, "contract"),
-  // `stand_up` has its own runner because `live-action` judges the run by the terminal it reports: the seat run's
-  // verdict is `seated`, and reusing it here reported a green seat as a blocked stand.
-  gate("stand_up", 1, "run-stardew-native-local-player-stand-up-smoke.mjs", "stood_up"),
+  // `stand_up`'s contract states the seated Given as a `sit_on_seat` prerequisite, so its own terminal is `stood_up`
+  // without borrowing the seat run's `seated` verdict.
+  gate("stand_up", 1, null, "stood_up", null, "contract"),
   gate("hold_up_item", 1, null, "item_held_up", null, "contract"),
   gate("accompany_player", 1, "run-stardew-native-local-player-accompany-player-smoke.mjs", "beside_player"),
   gate("equip_tool", 1, null, "tool_equipped", null, "contract"),
@@ -564,12 +564,6 @@ export const STARDEW_CONTRACT_HELPER_RUNNERS = Object.freeze({
     ]),
     reason:
       "live-action drives runEquipToolSmoke directly for --held perturbations and --warm-equip, and the stage launcher's equip-tool child composes it; the contract route carries the equip_tool gate itself",
-  }),
-  sit_seat: Object.freeze({
-    runner: "run-stardew-native-local-player-sit-seat-smoke.mjs",
-    consumers: Object.freeze(["tools/run-stardew-native-local-player-stand-up-smoke.mjs"]),
-    reason:
-      "the stand_up gate runner composes runSitSeatSmoke from this module for its seated Given, while the sit_seat gate itself is its contract",
   }),
   sleep: Object.freeze({
     runner: "run-stardew-native-local-player-advance-day-smoke.mjs",
