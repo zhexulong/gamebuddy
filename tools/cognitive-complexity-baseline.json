@@ -15,22 +15,6 @@
       "value": 34
     },
     {
-      "id": "cs:ActionHeadlessSuccessFixtures.ValidateCoverage(IReadOnlyList<HeadlessActionOutcome>,string)",
-      "language": "cs",
-      "name": "ActionHeadlessSuccessFixtures.ValidateCoverage(IReadOnlyList<HeadlessActionOutcome>,string)",
-      "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ActionHeadlessSuccessFixtures.cs",
-      "line": 94,
-      "value": 47
-    },
-    {
-      "id": "cs:ActionSurfaceDeterministicMatrixTests.EveryActionSurfaceExecutionActionHasADeterministicCompileExecuteTerminalCase()",
-      "language": "cs",
-      "name": "ActionSurfaceDeterministicMatrixTests.EveryActionSurfaceExecutionActionHasADeterministicCompileExecuteTerminalCase()",
-      "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ActionSurfaceDeterministicMatrixTests.cs",
-      "line": 28,
-      "value": 43
-    },
-    {
       "id": "cs:ActiveExecutionProjectionSourceShapeTests.WithoutComments(string)",
       "language": "cs",
       "name": "ActiveExecutionProjectionSourceShapeTests.WithoutComments(string)",
@@ -250,14 +234,6 @@
       "line": 17,
       "value": 38,
       "reason": "recorded at 604844a6: 54 -> 56, and `line` -> 17. `ecf18222` (one charged tool use covers the engine's own footprint) is the only commit touching this file in b047bb19..604844a6, and the two points are the charged-use branches it added to the per-action dispatch. 56 is the ceiling now."
-    },
-    {
-      "id": "cs:HeadlessSuccessScenarios.Load()",
-      "language": "cs",
-      "name": "HeadlessSuccessScenarios.Load()",
-      "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/HeadlessSuccessScenarios.cs",
-      "line": 72,
-      "value": 39
     },
     {
       "id": "cs:LightObservationReuseTests.WithoutComments(string)",

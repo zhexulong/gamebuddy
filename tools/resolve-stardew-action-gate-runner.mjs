@@ -16,10 +16,12 @@ const TOOLS_DIRECTORY = "tools";
  *
  * Resolution grants no capability, changes no lifecycle, and never claims publication or success.
  */
+const LANE_ALIASES = Object.freeze({ fridge_store: "chest_store", fridge_retrieve: "chest_retrieve" });
+
 export function resolveStardewActionGateRunner(actionId) {
   if (typeof actionId !== "string" || !/^[a-z][a-z0-9_]{1,127}$/.test(actionId))
     throw new Error("invalid_stardew_action_id");
-  const route = resolveStardewActionGateRoute(actionId);
+  const route = resolveStardewActionGateRoute(LANE_ALIASES[actionId] ?? actionId);
   if (route.route === null) throw new Error("unknown_stardew_action_id");
   if (route.route === CONTRACT_ROUTE) return null;
   return route.gate.startsWith(`${TOOLS_DIRECTORY}/`) ? route.gate.slice(TOOLS_DIRECTORY.length + 1) : route.gate;

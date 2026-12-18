@@ -825,15 +825,6 @@
       ]
     },
     {
-      "hash": "f034b543e8de",
-      "tokens": 92,
-      "sites": [
-        "tools/run-stardew-native-local-player-chest-store-smoke.mjs:67",
-        "tools/run-stardew-native-local-player-enter-mine-smoke.mjs:43",
-        "tools/run-stardew-native-local-player-plant-sapling-smoke.mjs:69"
-      ]
-    },
-    {
       "hash": "f65ee064b432",
       "tokens": 45,
       "sites": [

@@ -1,0 +1,19 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "chest_retrieve",
+  "program": true,
+  "tier": "single_player_real_save",
+  "expectedReasonCodes": ["chest_retrieved"],
+  "bindRow": "chests",
+  "rowBindings": {
+    "chestId": "chestId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": ["chestId"]
+  },
+  "args": {
+    "expectedQualifiedItemId": "(O)24"
+  }
+}

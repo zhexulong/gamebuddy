@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
+  STARDEW_PAIRED_LIVE_ACTION_IDS,
   STARDEW_PUBLISHED_ACTION_GATES,
 } from "../stardew-action-gate-descriptors.mjs";
 import { SMOKE_CONTRACT_SCHEMA } from "./stardew-action-smoke-contract.mjs";
@@ -85,12 +86,15 @@ function gateEvidence({ action, route, gate, executes, scenario, terminalReasonC
 }
 
 function resolved({ source, action, route, gate, executes, scenario, terminalReasonCode, contract = null }) {
+  const tier =
+    contract?.tier ?? (STARDEW_PAIRED_LIVE_ACTION_IDS.includes(action) ? "paired_live" : "single_player_real_save");
   return Object.freeze({
     source,
     action,
     route,
     gate,
     executes,
+    tier,
     problem: null,
     contract,
     evidence: gateEvidence({ action, route, gate, executes, scenario, terminalReasonCode }),
@@ -147,19 +151,20 @@ function contractRoute(row, root) {
       ...base,
       problem: refusal("stardew_action_gate_contract_action", action, `${gate} declares ${String(contract.action)}`),
     });
-  // Two records for one fact: the row's terminal and the contract's own success word. They are allowed to differ only
-  // by absence, never by value, or the gate table and the contract judge the same run differently.
-  if (
-    contract.expectedReasonCode !== undefined &&
-    contract.expectedReasonCode !== null &&
-    contract.expectedReasonCode !== row.terminalReasonCode
-  )
+  // Two records for one fact: the row's terminal and the contract's own success words. They are allowed to differ
+  // only by absence, never by value, or the gate table and the contract judge the same run differently.
+  const declaredReasons = Array.isArray(contract.expectedReasonCodes)
+    ? contract.expectedReasonCodes
+    : contract.expectedReasonCode === undefined || contract.expectedReasonCode === null
+      ? null
+      : [contract.expectedReasonCode];
+  if (declaredReasons !== null && !declaredReasons.includes(row.terminalReasonCode))
     return refused({
       ...base,
       problem: refusal(
         "stardew_action_gate_contract_terminal",
         action,
-        `${gate} expects ${String(contract.expectedReasonCode)}, the gate row says ${String(row.terminalReasonCode)}`,
+        `${gate} expects ${declaredReasons.join("|")}, the gate row says ${String(row.terminalReasonCode)}`,
       ),
     });
   return resolved({

@@ -54,6 +54,11 @@ import { fileURLToPath } from "node:url";
 import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
 import { CONTRACT_ROUTE, resolveStardewActionGateRoute } from "./lib/stardew-action-gate-route.mjs";
+import {
+  groupRouteResolvedRows,
+  logicalNameFromObservedSlot,
+  preflightFixtureBootstrap,
+} from "./lib/stardew-action-gate-groups.mjs";
 import { loadSmokeContractFile } from "./lib/stardew-action-smoke-contract.mjs";
 import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
 import { buildSlicePlan, runSliceLive } from "./run-native-action-slice.mjs";
@@ -68,7 +73,8 @@ export const LIFECYCLE_RESULT_SCHEMA = "gamebuddy-stardew-closure-backend-result
 const GAME_PATH_ENV = "GAMEBUDDY_STARDEW_GAME_PATH";
 const EQUIP_TOOL_ACTION_ID = "equip_tool";
 /** The launcher's own observed-slot contract for a disposable action run. */
-const OBSERVED_SAVE_SLOT = /^GameBuddyFixture[A-Za-z0-9]{0,64}_[0-9]{1,32}$/u;
+const OBSERVED_SAVE_SLOT = /^GameBuddyFixture[A-Za-z0-9]{0,64}(?:_[0-9]{1,32})?$/u;
+const LOGICAL_SAVE_NAME = /^GameBuddyFixture[A-Za-z0-9]{0,64}$/u;
 /**
  * The launcher's `-TimeoutSeconds` bounds pipe readiness only, so the batch's own
  * wall clock has to carry the action, its terminal wait and the pinned teardown
@@ -423,7 +429,7 @@ export function parseBatchArgs(argv = [], env = process.env) {
 
 function countStates(actions) {
   const counts = { total: actions.length, passed: 0, blocked: 0, missing: 0 };
-  for (const row of actions) counts[row.state] += 1;
+  for (const row of actions) counts[row.state] = (counts[row.state] ?? 0) + 1;
   return Object.freeze(counts);
 }
 
@@ -521,9 +527,10 @@ export async function runBatch({
   runGate,
   runContractGate,
   runPrecheck,
+  runBootstrapPreflight,
   log = () => {},
 } = {}) {
-  const request = parseBatchArgs(argv, env);
+  let request = parseBatchArgs(argv, env);
   const gates = selectGates(request.only);
   mkdirSync(request.runDir, { recursive: true });
   // Both per-action result files must live in a directory whose canonical path is
@@ -539,11 +546,74 @@ export async function runBatch({
   if (refused.length > 0)
     return { rollup: blockedRollup({ reasonCode: `gate_precheck_failed:${refused[0].name}`, runDir }), exitCode: 2 };
 
+  const injectedGate = runGate !== undefined || runContractGate !== undefined;
+  const bootstrap =
+    runBootstrapPreflight ?? (injectedGate ? async () => ({ state: "ready" }) : preflightFixtureBootstrap);
+  const logicalSaveName = LOGICAL_SAVE_NAME.test(request.saveName)
+    ? request.saveName
+    : logicalNameFromObservedSlot(request.saveName);
+  const bootstrapOutcome = await bootstrap({
+    fixtureRoot: request.fixtureRoot,
+    modsPath: request.modsPath,
+    releaseDir: request.releaseDir,
+    gamePath: request.gamePath,
+    saveName: request.saveName,
+    templateName: request.templateName,
+    logicalSaveName,
+    runDir: request.runDir,
+    windowMode: request.windowMode,
+    timeoutSeconds: request.timeoutSeconds,
+    action: gates[0]?.actionId ?? null,
+  });
+  if (bootstrapOutcome?.state !== "ready")
+    return {
+      rollup: blockedRollup({
+        reasonCode: `fixture_bootstrap_${String(bootstrapOutcome?.reasonCode ?? "blocked")}`,
+        runDir,
+      }),
+      exitCode: 2,
+    };
+  if (typeof bootstrapOutcome.observedSaveSlot === "string" && bootstrapOutcome.observedSaveSlot !== request.saveName)
+    request = Object.freeze({
+      ...request,
+      saveName: bootstrapOutcome.observedSaveSlot,
+      templateName: bootstrapOutcome.templateName ?? request.templateName,
+    });
+
+  const routeById = new Map(gates.map((entry) => [entry.actionId, resolveStardewActionGateRoute(entry.actionId)]));
+  const grouped = groupRouteResolvedRows([...routeById.values()]);
+  const pairedLive = new Set(grouped.pairedLive.map((entry) => entry.actionId));
+  const groupedBlocked = new Map(grouped.blocked.map((entry) => [entry.actionId, entry]));
+
   const gate = runGate ?? createLauncherGate({ request });
   const contractGate = runContractGate ?? ((args) => runContractActionGate({ ...args, env }));
   const actions = [];
   for (const entry of gates) {
-    const route = resolveStardewActionGateRoute(entry.actionId);
+    const route = routeById.get(entry.actionId);
+    if (pairedLive.has(entry.actionId)) {
+      const row = Object.freeze({
+        actionId: entry.actionId,
+        state: "paired_live",
+        reasonCode: "paired_live_gate_owned_by_multiplayer",
+        terminalReasonCode: entry.terminalReasonCode,
+        lifecycleState: "paired_live",
+      });
+      actions.push(row);
+      log(`${entry.actionId}: ${row.state} (${row.reasonCode})`);
+      continue;
+    }
+    if (groupedBlocked.has(entry.actionId)) {
+      const row = Object.freeze({
+        actionId: entry.actionId,
+        state: "blocked",
+        reasonCode: String(groupedBlocked.get(entry.actionId).reasonCode ?? "gate_group_blocked"),
+        terminalReasonCode: entry.terminalReasonCode,
+        lifecycleState: "group_plan",
+      });
+      actions.push(row);
+      log(`${entry.actionId}: ${row.state} (${row.reasonCode})`);
+      continue;
+    }
     if (route.problem !== null) {
       const row = Object.freeze({
         actionId: entry.actionId,

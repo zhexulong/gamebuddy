@@ -14,6 +14,13 @@
  * that split, "this action is gated" and "this runner exists" were the same statement,
  * so no runner could ever be retired.
  */
+/** Actions whose live proof needs a second player; the single-player batch reports them as paired_live. */
+export const STARDEW_PAIRED_LIVE_ACTION_IDS = Object.freeze([
+  "send_multiplayer_chat",
+  "accompany_player",
+  "offer_gift_to_player",
+]);
+
 export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("move_to_tile", 1, "run-stardew-native-local-player-move-smoke.mjs", "target_reached"),
 
@@ -220,20 +227,8 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "slime_hutch_trough_watered",
     "native_water_slime_hutch_trough_v1",
   ),
-  gate(
-    "chest_store",
-    1,
-    "run-stardew-native-local-player-chest-store-smoke.mjs",
-    "chest_stored",
-    "native_chest_store_v1",
-  ),
-  gate(
-    "chest_retrieve",
-    1,
-    "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
-    "chest_retrieved",
-    "native_chest_retrieve_v1",
-  ),
+  gate("chest_store", 1, null, "chest_stored", "native_chest_store_v1", "contract"),
+  gate("chest_retrieve", 1, null, "chest_retrieved", "native_chest_retrieve_v1", "contract"),
   gate(
     "harvest_tree_moss",
     1,
@@ -670,8 +665,6 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // Mod answers `accompany_player_no_farmer_at_tile`, correctly, and proves nothing about following anyone). Registered
   // here rather than in the published table because the action is still Experimental.
 
-  fridge_store: "run-stardew-native-local-player-chest-store-smoke.mjs",
-
   // THE OFFER IS THE SENDER'S HALF OF A TWO-SIDED ACT. `offer_gift_to_player` asks a teammate to accept an item, and
   // only the recipient's answer in `PendingProposalDialog` moves the team's proposal to accepted or declined, so this
   // runner asserts the shapes the sender can be held to: the offer reached the team carrying the item the request
@@ -679,7 +672,6 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // ITS ACCEPTANCE TERMINAL IS DECLARED IN `STARDEW_RECIPIENT_AUTHORITY_TERMINALS` below, because the sender cannot spell
   // it: the engine deletes the proposal the moment the recipient decides, so the run reads the recipient's own record.
 
-  fridge_retrieve: "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
   // Same ship_item capability over IslandWest's island bin. The runner is
   // identical because the action advertises through the same shippingBinTargets
   // channel; only the fixture scenario (island house upgraded) differs.

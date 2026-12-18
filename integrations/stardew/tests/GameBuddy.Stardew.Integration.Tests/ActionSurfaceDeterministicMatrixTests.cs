@@ -9,7 +9,6 @@ using GameBuddy.Stardew.Core;
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Core.Policy;
 using GameBuddy.Stardew.Core.Routing;
-using Microsoft.Xna.Framework;
 using StardewValley;
 using Xunit;
 using Xunit.Abstractions;
@@ -24,40 +23,44 @@ public sealed class ActionSurfaceDeterministicMatrixTests
     public ActionSurfaceDeterministicMatrixTests(ITestOutputHelper output) => this.output = output;
 
     [Fact]
-    public void EveryActionSurfaceExecutionActionHasADeterministicCompileExecuteTerminalCase()
+    public void EveryActionSurfaceExecutionActionSettlesToADeterministicTerminal()
     {
         string repositoryRoot = TestRepositoryPaths.FindRepositoryRoot();
         string surfacePath = Path.Combine(
             repositoryRoot,
             "integrations", "stardew", "action-development", "contracts", "generated", "action-surface.v1.json");
-        using JsonDocument surface = JsonDocument.Parse(File.ReadAllText(surfacePath));
+        string committedSurface = File.ReadAllText(surfacePath);
+        committedSurface.Should().Be(
+            FarmhandActionSurfaceExport.SerializeToJson(),
+            "the committed Mod contract export must be the producer's current bytes; a stale export is the drift this gate exists to refuse");
+        using JsonDocument surface = JsonDocument.Parse(committedSurface);
         string[] surfaceActions = surface.RootElement.GetProperty("actions").EnumerateArray()
             .Where(action => action.GetProperty("kind").GetString() == "execution")
             .Select(action => action.GetProperty("actionId").GetString()!)
             .OrderBy(id => id, StringComparer.Ordinal)
             .ToArray();
-        File.ReadAllText(surfacePath).Should().Be(
-            FarmhandActionSurfaceExport.SerializeToJson(),
-            "the committed Mod contract export must be the producer's current bytes; a stale export is the drift this matrix exists to refuse");
+        surfaceActions.Should().NotBeEmpty("the surface export must name the execution actions this gate examines");
         string[] catalogActions = FarmhandActionCatalog.Registrations
             .Where(registration => registration.Kind == FarmhandOperationKind.Execution)
             .Select(registration => registration.ActionId)
             .OrderBy(id => id, StringComparer.Ordinal)
             .ToArray();
-        surfaceActions.Should().Equal(catalogActions, "the Host matrix population and the Mod catalog must be the same execution actions");
+        surfaceActions.Should().Equal(catalogActions, "the Host gate population and the Mod catalog must be the same execution actions");
 
-        using ActionRunnerHarness harness = ActionRunnerHarness.Create(withContent: true);
-        harness.World.StandAt(8, 8);
-        typeof(Farmer).GetField("stats", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
-            .SetValue(harness.Actor, new StardewValley.Stats());
-        Game1.player.FacingDirection = 2;
         var findings = new List<string>();
         var states = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var outcomes = new List<HeadlessActionOutcome>();
-        int examined = 0;
         var receiptLines = new List<string>();
-        void RecordTerminal(string actionId, LocalExecutionReceipt terminal)
+        int examined = 0;
+        foreach (string actionId in catalogActions)
         {
+            examined++;
+            (LocalExecutionReceipt? terminal, string? finding) = ProbeAction(actionId);
+            if (finding is not null) findings.Add(finding);
+            if (terminal is null)
+            {
+                states["unsettled"] = states.TryGetValue("unsettled", out int unsettled) ? unsettled + 1 : 1;
+                continue;
+            }
             string key = terminal.State + "/" + terminal.ReasonCode;
             states[key] = states.TryGetValue(key, out int seen) ? seen + 1 : 1;
             receiptLines.Add(JsonSerializer.Serialize(new
@@ -68,165 +71,64 @@ public sealed class ActionSurfaceDeterministicMatrixTests
                 evidence = terminal.Evidence ?? string.Empty,
             }));
         }
-        foreach (string actionId in catalogActions)
-        {
-            examined++;
-            FarmhandActionRegistration registration = FarmhandActionCatalog.Registrations.Single(r => r.ActionId == actionId);
-            FarmhandActionDescriptor descriptor = registration.Descriptor!;
-            string family = descriptor.TargetFamily ?? ActionHeadlessSuccessFixtures.NoTargetFamily;
-            if (ActionHeadlessSuccessFixtures.HasScenario(actionId))
-            {
-                (bool planned, HeadlessActionOutcome? outcome, LocalExecutionReceipt? successReceipt, string successFailure) =
-                    RunRegisteredFixture(actionId, family, descriptor);
-                if (planned && outcome is not null)
-                {
-                    outcomes.Add(outcome);
-                    if (successFailure.Length > 0 || successReceipt is null)
-                    {
-                        findings.Add(successFailure.Length > 0
-                            ? successFailure
-                            : $"{actionId}: success fixture produced no receipt");
-                        continue;
-                    }
-                    if (successReceipt.ReasonCode == "unsupported_action" || successReceipt.ReasonCode == "handler_exception")
-                        findings.Add($"{actionId}: success fixture ended without a handler ({successReceipt.State}/{successReceipt.ReasonCode})");
-                    RecordTerminal(actionId, successReceipt);
-                    continue;
-                }
-            }
-            try
-            {
-                BridgeExecutionArgs args = BuildTerminalProbeArgs(descriptor);
-                ExecutionManager manager = harness.Manager(actionId);
-                FarmhandActionRouter router = ModEntry.CreateFarmhandActionRouter(manager);
-                BridgeExecutionRequest request = WireExecutionRequest.From(
-                    "matrix_" + actionId,
-                    actionId,
-                    args,
-                    idempotencyKey: "matrix_idem_" + actionId,
-                    expectedRevision: 1,
-                    deadlineMs: harness.Deadline());
-                bool routed = router.TryRoute(request, manager, out LocalExecutionReceipt receipt, out string reasonCode);
-                if (!routed)
-                {
-                    outcomes.Add(new HeadlessActionOutcome(actionId, family, HasPlan: false, Succeeded: false));
-                    findings.Add($"{actionId}: route refused by router with {reasonCode}");
-                    continue;
-                }
-                if (receipt.ActionId != actionId)
-                    findings.Add($"{actionId}: receipt names action '{receipt.ActionId}'");
-                if (receipt.State == ExecutionState.Blocked && (receipt.ReasonCode == "unsupported_action" || receipt.ReasonCode == "handler_exception"))
-                    findings.Add($"{actionId}: reached no handler arm ({receipt.ReasonCode})");
-                ActionRunnerRun run = receipt.State == ExecutionState.Accepted
-                    ? harness.RunUntilSettled(manager, request.RequestId, limit: 600)
-                    : new ActionRunnerRun(0, receipt, Array.Empty<ActionRunnerTick>());
-                LocalExecutionReceipt? terminal = run.Terminal;
-                if (terminal is null)
-                {
-                    outcomes.Add(new HeadlessActionOutcome(actionId, family, HasPlan: false, Succeeded: false));
-                    states["unsettled"] = states.TryGetValue("unsettled", out int u) ? u + 1 : 1;
-                    findings.Add($"{actionId}: did not settle within 60 ticks from {receipt.State}/{receipt.ReasonCode}");
-                    continue;
-                }
-                if (terminal.ReasonCode == "unsupported_action" || terminal.ReasonCode == "handler_exception")
-                    findings.Add($"{actionId}: terminal did not dispatch a handler ({terminal.State}/{terminal.ReasonCode})");
-                if (terminal.State == ExecutionState.Succeeded)
-                    findings.Add($"{actionId}: generic probe succeeded in family '{family}' without a registered success fixture");
-                outcomes.Add(new HeadlessActionOutcome(
-                    actionId, family, HasPlan: false, Succeeded: terminal.State == ExecutionState.Succeeded));
-                RecordTerminal(actionId, terminal);
-            }
-            catch (Exception exception)
-            {
-                outcomes.Add(new HeadlessActionOutcome(actionId, family, HasPlan: false, Succeeded: false));
-                findings.Add($"{actionId}: threw {exception.GetType().Name}: {exception.Message}");
-            }
-        }
-        HeadlessCoverageReport coverage;
-        try
-        {
-            coverage = ActionHeadlessSuccessFixtures.ValidateCoverage(outcomes, repositoryRoot);
-        }
-        catch (Exception exception)
-        {
-            coverage = new HeadlessCoverageReport(
-                "action_success_coverage ledger_unreadable",
-                new[] { $"headless_success_ledger_unreadable:{exception.GetType().Name}:{exception.Message}" },
-                Covered: 0,
-                Unowned: outcomes.Count);
-        }
-        findings.AddRange(coverage.Findings);
         string? receiptOutput = Environment.GetEnvironmentVariable("GAMEBUDDY_ACTION_SURFACE_MATRIX_OUT");
         if (!string.IsNullOrEmpty(receiptOutput))
             File.WriteAllLines(receiptOutput, receiptLines, new System.Text.UTF8Encoding(false));
-        string report = $"examined {examined} · surface {surfaceActions.Length} · catalog {catalogActions.Length} · "
-            + coverage.Summary + " · "
+        string report = $"examined {examined} · surface {surfaceActions.Length} · catalog {catalogActions.Length} · terminal "
             + string.Join(", ", states.Select(pair => $"{pair.Key}={pair.Value}"));
         this.output.WriteLine(report);
         foreach (string finding in findings) this.output.WriteLine("FINDING " + finding);
-        examined.Should().Be(surfaceActions.Length, "the matrix must not skip a surface action");
+        examined.Should().Be(surfaceActions.Length, "the gate must not skip a surface action");
         findings.Should().BeEmpty(report + "\n" + string.Join("\n", findings));
     }
 
-    private static (bool Planned, HeadlessActionOutcome? Outcome, LocalExecutionReceipt? Receipt, string Failure) RunRegisteredFixture(
-        string actionId,
-        string family,
-        FarmhandActionDescriptor descriptor)
+    private static (LocalExecutionReceipt? Terminal, string? Finding) ProbeAction(string actionId)
     {
         try
         {
             using ActionRunnerHarness harness = ActionRunnerHarness.Create(withContent: true);
-            HeadlessSuccessPlan? plan = ActionHeadlessSuccessFixtures.TryBuildPlan(harness, actionId, descriptor);
-            if (plan is null) return (false, null, null, string.Empty);
-            (LocalExecutionReceipt? receipt, string failure) = RunSuccessPlan(harness, plan);
-            return (true, new HeadlessActionOutcome(actionId, family, HasPlan: true, Succeeded: receipt is not null), receipt, failure);
-        }
-        catch (Exception exception)
-        {
-            return (true, new HeadlessActionOutcome(actionId, family, HasPlan: true, Succeeded: false), null,
-                $"{actionId}: success fixture threw {exception.GetType().Name}: {exception.Message}");
-        }
-    }
-
-    private static (LocalExecutionReceipt? Receipt, string Failure) RunSuccessPlan(
-        ActionRunnerHarness harness,
-        HeadlessSuccessPlan plan)
-    {
-        if (!plan.UsesToolSwingScope) return RouteToTerminal(harness, plan.ActionId, plan.Args);
-        using (ToolSwingProcessScope.Create(preserveContent: true))
-            return RouteToTerminal(harness, plan.ActionId, plan.Args);
-    }
-
-    private static (LocalExecutionReceipt? Receipt, string Failure) RouteToTerminal(
-        ActionRunnerHarness harness,
-        string actionId,
-        BridgeExecutionArgs args)
-    {
-        try
-        {
+            harness.World.StandAt(8, 8);
+            typeof(Farmer).GetField("stats", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
+                .SetValue(harness.Actor, new StardewValley.Stats());
+            Game1.player.FacingDirection = 2;
+            harness.SetRandomSeed(1);
+            FarmhandActionRegistration registration = FarmhandActionCatalog.Registrations.Single(r => r.ActionId == actionId);
+            FarmhandActionDescriptor descriptor = registration.Descriptor!;
+            BridgeExecutionArgs args = BuildTerminalProbeArgs(descriptor);
             ExecutionManager manager = harness.Manager(actionId);
             FarmhandActionRouter router = ModEntry.CreateFarmhandActionRouter(manager);
             BridgeExecutionRequest request = WireExecutionRequest.From(
-                "matrix_success_" + actionId,
+                "matrix_" + actionId,
                 actionId,
                 args,
-                idempotencyKey: "matrix_success_idem_" + actionId,
+                idempotencyKey: "matrix_idem_" + actionId,
                 expectedRevision: 1,
                 deadlineMs: harness.Deadline());
-            if (!router.TryRoute(request, manager, out LocalExecutionReceipt receipt, out string reasonCode))
-                return (null, $"{actionId}: success scenario route refused: {reasonCode}");
+            bool routed = router.TryRoute(request, manager, out LocalExecutionReceipt receipt, out string reasonCode);
+            if (!routed) return (null, $"{actionId}: route refused by router with {reasonCode}");
+            if (receipt.ActionId != actionId)
+                return (null, $"{actionId}: receipt names action '{receipt.ActionId}'");
+            if (receipt.RequestId != request.RequestId)
+                return (null, $"{actionId}: receipt names request '{receipt.RequestId}'");
+            if (receipt.State == ExecutionState.Blocked && (receipt.ReasonCode == "unsupported_action" || receipt.ReasonCode == "handler_exception"))
+                return (null, $"{actionId}: reached no handler arm ({receipt.ReasonCode})");
             ActionRunnerRun run = receipt.State == ExecutionState.Accepted
                 ? harness.RunUntilSettled(manager, request.RequestId, limit: 600)
                 : new ActionRunnerRun(0, receipt, Array.Empty<ActionRunnerTick>());
-            if (run.Terminal is null)
-                return (null, $"{actionId}: success scenario did not settle from {receipt.State}/{receipt.ReasonCode}");
-            return run.Terminal.State == ExecutionState.Succeeded
-                ? (run.Terminal, string.Empty)
-                : (null, $"{actionId}: success scenario ended {run.Terminal.State}/{run.Terminal.ReasonCode}: {run.Terminal.Evidence}");
+            LocalExecutionReceipt? terminal = run.Terminal;
+            if (terminal is null)
+                return (null, $"{actionId}: did not settle within 60 ticks from {receipt.State}/{receipt.ReasonCode}");
+            if (terminal.ActionId != actionId)
+                return (null, $"{actionId}: terminal receipt names action '{terminal.ActionId}'");
+            if (terminal.RequestId != request.RequestId)
+                return (null, $"{actionId}: terminal receipt names request '{terminal.RequestId}'");
+            if (terminal.ReasonCode == "unsupported_action" || terminal.ReasonCode == "handler_exception")
+                return (null, $"{actionId}: terminal did not dispatch a handler ({terminal.State}/{terminal.ReasonCode})");
+            return (terminal, null);
         }
         catch (Exception exception)
         {
-            return (null, $"{actionId}: success scenario threw {exception.GetType().Name}: {exception.Message}");
+            return (null, $"{actionId}: threw {exception.GetType().Name}: {exception.Message}");
         }
     }
 

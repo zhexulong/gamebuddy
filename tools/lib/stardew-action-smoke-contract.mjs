@@ -112,7 +112,7 @@ const CONTRACT_KEYS = Object.freeze([
   "assertion",
 ]);
 
-const ISOLATION_MODES = Object.freeze(["fresh_session", "shared_session"]);
+const ISOLATION_MODES = Object.freeze(["fresh_session", "shared_session", "reset"]);
 const REAL_SAVE_TIERS = Object.freeze(["single_player_real_save", "paired_live", "heavy_real_window"]);
 /** Keys a contract may not carry because the action's own declaration (or the engine) already answers them. */
 const DERIVED_KEYS = Object.freeze([
