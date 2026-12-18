@@ -124,6 +124,7 @@ internal static class ActionHeadlessSuccessFixtures
         typeof(Farmer).GetField("stats", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
             .SetValue(harness.Actor, new StardewValley.Stats());
         Game1.player.FacingDirection = 2;
+        HeadlessFixtureWorld.EnsureDeclaredTools(harness, descriptor);
         return fixture.Build(harness, actionId, descriptor);
     }
 
@@ -242,7 +243,7 @@ internal static class ActionHeadlessSuccessFixtures
             throw new InvalidOperationException($"success_fixture_row_missing:{family}:{actionId}");
         return new HeadlessSuccessPlan(
             actionId,
-            BindArgsFromRow(descriptor, rows[0], harness),
+            HeadlessFixtureBinder.BindArgsFromRow(descriptor, rows[0], harness),
             UsesToolSwingScope: usesToolSwingScope);
     }
 
@@ -257,63 +258,8 @@ internal static class ActionHeadlessSuccessFixtures
         if (rows.Count == 0) throw new InvalidOperationException($"success_fixture_row_missing:rockSourceTargets:{actionId}");
         return new HeadlessSuccessPlan(
             actionId,
-            BindArgsFromRow(descriptor, rows[0], harness),
+            HeadlessFixtureBinder.BindArgsFromRow(descriptor, rows[0], harness),
             UsesToolSwingScope: true);
-    }
-
-    private static BridgeExecutionArgs BindArgsFromRow(
-        FarmhandActionDescriptor descriptor,
-        object row,
-        ActionRunnerHarness harness)
-    {
-        var rowValues = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        foreach (PropertyInfo property in row.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
-        {
-            if (property.GetIndexParameters().Length == 0) rowValues[property.Name] = property.GetValue(row);
-        }
-        object? Read(string name) => rowValues.TryGetValue(name, out object? value) ? value : null;
-        string? itemId = Read("QualifiedItemId") as string
-            ?? Read("LoadInputQualifiedItemId") as string
-            ?? Read("HeldQualifiedItemId") as string
-            ?? Read("ItemId") as string;
-        var args = new BridgeExecutionArgs();
-        foreach (FarmhandActionArgument argument in descriptor.Arguments)
-        {
-            if (argument.ResolvedAtExecution) continue;
-            object? value = argument.Name switch
-            {
-                "x" => Read("X"),
-                "y" => Read("Y"),
-                "expectedTargetId" => Read("TargetId"),
-                "expectedQualifiedItemId" => itemId ?? Read("QualifiedItemId"),
-                "chestId" => Read("ChestId") ?? Read("TargetId"),
-                "slot" => FindPackSlot(harness.Actor, itemId),
-                "charge" => 0,
-                "expectedSkill" or "expectedLevel" => 1,
-                _ when argument.Enum is { Count: > 0 } => argument.Enum[0],
-                _ => null,
-            };
-            if (value is null) continue;
-            PropertyInfo? property = typeof(BridgeExecutionArgs).GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .FirstOrDefault(candidate =>
-                    string.Equals(candidate.Name, argument.Name, StringComparison.OrdinalIgnoreCase));
-            if (property is null) continue;
-            Type target = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
-            property.SetValue(args, target.IsInstanceOfType(value) ? value : Convert.ChangeType(value, target));
-        }
-        return args;
-    }
-
-    private static int? FindPackSlot(Farmer actor, string? qualifiedItemId)
-    {
-        if (string.IsNullOrEmpty(qualifiedItemId)) return null;
-        for (int slot = 0; slot < actor.Items.Count; slot++)
-        {
-            Item? item = actor.Items[slot];
-            if (item is not null && string.Equals(item.QualifiedItemId, qualifiedItemId, StringComparison.Ordinal))
-                return slot;
-        }
-        return null;
     }
 
     private static HeadlessSuccessPlan BuildNoTarget(
@@ -351,7 +297,6 @@ internal static class ActionHeadlessSuccessFixtures
     private static HeadlessSuccessPlan BuildSoilTiles(
         ActionRunnerHarness harness, string actionId, FarmhandActionDescriptor descriptor)
     {
-        harness.World.PutToolInPackSlot(0, typeof(StardewValley.Tools.Hoe), "(T)Hoe", upgradeLevel: 0);
         harness.World.MakeDiggable(8, 9);
         harness.World.StandAt(8, 8);
         Game1.netWorldState.Value!.LocationWeather["Default"] = new StardewValley.Network.LocationWeather();
@@ -421,7 +366,7 @@ internal static class ActionHeadlessSuccessFixtures
         if (actionId == "machine_load")
         {
             harness.World.StandAt(2, 2);
-            harness.PlaceFurnace(3, 2);
+            HeadlessFixtureWorld.PlaceCraftableAt(harness, 3, 2, "(BC)13", 13);
             harness.PutInPackSlot(0, "(O)378", 5);
             harness.PutInPackSlot(1, "(O)382", 1);
             return new HeadlessSuccessPlan(
@@ -435,19 +380,13 @@ internal static class ActionHeadlessSuccessFixtures
                 });
         }
         harness.World.StandAt(2, 2);
-        StardewValley.Object keg = TargetFamilyCompletenessTests.TargetFamilyWorld.PlacedObject(
-            "(BC)12", name: null, category: -9);
-        keg.bigCraftable.Value = true;
-        keg.Type = "Crafting";
-        keg.ParentSheetIndex = 12;
-        keg.ItemId = "12";
+        StardewValley.Object keg = HeadlessFixtureWorld.PlaceCraftableAt(harness, 3, 2, "(BC)12", 12);
         StardewValley.Object wine = TargetFamilyCompletenessTests.TargetFamilyWorld.PlacedObject(
             "(O)348", name: null, category: 0);
         wine.Stack = 1;
         keg.heldObject.Value = wine;
         keg.readyForHarvest.Value = true;
         keg.MinutesUntilReady = 0;
-        harness.Farm.objects[new Microsoft.Xna.Framework.Vector2(3, 2)] = keg;
         if (actionId == "machine_inspect")
         {
             string targetId = ExecutionManager.BuildMachineTargetId(harness.Farm, 3, 2, keg.QualifiedItemId);
@@ -463,16 +402,7 @@ internal static class ActionHeadlessSuccessFixtures
     {
         harness.World.StandAt(4, 4);
         harness.World.MakeDiggable(5, 4);
-        harness.PutInPackSlot(2, "(BC)13", 1);
-        var furnace = (StardewValley.Object)harness.Actor.Items[2]!;
-        furnace.bigCraftable.Value = true;
-        furnace.Type = "Crafting";
-        furnace.ParentSheetIndex = 13;
-        furnace.Category = -9;
-        furnace.Edibility = -300;
-        furnace.ItemId = "13";
-        typeof(Item).GetField("_qualifiedItemId", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!
-            .SetValue(furnace, "(BC)13");
+        HeadlessFixtureWorld.PrepareCraftableInPack(harness, 2, "(BC)13", 13);
         return new HeadlessSuccessPlan(
             actionId,
             new BridgeExecutionArgs
@@ -489,7 +419,6 @@ internal static class ActionHeadlessSuccessFixtures
     {
         harness.World.StandAt(8, 8);
         harness.World.EnsureNativeFarmLookup();
-        harness.World.PutToolInPackSlot(0, typeof(StardewValley.Tools.MeleeWeapon), "(W)47", upgradeLevel: 0);
         harness.World.PlaceGrass(8, 9);
         Game1.player.CurrentToolIndex = 0;
         Game1.player.FacingDirection = 2;
