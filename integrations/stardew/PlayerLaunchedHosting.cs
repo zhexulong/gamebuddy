@@ -111,7 +111,7 @@ public sealed partial class ModEntry
                 CompanionCabinOutcome.PlacementRefused => "cabin_placement_refused",
                 CompanionCabinOutcome.Failed => "cabin_provisioning_failed",
                 CompanionCabinOutcome.WorldNotReady => "world_not_ready",
-                _ => "cabin_unavailable",
+                CompanionCabinOutcome.AlreadyUsable or CompanionCabinOutcome.UnlockedUnclaimedCabin or CompanionCabinOutcome.BuiltCabin => "cabin_unavailable",
             };
             return false;
         }

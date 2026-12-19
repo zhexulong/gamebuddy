@@ -20,7 +20,7 @@ public sealed partial class ModEntry
     private bool playerLaunchInviteBusy;
     private bool playerLaunchHintShown;
     private string? playerLaunchActiveSessionId;
-    private long playerLaunchStatusWatchGeneration;
+    private long playerLaunchStatusWatchGeneration = Environment.TickCount64;
 
     private bool PlayerLaunchInviteAvailable() =>
         this.config.FarmhandProvisioner?.Enable != true
@@ -129,6 +129,10 @@ public sealed partial class ModEntry
                 return;
             case PlayerLaunchProbeState.VersionMismatch:
                 this.ShowPlayerLaunchNotice("GameBuddy 服务版本不匹配，请更新 GameBuddy 后重试。");
+                return;
+            case PlayerLaunchProbeState.ServiceUnavailable:
+            case PlayerLaunchProbeState.InvalidResponse:
+                this.ShowPlayerLaunchNotice($"GameBuddy 服务未运行。请先启动 GameBuddy（托盘/开始菜单），再按 {this.PlayerLaunchInviteButton} 重试。");
                 return;
             default:
                 this.ShowPlayerLaunchNotice($"GameBuddy 服务未运行。请先启动 GameBuddy（托盘/开始菜单），再按 {this.PlayerLaunchInviteButton} 重试。");

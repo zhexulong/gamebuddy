@@ -66,6 +66,10 @@
     "integrations/stardew/ModEntry.Instrumentation.cs",
     "integrations/stardew/ModEntry.Persistence.cs",
     "integrations/stardew/ModEntry.cs",
+    "integrations/stardew/PlayerLaunchInvite.cs",
+    "integrations/stardew/PlayerLaunchInviteUi.cs",
+    "integrations/stardew/PlayerLaunchProbe.cs",
+    "integrations/stardew/PlayerLaunchedHosting.cs",
     "integrations/stardew/WindowModeManagement.cs"
   ]
 }
