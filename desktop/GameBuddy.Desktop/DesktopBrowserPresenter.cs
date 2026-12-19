@@ -14,10 +14,8 @@ namespace GameBuddy.Desktop;
 /// category and swallowed here.
 /// </para>
 /// <para>
-/// The entry is opened exactly once per launch by the automatic path, because the
-/// entry is a one-time admission and a second automated open is a second belief about
-/// it. An explicit tray <c>Open</c> is the player asking again, which is a different
-/// act and is allowed to repeat.
+/// Nothing opens this entry automatically at launch. The tray <c>Open</c> and a secondary
+/// invocation are explicit player requests and may repeat.
 /// </para>
 /// <para>
 /// The opener itself is the player's association, except in a launch that explicitly asks for a
@@ -35,7 +33,6 @@ internal sealed class DesktopBrowserPresenter
     private readonly string failureCategory;
     private Uri? entry;
     private int opened;
-    private int automatic;
 
     internal DesktopBrowserPresenter()
         : this(DesktopDevBrowserHook.Choose(Environment.GetEnvironmentVariable, OpenWithShell)) { }
@@ -83,20 +80,6 @@ internal sealed class DesktopBrowserPresenter
     {
         ArgumentNullException.ThrowIfNull(launchUrl);
         entry ??= launchUrl;
-    }
-
-    /// <summary>
-    /// Opens the presentation for the first time in this launch, at most once. It never
-    /// throws, so a browser that cannot start cannot end a healthy Host session.
-    /// </summary>
-    internal bool OpenOnce()
-    {
-        // A launch with no entry has nothing to open, and that attempt does not spend the one
-        // automatic open: the entry is adopted after the acknowledgement, which is later than the
-        // shell is constructed.
-        if (entry is null) return false;
-        if (Interlocked.Exchange(ref automatic, 1) != 0) return false;
-        return Open();
     }
 
     /// <summary>

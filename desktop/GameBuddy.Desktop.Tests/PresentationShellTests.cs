@@ -133,13 +133,12 @@ public sealed class PresentationShellTests
     }
 
     /// <summary>
-    /// The automatic open happens once and only after the handoff has delivered an entry, and a
-    /// browser that cannot start is a missing presentation rather than a failed session.
-    /// Catches: a second automatic open (a second belief about a one-time admission) and a
-    /// launch that dies because the player's shell has no handler.
+    /// The explicit open is only answered after the handoff adopts an entry, can repeat when
+    /// the player asks again, and a browser that cannot start is a missing presentation rather
+    /// than a failed session.
     /// </summary>
     [Fact]
-    public void The_entry_is_opened_exactly_once_by_the_automatic_path_and_never_by_a_broken_browser()
+    public void The_entry_is_opened_only_by_the_explicit_path_and_never_by_a_broken_browser()
     {
         var opened = new List<Uri>();
         var presenter = DesktopBrowserPresenter.CreateForTesting(url =>
@@ -147,24 +146,23 @@ public sealed class PresentationShellTests
             opened.Add(url);
             return true;
         });
-        Assert.False(presenter.OpenOnce());
+        Assert.False(presenter.Open());
         presenter.Adopt(new Uri(Entry));
-        Assert.True(presenter.OpenOnce());
-        Assert.False(presenter.OpenOnce());
+        Assert.True(presenter.Open());
         Assert.Equal(1, presenter.OpenCount);
-        // The tray's Open is the player asking again, which is a different act and may repeat.
         Assert.True(presenter.Open());
         Assert.Equal(2, opened.Count);
+        Assert.Equal(2, presenter.OpenCount);
         Assert.Equal(DesktopBrowserPresenter.OpenedCategory, presenter.ResultCategory());
 
         var unavailable = DesktopBrowserPresenter.CreateForTesting(_ => throw new InvalidOperationException("no handler"));
         unavailable.Adopt(new Uri(Entry));
-        Assert.False(unavailable.OpenOnce());
+        Assert.False(unavailable.Open());
         Assert.Equal(0, unavailable.OpenCount);
         Assert.Equal(DesktopBrowserPresenter.UnavailableCategory, unavailable.ResultCategory());
 
         var withoutEntry = DesktopBrowserPresenter.CreateForTesting(_ => true);
-        Assert.False(withoutEntry.OpenOnce());
+        Assert.False(withoutEntry.Open());
         Assert.Equal(DesktopBrowserPresenter.NotAdoptedCategory, withoutEntry.ResultCategory());
     }
 
@@ -199,7 +197,7 @@ public sealed class PresentationShellTests
 
         var presenter = DesktopBrowserPresenter.CreateForTesting(environment.ReadName, association);
         presenter.Adopt(new Uri(Entry));
-        Assert.True(presenter.OpenOnce());
+        Assert.True(presenter.Open());
         Assert.Equal(new[] { Entry }, opened.Select(url => url.AbsoluteUri));
         Assert.Equal(1, presenter.OpenCount);
         Assert.Equal(DesktopBrowserPresenter.OpenedCategory, presenter.ResultCategory());
@@ -246,7 +244,7 @@ public sealed class PresentationShellTests
 
         var presenter = DesktopBrowserPresenter.CreateForTesting(environment.ReadName, association);
         presenter.Adopt(new Uri(Entry));
-        Assert.False(presenter.OpenOnce());
+        Assert.False(presenter.Open());
         Assert.Empty(opened);
         Assert.Equal(0, presenter.OpenCount);
         Assert.Equal(DesktopDevBrowserHook.UnavailableCategory, presenter.ResultCategory());
@@ -274,10 +272,8 @@ public sealed class PresentationShellTests
             _ => throw new InvalidOperationException("a launch with an enabled hook must not consult the player's association"));
         presenter.Adopt(new Uri(Entry));
 
-        Assert.True(presenter.OpenOnce());
+        Assert.True(presenter.Open());
         await WaitFor(() => ReadNominatedProgramInvocations(report).Length == 1);
-        // The automatic open is still once per launch: the second ask starts nothing.
-        Assert.False(presenter.OpenOnce());
         Assert.Equal(1, presenter.OpenCount);
         Assert.Equal(DesktopBrowserPresenter.OpenedCategory, presenter.ResultCategory());
 
@@ -303,7 +299,7 @@ public sealed class PresentationShellTests
             url => { opened.Add(url); return true; });
         presenter.Adopt(new Uri(Entry));
 
-        Assert.False(presenter.OpenOnce());
+        Assert.False(presenter.Open());
         Assert.Equal(0, presenter.OpenCount);
         Assert.Equal(DesktopDevBrowserHook.UnavailableCategory, presenter.ResultCategory());
         // Nothing was opened as a second choice, and nothing was created on the way.
@@ -633,9 +629,9 @@ public sealed class PresentationShellTests
     }
 
     /// <summary>
-    /// The entry is opened only after the child has acknowledged, and only the exact child's frame
-    /// is trusted. Catches: a launcher that opens a browser for a launch that never reached
-    /// readiness, and one that reads the entry from a channel any process could write.
+    /// The entry is adopted only after the child has acknowledged, and only the exact child's frame
+    /// is trusted. The launch never opens a browser automatically; the tray Open is the player's
+    /// explicit request.
     /// </summary>
     [Fact]
     public void The_supervisor_reads_the_entry_after_the_acknowledgement_and_only_from_the_child()
@@ -646,13 +642,13 @@ public sealed class PresentationShellTests
         var spawn = source.IndexOf("WindowsNative.CreateProcess(runtimePath, commandLine", StringComparison.Ordinal);
         var acknowledge = source.IndexOf("var ack = await ReadAcknowledgementAsync(", StringComparison.Ordinal);
         var read = source.IndexOf("await handoff.ReadEntryAsync(process,", StringComparison.Ordinal);
-        var open = source.IndexOf("_ = Presentation.OpenOnce();", StringComparison.Ordinal);
+        var adopt = source.IndexOf("Presentation.Adopt(presentation.LaunchUrl);", StringComparison.Ordinal);
 
         Assert.True(create >= 0 && spawn > create, "the pipe must exist before the child is created");
         Assert.True(acknowledge > spawn && read > acknowledge, "the entry is read only after the acknowledgement");
-        Assert.True(open > read, "the browser is opened only after the entry was read");
-        // The entry is opened exactly once per launch, and a browser that cannot start cannot end
-        // the session: the open is best-effort and its result is deliberately not a failure.
+        Assert.True(adopt > read, "the entry is adopted only after the entry was read");
+        Assert.DoesNotContain("Presentation.OpenOnce", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Presentation.Open()", source, StringComparison.Ordinal);
         Assert.Contains("DesktopBrowserPresenter Presentation { get; init; } = new();", source, StringComparison.Ordinal);
         Assert.Contains("if (presentation.LaunchUrl is not null)", source, StringComparison.Ordinal);
         Assert.DoesNotContain("throw new GuardianLaunchUnavailableException(presentation", source, StringComparison.Ordinal);

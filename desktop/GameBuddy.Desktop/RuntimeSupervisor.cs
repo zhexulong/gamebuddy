@@ -62,9 +62,9 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
     private const long MaximumReportedDrainDeadlineMs = 3_600_000;
 
     /// <summary>
-    /// The player's presentation, as this launch owns it: the entry the child published and the
-    /// single automatic open it gets. The shell (tray, secondary invocation) reads it to answer an
-    /// explicit Open; nothing else may open it on the player's behalf.
+    /// The player's presentation, as this launch owns it: the entry the child published. The
+    /// shell (tray, secondary invocation) reads it to answer an explicit Open; nothing opens it on
+    /// the player's behalf at launch.
     /// </summary>
     internal DesktopBrowserPresenter Presentation { get; init; } = new();
 
@@ -220,9 +220,6 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
             if (presentation.LaunchUrl is not null)
             {
                 Presentation.Adopt(presentation.LaunchUrl);
-                // Best-effort by construction: this returns false rather than throwing when the
-                // player's shell cannot open a browser, and the Host session above keeps running.
-                _ = Presentation.OpenOnce();
             }
 
             var locks = runtime.TransferLocks();
