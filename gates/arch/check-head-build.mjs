@@ -203,11 +203,13 @@ import {
   existsSync,
   globSync,
   linkSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
   rmSync,
+  rmdirSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -218,6 +220,7 @@ import { pathToFileURL } from "node:url";
 
 import { runGateMain } from "../../tools/lib/gate-preamble.mjs";
 import { applyGameRuntimeMaterializerTestOverlay } from "../../host/scripts/test-artifact-overlay.mjs";
+import { COPIED_TEST_ARTIFACT_ASSETS } from "../../host/scripts/test-artifact-build-manifest.mjs";
 import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { cleanOutputLines } from "../../tools/lib/subprocess-output.mjs";
 import {
@@ -589,6 +592,24 @@ export function compileHostTests({ worktree, run = spawnSync, timeoutMs = LAYER_
   }
   const exitCode = typeof outcome.status === "number" ? outcome.status : 1;
   if (exitCode === 0) {
+    try {
+      for (const asset of COPIED_TEST_ARTIFACT_ASSETS) {
+        const source = join(worktree, "host", asset.source);
+        if (!existsSync(source)) continue;
+        const destination = join(worktree, "host", "dist-test", asset.destination);
+        mkdirSync(dirname(destination), { recursive: true });
+        copyFileSync(source, destination);
+      }
+    } catch (error) {
+      return {
+        outcome: "failed",
+        exitCode,
+        ms,
+        diagnostics,
+        reason: `head_tests_test_artifact_asset_failed:${error instanceof Error ? error.message : String(error)}`,
+        tail: lines.slice(-3),
+      };
+    }
     try {
       applyGameRuntimeMaterializerTestOverlay(join(worktree, "host", "dist-test"));
     } catch (error) {
@@ -971,6 +992,55 @@ export function junctionPlan({ worktree, root = REPOSITORY_ROOT }) {
   ].filter((entry) => existsSync(entry.target));
 }
 
+/** Gitlink entries of one commit, with the submodule SHA each names. */
+export function submoduleLinks({ git, revision }) {
+  const tree = git(["ls-tree", "-r", revision]);
+  if (tree.status !== 0) return [];
+  return cleanOutputLines(tree.stdout ?? "")
+    .map((line) => /^160000 commit ([0-9a-f]{40})\t(.+)$/u.exec(line))
+    .filter((match) => match !== null)
+    .map((match) => ({ commit: match[1], path: match[2] }));
+}
+
+/**
+ * Junction each submodule whose checkout in `root` is at the exact commit the measured tree names. The clean-worktree
+ * proof runs before this, because a junction at a gitlink path makes `git status` refuse the repository; cleanup unlinks
+ * these before `git worktree remove` removes the throwaway tree.
+ */
+export function linkSubmoduleTrees({ git, worktree, root = REPOSITORY_ROOT, revision }) {
+  const linked = [];
+  for (const entry of submoduleLinks({ git, revision })) {
+    const source = join(root, entry.path);
+    if (!existsSync(source)) continue;
+    const head = git(["rev-parse", "HEAD"], source);
+    if (head.status !== 0 || head.stdout.trim() !== entry.commit) continue;
+    const link = join(worktree, entry.path);
+    if (existsSync(link)) {
+      try {
+        if (readdirSync(link).length > 0) continue;
+        rmdirSync(link);
+      } catch {
+        continue;
+      }
+    }
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(source, link, "junction");
+    linked.push(entry.path);
+  }
+  return linked;
+}
+
+export function unlinkSubmoduleTrees({ git, worktree, revision }) {
+  for (const entry of submoduleLinks({ git, revision })) {
+    const link = join(worktree, entry.path);
+    try {
+      if (lstatSync(link).isSymbolicLink()) unlinkSync(link);
+    } catch {
+      // Already unlinked, or the worktree was never created.
+    }
+  }
+}
+
 /**
  * The verdict, from the three readings: a layer that did not compile or a test of the commit's own that did not pass is a
  * failure, a derivation that could not be taken is blocked, and no layer verdict at all is blocked.
@@ -1015,6 +1085,7 @@ function measureCommit({ git, run, layers, timeoutMs, fileTimeoutMs, updateBasel
   }
   const refused = worktreeBlockedReason({ git, worktree, revision });
   if (refused !== null) return blockedReading(rev, refused.blocked.code, refused.blocked.detail);
+  linkSubmoduleTrees({ git, worktree, root, revision });
   const read = readLayers({ layers: layers ?? buildLayers(), root: worktree, run, timeoutMs });
   const errors = read.reduce((total, layer) => total + layer.diagnostics.length, 0);
   const host = read.find((layer) => layer.name === "host");
@@ -1098,6 +1169,7 @@ export function runHeadBuild({
     reading = blockedReading(rev, "head_build_threw", error instanceof Error ? error.message : String(error));
   } finally {
     if (!keep) {
+      unlinkSubmoduleTrees({ git, worktree: path, revision: resolved.sha });
       for (const entry of junctionPlan({ worktree: path, root })) removeJunction(entry.link);
       if (!removeWorktree({ git, worktree: path, root })) leftover = path;
     }
