@@ -32,6 +32,7 @@ export type WorldDriveProvenanceReason =
   | "rest_settled"
   | "shared_presence"
   | "dusk_transition"
+  | "late_night_curfew"
   | "weather_rain"
   | "weather_clear"
   | "first_visit_location"
@@ -187,6 +188,7 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
   let lastCueAtMs: number | undefined;
   let lastCueKind: WorldDriveDeltaKind = "none";
   let lastDuskDayKey: string | undefined;
+  let lastCurfewDayKey: string | undefined;
   let lastWeather: string | undefined;
   let pendingWeatherTransition: string | undefined;
   const seenLocations: string[] = [];
@@ -257,6 +259,12 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
       lastDuskDayKey = dayKey;
       pushCause("dusk_transition");
       markPending("dusk_settling");
+    }
+    if (timeOfDay >= 2330 && lastCurfewDayKey !== dayKey) {
+      lastCurfewDayKey = dayKey;
+      exertion = clampUnit(Math.max(exertion, 0.65 * sensitivity));
+      pushCause("late_night_curfew");
+      markPending("exertion_resting");
     }
 
     const weather = typeof payload.weather === "string" ? payload.weather.trim().toLowerCase() : undefined;

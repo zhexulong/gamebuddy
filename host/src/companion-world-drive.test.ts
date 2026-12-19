@@ -291,3 +291,17 @@ test("overnight rain transition arriving before day_started is preserved instead
   assert.equal(drive.reading(now).pendingDelta, "rain_started");
   assert.equal(drive.consumeIdleCue(now + 1_000).deltaKind, "rain_started");
 });
+
+test("late-night curfew at 23:30+ raises exertion_resting drive so the companion winds down before 02:00 pass-out", () => {
+  const drive = createCompanionWorldDriveTracker();
+  let now = 1_700_050_000_000;
+
+  drive.observeFact(snapFact(1, { dayOfMonth: 6, timeOfDay: 1800, stamina: 240 }, now), now);
+  drive.consumeIdleCue(now + 1_000);
+  now += WORLD_DRIVE_REFRACTORY_MS;
+  drive.observeFact(snapFact(2, { dayOfMonth: 6, timeOfDay: 2330, stamina: 220 }, now), now);
+  const reading = drive.reading(now + 1_000);
+  assert.equal(reading.pendingDelta, "exertion_resting");
+  assert.ok(reading.recentCauses.includes("late_night_curfew"));
+  assert.ok(reading.exertion >= 0.6);
+});

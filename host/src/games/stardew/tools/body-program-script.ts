@@ -1303,7 +1303,7 @@ function declaredArgumentsOf(registration: ActionRegistration): readonly PlanArg
         type: argument.type,
         required: argument.resolvedAtExecution !== true,
         ...(argument.enum === undefined ? {} : { enum: Object.freeze([...argument.enum]) }),
-        ...planArgumentDescription(argument),
+        ...planArgumentDescription(argument, registration.actionId, argument.name),
       }),
     );
     return declared.every((argument) => argument.name.length > 0 && argument.type.length > 0) ? declared : undefined;
@@ -1317,25 +1317,28 @@ function declaredArgumentsOf(registration: ActionRegistration): readonly PlanArg
         type: declared.type,
         required: declared.resolvedAtExecution !== true,
         ...(declared.enum === undefined ? {} : { enum: Object.freeze([...declared.enum]) }),
-        ...planArgumentDescription(declared),
+        ...planArgumentDescription(declared, registration.actionId, name),
       }),
     ),
   );
 }
 
-/**
- * What a shape answer says about one argument: the Mod's own words, and - for a closed shape - the arms themselves.
- *
- * The Mod's description is carried through because it is what the argument MEANS; the closed shape is added because no
- * description of a selector can be copied and called with, and the arms are the part that is read as a shape rather than
- * as prose. An argument the surface describes and this compiler does not shape keeps the Mod's words alone.
- */
+const RESPOND_LEVEL_UP_PAIR_HINT =
+  'Parse from `snapshot.pendingLevelUps[0]` (which holds `"skill@level"` strings, e.g. `"3@1"` -> `const [s, l] = String(u).split("@").map(Number)` -> `expectedSkill: s, expectedLevel: l`; never read `.skill` or `.level`).';
+
 function planArgumentDescription(
   declared: Readonly<{ type: string; description?: string }>,
+  actionId?: string,
+  argumentName?: string,
 ): Readonly<{ description?: string }> {
+  const baseDescription =
+    declared.description ??
+    (actionId === "respond_level_up" && (argumentName === "expectedSkill" || argumentName === "expectedLevel")
+      ? RESPOND_LEVEL_UP_PAIR_HINT
+      : undefined);
   const closed = PLAN_CLOSED_ARGUMENT_SHAPES[declared.type]?.description;
-  if (closed === undefined) return declared.description === undefined ? {} : { description: declared.description };
-  return { description: declared.description === undefined ? closed : `${closed} ${declared.description}` };
+  if (closed === undefined) return baseDescription === undefined ? {} : { description: baseDescription };
+  return { description: baseDescription === undefined ? closed : `${closed} ${baseDescription}` };
 }
 
 /** The facts a later program node may bind to this action's output, exactly as the Mod declared them. */

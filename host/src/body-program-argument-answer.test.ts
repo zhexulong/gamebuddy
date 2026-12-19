@@ -452,3 +452,16 @@ test("a_refusal_names_the_value_it_refused:a formatter that lost the value goes 
     "an empty reading is never an answer: the formatter has to say the string was empty rather than print nothing",
   );
 });
+
+test("planShape surfaces skill@level parsing hint on respond_level_up expectedSkill and expectedLevel", () => {
+  const shape = planShape(PLAN_ACTIONS, { actionIds: ["respond_level_up"] });
+  assert.equal(shape.ok, true);
+  if (!shape.ok) return;
+  const levelUp = shape.actions[0]!;
+  for (const argName of ["expectedSkill", "expectedLevel"]) {
+    const arg = levelUp.arguments.find((entry) => entry.name === argName);
+    assert.ok(arg, `expected ${argName} in respond_level_up planShape`);
+    assert.match(arg.description ?? "", /skill@level/u);
+    assert.match(arg.description ?? "", /pendingLevelUps/u);
+  }
+});
