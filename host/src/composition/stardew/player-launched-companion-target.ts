@@ -238,7 +238,7 @@ export function createPlayerLaunchedCompanionTarget(
           message === "activation_aborted"
         )
           throw error;
-        record.lastReason = message.slice(0, 96);
+        if (!message.includes("ENOENT")) record.lastReason = message.slice(0, 96);
       }
       await abortableDelay(ATTACH_RETRY_MS, record.abort.signal);
     }
@@ -394,6 +394,7 @@ export function createPlayerLaunchedCompanionTarget(
       if (joinDeadline === undefined && status !== undefined) {
         joinDeadline = Date.now() + LAN_JOIN_WINDOW_MS;
         record.phase = "bridging";
+        record.lastReason = "joining_room";
         void writeStatus(record, "bridging", "joining_room");
       }
       if (status?.stage === "ready") return;
@@ -417,10 +418,12 @@ export function createPlayerLaunchedCompanionTarget(
       record.gameSessionId = binding.gameSessionId;
       record.bindingRef = binding.bindingRef;
       record.phase = "staging";
+      record.lastReason = "starting_companion_client";
       void writeStatus(record, "staging", "starting_companion_client");
       const staged = await stageAiClient(record, manifest);
       await waitForAiClientReady(record);
       record.phase = "bridging";
+      record.lastReason = "connecting_bridge";
       void writeStatus(record, "bridging", "connecting_bridge");
       const mounted = await materializeRuntime(record, staged);
       if (record.abort.signal.aborted || active.get(record.sessionId) !== record) {
