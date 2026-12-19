@@ -14,6 +14,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
+import { resolveStardewActionGateRoute } from "./lib/stardew-action-gate-route.mjs";
 import {
   BATCH_SCHEMA,
   LIFECYCLE_RESULT_SCHEMA,
@@ -28,9 +29,23 @@ import {
   selectGates,
 } from "./run-stardew-action-gates-batch.mjs";
 
-const PASSING_GATE = "move_to_tile";
-const BLOCKED_GATE = "equip_tool";
-const MISSING_GATE = "harvest_crop";
+const TERMINAL_REASON_CODE = new Map(
+  STARDEW_PUBLISHED_ACTION_GATES.map((gate) => [gate.actionId, gate.terminalReasonCode]),
+);
+const RUNNER_ROUTE_SAMPLES = STARDEW_PUBLISHED_ACTION_GATES.filter((gate) => {
+  const route = resolveStardewActionGateRoute(gate.actionId);
+  return route.route === "runner" && route.problem === null && route.tier !== "paired_live";
+});
+assert.ok(
+  RUNNER_ROUTE_SAMPLES.length >= 3,
+  `the runner-route rollup needs three single-player runner gates, found ${RUNNER_ROUTE_SAMPLES.length}`,
+);
+const [PASSING_GATE, BLOCKED_GATE, MISSING_GATE] = RUNNER_ROUTE_SAMPLES.map((gate) => gate.actionId);
+const CONTRACT_GATE = STARDEW_PUBLISHED_ACTION_GATES.find((gate) => {
+  const route = resolveStardewActionGateRoute(gate.actionId);
+  return route.route === "contract" && route.problem === null && route.tier !== "paired_live";
+});
+assert.ok(CONTRACT_GATE, "the batch needs a single-player contract-route gate to exercise runContractGate");
 const PRECHECK_PASS = Object.freeze([
   Object.freeze({ name: "runner_contract_audit", exitCode: 0 }),
   Object.freeze({ name: "runner_fixture_contract", exitCode: 0 }),
@@ -196,8 +211,8 @@ test("a gate missing either half of its evidence is missing, never a pass", () =
 test("the launcher arguments are the entry point's own required shape", () => {
   const { args, env } = batchRequest({ only: [PASSING_GATE] });
   const request = parseBatchArgs(args, env);
-  const resultFile = join(request.runDir, "move_to_tile.result.json");
-  const lifecycleResultFile = join(request.runDir, "move_to_tile.lifecycle.json");
+  const resultFile = join(request.runDir, `${PASSING_GATE}.result.json`);
+  const lifecycleResultFile = join(request.runDir, `${PASSING_GATE}.lifecycle.json`);
   const argv = buildLauncherArgs({
     request,
     actionId: PASSING_GATE,
@@ -255,9 +270,12 @@ test("a pass runs the published table, and --only selects exactly the named gate
     selectGates([BLOCKED_GATE, PASSING_GATE]).map((gate) => gate.actionId),
     [BLOCKED_GATE, PASSING_GATE],
   );
-  assert.equal(selectGates([PASSING_GATE])[0].terminalReasonCode, "target_reached");
+  assert.equal(selectGates([PASSING_GATE])[0].terminalReasonCode, TERMINAL_REASON_CODE.get(PASSING_GATE));
   assert.throws(() => selectGates(["not_an_action"]), /unknown_gate_action:not_an_action/);
-  assert.throws(() => selectGates([PASSING_GATE, PASSING_GATE]), /duplicate_gate_action:move_to_tile/);
+  assert.throws(
+    () => selectGates([PASSING_GATE, PASSING_GATE]),
+    new RegExp(`duplicate_gate_action:${PASSING_GATE}`),
+  );
 });
 
 test("bad arguments are refused by name before anything is launched", () => {
@@ -346,12 +364,10 @@ test("one blocked and one missing gate make the rollup red and are named", async
     },
   });
 
-  // Every requested action was launched, in the order asked for, and only the
-  // equip_tool branch (which refuses without one) is handed a scenario identity.
+  // Every requested runner-route action was launched in the order asked for. None of
+  // these single-player runner routes is equip_tool, so no scenario identity is passed.
   assert.deepEqual(launched, [PASSING_GATE, BLOCKED_GATE, MISSING_GATE]);
-  assert.equal(identities[0], null);
-  assert.equal(JSON.parse(identities[1]).actionId, BLOCKED_GATE);
-  assert.equal(identities[2], null);
+  assert.deepEqual(identities, [null, null, null]);
   assert.equal(rollup.schema, BATCH_SCHEMA);
   assert.equal(rollup.state, "blocked");
   assert.equal(rollup.reasonCode, `gate_not_passed:${BLOCKED_GATE}`);
@@ -384,7 +400,7 @@ test("one blocked and one missing gate make the rollup red and are named", async
   // `terminalReasonCode` is the gate table's registered terminal, not a guess.
   assert.deepEqual(
     rollup.actions.map((row) => row.terminalReasonCode),
-    ["target_reached", "tool_equipped", "crop_harvested"],
+    [PASSING_GATE, BLOCKED_GATE, MISSING_GATE].map((actionId) => TERMINAL_REASON_CODE.get(actionId)),
   );
   // The failing actions are named, and the exit code is non-zero for a non-pass.
   assert.deepEqual(rollup.failedActions, [
@@ -444,6 +460,64 @@ test("a pass whose gates all pass is green, and one failing phase is named", asy
     { actionId: PASSING_GATE, state: "blocked", reasonCode: "gate_timeout" },
   ]);
   assert.equal(timedOut.exitCode, 2);
+});
+
+test("a contract-route gate runs through runContractGate and never the launcher stub", async () => {
+  const passRunDir = mkdtempSync(join(tmpdir(), "action-gate-batch-contract-pass-"));
+  const { args, env } = batchRequest({ only: [CONTRACT_GATE.actionId], runDir: passRunDir });
+  let launcherCalls = 0;
+  const contractCalls = [];
+  const passed = await runBatch({
+    argv: args,
+    env,
+    runPrecheck: () => PRECHECK_PASS,
+    runGate: async () => {
+      launcherCalls += 1;
+      throw new Error("contract-route gate must not invoke the runner launcher");
+    },
+    runContractGate: async ({ entry, route, request }) => {
+      contractCalls.push({ actionId: entry.actionId, route: route.route, saveName: request.saveName });
+      return { state: "passed", reasonCode: "gate_passed", lifecycleState: "contract_route" };
+    },
+  });
+  assert.equal(launcherCalls, 0);
+  assert.deepEqual(contractCalls, [
+    { actionId: CONTRACT_GATE.actionId, route: "contract", saveName: "GameBuddyFixtureBatch_445094166" },
+  ]);
+  assert.equal(passed.exitCode, 0);
+  assert.equal(passed.rollup.state, "passed");
+  assert.equal(passed.rollup.reasonCode, "all_gates_passed");
+  assert.deepEqual(passed.rollup.actions, [
+    {
+      actionId: CONTRACT_GATE.actionId,
+      state: "passed",
+      reasonCode: "gate_passed",
+      terminalReasonCode: CONTRACT_GATE.terminalReasonCode,
+      lifecycleState: "contract_route",
+    },
+  ]);
+
+  const blocked = await runBatch({
+    argv: batchRequest({ only: [CONTRACT_GATE.actionId], runDir: mkdtempSync(join(tmpdir(), "action-gate-batch-contract-blocked-")) }).args,
+    env,
+    runPrecheck: () => PRECHECK_PASS,
+    runGate: async () => {
+      launcherCalls += 1;
+      throw new Error("contract-route gate must not invoke the runner launcher");
+    },
+    runContractGate: async () => ({
+      state: "blocked",
+      reasonCode: "contract_gate_blocked",
+      lifecycleState: "contract_route",
+    }),
+  });
+  assert.equal(launcherCalls, 0);
+  assert.equal(blocked.exitCode, 2);
+  assert.equal(blocked.rollup.state, "blocked");
+  assert.equal(blocked.rollup.reasonCode, `gate_not_passed:${CONTRACT_GATE.actionId}`);
+  assert.deepEqual(blocked.rollup.failedActions, [
+    { actionId: CONTRACT_GATE.actionId, state: "blocked", reasonCode: "contract_gate_blocked" },
+  ]);
 });
 
 test("a failing runner-can-open precheck refuses the whole batch before any gate launches", async () => {
