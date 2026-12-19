@@ -273,6 +273,22 @@ test("a fixture whose mod has no config yet still prepares, and the config it wr
   );
 });
 
+test("a fixture scenario override reaches the written Mod config and passes the fixture verifier", async (t) => {
+  const options = { ...(await createFixture(t, "scenario-override")), action: "move_to_tile", timeoutSeconds: 90 };
+  const template = join(options.root, "templates", options.saveName);
+  const stardewSaveRoot = join(options.root, "working-saves");
+  await mkdir(template, { recursive: true });
+  await mkdir(stardewSaveRoot);
+  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, "SaveGameInfo"), "template-info");
+  const scoped = { ...options, stardewSaveRoot, scenario: "native_move_ladder_v1" };
+
+  await prepareNativeLocalPlayerFixture(scoped);
+  const config = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
+  assert.equal(config.NativeLocalPlayerFixture.FixtureScenario, "native_move_ladder_v1");
+  await restoreNativeLocalPlayerFixture(scoped);
+});
+
 test("native-local preparation validation is read-only", async (t) => {
   const options = { ...(await createFixture(t, "validation")), action: "equip_tool", timeoutSeconds: 90 };
   const template = join(options.root, "templates", options.saveName);

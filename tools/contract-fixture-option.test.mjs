@@ -41,6 +41,22 @@ function holdUpContract(fixture) {
   );
 }
 
+function moveToTileContract(fixture) {
+  return validateSmokeContract(
+    {
+      schema: SMOKE_CONTRACT_SCHEMA,
+      action: "move_to_tile",
+      expectedReasonCode: "target_reached",
+      discovery: {
+        none: "the move_to_tile declaration names no targetFamily; its fixture override arms the open Farm ladder world",
+      },
+      args: { x: 52, y: 16, clearPathWeeds: false, maxPathClears: 1 },
+      ...(fixture === undefined ? {} : { fixture }),
+    },
+    { surface, protocolControls },
+  );
+}
+
 function planFor(contract, root) {
   return buildSlicePlan({
     fixtureRoot: resolve(root),
@@ -56,6 +72,43 @@ function planFor(contract, root) {
     keepLog: false,
   });
 }
+
+test("fixture.scenario validates the armed Mod scenario and that it arms this contract's action", () => {
+  assert.deepEqual(moveToTileContract({ scenario: "native_move_ladder_v1" }).fixture, {
+    scenario: "native_move_ladder_v1",
+  });
+  for (const invalid of ["", 7, null]) {
+    assert.throws(
+      () => moveToTileContract({ scenario: invalid }),
+      (error) => {
+        assert.equal(error.code, "smoke_contract_fixture_scenario_invalid");
+        assert.ok(error.message.includes("move_to_tile"));
+        return true;
+      },
+    );
+  }
+  assert.throws(
+    () => moveToTileContract({ scenario: "native_not_declared_v1" }),
+    (error) => error.code === "smoke_contract_fixture_scenario_unknown",
+  );
+  assert.throws(
+    () => moveToTileContract({ scenario: "native_use_bomb_v1" }),
+    (error) =>
+      error.code === "smoke_contract_fixture_scenario_unarmed" &&
+      error.message.includes("move_to_tile:native_use_bomb_v1"),
+  );
+  const bomb = validateSmokeContract(
+    {
+      schema: SMOKE_CONTRACT_SCHEMA,
+      action: "use_bomb",
+      discovery: { none: "the use_bomb declaration names no targetFamily and the fixture arms one Cherry Bomb" },
+      fixture: { scenario: "native_use_bomb_v1" },
+      args: { x: 41, y: 3, slot: 5, expectedQualifiedItemId: "(O)286" },
+    },
+    { surface, protocolControls },
+  );
+  assert.deepEqual(bomb.fixture, { scenario: "native_use_bomb_v1" });
+});
 
 test("the hold_up_item fixture option reaches the launch plan, fixture options and config writer", () => {
   const root = mkdtempSync(join(tmpdir(), "slice-fixture-option-"));
@@ -74,6 +127,7 @@ test("the hold_up_item fixture option reaches the launch plan, fixture options a
       action: "hold_up_item",
       binding: BINDING,
       stardewSaveRoot: plan.stardewSaveRoot,
+      scenario: "",
       heldItemQualifiedId: "(O)72",
     });
     assert.equal(
@@ -118,7 +172,57 @@ test("the hold_up_item fixture option reaches the launch plan, fixture options a
   }
 });
 
-test("planSlice carries the contract fixture option on the resolved plan", async () => {
+test("a move_to_tile fixture.scenario override reaches the launch plan, fixture options and config writer", () => {
+  const root = mkdtempSync(join(tmpdir(), "slice-fixture-scenario-"));
+  try {
+    const contract = moveToTileContract({ scenario: "native_move_ladder_v1" });
+    const plan = planFor(contract, root);
+    assert.equal(plan.scenario, "native_move_ladder_v1");
+    const options = sliceFixtureOptions(plan);
+    assert.equal(options.scenario, "native_move_ladder_v1");
+    assert.equal(
+      sliceFixtureOptions({ ...plan, scenario: "" }, contract).scenario,
+      "native_move_ladder_v1",
+      "the contract stays the authority when a plan was built without the projection",
+    );
+    const config = configureNativeLocalPlayer(
+      null,
+      SAVE_SLOT,
+      90,
+      fixtureActions("move_to_tile"),
+      BINDING,
+      "move_to_tile",
+      [],
+      "",
+      options.scenario,
+    );
+    assert.equal(config.NativeLocalPlayerFixture.FixtureScenario, "native_move_ladder_v1");
+    assert.deepEqual(describeSlice(contract).asserted.fixture, { scenario: "native_move_ladder_v1" });
+
+    const plain = moveToTileContract();
+    const plainPlan = planFor(plain, root);
+    assert.equal(plainPlan.scenario, "", "the derived default is unchanged when no override is declared");
+    assert.equal(sliceFixtureOptions(plainPlan).scenario, "");
+    assert.equal(
+      configureNativeLocalPlayer(
+        null,
+        SAVE_SLOT,
+        90,
+        fixtureActions("move_to_tile"),
+        BINDING,
+        "move_to_tile",
+        [],
+        "",
+        sliceFixtureOptions(plainPlan).scenario,
+      ).NativeLocalPlayerFixture.FixtureScenario,
+      "",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("planSlice carries the contract fixture option and scenario override on the resolved plan", async () => {
   const root = mkdtempSync(join(tmpdir(), "slice-plan-fixture-option-"));
   try {
     const bindingPath = join(root, "GameBuddyFixtureContract.native-local-binding.json");
@@ -133,6 +237,18 @@ test("planSlice carries the contract fixture option on the resolved plan", async
     assert.equal(plan.action, "hold_up_item");
     assert.equal(plan.saveName, SAVE_SLOT);
     assert.equal(plan.heldItemQualifiedId, "(O)72");
+    assert.equal(plan.scenario, "");
+
+    const moveContract = moveToTileContract({ scenario: "native_move_ladder_v1" });
+    const movePlan = await planSlice({
+      env: { APPDATA: root, GAMEBUDDY_STARDEW_GAME_DIR: resolve(root, "game") },
+      roots: { fixturesRoot: root },
+      contract: moveContract,
+    });
+    assert.equal(movePlan.action, "move_to_tile");
+    assert.equal(movePlan.saveName, SAVE_SLOT);
+    assert.equal(movePlan.scenario, "native_move_ladder_v1");
+    assert.equal(sliceFixtureOptions(movePlan, moveContract).scenario, "native_move_ladder_v1");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

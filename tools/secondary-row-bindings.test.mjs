@@ -37,6 +37,63 @@ test("program contracts bind arguments from a second matched snapshot row", () =
   );
 });
 
+test("targetless contracts may bind secondary rows without a bindRow and share one source", () => {
+  for (const program of [true, false]) {
+    const contract = validateSmokeContract({
+      schema: SMOKE_CONTRACT_SCHEMA,
+      action: "use_bomb",
+      program,
+      discovery: {
+        none: "the use_bomb declaration names no targetFamily and the fixture arms one Cherry Bomb in the pack",
+      },
+      secondaryBindings: {
+        slot: { source: "inventoryItemFacts", field: "slot", where: { qualifiedItemId: "(O)286" } },
+        expectedQualifiedItemId: {
+          source: "inventoryItemFacts",
+          field: "qualifiedItemId",
+          where: { qualifiedItemId: "(O)286" },
+        },
+      },
+      args: { x: 41, y: 3 },
+    });
+    assert.equal(contract.bindRow, null);
+    assert.equal(contract.discovery, null);
+    assert.equal(contract.derived.targetFamily, null);
+    assert.deepEqual(contract.args, {
+      x: 41,
+      y: 3,
+      slot: "$secondary.slot",
+      expectedQualifiedItemId: "$secondary.expectedQualifiedItemId",
+    });
+    const built = buildProgramScript(contract, {
+      inventoryItemFacts: [{ slot: 5, qualifiedItemId: "(O)286", stack: 1 }],
+    });
+    assert.equal(built.target, null);
+    assert.deepEqual(built.args, {
+      x: 41,
+      y: 3,
+      slot: 5,
+      expectedQualifiedItemId: "(O)286",
+    });
+  }
+});
+
+test("a target-family contract still requires bindRow before secondary rows can be bound", () => {
+  assert.throws(
+    () =>
+      validateSmokeContract({
+        schema: SMOKE_CONTRACT_SCHEMA,
+        action: "deposit_silo_hay",
+        program: true,
+        secondaryBindings: {
+          slot: { source: "inventoryItemFacts", field: "slot", where: { qualifiedItemId: "(O)178" } },
+        },
+        discovery: { cardinality: "exactly_one", requiredFields: ["targetId", "x", "y"] },
+      }),
+    /smoke_contract_secondary_bindings_without_bind_row:deposit_silo_hay/u,
+  );
+});
+
 test("program contracts refuse a missing or unmatched secondary row by name", () => {
   assert.throws(
     () =>

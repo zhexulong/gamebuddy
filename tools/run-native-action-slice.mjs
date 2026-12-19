@@ -43,7 +43,7 @@
  * its own, so a live reading cannot show a hooked contract as having asserted nothing.
  *
  * REFUSES before any mutation, each naming its own fact:
- *   slice_fixture_override_disagrees:<given>:<derived>     --fixture names a world the action's declaration does not
+ *   slice_fixture_override_disagrees:<given>:<armed>       --fixture names a world the contract does not arm
  *   slice_contract_missing                                 no --contract and no --action
  *   slice_evidence_path_required                           a live run with no --evidence has nowhere to write its bundle
  *   smoke_contract_*                                       the contract format's own refusals
@@ -118,7 +118,7 @@ export const USAGE = `usage: node tools/run-native-action-slice.mjs --contract <
   --action <id>            ad-hoc slice: the declaration answers the terminal, --args carries the request
   --args <json>            the request arguments (required with --action; overrides a contract's template)
   --expect <reasonCode>    the success word, only where the declaration is generic (native_action_postcondition)
-  --fixture <scenario>     assert the scenario the action derives; a disagreement is refused
+  --fixture <scenario>     assert the scenario the contract arms; a disagreement is refused
   --evidence <path>        where the live run's evidence bundle is written
   --client-config <path>   drive one frame against an already-running world instead of launching one
   --terminal-timeout <ms>  how long to wait for the terminal receipt (default 5000)
@@ -182,12 +182,18 @@ export function parseSliceArguments(argv) {
   return Object.freeze(options);
 }
 
+/** The fixture world a contract arms: its validated `fixture.scenario` override when present, else the derived default. */
+export function contractFixtureScenario(contract) {
+  return contract.fixture?.scenario ?? contract.derived.fixtureScenario;
+}
+
 /**
  * The contract this invocation stands for, from a file or from `--action`, with the `--fixture` assertion applied.
  *
- * The fixture scenario is not a caller's choice: it is `fixtureScenario(fixtureActions(action), action)`, the same
- * selector the launcher uses to arm the world. `--fixture` therefore ASSERTS rather than overrides - a run told to
- * arm one world and deriving another would fail at the fixture's own verifier with a code that names nothing.
+ * The fixture scenario is not a caller's choice: it is the contract's `fixture.scenario` override when it carries one,
+ * else `fixtureScenario(fixtureActions(action), action)`, the same selector the launcher uses to arm the world.
+ * `--fixture` therefore ASSERTS rather than overrides - a run told to arm one world and deriving another would fail at
+ * the fixture's own verifier with a code that names nothing.
  */
 export function resolveContract(options, { surface = null, protocolControls = null } = {}) {
   let contract;
@@ -212,8 +218,8 @@ export function resolveContract(options, { surface = null, protocolControls = nu
   } else {
     refuse("slice_contract_missing", "pass --contract <path> or --action <id> --args '<json>'");
   }
-  if (options.fixture !== null && options.fixture !== contract.derived.fixtureScenario)
-    refuse("slice_fixture_override_disagrees", `${options.fixture}:${contract.derived.fixtureScenario}`);
+  if (options.fixture !== null && options.fixture !== contractFixtureScenario(contract))
+    refuse("slice_fixture_override_disagrees", `${options.fixture}:${contractFixtureScenario(contract)}`);
   return contract;
 }
 
@@ -511,7 +517,8 @@ export async function runActionSlice({
 
     const dispatchStartedAt = Date.now();
     const discovery = chooseTarget(snapshot, contract);
-    const args = argsOverride ?? buildRequestArgs(contract, discovery.chosen, {}, snapshot);
+    const secondary = resolveSecondaryBindings(snapshot, contract);
+    const args = argsOverride ?? buildRequestArgs(contract, discovery.chosen, secondary, snapshot);
     trace.push({ step: "discovered", source: discovery.source, target: discovery.chosen, args });
 
     const requestId = `native_action_slice_${contract.action}_${Date.now()}`;
@@ -538,7 +545,7 @@ export async function runActionSlice({
     let staleTerminal = null;
     let afterStale = null;
     if (contract.stale !== null) {
-      const staleArgs = { ...args, ...buildStaleArgs(contract, discovery.chosen, {}, snapshot) };
+      const staleArgs = { ...args, ...buildStaleArgs(contract, discovery.chosen, secondary, snapshot) };
       const staleRequestId = `native_action_slice_${contract.action}_stale_${Date.now()}`;
       const staleAccepted = await executeFresh(client, {
         requestId: staleRequestId,
@@ -958,7 +965,7 @@ export function buildSlicePlan({
     clientConfigPath: join(modsPath, STARDEW_MOD_FOLDER, "config.json"),
     backupName: `native-action-slice-${action.replaceAll("_", "-")}-fixture-backup`,
     action,
-    scenario: contract.derived.fixtureScenario,
+    scenario: contractFixtureScenario(contract),
     heldItemQualifiedId: contract.fixture?.heldItemQualifiedId ?? "",
     keepLog,
     windowMode,
@@ -978,6 +985,7 @@ export function sliceFixtureOptions(plan, contract = null) {
     action: plan.action,
     binding: plan.binding,
     stardewSaveRoot: plan.stardewSaveRoot,
+    scenario: contract?.fixture?.scenario ?? plan.scenario ?? "",
     heldItemQualifiedId: contract?.fixture?.heldItemQualifiedId ?? plan.heldItemQualifiedId ?? "",
   };
 }
@@ -1106,7 +1114,7 @@ export async function runSliceLive({ contract, plan, evidencePath = null }) {
   const bundle = Object.freeze({
     schema: EVIDENCE_SCHEMA,
     action: contract.action,
-    fixtureScenario: contract.derived.fixtureScenario,
+    fixtureScenario: contractFixtureScenario(contract),
     resolvedRunner: "tools/run-native-action-slice.mjs",
     contract: Object.freeze({
       path: contract.path,
@@ -1126,8 +1134,8 @@ export async function runSliceLive({ contract, plan, evidencePath = null }) {
     }),
     fixture: Object.freeze({
       saveName: plan.saveName,
-      scenario: contract.derived.fixtureScenario,
-      heldItemQualifiedId: plan.heldItemQualifiedId ?? "",
+      scenario: contractFixtureScenario(contract),
+      heldItemQualifiedId: contract.fixture?.heldItemQualifiedId ?? plan.heldItemQualifiedId ?? "",
       windowMode: plan.windowMode,
     }),
     execution: Object.freeze({
@@ -1210,7 +1218,7 @@ export async function main(argv) {
     announceStardewFixtureRoots(roots, process.stderr);
     const plan = await planSlice({ contract, roots, keepLog: options.keepLog });
     process.stderr.write(
-      `[slice] ${contract.action} scenario=${contract.derived.fixtureScenario} save=${plan.saveName} window=${plan.windowMode}\n`,
+      `[slice] ${contract.action} scenario=${contractFixtureScenario(contract)} save=${plan.saveName} window=${plan.windowMode}\n`,
     );
     const bundle = await runSliceLive({ contract, plan, evidencePath: options.evidencePath });
     printLine(bundle.run);

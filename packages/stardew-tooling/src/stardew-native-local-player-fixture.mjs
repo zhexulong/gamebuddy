@@ -186,7 +186,7 @@ async function prepareNativeLocalPlayerFixtureInternal(options) {
       options.binding,
       options.action,
       await readExperimentalActionIds(options),
-      options.heldItemQualifiedId ?? "",
+      options.heldItemQualifiedId ?? "", options.scenario ?? null,
     );
     // Opt-in evidence-only probe block. It is written only when the caller
     // supplies it, so ordinary action runs keep an unchanged config shape.
@@ -287,7 +287,7 @@ export async function verifyNativeLocalPlayerFixture(options) {
     fixture.LogicalSaveName !== logicalNameForObservedSlot(options.saveName) ||
     fixture.ObservedSaveSlot !== options.saveName ||
     !Number.isInteger(fixture.TimeoutSeconds) ||
-    fixture.FixtureScenario !== fixtureScenario(actions, options.action)
+    fixture.FixtureScenario !== (options.scenario ?? fixtureScenario(actions, options.action))
   )
     throw new Error("native_local_fixture_config_invalid");
   // A declared hand is one of the fixture's Givens, so the written config is read back and compared: a caller that named
@@ -1353,7 +1353,7 @@ export function configureNativeLocalPlayer(
   binding,
   action,
   experimentalActionIds,
-  heldItemQualifiedId = "",
+  heldItemQualifiedId = "", scenario = null,
 ) {
   if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 10 || timeoutSeconds > 300)
     throw new Error("invalid_native_local_fixture_timeout");
@@ -1378,7 +1378,7 @@ export function configureNativeLocalPlayer(
     LogicalSaveName: logicalNameForObservedSlot(observedSaveSlot),
     ObservedSaveSlot: observedSaveSlot,
     TimeoutSeconds: timeoutSeconds,
-    FixtureScenario: fixtureScenario(actions, action),
+    FixtureScenario: scenario ?? fixtureScenario(actions, action),
     // The one hand a scenario cannot state for itself. Empty means "this scenario declares no hand", which is what every
     // scenario before this field meant; the Mod mints the declared id into a free slot and selects it
     // (`ModEntry.Fixtures.cs`, ApplyNativeLocalPlayerFixtureHeldItem), refusing by name when the id is unknown or the

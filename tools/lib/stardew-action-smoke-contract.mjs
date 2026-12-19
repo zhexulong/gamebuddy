@@ -48,8 +48,9 @@
  *
  * THE FIXTURE OPTION A SCENARIO CANNOT STATE. `fixture` carries the narrow set of fixture config options a contract
  * needs beyond the derived scenario - `heldItemQualifiedId` for `hold_up_item`, whose gesture needs an ordinary object
- * in hand rather than an empty slot. It is validated here and reaches the fixture config unchanged; absent means the
- * fixture writes the same empty value every earlier run wrote.
+ * in hand rather than an empty slot, and `scenario` for an action whose truthful world is another armed selector world
+ * (e.g. `move_to_tile` on `native_move_ladder_v1`). Both are validated here and reach the fixture config unchanged;
+ * absent means the fixture writes the same values every earlier run wrote.
  *
  * PREREQUISITES BEFORE THE JUDGED ACTION. `"prerequisites": [{ "kind": "travel_to_farm" }]` states the production
  * travel prelude, `{ "kind": "sit_on_seat" }` the seat prelude, `{ "kind": "walk_adjacent_to_warp" }` the
@@ -700,10 +701,8 @@ export function validateSmokeContract(
       where: Object.freeze({ ...where }),
     });
   }
-  if (Object.keys(secondaryBindings).length > 0 && bindRow === undefined)
+  if (Object.keys(secondaryBindings).length > 0 && bindRow === undefined && resolvedFacts.targetFamily !== null)
     fail("secondary_bindings_without_bind_row", resolvedFacts.actionId);
-  if (Object.keys(secondaryBindings).length > 0 && !program)
-    fail("secondary_bindings_require_program", resolvedFacts.actionId);
   const rowBindingsPresent = Object.keys(rowBindings).length > 0;
   const secondaryBindingsPresent = Object.keys(secondaryBindings).length > 0;
   let argsInput = raw.args === undefined && (rowBindingsPresent || secondaryBindingsPresent) ? {} : raw.args;

@@ -7,7 +7,12 @@
  * name.
  */
 
-const FIXTURE_KEYS = Object.freeze(["heldItemQualifiedId"]);
+import {
+  fixtureScenarioArmsAction,
+  isKnownNativeLocalFixtureScenario,
+} from "../../packages/stardew-tooling/src/stardew-native-local-fixture-scenarios.mjs";
+
+const FIXTURE_KEYS = Object.freeze(["heldItemQualifiedId", "scenario"]);
 /** The fixture's declared hand: the same qualified item id shape and 64-character ceiling the Mod's config gate reads. */
 const QUALIFIED_ITEM_ID = /^\([A-Z]{1,3}\)[A-Za-z0-9_]+$/u;
 const QUALIFIED_ITEM_ID_MAX_CHARS = 64;
@@ -140,10 +145,10 @@ function assertArgsAgreeWithDeclaration(args, facts, fail) {
 }
 
 /**
- * The fixture options a contract carries beyond its derived scenario: currently only the declared hand.
+ * The fixture options a contract carries beyond its derived scenario: the declared hand and an explicit world override.
  *
- * A block with no options is refused instead of loaded as a no-op, and the id is checked with the fixture's own shape
- * so a typo is refused before a game launches rather than becoming a Mod config failure.
+ * A block with no options is refused instead of loaded as a no-op, the id is checked with the fixture's own shape, and
+ * a scenario override must be one the Mod arms and the fixture library selects for this contract's action.
  */
 function validateFixture(fixture, facts, { fail, assertKeys }) {
   if (fixture === undefined) return Object.freeze({});
@@ -151,14 +156,27 @@ function validateFixture(fixture, facts, { fail, assertKeys }) {
   assertKeys(fixture, FIXTURE_KEYS, "fixture");
   if (Object.keys(fixture).length === 0) fail("fixture_empty", facts.actionId);
   const held = fixture.heldItemQualifiedId;
-  if (
-    typeof held !== "string" ||
-    held.length === 0 ||
-    held.length > QUALIFIED_ITEM_ID_MAX_CHARS ||
-    !QUALIFIED_ITEM_ID.test(held)
-  )
-    fail("fixture_held_item_invalid", `${facts.actionId}:${JSON.stringify(held)}`);
-  return Object.freeze({ heldItemQualifiedId: held });
+  if (held !== undefined) {
+    if (
+      typeof held !== "string" ||
+      held.length === 0 ||
+      held.length > QUALIFIED_ITEM_ID_MAX_CHARS ||
+      !QUALIFIED_ITEM_ID.test(held)
+    )
+      fail("fixture_held_item_invalid", `${facts.actionId}:${JSON.stringify(held)}`);
+  }
+  const scenario = fixture.scenario;
+  if (scenario !== undefined) {
+    if (typeof scenario !== "string" || scenario.length === 0)
+      fail("fixture_scenario_invalid", `${facts.actionId}:${JSON.stringify(scenario)}`);
+    if (!isKnownNativeLocalFixtureScenario(scenario)) fail("fixture_scenario_unknown", `${facts.actionId}:${scenario}`);
+    if (!fixtureScenarioArmsAction(scenario, facts.actionId))
+      fail("fixture_scenario_unarmed", `${facts.actionId}:${scenario}`);
+  }
+  return Object.freeze({
+    ...(held === undefined ? {} : { heldItemQualifiedId: held }),
+    ...(scenario === undefined ? {} : { scenario }),
+  });
 }
 
 /** The argument and fixture validation functions bound to the loader's own refusal helpers. */

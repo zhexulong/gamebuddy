@@ -1282,6 +1282,125 @@ test("program mode blocks on a refused completion contract before sending the st
   assert.equal(executeRequests.length, 0);
 });
 
+function targetlessBombContract(program) {
+  return validateSmokeContract(
+    {
+      schema: SMOKE_CONTRACT_SCHEMA,
+      action: "use_bomb",
+      program,
+      discovery: {
+        none: "the use_bomb declaration names no targetFamily; the fixture arms one Cherry Bomb (O)286 in the pack",
+      },
+      secondaryBindings: {
+        slot: { source: "inventoryItemFacts", field: "slot", where: { qualifiedItemId: "(O)286" } },
+        expectedQualifiedItemId: {
+          source: "inventoryItemFacts",
+          field: "qualifiedItemId",
+          where: { qualifiedItemId: "(O)286" },
+        },
+      },
+      args: { x: 41, y: 3 },
+    },
+    { surface: readActionSurface(), protocolControls: readProtocolControls() },
+  );
+}
+
+function bombWorld(before) {
+  const receipts = [];
+  const requests = [];
+  let current = before;
+  const client = {
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot: before, latestReceipt: null },
+    observe: async () => current,
+    execute: async (request) => {
+      requests.push(request);
+      const receipt = {
+        requestId: request.requestId,
+        executionId: "use-bomb-execution",
+        actionId: "use_bomb",
+        state: "succeeded",
+        reasonCode: "bomb_detonated",
+        revision: 2,
+        evidence: { detail: "location=Farm;tile=41,3" },
+      };
+      current = { ...current, revision: 2, inventoryItemFacts: [] };
+      receipts.push(receipt);
+      return receipt;
+    },
+  };
+  return { client, receipts, requests };
+}
+
+const BOMB_BEFORE = Object.freeze({
+  revision: 1,
+  location: "Farm",
+  tile: { x: 40, y: 3 },
+  actionable: true,
+  activeExecution: null,
+  inventoryItemFacts: [{ qualifiedItemId: "(O)286", slot: 5, stack: 1 }],
+});
+
+test("a targetless program contract resolves secondary inventory args from the snapshot", async () => {
+  const contract = targetlessBombContract(true);
+  const built = buildProgramScript(contract, BOMB_BEFORE);
+  assert.equal(built.script, 'builder.use_bomb({"x":41,"y":3,"slot":5,"expectedQualifiedItemId":"(O)286"});');
+  assert.equal(built.target, null);
+  assert.deepEqual(built.secondary, { slot: 5, expectedQualifiedItemId: "(O)286" });
+  assert.deepEqual(built.discovery, { rows: null, chosen: null, source: null });
+  const after = { ...BOMB_BEFORE, revision: 2, inventoryItemFacts: [] };
+  const { session, modules, programRequests, executeRequests } = makeProgramSliceHarness({
+    action: "use_bomb",
+    before: BOMB_BEFORE,
+    after,
+    programReceipt: { reasonCode: "bomb_detonated", detail: "location=Farm;tile=41,3" },
+    onStale: () => {
+      throw new Error("stale re-send sent for a contract without stale");
+    },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session,
+    contract,
+    modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "bomb_detonated");
+  assert.equal(result.target, null);
+  assert.deepEqual(result.args, { x: 41, y: 3, slot: 5, expectedQualifiedItemId: "(O)286" });
+  assert.equal(programRequests.length, 1);
+  assert.deepEqual(programRequests[0].nodes[0].arguments, {
+    x: 41,
+    y: 3,
+    slot: 5,
+    expectedQualifiedItemId: "(O)286",
+  });
+  assert.equal(executeRequests.length, 0);
+});
+
+test("a targetless direct contract resolves secondary inventory args from the snapshot", async () => {
+  const contract = targetlessBombContract(false);
+  const capabilities = [...contract.derived.requiredCapabilities];
+  const world = bombWorld({ ...BOMB_BEFORE, capabilities });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract,
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "bomb_detonated");
+  assert.equal(result.target, null);
+  assert.equal(world.requests.length, 1);
+  assert.deepEqual(world.requests[0].args, {
+    x: 41,
+    y: 3,
+    slot: 5,
+    expectedQualifiedItemId: "(O)286",
+  });
+});
+
 test("program contracts without a stale block dispatch no direct frame", async () => {
   const contract = contractOf("machine_inspect");
   assert.equal(contract.stale, null);

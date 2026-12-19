@@ -374,21 +374,6 @@ const REFUSAL_PROBES = Object.freeze([
       }),
   },
   {
-    code: "secondary_bindings_require_program",
-    probe: () =>
-      validate({
-        ...GENERIC_CONTRACT,
-        bindRow: GENERIC_ROW.targetFamily,
-        secondaryBindings: {
-          [Object.keys(GENERIC_CONTRACT.args)[0]]: {
-            source: "inventoryItemFacts",
-            field: "slot",
-            where: { qualifiedItemId: "(O)178" },
-          },
-        },
-      }),
-  },
-  {
     code: "row_bindings_without_bind_row",
     probe: () => validate({ ...GENERIC_CONTRACT, rowBindings: { x: "x" } }),
   },
@@ -419,6 +404,18 @@ const REFUSAL_PROBES = Object.freeze([
   {
     code: "fixture_held_item_invalid",
     probe: () => validate({ ...GENERIC_CONTRACT, fixture: { heldItemQualifiedId: "72" } }),
+  },
+  {
+    code: "fixture_scenario_invalid",
+    probe: () => validate({ ...GENERIC_CONTRACT, fixture: { scenario: "" } }),
+  },
+  {
+    code: "fixture_scenario_unknown",
+    probe: () => validate({ ...GENERIC_CONTRACT, fixture: { scenario: "native_not_a_fixture_v1" } }),
+  },
+  {
+    code: "fixture_scenario_unarmed",
+    probe: () => validate({ ...GENERIC_CONTRACT, fixture: { scenario: "native_use_bomb_v1" } }),
   },
   {
     code: "snapshot_binding_path_invalid",
