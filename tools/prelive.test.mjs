@@ -269,7 +269,9 @@ test("(iv) rule (b)'s population is the union of every runner declaration, so a 
     (action) => !STARDEW_PUBLISHED_ACTION_GATES.some((gate) => gate.actionId === action),
   );
   const answers = {
-    "published gate table": resolveStardewActionGateRunner(STARDEW_PUBLISHED_ACTION_GATES[0].actionId),
+    "published gate table": resolveStardewActionGateRunner(
+      STARDEW_PUBLISHED_ACTION_GATES.find((gate) => gate.runner !== null).actionId,
+    ),
     "experimental/harness map": resolveStardewActionGateRunner(experimentalAction),
     "published-action gate exemption": resolveStardewActionGateRunner(GATE_EXEMPT_PUBLISHED_ACTIONS[0].actionId),
   };
