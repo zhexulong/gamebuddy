@@ -31,6 +31,9 @@ export type PlayerLaunchedAiClientMaterial = Readonly<{
   farmhandName: string;
   favoriteThing: string;
   integrationVersion: string;
+  saveId: string;
+  worldId: string;
+  playerId: string;
 }>;
 
 export type PlayerLaunchedCompanionTarget = Readonly<{
@@ -39,6 +42,7 @@ export type PlayerLaunchedCompanionTarget = Readonly<{
     material: PlayerLaunchedAiClientMaterial,
   ): Promise<Readonly<{ ok: true } | { ok: false; reasonCode: string }>>;
   stopAiClient(sessionId: string, reason: "player_disarmed" | "replaced" | "expired" | "service_closed"): Promise<void>;
+  isSessionLive?(sessionId: string): boolean;
 }>;
 
 export type PlayerLaunchedConnectionHello = Readonly<{
@@ -242,6 +246,7 @@ export class PlayerLaunchedCompanionSessionService {
   readonly #challenges = new Map<string, ChallengeState>();
   readonly #activeBySessionId = new Map<string, ActiveSession>();
   readonly #activeByTuple = new Map<string, ActiveSession>();
+  readonly #timer: ReturnType<typeof setInterval>;
   #closed = false;
   #queue: Promise<unknown> = Promise.resolve();
 
@@ -253,6 +258,8 @@ export class PlayerLaunchedCompanionSessionService {
     this.#tokenFactory = options.tokenFactory ?? (() => randomBytes(24).toString("hex"));
     this.#launchGenerationFactory = options.launchGenerationFactory ?? (() => `pl_${randomUUID().replaceAll("-", "")}`);
     this.#sessionIdFactory = options.sessionIdFactory ?? (() => randomUUID().replaceAll("-", ""));
+    this.#timer = setInterval(() => void this.sweepExpired(), 1_000);
+    this.#timer.unref?.();
   }
 
   /** One-time challenge per connection; every later request must present it. */
@@ -283,11 +290,25 @@ export class PlayerLaunchedCompanionSessionService {
   public async close(): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;
+    clearInterval(this.#timer);
     await this.#serialized(async () => {
       for (const session of [...this.#activeBySessionId.values()]) {
         await this.#stopAndRemove(session, "service_closed");
       }
       this.#challenges.clear();
+    });
+  }
+
+  public async sweepExpired(): Promise<void> {
+    if (this.#closed) return;
+    await this.#serialized(async () => {
+      if (this.#closed) return;
+      const now = this.#nowMs();
+      for (const session of [...this.#activeBySessionId.values()]) {
+        if (session.expiresAtUnixMs > now) continue;
+        if (this.#target.isSessionLive?.(session.sessionId) === true) continue;
+        await this.#stopAndRemove(session, "expired");
+      }
     });
   }
 
@@ -328,8 +349,7 @@ export class PlayerLaunchedCompanionSessionService {
     if (!IDENTIFIER.test(setup.companion.id) || setup.companion.integrationVersion.length === 0)
       return Object.freeze({ ok: false, code: "companion_invalid" });
     const tupleKey = JSON.stringify(["stardew", message.saveId, message.worldId, message.playerId]);
-    const previous = this.#activeByTuple.get(tupleKey);
-    if (previous !== undefined) await this.#stopAndRemove(previous, "replaced");
+    for (const active of [...this.#activeBySessionId.values()]) await this.#stopAndRemove(active, "replaced");
 
     const sessionId = this.#sessionIdFactory();
     if (!IDENTIFIER.test(sessionId)) return Object.freeze({ ok: false, code: "session_id_unavailable" });
@@ -347,6 +367,9 @@ export class PlayerLaunchedCompanionSessionService {
       farmhandName: setup.companion.farmhandName,
       favoriteThing: setup.companion.favoriteThing,
       integrationVersion: setup.companion.integrationVersion,
+      saveId: message.saveId,
+      worldId: message.worldId,
+      playerId: message.playerId,
     });
     try {
       await mkdir(sessionDirectory, { recursive: true });

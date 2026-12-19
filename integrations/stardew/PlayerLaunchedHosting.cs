@@ -120,7 +120,7 @@ public sealed partial class ModEntry
         this.hostFarmhandProvisioner = provisioner;
         this.companionSessionHosting = new CompanionSessionHosting(this.Monitor);
         this.playerLaunchedHostingArmed = true;
-        this.InstallNativeChatIngress();
+        this.InstallNativeChatIngress(hostConfig);
         reasonCode = "armed";
         this.Monitor.Log("GameBuddy armed player-launched companion hosting after authenticated in-game confirmation.", LogLevel.Info);
         return true;

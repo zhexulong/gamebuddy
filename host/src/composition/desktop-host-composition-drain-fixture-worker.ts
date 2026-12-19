@@ -29,7 +29,8 @@ const counts = {
   lease: 0,
   facade: 0,
   session: 0,
-  coordinator: 0,
+  target: 0,
+  targetCloses: 0,
   presentationStarts: 0,
   presentationCloses: 0,
   providerLookups: 0,
@@ -70,32 +71,31 @@ const chatFacade = Object.freeze({
   },
 });
 
-const catalog = Object.freeze({
-  getProvider: (name: string) => {
-    counts.providerLookups += 1;
-    if (name !== "stardew") return undefined;
-    return Object.freeze({
-      createLifecycleCoordinator: async () => {
-        if (scenario === "coordinator-failure") throw constructionFailure;
-        if (scenario === "presentation-missing") {
-          return Object.freeze({
-            close: async () => {
-              counts.coordinator += 1;
-            },
-          });
-        }
-        if (scenario === "presentation-failure") {
-          return Object.freeze({
-            close: async () => {
-              counts.coordinator += 1;
-            },
-            presentation: Object.freeze({}),
-          });
-        }
-        throw new Error("unexpected_coordinator_success");
-      },
-    });
-  },
+const target = Object.freeze({
+  readSetupStatus: async () => Object.freeze({ ready: false, missing: ["provider"], companion: null }),
+  startAiClient: async () => Object.freeze({ ok: false, reasonCode: "fixture" }),
+  stopAiClient: async () => undefined,
+  readPresentationState: () =>
+    Object.freeze({
+      phase: "idle",
+      attached: false,
+      generation: 0,
+      connectionStatus: "none",
+      actionAuthority: "unavailable",
+      capability: Object.freeze({ status: "not_measured", reason: "no_attached_runtime" }),
+      worldRef: null,
+      gameSessionId: null,
+      lastReason: "idle",
+    }),
+});
+
+const composedManifest = Object.freeze({
+  runtimeRoot: "C:\\fixture-runtime",
+  principal: Object.freeze({
+    continuityId: "continuity_fixture",
+    companionId: "companion_fixture",
+    playerId: "player_fixture",
+  }),
 });
 
 const session = Object.freeze({
@@ -129,7 +129,7 @@ const input = Object.freeze(
           : {}),
       }
     : {
-        manifest: Object.freeze({}) as unknown as HostDeploymentManifest,
+        manifest: composedManifest as unknown as HostDeploymentManifest,
       },
 );
 const rootLayoutCapability = Object.freeze({}) as DesktopRootLayoutCapability;
@@ -175,26 +175,33 @@ async function main(): Promise<void> {
       },
     },
   );
-  await mock.module(pathToFileURL(join(moduleDirectory, "..", "integration-catalog-product.js")).href, {
+  await mock.module(pathToFileURL(join(moduleDirectory, "stardew", "player-launched-companion-target.js")).href, {
     namedExports: {
-      PRODUCT_INTEGRATION_CATALOG: catalog,
+      createPlayerLaunchedCompanionTarget: () => {
+        if (scenario === "coordinator-failure") throw constructionFailure;
+        counts.target += 1;
+        return target;
+      },
     },
   });
-  // ADR-0007 Shape B moved the platform binding and the folder picker into this
-  // composition root, so the hermetic fixture has to mock them too. Without
-  // these the real folder picker runs (and fails on a machine with no published
-  // picker binary), which reported different_failure instead of the injected
-  // construction failure these drain assertions expect.
-  await mock.module(pathToFileURL(join(moduleDirectory, "..", "windows-stardew-folder-picker", "index.js")).href, {
+  await mock.module(pathToFileURL(join(moduleDirectory, "stardew", "player-launched-game-presentation.js")).href, {
     namedExports: {
-      createPublishedWindowsStardewFolderPicker: async () => Object.freeze({ kind: "fixture_folder_picker" }),
+      createPlayerLaunchedGamePresentation: () => Object.freeze({ close: () => undefined }),
     },
   });
-  await mock.module(pathToFileURL(join(moduleDirectory, "stardew", "stardew-guardian-platform.js")).href, {
+  await mock.module(pathToFileURL(join(moduleDirectory, "..", "player-launched-companion-session.js")).href, {
     namedExports: {
-      createDesktopGuardianGameRuntimePlatform: () => Object.freeze({ kind: "fixture_guardian_platform" }),
-      createStardewPlayerHostRuntimeLaunchCollaboratorFactory: () =>
-        Object.freeze({ kind: "fixture_runtime_collaborator" }),
+      PlayerLaunchedCompanionSessionService: class {
+        async close(): Promise<void> {
+          counts.targetCloses += 1;
+        }
+      },
+    },
+  });
+  await mock.module(pathToFileURL(join(moduleDirectory, "..", "player-launched-companion-pipe-server.js")).href, {
+    namedExports: {
+      playerLaunchedDiscoveryPath: (root: string) => join(root, "player-launched-service.json"),
+      startPlayerLaunchedCompanionPipeServer: async () => Object.freeze({ close: async () => undefined }),
     },
   });
   await mock.module(pathToFileURL(join(moduleDirectory, "desktop-presentation-admission-owner.js")).href, {

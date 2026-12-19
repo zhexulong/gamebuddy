@@ -206,6 +206,43 @@ test("challenge reuse, failed launch and close fail closed without leaking activ
   }
 });
 
+test("session material expires only while the companion is not live", async () => {
+  const root = await mkdtemp(join(tmpdir(), "gamebuddy-player-launched-"));
+  try {
+    let now = 1_000_000;
+    let live = false;
+    const stopped: string[] = [];
+    const service = new PlayerLaunchedCompanionSessionService({
+      sessionRoot: root,
+      nowMs: () => now,
+      target: {
+        readSetupStatus: async () => readySetup,
+        startAiClient: async () => ({ ok: true as const }),
+        stopAiClient: async (sessionId) => {
+          stopped.push(sessionId);
+        },
+        isSessionLive: () => live,
+      },
+    });
+    const challenge = await hello(service, "connection-live");
+    const issued = await service.handleLine("connection-live", requestLine(challenge.challenge));
+    assert.equal(issued.ok, true);
+    if (!issued.ok || issued.type !== "session") throw new Error("session_missing");
+    live = true;
+    now += 10 * 60_000;
+    await service.sweepExpired();
+    assert.deepEqual(stopped, []);
+    const stillActive = await service.handleLine(
+      "connection-live-2",
+      requestLine((await hello(service, "connection-live-2")).challenge, { requestId: "request-replace" }),
+    );
+    assert.equal(stillActive.ok, true);
+    await service.close();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("protocol rejects non-confirmed, extra-key and malformed requests", () => {
   assert.throws(() => decodePlayerLaunchedClientMessage("{}"), PlayerLaunchedProtocolError);
   assert.throws(

@@ -1,11 +1,19 @@
-import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 
-import { discoverStardewGameInstallation } from "../../stardew-game-install/discovery.js";
-import { readStardewCompanionModPackage } from "../../stardew-game-install/deployment.js";
+import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
+import type { ConnectedSemanticGameLease } from "../../continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.js";
+import {
+  projectStardewModActionPolicy,
+  readStardewModPresentationLocale,
+} from "../../games/stardew/stardew-mod-action-policy-projection.js";
+import { StardewPlayerSettingsStore } from "../../games/stardew/stardew-player-settings.js";
+import { StardewAttachmentFlow, type StardewJoinManifest } from "../../games/stardew/stardew-attachment.js";
 import { readIdentityProfile } from "../../identity-profile.js";
+import { readStardewCompanionModPackage } from "../../stardew-game-install/deployment.js";
+import { discoverStardewGameInstallation } from "../../stardew-game-install/discovery.js";
 import { createTavernConnectionService } from "../../tavern/connection-service.js";
-import { StardewAttachmentFlow } from "../../games/stardew/stardew-attachment.js";
 import type {
   PlayerLaunchedAiClientMaterial,
   PlayerLaunchedCompanionTarget,
@@ -16,6 +24,11 @@ import {
   type ContainedPlayerLaunchedAiClient,
 } from "../../player-launched-ai-client-containment.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
+import { ensurePlayerLaunchedWorldBinding } from "./player-launched-world-binding.js";
+import {
+  createStardewOwnedFarmhandGameSessionMaterializer,
+  type StardewFarmhandGameSessionFacade,
+} from "./stardew-owned-farmhand-game-session-materializer.internal.js";
 
 export type PlayerLaunchedCompanionTargetOptions = Readonly<{
   manifest: HostDeploymentManifest;
@@ -23,28 +36,69 @@ export type PlayerLaunchedCompanionTargetOptions = Readonly<{
   agentDir: string;
   identityProfilePath: string;
   sessionRoot: string;
+  game: SemanticGameProductionAuthority;
 }>;
 
-type ActiveClient = {
+type ActiveRecord = {
   readonly sessionId: string;
   readonly material: PlayerLaunchedAiClientMaterial;
-  readonly profileRoot: string;
-  readonly launch: ContainedPlayerLaunchedAiClient;
   readonly abort: AbortController;
-  attached: boolean;
-  lastAttachReason: string;
+  profileRoot: string;
+  launch: ContainedPlayerLaunchedAiClient | undefined;
+  facade: StardewFarmhandGameSessionFacade | undefined;
+  lease: ConnectedSemanticGameLease | undefined;
+  gameSessionId: string | undefined;
+  bindingRef: string | undefined;
+  phase: "attaching" | "staging" | "bridging" | "live" | "failed";
+  lastReason: string;
+  stopPromise: Promise<void> | undefined;
 };
+
+export type PlayerLaunchedRuntimePresentationState = Readonly<{
+  phase: "idle" | "attaching" | "staging" | "bridging" | "live" | "failed";
+  attached: boolean;
+  generation: number;
+  connectionStatus: "none" | "connected_idle" | "reconnecting" | "failed" | "disconnected";
+  actionAuthority: "unavailable" | "active";
+  capability: Readonly<{ status: "published"; count: number } | { status: "not_measured"; reason: string }>;
+  worldRef: string | null;
+  gameSessionId: string | null;
+  lastReason: string;
+}>;
+
+type StagedClient = Readonly<{
+  profileRoot: string;
+  launch: ContainedPlayerLaunchedAiClient;
+  connection: Readonly<{
+    scope: Readonly<{
+      integrationId: "stardew";
+      saveId: string;
+      worldId: string;
+      playerId: string;
+      companionId: string;
+    }>;
+    pipeName: string;
+    token: string;
+    launchGeneration: string;
+  }>;
+}>;
 
 const INTEGRATION_VERSION = "0.1.0";
 const FAVORITE_THING = "Companion";
+const STATUS_FILE = "stardew-player-launched-status.json";
 const ATTACH_RETRY_MS = 250;
 const ATTACH_WINDOW_MS = 180_000;
+const MANIFEST_TIMEOUT_MS = 45_000;
+const BRIDGE_CONNECT_WINDOW_MS = 45_000;
+const BRIDGE_RETRY_MS = 100;
 
 export function createPlayerLaunchedCompanionTarget(
   options: PlayerLaunchedCompanionTargetOptions,
-): PlayerLaunchedCompanionTarget {
+): PlayerLaunchedCompanionTarget & Readonly<{ readPresentationState(): PlayerLaunchedRuntimePresentationState }> {
   const sessionRoot = resolve(options.sessionRoot);
-  const active = new Map<string, ActiveClient>();
+  const active = new Map<string, ActiveRecord>();
+  const materializer = createStardewOwnedFarmhandGameSessionMaterializer(options.manifest, options.game);
+  let attachmentGeneration = 0;
 
   const readSetupStatus = async (): Promise<PlayerLaunchedSetupStatus> => {
     const connection = createTavernConnectionService({ agentDir: options.agentDir });
@@ -64,7 +118,7 @@ export function createPlayerLaunchedCompanionTarget(
       if (candidate.length > 0 && candidate.length <= 64 && /^[\p{L}\p{N} '._-]+$/u.test(candidate))
         farmhandName = candidate;
     } catch {
-      // No identity profile yet: the Mod's own default display name applies.
+      // The Mod's default display name applies before an identity profile exists.
     }
     return Object.freeze({
       ready: missing.length === 0,
@@ -78,94 +132,63 @@ export function createPlayerLaunchedCompanionTarget(
     });
   };
 
-  const stopClient = async (record: ActiveClient): Promise<void> => {
-    active.delete(record.sessionId);
-    record.abort.abort();
-    await record.launch.stop().catch(() => undefined);
-    await rm(record.profileRoot, { recursive: true, force: true }).catch(() => undefined);
-  };
-
-  const startAiClient = async (
-    material: PlayerLaunchedAiClientMaterial,
-  ): Promise<Readonly<{ ok: true } | { ok: false; reasonCode: string }>> => {
-    if (active.has(material.sessionId)) return Object.freeze({ ok: false, reasonCode: "session_already_active" });
-    if (!isSafeSessionDirectory(sessionRoot, material.sessionDirectory))
-      return Object.freeze({ ok: false, reasonCode: "session_directory_invalid" });
-    if (!isIdentifier(material.sessionToken) || !isIdentifier(material.companionId))
-      return Object.freeze({ ok: false, reasonCode: "session_material_invalid" });
-    let profileRoot = "";
-    let launch: ContainedPlayerLaunchedAiClient | undefined;
+  const writeStatus = async (
+    record: ActiveRecord,
+    phase: ActiveRecord["phase"] | "stopped",
+    reason: string,
+  ): Promise<void> => {
     try {
-      const resolution = await discoverStardewGameInstallation();
-      if (resolution.kind === "choice_required")
-        return Object.freeze({ ok: false, reasonCode: "game_installation_choice_required" });
-      if (resolution.kind === "not_found")
-        return Object.freeze({ ok: false, reasonCode: "game_installation_not_found" });
-      const smapiExecutable = resolution.installation.smapiExecutable;
-      if (smapiExecutable === null) return Object.freeze({ ok: false, reasonCode: "smapi_not_installed" });
-      const pkg = await readStardewCompanionModPackage(options.artifactRoot);
-      profileRoot = join(resolve(material.sessionDirectory), "ai-client");
-      const modDir = join(profileRoot, "Mods", "GameBuddy");
-      await rm(profileRoot, { recursive: true, force: true });
-      await mkdir(modDir, { recursive: true });
-      for (const entry of pkg.entries) {
-        const destination = join(modDir, entry);
-        await mkdir(dirname(destination), { recursive: true });
-        await copyFile(join(pkg.root, entry), destination);
-      }
-      const manifestPath = join(resolve(material.sessionDirectory), "stardew-farmhand-manifest.json");
+      const directory = resolve(record.material.sessionDirectory);
+      const path = join(directory, STATUS_FILE);
+      const temporary = join(directory, `.${STATUS_FILE}.${randomUUID()}`);
       await writeFile(
-        join(modDir, "config.json"),
+        temporary,
         `${JSON.stringify({
-          EnableLocalBridge: false,
-          WindowMode: "background",
-          DeniedActions: [],
-          DeniedActionFamilies: [],
-          FarmhandProvisioner: {
-            Enable: true,
-            ManifestPath: manifestPath,
-            SessionToken: material.sessionToken,
-            IntegrationVersion: material.integrationVersion,
-            TimeoutSeconds: 45,
-          },
+          schemaVersion: 1,
+          sessionId: record.sessionId,
+          phase,
+          reasonCode: reason.slice(0, 96),
+          updatedAtUnixMs: Date.now(),
         })}\n`,
         { encoding: "utf8", flag: "wx" },
       );
-      const environment: Record<string, string> = {
-        GAMEBUDDY_STARDEW_LAUNCH_GENERATION: material.launchGeneration,
-      };
-      for (const name of ["SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE"]) {
-        const value = process.env[name];
-        if (typeof value === "string" && value.length > 0 && !value.includes("\0")) environment[name] = value;
-      }
-      if (environment.SystemRoot === undefined || environment.WINDIR === undefined)
-        return Object.freeze({ ok: false, reasonCode: "child_environment_unavailable" });
-      launch = await startContainedPlayerLaunchedAiClient({
-        executable: smapiExecutable,
-        args: ["--mods-path", join(profileRoot, "Mods")],
-        cwd: resolution.installation.installRoot,
-        environment,
-      });
-      const record: ActiveClient = {
-        sessionId: material.sessionId,
-        material,
-        profileRoot,
-        launch,
-        abort: new AbortController(),
-        attached: false,
-        lastAttachReason: "attach_pending",
-      };
-      active.set(material.sessionId, record);
-      void runAttachment(record).catch(() => undefined);
-      return Object.freeze({ ok: true });
+      await rename(temporary, path);
     } catch {
-      if (launch !== undefined) await launch.stop().catch(() => undefined);
-      if (profileRoot.length > 0) await rm(profileRoot, { recursive: true, force: true }).catch(() => undefined);
-      return Object.freeze({ ok: false, reasonCode: "ai_client_stage_or_launch_failed" });
+      // Status is a best-effort read-only projection; the session itself never depends on it.
     }
   };
 
-  const runAttachment = async (record: ActiveClient): Promise<void> => {
+  const releaseResources = (record: ActiveRecord): Promise<void> => {
+    if (record.stopPromise !== undefined) return record.stopPromise;
+    record.abort.abort();
+    record.stopPromise = (async () => {
+      const facade = record.facade;
+      record.facade = undefined;
+      record.lease = undefined;
+      try {
+        await facade?.close().catch(() => undefined);
+      } finally {
+        const launch = record.launch;
+        record.launch = undefined;
+        try {
+          await launch?.stop().catch(() => undefined);
+        } finally {
+          if (record.profileRoot.length > 0)
+            await rm(record.profileRoot, { recursive: true, force: true }).catch(() => undefined);
+        }
+      }
+    })();
+    return record.stopPromise;
+  };
+
+  const failRecord = async (record: ActiveRecord, reason: string): Promise<void> => {
+    record.phase = "failed";
+    record.lastReason = reason;
+    await writeStatus(record, "failed", reason);
+    await releaseResources(record);
+  };
+
+  const waitForManifest = async (record: ActiveRecord): Promise<StardewJoinManifest> => {
     const flow = new StardewAttachmentFlow({
       sessionDirectory: resolve(record.material.sessionDirectory),
       sessionToken: record.material.sessionToken,
@@ -175,49 +198,349 @@ export function createPlayerLaunchedCompanionTarget(
     while (!record.abort.signal.aborted && active.get(record.sessionId) === record && Date.now() < deadline) {
       try {
         const session = await flow.readLiveSession();
-        if (session.integrationVersion !== record.material.integrationVersion)
-          throw new Error("integration_version_mismatch");
+        if (
+          session.saveId !== record.material.saveId ||
+          session.worldId !== record.material.worldId ||
+          session.hostPlayerId !== record.material.playerId ||
+          session.launchGeneration !== record.material.launchGeneration ||
+          session.integrationVersion !== record.material.integrationVersion
+        )
+          throw new Error("session_tuple_mismatch");
         const chosen =
           session.cabins.find((cabin) => cabin.boundCompanionId === record.material.companionId) ??
           session.cabins.find(
             (cabin) => cabin.boundCompanionId === "" && cabin.ownerFarmhandId === "" && !cabin.isBusy,
           );
         if (chosen === undefined) {
-          record.lastAttachReason = "cabin_not_ready";
+          record.lastReason = "cabin_not_ready";
         } else {
-          const choice = await flow.verifyCabinChoice(chosen.cabinId, session.launchGeneration);
+          const choice = await flow.verifyCabinChoice(chosen.cabinId, record.material.launchGeneration);
           const requestId = await flow.confirmAndRequest(choice, {
             confirmed: true,
             expectedFarmhandId: chosen.ownerFarmhandId,
           });
-          await flow.waitForManifest(requestId, 45_000);
-          record.attached = true;
-          return;
+          const manifest = await awaitManifestWithAbort(flow, requestId, MANIFEST_TIMEOUT_MS, record.abort.signal);
+          if (
+            manifest.saveId !== record.material.saveId ||
+            manifest.worldId !== record.material.worldId ||
+            manifest.companionId !== record.material.companionId ||
+            manifest.integrationVersion !== record.material.integrationVersion
+          )
+            throw new Error("manifest_tuple_mismatch");
+          return manifest;
         }
       } catch (error) {
-        record.lastAttachReason = error instanceof Error ? error.message.slice(0, 96) : "attach_failed";
+        const message = error instanceof Error ? error.message : "attach_failed";
+        if (
+          message === "session_tuple_mismatch" ||
+          message === "manifest_tuple_mismatch" ||
+          message === "activation_aborted"
+        )
+          throw error;
+        record.lastReason = message.slice(0, 96);
       }
-      await new Promise<void>((resolveDelay) => {
-        const timer = setTimeout(() => {
-          record.abort.signal.removeEventListener("abort", onAbort);
-          resolveDelay();
-        }, ATTACH_RETRY_MS);
-        const onAbort = (): void => {
-          clearTimeout(timer);
-          resolveDelay();
-        };
-        record.abort.signal.addEventListener("abort", onAbort, { once: true });
+      await abortableDelay(ATTACH_RETRY_MS, record.abort.signal);
+    }
+    throw new Error(record.abort.signal.aborted ? "activation_aborted" : record.lastReason || "attach_timeout");
+  };
+
+  const stageAiClient = async (record: ActiveRecord, manifest: StardewJoinManifest): Promise<StagedClient> => {
+    const material = record.material;
+    const resolution = await discoverStardewGameInstallation();
+    if (resolution.kind === "choice_required") throw new Error("game_installation_choice_required");
+    if (resolution.kind === "not_found") throw new Error("game_installation_not_found");
+    const smapiExecutable = resolution.installation.smapiExecutable;
+    if (smapiExecutable === null) throw new Error("smapi_not_installed");
+    const pkg = await readStardewCompanionModPackage(options.artifactRoot);
+    const profileRoot = join(resolve(material.sessionDirectory), "ai-client");
+    const modDir = join(profileRoot, "Mods", "GameBuddy");
+    await rm(profileRoot, { recursive: true, force: true });
+    await mkdir(modDir, { recursive: true });
+    for (const entry of pkg.entries) {
+      const destination = join(modDir, entry);
+      await mkdir(dirname(destination), { recursive: true });
+      await copyFile(join(pkg.root, entry), destination);
+    }
+    record.profileRoot = profileRoot;
+    const settings = await new StardewPlayerSettingsStore(options.manifest.runtimeRoot).read();
+    const locale = await readStardewModPresentationLocale(options.manifest.runtimeRoot);
+    const policy = projectStardewModActionPolicy(settings, locale);
+    const pipeName = `gamebuddy-stardew-${randomUUID()}`;
+    const bridgeToken = `${randomUUID()}${randomUUID()}`;
+    const playerId = manifest.farmhandId;
+    const manifestPath = join(resolve(material.sessionDirectory), "stardew-farmhand-manifest.json");
+    const config = {
+      EnableLocalBridge: true,
+      PipeName: pipeName,
+      BridgeToken: bridgeToken,
+      SaveId: material.saveId,
+      WorldId: material.worldId,
+      PlayerId: playerId,
+      CompanionId: material.companionId,
+      ActionPolicyVersion: 1,
+      ...(policy.PresentationLocale === undefined ? {} : { PresentationLocale: policy.PresentationLocale }),
+      WindowMode: policy.WindowMode,
+      DeniedActions: [...policy.DeniedActions],
+      DeniedActionFamilies: [...policy.DeniedActionFamilies],
+      AdvanceDayMinimumOnlineFarmers: policy.AdvanceDayMinimumOnlineFarmers,
+      FarmhandProvisioner: {
+        Enable: true,
+        ManifestPath: manifestPath,
+        SessionToken: material.sessionToken,
+        IntegrationVersion: material.integrationVersion,
+        TimeoutSeconds: 45,
+      },
+    };
+    await writeFile(join(modDir, "config.json"), `${JSON.stringify(config)}\n`, {
+      encoding: "utf8",
+      flag: "wx",
+    });
+    const environment: Record<string, string> = {
+      GAMEBUDDY_STARDEW_LAUNCH_GENERATION: material.launchGeneration,
+    };
+    for (const name of ["SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE"]) {
+      const value = process.env[name];
+      if (typeof value === "string" && value.length > 0 && !value.includes("\0")) environment[name] = value;
+    }
+    if (environment.SystemRoot === undefined || environment.WINDIR === undefined)
+      throw new Error("child_environment_unavailable");
+    const launch = await startContainedPlayerLaunchedAiClient({
+      executable: smapiExecutable,
+      args: ["--mods-path", join(profileRoot, "Mods")],
+      cwd: resolution.installation.installRoot,
+      environment,
+    });
+    record.launch = launch;
+    return Object.freeze({
+      profileRoot,
+      launch,
+      connection: Object.freeze({
+        scope: Object.freeze({
+          integrationId: "stardew" as const,
+          saveId: material.saveId,
+          worldId: material.worldId,
+          playerId,
+          companionId: material.companionId,
+        }),
+        pipeName,
+        token: bridgeToken,
+        launchGeneration: material.launchGeneration,
+      }),
+    });
+  };
+
+  const materializeRuntime = async (
+    record: ActiveRecord,
+    staged: StagedClient,
+  ): Promise<Readonly<{ facade: StardewFarmhandGameSessionFacade; lease: ConnectedSemanticGameLease }>> => {
+    const deadline = Date.now() + BRIDGE_CONNECT_WINDOW_MS;
+    let lastError: unknown;
+    while (!record.abort.signal.aborted && active.get(record.sessionId) === record && Date.now() < deadline) {
+      let facade: StardewFarmhandGameSessionFacade | undefined;
+      try {
+        facade = await materializer.materialize(staged.connection, deadline);
+        if (record.abort.signal.aborted) {
+          await facade.close().catch(() => undefined);
+          facade = undefined;
+          break;
+        }
+        const lease = await facade.runEnter();
+        if (record.abort.signal.aborted) {
+          await facade.close().catch(() => undefined);
+          facade = undefined;
+          break;
+        }
+        lease.host.attachVoiceStopper(async () => undefined);
+        lease.activateCommittedIngress();
+        return Object.freeze({ facade, lease });
+      } catch (error) {
+        lastError = error;
+        if (facade !== undefined) await facade.close().catch(() => undefined);
+        record.lastReason = error instanceof Error ? error.message.slice(0, 96) : "bridge_connect_failed";
+      }
+      await abortableDelay(BRIDGE_RETRY_MS, record.abort.signal);
+    }
+    if (record.abort.signal.aborted) throw new Error("activation_aborted");
+    if (lastError instanceof Error) throw lastError;
+    throw new Error(record.lastReason || "bridge_connect_timeout");
+  };
+
+  const runActivation = async (record: ActiveRecord): Promise<void> => {
+    try {
+      record.phase = "attaching";
+      void writeStatus(record, "attaching", "waiting_for_cabin");
+      const manifest = await waitForManifest(record);
+      const binding = await ensurePlayerLaunchedWorldBinding(options.game, {
+        saveId: record.material.saveId,
+        worldId: record.material.worldId,
+        playerId: record.material.playerId,
+      });
+      record.gameSessionId = binding.gameSessionId;
+      record.bindingRef = binding.bindingRef;
+      record.phase = "staging";
+      void writeStatus(record, "staging", "starting_companion_client");
+      const staged = await stageAiClient(record, manifest);
+      record.phase = "bridging";
+      void writeStatus(record, "bridging", "connecting_bridge");
+      const mounted = await materializeRuntime(record, staged);
+      if (record.abort.signal.aborted || active.get(record.sessionId) !== record) {
+        await mounted.facade.close().catch(() => undefined);
+        return;
+      }
+      record.facade = mounted.facade;
+      record.lease = mounted.lease;
+      record.phase = "live";
+      record.lastReason = "live";
+      attachmentGeneration++;
+      void writeStatus(record, "live", "live");
+    } catch (error) {
+      if (record.abort.signal.aborted) {
+        await releaseResources(record);
+        return;
+      }
+      await failRecord(record, error instanceof Error ? error.message.slice(0, 96) : "activation_failed");
+    }
+  };
+
+  const startAiClient = async (
+    material: PlayerLaunchedAiClientMaterial,
+  ): Promise<Readonly<{ ok: true } | { ok: false; reasonCode: string }>> => {
+    if (active.has(material.sessionId)) return Object.freeze({ ok: false, reasonCode: "session_already_active" });
+    if (!isSafeSessionDirectory(sessionRoot, material.sessionDirectory))
+      return Object.freeze({ ok: false, reasonCode: "session_directory_invalid" });
+    if (
+      !isIdentifier(material.sessionToken) ||
+      !isIdentifier(material.companionId) ||
+      !isIdentifier(material.saveId) ||
+      !isIdentifier(material.worldId) ||
+      !isIdentifier(material.playerId)
+    )
+      return Object.freeze({ ok: false, reasonCode: "session_material_invalid" });
+    const record: ActiveRecord = {
+      sessionId: material.sessionId,
+      material,
+      abort: new AbortController(),
+      profileRoot: "",
+      launch: undefined,
+      facade: undefined,
+      lease: undefined,
+      gameSessionId: undefined,
+      bindingRef: undefined,
+      phase: "attaching",
+      lastReason: "attach_pending",
+      stopPromise: undefined,
+    };
+    active.set(material.sessionId, record);
+    void writeStatus(record, "attaching", "waiting_for_cabin");
+    void runActivation(record).catch(() => undefined);
+    return Object.freeze({ ok: true });
+  };
+
+  const readPresentationState = (): PlayerLaunchedRuntimePresentationState => {
+    const records = [...active.values()];
+    const live = records.find((record) => record.phase === "live" && record.lease !== undefined);
+    const record = live ?? records.find((record) => record.phase === "failed") ?? records[0];
+    if (record === undefined) {
+      return Object.freeze({
+        phase: "idle",
+        attached: false,
+        generation: attachmentGeneration,
+        connectionStatus: "none",
+        actionAuthority: "unavailable",
+        capability: Object.freeze({ status: "not_measured", reason: "no_attached_runtime" }),
+        worldRef: null,
+        gameSessionId: null,
+        lastReason: "idle",
       });
     }
+    if (record.phase === "live" && record.lease !== undefined) {
+      const snapshot = record.lease.lifecycleSnapshot();
+      const capability =
+        snapshot.availability === "available" && snapshot.freshness === "current"
+          ? Object.freeze({ status: "published" as const, count: snapshot.availableCapabilities.count })
+          : Object.freeze({
+              status: "not_measured" as const,
+              reason:
+                snapshot.availability !== "available"
+                  ? "host_game_state_unavailable"
+                  : `host_game_state_${snapshot.freshness}`,
+            });
+      return Object.freeze({
+        phase: "live",
+        attached: true,
+        generation: attachmentGeneration,
+        connectionStatus: "connected_idle",
+        actionAuthority: "active",
+        capability,
+        worldRef: record.bindingRef ?? null,
+        gameSessionId: record.gameSessionId ?? null,
+        lastReason: record.lastReason,
+      });
+    }
+    return Object.freeze({
+      phase: record.phase,
+      attached: false,
+      generation: attachmentGeneration,
+      connectionStatus: record.phase === "failed" ? "failed" : "reconnecting",
+      actionAuthority: "unavailable",
+      capability: Object.freeze({ status: "not_measured", reason: "no_attached_runtime" }),
+      worldRef: record.bindingRef ?? null,
+      gameSessionId: record.gameSessionId ?? null,
+      lastReason: record.lastReason,
+    });
   };
 
   return Object.freeze({
     readSetupStatus,
     startAiClient,
+    readPresentationState,
+    isSessionLive: (sessionId: string) => active.get(sessionId)?.phase === "live",
     stopAiClient: async (sessionId: string) => {
       const record = active.get(sessionId);
-      if (record !== undefined) await stopClient(record);
+      if (record === undefined) return;
+      active.delete(sessionId);
+      if (record.phase !== "failed") void writeStatus(record, "stopped", "stopped");
+      await releaseResources(record);
     },
+  });
+}
+
+async function awaitManifestWithAbort(
+  flow: StardewAttachmentFlow,
+  requestId: string,
+  timeoutMs: number,
+  signal: AbortSignal,
+): Promise<StardewJoinManifest> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (signal.aborted) throw new Error("activation_aborted");
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error("stardew_attachment_timeout");
+    try {
+      return await flow.waitForManifest(requestId, Math.min(2_000, remaining));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "stardew_attachment_failed";
+      if (message === "stardew_attachment_timeout") {
+        await abortableDelay(50, signal);
+        continue;
+      }
+      throw error;
+    }
+  }
+}
+
+function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolveDelay) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolveDelay();
+    }, ms);
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolveDelay();
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
   });
 }
 

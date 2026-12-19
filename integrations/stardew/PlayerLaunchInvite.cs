@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.Json;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
@@ -13,6 +14,7 @@ public sealed partial class ModEntry
     private bool playerLaunchInviteBusy;
     private bool playerLaunchHintShown;
     private string? playerLaunchActiveSessionId;
+    private long playerLaunchStatusWatchGeneration;
 
     private bool PlayerLaunchInviteAvailable() =>
         this.config.FarmhandProvisioner?.Enable != true
@@ -206,7 +208,78 @@ public sealed partial class ModEntry
             return;
         }
         this.playerLaunchActiveSessionId = result.Material.SessionId;
+        this.StartPlayerLaunchStatusWatch(result.Material.SessionDirectory, result.Material.SessionId);
         this.ShowPlayerLaunchNotice("伙伴正在以原生 Farmhand 加入当前世界，请稍候…");
+    }
+
+    private void StartPlayerLaunchStatusWatch(string sessionDirectory, string sessionId)
+    {
+        long generation = Interlocked.Increment(ref this.playerLaunchStatusWatchGeneration);
+        _ = Task.Run(async () =>
+        {
+            bool liveAnnounced = false;
+            while (generation == Volatile.Read(ref this.playerLaunchStatusWatchGeneration))
+            {
+                await Task.Delay(500).ConfigureAwait(false);
+                if (generation != Volatile.Read(ref this.playerLaunchStatusWatchGeneration))
+                    return;
+                string path = Path.Combine(sessionDirectory, "stardew-player-launched-status.json");
+                string? phase = null;
+                string? reason = null;
+                try
+                {
+                    if (!File.Exists(path))
+                        continue;
+                    using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(path).ConfigureAwait(false));
+                    JsonElement root = document.RootElement;
+                    if (root.ValueKind != JsonValueKind.Object
+                        || !root.TryGetProperty("sessionId", out JsonElement sessionElement)
+                        || !string.Equals(sessionElement.GetString(), sessionId, StringComparison.Ordinal)
+                        || !root.TryGetProperty("phase", out JsonElement phaseElement))
+                        continue;
+                    phase = phaseElement.GetString();
+                    if (root.TryGetProperty("reasonCode", out JsonElement reasonElement))
+                        reason = reasonElement.GetString();
+                }
+                catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+                if (phase == "live" && !liveAnnounced)
+                {
+                    liveAnnounced = true;
+                    this.playerLaunchUiActions.Enqueue(() => this.OnPlayerLaunchStatusLive(sessionId));
+                }
+                else if (phase == "failed")
+                {
+                    this.playerLaunchUiActions.Enqueue(() => this.OnPlayerLaunchStatusFailed(sessionId, reason ?? "attach_failed"));
+                    return;
+                }
+            }
+        });
+    }
+
+    private void OnPlayerLaunchStatusLive(string sessionId)
+    {
+        if (!string.Equals(this.playerLaunchActiveSessionId, sessionId, StringComparison.Ordinal))
+            return;
+        this.ShowPlayerLaunchNotice("伙伴已加入当前世界。输入聊天内容或 /stop 控制她，按 F8 可让她退下。");
+    }
+
+    private void OnPlayerLaunchStatusFailed(string sessionId, string reason)
+    {
+        if (!string.Equals(this.playerLaunchActiveSessionId, sessionId, StringComparison.Ordinal))
+            return;
+        this.playerLaunchActiveSessionId = null;
+        Interlocked.Increment(ref this.playerLaunchStatusWatchGeneration);
+        this.DisarmPlayerLaunchedHosting(out _);
+        this.EndPlayerLaunchSessionInBackground(sessionId, this.ModManifest.Version.ToString());
+        this.ShowPlayerLaunchNotice($"伙伴未能加入：{DescribePlayerLaunchReason(reason)}。当前世界已恢复单人，可按 F8 重试。");
+    }
+
+    private void StopPlayerLaunchStatusWatch()
+    {
+        Interlocked.Increment(ref this.playerLaunchStatusWatchGeneration);
     }
 
     private void ShowPlayerLaunchDisarmQuestion()
@@ -228,6 +301,7 @@ public sealed partial class ModEntry
             return;
         string? sessionId = this.playerLaunchActiveSessionId;
         this.playerLaunchActiveSessionId = null;
+        this.StopPlayerLaunchStatusWatch();
         if (!this.DisarmPlayerLaunchedHosting(out string reasonCode))
         {
             this.ShowPlayerLaunchNotice($"无法结束伙伴会话：{DescribePlayerLaunchReason(reasonCode)}");
@@ -242,6 +316,7 @@ public sealed partial class ModEntry
     {
         string? sessionId = this.playerLaunchActiveSessionId;
         this.playerLaunchActiveSessionId = null;
+        this.StopPlayerLaunchStatusWatch();
         if (sessionId is not null)
             this.EndPlayerLaunchSessionInBackground(sessionId, this.ModManifest.Version.ToString());
     }

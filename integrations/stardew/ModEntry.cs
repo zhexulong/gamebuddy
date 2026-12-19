@@ -328,9 +328,9 @@ public sealed partial class ModEntry : Mod
         this.Monitor.Log("GameBuddy Stardew Integration loaded; formal attachment requires a signed manifest and native Farmhand identity match.", LogLevel.Info);
     }
 
-    private void InstallNativeChatIngress()
+    private void InstallNativeChatIngress(HostFarmhandProvisioningConfig? runtimeHostConfig = null)
     {
-        if (this.config.HostFarmhandProvisioning is not { IsValid: true } host
+        if ((runtimeHostConfig ?? this.config.HostFarmhandProvisioning) is not { IsValid: true } host
             || !NativeChatIngressPolicy.CanInstallForHostRole(this.hostRoleConfigured, this.hostFarmhandProvisioner is not null)
             || !NativeChatIngressPolicy.IsSupportedRuntime(
                 Game1.version,
