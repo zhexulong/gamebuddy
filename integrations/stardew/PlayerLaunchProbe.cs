@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Xna.Framework;
 using StardewModdingAPI;
 using StardewValley;
 using StardewValley.Buildings;
@@ -31,6 +32,8 @@ public sealed partial class ModEntry
     private const string PlayerLaunchProbeDiscoveryEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_DISCOVERY";
     private const string PlayerLaunchProbeServiceHoldEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_SERVICE_HOLD_MS";
     private const string PlayerLaunchProbeOpenMenuEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_OPEN_MENU";
+    private const string PlayerLaunchProbeInviteHoldEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_INVITE_HOLD_MS";
+    private const string PlayerLaunchProbeStopAfterEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_STOP_AFTER_MS";
 
     private string? playerLaunchProbeMode;
     private string? playerLaunchProbeSave;
@@ -60,6 +63,12 @@ public sealed partial class ModEntry
     private bool playerLaunchProbePeerSeen;
     private long playerLaunchProbePeerSeenAtMs;
     private bool playerLaunchProbeDone;
+    private long playerLaunchProbeInviteHoldMs = 20_000;
+    private long playerLaunchProbeStopAfterMs;
+    private bool playerLaunchProbeStopInvoked;
+    private int playerLaunchProbeInviteStage;
+    private long playerLaunchProbeInviteStageAtMs;
+    private string? playerLaunchProbeInviteSessionId;
 
     private void InitPlayerLaunchProbe()
     {
@@ -78,6 +87,8 @@ public sealed partial class ModEntry
         this.playerLaunchProbeJoinTimeoutMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeJoinTimeoutEnv), 60_000);
         this.playerLaunchProbeDiscovery = NonEmpty(Environment.GetEnvironmentVariable(PlayerLaunchProbeDiscoveryEnv));
         this.playerLaunchProbeServiceHoldMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeServiceHoldEnv), 20_000);
+        this.playerLaunchProbeInviteHoldMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeInviteHoldEnv), 20_000);
+        this.playerLaunchProbeStopAfterMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeStopAfterEnv), 0);
         this.playerLaunchProbeOpenMenu = Environment.GetEnvironmentVariable(PlayerLaunchProbeOpenMenuEnv) == "1";
         this.playerLaunchProbeStartedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (this.playerLaunchProbeSave is null || this.playerLaunchProbeEvidence is null)
@@ -144,10 +155,17 @@ public sealed partial class ModEntry
             this.playerLaunchProbeDone = true;
             return;
         }
-        if (this.playerLaunchProbeMode != "arm" && this.playerLaunchProbeMode != "arm_end" && this.playerLaunchProbeMode != "join" && this.playerLaunchProbeMode != "service")
+        if (this.playerLaunchProbeMode != "arm" && this.playerLaunchProbeMode != "arm_end" && this.playerLaunchProbeMode != "join" && this.playerLaunchProbeMode != "service" && this.playerLaunchProbeMode != "invite" && this.playerLaunchProbeMode != "button")
         {
             this.playerLaunchProbeDone = true;
             this.Monitor.Log($"GameBuddy player-launch probe refused unknown mode '{this.playerLaunchProbeMode}'.", LogLevel.Error);
+            return;
+        }
+        if (this.playerLaunchProbeMode == "invite" || this.playerLaunchProbeMode == "button")
+        {
+            if (now - this.playerLaunchProbeWorldReadyAtMs < this.playerLaunchProbeDelayMs)
+                return;
+            this.PlayerLaunchProbeInviteTick(now);
             return;
         }
         if (this.playerLaunchProbeMode == "service" && !this.playerLaunchProbeServiceStarted)
@@ -216,6 +234,20 @@ public sealed partial class ModEntry
                     Game1.activeClickableMenu = new GameMenu();
                     this.PlayerLaunchProbeSnapshot("menu_open");
                 }
+                if (this.playerLaunchProbeStopAfterMs > 0 && !this.playerLaunchProbeStopInvoked && now - this.playerLaunchProbePeerSeenAtMs >= this.playerLaunchProbeStopAfterMs)
+                {
+                    this.playerLaunchProbeStopInvoked = true;
+                    if (Game1.chatBox is ChatBox chatBox)
+                    {
+                        this.StopChatCommand(new[] { "stop" }, chatBox);
+                        this.PlayerLaunchProbeWrite(new { stage = "native_stop_invoked", atUnixMs = now, kind = "host_chat_stop" });
+                        this.PlayerLaunchProbeSnapshot("native_stop_invoked");
+                    }
+                    else
+                    {
+                        this.PlayerLaunchProbeWrite(new { stage = "native_stop_unavailable", atUnixMs = now });
+                    }
+                }
                 if (now - this.playerLaunchProbePeerSeenAtMs < this.playerLaunchProbeServiceHoldMs)
                     return;
                 if (!this.playerLaunchProbeServiceEnding)
@@ -243,6 +275,139 @@ public sealed partial class ModEntry
             return;
         this.PlayerLaunchProbeSnapshot("arm_done");
         this.playerLaunchProbeDone = true;
+    }
+
+    private void PlayerLaunchProbeInviteTick(long now)
+    {
+        switch (this.playerLaunchProbeInviteStage)
+        {
+            case 0:
+                this.playerLaunchProbeInviteStage = 1;
+                this.playerLaunchProbeInviteStageAtMs = now;
+                if (this.playerLaunchProbeMode == "button")
+                {
+                    Rectangle bounds = this.PlayerLaunchInviteButtonBounds();
+                    bool activated = this.TryActivatePlayerLaunchInviteButtonAt(new Vector2(bounds.Center.X, bounds.Center.Y));
+                    this.PlayerLaunchProbeWrite(new { stage = "invite_button_clicked", atUnixMs = now, activated, button = this.PlayerLaunchInviteButtonLabel(), bounds = new { bounds.X, bounds.Y, bounds.Width, bounds.Height } });
+                    this.PlayerLaunchProbeSnapshot("invite_button_clicked");
+                    if (!activated)
+                        this.playerLaunchProbeDone = true;
+                }
+                else
+                {
+                    this.Helper.Input.Press(this.PlayerLaunchInviteButton);
+                    this.PlayerLaunchProbeWrite(new { stage = "invite_key_pressed", atUnixMs = now, key = this.PlayerLaunchInviteButton.ToString(), button = this.PlayerLaunchInviteButtonLabel() });
+                    this.PlayerLaunchProbeSnapshot("invite_key_pressed");
+                }
+                return;
+            case 1:
+                if (!this.playerLaunchInviteBusy && Game1.activeClickableMenu is DialogueBox { isQuestion: true })
+                {
+                    this.playerLaunchProbeInviteStage = 2;
+                    this.playerLaunchProbeInviteStageAtMs = now;
+                    this.PlayerLaunchProbeWrite(new { stage = "invite_question_shown", atUnixMs = now, button = this.PlayerLaunchInviteButtonLabel() });
+                }
+                return;
+            case 2:
+                if (!this.playerLaunchInviteBusy && now - this.playerLaunchProbeInviteStageAtMs >= 500)
+                {
+                    this.playerLaunchProbeInviteStage = 3;
+                    this.playerLaunchProbeInviteStageAtMs = now;
+                    this.PlayerLaunchProbeWrite(new { stage = "invite_confirm_answered", atUnixMs = now });
+                    this.OnPlayerLaunchConfirmAnswer(Game1.player!, "yes");
+                }
+                return;
+            case 3:
+                if (this.playerLaunchInviteBusy)
+                    return;
+                if (this.playerLaunchActiveSessionId is not null && this.playerLaunchProbeInviteSessionId != this.playerLaunchActiveSessionId)
+                {
+                    this.playerLaunchProbeInviteSessionId = this.playerLaunchActiveSessionId;
+                    this.playerLaunchProbeInviteStage = 4;
+                    this.playerLaunchProbeInviteStageAtMs = now;
+                    this.PlayerLaunchProbeWrite(new
+                    {
+                        stage = "invite_session_requested",
+                        atUnixMs = now,
+                        sessionId = this.playerLaunchActiveSessionId,
+                        armed = this.playerLaunchedHostingArmed,
+                        button = this.PlayerLaunchInviteButtonLabel(),
+                    });
+                }
+                return;
+            case 4:
+                if (Game1.otherFarmers.Count > 0)
+                {
+                    this.playerLaunchProbeInviteStage = 5;
+                    this.playerLaunchProbeInviteStageAtMs = now;
+                    this.PlayerLaunchProbeWrite(new
+                    {
+                        stage = "invite_peer_connected",
+                        atUnixMs = now,
+                        sessionId = this.playerLaunchProbeInviteSessionId,
+                        button = this.PlayerLaunchInviteButtonLabel(),
+                        otherFarmers = Game1.otherFarmers.Count,
+                        cabinsWithOwner = CountPlayerLaunchProbeOwnedCabins(),
+                    });
+                    this.PlayerLaunchProbeSnapshot("invite_peer_connected");
+                }
+                return;
+            case 5:
+                if (now - this.playerLaunchProbeInviteStageAtMs < this.playerLaunchProbeInviteHoldMs)
+                    return;
+                this.playerLaunchProbeInviteStage = 6;
+                this.playerLaunchProbeInviteStageAtMs = now;
+                this.PlayerLaunchProbeWrite(new { stage = "disarm_question_requested", atUnixMs = now, button = this.PlayerLaunchInviteButtonLabel() });
+                this.ShowPlayerLaunchDisarmQuestion();
+                return;
+            case 6:
+                if (Game1.activeClickableMenu is not DialogueBox { isQuestion: true })
+                    return;
+                this.playerLaunchProbeInviteStage = 7;
+                this.playerLaunchProbeInviteStageAtMs = now;
+                this.PlayerLaunchProbeWrite(new { stage = "disarm_question_shown", atUnixMs = now });
+                return;
+            case 7:
+                if (now - this.playerLaunchProbeInviteStageAtMs < 500)
+                    return;
+                this.playerLaunchProbeInviteStage = 8;
+                this.playerLaunchProbeInviteStageAtMs = now;
+                this.PlayerLaunchProbeWrite(new { stage = "disarm_confirm_answered", atUnixMs = now });
+                this.OnPlayerLaunchDisarmAnswer("yes");
+                return;
+            case 8:
+                if (this.playerLaunchedHostingArmed || Game1.otherFarmers.Count > 0 || Game1.server is not null)
+                    return;
+                if (now - this.playerLaunchProbeInviteStageAtMs < 1_000)
+                    return;
+                this.playerLaunchProbeInviteStage = 9;
+                this.PlayerLaunchProbeWrite(new
+                {
+                    stage = "end_done",
+                    atUnixMs = now,
+                    sessionId = this.playerLaunchProbeInviteSessionId,
+                    armed = this.playerLaunchedHostingArmed,
+                    activeSession = this.playerLaunchActiveSessionId,
+                    button = this.PlayerLaunchInviteButtonLabel(),
+                });
+                this.PlayerLaunchProbeSnapshot("end_done");
+                this.playerLaunchProbeDone = true;
+                return;
+        }
+    }
+
+    private static int CountPlayerLaunchProbeOwnedCabins()
+    {
+        int owned = 0;
+        Farm? farm = Game1.getFarm();
+        if (farm is null)
+            return 0;
+        foreach (Building building in farm.buildings)
+        {
+            if (building?.GetIndoors() is Cabin { owner: not null })
+                owned++;
+        }
+        return owned;
     }
 
     private bool PlayerLaunchProbeArm()

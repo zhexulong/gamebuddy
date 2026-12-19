@@ -301,6 +301,7 @@ public sealed partial class ModEntry : Mod
         helper.Events.Multiplayer.PeerDisconnected += this.OnPeerDisconnected;
         helper.Events.Display.RenderedWorld += this.OnRenderedWorld;
         helper.Events.Display.RenderedHud += this.OnRenderedHud;
+        helper.Events.Display.RenderedActiveMenu += this.OnRenderedActiveMenu;
         // The declared slot travels into the Mod's own log: the draw site is an event subscription, so nothing in a live
         // run's log would otherwise say which engine passes a companion line is drawn over (see CompanionBubbleSlot).
         this.Monitor.Log($"[companion-bubble] slot={CompanionBubbleSlot}", LogLevel.Trace);
@@ -3667,6 +3668,7 @@ private string? HandleFarmhandBehaviourHooks(ScreenEmbodimentState state, string
     /// </summary>
     private void OnRenderedHud(object? sender, RenderedHudEventArgs e)
     {
+        this.DrawPlayerLaunchInviteButton(e.SpriteBatch, activeMenuOverlay: false);
         if (!this.CompanionPresentationMounted) return;
         try
         {

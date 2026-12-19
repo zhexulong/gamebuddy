@@ -52,6 +52,8 @@ public sealed partial class ModEntry
 
     private void OnButtonPressed(object? sender, ButtonPressedEventArgs e)
     {
+        if (this.TryHandlePlayerLaunchInviteClick(e))
+            return;
         SButton inviteButton = this.PlayerLaunchInviteButton;
         if (e.Button != inviteButton
             || !this.PlayerLaunchInviteAvailable()
