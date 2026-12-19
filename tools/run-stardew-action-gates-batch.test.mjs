@@ -278,6 +278,18 @@ test("a pass runs the published table, and --only selects exactly the named gate
   );
 });
 
+test("a logical save name leaves the template name to the bootstrap-observed slot", () => {
+  const { args, env } = batchRequest({ only: [PASSING_GATE] });
+  const logicalArgs = args.map((value) => (value === "GameBuddyFixtureBatch_445094166" ? "GameBuddyFixtureBatch" : value));
+  const request = parseBatchArgs(logicalArgs, env);
+  assert.equal(request.saveName, "GameBuddyFixtureBatch");
+  assert.equal(
+    request.templateName,
+    null,
+    "before the observed slot exists, the template name must be derived from the captured binding instead of pre-deciding the logical name",
+  );
+});
+
 test("bad arguments are refused by name before anything is launched", () => {
   const { args, env } = batchRequest({ only: [] });
   const withoutGamePath = args.filter((value, index) => args[index - 1] !== "--game-path" && value !== "--game-path");

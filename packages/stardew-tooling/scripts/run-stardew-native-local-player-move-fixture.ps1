@@ -241,13 +241,17 @@ try {
         }
         $phase = "input_validation"
     }
-    $phase = "runner_resolution"
-    $smokeScript = node $runnerResolver --action $Action
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($smokeScript)) { throw "Native-local action runner resolution failed for '$Action'." }
-    $smokeScript = $smokeScript.Trim()
-    if ($smokeScript -notmatch '^run-stardew-native-local-player-[a-z0-9-]+-smoke\.mjs$') { throw "Native-local action runner resolution returned an invalid runner identity." }
+    if (-not $BootstrapNativeSave) {
+        $phase = "runner_resolution"
+        $smokeScript = node $runnerResolver --action $Action
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($smokeScript)) { throw "Native-local action runner resolution failed for '$Action'." }
+        $smokeScript = $smokeScript.Trim()
+        if ($smokeScript -notmatch '^run-stardew-native-local-player-[a-z0-9-]+-smoke\.mjs$') { throw "Native-local action runner resolution returned an invalid runner identity." }
+    }
     $phase = "input_validation"
-    foreach ($path in @($smapi, $ModsPath, $FixtureRoot, $releaseDir, $clientConfig, $equipToolChild, $lifecycleResultWriter)) { if (-not (Test-Path -LiteralPath $path)) { throw "Missing harness path: $path" } }
+    $requiredPaths = @($smapi, $ModsPath, $FixtureRoot, $releaseDir, $equipToolChild, $lifecycleResultWriter)
+    if (-not $BootstrapNativeSave) { $requiredPaths += $clientConfig }
+    foreach ($path in $requiredPaths) { if (-not (Test-Path -LiteralPath $path)) { throw "Missing harness path: $path" } }
     if (-not $BootstrapNativeSave -and $SaveName -notmatch '^GameBuddyFixture[A-Za-z0-9]{0,64}_[0-9]{1,32}$') { throw "A disposable action run requires an observed physical GameBuddyFixture slot ending in _<nativeUniqueId>." }
     # THE RUN'S OWN ENVIRONMENT IS PINNED, NOT INHERITED.
     #
