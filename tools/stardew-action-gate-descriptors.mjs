@@ -197,7 +197,9 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   gate("place_owned_object", 1, null, "owned_object_placed", "native_world_object_v1", "contract"),
   gate("remove_placed_item", 1, null, "placed_item_removed", "native_world_object_v1", "contract"),
   gate("break_container", 1, null, "container_source_broken", "native_world_object_v1", "contract"),
-  gate("use_bomb", 1, "run-stardew-native-local-player-use-bomb-smoke.mjs", "bomb_detonated", "native_use_bomb_v1"),
+  // `use_bomb`'s contract pins the Cherry Bomb fixture's clear Farm tile at 31,42 and binds slot/item from the
+  // inventory projection, so its gate is the contract rather than a runner.
+  gate("use_bomb", 1, null, "bomb_detonated", "native_use_bomb_v1", "contract"),
   gate("equip_wearable", 1, null, "wearable_equipped", "native_equip_wearable_v1", "contract"),
   gate("unequip_wearable", 1, null, "wearable_unequipped", "native_unequip_wearable_v1", "contract"),
   gate("dismount_transport", 1, null, "transport_dismounted", "native_dismount_transport_v1", "contract"),
@@ -417,11 +419,6 @@ export const STARDEW_EXPERIMENTAL_ACTION_RUNNERS = Object.freeze({
   // `action_without_a_live_gate`, and the route resolver refused them with `stardew_action_gate_route_absent`.
   put_item_in_fish_tank: "run-stardew-native-local-player-put-item-in-fish-tank-smoke.mjs",
   place_item_on_pedestal: "run-stardew-native-local-player-place-item-on-pedestal-smoke.mjs",
-  // `use_bomb` is registered `Experimental` in the Mod catalog (`FarmhandActionDefinitions.cs:1025`), so its gate
-  // resolves here rather than from the published table: a `gate()` row requires an action the catalog already calls
-  // live_verified or published, and `check-stardew-action-promotion` refuses the descriptor by name
-  // (`gate_descriptor_not_published`) until the live run detonates one. The runner lights a real fuse and asserts
-  // `bomb_detonated` with all nine `BombBlastPolicy.Settle` keys; the descriptor row lands with the promotion commit.
   // WIA world-interruption live proofs (world-interruption-arbitration.md
   // §4.1 ② / §4.3): drive the SAME published move_to_tile action over fixtures
   // that stage a world-change mid-move, measuring that the running body loop

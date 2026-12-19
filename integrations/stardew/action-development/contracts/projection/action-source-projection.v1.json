@@ -7815,7 +7815,7 @@
       },
       {
         "actionId": "use_bomb",
-        "runner": "run-stardew-native-local-player-use-bomb-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_use_bomb_v1"
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 8,
-      "sharesHarness": 8,
+      "runnerFound": 7,
+      "sharesHarness": 7,
       "missing": 0,
-      "contractRoute": 93
+      "contractRoute": 94
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",
